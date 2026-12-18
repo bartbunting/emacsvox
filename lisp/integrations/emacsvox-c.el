@@ -43,6 +43,7 @@
 ;;   Required modules:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (declare-function
  c-beginning-of-statement "cc-cmds" (&optional count lim sentence-flag))
 (declare-function
@@ -50,49 +51,17 @@
 
 ;;;  advice electric deletion
 
-(defun emacsvox--advice-c-electric-delete-forward-before (&rest _)
-  "Speak the following character before an interactive deletion."
-  (when (ems-interactive-p 'c-electric-delete-forward)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-this-char (following-char))))
-
-(advice-add
- 'c-electric-delete-forward :before
- #'emacsvox--advice-c-electric-delete-forward-before
- '((name . emacsvox)))
-
-(defun emacsvox--advice-c-hungry-delete-forward-before (&rest _)
-  "Speak the reference character before an interactive hungry deletion."
-  (when (ems-interactive-p 'c-hungry-delete-forward)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-this-char (preceding-char))))
-
-(advice-add
- 'c-hungry-delete-forward :before
- #'emacsvox--advice-c-hungry-delete-forward-before
- '((name . emacsvox)))
-
-(defun emacsvox--advice-c-hungry-delete-backwards-before (&rest _)
-  "Speak the preceding character before an interactive hungry deletion."
-  (when (ems-interactive-p 'c-hungry-delete-backwards)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-this-char (preceding-char))))
-
-(advice-add
- 'c-hungry-delete-backwards :before
- #'emacsvox--advice-c-hungry-delete-backwards-before
- '((name . emacsvox)))
-
-(defun emacsvox--advice-c-electric-backspace-before (&rest _)
-  "Speak the preceding character before an interactive backspace."
-  (when (ems-interactive-p 'c-electric-backspace)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-this-char (preceding-char))))
-
-(advice-add
- 'c-electric-backspace :before
- #'emacsvox--advice-c-electric-backspace-before
- '((name . emacsvox)))
+(cl-loop
+ for target in '(c-electric-delete-forward c-electric-backspace c-electric-delete
+                 c-hungry-delete-forward c-hungry-delete-backwards c-hungry-backspace)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(progn
+     (defun ,function (original &rest arguments)
+       "Report the text CC Mode removed in one edit."
+       (emacsvox--code-deletion-around 'c ',target original arguments t))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
 
 ;;;   advice things to speak
 ;;;   Electric chars speak
@@ -106,17 +75,6 @@
 (advice-add
  'c-electric-semi&comma :after
  #'emacsvox--advice-c-electric-semi&comma-after
- '((name . emacsvox)))
-
-(defun emacsvox--advice-c-electric-delete-before (&rest _)
-  "Speak char before deleting it."
-  (when (ems-interactive-p 'c-electric-delete)
-    (emacsvox-speak-this-char (preceding-char))
-    (emacsvox-speak-edit-operation 'deletion)))
-
-(advice-add
- 'c-electric-delete :before
- #'emacsvox--advice-c-electric-delete-before
  '((name . emacsvox)))
 
 ;;;   Moving across logical chunks

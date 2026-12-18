@@ -35,14 +35,33 @@
 (require 'outline)
 (require 'emacsvox-outline)
 
+(defvar emacsvox-muggle-outliner--hint-state nil
+  "Automatic hint setting saved on entry to Outline navigation.")
+
+(defun emacsvox-muggle-outliner--begin ()
+  "Enable Outline and keep automatic hints from interrupting its commands."
+  (outline-minor-mode 1)
+  (emacsvox-hydra-body-pre "Outline Navigation")
+  (setq emacsvox-muggle-outliner--hint-state (list hydra-is-helpful)
+        hydra-is-helpful nil))
+
+(defun emacsvox-muggle-outliner--restore ()
+  "Restore the saved setting unless hints were turned on in the menu."
+  (when emacsvox-muggle-outliner--hint-state
+    (unless hydra-is-helpful
+      (setq hydra-is-helpful (car emacsvox-muggle-outliner--hint-state)))
+    (setq emacsvox-muggle-outliner--hint-state nil)))
+
+(defun emacsvox-muggle-outliner--finish ()
+  "Restore hints and give normal menu exit feedback."
+  (emacsvox-muggle-outliner--restore)
+  (emacsvox-hydra-post))
+
 ;; Cloned from Hydra Wiki.
 (defhydra emacsvox-muggles-outliner
-          (:body-pre
-           (progn
-             (outline-minor-mode 1)
-             (emacsvox-hydra-body-pre "Outline Navigation"))
-           :pre emacsvox-hydra-pre :post emacsvox-hydra-post
-           :color pink :hint nil)
+          (:body-pre (emacsvox-muggle-outliner--begin)
+           :pre emacsvox-hydra-pre :post emacsvox-muggle-outliner--finish
+           :color pink :hint none)
           "
 ^Hide^             ^Show^           ^Move
 ^^^^^^------------------------------------------------------
@@ -54,26 +73,36 @@ _l_: leaves        _s_: subtree     _b_: backward same level
 _d_: subtree
 
 "
-          ("?" (emacsvox-hydra-self-help "emacsvox-muggles-outliner"))
+          ("?" (emacsvox-hydra--binding-help "emacsvox-muggles-outliner") "help")
           ;; Hide
-          ("q" outline-hide-sublevels)
-          ("t" outline-hide-body)
-          ("o" outline-hide-other)             ; Hide other branches
-          ("c" outline-hide-entry)             ; Hide this entry's body
-          ("l" outline-hide-leaves)
-          ("d" outline-hide-subtree)
+          ("q" outline-hide-sublevels "hide sublevels")
+          ("t" outline-hide-body "hide body text")
+          ("o" outline-hide-other "hide other branches")
+          ("c" outline-hide-entry "hide entry")
+          ("l" outline-hide-leaves "hide leaves")
+          ("d" outline-hide-subtree "hide subtree")
           ;; Show
-          ("a" outline-show-all)               ; Show (expand) everything
-          ("e" outline-show-entry)             ; Show this heading's body
-          ("i" outline-show-children)
-          ("k" outline-show-branches)
-          ("s" outline-show-subtree)
+          ("a" outline-show-all "show all")
+          ("e" outline-show-entry "show entry")
+          ("i" outline-show-children "show children")
+          ("k" outline-show-branches "show branches")
+          ("s" outline-show-subtree "show subtree")
           ;; Move
-          ("u" outline-up-heading)               ; Up
-          ("n" outline-next-visible-heading)     ; Next
-          ("p" outline-previous-visible-heading) ; Previous
-          ("f" outline-forward-same-level)       ; Forward - same level
-          ("b" outline-backward-same-level)      ; Backward - same level
+          ("u" outline-up-heading "parent heading")
+          ("n" outline-next-visible-heading "next visible heading")
+          ("p" outline-previous-visible-heading "previous visible heading")
+          ("f" outline-forward-same-level "next at same level")
+          ("b" outline-backward-same-level "previous at same level")
           ("z" nil "leave"))
+(defun emacsvox-muggle-outliner--enter (original &rest arguments)
+  "Run ORIGINAL and restore hints if menu entry fails."
+  (condition-case err
+      (apply original arguments)
+    ((error quit)
+     (emacsvox-muggle-outliner--restore)
+     (signal (car err) (cdr err)))))
+
+(advice-add 'emacsvox-muggles-outliner/body :around #'emacsvox-muggle-outliner--enter)
+
 (provide 'emacsvox-muggle-outliner)
 ;;; emacsvox-muggle-outliner.el ends here

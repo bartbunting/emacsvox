@@ -191,6 +191,208 @@
               (should (equal (gethash key saved) metadata)))))
       (delete-directory directory t))))
 
+(ert-deftest emacsvox-epub-calibre-search-keeps-names-and-database-paths ()
+  "Search a disposable Calibre library with real SQLite and ordinary punctuation."
+  (skip-unless (executable-find "sqlite3"))
+  (ert-with-temp-directory directory
+    (let* ((emacsvox-epub-calibre-db (expand-file-name "My Library.db" directory))
+           (title "Jane's @@ sign\non sale")
+           (author "O'Brien")
+           (path "Jane/My Book (1)")
+           (sql (concat
+                 "CREATE TABLE books(id INTEGER, title TEXT, author_sort TEXT, path TEXT);"
+                 "CREATE TABLE data(book INTEGER, format TEXT);"
+                 "INSERT INTO books VALUES (1,'Jane''s @@ sign\non sale',"
+                 "'O''Brien','Jane/My Book (1)');"
+                 "INSERT INTO data VALUES (1,'EPUB'), (1,'PDF');")))
+      (should (equal 0 (call-process "sqlite3" nil nil nil emacsvox-epub-calibre-db sql)))
+      (dolist (query (list (emacsvox-epub-calibre-query "@@")
+                           (emacsvox-epub-calibre-query "O'Brien")
+                           (emacsvox-epub-calibre-title-query "Jane's")
+                           (emacsvox-epub-calibre-author-query "o'brien")))
+        (let ((results (emacsvox-epub-calibre-get-results query)))
+          (should-not (file-exists-p (expand-file-name "My" directory)))
+          (should (equal '("EPUB" "PDF")
+                         (sort (mapcar #'emacsvox-epub-calibre-record-format results)
+                               #'string<)))
+          (dolist (result results)
+            (should (equal title (emacsvox-epub-calibre-record-title result)))
+            (should (equal author (emacsvox-epub-calibre-record-author result)))
+            (should (equal path (emacsvox-epub-calibre-record-path result))))))
+      (should-not (emacsvox-epub-calibre-get-results
+                   (emacsvox-epub-calibre-author-query "Jane's"))))))
+
+(ert-deftest emacsvox-epub-calibre-results-empty-preserves-the-shelf ()
+  "Slash on an empty result set reports it without opening a blank list."
+  (require 'emacsvox-test-speech)
+  (skip-when (get-buffer "*Calibre Results*"))
+  (let ((emacsvox-epub-calibre-results nil)
+        (emacsvox-epub-library-directory temporary-file-directory)
+        (emacsvox-speak-messages nil))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (use-local-map emacsvox-epub-mode-map)
+            (let* ((here (current-buffer))
+                   (output (emacsvox-test--command-output (key-binding "/")))
+                   (wire (car output))
+                   (plan (car (cadr output))))
+              (should (eq here (current-buffer)))
+              (should (string-search "No Calibre results" wire))
+              (should-not (string-match-p "^[apt] " wire))
+              (should (memq 'empty (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                              :states)))))
+        (when-let* ((buffer (get-buffer "*Calibre Results*")))
+          (kill-buffer buffer))))))
+
+(ert-deftest emacsvox-epub-calibre-results-open-the-book-on-the-selected-row ()
+  "Slash selects a complete row even on reopening.  Return uses that row at EOL."
+  (require 'emacsvox-test-speech)
+  (skip-when (get-buffer "*Calibre Results*"))
+  (ert-with-temp-directory directory
+    (let* ((emacsvox-epub-library-directory directory)
+           (emacsvox-epub-calibre-root-dir directory)
+           (emacsvox-epub-calibre-results
+            (list (make-emacsvox-epub-calibre-record
+                   :title "Summer\nRain" :author "Jane\nLake" :format "EPUB" :path "First")
+                  (make-emacsvox-epub-calibre-record
+                   :title "Winter" :author "John Brown" :format "PDF" :path "Second")))
+           (emacsvox-speak-messages nil)
+           (emacsvox-mail-alert nil)
+           (shelf (generate-new-buffer " *Test Calibre shelf*"))
+           results listing)
+      (make-directory (expand-file-name "First" directory))
+      (make-directory (expand-file-name "Second" directory))
+      (save-window-excursion
+        (unwind-protect
+            (progn
+              (switch-to-buffer shelf)
+              (use-local-map emacsvox-epub-mode-map)
+              (dotimes (_ 2)
+                (pcase-let* ((`(,wire ,plans . ,_)
+                              (emacsvox-test--command-output (key-binding "/")))
+                             (cue (string-search "/open-object." wire)))
+                  (setq results (current-buffer))
+                  (should (eq major-mode 'emacsvox-calibre-mode))
+                  (should (looking-at "Summer Rain\tJane Lake\tEPUB$"))
+                  (should cue)
+                  (should-not (string-search "\ns\n" wire cue))
+                  (should (string-search "Summer Rain" wire cue))
+                  (should-not (string-search "Winter" wire))
+                  (should (= 1 (length plans)))
+                  (should (eq 'epub (plist-get (emacsvox-aural-concrete-plan-context
+                                               (car plans)) :module)))
+                  (should (memq 'focus-entered
+                                (plist-get (emacsvox-aural-concrete-plan-facts
+                                            (car plans)) :events))))
+                (forward-line)
+                (switch-to-buffer shelf))
+              (switch-to-buffer results)
+              (dolist (name '("Second" "First"))
+                (end-of-line)
+                (let* ((output (emacsvox-test--command-output (key-binding (kbd "RET"))))
+                       (wire (car output))
+                       (cue (string-search "/open-object." wire))
+                       (plan (car (last (cadr output)))))
+                  (setq listing (current-buffer))
+                  (should (memq 'focus-entered
+                                (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
+                  (should (eq major-mode 'dired-mode))
+                  (should (file-equal-p default-directory (expand-file-name name directory)))
+                  (should cue)
+                  (should-not (string-search "\ns\n" wire cue)))
+                (switch-to-buffer results)
+                (kill-buffer listing)
+                (forward-line -1)))
+          (dolist (buffer (list listing results shelf))
+            (when (buffer-live-p buffer) (kill-buffer buffer))))))))
+
+(ert-deftest emacsvox-epub-calibre-search-reports-unavailable-sqlite ()
+  "An unavailable search program is distinct from no matches."
+  (let ((exec-path nil) (emacsvox-epub-sqlite nil)
+        (emacsvox-epub-calibre-db (expand-file-name "unused" temporary-file-directory)))
+    (should (equal "SQLite is unavailable"
+                   (error-message-string
+                    (should-error (emacsvox-epub-calibre-get-results
+                                   (emacsvox-epub-calibre-query "Ada"))
+                                  :type 'user-error))))))
+
+(ert-deftest emacsvox-epub-calibre-search-keeps-a-missing-database-missing ()
+  "An absent or invalid database gives a distinct error and preserves results."
+  (skip-unless (executable-find "sqlite3"))
+  (ert-with-temp-directory directory
+    (let ((emacsvox-epub-calibre-db (expand-file-name "missing.db" directory))
+          (emacsvox-epub-calibre-results '(previous)))
+      (with-temp-buffer
+        (setq major-mode 'emacsvox-epub-mode)
+        (dolist (invalid '(nil t))
+          (when invalid
+            (with-temp-file emacsvox-epub-calibre-db (insert "Not a database")))
+          (should (equal "Cannot read Calibre database"
+                         (error-message-string
+                          (should-error (funcall-interactively
+                                         #'emacsvox-epub-bookshelf-calibre-search "Jane")
+                                        :type 'user-error))))
+          (should (eq invalid (file-exists-p emacsvox-epub-calibre-db)))
+          (should (equal '(previous) emacsvox-epub-calibre-results)))))))
+
+(ert-deftest emacsvox-epub-bookshelf-cues-belong-to-the-command ()
+  "Internal refreshes leave the opening and deletion cues uninterrupted."
+  (require 'emacsvox-test-speech)
+  (skip-unless (and emacsvox-epub-unzip emacsvox-epub-zipinfo))
+  (ert-with-temp-directory directory
+    (let* ((emacsvox-epub-library-directory (file-name-as-directory directory))
+           (emacsvox-epub-bookshelf-directory emacsvox-epub-library-directory)
+           (emacsvox-epub-db-file (expand-file-name ".bookshelf.bsf" directory))
+           (emacsvox-epub-db (make-hash-table :test #'equal))
+           (emacsvox-epub-interaction-buffer (generate-new-buffer-name "*Test Shelf*"))
+           (named (expand-file-name "Fiction.bsf" directory))
+           (file (expand-file-name "One.epub" directory))
+           (emacsvox-speak-messages nil)
+           (emacsvox-mail-alert nil))
+      (save-window-excursion
+        (unwind-protect
+            (progn
+              (with-temp-file file)
+              (puthash (shell-quote-argument file)
+                       (make-emacsvox-epub-metadata :title "One" :author "Author")
+                       emacsvox-epub-db)
+              (with-temp-file emacsvox-epub-db-file (prin1 emacsvox-epub-db (current-buffer)))
+              (copy-file emacsvox-epub-db-file named)
+              (dolist (command '(emacsvox-epub emacsvox-epub emacsvox-epub-bookshelf-open))
+                (cl-letf (((symbol-function 'read-file-name) (lambda (&rest _) named)))
+                  (pcase-let ((`(,wire ,plans . ,_) (emacsvox-test--command-output command)))
+                    (should (eq major-mode 'emacsvox-epub-mode))
+                    (should-not (string-search "task-done" wire))
+                    (let ((cue (string-search "/open-object." wire)))
+                      (should cue)
+                      (should-not (string-search "\ns\n" wire cue))
+                      (should (string-search "EPub Bookshelf" wire cue)))
+                    (should (eq 'epub (plist-get (emacsvox-aural-concrete-plan-context
+                                                 (car (last plans))) :module))))))
+              (should (file-equal-p emacsvox-epub-db-file named))
+              (let ((header-line-format nil))
+                (let ((wire (car (emacsvox-test--command-output 'emacsvox-epub))))
+                  (should (string-search "/open-object." wire))))
+              (dolist (step '(("C-x C-q" "/task-done." refresh-completed)
+                              ("C-l" "/task-done." refresh-completed)
+                              ("M-s" "/save-object." operation-completed)))
+                (pcase-let* ((`(,key ,cue ,event) step)
+                             (`(,wire (,plan) . ,_)
+                              (emacsvox-test--command-output (key-binding (kbd key)))))
+                  (should (string-search cue wire))
+                  (should (equal (list event)
+                                 (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                            :events)))))
+              (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
+                (let ((wire (car (emacsvox-test--command-output (key-binding (kbd "C-k"))))))
+                  (should-not (file-exists-p file))
+                  (should-not (string-search "task-done" wire))
+                  (should (string-search "/delete-object." wire)))))
+          (when-let* ((shelf (get-buffer emacsvox-epub-interaction-buffer)))
+            (kill-buffer shelf)))))))
+
 (ert-deftest emacsvox-epub-shelf-respects-an-open-editor ()
   "Opening, refreshing and saving preserve a visiting buffer and its edits."
   (let* ((directory (file-name-as-directory (make-temp-file "shelf-" t)))
@@ -243,6 +445,198 @@
   (with-temp-buffer
     (insert-file-contents file)
     (sort (hash-table-keys (read (current-buffer))) #'string<)))
+
+(defun emacsvox-test--epub-import (key argument expected changed)
+  "Use KEY with ARGUMENT.  Check EXPECTED speech and whether the shelf CHANGED."
+  (let* ((command (key-binding (kbd key)))
+         (result (emacsvox-test--command-output
+                  (lambda ()
+                    (interactive)
+                    (funcall-interactively command argument))))
+         (wire (car result))
+         (plans (cadr result)))
+    (should (string-search expected wire))
+    (should-not (string-search "1 books" wire))
+    (should (= 1 (length plans)))
+    (let ((facts (emacsvox-aural-concrete-plan-facts (car plans)))
+          (context (emacsvox-aural-concrete-plan-context (car plans))))
+      (should (eq 'epub (plist-get context :module)))
+      (should (equal (and changed '(operation-completed)) (plist-get facts :events))))
+    (should-not (string-search "/task-done." wire))
+    (should (eq (and changed emacsvox-speak-messages (member key '("C-a" "C-d")) t)
+                (and (string-search "/key." wire) t)))))
+
+(ert-deftest emacsvox-epub-directory-announces-only-actual-changes ()
+  "Repeat both directory commands with message speech on and off."
+  (require 'emacsvox-test-speech)
+  (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
+                    emacsvox-epub-zipinfo (libxml-available-p)))
+  (ert-with-temp-directory directory
+    (let* ((default-directory (file-name-as-directory directory))
+           (emacsvox-epub-library-directory default-directory)
+           (emacsvox-epub-db-file (expand-file-name "shelf.bsf"))
+           (emacsvox-epub-db (make-hash-table :test #'equal))
+           (imports (expand-file-name "New Books")))
+      (with-temp-buffer
+        (emacsvox-epub-mode)
+        (make-directory imports)
+        (emacsvox-test--epub-create imports "A.epub")
+        (emacsvox-test--epub-create imports "B.EPUB")
+        (dolist (emacsvox-speak-messages '(nil t))
+          (emacsvox-test--epub-import "C-a" imports "Added 2 books" t)
+          (emacsvox-test--epub-import "C-a" imports "No new books" nil)
+          (should (= 2 (length (emacsvox-test--saved-books emacsvox-epub-db-file))))
+          (emacsvox-test--epub-import "C-d" imports "Removed 2 books" t)
+          (emacsvox-test--epub-import "C-d" imports "No books removed" nil)
+          (should-not (emacsvox-test--saved-books emacsvox-epub-db-file)))))))
+
+(ert-deftest emacsvox-epub-calibre-results-keep-their-library ()
+  "A library change affects future searches and leaves previous results usable."
+  (skip-unless (executable-find "sqlite3"))
+  (skip-when (get-buffer "*Calibre Results*"))
+  (require 'emacsvox-test-speech)
+  (ert-with-temp-directory directory
+    (let* ((default-directory (file-name-as-directory directory))
+           (emacsvox-epub-library-directory default-directory)
+           (emacsvox-epub-db-file (expand-file-name "shelf.bsf"))
+           (emacsvox-epub-db (make-hash-table :test #'equal))
+           (first (expand-file-name "Summer"))
+           (second (expand-file-name "Winter"))
+           (emacsvox-epub-calibre-root-dir first)
+           (emacsvox-epub--initial-calibre-db (expand-file-name "metadata.db" first))
+           (emacsvox-epub-calibre-db emacsvox-epub--initial-calibre-db)
+           (emacsvox-epub--calibre-results-origin nil)
+           (emacsvox-epub-calibre-results nil)
+           (emacsvox-speak-messages nil)
+           (emacsvox-mail-alert nil)
+           (shelf (generate-new-buffer " *Calibre search shelf*"))
+           results listing)
+      (save-window-excursion
+        (unwind-protect
+            (progn
+              (dolist (root (list first second))
+                (make-directory (expand-file-name "Fiction" root) t)
+                (should (equal 0 (call-process
+                                  "sqlite3" nil nil nil (expand-file-name "metadata.db" root)
+                                  (concat "CREATE TABLE books(id, title, author_sort, path);"
+                                          "CREATE TABLE data(book, format);"
+                                          "INSERT INTO books VALUES(1,'"
+                                          (file-name-nondirectory root)
+                                          "','Lake','Fiction');"
+                                          "INSERT INTO data VALUES(1,'PDF');")))))
+              (switch-to-buffer shelf)
+              (emacsvox-epub-mode)
+              (emacsvox-test--epub-import "T" "Summer" "No new books" nil)
+              (setq emacsvox-epub-calibre-root-dir second)
+              (emacsvox-test--command-output (key-binding "/"))
+              (setq results (current-buffer))
+              (should (looking-at "Summer"))
+              (switch-to-buffer shelf)
+              (emacsvox-test--epub-import "S" "Winter" "No new books" nil)
+              (switch-to-buffer results)
+              (emacsvox-test--command-output (key-binding (kbd "RET")))
+              (setq listing (current-buffer))
+              (should (eq major-mode 'dired-mode))
+              (should (file-equal-p default-directory (expand-file-name "Fiction" first)))
+              (let ((emacsvox-epub-calibre-db (expand-file-name "metadata.db" first)))
+                (should (emacsvox-epub-calibre-get-results
+                         (emacsvox-epub-calibre-title-query "Summer")))))
+          (dolist (buffer (list listing results shelf))
+            (when (buffer-live-p buffer) (kill-buffer buffer))))))))
+
+(ert-deftest emacsvox-epub-calibre-counts-added-books-and-keeps-each-format ()
+  "A search matching three formats adds one book and a repeat adds none."
+  (require 'emacsvox-test-speech)
+  (skip-unless (and (executable-find "sqlite3") (executable-find "zip")
+                    emacsvox-epub-unzip emacsvox-epub-zipinfo (libxml-available-p)))
+  (ert-with-temp-directory directory
+    (let* ((default-directory (file-name-as-directory directory))
+           (emacsvox-epub-library-directory default-directory)
+           (emacsvox-epub-db-file (expand-file-name "shelf.bsf"))
+           (emacsvox-epub-db (make-hash-table :test #'equal))
+           (emacsvox-epub-calibre-root-dir directory)
+           (emacsvox-epub-calibre-db (expand-file-name "metadata.db"))
+           (emacsvox-epub--calibre-results-origin nil)
+           (emacsvox-epub-calibre-results nil)
+           (emacsvox-speak-messages nil))
+      (make-directory "Fiction")
+      (make-directory "Notes")
+      (let ((book (emacsvox-test--epub-create (expand-file-name "Fiction") "Novel.EPUB")))
+        (should (equal 0 (call-process
+                          "sqlite3" nil nil nil emacsvox-epub-calibre-db
+                          (concat "CREATE TABLE books(id INTEGER, title, author_sort, path);"
+                                  "CREATE TABLE data(book INTEGER, format);"
+                                  "INSERT INTO books VALUES (1,'Autumn','Lake','Fiction'),"
+                                  "(2,'Autumn notes','Smith','Notes');"
+                                  "INSERT INTO data VALUES (1,'EPUB'),(1,'PDF'),(2,'PDF');"))))
+        (with-temp-buffer
+          (emacsvox-epub-mode)
+          (emacsvox-test--epub-import "S" "Autumn" "Added 1 book" t)
+          (should (= 3 (length emacsvox-epub-calibre-results)))
+          (emacsvox-test--epub-import "A" "Lake" "No new books" nil)
+          (should (= 2 (length emacsvox-epub-calibre-results)))
+          (emacsvox-test--epub-import "T" "notes" "No new books" nil)
+          (should (= 1 (length emacsvox-epub-calibre-results)))
+          (should-error (funcall-interactively (key-binding "T") "No such book"))
+          (should-not emacsvox-epub-calibre-results)
+          (should (equal (list (shell-quote-argument book))
+                         (emacsvox-test--saved-books emacsvox-epub-db-file))))))))
+
+(ert-deftest emacsvox-epub-directory-commands-agree-with-refresh ()
+  "Add and remove real EPUB files, skipping backups and directories."
+  (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
+                    emacsvox-epub-zipinfo (libxml-available-p)))
+  (ert-with-temp-directory directory
+    (let* ((default-directory (file-name-as-directory directory))
+           (emacsvox-epub-library-directory default-directory)
+           (emacsvox-epub-db-file (expand-file-name "shelf.bsf"))
+           (emacsvox-epub-db (make-hash-table :test #'equal)))
+      (with-temp-buffer
+        (emacsvox-epub-mode)
+        (let* ((book (emacsvox-test--epub-create directory "A book.EPuB"))
+               (key (shell-quote-argument book))
+               (backup (concat book ".epub.bak")))
+          (copy-file book backup)
+          (make-directory "empty.epub")
+          (emacsvox-epub-bookshelf-add-directory directory)
+          (should (equal (list key) (emacsvox-test--saved-books emacsvox-epub-db-file)))
+          (emacsvox-epub-bookshelf-remove-directory directory)
+          (should-not (emacsvox-test--saved-books emacsvox-epub-db-file))
+          (should (file-exists-p book))
+          (emacsvox-epub-bookshelf-refresh)
+          (should (equal (list key) (emacsvox-test--saved-books emacsvox-epub-db-file)))
+          (should (equal key (get-text-property (point-min) 'epub))))))))
+
+(ert-deftest emacsvox-epub-directory-recursive-filenames ()
+  "A recursive scan keeps the full path of each book."
+  (skip-unless (and emacsvox-epub-find (not (eq system-type 'windows-nt))))
+  (ert-with-temp-directory directory
+    (let* ((default-directory (file-name-as-directory directory))
+           (book (expand-file-name "shelf/Two\nlines.EPUB")))
+      (make-directory "shelf")
+      (make-directory "empty.epub")
+      (with-temp-file book)
+      (with-temp-file "shelf/one.epub.bak")
+      (should (equal (emacsvox-epub-find-epubs-in-directory directory) (list book))))))
+
+(ert-deftest emacsvox-epub-directory-error-leaves-the-shelf-intact ()
+  "A failed scan must not leave invisible books for a later save."
+  (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
+                    emacsvox-epub-zipinfo (libxml-available-p)))
+  (ert-with-temp-directory directory
+    (let* ((default-directory (file-name-as-directory directory))
+           (emacsvox-epub-library-directory default-directory)
+           (emacsvox-epub-db-file (expand-file-name "shelf.bsf"))
+           (emacsvox-epub-db (make-hash-table :test #'equal)))
+      (with-temp-buffer
+        (emacsvox-epub-mode)
+        (emacsvox-test--epub-create directory "A.epub")
+        (with-temp-file "Z.epub" (insert "broken"))
+        (should-error (emacsvox-epub-bookshelf-add-directory directory))
+        (should (zerop (buffer-size)))
+        (should (zerop (hash-table-count emacsvox-epub-db)))
+        (emacsvox-epub-bookshelf-save)
+        (should-not (emacsvox-test--saved-books emacsvox-epub-db-file))))))
 
 (ert-deftest emacsvox-epub-named-shelf-saves-and-refreshes-its-own-list ()
   "The shelf named in the header owns edits, reloads and manual saves."

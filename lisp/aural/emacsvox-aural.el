@@ -682,6 +682,16 @@ Registry validation rejects missing targets and alias cycles."
       (emacsvox-aural-register-semantic
        (car entry) :kind 'attribute :summary (nth 2 entry)
        :value-type (nth 1 entry) :phases '(before))))
+  (unless (emacsvox-aural-semantic 'spelling-result)
+    (emacsvox-aural-register-semantic
+     'spelling-result
+     :kind 'attribute
+     :summary "The outcome of a spelling check or correction"
+     :value-type 'symbol
+     :allowed-values '(corrected original kept already-correct no-word no-suggestions exited suspended)
+     :occasions '(state-change inspection)
+     :usage
+     "Use the result to customise a correction, a skipped word or the end of a check."))
   (unless (emacsvox-aural-semantic 'spelling-tone-timing)
     (emacsvox-aural-register-semantic
      'spelling-tone-timing :kind 'attribute
@@ -762,6 +772,16 @@ Registry validation rejects missing targets and alias cycles."
       (emacsvox-aural-register-semantic
        (car entry) :kind 'attribute :value-type (cadr entry)
        :summary (caddr entry) :phases '(before))))
+  (unless (emacsvox-aural-semantic 'kill-ring-result)
+    (emacsvox-aural-register-semantic
+     'kill-ring-result
+     :kind 'attribute
+     :summary "Whether a copy or cut saved text in the kill ring"
+     :value-type 'symbol
+     :allowed-values '(copy cut copy-declined cut-declined)
+     :occasions '(state-change edit)
+     :usage
+     "A declined cut still deletes text. Both kinds of cut carry edit-operation deletion."))
   (unless (emacsvox-aural-semantic 'edit-operation)
     (emacsvox-aural-register-semantic
      'edit-operation

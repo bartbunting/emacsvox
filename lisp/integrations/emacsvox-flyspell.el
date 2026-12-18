@@ -163,6 +163,42 @@ Only the returned speech string is annotated; source text is unchanged."
 
 (advice-add 'emacsvox-aural-source-substring :around #'emacsvox-flyspell--capture)
 
+(defun emacsvox-flyspell--word-voice (text start end)
+  "Apply the current spelling settings to the speech copy TEXT from START to END."
+  (let* ((faces (get-text-property start emacsvox-aural-source-faces-property text))
+         (others (cl-remove-if
+                  (lambda (record)
+                    (and (eq (plist-get record :source) 'overlay)
+                         (memq (plist-get record :face)
+                               '(flyspell-incorrect flyspell-duplicate))))
+                  faces))
+         (mirror (get-text-property start 'emacsvox--overlay-personality text))
+         (mirrored (and (consp mirror)
+                        (equal (car mirror) (get-text-property start 'personality text)))))
+    ;; The mirrored voice can predate the current mapping.  Resolve the
+    ;; live faces in the speech copy, leaving later explicit voices intact.
+    (when mirrored
+      (remove-list-of-text-properties
+       start end '(personality emacsvox--overlay-personality) text))
+    (let ((highlight (emacsvox-aural--string-style text start faces)))
+      (when mirrored (put-text-property start end 'personality (cdr mirror) text))
+      (unless emacsvox-flyspell-use-voice
+        (put-text-property start end emacsvox-aural-source-faces-property others text))
+      (cond
+       ((or (emacsvox-aural-voice-inaudible-p highlight)
+            (emacsvox-aural-voice-inaudible-p
+             (emacsvox-aural--string-style text start others)))
+        (put-text-property start end 'personality 'inaudible text))
+       ((and mirrored emacsvox-flyspell-use-voice)
+        (remove-list-of-text-properties start end '(personality) text))))))
+
+(defun emacsvox-flyspell--style-word (text start end)
+  "Resolve the spelling voice across all runs in TEXT from START to END."
+  (while (< start end)
+    (let ((next (next-property-change start text end)))
+      (emacsvox-flyspell--word-voice text start next)
+      (setq start next))))
+
 (defun emacsvox-flyspell--annotate (text)
   "Add word-positioned spelling cues to a copy of captured TEXT.
 Voice feedback remains independent of the selected tone and earcon."
@@ -178,21 +214,7 @@ Voice feedback remains independent of the selected tone and earcon."
               (put-text-property position (1+ position)
                                  emacsvox-aural-positioned-facts-property
                                  (append entries (list facts)) result)))
-          (unless emacsvox-flyspell-use-voice
-            (let ((p position))
-              (while (< p end)
-                (let ((next (next-property-change p result end)))
-                  (put-text-property
-                   p next emacsvox-aural-source-faces-property
-                   (cl-remove-if
-                    (lambda (record) (memq (plist-get record :face)
-                                          '(flyspell-incorrect flyspell-duplicate)))
-                    (get-text-property p emacsvox-aural-source-faces-property result))
-                   result)
-                  (when (memq (get-text-property p 'personality result)
-                              '(voice-bolden voice-monotone-extra))
-                    (remove-text-properties p next '(personality nil) result))
-                  (setq p next))))))
+          (emacsvox-flyspell--style-word result position end))
         (setq position end)))
     result))
 
@@ -205,6 +227,9 @@ Voice feedback remains independent of the selected tone and earcon."
 
 (defvar emacsvox-flyspell--checking-unchanged-text nil
   "Non-nil during an automatic check with no pending text edits.")
+
+(defvar emacsvox-flyspell--navigating nil
+  "Non-nil when a movement triggered the automatic spelling check.")
 
 (defvar-local emacsvox-flyspell--sent-changes nil
   "Pending Flyspell change records created by successful message sends.")
@@ -229,33 +254,44 @@ Voice feedback remains independent of the selected tone and earcon."
 (with-eval-after-load 'message
   (advice-add 'message-send :around #'emacsvox-flyspell--mail-send))
 
+(defun emacsvox-flyspell--cue-enabled-p ()
+  "Return non-nil when a spelling check can use a tone or an earcon."
+  (or emacsvox-flyspell-use-tone
+      (and emacsvox-use-icons emacsvox-flyspell-use-earcon)))
+
 (defun emacsvox-flyspell--automatic-check (original &rest arguments)
   "Run ORIGINAL with ARGUMENTS and cue automatic spelling checks.
 Check and highlight mail setup and send edits quietly.
 Announce each misspelling at most once during an ordinary editing pass."
-  (let* ((emacsvox-use-icons
-          (and emacsvox-use-icons
-               (or (not (derived-mode-p 'message-mode))
-                   (eq flyspell-pre-buffer (current-buffer)))))
+  (let* ((checking-draft (and (derived-mode-p 'message-mode)
+                              (not (eq flyspell-pre-buffer (current-buffer)))))
+         (emacsvox-use-icons (and emacsvox-use-icons (not checking-draft)))
+         (emacsvox-flyspell-use-tone (and emacsvox-flyspell-use-tone (not checking-draft)))
          (emacsvox-flyspell--reported-errors (make-hash-table :test #'equal))
          (emacsvox-flyspell--checking-unchanged-text (null flyspell-changes))
-         (character-navigation
+         (start
           (and emacsvox-flyspell--checking-unchanged-text
-               (memq this-command '(forward-char backward-char left-char right-char))
                (eq flyspell-pre-buffer (current-buffer))
-               (integer-or-marker-p flyspell-pre-point)))
+               (integer-or-marker-p flyspell-pre-point)
+               flyspell-pre-point))
+         ;; Check before Flyspell visits each word in turn.
+         (emacsvox-flyspell--navigating (and start (/= start (point))))
+         (character-navigation
+          (and start (memq this-command '(forward-char backward-char left-char right-char))))
          (result
-          (let ((emacsvox-use-icons (and emacsvox-use-icons
-                                        (not character-navigation))))
+          (let ((emacsvox-use-icons (and emacsvox-use-icons (not character-navigation)))
+                (emacsvox-flyspell-use-tone
+                 (and emacsvox-flyspell-use-tone (not character-navigation))))
             (apply original arguments))))
     ;; Flyspell may check the preceding word while point is on a space.
     ;; Character feedback instead belongs to entry into the destination word.
-    (when (and character-navigation emacsvox-use-icons)
+    (when (and character-navigation (emacsvox-flyspell--cue-enabled-p))
       (when-let* ((overlay
                    (cl-find-if
                     (lambda (candidate)
                       (and (flyspell-overlay-p candidate)
-                           (eq (overlay-get candidate 'face) 'flyspell-incorrect)
+                           (memq (overlay-get candidate 'face)
+                                 '(flyspell-incorrect flyspell-duplicate))
                            (not (and (<= (overlay-start candidate) flyspell-pre-point)
                                      (< flyspell-pre-point (overlay-end candidate))))))
                     (overlays-at (point)))))
@@ -272,54 +308,199 @@ Announce each misspelling at most once during an ordinary editing pass."
             #'emacsvox-flyspell--automatic-check)
 
 (defun emacsvox--advice-flyspell-buffer-around (orig-fun &rest args)
-  "Silence icon."
-  (let ((emacsvox-use-icons nil)) (apply orig-fun args)))
+  "Run the scan without individual spelling cues."
+  (let ((emacsvox-use-icons nil) (emacsvox-flyspell-use-tone nil))
+    (apply orig-fun args)))
 
 (advice-add 'flyspell-buffer :around
             #'emacsvox--advice-flyspell-buffer-around)
 
 (defun emacsvox--advice-flyspell-region-around (orig-fun &rest args)
-  "Silence icon."
-  (let ((emacsvox-use-icons nil)) (apply orig-fun args)))
+  "Run the scan without individual spelling cues."
+  (let ((emacsvox-use-icons nil) (emacsvox-flyspell-use-tone nil))
+    (apply orig-fun args)))
 
 (advice-add 'flyspell-region :around
             #'emacsvox--advice-flyspell-region-around)
 
+(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+(declare-function emacsvox--correction-voice "emacsvox-advice-editing")
+(declare-function emacsvox--apply-correction-voice "emacsvox-advice-editing")
+
+(defun emacsvox-flyspell--muted-p (position)
+  "Check both the correction highlight and the original voice at POSITION."
+  (when (emacsvox-aural-voice-lock-enabled-p)
+    (let* ((current (get-text-property position 'personality))
+           (mirror (get-text-property position 'emacsvox--overlay-personality))
+           (original (if (and (consp mirror) (equal (car mirror) current))
+                         (cdr mirror) current)))
+      (or (emacsvox-aural-voice-inaudible-p (tts-get-style position))
+          (emacsvox-aural-voice-inaudible-p
+           (emacsvox-aural-filter-compatibility-voice
+            (or original
+                (tts-get-voice-for-face
+                 (or (get-text-property position 'face)
+                     (get-text-property position 'font-lock-face))))))))))
+
+(defun emacsvox-flyspell--word-protection (start end)
+  "Check START to END before Flyspell removes the original word.
+An explicit secret stays protected.  A fold or muted voice affects
+only automatic feedback about this replacement."
+  (let (protection)
+    (while (and (< start end) (not (eq protection 'secret)))
+      (cond
+       ((or (get-char-property start 'secret)
+            (emacsvox-aural--password-at-p start))
+        (setq protection 'secret))
+       ((or (invisible-p start) (emacsvox-flyspell--muted-p start))
+        (setq protection 'muted)))
+      (setq start (next-char-property-change start end)))
+    protection))
+
+(defun emacsvox-flyspell--replacement (start end protection)
+  "Return the spoken replacement from START to END, respecting PROTECTION."
+  (when (eq protection 'secret)
+    ;; Corrections can change every letter.  Partial source masks no
+    ;; longer identify the corresponding positions in the replacement.
+    (emacsvox--protect-yanked-range start end 'hidden t))
+  (if (eq protection 'muted) 'muted
+    (emacsvox-aural--describe-passwords
+     (emacsvox-aural-source-substring start end))))
+
+(defun emacsvox-flyspell--original-word (range)
+  "Read the original spelling in RANGE after Flyspell highlights it again."
+  (let* ((word (emacsvox-aural-source-substring (car range) (cdr range)))
+         (end (length word)))
+    ;; This whole result carries the cue.  Keep the spelling voice
+    ;; without also adding a second cue at the first letter.
+    (remove-list-of-text-properties 0 end '(emacsvox-flyspell-word) word)
+    (emacsvox-flyspell--style-word word 0 end)
+    (emacsvox-aural--describe-passwords word)))
+
+(defun emacsvox-flyspell--present-correction (outcome text)
+  "Present OUTCOME and TEXT once, leaving the suggestions available on screen."
+  (let* ((facts (pcase outcome
+                  ('original (emacsvox-flyspell--facts))
+                  ((or 'no-word 'no-suggestions) '(:events (operation-failed)))
+                  (_ '(:events (operation-completed)))))
+         (options
+          (list :module 'flyspell :occasion 'state-change
+                :facts (append (list :spelling-result outcome) facts)
+                :lane 'main :delivery-policy 'replaceable
+                :replacement-key 'speaker :interruption-policy 'lane
+                :compatibility-actions
+                (when (eq outcome 'corrected)
+                  (list (emacsvox-aural-compatibility-icon 'select-object 'after))))))
+    (if (eq text 'muted)
+        (apply #'emacsvox-aural-submit-actions options)
+      (apply #'emacsvox-aural-submit text options))))
+
+(defun emacsvox-flyspell--track-replacements (original arguments report &optional automatic)
+  "Call ORIGINAL with ARGUMENTS and REPORT the text each correction inserts.
+Pass REPORT the spoken replacement and its source protection.  During an
+AUTOMATIC correction also keep private suggestions out of the message log."
+  (let* ((source (current-buffer))
+         (insert-word flyspell-insert-function)
+         removed-at protection voice
+         (message-log-max message-log-max)
+         (before-change-functions
+          (cons (lambda (start end)
+                  (when (and (eq source (current-buffer)) (< start end)
+                             (or (not automatic)
+                                 (eq start (car-safe flyspell-auto-correct-region))))
+                    (setq removed-at start
+                          voice (emacsvox--correction-voice start end)
+                          protection (emacsvox-flyspell--word-protection start end))
+                    (when (and automatic (eq protection 'secret))
+                      (setq message-log-max nil))))
+                before-change-functions))
+         (flyspell-insert-function
+          (lambda (word)
+            (let ((start (point)))
+              (prog1 (funcall insert-word word)
+                (when (and (eq source (current-buffer)) (< start (point)))
+                  (when (eq start removed-at)
+                    (emacsvox--apply-correction-voice start (point) voice))
+                  (let ((guard (and (eq removed-at start) protection)))
+                    (funcall report (emacsvox-flyspell--replacement start (point) guard) guard))
+                  (setq removed-at nil protection nil voice nil)))))))
+    (apply original arguments)))
+
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-speak-messages)
+
 (defun emacsvox--advice-flyspell-auto-correct-word-around
     (orig-fun &rest args)
-  "Speak the correction we inserted."
-  (if (ems-interactive-p 'flyspell-auto-correct-word)
-      (ems-with-messages-silenced
-        (let ((result (apply orig-fun args)))
-          (tts-speak (car (flyspell-get-word nil)))
-          (when (sit-for 1)
-            (tts-notify (cl-second flyspell-auto-correct-ring)))
-          (when (sit-for 1)
-            (emacsvox-speak-message-again))
-          (emacsvox-icon 'select-object)
-          result))
-    (apply orig-fun args)))
+  "Read the replacement from this call to ORIG-FUN with ARGS.
+Leave point where Flyspell put it so the next command can cycle."
+  (if (not (ems-interactive-p 'flyspell-auto-correct-word))
+      ;; Correcting the previous word calls this command from Lisp.
+      ;; Keep Flyspell's own suggestion list for public corrections.
+      (let ((emacsvox-speak-messages (bound-and-true-p emacsvox-speak-messages))
+            (inhibit-message inhibit-message))
+        (emacsvox-flyspell--track-replacements
+         orig-fun args
+         (lambda (_text guard)
+           (when guard (setq emacsvox-speak-messages nil))
+           (when (eq guard 'secret) (setq inhibit-message t)))
+         t))
+    ;; An unchanged buffer alone cannot tell a correct word from one
+    ;; with no suggestions.  Observe Flyspell's own lookup and answer.
+    (let ((source (current-buffer))
+          (lookup (symbol-function 'flyspell-get-word))
+          (parse (symbol-function 'ispell-parse-output))
+          (inhibit-message inhibit-message)
+          (emacsvox-speak-messages nil)
+          outcome replacement original-range)
+      (prog1
+          (cl-letf (((symbol-function 'flyspell-get-word)
+                     (lambda (&rest arguments)
+                       (let ((word (apply lookup arguments)))
+                         (when (and (eq (current-buffer) source) (null outcome))
+                           (setq outcome (if word 'checking 'no-word)))
+                         word)))
+                    ((symbol-function 'ispell-parse-output)
+                     (lambda (&rest arguments)
+                       (let ((answer (apply parse arguments)))
+                         (when (and (eq (current-buffer) source) (eq outcome 'checking))
+                           (setq outcome
+                                 (cond ((or (eq answer t) (stringp answer)) 'already-correct)
+                                       ((and (consp answer) (null (nth 2 answer)))
+                                        'no-suggestions)
+                                       (t 'checked))))
+                         answer))))
+            (emacsvox-flyspell--track-replacements
+             orig-fun args
+             (lambda (text guard)
+               (setq replacement text)
+               ;; Flyspell checks the inserted word before it returns.
+               ;; Keep that check from flushing the previous suggestion.
+               (when (and (consp flyspell-auto-correct-region)
+                          (equal (car flyspell-auto-correct-ring) flyspell-auto-correct-word))
+                 (setq original-range (cons (car flyspell-auto-correct-region) (point)))
+                 (push original-range emacsvox-flyspell--read-errors))
+               (when (eq guard 'secret) (setq inhibit-message t)))
+             t))
+        (cond
+         (original-range
+          (emacsvox-flyspell--present-correction
+           'original (if (eq replacement 'muted) replacement
+                       (emacsvox-flyspell--original-word original-range))))
+         (replacement (emacsvox-flyspell--present-correction 'corrected replacement))
+         (t
+          (when-let* ((label (pcase outcome
+                               ('already-correct "Already correct")
+                               ('no-suggestions "No suggestions")
+                               ('no-word "No word"))))
+            (emacsvox-flyspell--present-correction outcome label))))))))
 
 (advice-add 'flyspell-auto-correct-word :around
             #'emacsvox--advice-flyspell-auto-correct-word-around)
 
-(defun emacsvox--advice-flyspell-unhighlight-at-before (position)
-  "handle highlight/unhighlight."
-  (let ((overlay-list (overlays-at position)) (o nil))
-    (while overlay-list
-      (setq o (car overlay-list))
-      (when (flyspell-overlay-p o)
-        (put-text-property (overlay-start o) (overlay-end o)
-                           'personality nil))
-      (setq overlay-list (cdr overlay-list)))))
-
-(advice-add 'flyspell-unhighlight-at :before
-            #'emacsvox--advice-flyspell-unhighlight-at-before)
-
-(defun emacsvox-flyspell--incorrect (start end possible)
-  "Cue a misspelling from START to END with corrections POSSIBLE.
-Leave Flyspell's highlighting intact, including for duplicate words."
-  (when (and emacsvox-use-icons (not (eq possible 'doublon))
+(defun emacsvox-flyspell--incorrect (start end _possible)
+  "Cue a spelling error or repeated word from START to END.
+Leave Flyspell's highlighting intact."
+  (when (and (emacsvox-flyspell--cue-enabled-p)
              ;; Both automatic checkers leave the current change at the head
              ;; of the queue while checking its word.
              (not (and emacsvox-flyspell--reported-errors
@@ -344,11 +525,14 @@ Leave Flyspell's highlighting intact, including for duplicate words."
                    (gethash key emacsvox-flyspell--reported-errors))
         (when emacsvox-flyspell--reported-errors
           (puthash key t emacsvox-flyspell--reported-errors))
-        (if emacsvox-flyspell-use-tone
-            (emacsvox-aural-submit-actions
-             :facts (emacsvox-flyspell--facts) :module 'flyspell
-             :occasion 'edit :lane 'main :interruption-policy 'none)
-          (when emacsvox-flyspell-use-earcon (emacsvox-icon 'help))))))
+        (emacsvox-aural-submit-actions
+         :facts (emacsvox-flyspell--facts) :module 'flyspell
+         :occasion (cond (emacsvox-flyspell--navigating 'navigation)
+                         ((eq ems--interactive-fn-name 'flyspell-word) 'inspection)
+                         (t 'edit))
+         ;; Append to character speech.  Replacing a pending cue can
+         ;; stop the letter already playing on a legacy server.
+         :lane 'main :delivery-policy 'ordered :interruption-policy 'none))))
   nil)
 
 (add-hook 'flyspell-incorrect-hook #'emacsvox-flyspell--incorrect)
@@ -362,12 +546,38 @@ Leave Flyspell's highlighting intact, including for duplicate words."
 (defvar emacsvox-flyspell--suggestion-count nil
   "Number of suggestions in the active native Flyspell correction.")
 
+(defun emacsvox-flyspell--private-word-p (word)
+  "Check WORD against the original spelling, including overlay masks."
+  (or (not (equal-including-properties word (emacsvox-aural--mask-passwords word)))
+      ;; The chooser supplies a property-free word, even for marked text.
+      (when-let* ((source (save-match-data
+                            (save-excursion (ignore-errors (flyspell-get-word)))))
+                  ((equal (car source) word)))
+        (eq (emacsvox-flyspell--word-protection (nth 1 source) (nth 2 source))
+            'secret))))
+
 (defun emacsvox-flyspell-correct-completing-read (candidates word)
   "Correct WORD from CANDIDATES through native completion.
 Publish the suggestion count dynamically so a speech-enabled completion
 frontend can include it in the initial presentation."
-  (let ((emacsvox-flyspell--suggestion-count (length candidates)))
-    (flyspell-correct-completing-read candidates word)))
+  (let* ((emacsvox-flyspell--suggestion-count (length candidates))
+         (private (emacsvox-flyspell--private-word-p word))
+         (default (propertize word 'emacsvox--default-value t))
+         (choices (if private
+                      (mapcar (lambda (text)
+                                (propertize text 'emacsvox-aural--password-source 'hidden))
+                              candidates)
+                    candidates)))
+    (when private
+      (put-text-property 0 (length default) 'emacsvox-aural--password-source 'hidden default))
+    ;; Keep presentation properties out of dictionary actions and edits.
+    (let ((answer (flyspell-correct-completing-read choices default)))
+      (cond
+       ((eq answer default) word)
+       ((and (consp answer) (eq (cdr answer) default)) (cons (car answer) word))
+       ((and private (memq answer choices))
+        (nth (cl-position answer choices :test #'eq) candidates))
+       (t answer)))))
 
 (defcustom emacsvox-flyspell-correct
   (and (locate-library "flyspell-correct") 'flyspell-correct)
@@ -385,18 +595,24 @@ remain available for explicit selection."
 
 ;; flyspell-correct is available on melpa:
 (cl-declaim (special flyspell-mode-map))
+
+(defun emacsvox-flyspell--setup-correction ()
+  "Install the selected optional correction interface and its keys."
+  (when emacsvox-flyspell-correct
+    (require emacsvox-flyspell-correct)
+    (define-key flyspell-mode-map (kbd "C-x .") 'flyspell-correct-at-point)
+    (define-key flyspell-mode-map (kbd "C-'") 'flyspell-correct-previous)
+    (define-key flyspell-mode-map (kbd "C-;") 'flyspell-correct-wrapper)
+    (when (eq emacsvox-flyspell-correct 'flyspell-correct)
+      (setq flyspell-correct-interface
+            #'emacsvox-flyspell-correct-completing-read))))
+
 (when
     (and (bound-and-true-p flyspell-mode-map)
          (locate-library "flyspell-correct"))
   (define-key flyspell-mode-map (kbd "s-b") 'flyspell-buffer)
   (define-key flyspell-mode-map (kbd "s-r") 'flyspell-region)
-  (define-key flyspell-mode-map (kbd "C-x .") 'flyspell-correct-at-point)
-  (define-key flyspell-mode-map (kbd "C-'") 'flyspell-correct-previous)
-  (define-key flyspell-mode-map (kbd "C-;") 'flyspell-correct-wrapper)
-  (require emacsvox-flyspell-correct)
-  (when (eq emacsvox-flyspell-correct 'flyspell-correct)
-    (setq flyspell-correct-interface
-          #'emacsvox-flyspell-correct-completing-read)))
+  (emacsvox-flyspell--setup-correction))
 
 (defconst emacsvox-flyspell--correct-targets
   '(flyspell-correct-next
@@ -406,61 +622,107 @@ remain available for explicit selection."
     flyspell-correct-region)
   "Commands supplied by the optional flyspell-correct package.")
 
-(defun emacsvox-flyspell--completion-owns-feedback-p ()
-  "Return non-nil when Vertico owns native correction feedback."
-  (and
-   (bound-and-true-p vertico-mode)
-   (boundp 'flyspell-correct-interface)
-   (memq
-    flyspell-correct-interface
-    '(emacsvox-flyspell-correct-completing-read
-      flyspell-correct-completing-read))))
+(defun emacsvox-flyspell--no-more-words ()
+  "Report the boundary of a search for a spelling error."
+  (emacsvox-aural-submit
+   "No more misspelled words" :module 'flyspell :occasion 'navigation
+   :facts '(:events (operation-failed))))
 
-(defmacro emacsvox-flyspell--define-correct-feedback (targets)
-  "Define feedback functions for flyspell-correct TARGETS."
-  (declare (indent 1) (debug (sexp)))
-  `(progn
-     ,@(mapcar
-        (lambda (target)
-          (let ((function
-                 (intern (format "emacsvox--advice-%s-after" target))))
-            `(defun ,function (&rest _)
-               "Speak the corrected word when completion did not own feedback."
-               (when (and (ems-interactive-p ',target)
-                          (not
-                           (emacsvox-flyspell--completion-owns-feedback-p)))
-                 (when-let* ((details (ignore-errors (flyspell-get-word nil)))
-                             (word (car-safe details))
-                             ((stringp word)))
-                   (tts-speak word))))))
-        targets)))
+(defvar emacsvox-flyspell--search-buffer nil
+  "Buffer awaiting the first word of a directional correction.")
 
-(emacsvox-flyspell--define-correct-feedback
-    (flyspell-correct-next
-     flyspell-correct-previous
-     flyspell-correct-at-point
-     flyspell-correct-wrapper
-     flyspell-correct-region))
+(defun emacsvox--advice-flyspell-correct-around (original &rest arguments)
+  "Confirm the replacement made by ORIGINAL with ARGUMENTS.
+A directional or region command calls the same correction command at
+each word.  Leave point and the result to the outer command."
+  (if-let* ((command ems--interactive-fn-name)
+            ((memq command emacsvox-flyspell--correct-targets))
+            ((ems-interactive-p command)))
+      (let* ((source (current-buffer))
+             (emacsvox-flyspell--search-buffer
+              (and (memq command '(flyspell-correct-wrapper flyspell-correct-previous
+                                   flyspell-correct-next))
+                   source))
+             (formatter ispell-format-word-function)
+             ;; A correctly spelled word bypasses the chooser.  Protect it
+             ;; before Ispell formats it for the echo area and Messages.
+             (ispell-format-word-function
+              (lambda (word)
+                (if (and (eq source (current-buffer))
+                         (emacsvox-flyspell--private-word-p word))
+                    (emacsvox-aural--describe-passwords
+                     (propertize word 'emacsvox-aural--password-source 'hidden))
+                  (funcall formatter word))))
+             ;; Two universal arguments reverse direction without enabling
+             ;; rapid correction.  The directional commands use any prefix.
+             (multiple
+              (pcase command
+                ('flyspell-correct-region t)
+                ('flyspell-correct-wrapper (member current-prefix-arg '((4) (64))))
+                ((or 'flyspell-correct-previous 'flyspell-correct-next) current-prefix-arg)))
+             (count 0) replacement)
+        (prog1
+            (emacsvox-flyspell--track-replacements
+             original arguments
+             (lambda (text _)
+               (cl-incf count)
+               (unless multiple (setq replacement text))))
+          ;; A number key can accept a suggestion before the completion
+          ;; frontend announces it.  Confirm only what reached the buffer.
+          (when (and multiple (> count 0))
+            (setq replacement (if (= count 1) "1 correction" (format "%d corrections" count))))
+          (cond
+           ((stringp replacement)
+            (emacsvox-aural-submit
+             replacement :module 'flyspell :occasion 'state-change
+             :facts '(:events (operation-completed) :spelling-result corrected)))
+           (emacsvox-flyspell--search-buffer (emacsvox-flyspell--no-more-words)))))
+    ;; A search calls flyspell-correct-at-point for each flagged word.
+    ;; Even a skip or a quit means the search found a word.
+    (when (eq emacsvox-flyspell--search-buffer (current-buffer))
+      (setq emacsvox-flyspell--search-buffer nil))
+    (apply original arguments)))
 
 (defun emacsvox-flyspell--install-correct-advice ()
   "Attach feedback to available flyspell-correct commands."
   (dolist (target emacsvox-flyspell--correct-targets)
-    (when (fboundp target)
-      (let ((function
-             (intern (format "emacsvox--advice-%s-after" target))))
-        (unless (advice-member-p function target)
-          (advice-add target :after function))))))
+    (when (and (fboundp target)
+               (not (advice-member-p #'emacsvox--advice-flyspell-correct-around target)))
+      (advice-add target :around #'emacsvox--advice-flyspell-correct-around))))
 
 (with-eval-after-load 'flyspell-correct
   (emacsvox-flyspell--install-correct-advice))
 
-(defun emacsvox--advice-flyspell-goto-next-error-after (&rest _)
-  "Speak the destination after interactive error movement."
-  (when (ems-interactive-p 'flyspell-goto-next-error)
-    (emacsvox-speak-line)))
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
-(advice-add 'flyspell-goto-next-error :after
-            #'emacsvox--advice-flyspell-goto-next-error-after)
+(defun emacsvox--advice-flyspell-goto-next-error-around (original &rest arguments)
+  "Read the error reached by ORIGINAL or report the boundary."
+  (if (not (ems-interactive-p 'flyspell-goto-next-error))
+      (apply original arguments)
+    (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+           restart
+           (emacsvox--message-presenter
+            (lambda (args value)
+              (pcase (car args)
+                ("Restarting from beginning of buffer" (setq restart "From the beginning"))
+                ("Restarting from end of the buffer" (setq restart "From the end"))
+                ("No more miss-spelled words" t)
+                (_ (and outer (funcall outer args value)))))))
+      (prog1 (apply original arguments)
+        ;; A backward jump can reach an error at the start of the buffer
+        ;; and still produce Flyspell's end-of-search message.
+        (if-let* ((flag (cl-find-if #'flyspell-overlay-p (overlays-at (point)))))
+            (emacsvox-aural-call-with-submission
+             #'emacsvox-speak--present-physical-line
+             :module 'flyspell :occasion 'navigation :facts '(:events (focus-entered))
+             :arguments (list nil nil (list 'flyspell-error (overlay-start flag)
+                                             (overlay-end flag))
+                              (and emacsvox-speak-messages (not inhibit-message) restart)))
+          (emacsvox-flyspell--no-more-words))))))
+
+(advice-remove 'flyspell-goto-next-error 'emacsvox--advice-flyspell-goto-next-error-after)
+(advice-add 'flyspell-goto-next-error :around
+            #'emacsvox--advice-flyspell-goto-next-error-around)
 
 (provide 'emacsvox-flyspell)
 ;;;  emacs local variables

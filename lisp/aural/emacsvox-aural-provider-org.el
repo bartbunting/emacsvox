@@ -129,7 +129,8 @@
                       timer-started timer-paused timer-stopped timer-set
                       timer-item-created
                       link-opened link-inserted link-stored link-previewed
-                      refile-completed subtree-archived
+                      refile-completed refile-copied refile-target
+                      refile-cache-cleared subtree-archived
                       visibility-changed sparse-tree-opened
                       note-changed agenda-file-changed
                       agenda-file-navigation
@@ -138,6 +139,13 @@
                       narrowed agenda-context-action agenda-undo
                       agenda-saved sync-completed agenda-inspected
                       export-completed publish-completed))
+    (org-checkbox-state
+     :kind attribute
+     :summary "The checkbox on an Org list item after a checkbox or radio command"
+     :owner org
+     :roles (org-item)
+     :value-type symbol
+     :allowed-values (checked unchecked partial absent))
     (org-table-row
      :kind attribute
      :summary "The one-based logical row of an Org table cell"
@@ -166,7 +174,7 @@
             org-content org-item org-paragraph org-agenda-entry org-table
             org-capture org-edit-buffer org-export org-source-block
             org-babel-result org-clock org-timer org-link org-action
-            org-table-row org-table-column org-table-presentation)
+            org-checkbox-state org-table-row org-table-column org-table-presentation)
   "Semantic identifiers interpreted by the Org integration.")
 
 (defconst emacsvox-org-aural-level-voices
@@ -220,6 +228,7 @@
      ((:id org-fragment-heading-folded
        :match
        (:role heading :module org :event state-changed
+        :org-action visibility-changed
         :visibility folded :requires (level) :occasion state-change)
        :render
        (:after
@@ -230,6 +239,7 @@
       (:id org-fragment-heading-expanded
        :match
        (:role heading :module org :event state-changed
+        :org-action visibility-changed
         :visibility expanded :requires (level) :occasion state-change)
        :render
        (:after
@@ -251,7 +261,7 @@
      :summary "Level two Org heading folded"
      :facts
      (:role heading :events (state-changed) :level 2 :visibility folded
-      :content "Implementation details")
+      :org-action visibility-changed :content "Implementation details")
      :context (:module org :mode org-mode :occasion state-change)))
   "Curated data-only previews for optional Org presentation features.")
 
@@ -287,7 +297,10 @@
          (:before
           ((:id org-heading-edit-open
             :kind cue
-            :cue open-object))))))
+            :cue open-object))))
+        (:id org-heading-delete-character
+         :match (:role heading :module org :occasion edit :edit-operation deletion)
+         :render (:before (:remove (org-heading-edit-open))))))
      :source "emacsvox-aural-provider-org"))
   (dolist (data (emacsvox-org-aural-feature-fragment-data))
     (unless (emacsvox-aural-feature-fragment-entry (plist-get data :id))

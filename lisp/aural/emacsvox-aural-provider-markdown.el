@@ -64,7 +64,7 @@
      :phases (before content after))
     (markdown-code-block
      :kind role
-     :summary "A fenced Markdown source-code block"
+     :summary "A fenced or indented Markdown code block"
      :owner markdown
      :occasions
      (navigation continuous state-change edit inspection notification)
@@ -76,6 +76,38 @@
      :occasions
      (navigation continuous state-change edit inspection notification)
      :phases (before content after))
+    (markdown-table-cell
+     :kind role
+     :summary "The selected cell in a Markdown table"
+     :owner markdown
+     :occasions (navigation edit state-change inspection)
+     :phases (before content after))
+    (markdown-table-row-number
+     :kind attribute
+     :summary "The logical row, counting from one and skipping separators"
+     :owner markdown
+     :roles (markdown-table-cell markdown-table-row)
+     :value-type integer)
+    (markdown-table-column-number
+     :kind attribute
+     :summary "The logical column of the selected cell, counting from one"
+     :owner markdown
+     :roles (markdown-table-cell markdown-table-row)
+     :value-type integer)
+    (markdown-table-action
+     :kind attribute
+     :summary "The completed Markdown table edit, including automatic row insertion"
+     :owner markdown
+     :value-type symbol
+     :allowed-values (insert-row delete-row move-row insert-column delete-column
+                      move-column align transpose))
+    (markdown-table-presentation
+     :kind attribute
+     :summary "Which part of the Markdown table the command describes"
+     :owner markdown
+     :roles (markdown-table-cell markdown-table-row)
+     :value-type symbol
+     :allowed-values (cell row column context dimensions))
     (markdown-footnote
      :kind role
      :summary "A Markdown footnote definition or reference"
@@ -90,6 +122,13 @@
      :occasions
      (navigation continuous state-change edit inspection notification)
      :phases (before content after))
+    (markdown-code-part
+     :kind attribute
+     :summary "The opening fence, code body or closing fence of a Markdown block"
+     :owner markdown
+     :roles (markdown-code-block)
+     :value-type symbol
+     :allowed-values (opening body closing))
     (markdown-language
      :kind attribute
      :summary "The declared language of a Markdown fenced code block"
@@ -116,7 +155,7 @@
      :owner markdown
      :roles
      (heading markdown-content markdown-list-item markdown-task markdown-link
-              markdown-code-block markdown-table-row markdown-footnote
+              markdown-code-block markdown-table-row markdown-table-cell markdown-footnote
               markdown-separator)
      :value-type symbol
      :allowed-values (line structural))
@@ -124,7 +163,7 @@
      :kind attribute
      :summary "Whether markup-stripping speech is enabled in a Markdown buffer"
      :owner markdown
-     :roles (markdown-content)
+     :roles (markdown-content markdown-code-block)
      :value-type symbol
      :allowed-values (enabled disabled))
     (checked
@@ -195,10 +234,33 @@
      (:id markdown-line-code-block-compatibility
       :match
       (:role markdown-code-block :module markdown :occasion navigation
-       :markdown-navigation-kind line)
+       :markdown-navigation-kind line :markdown-code-part opening)
       :render
       (:before
        ((:id markdown-line-code-block-cue :kind cue :cue open-object))))
+     (:id markdown-line-code-end
+      :match
+      (:role markdown-code-block :module markdown :occasion navigation
+       :markdown-navigation-kind line :markdown-code-part closing)
+      :render
+      (:before
+       ((:id markdown-line-code-end-cue :kind cue :cue close-object))))
+     (:id markdown-line-code-start-label
+      :match
+      (:role markdown-code-block :module markdown :occasion navigation
+       :markdown-navigation-kind line :markdown-code-part opening
+       :markdown-reading-mode-state enabled)
+      :render
+      (:before
+       ((:id markdown-line-code-start-speech :kind speech :text "Code block"))))
+     (:id markdown-line-code-end-label
+      :match
+      (:role markdown-code-block :module markdown :occasion navigation
+       :markdown-navigation-kind line :markdown-code-part closing
+       :markdown-reading-mode-state enabled)
+      :render
+      (:before
+       ((:id markdown-line-code-end-speech :kind speech :text "End of code block"))))
      (:id markdown-line-heading-compatibility
       :match
       (:role heading :module markdown :occasion navigation
@@ -237,17 +299,55 @@
       (:before
        ((:id markdown-structure-navigation-cue
          :kind cue :cue large-movement))))
-     (:id markdown-visibility-compatibility
+     (:id markdown-task-navigation-compatibility
       :match
-      (:module markdown :event visibility-changed :occasion state-change)
+      (:role markdown-task :module markdown :event markdown-structure-navigated
+       :occasion navigation)
       :render
       (:before
-       ((:id markdown-visibility-cue :kind cue :cue large-movement))))
+       (:remove (markdown-structure-navigation-cue)
+        :append ((:id markdown-task-navigation-cue :kind cue :cue mark-object)))))
+     (:id markdown-visibility-compatibility
+      :match
+      (:role heading :module markdown :event visibility-changed
+       :occasion state-change :visibility folded)
+      :render
+      (:before
+       ((:id markdown-visibility-cue :kind cue :cue close-object))))
+     (:id markdown-heading-opened
+      :match
+      (:role heading :module markdown :event visibility-changed
+       :occasion state-change :visibility expanded)
+      :render
+      (:before
+       ((:id markdown-visibility-cue :kind cue :cue open-object))))
      (:id markdown-edit-compatibility
       :match (:module markdown :event object-changed :occasion edit)
       :render
       (:before
        ((:id markdown-edit-cue :kind cue :cue large-movement))))
+     ,@(cl-loop
+        for (action cue label) in
+        '((insert-row open-object "Row inserted")
+          (delete-row delete-object "Row deleted")
+          (insert-column open-object "Column inserted")
+          (delete-column delete-object "Column deleted")
+          (move-row button)
+          (move-column button)
+          (align button "Table aligned")
+          (transpose button "Table transposed"))
+        for name = (format "markdown-table-%s" action)
+        collect
+        `(:id ,(intern name)
+          :match (:module markdown :occasion edit :event object-changed
+                  :markdown-table-action ,action)
+          :render
+          (:before
+           (:remove (markdown-edit-cue)
+            :append
+            ((:id ,(intern (concat name "-cue")) :kind cue :cue ,cue)
+             ,@(when label
+                 `((:id ,(intern (concat name "-label")) :kind speech :text ,label))))))))
      (:id markdown-operation-compatibility
       :match
       (:module markdown :event markdown-operation-completed

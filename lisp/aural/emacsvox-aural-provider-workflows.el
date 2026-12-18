@@ -214,10 +214,10 @@
      :kind attribute
      :summary "The kind of mail-reader view being presented"
      :owner core
-     :roles (mail-view)
+     :roles (mail-view message message-thread message-part field tree-indicator)
      :value-type symbol
      :allowed-values
-     (group summary article compose server search thread topic other))
+     (group summary article compose server search thread tree unthreaded topic other))
     (message-part-kind
      :kind attribute
      :summary "The kind of content part within a message"
@@ -234,6 +234,18 @@
      :kind attribute
      :summary "Quoted text without an active inline voice"
      :owner core :value-type boolean)
+    (mail-attachments-saved
+     :kind attribute
+     :summary "Number of attachments written by a save command"
+     :owner core :value-type integer)
+    (mail-threads-targeted
+     :kind attribute
+     :summary "Number of search threads targeted by a tag command"
+     :owner core :value-type positive-integer)
+    (mail-messages-targeted
+     :kind attribute
+     :summary "Number of individual messages targeted by a tag command"
+     :owner core :value-type positive-integer)
     (mail-action-kind
      :kind attribute
      :summary "The mail-reader operation whose feedback is being presented"
@@ -242,7 +254,7 @@
      :allowed-values
      (open close compose select unsubscribe catch-up restore list
            customize toggle-topic show hide scroll activate modify save
-           archive tag search refresh))
+           archive tag tag-undo search refresh))
     (mail-view-opened
      :kind event
      :summary "A mail reader view was opened or selected"
@@ -284,6 +296,12 @@
      :summary "A filesystem listing was opened or selected"
      :owner dired
      :occasions (navigation state-change)
+     :phases (before content after))
+    (button
+     :kind role
+     :summary "A button you can activate in an Emacs buffer"
+     :owner core
+     :occasions (navigation inspection state-change continuous)
      :phases (before content after))
     (confirmation-request
      :kind role

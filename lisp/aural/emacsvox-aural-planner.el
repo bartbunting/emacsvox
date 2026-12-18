@@ -52,6 +52,20 @@
                     position 'font-lock-face text)))
         (cons font-lock-face 'font-lock-face)))))
 
+(defun emacsvox-aural--muted-under-overlay-p (text position)
+  "Check the original voice beneath a mirrored highlight in TEXT at POSITION.
+Resolve local settings when reading.  They can change while the overlay
+stays in place.  A later explicit voice supersedes the mirror."
+  (let ((record (get-text-property position 'emacsvox--overlay-personality text)))
+    (and (consp record)
+         (equal (car record) (get-text-property position 'personality text))
+         (emacsvox-aural-voice-inaudible-p
+          (emacsvox-aural-filter-compatibility-voice
+           (or (cdr record)
+               (and (fboundp 'tts-get-voice-for-face)
+                    (tts-get-voice-for-face
+                     (car (emacsvox-aural--string-face-value text position))))))))))
+
 (defun emacsvox-aural--string-style (text position &optional face-snapshot)
   "Return legacy personality or FACE-SNAPSHOT-derived style in TEXT."
   (let* ((faces (emacsvox-aural--source-face-names face-snapshot))
@@ -75,9 +89,10 @@
     ;; A muted selection or source must still be silent.
     (when selection
       (setq selection (emacsvox-aural-filter-compatibility-voice selection)))
-    (if (emacsvox-aural-voice-inaudible-p selection)
-        selection
-      (or source selection))))
+    (cond
+     ((emacsvox-aural-voice-inaudible-p selection) selection)
+     ((emacsvox-aural--muted-under-overlay-p text position) 'inaudible)
+     (t (or source selection)))))
 
 (defun emacsvox-aural--next-non-nil-property
     (text position property limit)
@@ -109,6 +124,12 @@ Return LIMIT when PROPERTY has no later non-nil value in TEXT."
          (object-boundary
           (next-single-property-change
            position emacsvox-aural-object-property text limit)))
+    ;; Two touching single-character controls share the same icon
+    ;; value.  Their separate starts still identify two actions.
+    (when (eq (get-text-property position 'auditory-icon text) 'button)
+      (setq icon-boundary
+            (emacsvox-aural--next-non-nil-property
+             text position 'emacsvox-aural--button-start icon-boundary)))
     (if explicit
         (min object-boundary icon-boundary)
       (min
@@ -128,7 +149,7 @@ Return LIMIT when PROPERTY has no later non-nil value in TEXT."
     (dolist
         (property
          (list
-          'personality 'face 'font-lock-face
+          'personality 'emacsvox--overlay-personality 'face 'font-lock-face
           emacsvox-aural-source-faces-property
           'pause
           emacsvox-aural-facts-property

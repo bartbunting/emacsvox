@@ -291,27 +291,84 @@ Return the beginning of the inserted row."
       (should (advice-member-p function target)))))
 
 (ert-deftest emacsvox-notmuch-quit-interrupts-before-close-feedback ()
-  "Quitting a Notmuch view urgently replaces speech already in progress."
-  (with-temp-buffer
-    (rename-buffer "*notmuch quit test*" t)
-    (setq major-mode 'notmuch-search-mode)
-    (let ((ems--interactive-fn-name 'notmuch-bury-or-kill-this-buffer)
-          captured)
-      (cl-letf
-          (((symbol-function 'emacsvox-aural-submit)
-            (lambda (content &rest arguments)
-              (setq captured (cons content arguments)))))
-        (emacsvox--advice-notmuch-bury-or-kill-this-buffer-after))
-      (pcase-let* ((`(,content . ,arguments) captured)
-                   (actions
-                    (plist-get arguments :compatibility-actions)))
-        (should (string-match-p "notmuch quit test" content))
-        (should (eq (plist-get arguments :delivery-policy) 'urgent))
-        (should (= (length actions) 1))
-        (should
-         (eq
-          (emacsvox-aural-compatibility-action-value (car actions))
-          'close-object))))))
+  "Confirm a real exit, including a prefix that quits from the last row."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (rename-buffer "Fruit basket" t)
+      (setq-local header-line-format
+                  (concat "Fruit basket | " (propertize "Private" 'secret ?*) " Apples"))
+      (let ((destination (current-buffer)) (emacsvox-speak-messages nil))
+        (dolist (mode '(notmuch-search-mode notmuch-show-mode notmuch-tree-mode))
+          ;; Temporary buffers suppress the query functions that can refuse a kill.
+          (let ((source (generate-new-buffer " *Notmuch quit test*")))
+            (unwind-protect
+                (progn
+                  (switch-to-buffer source)
+                  (funcall mode)
+                  (let ((kill-buffer-query-functions (list #'ignore)))
+                    (pcase-let ((`(,wire ,plans ,_ ,_)
+                                 (emacsvox-test--command-output (key-binding "q"))))
+                      (should (eq mode major-mode))
+                      (should (= 1 (length plans)))
+                      (should (string-search "Buffer still open" wire))
+                      (should-not (string-search "/close-object." wire))))
+                  (let* ((prefix (eq mode 'notmuch-tree-mode))
+                         (command (key-binding (if prefix "n" "q"))))
+                    (pcase-let* ((`(,wire ,plans ,history ,log)
+                                  (emacsvox-test--command-output command (and prefix '(4))))
+                                 (plan (car plans))
+                                 (facts (emacsvox-aural-concrete-plan-facts plan)))
+                      (should (eq (current-buffer) destination))
+                      (should (equal '(destination-buffer destination-header)
+                                     (mapcar #'emacsvox-aural-concrete-plan-object-id plans)))
+                      (should (eq (plist-get facts :mail-action-kind) 'close))
+                      (should (memq 'mail-view-closed (plist-get facts :events)))
+                      (should (string-prefix-p "s\n" wire))
+                      (let ((icon (string-search "/close-object." wire))
+                            (name (string-search "Fruit" wire)))
+                        (should (< icon name))
+                        (should-not (string-search "/close-object." wire (1+ icon)))
+                        (should-not (string-search "Fruit" wire (1+ name))))
+                      (should (string-search "Apples" wire))
+                      (should-not (string-match-p "Private" (concat wire history log))))))
+              (when (buffer-live-p source) (kill-buffer source)))))))))
+
+(ert-deftest emacsvox-notmuch-tree-quit-preview-reads-the-selection ()
+  "Closing just the preview leaves the selected row in focus."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (let* ((tree (current-buffer))
+             (notmuch-tree-target-msg "found")
+             (preview (generate-new-buffer " *Notmuch preview*"))
+             (window (split-window-below)))
+        (unwind-protect
+            (progn
+              (let ((inhibit-read-only t))
+                (notmuch-tree-insert-forest
+                 '((((:id "a" :match t :date_relative "today"
+                      :headers (:From "Alice" :Subject "Coffee")))))))
+              (goto-char (point-min))
+              (setq-local notmuch-tree-message-window window)
+              (setq-local notmuch-tree-message-buffer preview)
+              (set-window-buffer window preview)
+              (pcase-let ((`(,wire ,plans ,history ,_)
+                           (emacsvox-test--command-output (key-binding "q"))))
+                (should (eq (current-buffer) tree))
+                (should-not (window-live-p window))
+                (should (= 1 (length plans)))
+                (should (string-search "Coffee" history))
+                (should (< (string-search "/close-object." wire) (string-search "Alice" wire)))
+                (should (string-search "Coffee" wire))))
+          (when (buffer-live-p preview) (kill-buffer preview)))))))
 
 (ert-deftest emacsvox-notmuch-mode-hooks-set-semantic-module ()
   "Notmuch buffers identify their semantic module independently of text."
@@ -831,6 +888,43 @@ Return the beginning of the inserted row."
       facts
       '(:module notmuch :mode notmuch-show-mode
         :occasion state-change)))))
+
+(ert-deftest emacsvox-notmuch-current-tags-in-search-and-show ()
+  "A removed tag stays in the display history but leaves speech and status cues."
+  (let ((emacsvox-notmuch-search-result-fields '(tags))
+        (emacsvox-notmuch-show-message-fields '(tags))
+        (notmuch-tag--format-cache (make-hash-table :test #'equal))
+        (notmuch-tag-added-formats '((".*" (concat "new " tag))))
+        (notmuch-tag-formats '(("quiet")))
+        (item '(:tags ("inbox" "project" "quiet" "unread")
+                :orig-tags ("inbox" "flagged" "removed" "quiet")))
+        events)
+    (let ((display (notmuch-tag-format-tags
+                    (plist-get item :tags) (plist-get item :orig-tags))))
+      (should (string-match-p "removed" display))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (emacsvox-test--notmuch-submission-recorder
+                  (lambda (event) (push event events)))))
+        (dolist (reader '(emacsvox-notmuch-speak-search-result
+                          emacsvox-notmuch-speak-show-message))
+          (setq events nil)
+          (funcall reader item)
+          (should (equal (nreverse events)
+                         '((icon mail-unread) (speak "inbox new project"))))))
+      (should (equal-including-properties
+               display
+               (notmuch-tag-format-tags
+                (plist-get item :tags) (plist-get item :orig-tags)))))))
+
+(ert-deftest emacsvox-notmuch-removed-tags-use-no-summary-budget ()
+  "Old tags cannot displace current information or add an omission notice."
+  (let ((emacsvox-notmuch--automatic-presentation-p t)
+        (emacsvox-notmuch-search-result-fields '(tags))
+        (emacsvox-notmuch-automatic-field-character-limit 200))
+    (should (equal
+             (emacsvox-notmuch-format-search-result
+              (list :tags '("work") :orig-tags (list (make-string 20000 ?a))))
+             "work"))))
 
 (ert-deftest emacsvox-notmuch-status-feedback-shares-message-facts ()
   "Status cues and message speech enter one semantic submission."
@@ -2299,6 +2393,8 @@ Return the beginning of the inserted row."
                     ((symbol-function 'yes-or-no-p)
                      (lambda (&rest _) (cl-incf refusals) nil))
                     ((symbol-function 'emacsvox-aural-submit)
+                     (lambda (&rest args) (push args spoken)))
+                    ((symbol-function 'emacsvox-aural-submit-actions)
                      (lambda (&rest args) (push args spoken))))
             (goto-char (button-start button))
             (save-window-excursion
@@ -2310,6 +2406,87 @@ Return the beginning of the inserted row."
             (should (equal (with-temp-buffer (insert-file-contents file) (buffer-string))
                            "original")))
         (delete-file file)))))
+
+(ert-deftest emacsvox-notmuch-view-part-falls-back-to-saving ()
+  "Use the actual save result when a viewer is unavailable or disabled."
+  (require 'emacsvox-advice)
+  (save-window-excursion
+    (with-temp-buffer
+      (let* ((button (emacsvox-notmuch-test--insert-part-row 2))
+             (folder (make-temp-file "notmuch-save" t))
+             (file (expand-file-name "saved.pdf" folder))
+             (notmuch-show-part-button-default-action 'notmuch-show-view-part)
+             (mm-enable-external nil)
+             (mm-default-directory folder)
+             (emacsvox-speak-messages nil)
+             (emacsvox-use-icons t)
+             (prompts 0)
+             (refusals 0)
+             submissions cues)
+        (unwind-protect
+            (cl-letf (((symbol-function 'notmuch-show-current-part-handle)
+                       (lambda (&rest _)
+                         (let ((content (generate-new-buffer " *Attachment*")))
+                           (with-current-buffer content
+                             (insert "Contents"))
+                           (mm-make-handle content '("application/pdf") nil nil
+                                           '("attachment" (filename . "report.pdf"))))))
+                      ((symbol-function 'notmuch-show-get-depth) (lambda () 0))
+                      ((symbol-function 'notmuch-mm-display-part-inline) #'ignore)
+                      ((symbol-function 'mailcap-mime-info) #'ignore)
+                      ((symbol-function 'read-file-name)
+                       (lambda (&rest _) (cl-incf prompts) file))
+                      ((symbol-function 'yes-or-no-p)
+                       (lambda (&rest _) (cl-incf refusals) nil))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (&rest args) (push args submissions)))
+                      ((symbol-function 'emacsvox-aural-submit-actions)
+                       (lambda (&rest args) (push args cues))))
+              (switch-to-buffer (current-buffer))
+              (dolist (location '(command beside on-button hidden-beside hidden-button))
+                (ert-info ((symbol-name location))
+                  (let ((key (if (eq location 'command) ". v" "RET"))
+                        (activate
+                         (lambda (key)
+                           ;; A related MIME part starts hidden.  The first
+                           ;; attempt to display it may fall back to saving.
+                           (when (memq location '(hidden-beside hidden-button))
+                             (button-put button :notmuch-part-hidden t)
+                             (button-put button :notmuch-lazy-part
+                                         (list nil emacsvox-notmuch-test--attachment
+                                               "application/pdf" 2 0 button)))
+                           (goto-char (button-start button))
+                           (when (memq location '(beside hidden-beside)) (beginning-of-line))
+                           (execute-kbd-macro (kbd key)))))
+                    (setq submissions nil cues nil)
+                    (funcall activate key)
+                    (should (equal (with-temp-buffer
+                                     (insert-file-contents file) (buffer-string))
+                                   "Contents"))
+                    (should (= 1 (length submissions)))
+                    (pcase-let* ((`(,text . ,args) (car submissions))
+                                 (facts (plist-get args :facts)))
+                      (should (equal text "Saved attachment report.pdf"))
+                      (should (eq 'notmuch (plist-get args :module)))
+                      (should (eq 'save (plist-get facts :mail-action-kind)))
+                      (should (equal '(operation-completed) (plist-get facts :events)))
+                      (should (equal '(save-object)
+                                     (mapcar #'emacsvox-aural-compatibility-action-value
+                                             (plist-get args :compatibility-actions)))))
+                    (should-not cues)
+                    (setq submissions nil)
+                    (write-region "Keep this" nil file nil 'silent)
+                    (funcall activate key)
+                    (should-not submissions)
+                    (should-not cues)
+                    (should (equal (with-temp-buffer
+                                     (insert-file-contents file) (buffer-string))
+                                   "Keep this"))
+                    (delete-file file))))
+              (should (= prompts 10))
+              (should (= refusals 5)))
+          (when (file-exists-p file) (delete-file file))
+          (delete-directory folder))))))
 
 (ert-deftest emacsvox-notmuch-show-view-part-confirms-filename ()
   "Viewing one part confirms the attachment that was opened."
@@ -2365,33 +2542,38 @@ Return the beginning of the inserted row."
             (speak "Saved attachment report.pdf"))))))))
 
 (ert-deftest emacsvox-notmuch-part-button-announces-visibility ()
-  "Toggling an inline attachment reports its resulting visibility."
-  (with-temp-buffer
-    (let ((button
-           (insert-text-button
-            "[ report.pdf: application/pdf ]"
-            'action #'ignore)))
-      (put-text-property
-       (point-min) (point-max)
-       :notmuch-part emacsvox-notmuch-test--attachment)
-      (goto-char (point-min))
-      (let ((ems--interactive-fn-name
-             'notmuch-show-part-button-default)
-            events)
-        (cl-letf
-            (((symbol-function 'emacsvox-aural-submit)
-              (emacsvox-test--notmuch-submission-recorder
-               (lambda (event) (push event events)))))
-          (emacsvox--advice-notmuch-show-part-button-default-around
-           (lambda (&optional part-button)
-             (button-put part-button :notmuch-part-hidden t)
-             'hidden)
-           button))
-        (should
-         (equal
-          (nreverse events)
-          '((icon close-object)
-            (speak "attachment report.pdf hidden"))))))))
+  "Return on the button reports the part once, just as it does beside it."
+  (save-window-excursion
+    (with-temp-buffer
+      (let* ((button (emacsvox-notmuch-test--insert-part-row 4 "Part content"))
+             (body (button-get button 'overlay))
+             (emacsvox-speak-messages nil)
+             (emacsvox-use-icons t)
+             events)
+        (switch-to-buffer (current-buffer))
+        (goto-char (+ 3 (button-start button)))
+        (should (eq (key-binding (kbd "RET")) 'push-button))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (&rest args) (push args events)))
+                  ((symbol-function 'emacsvox-aural-submit-actions)
+                   (lambda (&rest args) (push args events))))
+          (pcase-dolist (`(,hidden ,text ,cue ,action ,state)
+                         '((t "attachment report.pdf hidden" close-object hide folded)
+                           (nil "attachment report.pdf shown" open-object show expanded)))
+            (execute-kbd-macro (kbd "RET"))
+            (should (eq hidden (not (null (invisible-p (overlay-start body))))))
+            (should (= 1 (length events)))
+            (pcase-let* ((`(,spoken . ,args) (pop events))
+                         (facts (plist-get args :facts)))
+              (should (equal spoken text))
+              (should (eq 'notmuch (plist-get args :module)))
+              (should (eq 'attachment (plist-get facts :message-part-kind)))
+              (should (eq action (plist-get facts :mail-action-kind)))
+              (should (eq state (plist-get facts :visibility)))
+              (should (equal '(visibility-changed) (plist-get facts :events)))
+              (should (equal (list cue)
+                             (mapcar #'emacsvox-aural-compatibility-action-value
+                                     (plist-get args :compatibility-actions)))))))))))
 
 (ert-deftest emacsvox-notmuch-part-action-has-semantic-context ()
   "A MIME-part action submits its cue, text, and structured intent once."
@@ -2414,7 +2596,8 @@ Return the beginning of the inserted row."
        (equal
         (plist-get arguments :facts)
         '(:role message-part :message-part-kind attachment
-          :mail-action-kind save :events (operation-completed))))
+          :mail-action-kind save :events (operation-completed)
+          :mail-attachments-saved 1)))
       (should (eq (plist-get arguments :module) 'notmuch))
       (should (eq (plist-get arguments :occasion) 'state-change))
       (should (= (length actions) 1))
@@ -2508,44 +2691,117 @@ Return the beginning of the inserted row."
             (plist-get context :icons-enabled)
             icons-enabled)))))))
 
-(ert-deftest emacsvox-notmuch-show-save-attachments-confirms-completion ()
-  "Saving all message attachments gives one completion confirmation."
-  (let ((ems--interactive-fn-name 'notmuch-show-save-attachments)
-        events)
-    (cl-letf (((symbol-function 'notmuch-show-get-message-properties)
-               (lambda () emacsvox-notmuch-test--show-message))
-              ((symbol-function 'emacsvox-aural-submit)
-               (emacsvox-test--notmuch-submission-recorder
-                (lambda (event) (push event events)))))
-      (emacsvox--advice-notmuch-show-save-attachments-around
-       (lambda () 'saved)))
-    (should
-     (equal
-      (nreverse events)
-      '((icon save-object)
-        (speak "Finished saving attachments"))))))
-
-(ert-deftest emacsvox-notmuch-save-attachments-keeps-incomplete-scan-truthful ()
-  "A bounded unknown scan never produces a false no-attachment confirmation."
-  (let* ((ems--interactive-fn-name 'notmuch-show-save-attachments)
-         (emacsvox-notmuch-mime-depth-limit 1)
-         (message
-          (list :body (emacsvox-notmuch-test--nested-mime-body 20)))
-         events)
-    (cl-letf
-        (((symbol-function 'notmuch-show-get-message-properties)
-          (lambda () message))
-         ((symbol-function 'emacsvox-aural-submit)
-          (emacsvox-test--notmuch-submission-recorder
-           (lambda (event) (push event events)))))
-      (emacsvox--advice-notmuch-show-save-attachments-around
-       (lambda () 'saved)))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object)
-        (speak
-         "Finished saving attachments; attachment scan incomplete"))))))
+(ert-deftest emacsvox-notmuch-show-save-attachments-reports-files-written ()
+  "Exercise w, including declined queries and overwrites, with real MIME data."
+  (require 'emacsvox-advice)
+  (save-window-excursion
+    (with-temp-buffer
+      (setq major-mode 'notmuch-show-mode)
+      (use-local-map notmuch-show-mode-map)
+      (switch-to-buffer (current-buffer))
+      (let* ((folder (make-temp-file "notmuch-save" t))
+             (file (expand-file-name "selected.txt" folder))
+             (mm-default-directory folder)
+             (emacsvox-speak-messages nil)
+             (emacsvox-notmuch-mime-depth-limit 1)
+             (message (list :body (emacsvox-notmuch-test--nested-mime-body 20)))
+             (emacsvox-use-icons t)
+             (mail (concat "MIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=sample\n\n"
+                           "--sample\nContent-Type: text/plain\n"
+                           "Content-Disposition: attachment; filename=first.txt\n\nOne\n"
+                           "--sample\nContent-Type: text/plain\n"
+                           "Content-Disposition: attachment; filename=second.txt\n\nTwo\n"
+                           "--sample--\n"))
+             (prompts 0) (declines 0)
+             choices submissions)
+        (unwind-protect
+            (cl-letf (((symbol-function 'notmuch-show-get-message-properties)
+                       (lambda () message))
+                      ((symbol-function 'notmuch-show-get-message-id)
+                       (lambda (&rest _) "id:sample@example.test"))
+                      ((symbol-function 'notmuch--call-process)
+                       (lambda (&rest _) (insert mail) 0))
+                      ((symbol-function 'y-or-n-p)
+                       (lambda (&rest _)
+                         (pcase (pop choices)
+                           ('quit (signal 'quit nil))
+                           ('refused (user-error "Stopped"))
+                           ('failure (signal 'file-error '("Cannot write" "second.txt")))
+                           (answer answer))))
+                      ((symbol-function 'yes-or-no-p)
+                       (lambda (&rest _) (cl-incf declines) nil))
+                      ((symbol-function 'read-file-name)
+                       (lambda (&rest _) (cl-incf prompts) file))
+                      ((symbol-function 'emacsvox-aural-submit)
+                       (lambda (&rest args) (push args submissions))))
+              (setq choices '(nil nil))
+              (execute-kbd-macro "w")
+              (should-not choices)
+              (should-not (file-exists-p file))
+              (should (= 1 (length submissions)))
+              (pcase-let* ((`(,text . ,args) (pop submissions))
+                           (facts (plist-get args :facts)))
+                (should (equal text "No attachments saved"))
+                (should (= (plist-get facts :mail-attachments-saved) 0))
+                (should (memq 'has-attachments (plist-get facts :states)))
+                (should-not (memq 'operation-completed (plist-get facts :events)))
+                (should-not (plist-get args :compatibility-actions)))
+              (setq choices '(nil t))
+              (execute-kbd-macro "w")
+              (should-not choices)
+              (should (= prompts 1))
+              (should (equal (with-temp-buffer
+                               (insert-file-contents file) (string-trim (buffer-string)))
+                             "Two"))
+              (should (= (length submissions) 1))
+              (pcase-let* ((`(,text . ,args) (pop submissions))
+                           (facts (plist-get args :facts)))
+                (should (equal text "1 attachment saved"))
+                (should (= (plist-get facts :mail-attachments-saved) 1))
+                (should (eq (plist-get args :module) 'notmuch))
+                (should (eq (plist-get facts :mail-action-kind) 'save))
+                (should (equal (plist-get facts :events) '(operation-completed)))
+                (should (memq 'has-attachments (plist-get facts :states)))
+                (should (equal (mapcar #'emacsvox-aural-compatibility-action-value
+                                       (plist-get args :compatibility-actions))
+                               '(save-object))))
+              (setq choices '(t nil))
+              (execute-kbd-macro "w")
+              (should (= prompts 2))
+              (should (= declines 1))
+              (should (= 1 (length submissions)))
+              (let ((result (pop submissions)))
+                (should (equal (car result) "No attachments saved"))
+                (should-not (plist-get (cdr result) :compatibility-actions)))
+              (should (equal (with-temp-buffer
+                               (insert-file-contents file) (string-trim (buffer-string)))
+                             "Two"))
+              (pcase-dolist (`(,answer ,type)
+                             '((quit quit) (refused user-error) (failure file-error)))
+                (delete-file file)
+                (setq choices (list t answer))
+                (let ((err (condition-case data
+                               (call-interactively (key-binding "w"))
+                             ((quit error) data))))
+                  (should (eq (car-safe err) type))
+                  (should (string-search "1 attachment saved"
+                                         (emacsvox--command-error-text err)))
+                  (when (eq type 'file-error)
+                    (should (member "second.txt" (cdr err))))
+                  (should (equal (with-temp-buffer
+                                   (insert-file-contents file) (string-trim (buffer-string)))
+                                 "One"))
+                  (should-not submissions)))
+              (setq mail "Content-Type: text/plain\n\nPlain message.\n")
+              (execute-kbd-macro "w")
+              (should (= (length submissions) 1))
+              (pcase-let* ((`(,text . ,args) (pop submissions))
+                           (facts (plist-get args :facts)))
+                (should (equal text "No attachments to save"))
+                (should-not (memq 'operation-completed (plist-get facts :events)))
+                (should-not (memq 'has-attachments (plist-get facts :states)))))
+          (when (file-exists-p file) (delete-file file))
+          (delete-directory folder))))))
 
 (defun emacsvox-notmuch-test--insert-quote-mail (id parts)
   "Render an open synthetic message with ID and MIME PARTS."
@@ -2564,6 +2820,69 @@ Return the beginning of the inserted row."
   (goto-char (point-min))
   (search-forward text)
   (goto-char (match-beginning 0)))
+
+(ert-deftest emacsvox-notmuch-headers-with-only-a-subject ()
+  "When the one header stays visible, neither toggle claims to hide it."
+  (with-temp-buffer
+    (notmuch-show-mode)
+    (let ((notmuch-message-headers '("Subject"))
+          (notmuch-message-headers-visible t)
+          events)
+      (emacsvox-notmuch-test--insert-quote-mail
+       "Apricot" '((:id 1 :content-type "text/plain" :content "Message text")))
+      (let ((position (emacsvox-notmuch-test--find-text "Apricot")))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (emacsvox-test--notmuch-submission-recorder
+                    (lambda (event) (push event events)))))
+          (dolist (enabled '(nil t))
+            (setq events nil)
+            (call-interactively (key-binding "h"))
+            (should (eq (notmuch-show-headers-visible-p) enabled))
+            (should-not (invisible-p position))
+            (should (equal events '((speak "No additional headers"))))))))))
+
+(ert-deftest emacsvox-notmuch-headers-follow-message-visibility ()
+  "The header key reports a visible change or the setting for next opening."
+  (with-temp-buffer
+    (notmuch-show-mode)
+    (let ((notmuch-message-headers '("Subject" "From"))
+          (notmuch-message-headers-visible t)
+          (emacsvox-speak-messages nil)
+          events facts)
+      (emacsvox-notmuch-test--insert-quote-mail
+       "Headline" '((:id 1 :content-type "text/plain" :content "Text")))
+      (goto-char (point-min))
+      (let* ((message (notmuch-show-get-message-properties))
+             (start (overlay-start (plist-get message :headers-overlay)))
+             (record (emacsvox-test--notmuch-submission-recorder
+                      (lambda (event) (push event events)))))
+        (should-not (invisible-p start))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest args)
+                     (setq facts (plist-get args :facts))
+                     (apply record text args))))
+          (dolist (case '((close-object "Headers hidden" hide folded)
+                          (open-object "Headers shown" show expanded)
+                          (off "Headers off when opened" hide folded)
+                          (on "Headers on when opened" show folded)))
+            (when (eq (car case) 'off)
+              (notmuch-show-toggle-message)
+              (should-not (notmuch-show-message-visible-p)))
+            (setq events nil)
+            (call-interactively (key-binding "h"))
+            (should (eq (not (invisible-p start))
+                        (eq (nth 3 case) 'expanded)))
+            (should (equal (nreverse events)
+                           `((icon ,(car case)) (speak ,(nth 1 case)))))
+            (should (eq (plist-get facts :message-part-kind) 'header))
+            (should (eq (plist-get facts :mail-action-kind) (nth 2 case)))
+            (should (eq (plist-get facts :visibility) (nth 3 case)))
+            (should (equal (plist-get facts :events)
+                           (if (notmuch-show-message-visible-p)
+                               '(visibility-changed)
+                             '(state-changed)))))
+          (notmuch-show-toggle-message)
+          (should-not (invisible-p start)))))))
 
 (ert-deftest emacsvox-notmuch-single-quotation-key ()
   "J toggles one quote, including a one-line quote or a native excerpt."
@@ -2719,8 +3038,7 @@ Return the beginning of the inserted row."
   (dolist (unread '(t nil))
     (with-temp-buffer
       (setq major-mode 'notmuch-show-mode)
-      (let ((ems--interactive-fn-name 'notmuch-search-show-thread)
-            starts tags-before spoken-id)
+      (let (starts tags-before spoken-id)
         ;; Thread order need not be date order. Hidden and nonmatching unread
         ;; messages must not displace a message selected by this search.
         (dolist (row '(("read-root" 100 t t nil)
@@ -2749,7 +3067,7 @@ Return the beginning of the inserted row."
         (cl-letf (((symbol-function 'emacsvox-notmuch--submit-show-message)
                    (lambda (message &rest _)
                      (setq spoken-id (plist-get message :id)))))
-          (emacsvox--advice-notmuch-search-show-thread-after))
+          (emacsvox-notmuch--show-feedback))
         (should (equal (notmuch-show-get-message-id t)
                        (if unread "first-unread" "read-root")))
         (should (equal spoken-id (notmuch-show-get-message-id t)))
@@ -2795,7 +3113,6 @@ Return the beginning of the inserted row."
         (insert "  Message body\n")
         (let ((message (list :headers-overlay headers-overlay :message-visible t))
               (extent (cons (point-min) (point-max)))
-              (ems--interactive-fn-name 'notmuch-search-show-thread)
               captured)
           (goto-char (point-min))
           (cl-letf (((symbol-function 'notmuch-show-get-message-properties)
@@ -2806,7 +3123,7 @@ Return the beginning of the inserted row."
                       'emacsvox-notmuch--submit-show-message)
                      (lambda (&rest arguments)
                        (setq captured arguments))))
-            (emacsvox--advice-notmuch-search-show-thread-after))
+            (emacsvox-notmuch--show-feedback))
           (should
            (save-excursion
              (forward-line 1)
@@ -2992,6 +3309,60 @@ Return the beginning of the inserted row."
           (nreverse events)
           `((icon warn-user)
             (speak ,(nth 3 case)))))))))
+
+(ert-deftest emacsvox-notmuch-search-keys-empty ()
+  "Every deliberate search step reports an empty completed list once."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-search-mode)
+      (let ((inhibit-read-only t)
+            events)
+        (insert "End of search results.\n")
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (emacsvox-test--notmuch-submission-recorder
+                    (lambda (event) (push event events)))))
+          (dolist (emacsvox-speak-messages '(nil t))
+            (dolist (key '("<" ">" "n" "p" "SPC" "b" "DEL" "RET" "RET"))
+              (ert-info (key)
+                (setq events nil)
+                (call-interactively (key-binding (kbd key)))
+                (should (equal (nreverse events)
+                               '((icon warn-user) (speak "No search results"))))))))))))
+
+(ert-deftest emacsvox-notmuch-search-keys-page-and-open ()
+  "Page commands read the destination or boundary, including repeated Return."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-search-mode)
+      (let ((inhibit-read-only t)
+            (emacsvox-notmuch-search-result-fields '(subject))
+            (emacsvox-notmuch-search-status-icons '(("unread" . mail-unread)))
+            (emacsvox-speak-messages nil)
+            events)
+        (emacsvox-notmuch-test--insert-search-result
+         "First" '(:thread "first" :subject "Apple"))
+        (emacsvox-notmuch-test--insert-search-result
+         "Last" '(:thread "last" :subject "Pear" :tags ("unread")))
+        (insert "End of search results.\n")
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (emacsvox-test--notmuch-submission-recorder
+                    (lambda (event) (push event events)))))
+          (dolist (case '(("SPC" (icon mail-unread) (speak "Pear"))
+                          ("SPC" (icon warn-user) (speak "End of search results"))
+                          ("DEL" (speak "Apple"))
+                          ("b" (icon warn-user) (speak "Beginning of search results"))
+                          (">" (icon mail-unread) (speak "Pear"))
+                          ("n" (icon warn-user) (speak "End of search results"))
+                          ("RET" (icon warn-user) (speak "End of search results"))
+                          ("RET" (icon warn-user) (speak "End of search results"))))
+            (ert-info ((car case))
+              (setq events nil)
+              (call-interactively (key-binding (kbd (car case))))
+              (should (equal (nreverse events) (cdr case))))))))))
 
 (ert-deftest emacsvox-notmuch-search-navigation-detects-real-boundaries ()
   "Actual Notmuch movement functions expose both search boundaries."
@@ -3244,6 +3615,292 @@ Return the beginning of the inserted row."
         (when (buffer-live-p buffer)
           (kill-buffer buffer))))))
 
+(ert-deftest emacsvox-notmuch-tree-process-finishes-after-the-last-reply ()
+  "New data and an exit during split preview must wait for the first thread."
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (let* ((buffer (current-buffer))
+             (process 'tree-process)
+             (parser (generate-new-buffer " *tree-parser*"))
+             (properties (list (cons 'parse-buf parser)
+                               (cons 'sub-sentinel #'notmuch-tree-process-sentinel)))
+             (notmuch-tree-target-msg nil)
+             (notmuch-tree-open-target t)
+             (notmuch-hl-line nil)
+             exits
+             (notmuch-tree-process-exit-functions
+              (list (lambda (_proc)
+                      (push (buffer-substring-no-properties (point-min) (point-max))
+                            exits)))))
+        (cl-labels ((msg (name)
+                      (list :id name :match t :date_relative "today"
+                            :headers (list :From (format "%s <%s@example.org>" name name)
+                                           :Subject "Lunch"))))
+          (unwind-protect
+              (emacsvox-notmuch-test--with-fake-search-process
+                  (process buffer properties 'exit 0)
+                (cl-letf (((symbol-function 'notmuch-tree-show-message-in)
+                           (lambda ()
+                             ;; Reenter the real parser without a timer.  Stop
+                             ;; here if the sentinel killed the parser early.
+                             (notmuch-tree-process-filter
+                              process (prin1-to-string (list (list (msg "Cara")))))
+                             (notmuch-tree-process-filter process ")")
+                             (notmuch-start-notmuch-sentinel process "finished\n")
+                             (should (buffer-live-p parser)))))
+                  (notmuch-tree-process-filter
+                   process (concat "(" (prin1-to-string
+                                        (list (list (msg "Alice")
+                                                    (list (list (msg "Ben"))))))))
+                  (should-not (buffer-live-p parser))
+                  (should (= 1 (length exits)))
+                  (let ((text (car exits)))
+                    (should (< (string-search "Alice" text) (string-search "Ben" text)
+                               (string-search "Cara" text)
+                               (string-search "End of search results." text))))))
+            (when (buffer-live-p parser) (kill-buffer parser))))))))
+
+(ert-deftest emacsvox-notmuch-tree-scroll-with-no-preview ()
+  "Scroll keys explain a missing message window without a movement cue."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (with-temp-buffer
+    (notmuch-tree-mode)
+    (dolist (key '("SPC" "DEL"))
+      (pcase-let ((`(,wire ,plans ,_ ,_)
+                   (emacsvox-test--command-output (key-binding (kbd key)))))
+        (should (= 1 (length plans)))
+        (should (string-search "No message window" wire))
+        (should-not (string-search "/scroll." wire))))))
+
+(ert-deftest emacsvox-notmuch-tree-scroll-and-advance ()
+  "Space can open the next message or stay on the end marker."
+  ;; Notmuch tests visibility in the live preview before deciding to scroll.
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (let* ((tree (current-buffer))
+             (emacsvox-speak-messages nil)
+             (notmuch-tree-target-msg "found")
+             (notmuch-show-mark-read-tags nil)
+             (alice '(:id "a" :match t :date_relative "today"
+                      :headers (:From "Alice" :Subject "Coffee")
+                      :body ((:id 1 :content-type "text/plain" :content "First."))))
+             (ben '(:id "b" :match t :date_relative "today" :tags ("unread")
+                    :headers (:From "Ben" :Subject "Lunch")
+                    :body ((:id 1 :content-type "text/plain" :content "Second.")))))
+        (let ((inhibit-read-only t))
+          (notmuch-tree-insert-forest (list (list (list alice)) (list (list ben))))
+          (goto-char (point-max))
+          (insert "End of search results.\n"))
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'notmuch--run-show)
+                   (lambda (query &rest _) (copy-tree (if (member "id:a" query) alice ben)))))
+          (unwind-protect
+              (dolist (step '(("DEL" "Beginning of message" open)
+                              ("SPC" "Ben" next) ("SPC" "End of search results")
+                              ("SPC" "End of search results")))
+                (when (eq (nth 2 step) 'open) (notmuch-tree-show-message-in))
+                (pcase-let* ((`(,wire ,plans ,history ,_)
+                              (emacsvox-test--command-output (key-binding (kbd (car step))))))
+                  (should (eq tree (current-buffer)))
+                  (should (= (length plans) 1))
+                  (should (string-search (cadr step) wire))
+                  (should (string-search (cadr step) history))
+                  (when (eq (nth 2 step) 'next)
+                    (should (equal "b" (notmuch-tree-get-message-id t)))
+                    (should (string-search "/mail-unread." wire))
+                    (should-not (string-search "/scroll." wire)))))
+            (notmuch-tree-close-message-window)))))))
+
+(ert-deftest emacsvox-notmuch-tree-scroll-reads-just-new-lines ()
+  "Read only the newly exposed preview text, in either direction."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (let* ((tree (current-buffer))
+             (preview (generate-new-buffer " *Notmuch preview*"))
+             (window (split-window-below))
+             (emacsvox-notmuch-automatic-total-character-limit 60))
+        (unwind-protect
+            (progn
+              (setq-local notmuch-tree-message-window window)
+              (setq-local notmuch-tree-message-buffer preview)
+              (with-current-buffer preview
+                (dotimes (i 240)
+                  (insert (format "Row%03d " i) (propertize "Folded" 'invisible t)
+                          (propertize "Masked" 'secret ?*) " end.\n"))
+                (notmuch-show-mode)
+                (goto-char (point-min)))
+              (set-window-buffer window preview)
+              (redisplay t)
+              (dolist (key '("SPC" "SPC" "DEL"))
+                (pcase-let* ((start (window-start window)) (end (window-end window t))
+                             (`(,wire ,plans ,history ,log)
+                              (emacsvox-test--command-output (key-binding (kbd key))))
+                             (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                  (redisplay t)
+                  (should (eq tree (current-buffer)))
+                  (should (eq tree (window-buffer)))
+                  (should (string-search "/scroll." wire))
+                  (should-not (string-match-p "Folded\\|Masked" (concat wire history log)))
+                  (should (eq 'scroll (plist-get facts :mail-action-kind)))
+                  (should (eq 'tree (plist-get facts :mail-view-kind)))
+                  (should (string-search ":mail-view-kind tree" history))
+                  (should (eq 'page (plist-get facts :message-part-kind)))
+                  (should (= 1 (length plans)))
+                  (with-current-buffer preview
+                    (let* ((back (equal key "DEL"))
+                           (new (buffer-substring-no-properties
+                                 (if back (window-start window) end)
+                                 (if back start (window-end window t))))
+                           (expected (split-string new "[^0-9]+" t))
+                           (spoken (cl-loop for item in (split-string wire "[^a-zA-Z0-9]+" t)
+                                            when (string-match-p "^Row[0-9]+$" item)
+                                            collect (substring item 3))))
+                      (should (> (length expected) 3))
+                      (should (equal expected spoken)))))))
+          (kill-buffer preview))))))
+
+(ert-deftest emacsvox-notmuch-tree-repeated-preview-is-still-a-boundary ()
+  "Rebuilding a split preview on the first row does not advance the selection."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (let* ((tree (current-buffer))
+             (notmuch-tree-target-msg "found")
+             (notmuch-show-mark-read-tags nil)
+             (msg '(:id "a" :match t :date_relative "today"
+                    :headers (:From "Alice" :Subject "Coffee")
+                    :body ((:id 1 :content-type "text/plain" :content "Here.")))))
+        (let ((inhibit-read-only t))
+          (notmuch-tree-insert-forest (list (list (list msg)))))
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'notmuch--run-show) (lambda (&rest _) (copy-tree msg))))
+          (unwind-protect
+              (progn
+                (notmuch-tree-show-message-in)
+                (dolist (key '("p" "P"))
+                  (let ((wire (car (emacsvox-test--command-output (key-binding key)))))
+                    (should (eq tree (current-buffer)))
+                    (should (window-live-p notmuch-tree-message-window))
+                    (should (string-search "Beginning of search results" wire))
+                    (should-not (string-search "Coffee" wire)))))
+            (notmuch-tree-close-message-window)))))))
+
+(ert-deftest emacsvox-notmuch-tree-reports-boundaries ()
+  "The final row, end marker and trailing newline are distinct positions."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (let ((emacsvox-speak-messages nil)
+            (notmuch-tree-target-msg "found"))
+        (dolist (flat '(nil t))
+          (setq-local notmuch-tree-unthreaded flat)
+          (dolist (empty '(nil t))
+            (let ((inhibit-read-only t))
+              (erase-buffer)
+              (unless empty
+                (notmuch-tree-insert-forest
+                 '((((:id "a" :match t :date_relative "today"
+                      :headers (:From "Alice" :Subject "Coffee")))))))
+              (goto-char (point-max))
+              (insert "End of search results.\n"))
+            (dolist (step '(("p" 1 "Beginning") ("P" 1 "Beginning")
+                            ("N" 2 "End") ("n" 3 "End") ("n" 3 "End" t)
+                            ("RET" 2 "End") ("RET" 3 "End")
+                            ("<down>" 2 "End") ("<up>" 2 "End")))
+              (pcase-let ((`(,key ,line ,boundary . ,repeat) step))
+                (goto-char (if (equal key "<up>") (point-max) (point-min)))
+                (when (or repeat (equal key "RET"))
+                  (forward-line (- line (if empty 2 1))))
+                (pcase-let* ((`(,wire ,plans ,history ,_)
+                              (emacsvox-test--command-output (key-binding (kbd key))))
+                             (label (if empty "No search results"
+                                      (concat boundary " of search results"))))
+                  (should (= (cond ((and empty (member key '("N" "<down>"))) 2)
+                                   (empty (max 1 (1- line)))
+                                   (t line)) (line-number-at-pos)))
+                  (should (string-search label wire))
+                  (should (string-search "/warn-user." wire))
+                  (should-not (string-search "Alice" wire))
+                  (should (= 1 (length plans)))
+                  (should (eq (if flat 'unthreaded 'tree)
+                              (plist-get (emacsvox-aural-concrete-plan-facts
+                                          (car plans)) :mail-view-kind)))
+                  (should (equal '(operation-failed)
+                                 (plist-get (emacsvox-aural-concrete-plan-facts
+                                             (car plans)) :events)))
+                  (should (string-search label history)))))))))))
+
+(ert-deftest emacsvox-notmuch-tree-unthreaded-navigation ()
+  "The flat list uses actual status, sender and subject without tree levels."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (setq-local notmuch-tree-unthreaded t)
+      (let ((notmuch-tree-target-msg "found")
+            (emacsvox-speak-messages nil)
+            (emacsvox-notmuch-search-result-fields '(authors subject))
+            (emacsvox-notmuch-search-status-icons
+             '(("unread" . mail-unread) ("flagged" . mark-object))))
+        (let ((inhibit-read-only t))
+          (notmuch-tree-insert-forest
+           '((((:id "a" :match t :date_relative "today"
+                :headers (:From "Alice <a@example.org>" :Subject "Coffee"))))
+             (((:id "b" :match t :date_relative "today" :tags ("unread" "flagged")
+                :headers (:From "Ben <b@example.org>" :Subject "Lunch")))))))
+        (goto-char (point-min))
+        (dolist (step '(("n" "b" "Ben" "Lunch") ("P" "a" "Alice" "Coffee")
+                        ("N" "b" "Ben" "Lunch") ("p" "a" "Alice" "Coffee")
+                        ("<down>" "b" "Ben" "Lunch") ("<up>" "a" "Alice" "Coffee")))
+          (pcase-let* ((`(,key ,id ,name ,subject) step)
+                       (`(,wire ,plans ,history ,_)
+                        (emacsvox-test--command-output (key-binding (kbd key))))
+                       (facts (and plans (emacsvox-aural-concrete-plan-facts (car plans)))))
+            (should (equal id (notmuch-tree-get-message-id t)))
+            (should (= 1 (length plans)))
+            (should (string-search (concat "q {" name " ") wire))
+            (should (string-search (concat "q {" subject " ") wire))
+            (should-not (string-match-p "^q .*\\(?:Tree\\|Level\\|replying to\\)" wire))
+            (should (eq (equal id "b") (and (string-search "/mail-unread." wire) t)))
+            (should (eq (equal id "b") (and (string-search "/mark-object." wire) t)))
+            (should (equal '(focus-entered) (plist-get facts :events)))
+            (should (eq (equal id "b") (and (memq 'flagged (plist-get facts :states)) t)))
+            (should (eq 'unthreaded (plist-get facts :mail-view-kind)))
+            (should (string-search ":mail-view-kind unthreaded" history))
+            (should (string-search subject history))))
+        (let* ((emacsvox-aural-session-rules
+                '((:id flat-subject
+                   :match (:role field :field-kind subject :mail-view-kind unthreaded)
+                   :render (:content (:speak nil)))))
+               (wire (car (emacsvox-test--command-output (key-binding "n")))))
+          (should (string-search "q {Ben " wire))
+          (should-not (string-search "Lunch" wire)))))))
+
 (ert-deftest emacsvox-notmuch-tree-speaks-reply-relationships ()
   "Real Tree keys speak each selected row once, with its actual parent."
   (require 'notmuch-tree)
@@ -3363,7 +4020,8 @@ Return the beginning of the inserted row."
                        (setq submission-args args)
                        (push text spoken))))
             (let ((emacsvox-aural-session-rules
-                   '((:id enter :match (:role tree-indicator :event tree-entered)
+                   '((:id enter :match (:role tree-indicator :event tree-entered
+                                       :mail-view-kind tree)
                           :render (:content (:speak nil)
                                    :before (:replace ((:id enter :kind cue :cue open-object))))))))
               (forward-line 4)
@@ -3423,6 +4081,71 @@ Return the beginning of the inserted row."
             (should (equal (press "TAB") '("Nothing to fold here")))
             (should-not (queued-cues (car spoken) 'state-change t))))))))
 
+(ert-deftest emacsvox-notmuch-tree-read-the-row-after-the-command-returns ()
+  "Switch views and follow threads before Notmuch supplies the new rows."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-search-mode)
+      (let ((inhibit-read-only t))
+        (emacsvox-notmuch-test--insert-search-result "One" '(:thread "1" :subject "One"))
+        (emacsvox-notmuch-test--insert-search-result "Two" '(:thread "2" :subject "Two")))
+      (goto-char (point-min))
+      (let (tree pending (process 'tree-process)
+            (emacsvox-speak-messages nil) (notmuch-hl-line nil))
+        (cl-letf (((symbol-function 'notmuch-tree-worker)
+                   (lambda (query _context _target _open flat &rest _)
+                     (notmuch-tree-mode)
+                     (setq-local notmuch-tree-basic-query query)
+                     (setq-local notmuch-tree-unthreaded flat)
+                     (setq tree (current-buffer) pending t)))
+                  ((symbol-function 'get-buffer-process)
+                   (lambda (&optional buffer)
+                     (and pending (eq (or buffer (current-buffer)) tree) process)))
+                  ((symbol-function 'input-pending-p) #'ignore))
+          (unwind-protect
+              (dolist (step '(("M-RET" "1" "Alice") ("M-n" "2" "Ben")
+                              ("M-p" "1" "Alice") ("U" "1" "Alice" t)
+                              ("Z" "1" "Alice") ("U" "1" nil t)))
+                (pcase-let* ((`(,key ,id ,sender . ,flat) step)
+                             (command (key-binding (kbd key)))
+                             (`(,wire ,plans ,history ,_)
+                              (emacsvox-test--command-output
+                               (lambda ()
+                                 (interactive)
+                                 (call-interactively command)
+                                 (setq pending nil)
+                                 (should (eq tree (current-buffer)))
+                                 (should (equal notmuch-tree-basic-query (concat "thread:" id)))
+                                 (should (eq notmuch-tree-unthreaded (car flat)))
+                                 (let ((inhibit-read-only t)
+                                       (msg (list :id id :match t :date_relative "today"
+                                                  :headers (list :From sender :Subject "Coffee"))))
+                                   (when sender
+                                     (notmuch-tree-insert-forest (list (list (list msg)))))
+                                   (goto-char (point-max))
+                                   (insert "End of search results.\n")
+                                   (goto-char (point-min)))
+                                 (let ((status (symbol-function 'process-status))
+                                       (exit (symbol-function 'process-exit-status)))
+                                   (cl-letf (((symbol-function 'process-status)
+                                              (lambda (p) (if (eq p process) 'exit (funcall status p))))
+                                             ((symbol-function 'process-exit-status)
+                                              (lambda (p) (if (eq p process) 0 (funcall exit p)))))
+                                     (run-hook-with-args 'notmuch-tree-process-exit-functions
+                                                         process)))))))
+                  (should (= 1 (length plans)))
+                  (should (string-search (or sender "No search results") wire))
+                  (should (string-search (or sender "No search results") history))
+                  (if sender
+                      (should (string-search "Coffee" wire))
+                    (should (string-search "/warn-user." wire)))))
+            (setq pending nil)
+            (when (buffer-live-p tree)
+              (kill-buffer tree))))))))
+
 (ert-deftest emacsvox-notmuch-tree-entry-reads-only-the-untouched-selected-tree ()
   "A delayed Tree entry belongs to its own process and the selected buffer."
   (require 'notmuch-tree)
@@ -3469,24 +4192,28 @@ Return the beginning of the inserted row."
              (msg '(:id "reply" :match t :tags ("inbox") :date_relative "today"
                     :headers (:From "Reader" :Subject "Reply")
                     :body ((:id 1 :content-type "text/plain" :content "Reply body."))))
-             show spoken)
+             show spoken views)
         (let ((inhibit-read-only t)) (insert (propertize "Reply\n" :notmuch-message-properties msg)))
         (goto-char (point-min))
         (unwind-protect
             (cl-letf (((symbol-function 'notmuch--run-show) (lambda (&rest _) (copy-tree msg)))
                       ((symbol-function 'notmuch-tree-show-out) #'ignore)
                       ((symbol-function 'emacsvox-aural-submit)
-                       (lambda (text &rest _) (push text spoken))))
+                       (lambda (text &rest args)
+                         (push (plist-get (plist-get args :facts) :mail-view-kind) views)
+                         (push text spoken))))
               (setq show (notmuch-tree-show-message nil))
               (should (buffer-live-p show))
               (should-not spoken)
               (call-interactively (key-binding (kbd "RET")))
               (should (eq tree (current-buffer)))
               (should (equal spoken '("Reply\nReply body.")))
+              (should (equal views '(tree)))
               (setq spoken nil)
               (let ((current-prefix-arg '(4))) (call-interactively (key-binding (kbd "RET"))))
               (setq show (current-buffer))
               (should (eq major-mode 'notmuch-show-mode))
+              (should (equal views '(nil tree)))
               (should (equal spoken '("Reply\nReply body."))))
           (when (and (buffer-live-p show) (not (eq show tree))) (kill-buffer show)))))))
 
@@ -3920,7 +4647,7 @@ Return the beginning of the inserted row."
                          (facts (plist-get arguments :facts)))
               (should (equal content "Tags unchanged"))
               (should
-               (equal facts '(:role message :mail-action-kind tag)))
+               (equal facts '(:role message :mail-action-kind tag :mail-threads-targeted 1)))
               (should-not (plist-get facts :events))
               (should-not
                (plist-get arguments :compatibility-actions)))))))))
@@ -3956,7 +4683,7 @@ Return the beginning of the inserted row."
 (ert-deftest emacsvox-notmuch-search-tag-union-cannot-prove-message-changes ()
   "A multi-message thread can already display a tag held by one message."
   (dolist (case '((notmuch-search-add-tag "+work" "Tag changes applied")
-                  (notmuch-search-tag-all "-work" "Tag changes applied")
+                  (notmuch-search-tag-all "-work" "Tag changes applied. 1 thread targeted")
                   (notmuch-search-remove-tag "-absent" "Tags unchanged")))
     (with-temp-buffer
       (setq major-mode 'notmuch-search-mode)
@@ -3974,6 +4701,89 @@ Return the beginning of the inserted row."
                    (lambda (text &rest _) (push text spoken))))
           (funcall-interactively target (list (cadr case))))
         (should (equal spoken (list (nth 2 case))))))))
+
+(ert-deftest emacsvox-notmuch-target-count-respects-status-map ()
+  "A group reports its size without reading status tags or playing muted cues."
+  (dolist (icon '(nil mark-object))
+    (with-temp-buffer
+      (notmuch-search-mode)
+      (let ((inhibit-read-only t)
+            (emacsvox-notmuch-search-status-icons (list (cons "review" icon)))
+            (entry (copy-tree emacsvox-notmuch-test--search-result))
+            events)
+        (setf (plist-get entry :thread) "one"
+              (plist-get entry :query) '("thread:one" nil)
+              (plist-get entry :matched) 1
+              (plist-get entry :total) 1)
+        (emacsvox-notmuch-test--insert-rendered-search-result entry)
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'notmuch-tag) #'ignore)
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (emacsvox-test--notmuch-submission-recorder
+                    (lambda (event) (push event events)))))
+          (dolist (case '(("+review" mark-object) ("-review" deselect-object)))
+            (setq events nil)
+            (funcall-interactively #'notmuch-search-tag-all (list (car case)))
+            (should
+             (equal (nreverse events)
+                    (append (when icon (list (list 'icon (cadr case))))
+                            '((speak "Tag changes applied. 1 thread targeted"))))))
+          (setq events nil)
+          (funcall-interactively #'notmuch-search-tag-all '("+review" "+blue"))
+          (should
+           (equal (nreverse events)
+                  (append '((icon task-done))
+                          (when icon '((icon mark-object)))
+                          '((speak "Added blue. 1 thread targeted"))))))))))
+
+(ert-deftest emacsvox-notmuch-target-count-excludes-next-row ()
+  "A selection ending at the next thread names neither its sender nor its state."
+  (with-temp-buffer
+    (notmuch-search-mode)
+    (let ((inhibit-read-only t)
+          (emacsvox-use-icons t)
+          (emacsvox-aural-user-rules
+           '((:id quiet-pair
+              :match (:module notmuch :mail-threads-targeted 2 :legacy-cue task-done)
+              :render (:before (:remove (legacy-cue))))))
+          queries starts speech)
+      (dolist (id '("one" "two" "three"))
+        (let ((entry (copy-tree emacsvox-notmuch-test--search-result)))
+          (setf (plist-get entry :thread) id
+                (plist-get entry :query) (list (concat "thread:" id) nil)
+                (plist-get entry :subject) id
+                (plist-get entry :matched) 1
+                (plist-get entry :total) 1)
+          (push (emacsvox-notmuch-test--insert-rendered-search-result entry) starts)))
+      (goto-char (car starts))
+      (cl-letf (((symbol-function 'notmuch-tag)
+                 (lambda (query _changes &rest _) (push query queries)))
+                ((symbol-function 'tts-speak)
+                 (lambda (prepared) (push prepared speech))))
+        (funcall-interactively #'notmuch-search-add-tag '("+review") (point-min) (point))
+        (should (= (length queries) 1))
+        (should (string-match-p "thread:one" (car queries)))
+        (should (string-match-p "thread:two" (car queries)))
+        (should-not (string-match-p "thread:three" (car queries)))
+        (should (= (length speech) 1))
+        (should (equal (car speech) "Added review. 2 threads targeted"))
+        (let* ((plan (emacsvox-aural-concrete-plan-at 0 (pop speech)))
+               (facts (emacsvox-aural-concrete-plan-facts plan)))
+          (should (eq (plist-get facts :role) 'message-thread))
+          (should (equal (plist-get facts :events) '(message-marked)))
+          (should (eq (plist-get facts :mail-action-kind) 'tag))
+          (should (= (plist-get facts :mail-threads-targeted) 2))
+          (should-not (plist-get facts :states))
+          (should-not (emacsvox-aural-concrete-plan-before plan)))
+        (should (equal (plist-get (notmuch-search-get-result) :thread) "three"))
+        (funcall-interactively #'notmuch-search-add-tag '("+review") (point) (point))
+        (should (= (length speech) 1))
+        (let* ((plan (emacsvox-aural-concrete-plan-at 0 (car speech)))
+               (facts (emacsvox-aural-concrete-plan-facts plan)))
+          (should (= (plist-get facts :mail-threads-targeted) 1))
+          (should (memq 'task-done
+                        (mapcar #'emacsvox-aural-concrete-action-cue
+                                (emacsvox-aural-concrete-plan-before plan)))))))))
 
 (ert-deftest emacsvox-notmuch-search-region-reports-only-actual-tag-delta ()
   "A mixed Search region reports tags changed on at least one target."
@@ -4020,10 +4830,7 @@ Return the beginning of the inserted row."
         (setq events (nreverse events))
         (should (equal (car events) '(icon task-done)))
         (should (= (length events) 2))
-        (should
-         (string-prefix-p
-          "Added work\nBob Jones"
-          (cadr (cadr events))))))))
+        (should (equal (cadr events) '(speak "Added work. 2 threads targeted")))))))
 
 (ert-deftest emacsvox-notmuch-show-tag-reports-actual-change-once ()
   "A public interactive Show tag wrapper preserves and reports its result."
@@ -4129,11 +4936,8 @@ Return the beginning of the inserted row."
         (should (= first-start (point-min)))
         (setq events (nreverse events))
         (should (equal (car events) '(icon task-done)))
-        (should (= (length events) 3))
-        (should
-         (string-prefix-p
-          "Added work\nBob Jones"
-          (cadr (nth 2 events))))))))
+        (should (= (length events) 2))
+        (should (equal (cadr events) '(speak "Added work. 2 messages targeted")))))))
 
 (ert-deftest emacsvox-notmuch-direct-tag-errors-do-not-announce ()
   "A failed public tag command re-signals without feedback."
@@ -4224,30 +5028,166 @@ Return the beginning of the inserted row."
           (mark-object before)
           (mail-has-attachment before)))))))
 
-(ert-deftest emacsvox-notmuch-tag-menu-reports-structured-difference ()
-  "The common tag menu reports changes made by its nested tag command."
+(ert-deftest emacsvox-notmuch-tag-undo-describes-operation ()
+  "Undo names the inverse once without exposing the query or promising a restore."
+  (require 'emacsvox-test-speech)
+  (dolist (fixture '((notmuch-search-mode search)
+                     (notmuch-show-mode thread)
+                     (notmuch-tree-mode tree)
+                     (notmuch-tree-mode unthreaded t)))
+    (with-temp-buffer
+      (setq major-mode (car fixture))
+      (setq-local notmuch-tree-unthreaded (nth 2 fixture))
+      (let ((notmuch-tag-history
+             (list (list :query "id:private-id" :tag-changes
+                         (list "+flagged" "-inbox" (propertize "+private-tag" 'secret ?*)))))
+            (notmuch-buffer-refresh-function nil)
+            (emacsvox-speak-messages nil)
+            backend)
+        (cl-letf (((symbol-function 'notmuch-tag)
+                   (lambda (&rest args) (push args backend))))
+          (pcase-let* ((`(,wire ,plans ,history ,log)
+                        (emacsvox-test--command-output 'notmuch-tag-undo))
+                       (plan (car plans))
+                       (facts (emacsvox-aural-concrete-plan-facts plan)))
+            (should (equal backend
+                           '(("id:private-id" ("-flagged" "+inbox" "-private-tag") t))))
+            (should-not notmuch-tag-history)
+            (should (= (length plans) 1))
+            (should (string-match-p "Undo.*Remove flagged.*Add inbox"
+                                    (replace-regexp-in-string "\n" " " wire)))
+            (should-not (string-match-p "private-" (concat wire history log)))
+            (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                        'notmuch))
+            (should (eq (plist-get facts :mail-action-kind) 'tag-undo))
+            (should (eq (plist-get facts :mail-view-kind) (cadr fixture)))
+            (should (string-match-p "tag-undo" history)))
+          (should-error (call-interactively #'notmuch-tag-undo))
+          (should (= (length backend) 1)))))))
+
+(ert-deftest emacsvox-notmuch-tag-undo-retains-refresh-errors ()
+  "A delayed refresh after undo reports failure, and only failure."
+  (dolist (status '(0 1))
+    (with-temp-buffer
+      (notmuch-search-mode)
+      (let ((buffer (current-buffer))
+            (notmuch-tag-history '((:query "thread:one" :tag-changes ("-inbox"))))
+            (notmuch-buffer-refresh-function
+             (lambda ()
+               (interactive)
+               (emacsvox-notmuch--track-search-process 'refresh)))
+            properties events)
+        (emacsvox-notmuch-test--with-fake-search-process
+            ('process buffer properties 'exit status)
+          (cl-letf (((symbol-function 'notmuch-tag) #'ignore)
+                    ((symbol-function 'emacsvox-aural-submit)
+                     (emacsvox-test--notmuch-submission-recorder
+                      (lambda (event) (push event events))))
+                    ((symbol-function 'emacsvox-notmuch--search-completion-feedback)
+                     (lambda (&rest args) (push (car (last args)) events))))
+            (call-interactively #'notmuch-tag-undo)
+            (should (eq emacsvox-notmuch--tracked-search-process 'process))
+            (emacsvox--advice-notmuch-search-process-sentinel-after 'process nil)
+            (should-not emacsvox-notmuch--tracked-search-process)
+            (should (equal (nreverse events)
+                           (append '((speak "Undo. Add inbox"))
+                                   (when (= 1 status) '("Search refresh failed")))))))))))
+
+(ert-deftest emacsvox-notmuch-tag-menu-uses-active-region ()
+  "The chosen action can affect two threads while point is on the third."
   (with-temp-buffer
-    (setq major-mode 'notmuch-show-mode)
-    (let ((ems--interactive-fn-name 'notmuch-tag-jump)
-          (tag-states
-           '(("inbox" "unread")
-             ("flagged" "unread")))
-          (calls 0)
-          feedback)
-      (cl-letf
-          (((symbol-function 'emacsvox-notmuch--current-tags)
-            (lambda () (pop tag-states)))
-           ((symbol-function 'emacsvox-notmuch--show-tag-feedback)
-            (lambda (changes) (setq feedback changes))))
-        (should
-         (eq
-          (emacsvox--advice-notmuch-tag-jump-around
-           (lambda (&rest _)
-             (cl-incf calls)
-             'tagged))
-          'tagged)))
-      (should (= calls 1))
-      (should (equal feedback '("+flagged" "-inbox"))))))
+    (notmuch-search-mode)
+    (let ((inhibit-read-only t)
+          (transient-mark-mode t)
+          (notmuch-tagging-keys '(("a" ("-inbox") "Archive")))
+          start events queries)
+      (dolist (id '("one" "two" "three"))
+        (let ((entry (copy-tree emacsvox-notmuch-test--search-result)))
+          (setf (plist-get entry :thread) id
+                (plist-get entry :query) (list (concat "thread:" id) nil))
+          (setq start (emacsvox-notmuch-test--insert-rendered-search-result entry))))
+      (goto-char start)
+      (set-mark (point-min))
+      (cl-letf (((symbol-function 'notmuch-jump)
+                 (lambda (choices _prompt)
+                   (funcall (nth 2 (assoc "a" choices)))))
+                ((symbol-function 'notmuch-tag)
+                 (lambda (query _changes &rest _) (push query queries)))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (emacsvox-test--notmuch-submission-recorder
+                  (lambda (event) (push event events)))))
+        (call-interactively (key-binding "k"))
+        (should (= (length queries) 1))
+        (should (string-match-p "thread:two" (car queries)))
+        (should-not (string-match-p "thread:three" (car queries)))
+        (should (equal (nreverse events)
+                       '((icon task-done) (speak "Removed inbox. 2 threads targeted"))))))))
+
+(ert-deftest emacsvox-notmuch-tag-menu-search ()
+  "A menu choice can affect messages without changing a thread's tag union."
+  (dolist (count '(1 3))
+    (with-temp-buffer
+      (notmuch-search-mode)
+      (let ((inhibit-read-only t)
+            (notmuch-tagging-keys '(("f" ("+flagged") "Flag")))
+            (entry (copy-tree emacsvox-notmuch-test--search-result))
+            backend events)
+        (setf (plist-get entry :thread) "one"
+              (plist-get entry :total) count
+              (plist-get entry :matched) count
+              (plist-get entry :query) '("thread:one" nil))
+        (emacsvox-notmuch-test--insert-rendered-search-result entry)
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'notmuch-jump)
+                   (lambda (choices _prompt)
+                     (funcall (nth 2 (assoc "f" choices)))))
+                  ((symbol-function 'notmuch-tag)
+                   (lambda (_query changes &rest _) (push changes backend)))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (emacsvox-test--notmuch-submission-recorder
+                    (lambda (event) (push event events)))))
+          (call-interactively (key-binding "k"))
+          (should (equal backend '(("+flagged"))))
+          (should (equal events
+                         (if (= count 1)
+                             '((speak "Tags unchanged"))
+                           '((speak "Tag changes applied"))))))))))
+
+(ert-deftest emacsvox-notmuch-tag-menu-show ()
+  "Check a real menu action, a repeat, reverse tagging and no choice."
+  (with-temp-buffer
+    (notmuch-show-mode)
+    (let ((notmuch-tagging-keys '(("t" ("+work") "Work")))
+          (emacsvox-notmuch-show-message-fields '(subject))
+          (emacsvox-notmuch-show-status-icons nil)
+          (choice "t")
+          events backend)
+      (emacsvox-notmuch-test--insert-quote-mail
+       "Apricot" '((:id 1 :content-type "text/plain" :content "Text")))
+      (goto-char (point-min))
+      (cl-letf (((symbol-function 'notmuch-jump)
+                 (lambda (choices _prompt)
+                   (when choice (funcall (nth 2 (assoc choice choices))))))
+                ((symbol-function 'notmuch-tag)
+                 (lambda (_query changes &rest _) (push changes backend)))
+                ((symbol-function 'emacsvox-aural-submit)
+                 (emacsvox-test--notmuch-submission-recorder
+                  (lambda (event) (push event events)))))
+        (call-interactively (key-binding "k"))
+        (should (equal (nreverse events)
+                       '((icon task-done) (speak "Added work\nApricot"))))
+        (setq events nil)
+        (call-interactively (key-binding "k"))
+        (should (equal events '((speak "Tags unchanged"))))
+        (setq events nil)
+        (let ((current-prefix-arg '(4)))
+          (call-interactively (key-binding "k")))
+        (should (equal (nreverse events)
+                       '((icon task-done) (speak "Removed work\nApricot"))))
+        (setq choice nil events nil)
+        (call-interactively (key-binding "k"))
+        (should-not events)
+        (should (equal backend '(("-work") ("+work") ("+work"))))))))
 
 (ert-deftest emacsvox-notmuch-automatic-mark-read-remains-silent ()
   "Programmatic mark-seen activity does not produce action feedback."
@@ -5200,6 +6140,45 @@ Return the beginning of the inserted row."
       (select-frame-set-input-focus origin)
       (delete-frame other))))
 
+(ert-deftest emacsvox-notmuch-delayed-search-keeps-the-source-in-recent-feedback ()
+  "Name the original search in Recent Feedback without speaking its query."
+  (require 'emacsvox-test-speech)
+  (require 'emacsvox-aural-recent-feedback)
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer (generate-new-buffer-name "*notmuch-search-subject:Apricot*"))
+      (let ((owner (current-buffer))
+            (emacsvox-notmuch-search-completion-style 'summary)
+            entry)
+        (emacsvox-notmuch-test--insert-search-result
+         "First result" (copy-tree emacsvox-notmuch-test--search-result))
+        (dolist (protected '(nil t))
+          (when protected
+            (setq-local header-line-format (copy-sequence (buffer-name)))
+            (let ((start (string-search "Apricot" header-line-format)))
+              (put-text-property start (+ start 7) 'secret ?* header-line-format)))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (pcase-let ((`(,wire (,plan) ,history ,log)
+                         (emacsvox-test--command-output
+                          (lambda ()
+                            (interactive)
+                            (emacsvox-notmuch--announce-search-complete
+                             '(:kind search) owner)
+                            (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                            (setq entry (cadr (emacsvox-aural-recent-feedback--entry
+                                               (car emacsvox-aural-presentation-history))))))))
+              (should (eq (window-buffer) (current-buffer)))
+              (should (string-search "Search complete" wire))
+              (should-not (string-search "Apricot" wire))
+              (should (equal (aref entry 0) "Search complete, 1 thread"))
+              (should (equal (aref entry 2)
+                             (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                        :source-buffer-name)))
+              (if protected
+                  (should-not (string-search "Apricot" (concat history log (aref entry 2))))
+                (should (equal (buffer-name owner) (aref entry 2)))))))))))
+
 (ert-deftest emacsvox-notmuch-background-search-notification-is-generic ()
   "Background completion omits query and message metadata from notifications."
   (let ((buffer (generate-new-buffer " *emacsvox-notmuch-background-test*"))
@@ -5227,6 +6206,76 @@ Return the beginning of the inserted row."
      (equal
       events
       '((icon task-done) (notify "Search complete, 1 thread"))))))
+
+(ert-deftest emacsvox-notmuch-poll-announces-progress-once-before-refresh ()
+  "G speaks one ordered progress report.  Refresh has its own setting."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-search-mode)
+      (let ((notmuch-poll-script "")
+            (notmuch-buffer-refresh-function
+             (lambda ()
+               (interactive)
+               (emacsvox-notmuch--announce-search-complete
+                '(:kind refresh) (current-buffer)))))
+        (dolist (case '((t nil nil summary) (t nil nil silent)
+                        (nil nil nil summary) (t t nil summary)
+                        (t nil "Polling mail" summary)))
+          (pcase-let* ((`(,messages ,inhibited ,filter ,style) case)
+                       (emacsvox-speak-messages messages)
+                       (emacsvox-notmuch-search-completion-style style)
+                       (inhibit-message inhibited)
+                       (ems--message-filter (or filter "Unrelated text"))
+                       (emacsvox-last-message nil)
+                       (progress (and messages (not inhibited) (not filter)))
+                       (count (eq style 'summary))
+                       (`(,wire ,plans . ,_) (emacsvox-test--command-output (key-binding "G"))))
+            (should (= (length plans) (+ (if progress 1 0) (if count 1 0))))
+            (should-not (string-match-p "^s$" wire))
+            (should-not (string-match-p "^q {.*done" wire))
+            (should (eq progress (and (string-search "Polling mail" wire) t)))
+            (should (eq count (and (string-search "Search refreshed" wire) t)))
+            (when (and progress count)
+              (should (< (string-search "Polling mail" wire)
+                         (string-search "Search refreshed" wire))))
+            (dolist (plan plans)
+              (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+                (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                            'notmuch))
+                (should (eq (plist-get facts :mail-view-kind) 'search))
+                (should (eq (plist-get facts :mail-action-kind) 'refresh))
+                (should (equal (plist-get facts :events)
+                               (when (and count (eq plan (car (last plans))))
+                                 '(refresh-completed))))))))))))
+
+(ert-deftest emacsvox-notmuch-poll-preserves-other-messages-and-failure ()
+  "An unavailable speaker must not prevent the poll or hide its error."
+  (require 'emacsvox-advice)
+  (with-temp-buffer
+    (notmuch-search-mode)
+    (let* ((notmuch-poll-script "test-poll")
+           (emacsvox-speak-messages t)
+           (ems--message-filter "Unrelated text")
+           (inhibit-message nil)
+           (notmuch-buffer-refresh-function
+            (lambda () (interactive) (ert-fail "Refreshed after a failed poll")))
+           progress reports
+           (emacsvox--message-presenter
+            (lambda (args _value) (push args reports))))
+      (cl-letf (((symbol-function 'notmuch--call-process)
+                 (lambda (&rest _)
+                   (message "Poll script warning")
+                   1))
+                ((symbol-function 'emacsvox-notmuch--submit-text-feedback)
+                 (lambda (_facts _occasion _icon text &rest _)
+                   (setq progress text)
+                   (error "No speaker"))))
+        (let ((err (should-error (call-interactively (key-binding "G")))))
+          (should (string-search "test-poll" (error-message-string err))))
+        (should (equal progress "Polling mail"))
+        (should (member '("Poll script warning") reports))))))
 
 (ert-deftest emacsvox-notmuch-focused-refresh-uses-interruptible-main-speech ()
   "Refresh counts share navigation's lane without cutting off the current row."
@@ -5538,6 +6587,64 @@ Return the beginning of the inserted row."
       (when (buffer-live-p owner) (kill-buffer owner))
       (when (buffer-live-p parse-buffer) (kill-buffer parse-buffer)))))
 
+(ert-deftest emacsvox-notmuch-search-failure-omits-the-query ()
+  "Notmuch logs the diagnostic.  Its second message must not replay the query."
+  (require 'emacsvox-test-speech)
+  (dolist (kind '(refresh search global))
+    (ert-info ((symbol-name kind))
+      (with-temp-buffer
+        (notmuch-search-mode)
+        (let* ((parse (generate-new-buffer " *search parser*"))
+               (stderr (generate-new-buffer " *search error*"))
+               (diagnostic "Invalid search date:PrivateAmber")
+               (emacsvox-speak-messages t)
+               (emacsvox-last-message nil)
+               (emacsvox-notmuch-search-completion-style 'silent)
+               (process
+                (make-process
+                 :name "test-search-error" :buffer (current-buffer)
+                 :command (list (expand-file-name invocation-name invocation-directory)
+                                "-Q" "--batch" "--eval" "(kill-emacs 1)")
+                 :connection-type 'pipe :noquery t :sentinel #'ignore)))
+          (unwind-protect
+              (progn
+                (with-current-buffer stderr (insert diagnostic))
+                (process-put process 'parse-buf parse)
+                (process-put process 'err-buffer stderr)
+                (process-put process 'sub-sentinel #'notmuch-search-process-sentinel)
+                (if (eq kind 'global)
+                    (let ((this-command 'notmuch-refresh-all-buffers))
+                      (emacsvox--advice-notmuch-search-around #'ignore))
+                  (process-put process emacsvox-notmuch--search-process-property
+                               (list :kind kind :destination (cons (selected-frame) nil))))
+                (let ((deadline (+ (float-time) 10)))
+                  (while (and (process-live-p process) (< (float-time) deadline))
+                    (accept-process-output process 0.05)))
+                (should (= 1 (process-exit-status process)))
+                ;; Batch Emacs does not maintain an echo area.
+                (cl-letf (((symbol-function 'current-message)
+                           (if noninteractive (lambda () diagnostic)
+                             (symbol-function 'current-message))))
+                  (pcase-let ((`(,wire ,plans ,history ,log)
+                               (emacsvox-test--command-output
+                                (lambda ()
+                                  (interactive)
+                                  (notmuch-start-notmuch-sentinel process "failed")))))
+                    (should-not (string-search "PrivateAmber" (concat wire history log)))
+                    (if (eq kind 'global)
+                        (should-not plans)
+                      (should (string-search
+                               (if (eq kind 'refresh) "Search refresh failed" "Search failed")
+                               wire))
+                      (should (= 1 (length plans)))
+                      (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                        (should (equal '(refresh-failed) (plist-get facts :events)))))))
+                (with-current-buffer "*Notmuch errors*"
+                  (should (string-search diagnostic (buffer-string)))))
+            (when (process-live-p process) (delete-process process))
+            (when (buffer-live-p parse) (kill-buffer parse))
+            (kill-buffer stderr)))))))
+
 (ert-deftest emacsvox-notmuch-refresh-failure-uses-interruptible-main-speech ()
   "A failed live, undisplayed owner warns even when success is silent."
   (let ((buffer (generate-new-buffer " *emacsvox-notmuch-failure-test*"))
@@ -5667,6 +6774,54 @@ Return the beginning of the inserted row."
                         (should-not (string-search query output))))))
               (delete-process tts-speaker-process)
               (delete-file emacsvox-aural-diagnostic-log-file))))))))
+
+(ert-deftest emacsvox-notmuch-archive-at-search-end ()
+  "Archive the last result and report the boundary once, with the outcome."
+  (require 'emacsvox-advice)
+  (dolist (key '("a" "A" "SPC"))
+    (ert-info (key)
+      (save-window-excursion
+        (let ((search (generate-new-buffer " *Archive search*"))
+              (show (generate-new-buffer " *Archive thread*"))
+              (notmuch-show-mark-read-tags nil)
+              (notmuch-archive-tags '("-unread"))
+              (emacsvox-speak-messages nil)
+              notices spoken changes)
+          (unwind-protect
+              (progn
+                (switch-to-buffer search)
+                (notmuch-search-mode)
+                (let ((inhibit-read-only t))
+                  (emacsvox-notmuch-test--insert-search-result
+                   "Only result" '(:thread "only" :subject "Apricots"))
+                  (insert "End of search results.\n")
+                  (goto-char (point-min)))
+                (switch-to-buffer show)
+                (notmuch-show-mode)
+                (setq-local notmuch-show-parent-buffer search)
+                (emacsvox-notmuch-test--insert-quote-mail
+                 "Only message" '((:id 1 :content-type "text/plain" :content "Last line")))
+                (goto-char (if (equal key "SPC") (point-max) (point-min)))
+                (let ((emacsvox--message-presenter
+                       (lambda (args _result) (push (car args) notices) nil)))
+                  (cl-letf (((symbol-function 'notmuch-tag)
+                             (lambda (_query tags &rest _)
+                               (push tags changes)
+                               (message "Archive hook ran")))
+                            ((symbol-function 'tts-speak)
+                             (lambda (text) (push text spoken))))
+                    (call-interactively (key-binding (kbd key)))))
+                (should (eq search (current-buffer)))
+                (should-not (notmuch-search-get-result))
+                (should (equal changes '(("-unread"))))
+                (should (equal spoken (list (concat (if (equal key "a")
+                                                        "Archived message"
+                                                      "Archived thread")
+                                                    "\nEnd of search results"))))
+                (should (member "Archive hook ran" notices))
+                (should-not (member "End of search results." notices)))
+            (when (buffer-live-p show) (kill-buffer show))
+            (when (buffer-live-p search) (kill-buffer search))))))))
 
 (ert-deftest emacsvox-notmuch-thread-navigation-reports-the-destination ()
   "Read the actual thread, search result or search boundary after leaving Show."

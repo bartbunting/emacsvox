@@ -103,7 +103,7 @@
      :kind event
      :summary "A learning item was rated and rescheduled"
      :owner org-srs
-     :roles (learning-item)
+     :roles (learning-session learning-item)
      :occasions (state-change notification)
      :phases (before content after))
     (learning-session-finished
@@ -124,28 +124,28 @@
      :kind event
      :summary "A learning item was postponed"
      :owner org-srs
-     :roles (learning-item)
+     :roles (learning-session learning-item)
      :occasions (state-change notification)
      :phases (before content after))
     (learning-item-suspended
      :kind event
      :summary "A learning item was suspended"
      :owner org-srs
-     :roles (learning-item)
+     :roles (learning-session learning-item)
      :occasions (state-change notification)
      :phases (before content after))
     (learning-rating-undone
      :kind event
      :summary "The most recent learning-item rating was undone"
      :owner org-srs
-     :roles (learning-item)
+     :roles (learning-session learning-item)
      :occasions (state-change notification)
      :phases (before content after))
     (learning-rating-redone
      :kind event
      :summary "A previously undone learning-item rating was restored"
      :owner org-srs
-     :roles (learning-item)
+     :roles (learning-session learning-item)
      :occasions (state-change notification)
      :phases (before content after))
     (learning-item-created

@@ -36,6 +36,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 
 ;;;  Interactive Commands:
 
@@ -62,12 +63,28 @@
     (emacsvox-icon 'fill-object)))
 
 (defun emacsvox--advice-yaml-electric-backspace-around (orig-fun &rest args)
-  "speak."
-  (let ((result (apply orig-fun args)))
-    (when (ems-interactive-p 'yaml-electric-backspace)
-      (emacsvox-speak-edit-operation 'deletion)
-      (emacsvox-speak-this-char (preceding-char)))
-    result))
+  "Report the edit made by ORIG-FUN with ARGS in YAML."
+  (cond
+   ((not (eq ems--interactive-fn-name 'yaml-electric-backspace))
+    (apply orig-fun args))
+   ((or (bolp) (/= (current-indentation) (current-column)))
+    (emacsvox--code-deletion-around 'yaml 'yaml-electric-backspace orig-fun args))
+   (t
+    ;; YAML removes all indentation before setting the new amount.
+    (let ((before (current-indentation)))
+      (emacsvox--deletion-around
+       'yaml-electric-backspace orig-fun args nil
+       (lambda (removed)
+         (let ((after (current-indentation)))
+           (unless (= before after)
+             (emacsvox-aural-submit
+              (emacsvox--deletion-text removed (format "Indent %d" after))
+              :module 'yaml :occasion 'edit
+              :facts (append '(:role code-construct :events (object-changed)
+                               :syntax-role indentation)
+                             (if (< after before)
+                                 '(:code-edit-kind dedent-line :edit-operation deletion)
+                               '(:code-edit-kind indent-line))))))))))))
 
 (defun emacsvox--advice-yaml-electric-bar-and-angle-after (&rest _)
   "speak."

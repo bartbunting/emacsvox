@@ -34,11 +34,15 @@
 ;;   Required modules:
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-workflows)
 
 (with-no-warnings (require 'python-mode "python-mode" 'no-error))
+
+(declare-function py-beginning-of-block "ext:python-mode" ())
+(declare-function py-forward-block "ext:python-mode" (&optional bol))
 
 ;;;  Semantic aural presentation:
 
@@ -237,73 +241,75 @@ package-specific feedback around speech."
 (defvar emacsvox-py--advice nil
   "Python Mode targets and their native advice functions.")
 
-(defun emacsvox-py--deletion-input (&optional forward)
-  "Return (SELECTION-P CHARACTER WHITESPACE-P) before deletion.
-When FORWARD is non-nil, capture the character at point instead of before it."
-  (let* ((selection-p (use-region-p))
-         (character
-          (and
-           (not selection-p)
-           (if forward
-               (and (< (point) (point-max)) (following-char))
-             (and (> (point) (point-min)) (preceding-char))))))
-    (list
-     selection-p character
-     (and character (= 32 (char-syntax character))))))
+(defun emacsvox-py--enclosing-block ()
+  "Find the block containing the current line before a Python dedent."
+  (let ((line (line-beginning-position)))
+    (save-excursion
+      (save-match-data
+        (save-restriction
+          (narrow-to-region (point-min) (line-end-position))
+          (ignore-errors
+            (when (and (py-beginning-of-block) (< (point) line))
+              (let ((header (point)))
+                ;; Moving back can find a block that has already ended.
+                (when (py-forward-block)
+                  (when (< (point) line) (skip-chars-forward " \t\n" line))
+                  (when (>= (point) line) header))))))))))
 
-(defun emacsvox-py--present-deletion (input &optional count indent)
-  "Present deletion described by INPUT, COUNT, and resulting INDENT."
-  (pcase-let ((`(,selection-p ,character ,whitespace-p) input))
-    (emacsvox-py--submit-text
-     (cond
-      (selection-p "Deleted selection")
-      (whitespace-p (format "Indent %s" (or indent (current-column))))
-      ((and count (> count 1))
-       (format "Deleted %d characters" count))
-      (character
-       (or (tts-char-to-speech character)
-           (char-to-string character)))
-      (t "Deleted character"))
-     (append
-      (emacsvox-py--edit-facts
-       (if selection-p 'delete-selection 'delete-character)
-       'character)
-      '(:edit-operation deletion))
-     'edit)))
+(defun emacsvox-py--electric-deletion (target original arguments)
+  "Report the removal by TARGET after calling ORIGINAL with ARGUMENTS."
+  (if (not (eq ems--interactive-fn-name target))
+      (apply original arguments)
+    (let* ((size (buffer-size))
+           (region (and (use-region-p) (cons (region-beginning) (region-end))))
+           (indent (current-indentation))
+           (leading (and (> indent 0) (<= (current-column) indent)))
+           (header (and leading (eq target 'py-electric-backspace)
+                        (emacsvox-py--enclosing-block))))
+      (emacsvox--deletion-around
+       target original arguments nil
+       (lambda (removed)
+         (let* ((selection (and region (= (point) (car region))
+                                (= (+ (point) (length removed)) (cdr region))))
+                (dedent (and leading (not selection)
+                             (< (current-indentation) indent)
+                             (string-match-p "\\`[ \t]+\\'" removed)))
+                (facts (append (emacsvox-py--edit-facts
+                                (if selection 'delete-selection 'delete-character)
+                                (if dedent 'indentation 'character))
+                               '(:edit-operation deletion)))
+                (text
+                 (cond
+                  (selection "Deleted selection")
+                  (dedent (emacsvox--deletion-text
+                           removed (format "Indent %d" (current-indentation))))
+                  ;; Fixing up whitespace can also delete a reinserted space.
+                  ((and (= 1 (- size (buffer-size))) (member removed '("  " "\t ")))
+                   (emacsvox--deletion-text (substring removed 0 1)))
+                  (t (emacsvox--deletion-text removed)))))
+           (if text
+               (emacsvox-py--submit-text text facts 'edit)
+             (emacsvox-py--submit-actions facts 'edit))
+           (when (and dedent header)
+             (save-excursion
+               (goto-char header)
+               (let ((emacsvox-aural-submission-delivery-policy 'ordered)
+                     (emacsvox-aural-submission-interruption-policy 'none))
+                 (emacsvox-py--present-current-line
+                  '(:role code-construct :events (focus-entered) :syntax-role block)
+                  'edit '(close-object)))))))))))
 
 (defun emacsvox--advice-py-electric-backspace-around (orig-fun &rest args)
-  "Present deletion and block context after an interactive backspace."
-  (if (ems-interactive-p 'py-electric-backspace)
-      (let* ((input (emacsvox-py--deletion-input))
-             (result (apply orig-fun args)))
-        (emacsvox-py--present-deletion
-         input
-         (and (numberp (car args)) (abs (car args)))
-         (and (numberp result) result))
-        (when (nth 2 input)
-          (save-excursion
-            (when (ignore-errors (py-beginning-of-block) t)
-              (emacsvox-py--present-current-line
-               '(:role code-construct
-                 :events (focus-entered)
-                 :syntax-role block)
-               'edit '(close-object)))))
-        result)
-    (apply orig-fun args)))
+  "Report the deletion and the block around a changed indentation."
+  (emacsvox-py--electric-deletion 'py-electric-backspace orig-fun args))
 
 (push '(py-electric-backspace :around
         emacsvox--advice-py-electric-backspace-around)
       emacsvox-py--advice)
 
 (defun emacsvox--advice-py-electric-delete-around (orig-fun &rest args)
-  "Present an interactive Python Mode deletion."
-  (if (ems-interactive-p 'py-electric-delete)
-      (let* ((input (emacsvox-py--deletion-input t))
-             (result (apply orig-fun args)))
-        (emacsvox-py--present-deletion
-         input (and (numberp (car args)) (abs (car args))))
-        result)
-    (apply orig-fun args)))
+  "Report the actual forward deletion."
+  (emacsvox-py--electric-deletion 'py-electric-delete orig-fun args))
 
 (push '(py-electric-delete :around
         emacsvox--advice-py-electric-delete-around)

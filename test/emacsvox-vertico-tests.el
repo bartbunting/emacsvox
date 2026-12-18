@@ -913,6 +913,40 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
          (emacsvox-aural-concrete-content-text content))))
    plans ""))
 
+(ert-deftest emacsvox-vertico-graphical-file-default ()
+  "Keep the suggested file masked while navigating to it and another file."
+  (skip-unless (display-graphic-p))
+  (let* ((folder (file-name-as-directory (make-temp-file "vertico-file" t)))
+         (default-directory folder)
+         (name "NovelFilename.txt")
+         (path (concat default-directory name))
+         (other (concat default-directory "Other.txt"))
+         (file-name-history nil) (use-file-dialog nil))
+    (unwind-protect
+        (progn
+          (write-region "first" nil path nil 'silent)
+          (write-region "second" nil other nil 'silent)
+          (dolist (keys '("C-n RET" "C-n C-n RET"))
+            (ert-info (keys)
+              (pcase-let ((`(,value ,spoken ,plans)
+                           (emacsvox-test--vertico-read
+                            keys
+                            (lambda ()
+                              (let ((vertico-preselect 'directory))
+                                (read-file-name
+                                 (format-prompt "Save" (propertize name 'secret t))
+                                 default-directory path)))
+                            nil t)))
+                (should (equal value (if (equal keys "C-n RET") path other)))
+                (should (string-search "hidden password" spoken))
+                (should-not (string-search name spoken))
+                (should-not (string-search name (prin1-to-string plans)))
+                (when (equal value other)
+                  (should (string-search "Other.txt" spoken)))))))
+      (delete-file path)
+      (delete-file other)
+      (delete-directory folder))))
+
 (ert-deftest emacsvox-vertico-graphical-prompt-defaults ()
   "Read a formatted default once and label a distinct fallback."
   (pcase-dolist

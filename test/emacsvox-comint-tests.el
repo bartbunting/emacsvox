@@ -9,6 +9,7 @@
 (require 'ert)
 (require 'comint)
 (require 'shell)
+(require 'emacsvox-test-speech)
 
 (let ((module
        (expand-file-name
@@ -108,8 +109,6 @@
 (defconst emacsvox-test--comint-navigation-history-after-targets
   '(comint-history-isearch-backward
     comint-history-isearch-backward-regexp
-    comint-next-matching-input-from-input
-    comint-previous-matching-input-from-input
     shell-forward-command
     shell-backward-command
     comint-show-output
@@ -117,15 +116,18 @@
     comint-bol-or-process-mark
     comint-copy-old-input
     comint-previous-prompt
-    comint-next-prompt
-    comint-get-next-from-history)
+    comint-next-prompt)
   "Comint navigation and history commands with direct after advice.")
 
 (defconst emacsvox-test--comint-history-around-targets
   '(comint-next-input
     comint-next-matching-input
     comint-previous-input
-    comint-previous-matching-input)
+    comint-previous-matching-input
+    comint-next-matching-input-from-input
+    comint-previous-matching-input-from-input
+    comint-get-next-from-history
+    comint-restore-input)
   "Comint history commands with direct around advice.")
 
 (ert-deftest emacsvox-comint-navigation-history-advice-is-directly-registered ()
@@ -210,10 +212,11 @@
   (dolist
       (case
        '((comint-history-isearch-backward select-object before)
-         (comint-next-matching-input-from-input select-object before)
-         (comint-get-next-from-history item before)))
+         (comint-history-isearch-backward-regexp select-object before)))
     (pcase-let ((`(,target ,icon ,phase) case))
       (let ((ems--interactive-fn-name target)
+            (comint-save-input-ring-index 0)
+            (comint-input-ring-index 0)
             observed)
         (cl-letf
             (((symbol-function 'comint-bol-or-process-mark) #'ignore)
@@ -237,70 +240,31 @@
           'history-navigation))))))
 
 (ert-deftest emacsvox-comint-history-navigation-silences-position-message ()
-  "Interactive history speaks input without Comint's numeric position message."
-  (with-temp-buffer
-    (shell-mode)
-    (insert "selected command")
-    (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'comint-next-input)
-          (emacsvox-speak-messages t)
-          (inhibit-message nil)
-          events)
-      (cl-letf
-          (((symbol-function 'comint-line-beginning-position)
-            (lambda () (point-min)))
-           ((symbol-function 'message)
-            (lambda (format-string &rest arguments)
-              (push
-               (list 'message format-string arguments
-                     inhibit-message emacsvox-speak-messages)
-               events)))
-           ((symbol-function 'emacsvox-comint--present-line-feedback)
-            (lambda (facts occasion icon phase &optional argument)
-              (push
-               (list 'feedback facts occasion icon phase argument
-                     inhibit-message emacsvox-speak-messages)
-               events))))
-        (should
-         (eq
-          (emacsvox--advice-comint-next-input-around
-           (lambda (&rest arguments)
-             (push
-              (list 'original arguments
-                    inhibit-message emacsvox-speak-messages)
-              events)
-             (message "History item: %d" 1)
-             (message "Input restored")
-             'stock-result)
-           3)
-          'stock-result)))
-      (setq events (nreverse events))
+  "Leave unrelated messages and the command return value alone."
+  (let ((ems--interactive-fn-name 'comint-next-input)
+        (emacsvox-speak-messages t) (inhibit-message nil) events)
+    (cl-letf (((symbol-function 'message)
+               (lambda (format-string &rest arguments)
+                 (push (list (apply #'format format-string arguments)
+                             inhibit-message emacsvox-speak-messages)
+                       events)))
+              ((symbol-function 'emacsvox-comint--present-history)
+               (lambda (target)
+                 (push (list target inhibit-message emacsvox-speak-messages) events))))
       (should
-       (equal
-        (car events)
-        '(original (3) nil t)))
-      (should
-       (equal
-        (cadr events)
-        '(message "History item: %d" (1) t nil)))
-      (should
-       (equal
-        (caddr events)
-        '(message "Input restored" nil nil t)))
-      (pcase-let
-          ((`(feedback ,facts ,occasion ,icon ,phase ,argument
-                      ,messages-inhibited ,speak-messages)
-            (cadddr events)))
-        (should (eq occasion 'navigation))
-        (should (eq icon 'item))
-        (should (eq phase 'before))
-        (should (= argument 1))
-        (should-not messages-inhibited)
-        (should speak-messages)
-        (should
-         (eq
-          (plist-get facts :command-operation)
-          'history-navigation))))))
+       (eq (emacsvox--advice-comint-next-input-around
+            (lambda (index)
+              (message "History item: %d" index)
+              (message "Input restored")
+              (message "Still connected")
+              'stock-result)
+            3)
+           'stock-result)))
+    (should (equal (nreverse events)
+                   '(("History item: 3" t nil)
+                     ("Input restored" nil nil)
+                     ("Still connected" nil t)
+                     (comint-next-input nil t))))))
 
 (ert-deftest emacsvox-comint-history-navigation-preserves-errors ()
   "History errors escape message silencing and do not speak stale input."
@@ -309,7 +273,7 @@
         (inhibit-message nil)
         feedback)
     (cl-letf
-        (((symbol-function 'emacsvox-comint--present-line-feedback)
+        (((symbol-function 'emacsvox-comint--present-history)
           (lambda (&rest _) (setq feedback t))))
       (should-error
        (emacsvox--advice-comint-previous-input-around
@@ -326,7 +290,7 @@
         (inhibit-message nil)
         feedback)
     (cl-letf
-        (((symbol-function 'emacsvox-comint--present-line-feedback)
+        (((symbol-function 'emacsvox-comint--present-history)
           (lambda (&rest _) (setq feedback t))))
       (should
        (equal
@@ -368,13 +332,412 @@
             (plist-get (car observed) :command-operation)
             operation)))))))
 
+(defun emacsvox-test--with-comint-output (mode output function)
+  "Run FUNCTION in MODE with OUTPUT from the last command and a draft."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (funcall mode)
+      (setq-local comint-prompt-regexp "^Test \\$ "
+                  comint-input-sender #'ignore comint-process-echoes nil
+                  comint-input-ring-file-name nil emacsvox-comint-autospeak nil)
+      (let ((process (make-pipe-process :name "test-comint" :buffer (current-buffer)
+                                        :noquery t :sentinel #'ignore)))
+        (unwind-protect
+            (progn
+              (comint-output-filter process "Test $ ")
+              (when output
+                (insert "Previous command")
+                (comint-send-input)
+                (comint-output-filter process output))
+              (insert "Draft text")
+              (funcall function))
+          (delete-process process))))))
+
+(ert-deftest emacsvox-comint-review-reads-only-the-last-output ()
+  "Use the result boundaries even when the old point is inside the output."
+  (dolist (case '(draft previous repeat protected regexp))
+    (ert-info ((symbol-name case))
+      (emacsvox-test--with-comint-output
+       'shell-mode "Apples\nBananas\nTest $ "
+       (lambda ()
+         (pcase case
+           ('previous (goto-char (1+ comint-last-input-end)))
+           ('repeat (goto-char comint-last-input-end))
+           ('protected
+            (overlay-put (make-overlay comint-last-input-end (+ comint-last-input-end 6))
+                         'secret ?*))
+           ('regexp (setq-local comint-use-prompt-regexp t)))
+         (let ((old (point)))
+           (pcase-let ((`(,wire ,plans ,history ,diagnostics)
+                        (emacsvox-test--command-output (key-binding (kbd "C-c C-r")))))
+             (should (= old (mark t)))
+             (unless (eq case 'regexp) (should (= (point) comint-last-input-end)))
+             (should (< (string-search "large-movement" wire) (string-search "Bananas" wire)))
+             (unless (eq case 'protected) (should (string-search "Apples" wire)))
+             (dolist (record (list wire history diagnostics))
+               (dolist (word '("Test $" "Draft" "Previous command"))
+                 (should-not (string-search word record)))
+               (when (eq case 'protected)
+                 (should-not (string-search "Apples" record))))
+             (should plans)
+             (dolist (plan plans)
+               (should (eq 'shell (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                             :module)))
+               (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+                 (should (eq 'command-output (plist-get facts :role)))
+                 (should (eq 'output-navigation (plist-get facts :command-operation))))))))))))
+
+(ert-deftest emacsvox-comint-review-preserves-partial-results ()
+  "Read an unfinished line and a result joined to a known prompt."
+  (dolist (output '("PearsTest $ " "Pears" "Pears\n"))
+    (emacsvox-test--with-comint-output
+     'comint-mode output
+     (lambda ()
+       (let ((wire (car (emacsvox-test--command-output (key-binding (kbd "C-c C-r"))))))
+         (should (string-search "Pears" wire))
+         (should-not (string-match-p "Draft\\|Test" wire)))))))
+
+(ert-deftest emacsvox-comint-review-keeps-empty-results-out-of-the-draft ()
+  "A silent command or a new prompt has no result to review."
+  (dolist (mode '(shell-mode comint-mode))
+    (dolist (output '(nil "" "Test $ "))
+      (emacsvox-test--with-comint-output
+       mode output
+       (lambda ()
+         (let ((emacsvox-speak-messages nil))
+           (dotimes (_ 2)
+             (let ((old (point)))
+               (pcase-let ((`(,wire ,plans . ,_)
+                            (emacsvox-test--command-output (key-binding (kbd "C-c C-r")))))
+                 (should (= old (mark t)))
+                 (should (string-search "No output" wire))
+                 (should-not (string-match-p "Test\\|Draft\\|Previous\\|large-movement" wire))
+                 (should (= 1 (length plans)))
+                 (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                   (should (eq 'output-navigation (plist-get facts :command-operation)))
+                   (should (equal '(operation-failed) (plist-get facts :events)))))))))))))
+
+(ert-deftest emacsvox-comint-review-respects-narrowing ()
+  "Keep review inside the accessible part of a result."
+  (emacsvox-test--with-comint-output
+   'shell-mode "Apples\nBananas\nCherries\nTest $ "
+   (lambda ()
+     ;; Field-based motion requires the original input end to be accessible.
+     (setq-local comint-use-prompt-regexp t)
+     (narrow-to-region (+ comint-last-input-end 7) (+ comint-last-input-end 15))
+     (let ((wire (car (emacsvox-test--command-output (key-binding (kbd "C-c C-r"))))))
+       (should (string-search "Bananas" wire))
+       (should-not (string-match-p "Apples\\|Cherries" wire))))))
+
+(ert-deftest emacsvox-comint-review-bounds-large-results ()
+  "Read one screen from the result with the usual movement and scroll cues."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-comint-output
+   'shell-mode
+   (concat "First result\n"
+           (apply #'concat (make-list (+ 20 (window-body-height)) "More output\n"))
+           "Final result\nTest $ ")
+   (lambda ()
+     (redisplay t)
+     (let* ((ems--large-text-size 50)
+            (wire (car (emacsvox-test--command-output (key-binding (kbd "C-c C-r"))))))
+       (should (string-search "First result" wire))
+       (should (< (string-search "large-movement" wire) (string-search "scroll" wire)))
+       (should-not (string-match-p "Final result\\|Draft" wire))
+       (should (= (point) comint-last-input-end))))))
+
+(ert-deftest emacsvox-comint-blank-output-has-a-line-condition ()
+  "A result that is just a line break gets both navigation and line feedback."
+  (dolist (mode '(shell-mode comint-mode))
+    (emacsvox-test--with-comint-output
+     mode "\nTest $ "
+     (lambda ()
+       (pcase-let ((`(,wire (,plan) . ,_)
+                    (emacsvox-test--command-output (key-binding (kbd "C-c C-r")))))
+         (should (string-search "large-movement" wire))
+         (should-not (string-match-p "No output\\|Test\\|Draft" wire))
+         (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+           (should (eq 'command-output (plist-get facts :role)))
+           (should (eq 'empty (plist-get facts :line-condition)))))))))
+
+(ert-deftest emacsvox-comint-clear-empty-output-keeps-the-draft-and-ring ()
+  "An empty result or an earlier clear leaves no output to copy."
+  (dolist (mode '(shell-mode comint-mode))
+    (dolist (text '(nil "" "Apples\n" "*** output flushed ***\n"))
+      (ert-info ((format "%S %S" mode text))
+        (emacsvox-test--with-comint-output
+         mode (and text (concat text "Test $ "))
+         (lambda ()
+           (let ((kill-ring (list "old")) (interprogram-cut-function nil)
+                 (emacsvox-speak-messages nil)
+                 (clear (key-binding (kbd "C-c C-o"))))
+             (when (and text (not (string-empty-p text)))
+               (emacsvox-test--command-output clear '(4))
+               (should (equal kill-ring (list text "old"))))
+             (let ((before (buffer-string)) (here (point)) (ring (copy-sequence kill-ring)))
+               (dolist (prefix '(nil (4)))
+                 (pcase-let ((`(,wire (,plan) . ,_)
+                              (emacsvox-test--command-output clear prefix)))
+                   (should (equal (buffer-string) before))
+                   (should (= here (point)))
+                   (should (equal ring kill-ring))
+                   (should (string-search "No output" wire))
+                   (should-not (string-search "delete-object" wire))
+                   (should (equal '(operation-failed)
+                                  (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                             :events)))))
+               (let ((wire (car (emacsvox-test--command-output (key-binding (kbd "C-c C-r"))))))
+                 (should (string-search "No output" wire))
+                 (should-not (string-search "flushed" wire)))))))))))
+
+(ert-deftest emacsvox-comint-narrowing-must-include-output-and-prompt-to-clear ()
+  "Refuse a partial clear without touching the draft, point, mark or kill ring."
+  (dolist (mode '(shell-mode comint-mode))
+    (dolist (prefix '(nil (4)))
+      (dolist (cut '(start end prompt neither))
+        (ert-info ((format "%S %S %S" mode prefix cut))
+          (emacsvox-test--with-comint-output
+           mode "Apples\nBananas\nTest $ "
+           (lambda ()
+             (let* ((kill-ring (list "old")) (interprogram-cut-function nil)
+                    (emacsvox-speak-messages nil)
+                    (whole (buffer-string))
+                    (start (marker-position comint-last-input-end))
+                    (end (marker-position (process-mark (get-buffer-process (current-buffer))))))
+               (narrow-to-region (if (eq cut 'start) (1+ start) start)
+                                 (pcase cut ('end (+ start 9)) ('prompt (1- end)) (_ end)))
+               (goto-char (+ start 3))
+               (set-mark (+ start 4))
+               (pcase-let ((`(,wire (,plan) . ,_)
+                            (emacsvox-test--command-output (key-binding (kbd "C-c C-o"))
+                                                           prefix)))
+                 (should (buffer-narrowed-p))
+                 (if (eq cut 'neither)
+                     (progn
+                       (should (string-search "Output cleared" wire))
+                       (should (equal kill-ring
+                                      (if prefix '("Apples\nBananas\n" "old") '("old"))))
+                       (widen)
+                       (should (string-suffix-p "*** output flushed ***\nTest $ Draft text"
+                                                (buffer-string))))
+                   (should (= (point) (+ start 3)))
+                   (should (= (mark t) (+ start 4)))
+                   (widen)
+                   (should (equal whole (buffer-string)))
+                   (should (equal kill-ring '("old")))
+                   (should (string-search "Widen to clear output" wire))
+                   (should-not (string-match-p "delete-object\\|Apples\\|Draft" wire))
+                   (should (equal '(operation-failed)
+                                  (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                             :events)))))))))))))
+
+(ert-deftest emacsvox-comint-clear-includes-the-result-beside-a-known-prompt ()
+  "Copy through the last byte without changing the following prompt."
+  (dolist (mode '(shell-mode comint-mode))
+    (dolist (text '("Pears" "Apples\nPears"))
+      (dolist (prefix '(nil (4)))
+        (ert-info ((format "%S %S %S" mode text prefix))
+          (emacsvox-test--with-comint-output
+           mode (concat text "Test $ ")
+           (lambda ()
+             (let ((kill-ring (list "old")) (interprogram-cut-function nil)
+                   (emacsvox-comint-autospeak t))
+               (pcase-let ((`(,wire (,plan) . ,_)
+                            (emacsvox-test--command-output (key-binding (kbd "C-c C-o"))
+                                                           prefix)))
+                 (should (string-suffix-p "*** output flushed ***\nTest $ Draft text"
+                                          (buffer-string)))
+                 (should (equal kill-ring (if prefix (list text "old") '("old"))))
+                 (should (string-search "Output cleared" wire))
+                 (should-not (string-match-p "Pears\\|Test\\|Draft" wire))
+                 (should (eq 'delete-output
+                             (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                        :command-operation))))))))))))
+
+(ert-deftest emacsvox-shell-prompt-change-keeps-the-new-prefix ()
+  "A longer prompt can end with the old one, even after a split write."
+  (dolist (limit '(8192 4))
+    (emacsvox-test--with-comint-output
+     'shell-mode nil
+     (lambda ()
+       (let ((proc (get-buffer-process (current-buffer)))
+             (emacsvox-comint-autospeak t)
+             (emacsvox-comint--pending-string-limit limit)
+             (comint-prompt-regexp "^[^$\n]*[$] *")
+             (kill-ring (list "old"))
+             (interprogram-cut-function nil))
+         (delete-region (process-mark proc) (point-max))
+         (cl-labels
+             ((run (input &rest chunks)
+                (goto-char (point-max))
+                (insert input)
+                (emacsvox-test--command-output
+                 (lambda ()
+                   (interactive)
+                   (call-interactively (key-binding (kbd "RET")))
+                   (dolist (chunk chunks) (comint-output-filter proc chunk)))))
+              (review ()
+                (car (emacsvox-test--command-output (key-binding (kbd "C-c C-r")))))
+              (clear ()
+                (car (emacsvox-test--command-output (key-binding (kbd "C-c C-o")) '(4)))))
+           (dolist (input '("export PS1='New Test $ '" ""))
+             (let* ((result (run input "New " "Test $ "))
+                    (facts (mapcar #'emacsvox-aural-concrete-plan-facts (cadr result))))
+               (should (string-match-p "New Test" (car result)))
+               (should (seq-some (lambda (f) (eq 'command-prompt (plist-get f :role))) facts))
+               (should-not (seq-some (lambda (f) (eq 'command-output (plist-get f :role))) facts))
+               (should (string-search "No output" (review)))
+               (should (string-search "No output" (clear)))
+               (should (equal kill-ring '("old")))
+               (should (string-suffix-p "New Test $ " (buffer-string)))))
+           (let ((wire (car (run "printf Pears" "PearsNew Test $ "))))
+             (should (string-search "Pears" wire))
+             (should-not (string-search "New" wire)))
+           (should-not (string-search "New" (review)))
+           (should (string-search "Output cleared" (clear)))
+           (should (equal kill-ring '("Pears" "old")))
+           (should (string-suffix-p "New Test $ " (buffer-string)))
+           ;; Keep the changed prompt's line intact, but let the word
+           ;; before it through to speech.  The next command is ordinary.
+           (run "PS1='Pink New Test $ '; printf Apples" "ApplesPink New Test $ ")
+           (should (string-search "Apples" (review)))
+           (should (string-search "No output" (clear)))
+           (should (string-suffix-p "ApplesPink New Test $ " (buffer-string)))
+           (run "printf 'PearsNew '" "PearsNew Pink New Test $ ")
+           (should (string-search "Output cleared" (clear)))
+           (should (equal kill-ring '("PearsNew " "Pears" "old")))))))))
+
+(ert-deftest emacsvox-comint-clear-protects-an-uncertain-last-line ()
+  "Keep the final line if the prompt was not repeated or could have changed."
+  (dolist (case '(new-prompt reset-prompt unfinished))
+    (ert-info ((symbol-name case))
+      (emacsvox-test--with-comint-output
+       'shell-mode (pcase case
+                     ('new-prompt "Apples\nPearsNew $ ")
+                     ('reset-prompt "Apples\nPearsNew Test $ ")
+                     ('unfinished "Apples\nPears"))
+       (lambda ()
+         (let ((kill-ring (list "old")) (interprogram-cut-function nil))
+           (when (eq case 'reset-prompt)
+             (save-excursion
+               (goto-char comint-last-input-start)
+               (insert "PS1='New Test $ '; ")))
+           (let* ((end (process-mark (get-buffer-process (current-buffer))))
+                  (tail (save-excursion
+                          (goto-char end)
+                          (forward-line 0)
+                          (buffer-substring-no-properties (point) (point-max))))
+                  (wire (car (emacsvox-test--command-output (key-binding (kbd "C-c C-o"))
+                                                            '(4)))))
+             (should (equal kill-ring '("Apples\n" "old")))
+             (should (string-suffix-p tail (buffer-string)))
+             (should (string-match-p "Pears" tail))
+             (should (string-search "Output cleared" wire)))))))))
+
+(ert-deftest emacsvox-comint-copy-after-clear-skips-the-flush-notice ()
+  "If another result arrives, copy only that part, including a protected word."
+  (emacsvox-test--with-comint-output
+   'shell-mode "Apples\n"
+   (lambda ()
+     (let ((kill-ring (list "old")) (interprogram-cut-function nil)
+           (interprogram-paste-function nil)
+           (clear (key-binding (kbd "C-c C-o")))
+           (proc (get-buffer-process (current-buffer))))
+       (emacsvox-test--command-output clear '(4))
+       (let ((start (marker-position (process-mark proc))))
+         (comint-output-filter proc "Pears\nTest $ ")
+         (overlay-put (make-overlay start (+ start 5)) 'secret ?*)
+         (let ((wire (car (emacsvox-test--command-output clear '(4)))))
+           (should (equal kill-ring '("Pears\n" "Apples\n" "old")))
+           (should (string-search "Output cleared" wire))
+           (should-not (string-search "Pears" wire))
+           (let ((review (car (emacsvox-test--command-output 'emacsvox-speak-current-kill))))
+             (should-not (string-search "Pears" review))
+             (should (string-search "hidden password" review)))))))))
+
+(ert-deftest emacsvox-comint-clear-output-reports-one-change ()
+  "Deleting output must not turn a successful change into a speech error."
+  (dolist (mode '(shell-mode comint-mode))
+    (dolist (auto '(nil t))
+      (emacsvox-test--with-comint-output
+       mode "Apples\nBananas\nTest $ "
+       (lambda ()
+         (let ((emacsvox-comint-autospeak auto)
+               (kill-ring (list "old"))
+               (interprogram-cut-function nil))
+           (pcase-let ((`(,wire ,plans . ,_)
+                        (emacsvox-test--command-output (key-binding (kbd "C-c C-o"))
+                                                       (and auto '(4)))))
+             (should (string-suffix-p "Test $ Draft text" (buffer-string)))
+             (should-not (string-search "Apples" (buffer-string)))
+             (should (equal (car kill-ring) (if auto "Apples\nBananas\n" "old")))
+             (should (eq auto emacsvox-comint-autospeak))
+             (should (string-search "Output cleared" wire))
+             (should-not (string-match-p "Draft\\|Test" wire))
+             (should (string-search "delete-object" wire))
+             (should-not (string-match-p "Apples\\|Bananas\\|/item\\." wire))
+             (should (= 1 (length plans)))
+             (let* ((plan (car plans))
+                    (ctx (emacsvox-aural-concrete-plan-context plan))
+                    (facts (emacsvox-aural-concrete-plan-facts plan)))
+               (should (eq (if (eq mode 'shell-mode) 'shell 'comint) (plist-get ctx :module)))
+               (should (eq 'state-change (plist-get ctx :occasion)))
+               (should (eq 'command-interaction (plist-get facts :role)))
+               (should (eq 'delete-output (plist-get facts :command-operation)))
+               (should (equal '(object-changed) (plist-get facts :events)))))))))))
+
+(ert-deftest emacsvox-comint-accumulate-confirms-the-completed-line ()
+  "After splitting the draft, confirm just the part above the new line."
+  (dolist (case '(split second empty secret))
+    (ert-info ((symbol-name case))
+      (emacsvox-test--with-comint-output
+       'shell-mode "Apples\nTest $ "
+       (lambda ()
+         (let* ((start (- (point-max) 10))
+                (command (key-binding (kbd "C-c SPC"))))
+           (goto-char (+ start 5))
+           (pcase case
+             ('second (insert "\nNext"))
+             ('empty (insert "\n"))
+             ('secret (overlay-put (make-overlay (+ start 1) (+ start 4)) 'secret ?*)))
+           (pcase-let ((`(,wire ,plans ,history ,log)
+                        (emacsvox-test--command-output command)))
+             (should (string-suffix-p "\n text" (buffer-string)))
+             (should (= (point) comint-accum-marker))
+             (should (string-search "select-object" wire))
+             (should-not (string-match-p "Test\\| text" wire))
+             (pcase case
+               ('split (should (string-search "Draft" wire)))
+               ('empty (should (string-match-p "^t " wire))
+                       (should-not (string-search "Draft" wire)))
+               ('second (should (string-search "Next" wire))
+                        (should-not (string-search "Draft" wire)))
+               ('secret (dolist (record (list wire history log))
+                          (should-not (string-search "raf" record)))))
+             (should (= 1 (length plans)))
+             (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+               (should (eq 'accumulate (plist-get facts :command-operation)))
+               (should (eq 'accumulated (plist-get facts :command-input-origin)))
+               (should (equal '(object-changed) (plist-get facts :events)))))))))))
+
+(ert-deftest emacsvox-comint-accumulate-leaves-failures-alone ()
+  "No line is added or announced when editing is disallowed."
+  (emacsvox-test--with-comint-output
+   'comint-mode "Apples\nTest $ "
+   (lambda ()
+     (let* ((buffer-read-only t) presented
+            (emacsvox-aural-plan-presented-hook
+             (list (lambda (plan) (push plan presented)))))
+       (should-error (call-interactively (key-binding (kbd "C-c SPC"))) :type 'buffer-read-only)
+       (should (string-suffix-p "Draft text" (buffer-string)))
+       (should-not presented)))))
+
 (ert-deftest emacsvox-comint-editing-keeps-line-cues-atomic ()
   "Editing and state-change cues precede speech in one line submission."
   (dolist
       (case
-       '((comint-delete-output state-change delete-object nil delete-output)
-         (comint-clear-buffer state-change delete-object nil clear-buffer)
-         (comint-accumulate edit select-object 1 accumulate)
+       '((comint-clear-buffer state-change delete-object nil clear-buffer)
          (comint-copy-old-input edit yank-object nil copy-input)))
     (pcase-let ((`(,target ,occasion ,icon ,argument ,operation) case))
       (let ((ems--interactive-fn-name target)
@@ -386,12 +749,7 @@
                 (setq
                  observed
                  (list facts value action action-phase line-arg)))))
-          (funcall
-           (intern
-            (format
-             "emacsvox--advice-%s-%s"
-             target
-             (if (eq target 'comint-accumulate) "before" "after")))))
+          (funcall (intern (format "emacsvox--advice-%s-after" target))))
         (should (eq (nth 1 observed) occasion))
         (should (eq (nth 2 observed) icon))
         (should (eq (nth 3 observed) 'before))
@@ -406,7 +764,7 @@
   (dolist
       (entry
        '((comint-delete-output
-          :after emacsvox--advice-comint-delete-output-after)
+          :around emacsvox--advice-comint-delete-output-around)
          (comint-clear-buffer
           :after emacsvox--advice-comint-clear-buffer-after)
          (shell-dirstack-message
@@ -1113,13 +1471,13 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
          (comint-delchar-or-maybe-eof
           :around emacsvox--advice-comint-delchar-or-maybe-eof-around)
          (comint-send-eof
-          :before emacsvox--advice-comint-send-eof-before)
+          :after emacsvox--advice-comint-send-eof-after)
          (comint-accumulate
-          :before emacsvox--advice-comint-accumulate-before)
+          :after emacsvox--advice-comint-accumulate-after)
          (comint-send-input
           :after emacsvox--advice-comint-send-input-after)
          (comint-kill-input
-          :before emacsvox--advice-comint-kill-input-before)))
+          :around emacsvox--advice-comint-kill-input-around)))
     (pcase-let ((`(,target ,where ,function) entry))
       (should (advice-member-p function target)))))
 
@@ -1268,47 +1626,355 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
       (should (= calls 1))
       (should-not events))))
 
-(ert-deftest emacsvox-comint-previous-argument-calls-original-once ()
-  "Previous-argument insertion speaks one insertion from one call."
-  (with-temp-buffer
-    (insert "prompt ")
-    (let ((ems--interactive-fn-name 'comint-insert-previous-argument)
-          (origin (point))
-          (calls 0)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-speak-region)
-                 (lambda (start end)
-                   (push (list 'region start end) events)))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events))))
-        (should
-         (eq
-          (emacsvox--advice-comint-insert-previous-argument-around
-           (lambda (index)
-             (cl-incf calls)
-             (should (= index 2))
-             (insert "prior")
-             'argument-result)
-           2)
-          'argument-result)))
-      (should (= calls 1))
-      (should
-       (equal
-        (nreverse events)
-        `((region ,origin ,(point)) (icon yank-object)))))))
+(ert-deftest emacsvox-comint-draft-retains-explicit-speech-properties ()
+  "Recall another command and return to a draft with protected or voiced text."
+  (dolist (mode '(shell-mode comint-mode))
+    (dolist (kind '(secret overlay multiline mute voice regexp search))
+      (ert-info ((format "%s, %s" mode kind))
+        (emacsvox-test--with-comint-output
+         mode "Result\nTest $ "
+         (lambda ()
+           (let ((comint-input-ring (make-ring 2))
+                 (comint-use-prompt-regexp (eq kind 'regexp))
+                 (emacsvox-speak-messages nil)
+                 (voice-lock-mode t)
+                 (last-command nil))
+             (ring-insert comint-input-ring "echo Public")
+             (insert (if (eq kind 'multiline) "\nNext " " "))
+             (let ((start (point)))
+               (insert "Blue")
+               (pcase kind
+                 ('overlay (overlay-put (make-overlay start (point)) 'secret ?*))
+                 ('voice (put-text-property start (point) 'personality 'voice-animate))
+                 ('mute (put-text-property start (point) 'personality 'inaudible))
+                 (_ (put-text-property start (point) 'secret ?*)))
+               (let ((before (buffer-substring-no-properties (point-min) (point-max))))
+                 (if (eq kind 'search)
+                     (progn (comint-goto-input 0) (comint-goto-input nil))
+                   (emacsvox-test--command-output (key-binding (kbd "M-p")))
+                   (should (string-suffix-p "echo Public" (buffer-string)))
+                   (pcase-let ((`(,wire ,_ ,history ,log)
+                                (emacsvox-test--command-output (key-binding (kbd "M-n")))))
+                     (unless (eq kind 'voice)
+                       (should-not (string-search "Blue" wire)))
+                     (unless (memq kind '(mute voice))
+                       (dolist (record (list history log))
+                         (should-not (string-search "Blue" record))))))
+                 (should (equal before (buffer-substring-no-properties (point-min) (point-max)))))
+               (pcase-let ((`(,wire ,_ ,history ,log)
+                            (emacsvox-test--command-output #'emacsvox-speak-line)))
+                 (pcase kind
+                   ('voice
+                    (should (eq 'voice-animate (get-text-property start 'personality)))
+                    (should (string-search "Blue" wire)))
+                   ('mute (should-not (string-search "Blue" wire)))
+                   (_ (dolist (record (list wire history log))
+                        (should-not (string-search "Blue" record)))
+                      (should (string-search "hidden password" wire)))))
+               (insert-and-inherit "More")
+               (should-not (get-text-property (1- (point)) 'emacsvox-aural--password-source))
+               (should-not (get-text-property (1- (point)) 'personality))))))))))
 
-(ert-deftest emacsvox-comint-kill-input-is-safe-without-a-live-process ()
-  "A dead Shell buffer does not fail while preparing kill-input feedback."
-  (with-temp-buffer
-    (comint-mode)
-    (let ((ems--interactive-fn-name 'comint-kill-input)
-          presented)
-      (cl-letf (((symbol-function 'get-buffer-process)
-                 (lambda (&rest _) nil))
-                ((symbol-function 'emacsvox-comint--present-feedback)
-                 (lambda (&rest _) (setq presented t))))
-        (should-not (emacsvox--advice-comint-kill-input-before)))
-      (should-not presented))))
+(ert-deftest emacsvox-comint-draft-keeps-the-readers-text-and-leaves-overlays-behind ()
+  "A temporary voice or a different draft must not mark restored text."
+  (dolist (custom '(nil t))
+    (emacsvox-test--with-comint-output
+     'comint-mode nil
+     (lambda ()
+       (let* ((comint-input-ring (make-ring 2))
+              (comint-get-old-input
+               (if custom (lambda () "Other text") comint-get-old-input))
+              (overlay (make-overlay (- (point-max) 4) (point-max))))
+         (if custom
+             (overlay-put overlay 'secret ?*)
+           (overlay-put overlay 'personality 'voice-animate))
+         (ring-insert comint-input-ring "Public")
+         (emacsvox-test--command-output (key-binding (kbd "M-p")))
+         (delete-overlay overlay)
+         (let ((wire (car (emacsvox-test--command-output (key-binding (kbd "M-n"))))))
+           (should (string-search (if custom "Other text" "Draft text") wire))
+           (should-not (get-text-property (1- (point)) 'personality))
+           (should-not (get-text-property (1- (point)) 'emacsvox-aural--password-source))))))))
+
+(ert-deftest emacsvox-comint-history-direct-restoration-needs-a-draft ()
+  "The direct command confirms restoration once, even with messages off."
+  (emacsvox-test--with-comint-output
+   'comint-mode nil
+   (lambda ()
+     (let ((comint-input-ring (make-ring 2)) (emacsvox-speak-messages nil))
+       (ring-insert comint-input-ring "echo Oranges")
+       (emacsvox-test--command-output (key-binding (kbd "M-p")))
+       (pcase-let ((`(,wire ,plans . ,_) (emacsvox-test--command-output #'comint-restore-input)))
+         (should (string-suffix-p "Draft text" (buffer-string)))
+         (should (< (string-search "/item." wire)
+                    (string-search "Input restored" wire)
+                    (string-search "Draft text" wire)))
+         (should-not (string-search "Oranges" wire))
+         (should (= 1 (length plans)))
+         (should (eq 'current
+                     (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                :command-input-origin))))
+       (pcase-let ((`(,wire ,plans . ,_) (emacsvox-test--command-output #'comint-restore-input)))
+         (should-not plans)
+         (should-not (string-match-p "/item\\.\\|Draft text\\|Input restored" wire)))))))
+
+(ert-deftest emacsvox-comint-history-fetch-needs-an-earlier-choice ()
+  "Never describe the current draft as a successful recall."
+  (emacsvox-test--with-comint-output
+   'shell-mode "Apples\nTest $ "
+   (lambda ()
+     (let ((command (key-binding (kbd "C-c C-x")))
+           (comint-save-input-ring-index nil)
+           (emacsvox-speak-messages t)
+           (comint-input-ring (make-ring 3)))
+       (ring-insert comint-input-ring "echo Gold")
+       (ring-insert comint-input-ring "echo Mint")
+       (dolist (enabled '(t nil))
+         (let ((emacsvox-speak-messages enabled))
+           (dotimes (_ 2)
+             (pcase-let ((`(,wire ,plans . ,_) (emacsvox-test--command-output command)))
+               (should (string-suffix-p "Draft text" (buffer-string)))
+               (should-not (string-match-p "Draft\\|/item\\." wire))
+               (should (string-search "No previous history command" wire))
+               (should (= 1 (length plans)))
+               (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                 (should (equal '(operation-failed) (plist-get facts :events)))
+                 (should (eq 'history-navigation (plist-get facts :command-operation))))))))
+       (setq comint-save-input-ring-index 1)
+       (pcase-let ((`(,wire ,plans . ,_) (emacsvox-test--command-output command)))
+         (should (string-suffix-p "echo Gold" (buffer-string)))
+         (should (string-search "echo Gold" wire))
+         (should (string-search "/item." wire))
+         (should (eq 'history
+                     (plist-get (emacsvox-aural-concrete-plan-facts (car (last plans)))
+                                :command-input-origin))))))))
+
+(ert-deftest emacsvox-comint-history-reads-the-whole-input-once ()
+  "Recall every line, including text beyond point after matching a prefix."
+  (dolist (mode '(shell-mode comint-mode))
+    (dolist (keys '(("M-p" "M-n" "item") ("C-c M-r" "C-c M-s" "select-object")))
+      (emacsvox-test--with-comint-output
+       mode "Old output\nTest $ "
+       (lambda ()
+         (let ((comint-input-ring (make-ring 2))
+               (comint-move-point-for-matching-input 'after-input)
+               (emacsvox-speak-messages t) (last-command nil))
+           (ring-insert comint-input-ring "Draft text earlier")
+           (ring-insert comint-input-ring
+                        (concat "Draft text copied\nSecond " (propertize "Private" 'secret ?*)
+                                "\nThird"))
+           (insert "\nUnfinished")
+           (forward-line -1)
+           (end-of-line)
+           (pcase-let ((`(,wire ,plans ,history ,log)
+                        (emacsvox-test--command-output (key-binding (kbd (car keys))))))
+             (should (= 1 (length plans)))
+             (should (< (string-search (concat "/" (nth 2 keys) ".") wire)
+                        (string-search "Draft text copied" wire)
+                        (string-search "Second" wire)
+                        (string-search "Third" wire)))
+             (should-not (string-match-p "Test \\|Unfinished\\|History item\\|Old output" wire))
+             (dolist (record (list wire history log))
+               (should-not (string-search "Private" record))))
+           (setq last-command (key-binding (kbd (car keys))))
+           (pcase-let ((`(,wire ,plans . ,_)
+                        (emacsvox-test--command-output (key-binding (kbd (cadr keys))))))
+             (should (= 1 (length plans)))
+             (should (string-suffix-p "Draft text\nUnfinished" (buffer-string)))
+             (should (< (string-search "Input restored" wire)
+                        (string-search "Draft text" wire)
+                        (string-search "Unfinished" wire)))
+             (should-not (string-match-p "Test \\|History item\\|Third" wire)))))))))
+
+(ert-deftest emacsvox-comint-history-identifies-an-empty-restored-input ()
+  "Name an empty draft even when Comint prints no restoration message."
+  (emacsvox-test--with-comint-output
+   'shell-mode nil
+   (lambda ()
+     (let ((comint-input-ring (make-ring 1))
+           (emacsvox-speak-messages nil))
+       (comint-delete-input)
+       (ring-insert comint-input-ring "echo First")
+       (emacsvox-test--command-output (key-binding (kbd "M-p")))
+       (pcase-let ((`(,wire ,plans . ,_)
+                    (emacsvox-test--command-output (key-binding (kbd "M-n")))))
+         (should (equal "Test $ " (buffer-string)))
+         (should-not (string-match-p "First\\|Test " wire))
+         (should (string-search "Input restored" wire))
+         (should (= 1 (length plans)))
+         (should (eq 'current
+                     (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                :command-input-origin))))))))
+
+(ert-deftest emacsvox-comint-history-distinguishes-restored-input ()
+  "A restored draft is current input even when it matches a history prefix."
+  (dolist (keys '(("M-p" "M-n") ("C-c M-r" "C-c M-s")))
+    (emacsvox-test--with-comint-output
+     'comint-mode "Apples\nTest $ "
+     (lambda ()
+       (let ((comint-input-ring (make-ring 3))
+             (emacsvox-speak-messages nil)
+             (last-command nil))
+         (ring-insert comint-input-ring "Draft text earlier")
+         (ring-insert comint-input-ring "Draft text expanded")
+         (cl-loop for key in keys
+                  for origin in '(history current)
+                  for expected in '("Draft text expanded" "Draft text")
+                  for command = (key-binding (kbd key))
+                  do
+                  (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-test--command-output command))
+                               (facts (emacsvox-aural-concrete-plan-facts (car (last plans)))))
+                    (should (string-suffix-p expected (buffer-string)))
+                    (should (string-search expected wire))
+                    (should (eq 'history-navigation (plist-get facts :command-operation)))
+                    (should (eq origin (plist-get facts :command-input-origin))))
+                  (setq last-command command)))))))
+
+(ert-deftest emacsvox-comint-argument-cycling-follows-the-new-text ()
+  "Exercise a longer, a shorter and a same-length replacement at point."
+  (dolist (mode '(shell-mode comint-mode))
+    (emacsvox-test--with-comint-output
+     mode "Apples\nTest $ "
+     (lambda ()
+       (let ((command (key-binding (kbd "C-c .")))
+             (last-command nil) (comint-insert-previous-argument-from-end nil)
+             (comint-input-ring (make-ring 5)))
+         (dolist (argument '("XXX" "ABC" "Oranges" "Lemons"))
+           (ring-insert comint-input-ring (concat "echo " argument " tail")))
+         (goto-char (- (point-max) 5))
+         (dolist (argument '("Lemons" "Oranges" "ABC" "XXX" "Lemons"))
+           (pcase-let ((`(,wire ,plans . ,_)
+                        (emacsvox-test--command-output command (unless last-command 1))))
+             (should (string-suffix-p (concat "Draft " argument " text") (buffer-string)))
+             (should (< (string-search argument wire) (string-search "yank-object" wire)))
+             (should-not (string-match-p "Draft\\|tail\\|text" wire))
+             (should (= 1 (length plans)))
+             (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+               (should (eq 'command-input (plist-get facts :role)))
+               (should (eq 'previous-argument (plist-get facts :command-input-origin)))
+               (should (eq 'insert-argument (plist-get facts :command-operation)))
+               (should (equal '(object-changed) (plist-get facts :events)))))
+           (setq last-command command)))))))
+
+(ert-deftest emacsvox-comint-argument-replace-pending-speech ()
+  "Only the most recent argument and its cue should remain queued."
+  (emacsvox-test--with-comint-output
+   'shell-mode "Apples\nTest $ "
+   (lambda ()
+     (let ((command (key-binding (kbd "C-c .")))
+           (last-command nil) (comint-input-ring (make-ring 5)))
+       (dolist (argument '("Gold" "Blue" "Jade" "Teal"))
+         (ring-insert comint-input-ring (concat "echo " argument)))
+       (emacsvox-test--command-output command)
+       (setq last-command command)
+       (let ((wire (car (emacsvox-test--command-output command nil 3))))
+         (should (string-suffix-p "Draft text Gold" (buffer-string)))
+         (should (string-search "Gold" wire))
+         (should-not (string-match-p "Blue\\|Jade\\|Teal" wire))
+         (should (= 2 (length (split-string wire "yank-object")))))))))
+
+(ert-deftest emacsvox-comint-argument-missing-when-cycling ()
+  "A missing argument replaces pending success even with message speech off."
+  (dolist (mode '(shell-mode comint-mode))
+    (emacsvox-test--with-comint-output
+     mode "Apples\nTest $ "
+     (lambda ()
+       (let ((command (key-binding (kbd "C-c .")))
+             (last-command nil) (emacsvox-speak-messages nil)
+             (comint-insert-previous-argument-from-end nil)
+             (comint-input-ring (make-ring 4)))
+         (dolist (entry '("echo Finished" "help" "echo First" "echo Ready"))
+           (ring-insert comint-input-ring entry))
+         (emacsvox-test--command-output command 1)
+         (should (string-suffix-p "Draft text Ready" (buffer-string)))
+         (setq last-command command)
+         (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-test--command-output command nil 2))
+                      (plan (car (last plans)))
+                      (facts (emacsvox-aural-concrete-plan-facts plan)))
+           (should (string-suffix-p "Draft text " (buffer-string)))
+           (should (string-search "No such argument" wire))
+           (should-not (string-match-p "First\\|Ready\\|yank-object" wire))
+           (should (eq 'insert-argument (plist-get facts :command-operation)))
+           (should (memq 'operation-failed (plist-get facts :events))))
+         (let ((wire (car (emacsvox-test--command-output command))))
+           (should (string-search "Finished" wire))
+           (should (string-search "yank-object" wire))))))))
+
+(ert-deftest emacsvox-comint-argument-preserves-protection-and-skips-false-paste ()
+  "Do not reveal protected arguments or play Paste for a missing argument."
+  (dolist (index '(-1 5))
+    (emacsvox-test--with-comint-output
+     'shell-mode "Apples\nTest $ "
+     (lambda ()
+       (let ((last-command nil) (comint-insert-previous-argument-from-end nil)
+             (comint-input-ring (make-ring 2)))
+         (ring-insert comint-input-ring (concat "echo " (propertize "Private" 'secret ?*)))
+         (pcase-let ((`(,wire ,_ ,history ,log)
+                      (emacsvox-test--command-output (key-binding (kbd "C-c .")) index)))
+           (dolist (record (list wire history log))
+             (should-not (string-search "Private" record)))
+           (if (< index 0)
+               (progn
+                 (should (string-suffix-p "Draft text Private" (buffer-string)))
+                 (should (string-search "yank-object" wire)))
+             (should (string-search "No such argument" wire))
+             (should-not (string-search "yank-object" wire)))))))))
+
+(ert-deftest emacsvox-comint-kill-input-reports-only-what-was-killed ()
+  "Confirm one actual kill from the process mark to point."
+  (dolist (mode '(shell-mode comint-mode))
+    (dolist (case '(start middle secret folded))
+      (ert-info ((format "%s %s" mode case))
+        (emacsvox-test--with-comint-output
+         mode "Apples\nTest $ "
+         (lambda ()
+           (let* ((start (marker-position (process-mark (get-buffer-process (current-buffer)))))
+                  (kill-ring (list "old")) (interprogram-cut-function nil))
+             (pcase case
+               ('start (goto-char start))
+               ('middle (goto-char (+ start 5)))
+               ('secret (overlay-put (make-overlay start (+ start 5)) 'secret ?*))
+               ('folded (overlay-put (make-overlay start (+ start 5)) 'invisible t)))
+             (pcase-let ((`(,wire ,plans ,history ,log)
+                          (emacsvox-test--command-output (key-binding (kbd "C-c C-u")))))
+               (if (eq case 'start)
+                   (progn
+                     (should-not plans)
+                     (should-not (string-search "delete-object" wire))
+                     (should (equal (car kill-ring) "old")))
+                 (should (equal (car kill-ring) (if (eq case 'middle) "Draft" "Draft text")))
+                 (should (string-search "delete-object" wire))
+                 (should-not (string-match-p "^t \\|Apples\\|Test" wire))
+                 (if (eq case 'middle)
+                     (progn
+                       (should (string-search "Draft" wire))
+                       (should-not (string-search "text" wire)))
+                   (should (string-search "text" wire))
+                   (dolist (record (list wire log history))
+                     (should-not (string-search "Draft" record))))
+                 (should (= (length plans) 1))
+                 (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                   (should (eq 'command-input (plist-get facts :role)))
+                   (should (eq 'current (plist-get facts :command-input-origin)))
+                   (should (eq 'kill-input (plist-get facts :command-operation)))
+                   (should (equal '(object-changed) (plist-get facts :events)))))))))))))
+
+(ert-deftest emacsvox-comint-kill-input-never-confirms-a-failed-kill ()
+  "Leave failed input edits to Comint, including a disconnected session."
+  (emacsvox-test--with-comint-output
+   'shell-mode "Apples\nTest $ "
+   (lambda ()
+     (let ((command (key-binding (kbd "C-c C-u")))
+           (interprogram-cut-function nil) (kill-ring nil)
+           (buffer-read-only t) (kill-read-only-ok nil)
+           presented)
+       (let ((emacsvox-aural-plan-presented-hook
+              (list (lambda (plan) (push plan presented)))))
+         (should-error (call-interactively command) :type 'buffer-read-only)
+         (should (string-suffix-p "Draft text" (buffer-string)))
+         (delete-process (get-buffer-process (current-buffer)))
+         (should-error (call-interactively command))
+         (should-not presented))))))
 
 (ert-deftest emacsvox-comint-output-policy-is-independent-of-voice-controls ()
   "Voice Lock and face policy do not suppress native Shell output events."
@@ -1360,102 +2026,112 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
             (should (eq emacsvox-comint-output-monitor expected))))
       (setq-default emacsvox-comint-output-monitor original-default))))
 
-(ert-deftest emacsvox-comint-delete-or-eof-calls-original-once-after-feedback ()
-  "Delete-or-EOF gives feedback before one original call."
-  (with-temp-buffer
-    (insert "xy")
-    (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'comint-delchar-or-maybe-eof)
-          (calls 0)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
-                 (lambda (operation)
-                   (push (list 'edit operation) events)))
-                ((symbol-function 'emacsvox-speak-char)
-                 (lambda (&rest _) (push 'character events))))
-        (should
-         (eq
-          (emacsvox--advice-comint-delchar-or-maybe-eof-around
-           (lambda (argument)
-             (cl-incf calls)
-             (push 'original events)
-             (delete-char argument)
-             'delete-result)
-           1)
-          'delete-result)))
-      (should (= calls 1))
-      (should
-       (equal
-        (nreverse events)
-        '((edit deletion) character original)))
-      (should (equal (buffer-string) "y")))))
+(ert-deftest emacsvox-comint-delete-actual-command-input ()
+  "Check the real Control d binding in Shell and Comint, including delegation."
+  (save-window-excursion
+    (dolist (mode '(shell-mode comint-mode))
+      (dolist (case '(("C-d" "abcXYZ" "abcYZ" "X")
+                      ("M-- M-1 C-d" "abcXYZ" "abXYZ" "c")
+                      ("M-2 C-d" "abcXYZ" "abcZ" "XY")
+                      ("M-0 C-d" "abcXYZ" "abcXYZ" nil)
+                      ("C-d" "abc?" "abc" "question mark")
+                      ("C-d" "abcQ" "abc" "dot" secret)
+                      ("C-d" "abcQ" "abc" "Deleted hidden text" fold)
+                      ("C-d" "abcQ" "abc" muted mute)))
+        (ert-info ((format "%s %S" mode case))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (funcall mode)
+            (setq-local voice-lock-mode t tts-punctuation-mode 'none)
+            (insert (nth 1 case))
+            (goto-char 4)
+            (pcase (nth 4 case)
+              ('secret (overlay-put (make-overlay 4 5) 'secret ?*))
+              ('fold (overlay-put (make-overlay 4 5) 'invisible t))
+              ('mute (put-text-property 4 5 'personality 'inaudible)))
+            (let* ((shell (eq mode 'shell-mode))
+                   (interprogram-cut-function nil) (kill-ring nil)
+                   (facts (emacsvox-test--check-deletion
+                           (if shell 'shell 'comint)
+                           (lambda () (interactive) (execute-kbd-macro (kbd (car case))))
+                           nil (nth 2 case) (nth 3 case))))
+              (when facts
+                (should (eq 'command-input (plist-get facts :role)))
+                (should (equal '(object-changed) (plist-get facts :events)))
+                (should (eq (if shell 'shell 'repl)
+                            (plist-get facts :command-interaction-kind)))))))))))
 
-(ert-deftest emacsvox-comint-delete-or-eof-keeps-eof-free-of-edit-feedback ()
-  "The EOF branch reports EOF and does not present a deletion."
-  (with-temp-buffer
-    (insert "xy")
-    (goto-char (point-max))
-    (let ((process-marker (copy-marker (point-max)))
-          (ems--interactive-fn-name 'comint-delchar-or-maybe-eof)
-          (calls 0)
-          events)
-      (cl-letf
-          (((symbol-function 'get-buffer-process)
-            (lambda (&rest _) 'test-process))
-           ((symbol-function 'process-mark)
-            (lambda (process)
-              (should (eq process 'test-process))
-              process-marker))
-           ((symbol-function 'message)
-            (lambda (format-string &rest arguments)
-              (push
-               (list 'message
-                     (apply #'format format-string arguments))
-               events)))
-           ((symbol-function 'emacsvox-speak-edit-operation)
-            (lambda (operation)
-              (push (list 'edit operation) events)))
-           ((symbol-function 'emacsvox-speak-char)
-            (lambda (&rest _) (push 'character events))))
-        (should
-         (eq
-          (emacsvox--advice-comint-delchar-or-maybe-eof-around
-           (lambda (argument)
-             (cl-incf calls)
-             (push (list 'original argument) events)
-             'eof-result)
-           nil)
-          'eof-result)))
-      (should (= calls 1))
-      (should
-       (equal
-        (nreverse events)
-        '((message "Sending EOF to comint process")
-          (original nil)))))))
+(ert-deftest emacsvox-comint-delete-honors-remapping ()
+  "Emacs 31 delegates to a remapped command while Emacs 30 deletes directly."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (comint-mode)
+      (use-local-map (copy-keymap (current-local-map)))
+      (keymap-local-set "<remap> <delete-char>" #'ignore)
+      (insert "abc")
+      (goto-char 2)
+      (emacsvox-test--check-deletion
+       'comint (lambda () (interactive) (execute-kbd-macro (kbd "C-d"))) nil
+       (if (>= emacs-major-version 31) "abc" "ac")
+       (when (< emacs-major-version 31) "b")))))
 
-(ert-deftest emacsvox-comint-delete-at-eob-with-input-is-not-misreported-as-eof ()
-  "End of buffer is deletion when unsent input follows the process mark."
-  (with-temp-buffer
-    (insert "xy")
-    (goto-char (point-max))
-    (let ((process-marker (copy-marker (point-min)))
-          (ems--interactive-fn-name 'comint-delchar-or-maybe-eof)
-          events)
-      (cl-letf
-          (((symbol-function 'get-buffer-process)
-            (lambda (&rest _) 'test-process))
-           ((symbol-function 'process-mark)
-            (lambda (_process) process-marker))
-           ((symbol-function 'emacsvox-speak-edit-operation)
-            (lambda (operation) (push (list 'edit operation) events)))
-           ((symbol-function 'emacsvox-speak-char)
-            (lambda (&rest _) (push 'character events)))
-           ((symbol-function 'message)
-            (lambda (&rest _) (push 'message events))))
-        (emacsvox--advice-comint-delchar-or-maybe-eof-around
-         (lambda (&rest _) 'delete-result)
-         nil))
-      (should (equal (nreverse events) '((edit deletion) character))))))
+(ert-deftest emacsvox-comint-delete-no-cue-before-error ()
+  "A failed deletion or EOF must leave the error as the only feedback."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (comint-mode)
+      (insert "abc")
+      (let (events)
+        (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
+                   (lambda (&rest _) (push 'edit events)))
+                  ((symbol-function 'emacsvox-speak-char)
+                   (lambda (&rest _) (push 'character events)))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (&rest _) (push 'speech events)))
+                  ((symbol-function 'message)
+                   (lambda (fmt &rest args)
+                     (when (and fmt (string-match-p "EOF" (apply #'format fmt args)))
+                       (push 'sent events)))))
+          (should-error (execute-kbd-macro (kbd "C-d")) :type 'end-of-buffer)
+          (should-error (call-interactively #'comint-send-eof))
+          (should-not events))))))
+
+(ert-deftest emacsvox-comint-delete-and-direct-eof-confirm-after-sending ()
+  "Direct EOF and Control d confirm the same successful process signal."
+  (save-window-excursion
+    (dolist (command (list #'comint-send-eof
+                           (lambda () (interactive) (execute-kbd-macro (kbd "C-d")))))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (shell-mode)
+        (let ((process (make-pipe-process :name "shell-test" :buffer (current-buffer)
+                                          :noquery t))
+              (emacsvox-speak-messages t) (inhibit-message nil) events)
+          (unwind-protect
+              (progn
+                (set-marker (process-mark process) (point))
+                (cl-letf (((symbol-function 'process-send-eof)
+                           (lambda () (push 'sent events))))
+                  (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-test--command-output command))
+                               (plan (car plans))
+                               (facts (emacsvox-aural-concrete-plan-facts plan)))
+                    (should (equal '(sent) events))
+                    (should (string-search "Sent EOF" wire))
+                    (should-not (string-match-p "^t " wire))
+                    (should (= (length plans) 1))
+                    (should (eq 'shell (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                                  :module)))
+                    (should (eq 'send-eof (plist-get facts :command-operation)))
+                    (should (equal '(command-process-signalled) (plist-get facts :events)))))
+                (cl-letf (((symbol-function 'process-send-eof)
+                           (lambda () (user-error "Signal failed")))
+                          ((symbol-function 'emacsvox-aural-submit)
+                           (lambda (&rest _) (push 'spoke events))))
+                  (should-error (call-interactively command) :type 'user-error)
+                  (should (equal '(sent) events))))
+            (delete-process process)))))))
 
 (ert-deftest emacsvox-comint-setup-leaves-undo-policy-to-comint ()
   "Speech setup does not override a derived mode's undo policy."
@@ -1620,6 +2296,58 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                            (if unchanged before
                              '("/usr/bin" "/mnt/c/emacs/libexec"))))
             (should (equal exec-path before))))))))
+
+(ert-deftest emacsvox-comint-output-leaves-the-prompt-voice-on-the-prompt ()
+  "Speak split words and output joined to a prompt in their own voices."
+  (dolist (mode '(shell-mode comint-mode))
+    (emacsvox-test--with-comint-output
+     mode nil
+     (lambda ()
+       (let ((proc (get-buffer-process (current-buffer)))
+             (emacsvox-comint-autospeak t)
+             (voice-lock-mode t))
+         (delete-region (process-mark proc) (point-max))
+         (cl-labels
+             ((send (&rest chunks)
+                (goto-char (point-max))
+                (insert "printf")
+                (emacsvox-test--command-output
+                 (lambda ()
+                   (interactive)
+                   (call-interactively (key-binding (kbd "RET")))
+                   (dolist (chunk chunks) (comint-output-filter proc chunk)))))
+              (faces (result)
+                (cl-loop for plan in (cadr result)
+                         when (eq 'command-output
+                                  (plist-get (emacsvox-aural-concrete-plan-facts plan) :role))
+                         append (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                           :legacy-faces))))
+           (let ((result (send "Pine" "apple\n" "Test $ ")))
+             (should (string-search "Pineapple" (car result)))
+             (should-not (memq 'comint-highlight-prompt (faces result))))
+           (let* ((result (send "PearsTest $ "))
+                  (review (emacsvox-test--command-output (key-binding (kbd "C-c C-r")))))
+             (dolist (out (list result review))
+               (should (string-search "Pears" (car out)))
+               (should-not (memq 'comint-highlight-prompt (faces out))))
+             (should (get-text-property comint-last-input-end 'font-lock-face)))
+           (let* ((marked (concat (propertize "Muted" 'personality 'inaudible)
+                                  " " (propertize "Pears" 'font-lock-face 'bold)
+                                  "Test $ "))
+                  (result (send marked))
+                  (review (emacsvox-test--command-output (key-binding (kbd "C-c C-r")))))
+             (dolist (out (list result review))
+               (should (memq 'bold (faces out)))
+               (should-not (memq 'comint-highlight-prompt (faces out)))
+               (should (string-search "Pears" (car out)))
+               (should-not (string-search "Muted" (car out)))))
+           (when (eq mode 'shell-mode)
+             (let* ((result (send "Test $ "))
+                    (plan (car (last (cadr result)))))
+               (should (string-search "Test" (car result)))
+               (should (memq 'comint-highlight-prompt
+                             (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                        :legacy-faces)))))))))))
 
 (ert-deftest emacsvox-comint-output-preserves-the-filters-mask ()
   "Protect filtered text before buffering, speaking and recording it."

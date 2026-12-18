@@ -548,10 +548,9 @@
           (emacsvox-speak-messages t)
           (calls 0)
           events)
-      (cl-letf (((symbol-function 'tts-speak)
-                 (lambda (text) (push (list 'speak text) events)))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events))))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest options)
+                   (push (list 'speak text (plist-get options :occasion)) events))))
         (should
          (eq
           (emacsvox--advice-forward-button-around
@@ -570,8 +569,7 @@
        (equal
         (nreverse events)
         '((original (1 nil t) t nil)
-          (speak "target")
-          (icon large-movement)))))))
+          (speak "target" navigation)))))))
 
 (ert-deftest emacsvox-core-sexp-advice-calls-original-once-before-feedback ()
   "Pass the cue with the traversed region and preserve the command result."

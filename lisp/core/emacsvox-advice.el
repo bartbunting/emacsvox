@@ -105,6 +105,9 @@ DOCSTRING and BODY define the feedback function for each command."
  'perform-replace :around #'emacsvox--advice-perform-replace-around
  '((name . emacsvox)))
 
+(advice-add 'replace-match-maybe-edit :around #'emacsvox-replace--copy-around
+            '((name . emacsvox)))
+
 (advice-add
  'replace-highlight :after #'emacsvox--advice-replace-highlight-after
  '((name . emacsvox)))
@@ -429,20 +432,28 @@ beginning or end of a physical line produces an  auditory icon."
 
 (defun emacsvox--button-movement-around (target original arguments)
   "Call ORIGINAL with ARGUMENTS and speak the button reached by TARGET."
-  (if (ems-interactive-p target)
-      (let (result)
-        (ems-with-messages-silenced
-          (setq result (apply original arguments))
-          (condition-case nil
-              (let* ((emacsvox-aural-submission-occasion 'navigation)
-                     (button (button-at (point)))
-                     (start (button-start button))
-                     (end (button-end button)))
-                (tts-speak (buffer-substring start end))
-                (emacsvox-icon 'large-movement))
-            (error nil)))
-        result)
-    (apply original arguments)))
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let ((result (ems-with-messages-silenced (apply original arguments))))
+      (when-let* ((button (and result (button-at (point)))))
+        (let* ((start (button-start button))
+               (end (button-end button))
+               (label (emacsvox-aural--feedback-copy
+                       (emacsvox-aural-source-substring start end)))
+               (facts '(:role button :events (focus-entered)))
+               (cues (list (emacsvox-aural-compatibility-icon 'large-movement))))
+          (if (string-empty-p label)
+              (emacsvox-aural-submit-actions
+               :module 'core :occasion 'navigation :facts facts :compatibility-actions cues)
+            ;; Group the visible label after masking.  The movement cue
+            ;; already identifies the button, even across voice changes.
+            (remove-text-properties 0 (length label) '(auditory-icon nil) label)
+            (put-text-property 0 (length label) emacsvox-aural-object-property
+                               (list 'button start end) label)
+            (emacsvox-aural-submit
+             label :module 'core :occasion 'navigation
+             :facts facts :compatibility-actions cues))))
+      result)))
 
 (defun emacsvox--advice-forward-button-around (original &rest arguments)
   "Speak the button reached by `forward-button'."
@@ -1137,16 +1148,44 @@ to ORIGINAL unchanged."
 
 ;;;  composing mail
 
-(defun emacsvox--mail-compose-after (&rest _)
-  "Give auditory feedback after opening a mail composition buffer."
-  (emacsvox-icon 'open-object)
-  (save-excursion
-    (goto-char (point-min))
-    (emacsvox-speak-line)))
+(defvar emacsvox--mail-composition nil
+  "Non-nil inside a composition command that owns its opening feedback.
+Message sets this to the draft buffer after announcing the field itself.")
+
+(defun emacsvox--open-mail-draft (original arguments)
+  "Announce the line reached in the draft opened by ORIGINAL with ARGUMENTS."
+  (if emacsvox--mail-composition
+      (apply original arguments)
+    (let ((emacsvox--mail-composition t))
+      (prog1 (apply original arguments)
+        (unless (eq emacsvox--mail-composition (current-buffer))
+          (save-excursion
+            (emacsvox-aural-call-with-submission
+             (lambda ()
+               (emacsvox-speak--present-physical-line
+                nil (list (emacsvox-aural-compatibility-icon 'open-object))))
+             :module (or emacsvox-aural-module 'core) :occasion 'state-change
+             :interruption-policy (if (and tts-stop-immediately (not tts-quiet)) 'lane 'none)
+             :facts '(:role mail-view :mail-view-kind compose :mail-action-kind compose
+                      :events (mail-view-opened)))))))))
+
+(defun emacsvox--mail-compose-around (original &rest arguments)
+  "Announce the Mail draft once, including when ORIGINAL calls `mail'.
+Pass ARGUMENTS through to the composer."
+  (emacsvox--open-mail-draft original arguments))
 
 (dolist (command '(mail mail-other-window mail-other-frame))
   (advice-add
-   command :after #'emacsvox--mail-compose-after '((name . emacsvox))))
+   command :around #'emacsvox--mail-compose-around '((name . emacsvox))))
+
+(defun emacsvox--advice-compose-mail-around (original &rest arguments)
+  "Read the field reached by interactive ORIGINAL with ARGUMENTS."
+  (if (ems-interactive-p 'compose-mail)
+      (emacsvox--open-mail-draft original arguments)
+    (apply original arguments)))
+
+(advice-add 'compose-mail :around #'emacsvox--advice-compose-mail-around
+            '((name . emacsvox)))
 
 (emacsvox-advice--define-interactive-after-advice
     (mail-text mail-subject mail-cc mail-bcc
@@ -2497,36 +2536,43 @@ TARGET identifies the Elint command, and ARGUMENTS are passed unchanged."
  'elint-defun :around #'emacsvox--advice-elint-defun-around
  '((name . emacsvox)))
 
-;;;  advice button creation to add voicification:
+;;; Button activation
 
-(defun emacsvox--mark-button-range (start end)
-  "Mark the button from START to END with its auditory icon."
-  (with-silent-modifications
-    (condition-case nil
-        (let ((inhibit-read-only t))
-          (put-text-property start end 'auditory-icon 'button))
-      (error nil))))
+(defvar emacsvox--button-activation-context nil
+  "During interactive `push-button', pending or the original button context.")
 
-(defun emacsvox--advice-make-button-after (start end &rest _)
-  "Add an auditory icon to the button from START to END."
-  (emacsvox--mark-button-range start end))
+(defun emacsvox--advice-button-activate-before (&rest _)
+  "Remember where the first action runs, before it can switch buffers."
+  (when (eq emacsvox--button-activation-context 'pending)
+    (setq emacsvox--button-activation-context
+          (emacsvox-aural-capture-context 'core 'state-change))))
 
-(advice-add
- 'make-button :after #'emacsvox--advice-make-button-after
- '((name . emacsvox)))
+(advice-add 'button-activate :before #'emacsvox--advice-button-activate-before
+            '((name . emacsvox)))
 
-(defun emacsvox--advice-make-text-button-after (start end &rest _)
-  "Add an auditory icon to the text button from START to END."
-  (emacsvox--mark-button-range start end))
+(defun emacsvox--advice-push-button-around (original &rest arguments)
+  "Call ORIGINAL with ARGUMENTS and report the interactive button outcome."
+  (if (or emacsvox--button-activation-context
+          (not (eq ems--interactive-fn-name 'push-button)))
+      (apply original arguments)
+    ;; Mouse events can recurse.  A display string action can return nil
+    ;; on success, just as a cancelled tap can without running an action.
+    (let ((emacsvox--button-activation-context 'pending))
+      (prog1 (apply original arguments)
+        ;; A specialised action such as a checkbox edit can own the result.
+        (when (ems-interactive-p 'push-button)
+          (if (eq emacsvox--button-activation-context 'pending)
+              (unless (eq (car-safe (car arguments)) 'touchscreen-down)
+                (emacsvox-aural-submit
+                 "No button here" :module 'core :occasion 'inspection
+                 :facts '(:role button :events (operation-failed))))
+            (emacsvox-aural-submit-actions
+             :context emacsvox--button-activation-context
+             :facts '(:role button :events (operation-completed))
+             :compatibility-actions (list (emacsvox-aural-compatibility-icon 'button)))))))))
 
-(advice-add
- 'make-text-button :after #'emacsvox--advice-make-text-button-after
- '((name . emacsvox)))
-
-(emacsvox-advice--define-interactive-after-advice
-    (push-button)
-    "Cue interactive button activation."
-  (emacsvox-icon 'button))
+(advice-add 'push-button :around #'emacsvox--advice-push-button-around
+            '((name . emacsvox)))
 
 ;;;  silence whitespace cleanup:
 
@@ -2939,13 +2985,6 @@ TARGET identifies the browse command, and ARGUMENTS are passed unchanged."
     "Speak the character after moving horizontally in a rectangle."
   (let ((emacsvox-aural-submission-occasion 'navigation))
     (emacsvox-speak-char t)))
-;;; Compose Mail:
-
-(emacsvox-advice--define-interactive-after-advice
-    (compose-mail)
-    "Cue opening a mail composition buffer and speak its current line."
-  (emacsvox-icon 'open-object)
-  (emacsvox-speak-line))
 
 ;;; Speaking Spaces:
 

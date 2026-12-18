@@ -2402,6 +2402,27 @@
       (setq-local header-line-format "Project Blue")
       (should (equal (emacsvox-aural--feedback-buffer-name) (buffer-name))))))
 
+(ert-deftest emacsvox-speak-status-graphical-protected-filename-stem ()
+  "A protected title in a header or frame can precede a file extension."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (field '(header-line-format frame-title-format))
+      (with-temp-buffer
+        (rename-buffer "Project Blue.txt.gz")
+        (switch-to-buffer (current-buffer))
+        (setq-local header-line-format nil frame-title-format "%b")
+        (set field "Project Blue")
+        (should (equal (emacsvox-aural--feedback-buffer-name) (buffer-name)))
+        (set field '((:propertize "Project Blue" secret t)))
+        (should (equal (emacsvox-aural--feedback-buffer-name) "hidden password.txt.gz"))
+        (set field "Loading")
+        (should (equal (emacsvox-aural--feedback-buffer-name) "hidden password.txt.gz"))
+        (set field "Project Blue")
+        (should (equal (emacsvox-aural--feedback-buffer-name) (buffer-name)))
+        (rename-buffer "Project Blueberry.txt.gz")
+        (set field '((:propertize "Project Blue" secret t)))
+        (should (equal (emacsvox-aural--feedback-buffer-name) (buffer-name)))))))
+
 (ert-deftest emacsvox-speak-status-graphical-no-header-side-effects ()
   "Reading the source label must not evaluate arbitrary header code."
   (skip-unless (display-graphic-p))

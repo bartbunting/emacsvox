@@ -34,6 +34,7 @@
 ;;   Required modules:
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-transport)
 (require 'emacsvox-aural-provider-workflows)
@@ -267,36 +268,28 @@ are captured as compatibility actions instead of resolving independently."
 
 (defun emacsvox--advice-python-indent-dedent-line-backspace-around
     (orig-fun arg)
-  "Speak character you're deleting."
-  (if (ems-interactive-p 'python-indent-dedent-line-backspace)
-      (let* ((selection-p (use-region-p))
-             (character
-              (and
-               (not selection-p)
-               (> (point) (point-min))
-               (preceding-char)))
-             (whitespace-p
-              (and character (= 32 (char-syntax character))))
-             (result (funcall orig-fun arg))
-             (kind (if selection-p 'delete-selection 'delete-character))
-             (text
-              (cond
-               (selection-p "Deleted selection")
-               (whitespace-p (format "Indent %s" (current-column)))
-               ((and (integerp arg) (> (abs arg) 1))
-                (format "Deleted %d characters" (abs arg)))
-               (character
-                (or (tts-char-to-speech character)
-                    (char-to-string character)))
-               (t "Deleted character"))))
-        (emacsvox-python--submit-text
-         text
-         (append
-          (emacsvox-python--edit-facts kind 'character)
-          '(:edit-operation deletion))
-         'edit)
-        result)
-    (funcall orig-fun arg)))
+  "Report the text removed or the indentation set by ORIG-FUN with ARG."
+  (if (not (eq ems--interactive-fn-name 'python-indent-dedent-line-backspace))
+      (funcall orig-fun arg)
+    (let* ((selection (and (= arg 1) delete-active-region (use-region-p)))
+           (indentation (current-indentation))
+           (at-indent (and (not selection) (<= (current-column) indentation))))
+      (emacsvox--deletion-around
+       'python-indent-dedent-line-backspace orig-fun (list arg) nil
+       (lambda (removed)
+         (let* ((dedent (and at-indent (< (current-indentation) indentation)
+                             (string-match-p "\\`[ \t]+\\'" removed)))
+                (kind (if selection 'delete-selection 'delete-character))
+                (role (if dedent 'indentation 'character))
+                (facts (append (emacsvox-python--edit-facts kind role)
+                               '(:edit-operation deletion)))
+                (text (if selection "Deleted selection"
+                        (emacsvox--deletion-text
+                         removed
+                         (and dedent (format "Indent %d" (current-indentation)))))))
+           (if text
+               (emacsvox-python--submit-text text facts 'edit)
+             (emacsvox-python--submit-actions facts 'edit))))))))
 
 (advice-add 'python-indent-dedent-line-backspace :around
             #'emacsvox--advice-python-indent-dedent-line-backspace-around)

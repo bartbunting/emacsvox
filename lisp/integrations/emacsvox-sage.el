@@ -38,12 +38,14 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 
 ;;;  Forward Decls:
 (declare-function sage-shell:delete-output "sage-shell-mode" nil)
 (declare-function sage-shell:-send-input-one-line "sage-shell-mode" (line))
 (declare-function  sage-shell-help:describe-symbol "emacsvox-sage" t)
 (declare-function sage-shell-edit:process-alist "sage-shell-mode" nil)
+(defvar sage-shell:process-buffer)
 (declare-function sage-shell:last-output-beg-end "sage-shell-mode" nil)
 
 ;;;  Helpers:
@@ -186,18 +188,45 @@
         emacsvox--advice-sage-shell:list-outputs-after)
       emacsvox-sage--advice)
 
+(defvar emacsvox-sage--checking-eof nil
+  "Non-nil while the interactive input command can delegate to EOF.")
+
+(defun emacsvox-sage--input-deleted (removed)
+  "Present the command input REMOVED by Sage."
+  (let ((facts '(:role command-input :command-interaction-kind repl
+                 :events (object-changed) :edit-operation deletion))
+        (text (emacsvox--deletion-text removed)))
+    (if text
+        (emacsvox-aural-submit text :module 'sage :facts facts :occasion 'edit)
+      (emacsvox-aural-submit-actions :module 'sage :facts facts :occasion 'edit))))
+
 (defun emacsvox--advice-sage-shell:delchar-or-maybe-eof-around
-    (orig-fun &rest args)
-  "Speak the character deleted by ORIG-FUN, which is called once."
-  (when (ems-interactive-p 'sage-shell:delchar-or-maybe-eof)
-    (if (= (point) (point-max))
-        (message "Sending EOF to comint process")
-      (emacsvox-speak-edit-operation 'deletion)
-      (emacsvox-speak-char t)))
-  (apply orig-fun args))
+    (original &rest arguments)
+  "Follow the input edit made by ORIGINAL, including a backward deletion."
+  (let ((emacsvox-sage--checking-eof
+         (eq ems--interactive-fn-name 'sage-shell:delchar-or-maybe-eof)))
+    (emacsvox--deletion-around
+     'sage-shell:delchar-or-maybe-eof original arguments nil
+     #'emacsvox-sage--input-deleted)))
 
 (push '(sage-shell:delchar-or-maybe-eof :around
         emacsvox--advice-sage-shell:delchar-or-maybe-eof-around)
+      emacsvox-sage--advice)
+
+(defun emacsvox--advice-sage-shell:send-eof-after (&rest _)
+  "Confirm an EOF after Sage has successfully sent it."
+  (when (or emacsvox-sage--checking-eof
+            (ems-interactive-p 'sage-shell:send-eof))
+    (let ((text "Sent EOF to process"))
+      (let ((emacsvox-speak-messages nil)) (message "%s" text))
+      (when (and emacsvox-speak-messages (not inhibit-message))
+        (emacsvox-aural-submit
+         text :module 'sage :occasion 'state-change
+         :facts '(:role command-interaction :command-interaction-kind repl
+                  :events (command-process-signalled) :command-operation send-eof)
+         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'key)))))))
+
+(push '(sage-shell:send-eof :after emacsvox--advice-sage-shell:send-eof-after)
       emacsvox-sage--advice)
 
 (defun emacsvox--advice-sage-shell:delete-output-after (&rest _)
@@ -218,15 +247,23 @@
  '(sage-shell:run-new-sage sage-shell:run-sage)
  #'emacsvox-sage--run-feedback)
 
-(defun emacsvox--advice-sage-shell:copy-previous-output-to-kill-ring-after
-    (&rest _)
-  "speak."
-  (when (ems-interactive-p 'sage-shell:copy-previous-output-to-kill-ring)
-    (emacsvox-icon 'yank-object)
-    (call-interactively #'emacsvox-speak-current-kill)))
+(defun emacsvox--advice-sage-shell:copy-previous-output-to-kill-ring-around
+    (original &rest arguments)
+  "Read the output ORIGINAL actually saved, regardless of a prefix argument."
+  (if (not (ems-interactive-p 'sage-shell:copy-previous-output-to-kill-ring))
+      (apply original arguments)
+    ;; Sage copies plain text, sometimes from a separate process buffer.
+    (let* ((source
+            (when (buffer-live-p sage-shell:process-buffer)
+              (with-current-buffer sage-shell:process-buffer
+                (pcase-let ((`(,from ,to) (sage-shell:last-output-beg-end)))
+                  (emacsvox--plain-copy-source (min from to) (max from to))))))
+           (outcome (emacsvox--observe-copy original arguments source 'declined)))
+      (when (cdr outcome) (emacsvox--present-copy 'sage (cdr outcome)))
+      (car outcome))))
 
-(push '(sage-shell:copy-previous-output-to-kill-ring :after
-        emacsvox--advice-sage-shell:copy-previous-output-to-kill-ring-after)
+(push '(sage-shell:copy-previous-output-to-kill-ring :around
+        emacsvox--advice-sage-shell:copy-previous-output-to-kill-ring-around)
       emacsvox-sage--advice)
 
 (defun emacsvox--advice-sage-shell:send-input-after (&rest _)

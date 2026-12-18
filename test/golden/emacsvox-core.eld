@@ -41,10 +41,11 @@
 	(:text " beta" :point 1 :mark nil :mark-active nil :modified t
 	       :kill-ring ("alpha")))
  (:name kill-ring-save :events
-	((stop nil) (icon mark-object)
-	 (message "region containing 1 lines copied to kill ring ")
-         (stop nil)
-         (speak (:text "region containing 1 lines copied to kill ring ")))
+	((stop nil)
+	 (message "region containing 1 line copied to kill ring ")
+	 (stop nil) (icon mark-object)
+	 (speak
+	  (:text "region containing 1 line copied to kill ring ")))
 	:value nil :state
 	(:text "alpha beta" :point 1 :mark 6 :mark-active t :modified
 	       nil :kill-ring ("alpha")))

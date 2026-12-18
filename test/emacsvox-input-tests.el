@@ -1151,6 +1151,60 @@ Return the reader's result and the speech and stop events in order."
               (should-not (string-search "SamplePhrase"
                                          (format "%S" (list queued emacsvox-aural-presentation-history)))))))))))
 
+(ert-deftest emacsvox-input-kill-transform-retains-protection-on-review-and-paste ()
+  "A kill ring filter can remove properties after extraction, even in place."
+  (require 'emacsvox-test-speech)
+  (dolist (command '(kill-ring-save kill-region))
+    (dolist (kind '(public property overlay in-place changed fold reject append))
+      (ert-info ((format "Filter %s during %s" kind command))
+        (let* ((kill-ring (list "Earlier ")) (kill-ring-yank-pointer kill-ring)
+               (last-command (and (eq kind 'append) 'kill-region))
+               (global-mark-ring nil) (transient-mark-mode t)
+               (interprogram-paste-function nil) (interprogram-cut-function nil)
+               (select-active-regions nil) (yank-excluded-properties t)
+               (calls 0)
+               (kill-transform-function
+                (lambda (text)
+                  (cl-incf calls)
+                  (pcase kind
+                    ('in-place (set-text-properties 0 (length text) nil text) text)
+                    ('changed (concat "Item " (substring-no-properties text)))
+                    ('reject nil)
+                    (_ (substring-no-properties text))))))
+          (with-temp-buffer
+            (insert "First SamplePhrase Last")
+            (pcase kind
+              ('public nil)
+              ('overlay (overlay-put (make-overlay 7 19) 'secret ?*))
+              ('fold (overlay-put (make-overlay 7 19) 'invisible t))
+              (_ (put-text-property 7 19 'secret ?*)))
+            (goto-char 1)
+            (push-mark (point-max) t t)
+            (emacsvox-test--isolated-copy-output command)
+            (should (eq (zerop (buffer-size)) (eq command 'kill-region))))
+          (should (= calls 1))
+          (if (eq kind 'reject)
+              (should (equal kill-ring '("Earlier ")))
+            (should (equal (car kill-ring)
+                           (concat (and (eq kind 'changed) "Item ")
+                                   "First SamplePhrase Last"
+                                   (and (eq kind 'append) "Earlier "))))
+            (with-temp-buffer
+              (dolist (review '(emacsvox-speak-current-kill yank emacsvox-speak-line))
+                (let* ((output (emacsvox-test--command-output review))
+                       (wire (car output)))
+                  (when (eq review 'yank) (should (equal (buffer-string) (car kill-ring))))
+                  (if (or (eq kind 'public)
+                          (and (eq kind 'fold) (eq review 'emacsvox-speak-line)))
+                      (should (string-search "SamplePhrase" wire))
+                    (unless (eq kind 'changed)
+                      (should (string-search "First" wire))
+                      (should (string-search "Last" wire)))
+                    (should (string-search (if (and (eq kind 'changed) (eq review 'yank))
+                                               "dot" "hidden") wire))
+                    (dolist (text (cons wire (cddr output)))
+                      (should-not (string-search "SamplePhrase" text)))))))))))))
+
 (ert-deftest emacsvox-input-kill-review-uses-visibility-from-the-source ()
   "Review a copied or killed fold after leaving its buffer and visibility settings."
   (require 'org)
@@ -1854,6 +1908,49 @@ Return the reader's result and the speech and stop events in order."
                      (unless (eq case 'hidden)
                        (should (= 2 (length (split-string wire "hidden password")))))))))))
       (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-input-graphical-file-default ()
+  "Match a suggested file name to its full path only in the prompt directory."
+  (skip-unless (display-graphic-p))
+  (let* ((tts-speaker-process (make-pipe-process :name "file" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (queue (symbol-function 'tts--protocol-queue-text))
+         (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+         (emacsvox-aural-presentation-history-limit 40)
+         (folder (file-name-as-directory (make-temp-file "file-prompt" t)))
+         (default-directory folder)
+         (plain "Packing list.txt") (private (propertize plain 'secret t))
+         (use-file-dialog nil) (file-name-history nil))
+    (unwind-protect
+        (dolist (case '(shown compact elsewhere separate marked-prompt marked-default))
+          (ert-info ((symbol-name case))
+            (let* ((minibuffer-default-prompt-format
+                    (if (eq case 'compact) " [%s]" " (default %s)"))
+                   (emacsvox-aural-presentation-history nil)
+                   (prompt (if (eq case 'separate) "Save: "
+                             (format-prompt "Save" (if (eq case 'marked-prompt)
+                                                       private plain))))
+                   (path (concat default-directory (when (eq case 'elsewhere) "Other/")
+                                 (if (eq case 'marked-default) private plain)))
+                   (unread-command-events (list ?\r ?\C-g))
+                   packets)
+              (cl-letf (((symbol-function 'process-send-string) #'ignore)
+                        ((symbol-function 'tts--protocol-queue-text)
+                         (lambda (text) (push text packets) (funcall queue text))))
+                (should (equal path (read-file-name prompt default-directory path)))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+              (let ((wire (apply #'concat (nreverse packets))))
+                (should emacsvox-aural-presentation-history)
+                (pcase case
+                  ((or 'marked-default 'marked-prompt)
+                   (should (string-search "hidden password" wire))
+                   (should-not (string-search plain wire))
+                   (should-not (string-search plain
+                                              (prin1-to-string emacsvox-aural-presentation-history))))
+                  ('elsewhere (should (string-search "Other/Packing list.txt" wire)))
+                  (_ (should (= 2 (length (split-string wire (regexp-quote plain)))))))))))
+      (delete-process tts-speaker-process)
+      (delete-directory folder))))
 
 (ert-deftest emacsvox-input-graphical-masked-default-keeps-review-private ()
   "Review the initial value again and type past its original end."

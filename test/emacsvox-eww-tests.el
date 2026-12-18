@@ -577,45 +577,99 @@
         (emacsvox--advice-google-url-filter-args arguments)
         arguments)))))
 
-(ert-deftest emacsvox-eww-copy-url-calls-original-once ()
-  "Interactive URL copying preserves one silenced call and its result."
-  (let ((ems--interactive-fn-name 'shr-copy-url)
-        (emacsvox-speak-messages t)
-        (inhibit-message nil)
-        (kill-ring nil)
-        (calls 0)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-google-result-url-prefix)
-               (lambda () "https://google.test/result"))
-              ((symbol-function
-                'emacsvox-google-canonicalize-result-url)
-               (lambda (_) "https://example.test/canonical"))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-current-kill)
-               (lambda () (push 'speak-kill events))))
-      (should
-       (eq
-        (emacsvox--advice-shr-copy-url-around
-         (lambda (url)
-           (cl-incf calls)
-           (push
-            (list 'original url emacsvox-speak-messages inhibit-message)
-            events)
-           (setq kill-ring (list url))
-           'copied)
-         "https://google.test/result?id=1")
-        'copied)))
-    (should (= calls 1))
-    (should (equal (car kill-ring) "https://example.test/canonical"))
-    (should
-     (equal
-      (nreverse events)
-      '((original "https://google.test/result?id=1" nil t)
-        (icon delete-object)
-        speak-kill)))
-    (should emacsvox-speak-messages)
-    (should-not inhibit-message)))
+(ert-deftest emacsvox-eww-copy-url-saves-one-destination ()
+  "Check real link and image copies, including an encoded Google result."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let ((link "https://example.test/Link")
+          (image "https://example.test/Image")
+          (wrapper (concat "https://www.google.com/url?q="
+                           "https%3A%2F%2Fexample.test%2FLink&sa=test"))
+          (emacsvox-speak-messages t))
+      (insert (propertize "Choice" 'shr-url wrapper 'image-url image))
+      (goto-char (point-min))
+      (dolist (command '(shr-copy-url shr-maybe-probe-and-copy-url))
+        (let ((out (emacsvox-test--check-copy 'eww command link)))
+          (should (string-search link (car out)))
+          (dolist (text (cons (car out) (cddr out)))
+            (should-not (string-search "google.com" text))))
+        (let ((out (emacsvox-test--check-copy 'eww command image '(4))))
+          (should (string-search image (car out))))
+        (emacsvox-test--check-copy 'eww command nil)))))
+
+(ert-deftest emacsvox-eww-copy-without-a-link-leaves-the-kill-ring-alone ()
+  "Keep the original explanation without revisiting a previous Google result."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((old (concat "https://www.google.com/url?q="
+                          "https%3A%2F%2Fexample.test%2FBefore&sa=test"))
+             (interprogram-paste-function (lambda () (ert-fail "Unexpected read")))
+             (interprogram-cut-function (lambda (_) (ert-fail "Unexpected write"))))
+        (dolist (command '(shr-copy-url shr-maybe-probe-and-copy-url))
+          (dolist (speak '(nil t))
+            (let* ((kill-ring (and speak (list old)))
+                   (kill-ring-yank-pointer kill-ring)
+                   (emacsvox-last-message nil) (emacsvox-speak-messages speak)
+                   (inhibit-message nil)
+                   (out (emacsvox-test--command-output command)))
+              (should (equal kill-ring (and speak (list old))))
+              (should-not (string-match-p "mark-object\\|delete-object\\|Before"
+                                          (car out)))
+              (cond ((not speak) (should-not (cadr out)))
+                    ((not noninteractive)
+                     (should (string-search "No URL under point" (car out))))))))))))
+
+(ert-deftest emacsvox-eww-repeated-copy-follows-the-original-link ()
+  "Simulate a delayed redirect while on, within or away from the first link."
+  (require 'emacsvox-test-speech)
+  (dolist (case '(same within other none declined))
+    (ert-info ((symbol-name case))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (let* ((url "https://example.test/start")
+                 (target "https://example.test/end")
+                 (kill-ring (list url)) (kill-ring-yank-pointer kill-ring)
+                 (save-interprogram-paste-before-kill nil)
+                 (kill-transform-function (and (eq case 'declined) #'ignore))
+                 (interprogram-paste-function (lambda () (ert-fail "Unexpected read")))
+                 callback writes
+                 (interprogram-cut-function (lambda (text) (push text writes))))
+            (insert (propertize "First" 'shr-url url) " "
+                    (propertize "Second" 'shr-url url))
+            (goto-char 1)
+            (cl-letf (((symbol-function 'url-retrieve)
+                       (lambda (source function &rest _)
+                         (should (equal source url))
+                         (setq callback function))))
+              (should-not
+               (cadr (emacsvox-test--command-output 'shr-maybe-probe-and-copy-url))))
+            (should (functionp callback))
+            (should-not writes)
+            (pcase case ('within (goto-char 3)) ('other (goto-char 7)))
+            (let* ((out (emacsvox-test--command-output
+                         (lambda ()
+                           (interactive)
+                           (with-temp-buffer
+                             (funcall callback
+                                      (unless (eq case 'none)
+                                        (list :redirect target)))))))
+                   (wire (car out)) (plans (cadr out)))
+              (should (equal writes (unless (memq case '(none declined))
+                                      (list target))))
+              (should (equal kill-ring (append writes (list url))))
+              (cond
+               ((memq case '(none other))
+                (should-not plans)
+                (should-not (string-match-p "^[aqpt] " wire)))
+               (t
+                (should (= 1 (length plans)))
+                (should (string-search (if (eq case 'declined) "Nothing copied" target)
+                                       wire))
+                (should (eq (not (string-search "mark-object" wire))
+                            (eq case 'declined))))))))))))
 
 (ert-deftest emacsvox-eww-follow-link-can-use-custom-executor ()
   "Interactive custom link execution skips the original and returns its value."
@@ -2417,6 +2471,25 @@ With MULTI, supply a universal prefix.  Return speech and plans."
                  (should (string-search "Name" (car result)))
                  (should-not (string-search "SampleValue" (car result)))
                  (should (string-search (if private "hidden password" "Alex") (car result))))))))))))
+
+(ert-deftest emacsvox-eww-media-line-preserves-identity-across-password ()
+  "Keep the media destination on both sides of a masked password field."
+  (let ((shr-use-xwidgets-for-media nil) (shr-width 72) (shr-use-fonts nil))
+    (emacsvox-test--eww-filter-page
+     (concat "<p>Start</p><form><p>Unlock "
+             "<input type='password' name='key' value='Fjord' size='5'> "
+             "<audio src='intro.ogg'></audio></p></form>")
+     (lambda ()
+       (let* ((jump (key-binding (kbd ";")))
+              (output (emacsvox-test--eww-output (lambda () (call-interactively jump))))
+              (wire (car output)) (plans (cadr output))
+              (id (list 'eww-media 'audio (point))))
+         (should (string-search "Unlock" wire))
+         (should (string-search "hidden password" wire))
+         (should (string-search "Press semicolon" wire))
+         (should-not (string-search "Fjord" (prin1-to-string output)))
+         (should (equal (delete-dups (mapcar #'emacsvox-aural-concrete-plan-object-id plans))
+                        (list id))))))))
 
 (ert-deftest emacsvox-eww-media-hint-follows-the-line-on-the-main-speaker ()
   "Deliver the movement cue, the destination and its hint together."

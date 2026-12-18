@@ -53,6 +53,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'lispy "lispy" 'no-error)
 
 ;;;  Map Faces:
@@ -271,52 +272,192 @@
 
 ;;; Advice Kill/Yank:
 
-(defun emacsvox--advice-lispy-new-copy-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-new-copy)
-    (emacsvox-icon 'mark-object)
-    (message "region containing %s chars copied to kill ring "
-             (length (current-kill 0)))))
+(declare-function lispy--bounds-dwim "lispy")
+(declare-function lispy--find-safe-regions "lispy" (beg end))
+(defvar lispy-safe-copy)
 
-(push '(lispy-new-copy :after emacsvox--advice-lispy-new-copy-after)
+(defun emacsvox-lispy--copy-source (bounds safe)
+  "Keep speech protection on the parts Lispy copies within BOUNDS.
+When SAFE is non-nil, Lispy omits unmatched delimiters.  Its ranges
+are in deletion order, so collect the parts in the opposite order."
+  (when bounds
+    (let ((start (car bounds)) (end (cdr bounds)))
+      (if (not safe)
+          (emacsvox--plain-copy-source start end)
+        (mapconcat (lambda (range)
+                     (emacsvox--plain-copy-source (car range) (cdr range)))
+                   (reverse (lispy--find-safe-regions start end)) "")))))
+
+(defun emacsvox-lispy--report-copy (text repeated)
+  "Give the character count for TEXT, distinguishing a REPEATED copy."
+  (let* ((size (length text))
+         (label (format "%s %d character%s" (if repeated "Already copied." "Copied")
+                        size (if (= size 1) "" "s")))
+         (facts (append '(:role code-operation :code-operation-kind lispy-new-copy)
+                        (unless repeated (emacsvox--kill-ring-facts 'copy))))
+         (actions (unless repeated (list (emacsvox-aural-compatibility-icon 'mark-object)))))
+    (let ((emacsvox-speak-messages nil)) (message "%s" label))
+    (cond
+     ((and emacsvox-speak-messages (not inhibit-message))
+      (emacsvox-aural-submit
+       label :module 'lispy :occasion 'state-change :facts facts :compatibility-actions actions
+       :lane 'main :delivery-policy 'replaceable :replacement-key 'speaker
+       :interruption-policy 'lane))
+     (actions
+      (emacsvox-aural-submit-actions
+       :module 'lispy :occasion 'state-change :facts facts :compatibility-actions actions)))))
+
+(defun emacsvox--advice-lispy-new-copy-around (original &rest arguments)
+  "Follow Lispy's own clipboard check without importing the next clipboard entry."
+  (cond
+   ((not (ems-interactive-p 'lispy-new-copy)) (apply original arguments))
+   ((= (point-min) (point-max))
+    (emacsvox--present-copy
+     'lispy 'declined '(:role code-operation :code-operation-kind lispy-new-copy))
+    nil)
+   (t
+    (let* ((source (save-match-data
+                     (emacsvox-lispy--copy-source
+                      (lispy--bounds-dwim) (and (region-active-p) lispy-safe-copy))))
+           (copy (emacsvox--observe-copy original arguments source 'declined))
+           (saved (cdr copy)))
+      (cond
+       ((eq saved 'declined)
+        (emacsvox--present-copy
+         'lispy saved '(:role code-operation :code-operation-kind lispy-new-copy)))
+       ((stringp saved) (emacsvox-lispy--report-copy saved nil))
+       ((and source (equal source (car kill-ring)))
+        (emacsvox-lispy--report-copy source t)))
+      (car copy)))))
+
+(push '(lispy-new-copy :around emacsvox--advice-lispy-new-copy-around)
       emacsvox-lispy--advice)
 
-(defun emacsvox-lispy--kill-feedback ()
-  "Speak text killed by Lispy."
-  (emacsvox-icon 'delete-object)
-  (tts-speak (current-kill 0 nil)))
+(declare-function emacsvox-speak--copy-content "emacsvox-speak" (text &optional source))
 
-(emacsvox-lispy--register-after-group
- '(lispy-kill lispy-kill-word lispy-backward-kill-word
-   lispy-kill-sentence lispy-kill-at-point)
- #'emacsvox-lispy--kill-feedback)
+(defun emacsvox-lispy--kill-around (target original arguments)
+  "Read the text removed by TARGET, even if Lispy did not save a kill."
+  (let ((word (memq target '(lispy-kill-word lispy-backward-kill-word))))
+    (emacsvox--deletion-around
+     target original arguments (and word " ")
+     (lambda (text)
+       (emacsvox-aural-submit
+        (emacsvox-speak--copy-content text text)
+        :module 'lispy :occasion 'edit
+        :facts (append (list :role 'code-construct :events '(object-changed)
+                             :code-edit-kind target)
+                       (when word '(:syntax-role word)))
+        :compatibility-actions
+        (list (emacsvox-aural-compatibility-icon 'delete-object)))))))
 
-(defun emacsvox--advice-lispy-yank-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'lispy-yank)
-    (emacsvox-icon 'yank-object)
-    (emacsvox-speak-region (region-beginning) (region-end))))
+(dolist (target '(lispy-kill lispy-kill-word lispy-backward-kill-word
+                  lispy-kill-sentence))
+  (let ((function (intern (format "emacsvox--advice-%s-around" target))))
+    (eval
+     `(defun ,function (original &rest arguments)
+        ,(format "Report the text removed by %s." target)
+        (emacsvox-lispy--kill-around ',target original arguments)))
+    (push (list target :around function) emacsvox-lispy--advice)))
 
-(push '(lispy-yank :after emacsvox--advice-lispy-yank-after)
+(defvar lispy-safe-delete)
+(defvar emacsvox--message-presenter)
+
+(defun emacsvox--advice-lispy-kill-at-point-around (original &rest arguments)
+  "Report the actual C-, deletion or a copy from a read-only buffer."
+  (if (or (not (eq ems--interactive-fn-name 'lispy-kill-at-point))
+          (emacsvox-aural--password-input-start))
+      (apply original arguments)
+    (let* ((buffer (current-buffer))
+           (tick (buffer-chars-modified-tick))
+           (source
+            (cond
+             ((and lispy-safe-delete (region-active-p))
+              (save-match-data
+                (emacsvox-lispy--copy-source (cons (region-beginning) (region-end)) t)))
+             ;; A read-only expression goes straight to `kill-new', bypassing
+             ;; the protection that normally accompanies `kill-region'.
+             ((and buffer-read-only (not (region-active-p))) t)))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (equal args '("Read only text copied to kill ring"))
+                  (and outer (funcall outer args result)))))
+           (outcome (emacsvox--observe-copy
+                     #'emacsvox-lispy--kill-around
+                     (list 'lispy-kill-at-point original arguments) source 'declined))
+           (saved (cdr outcome)))
+      (when (and saved (eq (current-buffer) buffer) (= tick (buffer-chars-modified-tick)))
+        (emacsvox--present-copy
+         'lispy saved '(:role code-operation :code-operation-kind lispy-kill-at-point)))
+      (car outcome))))
+
+(push '(lispy-kill-at-point :around emacsvox--advice-lispy-kill-at-point-around)
       emacsvox-lispy--advice)
 
-(defun emacsvox--advice-lispy-delete-backward-around (orig-fun &rest args)
-  "Speak the character deleted by ORIG-FUN, which is called once."
-  (when (ems-interactive-p 'lispy-delete-backward)
-    (emacsvox-icon 'delete-object)
-    (emacsvox-speak-this-char (preceding-char)))
-  (apply orig-fun args))
+(declare-function emacsvox--yank-text "emacsvox-advice" (start end))
+
+(defun emacsvox--advice-lispy-yank-around (original &rest arguments)
+  "Speak the insertion made by ORIGINAL, including text escaped inside quotes."
+  (if (not (ems-interactive-p 'lispy-yank))
+      (apply original arguments)
+    ;; Lispy sets the mark only for an ordinary paste.  The markers also
+    ;; converge at the insertion point when Lispy first removes a selection.
+    (let ((start (point-marker)) (end (copy-marker (point) t))
+          (emacsvox--yank-review (list (current-buffer))))
+      (unwind-protect
+          (prog1 (apply original arguments)
+            (when (and (eq (current-buffer) (marker-buffer start)) (< start end))
+              (if (emacsvox-aural--password-input-start)
+                  (emacsvox-icon 'yank-object)
+                (emacsvox-aural-submit
+                 (emacsvox--yank-text (marker-position start) (marker-position end))
+                 :module 'lispy :occasion 'edit
+                 :facts '(:role code-construct :events (object-changed)
+                          :code-edit-kind lispy-yank)
+                 :compatibility-actions
+                 (list (emacsvox-aural-compatibility-icon 'yank-object))
+                 :delivery-policy 'replaceable :replacement-key 'speaker
+                 :interruption-policy 'lane))))
+        (set-marker start nil)
+        (set-marker end nil)))))
+
+(push '(lispy-yank :around emacsvox--advice-lispy-yank-around)
+      emacsvox-lispy--advice)
+
+(defun emacsvox-lispy--delete-around (target original arguments)
+  "Report an actual deletion by TARGET or follow its delimiter jump."
+  (if (or (not (eq ems--interactive-fn-name target))
+          (emacsvox-aural--password-input-start))
+      (apply original arguments)
+    (let ((source (current-buffer)) (tick (buffer-chars-modified-tick))
+          (start (point)))
+      (prog1 (emacsvox--code-deletion-around 'lispy target original arguments 'newline t)
+        (when (and (eq source (current-buffer)) (= tick (buffer-chars-modified-tick))
+                   (/= start (point)))
+          ;; Lispy lands on an opening delimiter but just after a closing quote.
+          (let* ((pos (if (< (point) start) (point) (1- (point))))
+                 (char (emacsvox-aural-source-substring pos (1+ pos)))
+                 (name (if (emacsvox--hidden-deletion-p char) "Hidden text"
+                         (emacsvox--deletion-text char))))
+            (when name
+              (emacsvox-aural-submit
+               name :module 'lispy :occasion 'navigation
+               :facts (list :role 'code-construct :syntax-role 'delimiter
+                            :code-navigation-kind target :events '(focus-entered))
+               :lane 'main :delivery-policy 'replaceable :replacement-key target
+               :interruption-policy 'lane))))))))
+
+(defun emacsvox--advice-lispy-delete-backward-around (original &rest arguments)
+  "Report the result of a Lispy Backspace."
+  (emacsvox-lispy--delete-around 'lispy-delete-backward original arguments))
 
 (push '(lispy-delete-backward :around
         emacsvox--advice-lispy-delete-backward-around)
       emacsvox-lispy--advice)
 
-(defun emacsvox--advice-lispy-delete-around (orig-fun &rest args)
-  "Speak the character deleted by ORIG-FUN, which is called once."
-  (when (ems-interactive-p 'lispy-delete)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-char t))
-  (apply orig-fun args))
+(defun emacsvox--advice-lispy-delete-around (original &rest arguments)
+  "Report the result of Lispy forward deletion."
+  (emacsvox-lispy--delete-around 'lispy-delete original arguments))
 
 (push '(lispy-delete :around emacsvox--advice-lispy-delete-around)
       emacsvox-lispy--advice)

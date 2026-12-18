@@ -36,6 +36,7 @@
 (require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
+(require 'emacsvox-aural-source)
 
 (defgroup emacsvox-table-reader nil
   "Read logical tables in place."
@@ -221,6 +222,27 @@ MOVEMENT enables optional coordinate and repeated-title feedback."
           (concat text " " (emacsvox-table-reader--context-speech cell))
         text))))
 
+(declare-function emacsvox-aural--string-style "emacsvox-aural-planner")
+
+(defun emacsvox-table-reader--title-face (title face)
+  "Give TITLE its reader FACE without overriding explicit voices or muting."
+  ;; The planner prefers captured faces over the string's face property.
+  ;; Give the reader face the same priority in that snapshot.
+  (let ((start 0))
+    (while (< start (length title))
+      (let* ((end (next-property-change start title (length title)))
+             (faces (get-text-property start emacsvox-aural-source-faces-property title)))
+        (when (and faces (not (get-text-property start 'personality title))
+                   (not (emacsvox-aural-voice-inaudible-p
+                         (emacsvox-aural--string-style title start faces))))
+          (put-text-property
+           start end emacsvox-aural-source-faces-property
+           (emacsvox-aural--normalize-source-face-records
+            (append (emacsvox-aural--source-face-records face 'text-property 'face) faces))
+           title))
+        (setq start end))))
+  title)
+
 (defun emacsvox-table-reader--title (title face data)
   "Return TITLE voiced with FACE unless it is blank or duplicates DATA."
   (when-let* ((title (and title (string-trim title)))
@@ -238,26 +260,68 @@ MOVEMENT enables optional coordinate and repeated-title feedback."
         (string-trim phrase)
       default)))
 
+(defun emacsvox-table-reader--capture-value (cell span)
+  "Capture SPAN for CELL, including any folds removed by the current edit."
+  (let* ((start (car span))
+         (text (emacsvox-aural-source-substring start (cdr span))))
+    (dolist (range (plist-get cell :source-folds))
+      (let ((from (max start (car range)))
+            (to (min (cdr span) (cdr range))))
+        (when (< from to)
+          (put-text-property (- from start) (- to start)
+                             emacsvox-aural-source-invisible-property t text))))
+    text))
+
+(defun emacsvox-table-reader--spoken-value (cell row column value &optional face)
+  "Read VALUE at ROW and COLUMN in CELL, using FACE for a title.
+Overlays can change without invalidating the plain source index.
+Capture only the cells we read, leaving rendered adapters alone."
+  (if-let* ((clean (plist-get cell :source-clean))
+            (span (nth column (aref (plist-get cell :source-spans) row))))
+      (save-match-data
+        ;; Expand masks before a string of stars can become emphasis.
+        (let* ((source (emacsvox-table-reader--capture-value cell span))
+               (value (funcall clean (string-trim (emacsvox-aural--describe-passwords source))))
+               (text (emacsvox-aural--describe-folds value)))
+          (if face (emacsvox-table-reader--title-face text face) text)))
+    value))
+
+(defun emacsvox-table-reader--sentence (parts)
+  "Join PARTS without saying punctuation around sound-only values."
+  (let* ((spoken (seq-remove (lambda (part)
+                               (eq 'cue-only (get-text-property 0 'emacsvox-aural--folded part)))
+                             parts))
+         (text (if spoken (concat (string-join spoken ", ") ".") (copy-sequence " "))))
+    (unless (= (length parts) (length spoken))
+      ;; Keep the cue on the sentence even if all the values were omitted.
+      (put-text-property 0 1 'emacsvox-aural--folded t text))
+    text))
+
 (defun emacsvox-table-reader--cell-speech (cell)
   "Format semantic table CELL according to the table speech options."
-  (let* ((raw-data (or (plist-get cell :data) ""))
-         (data (string-trim raw-data))
+  (let* ((row (plist-get cell :row-index))
+         (column (plist-get cell :column-index))
+         (raw-data (emacsvox-table-reader--spoken-value
+                    cell row column (plist-get cell :data)))
+         (data (string-trim (or raw-data "")))
          (data (if (string-empty-p data)
                    (emacsvox-table-reader--empty-cell-text "blank")
                  data))
          (row-title
-          (when (memq 'row emacsvox-table-reader-titles)
+          (when-let* (((memq 'row emacsvox-table-reader-titles))
+                      (title (plist-get cell :row-title)))
             (emacsvox-table-reader--title
-             (plist-get cell :row-title) 'italic data)))
+             (emacsvox-table-reader--spoken-value cell row 0 title 'italic) 'italic data)))
          (column-title
-          (when (memq 'column emacsvox-table-reader-titles)
+          (when-let* (((memq 'column emacsvox-table-reader-titles))
+                      (title (plist-get cell :column-title)))
             (emacsvox-table-reader--title
-             (plist-get cell :column-title) 'bold data)))
+             (emacsvox-table-reader--spoken-value cell 0 column title 'bold) 'bold data)))
          (titles (delq nil (list row-title column-title)))
          (parts (if (eq emacsvox-table-reader-data-position 'first)
                     (cons data titles)
                   (append titles (list data)))))
-    (concat (mapconcat #'identity parts ", ") ".")))
+    (emacsvox-table-reader--sentence parts)))
 
 (defun emacsvox-table-reader--context-speech (cell)
   "Format the position and dimensions of semantic table CELL."
@@ -295,7 +359,7 @@ MOVEMENT enables optional coordinate and repeated-title feedback."
 (defun emacsvox-table-reader--leading-title-speech (title face)
   "Format leading table TITLE with FACE, or return nil when it is blank."
   (when-let* ((title (emacsvox-table-reader--title title face "")))
-    (concat title ".")))
+    (emacsvox-table-reader--sentence (list title))))
 
 (defun emacsvox-table-reader--row-speech (cell)
   "Format the logical table row containing semantic CELL."
@@ -308,7 +372,7 @@ MOVEMENT enables optional coordinate and repeated-title feedback."
           (when (and (not header-row-p)
                      (memq 'row emacsvox-table-reader-titles))
             (emacsvox-table-reader--leading-title-speech
-             (car row) 'italic)))
+             (emacsvox-table-reader--spoken-value cell row-index 0 (car row) 'italic) 'italic)))
          (first-column (if row-title 1 0))
          entries)
     (when header-row-p
@@ -321,10 +385,12 @@ MOVEMENT enables optional coordinate and repeated-title feedback."
      do
      (push
       (emacsvox-table-reader--cell-speech
-       (list :data data
+       (list :data (emacsvox-table-reader--spoken-value cell row-index column data)
              :column-title
-             (nth column (or (plist-get cell :column-titles)
-                             (and column-titles-p (car rows))))))
+             (when-let* (((memq 'column emacsvox-table-reader-titles))
+                         (title (nth column (or (plist-get cell :column-titles)
+                                                (and column-titles-p (car rows))))))
+               (emacsvox-table-reader--spoken-value cell 0 column title 'bold))))
       entries))
     (string-join (nreverse entries) " ")))
 
@@ -337,22 +403,37 @@ MOVEMENT enables optional coordinate and repeated-title feedback."
           (when (and (or column-titles-p (plist-get cell :column-titles))
                      (memq 'column emacsvox-table-reader-titles))
             (emacsvox-table-reader--leading-title-speech
-             (nth column (or (plist-get cell :column-titles) (car rows))) 'bold)))
+             (emacsvox-table-reader--spoken-value
+              cell 0 column (nth column (or (plist-get cell :column-titles) (car rows)))
+              'bold)
+             'bold)))
          (data-rows (if column-titles-p (cdr rows) rows))
          entries)
     (when column-title
       (push column-title entries))
-    (dolist (row data-rows)
-      (push
-       (emacsvox-table-reader--cell-speech
-        (list :data (nth column row)
-              :row-title (car row)))
-       entries))
+    (cl-loop for row in data-rows
+             for index from (if column-titles-p 1 0)
+             do (push
+                 (emacsvox-table-reader--cell-speech
+                  (list :data (emacsvox-table-reader--spoken-value
+                               cell index column (nth column row))
+                        :row-title
+                        (when (memq 'row emacsvox-table-reader-titles)
+                          (emacsvox-table-reader--spoken-value cell index 0 (car row) 'italic))))
+                 entries))
     (string-join (nreverse entries) " ")))
 
-(defun emacsvox-table-reader--plain-cell (data)
-  "Return table cell DATA without padding or text properties."
-  (substring-no-properties (string-trim (or data ""))))
+(declare-function emacsvox--plain-copy-source "emacsvox-advice-editing")
+
+(defun emacsvox-table-reader--plain-cell (cell row column data)
+  "Get plain DATA for copying ROW and COLUMN in CELL, retaining speech masks."
+  (if-let* ((clean (plist-get cell :source-clean))
+            (span (nth column (aref (plist-get cell :source-spans) row))))
+      (save-match-data
+        ;; Follow protected characters through markup removal.  A spoken
+        ;; description of a password cannot substitute for the copied value.
+        (funcall clean (string-trim (emacsvox--plain-copy-source (car span) (cdr span)))))
+    (substring-no-properties (string-trim (or data "")))))
 
 (defun emacsvox-table-reader--exit-destination (region direction)
   "Return a useful point outside table REGION in DIRECTION."
@@ -413,16 +494,22 @@ move at the edge row.  A further step there reports the edge direction."
 
 (defun emacsvox-table-reader--copy-text (cell object)
   "Return plain logical CELL, row or column text for OBJECT."
-  (pcase object
-    ('cell (emacsvox-table-reader--plain-cell (plist-get cell :data)))
-    ('row (mapconcat #'emacsvox-table-reader--plain-cell
-                     (nth (plist-get cell :row-index) (plist-get cell :rows)) "\t"))
-    ('column
-     (mapconcat (lambda (row)
-                  (emacsvox-table-reader--plain-cell
-                   (nth (plist-get cell :column-index) row)))
-                (plist-get cell :rows) "\n"))))
-
+  (let ((row (plist-get cell :row-index))
+        (column (plist-get cell :column-index))
+        (rows (plist-get cell :rows)))
+    (pcase object
+      ('cell (emacsvox-table-reader--plain-cell cell row column (plist-get cell :data)))
+      ('row
+       (string-join
+        (cl-loop for data in (nth row rows) for index from 0
+                 collect (emacsvox-table-reader--plain-cell cell row index data))
+        "\t"))
+      ('column
+       (string-join
+        (cl-loop for items in rows for index from 0
+                 collect (emacsvox-table-reader--plain-cell
+                          cell index column (nth column items)))
+        "\n")))))
 
 (defvar-local emacsvox-table-reader-mode nil
   "Non-nil during explicit table reading.")
@@ -527,9 +614,11 @@ Rendered adapters retain their own mapping and are never cached here.")
   "Release source table data after an edit."
   (setq emacsvox-table-reader--source-cache nil))
 
-(defun emacsvox-table-reader--source-key (parser)
-  "Return the current source revision and implementation key for PARSER."
+(defun emacsvox-table-reader--source-key (parser cell)
+  "Include the setting that affects CELL boundaries in the PARSER cache key."
   (list (buffer-modified-tick) (point-min) (point-max) major-mode
+        (when-let* ((option (plist-get cell :source-option)))
+          (and (boundp option) (symbol-value option)))
         (indirect-function parser)
         (symbol-function 'emacsvox-table-reader--source-cell)))
 
@@ -541,14 +630,14 @@ Rendered adapters retain their own mapping and are never cached here.")
          (region (plist-get cached :region)))
     (if (and region (<= (car region) (point)) (< (point) (cdr region))
              (equal (car emacsvox-table-reader--source-cache)
-                    (emacsvox-table-reader--source-key parser)))
+                    (emacsvox-table-reader--source-key parser cached)))
         (emacsvox-table-reader--source-cell-at-point cached)
       (setq emacsvox-table-reader--source-cache nil)
       (let ((cell (funcall parser)))
         (when (plist-get cell :source-lines)
           ;; Capture after parsing: syntax/fontification may change properties.
           (setq emacsvox-table-reader--source-cache
-                (cons (emacsvox-table-reader--source-key parser) cell))
+                (cons (emacsvox-table-reader--source-key parser cell) cell))
           (add-hook 'after-change-functions
                     #'emacsvox-table-reader--forget-source-cache nil t))
         cell))))
@@ -557,6 +646,26 @@ Rendered adapters retain their own mapping and are never cached here.")
   "Return the current cell or reject navigation outside a supported table."
   (or (emacsvox-table-reader--snapshot)
       (user-error "Not in a supported table")))
+
+(declare-function emacsvox-aural-submit "emacsvox-aural-submission")
+(declare-function emacsvox-aural-submit-actions "emacsvox-aural-submission")
+(declare-function emacsvox-aural-compatibility-icon "emacsvox-aural-submission")
+
+(defun emacsvox-table-reader--submit-source (text module facts occasion icon)
+  "Present source table TEXT for MODULE under FACTS and OCCASION with ICON.
+Indicate a fold only if it survived title selection and formatting."
+  (let* ((folded (text-property-not-all 0 (length text) 'emacsvox-aural--folded nil text))
+         (cues (delq nil (list icon (and folded (not (eq emacsvox-folded-content-feedback 'speech))
+                                         'ellipses))))
+         (args (list :module module :occasion occasion
+                     :facts (if folded
+                                (emacsvox-aural-merge-facts
+                                 facts '(:states (folded) :visibility folded))
+                              facts)
+                     :compatibility-actions (mapcar #'emacsvox-aural-compatibility-icon cues))))
+    (if (string-blank-p text)
+        (apply #'emacsvox-aural-submit-actions args)
+      (apply #'emacsvox-aural-submit text args))))
 
 (defun emacsvox-table-reader--submit (text occasion presentation icon &optional cell)
   "Submit TEXT, OCCASION, PRESENTATION and ICON with the selected CELL's facts."
@@ -705,12 +814,21 @@ With QUIET, let the following movement submit the single entry announcement."
   (interactive)
   (emacsvox-table-reader--inspect 'dimensions))
 
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--present-copy "emacsvox-advice-editing")
+
 (defun emacsvox-table-reader--copy (object)
-  "Copy the logical table OBJECT and confirm with one submission."
-  (let ((cell (emacsvox-table-reader--cell)))
-    (kill-new (emacsvox-table-reader--copy-text cell object))
-    (emacsvox-table-reader--submit
-     (format "Copied table %s." object) 'state-change object 'save-object cell)))
+  "Copy the logical table OBJECT and confirm the result once."
+  (let* ((cell (emacsvox-table-reader--cell))
+         (text (emacsvox-table-reader--copy-text cell object))
+         (copy (emacsvox--observe-copy #'kill-new (list text) t 'declined)))
+    (if (eq (cdr copy) 'declined)
+        (emacsvox--present-copy (or emacsvox-aural-module 'core) 'declined)
+      (emacsvox-table-reader--submit
+       (propertize (format "Copied table %s." object)
+                   emacsvox-aural-facts-property '(:kill-ring-result copy))
+       'state-change object 'save-object cell))))
+
 (defun emacsvox-table-reader-copy-cell ()
   "Copy the logical cell as plain text."
   (interactive)
@@ -739,7 +857,7 @@ With QUIET, let the following movement submit the single entry announcement."
       (emacsvox-table-reader--submit
        (format "%s table. %s"
                (if (eq direction 'forward) "After" "Before")
-               (string-trim (buffer-substring-no-properties
+               (string-trim (emacsvox-aural-source-substring
                              (line-beginning-position) (line-end-position))))
        'navigation 'context 'close-object))))
 (defun emacsvox-table-reader-exit-forward ()
@@ -935,8 +1053,9 @@ Markdown markup-stripping speech remain independent."
 
 (defun emacsvox-table-reader--pipe-spans (begin end &optional markdown)
   "Return absolute cell spans between BEGIN and END on one source line.
-With MARKDOWN, preserve escaped pipes and matched inline code spans.  Outer
-pipes are optional; no phantom cell is added after a closing outer pipe."
+With MARKDOWN, preserve escaped pipes and matched inline code spans.
+A function as MARKDOWN can recognise other literal pipes at point.
+An optional closing pipe does not add a cell."
   (save-excursion
     (goto-char begin)
     (skip-chars-forward " \t" end)
@@ -958,7 +1077,8 @@ pipes are optional; no phantom cell is added after a closing outer pipe."
               (when (= width (- (match-end 0) (match-beginning 0)))
                 (setq close (point))))
             (goto-char (or close after))))
-         ((eq (char-after) ?|)
+         ((and (eq (char-after) ?|)
+               (not (and (functionp markdown) (funcall markdown))))
           (push (cons start (point)) spans)
           (push (point) pipes)
           (setq start (1+ (point)))
@@ -1030,7 +1150,7 @@ one row establishes column titles.  Mid-table separators are never data."
       (emacsvox-table-reader--source-cell-at-point
        (list :region region :positions positions :rows rows
              :row-count (length rows) :column-count (apply #'max (mapcar #'length rows))
-             :column-titles-p header :source-lines (vconcat lines)
+             :column-titles-p header :source-clean clean :source-lines (vconcat lines)
              :source-spans (vconcat spans-by-row) :source-rows (vconcat rows)
              :source-positions (vconcat (nreverse positions-by-row)))))))
 

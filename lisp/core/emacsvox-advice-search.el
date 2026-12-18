@@ -54,7 +54,8 @@
 (defvar menu-bar-last-search-type)
 
 (defvar emacsvox-replace--prompt-state nil
-  "Non-nil during query replacement.
+  "Current replacement context, or nil outside replacement.
+`automatic' needs no decision unless the template asks for editing.
 `private' protects one match.  `private-query' protects every match.")
 
 (defun emacsvox-search--private-p (string)
@@ -122,14 +123,114 @@
             (emacsvox-search--present-match start end query)))))
     result))
 
+(declare-function emacsvox-advice-completion--protect-prefix
+                  "emacsvox-advice-completion" (prefix start end))
+
+(declare-function emacsvox--restore-inserted-voices
+                  "emacsvox-advice-editing" (start end source))
+
+(defun emacsvox-replace--annotated-match-p (data)
+  "Return non-nil if DATA can contain masks or explicit voices."
+  (let ((start (car data)) (end (cadr data)))
+    (or (text-property-not-all start end 'personality nil)
+        (text-property-not-all start end 'secret nil)
+        (text-property-not-all start end 'emacsvox-aural--password-source nil)
+        (text-property-not-all start end 'emacsvox--overlay-secret nil)
+        (text-property-not-all start end 'eww-form nil))))
+
+(defun emacsvox-replace--copied-text (text literal data)
+  "Find the parts of TEXT copied from the match in DATA.
+LITERAL disables backreferences.  Expand before changing case so that
+capitalizing the result cannot strip the original masks or voices."
+  (save-match-data
+    (set-match-data data)
+    (cond
+     ((and (not literal) (string-search "\\" text))
+      ;; Let the command itself handle an invalid or unfinished template.
+      (ignore-errors (match-substitute-replacement text t)))
+     ((string-equal-ignore-case text (match-string-no-properties 0))
+      (match-string 0)))))
+
+(defvar emacsvox-replace--saved-matches nil
+  "Annotated matches by position, scoped to one query replacement.")
+
+(defun emacsvox-replace--undo-copy (text data annotated)
+  "Recover masks and voices when Query Replace restores TEXT at the start of DATA.
+Emacs saves the original letters without properties.  Keep a copy for
+ANNOTATED matches.  Several successive deletions can share one position,
+so remember intervening public matches there too."
+  (when emacsvox-replace--saved-matches
+    (let* ((pos (car data))
+           (start (if (markerp pos) (marker-position pos) pos))
+           (saved (gethash start emacsvox-replace--saved-matches)))
+      (cond
+       ((equal text (car saved))
+        (pop (gethash start emacsvox-replace--saved-matches)))
+       ((or saved annotated)
+        (push (buffer-substring start (cadr data))
+              (gethash start emacsvox-replace--saved-matches))
+        nil)))))
+
+(defun emacsvox-replace--read-line (start end)
+  "Read the proposed match from START to END on its first line."
+  (let ((emacsvox-speak--line-highlight
+         (when-let* (((and start end (bound-and-true-p query-replace-highlight)))
+                     (voice (tts-get-voice-for-face 'query-replace)))
+           (list start end voice)))
+        (emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+        (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
+        (emacsvox-aural-submission-occasion 'navigation))
+    (save-excursion
+      (when start (goto-char start))
+      (emacsvox-speak-line))))
+
+(defun emacsvox-replace--copy-around (original text fixed literal noedit data &rest args)
+  "Keep masks and voices when ORIGINAL reuses parts of a match.
+TEXT, FIXED, LITERAL, NOEDIT, DATA and ARGS have the meanings used by
+`replace-match-maybe-edit'.  Emacs leaves the new bounds in match data,
+even when replacing backwards."
+  ;; Automatic Replace Regexp can still ask for input.  Only the expanded
+  ;; template tells us whether an unescaped \\? opens a prompt here.
+  (when (and (eq emacsvox-replace--prompt-state 'automatic)
+             (not literal) (not noedit)
+             (string-match-p (rx (or string-start (not (any "\\"))) (* "\\\\") "\\?")
+                             text))
+    (emacsvox-replace--read-line (car data) (cadr data)))
+  (let* ((annotated (emacsvox-replace--annotated-match-p data))
+         (restored (emacsvox-replace--undo-copy text data annotated)))
+    (if (not (or restored annotated))
+        (apply original text fixed literal noedit data args)
+      (let* ((copy (or restored (emacsvox-replace--copied-text text literal data)))
+             (source (current-buffer))
+             (depth (minibuffer-depth))
+             ;; With \\? the final template is known only after editing.
+             (minibuffer-exit-hook
+              (if (or literal noedit (not (string-search "\\?" text)))
+                  minibuffer-exit-hook
+                (cons (lambda ()
+                        (when (= (minibuffer-depth) (1+ depth))
+                          (let ((edited (minibuffer-contents-no-properties)))
+                            (with-current-buffer source
+                              (setq copy
+                                    (emacsvox-replace--copied-text edited nil data))))))
+                      minibuffer-exit-hook))))
+        (prog1 (apply original text fixed literal noedit data args)
+          (when copy
+            (save-match-data
+              (let ((start (match-beginning 0)) (end (match-end 0)))
+                (emacsvox-advice-completion--protect-prefix copy start end)
+                (emacsvox--restore-inserted-voices start end copy)))))))))
+
 (defun emacsvox--advice-perform-replace-around
     (original &rest arguments)
   "Silence repeated prompts from ORIGINAL and report interactive results."
   (let* ((command ems--interactive-fn-name)
          (query (nth 2 arguments))
+         (emacsvox-replace--saved-matches (when query (make-hash-table :test #'eql)))
          (emacsvox-replace--prompt-state
-          (when query
-            (if (emacsvox-search--private-p (car arguments)) 'private-query 'query)))
+          (cond ((not query) 'automatic)
+                ((emacsvox-search--private-p (car arguments)) 'private-query)
+                (t 'query)))
          (emacsvox--replacement-status
           (when (and (memq command '(query-replace query-replace-regexp
                                      map-query-replace-regexp replace-string replace-regexp
@@ -151,24 +252,20 @@
     result))
 
 (defun emacsvox--advice-replace-highlight-after (&optional start end &rest _)
-  "Read the line containing the start of the match from START to END."
-  (if (eq emacsvox-replace--prompt-state 'private-query)
-      (emacsvox-isearch--present (emacsvox-search--hidden-hit start) nil 'focus-entered)
+  "Read a proposed match from START to END when a decision is pending."
+  (cond
+   ;; Emacs also highlights the first match of an automatic replacement
+   ;; before checking whether its template needs editing.
+   ((eq emacsvox-replace--prompt-state 'automatic) nil)
+   ((eq emacsvox-replace--prompt-state 'private-query)
+    (emacsvox-isearch--present (emacsvox-search--hidden-hit start) nil 'focus-entered))
+   (t
     (when (and emacsvox-replace--prompt-state start end)
       (setq emacsvox-replace--prompt-state
             (if (emacsvox-search--private-p
                  (emacsvox-aural-source-substring start end))
                 'private 'query)))
-    (let ((emacsvox-speak--line-highlight
-           (when-let* (((and start end (bound-and-true-p query-replace-highlight)))
-                       (voice (tts-get-voice-for-face 'query-replace)))
-             (list start end voice)))
-          (emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
-          (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
-          (emacsvox-aural-submission-occasion 'navigation))
-      (save-excursion
-        (when start (goto-char start))
-        (emacsvox-speak-line)))))
+    (emacsvox-replace--read-line start end))))
 
 (defun emacsvox-replace--protect-key-prompt (args)
   "Keep captured text from a protected match out of the key prompt in ARGS.

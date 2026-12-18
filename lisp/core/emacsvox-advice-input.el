@@ -394,6 +394,12 @@ Pass ARGS and the original prompt through without changing the display."
       (while (setq pos (string-search field prompt pos))
         (push (+ (point-min) pos offset) copies)
         (cl-incf pos (length field))))
+    ;; Readers with their own prompt format can mark the default in place.
+    (when-let* (((stringp prompt))
+                (start (text-property-any 0 (length prompt) 'emacsvox--default-value t prompt))
+                ((<= (+ start (length value)) (length prompt)))
+                ((equal value (substring prompt start (+ start (length value))))))
+      (cl-pushnew (+ (point-min) start) copies))
     (when (equal value (minibuffer-contents-no-properties))
       (push (minibuffer-prompt-end) copies))
     copies))
@@ -500,18 +506,40 @@ Match the strings Emacs printed without reading or evaluating the input."
            (key (if (consp entry) (car entry) entry)))
       (and (stringp key) key))))
 
+(defun emacsvox--file-default-offset (value)
+  "Return the file name offset if VALUE names a file in the prompt directory."
+  (when (and minibuffer-completing-file-name (stringp default-directory))
+    ;; The file reader can abbreviate the directory before entering the prompt.
+    (let* ((directory (if (string-prefix-p default-directory value)
+                          default-directory
+                        (abbreviate-file-name default-directory)))
+           (offset (length directory)))
+      (and (< 0 offset (length value))
+           (string-prefix-p directory value)
+           (not (string-search "/" value offset))
+           offset))))
+
 (defun emacsvox--remember-completion-default (value &optional candidate)
   "Protect copies of VALUE and any matching CANDIDATE, returning the positions."
   (when (and (stringp value) (not (string-empty-p value)))
     (let ((copies (emacsvox--prompt-default-copies value))
-          (copy (substring-no-properties value)))
+          (copy (substring-no-properties value))
+          short-copies)
       (emacsvox--protect-default-copies value copies copy)
       (when (and (equal value candidate) (not (eq value candidate)))
         (emacsvox--protect-default-copies candidate nil copy))
+      ;; Save prompts can display just the file name for an absolute default.
+      ;; Exchange masks only over the characters shared by both copies.
+      (when-let* ((offset (emacsvox--file-default-offset value))
+                  (name (substring copy offset))
+                  ((setq short-copies (emacsvox--prompt-default-copies name))))
+        (emacsvox--protect-default-copies name short-copies name)
+        (emacsvox--protect-default-copies name short-copies)
+        (setq copy (concat (substring copy 0 offset) name)))
       (when (text-property-not-all 0 (length copy) 'emacsvox-aural--password-source nil copy)
         (setq emacsvox--protected-completion-default copy)
         (emacsvox--protect-default-copies copy copies))
-      copies)))
+      (or copies short-copies))))
 
 (defun emacsvox--protect-default-choice (name)
   "Return NAME with the default's masks when it is the same choice."

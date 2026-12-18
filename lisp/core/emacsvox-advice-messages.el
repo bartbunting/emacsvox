@@ -357,6 +357,12 @@ both conversions discard protection on strings inside containers."
 
 (defun emacsvox--command-error-text (data)
   "Return safe text for command error DATA before displaying or caching it."
+  ;; A quit can include a progress report.  Read it as text, without
+  ;; making the punctuation reader announce Lisp string delimiters.
+  (when (and (stringp (cadr data)) (null (cddr data))
+             (memq 'quit (get (car data) 'error-conditions)))
+    (setq data (list 'user-error
+                     (concat (error-message-string (list (car data))) ", " (cadr data)))))
   (emacsvox-aural--feedback-error-text data "Command failed in hidden input"))
 
 (defvar-local emacsvox--last-navigation-boundary nil
@@ -377,14 +383,19 @@ consecutive input commands instead of buffer positions."
 
 (defun emacsvox--present-command-error (data)
   "Display and present command error DATA as one bounded transaction."
-  (let* ((quit-p (eq (car-safe data) 'quit))
-         (edge (and (memq this-command
-                          '(right-char left-char forward-char backward-char
-                            next-line previous-line next-logical-line previous-logical-line
-                            scroll-up-command scroll-down-command))
+  (let* ((quit-p (memq 'quit (get (car-safe data) 'error-conditions)))
+         (agenda (and (memq this-command '(org-agenda-next-line org-agenda-previous-line))
+                      (derived-mode-p 'org-agenda-mode)))
+         (edge (and (or agenda
+                        (memq this-command
+                              '(right-char left-char forward-char backward-char
+                                next-line previous-line next-logical-line previous-logical-line
+                                scroll-up-command scroll-down-command)))
                     (memq (car-safe data) '(end-of-buffer beginning-of-buffer))
                     (car data)))
-         (text (emacsvox--command-error-text data))
+         (text (if (and agenda edge)
+                   (if (eq edge 'end-of-buffer) "End of agenda" "Beginning of agenda")
+                 (emacsvox--command-error-text data)))
          (content (propertize text 'face 'error))
          (facts
           (unless quit-p

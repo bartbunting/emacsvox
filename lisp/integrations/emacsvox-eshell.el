@@ -34,6 +34,7 @@
 
 ;;; Forward variable declarations:
 
+(defvar eshell-last-input-start)
 (defvar eshell-last-input-end)
 (defvar eshell-last-output-end)
 (defvar eshell-last-output-start)
@@ -44,6 +45,13 @@
 ;;  required modules
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
+(require 'emacsvox-aural-provider-workflows)
+(declare-function emacsvox-speak--destination-text "emacsvox-speak-status" ())
+(declare-function eshell-point-within-input-p "em-rebind" (pos))
+(declare-function eshell-head-process "esh-cmd" ())
+(declare-function eshell-end-of-output "esh-mode" ())
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (require 'esh-arg)
 
 ;;;   setup various EShell hooks
@@ -196,76 +204,195 @@ personalities.")
 
 ;;;  advice esh-mode
 
-(defun emacsvox--advice-eshell-delchar-or-maybe-eof-before (&rest _)
-  "Speak character you're deleting."
-  (when (ems-interactive-p 'eshell-delchar-or-maybe-eof)
-    (cond
-     ((= (point) (point-max))
-      (message "Sending EOF to comint process"))
-     (t
-      (emacsvox-speak-edit-operation 'deletion)
-      (emacsvox-speak-char t)))))
+(defun emacsvox-eshell--input-deleted (removed)
+  "Describe REMOVED command input after an Eshell deletion."
+  (let ((facts '(:role command-input :command-interaction-kind shell
+                 :events (object-changed) :edit-operation deletion))
+        (text (emacsvox--deletion-text removed)))
+    (if text
+        (emacsvox-aural-submit text :module 'eshell :facts facts :occasion 'edit)
+      (emacsvox-aural-submit-actions :module 'eshell :facts facts :occasion 'edit))))
 
-(defun emacsvox--advice-eshell-delete-backward-char-before (&rest _)
-  "Speak character you're deleting."
-  (when (ems-interactive-p 'eshell-delete-backward-char)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-this-char (preceding-char))))
+(defun emacsvox-eshell--sent-eof ()
+  "Confirm that Eshell sent end of file to a process."
+  (let ((text "Sent EOF to process"))
+    (let ((emacsvox-speak-messages nil)) (message "%s" text))
+    (when (and emacsvox-speak-messages (not inhibit-message))
+      (emacsvox-aural-submit
+       text :module 'eshell :occasion 'state-change
+       :facts '(:role command-interaction :command-interaction-kind shell
+                :events (command-process-signalled) :command-operation send-eof)
+       :compatibility-actions (list (emacsvox-aural-compatibility-icon 'key))))))
+
+(defun emacsvox-eshell--input-boundary (text)
+  "Report TEXT when an input binding reaches a boundary."
+  (emacsvox-aural-submit
+   text :module 'eshell :occasion 'navigation
+   :facts '(:role command-interaction :command-interaction-kind shell
+            :events (operation-failed) :command-operation input-boundary)
+   :delivery-policy 'replaceable :replacement-key 'eshell-input-boundary
+   :interruption-policy 'lane))
+
+(defun emacsvox-eshell--delete-input (target original args count)
+  "Call ORIGINAL with ARGS for TARGET, moving COUNT characters backward."
+  (if (and (> count 0)
+           (not (eshell-point-within-input-p (- (point) count)))
+           (ems-interactive-p target))
+      (prog1 (apply original args)
+        (emacsvox-eshell--input-boundary "Beginning of input"))
+    (emacsvox--deletion-around target original args nil #'emacsvox-eshell--input-deleted)))
+
+(defun emacsvox--advice-eshell-delchar-or-maybe-eof-around (original &rest args)
+  "Confirm the actual deletion, boundary, EOF or exit from ORIGINAL with ARGS."
+  (cond
+   ((not (eobp))
+    (emacsvox-eshell--delete-input
+     'eshell-delchar-or-maybe-eof original args (- (prefix-numeric-value (car args)))))
+   ((not (ems-interactive-p 'eshell-delchar-or-maybe-eof)) (apply original args))
+   ((/= (point) eshell-last-output-end)
+    (prog1 (apply original args)
+      (emacsvox-eshell--input-boundary "End of input")))
+   ((eshell-head-process)
+    (prog1 (apply original args) (emacsvox-eshell--sent-eof)))
+   (t
+    (let ((shell (current-buffer)))
+      (prog1 (apply original args)
+        ;; A query can veto the attempted exit.
+        (unless (eq shell (window-buffer))
+          (require 'emacsvox-speak-status)
+          (with-current-buffer (window-buffer)
+            (emacsvox-aural-submit
+             (emacsvox-speak--destination-text)
+             :module 'eshell :occasion 'navigation :facts '(:events (focus-entered))
+             :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object))
+             :interruption-policy 'lane))))))))
+
+(defun emacsvox--advice-eshell-delete-backward-char-around (original &rest args)
+  "Confirm the input characters removed by ORIGINAL with ARGS."
+  (emacsvox-eshell--delete-input
+   'eshell-delete-backward-char original args (prefix-numeric-value (car args))))
 
 (with-eval-after-load 'em-rebind
   (advice-add
-   'eshell-delchar-or-maybe-eof :before
-   #'emacsvox--advice-eshell-delchar-or-maybe-eof-before
+   'eshell-delchar-or-maybe-eof :around
+   #'emacsvox--advice-eshell-delchar-or-maybe-eof-around
    '((name . emacsvox)))
   (advice-add
-   'eshell-delete-backward-char :before
-   #'emacsvox--advice-eshell-delete-backward-char-before
+   'eshell-delete-backward-char :around
+   #'emacsvox--advice-eshell-delete-backward-char-around
    '((name . emacsvox))))
 
-(defun emacsvox--advice-eshell-show-output-after (&rest _)
-  "Speak output."
-  (when (ems-interactive-p 'eshell-show-output)
-    (let ((emacsvox-show-point t))
-      (emacsvox-icon 'large-movement)
-      (emacsvox-speak-region (point) (mark)))))
+(defun emacsvox-eshell--output-range ()
+  "Return bounds for the last command's result, excluding the startup banner.
+An empty Return draws another prompt without advancing the input markers."
+  (when (< eshell-last-input-start eshell-last-input-end)
+    (let ((from (marker-position eshell-last-input-end))
+          ;; Before the prompt arrives, the last output starts at the
+          ;; newest chunk.  Stop at its end or the first actual prompt.
+          (limit (min (point-max) eshell-last-output-end)))
+      (when (<= (point-min) from limit)
+        (let* ((end (or (text-property-any from limit 'field 'prompt) limit))
+               (start (emacsvox--command-output-start from end)))
+          (when (< start end) (cons start end)))))))
+
+(defun emacsvox-eshell--present-output (marked)
+  "Read the output Eshell displayed, or just its first line when MARKED."
+  (let ((emacsvox-show-point t)
+        (end (min (point-max) (eshell-end-of-output))))
+    (emacsvox-aural-call-with-submission
+     (lambda ()
+       (if marked
+           (save-restriction
+             (narrow-to-region (point) end)
+             (emacsvox-speak--present-physical-line
+              nil (list (emacsvox-aural-compatibility-icon 'mark-object))))
+         (emacsvox--review-command-output (point) end)))
+     :module 'eshell :occasion 'navigation
+     :facts '(:role command-output :command-interaction-kind shell
+              :events (focus-entered) :command-operation output-navigation))))
+
+(defun emacsvox-eshell--output-command (target original args)
+  "Call ORIGINAL with ARGS on the last result for interactive TARGET."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let ((clear (eq target 'eshell-delete-output)))
+      (if-let* ((range (emacsvox-eshell--output-range))
+                (start (car range))
+                (end (cdr range))
+                ;; Bound Eshell's own show, narrow, mark and delete operations.
+                (eshell-last-output-start (copy-marker end)))
+          (if clear
+              (progn
+                ;; More output may have arrived after the last flush.
+                (when (and (car args) (> start eshell-last-input-end))
+                  (copy-region-as-kill start end)
+                  (setq args '(nil)))
+                (prog1 (apply original args)
+                  (setq emacsvox--output-flush-start (copy-marker eshell-last-input-end))
+                  (emacsvox-aural-submit
+                   "Output cleared" :module 'eshell :occasion 'state-change
+                   :facts '(:role command-interaction :command-interaction-kind shell
+                            :events (object-changed) :command-operation delete-output)
+                   :compatibility-actions
+                   (list (emacsvox-aural-compatibility-icon 'delete-object)))))
+            (let ((eshell-last-input-end (copy-marker start)))
+              (prog1 (apply original args)
+                (emacsvox-eshell--present-output (eq target 'eshell-mark-output)))))
+        (emacsvox-aural-submit
+         "No output" :module 'eshell :occasion (if clear 'state-change 'navigation)
+         :facts (list :role 'command-interaction :command-interaction-kind 'shell
+                      :events '(operation-failed)
+                      :command-operation (if clear 'delete-output 'output-navigation)))
+        nil))))
+
+(defun emacsvox--advice-eshell-show-output-around (original &rest args)
+  "Handle interactive `eshell-show-output' via ORIGINAL and ARGS."
+  (emacsvox-eshell--output-command 'eshell-show-output original args))
 
 (advice-add
- 'eshell-show-output :after
- #'emacsvox--advice-eshell-show-output-after
+ 'eshell-show-output :around
+ #'emacsvox--advice-eshell-show-output-around
  '((name . emacsvox)))
 
-(defun emacsvox--advice-eshell-mark-output-after (&rest _)
-  "Speak output."
-  (when (ems-interactive-p 'eshell-mark-output)
-    (let ((emacsvox-show-point t))
-      (emacsvox-icon 'mark-object)
-      (emacsvox-speak-line))))
+(defun emacsvox--advice-eshell-mark-output-around (original &rest args)
+  "Handle interactive `eshell-mark-output' via ORIGINAL and ARGS."
+  (emacsvox-eshell--output-command 'eshell-mark-output original args))
 
 (advice-add
- 'eshell-mark-output :after
- #'emacsvox--advice-eshell-mark-output-after
+ 'eshell-mark-output :around
+ #'emacsvox--advice-eshell-mark-output-around
  '((name . emacsvox)))
 
-(defun emacsvox--advice-eshell-delete-output-after (&rest _)
-  "Produce auditory feedback."
-  (when (ems-interactive-p 'eshell-delete-output)
-    (emacsvox-icon 'delete-object)
-    (message "Flushed output")))
+(defun emacsvox--advice-eshell-delete-output-around (original &rest args)
+  "Handle interactive `eshell-delete-output' via ORIGINAL and ARGS."
+  (emacsvox-eshell--output-command 'eshell-delete-output original args))
 
 (advice-add
- 'eshell-delete-output :after
- #'emacsvox--advice-eshell-delete-output-after
+ 'eshell-delete-output :around
+ #'emacsvox--advice-eshell-delete-output-around
  '((name . emacsvox)))
 
-(defun emacsvox--advice-eshell-kill-input-before (&rest _)
-  "Speak."
-  (when (ems-interactive-p 'eshell-kill-input)
-    (emacsvox-icon 'delete-object)
-    (emacsvox-speak-line)))
+(defun emacsvox--advice-eshell-kill-input-around (original &rest args)
+  "Read the text ORIGINAL removed with ARGS, which may be on an earlier line."
+  (let ((input (and (bound-and-true-p eshell-last-output-end)
+                    (> (point) eshell-last-output-end))))
+    (emacsvox--deletion-around
+     'eshell-kill-input original args nil
+     (lambda (removed)
+       (emacsvox-aural-call-with-submission
+        #'emacsvox-aural--submit-passage
+        :arguments (list removed 'delete-object)
+        :module 'eshell :occasion 'edit
+        :facts (if input
+                   '(:role command-input :command-interaction-kind shell
+                     :command-input-origin current :command-operation kill-input
+                     :events (object-changed))
+                 '(:role command-interaction :command-interaction-kind shell
+                   :command-operation kill-input :events (object-changed))))))))
 
 (advice-add
- 'eshell-kill-input :before
- #'emacsvox--advice-eshell-kill-input-before
+ 'eshell-kill-input :around
+ #'emacsvox--advice-eshell-kill-input-around
  '((name . emacsvox)))
 
 (defun emacsvox--advice-eshell-toggle-after (&rest _)

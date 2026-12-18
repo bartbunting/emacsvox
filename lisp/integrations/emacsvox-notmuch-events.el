@@ -41,10 +41,15 @@
 (declare-function emacsvox-notmuch--submit-text-feedback "emacsvox-notmuch" (facts occasion icon text &optional delivery-policy interruption-policy))
 (declare-function emacsvox-notmuch-format-search-result "emacsvox-notmuch-search" (result))
 (declare-function emacsvox-notmuch-message-facts "emacsvox-notmuch" (message &optional event))
+(defvar emacsvox-notmuch--tag-undo-buffer)
+(defvar emacsvox--message-presenter)
+(defvar ems--message-filter)
+(defvar emacsvox-speak-messages)
 (defvar emacsvox-notmuch-search-completion-style)
 (defvar emacsvox-notmuch-search-status-icons)
 (declare-function emacsvox-notmuch-speak-search-result "emacsvox-notmuch-search" (&optional result))
 (declare-function emacsvox-notmuch-view-facts "emacsvox-notmuch" (kind action event))
+(declare-function notmuch-search-process-sentinel "notmuch" (process event))
 (declare-function notmuch-search-get-result "notmuch" (&optional pos))
 ;; End cross-module declarations.
 (require 'subr-x)
@@ -82,17 +87,52 @@
                limit)))
       count)))
 
+(defun emacsvox-notmuch--refresh-all-p ()
+  "Return non-nil during a silent refresh of every Notmuch view."
+  (or (eq ems--interactive-fn-name 'notmuch-refresh-all-buffers)
+      (eq this-command 'notmuch-refresh-all-buffers)))
+
+(defun emacsvox-notmuch--poll-progress (text)
+  "Announce the start of a mail check without interrupting speech.
+Respect the visibility and filtering of Notmuch's original message TEXT."
+  (when (and emacsvox-speak-messages (not inhibit-message)
+             (stringp text)
+             (not (and ems--message-filter (string-match-p ems--message-filter text))))
+    (condition-case err
+        (emacsvox-notmuch--submit-text-feedback
+         (emacsvox-notmuch-view-facts 'search 'refresh nil)
+         'notification nil "Polling mail" 'ordered 'none)
+      (error
+       ;; Speech availability must not prevent mail retrieval.
+       (let ((emacsvox-speak-messages nil))
+         (emacsvox-aural-diagnostic-log-event
+          'message-feedback-error :condition (car err)))))))
+
+(defun emacsvox--advice-notmuch-poll-around (original &rest arguments)
+  "During Search G, announce polling once and let refresh give the result.
+Keep the interactive command marker for the subsequent search."
+  (if (not (and (eq ems--interactive-fn-name 'notmuch-poll-and-refresh-this-buffer)
+                (derived-mode-p 'notmuch-search-mode)))
+      (apply original arguments)
+    (let* ((source (current-buffer))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args value)
+              (cond
+               ((and (eq source (current-buffer)) (equal args '("Polling mail...")))
+                (emacsvox-notmuch--poll-progress value)
+                t)
+               ((and (eq source (current-buffer)) (equal args '("Polling mail...done"))) t)
+               (outer (funcall outer args value))))))
+      (apply original arguments))))
+
 (defun emacsvox-notmuch--search-request-kind ()
   "Return the completion kind for the current user-owned search request.
 Return nil for programmatic searches and the deliberately silent global
 refresh command."
   (let ((owner ems--interactive-fn-name))
     (cond
-     ((or
-       (null owner)
-       (eq owner 'notmuch-refresh-all-buffers)
-       (eq this-command 'notmuch-refresh-all-buffers))
-      nil)
+     ((or (null owner) (emacsvox-notmuch--refresh-all-p)) nil)
      ((memq
        owner
        '(notmuch-search-refresh-view
@@ -157,11 +197,11 @@ FACTS describe the event, ICON is its leading cue, and TEXT is optional."
 A user-owned refresh joins primary speech without interrupting current speech,
 even after leaving BUFFER.  Navigation can cancel it.  Other completions use
 notifications."
-  (if (eq kind 'refresh)
-      (with-current-buffer buffer
+  (with-current-buffer buffer
+    (if (eq kind 'refresh)
         (emacsvox-notmuch--submit-text-feedback
-         facts 'notification icon text 'ordered 'none))
-    (emacsvox-notmuch--notify-search-feedback facts icon text)))
+         facts 'notification icon text 'ordered 'none)
+      (emacsvox-notmuch--notify-search-feedback facts icon text))))
 
 (defun emacsvox-notmuch--maybe-speak-initial-search-result (process)
   "Speak PROCESS's selected result once, as soon as a complete row exists."
@@ -310,8 +350,9 @@ notifications."
        ((and
          (eq status 'exit)
          (zerop (process-exit-status process)))
-        (emacsvox-notmuch--call-for-search
-         state #'emacsvox-notmuch--announce-search-complete state buffer))
+        (unless (plist-get state :tag-undo)
+          (emacsvox-notmuch--call-for-search
+           state #'emacsvox-notmuch--announce-search-complete state buffer)))
        (t
         (emacsvox-notmuch--call-for-search
          state #'emacsvox-notmuch--search-completion-feedback
@@ -330,6 +371,8 @@ notifications."
                        (or destination
                            (cons (selected-frame) (emacsvox-frame-speech-endpoint)))))
           (buffer (current-buffer)))
+      (when (and (eq kind 'refresh) (eq buffer emacsvox-notmuch--tag-undo-buffer))
+        (setq state (plist-put state :tag-undo t)))
       (process-put process emacsvox-notmuch--search-process-property state)
       (setq-local emacsvox-notmuch--tracked-search-process process)
       (add-hook
@@ -348,13 +391,38 @@ notifications."
            ;; Output may already have arrived before tracking began.
            (emacsvox-notmuch--maybe-speak-initial-search-result process)))))))
 
+(defvar emacsvox-notmuch--starting-search nil
+  "Non-nil until a search with its own speech policy has a process.")
+
 (defun emacsvox--advice-notmuch-search-around (original &rest arguments)
   "Track completion of a user-owned call to `notmuch-search'."
   (let* ((kind (emacsvox-notmuch--search-request-kind))
+         (global (emacsvox-notmuch--refresh-all-p))
+         (emacsvox-notmuch--starting-search (or kind global))
          (destination (and kind (cons (selected-frame) (emacsvox-frame-speech-endpoint)))))
     (prog1 (apply original arguments)
-      (when kind
-        (emacsvox-notmuch--track-search-process kind destination)))))
+      (cond
+       (kind (emacsvox-notmuch--track-search-process kind destination))
+       (global
+        (when-let* ((process (get-buffer-process (current-buffer))))
+          (process-put process 'emacsvox-notmuch--global-refresh t)))))))
+
+(defun emacsvox--advice-notmuch-start-notmuch-sentinel-around (original process event)
+  "Run ORIGINAL for PROCESS and EVENT without repeating a failed search.
+After the search sentinel, Notmuch logs the error and echoes the full
+query.  Keep that diagnostic available for review.  A version mismatch
+closes the search buffer and has its own explanation."
+  (if (and (eq (process-get process 'sub-sentinel) #'notmuch-search-process-sentinel)
+           (or (eq (process-status process) 'signal)
+               (and (eq (process-status process) 'exit)
+                    (not (memq (process-exit-status process) '(0 20 21)))))
+           (or (process-get process emacsvox-notmuch--search-process-property)
+               (process-get process 'emacsvox-notmuch--global-refresh)
+               (and emacsvox-notmuch--starting-search
+                    (eq (process-buffer process) (current-buffer)))))
+      (let ((emacsvox-speak-messages nil))
+        (funcall original process event))
+    (funcall original process event)))
 
 (defun emacsvox--advice-notmuch-search-process-sentinel-after (process _event)
   "Record and announce completion after Notmuch's sentinel for PROCESS."

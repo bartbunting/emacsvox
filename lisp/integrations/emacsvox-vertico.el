@@ -103,7 +103,7 @@ The next `vertico--exhibit' still updates Emacsvox's candidate bookkeeping."
     (setq-local emacsvox-vertico--suppress-next-exhibit-p t)))
 
 ;;; 
-(declare-function 'vertico--candidate "vertico.el" (&optional hl))
+(declare-function vertico--candidate "vertico.el" (&optional hl))
 (declare-function 'vertico--match-p "vertico.el" (input))
 
 (declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
@@ -114,6 +114,7 @@ The next `vertico--exhibit' still updates Emacsvox's candidate bookkeeping."
 (declare-function emacsvox--prepare-minibuffer-default "emacsvox-advice-input")
 (declare-function emacsvox--prompt-default-copies "emacsvox-advice-input")
 (declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
+(declare-function emacsvox--protect-default-choice "emacsvox-advice-input")
 
 (declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
 
@@ -134,7 +135,8 @@ The next `vertico--exhibit' still updates Emacsvox's candidate bookkeeping."
        ((and (equal choice default) (not (string-empty-p choice)))
         (setq choice (copy-sequence choice))
         (emacsvox--protect-default-copies
-         default (emacsvox--prompt-default-copies default) choice)))))
+         (emacsvox--protect-default-choice default)
+         (emacsvox--prompt-default-copies default) choice)))))
   choice)
 
 ;;;  Semantic aural presentation:
@@ -206,9 +208,13 @@ currently highlighted candidate."
                                  candidate))
               (string-match (rx bos (group-n 2 (+ digit)) " " (group-n 1 (+ not-newline)) eos)
                             candidate)))
-        (let ((word (match-string 1 candidate))
-              (key (match-string 2 candidate)))
-          (concat word " " key " " (mapconcat #'tts-char-to-speech word " ")))
+        (let* ((word (match-string 1 candidate))
+               (key (match-string 2 candidate))
+               (spoken (emacsvox-aural--feedback-copy word)))
+          ;; Turning a string into a list of letters discards its masks.
+          (concat spoken " " key
+                  (when (equal-including-properties word spoken)
+                    (concat " " (mapconcat #'tts-char-to-speech word " ")))))
       candidate)))
 
 (defun emacsvox-vertico--initial-choice (candidate)

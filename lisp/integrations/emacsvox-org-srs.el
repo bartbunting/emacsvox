@@ -65,8 +65,10 @@
 (declare-function org-srs-time-difference "org-srs-time" (time-a time-b))
 (declare-function org-srs-time-now "org-srs-time" () t)
 
+(defvar emacsvox--newline-echo-count)
+(defvar emacsvox-org-table-after-movement-function)
 (defvar org-srs-item-before-confirm-hook)
-(defvar org-srs-item-after-review-hook)
+(defvar org-srs-item-after-confirm-hook)
 (defvar org-srs-item-confirm)
 (defvar org-srs-review-after-rate-hook)
 (defvar org-srs-review-continue-hook)
@@ -105,11 +107,18 @@ the answer."
 (defvar-local emacsvox-org-srs--current-type nil)
 (defvar-local emacsvox-org-srs--current-args nil)
 (defvar-local emacsvox-org-srs--phase nil)
+(defvar-local emacsvox-org-srs--item-bounds nil
+  "Markers delimiting the entry narrowed by Org SRS for this review.")
+(defvar-local emacsvox-org-srs--previous-module nil
+  "Local module in a list before review, or nil for an inherited module.")
 
 (defun emacsvox-org-srs--rating-ready-p ()
   "Return non-nil when the current answer has been revealed."
-  (not (and (fboundp 'org-srs-item-confirm-pending-p)
-            (org-srs-item-confirm-pending-p))))
+  ;; The before-confirm hook runs before Org SRS installs its pending
+  ;; confirmation.  If the question fails, the answer is still hidden.
+  (and (not (eq emacsvox-org-srs--phase 'question))
+       (not (and (fboundp 'org-srs-item-confirm-pending-p)
+                 (org-srs-item-confirm-pending-p)))))
 
 (defun emacsvox-org-srs--call-rating (command)
   "Call Org-srs rating COMMAND after checking that the answer is visible."
@@ -156,8 +165,22 @@ the answer."
   :init-value nil
   :lighter " Vox-SRS"
   :keymap emacsvox-org-srs-review-mode-map
-  (when emacsvox-org-srs-review-mode
-    (setq-local emacsvox-aural-module 'org-srs)))
+  (if emacsvox-org-srs-review-mode
+      (unless (local-variable-p 'emacsvox-org-srs--previous-module)
+        (setq-local emacsvox-org-srs--previous-module
+                    (and (local-variable-p 'emacsvox-aural-module)
+                         (list emacsvox-aural-module))
+                    emacsvox-aural-module 'org-srs))
+    (when (and (local-variable-p 'emacsvox-org-srs--previous-module)
+               (eq emacsvox-aural-module 'org-srs))
+      (if emacsvox-org-srs--previous-module
+          (setq-local emacsvox-aural-module (car emacsvox-org-srs--previous-module))
+        (kill-local-variable 'emacsvox-aural-module)))
+    (kill-local-variable 'emacsvox-org-srs--previous-module)
+    (kill-local-variable 'emacsvox-org-srs--current-type)
+    (kill-local-variable 'emacsvox-org-srs--current-args)
+    (kill-local-variable 'emacsvox-org-srs--item-bounds)
+    (kill-local-variable 'emacsvox-org-srs--phase)))
 
 (defun emacsvox-org-srs--clean-content (content)
   "Remove Org-srs metadata and visual markup from CONTENT."
@@ -248,6 +271,12 @@ When ANSWER-P is non-nil, return the revealed answer."
 (defun emacsvox-org-srs--submit (content facts occasion)
   "Present CONTENT with semantic FACTS for OCCASION."
   (when (and (stringp content) (not (string-empty-p content)))
+    ;; A title can serve as either side of a card.  Its heading level
+    ;; and fold state apply only when reading the Org document.
+    (setq content (copy-sequence content))
+    (remove-list-of-text-properties
+     0 (length content) (list emacsvox-aural-facts-property emacsvox-aural-module-property)
+     content)
     (emacsvox-aural-submit
      content
      :facts facts
@@ -289,7 +318,8 @@ When ANSWER-P is non-nil, return the revealed answer."
   (setq-local emacsvox-org-srs--current-type type
               emacsvox-org-srs--current-args args
               emacsvox-org-srs--phase 'question
-              emacsvox-aural-module 'org-srs)
+              emacsvox-org-srs--item-bounds
+              (cons (copy-marker (point-min)) (copy-marker (point-max))))
   (emacsvox-org-srs-review-mode 1)
   (org-srs-review-add-hook-once
    'org-srs-review-continue-hook
@@ -316,11 +346,36 @@ When ANSWER-P is non-nil, return the revealed answer."
      (emacsvox-org-srs--question-facts type count started-p pending)
      'state-change)))
 
+(defun emacsvox-org-srs--at-item (function &rest args)
+  "Run FUNCTION with ARGS at the start of the original review entry.
+Org SRS finds card sides relative to point and blanks throughout the
+accessible text.  Keep both reveal and review within the current item."
+  (save-excursion
+    (save-restriction
+      (when-let* ((bounds emacsvox-org-srs--item-bounds))
+        (unless (< (car bounds) (cdr bounds))
+          (user-error "There is no current Org-srs review item"))
+        (narrow-to-region (car bounds) (cdr bounds))
+        (goto-char (point-min)))
+      (apply function args))))
+
+(defun emacsvox-org-srs--around-confirm (original &rest args)
+  "Reveal the current item with ORIGINAL, or repeat an answer already shown.
+Org SRS also calls ORIGINAL with ARGS to prepare the question and
+without arguments to probe or clean up pending confirmations."
+  (cond
+   ((or args (not emacsvox-org-srs-review-mode)
+        (not (ems-interactive-p 'org-srs-item-confirm-command)))
+    (apply original args))
+   ((eq emacsvox-org-srs--phase 'answer)
+    (emacsvox-org-srs-speak-current))
+   (t (emacsvox-org-srs--at-item #'funcall-interactively original))))
+
 (defun emacsvox-org-srs--after-review (type &rest args)
   "Speak the answer after Org-srs reveals TYPE with ARGS."
   (unless emacsvox-org-srs--suppress-answer
     (setq-local emacsvox-org-srs--phase 'answer)
-    (let ((answer (emacsvox-org-srs--item-content type args t)))
+    (let ((answer (emacsvox-org-srs--at-item #'emacsvox-org-srs--item-content type args t)))
       (emacsvox-org-srs--submit
        (concat "Answer: " answer)
        (list :role 'learning-item
@@ -382,7 +437,8 @@ When ANSWER-P is non-nil, return the revealed answer."
          (facts
           (append
            (list :role 'learning-session
-                 :events '(learning-session-finished)
+                 :events (delq nil (list 'learning-session-finished
+                                         (plist-get pending :event)))
                  :learning-phase 'result)
            (let ((rating (plist-get pending :rating)))
              (when rating (list :learning-rating rating)))
@@ -405,7 +461,8 @@ When ANSWER-P is non-nil, return the revealed answer."
                   'learning-question-presented)))
     (emacsvox-org-srs--submit
      (concat label
-             (emacsvox-org-srs--item-content
+             (emacsvox-org-srs--at-item
+              #'emacsvox-org-srs--item-content
               emacsvox-org-srs--current-type
               emacsvox-org-srs--current-args
               answer-p))
@@ -416,17 +473,22 @@ When ANSWER-P is non-nil, return the revealed answer."
            (emacsvox-org-srs--item-kind emacsvox-org-srs--current-type))
      'notification)))
 
-(defun emacsvox-org-srs--queue-operation (event text)
-  "Queue an Org-srs operation EVENT and TEXT for the next question."
-  (setq emacsvox-org-srs--pending-result
-        (list :event event :text text)))
+(defun emacsvox-org-srs--call-operation (interactive-p event text original args)
+  "Run ORIGINAL with ARGS and present EVENT and TEXT during its continuation.
+
+Only a direct command owns the result.  Org SRS advances synchronously,
+so an error or a command outside a review cannot leave a confirmation for
+a later question.  Postpone needs an interactive call to advance at all."
+  (if (not interactive-p)
+      (apply original args)
+    (let ((emacsvox-org-srs--pending-result (list :event event :text text)))
+      (apply #'funcall-interactively original args))))
 
 (defun emacsvox-org-srs--around-postpone (original &rest args)
   "Announce an interactive postpone around ORIGINAL with ARGS."
-  (when (ems-interactive-p 'org-srs-review-postpone)
-    (emacsvox-org-srs--queue-operation
-     'learning-item-postponed "Item postponed."))
-  (apply original args))
+  (emacsvox-org-srs--call-operation
+   (ems-interactive-p 'org-srs-review-postpone)
+   'learning-item-postponed "Item postponed." original args))
 
 (defun emacsvox-org-srs--around-quit (original &rest args)
   "Suppress answer reveal while quitting via ORIGINAL with ARGS."
@@ -444,24 +506,27 @@ When ANSWER-P is non-nil, return the revealed answer."
 
 (defun emacsvox-org-srs--around-suspend (original &rest args)
   "Announce an interactive suspension around ORIGINAL with ARGS."
-  (when (ems-interactive-p 'org-srs-review-suspend)
-    (emacsvox-org-srs--queue-operation
-     'learning-item-suspended "Item suspended."))
-  (apply original args))
+  (emacsvox-org-srs--call-operation
+   (ems-interactive-p 'org-srs-review-suspend)
+   'learning-item-suspended "Item suspended." original args))
 
 (defun emacsvox-org-srs--around-undo (original &rest args)
   "Announce an interactive rating undo around ORIGINAL with ARGS."
-  (when (ems-interactive-p 'org-srs-review-undo)
-    (emacsvox-org-srs--queue-operation
-     'learning-rating-undone "Rating undone."))
-  (apply original args))
+  (emacsvox-org-srs--call-operation
+   (ems-interactive-p 'org-srs-review-undo)
+   'learning-rating-undone "Rating undone." original args))
 
 (defun emacsvox-org-srs--around-redo (original &rest args)
   "Announce an interactive rating redo around ORIGINAL with ARGS."
-  (when (ems-interactive-p 'org-srs-review-undo-redo)
-    (emacsvox-org-srs--queue-operation
-     'learning-rating-redone "Rating restored."))
-  (apply original args))
+  (emacsvox-org-srs--call-operation
+   (ems-interactive-p 'org-srs-review-undo-redo)
+   'learning-rating-redone "Rating restored." original args))
+
+(defun emacsvox-org-srs--around-log-edit (original &rest args)
+  "Skip typing and cell feedback while ORIGINAL writes a review log with ARGS."
+  (let ((emacsvox--newline-echo-count 0)
+        (emacsvox-org-table-after-movement-function #'ignore))
+    (apply original args)))
 
 (defun emacsvox-org-srs--after-create (&rest _)
   "Announce interactive creation of an Org-srs item."
@@ -489,13 +554,18 @@ When ANSWER-P is non-nil, return the revealed answer."
                #'org-srs-review-message-review-done)
   (add-hook 'org-srs-item-before-confirm-hook
             #'emacsvox-org-srs--before-confirm)
-  (add-hook 'org-srs-item-after-review-hook
-            #'emacsvox-org-srs--after-review)
+  ;; With command confirmation, the after-review hook can run before
+  ;; the card is unfolded.  Read the answer after the item's own hooks.
+  (add-hook 'org-srs-item-after-confirm-hook
+            #'emacsvox-org-srs--after-review 80)
   (add-hook 'org-srs-review-after-rate-hook
             #'emacsvox-org-srs--after-rate)
   (add-hook 'org-srs-review-finish-hook #'emacsvox-org-srs--finish)
   (dolist (advice
            '((org-srs-review-postpone . emacsvox-org-srs--around-postpone)
+             (org-srs-item-confirm-command . emacsvox-org-srs--around-confirm)
+             (org-srs-item-new . emacsvox-org-srs--around-log-edit)
+             (org-srs-table-forward-star . emacsvox-org-srs--around-log-edit)
              (org-srs-review-quit . emacsvox-org-srs--around-quit)
              (org-srs-review-suspend . emacsvox-org-srs--around-suspend)
              (org-srs-review-undo . emacsvox-org-srs--around-undo)

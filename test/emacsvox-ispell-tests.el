@@ -8,6 +8,7 @@
 
 (require 'ert)
 (require 'ispell)
+(defvar ispell-save-corrections-as-abbrevs)
 
 (let ((module
        (expand-file-name
@@ -19,8 +20,11 @@
 (defconst emacsvox-test--ispell-target-arglists
   '((ispell-command-loop (miss guess word start end))
     (ispell-comments-and-strings (&optional start end))
+    (ispell-comment-or-string-at-point nil)
+    (ispell-continue nil)
     (ispell-help nil)
     (ispell-buffer nil)
+    (ispell-buffer-with-debug (&optional append))
     (ispell-region (reg-start reg-end &optional recheckp shift))
     (ispell-word (&optional following quietly continue region)))
   "Current Emacs 31 Ispell targets and their native arguments.")
@@ -34,7 +38,11 @@
 (defconst emacsvox-test--ispell-session-advice
   '((ispell-comments-and-strings
      :around emacsvox--advice-ispell-comments-and-strings-around)
+    (ispell-comment-or-string-at-point
+     :around emacsvox--advice-ispell-comment-or-string-at-point-around)
+    (ispell-continue :around emacsvox--advice-ispell-continue-around)
     (ispell-buffer :around emacsvox--advice-ispell-buffer-around)
+    (ispell-buffer-with-debug :around emacsvox--advice-ispell-buffer-with-debug-around)
     (ispell-region :around emacsvox--advice-ispell-region-around))
   "Directly migrated Ispell session advice.")
 
@@ -83,6 +91,208 @@
          "Space keeps the spelling.")))
       (should (eq (get-text-property 0 'personality spoken) 'voice-bolden))
       (should-not (get-text-property 3 'personality spoken)))))
+
+(ert-deftest emacsvox-ispell-checking-retains-original-voices ()
+  "Keeping a spelling must keep every voice in the document."
+  (skip-unless (executable-find "hunspell"))
+  (skip-unless (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+  (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+        (ispell-process nil) (text-mode-hook nil)
+        (ispell-highlight-p 'block)
+        (tts-quiet t) (emacsvox-use-icons nil)
+        (emacsvox-speak-messages nil))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (text-mode)
+            (insert "Some mispeled text today.")
+            (put-text-property 7 9 'secret ?*)
+            (put-text-property 10 14 'personality 'inaudible)
+            (goto-char 8)
+            (set-buffer-modified-p nil)
+            (let ((before (buffer-string))
+                  (inside (copy-marker 11))
+                  (tick (buffer-chars-modified-tick))
+                  (unread-command-events (list ?\s 7)))
+              (call-interactively #'ispell-word)
+              (should (= (point) 8))
+              (should (= tick (buffer-chars-modified-tick)))
+              (should (= (marker-position inside) 11))
+              (should (eq (get-text-property 7 'secret) ?*))
+              (should-not (buffer-modified-p))
+              (should (equal (buffer-string) before))
+              ;; An overlay can leave stickiness metadata.  Compare
+              ;; the actual voice of every character.
+              (dotimes (i (length before))
+                (should (eq (get-text-property (1+ i) 'personality)
+                            (get-text-property i 'personality before)))))))
+      (when (process-live-p ispell-process) (delete-process ispell-process)))))
+
+(defun emacsvox-test--ispell-protected-check (command keys original expected)
+  "Run COMMAND with KEYS on marked ORIGINAL and check the resulting EXPECTED."
+  (unless (and (executable-find "hunspell")
+               (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+    (ert-skip "Needs Hunspell with en_AU"))
+  (unless (boundp 'tts-default-voice) (require 'plain-voices))
+  (let* ((tts-speaker-process (make-pipe-process :name "spell" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages t)
+         (emacsvox-aural-presentation-history-limit 40)
+         (emacsvox-aural-presentation-history nil)
+         (queue (symbol-function 'tts--protocol-queue-text))
+         (send (symbol-function 'process-send-string))
+         (ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+         (ispell-save-corrections-as-abbrevs nil) (ispell-quietly nil)
+         (ispell-highlight-p t)
+         (ispell-process nil) (text-mode-hook nil) (minibuffer-history nil)
+         (log-start (with-current-buffer (messages-buffer) (point-max)))
+         packets)
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (text-mode)
+            (insert "Some " original " text.")
+            (put-text-property 9 10 'secret ?*)
+            (goto-char 8)
+            (let ((unread-command-events
+                   (append (listify-key-sequence (kbd keys)) '(?x 7))))
+              (cl-letf (((symbol-function 'process-send-string)
+                         (lambda (process text)
+                           (unless (eq process tts-speaker-process)
+                             (funcall send process text))))
+                        ((symbol-function 'tts--protocol-queue-text)
+                         (lambda (text) (push text packets) (funcall queue text))))
+                (call-interactively command)
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process)))
+            (should (equal (buffer-string) (concat "Some " expected " text.")))
+            (let ((case-fold-search t)
+                  (speech (apply #'concat (nreverse packets))))
+              (should (string-search "hidden" speech))
+              (dolist (text
+                       (list speech
+                             (prin1-to-string emacsvox-aural-presentation-history)
+                             (with-current-buffer (messages-buffer)
+                               (emacsvox-aural--describe-passwords
+                                (buffer-substring log-start (point-max))))))
+                (should-not (string-match-p
+                             (regexp-opt (list original "misspelled" "dispelled")) text))))
+            (unless (equal original expected)
+              ;; The new letters no longer correspond to the marked part.
+              (dotimes (i (length expected))
+                (should (emacsvox-aural--password-at-p (+ 6 i))))
+              (should-not (emacsvox-aural--password-at-p (+ 6 (length expected))))
+              (goto-char (+ 6 (length expected)))
+              (insert-and-inherit "!")
+              (should-not (emacsvox-aural--password-at-p (1- (point)))))))
+      (when (process-live-p ispell-process) (delete-process ispell-process))
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-ispell-correct-word-keeps-marked-letters-private ()
+  "The native status must respect the source before reaching Messages."
+  (emacsvox-test--ispell-protected-check 'ispell-word "" "xylophone" "xylophone"))
+
+(ert-deftest emacsvox-ispell-chosen-replacement-keeps-marked-letters-private ()
+  "Both word and buffer checking should protect the actual insertion."
+  (dolist (command '(ispell-buffer ispell-word))
+    (ert-info ((symbol-name command))
+      (emacsvox-test--ispell-protected-check command "0" "mispeled" "misspelled"))))
+
+(ert-deftest emacsvox-ispell-saved-abbreviation-keeps-marked-letters-private ()
+  "Protect the confirmation without disabling deliberate abbreviation saving."
+  (skip-unless (fboundp 'ispell--maybe-save-correction-abbrev))
+  (dolist (command '(ispell-word ispell-buffer))
+    (let ((global-abbrev-table (make-abbrev-table)) (save-abbrevs nil))
+      (emacsvox-test--ispell-protected-check command "C-u 0" "mispeled" "misspelled")
+      (should (equal-including-properties
+               (abbrev-expansion "mispeled" global-abbrev-table) "misspelled")))))
+
+(ert-deftest emacsvox-ispell-manual-replacement-keeps-marked-letters-private ()
+  "Read a replacement prompt without disclosing its editable default."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--ispell-protected-check
+   'ispell-word "r M-DEL t e x t RET" "mispeled" "text"))
+
+(ert-deftest emacsvox-ispell-choices-use-source-voices-and-spelling-facts ()
+  "Check the context, target and correction keys in the delivered prompt."
+  (require 'emacsvox-flyspell)
+  (let* ((tts-speaker-process (make-pipe-process :name "ispell" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
+         (queue (symbol-function 'tts--protocol-queue-text)))
+    (unwind-protect
+        (dolist (case '(plain muted face nearby folded protected flagged))
+          (ert-info ((symbol-name case))
+            (with-temp-buffer
+              (insert "Some mispeled text.")
+              (goto-char 8)
+              (setq-local voice-lock-mode t)
+              (setq-local voice-setup-local-map (make-hash-table :test #'eq))
+              (puthash 'bold 'inaudible voice-setup-local-map)
+              (pcase case
+                ('muted (put-text-property 6 14 'personality 'inaudible))
+                ('face (put-text-property 6 14 'face 'bold))
+                ('nearby (put-text-property 15 19 'face 'bold))
+                ('folded (overlay-put (make-overlay 15 19) 'invisible t))
+                ('protected (overlay-put (make-overlay 7 10) 'secret ?*))
+                ('flagged
+                 (setq-local flyspell-mode t)
+                 (make-flyspell-overlay 6 14 'flyspell-incorrect 'highlight)))
+              (let ((emacsvox-aural-presentation-history nil)
+                    (emacsvox-aural-presentation-history-limit 10)
+                    (emacsvox-use-icons (eq case 'flagged))
+                    (emacsvox-flyspell-use-earcon t)
+                    (tts-punctuation-mode 'none) spoken packets)
+                (cl-letf (((symbol-function 'process-send-string)
+                           (lambda (_ text) (push text packets)))
+                          ((symbol-function 'tts--protocol-queue-text)
+                           (lambda (text) (push text spoken) (funcall queue text))))
+                  (emacsvox--advice-ispell-command-loop-before
+                   '("misspelled") nil "mispeled" 6 14)
+                  (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                (let* ((wire (apply #'concat (nreverse spoken)))
+                       (record (emacsvox-aural-last-presentation))
+                       (plans (emacsvox-aural-presentation-record-effective-plans record))
+                       (context (emacsvox-aural-concrete-plan-context (car plans))))
+                  (should (string-search "Some" wire))
+                  (should-not (string-search "/help." (apply #'concat packets)))
+                  (if (eq case 'protected)
+                      (progn
+                        (should-not (string-search "misspelled" wire))
+                        (should (string-search "hidden text" wire))
+                        (should-not (string-search "misspelled" (prin1-to-string record))))
+                    (should (string-search "misspelled" wire)))
+                  (if (memq case '(muted face protected))
+                      (should-not (string-search "mispeled" wire))
+                    (should (string-search "mispeled" wire)))
+                  (if (memq case '(nearby folded))
+                      (should-not (string-search "text" wire))
+                    (should (string-search "text" wire)))
+                  (should (eq tts-punctuation-mode 'none))
+                  (should (eq (plist-get context :module) 'ispell))
+                  (should (eq (plist-get context :occasion) 'notification))
+                  (when (eq case 'plain)
+                    (should
+                     (cl-some
+                      (lambda (plan)
+                        (memq 'spelling-error-located
+                              (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
+                      plans))))))))
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-ispell-choices-leave-newline-syntax-alone ()
+  "A correction prompt must leave the shared syntax table alone."
+  (let* ((table (standard-syntax-table))
+         (before (aref table ?\n))
+         (tts-quiet t))
+    (unwind-protect
+        (with-temp-buffer
+          (insert "bad line")
+          (emacsvox--advice-ispell-command-loop-before '("good") nil "bad" 1 4)
+          (should (equal before (aref table ?\n))))
+      (unless (equal before (aref table ?\n))
+        (set-char-table-range table ?\n before)))))
 
 (ert-deftest emacsvox-ispell-choice-keys-match-native-command-loop ()
   "Correction labels skip keys reserved for native Ispell commands."
@@ -166,50 +376,238 @@
       (emacsvox--advice-ispell-help-before))
     (should (equal spoken "Ispell help"))))
 
-(ert-deftest emacsvox-ispell-region-runs-once-with-interactive-feedback ()
-  "Interactive region checking runs once, silenced, then cues completion."
-  (let ((ems--interactive-fn-name 'ispell-region)
-        (emacsvox-speak-messages t)
-        (calls 0)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (should
-       (eq
-        'region-result
-        (emacsvox--advice-ispell-region-around
-         (lambda (&rest arguments)
-           (cl-incf calls)
-           (push
-            (list
-             'call arguments inhibit-message emacsvox-speak-messages)
-            events)
-           'region-result)
-         1 9 t 2))))
-    (should (= calls 1))
-    (should
-     (equal
-      (nreverse events)
-      '((call (1 9 t 2) t nil) (icon task-done))))))
+(ert-deftest emacsvox-ispell-checks-preserve-arguments-and-result ()
+  "Keep the original call and return value for Lisp and interactive callers."
+  (pcase-dolist
+      (`(,target ,advice ,arguments)
+       '((ispell-region emacsvox--advice-ispell-region-around (1 9 t 2))
+         (ispell-word emacsvox--advice-ispell-word-around (t nil nil t))
+         (ispell-comment-or-string-at-point
+          emacsvox--advice-ispell-comment-or-string-at-point-around nil)
+         (ispell-continue emacsvox--advice-ispell-continue-around nil)
+         (ispell-buffer-with-debug emacsvox--advice-ispell-buffer-with-debug-around (t))
+         (ispell-comments-and-strings emacsvox--advice-ispell-comments-and-strings-around
+                                      (3 12))))
+    (dolist (invoke '(t nil))
+      (let ((ems--interactive-fn-name (and invoke target))
+            (emacsvox-speak-messages t) (emacsvox-last-message "previous")
+            (inhibit-message nil) calls feedback)
+        (cl-letf (((symbol-function 'emacsvox-aural-submit-actions)
+                   (lambda (&rest options)
+                     (push (plist-get options :module) feedback)))
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (&rest _) (ert-fail "Replayed an unrelated result"))))
+          (should (eq 'original-result
+                      (apply advice
+                             (lambda (&rest args)
+                               (push (list args inhibit-message emacsvox-speak-messages)
+                                     calls)
+                               'original-result)
+                             arguments))))
+        (should (equal calls (list (list arguments invoke (not invoke)))))
+        (should (equal feedback (and invoke '(ispell))))
+        (unless invoke (should (equal emacsvox-last-message "previous")))))))
 
-(ert-deftest emacsvox-ispell-session-programmatic-call-is-quiet ()
-  "Programmatic session checking runs once without completion feedback."
-  (let ((ems--interactive-fn-name nil)
-        (calls 0)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (should
-       (eq
-        'comments-result
-        (emacsvox--advice-ispell-comments-and-strings-around
-         (lambda (&rest arguments)
-           (cl-incf calls)
-           (push (list 'call arguments) events)
-           'comments-result)
-         3 12))))
-    (should (= calls 1))
-    (should (equal events '((call (3 12)))))))
+(defun emacsvox-test--ispell-result (command keys &optional kind check)
+  "Run COMMAND with KEYS, then return words, sounds, events, resume point and results.
+KIND selects the input or speech setting.
+If supplied, call CHECK in the source buffer after the command."
+  (unless (and (executable-find "hunspell")
+               (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+    (ert-skip "Needs Hunspell with en_AU"))
+  (unless (boundp 'tts-default-voice) (require 'plain-voices))
+  (let* ((tts-speaker-process (make-pipe-process :name "check" :noquery t))
+         (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil)
+         (emacsvox-use-icons t) (emacsvox-speak-messages nil)
+         (ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+         (ispell-process nil) (ispell-quit nil)
+         (ispell-region-end (if (eq kind 'elsewhere)
+                                (copy-marker (point-max))
+                              (make-marker)))
+         (ispell-save-corrections-as-abbrevs nil) (text-mode-hook nil)
+         (ispell-quietly (eq kind 'quiet))
+         (current-prefix-arg (and (eq command 'ispell-word)
+                                  (memq kind '(elsewhere resume)) '(4)))
+         (send (symbol-function 'process-send-string))
+         (queue (symbol-function 'tts--protocol-queue-text))
+         packets speech plans outcomes)
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (if (memq command '(ispell-comments-and-strings
+                                ispell-comment-or-string-at-point))
+                (progn (emacs-lisp-mode) (insert ";; Some mispeled text.\n"))
+              (text-mode)
+              (insert (if (equal keys "") "Some xylophone text." "Some mispeled text.")))
+            (setq-local voice-lock-mode t)
+            (when (memq kind '(voice-animate inaudible))
+              (put-text-property 6 14 'personality kind))
+            (when (eq kind 'muted)
+              (put-text-property 6 15 'personality 'inaudible))
+            (goto-char 8)
+            (when (and (eq command 'ispell-continue) (not (equal keys "")))
+              (set-marker ispell-region-end (point-max)))
+            (when (eq command 'ispell-region)
+              (goto-char 1)
+              (push-mark (point-max) t t)
+              (setq mark-active t transient-mark-mode t))
+            (ispell-set-spellchecker-params)
+            (ispell-accept-buffer-local-defs)
+            (message "Earlier notice")
+            (let ((unread-command-events (append (listify-key-sequence (kbd keys)) '(?x 7)))
+                  (emacsvox-aural-plan-presented-hook
+                   (list (lambda (plan)
+                           (when (eq 'ispell (plist-get
+                                              (emacsvox-aural-concrete-plan-context plan)
+                                              :module))
+                             (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+                               (push (plist-get facts :events) plans)
+                               (when-let* ((result (plist-get facts :spelling-result)))
+                                 (push result outcomes))))))))
+              (cl-letf (((symbol-function 'process-send-string)
+                         (lambda (process packet)
+                           (if (eq process tts-speaker-process)
+                               (push packet packets)
+                             (funcall send process packet))))
+                        ((symbol-function 'tts--protocol-queue-text)
+                         (lambda (text) (push text speech) (funcall queue text))))
+                (if (eq command 'ispell-buffer-with-debug)
+                    ;; Keep Ispell's debug output in a disposable buffer.
+                    (let ((source (current-buffer)))
+                      (with-temp-buffer
+                        (let ((log (current-buffer)))
+                          (cl-letf (((symbol-function 'ispell-create-debug-buffer)
+                                     (lambda (&optional _) log)))
+                            (with-current-buffer source (call-interactively command)))
+                          (should (> (buffer-size) 0)))))
+                  (call-interactively command))
+                (emacsvox-aural-flush-pending-deliveries tts-speaker-process)))
+            (when check (funcall check))
+            (list (apply #'concat (nreverse speech)) (apply #'concat (nreverse packets))
+                  (apply #'append plans) (marker-position ispell-region-end) outcomes)))
+      (when (process-live-p ispell-process) (delete-process ispell-process))
+      (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-ispell-corrections-keep-explicit-voices-on-whole-words ()
+  "Word and region checks insert and delete in opposite orders."
+  (dolist (command '(ispell-word ispell-region))
+    (dolist (voice '(inaudible voice-animate))
+      (ert-info ((format "%s %s" command voice))
+        (emacsvox-test--ispell-result
+         command "0" voice
+         (lambda ()
+           (should (equal (buffer-string) "Some misspelled text."))
+           (should-not (text-property-not-all 6 16 'personality voice))
+           (should-not (get-text-property 16 'personality))))))))
+
+(ert-deftest emacsvox-ispell-word-result-follows-the-last-choice ()
+  "Check the words after the prompt as well as the final inspection."
+  (pcase-dolist (`(,key ,kind ,result ,word ,spoken)
+                 '(("0" nil corrected "misspelled" "misspelled")
+                   ("0" quiet corrected "misspelled" "misspelled")
+                   ("0" inaudible corrected "misspelled" "")
+                   ("SPC" nil kept "mispeled" "Kept mispeled")
+                   ("SPC" quiet kept "mispeled" "Kept mispeled")))
+    (ert-info ((format "%S %S" key kind))
+      (pcase-let ((`(,speech ,packets ,_ ,_ ,outcomes)
+                   (emacsvox-test--ispell-result
+                    'ispell-word key kind
+                    (lambda ()
+                      (should (equal (buffer-string) (concat "Some " word " text.")))))))
+        (should (string-search "Space keeps the spelling" speech))
+        (let ((parts (split-string speech "Space keeps the spelling[.]?")))
+          (should (= 2 (length parts)))
+          (should (equal (string-trim (cadr parts)) spoken)))
+        (should (= 2 (length (split-string packets "/task-done[.]"))))
+        (should (equal outcomes (list result)))))))
+
+(ert-deftest emacsvox-ispell-reports-the-rechecked-replacement ()
+  "A second check of a typed correction still has just one result."
+  (skip-unless (display-graphic-p))
+  (pcase-let ((`(,speech ,packets ,_ ,_ ,outcomes)
+               (emacsvox-test--ispell-result
+                'ispell-word "r M-DEL t e x t RET" nil
+                (lambda () (should (equal (buffer-string) "Some text text."))))))
+    (should (string-suffix-p "text" (string-trim-right speech)))
+    (should (= 2 (length (split-string packets "/task-done[.]"))))
+    (should (equal outcomes '(corrected)))))
+
+(ert-deftest emacsvox-ispell-word-only-reports-a-current-result ()
+  "Never present the last Messages line as a result."
+  (dolist (spec '(("" quiet) ("0" quiet) ("0") ("SPC") ("" muted) ("")))
+    (ert-info ((format "%S" spec))
+      (pcase-let ((`(,speech ,packets ,events ,_ ,outcomes)
+                   (apply #'emacsvox-test--ispell-result 'ispell-word spec)))
+        (when (equal (car spec) "") (should (equal outcomes '(already-correct))))
+        (when (equal spec '("" quiet)) (should (string-empty-p speech)))
+        (should-not (string-search "Earlier notice" speech))
+        (should-not (string-search "Checking spelling of" speech))
+        (if (equal spec '(""))
+            (should (string-search "XYLOPHONE is correct" speech))
+          (should-not (string-search "XYLOPHONE" speech)))
+        (should (string-search "/task-done." packets))
+        (should (memq 'operation-completed events))))))
+
+(ert-deftest emacsvox-ispell-stop-is-not-completion ()
+  "Exercise exit and suspension through all interactive entry points."
+  (dolist (command '(ispell-word ispell-buffer ispell-buffer-with-debug ispell-region
+                     ispell-comments-and-strings ispell-comment-or-string-at-point
+                     ispell-continue))
+    (dolist (key '("X" "x" "C-g"))
+      (ert-info ((format "%S %s" command key))
+        (pcase-let ((`(,speech ,packets ,events ,can-resume ,outcomes)
+                     (emacsvox-test--ispell-result command key)))
+          (should-not (string-search "/task-done." packets))
+          (should (eq (not (null can-resume))
+                      (and (not (eq command 'ispell-word)) (not (equal key "x")))))
+          (should-not (memq 'operation-completed events))
+          (should (memq 'activity-ended events))
+          (if can-resume
+              (progn
+                (should (string-search "suspended" speech))
+                (should (string-search "control u meta dollar to resume" speech))
+                (should (equal outcomes '(suspended))))
+            (should (string-search "Exited spell-checking" speech))
+            (should-not (string-search "resume" speech))
+            (should (equal outcomes '(exited)))))))))
+
+(ert-deftest emacsvox-ispell-no-session-is-not-completion ()
+  "Both resume commands explain the refusal without a success sound."
+  (dolist (command '(ispell-word ispell-continue))
+    (pcase-let ((`(,speech ,packets ,events ,_ ,_)
+                 (emacsvox-test--ispell-result command "" 'resume)))
+      (should (string-search "No session to continue" speech))
+      (should-not (string-search "/task-done." packets))
+      (should (equal events '(operation-failed))))))
+
+(ert-deftest emacsvox-ispell-resume-respects-the-source-title ()
+  "Say which buffer to return to and respect marked words in its name."
+  (with-temp-buffer
+    (rename-buffer "SyntheticHidden Project" t)
+    (setq-local header-line-format (propertize "SyntheticHidden" 'secret t))
+    (insert "Some mispeled text.")
+    (dolist (command '(ispell-word ispell-continue))
+      (pcase-let ((`(,speech ,packets ,events ,end ,_)
+                   (emacsvox-test--ispell-result command "" 'elsewhere)))
+        (should (string-search "Must continue ispell from buffer" speech))
+        (should (string-search "Project" speech))
+        (should-not (string-search "SyntheticHidden" speech))
+        (should-not (string-search "SyntheticHidden" packets))
+        (should (= end (point-max)))
+        (should (equal events '(operation-failed)))))))
+
+(ert-deftest emacsvox-ispell-finishes-buffer-comment-and-resumed-checks ()
+  "A completed check has one completion cue, including on a correction."
+  (dolist (command '(ispell-buffer ispell-buffer-with-debug
+                     ispell-comment-or-string-at-point ispell-continue))
+    (pcase-let ((`(,_ ,packets ,events ,end ,_)
+                 (emacsvox-test--ispell-result
+                  command "0" nil
+                  (lambda () (should (string-search "misspelled" (buffer-string)))))))
+      (should-not end)
+      (should (string-search "/task-done." packets))
+      (should (equal events '(operation-completed spelling-error-located))))))
 
 (ert-deftest emacsvox-ispell-word-advice-is-directly-registered ()
   "Ispell word advice uses native advice directly."
@@ -217,63 +615,6 @@
    (advice-member-p
     #'emacsvox--advice-ispell-word-around
     'ispell-word)))
-
-(ert-deftest emacsvox-ispell-word-runs-once-with-interactive-feedback ()
-  "Interactive word checking runs once and preserves feedback order."
-  (let ((ems--interactive-fn-name 'ispell-word)
-        (emacsvox-speak-messages t)
-        (calls 0)
-        events)
-    (cl-progv '(emacsvox-last-message) '("stale")
-      (cl-letf (((symbol-function 'emacsvox-speak-message-again)
-                 (lambda () (push 'speak-message events)))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events))))
-        (should
-         (eq
-          'word-result
-          (emacsvox--advice-ispell-word-around
-           (lambda (&rest arguments)
-             (cl-incf calls)
-             (push
-              (list
-               'call arguments inhibit-message
-               emacsvox-speak-messages
-               (symbol-value 'emacsvox-last-message))
-              events)
-             'word-result)
-           t nil 'continue t)))))
-    (should (= calls 1))
-    (should
-     (equal
-      (nreverse events)
-      '((call (t nil continue t) t nil nil)
-        speak-message
-        (icon task-done))))))
-
-(ert-deftest emacsvox-ispell-word-programmatic-call-is-quiet ()
-  "Programmatic word checking runs once without changing message state."
-  (let ((ems--interactive-fn-name nil)
-        (calls 0)
-        events)
-    (cl-progv '(emacsvox-last-message) '("stale")
-      (cl-letf (((symbol-function 'emacsvox-speak-message-again)
-                 (lambda () (push 'speak-message events)))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events))))
-        (should
-         (eq
-          'word-result
-          (emacsvox--advice-ispell-word-around
-           (lambda (&rest arguments)
-             (cl-incf calls)
-             (push (list 'call arguments) events)
-             'word-result)
-           nil t))))
-      (should
-       (equal (symbol-value 'emacsvox-last-message) "stale")))
-    (should (= calls 1))
-    (should (equal events '((call (nil t)))))))
 
 (provide 'emacsvox-ispell-tests)
 ;;; emacsvox-ispell-tests.el ends here

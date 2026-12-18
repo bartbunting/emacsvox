@@ -698,7 +698,10 @@ interruption so native submissions can apply their complete delivery policy."
   (if (and object
            (not (text-property-not-all
                  0 (length text) emacsvox-aural-object-property nil text)))
-      (propertize text emacsvox-aural-object-property object)
+      ;; Masking builds fresh text to discard sensitive properties.
+      ;; Assign the destination to the resulting description as well.
+      (propertize (emacsvox-aural--describe-passwords text)
+                  emacsvox-aural-object-property object)
     text))
 
 (defun emacsvox-speak--present-physical-line
@@ -793,24 +796,29 @@ spoken using command \\[emacsvox-speak-overlay-properties]."
   (interactive "P")
   (emacsvox-speak--present-physical-line arg))
 
-(defun ems--display-props-get ()
-  "Return  speakable display, before-string or after-string property if any."
-  (let ((before (get-char-property (point) 'before-string))
-        (after (get-char-property (point) 'after-string))
-        (display (get-char-property (point) 'display))
-        (result nil))
-    (setq result
-          (concat
-           (when (stringp before) before)
-           (when (stringp display) display)
-           (when (stringp after) after)))
-    result))
+(defun ems--display-props-get (&optional inspect)
+  "Return the display text at point.
+Name bookmark symbols on explicit review when INSPECT is non-nil.
+The character Emacs uses to draw the symbol is never part of the line."
+  (let* ((before (get-char-property (point) 'before-string))
+         (after (get-char-property (point) 'after-string))
+         (display (get-char-property (point) 'display))
+         (symbol (and (stringp before) (length= before 1)
+                      (get-text-property 0 'display before))))
+    (concat
+     (cond
+      ((and (consp symbol) (memq (car symbol) '(left-fringe right-fringe))
+            (eq (cadr symbol) 'bookmark-fringe-mark))
+       (when inspect "Bookmark"))
+      ((stringp before) before))
+     (when (stringp display) display)
+     (when (stringp after) after))))
 
 (defun emacsvox-speak-overlay-properties ()
   "Speak display, before-string or after-string property if any."
   (interactive)
   (let ((display (get-char-property (point) 'display))
-        (text (ems--display-props-get)))
+        (text (ems--display-props-get t)))
     (cond
      ((not (string-empty-p text))
       (let ((icon (cond ((get-char-property (point) 'before-string) 'left)

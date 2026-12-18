@@ -1034,18 +1034,13 @@ timelines with native replacement are never left pending."
           owner emacsvox-aural-submission-replacement-key)
 	 (let ((native
 		(emacsvox-aural--native-replacement-delivery-p owner entries)))
-           ;; Without an explicit lane interruption, a negotiated structured
-           ;; timeline carries replacement to Omnivox and uses its soft keyed
-           ;; cancellation.  Navigation's lane boundary deliberately precedes
-           ;; that timeline with a process-local hard stop so even older ordered
-           ;; or urgent main speech cannot delay it.
-           (when emacsvox-aural-submission-controls-interruption
-             (cond
-              ((eq emacsvox-aural-submission-interruption-policy 'lane)
-               (emacsvox-aural-cancel-pending-deliveries owner)
-               (tts--preparation-interrupt owner))
-              ((not native)
-               (tts--preparation-interrupt owner))))
+           ;; Replace pending reminders without stopping the word or
+           ;; letter they follow.  Navigation requests a lane stop even
+           ;; on a server with native replacement.
+           (when (and emacsvox-aural-submission-controls-interruption
+                      (eq emacsvox-aural-submission-interruption-policy 'lane))
+             (emacsvox-aural-cancel-pending-deliveries owner)
+             (tts--preparation-interrupt owner))
            (if
                (or (emacsvox-aural--tracked-submission-p) native)
                (when

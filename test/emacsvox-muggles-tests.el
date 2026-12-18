@@ -37,6 +37,7 @@
          (emacsvox-muggles--owned nil) (emacsvox-muggles--errors nil)
          (emacsvox-muggle-org-navigation--hint-state nil)
          (emacsvox-muggle-org-table--hint-state nil)
+         (emacsvox-muggle-outliner--hint-state nil)
          (emacsvox-muggle-navigate--hint-state nil)
          (emacsvox-muggle-view--hint-state nil)
          (emacsvox-muggle-yank--hint-state nil)
@@ -273,6 +274,44 @@
                 (should-not (featurep 'extra-muggles)))))
         (when (get-file-buffer custom-file) (kill-buffer (get-file-buffer custom-file)))
         (delete-directory directory t)))))
+
+(ert-deftest emacsvox-muggles-graphical-org-and-outline-help-on-request ()
+  "Read bindings twice with message speech off and restore hints on exit."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (menu '((emacsvox-muggles-org-nav/body "space" "speak section")
+                    (emacsvox-muggles-org-table/body "dot" "coordinates")
+                    (emacsvox-muggles-outliner/body "d" "hide subtree")))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let ((org-mode-hook '(emacsvox-org-enable-aural-annotations))) (org-mode))
+        (insert "* Market\n| Fruit | Count |\n")
+        (goto-char (point-min))
+        (when (eq (car menu) 'emacsvox-muggles-org-table/body) (forward-line 1))
+        (let ((hydra-is-helpful t) (hydra-hint-display-type #'message)
+              (emacsvox-speak-messages nil)
+              (tts-punctuation-mode 'none))
+          (unwind-protect
+              (progn
+                (emacsvox-test--command-output (car menu))
+                (should-not hydra-is-helpful)
+                (dotimes (_ 2)
+                  (pcase-let* ((key (lookup-key hydra-curr-map "?"))
+                               (`(,wire ,plans . ,_) (emacsvox-test--command-output key))
+                               (plan (car (last plans)))
+                               (context (emacsvox-aural-concrete-plan-context plan))
+                               (facts (emacsvox-aural-concrete-plan-facts plan)))
+                    (should (string-search "question" wire))
+                    (should (string-search (nth 1 menu) wire))
+                    (should (string-search (nth 2 menu) wire))
+                    (should (eq 'inspection (plist-get context :occasion)))
+                    (should (eq 'hydra (plist-get context :module)))
+                    (should (eq 'key-binding (plist-get facts :field-kind)))
+                    (should (eq (car menu) hydra-curr-body-fn)))))
+            (when hydra-curr-map
+              (emacsvox-test--command-output #'hydra-keyboard-quit)))
+          (should hydra-is-helpful))))))
 
 (ert-deftest emacsvox-muggles-graphical-org-navigation-and-disabled-m-x ()
   (skip-unless (display-graphic-p))
@@ -717,6 +756,18 @@
     (should hydra-is-helpful)
     (should-not emacsvox-muggle-view--hint-state)
     (should-not hydra-curr-map)))
+
+(ert-deftest emacsvox-muggles-outline-hints-after-a-failed-entry ()
+  "Keep the initial hint preference if Outline navigation cannot open."
+  (emacsvox-muggles-test--isolated
+    (with-temp-buffer
+      (dolist (initial '(nil t))
+        (setq hydra-is-helpful initial)
+        (should-error
+         (emacsvox-muggle-outliner--enter
+          (lambda () (emacsvox-muggle-outliner--begin) (error "Entry failed"))))
+        (should (eq initial hydra-is-helpful))
+        (should-not emacsvox-muggle-outliner--hint-state)))))
 
 (ert-deftest emacsvox-muggles-graphical-outline-folds-survive-owned-exit ()
   (skip-unless (display-graphic-p))

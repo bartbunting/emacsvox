@@ -144,6 +144,21 @@ occasion, or a new queued icon changes.")
   'emacsvox-aural-source-faces
   "Text property holding an authoritative named source-face snapshot.")
 
+(defcustom emacsvox-folded-content-feedback 'automatic
+  "How to indicate folded text in Org and Markdown table readings.
+By default, play the ellipses sound once if the reading skips text.
+Also say “Hidden text” for a value that is entirely folded.  Choose
+speech or both to hear that phrase at each gap in a value too.
+
+The sound choice omits the phrase while auditory icons are on.
+With icons off, a fully folded value always says “Hidden text”.
+This setting leaves copying and ordinary line reading unchanged."
+  :type '(choice (const :tag "Sound, with words for a fully folded value" automatic)
+                 (const :tag "Sound" sound)
+                 (const :tag "Speech" speech)
+                 (const :tag "Sound and speech" both))
+  :group 'emacsvox-aural)
+
 (defconst emacsvox-aural-source-invisible-property
   'emacsvox-aural-source-invisible
   "Text property recording effective source invisibility.
@@ -300,6 +315,30 @@ speech strings can still carry EWW form properties without a position."
        ('hidden "hidden text")
        (_ "hidden password")))
    t))
+
+(defun emacsvox-aural--describe-folds (text)
+  "Omit folded spans from captured TEXT and mark the result for one cue.
+Call this after removing markup so unused syntax does not signal a fold.
+A fully folded value marked `cue-only' still occupies a logical cell."
+  (let ((property emacsvox-aural-source-invisible-property))
+    (if (not (text-property-not-all 0 (length text) property nil text))
+        text
+      (let* ((visible (string-trim (emacsvox-aural--replace-property-runs
+                                    text property (lambda (_ _length) " "))))
+             (full (string-empty-p visible))
+             (result
+              (cond
+               (full (copy-sequence "Hidden text"))
+               ((memq emacsvox-folded-content-feedback '(speech both))
+                (string-trim (emacsvox-aural--replace-property-runs
+                              text property (lambda (_ _length) "Hidden text") t)))
+               (t visible))))
+        (put-text-property 0 (length result) 'emacsvox-aural--folded
+                           (if (and full (eq emacsvox-folded-content-feedback 'sound)
+                                    (emacsvox-aural-icons-enabled-p))
+                               'cue-only t)
+                           result)
+        result))))
 
 (defun emacsvox-aural-transform-source-text (text)
   "Apply the current mode-specific source transformation to TEXT."
@@ -561,6 +600,15 @@ Check the original line even when a selection begins or ends at the circle."
                 (let ((end (- (point) start)))
                   (put-text-property (1- end) end 'emacsvox-list-bullet t text))))))))))
 
+(defun emacsvox-aural--live-button (position)
+  "Return the active button at POSITION when it needs a generic cue.
+Check the same properties as `button-at' without allocating a text
+button marker at every change of face."
+  (when-let* ((button (get-char-property position 'button)))
+    (and (get-char-property position 'category)
+         (not (get-char-property position 'emacsvox-aural--inhibit-button-cue))
+         button)))
+
 (defun emacsvox-aural-source-substring (start end &optional buffer)
   "Copy START through END from BUFFER with source presentation snapshots.
 
@@ -574,7 +622,7 @@ without changing BUFFER."
     (when (> start end) (cl-rotatef start end))
     (let ((text (buffer-substring start end))
           (position start)
-          previous-snapshot)
+          previous-snapshot previous-button button-cued)
       (while (< position end)
         (let* ((next (next-char-property-change position end))
                (snapshot
@@ -590,6 +638,8 @@ without changing BUFFER."
                (invisible (get-char-property position 'invisible))
                (effectively-invisible (invisible-p position))
                (icon (get-char-property position 'auditory-icon))
+               (secret (get-char-property position 'secret))
+               (button (emacsvox-aural--live-button position))
                (properties
                 (append
                  (when frozen-snapshot
@@ -600,7 +650,7 @@ without changing BUFFER."
                    (list 'invisible (copy-tree invisible)))
                  ;; A chooser can display text without its source overlay.
                  ;; Wid-edit can store the original character in `secret'.
-                 (cond ((get-char-property position 'secret)
+                 (cond (secret
                         '(emacsvox-aural--password-source t))
                        ((emacsvox-aural--hidden-copy-p position)
                         '(emacsvox-aural--password-source hidden)))
@@ -614,6 +664,19 @@ without changing BUFFER."
              (- position start) (- next start)
              properties
              text))
+          (unless (eq button previous-button)
+            (setq previous-button button button-cued nil))
+          ;; Put one cue on the first visible part of this control in
+          ;; the requested range.  Keep its action out of the cue.
+          (when (and button (not button-cued) (not effectively-invisible) (not secret)
+                     (not (emacsvox-aural--password-at-p position)))
+            (unless icon
+              (let ((offset (- position start)))
+                (add-text-properties
+                 offset (1+ offset)
+                 (list 'auditory-icon 'button 'emacsvox-aural--button-start position)
+                 text)))
+            (setq button-cued t))
           (setq position next)))
       (emacsvox-aural--mark-list-bullets text start)
       (emacsvox-aural--mask-passwords text start))))

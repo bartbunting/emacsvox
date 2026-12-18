@@ -75,8 +75,12 @@
 (declare-function notmuch-show-message-extent "notmuch-show" ())
 (declare-function notmuch-show-message-visible-p "notmuch-show" ())
 (declare-function notmuch-show-move-to-message-top "notmuch-show" ())
+(declare-function emacsvox-speak--destination-text "emacsvox-speak-status" ())
 (declare-function notmuch-tree-clean-address "notmuch-tree" (address))
 (declare-function notmuch-tree-get-message-properties "notmuch-tree" ())
+(declare-function notmuch-tree-outline--message-open-p "notmuch-tree" ())
+(defvar notmuch-tree-message-buffer)
+(defvar notmuch-tree-message-window)
 (defvar notmuch-tree-unthreaded)
 (defvar notmuch-tree-outline-mode)
 (defvar notmuch-hello-thousands-separator)
@@ -556,22 +560,29 @@ bounded copy of a larger source buffer."
    emacsvox-notmuch-automatic-total-byte-limit
    "automatic Notmuch speech"))
 
+(defvar emacsvox-notmuch--preview-view nil
+  "List presenting the message while Notmuch works in its preview buffer.")
+
 (defun emacsvox-notmuch--submit-content
     (text facts occasion compatibility-actions
           &optional delivery-policy interruption-policy)
   "Submit TEXT and COMPATIBILITY-ACTIONS under FACTS and OCCASION.
 DELIVERY-POLICY and INTERRUPTION-POLICY, when non-nil, control delivery."
-  (let ((text
-         (and text
-              (emacsvox-notmuch--limit-automatic-presentation text)))
-        (arguments
-         (append
-          (list :facts facts :module 'notmuch :occasion occasion
-                :compatibility-actions compatibility-actions)
-          (when delivery-policy
-            (list :delivery-policy delivery-policy))
-          (when interruption-policy
-            (list :interruption-policy interruption-policy)))))
+  (let* ((view (pcase major-mode
+                 ('notmuch-tree-mode (emacsvox-notmuch--view-kind))
+                 ('notmuch-show-mode emacsvox-notmuch--preview-view)))
+         (facts (if (and view (not (plist-member facts :mail-view-kind)))
+                    (append (list :mail-view-kind view) facts)
+                  facts))
+         (text (and text (emacsvox-notmuch--limit-automatic-presentation text)))
+         (arguments
+          (append
+           (list :facts facts :module 'notmuch :occasion occasion
+                 :compatibility-actions compatibility-actions)
+           (when delivery-policy
+             (list :delivery-policy delivery-policy))
+           (when interruption-policy
+             (list :interruption-policy interruption-policy)))))
     (if (and (stringp text) (not (string-empty-p text)))
         (apply #'emacsvox-aural-submit text arguments)
       (apply #'emacsvox-aural-submit-actions arguments))))
@@ -631,7 +642,10 @@ DELIVERY-POLICY and INTERRUPTION-POLICY, when non-nil, control delivery."
     :message-part-kind
     (if (plist-get part :filename) 'attachment 'mime-part))
    (when action (list :mail-action-kind action))
-   (when event (list :events (list event)))))
+   (when event (list :events (list event)))
+   (when (and (eq action 'save) (eq event 'operation-completed)
+              (plist-get part :filename))
+     '(:mail-attachments-saved 1))))
 
 (defun emacsvox-notmuch--annotate-field (text field)
   "Return TEXT annotated as semantic Notmuch FIELD content."
@@ -741,6 +755,43 @@ contains a named MIME attachment, add an attachment cue alongside speech."
             (,feedback))))
       (push (list target :after advice-function) emacsvox-notmuch--advice))))
 
+(defvar emacsvox-notmuch--tree-filters nil
+  "Active Tree processes with pending output and an optional exit callback.")
+
+(defun emacsvox-notmuch--tree-filter-around (original process string)
+  "Let ORIGINAL finish the current thread before parsing more of STRING.
+Showing the first message can reenter the filter, inserting another
+thread before its replies.  The exit sentinel can even kill the parser
+while the filter is using it.  Keep callbacks in order for this PROCESS."
+  (if-let* ((active (alist-get process emacsvox-notmuch--tree-filters)))
+      (push string (plist-get active :chunks))
+    (let ((pending (list :chunks nil :finish nil)))
+      (unwind-protect
+          (let ((emacsvox-notmuch--tree-filters
+                 (cons (cons process pending) emacsvox-notmuch--tree-filters)))
+            (prog1 (funcall original process string)
+              (while (plist-get pending :chunks)
+                (let ((chunks (nreverse (plist-get pending :chunks))))
+                  (plist-put pending :chunks nil)
+                  (dolist (chunk chunks)
+                    (funcall original process chunk))))))
+        (when-let* ((finish (plist-get pending :finish)))
+          (funcall finish))))))
+
+(defun emacsvox-notmuch--tree-sentinel-around (original process event)
+  "Defer ORIGINAL for a terminal EVENT while PROCESS is inserting rows.
+Only defer Tree cleanup.  Notmuch still needs to read standard error
+before its separate error process closes the diagnostics buffer."
+  (if-let* ((active (alist-get process emacsvox-notmuch--tree-filters))
+            ((memq (process-status process) '(exit signal))))
+      (plist-put active :finish (lambda () (funcall original process event)))
+    (funcall original process event)))
+
+(push '(notmuch-tree-process-filter :around emacsvox-notmuch--tree-filter-around)
+      emacsvox-notmuch--advice)
+(push '(notmuch-tree-process-sentinel :around emacsvox-notmuch--tree-sentinel-around)
+      emacsvox-notmuch--advice)
+
 (defvar emacsvox-notmuch--tree-parent-sender nil
   "Sender of the parent while Notmuch renders its immediate replies.")
 
@@ -834,15 +885,16 @@ contains a named MIME attachment, add an attachment cue alongside speech."
   "Return the leading hidden-content cue for folded branch STATE."
   (when (member state '("collapsed" "partially expanded")) 'ellipses))
 
-(defun emacsvox-notmuch--tree-feedback ()
-  "Speak the selected Tree row and its relationship in one presentation."
-  (when (and (eq major-mode 'notmuch-tree-mode) (not notmuch-tree-unthreaded))
+(defun emacsvox-notmuch--tree-feedback (&optional closed-preview)
+  "Speak the selected row, with the close cue after a CLOSED-PREVIEW."
+  (when (eq major-mode 'notmuch-tree-mode)
     (if-let* ((message (notmuch-tree-get-message-properties)))
         (let* ((headers (plist-get message :headers))
                (sender (emacsvox-notmuch--tree-sender (plist-get headers :From)))
                (kind (plist-get message :emacsvox-reply-kind))
                (parent (emacsvox-notmuch--tree-sender (plist-get message :emacsvox-reply-to)))
-               (state (emacsvox-notmuch--tree-branch-state message))
+               (state (unless notmuch-tree-unthreaded
+                        (emacsvox-notmuch--tree-branch-state message)))
                (context
                 (cond
                  (parent
@@ -850,17 +902,22 @@ contains a named MIME attachment, add an attachment cue alongside speech."
                  ((eq kind 'sibling) (if sender "another reply" "Another reply"))
                  (kind (if sender "reply" "Reply"))
                  ((memq 'subject emacsvox-notmuch-search-result-fields)
-                  (emacsvox-notmuch--format-show-field 'subject message)))))
+                  (emacsvox-notmuch--format-show-field 'subject message))))
+               (row (string-join
+                     (delq nil (list (or sender (unless context "Message")) context state))
+                     emacsvox-notmuch-search-field-separator)))
           (emacsvox-notmuch--submit-content
-           (emacsvox-notmuch--tree-describe
-            (string-join (delq nil (list (or sender (unless context "Message")) context state))
-                         emacsvox-notmuch-search-field-separator)
-            message)
-           (emacsvox-notmuch-message-facts message 'focus-entered) 'navigation
+           (if notmuch-tree-unthreaded row
+             (emacsvox-notmuch--tree-describe row message))
+           (append (emacsvox-notmuch-message-facts
+                    message (if closed-preview 'mail-view-closed 'focus-entered))
+                   (when closed-preview '(:mail-action-kind close)))
+           'navigation
            (append (emacsvox-notmuch--leading-compatibility-actions
-                    (emacsvox-notmuch--tree-fold-icon state))
+                    (if closed-preview 'close-object (emacsvox-notmuch--tree-fold-icon state)))
                    (emacsvox-notmuch--status-compatibility-actions
-                    message emacsvox-notmuch-search-status-icons 'navigation))))
+                    message emacsvox-notmuch-search-status-icons 'navigation))
+           (when closed-preview 'urgent)))
       (setq emacsvox-notmuch--tree-speech-context nil)
       (let ((line (string-trim (emacsvox-notmuch--current-line-content))))
         (unless (string-empty-p line)
@@ -895,13 +952,77 @@ contains a named MIME attachment, add an attachment cue alongside speech."
 (push '(outline-cycle :around emacsvox-notmuch--tree-cycle-branch) emacsvox-notmuch--advice)
 (push '(outline-cycle-buffer :around emacsvox-notmuch--tree-cycle-buffer) emacsvox-notmuch--advice)
 
+(defun emacsvox-notmuch--tree-end-feedback ()
+  "Report the end marker or its trailing newline once the list is complete."
+  (when (and (eq major-mode 'notmuch-tree-mode)
+             (not (notmuch-tree-get-message-properties))
+             (save-excursion
+               (goto-char (point-max))
+               (forward-line -1)
+               (looking-at-p "End of search results\\.\n\\'")))
+    (setq emacsvox-notmuch--tree-speech-context nil)
+    (emacsvox-notmuch--search-boundary-feedback 'forward)
+    t))
+
+(defconst emacsvox-notmuch--tree-message-commands
+  '(notmuch-tree-next-message notmuch-tree-prev-message
+    notmuch-tree-next-matching-message notmuch-tree-prev-matching-message
+    notmuch-tree-outline-next notmuch-tree-outline-previous)
+  "Commands for moving by message in Tree and the unthreaded list.")
+
+(defconst emacsvox-notmuch--tree-thread-commands
+  '(notmuch-tree-next-thread notmuch-tree-prev-thread
+    notmuch-tree-outline-next-thread notmuch-tree-outline-previous-thread)
+  "Commands that can move within Tree, open a new tree or leave the list.")
+
+(defun emacsvox--advice-notmuch-tree-move-around (original &rest arguments)
+  "Report the row reached by ORIGINAL or the boundary that stopped it."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (or (memq command emacsvox-notmuch--tree-message-commands)
+                      (memq command emacsvox-notmuch--tree-thread-commands))
+                  (ems-interactive-p command)))
+        (apply original arguments)
+      (let ((tree (current-buffer))
+            (kind (emacsvox-notmuch--view-kind))
+            (row (line-beginning-position))
+            (can-open (and (memq command '(notmuch-tree-outline-next
+                                          notmuch-tree-outline-previous))
+                           (fboundp 'notmuch-tree-outline--message-open-p)
+                           (not (notmuch-tree-outline--message-open-p)))))
+        (prog1 (apply original arguments)
+          ;; A prefix can quit Tree.  Outline navigation can open the
+          ;; current message without moving to another line.
+          (cond
+           ((and (memq command emacsvox-notmuch--tree-thread-commands)
+                 (eq major-mode 'notmuch-tree-mode))
+            (emacsvox-notmuch--tree-entry))
+           ((not (eq tree (current-buffer)))
+            (emacsvox-notmuch--close-feedback kind))
+           ((not (notmuch-tree-get-message-properties))
+            (emacsvox-notmuch--tree-end-feedback))
+           ((and (= row (line-beginning-position))
+                 (not (and can-open (notmuch-tree-outline--message-open-p))))
+            (emacsvox-notmuch--search-boundary-feedback
+             (if (memq command '(notmuch-tree-prev-message
+                                 notmuch-tree-prev-matching-message
+                                 notmuch-tree-outline-previous))
+                 'backward 'forward)))
+           (t (emacsvox-notmuch--tree-feedback))))))))
+
+(dolist (command (append emacsvox-notmuch--tree-message-commands
+                         emacsvox-notmuch--tree-thread-commands))
+  (push (list command :around #'emacsvox--advice-notmuch-tree-move-around)
+        emacsvox-notmuch--advice))
+
 (emacsvox-notmuch--register-after-group
- '(notmuch-tree-next-message notmuch-tree-prev-message
-   notmuch-tree-next-matching-message notmuch-tree-prev-matching-message
-   notmuch-tree-next-thread notmuch-tree-prev-thread
-   notmuch-tree-outline-next notmuch-tree-outline-previous
-   notmuch-tree-outline-next-thread notmuch-tree-outline-previous-thread)
- #'emacsvox-notmuch--tree-feedback)
+ '(notmuch-tree-show-message notmuch-tree-show-message-out)
+ #'emacsvox-notmuch--tree-end-feedback)
+
+(defun emacsvox-notmuch--tree-entry-feedback ()
+  "Read the selected row or explain that the new list is empty."
+  (if (notmuch-tree-get-message-properties)
+      (emacsvox-notmuch--tree-feedback)
+    (emacsvox-notmuch--tree-end-feedback)))
 
 (defvar-local emacsvox-notmuch--tree-entry-process nil
   "Notmuch process rendering the Tree view opened interactively.")
@@ -918,41 +1039,67 @@ contains a named MIME attachment, add an attachment cue alongside speech."
     (emacsvox-notmuch--cancel-tree-entry)
     (when (and (eq (process-status process) 'exit) (zerop (process-exit-status process))
                (eq (current-buffer) (window-buffer (selected-window)))
-               (not (input-pending-p)) (notmuch-tree-get-message-properties))
-      (emacsvox-notmuch--tree-feedback))))
+               (not (input-pending-p)))
+      (emacsvox-notmuch--tree-entry-feedback))))
 
 (defun emacsvox-notmuch--tree-entry ()
-  "Read the selected Tree row once when the view opened interactively."
-  (when (and (eq major-mode 'notmuch-tree-mode) (not notmuch-tree-unthreaded))
+  "Read the selected message once the new thread or list is ready."
+  (when (eq major-mode 'notmuch-tree-mode)
     (if-let* ((process (get-buffer-process (current-buffer))))
         (progn
           (setq emacsvox-notmuch--tree-entry-process process)
           (add-hook 'notmuch-tree-process-exit-functions
                     #'emacsvox-notmuch--finish-tree-entry 90 t)
           (add-hook 'pre-command-hook #'emacsvox-notmuch--cancel-tree-entry nil t))
-      (when (notmuch-tree-get-message-properties)
-        (emacsvox-notmuch--tree-feedback)))))
+      (emacsvox-notmuch--tree-entry-feedback))))
 
 (emacsvox-notmuch--register-after-group
  '(notmuch-tree notmuch-tree-from-search-thread notmuch-tree-from-search-current-query
-   notmuch-tree-from-show-current-query)
+   notmuch-tree-from-show-current-query
+   notmuch-unthreaded notmuch-unthreaded-from-search-current-query
+   notmuch-unthreaded-from-show-current-query)
  #'emacsvox-notmuch--tree-entry)
 
+(defun emacsvox-notmuch--tree-switch-after (&rest _)
+  "Read a change of layout only when Notmuch rebuilt the list."
+  (when (and (memq ems--interactive-fn-name
+                   '(notmuch-tree-from-unthreaded-current-query
+                     notmuch-unthreaded-from-tree-current-query))
+             (ems-interactive-p ems--interactive-fn-name))
+    (emacsvox-notmuch--tree-entry)))
+
+(push '(notmuch-tree-refresh-view :after emacsvox-notmuch--tree-switch-after)
+      emacsvox-notmuch--advice)
+
 (defun emacsvox-notmuch--tree-line-navigation-p ()
-  "Return non-nil when ordinary line navigation is reading a threaded Tree."
-  (and (eq major-mode 'notmuch-tree-mode) (not notmuch-tree-unthreaded)
+  "Return non-nil during line movement in either Notmuch message list."
+  (and (eq major-mode 'notmuch-tree-mode)
        (eq emacsvox-aural-submission-occasion 'navigation)))
+
+(defun emacsvox-notmuch--tree-line-feedback ()
+  "Use the selected message's facts for ordinary arrow navigation."
+  ;; Line movement supplies a generic focus event.  Let the list identify
+  ;; the message and its states or report that we reached a boundary.
+  (let ((emacsvox-aural-submission-facts
+         (unless (equal emacsvox-aural-submission-facts '(:events (focus-entered)))
+           emacsvox-aural-submission-facts)))
+    (unless (emacsvox-notmuch--tree-end-feedback)
+      (emacsvox-notmuch--tree-feedback))))
+
+(defun emacsvox-notmuch--view-kind ()
+  "Return the presentation kind of the current Notmuch view."
+  (pcase major-mode
+    ('notmuch-hello-mode 'group)
+    ('notmuch-search-mode 'search)
+    ('notmuch-show-mode 'thread)
+    ('notmuch-tree-mode (if (bound-and-true-p notmuch-tree-unthreaded) 'unthreaded 'tree))
+    (_ 'other)))
 
 (defun emacsvox-notmuch--open-feedback ()
   "Speak a newly opened Notmuch view."
   (emacsvox-notmuch--submit-text-feedback
    (emacsvox-notmuch-view-facts
-    (pcase major-mode
-      ('notmuch-hello-mode 'group)
-      ('notmuch-search-mode 'search)
-      ('notmuch-show-mode 'thread)
-      (_ 'other))
-    'open 'mail-view-opened)
+    (emacsvox-notmuch--view-kind) 'open 'mail-view-opened)
    'state-change 'open-object
    (emacsvox-notmuch--view-summary)
    'replaceable 'lane))
@@ -1048,17 +1195,39 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
  '(notmuch notmuch-hello notmuch-hello-update)
  #'emacsvox-notmuch--open-feedback)
 
-(defun emacsvox-notmuch--close-feedback ()
-  "Speak after closing a Notmuch view."
+(defun emacsvox-notmuch--close-feedback (kind &optional text)
+  "Announce where closing KIND left focus, using TEXT for a list boundary."
   (emacsvox-notmuch--submit-text-feedback
-   (emacsvox-notmuch-view-facts 'other 'close 'mail-view-closed)
-   'state-change 'close-object
-   (emacsvox-notmuch--view-summary)
-   'urgent))
+   (emacsvox-notmuch-view-facts kind 'close 'mail-view-closed)
+   'state-change 'close-object (or text (emacsvox-speak--destination-text)) 'urgent))
 
-(emacsvox-notmuch--register-after-group
- '(notmuch-bury-or-kill-this-buffer)
- #'emacsvox-notmuch--close-feedback)
+(defun emacsvox--advice-notmuch-quit-around (original &rest arguments)
+  "Announce the view or preview that ORIGINAL actually closed."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(notmuch-bury-or-kill-this-buffer notmuch-tree-quit))
+                  (ems-interactive-p command)))
+        (apply original arguments)
+      (let ((source (current-buffer))
+            (kind (emacsvox-notmuch--view-kind))
+            (preview (and (eq major-mode 'notmuch-tree-mode)
+                          (window-live-p notmuch-tree-message-window)
+                          notmuch-tree-message-window)))
+        (prog1 (apply original arguments)
+          (cond
+           ((not (eq source (current-buffer)))
+            (emacsvox-notmuch--close-feedback kind))
+           ((and preview (not (window-live-p preview)))
+            (if (notmuch-tree-get-message-properties)
+                (emacsvox-notmuch--tree-feedback 'closed-preview)
+              (emacsvox-notmuch--close-feedback kind "End of search results")))
+           (t
+            (emacsvox-notmuch--submit-text-feedback
+             (emacsvox-notmuch-view-facts kind 'close 'operation-failed)
+             'state-change nil "Buffer still open" 'urgent))))))))
+
+(dolist (command '(notmuch-bury-or-kill-this-buffer notmuch-tree-quit))
+  (push (list command :around #'emacsvox--advice-notmuch-quit-around)
+        emacsvox-notmuch--advice))
 
 (defun emacsvox-notmuch--prefer-unread-message ()
   "Select the first open, matching unread message in thread order.
@@ -1100,7 +1269,7 @@ whose final newline precedes the next message's sender.  Preserve point
 and folding while presenting the visible row through the core path."
   (cond
    ((and (not (car arguments)) (emacsvox-notmuch--tree-line-navigation-p))
-    (emacsvox-notmuch--tree-feedback))
+    (emacsvox-notmuch--tree-line-feedback))
    ((and (eq major-mode 'notmuch-show-mode) (invisible-p (point)))
     (save-excursion
       (let ((origin (point)))
@@ -1119,7 +1288,7 @@ and folding while presenting the visible row through the core path."
     (original &rest arguments)
   "Speak the selected Tree message during visual-line navigation."
   (if (emacsvox-notmuch--tree-line-navigation-p)
-      (emacsvox-notmuch--tree-feedback)
+      (emacsvox-notmuch--tree-line-feedback)
     (apply original arguments)))
 
 (push
@@ -1127,9 +1296,15 @@ and folding while presenting the visible row through the core path."
    :around emacsvox--advice-emacsvox-speak-visual-line-notmuch-around)
  emacsvox-notmuch--advice)
 
-(emacsvox-notmuch--register-after-group
- '(notmuch-search-show-thread)
- #'emacsvox-notmuch--show-feedback)
+(defun emacsvox--advice-notmuch-tree-preview-around (original &rest arguments)
+  "Keep the list view while ORIGINAL opens a message in a separate pane."
+  (let ((emacsvox-notmuch--preview-view (emacsvox-notmuch--view-kind)))
+    (prog1 (apply original arguments)
+      (when (ems-interactive-p 'notmuch-tree-show-message-in)
+        (emacsvox-notmuch--tree-end-feedback)))))
+
+(push '(notmuch-tree-show-message-in :around emacsvox--advice-notmuch-tree-preview-around)
+      emacsvox-notmuch--advice)
 
 (defun emacsvox--advice-notmuch-show-result (buffer)
   "Announce BUFFER when Show or an explicit Tree command opens it."
@@ -1145,14 +1320,13 @@ and folding while presenting the visible row through the core path."
 (push '(notmuch-show :filter-return emacsvox--advice-notmuch-show-result)
       emacsvox-notmuch--advice)
 
-(defun emacsvox-notmuch--navigation-feedback ()
-  "Speak the Notmuch search result selected by navigation."
-  (emacsvox-notmuch-speak-search-result))
-
-(emacsvox-notmuch--register-after-group
- '(notmuch-search-first-thread
-   notmuch-search-last-thread)
- #'emacsvox-notmuch--navigation-feedback)
+(defun emacsvox-notmuch--empty-search-p ()
+  "Return non-nil for a completed search containing only the end marker."
+  ;; An empty buffer can still be waiting for the first batch.
+  (save-excursion
+    (goto-char (point-min))
+    (and (not (notmuch-search-get-result))
+         (looking-at-p "End of search results\\.\n\\'"))))
 
 (defun emacsvox-notmuch--current-search-thread-id ()
   "Return the thread ID of the Notmuch search result at point."
@@ -1161,19 +1335,57 @@ and folding while presenting the visible row through the core path."
 (defun emacsvox-notmuch--search-boundary-feedback (direction)
   "Announce the Notmuch search boundary reached in DIRECTION."
   (emacsvox-notmuch--submit-text-feedback
-   (emacsvox-notmuch-view-facts 'search 'select 'operation-failed)
+   (emacsvox-notmuch-view-facts
+    (if (eq major-mode 'notmuch-tree-mode) (emacsvox-notmuch--view-kind) 'search)
+    'select 'operation-failed)
    'navigation 'warn-user
-   (if (eq direction 'forward)
-       "End of search results"
-     "Beginning of search results")))
+   (cond
+    ((emacsvox-notmuch--empty-search-p) "No search results")
+    ((eq direction 'forward) "End of search results")
+    (t "Beginning of search results"))))
+
+(defun emacsvox-notmuch--navigation-feedback ()
+  "Speak the first or last result, or report an empty search."
+  (if (emacsvox-notmuch--empty-search-p)
+      (emacsvox-notmuch--search-boundary-feedback 'forward)
+    (emacsvox-notmuch-speak-search-result)))
+
+(emacsvox-notmuch--register-after-group
+ '(notmuch-search-first-thread
+   notmuch-search-last-thread)
+ #'emacsvox-notmuch--navigation-feedback)
+
+(defun emacsvox--advice-notmuch-search-show-thread-around (original &rest arguments)
+  "Read the thread opened by ORIGINAL or report the boundary on every attempt."
+  (cond
+   ((not (ems-interactive-p 'notmuch-search-show-thread))
+    (apply original arguments))
+   ((notmuch-search-get-result)
+    (prog1 (apply original arguments)
+      (emacsvox-notmuch--show-feedback)))
+   (t
+    (let* ((search (current-buffer))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args value)
+              (or (and (eq search (current-buffer))
+                       (equal args '("End of search results.")))
+                  (and outer (funcall outer args value))))))
+      (prog1 (apply original arguments)
+        (emacsvox-notmuch--search-boundary-feedback 'forward))))))
+
+(push '(notmuch-search-show-thread
+        :around emacsvox--advice-notmuch-search-show-thread-around)
+      emacsvox-notmuch--advice)
 
 (defun emacsvox--advice-notmuch-show-next-thread-around (original &rest arguments)
   "Report the thread or search destination reached by ORIGINAL with ARGUMENTS."
   (if (not (and (eq major-mode 'notmuch-show-mode)
-                (memq ems--interactive-fn-name
-                      '(notmuch-show-next-thread notmuch-show-next-thread-show
-                        notmuch-show-previous-thread-show))
-                (ems-interactive-p ems--interactive-fn-name)))
+                (or (bound-and-true-p emacsvox-notmuch--archive-context)
+                    (and (memq ems--interactive-fn-name
+                               '(notmuch-show-next-thread notmuch-show-next-thread-show
+                                 notmuch-show-previous-thread-show))
+                         (ems-interactive-p ems--interactive-fn-name)))))
       (apply original arguments)
     (let* ((parent (bound-and-true-p notmuch-show-parent-buffer))
            (backward (cadr arguments))
@@ -1188,6 +1400,8 @@ and folding while presenting the visible row through the core path."
                   (and outer (funcall outer args value)))))
            (result (apply original arguments)))
       (cond
+       ;; An archive command includes the destination in its own confirmation.
+       ((bound-and-true-p emacsvox-notmuch--archive-context) nil)
        ((and result (eq major-mode 'notmuch-show-mode))
         (emacsvox-notmuch--show-feedback))
        ((and (eq parent (current-buffer)) (eq major-mode 'notmuch-search-mode))
@@ -1209,19 +1423,21 @@ and folding while presenting the visible row through the core path."
     (target direction original arguments)
   "Provide boundary-aware search navigation feedback for TARGET.
 DIRECTION is `forward' or `backward'.  Call ORIGINAL once with
-ARGUMENTS, speak a newly selected thread, and announce the search
-boundary when the selected thread does not change."
+ARGUMENTS.  Read the selected thread when the selection or page
+changes and announce the boundary otherwise."
   (if (and
        (eq major-mode 'notmuch-search-mode)
        (ems-interactive-p target))
       (let ((before-thread
              (emacsvox-notmuch--current-search-thread-id))
+            (start (window-start))
             (result (apply original arguments)))
         (when (eq major-mode 'notmuch-search-mode)
           (let ((after-thread
                  (emacsvox-notmuch--current-search-thread-id)))
             (if (and after-thread
-                     (not (equal before-thread after-thread)))
+                     (or (not (equal before-thread after-thread))
+                         (/= start (window-start))))
                 (emacsvox-notmuch-speak-search-result)
               (emacsvox-notmuch--search-boundary-feedback direction))))
         result)
@@ -1238,6 +1454,19 @@ boundary when the selected thread does not change."
   "Provide boundary-aware feedback for `notmuch-search-previous-thread'."
   (emacsvox-notmuch--search-navigation-around
    'notmuch-search-previous-thread 'backward original arguments))
+
+(defun emacsvox--advice-notmuch-search-page-around (original &rest arguments)
+  "Read the destination of a Notmuch search page command."
+  (let ((command ems--interactive-fn-name))
+    (if (memq command '(notmuch-search-scroll-up notmuch-search-scroll-down))
+        (emacsvox-notmuch--search-navigation-around
+         command (if (eq command 'notmuch-search-scroll-up) 'forward 'backward)
+         original arguments)
+      (apply original arguments))))
+
+(dolist (command '(notmuch-search-scroll-up notmuch-search-scroll-down))
+  (push (list command :around #'emacsvox--advice-notmuch-search-page-around)
+        emacsvox-notmuch--advice))
 
 (push
  '(notmuch-search-next-thread
@@ -1363,23 +1592,51 @@ BACKWARD means to start from the top of the current message."
    notmuch-show-previous-button)
  #'emacsvox-notmuch--speak-show-button)
 
-(defvar emacsvox-notmuch--part-default-feedback-owner nil
-  "Non-nil while a part button owns feedback for its nested default action.")
+(defvar emacsvox-notmuch--observe-part-save nil
+  "Function receiving a boolean for each MIME save during a Notmuch command.")
+
+(defun emacsvox--advice-notmuch-part-save-result (file)
+  "Report whether the MIME save wrote FILE and return its original result."
+  (when emacsvox-notmuch--observe-part-save
+    (funcall emacsvox-notmuch--observe-part-save (and file t)))
+  file)
+
+(push '(mm-save-part :filter-return emacsvox--advice-notmuch-part-save-result)
+      emacsvox-notmuch--advice)
 
 (defun emacsvox-notmuch--part-action-around
-    (target action original arguments)
-  "Confirm ACTION performed by TARGET on the current MIME part.
-Call ORIGINAL once with ARGUMENTS and preserve its result."
-  (let ((part
-         (or
-          (ignore-errors (notmuch-show-get-part-properties))
-          (emacsvox-notmuch--part-at-point (button-at (point)))))
-        (result (apply original arguments)))
-    (when (and part (not emacsvox-notmuch--part-default-feedback-owner)
-               (ems-interactive-p target)
-               (or (not (eq action 'save)) result))
-      (emacsvox-notmuch--part-action-feedback action part))
-    result))
+    (target action original arguments &optional button)
+  "Confirm what TARGET did to the current part or BUTTON.
+Call ORIGINAL once with ARGUMENTS.  When viewing falls back to saving,
+use the save result instead of the requested ACTION."
+  (if (or emacsvox-notmuch--observe-part-save
+          (not (eq ems--interactive-fn-name target)))
+      (apply original arguments)
+    (let* ((part (if button (emacsvox-notmuch--part-at-point button)
+                   (or (ignore-errors (notmuch-show-get-part-properties))
+                       (emacsvox-notmuch--part-at-point (button-at (point))))))
+           (before (and button (button-get button :notmuch-part-hidden)))
+           (save-result nil)
+           ;; A button may call the view or save command interactively.
+           ;; Keep the outer command responsible for one confirmation.
+           (emacsvox-notmuch--observe-part-save
+            (lambda (written) (setq save-result (if written 'save 'declined))))
+           (result (apply original arguments))
+           (after (and button (button-get button :notmuch-part-hidden))))
+      ;; On the button, consume the generic activation only when the
+      ;; part supplies its own result.  A lazy part can lose its hidden
+      ;; label and still fall back to a save or a declined overwrite.
+      (when (and part (or save-result action (not (eq before after)))
+                 (ems-interactive-p target))
+        (cond
+         (save-result
+          (when (eq save-result 'save)
+            (emacsvox-notmuch--part-action-feedback 'save part)))
+         ((not (eq before after))
+          (emacsvox-notmuch--part-visibility-feedback after part))
+         ((and action (or (eq action 'view) result))
+          (emacsvox-notmuch--part-action-feedback action part))))
+      result)))
 
 (defun emacsvox--advice-notmuch-show-save-part-around
     (original &rest arguments)
@@ -1441,63 +1698,89 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
 (defun emacsvox--advice-notmuch-show-part-button-default-around
     (original &rest arguments)
   "Confirm the default action on a Notmuch MIME-part button."
-  (let* ((button (or (car arguments) (button-at (point))))
-         (part (emacsvox-notmuch--part-at-point button))
-         (hidden-before
-          (and button (button-get button :notmuch-part-hidden)))
-         (action notmuch-show-part-button-default-action)
-         (emacsvox-notmuch--part-default-feedback-owner
-          (or emacsvox-notmuch--part-default-feedback-owner
-              (eq ems--interactive-fn-name 'notmuch-show-part-button-default)))
-         (result (apply original arguments)))
-    (when (and part
-               (ems-interactive-p 'notmuch-show-part-button-default))
-      (let ((hidden-after
-             (and button (button-get button :notmuch-part-hidden))))
-        (cond
-         ((not (eq hidden-before hidden-after))
-          (emacsvox-notmuch--part-visibility-feedback
-           hidden-after part))
-         ((and (eq action 'notmuch-show-save-part) result)
-          (emacsvox-notmuch--part-action-feedback 'save part))
-         ((memq action
-                '(notmuch-show-view-part
-                  notmuch-show-interactively-view-part))
-          (emacsvox-notmuch--part-action-feedback 'view part)))))
-    result))
+  (emacsvox-notmuch--part-action-around
+   (if (eq ems--interactive-fn-name 'push-button)
+       'push-button 'notmuch-show-part-button-default)
+   (pcase notmuch-show-part-button-default-action
+     ('notmuch-show-save-part 'save)
+     ((or 'notmuch-show-view-part 'notmuch-show-interactively-view-part) 'view))
+   original arguments (or (car arguments) (button-at (point)))))
 
 (push
  '(notmuch-show-part-button-default
    :around emacsvox--advice-notmuch-show-part-button-default-around)
  emacsvox-notmuch--advice)
 
+(defvar emacsvox-notmuch--saving-attachments nil
+  "During a save, the count from Notmuch's MIME reader or `unknown'.")
+
+(defun emacsvox--advice-notmuch-attachment-count (count)
+  "Remember COUNT from the message Notmuch is saving and return it."
+  (when (eq emacsvox-notmuch--saving-attachments 'unknown)
+    (setq emacsvox-notmuch--saving-attachments count))
+  count)
+
+(push '(notmuch-count-attachments :filter-return emacsvox--advice-notmuch-attachment-count)
+      emacsvox-notmuch--advice)
+
+(defun emacsvox-notmuch--saved-count (saved)
+  "Describe the number of attachments SAVED in this command."
+  (format "%d attachment%s saved" saved (if (= saved 1) "" "s")))
+
+(defun emacsvox-notmuch--save-interrupted (err saved)
+  "Keep ERR and include any attachments already SAVED."
+  (let ((data (cdr err))
+        (progress (and (> saved 0) (emacsvox-notmuch--saved-count saved))))
+    (signal (car err)
+            (cond
+             ((not progress) data)
+             ((and (null data) (memq 'quit (get (car err) 'error-conditions)))
+              (list progress))
+             ((and (memq (car err) '(error user-error)) (stringp (car data)))
+              (cons (concat (car data) ", " progress) (cdr data)))
+             ((memq 'file-error (get (car err) 'error-conditions))
+              (append data (list progress)))
+             (t data)))))
+
 (defun emacsvox--advice-notmuch-show-save-attachments-around
     (original &rest arguments)
-  "Confirm saving attachments from the current Notmuch message."
-  (let* ((message
-          (ignore-errors (notmuch-show-get-message-properties)))
-         (scan
-          (and
-           message
-           (emacsvox-notmuch--attachment-scan
-            (plist-get message :body))))
-         (count (and scan (plist-get scan :count)))
-         (complete (and scan (plist-get scan :complete)))
-         (result (apply original arguments)))
-    (when (ems-interactive-p 'notmuch-show-save-attachments)
-      (emacsvox-notmuch--submit-text-feedback
-       (append
-        (if message
-            (emacsvox-notmuch-message-facts message)
-          '(:role message))
-        '(:mail-action-kind save :events (operation-completed)))
-       'state-change
-       (if (and count (> count 0)) 'save-object 'select-object)
-       (cond
-        ((and count (> count 0)) "Finished saving attachments")
-        (complete "No attachments to save")
-        (t "Finished saving attachments; attachment scan incomplete"))))
-    result))
+  "Report how many attachments ORIGINAL wrote with ARGUMENTS."
+  (if (not (ems-interactive-p 'notmuch-show-save-attachments))
+      (apply original arguments)
+    ;; Notmuch parses the raw message again.  Count successful MIME
+    ;; saves, including those before a refusal or an interrupted prompt.
+    (let* ((source (current-buffer))
+           (message (ignore-errors (notmuch-show-get-message-properties)))
+           (emacsvox-notmuch--saving-attachments 'unknown)
+           (saved 0)
+           (emacsvox-notmuch--observe-part-save
+            (lambda (written) (when written (cl-incf saved))))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args value)
+              (or (and (eq source (current-buffer))
+                       (equal args '("Done"))
+                       (or (> saved 0) (integerp emacsvox-notmuch--saving-attachments)))
+                  (and outer (funcall outer args value)))))
+           (result (condition-case err
+                       (apply original arguments)
+                     ((quit error) (emacsvox-notmuch--save-interrupted err saved)))))
+      (when (or (> saved 0) (integerp emacsvox-notmuch--saving-attachments))
+        (let* ((empty (and (zerop saved) (eq emacsvox-notmuch--saving-attachments 0)))
+               (facts (emacsvox-notmuch-message-facts
+                       (list :tags (plist-get message :tags))
+                       (when (> saved 0) 'operation-completed))))
+          (unless empty
+            (setq facts (plist-put facts :states
+                                   (append (plist-get facts :states) '(has-attachments)))))
+          (emacsvox-notmuch--submit-text-feedback
+           (append facts (list :mail-action-kind 'save :mail-attachments-saved saved))
+           'state-change
+           (cond ((> saved 0) 'save-object) (empty 'select-object))
+           (cond ((> saved 0) (emacsvox-notmuch--saved-count saved))
+                 (empty "No attachments to save")
+                 (t "No attachments saved")))))
+      result)))
 
 (push
  '(notmuch-show-save-attachments
@@ -1516,6 +1799,54 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
                 :mail-action-kind scroll :events (focus-entered))
          'navigation (emacsvox-notmuch--leading-compatibility-actions 'scroll))
         t))))
+
+(defun emacsvox-notmuch--tree-preview-page ()
+  "Return the message buffer and visible range when Tree owns the preview."
+  (let ((window notmuch-tree-message-window))
+    (when (and (window-live-p window)
+               (eq (window-buffer window) notmuch-tree-message-buffer))
+      (with-current-buffer notmuch-tree-message-buffer
+        (list (current-buffer) (window-start window) (window-end window t))))))
+
+(defun emacsvox--advice-notmuch-tree-scroll-around (original &rest arguments)
+  "Read the part of the preview exposed by ORIGINAL or the row reached."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(notmuch-tree-scroll-or-next
+                                  notmuch-tree-scroll-message-window-back))
+                  (ems-interactive-p command)))
+        (apply original arguments)
+      (let ((before (emacsvox-notmuch--tree-preview-page))
+            (row (line-beginning-position)))
+        (prog1 (apply original arguments)
+          (let ((after (emacsvox-notmuch--tree-preview-page))
+                (emacsvox-notmuch--preview-view (emacsvox-notmuch--view-kind)))
+            (cond
+             ((/= row (line-beginning-position))
+              (emacsvox-notmuch--tree-entry-feedback))
+             ((not before)
+              (emacsvox-notmuch--submit-text-feedback
+               (emacsvox-notmuch-view-facts
+                (emacsvox-notmuch--view-kind) 'scroll 'operation-failed)
+               'navigation nil "No message window"))
+             ((eq (car before) (car after))
+              (pcase-let ((`(,buffer ,start ,end) after))
+                (cond
+                 ((< start (cadr before))
+                  (with-current-buffer buffer
+                    (emacsvox-notmuch--read-page start (min end (cadr before)))))
+                 ((> end (caddr before))
+                  (with-current-buffer buffer
+                    (emacsvox-notmuch--read-page (max start (caddr before)) end)))
+                 ((eq command 'notmuch-tree-scroll-message-window-back)
+                  (emacsvox-notmuch--submit-text-feedback
+                   '(:role message-part :message-part-kind page
+                     :mail-action-kind scroll :events (operation-failed))
+                   'navigation nil "Beginning of message"))
+                 (t (emacsvox-notmuch--tree-end-feedback))))))))))))
+
+(dolist (command '(notmuch-tree-scroll-or-next notmuch-tree-scroll-message-window-back))
+  (push (list command :around #'emacsvox--advice-notmuch-tree-scroll-around)
+        emacsvox-notmuch--advice))
 
 (defun emacsvox-notmuch--read-opening-page ()
   "Read the remainder of a newly selected message's first screen once."
@@ -1587,6 +1918,36 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
  '(notmuch-show-advance-and-archive
    :around emacsvox--advice-notmuch-show-advance-and-archive-around)
  emacsvox-notmuch--advice)
+
+(defun emacsvox-notmuch--header-visibility-feedback ()
+  "Report visible headers or the setting for the next message opening."
+  (let* ((message (notmuch-show-get-message-properties))
+         (open (plist-get message :message-visible))
+         (enabled (plist-get message :headers-visible))
+         (headers (plist-get message :headers-overlay)))
+    (when (and (overlayp headers) (overlay-buffer headers))
+      ;; Notmuch can leave the only header outside the folding overlay.
+      (if (= (overlay-start headers) (overlay-end headers))
+          (emacsvox-notmuch--submit-text-feedback
+           '(:role message-part :message-part-kind header
+             :mail-action-kind modify :events (state-changed))
+           'state-change nil "No additional headers")
+        (emacsvox-notmuch--submit-text-feedback
+         (list :role 'message-part :message-part-kind 'header
+               :mail-action-kind (if enabled 'show 'hide)
+               :events (if open '(visibility-changed) '(state-changed))
+               :visibility (if (and open enabled) 'expanded 'folded))
+         'state-change
+         (if open
+             (if enabled 'open-object 'close-object)
+           (if enabled 'on 'off))
+         (if open
+             (if enabled "Headers shown" "Headers hidden")
+           (if enabled "Headers on when opened" "Headers off when opened")))))))
+
+(emacsvox-notmuch--register-after-group
+ '(notmuch-show-toggle-visibility-headers)
+ #'emacsvox-notmuch--header-visibility-feedback)
 
 (defun emacsvox-notmuch--show-visibility-feedback ()
   "Indicate whether the current Notmuch message body is visible."
@@ -1689,8 +2050,7 @@ Call ORIGINAL once with ARGUMENTS and preserve its result."
    notmuch-show-tag-all))
 
 (push
- '(notmuch-tag-jump
-   :around emacsvox--advice-notmuch-tag-jump-around)
+ '(notmuch-tag-undo :around emacsvox--advice-notmuch-tag-undo-around)
  emacsvox-notmuch--advice)
 
 (push
@@ -1743,6 +2103,11 @@ When OBSERVE-STATE is non-nil, each target directly changes tags."
       emacsvox-notmuch--advice)
 
 (push
+ '(notmuch-poll
+   :around emacsvox--advice-notmuch-poll-around)
+ emacsvox-notmuch--advice)
+
+(push
  '(notmuch-search
    :around emacsvox--advice-notmuch-search-around)
  emacsvox-notmuch--advice)
@@ -1750,6 +2115,11 @@ When OBSERVE-STATE is non-nil, each target directly changes tags."
 (push
  '(notmuch-search-process-filter
    :after emacsvox--advice-notmuch-search-process-filter-after)
+ emacsvox-notmuch--advice)
+
+(push
+ '(notmuch-start-notmuch-sentinel
+   :around emacsvox--advice-notmuch-start-notmuch-sentinel-around)
  emacsvox-notmuch--advice)
 
 (push
@@ -1767,7 +2137,7 @@ When OBSERVE-STATE is non-nil, each target directly changes tags."
                     '((name . emacsvox-notmuch)))))))
 
 (dolist (feature
-         '(notmuch notmuch-hello notmuch-lib notmuch-search notmuch-show notmuch-tree outline))
+         '(notmuch notmuch-hello notmuch-lib notmuch-search notmuch-show notmuch-tag notmuch-tree outline))
   (eval `(with-eval-after-load ',feature
            (emacsvox-notmuch--install-advice))))
 

@@ -9,6 +9,7 @@
 (require 'cl-lib)
 (require 'ert)
 (require 'emacsvox-advice)
+(require 'emacsvox-test-speech)
 
 (defconst emacsvox-test--editing-after-targets
   '(blink-matching-open zap-to-char exchange-point-and-mark
@@ -139,6 +140,103 @@
           (call-interactively command))
         (should (equal (car kill-ring) "alpha\n"))
         (should (equal reports '(("alpha\n" main replaceable lane))))))))
+
+(ert-deftest emacsvox-editing-deletion-rejects-counts-outside-the-buffer ()
+  "Preserve the error, point and kill ring on either side of a narrowing."
+  (dolist (command '(delete-char delete-backward-char backward-delete-char-untabify))
+    (dolist (count '(20 -20))
+      (dolist (narrow '(nil t))
+        (ert-info ((format "%S %S narrowed %S" command count narrow))
+          (with-temp-buffer
+            (insert "abcXYZ")
+            (put-text-property 3 5 'secret ?*)
+            (when narrow (narrow-to-region 2 5))
+            (goto-char 4)
+            (let* ((kill-ring '("Previous")) (kill-ring-yank-pointer kill-ring)
+                   (interprogram-cut-function nil)
+                   (current-prefix-arg count) (this-command command)
+                   (end (+ 4 (if (eq command 'delete-char) count (- count))))
+                   (tick (buffer-chars-modified-tick))
+                   (inspect (symbol-function 'emacsvox--kill-protection-at))
+                   (steps 0))
+              (cl-letf (((symbol-function 'emacsvox--kill-protection-at)
+                         (lambda (pos)
+                           ;; Stop a non-advancing scan before it hangs the suite.
+                           (when (> (cl-incf steps) 8) (ert-fail "Stalled at the buffer end"))
+                           (funcall inspect pos)))
+                        ((symbol-function 'emacsvox--present-deletion)
+                         (lambda (&rest _) (ert-fail "Reported a failed deletion"))))
+                (should (equal (should-error (call-interactively command)
+                                             :type 'args-out-of-range)
+                               (list 'args-out-of-range (current-buffer) 4 end))))
+              (should (= (point) 4))
+              (should (= (buffer-chars-modified-tick) tick))
+              (should (equal kill-ring '("Previous"))))))))))
+
+(ert-deftest emacsvox-editing-whitespace-deletion-uses-the-command-result ()
+  "Report the new column, character count or only the configured deletion cue."
+  (dolist (choice '((column "Column 5") (count "3 characters") (cue-only muted)))
+    (dolist (command '(delete-char delete-forward-char delete-backward-char
+                      backward-delete-char backward-delete-char-untabify))
+      (dolist (prefix '(3 -3))
+        (ert-info ((format "%s %s %s" command choice prefix))
+          (with-temp-buffer
+            (insert "\tx \t Y")
+            (setq-local tab-width 4 backward-delete-char-untabify-method nil)
+            (let* ((emacsvox-whitespace-deletion-feedback (car choice))
+                   (forward (memq command '(delete-char delete-forward-char)))
+                   (kill-ring nil) (interprogram-cut-function nil))
+              (goto-char (if (if forward (> prefix 0) (< prefix 0)) 3 6))
+              (emacsvox-test--check-deletion
+               'core command prefix "\txY" (cadr choice))
+              (should (= 3 (point))))))))))
+
+(ert-deftest emacsvox-editing-untabifying-reports-one-logical-deletion ()
+  "Avoid counting the expansion of a tab as another deleted character."
+  (dolist (case '((untabify nil "abc    Y" "tab")
+                  (untabify 2 "abc   Y" "2 characters")
+                  (hungry nil "abcY" "2 characters")))
+    (with-temp-buffer
+      (insert "abc \tY")
+      (goto-char 6)
+      (let* ((backward-delete-char-untabify-method (car case))
+             (tab-width 8) (kill-ring nil) (interprogram-cut-function nil)
+             (emacsvox-whitespace-deletion-feedback 'count)
+             (out (emacsvox-test--command-output
+                   'backward-delete-char-untabify (cadr case))))
+        (should (equal (buffer-string) (nth 2 case)))
+        (should (string-search (concat "q {" (nth 3 case) " ") (car out)))
+        (should (= 1 (cl-count-if (lambda (line) (string-prefix-p "t " line))
+                                 (split-string (car out) "\n"))))))))
+
+(ert-deftest emacsvox-editing-single-deletion-respects-muted-voices ()
+  "Forward and backward deletion keep the edit tone on silent characters."
+  (dolist (command '(delete-char delete-forward-char delete-backward-char
+                     backward-delete-char-untabify))
+    (dolist (kind '(personality face overlay disabled ordinary))
+      (ert-info ((format "%s with %s" command kind))
+        (with-temp-buffer
+          (insert "abqz")
+          (goto-char (if (memq command '(delete-char delete-forward-char)) 3 4))
+          (setq-local voice-lock-mode (not (eq kind 'disabled)))
+          (let ((voice-setup-face-voice-table (make-hash-table :test #'eq))
+                events)
+            (puthash 'emacsvox-test-muted 'inaudible voice-setup-face-voice-table)
+            (pcase kind
+              ((or 'disabled 'personality)
+               (put-text-property 3 4 'personality 'inaudible))
+              ('face (put-text-property 3 4 'face 'emacsvox-test-muted))
+              ('overlay (overlay-put (make-overlay 3 4) 'face 'emacsvox-test-muted)))
+            (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
+                       (lambda (operation) (push operation events)))
+                      ((symbol-function 'tts-letter)
+                       (lambda (letter) (push letter events))))
+              (call-interactively command))
+            (should (equal (buffer-string) "abz"))
+            (should (equal (nreverse events)
+                           (if (memq kind '(ordinary disabled))
+                               '(deletion "q")
+                             '(deletion))))))))))
 
 (ert-deftest emacsvox-editing-deletion-is-quiet-on-failure-or-no-change ()
   (with-temp-buffer

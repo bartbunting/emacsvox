@@ -166,7 +166,13 @@ Read the spelling sample to compare timing; a tone alone cannot demonstrate it."
 (defun emacsvox-spelling--sample ()
   "Return sample text with one flagged word for private preview."
   (let ((text (copy-sequence "This mispeled word needs checking.")))
-    (add-text-properties 5 13 '(emacsvox-flyspell-word (5 13) personality voice-bolden) text)
+    (put-text-property 5 13 'emacsvox-flyspell-word '(5 13) text)
+    ;; Turning off the spelling voice leaves an explicit mute in effect.
+    (when (or emacsvox-flyspell-use-voice
+              (emacsvox-aural-voice-inaudible-p
+               (emacsvox-aural-filter-compatibility-voice
+                (tts-get-voice-for-face 'flyspell-incorrect))))
+      (put-text-property 5 13 'face 'flyspell-incorrect text))
     text))
 
 (defun emacsvox-spelling--preview ()

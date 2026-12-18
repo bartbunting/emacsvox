@@ -123,6 +123,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'gweb)
 (require 'empv nil t)
 (require 'iimage nil t)
@@ -381,14 +382,19 @@ If already playing, then read an empv key and invoke its command."
   (emacsvox-icon 'select-object)
   (message (cdr (assq 'title (empv-youtube-results--current-item)))))
 
-(defun emacsvox--advice-empv-youtube-results-copy-current-after (&rest _)
-  "Speak after copying the current YouTube result."
-  (when (ems-interactive-p 'empv-youtube-results-copy-current)
-    (emacsvox-icon 'yank-object)
-    (message (current-kill 0 'dont-move))))
+(defun emacsvox--advice-empv-youtube-results-copy-current-around
+    (original &rest arguments)
+  "Read the saved link once, after ORIGINAL has applied the copy filter."
+  (if (not (ems-interactive-p 'empv-youtube-results-copy-current))
+      (apply original arguments)
+    ;; EMPV displays the unfiltered URL before asking Emacs to copy it.
+    (let ((outcome (let ((emacsvox-speak-messages nil))
+                     (emacsvox--observe-copy original arguments nil 'declined))))
+      (when (cdr outcome) (emacsvox--present-copy 'empv (cdr outcome)))
+      (car outcome))))
 
-(push '(empv-youtube-results-copy-current :after
-        emacsvox--advice-empv-youtube-results-copy-current-after)
+(push '(empv-youtube-results-copy-current :around
+        emacsvox--advice-empv-youtube-results-copy-current-around)
       emacsvox-empv--advice)
 
 (defun emacsvox--advice-empv--youtube-tabulated-entries-put-after

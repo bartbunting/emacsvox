@@ -26,7 +26,8 @@
     calculator-close-paren
     calculator-saved-up
     calculator-saved-down
-    calculator-backspace)
+    calculator-backspace
+    calculator-copy)
   "Current Emacs 31 Calculator targets using direct around advice.")
 
 (defconst emacsvox-test--calculator-after-targets
@@ -35,7 +36,6 @@
     calculator-clear-saved
     calculator-enter
     calculator-clear
-    calculator-copy
     calculator-paste
     calculator-get-register
     calculator-quit
@@ -139,6 +139,37 @@
        (equal
         (nreverse events)
         '((edit deletion) (char 57) original))))))
+
+(ert-deftest emacsvox-calculator-copy-reports-the-result-once ()
+  "Exercise the calculator's copy key before and after entering a sum."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (let ((calculator-electric-mode nil) (calculator-restart-other-mode nil)
+          (calculator-buffer nil) (calculator-saved-list nil)
+          (emacsvox-speak-messages nil) (tts-quiet t))
+      (unwind-protect
+          (progn
+            (calculator)
+            (let ((command (key-binding (kbd "k")))
+                  (kill-ring (list "Older")) (interprogram-cut-function nil)
+                  (interprogram-paste-function (lambda () (ert-fail "Clipboard read"))))
+              (should (eq command 'calculator-copy))
+              (let ((wire (car (emacsvox-test--command-output command))))
+                (should-not (string-match-p "mark-object\\|delete-object\\|Older" wire))
+                (should (equal kill-ring '("Older"))))
+              (execute-kbd-macro "42+3")
+              (emacsvox-test--check-copy 'calculator command nil)
+              (dolist (filtered '(nil t))
+                (let* ((kill-transform-function
+                        (and filtered (lambda (s) (concat "Result" s))))
+                       (expected (if filtered "Result45" "45"))
+                       (out (emacsvox-test--check-copy 'calculator command expected))
+                       (wire (car out)))
+                  (should (string-search (concat "q {" expected " ") wire))
+                  (should (= 2 (length (split-string wire "^q "))))
+                  (should-not (string-search "Calc" wire))))))
+        (when (buffer-live-p calculator-buffer)
+          (kill-buffer calculator-buffer))))))
 
 (ert-deftest emacsvox-calculator-after-feedback-is-target-aware ()
   "Only the matching Calculator after advice produces feedback."

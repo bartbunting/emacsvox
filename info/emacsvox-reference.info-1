@@ -420,7 +420,7 @@ useful in understanding how emacsvox works with a given package; thus,
 when learning to use the Emacs Web Browser (EWW), read the *Note
 (emacs)EWW:: documentation, then *Note emacsvox-eww::.
 
-   This chapter documents a total of 1792 commands and 276 options.
+   This chapter documents a total of 1792 commands and 278 options.
 
 * Menu:
 
@@ -1205,6 +1205,21 @@ File: emacsvox-reference.info,  Node: emacsvox-advice-editing,  Next: emacsvox-a
 
 Core editing feedback.  Load through 'emacsvox-advice'.  The facade owns
 activation.
+
+2.11.1 emacsvox-advice-editing Options
+--------------------------------------
+
+ -- Variable: User Option emacsvox-whitespace-deletion-feedback
+     What to hear when Backspace or forward deletion removes several spaces or tabs.
+     ‘column’ says the column you reached.  ‘count’ says how many characters
+     you deleted, counting each tab once.  ‘cue-only’ leaves just the configured
+     edit cue.  Single characters and mode-specific indentation reports keep
+     their usual feedback.
+
+     Default Value:
+
+     column
+
 
 
 File: emacsvox-reference.info,  Node: emacsvox-advice-help,  Next: emacsvox-advice-input,  Prev: emacsvox-advice-editing,  Up: Emacsvox Commands And Options
@@ -5108,6 +5123,24 @@ Immutable submission context, semantic text properties, source
 formatting records, and data-only face snapshots captured before speech
 text enters a scratch buffer.  This module does not compile or queue
 presentations.
+
+2.65.1 emacsvox-aural-source Options
+------------------------------------
+
+ -- Variable: User Option emacsvox-folded-content-feedback
+     How to indicate folded text in Org and Markdown table readings.
+     By default, play the ellipses sound once if the reading skips text.
+     Also say “Hidden text” for a value that is entirely folded.  Choose
+     speech or both to hear that phrase at each gap in a value too.
+
+     The sound choice omits the phrase while auditory icons are on.
+     With icons off, a fully folded value always says “Hidden text”.
+     This setting leaves copying and ordinary line reading unchanged.
+
+     Default Value:
+
+     automatic
+
 
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-spatial,  Next: emacsvox-aural-submission,  Prev: emacsvox-aural-source,  Up: Emacsvox Commands And Options

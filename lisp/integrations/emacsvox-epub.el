@@ -701,6 +701,12 @@ A nil member in a page mark identifies the file list."
 (defvar-local emacsvox-epub--author-first nil
   "Whether the displayed bookshelf starts each entry with the author.")
 
+(defun emacsvox-epub--shelf-cue (icon occasion event)
+  "Present ICON for a shelf command with OCCASION and EVENT."
+  (emacsvox-aural-submit-actions
+   :module 'epub :occasion occasion :facts (list :events (list event))
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))
+
 (defun emacsvox-epub-bookshelf-redraw (&optional author-first)
   "Redraw Bookshelf.
 Optional interactive prefix arg author-first prints author at the
@@ -720,8 +726,8 @@ Optional interactive prefix arg author-first prints author at the
     (sort-subr nil #'ignore
                (lambda ()
                  (goto-char (next-single-property-change (point) 'epub nil (point-max))))))
-  (when (called-interactively-p 'interactive)
-    (emacsvox-icon 'task-done)))
+  (when (ems-interactive-p 'emacsvox-epub-bookshelf-redraw)
+    (emacsvox-epub--shelf-cue 'task-done 'notification 'refresh-completed)))
 
 (defun emacsvox-epub-bookshelf-refresh ()
   "Reload the current shelf, remove missing books and redraw it.
@@ -734,7 +740,8 @@ Only the default shelf adds new books from the library directory."
   (emacsvox-epub-bookshelf-update)
   (emacsvox-epub-bookshelf-redraw)
   (emacsvox-epub-bookshelf-save)
-  (emacsvox-icon 'task-done))
+  (when (ems-interactive-p 'emacsvox-epub-bookshelf-refresh)
+    (emacsvox-epub--shelf-cue 'task-done 'notification 'refresh-completed)))
 
 (define-derived-mode emacsvox-epub-mode special-mode
   "EPub Bookshelf"
@@ -807,44 +814,47 @@ Letters do not insert themselves; instead, they are commands.
   title
   author)
 
+(defun emacsvox-epub-find-epubs-in-directory (directory)
+  "Return a list of all epub files under directory dir."
+  (split-string
+   (emacsvox-epub--archive-output
+    directory emacsvox-epub-find (expand-file-name directory)
+    "-type" "f" "-name" "*.[Ee][Pp][Uu][Bb]" "-print0")
+   "\0" t))
+
+(defun emacsvox-epub--directory-books (directory &optional recursive)
+  "List EPUB files in DIRECTORY, including subdirectories if RECURSIVE."
+  (if recursive
+      (emacsvox-epub-find-epubs-in-directory directory)
+    (cl-remove-if-not #'file-regular-p
+                      (directory-files directory t "\\.[Ee][Pp][Uu][Bb]\\'"))))
+
+(defun emacsvox-epub--add-books (files)
+  "Read FILES before changing the shelf and return the number added."
+  (let (books)
+    (dolist (file files)
+      (let ((key (shell-quote-argument file)))
+        (unless (gethash key emacsvox-epub-db)
+          (let ((book (emacsvox-epub-make-epub file)))
+            (push (cons key (make-emacsvox-epub-metadata
+                             :title (emacsvox-epub-title book)
+                             :author (emacsvox-epub-author book)))
+                  books)))))
+    ;; A broken archive must not leave earlier books waiting for a later save.
+    (dolist (entry books)
+      (puthash (car entry) (cdr entry) emacsvox-epub-db))
+    (length books)))
+
 (defun emacsvox-epub-bookshelf-update ()
   "Update bookshelf metadata."
   (emacsvox-epub--shelf-editor)
-  (let ((updated nil)
-        (filename nil))
-    (cl-loop
-     for f in
-     (unless emacsvox-epub--named-shelf
-       (directory-files emacsvox-epub-library-directory 'full "\\.epub\\'"))
-     do
-     (setq filename (shell-quote-argument f))
-     (unless
-         (gethash filename emacsvox-epub-db)
-       (setq updated t)
-       (let* ((epub (emacsvox-epub-make-epub f))
-              (title (emacsvox-epub-title epub))
-              (author  (emacsvox-epub-author epub)))
-         (setf (gethash filename emacsvox-epub-db)
-               (make-emacsvox-epub-metadata :title title :author author)))))
-    (cl-loop for f being the hash-keys of emacsvox-epub-db
-             do
-             (setq filename (emacsvox-epub-shell-unquote f))
-             (unless (file-exists-p filename) (remhash f emacsvox-epub-db)))
-    (when updated (emacsvox-epub-bookshelf-save))))
-
-(defun emacsvox-epub-find-epubs-in-directory (directory)
-  "Return a list of all epub files under directory dir."
-  
-  (with-temp-buffer
-    (call-process emacsvox-epub-find
-                  nil t nil
-                  (expand-file-name directory)
-                  "-type" "f"
-                  "-name" "*.epub")
-    (delete ""
-            (split-string (buffer-substring (point-min)
-                                            (point-max))
-                          "\n"))))
+  (let ((added (emacsvox-epub--add-books
+                (unless emacsvox-epub--named-shelf
+                  (emacsvox-epub--directory-books emacsvox-epub-library-directory)))))
+    (cl-loop for key being the hash-keys of emacsvox-epub-db
+             unless (file-exists-p (emacsvox-epub-shell-unquote key))
+             do (remhash key emacsvox-epub-db))
+    (when (> added 0) (emacsvox-epub-bookshelf-save))))
 
 (defun emacsvox-epub-bookshelf-rename (name &optional overwrite)
   "Copy the current shelf to NAME without switching to the copy.
@@ -865,33 +875,44 @@ A prefix argument OVERWRITE replaces an existing copy."
         (when (file-exists-p temp) (delete-file temp))))
     (message "Copied current bookshelf to %s" filename)))
 
+(defun emacsvox-epub--shelf-result (count operation interactivep)
+  "Save COUNT changes for OPERATION and announce the result if INTERACTIVEP."
+  (let* ((changed (> count 0))
+         (calibre (eq operation 'calibre))
+         (remove (eq operation 'remove))
+         (text (cond
+                (changed (format "%s %d %s" (if remove "Removed" "Added")
+                                 count (if (= count 1) "book" "books")))
+                (remove "No books removed")
+                (t "No new books"))))
+    (when changed
+      (emacsvox-epub-bookshelf-save)
+      (emacsvox-epub-bookshelf-redraw))
+    (when (or changed interactivep calibre)
+      (let ((emacsvox-speak-messages (and emacsvox-speak-messages
+                                          (not interactivep) (not calibre))))
+        (message "%s" text))
+      (when interactivep
+        (emacsvox-aural-submit
+         text :module 'epub :occasion (if changed 'state-change 'inspection)
+         :facts (append '(:role field :field-kind summary)
+                        (when changed '(:events (operation-completed))))
+         :interruption-policy (if tts-stop-immediately 'lane 'none)
+         :compatibility-actions
+         (when (and changed emacsvox-speak-messages (not calibre))
+           (list (emacsvox-aural-compatibility-icon 'key)))))
+      text)))
+
 (defun emacsvox-epub-bookshelf-add-directory (directory &optional recursive)
   "Add EPubs found in specified directory to the bookshelf.
 Interactive prefix arg searches recursively in directory."
   (interactive "DAdd books from Directory: \nP")
   
   (emacsvox-epub--shelf-editor)
-  (let ((updated 0)
-        (filename nil))
-    (cl-loop
-     for f in
-     (if recursive
-         (emacsvox-epub-find-epubs-in-directory directory)
-       (directory-files directory  'full "epub"))
-     do
-     (setq filename (shell-quote-argument f))
-     (unless
-         (gethash filename emacsvox-epub-db)
-       (cl-incf updated)
-       (let* ((epub (emacsvox-epub-make-epub f))
-              (title (emacsvox-epub-title epub))
-              (author  (emacsvox-epub-author epub)))
-         (setf (gethash filename emacsvox-epub-db)
-               (make-emacsvox-epub-metadata :title title :author author)))))
-    (unless (zerop updated)
-      (emacsvox-epub-bookshelf-save)
-      (emacsvox-epub-bookshelf-redraw)
-      (message "Added %d books. " updated))))
+  (let ((updated (emacsvox-epub--add-books
+                  (emacsvox-epub--directory-books directory recursive))))
+    (emacsvox-epub--shelf-result
+     updated 'add (ems-interactive-p 'emacsvox-epub-bookshelf-add-directory))))
 
 (defun emacsvox-epub--add-to-shelf (file)
   "Add FILE, select its row in the sorted bookshelf and return the book."
@@ -940,22 +961,14 @@ Interactive prefix arg searches recursively in directory."
   (interactive "DRemove Directory: \nP")
   
   (emacsvox-epub--shelf-editor)
-  (let ((updated 0)
-        (filename nil))
-    (cl-loop
-     for f in
-     (if recursive
-         (emacsvox-epub-find-epubs-in-directory directory)
-       (directory-files directory  'full "epub"))
-     do
-     (setq filename (shell-quote-argument f))
-     (when (gethash filename emacsvox-epub-db)
-       (cl-incf updated)
-       (remhash filename emacsvox-epub-db)))
-    (unless (zerop updated)
-      (emacsvox-epub-bookshelf-save)
-      (emacsvox-epub-bookshelf-redraw)
-      (message "Removed %d books. " updated))))
+  (let ((updated 0))
+    (dolist (file (emacsvox-epub--directory-books directory recursive))
+      (let ((key (shell-quote-argument file)))
+        (when (gethash key emacsvox-epub-db)
+          (cl-incf updated)
+          (remhash key emacsvox-epub-db))))
+    (emacsvox-epub--shelf-result
+     updated 'remove (ems-interactive-p 'emacsvox-epub-bookshelf-remove-directory))))
 
 (defun emacsvox-epub-bookshelf-remove-this-book ()
   "Remove the book on current line from this bookshelf.
@@ -1024,14 +1037,26 @@ No book files are deleted."
           (print books (current-buffer))
           (save-buffer))))
     (unless editor (kill-buffer buffer)))
-  (when (called-interactively-p 'interactive)
-    (emacsvox-icon 'save-object)))
+  (when (ems-interactive-p 'emacsvox-epub-bookshelf-save)
+    (emacsvox-epub--shelf-cue 'save-object 'state-change 'operation-completed)))
 
 (defun emacsvox-epub-bookshelf-load ()
   "Load bookshelf metadata from disk."
   (interactive)
   (when (or emacsvox-epub--named-shelf (file-exists-p emacsvox-epub-db-file))
     (setq emacsvox-epub-db (emacsvox-epub--read-shelf emacsvox-epub-db-file))))
+
+(defvar emacsvox-speak--header-leading-icon)
+
+(defun emacsvox-epub--announce-shelf (reader)
+  "Keep the opening sound with the shelf header read by READER."
+  (let ((emacsvox-speak--header-leading-icon 'open-object))
+    (emacsvox-aural-call-with-submission
+     (if header-line-format reader
+       (lambda () (emacsvox-speak--destination 'open-object)))
+     :module 'epub :occasion 'navigation :facts '(:events (focus-entered))
+     :lane 'notification :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+     :interruption-policy (if tts-stop-immediately 'lane 'none))))
 
 (defun emacsvox-epub-bookshelf-open (bookshelf)
   "Open BOOKSHELF and save subsequent changes to that file."
@@ -1055,8 +1080,7 @@ No book files are deleted."
           header-line-format
           (propertize (if name (format "EPub Bookshelf: %s" name) "EPub Bookshelf")
                       'face 'bold))
-    (emacsvox-icon 'open-object)
-    (emacsvox-speak-header-line)))
+    (emacsvox-epub--announce-shelf #'emacsvox-speak-header-line)))
 
 ;;;  Interactive Commands:
 
@@ -1079,8 +1103,7 @@ root directory,see \\[emacsvox-epub-mode]"
           (get-buffer-create emacsvox-epub-interaction-buffer)
         (emacsvox-epub-mode)))
     (pop-to-buffer emacsvox-epub-interaction-buffer)
-    (emacsvox-icon 'open-object)
-    (emacsvox-speak-mode-line)))
+    (emacsvox-epub--announce-shelf #'emacsvox-speak-mode-line)))
 
 (defun emacsvox-epub-open (epub-file)
   "Open specified Epub.
@@ -1305,7 +1328,8 @@ A prefix gives the number of books to move.  Zero reviews the current book."
           (emacsvox-epub--shelf-editor)
           (delete-file (emacsvox-epub-shell-unquote file))
           (emacsvox-epub-bookshelf-refresh)
-          (emacsvox-icon 'delete-object))))))
+          (emacsvox-epub--shelf-cue
+           'delete-object 'state-change 'operation-completed))))))
 
 ;;;  Gutenberg Hookup:
 
@@ -1402,13 +1426,17 @@ Fetch if needed, or if refresh is T."
   :type 'directory
   :group 'emacsvox-epub)
 
-(defconst   emacsvox-epub-sqlite
-  (eval-when-compile (executable-find "sqlite3"))
+(defconst emacsvox-epub-sqlite (executable-find "sqlite3")
   "Path to sqlite3.")
 
-(defvar emacsvox-epub-calibre-db
+(defvar emacsvox-epub--initial-calibre-db
   (expand-file-name "metadata.db" emacsvox-epub-calibre-root-dir)
-  "Calibre database.")
+  "Original default path, shared with the database variable until you set it.")
+
+(defvar emacsvox-epub-calibre-db emacsvox-epub--initial-calibre-db
+  "Calibre database file.
+By default, searches use metadata.db in the current Calibre library.
+Set this to a file name to use that database across library changes.")
 
 ;; Record returned by queries:
 
@@ -1429,119 +1457,117 @@ Argument  `where' is a simple SQL where clause."
    where
    (when limit (format "limit %s" limit))))
 
+(defun emacsvox-epub--calibre-pattern (pattern)
+  "Quote apostrophes in PATTERN, retaining the usual LIKE wildcards."
+  (replace-regexp-in-string "'" "''" (downcase pattern) t t))
+
 (defun emacsvox-epub-calibre-query (pattern)
   "Return  search query matching `pattern'.
 Searches for matches in both  Title and Author."
   (emacsvox-epub-calibre-build-query
    (format
     "lower(b.author_sort) LIKE '%%%s%%' OR lower(b.title) LIKE '%%%s%%' "
-    (downcase pattern) (downcase pattern))))
+    (emacsvox-epub--calibre-pattern pattern)
+    (emacsvox-epub--calibre-pattern pattern))))
 
 (defun emacsvox-epub-calibre-title-query (pattern)
   "Return title search query matching `pattern'."
   (emacsvox-epub-calibre-build-query
    (format "lower(b.title) like '%%%s%%' "
-           (downcase pattern))))
+           (emacsvox-epub--calibre-pattern pattern))))
 
 (defun emacsvox-epub-calibre-author-query (pattern)
   "Return author search query matching `pattern'."
   (emacsvox-epub-calibre-build-query
    (format "lower(b.author_sort) like '%%%s%%' "
-           (downcase pattern))))
+           (emacsvox-epub--calibre-pattern pattern))))
 
 (defun emacsvox-epub-calibre-get-results (query)
   "Execute query against Calibre DB, and return parsed results."
-  
-  (let ((fields nil)
-        (result nil)
-        (calibre (get-buffer-create " *Calibre Results *")))
-    (with-current-buffer  calibre
-      (erase-buffer)
-      (setq buffer-undo-list  t)
-      (shell-command
-       (format
-        "%s -list -separator '@@' %s \"%s\" 2>/dev/null"
-        emacsvox-epub-sqlite emacsvox-epub-calibre-db query)
-       calibre)
-      (goto-char (point-min))
-      (while (not (eobp))
-        (setq fields
-              (split-string
-               (buffer-substring-no-properties
-                (line-beginning-position)  (line-end-position))
-               "@@"))
-        (when (= (length fields) 4)
-          (push
-           (make-emacsvox-epub-calibre-record
-            :title (cl-first fields)
-            :author (cl-second fields)
-            :path (cl-third fields)
-            :format (cl-fourth fields))
-           result))
-        (forward-line 1)))
-    result))
+  (let ((sqlite (or (and emacsvox-epub-sqlite
+                         (file-executable-p emacsvox-epub-sqlite)
+                         emacsvox-epub-sqlite)
+                    (executable-find "sqlite3")))
+        ;; A separately assigned path may name the same file as the
+        ;; original default.  Only the original object follows the library.
+        (database (if (eq emacsvox-epub-calibre-db emacsvox-epub--initial-calibre-db)
+                      (expand-file-name "metadata.db" emacsvox-epub-calibre-root-dir)
+                    (expand-file-name emacsvox-epub-calibre-db)))
+        (coding-system-for-read 'utf-8-unix)
+        (coding-system-for-write 'utf-8-unix)
+        results)
+    (unless sqlite (user-error "SQLite is unavailable"))
+    (with-temp-buffer
+      ;; Keep the library path and query separate.  SQLite normally
+      ;; creates a new database if the requested file does not exist.
+      (unless (and (file-regular-p database)
+                   (file-readable-p database)
+                   (equal 0 (call-process sqlite nil '(t nil) nil
+                                          "-batch" "-readonly" "-noheader" "-ascii"
+                                          database query)))
+        (user-error "Cannot read Calibre database"))
+      ;; SQLite's ASCII mode uses record and unit separators.  Titles
+      ;; can contain newlines and the literal text @@.
+      (dolist (row (split-string (buffer-string) "\036" t))
+        (pcase (split-string row "\037" nil)
+          (`(,title ,author ,path ,format)
+           (push (make-emacsvox-epub-calibre-record
+                  :title title :author author :path path :format format)
+                 results))
+          (_ (user-error "Cannot read Calibre database")))))
+    results))
 
 ;;;  Add  to bookshelf using calibre search:
 
 (defvar emacsvox-epub-calibre-results nil
   "Results from most recent Calibre search.")
 
+(defvar emacsvox-epub--calibre-results-origin nil
+  "The last imported results paired with their absolute library directory.")
+
+(defun emacsvox-epub--calibre-import (query interactivep)
+  "Import the books matching QUERY and announce the result if INTERACTIVEP."
+  (unless (eq major-mode 'emacsvox-epub-mode)
+    (error "Not in an Emacsvox Epub Bookshelf."))
+  (let ((root (expand-file-name emacsvox-epub-calibre-root-dir))
+        (results (emacsvox-epub-calibre-get-results query)))
+    (unless results
+      (setq emacsvox-epub-calibre-results nil
+            emacsvox-epub--calibre-results-origin nil)
+      (error "No results found, check query."))
+    (emacsvox-epub--shelf-editor)
+    ;; Each format has a result row, often in the same book directory.
+    (let* ((directories
+            (delete-dups
+             (mapcar (lambda (row)
+                       (expand-file-name (emacsvox-epub-calibre-record-path row) root))
+                     results)))
+           (files (cl-mapcan #'emacsvox-epub--directory-books directories))
+           (added (emacsvox-epub--add-books (delete-dups files))))
+      (prog1 (emacsvox-epub--shelf-result added 'calibre interactivep)
+        (setq emacsvox-epub-calibre-results results
+              emacsvox-epub--calibre-results-origin (cons results root))))))
+
 (defun emacsvox-epub-bookshelf-calibre-search (pattern)
   "Add results of an title/author search to current bookshelf."
   (interactive "sSearch For: ")
-  (unless (eq major-mode 'emacsvox-epub-mode)
-    (error "Not in an Emacsvox Epub Bookshelf."))
-  (let ((emacsvox-speak-messages nil)
-        (results
-         (emacsvox-epub-calibre-get-results
-          (emacsvox-epub-calibre-query pattern))))
-    (when (= 0 (length results)) (error "No results found, check query."))
-    (cl-loop
-     for r in results
-     do
-     (emacsvox-epub-bookshelf-add-directory
-      (expand-file-name (emacsvox-epub-calibre-record-path r)
-                        emacsvox-epub-calibre-root-dir)))
-    (setq emacsvox-epub-calibre-results results)
-    (message  (format "Added %d books" (length results)))))
+  (emacsvox-epub--calibre-import
+   (emacsvox-epub-calibre-query pattern)
+   (ems-interactive-p 'emacsvox-epub-bookshelf-calibre-search)))
 
 (defun emacsvox-epub-bookshelf-calibre-author (pattern)
   "Add results of an author search to current bookshelf."
   (interactive "sAuthor: ")
-  (unless (eq major-mode 'emacsvox-epub-mode)
-    (error "Not in an Emacsvox Epub Bookshelf."))
-  (let ((emacsvox-speak-messages nil)
-        (results
-         (emacsvox-epub-calibre-get-results
-          (emacsvox-epub-calibre-author-query pattern))))
-    (when (= 0 (length results)) (error "No results found, check query."))
-    (cl-loop
-     for r in results
-     do
-     (emacsvox-epub-bookshelf-add-directory
-      (expand-file-name (emacsvox-epub-calibre-record-path r)
-                        emacsvox-epub-calibre-root-dir)))
-    (setq emacsvox-epub-calibre-results results)
-    (message  (format "Added %d books" (length results)))))
+  (emacsvox-epub--calibre-import
+   (emacsvox-epub-calibre-author-query pattern)
+   (ems-interactive-p 'emacsvox-epub-bookshelf-calibre-author)))
 
 (defun emacsvox-epub-bookshelf-calibre-title (pattern)
   "Add results of an title search to current bookshelf."
   (interactive "sTitle: ")
-  (unless (eq major-mode 'emacsvox-epub-mode)
-    (error "Not in an Emacsvox Epub Bookshelf."))
-  (let ((emacsvox-speak-messages nil)
-        (results
-         (emacsvox-epub-calibre-get-results
-          (emacsvox-epub-calibre-title-query pattern))))
-    (when (= 0 (length results)) (error "No results found, check query."))
-    (cl-loop
-     for r in results
-     do
-     (emacsvox-epub-bookshelf-add-directory
-      (expand-file-name (emacsvox-epub-calibre-record-path r)
-                        emacsvox-epub-calibre-root-dir)))
-    (setq emacsvox-epub-calibre-results results)
-    (message  (format "Added %d books" (length results)))))
+  (emacsvox-epub--calibre-import
+   (emacsvox-epub-calibre-title-query pattern)
+   (ems-interactive-p 'emacsvox-epub-bookshelf-calibre-title)))
 
 (define-derived-mode emacsvox-calibre-mode special-mode
   "Calibre Interaction On The Emacsvox Audio Desktop"
@@ -1563,8 +1589,9 @@ Letters do not insert themselves; instead, they are commands.
   (let ((path (get-text-property (point) 'path)))
     (unless path (error "No valid result here"))
     (dired (expand-file-name path emacsvox-epub-calibre-root-dir))
-    (emacsvox-icon 'open-object)
-    (emacsvox-speak-mode-line)))
+    (emacsvox-aural-call-with-submission
+     #'emacsvox-speak--destination :arguments '(open-object)
+     :module 'epub :occasion 'navigation :facts '(:events (focus-entered)))))
 
 (cl-declaim (special emacsvox-calibre-mode-map))
 (define-key emacsvox-calibre-mode-map "\C-m"
@@ -1573,34 +1600,36 @@ Letters do not insert themselves; instead, they are commands.
 (defun emacsvox-epub-calibre-results ()
   "Show most recent Calibre search results."
   (interactive)
-  
-  (let ((inhibit-read-only  t)
-        (buffer (get-buffer-create "*Calibre Results*"))
-        (start nil))
-    (with-current-buffer buffer
-      (erase-buffer)
-      (setq buffer-undo-list  t)
+  (if (null emacsvox-epub-calibre-results)
+      (emacsvox-aural-submit
+       "No Calibre results" :module 'epub :occasion 'inspection
+       :facts '(:role field :field-kind summary :states (empty))
+       :interruption-policy (if tts-stop-immediately 'lane 'none))
+    (let ((buffer (get-buffer-create "*Calibre Results*"))
+          (root (if (eq emacsvox-epub-calibre-results
+                        (car emacsvox-epub--calibre-results-origin))
+                    (cdr emacsvox-epub--calibre-results-origin)
+                  (expand-file-name emacsvox-epub-calibre-root-dir))))
+      (with-current-buffer buffer
+        (let ((inhibit-read-only t))
+          (erase-buffer)
+          (insert "Calibre Results\n\n")
+          (dolist (row emacsvox-epub-calibre-results)
+            (let ((start (point)))
+              (insert (emacsvox-epub--metadata-line
+                       (emacsvox-epub-calibre-record-title row) "Untitled")
+                      "\t" (emacsvox-epub--metadata-line
+                            (emacsvox-epub-calibre-record-author row) "Unknown")
+                      "\t" (emacsvox-epub-calibre-record-format row) "\n")
+              (put-text-property
+               start (point) 'path
+               (expand-file-name (emacsvox-epub-calibre-record-path row) root))))
+          (emacsvox-calibre-mode)))
+      ;; Reusing a window can restore its old position in this buffer.
+      (switch-to-buffer buffer)
       (goto-char (point-min))
-      (insert "Calibre Results\n\n")
-      (cl-loop
-       for r in emacsvox-epub-calibre-results
-       do
-       (setq start (point))
-       (insert
-        (format "%s\t%s\t%s"
-                (emacsvox-epub-calibre-record-title r)
-                (emacsvox-epub-calibre-record-author r)
-                (emacsvox-epub-calibre-record-format r)))
-       (put-text-property start (point)
-                          'path (emacsvox-epub-calibre-record-path r))
-       (insert "\n"))
-      (setq buffer-read-only t)
-      (emacsvox-calibre-mode)
-      (goto-char (point-min))
-      (forward-line 2))
-    (switch-to-buffer buffer)
-    (emacsvox-icon 'open-object)
-    (emacsvox-speak-line)))
+      (forward-line 2)
+      (emacsvox-epub--read-book 'navigation 'open-object))))
 
 ;;;  Locate epub using Locate:
 (defun emacsvox-epub-locate-epubs (pattern)

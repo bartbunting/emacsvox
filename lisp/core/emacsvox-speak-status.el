@@ -391,11 +391,12 @@ name, or just the title or author as a separate field."
 (defconst emacsvox-speak--header-separator "[[:space:]|:–—]"
   "Boundary between the buffer name and other header fields.")
 
-(defun emacsvox-speak--header-name-pattern (name)
-  "Match NAME as a complete header field, capturing its text in group one."
+(defun emacsvox-speak--header-name-pattern (name &optional protected)
+  "Match NAME as a complete header field, capturing its text in group one.
+A PROTECTED phrase can also end before a file extension."
   (let ((separator emacsvox-speak--header-separator))
     (concat "\\(?:\\`\\|" separator "\\)\\(" (regexp-quote name)
-            "\\)\\(?:\\'\\|" separator "\\)")))
+            "\\)\\(?:\\'\\|" separator (when protected "\\|[.]") "\\)")))
 
 (defun emacsvox-speak--protected-title-fields (name header masked)
   "Separate protected fields of NAME from accompanying HEADER text.
@@ -457,6 +458,15 @@ the marked name and remaining detail, or nil without a whole field."
        header-line-format
      (format-mode-line header-line-format nil nil (current-buffer)))))
 
+(defun emacsvox-speak--destination-text ()
+  "Return the protected buffer name and distinct header detail for a move.
+The caller supplies the event and its cue, and owns interruption."
+  (if header-line-format
+      (emacsvox-speak--destination-header (emacsvox-speak--formatted-header))
+    (propertize (emacsvox-aural--feedback-buffer-name)
+                'personality 'voice-lighten-medium
+                emacsvox-aural-object-property 'destination-buffer)))
+
 (defun emacsvox-speak--destination (icon &optional all)
   "Stop previous speech, play ICON and read the selected buffer's status.
 With ALL also interrupt notifications.  A stop after ICON can discard
@@ -474,7 +484,7 @@ the sound before the server starts it.  A nil ICON reviews unchanged status."
     (with-current-buffer (window-buffer)
       (let ((emacsvox-speak--prepared-destination
              (when header-line-format
-               (emacsvox-speak--destination-header (emacsvox-speak--formatted-header)))))
+               (emacsvox-speak--destination-text))))
         (when icon (emacsvox-icon icon))
         (emacsvox-speak-mode-line)))))
 
@@ -672,7 +682,7 @@ Keep the header's protection on every matching field."
               (cl-loop for (from to props) in (object-intervals name)
                        thereis (and (plist-get props 'emacsvox-aural--password-source)
                                     (equal field (substring name from to))))))
-         (pattern (if phrase (emacsvox-speak--header-name-pattern field)
+         (pattern (if phrase (emacsvox-speak--header-name-pattern field t)
                     (concat "\\(?:\\`\\|[|:–—][ \t]*\\)\\(" (regexp-quote field)
                             "\\)\\(?:[ \t]*[|:–—]\\|\\'\\)")))
          (pos 0) parts)

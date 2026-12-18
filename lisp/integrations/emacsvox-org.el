@@ -38,6 +38,7 @@
 (require 'cl-lib)
 (require 'subr-x)
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-table-reader)
 (require 'emacsvox-text-tree)
 (require 'emacsvox-aural-submission)
@@ -50,6 +51,7 @@
 (defvar org-ans2 nil)
 (defvar org-multi-keymap)
 (defvar emacsvox-speak-messages)
+(defvar emacsvox--message-presenter)
 (defvar emacsvox-eww-post-hook)
 
 ;;; Character and word navigation:
@@ -357,15 +359,17 @@ Only source heading markers are changed; body punctuation stays intact."
 
 (defun emacsvox-org--line-content ()
   "Return the current Org line with speech-relevant properties intact."
-  (concat
-   (funcall
-    (if (derived-mode-p 'org-agenda-mode)
-        #'emacsvox-org--agenda-reading-text
-      #'emacsvox-org--reading-text)
-    (emacsvox-aural-source-substring
-     (line-beginning-position) (line-end-position))
-    (line-beginning-position) (line-end-position) 'line)
-   (ems--display-props-get)))
+  (let* ((agenda (derived-mode-p 'org-agenda-mode))
+         (mark (and agenda (emacsvox-org--agenda-mark (point))))
+         (extra (ems--display-props-get)))
+    (concat
+     (funcall
+      (if agenda #'emacsvox-org--agenda-reading-text #'emacsvox-org--reading-text)
+      (emacsvox-aural-source-substring
+       (line-beginning-position) (line-end-position))
+      (line-beginning-position) (line-end-position) 'line)
+     ;; Org draws a mark with a before-string and a single display space.
+     (if mark (string-remove-prefix " " (string-remove-prefix mark extra)) extra))))
 
 (defun emacsvox-org--buffer-summary ()
   "Return a concise voice-preserving summary of the selected buffer."
@@ -821,6 +825,25 @@ Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
      (emacsvox-org--table-facts 'cell action 'focus-entered)
      'inspection)))
 
+(defun emacsvox-org--heading-visibility ()
+  "Return this heading's position and fold state for a visibility command."
+  (when (and (derived-mode-p 'org-mode) (org-at-heading-p))
+    (cons (line-beginning-position) (emacsvox-org-heading-folded-p))))
+
+(defun emacsvox-org--present-visibility (before &optional icon)
+  "Compare the current heading with BEFORE and read the result.
+Keep the existing fallback ICON for commands away from headings."
+  (let ((after (emacsvox-org--heading-visibility)))
+    (cond
+     ((not after)
+      (emacsvox-org-speak-line-semantically
+       'state-change 'state-changed (and icon 'visibility-changed) icon))
+     ((or (not (equal (car before) (car after))) (eq (cdr before) (cdr after)))
+      (emacsvox-org-speak-line-semantically 'inspection nil))
+     (t
+      (emacsvox-org-speak-line-semantically
+       'state-change 'state-changed 'visibility-changed)))))
+
 (cl-loop
  for target in '(org-cycle org-shifttab)
  for function = (intern (format "emacsvox--advice-%s-around" target))
@@ -829,19 +852,19 @@ Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
   `(progn
      (defun ,function (original &rest arguments)
        "Present the final table cell or the result of visibility cycling."
-       (prog1
-           ;; Org delegates Tab and Shift Tab to advised field commands.
-           (let ((emacsvox-org-table-after-movement-function #'ignore))
-             (apply original arguments))
-         (cond
-          ((org-at-table-p 'any)
-           (emacsvox-org--present-table-after-movement))
-          ((ems-interactive-p ',target)
-           ;; Let Org's own visibility message finish before the line.
-           (let ((tts-stop-immediately nil))
-             (emacsvox-org-refresh-aural-heading)
-             (emacsvox-org-speak-line-semantically
-              'state-change 'state-changed))))))
+       (let ((before (and (eq ems--interactive-fn-name ',target)
+                          (emacsvox-org--heading-visibility))))
+         (prog1
+             ;; Org delegates Tab and Shift Tab to advised field commands.
+             (let ((emacsvox-org-table-after-movement-function #'ignore))
+               (apply original arguments))
+           (cond
+            ((org-at-table-p 'any)
+             (emacsvox-org--present-table-after-movement))
+            ((ems-interactive-p ',target)
+             ;; Let Org's own visibility message finish before the line.
+             (let ((tts-stop-immediately nil))
+               (emacsvox-org--present-visibility before)))))))
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
 
@@ -892,7 +915,7 @@ Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
 (cl-loop
  for target in
  '(org-fold-reveal org-fold-show-children org-fold-show-subtree
-   org-cycle-force-archived)
+   org-cycle-force-archived org-ctrl-c-tab)
  for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
@@ -901,11 +924,12 @@ Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
        "Call an interactive Org visibility command and present its new state."
        (if (not (eq ems--interactive-fn-name ',target))
            (apply original arguments)
-         (let ((emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org-speak-line-semantically
-              'state-change 'state-changed 'visibility-changed 'button)))))
+         (let ((emacsvox-speak-messages nil)
+               (before (emacsvox-org--heading-visibility)))
+           (prog1 (apply original arguments)
+             (if (and (eq ',target 'org-ctrl-c-tab) (org-at-table-p 'any))
+                 (emacsvox-org--present-table-change 'visibility-changed 'button)
+               (emacsvox-org--present-visibility before 'button))))))
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
 
@@ -955,12 +979,41 @@ Prefer a message different from PRIOR-MESSAGE and otherwise use FALLBACK."
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
+(defun emacsvox-org--deletion-facts (n)
+  "Identify the start of a signed deletion of N characters before Org edits."
+  (save-excursion
+    (save-match-data
+      (when (< n 0) (goto-char (+ (point) n)))
+      (append
+       (cond
+        ((and (derived-mode-p 'org-mode) (org-at-heading-p))
+         (emacsvox-org-heading-facts 'object-changed 'heading-edited))
+        ((org-at-table-p)
+         (append
+          (emacsvox-org--feedback-facts 'org-table 'object-changed nil)
+          (when (and (not (org-at-table-hline-p))
+                     (not (memq (char-after) '(?| ?\n nil)))
+                     (> (org-table-current-column) 0))
+            (list :org-table-row (org-table-current-line)
+                  :org-table-column (org-table-current-column)))))
+        (t (emacsvox-org--feedback-facts
+            (if (and (derived-mode-p 'org-mode) (org-at-item-p)) 'org-item 'org-content)
+            'object-changed nil)))
+       '(:edit-operation deletion)))))
+
 (defun emacsvox--advice-org-delete-char-around (original n)
-  "Cue deletion and call ORIGINAL once with N."
-  (when (ems-interactive-p 'org-delete-char)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-char t))
-  (funcall original n))
+  "Present the characters removed by ORIGINAL with count N.
+Ignore the later whitespace edits Org makes when aligning tags."
+  (if (or (not (eq ems--interactive-fn-name 'org-delete-char)) (zerop n))
+      (funcall original n)
+    (let ((facts (emacsvox-org--deletion-facts n)))
+      (emacsvox--deletion-around
+       'org-delete-char original (list n) nil
+       (lambda (removed)
+         (if-let* ((text (emacsvox--deletion-text removed)))
+             (emacsvox-org--submit-text text facts 'edit)
+           (emacsvox-org--submit-actions facts 'edit)))
+       t))))
 
 (advice-add
  'org-delete-char :around #'emacsvox--advice-org-delete-char-around
@@ -1038,6 +1091,9 @@ legacy Org completion feedback did."
    'org-complete :around #'emacsvox--advice-org-complete-around
    '((name . emacsvox))))
 
+(defvar emacsvox-org--agenda-source-command nil
+  "Source command whose result will be announced by the agenda.")
+
 ;;;  toggles:
 
 (cl-loop
@@ -1050,7 +1106,8 @@ legacy Org completion feedback did."
   `(progn
      (defun ,function (&rest _)
        "Cue and speak after an interactive Org toggle."
-       (when (ems-interactive-p ',target)
+       (when (and (ems-interactive-p ',target)
+                  (not (eq emacsvox-org--agenda-source-command ',target)))
          (emacsvox-org--submit-text
           (emacsvox-org--line-content)
           (emacsvox-org--feedback-facts
@@ -1197,41 +1254,132 @@ legacy Org completion feedback did."
 
 ;;;  Agenda:
 
-(defun emacsvox-org--agenda-reading-text (text _start _end unit)
-  "Present generated agenda time rows in TEXT when reading a whole UNIT.
-Keep source characters and partial reads intact for character inspection.
-Only rows styled by Org as grid or current-time rows, without an event
-marker, receive a spoken time in place of their decorative presentation."
+(defvar emacsvox-org--agenda-region-buffer nil
+  "Agenda in which Org is stepping through a selection.")
+
+(defun emacsvox--advice-org-agenda-do-in-region-around (original &rest arguments)
+  "Limit the final row workaround to Org's own selection loop."
+  (let ((emacsvox-org--agenda-region-buffer (current-buffer)))
+    (apply original arguments)))
+
+(defun emacsvox-org--guard-agenda-step (original count)
+  "End a selection if Org cannot advance to another item.
+Org through 9.8.13 can process the last task forever when the
+selection includes its newline.  The loop saves and restores point."
+  (if (not (and (eq (current-buffer) emacsvox-org--agenda-region-buffer)
+                (eql count 1)
+                (not (eq ems--interactive-fn-name 'org-agenda-next-item))))
+      (funcall original count)
+    (let ((start (line-beginning-position)))
+      (prog1 (funcall original count)
+        (when (and (eq (current-buffer) emacsvox-org--agenda-region-buffer)
+                   (= start (line-beginning-position)) (not (eobp)))
+          (goto-char (point-max))
+          (emacsvox-aural-diagnostic-log-event
+           'org-agenda-region-stopped :reason 'no-progress :org-version org-version))))))
+
+(advice-add 'org-agenda-do-in-region :around
+            #'emacsvox--advice-org-agenda-do-in-region-around '((name . emacsvox)))
+(advice-add 'org-agenda-next-item :around
+            #'emacsvox-org--guard-agenda-step '((name . emacsvox-org-region)))
+
+(defun emacsvox-org--agenda-mark (position)
+  "Return the bulk mark displayed at POSITION, if any."
+  (when position
+    (pcase-let ((`(,text . ,overlay) (get-char-property-and-overlay position 'before-string)))
+      (when (and overlay (eq (overlay-get overlay 'type) 'org-marked-entry-overlay))
+        text))))
+
+(defun emacsvox-org--agenda-marked-line (text start mark)
+  "Name the MARK on agenda TEXT at START, keeping the mark's voice."
+  (let* ((face (and (> (length mark) 0) (get-text-property 0 'face mark)))
+         (line (concat (propertize "Marked " 'face face) text))
+         (offset 0))
+    (while (< offset (length line))
+      (let ((end (next-single-property-change
+                  offset emacsvox-aural-facts-property line (length line))))
+        (put-text-property
+         offset end emacsvox-aural-facts-property
+         (emacsvox-aural-merge-facts
+          (get-text-property offset emacsvox-aural-facts-property line)
+          '(:role org-agenda-entry :states (marked)))
+         line)
+        (setq offset end)))
+    (put-text-property 0 (length line) emacsvox-aural-object-property
+                       (list 'org-agenda-entry start) line)
+    line))
+
+(defun emacsvox-org--agenda-reading-text (text start _end unit)
+  "Read marks and grid times in TEXT at START only for a whole line UNIT."
   (if (not (eq unit 'line)) text
-    (save-match-data
-      (let ((position 0) grid now event)
-        (while (< position (length text))
-          (let ((face (get-text-property position 'face text)))
-            (when (or (eq face 'org-time-grid)
-                      (and (listp face) (memq 'org-time-grid face)))
-              (setq grid t))
-            (when (or (eq face 'org-agenda-current-time)
-                      (and (listp face) (memq 'org-agenda-current-time face)))
-              (setq now t))
-            (when (or (get-text-property position 'org-marker text)
-                      (get-text-property position 'org-hd-marker text))
-              (setq event t)))
-          (setq position (1+ position)))
-        (if (and (or grid now) (not event)
-                 (string-match "\\`[ \t]*\\([0-9]\\{1,2\\}\\):\\([0-9]\\{2\\}\\)\\(?:[ \t]\\|\\'\\)" text)
-                 (< (string-to-number (match-string 1 text)) 24)
-                 (< (string-to-number (match-string 2 text)) 60))
-            (let* ((hour (string-to-number (match-string 1 text)))
-                   (minute (string-to-number (match-string 2 text)))
-                   (properties (text-properties-at (match-beginning 1) text))
-                   (spoken (format "%s%d%s %s"
-                                   (if now "Now, " "")
-                                   (let ((h (% hour 12))) (if (= h 0) 12 h))
-                                   (if (= minute 0) "" (format ":%02d" minute))
-                                   (if (< hour 12) "am" "pm"))))
-              (add-text-properties 0 (length spoken) properties spoken)
-              spoken)
-          text)))))
+    ;; Keep heading levels and folds on the source outline when Org
+    ;; copies a fontified heading into the agenda.
+    (let ((pos 0) (line text))
+      (while (< pos (length text))
+        (let ((end (next-single-property-change pos emacsvox-aural-facts-property text
+                                                 (length text))))
+          (when (eq (plist-get (get-text-property pos emacsvox-aural-facts-property text)
+                               :role) 'heading)
+            (when (eq line text) (setq line (copy-sequence text)))
+            (put-text-property pos end emacsvox-aural-facts-property '(:role org-agenda-entry) line))
+          (setq pos end)))
+      (setq text line))
+    (setq text (emacsvox-org--agenda-time-text text))
+    (if-let* ((mark (emacsvox-org--agenda-mark start)))
+        (emacsvox-org--agenda-marked-line text start mark)
+      text)))
+
+(defun emacsvox-org--agenda-event-time (text)
+  "Omit grid filler from the generated time before the heading in TEXT."
+  (if-let* ((raw (get-text-property 0 'time text))
+            ((stringp raw))
+            (time (string-trim raw))
+            ((string-match "[-.─-╿]\\{2,\\}\\'" time))
+            (offset (match-beginning 0))
+            (start (string-search time text))
+            (end (+ start (length time)))
+            (heading (text-property-any 0 (length text) 'org-heading t text))
+            ((<= end heading)))
+      (concat (substring text 0 (+ start offset)) (substring text end))
+    text))
+
+(defun emacsvox-org--agenda-time-text (text)
+  "Read generated times in TEXT, keeping event text as written."
+  (save-match-data
+    (let ((position 0) grid now event)
+      (while (< position (length text))
+        (let ((face (get-text-property position 'face text)))
+          (when (or (eq face 'org-time-grid)
+                    (and (listp face) (memq 'org-time-grid face)))
+            (setq grid t))
+          (when (or (eq face 'org-agenda-current-time)
+                    (and (listp face) (memq 'org-agenda-current-time face)))
+            (setq now t))
+          (when (or (get-text-property position 'org-marker text)
+                    (get-text-property position 'org-hd-marker text))
+            (setq event t)))
+        (setq position (1+ position)))
+      (if (and (or grid now) (not event)
+               (string-match
+                (rx string-start (* blank)
+                    (group digit (? digit)) ":" (group digit digit)
+                    (? (group (or "am" "pm")))
+                    (or blank (in "-.─-╿") string-end))
+                text)
+               (< (string-to-number (match-string 1 text)) 24)
+               (< (string-to-number (match-string 2 text)) 60))
+          (let* ((hour (string-to-number (match-string 1 text)))
+                 (minute (string-to-number (match-string 2 text)))
+                 (properties (text-properties-at (match-beginning 1) text))
+                 (spoken (format "%s%d%s %s"
+                                 (if now "Now, " "")
+                                 (let ((h (% hour 12))) (if (= h 0) 12 h))
+                                 (if (= minute 0) "" (format ":%02d" minute))
+                                 (or (match-string-no-properties 3 text)
+                                     (if (< hour 12) "am" "pm")))))
+            (add-text-properties 0 (length spoken) properties spoken)
+            spoken)
+        (if event (emacsvox-org--agenda-event-time text) text)))))
 
 (defun emacsvox-org--agenda-mode-setup ()
   "Use agenda-aware presentation for ordinary line reading."
@@ -1243,37 +1391,201 @@ marker, receive a spoken time in place of their decorative presentation."
 
 ;; AGENDA NAVIGATION
 
+(defun emacsvox-org--agenda-path-title ()
+  "Read the TITLE keywords Org used for the outline, with source properties."
+  (let ((case-fold-search t) titles)
+    (save-excursion
+      (goto-char (point-min))
+      (while (re-search-forward "^[ \t]*#\\+title:[ \t]*\\(.*\\)$" nil t)
+        (push (string-trim (emacsvox-org--agenda-source-text (match-beginning 1) (match-end 1)))
+              titles)))
+    (when-let* ((title (string-trim (string-join (nreverse titles) " ")))
+                ((not (string-empty-p title))))
+      title)))
+
+(defun emacsvox-org--agenda-path (mode)
+  "Return the complete path for the row at point, respecting outline MODE.
+Org's echo-area version drops source properties and truncates at the frame edge."
+  (when-let* ((marker (org-get-at-bol 'org-marker))
+              ((marker-buffer marker)))
+    (org-with-point-at marker
+      (let* ((file (buffer-file-name (buffer-base-buffer)))
+             (name (and file (or (and (eq mode 'title) (emacsvox-org--agenda-path-title))
+                                 (file-name-nondirectory file))))
+             (case-fold-search nil)
+             parents)
+        (while (org-up-heading-safe)
+          (when (and (looking-at org-complex-heading-regexp) (match-beginning 4))
+            (let ((heading (emacsvox-org--agenda-source-text (match-beginning 4) (match-end 4))))
+              ;; Follow Org's outline display for links and statistics cookies.
+              (push (string-trim
+                     (org-link-display-format
+                      (replace-regexp-in-string
+                       "\\[[0-9]+%\\]\\|\\[[0-9]+/[0-9]+\\]" "" heading)))
+                    parents))))
+        (emacsvox-aural--feedback-copy
+         (org-format-outline-path parents most-positive-fixnum name ", "))))))
+
+(defun emacsvox-org--agenda-row (moved &optional cue outline)
+  "Read the current row with its identity.  A real move can add CUE and OUTLINE."
+  (let* ((line (emacsvox-org--line-content))
+         (path (and moved outline (emacsvox-org--agenda-path outline)))
+         (text (if (and path (not (string-empty-p path))) (concat line ", " path) line)))
+    (emacsvox-org--submit-text
+     (propertize text emacsvox-aural-object-property
+                 (list 'org-agenda-entry (line-beginning-position)))
+     (emacsvox-org--feedback-facts
+      'org-agenda-entry (and moved 'focus-entered) (and moved 'agenda-navigation))
+     (if moved 'navigation 'inspection) (and moved cue))))
+
+(declare-function emacsvox--repeat-navigation-boundary-p "emacsvox-advice-messages" (edge))
+
+(defun emacsvox-org--agenda-navigate (command original arguments)
+  "Run COMMAND and distinguish the destination from a failed item step."
+  (let ((start (line-beginning-position))
+        (item (memq command '(org-agenda-next-item org-agenda-previous-item)))
+        (display (symbol-function 'org-display-outline-path))
+        outline)
+    (prog1
+        (cl-letf (((symbol-function 'org-display-outline-path)
+                   (lambda (&rest options)
+                     (when (and emacsvox-speak-messages (not (nth 3 options)))
+                       (setq outline (car options)))
+                     (let ((emacsvox-speak-messages nil))
+                       (apply display options)))))
+          (if item (apply original arguments)
+            ;; Org calls ordinary line movement interactively.  Only the
+            ;; agenda command should speak the line and play the cue.
+            (cl-letf (((symbol-function 'emacsvox-speak-line) #'ignore)
+                      ((symbol-function 'emacsvox-speak-visual-line) #'ignore))
+              (apply original arguments))))
+      (let ((moved (/= start (line-beginning-position))))
+        (cond
+         ((= (line-beginning-position) (point-max))
+          ;; The next n will signal an error at this same boundary.
+          (unless (and (eq command 'org-agenda-next-line)
+                       (fboundp 'emacsvox--repeat-navigation-boundary-p)
+                       (emacsvox--repeat-navigation-boundary-p 'end-of-buffer))
+            (emacsvox-org--submit-text "End of agenda" '(:role org-content) 'navigation)))
+         ((and item (not moved) (> (car arguments) 0))
+          (emacsvox-org--submit-text
+           (if (eq command 'org-agenda-next-item) "End of agenda" "Beginning of agenda")
+           '(:role org-content) 'navigation))
+         (t (emacsvox-org--agenda-row moved 'select-object outline)))))))
+
 (cl-loop
- for target in '(org-agenda-next-line org-agenda-previous-line)
+ for target in '(org-agenda-next-line org-agenda-previous-line
+                 org-agenda-next-item org-agenda-previous-item)
  for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
      (defun ,function (original &rest arguments)
        "Move through the agenda and announce the destination once."
-       (if (not (ems-interactive-p ',target))
-           (apply original arguments)
-         (prog1
-             ;; Org calls ordinary line movement interactively.  The outer
-             ;; agenda command owns its line feedback, including the cue.
-             (cl-letf (((symbol-function 'emacsvox-speak-line) #'ignore)
-                       ((symbol-function 'emacsvox-speak-visual-line) #'ignore))
-               (apply original arguments))
-           (emacsvox-org--submit-text
-            (emacsvox-org--line-content)
-            (emacsvox-org--feedback-facts
-             'org-agenda-entry 'focus-entered 'agenda-navigation)
-            'navigation 'select-object))))
+       (if (ems-interactive-p ',target)
+           (emacsvox-org--agenda-navigate ',target original arguments)
+         (apply original arguments)))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
+
+(defvar org-agenda-show-window)
+
+(defun emacsvox-org--agenda-page (window &optional entry)
+  "Return the displayed range in WINDOW.
+With ENTRY, restrict the range to the current entry.
+Keep the buffer and its revision for comparing consecutive pages."
+  (when (window-live-p window)
+    (with-current-buffer (window-buffer window)
+      (save-excursion
+        ;; When Org reuses the selected window, its point follows the
+        ;; temporary movement used to find complete words on this page.
+        (let ((entry-point (and entry (window-point window)))
+              (start (max (window-start window) (point-min)))
+              (end (window-end window t)))
+          ;; Complete a word split across pages before subtracting their overlap.
+          (goto-char start)
+          (when (looking-at-p "\\B\\w") (skip-syntax-backward "w") (setq start (point)))
+          (goto-char end)
+          (when (looking-at-p "\\B\\w") (skip-syntax-forward "w") (setq end (point)))
+          (when entry-point
+            (goto-char entry-point)
+            (if (and (derived-mode-p 'org-mode) (not (org-before-first-heading-p)))
+                (setq start (max start (org-entry-beginning-position))
+                      end (min end (org-entry-end-position)))
+              (setq start (max start (line-beginning-position))
+                    end (min end (line-end-position)))))
+          (list (current-buffer) (buffer-chars-modified-tick) start end))))))
+
+(defun emacsvox-org--agenda-read-page (window before command)
+  "Read the entry opened by COMMAND or the part of WINDOW exposed since BEFORE."
+  (pcase-let* ((`(,buffer ,revision ,start ,end)
+                (emacsvox-org--agenda-page window (not before)))
+               (backward (eq command 'org-agenda-show-scroll-down))
+               (edge (if backward 'beginning-of-buffer 'end-of-buffer)))
+    (when (and (eq buffer (car before)) (eq revision (cadr before)))
+      (if backward
+          (setq end (min end (nth 2 before)))
+        (setq start (max start (nth 3 before)))))
+    (cond
+     ((< start end)
+      (with-current-buffer buffer
+        (save-excursion
+          (goto-char start)
+          (emacsvox-aural-call-with-submission
+           #'emacsvox-aural--submit-passage
+           :module 'org :occasion 'navigation
+           :facts (emacsvox-org--feedback-facts 'org-content 'focus-entered 'agenda-navigation)
+           :arguments
+           (list (emacsvox-aural-source-substring start end)
+                 (cond (before 'scroll)
+                       ((eq command 'org-agenda-show) 'open-object)
+                       (t 'select-object)))))))
+     (before
+      (unless (and (fboundp 'emacsvox--repeat-navigation-boundary-p)
+                   (emacsvox--repeat-navigation-boundary-p (list window edge)))
+        (emacsvox-org--submit-text
+         (if backward "Beginning of buffer" "End of buffer")
+         '(:role org-content) 'navigation))))))
+
+(defun emacsvox-org--agenda-preview (command original arguments)
+  "Track the source window while COMMAND keeps focus in the agenda."
+  (let* ((before
+          (when (or (eq command 'org-agenda-show-scroll-down)
+                    (and (eq command 'org-agenda-show-and-scroll-up)
+                         (eq this-command last-command)))
+            (emacsvox-org--agenda-page org-agenda-show-window)))
+         (window (and before org-agenda-show-window))
+         (visit (symbol-function 'org-agenda-goto)))
+    ;; Capture the window Org chose before focus returns to the agenda.
+    ;; Menu and mouse visits do not set `org-agenda-show-window'.
+    (prog1
+        (cl-letf (((symbol-function 'org-agenda-goto)
+                   (lambda (&rest options)
+                     (prog1 (apply visit options) (setq window (selected-window))))))
+          (apply original arguments))
+      (if (window-live-p window)
+          (emacsvox-org--agenda-read-page window before command)
+        (emacsvox-org--submit-text "No entry window" '(:role org-content) 'navigation)))))
+
+(cl-loop
+ for target in '(org-agenda-show-and-scroll-up org-agenda-show-scroll-down
+                 org-agenda-show org-agenda-show-mouse)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(progn
+     (defun ,function (original &rest arguments)
+       "Read the visible part of the source entry after interactive display."
+       (if (ems-interactive-p ',target)
+           (emacsvox-org--agenda-preview ',target original arguments)
+         (apply original arguments)))
      (advice-add ',target :around #',function '((name . emacsvox))))))
 
 (cl-loop
  for target in
  '(
    org-agenda-next-date-line org-agenda-previous-date-line
-   org-agenda-next-item org-agenda-previous-item
    org-agenda-end-of-line org-agenda-recenter
-   org-agenda-show-and-scroll-up org-agenda-show-scroll-down
-   org-agenda-goto-mouse org-agenda-show-mouse
+   org-agenda-goto-mouse
    org-agenda-goto-today
    )
  for function = (intern (format "emacsvox--advice-%s-after" target))
@@ -1311,7 +1623,7 @@ marker, receive a spoken time in place of their decorative presentation."
 
 (cl-loop
  for target in
- '(org-agenda-goto org-agenda-show org-agenda-switch-to
+ '(org-agenda-goto org-agenda-switch-to
    org-agenda-open-link org-agenda-clock-goto
    org-agenda-tree-to-indirect-buffer org-agenda-goto-calendar
    org-agenda-holidays org-agenda-phases-of-moon
@@ -1344,6 +1656,454 @@ marker, receive a spoken time in place of their decorative presentation."
  'org-agenda :after #'emacsvox--advice-org-agenda-after
  '((name . emacsvox)))
 
+(defvar org-agenda-bulk-marked-entries)
+(defvar emacsvox-org--marking-agenda nil
+  "Non-nil while one command owns feedback for all its marks.")
+
+(declare-function emacsvox--org-copy-fold-p "emacsvox-advice-editing" (pos))
+
+(defun emacsvox-org--agenda-source-text (start end)
+  "Copy START through END for a field explicitly reported in the agenda.
+The source can be folded.  Keep independent hiding and password masks."
+  (let ((text (emacsvox-aural-source-substring start end))
+        (pos start))
+    ;; A heading's level and visibility belong to the source file.
+    (remove-list-of-text-properties
+     0 (length text) (list emacsvox-aural-facts-property emacsvox-aural-module-property) text)
+    (while (< pos end)
+      (let ((next (next-char-property-change pos end)))
+        (when (and (invisible-p pos)
+                   (fboundp 'emacsvox--org-copy-fold-p)
+                   (emacsvox--org-copy-fold-p pos))
+          (remove-list-of-text-properties
+           (- pos start) (- next start)
+           (list 'invisible emacsvox-aural-source-invisible-property) text))
+        (setq pos next)))
+    text))
+
+(defun emacsvox-org--agenda-source-title ()
+  "Return the title of the task at point without its state or tags."
+  (when-let* ((entry (org-get-at-bol 'org-hd-marker))
+              ((marker-buffer entry)))
+    (org-with-point-at entry
+      (beginning-of-line)
+      (let ((case-fold-search nil))
+        (when (and (looking-at org-complex-heading-regexp) (match-beginning 4))
+          (emacsvox-org--agenda-source-text (match-beginning 4) (match-end 4)))))))
+
+(defun emacsvox-org--agenda-task-title ()
+  "Use the agenda row's voice beneath explicit voices in the task title."
+  (when-let* ((title (emacsvox-org--agenda-source-title)))
+    (let* ((case-fold-search nil)
+           (start (save-excursion
+                    (goto-char (or (text-property-any (line-beginning-position)
+                                                       (line-end-position) 'org-heading t)
+                                   (line-beginning-position)))
+                    (when (search-forward title (line-end-position) t)
+                      (match-beginning 0))))
+           (pos 0))
+      (while (< pos (length title))
+        (let* ((source (emacsvox-aural--string-face-snapshot title pos))
+               (emphasis (cl-remove-if (lambda (record)
+                                         (memq (plist-get record :face) org-level-faces))
+                                       source))
+               (row (when start (emacsvox-aural-capture-source-faces (+ start pos))))
+               (next (next-property-change pos title (length title))))
+          (when start
+            (setq next (- (next-char-property-change (+ start pos) (+ start next)) start)))
+          ;; Keep each source word's emphasis, hiding and personality.
+          ;; Only the heading's base face changes in the agenda.
+          (remove-list-of-text-properties pos next '(face font-lock-face) title)
+          (put-text-property
+           pos next emacsvox-aural-source-faces-property
+           (emacsvox-aural--normalize-source-face-records (append emphasis row)) title)
+          (setq pos next)))
+      title)))
+
+(defun emacsvox-org--agenda-after-mark ()
+  "Read the row where marking left point after the change is spoken."
+  (let ((emacsvox-aural-submission-delivery-policy 'ordered)
+        (emacsvox-aural-submission-interruption-policy 'none))
+    (if (eobp)
+        (emacsvox-org--submit-text "End of agenda" '(:role org-content) 'navigation)
+      (emacsvox-org--agenda-row t))))
+
+(defun emacsvox-org--change-agenda-marks (command original arguments)
+  "Report marks changed by COMMAND when calling ORIGINAL with ARGUMENTS."
+  (let* ((emacsvox-org--marking-agenda t)
+         (emacsvox-speak-messages nil)
+         (start (line-beginning-position))
+         (single (pcase command
+                   ('org-agenda-bulk-mark
+                    (and (= (or (car arguments) 1) 1) (not (use-region-p))))
+                   ('org-agenda-bulk-unmark (not (car arguments)))
+                   ('org-agenda-bulk-toggle
+                    (or (emacsvox-org--agenda-mark start) (not (use-region-p))))))
+         (title (and single (emacsvox-org--agenda-task-title)))
+         (before (length org-agenda-bulk-marked-entries))
+         (invert (eq command 'org-agenda-bulk-toggle-all))
+         (old (and invert (copy-sequence org-agenda-bulk-marked-entries))))
+    (prog1
+        (condition-case err
+            (apply original arguments)
+          (user-error
+           (let ((added (- (length org-agenda-bulk-marked-entries) before)))
+             (if (and (> added 0) (equal (cadr err) "Nothing to mark at point"))
+                 (user-error "%d marked. %s" added (cadr err))
+               (signal (car err) (cdr err))))))
+      (let* ((total (length org-agenda-bulk-marked-entries))
+             (icon (cond ((and invert old (> total 0)
+                               (not (equal old org-agenda-bulk-marked-entries))) 'button)
+                         ((> total before) 'mark-object)
+                         ((< total before) 'deselect-object)))
+             (marked (and single (emacsvox-org--agenda-mark start)))
+             (result (cond
+                      ((and single icon)
+                       (string-trim-right (concat (if marked "Marked " "Unmarked ") title)))
+                      (icon (format "%d marked" total))
+                      (marked "Already marked")
+                      ((memq command '(org-agenda-bulk-unmark org-agenda-bulk-unmark-all))
+                       (if single "No entry to unmark here" "No entry to unmark"))
+                      (t "No new marks")))
+             (emacsvox-aural-submission-interruption-policy 'lane))
+        (emacsvox-org--submit-text
+         (if single
+             (propertize result emacsvox-aural-object-property (list 'org-agenda-entry start))
+           result)
+         (append (emacsvox-org--feedback-facts
+                  (if single 'org-agenda-entry 'org-content)
+                  (and icon 'state-changed) (and icon 'agenda-mark-changed))
+                 (when marked '(:states (marked))))
+         (if icon 'state-change 'inspection) icon)
+        (unless (= start (line-beginning-position))
+          (emacsvox-org--agenda-after-mark))))))
+
+(cl-loop
+ for target in '(org-agenda-bulk-mark org-agenda-bulk-mark-all
+                 org-agenda-bulk-mark-regexp org-agenda-bulk-unmark
+                 org-agenda-bulk-unmark-all org-agenda-bulk-toggle
+                 org-agenda-bulk-toggle-all)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(progn
+     (defun ,function (original &rest arguments)
+       "Present the result of the whole interactive marking command once."
+       (if (or emacsvox-org--marking-agenda (not (ems-interactive-p ',target)))
+           (apply original arguments)
+         (emacsvox-org--change-agenda-marks ',target original arguments)))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
+
+(defun emacsvox-org--present-agenda-task (result action &optional detail)
+  "Read RESULT and the task title, followed by optional DETAIL.
+ACTION names the change, or is nil for an inspection."
+  (let* ((start (line-beginning-position))
+         (facts (append (emacsvox-org--feedback-facts
+                         'org-agenda-entry (and action 'state-changed) action)
+                        (when (emacsvox-org--agenda-mark start) '(:states (marked)))))
+         (title (emacsvox-org--agenda-task-title))
+         (text (concat result
+                       (when (and title (not (string-empty-p title))) (concat " " title))
+                       (when detail
+                         (propertize (concat ", " detail)
+                                     emacsvox-aural-facts-property '(:role org-content))))))
+    (emacsvox-org--submit-text
+     (propertize text emacsvox-aural-object-property (list 'org-agenda-entry start))
+     facts (if action 'state-change 'inspection) (and action 'button))))
+
+(defvar emacsvox-org--agenda-todo-result nil
+  "Function collecting final task states in an interactive agenda command.")
+
+(defun emacsvox-org--agenda-todo (original arguments region)
+  "Call ORIGINAL with ARGUMENTS, collecting each task processed in REGION."
+  (let* ((messages emacsvox-speak-messages)
+         (emacsvox-speak-messages nil)
+         (unchanged 0) states state repeat
+         (emacsvox-org--agenda-todo-result
+          (lambda (changed date)
+            (if changed (push (emacsvox-org--todo-label) states) (cl-incf unchanged))
+            (unless region
+              (setq state (if-let* ((keyword (org-get-todo-state)))
+                              (propertize (emacsvox-org--todo-label) 'face (org-get-todo-face keyword))
+                            "State unset")
+                    repeat date)))))
+    ;; Org checks interactivity before looping over a selection.  Its
+    ;; recursive calls must retain their noninteractive arguments.
+    (prog1 (apply #'funcall-interactively original arguments)
+      (if region
+          (emacsvox-org--present-todo-totals states unchanged)
+        (when state
+          (emacsvox-org--present-agenda-task
+           state (and states 'todo-changed) (and messages repeat)))))))
+
+(defvar org-agenda-loop-over-headlines-in-active-region)
+
+(cl-loop
+ for target in '(org-agenda-todo org-agenda-todo-nextset org-agenda-todo-previousset)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(progn
+     (defun ,function (original &rest arguments)
+       "Read the result after Org has updated the agenda."
+       (if (not (ems-interactive-p ',target))
+           (apply original arguments)
+         (emacsvox-org--agenda-todo
+          original arguments
+          (and (eq ',target 'org-agenda-todo)
+               org-agenda-loop-over-headlines-in-active-region (org-region-active-p)))))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
+
+(defvar emacsvox-org--agenda-edit-entry nil
+  "Command and function observing the entries Org processes in a selection.")
+
+(defun emacsvox-org--agenda-resignal (err progress)
+  "Keep ERR and include PROGRESS when a selection was partly changed."
+  (let ((data (cdr err)))
+    (signal (car err)
+            (cond ((not progress) data)
+                  ((and (null data) (memq 'quit (get (car err) 'error-conditions)))
+                   (list progress))
+                  ((and (memq (car err) '(error user-error)) (stringp (car data)))
+                   (cons (concat (car data) ", " progress) (cdr data)))
+                  (t data)))))
+
+(defun emacsvox-org--agenda-edit
+    (command original arguments read-value action summarize report)
+  "Observe COMMAND as it applies ORIGINAL to ARGUMENTS.
+READ-VALUE gets the source marker before and after each edit.  For a
+selection, SUMMARIZE takes the change count for ACTION.  For one entry,
+REPORT receives the change count and the old and new values."
+  (let ((emacsvox-speak-messages nil)
+        (group (and org-agenda-loop-over-headlines-in-active-region (org-region-active-p)))
+        (changed 0) (unchanged 0) before after)
+    (cl-labels
+        ((edit (fn args)
+           (let ((marker (or (org-get-at-bol 'org-hd-marker) (org-get-at-bol 'org-marker)))
+                 (emacsvox-org--agenda-edit-entry nil))
+             (setq before (funcall read-value marker))
+             (prog1 (apply fn args)
+               (setq after (funcall read-value marker))
+               (if (equal before after) (cl-incf unchanged) (cl-incf changed))))))
+      (if group
+          (let ((emacsvox-org--agenda-edit-entry (cons command #'edit)))
+            (prog1
+                (condition-case err
+                    (apply #'funcall-interactively original arguments)
+                  ((quit error)
+                   (emacsvox-org--agenda-resignal
+                    err (and (> changed 0) (funcall summarize changed)))))
+              (emacsvox-org--agenda-edit-total
+               (funcall summarize changed) changed unchanged action)))
+        (prog1 (edit original arguments)
+          (funcall report changed before after))))))
+
+(defun emacsvox-org--agenda-edit-total (text changed unchanged action)
+  "Report TEXT for CHANGED entries and count the UNCHANGED entries separately."
+  (emacsvox-org--submit-text
+   (concat text (when (> unchanged 0) (format ", %d unchanged" unchanged)))
+   (emacsvox-org--feedback-facts
+    'org-content (and (> changed 0) 'state-changed) (and (> changed 0) action))
+   (if (> changed 0) 'state-change 'inspection)
+   (and (> changed 0) (if (eq action 'agenda-entry-deleted) 'delete-object 'button))))
+
+(defun emacsvox-org--agenda-delete (command original arguments)
+  "Count entries deleted by COMMAND, keeping Org's confirmation for each one."
+  (let ((prior (current-message)))
+    (emacsvox-org--agenda-edit
+     command original arguments
+     (lambda (marker)
+       (when (and marker (marker-buffer marker))
+         (buffer-chars-modified-tick (marker-buffer marker))))
+     'agenda-entry-deleted
+     (lambda (changed) (format "%d deleted" changed))
+     (lambda (_changed _before _after)
+       (emacsvox-org--present-agenda-result
+        'agenda-entry-deleted 'delete-object prior t "Agenda entry deleted")))))
+
+(defun emacsvox-org--agenda-source-tags (marker)
+  "Read local tags at MARKER with their source voices and masks."
+  (when (and marker (marker-buffer marker))
+    (org-with-point-at marker
+      (beginning-of-line)
+      (let ((case-fold-search nil))
+        (when (and (looking-at org-complex-heading-regexp) (match-beginning 5))
+          (split-string (emacsvox-org--agenda-source-text (match-beginning 5) (match-end 5))
+                        ":" t))))))
+
+(defun emacsvox-org--agenda-tag-result (before after)
+  "Describe which tags changed from BEFORE to AFTER."
+  (let ((added (seq-difference after before #'equal))
+        (removed (seq-difference before after #'equal)))
+    (cond ((and added removed)
+           (concat "Added " (string-join added ", ") ", removed " (string-join removed ", ")))
+          (added (concat "Added " (string-join added ", ")))
+          (removed (concat "Removed " (string-join removed ", ")))
+          ((equal before after) "Tags unchanged")
+          (t (concat "Tags " (string-join after ", "))))))
+
+(defvar emacsvox-org--agenda-tag-observer nil
+  "Function collecting the individual tag edits made by Org in an agenda region.")
+
+(defun emacsvox--advice-org-toggle-tag-around (original tag &rest arguments)
+  "Observe TAG and the local result of ORIGINAL only during a group edit."
+  (if (not emacsvox-org--agenda-tag-observer)
+      (apply original tag arguments)
+    (let ((observe emacsvox-org--agenda-tag-observer)
+          (emacsvox-org--agenda-tag-observer nil)
+          (before (org-get-tags nil t)))
+      (prog1 (apply original tag arguments)
+        (funcall observe tag (eq (car arguments) 'off) (not (equal before (org-get-tags nil t))))))))
+
+(advice-add 'org-toggle-tag :around #'emacsvox--advice-org-toggle-tag-around '((name . emacsvox)))
+
+(defun emacsvox-org--agenda-tag-region (original arguments)
+  "Report changes from ORIGINAL, which has its own region and prompt handling."
+  (let* ((changed 0) (unchanged 0) tag remove
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (emacsvox--message-presenter
+          (lambda (args result)
+            (cond ((equal (car args) "[s]et or [r]emove? ")
+                   (emacsvox-org--submit-text
+                    "s to set, r to remove" '(:role confirmation-request) 'notification)
+                   t)
+                  (outer (funcall outer args result)))))
+         (emacsvox-org--agenda-tag-observer
+          (lambda (name off edited)
+            (setq tag name remove off)
+            (if edited (cl-incf changed) (cl-incf unchanged)))))
+    (cl-labels ((total ()
+                  (if tag
+                      (format "%s %s %s %d task%s"
+                              (if remove "Removed" "Added") tag (if remove "from" "to")
+                              changed (if (= changed 1) "" "s"))
+                    "0 tags changed")))
+      (prog1
+          (condition-case err
+              (apply #'funcall-interactively original arguments)
+            ((quit error)
+             (emacsvox-org--agenda-resignal err (and (> changed 0) (total)))))
+        (emacsvox-org--agenda-edit-total (total) changed unchanged 'tags-changed)))))
+
+(defun emacsvox--advice-org-agenda-set-tags-around (original &rest arguments)
+  "Present the tag changes and honour Org's selection independently of other edits."
+  (if (not (ems-interactive-p 'org-agenda-set-tags))
+      (apply original arguments)
+    (let ((emacsvox-speak-messages nil)
+          (emacsvox-org--agenda-source-command 'org-set-tags-command))
+      (if (org-region-active-p)
+          (emacsvox-org--agenda-tag-region original arguments)
+        (let* ((marker (org-get-at-bol 'org-hd-marker))
+               (before (emacsvox-org--agenda-source-tags marker)))
+          (prog1 (apply original arguments)
+            (let ((after (emacsvox-org--agenda-source-tags marker)))
+              (emacsvox-org--present-agenda-task
+               (emacsvox-org--agenda-tag-result before after)
+               (unless (equal before after) 'tags-changed)))))))))
+
+(advice-add 'org-agenda-set-tags :around
+            #'emacsvox--advice-org-agenda-set-tags-around '((name . emacsvox)))
+
+(defun emacsvox-org--agenda-archive-tag (command original arguments)
+  "Follow Org's selection for COMMAND and report the archive tag change."
+  (let ((emacsvox-org--agenda-source-command 'org-toggle-archive-tag))
+    (emacsvox-org--agenda-edit
+     command original arguments
+     (lambda (marker) (and marker (member org-archive-tag (org-get-tags marker t)) t))
+     'option-toggled
+     (lambda (changed)
+       (format "%d archive tag%s changed" changed (if (= changed 1) "" "s")))
+     (lambda (changed _before after)
+       (emacsvox-org--present-agenda-task
+        (cond ((zerop changed) "Archive tag unchanged")
+              (after "Archive tag added")
+              (t "Archive tag removed"))
+        (and (> changed 0) 'option-toggled))))))
+
+(defun emacsvox-org--agenda-effort (marker)
+  "Read the local effort at MARKER, including its source voice and masks."
+  (when (and marker (marker-buffer marker))
+    (org-with-point-at marker
+      (when-let* ((block (org-get-property-block)))
+        (goto-char (car block))
+        (let ((case-fold-search t))
+          (when (re-search-forward (org-re-property org-effort-property nil t) (cdr block) t)
+            (emacsvox-org--agenda-source-text (match-beginning 3) (match-end 3))))))))
+
+(defun emacsvox-org--agenda-property (command original arguments)
+  "Confirm the requested effort or property name once for COMMAND."
+  (let* ((effort (eq command 'org-agenda-set-effort))
+         (action (if effort 'effort-changed 'property-changed))
+         (emacsvox-org--agenda-source-command (if effort 'org-set-effort 'org-set-property)))
+    (emacsvox-org--agenda-edit
+     command original arguments
+     (if effort #'emacsvox-org--agenda-effort
+       (lambda (marker) (and marker (org-entry-properties marker 'standard))))
+     action
+     (lambda (changed)
+       (format "%d %s set" changed
+               (if effort (if (= changed 1) "effort" "efforts")
+                 (if (= changed 1) "property" "properties"))))
+     (lambda (changed _before after)
+       (emacsvox-org--present-agenda-task
+        (if effort (concat "Effort " after)
+          (concat "Property " org-last-set-property (if (> changed 0) " set" " unchanged")))
+        (and (> changed 0) action))))))
+
+(defun emacsvox-org--agenda-planning-date (marker deadline)
+  "Read the scheduled date or DEADLINE in the task at MARKER."
+  (when (and marker (marker-buffer marker))
+    (org-with-point-at marker
+      (org-back-to-heading t)
+      (forward-line 1)
+      (when (and (org-at-planning-p)
+                 (re-search-forward
+                  (if deadline org-deadline-time-regexp org-scheduled-time-regexp)
+                  (line-end-position) t))
+        (emacsvox-org--agenda-source-text (match-beginning 1) (match-end 1))))))
+
+(defun emacsvox-org--agenda-plan (command original arguments)
+  "Read the date changed by COMMAND or the number changed in a selection."
+  (let ((deadline (eq command 'org-agenda-deadline))
+        (remove (equal (car arguments) '(4))))
+    (emacsvox-org--agenda-edit
+     command original arguments
+     (lambda (marker) (emacsvox-org--agenda-planning-date marker deadline))
+     'planning-changed
+     (lambda (changed)
+       (if (or deadline remove)
+           (format "%d %s%s %s" changed (if deadline "deadline" "schedule")
+                   (if (= changed 1) "" "s") (if remove "removed" "set"))
+         (format "%d scheduled" changed)))
+     (lambda (changed before after)
+       (emacsvox-org--present-agenda-task
+        (cond (after (concat (if deadline "Deadline " "Scheduled ") after))
+              (before (if deadline "Deadline removed" "Schedule removed"))
+              (t (if deadline "No deadline" "Not scheduled")))
+        (and (> changed 0) 'planning-changed))))))
+
+(cl-loop
+ for (target handler) in
+ '((org-agenda-schedule emacsvox-org--agenda-plan)
+   (org-agenda-deadline emacsvox-org--agenda-plan)
+   (org-agenda-kill emacsvox-org--agenda-delete)
+   (org-agenda-toggle-archive-tag emacsvox-org--agenda-archive-tag)
+   (org-agenda-set-effort emacsvox-org--agenda-property)
+   (org-agenda-set-property emacsvox-org--agenda-property))
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(progn
+     (defun ,function (original &rest arguments)
+       "Announce an agenda edit once, after Org finishes the selection."
+       (cond
+        ((eq (car emacsvox-org--agenda-edit-entry) ',target)
+         (funcall (cdr emacsvox-org--agenda-edit-entry) original arguments))
+        ((ems-interactive-p ',target)
+         (,handler ',target original arguments))
+        (t (apply original arguments))))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
+
 (defun emacsvox-org--present-agenda-result
     (action icon prior-message prefer-message &optional fallback)
   "Present one agenda ACTION with ICON after an interactive command.
@@ -1369,32 +2129,13 @@ FALLBACK is used when neither provides useful content."
 
 (cl-loop
  for (target action icon) in
- '((org-agenda-todo todo-changed button)
-   (org-agenda-todo-nextset todo-changed button)
-   (org-agenda-todo-previousset todo-changed button)
-   (org-agenda-priority priority-changed button)
-   (org-agenda-priority-up priority-changed button)
-   (org-agenda-priority-down priority-changed button)
-   (org-agenda-do-date-earlier planning-changed button)
+ '((org-agenda-do-date-earlier planning-changed button)
    (org-agenda-do-date-later planning-changed button)
-   (org-agenda-schedule planning-changed button)
-   (org-agenda-deadline planning-changed button)
-   (org-agenda-set-tags tags-changed button)
-   (org-agenda-set-effort effort-changed button)
-   (org-agenda-set-property property-changed button)
-   (org-agenda-toggle-archive-tag option-toggled button)
    (org-agenda-drag-line-forward agenda-entry-reordered button)
    (org-agenda-drag-line-backward agenda-entry-reordered button)
    (org-agenda-clock-in agenda-clock-changed button)
    (org-agenda-clock-out agenda-clock-changed button)
    (org-agenda-clock-cancel agenda-clock-changed button)
-   (org-agenda-bulk-mark agenda-mark-changed mark-object)
-   (org-agenda-bulk-mark-all agenda-mark-changed mark-object)
-   (org-agenda-bulk-mark-regexp agenda-mark-changed mark-object)
-   (org-agenda-bulk-unmark agenda-mark-changed mark-object)
-   (org-agenda-bulk-unmark-all agenda-mark-changed mark-object)
-   (org-agenda-bulk-toggle agenda-mark-changed mark-object)
-   (org-agenda-bulk-toggle-all agenda-mark-changed mark-object)
    (org-agenda-bulk-action agenda-bulk-action button)
    (org-agenda-ctrl-c-ctrl-c agenda-context-action button)
    (org-agenda-add-note note-changed button)
@@ -1428,10 +2169,6 @@ FALLBACK is used when neither provides useful content."
                                "Agenda entry archived")
    (org-agenda-archive-to-archive-sibling
     agenda-entry-archived save-object "Agenda entry archived")
-   (org-agenda-kill agenda-entry-deleted delete-object
-                    "Agenda entry deleted")
-   (org-agenda-refile agenda-entry-refiled yank-object
-                      "Agenda entry refiled")
    (org-agenda-filter agenda-filter-changed button
                       "Agenda filter changed")
    (org-agenda-filter-by-category agenda-filter-changed button
@@ -1643,18 +2380,128 @@ FALLBACK is used when neither provides useful content."
  'end-of-line :after #'emacsvox--advice-end-of-line-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-org-toggle-checkbox-after (&rest _)
-  "Cue and speak after interactively toggling an Org checkbox."
-  (when (ems-interactive-p 'org-toggle-checkbox)
+(defun emacsvox-org--checkbox-state ()
+  "Return the current item's checkbox state, or nil outside an item."
+  (save-match-data
+    (save-excursion
+      (beginning-of-line)
+      (when (looking-at org-list-full-item-re)
+        (pcase (match-string-no-properties 3)
+          ("[X]" 'checked)
+          ("[ ]" 'unchecked)
+          ("[-]" 'partial)
+          (_ 'absent))))))
+
+(defun emacsvox-org--checkbox-text (state)
+  "Name STATE and read the item without repeating its checkbox or counter."
+  (save-excursion
+    (save-match-data
+      (beginning-of-line)
+      (looking-at org-list-full-item-re)
+      (let* ((box (match-beginning 3))
+             (body (or (match-beginning 4) (match-end 0)))
+             (number (when (string-match-p "\\`[[:alnum:]]" (match-string 1))
+                       (emacsvox-aural-source-substring (match-beginning 1) (match-end 1))))
+             (label (if box (capitalize (symbol-name state)) "Checkbox removed")))
+        (when box
+          (let ((source (emacsvox-aural-source-substring (1+ box) (+ box 2))))
+            (set-text-properties 0 (length label) (text-properties-at 0 source) label)
+            (unless (get-text-property 0 'face label)
+              (put-text-property 0 (length label) 'face 'org-checkbox label))))
+        (string-trim-right
+         (concat label " " number
+                 (emacsvox-aural-source-substring body (line-end-position))
+                 (ems--display-props-get)))))))
+
+(defun emacsvox-org--present-checkbox (before state radio)
+  "Describe a checkbox or RADIO choice that went from BEFORE to STATE."
+  (let* ((changed (not (eq before state)))
+         (action (if radio 'radio-button-toggled 'checkbox-toggled)))
     (emacsvox-org--submit-text
-     (emacsvox-org--line-content)
+     (if (and (eq state 'absent) (not changed)) "No checkbox"
+       (emacsvox-org--checkbox-text state))
+     (append (emacsvox-org--feedback-facts
+              'org-item (and changed 'state-changed) (and changed action))
+             (list :org-checkbox-state state))
+     (if changed 'state-change 'inspection) (and changed 'button))))
+
+(defun emacsvox-org--checkbox-selection ()
+  "Return the items targeted by a region or heading checkbox command."
+  (save-match-data
+    (save-excursion
+      (let* ((region (org-region-active-p))
+             (end (if region (region-end) (save-excursion (outline-next-heading) (point))))
+             items)
+        (if region (goto-char (region-beginning)) (org-end-of-meta-data t))
+        ;; Like `org-toggle-checkbox', start with the first complete bullet,
+        ;; then include siblings starting exactly at the region's end.
+        (while (and (< (point) end)
+                    (org-list-search-forward (org-item-beginning-re) end t))
+          (let ((first (line-beginning-position))
+                (struct (org-list-struct)))
+            (dolist (row struct)
+              (when (<= first (car row) end) (push (car row) items)))
+            (goto-char (org-list-get-bottom-point struct))))
+        (nreverse items)))))
+
+(defun emacsvox-org--checkbox-snapshot (items)
+  "Remember the state at each of ITEMS as edits shift later lines."
+  (save-excursion
+    (mapcar (lambda (position)
+              (goto-char position)
+              (cons (point-marker) (emacsvox-org--checkbox-state)))
+            items)))
+
+(defun emacsvox-org--present-checkbox-group (snapshot)
+  "Report the resulting checkbox states compared with SNAPSHOT."
+  (let ((unchanged 0) states)
+    (save-excursion
+      (pcase-dolist (`(,marker . ,before) snapshot)
+        (goto-char marker)
+        (set-marker marker nil)
+        (let ((after (emacsvox-org--checkbox-state)))
+          (cond
+           ((not (eq before after))
+            (push (if (eq after 'absent) "removed" (symbol-name after)) states))
+           ((not (eq after 'absent)) (cl-incf unchanged))))))
+    (emacsvox-org--submit-text
+     (if (or states (> unchanged 0))
+         (emacsvox-org--state-totals (nreverse states) unchanged)
+       "No checkbox")
      (emacsvox-org--feedback-facts
-      'org-item 'state-changed 'checkbox-toggled)
-     'state-change 'button)))
+      'org-content (and states 'state-changed) (and states 'checkbox-toggled))
+     (if states 'state-change 'inspection) (and states 'button))))
+
+(defun emacsvox--advice-org-toggle-checkbox-around (original &rest arguments)
+  "Describe the resulting item after an interactive checkbox command."
+  (if (not (ems-interactive-p 'org-toggle-checkbox))
+      (apply original arguments)
+    (let* ((radio (org-at-radio-list-p))
+           (group (and (not radio) (or (org-region-active-p) (org-at-heading-p))))
+           (before (if group
+                       (emacsvox-org--checkbox-snapshot (emacsvox-org--checkbox-selection))
+                     (emacsvox-org--checkbox-state))))
+      (prog1 (apply original arguments)
+        (if group
+            (emacsvox-org--present-checkbox-group before)
+          (emacsvox-org--present-checkbox before (emacsvox-org--checkbox-state) radio))))))
 
 (advice-add
- 'org-toggle-checkbox :after
- #'emacsvox--advice-org-toggle-checkbox-after
+ 'org-toggle-checkbox :around
+ #'emacsvox--advice-org-toggle-checkbox-around
+ '((name . emacsvox)))
+
+(defun emacsvox--advice-org-toggle-radio-button-around (original &rest arguments)
+  "Report the resulting radio choice when called interactively."
+  (if (not (ems-interactive-p 'org-toggle-radio-button))
+      (apply original arguments)
+    (let ((before (emacsvox-org--checkbox-state)) (emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (emacsvox-org--present-checkbox before (emacsvox-org--checkbox-state) t)))))
+
+(advice-add
+ 'org-toggle-radio-button :around
+ #'emacsvox--advice-org-toggle-radio-button-around
  '((name . emacsvox)))
 
 ;;;  fix misc commands:
@@ -1715,18 +2562,31 @@ FALLBACK is used when neither provides useful content."
 
 ;;;  org capture
 
-(defun emacsvox--advice-org-capture-goto-last-stored-after (&rest _)
-  "Cue and speak after interactively visiting the last capture."
-  (when (ems-interactive-p 'org-capture-goto-last-stored)
-    (emacsvox-org--submit-text
-     (emacsvox-org--line-content)
-     (emacsvox-org--feedback-facts
-      'org-capture 'focus-entered 'capture-target)
-     'navigation 'large-movement)))
+(defvar emacsvox-org--capture-visit nil
+  "During finalization, a marker for a successful visit to the stored note.")
+
+(defun emacsvox--advice-org-capture-goto-last-stored-around (original &rest arguments)
+  "Read the last note once, together with the save result when finalizing."
+  (if (not (or emacsvox-org--capture-visit
+               (ems-interactive-p 'org-capture-goto-last-stored)
+               (and (equal current-prefix-arg '(16)) (ems-interactive-p 'org-capture))))
+      (apply original arguments)
+    (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (equal (car args) "This is the last note stored by a capture process")
+                  (and outer (funcall outer args result))))))
+      (prog1 (apply original arguments)
+        (if emacsvox-org--capture-visit
+            (set-marker emacsvox-org--capture-visit (point))
+          (emacsvox-org--submit-text
+           (emacsvox-org--line-content)
+           (emacsvox-org--feedback-facts 'org-capture 'focus-entered 'capture-target)
+           'navigation 'large-movement))))))
 
 (advice-add
- 'org-capture-goto-last-stored :after
- #'emacsvox--advice-org-capture-goto-last-stored-after
+ 'org-capture-goto-last-stored :around
+ #'emacsvox--advice-org-capture-goto-last-stored-around
  '((name . emacsvox)))
 
 (defun emacsvox--advice-org-capture-goto-target-after (&rest _)
@@ -1742,17 +2602,31 @@ FALLBACK is used when neither provides useful content."
  #'emacsvox--advice-org-capture-goto-target-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-org-capture-finalize-after (&rest _)
-  "Cue a completed capture.  Org also finalizes a cancelled capture."
-  (unless org-note-abort
-    (emacsvox-org--submit-actions
-     (emacsvox-org--feedback-facts
-      'org-capture 'object-changed 'capture-saved)
-     'notification 'save-object)))
+(declare-function org-capture-get "org-capture" (property &optional local))
+
+(defun emacsvox--advice-org-capture-finalize-around (original &rest arguments)
+  "Report a stored note and any successful jump to it in one submission."
+  (let* ((base (buffer-base-buffer))
+         (no-save (org-capture-get :no-save 'local))
+         (emacsvox-org--capture-visit (make-marker))
+         (stored (apply original arguments)))
+    (when (and stored (not org-note-abort))
+      ;; Org saves a newly opened target before closing it even with :no-save.
+      (let* ((pending (and no-save (buffer-live-p base) (buffer-modified-p base)))
+             (visited (and (eq (current-buffer) (marker-buffer emacsvox-org--capture-visit))
+                           (= (point) emacsvox-org--capture-visit)))
+             (facts (list :role 'org-capture
+                          :events (if visited '(object-changed focus-entered) '(object-changed))
+                          :org-action (if pending 'note-changed 'capture-saved))))
+        (emacsvox-org--submit-text
+         (string-join (delq nil (list (and pending "Captured in buffer")
+                                     (and visited (emacsvox-org--line-content)))) ", ")
+         facts 'notification (if pending 'task-done 'save-object))))
+    stored))
 
 (advice-add
- 'org-capture-finalize :after
- #'emacsvox--advice-org-capture-finalize-after
+ 'org-capture-finalize :around
+ #'emacsvox--advice-org-capture-finalize-around
  '((name . emacsvox)))
 
 (defun emacsvox--advice-org-capture-kill-after (&rest _)
@@ -2208,19 +3082,107 @@ execution."
  #'emacsvox--advice-org-fill-paragraph-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-org-todo-after (&rest _)
-  "Report the state after interactively changing an Org TODO item."
-  (when (ems-interactive-p 'org-todo)
-    (setq emacsvox-org--context-feedback-pending nil)
-    (let ((state (org-get-todo-state)))
-      (emacsvox-org--submit-message-feedback
-       (emacsvox-org--feedback-facts
-        'org-content 'state-changed 'todo-changed)
-       'state-change 'button
-       (or state "State unset")))))
+(defun emacsvox-org--state-totals (states unchanged)
+  "Count changed STATES in document order and add the UNCHANGED total."
+  (let (counts)
+    (dolist (state states)
+      (cl-incf (alist-get state counts 0 nil #'equal)))
+    (when (> unchanged 0) (push (cons "unchanged" unchanged) counts))
+    (if counts
+        (mapconcat (lambda (pair) (format "%d %s" (cdr pair) (car pair)))
+                   (nreverse counts) ", ")
+      "0 changed")))
+
+(defun emacsvox-org--present-todo-totals (states unchanged)
+  "Report STATES in task order and the number of UNCHANGED tasks."
+  (emacsvox-org--submit-text
+   (emacsvox-org--state-totals (nreverse states) unchanged)
+   (emacsvox-org--feedback-facts
+    'org-content (and states 'state-changed) (and states 'todo-changed))
+   (if states 'state-change 'inspection) (and states 'button)))
+
+(defun emacsvox-org--todo-label ()
+  "Return the current keyword without the individual heading's presentation."
+  (let ((label (save-match-data (org-get-todo-state))))
+    (if (not label) "state unset"
+      (remove-list-of-text-properties
+       0 (length label) (list 'face 'font-lock-face emacsvox-aural-facts-property
+                              emacsvox-aural-module-property) label)
+      label)))
+
+(defun emacsvox-org--present-todo (changed already repeat)
+  "Read a single task's state, including Org's ALREADY or REPEAT notice.
+Only use the change cue when CHANGED is non-nil."
+  (save-excursion
+    (org-back-to-heading t)
+    (let ((state (or (org-get-todo-state) "State unset")))
+      (cond
+       ((not changed)
+        (emacsvox-org--submit-text
+         (or (and emacsvox-speak-messages already) state)
+         (emacsvox-org-heading-facts) 'inspection))
+       ((and repeat emacsvox-speak-messages)
+        ;; Keep the heading voice on the keyword and the date's own faces
+        ;; on the planning information, in one uninterrupted submission.
+        (emacsvox-org--submit-message-feedback
+         (emacsvox-org--feedback-facts 'org-content 'state-changed 'todo-changed)
+         'state-change 'button
+         (concat (propertize state emacsvox-aural-facts-property
+                             (emacsvox-org-heading-facts 'state-changed 'todo-changed))
+                 ", " repeat)))
+       (t
+        (emacsvox-org--submit-message-feedback
+         (emacsvox-org-heading-facts 'state-changed 'todo-changed)
+         'state-change 'button state))))))
+
+(defun emacsvox--advice-org-todo-around (original &rest arguments)
+  "Report the final task states once for the interactive TODO command."
+  (if (not (ems-interactive-p 'org-todo))
+      (apply original arguments)
+    (let* ((group (and org-loop-over-headlines-in-active-region (org-region-active-p)))
+           (source (current-buffer))
+           (seen (make-hash-table :test #'eql))
+           (unchanged 0) states already repeat
+           ;; Org chooses the headings to process.  A repeating task can
+           ;; reach DONE and return to TODO in two calls for the same heading.
+           (org-trigger-hook
+            (cons (lambda (change)
+                    (when (and (eq (current-buffer) source)
+                               (eq (plist-get change :type) 'todo-state-change))
+                      (let ((pos (marker-position (plist-get change :position))))
+                        (unless (gethash pos seen)
+                          (puthash pos t seen)
+                          (if (equal (plist-get change :from) (plist-get change :to))
+                              (cl-incf unchanged)
+                            (push (emacsvox-org--todo-label) states))))))
+                  org-trigger-hook))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (cond
+               ((equal (car args) "TODO state was already %s")
+                (setq already (apply #'format args)))
+               ((equal (car args) "TODO state changed to %s") t)
+               ((and (stringp (car args)) (eq (car args) org-log-post-message)
+                     (string-prefix-p "Entry repeats: " (car args)))
+                (setq repeat (string-trim-right (car args))))
+               ;; Blocked headings in a selection never run the trigger hook.
+               ((and group
+                     (equal (car args) "TODO state change from %s to %s blocked (by %s)"))
+                (cl-incf unchanged))
+               (outer (funcall outer args result))))))
+      ;; Org signals a blocked single task only for an interactive call.
+      ;; Its own recursive calls over a region must remain noninteractive.
+      (prog1 (apply #'funcall-interactively original arguments)
+        (setq emacsvox-org--context-feedback-pending nil)
+        (cond
+         (emacsvox-org--agenda-todo-result
+          (funcall emacsvox-org--agenda-todo-result states repeat))
+         (group (emacsvox-org--present-todo-totals states unchanged))
+         (t (emacsvox-org--present-todo states already repeat)))))))
 
 (advice-add
- 'org-todo :after #'emacsvox--advice-org-todo-after
+ 'org-todo :around #'emacsvox--advice-org-todo-around
  '((name . emacsvox)))
 
 ;;;  Metadata and context-sensitive state:
@@ -2232,10 +3194,69 @@ execution."
     (emacsvox-org-speak-line-semantically
      'state-change 'state-changed action icon)))
 
+(defun emacsvox-org--priority-score (original arguments)
+  "Read the score Org shows when calling ORIGINAL with ARGUMENTS."
+  (let* (score
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (emacsvox--message-presenter
+          (lambda (args result)
+            (if (equal (car args) "Priority is %d")
+                (setq score (apply #'format args))
+              (and outer (funcall outer args result))))))
+    (prog1 (apply original arguments)
+      (when score
+        (emacsvox-org--submit-text
+         score (if (derived-mode-p 'org-agenda-mode)
+                   '(:role org-agenda-entry)
+                 (or (emacsvox-org-heading-facts) '(:role org-content)))
+         'inspection)))))
+
+(defun emacsvox-org--task-priority ()
+  "Return the task's explicit priority in its configured face."
+  (let ((entry (if (derived-mode-p 'org-agenda-mode)
+                   (org-get-at-bol 'org-hd-marker) (point-marker))))
+    (when (and entry (marker-buffer entry))
+      (org-with-point-at entry
+        (unless (org-before-first-heading-p)
+          (org-back-to-heading t)
+          (when (looking-at org-priority-regexp)
+            (let ((value (match-string-no-properties 2)))
+              (propertize value 'face (org-get-priority-face (org-priority-to-value value))))))))))
+
+(defun emacsvox-org--change-priority (original arguments)
+  "Report the priority after calling ORIGINAL with ARGUMENTS."
+  (let ((before (emacsvox-org--task-priority))
+        (emacsvox-speak-messages nil))
+    (prog1 (apply original arguments)
+      (let* ((after (emacsvox-org--task-priority))
+             (changed (not (equal before after))))
+        (cond
+         ((derived-mode-p 'org-agenda-mode)
+          (emacsvox-org--present-agenda-task
+           (concat "Priority " (or after "removed")) (and changed 'priority-changed)))
+         (changed (emacsvox-org--present-document-state 'priority-changed 'button))
+         (t (emacsvox-org-speak-line-semantically 'inspection nil)))))))
+
+(cl-loop
+ for target in '(org-priority org-agenda-priority org-agenda-priority-up
+                 org-agenda-priority-down org-priority-show org-show-priority)
+ for function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(progn
+     (defun ,function (original &rest arguments)
+       "Distinguish showing a priority score from editing a priority."
+       (cond
+        ((not (ems-interactive-p ',target)) (apply original arguments))
+        ((or (memq ',target '(org-priority-show org-show-priority))
+             (equal (car arguments) '(4)))
+         (emacsvox-org--priority-score original arguments))
+        (t (emacsvox-org--change-priority original arguments))))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
+
 (cl-loop
  for (target action icon) in
- '((org-priority priority-changed button)
-   (org-set-tags-command tags-changed button)
+ '((org-set-tags-command tags-changed button)
    (org-schedule planning-changed button)
    (org-deadline planning-changed button)
    (org-set-effort effort-changed button)
@@ -2244,7 +3265,6 @@ execution."
    (org-set-property-and-value property-changed button)
    (org-toggle-ordered-property property-changed button)
    (org-update-statistics-cookies statistics-updated button)
-   (org-toggle-radio-button radio-button-toggled button)
    (org-toggle-fixed-width display-changed button)
    (org-toggle-pretty-entities display-changed button)
    (org-toggle-timestamp-overlays display-changed button)
@@ -2284,15 +3304,15 @@ execution."
    (org-footnote-action special-edit button)
    (org-latex-preview preview-changed button)
    (org-narrow-to-block narrowed button)
-   (org-narrow-to-element narrowed button)
-   (org-ctrl-c-tab visibility-changed button))
+   (org-narrow-to-element narrowed button))
  for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
      (defun ,function (original &rest arguments)
        "Call an interactive Org state command quietly and present its result."
-       (if (not (eq ems--interactive-fn-name ',target))
+       (if (or (eq emacsvox-org--agenda-source-command ',target)
+               (not (eq ems--interactive-fn-name ',target)))
            (apply original arguments)
          (let ((emacsvox-speak-messages nil)
                (emacsvox-org--context-feedback-pending t))
@@ -2362,18 +3382,33 @@ execution."
   "Own interactive Org context-action feedback, including field-editor exit."
   (if (not (eq ems--interactive-fn-name 'org-ctrl-c-ctrl-c))
       (apply original arguments)
-    (let ((field-editor-p
-           (eq
-            (and (boundp 'org-finish-function) org-finish-function)
-            'org-table-finish-edit-field))
-          (emacsvox-speak-messages nil))
-      (prog1
-          (apply original arguments)
-        (if field-editor-p
-            (emacsvox-org--present-table-change
-             'table-editor-closed 'close-object)
-          (emacsvox-org--present-document-state
-           'context-action 'button))))))
+    (let* ((finish (bound-and-true-p org-finish-function))
+           (item (and (not finish) (derived-mode-p 'org-mode) (org-at-item-p)))
+           (before (and item (emacsvox-org--checkbox-state)))
+           (radio (and item (or (bound-and-true-p org-list-checkbox-radio-mode)
+                                (org-at-radio-list-p))))
+           (siblings
+            (when (and item (not radio) (car arguments))
+              (let ((context (org-element-context)))
+                (when (org-element-type-p context 'plain-list)
+                  (let* ((struct (org-element-property :structure context))
+                         (items (org-list-get-all-items
+                                 (org-element-contents-begin context) struct
+                                 (org-list-prevs-alist struct))))
+                    (when (cdr items) (emacsvox-org--checkbox-snapshot items)))))))
+           (emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (let ((state (and before (emacsvox-org--checkbox-state))))
+          (cond
+           ((eq finish 'org-table-finish-edit-field)
+            (emacsvox-org--present-table-change 'table-editor-closed 'close-object))
+           (siblings (emacsvox-org--present-checkbox-group siblings))
+           ((and state
+                 (or (not (eq before state))
+                     (and (eq state 'partial) (equal (car arguments) '(16))
+                          (org-element-type-p (org-element-context) '(item paragraph)))))
+            (emacsvox-org--present-checkbox before state radio))
+           (t (emacsvox-org--present-document-state 'context-action 'button))))))))
 
 (advice-add
  'org-ctrl-c-ctrl-c :around
@@ -2480,26 +3515,105 @@ while Org owns the single `open-object' cue confirming the transition."
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
 
+(defvar org-after-refile-insert-hook)
+(defvar org-refile-keep)
+
+(defun emacsvox-org--refile-location (marker source)
+  "Read the parent of the entry at MARKER, naming a new file outside SOURCE."
+  (with-current-buffer (marker-buffer marker)
+    (save-excursion
+      (save-restriction
+        (widen)
+        (goto-char marker)
+        (let ((parent (and (org-up-heading-safe) (emacsvox-org--line-content)))
+              (file (emacsvox-aural--feedback-buffer-name)))
+          (cond
+           ((or (not parent) (string-blank-p parent)) file)
+           ((eq source (current-buffer)) parent)
+           (t (concat parent " in " file))))))))
+
+(defun emacsvox-org--present-refile-visit ()
+  "Read the displayed destination even when Org has restored the agenda."
+  (let ((position (window-point)))
+    (with-current-buffer (window-buffer)
+      (save-excursion
+        (goto-char position)
+        (emacsvox-org--submit-text
+         (emacsvox-org--line-content)
+         (or (and (derived-mode-p 'org-mode)
+                  (emacsvox-org-heading-facts 'focus-entered 'refile-target))
+             (emacsvox-org--feedback-facts 'org-content 'focus-entered 'refile-target))
+         'navigation 'large-movement)))))
+
+(defun emacsvox--advice-org-refile-goto-last-stored-around (original &rest arguments)
+  "Read the last refile destination when visited directly."
+  (if (not (ems-interactive-p 'org-refile-goto-last-stored))
+      (apply original arguments)
+    (let ((emacsvox-speak-messages nil))
+      (prog1 (apply original arguments)
+        (emacsvox-org--present-refile-visit)))))
+
+(advice-add 'org-refile-goto-last-stored :around
+            #'emacsvox--advice-org-refile-goto-last-stored-around
+            '((name . emacsvox)))
+
+(declare-function org-agenda-error "org-agenda" ())
+
+(defun emacsvox-org--refile (original arguments agenda)
+  "Call ORIGINAL with ARGUMENTS and distinguish visits, copies and moves.
+AGENDA is non-nil for a command issued from the agenda."
+  (let* ((prefix (car arguments))
+         (origin (window-buffer))
+         (start (window-point))
+         (source (if agenda
+                     (when-let* ((entry (org-get-at-bol 'org-hd-marker)))
+                       (marker-buffer entry))
+                   (current-buffer)))
+         inserted copy
+         ;; A numeric prefix can visit or move depending on the running
+         ;; clock.  An agenda refresh replaces the result in the echo area.
+         (org-after-refile-insert-hook
+          (cons (lambda () (setq inserted (point-marker) copy org-refile-keep))
+                (bound-and-true-p org-after-refile-insert-hook)))
+         (emacsvox-speak-messages nil))
+    (prog1
+        (if (and agenda (equal prefix '(4)))
+            ;; Agenda removes entries and restores the file's former point
+            ;; even for a visit.  Let Org visit from the unchanged agenda.
+            (let ((mark-active nil))
+              (unless (buffer-live-p source) (org-agenda-error))
+              (org-refile prefix source (nth 1 arguments)))
+          (apply original arguments))
+      (cond
+       ((member prefix '(0 (64)))
+        (emacsvox-org--submit-text
+         "Refile cache has been cleared"
+         (emacsvox-org--feedback-facts 'org-content nil 'refile-cache-cleared)
+         'notification))
+       (inserted
+        (emacsvox-org--submit-text
+         (concat (if copy "Copied to " "Refiled to ")
+                 (emacsvox-org--refile-location inserted source))
+         (emacsvox-org--feedback-facts
+          (if agenda 'org-agenda-entry 'org-content) 'object-changed
+          (cond (copy 'refile-copied) (agenda 'agenda-entry-refiled) (t 'refile-completed)))
+         'state-change 'yank-object))
+       ((or (member prefix '((4) (16)))
+            (and prefix (or (not (eq origin (window-buffer))) (/= start (window-point)))))
+        (emacsvox-org--present-refile-visit))))))
+
 (cl-loop
- for target in
- '(org-refile org-refile-copy org-refile-reverse)
+ for target in '(org-refile org-refile-copy org-refile-reverse org-agenda-refile)
  for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
      (defun ,function (original &rest arguments)
-       "Refile an interactive Org subtree quietly and present completion."
-       (if (not (eq ems--interactive-fn-name ',target))
-           (apply original arguments)
-         (let ((prior-message (current-message))
-               (emacsvox-speak-messages nil))
-           (prog1
-               (apply original arguments)
-             (emacsvox-org--present-message-result
-              'org-content 'object-changed 'refile-completed prior-message
-              "Org subtree refiled" 'state-change 'yank-object)))))
-     (advice-add
-      ',target :around #',function '((name . emacsvox))))))
+       "Present the outcome of an interactive refile command."
+       (if (ems-interactive-p ',target)
+           (emacsvox-org--refile original arguments ,(eq target 'org-agenda-refile))
+         (apply original arguments)))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
 
 (cl-loop
  for target in
@@ -2921,28 +4035,52 @@ Press `y' to play to next amark."
 
 ;;; Explicit table reading, separate from native editing feedback:
 
-(defun emacsvox-org--table-object-text (object)
-  "Return logical text from an Org inline OBJECT, preserving literal code."
-  (if (stringp object) (substring-no-properties object)
-    (concat
-     (pcase (org-element-type object)
-       ((or 'code 'verbatim) (org-element-property :value object))
-       ('link (if (org-element-contents object)
-                  (mapconcat #'emacsvox-org--table-object-text
-                             (org-element-contents object) "")
-                (org-element-property :raw-link object)))
-       (_ (mapconcat #'emacsvox-org--table-object-text
-                     (org-element-contents object) "")))
-     (make-string (or (org-element-property :post-blank object) 0) ?\s))))
+(declare-function emacsvox--filter-kill "emacsvox-advice-editing")
+
+(defun emacsvox-org--table-link-text (link text start end)
+  "Keep the source spans when reading or copying an unlabeled table LINK.
+START and END bound the link in TEXT, excluding trailing space."
+  (let* ((raw (org-element-property :raw-link link))
+         (target (pcase (org-element-property :format link)
+                   ('bracket (org-link-unescape (substring text (+ start 2) (- end 2))))
+                   ('angle (substring text (1+ start) (1- end)))
+                   (_ (substring text start end)))))
+    (if (equal raw target) target
+      ;; Expansion of a link abbreviation can change all the offsets.
+      (emacsvox--filter-kill start end (lambda () raw) text))))
+
+(defun emacsvox-org--table-objects-text (text objects offset)
+  "Read Org OBJECTS from cell TEXT, starting at zero-based OFFSET.
+Org parses a separate string without the original voices or visibility.
+Use the parsed positions to take each spoken part from the same source."
+  (mapconcat
+   (lambda (object)
+     (if (stringp object)
+         (substring text offset (cl-incf offset (length object)))
+       (let* ((start (1- (org-element-begin object)))
+              (blank (or (org-element-property :post-blank object) 0))
+              (contents (org-element-contents object)))
+         (setq offset (1- (org-element-end object)))
+         (concat
+          (cond
+           (contents
+            (emacsvox-org--table-objects-text
+             text contents (1- (org-element-contents-begin object))))
+           ((memq (org-element-type object) '(code verbatim))
+            (substring text (1+ start) (- offset blank 1)))
+           ((eq (org-element-type object) 'link)
+            (emacsvox-org--table-link-text object text start (- offset blank))))
+          (make-string blank ?\s)))))
+   objects ""))
 
 (defun emacsvox-org--table-plain-text (text)
   "Return logical Org cell TEXT, using link labels and literal code values.
-Formulas are not evaluated; unrecognized syntax remains literal."
+Formulas are not evaluated.  Unrecognized syntax remains literal."
   (if (not (string-match-p "[][*/_=~+]" text)) text
-    (mapconcat
-     #'emacsvox-org--table-object-text
-     (org-element-parse-secondary-string
-      text '(bold italic underline strike-through code verbatim link)) "")))
+    (emacsvox-org--table-objects-text
+     text (org-element-parse-secondary-string
+           text '(bold italic underline strike-through code verbatim link))
+     0)))
 
 (defun emacsvox-org--table-snapshot ()
   "Return a fresh logical Org table cell, excluding source/example blocks."
@@ -2967,7 +4105,7 @@ Formulas are not evaluated; unrecognized syntax remains literal."
       (setq facts (cl-loop for (key value) on facts by #'cddr
                            unless (eq key :org-table-presentation)
                            append (list key value))))
-    (emacsvox-org--submit-text text facts occasion icon)))
+    (emacsvox-table-reader--submit-source text 'org facts occasion icon)))
 
 (setf (alist-get 'org-mode emacsvox-table-reader--adapters)
       '(emacsvox-org--table-snapshot emacsvox-org--table-submit))

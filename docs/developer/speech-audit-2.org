@@ -1,5 +1,5 @@
 #+title: Second speech output audit
-#+date: 2026-12-17
+#+date: 2026-12-18
 #+startup: overview
 
 * Scope and evidence
@@ -28,71 +28,124 @@ Use a fresh Emacs with source or verified byte-code. Check the final
 point, selection or edit against the presentation facts, delivery and
 replay. Use only synthetic data for speech captures.
 
-** Restart checkpoint for 17 December 2026
+** Restart checkpoint for 18 December 2026
 
-Continue on the local =fix/speech-audit-2= branch. Use
-=git worktree list= to locate its checkout. Check =git status --short=
-and the latest commits. Read =AGENTS.md= and run =make check-emacs=.
-Run =make bytecode-check= before a fresh profile.
-Use fresh, isolated Emacs processes for tests. Leave running sessions,
-personal settings and unrelated changes alone. EAT has a separate audit.
+Use =git worktree list= to locate =fix/speech-audit-2=. Check
+=git status --short= and compare its tip with local master. If
+master contains the audit branch, start further work from the
+merged tree. Read =AGENTS.md= and run =make check-emacs=. Run
+=make bytecode-check= before starting a fresh profile and
+=make bytecode-rebuild= after a branch change.
 
-The three initial Ivy and Proced cases have fixes and regression tests.
-The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =86fe9a59b= the branch differs from =2c27b7204= in
-86 Lisp files, including 44 integrations, and 81 test files.
-These counts measure the size of the changes. Some checks found
-no defect. Many integrations still need command tests.
+Use isolated Emacs processes for tests. Leave running sessions,
+personal settings and unrelated changes alone. Keep commits local.
+The six unstaged Agent Shell and EAT files at the previous checkpoint
+matched =6341340ae= byte for byte. Their local copies were restored
+to the audit branch versions. Master has the newer implementations.
+Leave EAT, VTerm and Term to the terminal audit.
 
-At =f30fa56e6= the full unit run had 5,198 passes, 498 skips and no
-failures. Later graphical runs on Emacs 30 and 31 included all 100
-EWW tests, 154 Help, input and navigation tests and a final set of
-93 tests for the Help voice change. All passed on both versions. The
-completion run passed 407 tests on Emacs 31. Emacs 30 passed 406 and
-skipped the column movement command it lacks. These runs overlap.
-The last code change in those runs was =61978f019=.
-
-After the restart, all 11 Package Menu tests passed in graphical
-Emacs 30 and 31. The reading suite passed 161 tests on Emacs 31.
-Emacs 30 passed 160 and skipped a comparison with a newer DOM
-function. All 44 focused tests for links and marks passed on both
-versions after the position fix. All 18 Ivy tests passed on both
-versions with Ivy 20260913.715, including mark changes. Both versions
-passed 34 EPUB tests with the duplicate title fix and 11 Which-Key
-tests for keys, voices, paging and cancellation. Separate checks
-loaded the compiled modules and captured the speech protocol. Listening
-checks remain open.
-
-After the shelf fixes, both versions passed 43 graphical EPUB tests.
-The batch run passed 42 and skipped one graphical test. Checks used
-disposable shelves, book files and unsaved edits. A fresh compiled
-Emacs verified which shelf changed and which files stayed intact.
-
-The first Org run passed 111 graphical tests on each version.
-After the Tab fix, 113 batch tests and 32 focused graphical tests
-passed. All 19 tests for table reading and related commands passed
-on both versions after the header fix. The graphical runs used
-Org 9.7.11 and 9.8.7. Compiled probes checked the queued speech.
-
-Both versions then passed all 51 graphical tests covering native
-Org tables and shared table reading. The batch run passed 50 and
-skipped the graphical wrapping case. The compiled Emacs 31 run
-passed all 51.
-
-1. Finish Org checkboxes, task changes and captures. Check Markdown
-   code blocks and links, then Notmuch and shell interaction.
-   See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
-   inventory. Compare actual commands with speech plans, voices,
-   sounds, queued output and replay.
-2. Check the remaining shelf opening sounds and the other integrations.
-   Confirm additional feedback before adding it.
+1. Start with [[*Flashcard checks to finish][Org SRS]]. Then check [[*Temporary folds and voices on copied text][copied text]] before
+   [[*Orgalist checks to finish][Orgalist]]. Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]],
+   [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the listening checks.
+   The [[file:speech-audit-priorities.org][priority list]] covers the remaining areas. Compare actual
+   commands with speech plans, voices, sounds, queues and replay.
+2. Continue the other integrations in priority order. Confirm
+   new announcements, voices, tones, icons and rule fields before
+   adding them. The flashcard and Orgalist choices below are settled.
 3. Reconcile the manual with bounded reading, the Vertico sole match
-   setting, Shell, EWW and EPUB. Check the generated reference and run
-   the full unit, integration, graphical and documentation checks on
-   the finished branch. Run the listening checks separately.
+   setting, Shell, EWW, EPUB, Markdown, Notmuch and spelling. Check the generated
+   reference. Run the full unit, integration, graphical and documentation
+   checks on the finished branch. Run the listening checks separately.
 
 Resume from the tracked tests and this record. Temporary test profiles,
 captures and scripts can disappear when the host restarts.
+
+** Scope and earlier verification
+
+The [[*Finishing and repeating a flashcard][Org SRS]] and [[*Markdown heading and list navigation][Markdown]] fixes passed focused graphical tests
+on Emacs 30.2 and 31.0.90, including a compiled run on Emacs 31.
+Byte-code, advice, aural and staged privacy checks passed. Listening remains open.
+
+The three initial Ivy and Proced cases have fixes and regression tests.
+The inventory now covers 403 tracked Lisp files, including 232
+integrations. At =d61cac23d= the branch differs from =2c27b7204= in
+115 Lisp files, including 66 integrations, and 104 Lisp test files.
+These counts measure the size of the changes. Some checks found
+no defect. Many integrations still need command tests.
+
+The local merge at =4d03d7876= includes the audit through
+=5ef9dd3f1=. A test still expected a separate movement sound.
+It now checks that the region carries the sound. The speech test
+also checks that the stop comes first. The test correction
+(=dfc58723a=) reached master in =6341340ae=.
+
+The figures for the merge below predate the later fixes.
+The merged tree passed 5,258 unit tests with 507 skips and 1,203
+core tests with 29 skips. All 930 integration tests and 27 speech
+traces passed. Graphical runs passed all 32 integration, 306 menu,
+98 reading, 41 voice and 51 table tests. The compiled Notmuch run
+passed 161 and skipped five graphical tests. The compiled presentation
+checks, byte-code, documentation, headers and privacy checks passed.
+These suites overlap. When tracing native code, keep Emacs's normal
+support for advising built-in functions. Disabling it can hide writes
+from the recorder. The table checks passed with a fresh byte-code
+profile and with native advice enabled.
+
+The integration run used the pinned Agent Shell revision =59d2cd72e=.
+With version 20261216.1603, three tests failed on both sides of the
+merge. Recheck copying a rendered code block, Markdown face coverage
+and cancelling a question. The same cases passed with the pinned
+revision.
+
+Org tests used versions 9.7.11 and 9.8.7. Both Emacs versions and
+the compiled Emacs 31 build passed 34 focused graphical checkbox
+checks and eight capture checks. At =0f92a987a=, 191 Org tests passed
+in batch. Five required a graphical frame. All 49 graphical Agenda
+checks passed on each version with its bundled Org and with the
+separate Org 9.8.13 package. Compiled Emacs 31 passed the same checks
+with its bundled Org. The 25 graphical message checks also passed.
+For selections, compare the source text with plain Org after edits,
+refusals and cancellations. The final task repeated even in GNU ELPA’s
+Org 9.8.13, revision =e24d7f830=, on both Emacs versions without
+Emacsvox. All 29 Agenda tests at =ad92fd038= passed with that version.
+Recheck the final row guard after an Org upgrade.
+
+The 111 graphical Shell, Comint and Eshell checks passed on Emacs
+30 and 31 and compiled Emacs 31. Two required a graphical frame.
+The command probes compared edits, positions and speech in Bash
+and Eshell, including 120 history and 160 split-line cases on
+each Emacs version. Tests used disposable sessions and synthetic
+commands. Listen separately for interruption and the timing of cues.
+
+The wider graphical check at =c1ac1759f= passed all 1,030 tests on
+Emacs 31. Emacs 30 passed 1,027. Column completion and saving a
+spelling abbreviation require Emacs 31. The [[*Voice Workbench and settings returns][voice browser]] failure
+has a fix below. Make the manual and installer fixtures available
+to the test profile.
+
+** Voice Workbench and settings returns
+
+Opening engine details and then voices reused the browser window.
+After three quits Emacs selected the other draft. Emacs 30 could
+also leave two windows showing a single draft. Details now retain
+the browser window’s original return information and restore it
+only when the same window shows that browser again. The final
+quit leaves a new split in place and respects a window you closed.
+(=b6b1711b2=)
+
+Settings read the raw buffer name and then the mode line. This
+repeated names, exposed a protected title and could play Close
+twice. Settings and their Help pages now share the name and header
+formatter with Help. You hear the name once and any distinct header.
+The command that returns to a window owns the sound and any
+warning about unsaved edits. Temporary switches stay quiet.
+(=ac7984079=)
+
+All 119 graphical workbench and component checks passed on
+Emacs 30 and 31, including a separate fixture rerun on Emacs 30.
+Each version also passed 63 destination and Help checks. The
+compiled checks passed on Emacs 31. Listen for Close, the name
+and the header on leaving nested settings.
 
 ** How to interpret hidden content
 
@@ -115,6 +168,10 @@ and enabled diagnostic logs.
   line and edit sounds, and the timing of completion
   and confirmation cues by ear. Automated tests do not establish
   listening comfort or prove physical playback.
+- In Markdown, listen for one mark sound and the task state when
+  reading, then compare editing the same line. Try a zero count at a
+  heading and repeat a step at a list boundary. In Org SRS, move into
+  the question before revealing, then repeat the answer and rate it.
 - Check the timing of the two opening sounds and any fold count in
   Gnus. Compare the quote levels and the return to ordinary prose with
   both tracked and untracked reading. Check that a boundary notice is
@@ -728,6 +785,21 @@ list of choices. Protecting one copy left the others readable. Emacsvox
 now carries the marked parts to matching copies, including the text
 inserted by Tab. Other choices stay readable.  (=229e872d0=)
 
+** Save prompts with a suggested file
+
+When saving a Notmuch attachment, the prompt named the file and
+the default included the directory. This repeated the name. A
+synthetic mark on one copy also left the other readable. In a file
+prompt, a short name now matches a default in the current directory.
+Other destinations remain distinct. Vertico keeps the mask when you
+select that file with =C-n=. Other files remain readable. (=302baebe6=)
+
+On Emacs 31 all 157 graphical input, completion and Vertico tests
+passed with source and byte-code. On Emacs 30, 156 passed. One
+requires column movement in the completion list. Use Transient
+0.13.3 or later when checking the settings. The core suite passed
+1,204 checks with 29 skips.
+
 ** The choice itself
 
 A list entry could carry its own protection, even when the prompt
@@ -944,6 +1016,26 @@ Removing text properties during a copy could remove the only record of a
 password mask. The copy path now restores the necessary speech
 protection while respecting the filter’s result.  (=9c2d402b5=)
 
+A second filter, =kill-transform-function=, can change an entry just
+before Emacs saves it. It could drop the marks restored during
+extraction. Emacsvox now preserves them through that filter, including
+when it edits the same string or appends to an earlier cut. The text
+and the filter’s decision to accept or decline it stay intact. If
+offsets change, the existing fallback protects the whole result.
+The 144 comparisons included explicit review, paste and reading the
+pasted line. Ordinary folds follow current visibility on that last
+reading. (=1bf5f79c8=)
+
+** Off-screen copy samples
+
+When mark is outside the window, =M-w= can quote a sample from that
+end of the selection. Reading it in Messages exposed marked words.
+Emacsvox now restores their speech protection in the log and leaves
+the surrounding words readable. All 36 graphical cases kept the
+same selection, copy and immediate confirmation. Recheck after
+changes to the sample format in =indicate-copied-region=.
+(=7bfb6ca2b=)
+
 ** Plain text pastes
 
 A destination that strips properties could undo a password mask on
@@ -1125,6 +1217,13 @@ happened. Speech now follows the actual destination after a successful
 move, including moves between buffers and voices supplied through Font
 Lock.  (=93174f661=)
 
+A temporary highlight with a voice could make a muted word
+audible. With Voice Lock on, reading and editing now respect
+muting on the underlying word, including a buffer's own face
+mapping. Compare a line with and without a highlight. Of 164
+command checks, 21 exposed muted words before this change.
+The other readings stayed the same. (=c2af8d1df=)
+
 ** Overlapping folds
 
 Opening or moving a fold could reveal text that was independently
@@ -1137,6 +1236,100 @@ invisibility categories.  (=6a4227bd1=)
 Reopening an Outline subtree could clear another feature’s mask inside
 it. Reopening now restores only the visibility controlled by Outline, so
 independent hidden spans remain hidden.  (=94df4711c=)
+
+** Outline sections and headings
+
+Reading a section started the sound before stopping speech. The stop
+could cancel it. Declining a long section or failing to reach it
+could also play the sound. Successful readings now include the cue
+after the stop. (=9c97545eb=)
+
+Showing only headings said that one entry had folded. Showing
+branches could claim to hide bodies that were still visible.
+Descriptions now follow the scope of each command. The confirmation
+keeps the sound when speech uses one connection or two. (=3e892afc3=)
+
+Ordinary Outline movement read the title but lost the heading level
+and the identity of the destination. The command now submits the
+heading and section sound together. It uses the mode’s level function
+and distinguishes two headings with the same name. The fold state
+reflects whether the whole subtree is closed. (=363334fc3=)
+
+Both Emacs versions passed 18 graphical tests. The checks included
+316 navigation and reading cases, 200 heading cases and 18 keyboard
+actions in Org and Outline on each version. A separate run exercised
+102 keyboard actions with the compiled Emacs 31 menus.
+
+With Repeat mode on, pressing =p= again after the previous section
+command inserted a letter into the heading. The command now enters
+the same repeat map as the other six keys. All 14 key sequences
+passed in Outline and Text modes on Emacs 30 and 31 and compiled
+Emacs 31. (=52ddaff6a=)
+
+Attempts to move beyond the first or last heading could repeat its
+title or play a section sound on the final blank line. Outline now
+reports the boundary. If a large count still reaches a different
+heading, it reads that heading. Org can handle the step itself, so
+the Outline command now checks the result after Org runs. (=922eb7a20=)
+
+The question mark in the Outline and Org menus could stay silent
+on a second request. It now reads the keys and actions every time,
+even with message speech off. Automatic hints in the Outline menu
+no longer interrupt confirmations. (=8c761f3c2=)
+
+** Cycling an outline
+
+Cycling from body text could hide that line and then try to read it.
+A mouse click could read a different section. The command now reads
+the affected heading and the view together. It distinguishes a fold,
+visible child headings and the full text. The whole-buffer command
+names the view and gives the level when requested. It leaves out the
+line under point. (=fb7eea35d=)
+
+Plain Emacs 31 with Org 9.8.7 can stay folded when you repeat
+=M-x outline-cycle=. Outline checks for its own overlays and misses
+Org's folds. Emacsvox reports the actual view on each press and
+leaves folding to Org. Try Org's own =TAB= command to cycle the
+subtree. Recheck after upgrading Org or Emacs. The same test with
+Org 9.7.11 on Emacs 30 reached all three views.
+
+All 147 graphical checks for Outline and Markdown passed on
+Emacs 30 and 31 and in a compiled Emacs 31 session. After the
+underline fix, all 123 Markdown tests passed again in each session.
+The keyboard checks included 16 table moves among 76 uses of
+=TAB= and =S-TAB=. They also passed with the pinned Markdown Mode.
+
+Listen for the fold, title and general ellipses cue together.
+Compare the result with [[*Cycling a Markdown section][Markdown]].
+
+** Orgalist checks to finish
+
+- Orgalist in Text and Message modes uses the same selection sound
+  for changing a checkbox, leaving it unchanged and indenting an
+  item. Use Org’s checkbox words and fields with the Orgalist
+  module. Play the change sound only on a change. Give the new
+  indentation and any item text after indenting or outdenting.
+
+** Temporary folds and voices on copied text
+
+In a program buffer, fold a function with Hideshow, duplicate it
+and show everything. The copy can still sound folded. Duplicate
+a word flagged by Flyspell and switch off Flyspell. The copy can
+keep the spelling voice. Moving Orgalist items and pasting text
+can also retain a temporary voice without its original overlay.
+
+A trial removed stale copies of overlay properties and preserved
+explicit voices and masks. The 183 graphical tests passed on each
+Emacs version, including one rerun with Notmuch. The immediate edit
+announcement still needs to skip words that were folded or muted
+before the move. Later review should follow the destination.
+
+The trial is outside Git. If available, inspect the local patch
+=../speech-audit-notes/overlay-trial.patch= from the audit checkout.
+It rechecks copied properties after a change and after insertion
+into a buffer with no previous overlays. Test the immediate reading
+before adopting it. Cover moves, duplication, paste and undo with
+a temporary fold, a muted overlay and an explicit voice underneath.
 
 ** Overlapping highlights
 
@@ -1223,6 +1416,29 @@ old mapping named a face that WoMan never applied. The inserted marker
 now uses Bolden Medium during line reading.  (=a76102071=)
 
 * Reading, editing and selection
+
+** Finding and using buttons
+
+Moving by button could give up to three sounds. Movement now gives
+one movement sound and the label. Rules and Recent Feedback can
+identify the button and distinguish arrival from activation.
+(=8502932ad=)
+
+On plain text, =M-x push-button= could play the activation sound.
+It now says “No button here”. An action can succeed even when it
+returns nil. Cancellation and specialised actions such as Markdown
+task changes keep their own feedback. (=383c711d3=)
+
+A moved or removed button left a sound in its old position. A button
+made from a string could be silent. The reader now checks live buttons
+in the requested text. Two adjacent buttons get two cues. Masking
+part of a label does not split one button into two. Explicit sounds
+still work. Lisp that relied on an automatically added =auditory-icon=
+property should check for the button itself. (=4ae6485e3=)
+
+Of 231 line checks on each Emacs version, 120 failed before the fix.
+All passed afterwards, including compiled Emacs 31. Recheck the
+timing of the movement sound and adjacent button cues by ear.
 
 ** Long selections and signed buffer readings
 
@@ -1317,6 +1533,30 @@ command. Both Emacs and Unix word modes now follow the word removed.
 An empty region or a read-only copy could be announced as a successful
 kill. The report now distinguishes a copy from a deletion and a kill. An
 empty range no longer produces a false success cue.  (=3b1046864=)
+
+When a filter declined a copy, =M-w= still played the copy sound.
+=C-w= could delete the text and leave the old kill available for
+pasting. You now hear “Nothing copied” or the number of lines
+deleted and “Not copied”. A refused read-only copy says “Read
+only. Nothing copied”. (=6f56671c6=)
+
+The copy sound and line count used to arrive separately. The
+=:kill-ring-result= fact now distinguishes =copy=, =cut=,
+=copy-declined= and =cut-declined=. Existing deletion rules
+continue to match cuts. The checks compared 84 commands and
+passed all 27 speech traces. The core run passed 1,204 tests
+with 29 skips. (=a4dea9dd1=)
+
+** Copies in Calculator, Sage Shell and Empv
+
+Reviewing the latest kill could replace the copied value with
+another application’s clipboard. Each command now gives the copy
+sound and reads the value Emacs saved. A declined copy gets no
+sound. Calculator keeps its explanation for an incomplete
+expression. Sage keeps protection on the copied output. Empv
+reads links containing percent signs once. The checks used a
+synthetic process, local results and 72 command comparisons.
+(=0af6529ed=, =b158c65db=, =f69ba7009=)
 
 ** Filling and centring a region
 
@@ -1427,11 +1667,183 @@ Counting spaces could include the next line, part of a prompt or
 characters in a private field. Review now stays within the current field
 and protects counts that would reveal hidden input.  (=08929813b=)
 
+** Deletion beyond a buffer boundary
+
+With three characters left, =C-u 20 C-d= could freeze Emacs.
+The protection scan kept looking past the accessible text. The scan
+now stops at the boundary. Emacs still gets the original count and
+decides whether to delete anything. All 32 comparisons with plain
+Emacs agreed, including negative counts and narrowed buffers.
+(=8ab4545df=)
+
+** Voice Lock during deletion
+
+Deleting one character spoke a muted letter which a longer deletion
+skipped. Markdown could suppress a letter even with Voice Lock off.
+The single character paths now respect Voice Lock, explicit voices,
+mapped faces and overlays when deciding whether to mute the letter.
+The configured deletion tone remains available. (=b65034c45=)
+
+** Deletion in programming modes
+
+Put point between =abc= and =XYZ=. Backspace with a negative count
+removed X but said “c”. Zero could announce a deletion without
+changing the text. The C and Python readers now describe the
+actual removal. Built-in Python keeps its indentation report for
+a real dedent. A zero prefix can still dedent. (=6378323c5=)
+
+Holding Backspace could queue each Python letter. Five rapid
+repetitions now interrupt earlier speech and leave one tone and
+the last letter pending, as in Markdown. The 44 focused tests
+passed graphically on both Emacs versions and compiled Emacs 31.
+Ordinary Emacs letter reading already interrupts speech in Omnivox.
+(=19f87036d=)
+
+In C, forward hungry deletion could name the letter behind point.
+The Backspace alias could give no feedback. Removing a run of
+whitespace now gives the resulting column. A single tab expanded
+by Emacs still says “tab”. All 162 editing cases kept the same
+outcome on each Emacs version. The 40 focused checks also passed
+with compiled Emacs 31. Listen to quick changes between letters,
+spaces and tabs. (=9842e62bb=)
+
+** Control d in Org
+
+At the end of a buffer, =C-d= played the deletion cue and said the
+boundary twice. Elsewhere it could name a character it left in place.
+A successful edit now reports what Org removed, ignoring any later
+tag alignment. The facts identify the original heading, list item or
+table cell where applicable. Deleting a letter in a heading keeps
+the edit tone without the opening sound. All 50 cases preserved
+point and text on the bundled Org versions and Org 9.8.13.
+(=6c9e7b8a6=)
+
+** Backspace in CPerl and YAML
+
+With untabifying off, CPerl announced a deletion twice. The first
+announcement could expose a protected letter. With the default
+setting, a negative count could name the wrong letter. CPerl now
+reports the actual deletion once. YAML used to name the letter left
+behind. It now checks the edit and skips the deletion cue when
+indentation increases. (=6706ede92=, =767fa9980=)
+
+YAML Backspace could say “space” after moving from four spaces
+to two or six. You now hear the new indentation after a change.
+Each Emacs version and compiled Emacs 31 passed 115 edit checks.
+The optional Python Mode kept the closing sound and block header
+for nine actual dedents with a distinct header in 70 checks.
+(=1660bb5c6=)
+
+** Lispy
+
+Pasting inside quotes could raise an error after the paste or read
+from an old mark. The reader now follows the inserted text, including
+escapes and protected words. Line, sentence and word kills now read
+the text removed by the command. A filtered kill and a repeated
+kill can leave a different value in the kill ring. The checks compared
+36 actions per version against Lispy alone. (=342940cfe=, =a81371d00=)
+
+A second copy of the same expression could sound like a fresh
+copy. A declined copy could read an older entry. Lispy now says
+“Already copied” with the length on a deliberate repeat and
+“Nothing copied” on refusal. It no longer imports clipboard text
+a second time to check the result. (=c59f1ffca=)
+
+In a read-only buffer, =C-,= could play Delete after a copy.
+It now gives the copy cue and reads the saved text. A filter can
+change that text or refuse it. Both versions matched the original
+edits and clipboard writes in 88 copy and cut cases. Check a
+protected word, a partial selection and a command handled by a
+hook. (=04d5ca73f=)
+
+Backspace could speak a protected character or announce deletion
+at the start of a buffer. On a closing parenthesis, =C-d= could
+move to the opening one while announcing the closing one as
+deleted. The reader now reports the actual text removed or names
+the destination delimiter without the deletion cue. Checks covered
+104 commands per version, including counts, selections, matching
+quotes, errors and muted delimiters. (=b3bdff89e=)
+
+Copying in an empty buffer raised a type error in Lispy.
+Interactive copy now says “Nothing copied” without reading or
+writing the clipboard. Check both an empty buffer and a view
+narrowed to an empty range. Recheck the guard after upgrading
+Lispy. (=bcdfa4d50=)
+
+** Optional Python Mode and Smartparens
+
+Python Mode could remove one character and say it removed two.
+The electric deletion commands now follow the actual change. A
+space within a line no longer sounds like leaving a block. The
+reader checks the enclosing block before describing a dedent.
+With Smartparens, Backspace could announce a deletion before an
+error. It now reports text only after a successful deletion, including
+both delimiters when the pair disappears. (=a0af6315b=, =b1513c04c=)
+
+In strict mode, =C-d= could remove text silently. Backspace
+could play Delete while stepping over a delimiter. The reader
+now distinguishes a real deletion, a crossed delimiter and a
+protected pair. Both directions keep the configured edit cue
+for a deletion. Checks compared 84 actions per version.
+(=4bf4376e8=)
+
+** Smartparens word and expression edits
+
+With a negative count, =M-DEL= could say the word before point while
+removing the one after it. It also included closing parentheses
+that stayed in the buffer. The command now reports the removed
+words in order. Check two words separated by a delimiter. The
+speech queue must keep them separate. (=a4f1a60ea=)
+
+Reviewing the latest kill after copying or deleting an expression
+could import another application’s clipboard, even when the command
+did nothing. This changed the next paste and exposed clipboard text
+in speech, Recent Feedback and diagnostics. A whole-line kill could
+read just the newline. Feedback now follows actual deletions and the
+accepted copy. Splicing can reinsert a retained expression without
+saving a kill. It gets the deletion cue on a change. An ordinary
+copy no longer plays that cue. Explicit =C-e k= still reviews what
+you can paste. (=e7028c8f6=)
+
+Copying backwards or applying a copy filter could give the wrong
+text or no result. Both directions now report the saved expression
+or the refusal. Word and symbol kills report only the text just
+removed, including the forward commands. Tests compared both
+directions with the original commands, including negative counts.
+(=cb763b89f=, =b2c24ee11=)
+
+A splice could strip the speech mask or voice of the expression
+it kept. A temporary change recorder could also lose editing hooks
+installed by the mode. The reader now preserves explicit masks,
+voices and muting on the retained expression and leaves those
+hooks installed. The splice commands and =sp-raise-sexp= read
+the resulting line once after a change. Checks matched all 84
+actions against Smartparens 20260129.1214. Listen for the edit
+cue without a separate indentation sound.
+(=9da42ac9e=, =a09a16c60=, =3e888ed7f=)
+
+The four word and symbol deletion commands removed text in
+silence. They now use the deletion sound and read the removed
+text once. Rules can distinguish these deletions from kills
+that save text for pasting. With a zero count, the two directions
+called each other until Emacs stopped them. Interactive word and
+symbol commands now leave text, point and the kill ring alone at
+zero. Character commands keep their own zero behaviour. Recheck
+zero counts and copying past the end after upgrading Smartparens.
+(=05d70b74b=)
+
 ** Deleting whitespace
 
 Whitespace commands could leave out the configured edit cue or repeat it
 when another command did the work. The cue now accompanies one
 successful deletion, leaving unchanged text alone.  (=7bd5add0b=)
+
+Removing several spaces or tabs at once could sound like a
+single space. The default now gives the new column. Use
+=emacsvox-whitespace-deletion-feedback= to hear the character
+count or only the edit cue. A tab counts as one character.
+Single deletions and mode-specific indentation reports keep
+their own feedback. (=6e9552e02=)
 
 ** Transposing text
 
@@ -1853,6 +2265,14 @@ and protected arguments are checked separately.  (=4e86f9d14=)
 
 * Prompts and messages
 
+** Cancelling a prompt
+
+Control-g at a prompt said “Quit” but registered an urgent operation
+failure. Emacs signals a specific kind of quit in the minibuffer.
+The cancellation now shares the ordinary quit’s replacement key, so
+a later quit can replace it. Actual errors retain their failure event.
+(=a1fd22ee3=)
+
 ** Answering a multiple-choice question
 
 Some prompts invited you to type a letter when the reader required the
@@ -2204,27 +2624,314 @@ for shared table reading. Tests covered moving, reading cells, rows
 and columns in Org and Markdown, asking Org for an empty header, and
 copying the underlying data. (=15f22e003=)
 
-** Reproduced cases to follow up
+** Changing tasks
 
-A capture with =:no-save= can sound saved while the change is still in
-the buffer. Use the completion sound and “Captured in buffer” in that
-case. A successful jump to the stored entry should play Save and read
-the captured line. Check that the jump actually reached the target.
+Requesting the current TODO state could play the change cue.
+Clearing a keyword could lose the heading level. A selection could
+report only one task. Emacsvox now follows the headings Org actually
+processes, reporting totals by final state and counting unchanged
+headings separately. A blocked parent stays unchanged while eligible
+children can still change. A recurring task counts once. With message
+speech on, the final state and new date share one announcement.
+The date retains its own voice. (=ebe127a8a=)
 
-With punctuation off, checking and unchecking can sound alike. Say
-“checked”, “unchecked” or “partial” followed by the item after an
-explicit toggle. Avoid a change cue for a plain item left alone.
-Keep ordinary document reading unchanged.
+** Optional heading visibility announcements
 
-A numeric prefix that requests the current TODO state can trigger the
-change cue. Clearing the keyword can lose the heading role. A repeating
-task may finish and return to TODO. Check the transitions Org reports,
-including selected tasks with different outcomes. Org skips a blocked
-parent while changing eligible children in a selection. Calling its
-inner operation interactively can wrongly stop the whole batch.
-A trial that did this was excluded. Check that both other tasks in a
-three-heading example become DONE while the parent stays TODO. Report
-totals by resulting state and count unchanged tasks separately.
+Changing a task or its priority could say “Heading 2 is now opened”.
+Showing an open subtree again did the same. The optional announcement
+now checks that the current heading changed between folded and
+expanded. Tests use Tab, Shift Tab, showing a subtree, repeated
+commands and unrelated edits. (=b9f47a5cb=)
+
+** Checkboxes and radio choices
+
+With punctuation off, checking and unchecking could sound alike.
+An explicit toggle now reads the resulting state and item, including
+radio choices. Removing a box says “Checkbox removed”. An ordinary
+item without one gives “No checkbox” on the checkbox command. Rules
+and Recent Feedback can distinguish checked, unchecked, partial and
+absent through =org-checkbox-state=. The state word keeps the checkbox
+voice. Ordinary document reading stays unchanged. (=736bee170=)
+
+A selection could read an unchanged item at point. A heading could
+read just its updated fraction. Group feedback now counts the final
+states of the items Org targeted and gives a separate unchanged count.
+There is one sound if anything changed. Tests cover nested lists,
+reversed selections, an item at the end of a selection and prefixes
+that change all siblings at the start of a list. (=1d46a3d0f=)
+
+** Storing and revisiting captures
+
+A template with =:no-save= could play Save for a note still in memory.
+It now gives the completion sound and “Captured in buffer”. When Org
+saves a new file before closing it, the Save sound still applies.
+A jump on completion reads the target line with the result. Visiting
+the last capture separately, including with a double prefix, plays
+the movement sound and reads the line once. The generic notice stays
+in Messages. A failed visit still gives Org's error. (=3421181cf=)
+
+** Refile results and destinations
+
+Clearing the refile cache twice could say a task moved. A visit
+could play the paste sound. Agenda could describe a copy as a move
+after refreshing the list. Each cache clear now gives just Org's
+confirmation. Moves and copies name the destination. Visits play the
+movement sound and read the line. Rules and Recent Feedback distinguish
+=refile-copied=, =refile-cache-cleared= and =refile-target=.
+(=376aad652=)
+
+On both Org versions a single ~C-u~ before Agenda refile could
+restore the source file's former position, remove an agenda row
+or prompt for a new filter. Emacsvox uses Org's visit command from
+the agenda in this case. It leaves the list and marks intact and goes
+to the chosen heading. This changes interactive navigation for this
+prefix only. Org still handles moves, copies, numeric prefixes and
+noninteractive calls. (=7ff327964=)
+
+** Reading and changing Agenda marks
+
+Org draws its mark before the row. A custom symbol could be spoken
+after the task. With punctuation off a mark could be silent.
+Line reading and navigation now say “Marked” in the mark's voice
+and carry the marked state and row identity. Partial reads still give
+just the requested text. (=fe5afd421=)
+
+Marking Apples read Bananas. Marking three tasks played four sounds.
+The command now identifies the affected task before reading the new
+row or saying “End of agenda”. The two rows have separate identities.
+A bulk change gives the final count and one sound. Inverting a mix
+of marks gives the change sound even if the total stays the same.
+Repeating an unchanged mark gives no success cue. A partial failure
+reports how many new marks remain before the error. (=ce08f7758=)
+
+** Agenda task states
+
+Emacsvox could prevent Org from applying ~t~ to a selection.
+A single change played two sounds and repeated the state. Org now
+receives an interactive command and decides which tasks to process.
+Speech gives totals for selections. For a single task you hear the
+final state and title once. With message speech on, a repeating task
+also gives its new date. An unchanged task has no change cue.
+(=e65668386=)
+
+** Priorities
+
+An explicit score check could read a heading and register a priority
+change. It now reads Org's numeric score on every request, including
+with message speech off. A change in Agenda names the new priority
+or says “Priority removed”, then reads the task title. Setting the
+same value again gives no change cue. The tests edit real headings
+and compare their priorities with the spoken results. (=e30fdb075=)
+
+** Agenda title voices
+
+Visiting a file could replace the voice of an Agenda task with
+the heading voice from that file. Mark, TODO and priority results
+now use the row's voice, including the completed task voice. Source
+emphasis, protected words and muting survive. A tag with the same
+text as the title keeps its own voice. (=10d6a3b42=)
+
+** Selecting the last line of the agenda
+
+Extending a selection through the final newline could repeat the last
+task indefinitely. Even a second visit could undo a TODO change. If
+Org asks for the next item while processing a selection and stays on
+the same row, Emacsvox ends the loop. Normal movement is unchanged.
+The command gives its usual totals. Optional diagnostics record
+=org-agenda-region-stopped= and the Org version without any task text.
+(=ad92fd038=)
+
+Recheck this workaround after upgrading Org. The test
+=emacsvox-org-agenda-check-upstream-final-row= bypasses the guard
+for two sample tasks. It records visits without editing anything
+and stops after three calls. A warning means Org completed both rows
+without repeating the second. Check the oldest supported Org as well
+before removing the guard.
+
+** Scheduling and deadlines
+
+A date change could read the old row. Removing the date sounded the
+same as setting it. The confirmation now reads the date from the task,
+including any repeat interval, or says which date was removed.
+A planning line can stay folded in the source file. A selection gives
+totals for changed and unchanged tasks. (=b14eaa605=)
+
+** Interrupted selections
+
+Cancelling a second date prompt left the first change in place.
+Hearing only “Quit” gave no indication of that change. The original
+quit or refusal now includes a count and action if an earlier edit
+succeeded. For example, you may hear “Quit, 1 scheduled”. Cancelling
+before anything changes keeps Org’s response. (=49ec43c3c=)
+
+** Deleting tasks
+
+With region commands enabled, ~C-k~ deleted only the first selected
+task. It now follows Org’s selection and confirmation settings.
+If =org-agenda-confirm-kill= is nil, this can delete all selected
+tasks from the source without asking. With confirmation enabled,
+refusing the second deletion reports the one that succeeded.
+(=cf8d87e4a=)
+
+** Properties and effort
+
+The source command and Agenda both read the task title. Neither
+identified the edit. A single change now names the property or
+gives the effort, then reads the title once. Arbitrary property
+values stay out of the confirmation. You can still review the
+existing value at Org’s prompt. Selected tasks receive the edits
+Org requests. The result counts unchanged tasks separately.
+(=d5798fa31=)
+
+** Archive tags
+
+Toggling the archive tag could play two sounds while changing only
+the first task. A single task now gives the tag action and title.
+A group gives one sound and the number changed, even if the command
+added the tag to one task and removed it from another. (=8309ba9ec=)
+
+** Tag edits
+
+Agenda uses a separate tag command for a region. Emacsvox could open
+the single task editor instead, leaving other tasks untouched. You now
+hear “s to set, r to remove” before answering. The result counts only
+changes and reports unchanged tasks separately. A single task gives the
+tags added or removed and its title once. (=df2180430=)
+
+** Agenda navigation and outline paths
+
+The file name could interrupt a new row or repeat after a failed
+step. Moving with ~n~, ~p~, ~N~ or ~P~ now reads the row first.
+With message speech and outline display enabled, the same submission
+includes the file name or title and the full parent path. The source
+keeps its voices and protected spans. Org still controls point and
+the echo area. (=601f04ffa=)
+
+The empty final line and failed item steps sounded like successful
+selections. They now report the agenda boundary without the selection
+sound. Holding ~n~ or ~p~ used to queue an urgent error on each
+repeat. A rapid series now gives the boundary once. Org still signals
+each error to the command loop. (=601f04ffa=, =e3e48ccf0=)
+
+** Agenda time grid
+
+A scheduled task at 10 am could say the name of a drawing character
+five times before its title. A whole row now omits drawing characters
+from the generated time field. Dotted and 12-hour grid rows use the
+usual clock reading. A time range, a custom word after the time and
+symbols in the title survive. Partial reads retain the display text.
+(=a7b2ece00=)
+
+** Reading an entry from Agenda
+
+Space and Delete could repeat the same agenda row while the source
+window scrolled. Space now plays the selection sound and reads the
+visible part of the entry. A menu or mouse preview reads the same
+passage with its usual sound. A scroll reads only newly exposed text
+after the scroll sound. Recent Feedback records where the reading
+starts. With a separate source window, focus stays in Agenda.
+(=0f92a987a=)
+
+A truncated line is read in full. A wrapped page finishes its last
+word so the next page can start with the following word. Org controls
+drawer visibility. Delete before Space says “No entry window”.
+Holding a scroll key gives one boundary message. On each Emacs version,
+30 graphical cases kept the same displayed ranges and point as before.
+Listen for the transition from heading to body and for rapid changes
+of direction with long entries. (=0f92a987a=)
+
+If Emacs reused the selected window, the reading could start at
+the last visible heading. With Apples selected and Bananas below,
+Org opened Apples but speech read Bananas. The reader now saves
+point before measuring the page. The 25 mixed graphical cases
+passed on both Emacs versions and compiled Emacs 31. All six
+preview and held key cases also passed with Org 9.8.13.
+(=aef88a462=)
+
+** Flashcard titles and answers
+
+An Org heading used as a question carried a heading role into a
+learning event. Presentation failed before Org SRS installed its
+confirmation. The number keys could then rate an unseen answer.
+The card now supplies the role for its own speech, leaving the
+heading intact in the document. The question phase blocks an
+early rating even if speech fails. (=d505944b4=)
+
+The first reveal could say only “Answer” when a card used named
+Front and Back sections. The review hook ran before Org SRS
+unfolded the answer. Reading now follows the confirmation hooks
+that show the card. (=77bb1f329=)
+
+** Flashcard review and scheduling
+
+After quitting, suspending or finishing a review, the repeat command
+could present an unrelated heading as the question or answer. It now
+loses the old item and restores the previous speech module on exit.
+(=297c3998b=)
+
+Postponing changed the date but left the card active. Org SRS
+advances only on an interactive call. The speech wrapper now
+preserves that call and limits the confirmation to its continuation.
+A rejected undo or redo can no longer announce success on a later
+review. (=523161982=)
+
+Creating a card echoed parts of the scheduling drawer. Rating one
+read “space” from a private table. Internal log edits now leave
+speech to the review command. The next ordinary table move still
+reads its cell. (=7d595b67f=)
+
+Moving into a subheading changed what ~C-c C-l~ treated as the
+question. After widening, it could read answers from other cards.
+Review tracks the original entry and restores point and narrowing
+after reading it. (=e77a2957d=)
+
+Emacs 30 and 31 passed 19 graphical tests with Org SRS
+20260628.1143 and FSRS 20261128.443. Compiled Emacs 31 passed
+the same tests. Command checks included eleven card layouts,
+both message settings, all four ratings, creation, postponement,
+undo, refusal, exit and widening. Explicit secret marks on text
+and overlays stayed masked in questions, hints and answers.
+
+** Finishing and repeating a flashcard
+
+Suspending the last item said “Item suspended. Review complete.”
+Recent Feedback recorded only completion. A final rating, suspension,
+postponement, undo or redo now keeps its action alongside completion.
+The usual completion sound and wording remain. (=3f43b981c=)
+
+After moving into the question, ~C-c C-c~ could unfold the wrong
+section and say just “Answer”. Pressing it again could raise a Lisp
+error. Reveal now starts at the original card, restores point and
+narrowing, and reads the answer again on a second press. ~C-c C-l~
+still repeats the current side. (=04ff5a1ed=)
+
+All 19 graphical tests passed on Emacs 30 and 31 and compiled
+Emacs 31. One required a graphical frame. The command checks covered
+96 scheduling and review steps, 72 steps across twelve reviews with
+message speech on and off, and ten after widening. They checked the
+displayed answer, point, queued speech and recorded events.
+
+** Flashcard checks to finish
+
+Start from [[file:../../test/emacsvox-org-srs-tests.el][the Org SRS test]]
+=emacsvox-org-srs-repeat-stays-with-the-reviewed-entry=. Load Org SRS
+and check that the card and blank tests run in a graphical frame.
+
+1. Start a disposable Org SRS review with a study blank such as
+   =The capital is {{1}{Canberra}{city}}.=. Before reveal, ~C-e l~
+   can read “Canberra” through the display overlay. Check line, region,
+   word and character review on a blank and on a hidden card side.
+   Read the blank and hint until reveal, then the displayed answer.
+   Check the queue and Recent Feedback. Leave the source readable
+   outside review. Study blanks are independent of secret marks.
+2. With message speech on, start a fresh review. The “Continue with”
+   hint can interrupt the question. A cached message can hide this
+   on repeats. Keep the display and speak the actual binding once,
+   after the first question. Leave other messages alone.
+3. Run =org-srs-item-cloze-dwim= on several table cells. The internal
+   visit to the last field can take over speech. Check the edits from
+   =org-srs-item-cloze-table-fields= and give the number of blanks
+   created with one change sound.
 
 * Markdown
 
@@ -2234,6 +2941,55 @@ included the two table checks that skipped without it. Both versions
 passed all 37 focused graphical link and table tests at =611c2e6ac=.
 Later runs passed all nine link tests and all nine focused row tests
 on both versions. At =9b214a9a0= all 47 Markdown batch tests passed.
+
+** Reaching a Markdown heading through Outline
+
+With Outline minor mode enabled, a heading jump sent one section
+sound from Outline and another from the Markdown line reader.
+The line reader now owns that cue in both reading and editing
+modes. The title, voice and level still use the Markdown rules.
+The 135 graphical tests passed on Emacs 30 and 31 and compiled
+Emacs 31. (=a045f3f6b=)
+
+** Markdown heading and list navigation
+
+In Markdown and GFM, ~C-c C-n~ could report a heading on a list item.
+~C-c C-f~ could play two movement sounds and a button sound for one
+task. A list step now gives one movement sound for an ordinary item
+or one mark sound for a task. The task carries its state in both
+modes. Reading says “checked” or “unchecked”. Editing keeps the
+literal text. Reaching a working checkbox in a code example reads
+the code with the button cue. (=d61cac23d=)
+
+Sibling and parent heading moves now give the level. A zero count
+reviews the heading without a movement sound. An unsuccessful step
+names the missing heading or item in the requested direction. A step
+that reaches another heading reads it. Markdown keeps its own point
+movement and errors.
+
+All 128 graphical tests passed on Emacs 30 and 31 and compiled
+Emacs 31. Two required a graphical frame. On each version, 216 key
+sequences exercised both message settings with the installed and
+pinned Markdown Mode. The pinned revision also passed six focused
+tests. Another 516 command cases compared positions and errors with
+the original behaviour. Markdown raised the same errors in 40
+cases before and after the fix. Check the
+[[file:../../test/emacsvox-markdown-tests.el][Markdown step tests]] for roles, states, voices and cues.
+
+** Cycling a Markdown section
+
+=TAB= could start announcing the view and interrupt it with the
+title. =S-TAB= could read a line even after hiding it. Local changes
+now keep the view with its heading. The whole document cycles
+through all headings, top-level headings and all text. The speech
+names these views. The heading carries the folded state only if
+the entire section is folded. (=fb7eea35d=)
+
+In Markdown and GFM, =TAB= on the underline below a title could
+fold an earlier section or fail at the first heading. Interactive
+cycling now starts at that title. The title and underline identify
+the same heading for navigation, review and folding. Recheck both
+positions after a Markdown Mode upgrade. (=5909a93f0=)
 
 ** Heading titles
 
@@ -2278,15 +3034,265 @@ such as C# follows the punctuation setting. All 49 Markdown batch
 tests passed. Both versions passed nine focused graphical tests.
 (=fd67aab01=)
 
-** Reproduced cases to follow up
+** Reading code and its fences
 
-A shell comment in a fenced example can sound like a heading.
-Check the roles, voices and cues for other code lines too.
+A comment in a code example could sound like a heading. Checkbox
+syntax could trigger two mark sounds. A closing fence sounded like
+another opening. An explicitly protected language name could survive
+in semantic facts even when speech masked it. (=9888c2486=, =6a31e4c35=)
 
-Meta n and Meta p can claim a successful jump while staying on the
-same link. Check adjacent links in plain Markdown Mode as well.
-A link with no label or destination can raise an empty submission
-error. Check explicit table reading separately from line reading.
+Line reading follows Markdown Mode’s code boundaries. A working
+checkbox keeps its button sound in a sample. Reading mode says
+“Code block” with the language, then “End of code block” at the
+closing fence. Rules can match =:markdown-code-part= with =opening=,
+=body= or =closing=. See =emacsvox-markdown-code-close-customization=
+for examples that replace or suppress the closing sound and words.
+
+** Reading and changing tasks
+
+An embedded button could start the task sound again. Numbered items
+lost their checked state. Line reading gives one mark sound and keeps
+the state, list kind and voices. Reading mode names the state even
+when the item has no title. (=60150fb96=)
+
+A checkbox edit could be silent. =C-c C-x C-x=, =C-c C-d= and button
+activation now give one change sound and the new state and item.
+Try toggling from a continuation line and inside a code sample.
+The dedicated shortcut says “No checkbox” when there is none.
+Programmatic changes stay quiet. (=14df36bc2=)
+
+** Navigating links
+
+At an edge, =M-n= or =M-p= could name the current link again.
+Both commands now leave point in place and say “No next link” or
+“No previous link”. A link without a label or destination gives
+the button sound and “Empty link”. (=e7972fa35=)
+
+With adjacent links, Markdown Mode could skip a link or open its
+neighbour. In View mode, Emacs could also adjust point after speech.
+Interactive jumps now check which link the opener can follow and
+preserve that position. The opener and programmatic searches keep
+their original behaviour. (=cfd8e01a7=)
+
+Use =[One](a)[Two](b) [Three](c)= and try both directions. Include
+images, reference links and wiki links. A graphical test sends real
+keys and intercepts the destination before a file or browser opens.
+The two Emacs versions and compiled Emacs 31 each passed 68 graphical
+tests and 98 key checks. The installed and pinned packages each passed
+67 batch tests with one graphical skip. A separate Emacs 31 check
+covered 4,480 movements through pairs and triples. Listen for the
+link voice, the single task sound and the change back from code.
+
+At the final link, =M-n= could return to its label through the URL.
+It now gives the boundary message and keeps point. Both graphical
+Emacs versions passed 4,480 movements through adjacent pairs and
+triples, including mixed link types. (=da9002a9f=)
+
+** Partial lines and reading mode
+
+A prefix before =C-e l= could read the whole line. A minus sign
+alone could raise a Lisp error. A positive prefix now reads from
+point. Zero or a negative prefix reads up to point. The requested
+text is literal in either mode. All 120 partial reads passed on
+each Emacs version and with compiled Emacs 31. (=fc72a8342=)
+
+Reading mode could skip a footnote definition or say its label
+twice. It now reads the label once and keeps the note. An inline
+footnote starts a new word. Reading a reference definition gives
+its name and destination without claiming a jump. (=a0ce123c8=)
+
+Reading mode also mistook punctuation in code spans and escaped
+symbols for markup. It now preserves those characters for the
+speech engine. Check the same example with punctuation set to
+some and all. Both settings passed 92 graphical examples on
+each Emacs version. (=4e8c53f87=)
+
+** Backspace
+
+Backspace could delete two letters but name only the last one.
+It also sent a protected letter to speech, Recent Feedback and
+diagnostics. The reader now captures what Markdown removes. It
+names punctuation and newlines, says “dot” for a protected value
+and “Deleted hidden text” for a wholly folded range. A selection or
+outdent keeps its own confirmation. The edits were identical before
+and after the fix. (=b3c0edacc=)
+
+The combined Markdown, editing and region suite passed 97 graphical
+checks on Emacs 31 and 96 on Emacs 30 with one version-specific
+skip. The 27 focused checks passed with compiled Emacs 31. Listen
+for the edit tone with and without a spoken character.
+
+** Following a link to another buffer
+
+A custom link handler could temporarily use an undisplayed buffer
+and announce it as the destination. Following a local link also
+bypassed protection on the destination title. Speech now follows
+the selected window and uses its protected buffer name. The 116
+link cases kept the same destinations. All 82 graphical tests passed
+on both Emacs versions with the installed and pinned Markdown Mode,
+and on compiled Emacs 31. (=9f5eb4511=)
+
+** Opening the destination from context
+
+=C-c C-d= followed local links and wiki links in silence. It now
+identifies the selected destination once, as =C-c C-o= does. A browser
+handoff or a switch inside an undisplayed buffer stays quiet.
+(=a030d603b=)
+
+** Reference labels and voices
+
+Markdown copied plain text into a new definition and into the list
+of uses. Speech could then reveal an explicitly protected label or
+read a muted word. The copied label keeps its speech properties.
+The list still has its original text and destinations, and typing
+an address after a new definition does not inherit the mask.
+(=af6d824d4=)
+
+The list of uses also lost the document’s Voice Lock setting and
+local face mappings. It now starts with a copy so you can adjust
+the list independently. Twelve cases on each Emacs version tested
+the first reading, review and return through the button.
+(=bf33498ed=)
+
+** References and footnotes
+
+=C-c C-d= could jump in silence. Returning from a footnote also
+omitted the line. Successful jumps now give one movement cue and
+the destination. A list of uses starts with the first label and
+its line number. The View instructions stay on screen. (=928356fe8=)
+
+A missing definition is a different outcome. When Markdown inserts
+one, you hear “Definition created” and the line. The direct command
+says “No reference link” on ordinary text. Both commands keep the
+address editable. Checks compared 218 actions on each version.
+(=258ea6caa=)
+
+** Adding a checkbox
+
+=C-c C-d= and =M-x markdown-insert-gfm-checkbox= could add a box
+silently. A successful insertion gives one change cue, “Checkbox
+added” and the item. The action remains audible if an overlay
+covering the item extends over the new box. The title stays
+protected. The checks covered 100 actions on each version. All
+93 graphical Markdown tests passed with the pinned package on
+Emacs 30 and 31 and with compiled Emacs 31 and the installed
+package. Two tests need a frame. (=1952a740e=)
+
+** Reading source tables in Org and Markdown
+
+The shared table reader could speak protected data or titles,
+including on leaving the table. It also dropped the document's
+voices. Reading now captures the selected source spans at the time
+of the command. The table index can stay cached when an overlay
+appears or disappears. Values use the document's voices. Titles
+keep their distinct voices and respect explicit emphasis and muting.
+(=d997b4425=, =25be83b2b=)
+
+A refused copy says “Nothing copied” without Save. Accepted copies
+keep speech protection through markup removal, kill review and
+paste, including escaped brackets in an Org filename. Checks
+covered cells, rows, columns, surrounding public text and a
+separate clipboard. (=baac39af4=, =0bfa1c298=)
+
+Folded text could run words together or leave only punctuation.
+=emacsvox-folded-content-feedback= defaults to one ellipses sound
+per reading and “Hidden text” for a wholly folded value. You can
+choose sound, speech or both. A fully folded value keeps the words
+when icons are off. The reader records the folded state only for
+content included in the reading. Copying retains the original value.
+Ordinary line reading keeps its existing cues. (=ea757ce9e=)
+
+Each graphical version passed 192 voice and protection checks,
+94 copy checks and 224 fold readings. Compiled Emacs 31 repeated
+them at the corresponding checkpoints. Listen for the item and
+ellipses sounds with several folds in a single row.
+
+** Markdown cell identity
+
+The shared reader described every result as a table row, even
+after leaving the table. A cell is now =markdown-table-cell=.
+A row keeps =markdown-table-row=. The fields
+=:markdown-table-row-number= and =:markdown-table-column-number=
+count from one, including the header and skipping separators.
+=:markdown-table-presentation= identifies the part being read.
+Prose after a table has no cell coordinates. All 136 graphical
+Markdown and table tests passed on both versions and compiled
+Emacs 31. (=5420ee382=)
+
+** Editing Markdown tables
+
+Tab, Backtab and Return read the destination cell with its configured
+titles and empty value. A new row at the end used to sound like a
+move. Moving, adding and deleting rows and columns now describe the
+edit once, with the destination cell or “Table separator”. The
+=:markdown-table-action= field lets a rule change the words or sound
+for one operation. An ordinary newline at a row boundary stays an
+ordinary edit. Checks included physical Tab and Shift Tab events in
+a graphical frame. (=4684a7878=)
+
+Alignment and column swaps rebuilt rows from plain text. A protected
+or muted word could then be read aloud. Emacsvox restores explicit
+speech marks to the same values and leaves unchanged overlays alone.
+If the edit removes a fold, only the announcement for that key skips
+the previously folded words. Later review follows the document.
+Checks compared 240 edits with protected and voiced text and 264
+edits with folds on each Emacs version, including Undo.
+(=f758911cb=, =c68a9f3fc=)
+
+** Markdown column boundaries and transposition
+
+The reader counted an extra column after two backslashes before
+a pipe. Alignment split a wiki link when support was enabled only in
+the document. The reader and alignment now respect those boundaries.
+Changing wiki link support invalidates the earlier column positions.
+With wiki links off, the pipe still separates cells. (=86a08618f=)
+
+An alignment could delete the last digit in a row with no closing
+pipe. Emacsvox checks the parser's result with a closing pipe and
+accepts just the missing final character. Transposing could lose extra
+values, split inline code, duplicate a heading or include a separator
+as data. For an interactive transpose, Emacsvox prepares irregular
+rows for Markdown and keeps speech marks with each value. A failed
+transpose restores the original text and point. (=c762005d5=,
+=07d2a8407=)
+
+After a Markdown Mode upgrade, retest with Emacsvox disabled.
+In GFM mode use a table with no outer pipes, a heading of
+=Fruit | Colour | Count=, a separator of =---|---|---= and rows
+=Pear | Green | 3= and =Apple | Red | 22=. Run Tab, alignment and
+transpose separately. Check both numbers, one copy of the heading
+and no separator text in the transposed data. Repeat with one more
+value than the heading has and a literal pipe inside inline code.
+Retire each workaround when the editor preserves those values.
+
+Direct alignment and transpose identify the change and destination
+once. The actions =align= and =transpose= have their own rule values.
+An alignment inside Tab leaves the result to Tab. (=fe77ca791=)
+
+Outside a table, =M-x markdown-table-align= could overwrite the
+next line, including the header of a real table. The direct command
+now reports “Not at a table”. Calls from other Markdown commands
+still run. After an upgrade, try direct alignment in plain Markdown
+Mode without Emacsvox, in the middle of a word on the line before
+a table. Check that the entire document and point stay intact.
+(=27eb5e6ad=)
+
+All 157 graphical Markdown and table tests passed on Emacs 30
+and 31 and compiled Emacs 31. The final checks covered 223 command
+cases per run, including physical Tab and Shift Tab. Separate batch
+checks covered 168 variations in table shape and values on both
+versions.
+
+** Local links with a section name
+
+Markdown Mode drops a section such as =#reads= when it opens a
+local file. You now hear “Section link not followed” after the
+destination name, or on its own if you stayed in the same buffer.
+A custom handler that moves within the document gives the movement
+sound and the destination line. Point and window selection matched
+plain Markdown Mode in 18 cases on each Emacs version. All 116
+graphical Markdown tests passed on both versions and with compiled
+Emacs 31. (=7939989d3=)
 
 * Search and replacement
 
@@ -2355,6 +3361,30 @@ A replacement can expand captured text from a masked match. Repeating
 its question could reveal that text. The preview now keeps protection
 through expansion and replay.  (=60262eb37=)
 
+Accepting the replacement could also strip the mask. Reading the
+result disclosed the word and kept it in Recent Feedback and
+diagnostics. Replace and Query Replace now protect copied parts of
+a match, including repeated groups, case changes and a template
+edited with =\?=. Public words around them remain readable.
+(=d181e4b6f=)
+
+A backreference could lose an explicit voice and make a muted
+word audible. Replace and Query Replace now retain explicit
+voices on reused text. New literal words remain readable.
+The destination mode still controls ordinary highlighting and
+folds. Checks on both Emacs versions covered 42 voice cases and
+122 cases with protected text. (=008284c14=)
+
+** Undo inside Query Replace
+
+Emacs saves the original letters without their text properties.
+Pressing =u= or =U= could disclose a restored word at the next
+question and on later review. Query Replace now keeps the original
+masks until the command finishes. Test two adjacent deletions at
+the same position, including identical words where only one has a
+mask. The text, point and command results matched the original
+across 163 cases per Emacs version. (=e213a42ca=)
+
 ** Finding a protected query elsewhere
 
 Even when the query itself was masked, reading the match could disclose
@@ -2367,6 +3397,16 @@ diagnostics and Recent Feedback.  (=801966402=)
 A replacement preview ending at a line break could read the following
 row. The preview now starts at the proposed match, identifying the text
 affected by the next answer.  (=a3dd7a2af=)
+
+Automatic Replace Regexp highlights the first match while checking
+whether you need to edit the replacement. Speech read the old line
+and recorded a move even when a Lisp program was replacing text.
+You now hear the line only for a question or an editable template.
+Check =\?= and an escaped backslash before a question mark.
+All 47 graphical search tests passed on both Emacs versions and
+compiled Emacs 31. The 64 command checks per version included
+entering both prompts and comparing the resulting counts.
+(=b0f72e822=)
 
 ** Replacement totals
 
@@ -2513,6 +3553,15 @@ native replacement.  (=1b4b742a5=)
 
 * Magit
 
+** Copying a change
+
+The confirmation could import another application’s clipboard.
+It now follows the accepted copy. Copying one side of a hunk
+also lost protection when Magit removed the diff prefixes.
+The saved text now retains those masks. The checks included
+119 graphical tests and 80 hunk comparisons on synthetic changes.
+(=8a88c2762=, =d9d533b8c=)
+
 ** Fetching repositories
 
 The repository list read each path twice and said “done” after a failed
@@ -2632,6 +3681,11 @@ A space after a protected phrase could reveal the phrase in a buffer
 name, even before you heard its header. Speech, Recent Feedback and
 diagnostics now keep the protection at word boundaries. A match inside
 a longer word stays readable.  (=f5cc9f6e4=)
+
+An explicit protection mark on a title also covers the same phrase
+before a file extension. For example, if the header protects “Oranges”,
+quitting Help keeps the name private in “Oranges.md” while leaving the
+extension audible. Ordinary file names have no such mark. (=2f7647322=)
 
 ** The first line in a protected buffer
 
@@ -2866,6 +3920,25 @@ readings, so the device and audible warning still need checking.
 
 * Speech delivery and interruption
 
+** Spoken Caps Lock reminders
+
+When you choose Speech for keyboard reminders, “Caps Lock” should
+follow the letter you type. On servers without native replacement,
+a reminder sent a stop after the letter. A newer request can now
+replace a pending one without cutting off speech. This applies to
+replaceable output with no interruption requested. Navigation,
+modifier reminders and actual lock changes still interrupt older
+speech. (=6c9e29e0d=)
+
+The 132 command checks compared both Emacs versions with three
+speech configurations. On the older protocol the fix removed eight
+unwanted stops in each Emacs version. Both newer configurations kept
+the same output. All 367 delivery and character checks passed in
+each graphical Emacs and in compiled Emacs 31. All 19 Caps Lock
+checks passed on a private X display, including modifier keys,
+focus changes and normal typing. Listen for the end of the letter
+and the start of the reminder during rapid typing.
+
 ** Workstation connection status
 
 A failed notification connection could expose protected details in
@@ -2928,6 +4001,11 @@ history entries. The reader now stops first when interruption is on.
 The left, right or display sound travels with the text in a single
 inspection. Each part of the text keeps its voice.
 (=099c4f574=)
+
+A bookmark drew an “x” in the margin. Navigation spoke that character
+after a heading or checkbox. The margin cue remains. Explicit overlay
+review says “Bookmark”. A real “x” in the text still reads normally.
+(=0e2a5c037=)
 
 ** Echo area cues
 
@@ -3001,6 +4079,20 @@ its own shell and viewport buffers. Other modes retain control of their
 prompts.  (=d8cc83871=)
 
 * EWW and electronic books
+
+** Copying a link
+
+A missing link could replay an old kill. A Google result saved
+two addresses, leaving the tracking URL available on the next
+paste cycle. Copy now saves the clean destination once and leaves
+the clipboard alone when there is no link. With messages on, you
+hear EWW’s explanation. (=62da5617a=)
+
+On a repeat, EWW can look up a redirect. The reader confirmed
+the old address before the response. It now confirms a saved
+redirect only while you are on the same link. The 48 simulated
+responses per Emacs version included a second occurrence of the
+same address and a page rendered again. (=3943dbced=)
 
 ** Filter choices from an earlier page
 
@@ -3183,6 +4275,65 @@ and zero reads the current entry. Overshooting stops on the nearest
 book. The boundary messages are “First book”, “Last book” and
 “No books”. (=51052fad4=)
 
+** Opening and refreshing the EPUB shelf
+
+Opening the shelf could play a completion sound, then cancel the
+opening sound. Deleting a file also gave both refresh and delete
+cues. Internal refreshes now stay quiet. The opening sound precedes
+the header. Save, redraw, refresh and file deletion identify the
+EPUB action in the speech plan. (=d3df18971=)
+
+Graphical tests used disposable books, one and two speech connections
+and shelves with and without a header. Emacs 31 passed all 73 reading
+checks with source and byte-code. Emacs 30 passed 72. The comparison
+with the native DOM text reader requires Emacs 31.
+
+** Calibre library and shelf scans
+
+A space in the Calibre library path could create a second, empty
+database. The reader now opens the configured file read-only and
+distinguishes missing SQLite, an unreadable database and an empty
+search. A failure keeps the last good results. Tests used SQLite
+3.46.1 with apostrophes, newlines and =@@= in metadata. (=1325d4ca9=)
+
+A shelf scan could import a backup, skip =Book.EPUB= or try to read
+a directory as a book. A damaged book could leave earlier additions
+in memory even though the shelf still looked empty. Add, remove and
+refresh now check the file type and extension. Recursive scans keep
+line breaks in filenames. The shelf changes only after all the new
+books have been read. (=3203520bf=)
+
+** Counts and the Calibre result list
+
+A search claimed four additions for one new book, then three for none.
+Shelf commands now count actual additions or removals, even with
+message speech off. A repeat can say “No new books” or “No books
+removed”. The results still list every matching format. An empty
+search clears the old list. (=7fa7824bf=)
+
+Slash could land on the list title. Return at the end of a result
+line could fail. Slash now opens at the first result and reads it,
+or says “No Calibre results” without leaving the shelf. Return opens
+the selected directory from anywhere on its row. (=d5faca721=)
+
+The 83 graphical checks passed on Emacs 31 with source and byte-code.
+Emacs 30 passed 82 and skipped the native DOM reader comparison.
+Another 32 directory operations and 76 Calibre commands per run used
+temporary shelves and a real SQLite database.
+
+** Switching Calibre libraries
+
+Changing the library in Customize could still search the old database
+and add a book from the new library. The default database now follows
+the selected library. A database path set in Lisp stays in effect.
+Slash and Return keep each result in its original library, even
+when both libraries have the same folder names. (=e7418e593=)
+
+Each run exercised 84 commands with temporary directories and
+SQLite. All 84 graphical reading tests passed on Emacs 31 with
+source and byte-code. Emacs 30 passed 83 and skipped the native
+DOM reader comparison.
+
 ** Acting at the end of a shelf row
 
 Sorting moved each book’s text but left the file identity on its
@@ -3358,6 +4509,12 @@ A playback hint could interrupt the destination line or overlap it
 on a second speaker. Media jumps now append “Press semicolon to play”
 to the line on the main speaker. The key name remains audible with
 punctuation off. (=8d0340a32=)
+
+When a media link shared a line with a password field, masking
+the value split one destination into three feedback records.
+The reader now keeps the destination identity across the masked
+value. Check the line, playback hint and single record together.
+(=36b0ff57d=)
 
 ** Checking the tags at point
 
@@ -3775,6 +4932,24 @@ stopped the opening sound. Message now presents the opening followed
 by the line or the configured blank-line cue. The speech data
 distinguishes the compose view from its header or body.  (=fe69c73a2=)
 
+=C-x m= could cancel that opening by reading the same header a
+second time. The outer command now checks whether Mail or Message
+already announced this draft. The 38 graphical tests passed with
+source on Emacs 30 and 31 and byte-code on Emacs 31. Separate
+checks covered other windows and frames and the Notmuch agent.
+No mail was sent. (=fe1fa6fb8=)
+
+Mail read From even when point was in To. It now reads the line
+at point, including when a setup hook chooses a different field.
+Notmuch replies could announce an empty line before inserting
+the quotation. The opening now waits for the reply and reads
+the actual line, including the sender’s address when present.
+(=bcda99d87=)
+
+All 39 graphical composition tests passed in Emacs 30, Emacs 31
+and compiled Emacs 31. Another 29 commands per run opened test
+drafts in Mail, Message and Notmuch without sending them.
+
 ** Moving to a header
 
 A header jump could cut off the movement sound and lose the name
@@ -3883,7 +5058,385 @@ line. At the first or last search result, the boundary is reported
 once. Calling =notmuch-show-next-thread= to select a result reads
 that row.  (=d789aa5c5=)
 
+** Archiving the last search result
+
+The last archive could announce “End of search results” before
+repeating the boundary with the confirmation. The combined result
+now owns the speech for =a=, =A= and Space. Other messages and
+Notmuch's own display stay intact. All 48 archive cases kept the
+same tags, positions and destinations in a disposable mail database.
+The 167 graphical checks passed with both Emacs versions using
+Notmuch 20261128.1533 and the pinned revision =094744b3f6f5=.
+Compiled Emacs 31 also passed. Five tests need a frame. (=d6dd44875=)
+
+** Saving attachments individually and together
+
+When Notmuch could only save a part, asking to view it could
+confirm a view even after a declined overwrite. The result now
+follows the actual save. Check Return on the attachment and
+=. v= with an unknown binary format. (=bd75e16df=)
+
+With =w=, declining every overwrite could still confirm a save.
+The confirmation now requires at least one file written. Tests
+compared 37 actions with the resulting files on each Emacs version.
+All 167 graphical checks passed on Emacs 30 and 31 and with compiled
+Emacs 31. Five of these checks need a frame. (=51afc8140=)
+
+The final “Done” could still follow a refusal. The command now counts
+files actually written, distinguishes a message with no attachments
+from one where you skipped every file and reports partial progress
+if a later prompt quits or a write fails. (=3f4460e62=)
+
+Return on the attachment button could play just the button sound or
+add it to Save. Return now confirms the same result once anywhere
+on the row. Tests press the button and compare the resulting text,
+attachment visibility and files. (=1f24196e0=)
+
+** Paging and headers
+
+Space, =b= and Delete could move through search results silently.
+They now read the selected thread or name the boundary. Repeating
+Return at the end gives the boundary again. An empty list has its
+own response. Checks compared 172 actions with the selected thread,
+windows and queued feedback on each Emacs version. (=4297b36e5=)
+
+In a closed message, =h= changes which headers will appear when you
+open it. In an open message, it shows or hides them immediately.
+The command now distinguishes these cases. With just one header,
+there may be no text to toggle. You hear “No additional headers”
+without a sound. (=3a6cabddc=, =344a536df=)
+
+** Tagging messages and threads
+
+A crossed out tag could sound like a current one. Search and Show
+summaries now read current tags. After tagging a filtered search,
+Notmuch's row can differ from the database until you refresh.
+The summary follows the row. (=afb9537a4=)
+
+A tag confirmation could read an unrelated thread or message.
+A selection or whole search now reports the number of threads
+targeted. In Show, =*= counts messages in the thread. Where the
+row cannot establish the change, you hear “Tag changes applied”.
+The =k= menu follows the action you chose, even if another message
+already had the tag. (=5de33c989=, =6dde58f2b=)
+
+The rule fields =:mail-threads-targeted=, =:mail-messages-targeted=
+and =:mail-attachments-saved= distinguish the scope of a tag operation
+from the number of files written. The generated reference lists
+all three. (=de572702f=) Checks included zero saved files,
+Recent Feedback and matching each count in a rule. Tests on a local
+mail database checked menu actions against tags, selection and speech.
+All 177 graphical tests passed on Emacs 30 and 31 and with compiled
+Emacs 31. Five of these tests need a frame.
+
+** Undoing a Notmuch tag action
+
+After =C-/=, Search announced a refresh and other views could stay
+silent. Undo reverses the tag operation across its query. It can
+remove a tag that one message already had. You now hear the operation
+once, such as “Undo. Remove flagged”. A failed refresh still gives a
+warning. Rules can match =tag-undo= in =:mail-action-kind=. The facts
+omit queries and message identifiers. (=210e96b41=)
+
+In 82 commands per run, checks compared the tag history, database
+and speech in Search, Show, Tree and the unthreaded view. They
+included 35 successful undos and 12 attempts with empty history.
+All 179 graphical checks passed on Emacs 30, Emacs 31 and compiled
+Emacs 31. The standalone runner now sets up the library paths before
+loading the table reader. Both source and compiled runs passed 174
+checks and skipped the five that need a frame. (=d3e6d482b=)
+
+** A second warning after a failed search
+
+When a search failed, Emacsvox gave a short warning. Notmuch then
+reported the full query in a message. Speech could read it over the
+warning after you had left the search. The warning now stands alone.
+The diagnostic remains available in Notmuch. Global refresh stays
+quiet. (=f81ba696a=)
+
+All 180 graphical checks passed on Emacs 30, Emacs 31 and compiled
+Emacs 31. Another 81 cases per run used delayed searches in a local
+mail database, with one and two speech connections. They covered
+switching windows and frames, returning, killing the search buffer,
+empty searches, failures and all four completion settings.
+
+** A delayed search in Recent Feedback
+
+A delayed count or failure could name a buffer you switched to.
+The source is now the search buffer. Its name can include a query
+in Recent Feedback and optional diagnostics. The spoken notice
+omits the query. Tests also checked masking of protected names.
+All 182 graphical tests and 81 delayed cases passed on both versions
+and compiled Emacs 31. With separate speech connections, the count
+can reach its connection before the selected row. Listen for overlap.
+(=fe4cf4390=)
+
+** Processing a Notmuch Tree result in order
+
+If another result arrived during the first preview, the next thread
+could appear before the first thread's replies. An early process exit
+could put the end marker above the replies and hang Emacs. The tree
+now handles further results and the final marker in order after the
+current thread. The ordinary process sentinel still collects errors.
+(=8251f1e81=)
+
+Recheck after upgrading Notmuch. Run plain Notmuch in a separate
+Emacs with a timeout. Insert two threads of three messages in two
+chunks. Wait in =notmuch-tree-show-message-in= while the second
+chunk and the exit arrive. With =20261128.1533= on Emacs 30 and 31,
+25 milliseconds could reproduce the early exit. Retire the workaround
+when both threads reliably stay together and one end marker follows
+all six messages. Tests also covered early and late errors.
+
+** Moving through Notmuch Tree and the flat list
+
+In the flat list, =n=, =p=, =N= and =P= moved silently. They now
+read the sender and subject with the message's status cues. Only
+threaded views describe the reply relationship. (=a653bab00=)
+
+The first row could sound like a new selection when the key did
+not move. Return on the end marker could be silent. Both views now
+distinguish an empty list and either boundary, even on repeated
+commands. A newly opened preview can still announce the current row.
+(=36efbed4d=)
+
+All 185 graphical checks passed on Emacs 30 and 31 and compiled
+Emacs 31. Another 263 commands per run compared destinations with
+plain movement before the fixes, including 96 boundary checks.
+The terminal run passed 180 and skipped five graphical cases.
+
+** Changing Notmuch lists and reading a preview
+
+Changing threads or switching between Tree and the unthreaded list
+could try to read the destination before the first result arrived.
+The list now announces the selected row or an empty result only
+when ready and still in focus. A later request supersedes an
+earlier one. (=ad3dceca8=)
+
+Up and Down read literal columns in the flat list. They could
+also lose the status cues or report a blank line at the end.
+They now use the same summary and boundaries as message movement.
+Use =C-e l= for the text of the line. (=dbe37c333=)
+
+Space and Delete scrolled a preview silently. They now read the
+newly exposed text with the scroll sound. Space reaching a different
+message gives its summary. A missing preview and the beginning
+of a message each have their own explanation. (=442543124=)
+
+A refused quit could sound like a successful close. If the buffer
+stays open, you hear “Buffer still open”. Closing just the preview
+reads the selected row. Leaving Search, Show or either list plays
+Close and reads the destination name and any distinct header,
+including when a prefix on a movement key closes a list.
+(=75e7cb144=)
+
+** Identifying a Notmuch list in speech rules
+
+Tree and the flat list shared the value =other=. The summary and
+its fields lacked the view altogether. Use =:mail-view-kind tree=
+or =:mail-view-kind unthreaded= to distinguish them. The view stays
+with the sender, subject and reply level. It also follows a
+message opened or scrolled in a split preview. A full-window
+message is independent of the original list. (=843e0d9fd=)
+
+All 190 graphical tests passed in Emacs 30 and 31 and compiled
+Emacs 31. The batch run passed 183 and skipped seven graphical
+cases. Checks with a disposable mail database compared 333 commands
+per run with their speech plans. A rule muted the subject only
+in the unthreaded list. Listen for interruption when switching
+threads quickly and closing or scrolling the preview.
+
+** Polling in Search
+
+=G= interrupted speech twice with the progress messages before a
+refresh. With message speech on, “Polling mail” now joins the queue
+once. The refresh still uses its own completion setting. A speech
+failure leaves mail retrieval and its errors intact. (=2f030d0c2=)
+
+All 192 graphical Notmuch tests passed on both Emacs versions and
+with compiled Emacs 31. Each run also covered 42 search cases using
+a temporary mail database with one or two speech connections. Checks
+included overlapping searches, arrivals before and after a refresh,
+a closed search and a failed search. Counts stayed with their source.
+
+** Running the preview checks
+
+Two Tree tests for Space and Delete need a visible message window.
+The batch integration gate rejected both skips. The graphical
+integration gate now runs both tests. (=5c551e09f=)
+
+With master at =83800ba6e= and the audit at =5c551e09f=, the combined
+tree passed all 1,215 tests in =make integration-test= and all 35 in
+=make graphical-integration-test=. The separate compiled Notmuch run
+passed 185 and skipped seven that require a graphical frame. All seven
+ran in the graphical integration suite.
+
+** Notmuch checks to finish
+
+Listen for the timing of overlapping counts and row speech on one
+connection. Check the opening sound and attribution in a reply.
+See [[*Opening a draft][Opening a draft]].
+
 * Shell and other Comint buffers
+
+** Input deletion and end of file
+
+In Emacs 31, =C-d= could report one deletion twice because Comint
+delegates to another interactive command. Both tested versions
+could speak a protected character, report an edit for zero or name
+the wrong letter for a negative count. The optional Eshell input
+bindings had similar problems. Feedback now follows the actual
+deletion. Repeated keys replace queued speech. Comint and Eshell
+confirm EOF only after sending it. In Eshell an unsent draft or a
+closed buffer could previously sound like a successful send.
+(=1136103e1=, =751ca6471=)
+
+With Eshell's optional input keys, Backspace at the start or =C-d=
+at the end of a draft could beep without identifying the boundary.
+Both now name the boundary. At an empty prompt, =C-d= can send EOF,
+bury the buffer or close it. On leaving Eshell, the close sound
+precedes the destination name and any distinct header. A refused
+exit stays quiet. All 100 graphical Shell, Comint and Eshell tests
+passed on both versions. Checks with a foreground process confirmed
+that only a successful send reported EOF. (=8855b5431=)
+
+In Sage Shell, =C-d= could say it sent EOF when no send took
+place. Confirmation now follows the send when messages are on.
+The checks used an isolated process and compared 26 commands
+on each version and compiled Emacs 31. All 99 graphical Shell,
+Comint, Eshell and Sage checks passed. (=2f0878b6d=)
+
+The separate =sage-shell:send-eof= command sent EOF silently.
+It now gives the same confirmation as =C-d= when message speech
+is on and the send succeeds. The tests used a pipe process in
+Sage Shell mode. Listening with a Sage session remains open.
+(=b3986ee35=)
+
+** Reviewing the previous result
+
+In Eshell, =C-c C-r= and =C-M-l= could fail without a mark or
+read an unrelated range. In Shell, =C-c C-r= treated the previous
+cursor position as the end of the result. A repeat could lose
+all the text. Both readers use the output boundaries and keep
+the prompt and draft out of speech. Eshell's =C-c M-o= reads the
+first marked line. Review leaves point and mark where the command
+put them. (=9571c52e6=, =7371a5a10=)
+
+With a new prompt or a silent command, =C-c C-r= in Shell or Comint
+could leave you waiting for a result. It now says “No output” each
+time without the movement sound. Tests compared the point, mark,
+draft and kill ring in 63 Bash cases per version. (=1187bb825=)
+
+** Clearing output
+
+After =C-c C-o= cleared the output, speech failed because the
+process output role cannot describe a state change. The old
+test replaced the reader before it checked the facts. The new test
+checks delivery, including the prefix that copies the cleared text.
+Emacsvox reports a change to the session and avoids replaying
+Comint's replacement message and prompt through autospeak.
+(=7ec3e17fa=)
+
+In Shell and Comint, text joined to a repeated prompt could stay on
+screen and disappear from a prefix copy. Clearing now includes the
+last word when the same prompt preceded the command. An explicit
+shell prompt change or an unknown prompt leaves the last line
+alone. An empty result or repeated clear leaves the buffer and kill
+ring alone. You hear “No output”. Reviewing a real blank line keeps
+the movement sound and blank line cue. Tests covered 183 Bash
+commands on each version and compiled Emacs 31. (=5c51e9a2d=)
+
+In Eshell an empty Return left earlier prompts in the result. Clearing
+could copy a prompt before failing on its protected text. Review,
+marking and clearing now stop at the first prompt after the command.
+A prefix copies only the cleared result. You hear “Output cleared”
+once. If no result is available, you hear “No output” and keep the
+banner, draft, selection and kill ring. A real blank line keeps its
+line cue. Checks included 155 commands on each version and compiled
+Emacs 31, with repeated narrowing, extra prompts and output identical
+to the clear notice. (=f1a9f5077=)
+
+** Killing part of an input line
+
+In Eshell, =C-c C-u= read the entire line even when it removed
+only the first few letters. In Comint, a refused or empty edit
+could play the deletion sound. Both now confirm what the command
+removed. Earlier Eshell transcript text stays distinct from the
+current draft. (=16002ac24=)
+
+** Cycling through arguments
+
+When =C-c .= replaced an argument, the old end could fall inside
+the replacement or past the end of the buffer. Speech could read
+one letter, go silent or raise an error. The reader now uses
+Comint's insertion marker and keeps one paste cue with the latest
+argument. An out-of-range index can still leave a space in the
+buffer. A quick repeat could still read the earlier argument. A
+missing argument now replaces pending speech with “No such argument”
+and gives no paste cue. (=e611e8134=, =bf3f6ba07=)
+
+** History and split input
+
+On a failed recall, =C-c C-x= read the current draft over the
+explanation. Moving back to the draft could describe it as an
+entry in history. Feedback now follows an actual recall and
+distinguishes restored input. (=bdcef4c7d=)
+
+Comint saves unfinished input as plain text. A return through
+history could speak a protected value and lose a voice or mute.
+History and history Isearch now keep explicit speech marks on
+matching drafts. A temporary highlight stays behind. Tests used
+a marked example in an unfinished command, including an overlay
+and a second line. (=cb6eb0e59=)
+
+History recall read only the first line. A numeric message could
+interrupt a prefix search, and an empty draft gave just a sound.
+Shell and Comint now read the complete input once. Returning to a
+draft starts with “Input restored”, including an empty draft.
+Direct restoration stays quiet if nothing was recalled. Without
+a saved choice, =C-c C-x= gives its explanation each time even
+with message speech off. Tests compared 186 history and draft
+commands on each version and compiled Emacs 31. (=cc13fb830=)
+
+On multiline input, =C-c SPC= announced the first line before
+the split. A read-only buffer could get the same confirmation.
+Speech now follows the completed edit and reads the line you
+just finished. (=5730ec3cd=)
+
+** Partial Shell output
+
+When narrowing hides part of the result or prompt, clearing could
+move output into a draft or put the notice after the prompt. Now
+you hear “Widen to clear output” and keep the buffer and kill ring
+intact. Review still reads the accessible text. Tests covered 227
+Bash cases on each version and compiled Emacs 31. (=cbc02a9d4=)
+
+While an Eshell command was running, review, marking and clearing
+could omit the last chunk. All three commands include the output
+received so far. Tests covered 109 Eshell commands per run, including
+a clear followed by further output. (=36173b575=)
+
+** Recognising prompts and output
+
+After a prompt change, Bash could leave the old prompt at the end
+of the new one. Clearing with a prefix copied and erased the beginning
+of the new prompt. An explicit prompt change now invalidates the old
+match. Clearing keeps an uncertain final line intact. (=dcd26d4ea=)
+
+Comint treats an unfinished line as a possible prompt. When Bash
+printed “Pine” and then “apple”, the first part used the prompt
+voice. The temporary highlight could persist on later review.
+Confirmed output now drops that highlight while retaining its
+other voices. Prompts keep their voice. Tests covered 64 slow Bash
+cases and 90 graphical Shell and Comint checks on Emacs 30 and 31
+and compiled Emacs 31. (=c59587270=)
+
+** History and input checks to finish
+
+Bash can send identical bytes for output followed by a familiar
+prompt and an indirect change to a longer prompt with the same
+ending. Try dynamic prompts and shell hooks. Listen for interruption,
+the returned draft and the timing of the exit cue.
 
 ** Prompt after a command
 
@@ -3914,6 +5467,243 @@ Both lists failed on Emacs 30 because the reader called an Emacs 31
 function. On Emacs 31, reading the original candidate or history item
 could expose a masked value. Both lists now use the displayed text and
 keep the original choice for Return.  (=1938bd158=)
+
+* Flyspell
+
+** Choosing a correction interface
+
+Disabling the optional chooser could stop setup. A missing interface
+could also leave keys pointing to unavailable commands. Setup now
+leaves Flyspell's keys alone when disabled and loads the chosen
+interface before installing keys. A missing module still gives a
+diagnostic. (=ac87181b3=)
+
+** Highlighting, voices and undo
+
+Clearing a spelling highlight could erase the word's earlier voice,
+mark the document as changed and add an undo step. It could also
+fail in read-only text. Ordinary overlay removal already restores
+the original voice. The extra edit is gone. (=316c74e57=)
+
+A spelling highlight could keep using an old voice after a mapping
+changed. Preview could also use the wrong voice. Reading now resolves
+the live mapping and respects muted text beneath a spelling highlight.
+Compare preview and reading with a local face mapping. (=d648c329d=)
+
+** Cycling and choosing a replacement
+
+=C-.= moved point while looking up the corrected word. Repeating it
+could then act on another word. With no correction, it could replay
+an unrelated message. Feedback now follows the inserted text and
+the suggestions for this invocation. Explicit secrets stay protected
+on replacement. Check repeated corrections inside a word and at its
+end, with and without a pause. (=292ce554b=)
+
+The optional chooser could read “today” after fixing an earlier word
+and move point even after a quit. The feedback now follows the actual
+insertion, including multiword replacements, and leaves point where
+the command put it. A temporary highlight cannot override source
+muting in the confirmation. Check =C-x .=, =C-;= and =C-'=.
+All 26 command cases kept Flyspell's text and final point. The 70
+graphical checks passed in Emacs 30 and 31 and compiled Emacs 31.
+Two need a frame. Tests used Hunspell with the Australian English
+dictionary and flyspell-correct 20260106.955. (=def9c5e63=)
+
+The built-in previous-word command calls the correction routine
+from Lisp. Its list of suggestions could disclose an explicitly
+marked word and leave the correction unprotected. The suggestions
+and the new word now keep the same protection as a direct correction.
+Muted or folded text stays out of automatic speech. Check =C-;=
+without the optional chooser. Run
+=M-x flyspell-auto-correct-previous-word= twice. All 108 command
+comparisons retained the original edits and positions, including
+44 cases with marked text. (=896c84dfe=)
+
+Cycling could queue an earlier suggestion as the original word
+came back. =C-.= now reads the inserted word once. The original
+gets the configured spelling cue. A check without a correction can
+say “Already correct”, “No word” or “No suggestions”. Match
+=spelling-result= to customise one result. The tests include
+a rule that removes the selection sound only on correction.
+All 35 cycling comparisons kept the same edits. (=b539bd5ba=)
+
+With quick keys, the last thing spoken could be a digit or the
+number of suggestions. The chooser now confirms the word inserted
+with standard completion and Vertico. Tests check the last queued
+words after the prompt closes. (=330c4b03e=)
+
+An explicit mute could disappear on the second correction. A voice
+or mute assigned to the whole word now follows corrections in
+Flyspell and Ispell. Partial emphasis and ordinary highlighting
+stay under the editing mode's control. Checks compared 49 edits
+and the next line review on each version. (=986cccc0f=)
+
+** Native suggestion prompt
+
+The chooser repeated the original spelling after the question.
+Choices, the default and a status line could disclose explicitly
+marked letters. The prompt now names the original once and keeps
+the marked word and its suggestions private. Try Tab and a spelling
+review in both standard completion and Vertico. All 22 prompt
+cases passed on both Emacs versions. (=a17f5d27f=)
+
+** Checking a spelling with Ispell
+
+Keeping a spelling with Space could erase a voice in the middle
+of the word. The prompt also changed the meaning of a newline in
+the shared syntax table. Ispell now highlights its own speech
+copy, identifies the misspelling in the plan and keeps one prompt
+even when Flyspell has flagged the same word. Check the voice on
+the word and the correction keys. (=9d58dc589=)
+
+Ispell uses a plain copy of the word in its =M-$= status and
+replacement prompt. That copy and the choices now respect explicit
+secret marks.
+The inserted correction keeps a speech mask, even when only part
+of the original was protected. On Emacs 31, =C-u= before a choice
+can save a global abbreviation. Its announcement and replay now
+respect the mask. The actual abbreviation still works and the
+visible log entry still contains both words. (=00093438d=)
+
+A quiet check could replay a message from a different command.
+After a correction, it could announce the old spelling. Feedback
+now uses the current outcome. A refused resume, exit or suspension
+gets no completion sound. Only a region or buffer check can leave
+a position for =C-u M-$= to resume. Test corrections, Space,
+=x=, =X= and =C-g=, including a check inside a comment.
+(=b4cb7ef79=)
+
+The spelling and overlay suite passed all 80 graphical tests on
+Emacs 31, including a fresh compiled run. On Emacs 30, 79 passed
+and the abbreviation test was unavailable. Of the 80, five need a
+frame. Comparing 54 commands with and without the Ispell adapter
+showed the same text, return values, positions and resume markers.
+
+Checking a single comment or string and running =M-x ispell-continue=
+could end silently. Both commands now report completion, exit,
+suspension or refusal. A refusal that names a different buffer uses
+its protected title. Both resume commands leave Ispell's original
+return value intact. (=a9065fb50=)
+
+On a monochrome terminal, Ispell deleted the word and inserted
+plain text to highlight it. Even pressing Space to keep the
+spelling could lose a voice or secret mark and move a marker.
+With highlighting on, Ispell now uses its overlay on monochrome
+terminals too. Checks covered VT100 and colour terminals with
+ordinary, block and disabled highlighting. (=46514d21d=)
+
+After a numbered choice or Space, =M-$= could give just the
+completion sound. A buffer check could end in silence. A word
+check now identifies the corrected or kept spelling. An
+interrupted check gives the resume keys only when a position
+remains available. The result is available to rules and Recent
+Feedback. Checks compared 129 commands on Emacs 30 and 31 and
+compiled Emacs 31, including typed replacements. (=2e275e355=)
+
+** Spelling cues during movement and checks
+
+With only the earcon enabled, Recent Feedback recorded Help with
+no source or spelling event. With a tone, moving into a misspelled
+word counted as editing. Both now identify Flyspell and the
+spelling error. You can distinguish navigation from editing and
+an explicit word check in a rule. The existing sound follows the
+letter in the speech queue. On a server without native replacement,
+trying to replace the cue could stop the letter. (=2f3be96b0=)
+
+The 206 command checks covered both Emacs versions. They compared
+the sequence of letters, words, sounds and stops and checked the
+occasion of 64 spelling events. The graphical suite passed all
+239 tests on Emacs 31 from source and byte-code. On Emacs 30,
+237 passed and two were unavailable. Listen for the timing of the
+earcon as you enter an error with the arrow keys.
+
+With icons off, a spelling tone could play on line review but
+go missing as you entered the same word or checked its spelling.
+The tone now follows its own setting during movement and editing.
+Of 206 checks, 56 recovered the missing tone. Other queued output
+was unchanged. Whole-buffer checks stay quiet. (=b4e4ce27e=)
+
+** Moving to the next misspelling
+
+After a failed =C-,= jump, line reading could interrupt the
+explanation or play only a blank-line tone. The reader now checks
+the flag at the destination. On failure it says “No more
+misspelled words” each time. A successful wrap includes the
+direction with the line when message speech is on. All 119
+command cases per version kept Flyspell's movement. (=7c7d765bb=)
+
+Recheck a misspelling at the first character after upgrading
+Emacs. In plain Emacs 31.0.90 with Hunspell, type “Speling here.”
+at the start of an empty buffer and flag the word. From the end,
+repeat =C-,= to wrap. The flag at position one is skipped even
+after wrapping. Emacs 30.2 finds it. Emacsvox leaves navigation
+to Flyspell.
+
+The spelling sample read a flagged word even when its face was
+muted and spelling voices were off. The preview now honours the
+same mute as line reading. Check Space in the spelling menu after
+changing the face mapping. With the voice on, the spelling voice
+takes precedence over emphasis. Clearing the flag restores the
+emphasis. (=cd44a47c2=)
+
+The optional chooser could return silently when it found no flagged
+word in the requested direction. The previous and next commands and
+=C-;= now say “No more misspelled words”. Reaching a word and skipping
+it or quitting the chooser remains distinct. Each Emacs version ran
+160 directional checks and 26 keyboard checks with ordinary completion
+and Vertico. (=c1ac1759f=)
+
+** Buffer checking with a debug log
+
+=M-x ispell-buffer-with-debug= omitted the result when message
+speech was off. It now shares the completion, exit and suspension
+feedback of =ispell-buffer=. Ispell still controls its debug log.
+Across 77 cases on each version the edits, results and resume points
+stayed the same. (=ebc9396e7=)
+
+** Rapid and region corrections
+
+After =C-u C-;=, the last word could stand for a whole series of
+corrections. Cancelling a second prompt could replay the first
+replacement. Rapid and region checks now count changes, including
+those made before cancellation. A single-word check still reads
+the replacement. The 246 comparisons per version included both
+completion frontends, direction changes, skips, cancellations
+and protected words. (=8d5688d90=)
+
+The combined spelling suite passed all 79 graphical tests on
+Emacs 31, including compiled code. Emacs 30 passed 78 and skipped
+the abbreviation test. Eight checks require a frame.
+
+** Spelling in code and mail
+
+With Hunspell and the Australian English dictionary, both Emacs
+versions checked comments, strings, subjects and draft prose.
+The tested identifiers, quoted mail, addresses and signatures
+stayed unflagged. Checks included Lisp, Python, Mail, Message and
+Notmuch drafts, typing and movement in both directions.
+
+** Repeated words
+
+Flyspell can highlight both occurrences of a misspelling or the
+second word in a pair such as “the the”. Line reading used the
+configured sound. Entering either kind of highlight could lose it.
+Typing or checking an adjacent repetition could also give no cue.
+These paths now use the spelling settings once per flagged word.
+Flyspell still decides which repetitions to flag. Region and buffer
+scans remain quiet. (=10784090b=)
+
+The 55 graphical spelling checks passed on Emacs 30 and 31 and
+compiled Emacs 31. For the settings restart test, make the required
+Transient version available to the child Emacs too. Hunspell checks
+covered typing, movement, review and the exceptions in text, code
+and mail. Compare the spoken words, voices and queued sounds.
+
+** Flyspell checks to finish
+
+Listen for timing on repeated =C-.=, the return to the original
+spelling, the prompt and the voice after leaving a menu. Try ordinary
+text, code and mail.
 
 * IRC monitoring
 

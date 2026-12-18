@@ -75,5 +75,29 @@
     (should (= original-calls 0))
     (should (equal query "Artist Song"))))
 
+(ert-deftest emacsvox-empv-copy-reports-the-accepted-link-once ()
+  "Read the saved link once, including with EMPV event display on."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (empv-youtube-results-mode)
+    (let ((inhibit-read-only t) (empv-log-events-to-file nil)
+          (emacsvox-speak-messages t)
+          (command 'empv-youtube-results-copy-current))
+      (insert (propertize "Title" 'empv-youtube-item
+                          '((title . "Sample") (videoId . "Reed"))))
+      (goto-char (point-min))
+      (dolist (show '(t nil))
+        (let* ((empv-display-events show)
+               (expected "https://youtube.com/watch?v=Reed")
+               (out (emacsvox-test--check-copy 'empv command expected)))
+          (should (string-search (concat "q {" expected " ") (car out)))
+          (should (= 2 (length (split-string (car out) "^q "))))
+          (emacsvox-test--check-copy 'empv command nil)
+          (let* ((kill-transform-function (lambda (_) "Filtered%20Link"))
+                 (out (emacsvox-test--check-copy 'empv command "Filtered%20Link")))
+            (should (string-search "Filtered%20Link" (car out)))
+            (dolist (text (cons (car out) (cddr out)))
+              (should-not (string-search "Reed" text)))))))))
+
 (provide 'emacsvox-empv-tests)
 ;;; emacsvox-empv-tests.el ends here
