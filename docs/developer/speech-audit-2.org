@@ -39,8 +39,8 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =8855b5431= the branch differs from =2c27b7204= in
-109 Lisp files, including 60 integrations, and 101 test files.
+integrations. At =f1a9f5077= the branch differs from =2c27b7204= in
+109 Lisp files, including 61 integrations, and 102 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -81,7 +81,7 @@ Org 9.8.13, revision =e24d7f830=, on both Emacs versions without
 Emacsvox. All 29 Agenda tests at =ad92fd038= passed with that version.
 Recheck the final row guard after an Org upgrade.
 
-The 94 graphical Shell, Comint and Eshell checks passed on Emacs
+The 104 graphical Shell, Comint and Eshell checks passed on Emacs
 30 and 31 and compiled Emacs 31. Two required a graphical frame.
 The command probes compared edits, positions and speech in Bash
 and Eshell, including 120 history and 160 split-line cases on
@@ -4797,10 +4797,27 @@ mail database checked menu actions against tags, selection and speech.
 All 177 graphical tests passed on Emacs 30 and 31 and with compiled
 Emacs 31. Five of these tests need a frame.
 
+** Undoing a Notmuch tag action
+
+After =C-/=, Search announced a refresh and other views could stay
+silent. Undo reverses the tag operation across its query. It can
+remove a tag that one message already had. You now hear the operation
+once, such as “Undo. Remove flagged”. A failed refresh still gives a
+warning. Rules can match =tag-undo= in =:mail-action-kind=. The facts
+omit queries and message identifiers. (=210e96b41=)
+
+In 82 commands per run, checks compared the tag history, database
+and speech in Search, Show, Tree and the unthreaded view. They
+included 35 successful undos and 12 attempts with empty history.
+All 179 graphical checks passed on Emacs 30, Emacs 31 and compiled
+Emacs 31. The standalone runner now sets up the library paths before
+loading the table reader. Both source and compiled runs passed 174
+checks and skipped the five that need a frame. (=d3e6d482b=)
+
 ** Notmuch checks to finish
 
-Check undo after a tag menu action, search refresh after switching
-buffers, tree navigation and replies. Listen for the relative timing
+Check search refresh after switching buffers, tree navigation and
+replies. Listen for the relative timing
 of search status cues and for interruptions on repeated commands.
 
 * Shell and other Comint buffers
@@ -4863,6 +4880,16 @@ Emacsvox reports a change to the session and avoids replaying
 Comint's replacement message and prompt through autospeak.
 (=7ec3e17fa=)
 
+In Eshell an empty Return left earlier prompts in the result. Clearing
+could copy a prompt before failing on its protected text. Review,
+marking and clearing now stop at the first prompt after the command.
+A prefix copies only the cleared result. You hear “Output cleared”
+once. If no result is available, you hear “No output” and keep the
+banner, draft, selection and kill ring. A real blank line keeps its
+line cue. Checks included 155 commands on each version and compiled
+Emacs 31, with repeated narrowing, extra prompts and output identical
+to the clear notice. (=f1a9f5077=)
+
 ** Killing part of an input line
 
 In Eshell, =C-c C-u= read the entire line even when it removed
@@ -4912,12 +4939,14 @@ just finished. (=5730ec3cd=)
 
 ** History and input checks to finish
 
-Verify a single “Output cleared” for =C-c C-o=. Check silent
-commands, blank lines, a result joined to the prompt, repeated
-clears, the copy prefix and actual output resembling a flush marker.
-In Eshell, empty Returns can leave earlier prompts in the result.
-Check review, marking, clearing and the kill ring before any command,
-after an empty Return and after clearing output. Listen separately
+Check Shell and Comint clear feedback, repeated clears, the copy
+prefix, blank results and a final line joined to the prompt. Bash
+can send the same bytes if the prompt changes to a longer one that
+ends with the old prompt. Leave uncertain text in place.
+
+While an Eshell command is running, the prompt module can put the
+end of the result before the latest output chunk. Check whether to
+include that chunk for review, marking and clearing. Listen separately
 for interruption, the returned draft and the timing of the exit cue.
 
 ** Prompt after a command
