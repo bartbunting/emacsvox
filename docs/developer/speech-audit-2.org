@@ -39,7 +39,7 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =843e0d9fd= the branch differs from =2c27b7204= in
+integrations. At =bcda99d87= the branch differs from =2c27b7204= in
 109 Lisp files, including 61 integrations, and 102 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -100,8 +100,8 @@ to the test profile.
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
    sounds, queued output and replay.
-2. Check [[*Calibre checks to finish][Calibre searches]] and the other integrations.
-   Confirm additional feedback before adding it.
+2. Continue the other integrations in priority order. Confirm
+   additional feedback before adding it.
 3. Reconcile the manual with bounded reading, the Vertico sole match
    setting, Shell, EWW, EPUB, Markdown, Notmuch and spelling. Check the generated
    reference. Run the full unit, integration, graphical and documentation
@@ -4066,13 +4066,18 @@ Emacs 30 passed 82 and skipped the native DOM reader comparison.
 Another 32 directory operations and 76 Calibre commands per run used
 temporary shelves and a real SQLite database.
 
-** Calibre checks to finish
+** Switching Calibre libraries
 
-After switching the library in Customize, the next search still
-queried the old database. Return on an earlier result opened a
-similarly named directory in the new library. Check that default
-database selection follows the library, explicit paths still work
-and each result keeps its original location.
+Changing the library in Customize could still search the old database
+and add a book from the new library. The default database now follows
+the selected library. A database path set in Lisp stays in effect.
+Slash and Return keep each result in its original library, even
+when both libraries have the same folder names. (=e7418e593=)
+
+Each run exercised 84 commands with temporary directories and
+SQLite. All 84 graphical reading tests passed on Emacs 31 with
+source and byte-code. Emacs 30 passed 83 and skipped the native
+DOM reader comparison.
 
 ** Acting at the end of a shelf row
 
@@ -4679,6 +4684,17 @@ source on Emacs 30 and 31 and byte-code on Emacs 31. Separate
 checks covered other windows and frames and the Notmuch agent.
 No mail was sent. (=fe1fa6fb8=)
 
+Mail read From even when point was in To. It now reads the line
+at point, including when a setup hook chooses a different field.
+Notmuch replies could announce an empty line before inserting
+the quotation. The opening now waits for the reply and reads
+the actual line, including the sender’s address when present.
+(=bcda99d87=)
+
+All 39 graphical composition tests passed in Emacs 30, Emacs 31
+and compiled Emacs 31. Another 29 commands per run opened test
+drafts in Mail, Message and Notmuch without sending them.
+
 ** Moving to a header
 
 A header jump could cut off the movement sound and lose the name
@@ -4977,9 +4993,9 @@ threads quickly and closing or scrolling the preview.
 
 ** Notmuch checks to finish
 
-Notmuch can insert a citation after Message announces an empty body.
-Compare the reply with the finished draft. Check concurrent searches
-and the timing of incoming mail before closing the audit.
+See [[*Opening a draft][Opening a draft]] for replies. Check concurrent searches and
+the timing of incoming mail. Listen for the change from the opening
+sound to the attribution in a reply.
 
 * Shell and other Comint buffers
 
