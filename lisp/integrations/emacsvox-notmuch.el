@@ -947,7 +947,8 @@ before its separate error process closes the diagnostics buffer."
                (forward-line -1)
                (looking-at-p "End of search results\\.\n\\'")))
     (setq emacsvox-notmuch--tree-speech-context nil)
-    (emacsvox-notmuch--search-boundary-feedback 'forward)))
+    (emacsvox-notmuch--search-boundary-feedback 'forward)
+    t))
 
 (defconst emacsvox-notmuch--tree-message-commands
   '(notmuch-tree-next-message notmuch-tree-prev-message
@@ -1047,9 +1048,19 @@ before its separate error process closes the diagnostics buffer."
       emacsvox-notmuch--advice)
 
 (defun emacsvox-notmuch--tree-line-navigation-p ()
-  "Return non-nil when ordinary line navigation is reading a threaded Tree."
-  (and (eq major-mode 'notmuch-tree-mode) (not notmuch-tree-unthreaded)
+  "Return non-nil during line movement in either Notmuch message list."
+  (and (eq major-mode 'notmuch-tree-mode)
        (eq emacsvox-aural-submission-occasion 'navigation)))
+
+(defun emacsvox-notmuch--tree-line-feedback ()
+  "Use the selected message's facts for ordinary arrow navigation."
+  ;; Line movement supplies a generic focus event.  Let the list identify
+  ;; the message and its states or report that we reached a boundary.
+  (let ((emacsvox-aural-submission-facts
+         (unless (equal emacsvox-aural-submission-facts '(:events (focus-entered)))
+           emacsvox-aural-submission-facts)))
+    (unless (emacsvox-notmuch--tree-end-feedback)
+      (emacsvox-notmuch--tree-feedback))))
 
 (defun emacsvox-notmuch--view-kind ()
   "Return the presentation kind of the current Notmuch view."
@@ -1211,7 +1222,7 @@ whose final newline precedes the next message's sender.  Preserve point
 and folding while presenting the visible row through the core path."
   (cond
    ((and (not (car arguments)) (emacsvox-notmuch--tree-line-navigation-p))
-    (emacsvox-notmuch--tree-feedback))
+    (emacsvox-notmuch--tree-line-feedback))
    ((and (eq major-mode 'notmuch-show-mode) (invisible-p (point)))
     (save-excursion
       (let ((origin (point)))
@@ -1230,7 +1241,7 @@ and folding while presenting the visible row through the core path."
     (original &rest arguments)
   "Speak the selected Tree message during visual-line navigation."
   (if (emacsvox-notmuch--tree-line-navigation-p)
-      (emacsvox-notmuch--tree-feedback)
+      (emacsvox-notmuch--tree-line-feedback)
     (apply original arguments)))
 
 (push
