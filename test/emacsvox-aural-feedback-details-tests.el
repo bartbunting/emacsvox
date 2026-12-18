@@ -793,6 +793,26 @@
          (step 'backward-word 'close-object)
          (step 'backward-word nil))))))
 
+(ert-deftest emacsvox-aural-feedback-details-toggle-headings-own-their-cues ()
+  "Review part of either toggle without adding a generic button sound."
+  (emacsvox-test--with-feedback-report
+   (emacsvox-test--feedback-field "Message count")
+   (emacsvox-aural-feedback-details-toggle)
+   (emacsvox-test--feedback-field "Message count")
+   (dolist (word '("count" "voice spans"))
+     (search-forward word)
+     (let ((start (- (point) (length word))))
+       (should (button-at start))
+       (should-not (get-text-property
+                    0 'auditory-icon (emacsvox-aural-source-substring start (point))))
+       (let ((overlay (make-overlay start (point))))
+         (unwind-protect
+             (progn
+               (overlay-put overlay 'auditory-icon 'help)
+               (should (eq 'help (get-text-property
+                                  0 'auditory-icon (emacsvox-aural-source-substring start (point))))))
+           (delete-overlay overlay)))))))
+
 (ert-deftest emacsvox-aural-feedback-details-compact-voice-keeps-field-draft ()
   "The compact voice route previews the field and resumes the same draft."
   (emacsvox-test--with-feedback-report

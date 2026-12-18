@@ -601,11 +601,13 @@ Check the original line even when a selection begins or ends at the circle."
                   (put-text-property (1- end) end 'emacsvox-list-bullet t text))))))))))
 
 (defun emacsvox-aural--live-button (position)
-  "Return the identity of the active button at POSITION.
+  "Return the active button at POSITION when it needs a generic cue.
 Check the same properties as `button-at' without allocating a text
 button marker at every change of face."
   (when-let* ((button (get-char-property position 'button)))
-    (and (get-char-property position 'category) button)))
+    (and (get-char-property position 'category)
+         (not (get-char-property position 'emacsvox-aural--inhibit-button-cue))
+         button)))
 
 (defun emacsvox-aural-source-substring (start end &optional buffer)
   "Copy START through END from BUFFER with source presentation snapshots.

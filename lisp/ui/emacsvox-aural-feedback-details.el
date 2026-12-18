@@ -473,8 +473,8 @@ The existing sound override editor owns its separate unsaved rule draft."
      (emacsvox-aural-ui--expansion-text
       (format "Individual voice spans (%d)" (length indices)) expanded))
     (make-text-button start (1- (point)) 'follow-link t
+                      'emacsvox-aural--inhibit-button-cue t
                       'action (lambda (_) (emacsvox-aural-feedback-details--toggle-spans)))
-    (remove-text-properties start (point) '(auditory-icon nil))
     (put-text-property start (point) 'emacsvox-aural-feedback-target indices)
     (put-text-property start (point) 'emacsvox-aural-feedback-span-section indices)
     (when expanded
@@ -737,10 +737,10 @@ The existing sound override editor owns its separate unsaved rule draft."
           expanded)
           (propertize (emacsvox-aural-feedback-details--draft-label indices)
                       'emacsvox-aural-feedback-draft-label indices)))
+        ;; The heading already announces its fold state on entry and toggle.
         (make-text-button start (1- (point)) 'follow-link t
+                          'emacsvox-aural--inhibit-button-cue t
                           'action (lambda (_) (emacsvox-aural-feedback-details-toggle)))
-        ;; Visibility owns the heading's cue; generic button marking would duplicate it.
-        (remove-text-properties start (point) '(auditory-icon nil))
         (put-text-property start (point) 'emacsvox-aural-feedback-target indices)
         (when expanded
           (emacsvox-aural-feedback-details--insert-content indices)
