@@ -66,7 +66,7 @@
     (M-up resize "Resize up five rows") (M-down resize "Resize down five rows")
     (M-left resize "Resize left five columns") (M-right resize "Resize right five columns")
     (S-up pan "Pan up") (S-down pan "Pan down") (S-left pan "Pan left") (S-right pan "Pan right")
-    (?c window "New window") (?n window "Next window") (?p window "Previous window")
+    (?c create "New window") (?n window "Next window") (?p window "Previous window")
     (?\M-n window "Next window with alerts") (?\M-p window "Previous window with alerts")
     (?l window "Last window") (?\( session "Previous session") (?\) session "Next session")
     (?L session "Last session") (?d detach "Detach") (?\C-z suspend "Suspend")
@@ -702,7 +702,8 @@ A remote terminal can paint this after the request acknowledgement."
   (let ((kind (plist-get request :command)))
     (when (or (assq kind emacsvox-eat--tmux-fields) (assq kind emacsvox-eat--tmux-lists)
               (assq kind emacsvox-eat--tmux-scroll-views) (memq kind '(numbers clock)))
-      (list :command kind :window id :deadline (plist-get request :deadline)))))
+      (list :tool 'tmux :command kind :window id :deadline (plist-get request :deadline)
+            :parents (plist-get request :parents) :origin (plist-get request :origin)))))
 
 (defun emacsvox-eat--tmux-view (old before new)
   "Give a tmux control precedence over the apparent pane in NEW.
@@ -725,14 +726,15 @@ numbered tmux window can establish the position of its status row."
                                 (or (emacsvox-eat--tmux-overlay raw old before prior request)
                                     (emacsvox-eat--tmux-list raw prior request)
                                     (emacsvox-eat--tmux-scroll-view new prior request)))))
-              (origin (or (plist-get prior :origin) (emacsvox-eat--window-locations old before)
+              (origin (or (plist-get request :origin) (plist-get prior :origin)
+                          (emacsvox-eat--window-locations old before)
                           (emacsvox-eat--window-locations new raw))))
         (let ((panes (if prior (plist-get prior :panes)
                        (emacsvox-eat--tmux-pane-count (car (emacsvox-eat--window-locations old before t))))))
           (setq emacsvox-eat--outer-screen
                 (plist-put raw :mux-control (list :row row :window id :kind (plist-get control :kind))))
           (plist-put (emacsvox-eat--unresolved-view raw 'multiplexer) :mux-control
-                     (append control (list :row row :window id :origin origin :panes panes))))
+                     (append control (list :tool 'tmux :row row :window id :origin origin :panes panes))))
       new)))
 
 (defun emacsvox-eat--tmux-field-return (prior key origin view outer)
@@ -743,16 +745,16 @@ numbered tmux window can establish the position of its status row."
          (title (nth 4 location))
          (field (plist-get prior :field))
          (kind (plist-get prior :kind))
-         (change (emacsvox-eat--window-change origin after)))
+         (change (emacsvox-eat--window-change origin after 'select-object)))
     (when (eq (car id) 'tmux)
       (cond
        ((memq key '(?\C-g ?\e escape ?\C-c)) (list 'tmux-cancelled "Cancelled" 'close-object))
-       (change (list (car change) (cdr change) 'select-object))
+       (change)
        ((not (memq key '(?\r ?\n return))) nil)
        ((and (eq kind 'rename-session) (equal field (cadr id)))
-        (list 'tmux-position (format "Session %s, window %s" field (caddr id)) 'select-object))
+        (list 'tmux-position (format "Session %s, window %s" field (caddr id)) 'select-object 'window))
        ((and (eq kind 'rename-window) (equal field title))
-        (list 'tmux-position (format "Window %s, %s" (caddr id) title) 'select-object))
+        (list 'tmux-position (format "Window %s, %s" (caddr id) title) 'select-object 'window))
        (t (list 'tmux-request (if (eq kind 'command) "tmux command sent"
                                (concat (plist-get prior :heading) " requested"))))))))
 
@@ -798,7 +800,14 @@ Report only the position confirmed by VIEW in OUTER relative to ORIGIN."
                                  ((not (equal window bounds))
                                   (or (cadr (assoc bounds regions))
                                       (emacsvox-eat--region-name window bounds 'tmux)))))) ", ")
-          'select-object)))
+          'select-object 'window)))
+
+(defun emacsvox-eat--tmux-position-cue (action)
+  "Choose the same cue for ACTION from a menu or a prefix key."
+  (pcase action
+    ((or 'split 'create) 'open-object)
+    ('zoom 'window-resize)
+    (_ 'select-object)))
 
 (defun emacsvox-eat--tmux-menu-action (menu key)
   "Identify the default action of KEY in MENU, including Return."
@@ -842,7 +851,7 @@ the result of a destructive command."
     (let* ((after (emacsvox-eat--window-locations view outer t))
            (menu (emacsvox-eat--tmux-menu-action prior key))
            (destination (car after))
-           (change (emacsvox-eat--window-change origin after))
+           (change (emacsvox-eat--window-change origin after (emacsvox-eat--tmux-position-cue menu)))
            (session-change (not (equal (cadar destination) (cadr (caar origin))))))
       (cond
        ((and (memq (plist-get prior :kind) '(windows sessions))
@@ -852,8 +861,7 @@ the result of a destructive command."
          destination (or session-change (eq (plist-get prior :kind) 'sessions))))
        ((and (eq (plist-get prior :kind) 'pane-menu) (eq menu 'kill)
              (emacsvox-eat--tmux-pane-closed prior origin (car after) 'close-object)))
-       (change (list (car change) (cdr change)
-                     (pcase menu ('split 'open-object) ('zoom 'window-resize) (_ 'select-object))))
+       (change)
        ((and after (eq menu 'mark))
         (or (emacsvox-eat--tmux-command-result (list :command 'mark :mark (plist-get prior :mark))
                                                origin view outer)
@@ -875,15 +883,15 @@ the result of a destructive command."
    ((eq (plist-get prior :kind) 'confirm)
     (let* ((after (emacsvox-eat--window-locations view outer t))
            (location (car after))
-           (change (emacsvox-eat--window-change origin after))
-           (icon (pcase key (?y 'y-answer) ((or ?n ?N) 'n-answer) (_ 'close-object))))
+           (icon (pcase key (?y 'y-answer) ((or ?n ?N) 'n-answer) (_ 'close-object)))
+           (change (emacsvox-eat--window-change origin after icon)))
       (cond
        ((not (eq (caar location) 'tmux)) nil)
        ((memq key '(?n ?N ?\e escape ?\C-g))
         (list 'tmux-cancelled "Cancelled" icon))
        ((and (eq key ?y) (equal (plist-get prior :target) "pane")
              (emacsvox-eat--tmux-pane-closed prior origin location icon)))
-       (change (list (car change) (cdr change) icon))
+       (change)
        (t (list 'tmux-control "Confirmation closed" icon)))))))
 
 (defun emacsvox-eat--tmux-dimensions (location)
@@ -958,7 +966,7 @@ an UNCHANGED screen can justify a single-pane reply."
          (prior (plist-get request :control))
          (key (plist-get request :key))
          (command (plist-get request :command))
-         (notice (plist-get view :tmux-notice)))
+         (notice (or (plist-get view :tmux-notice) (plist-get control :notice))))
     (or (and notice (not (equal (plist-get request :serial) emacsvox-eat--update-serial))
              (list 'tmux-window-notice
                    (or (and (eq (nth 3 notice) 'help) (emacsvox-eat--tmux-binding-line (nth 2 notice)))
@@ -966,11 +974,8 @@ an UNCHANGED screen can justify a single-pane reply."
                    (nth 3 notice)))
         (emacsvox-eat--tmux-control-result control prior key origin view outer)
         (emacsvox-eat--tmux-command-result request origin view outer)
-        (when-let* ((change (emacsvox-eat--window-feedback
-                             origin view outer (and unchanged (eq command 'cycle)))))
-          (list (car change) (cdr change)
-                (when (eq (car change) 'tmux-position)
-                  (pcase command ('split 'open-object) ('zoom 'window-resize) (_ 'select-object)))))
+        (emacsvox-eat--window-feedback
+         origin view outer (and unchanged (eq command 'cycle)) (emacsvox-eat--tmux-position-cue command))
         (when (and (plist-get request :label)
                    (or prior unchanged (plist-get request :notice)
                        (memq command '(mark refresh paste delete-buffer pan rotate swap layout resize reset-pan)))

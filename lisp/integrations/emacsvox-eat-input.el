@@ -1287,40 +1287,76 @@ record a confirmation answer as field input."
               (plist-put (copy-sequence emacsvox-eat--screen-snapshot) :mux-control next)))
       (setq emacsvox-eat--mux-request
             (list :tool tool :key event :control control :label label :operation operation
+                  :parents (plist-get control :parents)
                   :edit action :count count :serial emacsvox-eat--update-serial :partial nil :wait-until wait
                   :deadline (emacsvox-eat--mux-deadline wait)))
-      (when label (emacsvox-eat--mux-await-result (plist-get control :origin))))))
+      (when label (emacsvox-eat--mux-await-result (emacsvox-eat--mux-path control))))))
+
+(defun emacsvox-eat--mux-input-control ()
+  "Return the visible control that consumes ordinary input, if any."
+  (let ((control (plist-get emacsvox-eat--screen-snapshot :mux-control)))
+    (unless (memq (plist-get control :kind) '(notice blank)) control)))
+
+(defconst emacsvox-eat--mux-prefix-keys '((?\C-a . screen) (?\C-b . tmux))
+  "Default prefix events and the programs that consume them.")
+
+(defun emacsvox-eat--mux-claim-prefix (tool available start)
+  "Track a prefix for the first TOOL in AVAILABLE at or below START."
+  (when-let* (((< start (length available)))
+              (level (cl-position tool available :key #'caar :start start)))
+    (setq emacsvox-eat--mux-prefix
+          (cons emacsvox-eat--generation (seq-take available (1+ level))))))
+
+(defun emacsvox-eat--mux-prefix-command (binding event path parents)
+  "Remember BINDING for EVENT on PATH below PARENTS until the display settles."
+  (let* ((screen emacsvox-eat--screen-snapshot)
+         (origin (nthcdr (length parents) path))
+         (tool (caaar origin))
+         (command (cadr binding))
+         (wait (and (eq tool 'screen) (emacsvox-eat--gnu-screen-wait-until screen command event))))
+    ;; Starting a shell can outlast a normal redraw.  The first reply
+    ;; replaces this wait with the ordinary settling interval.
+    (when (eq command 'create)
+      (setq wait (max (or wait 0) (+ (float-time) emacsvox-eat--quiescence-maximum-delay))))
+    (setq emacsvox-eat--mux-request
+          (list :tool tool :key event :command command :label (nth 2 binding)
+                :parents parents :origin origin :serial emacsvox-eat--update-serial :wait-until wait
+                :notice (and (plist-get screen :tmux-notice) t)
+                :mark (when (eq command 'mark)
+                        (emacsvox-eat--tmux-mark
+                         (emacsvox-eat--mux-inside (or emacsvox-eat--outer-screen screen) parents)))
+                :deadline (emacsvox-eat--mux-deadline wait)))
+    (emacsvox-eat--mux-await-result path)))
 
 (defun emacsvox-eat--mux-pane-key (event count)
-  "Track one successfully delivered EVENT with COUNT copies in a pane or region.
-Use the ordinary settling timer even when there is no redraw.  A new
-input, a change of focus or a real result supersedes the request."
+  "Follow EVENT with COUNT copies through the visible window path.
+An outer prefix can interrupt an inner control.  When the outer
+program forwards its prefix, follow the key below that program.
+Only observe the delivered input, never send a second key."
   (let ((prefix emacsvox-eat--mux-prefix)
+        (owner (alist-get event emacsvox-eat--mux-prefix-keys))
         (screen emacsvox-eat--screen-snapshot))
     (setq emacsvox-eat--mux-prefix nil)
-    (when-let* (((or prefix (memq event '(?\C-a ?\C-b))))
+    (when-let* (((or prefix owner))
                 ((emacsvox-eat--mux-input-ready-p count))
-                (origin (or (plist-get (plist-get screen :mux-control) :origin)
-                            (emacsvox-eat--window-locations screen emacsvox-eat--outer-screen)))
-                (tool (caaar origin))
-                (leader (pcase tool ('screen ?\C-a) ('tmux ?\C-b)))
-                (identity (cons emacsvox-eat--generation (caar origin))))
-      (if (not prefix)
-          (when (eq event leader) (setq emacsvox-eat--mux-prefix identity))
-        (when-let* (((equal prefix identity))
-                    (binding (if (eq tool 'screen) (emacsvox-eat--gnu-screen-binding event)
-                               (emacsvox-eat--tmux-binding event)))
-                    (label (nth 2 binding))
-                    (command (cadr binding)))
-          (let ((wait (and (eq tool 'screen) (emacsvox-eat--gnu-screen-wait-until screen command event))))
-            (setq emacsvox-eat--mux-request
-                  (list :tool tool :key event :command command :label label :origin origin
-                        :serial emacsvox-eat--update-serial :wait-until wait
-                        :notice (and (plist-get screen :tmux-notice) t)
-                        :mark (when (eq command 'mark)
-                                (emacsvox-eat--tmux-mark (or emacsvox-eat--outer-screen screen)))
-                        :deadline (emacsvox-eat--mux-deadline wait))))
-          (emacsvox-eat--mux-await-result origin))))))
+                (path (or (emacsvox-eat--mux-path (plist-get screen :mux-control))
+                          (emacsvox-eat--window-locations screen emacsvox-eat--outer-screen))))
+      (let* ((control (emacsvox-eat--mux-input-control))
+             (available (if control (plist-get control :parents) path)))
+        (if (not prefix)
+            (emacsvox-eat--mux-claim-prefix owner available 0)
+          (when-let* (((emacsvox-eat--mux-prefix-current-p prefix emacsvox-eat--generation available))
+                      (tool (caaar (last prefix)))
+                      (binding (if (eq tool 'screen) (emacsvox-eat--gnu-screen-binding event)
+                                 (emacsvox-eat--tmux-binding event))))
+            (let ((forward (and (eq (cadr binding) 'send-prefix)
+                                (car (rassq tool emacsvox-eat--mux-prefix-keys)))))
+              (cond
+               ((and forward (emacsvox-eat--mux-claim-prefix tool available (length (cdr prefix)))))
+               ((and forward control)
+                (emacsvox-eat--mux-control-key control forward (emacsvox-eat--raw-input-action forward) count))
+               (t (emacsvox-eat--mux-prefix-command binding event path (butlast (cdr prefix)))))))
+          t)))))
 
 (defun emacsvox--advice-eat-self-input-around
     (original count &optional event)
@@ -1339,10 +1375,9 @@ text.  Only unambiguous deletion keys can give a cue on their own."
       (if completed
           (progn
             (emacsvox-eat--commit-deletion serial)
-            (if-let* ((control (plist-get emacsvox-eat--screen-snapshot :mux-control))
-                      ((not (memq (plist-get control :kind) '(notice blank)))))
-                (emacsvox-eat--mux-control-key control event action count)
-              (emacsvox-eat--mux-pane-key event count))
+            (unless (emacsvox-eat--mux-pane-key event count)
+              (when-let* ((control (emacsvox-eat--mux-input-control)))
+                (emacsvox-eat--mux-control-key control event action count)))
             (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-after-send)))
         (emacsvox-eat--cancel-terminal-action)))
     result))

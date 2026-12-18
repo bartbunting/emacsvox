@@ -3120,7 +3120,12 @@ SECOND selects the bottom or right region.  Each region has five rows."
            '(:key ?\C-r) "\e[5;1H\e[7mfailing I-search backward: be\e[m\e[1;1H"
            '(:wait 100) '(:speech "Pattern not found")
            '(:key ?\C-g) "\e[5;1H\e[K\e[3;7H" '(:wait 100) '(:speech "Cancelled")
-           '(:key up) "\e[2;1H" '(:wait 100) '(:speech "beta")))))
+           '(:key up) "\e[2;1H" '(:wait 100) '(:speech "beta")
+           '(:key ?\C-s) "\e[5;1H\e[7mI-search: \e[m\e[2;1H"
+           '(:wait 100) '(:speech "Incremental search forward")
+           '(:key ?w) "\e[5;11H\e[7mw\e[m\e[3;1H" '(:wait 100) '(:speech ?w)
+           '(:key escape) "\e[5;1H\e[K\e[3;1H" '(:wait 100) '(:speech "work$")
+           '(:key right) "\e[3;2H" '(:wait 100) '(:speech ?o)))))
 
 (ert-deftest emacsvox-eat-gnu-screen-copy-append ()
   "A completed append, even in the title, speaks the count and releases copy mode."
@@ -3347,9 +3352,9 @@ SECOND selects the bottom or right region.  Each region has five rows."
                  "\e[7;1H[outer] 0:ssh*\e[Hhost$ ")
          '(:wait 100) '(:speech) '(:key ?\C-a) '(:key ?n)
          (concat "\e[6;1H" (emacsvox-eat-test--status-row "2 build") "\e[1;7H")
-         '(:wait 100) '(:speech "Window 2, build")
+         '(:wait 100) '(:speech "Screen. Window 2, build")
          '(:key ?\C-b) '(:key ?p) "\e[7;1H[outer] 3:shell*\e[1;7H"
-         '(:wait 100) '(:speech "Window 3, shell") '(:sent "\C-an\C-bp"))))
+         '(:wait 100) '(:speech "tmux. Window 3, shell") '(:sent "\C-an\C-bp"))))
 
 (ert-deftest emacsvox-eat-tmux-top-bar-and-mixed-splits ()
   "A partial horizontal divider inside a column uses terminal coordinates."
@@ -3379,6 +3384,206 @@ SECOND selects the bottom or right region.  Each region has five rows."
   "Put QUESTION on a coloured 41-column tmux status ROW and move the cursor."
   (format "\e[%d;1H\e[30;43m%-41s\e[m\e[%d;%dH" (or row 6) question
           (or row 6) (+ (string-width question) 2)))
+
+(ert-deftest emacsvox-eat-tmux-nested-screen-questions ()
+  "Use Screen's own reader under tmux, including a field, copy mode and an outer switch."
+  (let* ((outer "\e[7;1H[outer] 0:ssh*")
+         (caption (concat "\e[6;1H" (emacsvox-eat-test--status-row "0 work")))
+         (home (concat caption "\e[5;1H\e[K\e[3;7H")))
+    (emacsvox-eat-test--replay
+     40 7
+     (list (concat "\e[?1049h" outer caption "\e[Hfirst row\r\nsecond row\r\nwork$ ")
+           '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?k) "\e[5;1H\e[7mReally kill this window [y/n]\e[m"
+           '(:wait 110) '(:speech "Screen. Kill this window? y for yes, n for no.") '(:icons ask-question)
+           '(:key ?\C-b) '(:key ?o) '(:wait 110) '(:speech "Only one pane, ssh") '(:icons select-object)
+           '(:key ?n) home '(:wait 110) '(:speech "Cancelled") '(:icons n-answer)
+           '(:key ?\C-a) '(:key ?A) "\e[5;1H\e[7mSet window's title to: work"
+           '(:wait 110) '(:speech "Screen. Window title, work")
+           '(:key ?s) "s" '(:wait 110) '(:speech ?s)
+           '(:key ?\C-g) (concat "\e[m" home) '(:wait 110) '(:speech "Cancelled")
+           '(:key ?\C-a) '(:key ?\[) (emacsvox-eat-test--gnu-message "Copy mode - Column 7 Line 3(+100)")
+           '(:wait 110) '(:speech "Screen. Copy mode. Row 3, column 7")
+           '(:key up) (concat caption "\e[2;7H") '(:wait 110) '(:speech "second row")
+           '(:key ?\C-b) '(:key ?\C-b) "\e[Hprevious page\e[1;7H"
+           '(:wait 110) '(:speech "previous page")
+           '(:key down) "\e[2;7H" '(:wait 110) '(:speech "second row")
+           '(:key ?\C-b) '(:key ?n) "\e[2J\e[7;1H[outer] 1:local*\e[HPRIVATE$ "
+           '(:wait 110) '(:speech "tmux. Window 1, local")
+           '(:sent "\C-ak\C-bon\C-aAs\C-g\C-a[\e[A\C-b\C-b\e[B\C-bn")))))
+
+(ert-deftest emacsvox-eat-gnu-screen-nested-tmux ()
+  "A covered inner bar keeps its identity through a confirmation and a prompt."
+  (let ((bar "\e[6;1H[lab] 0:logs*\e[K\e[1;7H")
+        (caption (format "\e[7;1H\e[7m%-41s\e[m" "  0 outer")))
+    (emacsvox-eat-test--replay
+     41 7
+     (list (concat "\e[?1049h" caption "\e[Hwork$ " bar) '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?x) (emacsvox-eat-test--tmux-question "kill-pane 0? (y/n)")
+           '(:wait 110) '(:speech "tmux. Kill pane 0? Lowercase y for yes, n for no.") '(:icons ask-short-question)
+           '(:key ?\C-a) '(:key ?\t) '(:wait 110) '(:speech "Only one region") '(:icons warn-user)
+           '(:key ?n) bar '(:wait 110) '(:speech "Cancelled")
+           '(:key ?\C-b) '(:key ?$) (emacsvox-eat-test--tmux-field "(rename-session) lab")
+           '(:wait 110) '(:speech "tmux. Rename session, lab")
+           '(:key ?\C-a) '(:key ?a) (emacsvox-eat-test--tmux-field "(rename-session) lab" 17)
+           '(:wait 110) '(:speech ?l)
+           '(:key end) (emacsvox-eat-test--tmux-field "(rename-session) lab")
+           '(:wait 110) '(:speech "End of field")
+           '(:key ?s) (emacsvox-eat-test--tmux-field "(rename-session) labs")
+           '(:wait 110) '(:speech ?s)
+           '(:key ?\C-g) bar '(:wait 110) '(:speech "Cancelled")
+           '(:key ?\C-b) '(:key ?n)
+           "\e[6;1H[lab] 0:logs- 1:build*\e[K\e[1;7H" '(:wait 120) '(:speech "tmux. Window 1, build")
+           '(:key ?\C-b) '(:key ?o) '(:wait 120) '(:speech "Only one pane, build")
+           '(:sent "\C-bx\C-a\tn\C-b$\C-aa\e[Fs\C-g\C-bn\C-bo")))))
+
+(ert-deftest emacsvox-eat-tmux-nested-screen-split ()
+  "Bound inner input to the active pane, including a title next to private text."
+  (let* ((neighbour "PRIVATE")
+         (body (emacsvox-eat-test--pane 'tmux-h '("work$ ") neighbour t))
+         (caption (format "\e[11;1H\e[7m%-41s\e[m\e[7;7H" "  0 build"))
+         (prompt "\e[10;1H\e[7mSet window's title to: build\e[m"))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" body caption) '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?A) prompt '(:wait 110) '(:speech "Screen. Window title, build")
+           (lambda () (should (equal (emacsvox-eat--active-review-text) "Window title, build")))
+           '(:key ?\C-g) (concat body caption) '(:wait 100) '(:speech "Cancelled")
+           '(:key ?\C-a) '(:key ?A) (concat prompt "\e[1;4H")
+           '(:wait 110) '(:speech "Top pane, bash")
+           "\e[1;1H\e[7mSet window's title to: PRIVATE\e[m" '(:wait 110) '(:speech)))))
+
+(ert-deftest emacsvox-eat-tmux-nested-screen-empty ()
+  "A numbered Screen caption confirms the neighbouring empty region under tmux."
+  (let ((blank (emacsvox-eat-test--status-row "  --"))
+        (shell (emacsvox-eat-test--status-row "  0 work")))
+    (emacsvox-eat-test--replay
+     40 9
+     (list (concat "\e[?1049h\e[9;1H[lab] 0:outer*\e[8;1H" shell "\e[Hwork$ ")
+           '(:wait 110) '(:speech)
+           '(:key ?\C-a) '(:key ?S) (concat "\e[4;1H" shell "\e[8;1H" blank "\e[1;7H")
+           '(:wait 110) '(:speech "Split, top region")
+           '(:key ?\C-a) '(:key ?\t) "\e[5;1H" '(:wait 110) '(:speech "Bottom region, empty")
+           '(:key ?\C-a) '(:key ?c) '(:wait 130) '(:speech)
+           (concat "\e[8;1H" (emacsvox-eat-test--status-row "  1 logs") "\e[5;1Hwork$ ")
+           '(:wait 110) '(:speech "Screen. Window 1, logs, bottom region")
+           '(:key ?\C-b) '(:key ?n) "\e[2J\e[9;1H[lab] 1:local*\e[Hwork$ "
+           '(:wait 110) '(:speech "tmux. Window 1, local")
+           '(:key ?\C-b) '(:key ?p) (concat "\e[9;1H[lab] 0:outer*\e[8;1H" shell "\e[1;7H")
+           '(:wait 110) '(:speech "tmux. Window 0, outer")))))
+
+(ert-deftest emacsvox-eat-tmux-nested-screen-blank-review ()
+  "Keep the verified outer window and describe only the inner empty region."
+  (let ((shell (emacsvox-eat-test--status-row "  0 work")))
+    (emacsvox-eat-test--replay
+     40 7
+     (list (concat "\e[?1049h\e[7;1H[lab] 0:outer*\e[6;1H" shell "\e[Hwork$ ")
+           '(:wait 110) '(:speech)
+           '(:key ?\C-a) '(:key ?-) (concat "\e[2J\e[7;1H[lab] 0:outer*\e[6;1H"
+                                            (emacsvox-eat-test--status-row "  --") "\e[H")
+           '(:wait 110) '(:speech "Screen. Empty region")
+           (lambda ()
+             (let ((text (emacsvox-eat--layout-description emacsvox-eat--outer-screen t)))
+               (should (string-match-p "tmux window 0, outer" text))
+               (should (string-match-p "Inside, GNU Screen" text))
+               (should (string-match-p "empty" (downcase text)))))
+           '(:key ?\C-a) '(:key ?c)
+           (concat "\e[6;1H" (emacsvox-eat-test--status-row "  1 logs") "\e[Hwork$ ")
+           '(:wait 110) '(:speech "Screen. Window 1, logs")))))
+
+(ert-deftest emacsvox-eat-gnu-screen-nested-tmux-opposite-bars ()
+  "Distinguish the two nesting orders when the final display is identical."
+  (let* ((tmux "\e[H[lab] 0:logs*\e[K")
+         (caption (format "\e[7;1H\e[7m%-41s\e[m" "  0 outer"))
+         (both (concat tmux caption "\e[2;1Hwork$ ")))
+    (dolist (inside '(screen tmux))
+      (let ((screen (eq inside 'screen)))
+        (emacsvox-eat-test--replay
+         41 7
+         (list (concat "\e[?1049h" (if screen tmux caption) "\e[2;1Hwork$ ")
+               '(:wait 110) '(:speech)
+               both '(:wait 110) '(:speech)
+               (lambda ()
+                 (should (equal (mapcar #'caar (emacsvox-eat--window-locations
+                                                  emacsvox-eat--screen-snapshot emacsvox-eat--outer-screen))
+                                (if screen '(tmux screen) '(screen tmux)))))
+               '(:key ?\C-b) '(:key ?x) (emacsvox-eat-test--tmux-question "kill-pane 0? (y/n)" 1)
+               '(:wait 110) (list :speech (concat (unless screen "tmux. ")
+                                                   "Kill pane 0? Lowercase y for yes, n for no."))
+               '(:key ?n) both '(:wait 110) '(:speech "Cancelled")
+               '(:key ?\C-a) '(:key ?k) "\e[6;1H\e[7mReally kill this window [y/n]\e[m"
+               '(:wait 110) (list :speech (concat (when screen "Screen. ")
+                                                   "Kill this window? y for yes, n for no."))
+               '(:key ?n) (concat "\e[6;1H\e[K" both) '(:wait 110) '(:speech "Cancelled")))))))
+
+(ert-deftest emacsvox-eat-tmux-nested-forward-prefix ()
+  "Route a repeated prefix once, and forget it when the outer window changes."
+  (let* ((inner "\e[6;1H[remote] 0:work*\e[K\e[1;7H")
+         (outer "\e[7;1H[lab] 0:ssh*\e[K")
+         (both (concat outer inner)))
+    (emacsvox-eat-test--replay
+     41 7
+     (list (concat "\e[?1049h\e[Hwork$ " both) '(:wait 110) '(:speech)
+           '(:key ?\C-b) '(:key ?\C-b) '(:wait 110) '(:speech)
+           '(:key ?x) (emacsvox-eat-test--tmux-question "kill-pane 0? (y/n)")
+           '(:wait 110) '(:speech "tmux. Kill pane 0? Lowercase y for yes, n for no.")
+           '(:key ?n) inner '(:wait 110) '(:speech "Cancelled")
+           '(:key ?\C-b) '(:key ?x) (emacsvox-eat-test--tmux-question "kill-pane 1? (y/n)" 7)
+           '(:wait 110) '(:speech "Kill pane 1? Lowercase y for yes, n for no.")
+           '(:key ?n) both '(:wait 110) '(:speech "Cancelled")
+           '(:key ?\C-b) '(:key ?\C-b)
+           "\e[7;1H[lab] 1:other*\e[K\e[1;7H" '(:wait 110) '(:speech "tmux. Window 1, other")
+           '(:key ?x) '(:wait 110) '(:speech)
+           '(:sent "\C-b\C-bxn\C-bxn\C-b\C-bx")))))
+
+(ert-deftest emacsvox-eat-tmux-nested-screen-redraw ()
+  "A redraw preserves the inner field. An outer question can cover it temporarily."
+  (let* ((outer "\e[7;1H[lab] 0:ssh*\e[K")
+         (caption (format "\e[6;1H\e[7m%-41s\e[m" "  0 work"))
+         (field "\e[5;1H\e[7mSet window's title to: work")
+         (redraw (concat outer caption field)))
+    (emacsvox-eat-test--replay
+     41 7
+     (list (concat "\e[?1049h" outer caption "\e[Hwork$ ") '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?A) field '(:wait 110) '(:speech "Screen. Window title, work")
+           '(:key ?\C-b) '(:key ?r) (concat "\e[m" redraw)
+           '(:wait 110) '(:speech "Refresh requested")
+           '(:key ?s) "s" '(:wait 110) '(:speech ?s)
+           '(:key ?\C-b) '(:key ?x) (emacsvox-eat-test--tmux-question "kill-pane 0? (y/n)" 7)
+           '(:wait 110) '(:speech "Kill pane 0? Lowercase y for yes, n for no.")
+           (lambda ()
+             (should-not (string-match-p "works" (prin1-to-string emacsvox-eat--screen-snapshot))))
+           '(:key ?n) (concat redraw "s") '(:wait 110) '(:speech "Cancelled")
+           '(:key ?x) "x" '(:wait 110) '(:speech ?x)
+           '(:key ?\C-g) (concat "\e[m\e[5;1H\e[K" caption "\e[Hwork$ ")
+           '(:wait 110) '(:speech "Cancelled")))))
+
+(ert-deftest emacsvox-eat-gnu-screen-nested-tmux-redraw ()
+  "Read the response to each question at its own level after Screen redraws."
+  (let* ((caption (format "\e[7;1H\e[7m%-41s\e[m" "  0 outer"))
+         (bar "\e[6;1H[lab] 0:logs*\e[K\e[1;7H")
+         (question (emacsvox-eat-test--tmux-question "kill-pane 0? (y/n)")))
+    (emacsvox-eat-test--replay
+     41 7
+     (list (concat "\e[?1049h" caption "\e[Hwork$ " bar) '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?x) question '(:wait 110)
+           '(:speech "tmux. Kill pane 0? Lowercase y for yes, n for no.")
+           '(:key ?\C-a) '(:key ?l) (concat caption question)
+           '(:wait 110) '(:speech "Redisplay requested")
+           '(:key ?\C-a) '(:key ?k) "\e[6;1H\e[7mReally kill this window [y/n]\e[m"
+           '(:wait 110) '(:speech "Kill this window? y for yes, n for no.")
+           '(:key ?n) question '(:wait 110) '(:speech "Cancelled") '(:icons ask-short-question ask-question n-answer)
+           '(:key ?n) bar '(:wait 110) '(:speech "Cancelled") '(:icons n-answer)))))
+
+(ert-deftest emacsvox-eat-tmux-window-startup ()
+  "Give a new shell time to start. Still acknowledge a missing response."
+  (emacsvox-eat-test--replay
+   41 6
+   (list "\e[?1049h\e[6;1H[lab] 0:logs*\e[Hwork$ " '(:wait 100) '(:speech)
+         '(:key ?\C-b) '(:key ?c) '(:wait 130) '(:speech)
+         "\e[6;1H[lab] 0:logs- 1:shell*\e[1;7H"
+         '(:wait 100) '(:speech "Window 1, shell") '(:icons open-object)
+         '(:key ?\C-b) '(:key ?c) '(:wait 350) '(:speech "New window requested"))))
 
 (ert-deftest emacsvox-eat-tmux-confirm-and-cancel ()
   "Read a question once, support review and never supply its answer."

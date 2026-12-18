@@ -54,7 +54,7 @@
     ((?>) write "Write exchange file") ((?=) remove-file "Remove exchange file")
     ((?h) hardcopy "Hardcopy") ((?.) termcap "Termcap dump") ((?H) log "Log toggle")
     ((?l ?\C-l) redisplay "Redisplay") ((?C) clear "Clear") ((?Z) reset "Reset")
-    ((?b ?\C-b) break "Break") ((?B) power-break "Power break") ((?a) meta "Send control a")
+    ((?b ?\C-b) break "Break") ((?B) power-break "Power break") ((?a) send-prefix "Send control a")
     ((?q ?\C-q) xon "Resume output") ((?s ?\C-s) xoff "Pause output")
     ((?r ?\C-r) wrap "Wrap toggle") ((?f ?\C-f) flow "Flow control")
     ((?\C-g) bell "Bell toggle") ((?W) width "Width change")
@@ -76,6 +76,7 @@ of a destructive command authorises a question or confirms success.")
 Retain no field contents and never repeat an acknowledgement."
   (when (and (plist-get request :command) (plist-get request :label))
     (list :tool 'screen :command (plist-get request :command) :origin (plist-get request :origin)
+          :parents (plist-get request :parents)
           :deadline (plist-get request :deadline))))
 
 (defconst emacsvox-eat--gnu-screen-find-keys
@@ -643,7 +644,7 @@ original position across a notice and REQUEST identifies a delivered key."
   (when (and (eq (caaar after) 'screen) (equal (cadar origin) (cadar after)))
     (let* ((location (car after)) (bounds (nth 2 location)) (window (nth 1 location))
            (previous (nth 2 (car origin))) (same (equal (caar origin) (car location)))
-           (change (emacsvox-eat--window-change origin after)))
+           (change (emacsvox-eat--window-change origin after (if (eq command 'create) 'open-object 'select-object))))
       (cond
        ((and (eq command 'split) same (not (equal bounds previous))
              (<= (car previous) (car bounds)) (<= (cadr previous) (cadr bounds))
@@ -654,11 +655,11 @@ original position across a notice and REQUEST identifies a delivered key."
         (list 'screen-position
               (concat (if (eq command 'only) "One region. " "Region removed. ")
                       (emacsvox-eat--gnu-screen-place location)) 'close-object))
-       (change (list (car change) (cdr change) (if (eq command 'create) 'open-object 'select-object)))
+       (change)
        ((and (memq command '(focus remove only)) (equal previous window) (equal bounds window))
         '(screen-position "Only one region" warn-user))
        ((memq command '(title select))
-        (list 'screen-position (emacsvox-eat--gnu-screen-place location) 'select-object))))))
+        (list 'screen-position (emacsvox-eat--gnu-screen-place location) 'select-object 'window))))))
 
 (defun emacsvox-eat--gnu-screen-feedback (origin view outer unchanged request)
   "Describe a settled Screen response to REQUEST from ORIGIN.
@@ -694,7 +695,7 @@ keep the request distinct from an observed effect."
       ((and (memq from '(help license displays)) after)
        (list 'screen-control (concat (plist-get prior :title) " closed") 'close-object))
       ((and (eq from 'windows) after (memq key '(?\s ?\r return)))
-       (list 'screen-position (emacsvox-eat--gnu-screen-place (car after)) 'select-object))
+       (list 'screen-position (emacsvox-eat--gnu-screen-place (car after)) 'select-object 'window))
       ((and from after (memq key '(?\C-g ?\e escape ?\C-c))) '(screen-cancelled "Cancelled" close-object))
       ((and (eq from 'confirm) after)
        (if (memq key '(?y ?Y ?D))

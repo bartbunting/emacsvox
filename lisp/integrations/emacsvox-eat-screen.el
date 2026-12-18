@@ -504,15 +504,18 @@ Keep the original screen intact for explicit review."
          (bottom (and last
                       (or (and (eq (car notice) (1- height)) (cadr notice))
                           (emacsvox-eat--tmux-window last)
-                          (emacsvox-eat--screen-caption screen last)))))
-    (list :top (if top 1 0)
+                          (emacsvox-eat--screen-caption screen last))))
+         (inside (and top bottom (not (plist-get screen :layout))
+                      (eq (car bottom) (plist-get screen :outer-bottom)))))
+    (list :top (if (and top (not inside)) 1 0)
           :bottom (if (or bottom
                           (and last (string-match-p
                                      (rx string-start "[" (+ (not (any "]"))) "]"
                                          (* blank) string-end)
                                      last)))
                       (1- height) height)
-          :window (or top bottom) :direct direct :layout (plist-get screen :layout))))
+          :window (if inside bottom (or top bottom)) :inner-top inside
+          :direct direct :layout (plist-get screen :layout))))
 
 (defun emacsvox-eat--bottom-notice-p (old new area)
   "Check for a padded inverse message below or over AREA in NEW.

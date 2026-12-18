@@ -40,7 +40,7 @@
   "Window identities and bounds before a move, without titles or contents.")
 
 (defvar-local emacsvox-eat--mux-prefix nil
-  "Window identity and generation when EAT delivered a multiplexer prefix.")
+  "Generation and path through the window receiving a multiplexer prefix.")
 
 (defvar-local emacsvox-eat--mux-request nil
   "Most recent delivered action in a recognised multiplexer window.")
@@ -71,11 +71,12 @@ Keep combining marks with their base.  Refuse cuts through a wide cell."
         (cl-incf i))
       (and (<= width column) i))))
 
-(defun emacsvox-eat--pane-screen (screen layer)
+(defun emacsvox-eat--pane-screen (screen layer &optional keep-padding)
   "Extract the rows, styles and relative cursor in LAYER of SCREEN.
 Bounds are half open and measured in terminal cells.  Trailing padding
 before a vertical border is outside the input.  Keep spaces up to the
-cursor and never copy styles from a neighbouring pane."
+cursor and never copy styles from a neighbouring pane.  KEEP-PADDING
+preserves the full width of a nested multiplexer status line."
   (pcase-let* ((`(,_ ,_ ,top ,left ,bottom ,right) layer)
                (row (plist-get screen :cursor-row))
                (column (plist-get screen :cursor-column))
@@ -96,7 +97,7 @@ cursor and never copy styles from a neighbouring pane."
                (unless (and a b) (throw 'invalid nil))
                (let* ((raw (substring line a b))
                       (offset (and (= y row) (- (plist-get screen :cursor-offset) begin a)))
-                      (trim (if (or (= right (car (plist-get screen :size)))
+                      (trim (if (or keep-padding (= right (car (plist-get screen :size)))
                                     (and (emacsvox-eat--caption-window raw)
                                          (emacsvox-eat--inverse-range-p screen (+ begin a) (+ begin b))))
                                 (length raw)
@@ -292,10 +293,12 @@ region. Return `uncertain' for a shared caption with no reliable cut."
              (when-let* ((start (emacsvox-eat--snapshot-row-start screen row)))
                (emacsvox-eat--inverse-range-p screen start (1+ start)))))))
 
-(defun emacsvox-eat--next-layer (screen)
+(defun emacsvox-eat--next-layer (screen &optional geometry-only)
   "Find a split or a second application boundary in redacted SCREEN.
 Keep a solitary outer line for the ordinary application area checks.
-Peel adjacent lines one at a time so each window has its own identity."
+Peel adjacent lines one at a time so each window has its own identity.
+GEOMETRY-ONLY checks enclosing panes while a control obscures an inner
+bar.  It must never supply application text."
   (let* ((area (emacsvox-eat--application-area screen))
          (id (plist-get area :window))
          (top (plist-get area :top))
@@ -305,7 +308,10 @@ Peel adjacent lines one at a time so each window has its own identity."
          (rows (plist-get screen :rows)))
     (when (and (> height 2) rows (integerp (plist-get screen :cursor-row)))
       (or
-       (and (emacsvox-eat--multiplexer-controls-p screen area) 'multiplexer)
+       (and (not geometry-only) (emacsvox-eat--multiplexer-controls-p screen area) 'multiplexer)
+       (and (plist-get area :inner-top)
+            (or (emacsvox-eat--pane-layer screen area)
+                (list (car id) id 0 0 bottom width)))
        ;; A Screen caption at the bottom can belong to just the lower
        ;; pane of a tmux window with a status bar at the top.
        (and (> top 0) (< bottom height)
@@ -320,7 +326,7 @@ Peel adjacent lines one at a time so each window has its own identity."
                 (line (nth y rows)))
            (and line
                 (or (emacsvox-eat--tmux-window line)
-                    (and (emacsvox-eat--caption-window line)
+                    (and (or (eq (car id) 'tmux) (emacsvox-eat--caption-window line))
                          (emacsvox-eat--screen-caption
                           screen line (emacsvox-eat--snapshot-row-start screen y))))
                 (list (or (car id) 'status) id top 0 bottom width))))))))
@@ -332,12 +338,13 @@ Peel adjacent lines one at a time so each window has its own identity."
         :cursor-offset 0 :cursor-row 0 :cursor-column 0
         :layout (list (list reason nil 0 0 1 1))))
 
-(defun emacsvox-eat--active-screen (screen)
+(defun emacsvox-eat--active-screen (screen &optional geometry-only)
   "Follow complete boundaries from SCREEN to the innermost active region.
-A failed cut must never widen the text available to automatic feedback."
+A failed cut must never widen the text available to automatic feedback.
+Use GEOMETRY-ONLY solely to validate enclosing rectangles."
   (let ((view screen) layer)
     (when (plist-get screen :alternate-screen)
-      (while (setq layer (emacsvox-eat--next-layer view))
+      (while (setq layer (emacsvox-eat--next-layer view geometry-only))
         (setq view (or (and (consp layer) (< (length (plist-get view :layout)) 8)
                             (emacsvox-eat--pane-screen view layer))
                        (emacsvox-eat--unresolved-view
@@ -351,7 +358,7 @@ Keep its window identity through a series of notices and prompts."
               ((equal (plist-get previous :generation) (plist-get screen :generation)))
               ((equal (plist-get previous :size) (plist-get screen :size))))
     (or (let ((control (plist-get previous :mux-control)))
-          (and (not (eq (plist-get control :tool) 'screen)) control))
+          (and (not (plist-get control :parents)) (not (eq (plist-get control :tool) 'screen)) control))
         (when-let* ((area (emacsvox-eat--application-area previous))
                     (id (plist-get area :window))
                     ((eq (car id) 'tmux)) ((emacsvox-eat--identified-window-p id)))
@@ -404,6 +411,18 @@ tmux hides the cursor and covers the bar from PREVIOUS briefly."
                        (string-trim-right line) id (plist-get address :kind))))
     (append (list row id) notice)))
 
+(defun emacsvox-eat--bottom-owner (previous)
+  "Identify the program already using the bottom edge of PREVIOUS.
+When both edges carry a status line, their order can only be learned
+from the earlier layout.  A prompt may temporarily cover either bar."
+  (let* ((control (plist-get previous :mux-control))
+         (location (car (or (plist-get control :parents) (plist-get control :origin)))))
+    (cond
+     (location (when (zerop (car (cadr location))) (caar location)))
+     ((plist-get control :row) (unless (zerop (plist-get control :row)) 'tmux))
+     (t (let ((area (emacsvox-eat--application-area previous)))
+          (when (zerop (plist-get area :top)) (car (plist-get area :window))))))))
+
 (defun emacsvox-eat--capture-view (&optional retain direct previous)
   "Capture the active region, keeping the original on RETAIN for review.
 DIRECT means a confirmed direct pager owns the entire document.
@@ -412,6 +431,14 @@ PREVIOUS identifies a status bar temporarily covered by a notice."
     (when-let* ((previous) ((not direct))
                 (notice (emacsvox-eat--tmux-window-notice previous raw)))
       (setq raw (plist-put raw :tmux-notice notice)))
+    (when-let* ((previous) ((not direct)) ((plist-get raw :alternate-screen))
+                ((plist-get previous :alternate-screen))
+                ((equal (plist-get previous :generation) (plist-get raw :generation)))
+                (size (plist-get raw :size)) ((equal size (plist-get previous :size)))
+                (area (emacsvox-eat--application-area raw))
+                ((and (> (plist-get area :top) 0) (< (plist-get area :bottom) (cdr size))))
+                (owner (emacsvox-eat--bottom-owner previous)))
+      (setq raw (plist-put raw :outer-bottom owner)))
     ;; After splitting one column, both lower captions can be empty
     ;; while a numbered caption spans only part of a row above them.
     ;; Only follow that arrangement from a known Screen display. The
@@ -606,6 +633,32 @@ Several cuts through a T-shaped tmux split belong to one window."
             (setq screen next)))))
     (nreverse locations)))
 
+(defun emacsvox-eat--mux-path (context)
+  "Return the path from the outermost window to CONTEXT's local origin."
+  (append (plist-get context :parents) (plist-get context :origin)))
+
+(defun emacsvox-eat--mux-prefix-current-p (prefix generation path)
+  "Check that PREFIX still addresses the same windows in GENERATION and PATH."
+  (and (equal (car prefix) generation)
+       (equal (cdr prefix) (seq-take path (length (cdr prefix))))))
+
+(defun emacsvox-eat--mux-inside (raw parents)
+  "Return the local display inside PARENTS if RAW still confirms every cut.
+An inner prompt can cover its own status bar.  It cannot identify an
+enclosing pane.  Compare the path again before extracting any text."
+  (when (and raw (or (not parents)
+                     (let* ((view (emacsvox-eat--active-screen raw t))
+                            (path (emacsvox-eat--window-locations view raw)))
+                       (equal parents (seq-take path (length parents))))))
+    (catch 'invalid
+      (dolist (parent parents)
+        (let ((layer (append (list (caar parent) (car parent)) (nth 2 parent))))
+          (setq raw (or (emacsvox-eat--pane-screen raw layer t) (throw 'invalid nil)))
+          ;; The inner reader uses coordinates local to this rectangle.
+          (dolist (property '(:layout :mux-control :tmux-notice :screen-empty-captions :outer-bottom))
+            (setq raw (plist-put raw property nil)))))
+      raw)))
+
 (defun emacsvox-eat--region-name (window bounds tool)
   "Name the pane or region at BOUNDS within WINDOW for TOOL."
   (pcase-let ((`(,top ,left ,bottom ,right) window)
@@ -629,8 +682,10 @@ Several cuts through a T-shaped tmux split belong to one window."
               (concat ", " (emacsvox-eat--region-name window bounds (car id))))
             (when (equal id '(screen nil)) ", empty"))))
 
-(defun emacsvox-eat--window-change (before after)
-  "Describe the first changed window or region from BEFORE to AFTER.
+(defun emacsvox-eat--window-change (before after icon)
+  "Describe the first changed window or region from BEFORE to AFTER with ICON.
+Return the presentation reason, text, cue and an optional `window'
+marker for a numbered destination.  Pane moves omit the marker.
 Require the same multiplexer and terminal size.  Overlapping rectangles
 can result from moving an existing divider."
   (while (and before after (equal (seq-take (car before) 3) (seq-take (car after) 3)))
@@ -644,9 +699,10 @@ can result from moving an existing divider."
                  (region (or (cadr (assoc bounds regions))
                              (emacsvox-eat--region-name window bounds (car id))))
                  (moved (or (<= bottom y) (<= end top) (<= right x) (<= edge left)))
+                 (numbered (and (not (equal prior id)) (emacsvox-eat--identified-window-p id)))
                  (text
                   (cond
-                   ((and (not (equal prior id)) (emacsvox-eat--identified-window-p id))
+                   (numbered
                     (string-join (delq nil (list (concat "Window " (car (last id))) title
                                                  (cond ((eq dividers 'zoomed) "zoomed")
                                                        ((not (equal window bounds)) region)))) ", "))
@@ -666,17 +722,20 @@ can result from moving an existing divider."
                              (and (= top y) (= bottom end) (< (- edge x) (- right left))
                                   (> (cdr dividers) (cdr previous)))))
                     (concat "Split, " region)))))
-      (when text (cons (if (eq (car id) 'tmux) 'tmux-position 'screen-position) text)))))
+      (when text
+        (list (if (eq (car id) 'tmux) 'tmux-position 'screen-position) text icon
+              (and numbered 'window))))))
 
-(defun emacsvox-eat--window-feedback (origin view outer cycle)
+(defun emacsvox-eat--window-feedback (origin view outer cycle icon)
   "Describe a settled move from ORIGIN into VIEW within OUTER.
-CYCLE requests the single-pane response only for an unchanged display."
+Use ICON for the result.  CYCLE requests the single-pane response only
+for an unchanged display."
   (let* ((destination (emacsvox-eat--window-locations view outer t))
          (window (car destination)))
-    (or (emacsvox-eat--window-change origin destination)
+    (or (emacsvox-eat--window-change origin destination icon)
         (when (and cycle window (equal (caar origin) (car window))
                    (equal (nth 3 window) '(0 . 0)))
-          (cons 'tmux-position (string-join (delq nil (list "Only one pane" (nth 4 window))) ", "))))))
+          (list 'tmux-position (string-join (delq nil (list "Only one pane" (nth 4 window))) ", ") icon)))))
 
 (defun emacsvox-eat--inactive-refresh-p (before old new)
   "Whether only the surroundings changed from BEFORE while OLD became NEW.

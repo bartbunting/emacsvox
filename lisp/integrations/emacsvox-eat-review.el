@@ -370,7 +370,7 @@ session names and application text."
          (pending (plist-get emacsvox-eat--alternate-submission :pager-action))
          (pager (or (plist-get screen :pager) (plist-get pending :area)))
          (direct (or (plist-get pager :direct) (plist-get activity :direct)))
-         (locations (or (and (eq (plist-get control :kind) 'blank) (plist-get control :origin))
+         (locations (or (and (eq (plist-get control :kind) 'blank) (emacsvox-eat--mux-path control))
                         (and area (not direct)
                              (emacsvox-eat--window-locations screen emacsvox-eat--outer-screen))))
          (place
@@ -500,36 +500,48 @@ interrupted before playback.  In frozen review use the captured decision."
                      ".")))
          regions " ")))))))
 
+(defun emacsvox-eat--blank-location (screen control)
+  "Return the location of a confirmed empty region in SCREEN for CONTROL."
+  (pcase-let* ((`(,id ,window ,bounds) (car (plist-get control :origin)))
+               (area (list :window id :top (car window) :bottom (nth 2 window)))
+               (regions (unless (equal bounds window)
+                          (emacsvox-eat--visible-regions screen area id window bounds))))
+    (list id window bounds nil nil regions)))
+
 (defun emacsvox-eat--layout-description (screen details)
   "Describe visible windows in retained SCREEN with optional DETAILS.
 Only the selected path can expose a nested multiplexer."
   (let* ((size (plist-get screen :size))
          (control (plist-get screen :mux-control))
+         (parents (plist-get control :parents))
+         (local (and parents (emacsvox-eat--mux-inside screen parents)))
          (direct (or (plist-get (plist-get screen :pager) :direct)
                      (plist-get (plist-get screen :activity) :direct)))
-         (view (and size (not direct) (not control)
-                    (emacsvox-eat--active-screen screen)))
-         (locations (and view (emacsvox-eat--window-locations view screen 'layout))))
+         (view (and size (not direct) (or (not control) local)
+                    (emacsvox-eat--active-screen screen (and local t))))
+         (locations (and view (emacsvox-eat--window-locations view screen 'layout)))
+         (blank (and (eq (plist-get control :kind) 'blank)
+                     (or (not parents) local)
+                     (emacsvox-eat--blank-location (or local screen) (or (plist-get control :local) control))))
+         (covered (when (and control (not blank))
+                    (if (eq (plist-get control :tool) 'screen)
+                        "GNU Screen controls cover the layout."
+                      "tmux controls cover the layout."))))
+    (when parents (setq locations (seq-take locations (length parents))))
+    (when blank (setq locations (append locations (list blank))))
     (cond
      ((not size) "No terminal screen snapshot is available")
-     ((eq (plist-get control :kind) 'blank)
-      (pcase-let* ((`(,id ,window ,bounds) (car (plist-get control :origin)))
-                   (area (list :window id :top (car window) :bottom (nth 2 window)))
-                   (regions (unless (equal bounds window)
-                              (emacsvox-eat--visible-regions screen area id window bounds))))
-        (emacsvox-eat--layout-window (list id window bounds nil nil regions) details 0 0)))
-     (control
-      (if (eq (plist-get control :tool) 'screen)
-          "GNU Screen controls cover the layout."
-        "tmux controls cover the layout."))
-     (locations
+     ((or locations covered)
       (let ((row 0) (column 0))
-        (mapconcat
-         (lambda (location)
-           (prog1 (emacsvox-eat--layout-window location details row column)
-             (cl-incf row (car (nth 2 location)))
-             (cl-incf column (cadr (nth 2 location)))))
-         locations " Inside, ")))
+        (string-join
+         (append (mapcar
+                  (lambda (location)
+                    (prog1 (emacsvox-eat--layout-window location details row column)
+                      (cl-incf row (car (nth 2 location)))
+                      (cl-incf column (cadr (nth 2 location)))))
+                  locations)
+                 (when covered (list covered)))
+         " Inside, ")))
      (t
       (concat (cond ((not (plist-get screen :alternate-screen)) "EAT main screen")
                     (direct "Direct EAT application")
@@ -1194,7 +1206,8 @@ The command never captures mutable live terminal-buffer text."
            (control (plist-get emacsvox-eat--screen-snapshot :mux-control))
            (gnu (eq (plist-get control :tool) 'screen))
            (page-start (when (and gnu (memq (plist-get control :kind) '(help license)))
-                         (car (nth 2 (car (plist-get control :origin))))))
+                         (+ (car (nth 2 (car (plist-get control :origin))))
+                            (cl-loop for parent in (plist-get control :parents) sum (car (nth 2 parent))))))
            (snapshot
             (emacsvox-eat-review--copy-data
                  (or emacsvox-eat--outer-screen emacsvox-eat--screen-snapshot)))
