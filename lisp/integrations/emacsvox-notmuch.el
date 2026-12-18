@@ -78,6 +78,8 @@
 (declare-function notmuch-tree-clean-address "notmuch-tree" (address))
 (declare-function notmuch-tree-get-message-properties "notmuch-tree" ())
 (declare-function notmuch-tree-outline--message-open-p "notmuch-tree" ())
+(defvar notmuch-tree-message-buffer)
+(defvar notmuch-tree-message-window)
 (defvar notmuch-tree-unthreaded)
 (defvar notmuch-tree-outline-mode)
 (defvar notmuch-hello-thousands-separator)
@@ -1742,6 +1744,53 @@ use the save result instead of the requested ACTION."
                 :mail-action-kind scroll :events (focus-entered))
          'navigation (emacsvox-notmuch--leading-compatibility-actions 'scroll))
         t))))
+
+(defun emacsvox-notmuch--tree-preview-page ()
+  "Return the message buffer and visible range when Tree owns the preview."
+  (let ((window notmuch-tree-message-window))
+    (when (and (window-live-p window)
+               (eq (window-buffer window) notmuch-tree-message-buffer))
+      (with-current-buffer notmuch-tree-message-buffer
+        (list (current-buffer) (window-start window) (window-end window t))))))
+
+(defun emacsvox--advice-notmuch-tree-scroll-around (original &rest arguments)
+  "Read the part of the preview exposed by ORIGINAL or the row reached."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(notmuch-tree-scroll-or-next
+                                  notmuch-tree-scroll-message-window-back))
+                  (ems-interactive-p command)))
+        (apply original arguments)
+      (let ((before (emacsvox-notmuch--tree-preview-page))
+            (row (line-beginning-position)))
+        (prog1 (apply original arguments)
+          (let ((after (emacsvox-notmuch--tree-preview-page)))
+            (cond
+             ((/= row (line-beginning-position))
+              (emacsvox-notmuch--tree-entry-feedback))
+             ((not before)
+              (emacsvox-notmuch--submit-text-feedback
+               (emacsvox-notmuch-view-facts
+                (emacsvox-notmuch--view-kind) 'scroll 'operation-failed)
+               'navigation nil "No message window"))
+             ((eq (car before) (car after))
+              (pcase-let ((`(,buffer ,start ,end) after))
+                (cond
+                 ((< start (cadr before))
+                  (with-current-buffer buffer
+                    (emacsvox-notmuch--read-page start (min end (cadr before)))))
+                 ((> end (caddr before))
+                  (with-current-buffer buffer
+                    (emacsvox-notmuch--read-page (max start (caddr before)) end)))
+                 ((eq command 'notmuch-tree-scroll-message-window-back)
+                  (emacsvox-notmuch--submit-text-feedback
+                   '(:role message-part :message-part-kind page
+                     :mail-action-kind scroll :events (operation-failed))
+                   'navigation nil "Beginning of message"))
+                 (t (emacsvox-notmuch--tree-end-feedback))))))))))))
+
+(dolist (command '(notmuch-tree-scroll-or-next notmuch-tree-scroll-message-window-back))
+  (push (list command :around #'emacsvox--advice-notmuch-tree-scroll-around)
+        emacsvox-notmuch--advice))
 
 (defun emacsvox-notmuch--read-opening-page ()
   "Read the remainder of a newly selected message's first screen once."
