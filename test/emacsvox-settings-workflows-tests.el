@@ -1412,7 +1412,8 @@
   "Find the relevant switch by application without changing either value."
   (skip-unless (require 'eat nil t))
   (require 'emacsvox-eat)
-  (dolist (term '("GNU Screen editing" "tmux editing" "GNU Screen output" "less pages"))
+  (dolist (term '("GNU Screen editing" "tmux editing" "dialogue field editing" "GNU Screen output"
+                  "less pages" "whiptail menus" "dialog menus" "Git staging" "git add -p"))
     (ert-info ((format "Search for %s" term))
       (emacsvox-test--with-settings
         (with-current-buffer source (eat-mode))

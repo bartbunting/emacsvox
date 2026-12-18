@@ -271,19 +271,20 @@ A nil group denotes a focused menu with buffer-only controls.")
   (emacsvox-settings-integrations--eat-call 'emacsvox-eat-toggle-background-monitoring))
 (defun emacsvox-settings-integrations--eat-editing ()
   "Choose typing, deletion, movement and Tab feedback in the Terminal profile.
-Automatic follows recognised tmux and GNU Screen shells and finder fields.
-On also permits other applications on that display to trigger feedback.
-Output is independent.  Each process starts on Automatic.  Save defaults
-leaves this choice out."
+Automatic follows shells, finder queries and visible dialogue fields
+in recognised tmux and GNU Screen windows.  On also permits verified
+edits in other layouts.  Direct applications and output are independent.
+Each process starts on Automatic.  Save defaults leaves this choice out."
   (interactive)
   (emacsvox-settings-integrations--eat-choose 'editing))
 (defun emacsvox-settings-integrations--eat-output ()
-  "Choose shell replies, pages and controls in the Terminal profile.
-Automatic follows recognised tmux and GNU Screen windows.  On also
-permits other layouts and an empty Return in line mode at a recognised
-prompt.  Apps can imitate a shell.  Use foreground speech at normal or
-verbose detail for pages and controls, including direct less, fzf and
-alsamixer.  Each process starts on Automatic.  Save defaults omits it."
+  "Choose shell replies, pages, controls and Git staging questions.
+Automatic follows recognised tmux and GNU Screen windows in the
+Terminal profile.  On also permits other layouts and an empty Return
+in line mode at a recognised prompt.  Apps can imitate a shell.
+Direct applications, including whiptail and dialog, still use foreground
+speech at normal or verbose detail.  Each process starts on Automatic.
+Save defaults omits this choice."
   (interactive)
   (emacsvox-settings-integrations--eat-choose 'output))
 (defconst emacsvox-settings-integrations--eat-choices
@@ -295,7 +296,7 @@ alsamixer.  Each process starts on Automatic.  Save defaults omits it."
              emacsvox-settings-integrations--eat-editing
              (automatic "Automatic, follow recognised tmux and Screen fields")
              (t "On, also follow verified edits in other layouts")
-             (nil "Off, silence alternate-screen shell and finder edits"))
+             (nil "Off, silence editing in alternate-screen windows"))
     (output emacsvox-eat--alternate-screen-output "Output on alternate screens"
             emacsvox-settings-integrations--eat-output
             (automatic "Automatic, follow recognised tmux and Screen windows")
