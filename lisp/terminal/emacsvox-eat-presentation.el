@@ -87,6 +87,8 @@
 (defvar-local emacsvox-eat--last-background-cue-at nil
   "Time at which monitored background output most recently played a cue.")
 
+(defvar emacsvox-eat--last-focus-presentation-identity)
+
 (defun emacsvox-eat--facts (role event &optional operation properties)
   "Return terminal command-interaction facts for ROLE and EVENT.
 OPERATION and additional PROPERTIES are optional."
@@ -119,6 +121,77 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
         (emacsvox-aural-submission-occasion 'edit))
     (emacsvox-speak-edit-operation 'deletion)
     (emacsvox-speak-this-char character)))
+
+(defun emacsvox-eat--present-scroll-line (row)
+  "Present one exposed ROW with the configured empty-line cue."
+  (let ((key (emacsvox-eat--terminal-delivery-key 'focus)))
+    (if-let* ((text (emacsvox-eat--bounded-output (list (string-trim-right row)))))
+        (emacsvox-eat--submit
+         text (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
+         'navigation nil 'replaceable key)
+      (emacsvox-aural-submit-actions
+       :facts (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation
+                                   '(:line-condition empty))
+       :module 'eat :occasion 'navigation :lane 'main
+       :delivery-policy 'replaceable :replacement-key key)))
+  t)
+
+(defun emacsvox-eat--present-main-screen-navigation (diff snapshot)
+  "Present observed terminal editing movement in DIFF and SNAPSHOT."
+  (when-let* ((content
+               (emacsvox-eat--main-screen-navigation-text diff snapshot)))
+    (emacsvox-eat--diagnose-output 'presentation-selected 'input-movement)
+    (emacsvox-eat--submit
+     content
+     (emacsvox-eat--facts
+      'command-input 'focus-entered 'command-navigation
+      '(:command-input-origin current))
+     'navigation nil 'replaceable
+     (emacsvox-eat--terminal-delivery-key 'main-navigation))
+    t))
+
+(defun emacsvox-eat--present-likely-focus (focus)
+  "Present non-repeated FOCUS as replaceable terminal navigation."
+  (let ((identity (plist-get focus :identity)))
+    (when (and (emacsvox-eat--automatic-focus-p focus)
+               identity
+               (not
+                (equal identity
+                       emacsvox-eat--last-focus-presentation-identity)))
+      (emacsvox-eat--diagnose-output 'presentation-selected 'focus)
+      (emacsvox-eat--submit
+       (format
+        (if (eq (plist-get focus :kind) 'highlight)
+            "Highlight: %s"
+          "Terminal row: %s")
+        (plist-get focus :text))
+       (emacsvox-eat--facts
+        'command-output 'focus-entered 'output-navigation)
+       'navigation nil 'replaceable
+       (emacsvox-eat--terminal-delivery-key 'focus))
+      (setq emacsvox-eat--last-focus-presentation-identity identity)
+      t)))
+
+(defun emacsvox-eat--present-reader-results (results entering)
+  "Present confirmed RESULTS in order, using the first for orientation on ENTERING."
+  (dolist (result results)
+    (pcase-let ((`(,type ,reason ,value) result))
+      (when (or (eq type 'line) (not (eq emacsvox-eat-verbosity 'terse)))
+        (emacsvox-eat--diagnose-output 'presentation-selected reason)
+        (if (eq type 'line)
+            (emacsvox-eat--present-scroll-line value)
+          (let ((text
+                 (if (eq type 'rows)
+                     (mapconcat (lambda (row)
+                                  (emacsvox-eat--speech-row (emacsvox-eat--sanitize-output-row row)))
+                                value "\n")
+                   value)))
+            (if entering
+                (emacsvox-eat--submit text (emacsvox-eat--facts 'command-output 'command-output-received)
+                                      'continuous)
+              (emacsvox-eat--submit text (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
+                                    'navigation nil 'replaceable (emacsvox-eat--terminal-delivery-key 'focus)))))
+        (setq entering nil)))))
 
 (defun emacsvox-eat--present-ready-prompt (text)
   "Present identified prompt TEXT according to the buffer's prompt preference."

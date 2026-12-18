@@ -270,12 +270,10 @@ An unresolved split must never widen the request to a whole terminal."
   (let* ((screen emacsvox-eat--screen-snapshot)
          (rows (plist-get screen :rows))
          (layout (plist-get screen :layout))
-         (activity (plist-get screen :activity))
          (vim (eq emacsvox-eat-application-profile 'vim))
          (size (plist-get screen :size))
-         (pager (and (not vim) (not activity) size
-                     (or (plist-get screen :pager) (emacsvox-eat--pager-at-prompt screen))))
-         (area (or pager (and size (emacsvox-eat--application-area screen))))
+         (activity (and (not vim) (emacsvox-eat--reader-context screen)))
+         (area (or (plist-get activity :area) (and size (emacsvox-eat--application-area screen))))
          (uncertain "Active area uncertain. Use row or frozen screen review"))
     (cond
      ((null screen) "No terminal screen snapshot is available")
@@ -290,6 +288,14 @@ An unresolved split must never widen the request to a whole terminal."
           (plist-get control :text))))
      ((or (null size) (memq (caar layout) '(uncertain multiplexer)) emacsvox-eat--vim-suspended
           (plist-get activity :incomplete) (plist-get screen :activity-exit)) uncertain)
+     ((emacsvox-eat--tracked-action) uncertain)
+     ((emacsvox-eat--reader-property activity :describe)
+      (if-let* ((description (funcall (emacsvox-eat--reader-property activity :describe)
+                                      activity screen)))
+          (or (plist-get description :text)
+              (emacsvox-eat--bounded-review-output (plist-get description :rows))
+              "Active area is blank")
+        uncertain))
      ((and (not vim) (eq (plist-get activity :kind) 'mixer))
       (emacsvox-eat--bounded-review-output (list (emacsvox-eat--mixer-control-text activity))))
      ((and (not vim) (eq (plist-get activity :kind) 'patch))
@@ -301,16 +307,12 @@ An unresolved split must never widen the request to a whole terminal."
        (delq nil (list (unless (string-empty-p (plist-get activity :field))
                          (concat "Filter " (plist-get activity :field)))
                        (emacsvox-eat--finder-result nil activity 'open)))))
-     ((and (not (or vim activity pager (emacsvox-eat--pending-document)))
+     ((and (not (or vim activity))
            (emacsvox-eat--review-question screen area)))
      (t
       (let ((body
              (cond
               (vim (emacsvox-eat--vim-review-rows screen))
-              ((emacsvox-eat--pending-document) nil)
-              (pager
-               (emacsvox-eat--less-page-rows
-                area (emacsvox-eat--pager-document screen area) (emacsvox-eat--pager-prompt screen)))
               (t
                (let ((lines (emacsvox-eat--list-slice rows (plist-get area :top)
                                                   (min (length rows) (plist-get area :bottom)))))
@@ -391,10 +393,9 @@ session names and application text."
          (alternate (plist-get screen :alternate-screen))
          (layout (plist-get screen :layout))
          (area (and (plist-get screen :size) (emacsvox-eat--application-area screen)))
-         (activity (plist-get screen :activity))
-         (pending (emacsvox-eat--pending-document))
-         (pager (or (plist-get screen :pager) (plist-get pending :area)))
-         (direct (or (plist-get pager :direct) (plist-get activity :direct)))
+         (activity (emacsvox-eat--current-activity screen))
+         (pending (plist-get emacsvox-eat--activity-action :interruption))
+         (direct (plist-get activity :direct))
          (locations (or (and (eq (plist-get control :kind) 'blank) (emacsvox-eat--mux-path control))
                         (and area (not direct)
                              (emacsvox-eat--window-locations screen emacsvox-eat--outer-screen))))
@@ -418,12 +419,7 @@ session names and application text."
                           ('blank "Empty region") ('notice "Message")
                           (_ "Control"))))
            (vim (if emacsvox-eat--vim-suspended "Waiting for editor evidence" "Editor"))
-           ((eq (plist-get activity :kind) 'finder) "Finder")
-           ((eq (plist-get activity :kind) 'patch) "Git staging")
-           ((eq (plist-get activity :kind) 'dialogue) "Dialogue")
-           ((eq (plist-get activity :kind) 'mixer) "Mixer")
-           ((plist-get pager :search) "Pager search")
-           (pager "Pager")
+           ((emacsvox-eat--activity-label activity))
            ((plist-get screen :reply-question) "Question")
            ((and area (or (emacsvox-eat--alternate-prompt screen)
                           (emacsvox-eat--shell-editing-row-p screen))) "Shell")
@@ -442,8 +438,7 @@ session names and application text."
                     editing-window-unconfirmed alternate-editing-off))
             (emacsvox-eat--decision-description emacsvox-eat--last-decision))
            ((not emacsvox-eat-autospeak) "Foreground output is off")
-           (pending (if (plist-get pending :direction)
-                        "Review interrupted a pending scroll" "Review interrupted a pending page"))
+           (pending)
            (emacsvox-eat--completion-snapshot "Review interrupted a pending completion")
            ((and emacsvox-eat--activity-action (not (eq (plist-get emacsvox-eat--activity-action :operation) 'launch)))
             "Review interrupted a pending change")
@@ -541,8 +536,7 @@ Only the selected path can expose a nested multiplexer."
          (control (plist-get screen :mux-control))
          (parents (plist-get control :parents))
          (local (and parents (emacsvox-eat--mux-inside screen parents)))
-         (direct (or (plist-get (plist-get screen :pager) :direct)
-                     (plist-get (plist-get screen :activity) :direct)))
+         (direct (plist-get (plist-get screen :activity) :direct))
          (view (and size (not direct) (or (not control) local)
                     (emacsvox-eat--active-screen screen (and local t))))
          (locations (and view (emacsvox-eat--window-locations view screen 'layout)))
@@ -700,8 +694,7 @@ rows and columns.  In frozen review describe the captured screen."
   (if (and emacsvox-eat--last-screen-diff
            emacsvox-eat--last-changed-screen)
       (emacsvox-eat--submit-review
-       (concat (when (plist-get emacsvox-eat--last-screen-diff :page-incomplete)
-                 "No complete page was confirmed. ")
+       (concat (plist-get (plist-get emacsvox-eat--last-screen-diff :reader) :note)
                (emacsvox-eat--last-change-description
                 emacsvox-eat--last-screen-diff
                 emacsvox-eat--last-changed-screen))

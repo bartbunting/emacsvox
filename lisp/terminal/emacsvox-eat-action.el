@@ -98,13 +98,20 @@ When processing a delivered event directly there is no send to await."
                (= (nth 2 pending) emacsvox-eat--update-serial))
       (apply (nth 3 pending) (nth 4 pending)))))
 
-(defun emacsvox-eat--pending-document ()
-  "Return the action awaiting a document redraw, if any."
-  (and (plist-get emacsvox-eat--activity-action :origin) emacsvox-eat--activity-action))
+(defun emacsvox-eat--record-action-evidence (action evidence)
+  "Accumulate EVIDENCE only for the current ACTION without resetting its timer."
+  (when (and action (eq action emacsvox-eat--activity-action))
+    (while evidence
+      (let ((key (pop evidence)) (value (pop evidence)))
+        (setf (plist-get action key) value)))))
 
-(defun emacsvox-eat--end-document-action ()
-  "Stop waiting for a document when a prompt or new input takes over."
-  (when (emacsvox-eat--pending-document) (emacsvox-eat--cancel-activity-action)))
+(defun emacsvox-eat--tracked-action ()
+  "Return the action accumulating evidence across redraws, if any."
+  (and (plist-get emacsvox-eat--activity-action :track) emacsvox-eat--activity-action))
+
+(defun emacsvox-eat--cancel-tracked-action ()
+  "Stop tracking a redraw when a prompt or new input takes over."
+  (when (emacsvox-eat--tracked-action) (emacsvox-eat--cancel-activity-action)))
 
 (provide 'emacsvox-eat-action)
 ;;; emacsvox-eat-action.el ends here

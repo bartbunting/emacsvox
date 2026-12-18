@@ -18,15 +18,21 @@
 (ert-deftest emacsvox-eat-pager-reader-checks-original-document-and-deadline ()
   "A partial redraw cannot replace the baseline or extend a page turn."
   (let* ((before (emacsvox-eat-reader-test--view '("one" "two" "three" "four" ":")))
-         (area (emacsvox-eat--application-area before t))
-         (action (list :area area :deadline 2.0))
+         (before (plist-put before :activity
+                            (emacsvox-eat--pager-context (emacsvox-eat--application-area before t))))
+         (action (plist-put (emacsvox-eat--pager-key before ?\s nil nil 1) :deadline 2.0))
          (partial (emacsvox-eat-reader-test--view '("five" "six" "three" "four" ":")))
          (page (emacsvox-eat-reader-test--view '("five" "six" "seven" "eight" ":")))
          (original (copy-tree (list before action partial page))))
-    (should-not (emacsvox-eat--pager-result action before partial 1.5))
-    (should (equal (cdr (emacsvox-eat--pager-result action before page 1.99))
-                   '(:less-page ("five" "six" "seven" "eight"))))
-    (should-not (emacsvox-eat--pager-result action before page 2.0))
+    (should (eq (plist-get (emacsvox-eat--pager-resolve action partial 1.5) :outcome) 'waiting))
+    (let* ((result (emacsvox-eat--pager-resolve action page 1.99))
+           (activity (plist-get result :activity))
+           (description (emacsvox-eat--pager-describe activity page)))
+      (should (equal (plist-get result :results)
+                     '((rows pager-page ("five" "six" "seven" "eight")))))
+      (should (equal (plist-get description :rows)
+                     (caddar (plist-get result :results)))))
+    (should-not (emacsvox-eat--pager-resolve action page 2.0))
     (should (equal (list before action partial page) original))))
 
 (ert-deftest emacsvox-eat-pager-reader-does-not-infer-a-command-from-output ()
@@ -34,6 +40,20 @@
   (should (equal "notes" (emacsvox-eat--less-filename "less -N docs/notes")))
   (dolist (input '(nil "less" "echo less notes" "less notes; ls" "less notes > file"))
     (should-not (emacsvox-eat--less-filename input))))
+
+(ert-deftest emacsvox-eat-pager-reader-claims-only-confirmed-motions ()
+  "Read a verified new line.  Leave a search or another control alone."
+  (let* ((before (emacsvox-eat-reader-test--view '("one" "two" "three" "four" ":")))
+         (context (emacsvox-eat--pager-context (emacsvox-eat--application-area before t)))
+         (screen (plist-put (copy-sequence before) :activity context))
+         (after (emacsvox-eat-reader-test--view '("two" "three" "four" "five" ":")))
+         (action (plist-put (emacsvox-eat--pager-key screen ?\r 'submit nil 1) :deadline 1.0)))
+    (should (equal (plist-get (emacsvox-eat--pager-resolve action after 0.5) :results)
+                   '((line pager-line "five"))))
+    (should-not (emacsvox-eat--pager-key screen ?\r 'submit nil 2))
+    (dolist (other '((:kind pager :area (:search t)) (:kind finder :area (:direct t))))
+      (should-not (emacsvox-eat--pager-key (plist-put (copy-sequence screen) :activity other)
+                                        ?\r 'submit nil 1)))))
 
 (provide 'emacsvox-eat-reader-tests)
 ;;; emacsvox-eat-reader-tests.el ends here

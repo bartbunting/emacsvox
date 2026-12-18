@@ -269,11 +269,11 @@ INSERT means more input may extend the last pasted row."
         emacsvox-eat--pending-window-origin nil
         emacsvox-eat--interaction-interrupted emacsvox-eat--interpretation-paused)
   ;; A fresh key can replace the document before its resize completes.
-  (when (plist-get emacsvox-eat--screen-snapshot :pager-resize)
-    (setf (plist-get emacsvox-eat--screen-snapshot :pager-resize) nil))
+  (when (plist-get emacsvox-eat--screen-snapshot :reader-hint)
+    (setf (plist-get emacsvox-eat--screen-snapshot :reader-hint) nil))
   (emacsvox-eat--forget-submitted-menu)
   (emacsvox-eat--cancel-submission)
-  (emacsvox-eat--end-document-action)
+  (emacsvox-eat--cancel-tracked-action)
   (emacsvox-eat--forget-progress-tail)
   (emacsvox-eat--clear-unfinished-output)
   ;; Another key can arrive before the program finishes echoing protected
@@ -403,7 +403,7 @@ escape parsing or shell-prompt guessing is performed here."
        ;; A marked prompt owns its feedback, even when its end marker
        ;; arrives after the visible text has already settled.
        (emacsvox-eat--cancel-submission)
-       (emacsvox-eat--end-document-action)
+       (emacsvox-eat--cancel-tracked-action)
        (emacsvox-eat--prune-prompt-ranges)
        (when (>= (length emacsvox-eat--prompt-ranges)
                  emacsvox-eat--maximum-output-lines)
@@ -1283,7 +1283,7 @@ could belong to another pane."
   "Return the character offset after the shell prompt in SCREEN's cursor row.
 Unlike a submitted command the cursor can be in the middle of the row."
   (when-let* (((not (eq (plist-get screen :cursor-type) :invisible)))
-              ((not (plist-get screen :pager)))
+              ((not (plist-get screen :activity)))
               ((not (plist-get screen :activity-exit)))
               (row (plist-get screen :cursor-row))
               (line (nth row (plist-get screen :rows)))
@@ -1459,7 +1459,7 @@ After clear, only the first application row can contain text."
   (and (not (or (plist-get before :clear-prompt)
                 (plist-get before :height-changed) (plist-get screen :activity)
                 (plist-get screen :activity-exit) (plist-get screen :mux-control)
-                (plist-get screen :pager) (eq (plist-get screen :cursor-type) :invisible)
+                (eq (plist-get screen :cursor-type) :invisible)
                 emacsvox-eat--interaction-interrupted emacsvox-eat--secure-input-active-p
                 emacsvox-eat--submitted-paste emacsvox-eat--paste-echo))
        (emacsvox-eat--alternate-feedback-p 'automatic area)
@@ -1725,8 +1725,7 @@ Only compare the fixed part of the question in OLD and NEW.  A redraw
 in a different pane or a change of application ends the exchange."
   (when-let* ((question (plist-get old :reply-question))
               ((plist-get new :alternate-screen))
-              ((not (or (plist-get new :activity) (plist-get new :mux-control)
-                        (plist-get new :pager))))
+              ((not (or (plist-get new :activity) (plist-get new :mux-control))))
               ((equal (plist-get old :size) (plist-get new :size)))
               (row (plist-get question :row))
               (cursor (plist-get new :cursor-row))

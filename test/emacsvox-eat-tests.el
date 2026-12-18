@@ -5104,8 +5104,8 @@ Keep the new page and never announce the superseded opening page."
         (emacsvox-eat-test--pager-start status)
         (list '(:key ?\s) overlay '(:wait 100) '(:speech)
               (lambda ()
-                (should-not (plist-get emacsvox-eat--screen-snapshot :pager))
-                (should-not (emacsvox-eat--pending-document)))
+                (should-not (plist-get emacsvox-eat--screen-snapshot :activity))
+                (should-not (emacsvox-eat--tracked-action)))
               '(:key ?\s)
               (concat "\e[Hnew\e[K\r\nselection\e[K\r\nmust\e[K\r\nwait\e[K\r\n:\e[K"
                       "\e[6;1H" (emacsvox-eat-test--status-row status) "\e[5;2H")

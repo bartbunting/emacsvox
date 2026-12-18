@@ -130,7 +130,7 @@ The opening prompt can show FILENAME."
 
 (defun emacsvox-eat--continuing-pager (old new pending)
   "Follow the pager from OLD to NEW through search or a bell for PENDING."
-  (when-let* ((area (plist-get old :pager))
+  (when-let* ((area (plist-get (plist-get old :activity) :area))
               ((equal (plist-get old :size) (plist-get new :size))))
     (if (and (or (plist-get area :notice) pending)
              (emacsvox-eat--bottom-notice-p old new area))
@@ -155,9 +155,9 @@ Stop at the first mismatch, including any leading blank lines."
 EAT can report truncated rows before the application redraws its
 prompt.  Carry only the original area and a short deadline through
 those updates.  Never carry a pending key to the new size."
-  (let* ((pending (plist-get old :pager-resize))
-         (area (or (car pending) (plist-get old :pager))))
-    (or (when-let* ((area)
+  (let* ((pending (plist-get (plist-get old :reader-hint) :data))
+         (area (or (car pending) (plist-get (plist-get old :activity) :area))))
+    (when-let* ((area)
                     ((or pending (not (equal (plist-get old :size) (plist-get new :size)))))
                     ((plist-get new :alternate-screen))
                     ((not (or (plist-get area :search) (plist-get area :notice))))
@@ -171,10 +171,9 @@ those updates.  Never carry a pending key to the new size."
                       (1- (min (plist-get area :bottom) (plist-get current :bottom))))))
           (if (and (emacsvox-eat--same-window-p area current)
                    (emacsvox-eat--less-body new current))
-              (cl-list* :pager current new)
+              (list :activity (emacsvox-eat--pager-context current))
             (let ((hint (or pending (cons area (+ now timeout)))))
-              (cl-list* :pager-resize hint new))))
-        new)))
+              (list :reader-hint (list :kind 'pager :data hint)))))))
 
 (defun emacsvox-eat--visible-pager (old new area)
   "Check the current pager prompt in NEW against AREA from OLD."
@@ -206,7 +205,7 @@ document can be half a redraw.  Ignore unchanged blank margins when
 checking the extent of the change, but keep them in the spoken page."
   (or (plist-get action :filename)
       (plist-get action :prompt-cleared)
-      (and (not (plist-get (plist-get action :area) :notice))
+      (and (not (plist-get (plist-get (plist-get action :before) :area) :notice))
            (not (equal prompt (emacsvox-eat--pager-prompt before))))
       (when-let* ((span (emacsvox-eat--sequence-change old body))
                   (start (plist-get span :start))
@@ -215,18 +214,42 @@ checking the extent of the change, but keep them in the spoken page."
              (seq-every-p #'string-blank-p (seq-take old start))
              (seq-every-p #'string-blank-p (nthcdr end old))))))
 
+(defun emacsvox-eat--pager-context (area)
+  "Describe a confirmed document in AREA without keeping another screen."
+  (list :kind 'pager :area area :direct (plist-get area :direct)
+        :label (if (plist-get area :search) "Pager search" "Pager")))
+
+(defun emacsvox-eat--pager-open (screen input)
+  "Suggest a document from visible INPUT in SCREEN, pending confirmation."
+  (when-let* ((filename (emacsvox-eat--less-filename input)))
+    (emacsvox-eat--pager-plan
+     screen (emacsvox-eat--application-area screen (not (plist-get screen :alternate-screen)))
+     filename nil)))
+
+(defun emacsvox-eat--pager-key (screen event action direction count)
+  "Interpret COUNT copies of EVENT, ACTION and DIRECTION on a document."
+  (when-let* (((equal count 1))
+              ((or (eq event ?\s) (eq action 'submit) (memq event '(up down))))
+              (area (emacsvox-eat--pager-at-prompt screen)))
+    ;; At the document prompt Return asks for the same movement as Down.
+    (emacsvox-eat--pager-plan screen area nil (if (eq action 'submit) 'down direction))))
+
 (defun emacsvox-eat--pager-plan (screen area filename direction)
   "Describe a launch of FILENAME or movement in DIRECTION in AREA of SCREEN."
-  (list :before (list :kind 'pager :area area :direct (plist-get area :direct))
+  (list :before (emacsvox-eat--pager-context area)
         :operation (cond (filename 'open) (direction 'scroll) (t 'page))
-        :origin screen :area area :filename filename :direction direction
+        :track t :origin screen :filename filename :direction direction
+        :timeout (if filename 'completion 'navigation)
+        :interruption (if direction "Review interrupted a pending scroll"
+                        "Review interrupted a pending page")
+        :incomplete-note (unless direction "No complete page was confirmed. ")
         :waiting (if direction 'waiting-for-scroll 'waiting-for-pager)
         :expiry (if direction 'scroll-unconfirmed 'page-incomplete)
         :prompt-cleared nil))
 
 (defun emacsvox-eat--pager-update (action old new current)
   "Classify evidence for ACTION from OLD to NEW with CURRENT document bounds."
-  (let ((area (plist-get action :area)))
+  (let ((area (plist-get (plist-get action :before) :area)))
     (cond
      ((or (plist-get current :notice)
           (and (plist-get old :alternate-screen) (not (plist-get new :alternate-screen)))
@@ -241,7 +264,7 @@ checking the extent of the change, but keep them in the spoken page."
 Compare with the screen at the key press even across several redraws."
   (when-let* ((action)
               ((< now (plist-get action :deadline)))
-              (previous (plist-get action :area))
+              (previous (plist-get (plist-get action :before) :area))
               (area (emacsvox-eat--application-area screen (plist-get previous :direct)))
               ((emacsvox-eat--same-area-p previous area))
               (body (emacsvox-eat--less-body screen area (plist-get action :filename)))
@@ -250,23 +273,62 @@ Compare with the screen at the key press even across several redraws."
               (prompt (emacsvox-eat--pager-prompt screen)))
     (if-let* ((direction (plist-get action :direction)))
         (when-let* ((row (emacsvox-eat--exposed-row old body direction)))
-          (list area :pager-line row))
+          (list :outcome 'results :activity (emacsvox-eat--pager-context area)
+                :results (list (list 'line 'pager-line row))))
       (when (emacsvox-eat--page-complete-p action before old body prompt)
         (when (and (plist-get action :filename) (emacsvox-eat--less-end-p prompt))
           (let ((offset (emacsvox-eat--less-opening-offset before area body)))
             (when (> offset 0)
               (setq area (plist-put area :document-offset offset)))))
         (setq body (emacsvox-eat--less-page-rows area body prompt))
-        (and body (list area :less-page body))))))
+        (and body (list :outcome 'results :activity (emacsvox-eat--pager-context area)
+                        :results (list (list 'rows 'pager-page body))))))))
 
 (defun emacsvox-eat--pager-at-prompt (screen)
   "Return a pager ready for navigation or recover one after a resize."
-  (if-let* ((pager (plist-get screen :pager)))
-      (unless (plist-get pager :search) pager)
+  (if-let* ((current (plist-get screen :activity)))
+      (when-let* (((eq (plist-get current :kind) 'pager))
+                  (area (plist-get current :area))
+                  ((not (plist-get area :search))))
+        area)
     (when-let* ((area (emacsvox-eat--application-area screen))
                 ((emacsvox-eat--active-title-p screen area "less"))
                 ((emacsvox-eat--less-body screen area)))
       area)))
+
+(defun emacsvox-eat--pager-observe (old new action now timeout)
+  "Follow a document from OLD to NEW, checking ACTION and resize TIMEOUT at NOW."
+  (let* ((area (emacsvox-eat--continuing-pager old new action))
+         (update (and action (emacsvox-eat--pager-update action old new area)))
+         (view (cond
+                (area (list :activity (emacsvox-eat--pager-context area)))
+                ((or (plist-get old :activity) (plist-get old :reader-hint))
+                 (emacsvox-eat--resize-pager old new now timeout)))))
+    (pcase update
+      ('cancel (cons :cancel (cons t view)))
+      ('cleared (cons :evidence (cons '(:prompt-cleared t) view)))
+      (_ view))))
+
+(defun emacsvox-eat--pager-resolve (action screen now)
+  "Resolve ACTION against SCREEN at NOW, preserving partial redraws."
+  (when (< now (plist-get action :deadline))
+    (or (emacsvox-eat--pager-result action (plist-get action :origin) screen now)
+        (when (plist-get screen :alternate-screen)
+          (list :outcome 'waiting :reason (plist-get action :waiting)
+                :note (plist-get action :incomplete-note))))))
+
+(defun emacsvox-eat--pager-describe (activity screen)
+  "Return the document rows in ACTIVITY for explicit review of SCREEN."
+  (let* ((area (plist-get activity :area))
+         (body (emacsvox-eat--pager-document screen area)))
+    (when body
+      (let ((rows (emacsvox-eat--less-page-rows area body (emacsvox-eat--pager-prompt screen))))
+        (and rows (list :rows (reverse (seq-drop-while #'string-blank-p (reverse rows)))))))))
+
+(defun emacsvox-eat--pager-recover (screen)
+  "Recover a document from a visible prompt in SCREEN without a saved context."
+  (when-let* ((area (emacsvox-eat--pager-at-prompt screen)))
+    (emacsvox-eat--pager-context area)))
 
 (provide 'emacsvox-eat-pager)
 ;;; emacsvox-eat-pager.el ends here

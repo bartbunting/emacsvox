@@ -619,7 +619,8 @@ With ALLOW-MOTION, the cursor can move within the application."
 (defun emacsvox-eat--window-changed-p (old new)
   "Whether a previously identified window in OLD has changed in NEW."
   (and (plist-get old :alternate-screen) (plist-get new :alternate-screen)
-       (let ((area (or (plist-get old :pager) (emacsvox-eat--application-area old))))
+       (let ((area (or (plist-get (plist-get old :activity) :area)
+                       (emacsvox-eat--application-area old))))
          (and (plist-get area :window)
               (not (emacsvox-eat--same-window-p area (emacsvox-eat--application-area new)))))))
 

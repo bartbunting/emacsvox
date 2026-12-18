@@ -37,13 +37,7 @@
 
 ;; Observation and presentation state is initialized and cleared by core.
 (defvar emacsvox-eat--update-serial)
-(defvar emacsvox-eat--last-focus-presentation-identity)
 (declare-function emacsvox-eat--alternate-editing-p "emacsvox-eat-core" ())
-(declare-function emacsvox-eat--facts "emacsvox-eat-presentation"
-                  (role event &optional operation properties))
-(declare-function emacsvox-eat--submit "emacsvox-eat-presentation"
-                  (content facts occasion &optional icon delivery-policy replacement-key))
-(declare-function emacsvox-eat--terminal-delivery-key "emacsvox-eat-presentation" (kind))
 
 (defconst emacsvox-eat--maximum-focus-characters 240
   "Maximum characters retained for one inferred terminal focus object.")
@@ -528,14 +522,11 @@ Read only an unanswered question ending in a colon, never input after it."
   "Locate the document bounds for a generic scroll in SNAPSHOT.
 Respect the output choice inside recognised windows. Elsewhere a
 single verified shift can be useful even in an unknown application."
-  (let* ((pager (plist-get snapshot :pager))
-         (area (or pager (emacsvox-eat--application-area snapshot))))
-    (cond
-     ((or (plist-get pager :search) (plist-get pager :notice)) nil)
-     ((plist-get pager :direct) pager)
-     ((or pager (plist-get area :window) (plist-get area :layout))
-      (and (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output area) area))
-     (t (list :top 0 :bottom (cdr (plist-get snapshot :size)))))))
+  (unless (plist-get snapshot :activity)
+    (let ((area (emacsvox-eat--application-area snapshot)))
+      (if (or (plist-get area :window) (plist-get area :layout))
+          (and (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output area) area)
+        (list :top 0 :bottom (cdr (plist-get snapshot :size)))))))
 
 (defun emacsvox-eat--arrow-scroll-row (diff snapshot)
   "Return the row exposed by a single vertical arrow in DIFF and SNAPSHOT.
@@ -564,22 +555,6 @@ Require a stationary cursor on the last application row."
     (emacsvox-eat--exposed-row (emacsvox-eat--document-rows area old)
                                (emacsvox-eat--document-rows area new)
                                direction)))
-
-(defun emacsvox-eat--present-arrow-scroll (diff snapshot)
-  "Present a confirmed single-row scroll in DIFF and SNAPSHOT."
-  (when-let* ((row (or (plist-get diff :pager-line)
-                       (emacsvox-eat--arrow-scroll-row diff snapshot))))
-    (let ((key (emacsvox-eat--terminal-delivery-key 'focus)))
-      (if-let* ((text (emacsvox-eat--bounded-output (list (string-trim-right row)))))
-          (emacsvox-eat--submit
-           text (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
-           'navigation nil 'replaceable key)
-        (emacsvox-aural-submit-actions
-         :facts (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation
-                                     '(:line-condition empty))
-         :module 'eat :occasion 'navigation :lane 'main
-         :delivery-policy 'replaceable :replacement-key key)))
-    t))
 
 (defun emacsvox-eat--navigation-coordinate (position key)
   "Return the logical column or offset KEY at terminal POSITION.
@@ -677,47 +652,11 @@ resulting rendered input or history row without its observed prompt prefix."
            (or (emacsvox-eat--bounded-output (list input))
                "Empty terminal input")))))))
 
-(defun emacsvox-eat--present-main-screen-navigation (diff snapshot)
-  "Present observed terminal editing movement in DIFF and SNAPSHOT."
-  (when-let* ((content
-               (emacsvox-eat--main-screen-navigation-text diff snapshot)))
-    (emacsvox-eat--diagnose-output 'presentation-selected 'input-movement)
-    (emacsvox-eat--submit
-     content
-     (emacsvox-eat--facts
-      'command-input 'focus-entered 'command-navigation
-      '(:command-input-origin current))
-     'navigation nil 'replaceable
-     (emacsvox-eat--terminal-delivery-key 'main-navigation))
-    t))
-
 (defun emacsvox-eat--automatic-focus-p (focus)
   "Return non-nil when FOCUS has enough evidence for automatic speech."
   (or (eq (plist-get focus :kind) 'cursor-row)
       (and (eq (plist-get focus :kind) 'highlight)
            (eq (plist-get focus :confidence) 'high))))
-
-(defun emacsvox-eat--present-likely-focus (focus)
-  "Present non-repeated FOCUS as replaceable terminal navigation."
-  (let ((identity (plist-get focus :identity)))
-    (when (and (emacsvox-eat--automatic-focus-p focus)
-               identity
-               (not
-                (equal identity
-                       emacsvox-eat--last-focus-presentation-identity)))
-      (emacsvox-eat--diagnose-output 'presentation-selected 'focus)
-      (emacsvox-eat--submit
-       (format
-        (if (eq (plist-get focus :kind) 'highlight)
-            "Highlight: %s"
-          "Terminal row: %s")
-        (plist-get focus :text))
-       (emacsvox-eat--facts
-        'command-output 'focus-entered 'output-navigation)
-       'navigation nil 'replaceable
-       (emacsvox-eat--terminal-delivery-key 'focus))
-      (setq emacsvox-eat--last-focus-presentation-identity identity)
-      t)))
 
 (provide 'emacsvox-eat-focus)
 ;;; emacsvox-eat-focus.el ends here

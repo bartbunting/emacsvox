@@ -48,6 +48,48 @@
 (defconst emacsvox-eat--activity-view-timeout 3.0
   "Maximum association in seconds for a full application view repaint.")
 
+(defconst emacsvox-eat--readers
+  '((pager :selective t :launch emacsvox-eat--pager-open :track emacsvox-eat--pager-observe
+           :interpret emacsvox-eat--pager-key :resolve emacsvox-eat--pager-resolve
+           :describe emacsvox-eat--pager-describe :recover emacsvox-eat--pager-recover)
+    (finder :label "Finder" :reason finder-choice :result emacsvox-eat--finder-result)
+    (mixer :label "Mixer" :reason mixer-control :result emacsvox-eat--mixer-result)
+    (dialogue :label "Dialogue" :reason dialogue-control :result emacsvox-eat--dialogue-result)
+    (patch :label "Git staging" :reason staging-question :result emacsvox-eat--patch-result))
+  "Ordered private readers.  A missing operation leaves that evidence unclaimed.")
+
+(defun emacsvox-eat--reader-property (context property)
+  "Look up PROPERTY for the reader that owns CONTEXT."
+  (plist-get (cdr (assq (plist-get context :kind) emacsvox-eat--readers)) property))
+
+(defun emacsvox-eat--reader-first (property &rest arguments)
+  "Return the first reader claim for PROPERTY with ARGUMENTS."
+  (catch 'claimed
+    (dolist (reader emacsvox-eat--readers)
+      (when-let* ((method (plist-get (cdr reader) property))
+                  (result (apply method arguments)))
+        (throw 'claimed result)))))
+
+(defun emacsvox-eat--capturing-activity (screen)
+  "Return the activity in SCREEN that owns all keys, including field edits."
+  (when-let* ((activity (plist-get screen :activity))
+              ((not (emacsvox-eat--reader-property activity :selective))))
+    activity))
+
+(defun emacsvox-eat--current-activity (screen)
+  "Return the retained or pending application for orientation in SCREEN."
+  (or (plist-get screen :activity) (plist-get (emacsvox-eat--tracked-action) :before)))
+
+(defun emacsvox-eat--activity-label (activity)
+  "Return the reader's short name for ACTIVITY."
+  (or (plist-get activity :label) (emacsvox-eat--reader-property activity :label)))
+
+(defun emacsvox-eat--reader-context (screen)
+  "Use the retained activity or recover one from SCREEN for explicit review."
+  (or (emacsvox-eat--current-activity screen)
+      (and (plist-get screen :size) (plist-get screen :alternate-screen)
+           (emacsvox-eat--reader-first :recover screen))))
+
 (defun emacsvox-eat--begin-activity-action (activity operation &optional edit count)
   "Wait for OPERATION in ACTIVITY, optionally verifying EDIT of COUNT keys."
   (let ((delay (pcase operation
@@ -72,35 +114,51 @@
     (emacsvox-eat--diagnose-output 'retained reason))
   (emacsvox-eat--unconfirmed-entry action))
 
-(defun emacsvox-eat--begin-pager-action (screen area timeout &optional filename direction)
-  "Associate a document in AREA of SCREEN with a fixed TIMEOUT.
-FILENAME suggests a launch.  DIRECTION requests a line instead of a page."
-  (let ((plan (emacsvox-eat--pager-plan screen area filename direction)))
-    (emacsvox-eat--schedule-activity plan timeout #'emacsvox-eat--activity-expired)
-    (emacsvox-eat--diagnose-output 'waiting (plist-get plan :waiting))))
+(defun emacsvox-eat--start-reader-plan (plan)
+  "Arm a reader PLAN after successful input."
+  (let ((delay (pcase (plist-get plan :timeout)
+                 ('completion emacsvox-eat--completion-timeout)
+                 ('view emacsvox-eat--activity-view-timeout)
+                 (_ emacsvox-eat--navigation-timeout))))
+    (emacsvox-eat--schedule-activity plan delay #'emacsvox-eat--activity-expired)
+    (when-let* ((waiting (plist-get plan :waiting)))
+      (emacsvox-eat--diagnose-output 'waiting waiting))))
 
-(defun emacsvox-eat--pending-page-result (screen)
-  "Check the pending action against SCREEN, including before a second key."
-  (when-let* ((action (emacsvox-eat--pending-document)))
-    (emacsvox-eat--pager-result action (plist-get action :origin) screen (float-time))))
+(defun emacsvox-eat--navigation-plan (screen event action direction count)
+  "Check EVENT with ACTION, DIRECTION and COUNT against readers of SCREEN."
+  (when-let* ((plan (emacsvox-eat--reader-first :interpret screen event action direction count))
+              (before (plist-get plan :before))
+              ((or (plist-get before :direct)
+                   (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output
+                                                    (plist-get before :area)))))
+    plan))
 
-(defun emacsvox-eat--observe-document (old new)
-  "Maintain document identity and pending evidence across OLD and NEW."
-  (let* ((action (emacsvox-eat--pending-document))
-         (area (emacsvox-eat--continuing-pager old new action)))
-    (when action
-      (pcase (emacsvox-eat--pager-update action old new area)
-        ('cancel (emacsvox-eat--cancel-activity-action))
-        ('cleared (setf (plist-get action :prompt-cleared) t))))
-    (cond
-     (area (plist-put new :pager area))
-     ((or (plist-get old :pager) (plist-get old :pager-resize))
-      (emacsvox-eat--resize-pager old new (float-time) emacsvox-eat--navigation-timeout))
-     (t new))))
+(defun emacsvox-eat--tracked-result (screen)
+  "Check SCREEN against the original action, even before a second key."
+  (when-let* ((action (emacsvox-eat--tracked-action))
+              (now (float-time))
+              ((< now (plist-get action :deadline)))
+              (method (emacsvox-eat--reader-property (plist-get action :before) :resolve)))
+    (funcall method action screen now)))
+
+(defun emacsvox-eat--track-activity (old new)
+  "Check every redraw from OLD to NEW against the active reader and its key."
+  (let* ((action (emacsvox-eat--tracked-action))
+         (context (or (plist-get action :before) (plist-get old :activity)
+                      (plist-get old :reader-hint)))
+         (track (emacsvox-eat--reader-property context :track))
+         (change (and track (funcall track old new action (float-time) emacsvox-eat--navigation-timeout))))
+    (when (plist-get change :cancel) (emacsvox-eat--cancel-activity-action))
+    (when-let* ((evidence (plist-get change :evidence)))
+      (emacsvox-eat--record-action-evidence action evidence))
+    (dolist (key '(:activity :reader-hint))
+      (when-let* ((value (plist-get change key)))
+        (setq new (plist-put new key value))))
+    new))
 
 (defun emacsvox-eat--settled-reply (screen)
   "Check SCREEN for a shell reply, including an unsuccessful launch."
-  (let* ((action (emacsvox-eat--pending-document))
+  (let* ((action (emacsvox-eat--tracked-action))
          (origin (plist-get action :origin))
          (launch (and (eq (plist-get action :operation) 'open)
                       (plist-get origin :alternate-screen) origin))
@@ -159,16 +217,15 @@ Require the same command and prompt before speaking intervening results."
         (list :prompt prompt :row (1- row) :fingerprint (secure-hash 'sha256 first))
       (list :prompt prompt :row row :fingerprint (secure-hash 'sha256 line)))))
 
-(defun emacsvox-eat--commit-submission (screen prompt file)
+(defun emacsvox-eat--commit-submission (screen prompt input)
   "Begin the reply to a delivered command in SCREEN.
-PROMPT identifies a clear.  FILE identifies a possible opening document."
-  (let ((alternate (plist-get screen :alternate-screen)))
+PROMPT identifies a clear.  Visible INPUT can suggest an application."
+  (let ((alternate (plist-get screen :alternate-screen))
+        (plan (unless (or prompt emacsvox-eat--submitted-paste emacsvox-eat--paste-echo)
+                (emacsvox-eat--reader-first :launch screen input))))
     (cond
      (prompt (emacsvox-eat--expect-shell-reply screen prompt))
-     (file
-      (emacsvox-eat--begin-pager-action
-       screen (emacsvox-eat--application-area screen (not alternate))
-       emacsvox-eat--completion-timeout file))
+     (plan (emacsvox-eat--start-reader-plan plan))
      (t
       (unless (or emacsvox-eat--submitted-paste emacsvox-eat--paste-echo) (emacsvox-eat--remember-caller screen))
       (when alternate (emacsvox-eat--expect-shell-reply screen))))))
@@ -272,7 +329,7 @@ continues to own its display when automatic feedback is disabled."
   ;; size. No action, including a pending return, can outlive a resize.
   (when (and emacsvox-eat--activity-action (not (equal (plist-get old :size) (plist-get new :size))))
     (emacsvox-eat--interrupt-activity-action))
-  (let* ((prior (plist-get old :activity))
+  (let* ((prior (emacsvox-eat--capturing-activity old))
          (operation (plist-get emacsvox-eat--activity-action :operation))
          (entry (plist-get emacsvox-eat--activity-action :entry))
          (origin (plist-get emacsvox-eat--activity-action :before))
@@ -290,8 +347,8 @@ continues to own its display when automatic feedback is disabled."
               (and (plist-get old :dialogue-remains)
                    (or (eq operation 'launch) (eq (plist-get previous :kind) 'patch))
                    (emacsvox-eat--dialogue-remains old new box area 'question))))
-         (current (unless (or resumed (plist-get new :pager)
-                              (emacsvox-eat--pending-document))
+         (current (unless (or resumed (plist-get new :activity)
+                              (emacsvox-eat--tracked-action))
                     (or (emacsvox-eat--finder-display new area)
                         (emacsvox-eat--mixer-display new area)
                         (emacsvox-eat--dialogue-display new area previous)
@@ -351,23 +408,32 @@ continues to own its display when automatic feedback is disabled."
     (emacsvox-eat--cancel-activity-action)
     result))
 
-(defun emacsvox-eat--activity-result (activity)
-  "Return a confirmed change in ACTIVITY, consuming only the matching action."
+(defun emacsvox-eat--control-result (action activity)
+  "Resolve ACTION for an application control in ACTIVITY."
+  (when-let* ((before (plist-get action :before))
+              ((eq (plist-get before :kind) (plist-get activity :kind)))
+              (method (emacsvox-eat--reader-property activity :result)))
+    (cond
+     ((not (emacsvox-eat--activity-output-p activity)) '(:outcome quiet))
+     ((or (plist-get activity :incomplete) (plist-get action :partial))
+      '(:outcome waiting))
+     ((when-let* ((text (funcall method before activity (plist-get action :operation))))
+        (list :outcome 'results
+              :results (list (list 'selection (emacsvox-eat--reader-property activity :reason) text)))))
+     (t '(:outcome waiting)))))
+
+(defun emacsvox-eat--resolve-activity (screen)
+  "Resolve a settled SCREEN, consuming only confirmed or quiet actions.
+A nil return permits generic feedback.  A waiting result reserves the
+change without extending the deadline."
   (when-let* ((action emacsvox-eat--activity-action)
               ((< (float-time) (plist-get action :deadline)))
-              (before (plist-get action :before))
-              ((not (plist-get activity :incomplete)))
-              ((not (plist-get action :partial)))
-              ((eq (plist-get before :kind) (plist-get activity :kind)))
-              ((emacsvox-eat--activity-output-p activity))
-              (op (plist-get action :operation))
-              (text (pcase (plist-get activity :kind)
-                      ('dialogue (emacsvox-eat--dialogue-result before activity op))
-                      ('patch (emacsvox-eat--patch-result before activity op))
-                      ('mixer (emacsvox-eat--mixer-result before activity op))
-                      ('finder (emacsvox-eat--finder-result before activity op)))))
-    (emacsvox-eat--cancel-activity-action)
-    text))
+              (result (if (emacsvox-eat--tracked-action)
+                          (emacsvox-eat--tracked-result screen)
+                        (emacsvox-eat--control-result action (plist-get screen :activity)))))
+    (when (memq (plist-get result :outcome) '(results quiet))
+      (emacsvox-eat--cancel-activity-action))
+    result))
 
 (provide 'emacsvox-eat-activity)
 ;;; emacsvox-eat-activity.el ends here

@@ -369,12 +369,12 @@ reaches this advice."
   (when (and (eq emacsvox-eat-application-profile 'terminal)
              (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
              (not (emacsvox-eat--display-policy-p emacsvox-eat--alternate-screen-output emacsvox-eat--screen-snapshot))
-             (not (plist-get (plist-get emacsvox-eat--screen-snapshot :pager) :direct))
+             (not (plist-get (plist-get emacsvox-eat--screen-snapshot :activity) :direct))
              (emacsvox-eat--automatic-eligible-p))
     (emacsvox-eat--diagnose-output 'retained 'alternate-output-off))
   (when (and (not emacsvox-eat--alternate-multiline-input-p)
              (eq emacsvox-eat-application-profile 'terminal)
-             (not (plist-get emacsvox-eat--screen-snapshot :pager))
+             (not (plist-get emacsvox-eat--screen-snapshot :activity))
              (not (eq emacsvox-eat--output-skip-row-p 'protected))
              (not emacsvox-eat--secure-input-active-p)
              (emacsvox-eat--automatic-eligible-p)
@@ -384,7 +384,7 @@ reaches this advice."
     ;; visible prompt when the single command will erase its own row.
     (let* ((screen (emacsvox-eat--dialogue-shell-view emacsvox-eat--screen-snapshot))
            (command "clear")
-           (file (emacsvox-eat--less-filename (emacsvox-eat--alternate-shell-input screen)))
+           (input (emacsvox-eat--alternate-shell-input screen))
            (prompt
             (if (bound-and-true-p eat--line-mode)
                 (let ((start (eat-term-end eat-terminal)))
@@ -393,7 +393,7 @@ reaches this advice."
                                     command))
                     (emacsvox-eat--alternate-prompt screen)))
               (emacsvox-eat--alternate-prompt screen command))))
-      (emacsvox-eat--when-delivered #'emacsvox-eat--commit-submission screen prompt file)))
+      (emacsvox-eat--when-delivered #'emacsvox-eat--commit-submission screen prompt input)))
   (setq emacsvox-eat--alternate-multiline-input-p nil))
 
 (defun emacsvox-eat--interrupt-for-submit ()
@@ -1117,16 +1117,15 @@ padding and a known outer status row.  Require other rows to match."
          (action (emacsvox-eat--raw-input-action event))
          (alternate-screen-p
           (plist-get emacsvox-eat--screen-snapshot :alternate-screen))
-         pager)
-    ;; A page can be visible before its speech timer fires. Preserve
-    ;; its confirmed bounds when this key supersedes the announcement.
-    (when-let* ((alternate-screen-p)
-                ((not (plist-get emacsvox-eat--screen-snapshot :pager)))
+         plan)
+    ;; A second key can supersede a settled view before its first announcement.
+    (when-let* ((alternate-screen-p) ((emacsvox-eat--tracked-action))
+                ((not (plist-get emacsvox-eat--screen-snapshot :activity)))
                 ((emacsvox-eat--automatic-eligible-p))
-                (result (emacsvox-eat--pending-page-result emacsvox-eat--screen-snapshot)))
+                (activity (plist-get (emacsvox-eat--tracked-result emacsvox-eat--screen-snapshot) :activity)))
       (setq emacsvox-eat--screen-snapshot
-            (plist-put emacsvox-eat--screen-snapshot :pager (car result))))
-    (unless (plist-get emacsvox-eat--screen-snapshot :activity)
+            (plist-put (copy-sequence emacsvox-eat--screen-snapshot) :activity activity)))
+    (unless (emacsvox-eat--capturing-activity emacsvox-eat--screen-snapshot)
       (emacsvox-eat--cancel-activity-action))
     (setq emacsvox-eat--mux-request nil)
     (emacsvox-eat--output-input-boundary
@@ -1149,7 +1148,7 @@ padding and a known outer status row.  Require other rows to match."
                  (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p))
         (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit))
         (emacsvox-eat--vim-record-key event count emacsvox-eat--screen-snapshot)))
-     ((plist-get emacsvox-eat--screen-snapshot :activity)
+     ((emacsvox-eat--capturing-activity emacsvox-eat--screen-snapshot)
       (emacsvox-eat--cancel-completion)
       (emacsvox-eat--cancel-deletion)
       (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit))
@@ -1170,26 +1169,19 @@ padding and a known outer status row.  Require other rows to match."
       (emacsvox-eat--remember-input-row-offset)
       (emacsvox-eat--capture-completion
        (eat-term-display-cursor eat-terminal)))
-     ((and (equal count 1) alternate-screen-p
-           (or (eq event ?\s) (eq action 'submit) (memq event '(up down)))
-           (emacsvox-eat--automatic-eligible-p)
-           ;; A search can be submitted before its first echo arrives.
+     ((and alternate-screen-p
+           ;; A pending field echo still owns its submission.
            (not (and emacsvox-eat--recent-input
                      (<= (float-time) (caddr emacsvox-eat--recent-input))))
-           (setq pager (emacsvox-eat--pager-at-prompt emacsvox-eat--screen-snapshot))
-           (or (plist-get pager :direct)
-               (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output pager)))
+           (setq plan (emacsvox-eat--navigation-plan
+                       emacsvox-eat--screen-snapshot event action direction count))
+           (emacsvox-eat--automatic-eligible-p))
       (emacsvox-eat--cancel-completion)
       (setq emacsvox-eat--recent-input nil
             emacsvox-eat--recent-navigation-intent nil
             emacsvox-eat--pending-navigation-intent nil)
-      ;; Keep sending Return.  At the navigation prompt it asks less
-      ;; for the same one-line scroll as Down.
       (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit))
-      (emacsvox-eat--when-delivered
-       #'emacsvox-eat--begin-pager-action
-       emacsvox-eat--screen-snapshot pager emacsvox-eat--navigation-timeout
-       nil (if (eq action 'submit) 'down direction)))
+      (emacsvox-eat--when-delivered #'emacsvox-eat--start-reader-plan plan))
      (direction
       (emacsvox-eat--cancel-completion)
       (when (and tab-p alternate-screen-p
