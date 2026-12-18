@@ -921,6 +921,26 @@ FORWARD is non-nil for the next link."
        (apply original arguments))))
  (push (list target :around advice-function) emacsvox-markdown--advice))
 
+(defvar voice-setup-local-map)
+
+(defun emacsvox--advice-markdown-reference-links-buffer-return (buffer)
+  "Use the source document's voice settings in the reference list BUFFER.
+Copy local overrides before Markdown creates its buttons.  A later
+change in the list must leave the source document alone."
+  (let ((enabled voice-lock-mode)
+        (faces voice-setup-local-map)
+        (suppressed emacsvox-aural-suppressed-personalities))
+    (with-current-buffer buffer
+      (setq-local voice-lock-mode enabled
+                  voice-setup-local-map (and faces (copy-hash-table faces))
+                  emacsvox-aural-suppressed-personalities
+                  (and suppressed (copy-hash-table suppressed)))))
+  buffer)
+
+(push '(markdown-reference-links-buffer
+        :filter-return emacsvox--advice-markdown-reference-links-buffer-return)
+      emacsvox-markdown--advice)
+
 (defun emacsvox-markdown--label-source (start end)
   "Keep the spelling and speech mask for a label from START to END.
 The speech copy can already contain stars in place of protected letters."

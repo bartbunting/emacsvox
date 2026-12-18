@@ -64,6 +64,7 @@
 
 (defun emacsvox-markdown-test--mark-label ()
   "Mark a copied label with a voice, a secret and an explicit mute."
+  (setq-local voice-lock-mode t)
   (goto-char (point-min))
   (search-forward "Public")
   (put-text-property (match-beginning 0) (point) 'personality 'voice-animate)
@@ -74,20 +75,14 @@
 
 (defun emacsvox-markdown-test--check-label (command-output)
   "Check COMMAND-OUTPUT and subsequent review of a generated label."
-  ;; The generated list can start with Voice Lock off.  Turn it on
-  ;; for explicit review to exercise the copied voices in both buffers.
-  (let* ((case-fold-search t)
-         (voices voice-lock-mode)
-         (review (progn
-                   (setq-local voice-lock-mode t)
-                   (emacsvox-markdown-test--command 'emacsvox-speak-line))))
+  (let ((case-fold-search t)
+        (review (emacsvox-markdown-test--command 'emacsvox-speak-line)))
     (dolist (result (list command-output review))
       (pcase-let ((`(,wire ,_ ,history ,log) result))
         (should (string-match-p "Public" wire))
         (should (string-match-p "hidden password" wire))
         (should (string-match-p "After" wire))
-        (when (or voices (eq result review))
-          (should-not (string-match-p "Muted" wire)))
+        (should-not (string-match-p "Muted" wire))
         (dolist (record (list wire history log))
           (should-not (string-match-p "PrivateWord" record)))))
     (save-excursion
@@ -144,6 +139,53 @@
         (should-not (get-text-property (1- (point)) 'emacsvox-aural--password-source))
         (should-not (get-text-property (1- (point)) 'personality))))))
 
+(defun emacsvox-markdown-test--label-voice (command)
+  "Return the prepared voice on Apples and the actual output of COMMAND."
+  ;; The plan for the line number can have a different voice.
+  (let ((speak (symbol-function 'tts-speak)) voice)
+    (cl-letf (((symbol-function 'tts-speak)
+               (lambda (text &rest args)
+                 (when-let* ((position (string-search "Apples" text))
+                             (plan (emacsvox-aural-concrete-plan-at position text)))
+                   (setq voice (emacsvox-aural-concrete-content-voice-request
+                                (emacsvox-aural-concrete-plan-content plan))))
+                 (apply speak text args))))
+      (let ((output (emacsvox-markdown-test--command command)))
+        (list voice (car output))))))
+
+(ert-deftest emacsvox-markdown-reference-list-follows-document-voices ()
+  "Use the source settings on first reading and review without sharing edits."
+  (pcase-dolist (`(,enabled ,face ,expected)
+                 '((t voice-animate animate) (t inaudible inaudible)
+                   (nil voice-animate default)))
+    (ert-info ((format "Voice Lock %S, bold %S" enabled face))
+      (save-window-excursion
+        (with-temp-buffer
+          (markdown-mode)
+          (switch-to-buffer (current-buffer))
+          (insert "[Apples][fruit] or [Pears][fruit].\n\n[fruit]: plum\n")
+          (search-backward "fruit")
+          (setq-local voice-lock-mode enabled
+                      voice-setup-local-map (make-hash-table :test #'eq))
+          (puthash 'bold face voice-setup-local-map)
+          (let* ((source (current-buffer))
+                 (entry (emacsvox-markdown-test--label-voice (key-binding (kbd "C-c C-d"))))
+                 (destination (current-buffer)))
+            (should-not (eq source destination))
+            (unwind-protect
+                (progn
+                  (pcase-dolist (`(,voice ,wire)
+                                 (list entry (emacsvox-markdown-test--label-voice
+                                              'emacsvox-speak-line)))
+                    (should (eq voice expected))
+                    (should (string-search "line 1" wire))
+                    (if (eq expected 'inaudible)
+                        (should-not (string-search "Apples" wire))
+                      (should (string-search "Apples" wire))))
+                  (should-not (eq voice-setup-local-map
+                                  (buffer-local-value 'voice-setup-local-map source))))
+              (kill-buffer destination))))))))
+
 (ert-deftest emacsvox-markdown-jumps-read-the-reference-or-footnote-destination ()
   "Both the context key and the direct commands read the actual destination."
   (pcase-dolist
@@ -196,7 +238,12 @@
           (unwind-protect
               (progn
                 (should (equal "One" (button-label (button-at (point)))))
-                (should (string-search "One (line 1)" wire))
+                ;; A voice change can separate the label from the line number.
+                (should (equal "One (line 1)"
+                               (mapconcat #'identity
+                                          (cl-loop for line in (split-string wire "\n")
+                                                   when (string-match "^q {\\(.*\\) }$" line)
+                                                   collect (match-string 1 line)))))
                 (should-not (string-match-p "button\\.ogg\\|View mode\\|Two" wire))
                 (should (string-search "large-movement" wire))
                 (should (= 1 (length plans)))
