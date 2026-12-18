@@ -12009,7 +12009,11 @@ A nil element in CHUNKS finishes the current burst before later output."
                     ((symbol-function 'emacsvox-icon) #'ignore)
                     ((symbol-function 'emacsvox-speak-this-char) #'ignore))
             (eat-mode)
-            (setq-local eat-enable-shell-prompt-annotation nil
+            ;; Fast redraws can confirm several typed characters together.
+            ;; Measure the reply independently of that typing feedback.
+            (setq-local emacsvox-character-echo nil
+                        emacsvox-word-echo nil
+                        eat-enable-shell-prompt-annotation nil
                         eat-enable-auto-line-mode nil)
             (eat-exec
              buffer "EAT-output-test" (executable-find "python3") nil
@@ -12081,7 +12085,13 @@ A nil element in CHUNKS finishes the current burst before later output."
                    ((equal command "split 20")
                     (should (string-match-p "row-01" text))
                     (should (string-match-p "row-20" text)))
-                   (t (should (string-match-p "33 additional lines not spoken" text))))
+                   (t
+                    (let ((rows (if (equal command "same 40")
+                                    (make-list 8 "same")
+                                  (mapcar (lambda (n) (format "row-%02d" n))
+                                          (number-sequence 1 8)))))
+                      (should (equal text (concat (string-join rows "\n")
+                                                  "\n33 additional lines not spoken"))))))
                   (when (equal command "split 20")
                     (should (string-match-p "READY>" text))))))))
       (when (and process (process-live-p process)) (delete-process process))
