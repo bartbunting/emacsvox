@@ -6207,6 +6207,76 @@ Return the beginning of the inserted row."
       events
       '((icon task-done) (notify "Search complete, 1 thread"))))))
 
+(ert-deftest emacsvox-notmuch-poll-announces-progress-once-before-refresh ()
+  "G speaks one ordered progress report.  Refresh has its own setting."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-search-mode)
+      (let ((notmuch-poll-script "")
+            (notmuch-buffer-refresh-function
+             (lambda ()
+               (interactive)
+               (emacsvox-notmuch--announce-search-complete
+                '(:kind refresh) (current-buffer)))))
+        (dolist (case '((t nil nil summary) (t nil nil silent)
+                        (nil nil nil summary) (t t nil summary)
+                        (t nil "Polling mail" summary)))
+          (pcase-let* ((`(,messages ,inhibited ,filter ,style) case)
+                       (emacsvox-speak-messages messages)
+                       (emacsvox-notmuch-search-completion-style style)
+                       (inhibit-message inhibited)
+                       (ems--message-filter (or filter "Unrelated text"))
+                       (emacsvox-last-message nil)
+                       (progress (and messages (not inhibited) (not filter)))
+                       (count (eq style 'summary))
+                       (`(,wire ,plans . ,_) (emacsvox-test--command-output (key-binding "G"))))
+            (should (= (length plans) (+ (if progress 1 0) (if count 1 0))))
+            (should-not (string-match-p "^s$" wire))
+            (should-not (string-match-p "^q {.*done" wire))
+            (should (eq progress (and (string-search "Polling mail" wire) t)))
+            (should (eq count (and (string-search "Search refreshed" wire) t)))
+            (when (and progress count)
+              (should (< (string-search "Polling mail" wire)
+                         (string-search "Search refreshed" wire))))
+            (dolist (plan plans)
+              (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+                (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                            'notmuch))
+                (should (eq (plist-get facts :mail-view-kind) 'search))
+                (should (eq (plist-get facts :mail-action-kind) 'refresh))
+                (should (equal (plist-get facts :events)
+                               (when (and count (eq plan (car (last plans))))
+                                 '(refresh-completed))))))))))))
+
+(ert-deftest emacsvox-notmuch-poll-preserves-other-messages-and-failure ()
+  "An unavailable speaker must not prevent the poll or hide its error."
+  (require 'emacsvox-advice)
+  (with-temp-buffer
+    (notmuch-search-mode)
+    (let* ((notmuch-poll-script "test-poll")
+           (emacsvox-speak-messages t)
+           (ems--message-filter "Unrelated text")
+           (inhibit-message nil)
+           (notmuch-buffer-refresh-function
+            (lambda () (interactive) (ert-fail "Refreshed after a failed poll")))
+           progress reports
+           (emacsvox--message-presenter
+            (lambda (args _value) (push args reports))))
+      (cl-letf (((symbol-function 'notmuch--call-process)
+                 (lambda (&rest _)
+                   (message "Poll script warning")
+                   1))
+                ((symbol-function 'emacsvox-notmuch--submit-text-feedback)
+                 (lambda (_facts _occasion _icon text &rest _)
+                   (setq progress text)
+                   (error "No speaker"))))
+        (let ((err (should-error (call-interactively (key-binding "G")))))
+          (should (string-search "test-poll" (error-message-string err))))
+        (should (equal progress "Polling mail"))
+        (should (member '("Poll script warning") reports))))))
+
 (ert-deftest emacsvox-notmuch-focused-refresh-uses-interruptible-main-speech ()
   "Refresh counts share navigation's lane without cutting off the current row."
   (dolist (style '(adaptive summary cue silent))

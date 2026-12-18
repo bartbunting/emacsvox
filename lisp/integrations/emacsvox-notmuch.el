@@ -2103,6 +2103,11 @@ When OBSERVE-STATE is non-nil, each target directly changes tags."
       emacsvox-notmuch--advice)
 
 (push
+ '(notmuch-poll
+   :around emacsvox--advice-notmuch-poll-around)
+ emacsvox-notmuch--advice)
+
+(push
  '(notmuch-search
    :around emacsvox--advice-notmuch-search-around)
  emacsvox-notmuch--advice)

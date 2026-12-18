@@ -42,6 +42,8 @@
 (declare-function emacsvox-notmuch-format-search-result "emacsvox-notmuch-search" (result))
 (declare-function emacsvox-notmuch-message-facts "emacsvox-notmuch" (message &optional event))
 (defvar emacsvox-notmuch--tag-undo-buffer)
+(defvar emacsvox--message-presenter)
+(defvar ems--message-filter)
 (defvar emacsvox-speak-messages)
 (defvar emacsvox-notmuch-search-completion-style)
 (defvar emacsvox-notmuch-search-status-icons)
@@ -89,6 +91,40 @@
   "Return non-nil during a silent refresh of every Notmuch view."
   (or (eq ems--interactive-fn-name 'notmuch-refresh-all-buffers)
       (eq this-command 'notmuch-refresh-all-buffers)))
+
+(defun emacsvox-notmuch--poll-progress (text)
+  "Announce the start of a mail check without interrupting speech.
+Respect the visibility and filtering of Notmuch's original message TEXT."
+  (when (and emacsvox-speak-messages (not inhibit-message)
+             (stringp text)
+             (not (and ems--message-filter (string-match-p ems--message-filter text))))
+    (condition-case err
+        (emacsvox-notmuch--submit-text-feedback
+         (emacsvox-notmuch-view-facts 'search 'refresh nil)
+         'notification nil "Polling mail" 'ordered 'none)
+      (error
+       ;; Speech availability must not prevent mail retrieval.
+       (let ((emacsvox-speak-messages nil))
+         (emacsvox-aural-diagnostic-log-event
+          'message-feedback-error :condition (car err)))))))
+
+(defun emacsvox--advice-notmuch-poll-around (original &rest arguments)
+  "During Search G, announce polling once and let refresh give the result.
+Keep the interactive command marker for the subsequent search."
+  (if (not (and (eq ems--interactive-fn-name 'notmuch-poll-and-refresh-this-buffer)
+                (derived-mode-p 'notmuch-search-mode)))
+      (apply original arguments)
+    (let* ((source (current-buffer))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args value)
+              (cond
+               ((and (eq source (current-buffer)) (equal args '("Polling mail...")))
+                (emacsvox-notmuch--poll-progress value)
+                t)
+               ((and (eq source (current-buffer)) (equal args '("Polling mail...done"))) t)
+               (outer (funcall outer args value))))))
+      (apply original arguments))))
 
 (defun emacsvox-notmuch--search-request-kind ()
   "Return the completion kind for the current user-owned search request.
