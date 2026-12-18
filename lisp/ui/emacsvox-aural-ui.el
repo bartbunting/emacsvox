@@ -135,6 +135,7 @@ Tab completes.  Keep completion configuration and shared keymaps unchanged."
                   "emacsvox-aural-transport"
                   (&optional module occasion))
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
+(declare-function emacsvox-speak--destination-text "emacsvox-speak-status" ())
 (declare-function emacsvox-speak-mode-line
                   "emacsvox-speak"
                   (&optional buffer-info))
@@ -606,7 +607,10 @@ When VALUE-FIRST is non-nil, put the cell value before its column title."
                 (put-text-property start end 'emacsvox-aural-facts facts text)
                 (setq start end)))
             (put-text-property 0 (length text) 'emacsvox-aural-module 'aural-tools text)
-            (put-text-property 0 (length text) 'auditory-icon cue text))
+            ;; Close belongs to the return, even if a mask or a separate
+            ;; header divides the destination into several spoken objects.
+            (put-text-property 0 (if (eq event 'aural-interface-closed) 1 (length text))
+                               'auditory-icon cue text))
         ;; A more specific result cue takes precedence over a generic button cue.
         (unless (get-text-property 0 'auditory-icon text)
           (put-text-property 0 (length text) 'auditory-icon cue text))))
@@ -644,8 +648,8 @@ When VALUE-FIRST is non-nil, put the cell value before its column title."
 
 (defun emacsvox-aural-ui--destination-description ()
   "Describe the restored destination without starting another speech transaction."
-  (format "Returned to %s. %s" (buffer-name)
-          (string-trim (format-mode-line (or header-line-format mode-line-format)))))
+  (require 'emacsvox-speak-status)
+  (emacsvox-speak--destination-text))
 
 (defun emacsvox-aural-ui--expansion-text (text expanded)
   "Attach EXPANDED control metadata to TEXT without changing its characters."

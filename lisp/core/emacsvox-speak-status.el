@@ -448,6 +448,15 @@ the marked name and remaining detail, or nil without a whole field."
        header-line-format
      (format-mode-line header-line-format nil nil (current-buffer)))))
 
+(defun emacsvox-speak--destination-text ()
+  "Return the protected buffer name and distinct header detail for a move.
+The caller supplies the event and its cue, and owns interruption."
+  (if header-line-format
+      (emacsvox-speak--destination-header (emacsvox-speak--formatted-header))
+    (propertize (emacsvox-aural--feedback-buffer-name)
+                'personality 'voice-lighten-medium
+                emacsvox-aural-object-property 'destination-buffer)))
+
 (defun emacsvox-speak--destination (icon &optional all)
   "Stop previous speech, play ICON and read the selected buffer's status.
 With ALL also interrupt notifications.  A stop after ICON can discard
@@ -465,7 +474,7 @@ the sound before the server starts it.  A nil ICON reviews unchanged status."
     (with-current-buffer (window-buffer)
       (let ((emacsvox-speak--prepared-destination
              (when header-line-format
-               (emacsvox-speak--destination-header (emacsvox-speak--formatted-header)))))
+               (emacsvox-speak--destination-text))))
         (when icon (emacsvox-icon icon))
         (emacsvox-speak-mode-line)))))
 

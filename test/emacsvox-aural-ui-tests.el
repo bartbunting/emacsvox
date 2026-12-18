@@ -190,6 +190,88 @@
      (eq (key-binding (kbd "q"))
          #'emacsvox-aural-quit))))
 
+(ert-deftest emacsvox-aural-ui-graphical-quit-identifies-the-destination-once ()
+  "Read the name once and keep a distinct header, without the mode line."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-speak-status)
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((source (generate-new-buffer "PublicDraft"))
+          (view (generate-new-buffer "Example settings"))
+          (emacsvox-aural-ui--inhibit-opening-feedback t))
+      (unwind-protect
+          (progn
+            (switch-to-buffer source)
+            (setq-local mode-line-format "Full status")
+            (with-current-buffer view (emacsvox-aural-interface-mode))
+            (dolist (header '(nil " " "%b" "Inbox" "%b | Inbox" "Inbox %b | %b"))
+              (setq-local header-line-format header)
+              (emacsvox-aural-ui-pop-to-buffer view)
+              (pcase-let* ((`(,wire ,plans . ,_)
+                            (emacsvox-test--command-output (key-binding (kbd "q"))))
+                           (detail (and header (string-search "Inbox" header))))
+                (should (eq source (current-buffer)))
+                (should-not (string-search "Full status" wire))
+                (should (= 2 (length (split-string wire "PublicDraft"))))
+                (should (= 2 (length (split-string wire "/close-object\\."))))
+                (should (< (string-search "/close-object." wire)
+                           (string-search "PublicDraft" wire)))
+                (should (= (if detail 2 1) (length (split-string wire "Inbox"))))
+                (when detail
+                  (should (< (string-search "PublicDraft" wire) (string-search "Inbox" wire)))
+                  (should (cl-find 'destination-header plans
+                                   :key #'emacsvox-aural-concrete-plan-object-id))))))
+        (kill-buffer view)
+        (kill-buffer source)))))
+
+(ert-deftest emacsvox-aural-ui-graphical-quit-keeps-protected-titles-private ()
+  "Keep the protected name out of settings and Help returns, including replay."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-speak-status)
+  (require 'emacsvox-test-speech)
+  (dolist (help '(nil t))
+    (save-window-excursion
+      (delete-other-windows)
+      (let* ((source (generate-new-buffer "PrivateDraft"))
+             (emacsvox-aural-ui--inhibit-opening-feedback t)
+             (name (buffer-name source))
+             (emacsvox-aural-history-record-interface-presentations t)
+             (help-window-select t)
+             view)
+        (unwind-protect
+            (progn
+              (switch-to-buffer source)
+              (when help (emacsvox-aural-interface-mode))
+              (setq-local header-line-format `((:propertize ,name secret t) " Scope"))
+              (if help
+                  (progn
+                    (setq view (emacsvox-aural-ui-display-help (lambda () (princ "Help text"))))
+                    (select-window (get-buffer-window view)))
+                (setq view (generate-new-buffer "Example settings"))
+                (with-current-buffer view
+                  (emacsvox-aural-interface-mode)
+                  (setq-local emacsvox-aural-ui-dismiss-warning-function
+                              (lambda () "Unsaved changes")))
+                (emacsvox-aural-ui-pop-to-buffer view))
+              (let ((command (key-binding (kbd "q"))))
+                (should (eq command (if help 'emacsvox-aural-ui-help-quit 'emacsvox-aural-quit)))
+                (pcase-let ((`(,wire ,plans ,history ,log)
+                             (emacsvox-test--command-output command)))
+                  (should (eq source (current-buffer)))
+                  (should (string-search "Scope" history))
+                  (dolist (text (list wire history log))
+                    (should-not (string-search name text)))
+                  (should (= 2 (length (split-string wire "hidden password"))))
+                  (should (= 2 (length (split-string wire "/close-object\\."))))
+                  (should (string-search "Scope" wire))
+                  (unless help (should (string-search "Unsaved changes" wire)))
+                  (should (memq 'aural-interface-closed
+                                (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                           :events))))))
+          (when (buffer-live-p view) (kill-buffer view))
+          (kill-buffer source))))))
+
 (ert-deftest emacsvox-aural-ui-help-quit-restores-exact-origin ()
   "Aural Help ignores stale window history and restores its invoking row."
   (save-window-excursion
