@@ -33,6 +33,7 @@
 
 (require 'emacsvox-eat-finder)
 (require 'emacsvox-eat-mixer)
+(require 'emacsvox-eat-dialogue)
 (eval-when-compile (require 'cl-lib))
 
 (defvar emacsvox-eat--navigation-timeout)
@@ -68,6 +69,10 @@
   "Wait for OPERATION in ACTIVITY, optionally verifying EDIT of COUNT keys."
   (let* ((delay (pcase operation
                   ('view emacsvox-eat--activity-view-timeout)
+                  ((or 'accept 'cancel)
+                   (if (eq (plist-get activity :kind) 'dialogue)
+                       emacsvox-eat--activity-view-timeout
+                     emacsvox-eat--navigation-timeout))
                   ((or 'launch 'edit) emacsvox-eat--completion-timeout)
                   (_ emacsvox-eat--navigation-timeout)))
          ;; Reserve mutable slots so updates preserve the identity held
@@ -90,6 +95,7 @@
   "Classify COUNT copies of EVENT with ACTION and DIRECTION in ACTIVITY."
   (let ((operation
          (pcase (plist-get activity :kind)
+           ('dialogue (emacsvox-eat--dialogue-operation activity event action direction))
            ('mixer (emacsvox-eat--mixer-operation event direction))
            ('finder
             (cond
@@ -141,7 +147,8 @@ be a cancellation for the first such redraw of ACTIVITY."
                    (when-let* (((eq operation 'cancel))
                                (prompt (plist-get (plist-get activity :parent) :prompt))
                                (cut (cond
-                                     ((and (plist-get activity :field)
+                                     ((and (eq (plist-get activity :kind) 'finder)
+                                           (plist-get activity :field)
                                            (eql row (plist-get old :cursor-row)))
                                       (emacsvox-eat--column-index prior (plist-get old :cursor-column)))
                                      ((and (string-match-p (rx string-start "└" (+ "─") "┘"
@@ -168,7 +175,9 @@ be a cancellation for the first such redraw of ACTIVITY."
     (let* ((line (nth row rows))
            (results
             (cond
-             ((plist-get screen :shell-start) nil)
+             ;; A field can return its answer in clear text, even
+             ;; when the application masked every key in the box.
+             ((or (plist-get screen :shell-start) (plist-get activity :field-row)) nil)
              ((equal (secure-hash 'sha256 line) (plist-get parent :fingerprint))
               (emacsvox-eat--list-slice rows (1+ row) end))
              ;; Screen without alternate buffer support can print the
@@ -199,12 +208,16 @@ continues to own its display when automatic feedback is disabled."
          (current (unless (or resumed (plist-get new :pager)
                               (plist-get emacsvox-eat--alternate-submission :pager-action))
                     (or (emacsvox-eat--finder-display new area)
-                        (emacsvox-eat--mixer-display new area))))
+                        (emacsvox-eat--mixer-display new area)
+                        (emacsvox-eat--dialogue-display new area prior))))
          (continuing (and prior current (eq (plist-get prior :kind) (plist-get current :kind))))
          (same (and continuing
                     (emacsvox-eat--same-area-p (plist-get prior :area) area)
                     (equal (plist-get old :size) (plist-get new :size)))))
     (when resumed (setq new (plist-put new :shell-start resumed)))
+    (when-let* (((not current))
+                (box (emacsvox-eat--dialogue-remains old new prior operation area)))
+      (setq new (plist-put new :dialogue-remains box)))
     (cond
      (current
       (let* ((caller (cond (same prior)
@@ -220,7 +233,8 @@ continues to own its display when automatic feedback is disabled."
         (emacsvox-eat--cancel-submission)
         (unless same
           (emacsvox-eat--cancel-activity-action)
-          (when (and eligible (not prior) (emacsvox-eat--activity-output-p activity))
+          (when (and eligible (not prior) (not (or emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at))
+                     (emacsvox-eat--activity-output-p activity))
             (emacsvox-eat--begin-activity-action activity 'open)
             (when entry (setf (plist-get emacsvox-eat--activity-action :entry) t))))
         (plist-put new :activity activity)))
@@ -253,6 +267,7 @@ continues to own its display when automatic feedback is disabled."
               ((emacsvox-eat--activity-output-p activity))
               (op (plist-get action :operation))
               (text (pcase (plist-get activity :kind)
+                      ('dialogue (emacsvox-eat--dialogue-result before activity op))
                       ('mixer (emacsvox-eat--mixer-result before activity op))
                       ('finder (emacsvox-eat--finder-result before activity op)))))
     (emacsvox-eat--cancel-activity-action)

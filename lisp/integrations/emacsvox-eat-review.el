@@ -261,6 +261,8 @@ An unresolved split must never widen the request to a whole terminal."
           (plist-get activity :incomplete) (plist-get screen :activity-exit)) uncertain)
      ((and (not vim) (eq (plist-get activity :kind) 'mixer))
       (emacsvox-eat--bounded-review-output (list (emacsvox-eat--mixer-control-text activity))))
+     ((and (not vim) (eq (plist-get activity :kind) 'dialogue))
+      (emacsvox-eat--dialogue-result nil activity 'review))
      ((and (not vim) (eq (plist-get activity :kind) 'finder))
       (emacsvox-eat--bounded-review-output
        (delq nil (list (unless (string-empty-p (plist-get activity :field))
@@ -305,6 +307,7 @@ use row or frozen screen review.  In frozen review read the captured area."
     ('page-incomplete "Page incomplete at the deadline")
     ('scroll-unconfirmed "One-line scroll unconfirmed at the deadline")
     ('finder-choice "Current match selected for speech")
+    ('dialogue-control "Dialogue control selected for speech")
     ('mixer-control "Control selected for speech")
     ('editor "Editor feedback selected for speech")
     ('activity-unconfirmed "Change unconfirmed at the deadline")
@@ -361,6 +364,7 @@ of a terminal field belong in a decision explanation."
           (cond
            (vim (if emacsvox-eat--vim-suspended "Waiting for editor evidence" "Editor"))
            ((eq (plist-get activity :kind) 'finder) "Finder")
+           ((eq (plist-get activity :kind) 'dialogue) "Dialogue")
            ((eq (plist-get activity :kind) 'mixer) "Mixer")
            ((plist-get pager :search) "Pager search")
            (pager "Pager")

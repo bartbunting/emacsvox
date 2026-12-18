@@ -16,8 +16,9 @@
                   "integrations/emacsvox-eat-output.el"
                   "integrations/emacsvox-eat-finder.el"
                   "integrations/emacsvox-eat-mixer.el"
-                  "integrations/emacsvox-eat-activity.el"
                   "integrations/emacsvox-eat-focus.el"
+                  "integrations/emacsvox-eat-dialogue.el"
+                  "integrations/emacsvox-eat-activity.el"
                   "integrations/emacsvox-eat-presentation.el"
                   "integrations/emacsvox-eat-core.el"
                   "integrations/emacsvox-eat-vim.el"
@@ -3183,6 +3184,171 @@ REVERSE places the query above the list. OFFSET reserves extra shell rows."
             '(:wait 100) '(:speech)
             '(:key down) (emacsvox-eat-test--finder "" '(alpha "beta" "gamma") 3)
             '(:wait 100) '(:speech "alpha") '(:sent "\r\e[A\e[B"))))))
+
+(defun emacsvox-eat-test--dialogue (lines row column &optional hidden)
+  "Frame LINES in a box with the cursor at ROW and COLUMN, possibly HIDDEN.
+Each body row has 26 visible cells. Highlighted text uses inverse video."
+  (concat "\e[H" (if hidden "\e[?25l" "\e[?25h")
+          "┌─────────┤ Trip ├─────────┐\r\n"
+          (mapconcat (lambda (line)
+                       (let ((width (string-width (replace-regexp-in-string "\e\\[[07]m" "" line))))
+                         (concat "│" line (make-string (- 26 width) ?\s) "│\r\n")))
+                     lines "")
+          "└──────────────────────────┘" (format "\e[%d;%dH" row column)))
+
+(defun emacsvox-eat-test--dialogue-start (box &optional status)
+  "Open BOX directly or above an outer STATUS, with automatic feedback."
+  (let ((caption (when status (concat "\e[12;1H" (emacsvox-eat-test--status-row status)))))
+    (append (if status
+                (list (concat "\e[?1049h" caption "\e[Hhost$ choose") '(:wait 100) '(:speech))
+              (emacsvox-eat-test--shell-start "choose" nil))
+            (list '(:key ?\r) (concat (unless status "\r\n\e[?1049h") "\e[2J" caption box)
+                  '(:wait 110)))))
+
+(ert-deftest emacsvox-eat-dialogue-menu-and-checkbox ()
+  "Follow whiptail's hidden cursor and name each changed state once."
+  (dolist (status '(nil "[0] 0:bash*" "0 shell"))
+    (let* ((box (emacsvox-eat-test--dialogue
+                 '(" Pick stops" "" "  [*] 1  Beach" "  [ ] 2  Station" ""
+                   "    <Ok>    <Cancel>" "") 4 8 t))
+           (first "Trip\nPick stops\n1 Beach, checked"))
+      (emacsvox-eat-test--replay
+       40 12
+       (append (emacsvox-eat-test--dialogue-start box status)
+               (list (list :speech first) #'emacsvox-eat-speak-active-area (list :speech first)
+                     '(:key down) "\e[5;8H" '(:wait 110) '(:speech "2 Station, unchecked")
+                     '(:key 32) "\e[5;5H*\e[5;8H" '(:wait 110) '(:speech "2 Station, checked")
+                     "\e[5;5H*\e[5;8H" '(:wait 110) '(:speech)
+                     '(:key 9) "\e[7;7H" '(:wait 110) '(:speech "OK button")
+                     '(:key 9) "\e[7;15H" '(:wait 110) '(:speech "Cancel button")
+                     '(:key 9) "\e[5;8H" '(:wait 110) '(:speech "2 Station, checked")
+                     '(:sent "\r\e[B \t\t\t")))))))
+
+(ert-deftest emacsvox-eat-dialogue-list-and-buttons ()
+  "Dialog's highlight can move while the cursor stays on the same button."
+  (cl-labels ((menu (one two &optional checked)
+                (emacsvox-eat-test--dialogue
+                 (list " Choose a route" " ┌───────────────────"
+                       (if one " │  \e[7m(*) 1  East\e[0m" " │  (*) 1  East")
+                       (cond (checked " │  \e[7m(*) 2  West\e[0m")
+                             (two " │  \e[7m( ) 2  West\e[0m") (t " │  ( ) 2  West"))
+                       " └" "" "    < OK >   <Cancel>") 8 8)))
+    (emacsvox-eat-test--replay
+     40 12
+     (append
+      (emacsvox-eat-test--dialogue-start (menu t nil))
+      (list '(:speech "Trip\nChoose a route\n1 East, selected")
+            '(:key down) (menu t t) '(:wait 110) '(:speech)
+            (menu nil t) '(:wait 110) '(:speech "2 West, not selected")
+            '(:key 32) (menu nil t t) '(:wait 110) '(:speech "2 West, selected")
+            '(:key 9) "\e[8;17H" '(:wait 110) '(:speech "Cancel button")
+            '(:key left) "\e[8;8H" '(:wait 110) '(:speech "OK button")
+            '(:sent "\r\e[B \t\e[D"))))))
+
+(ert-deftest emacsvox-eat-dialogue-confirm-and-interrupt ()
+  "Do not guess an answer or report a result after review interrupted it."
+  (let ((box (emacsvox-eat-test--dialogue '(" Save changes?" "" "    < Yes >   < No >") 4 9)))
+    (emacsvox-eat-test--replay
+     40 12
+     (append
+      (emacsvox-eat-test--dialogue-start box)
+      (list '(:speech "Trip\nSave changes?\nYes button") '(:key right)
+            #'emacsvox-eat-test--review-text "\e[4;18H" '(:wait 110) '(:speech)
+            #'emacsvox-eat-speak-active-area '(:speech "Trip\nSave changes?\nNo button")
+            '(:key left) "\e[4;9H" '(:wait 110) '(:speech "Yes button")
+            '(:key right) "\e[4;18H" '(:wait 110) '(:speech "No button")
+            '(:key ?\r) "\e[?1049l\r\nhost$ " '(:wait 110)
+            '(:speech "Terminal application screen exited" ready)
+            '(:sent "\r\e[C\e[D\e[C\r"))))))
+
+(ert-deftest emacsvox-eat-dialogue-visible-and-protected-fields ()
+  "Respect echo preferences. Do not read a field value on entry or review."
+  (dolist (hidden '(nil t))
+    (let* ((emacsvox-character-echo t) (emacsvox-word-echo nil)
+           (opening (if hidden "Trip\nAccess code\nProtected field" "Trip\nDestination\nEdit field"))
+           (box (emacsvox-eat-test--dialogue
+                 (list (if hidden " Access code" " Destination") ""
+                       (if hidden " *****_________" " Paris_________") ""
+                       "    <Ok>    <Cancel>") 4 8)))
+      (emacsvox-eat-test--replay
+       40 12
+       (append
+        (emacsvox-eat-test--dialogue-start box "[0] 0:bash*")
+        (list (list :speech opening)
+              (lambda ()
+                (let ((text (emacsvox-eat--explain-view)))
+                  (should (string-match-p "Dialogue" text))
+                  (should-not (string-match-p "Trip\\|Paris\\|code\\|Destination" text))))
+              #'emacsvox-eat-speak-active-area (list :speech opening)
+              '(:key left) "\e[4;7H" '(:wait 110) (if hidden '(:speech) '(:speech ?s))
+              '(:key right) "\e[4;8H" '(:wait 110) (if hidden '(:speech) '(:speech "End of field"))
+              '(:key ?x) (if hidden "*" "x") '(:wait 110) (if hidden '(:speech) '(:speech ?x))
+              '(:key 127) "\b_\b" '(:wait 110) (if hidden '(:speech) '(:speech deletion ?x))
+              '(:key 9) "\e[?25l\e[6;7H" '(:wait 110) '(:speech "OK button")
+              (lambda () (should-not (string-match-p "Paris" (emacsvox-eat--active-review-text))))
+              '(:key 9) "\e[?25h\e[4;8H" '(:wait 110)
+              (if hidden '(:speech "Protected field") '(:speech "Edit field"))
+              (lambda () (setq emacsvox-character-echo nil))
+              '(:key ?y) (if hidden "*" "y") '(:wait 110) '(:speech)
+              '(:sent "\r\e[D\e[Cx\177\t\ty")))))))
+
+(ert-deftest emacsvox-eat-dialogue-does-not-repeat-returned-field ()
+  "A program can echo its answer on the calling screen after Tab and Return."
+  (dolist (label '(" Passphrase" " Enter value"))
+    (let ((box (emacsvox-eat-test--dialogue
+                (list label "" " *****_________" "" "    <Ok>    <Cancel>") 4 8)))
+      (emacsvox-eat-test--replay
+       40 12
+       (append
+        (emacsvox-eat-test--dialogue-start box)
+        (list (list :speech (concat "Trip\n" (string-trim label) "\nProtected field"))
+              '(:key 9) "\e[?25l\e[6;7H" '(:wait 110) '(:speech "OK button")
+              '(:key ?\r) "\e[?25h\e[?1049lPRIVATE\r\nhost$ " '(:wait 110)
+              '(:speech "Terminal application screen exited" ready)
+              (lambda () (should-not (string-match-p "PRIVATE" (emacsvox-eat--explain-view))))
+              '(:sent "\r\t\r")))))))
+
+(ert-deftest emacsvox-eat-dialogue-return-over-old-box ()
+  "Keep the next command usable when tmux leaves the old frame below the prompt."
+  (dolist (change '(nil t))
+    (let* ((indent (make-string 15 ?\s))
+           (box (emacsvox-eat-test--dialogue '(" Save changes?" "" "    <Yes>  <No>") 4 7))
+           (box (concat "\e[5;1H" indent
+                        (string-replace "\r\n" (concat "\r\n" indent)
+                                        (string-replace "\e[4;7H" "\e[8;22H" (substring box 3))))))
+      (emacsvox-eat-test--replay
+       50 12
+       (append
+        (emacsvox-eat-test--dialogue-start box "[0] 0:bash*")
+        (list '(:speech "Trip\nSave changes?\nYes button")
+              '(:key ?\r) '(:wait 950) "\e[3;1Hhost$ " '(:wait 100) '(:speech ready)
+              "echo work" '(:wait 110) '(:speech)
+              '(:key ?\r) (concat (when change "\e[6;20HX\e[3;16H") "\r\nwork\r\nhost$ ")
+              '(:wait 110) (if change '(:speech) '(:speech "work" ready))
+              (lambda () (should (string-match-p "Trip" (emacsvox-eat-test--screen-text))))
+              "clear" '(:wait 110) '(:speech)
+              '(:key ?\r) "\e[H\e[2Jhost$ \e[12;1H[0] 0:bash*\e[1;7H"
+              '(:wait 110) (if change '(:speech) '(:speech ready))
+              '(:sent "\r\r\r\r")))))))
+
+(ert-deftest emacsvox-eat-dialogue-automatic-and-manual ()
+  "Recognising a dialogue does not turn on automatic feedback."
+  (dolist (off '(output terse foreground))
+    (let* ((box (emacsvox-eat-test--dialogue '(" Continue?" "" "    <Yes>    <No>") 4 7))
+           (start (emacsvox-eat-test--dialogue-start box "[0] 0:bash*")))
+      (emacsvox-eat-test--replay
+       40 12
+       (append
+        (butlast start 3)
+        (list (lambda ()
+                (pcase off
+                  ('output (setq-local emacsvox-eat--alternate-screen-output nil))
+                  ('terse (setq-local emacsvox-eat-verbosity 'terse))
+                  ('foreground (setq-local emacsvox-eat-autospeak nil)))))
+        (last start 3)
+        (list '(:speech) '(:key right) "\e[4;16H" '(:wait 120) '(:speech)
+              #'emacsvox-eat-speak-active-area '(:speech "Trip\nContinue?\nNo button")
+              '(:sent "\r\e[C")))))))
 
 (defun emacsvox-eat-test--mixer (first &optional second select capture meter item)
   "Draw two mixer controls with FIRST and SECOND readings and SELECT the second.

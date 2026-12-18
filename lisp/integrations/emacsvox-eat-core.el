@@ -218,7 +218,7 @@ when the terminal is selected again."
   (and (eq emacsvox-eat-application-profile 'terminal)
        (emacsvox-eat--display-policy-p emacsvox-eat--alternate-screen-editing emacsvox-eat--screen-snapshot)
        (or (eq emacsvox-eat--alternate-screen-editing t)
-           (eq (plist-get (plist-get emacsvox-eat--screen-snapshot :activity) :kind) 'finder)
+           (plist-get (plist-get emacsvox-eat--screen-snapshot :activity) :field)
            (emacsvox-eat--shell-editing-row-p emacsvox-eat--screen-snapshot))))
 
 (defvar-local emacsvox-eat--pending-screen-baseline nil
@@ -598,7 +598,11 @@ orientation cue until confirmation, cancellation or the original timeout."
       (when-let* ((activity (plist-get snapshot :activity))
                   (text (emacsvox-eat--activity-result activity)))
         (emacsvox-eat--diagnose-output
-         'presentation-selected (if (eq (plist-get activity :kind) 'mixer) 'mixer-control 'finder-choice))
+         'presentation-selected
+         (pcase (plist-get activity :kind)
+           ('dialogue 'dialogue-control)
+           ('mixer 'mixer-control)
+           ('finder 'finder-choice)))
         (if (plist-get diff :alternate-screen-changed)
             (emacsvox-eat--submit text (emacsvox-eat--facts 'command-output 'command-output-received)
                       'continuous)
@@ -732,7 +736,8 @@ the terminal still existed instead of consulting its deleted cursor."
                         (setq snapshot (plist-put snapshot :pager (car result))
                               emacsvox-eat--screen-snapshot snapshot
                               diff (append (cdr result) diff)))
-                    (when-let* ((reply (emacsvox-eat--alternate-reply snapshot)))
+                    (when-let* ((reply (emacsvox-eat--alternate-reply
+                                        (emacsvox-eat--dialogue-shell-view snapshot))))
                       (setq prompt (or prompt (car reply)))
                       (when-let* ((output (emacsvox-eat--bounded-output (cdr reply))))
                         (setq diff (plist-put diff :collected-output output))))))
@@ -1481,7 +1486,8 @@ Use `automatic', t or nil for automatic, on or off."
 
 (defun emacsvox-eat-toggle-alternate-screen-editing (&optional argument)
   "Override automatic alternate-screen editing for this EAT process.
-Automatic follows recognised tmux and GNU Screen shells and finder fields.
+Automatic follows recognised tmux and GNU Screen shells, finder fields
+and visible dialogue fields.
 On also permits verified edits in other alternate screens.  Off suppresses
 this editing feedback.  Output and the Vim profile remain independent.
 Toggle based on the current layout, or enable with a positive prefix
