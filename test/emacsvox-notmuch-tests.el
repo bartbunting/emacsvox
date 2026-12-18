@@ -2337,6 +2337,8 @@ Return the beginning of the inserted row."
                              (insert "Contents"))
                            (mm-make-handle content '("application/pdf") nil nil
                                            '("attachment" (filename . "report.pdf"))))))
+                      ((symbol-function 'notmuch-show-get-depth) (lambda () 0))
+                      ((symbol-function 'notmuch-mm-display-part-inline) #'ignore)
                       ((symbol-function 'mailcap-mime-info) #'ignore)
                       ((symbol-function 'read-file-name)
                        (lambda (&rest _) (cl-incf prompts) file))
@@ -2347,13 +2349,23 @@ Return the beginning of the inserted row."
                       ((symbol-function 'emacsvox-aural-submit-actions)
                        (lambda (&rest args) (push args cues))))
               (switch-to-buffer (current-buffer))
-              (dolist (location '(command beside on-button))
+              (dolist (location '(command beside on-button hidden-beside hidden-button))
                 (ert-info ((symbol-name location))
-                  (goto-char (button-start button))
-                  (when (eq location 'beside) (beginning-of-line))
-                  (let ((key (if (eq location 'command) ". v" "RET")))
+                  (let ((key (if (eq location 'command) ". v" "RET"))
+                        (activate
+                         (lambda (key)
+                           ;; A related MIME part starts hidden.  The first
+                           ;; attempt to display it may fall back to saving.
+                           (when (memq location '(hidden-beside hidden-button))
+                             (button-put button :notmuch-part-hidden t)
+                             (button-put button :notmuch-lazy-part
+                                         (list nil emacsvox-notmuch-test--attachment
+                                               "application/pdf" 2 0 button)))
+                           (goto-char (button-start button))
+                           (when (memq location '(beside hidden-beside)) (beginning-of-line))
+                           (execute-kbd-macro (kbd key)))))
                     (setq submissions nil cues nil)
-                    (execute-kbd-macro (kbd key))
+                    (funcall activate key)
                     (should (equal (with-temp-buffer
                                      (insert-file-contents file) (buffer-string))
                                    "Contents"))
@@ -2370,15 +2382,15 @@ Return the beginning of the inserted row."
                     (should-not cues)
                     (setq submissions nil)
                     (write-region "Keep this" nil file nil 'silent)
-                    (execute-kbd-macro (kbd key))
+                    (funcall activate key)
                     (should-not submissions)
                     (should-not cues)
                     (should (equal (with-temp-buffer
                                      (insert-file-contents file) (buffer-string))
                                    "Keep this"))
                     (delete-file file))))
-              (should (= prompts 6))
-              (should (= refusals 3)))
+              (should (= prompts 10))
+              (should (= refusals 5)))
           (when (file-exists-p file) (delete-file file))
           (delete-directory folder))))))
 
@@ -2436,33 +2448,38 @@ Return the beginning of the inserted row."
             (speak "Saved attachment report.pdf"))))))))
 
 (ert-deftest emacsvox-notmuch-part-button-announces-visibility ()
-  "Toggling an inline attachment reports its resulting visibility."
-  (with-temp-buffer
-    (let ((button
-           (insert-text-button
-            "[ report.pdf: application/pdf ]"
-            'action #'ignore)))
-      (put-text-property
-       (point-min) (point-max)
-       :notmuch-part emacsvox-notmuch-test--attachment)
-      (goto-char (point-min))
-      (let ((ems--interactive-fn-name
-             'notmuch-show-part-button-default)
-            events)
-        (cl-letf
-            (((symbol-function 'emacsvox-aural-submit)
-              (emacsvox-test--notmuch-submission-recorder
-               (lambda (event) (push event events)))))
-          (emacsvox--advice-notmuch-show-part-button-default-around
-           (lambda (&optional part-button)
-             (button-put part-button :notmuch-part-hidden t)
-             'hidden)
-           button))
-        (should
-         (equal
-          (nreverse events)
-          '((icon close-object)
-            (speak "attachment report.pdf hidden"))))))))
+  "Return on the button reports the part once, just as it does beside it."
+  (save-window-excursion
+    (with-temp-buffer
+      (let* ((button (emacsvox-notmuch-test--insert-part-row 4 "Part content"))
+             (body (button-get button 'overlay))
+             (emacsvox-speak-messages nil)
+             (emacsvox-use-icons t)
+             events)
+        (switch-to-buffer (current-buffer))
+        (goto-char (+ 3 (button-start button)))
+        (should (eq (key-binding (kbd "RET")) 'push-button))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (lambda (&rest args) (push args events)))
+                  ((symbol-function 'emacsvox-aural-submit-actions)
+                   (lambda (&rest args) (push args events))))
+          (pcase-dolist (`(,hidden ,text ,cue ,action ,state)
+                         '((t "attachment report.pdf hidden" close-object hide folded)
+                           (nil "attachment report.pdf shown" open-object show expanded)))
+            (execute-kbd-macro (kbd "RET"))
+            (should (eq hidden (not (null (invisible-p (overlay-start body))))))
+            (should (= 1 (length events)))
+            (pcase-let* ((`(,spoken . ,args) (pop events))
+                         (facts (plist-get args :facts)))
+              (should (equal spoken text))
+              (should (eq 'notmuch (plist-get args :module)))
+              (should (eq 'attachment (plist-get facts :message-part-kind)))
+              (should (eq action (plist-get facts :mail-action-kind)))
+              (should (eq state (plist-get facts :visibility)))
+              (should (equal '(visibility-changed) (plist-get facts :events)))
+              (should (equal (list cue)
+                             (mapcar #'emacsvox-aural-compatibility-action-value
+                                     (plist-get args :compatibility-actions)))))))))))
 
 (ert-deftest emacsvox-notmuch-part-action-has-semantic-context ()
   "A MIME-part action submits its cue, text, and structured intent once."

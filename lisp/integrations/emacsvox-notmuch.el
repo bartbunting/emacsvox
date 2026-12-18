@@ -1397,16 +1397,17 @@ use the save result instead of the requested ACTION."
             (lambda (written) (setq save-result (if written 'save 'declined))))
            (result (apply original arguments))
            (after (and button (button-get button :notmuch-part-hidden))))
-      (when (and part
-                 (or (not (eq target 'push-button))
-                     (and action (eq before after)))
+      ;; On the button, consume the generic activation only when the
+      ;; part supplies its own result.  A lazy part can lose its hidden
+      ;; label and still fall back to a save or a declined overwrite.
+      (when (and part (or save-result action (not (eq before after)))
                  (ems-interactive-p target))
         (cond
-         ((not (eq before after))
-          (emacsvox-notmuch--part-visibility-feedback after part))
          (save-result
           (when (eq save-result 'save)
             (emacsvox-notmuch--part-action-feedback 'save part)))
+         ((not (eq before after))
+          (emacsvox-notmuch--part-visibility-feedback after part))
          ((and action (or (eq action 'view) result))
           (emacsvox-notmuch--part-action-feedback action part))))
       result)))
