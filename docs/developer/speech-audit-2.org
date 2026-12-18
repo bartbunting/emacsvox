@@ -39,7 +39,7 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =5c51e9a2d= the branch differs from =2c27b7204= in
+integrations. At =d3df18971= the branch differs from =2c27b7204= in
 109 Lisp files, including 61 integrations, and 102 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -100,7 +100,7 @@ to the test profile.
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
    inventory. Compare actual commands with speech plans, voices,
    sounds, queued output and replay.
-2. Check the remaining shelf opening sounds and the other integrations.
+2. Check [[*Calibre checks to finish][Calibre searches]] and the other integrations.
    Confirm additional feedback before adding it.
 3. Reconcile the manual with bounded reading, the Vertico sole match
    setting, Shell, EWW, EPUB, Markdown, Notmuch and spelling. Check the generated
@@ -4020,6 +4020,27 @@ and zero reads the current entry. Overshooting stops on the nearest
 book. The boundary messages are “First book”, “Last book” and
 “No books”. (=51052fad4=)
 
+** Opening and refreshing the EPUB shelf
+
+Opening the shelf could play a completion sound, then cancel the
+opening sound. Deleting a file also gave both refresh and delete
+cues. Internal refreshes now stay quiet. The opening sound precedes
+the header. Save, redraw, refresh and file deletion identify the
+EPUB action in the speech plan. (=d3df18971=)
+
+Graphical tests used disposable books, one and two speech connections
+and shelves with and without a header. Emacs 31 passed all 73 reading
+checks with source and byte-code. Emacs 30 passed 72. The comparison
+with the native DOM text reader requires Emacs 31.
+
+** Calibre checks to finish
+
+With SQLite 3.46.1 a search reported four additions for one new
+book. A repeat reported three for none. A space in the library path
+could create a database with a shorter name. Test an apostrophe in an
+author, a title containing =@@=, absent databases, empty searches and
+Return at both ends of the first result. Use a disposable library.
+
 ** Acting at the end of a shelf row
 
 Sorting moved each book’s text but left the file identity on its
@@ -4618,6 +4639,13 @@ stopped the opening sound. Message now presents the opening followed
 by the line or the configured blank-line cue. The speech data
 distinguishes the compose view from its header or body.  (=fe69c73a2=)
 
+=C-x m= could cancel that opening by reading the same header a
+second time. The outer command now checks whether Mail or Message
+already announced this draft. The 38 graphical tests passed with
+source on Emacs 30 and 31 and byte-code on Emacs 31. Separate
+checks covered other windows and frames and the Notmuch agent.
+No mail was sent. (=fe1fa6fb8=)
+
 ** Moving to a header
 
 A header jump could cut off the movement sound and lose the name
@@ -4835,10 +4863,17 @@ switched to. An actual search buffer name can include the query.
 Check the source labels in Recent Feedback and diagnostics separately
 from spoken content.
 
-In Tree, check the end marker, a blank final line, opening another
-thread, scrolling the message window and leaving split view.
-Compare the reply announcement with the finished draft. Listen for
-the relative timing of status cues and interruptions on repeated keys.
+Tree can stay silent at a boundary and after opening another thread.
+Check the end marker, a blank final line, scrolling the message window
+and leaving split view. Notmuch can insert a citation after Message
+announces an empty body. Compare the reply with the finished draft.
+
+Plain Notmuch =20261128.1533= can hang when the process exits during
+the first split view. In a disposable three-message thread on Emacs 30
+and 31, waiting 25 milliseconds in =notmuch-tree-show-message-in=
+let the sentinel kill the parse buffer and insert the end marker
+before the replies. A longer wait reproduced the hang. Use a timeout
+in a separate process when checking this after upgrades.
 
 * Shell and other Comint buffers
 
