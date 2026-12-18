@@ -41,6 +41,7 @@
 (declare-function emacsvox-notmuch--submit-text-feedback "emacsvox-notmuch" (facts occasion icon text &optional delivery-policy interruption-policy))
 (declare-function emacsvox-notmuch-format-search-result "emacsvox-notmuch-search" (result))
 (declare-function emacsvox-notmuch-message-facts "emacsvox-notmuch" (message &optional event))
+(defvar emacsvox-notmuch--tag-undo-buffer)
 (defvar emacsvox-notmuch-search-completion-style)
 (defvar emacsvox-notmuch-search-status-icons)
 (declare-function emacsvox-notmuch-speak-search-result "emacsvox-notmuch-search" (&optional result))
@@ -310,8 +311,9 @@ notifications."
        ((and
          (eq status 'exit)
          (zerop (process-exit-status process)))
-        (emacsvox-notmuch--call-for-search
-         state #'emacsvox-notmuch--announce-search-complete state buffer))
+        (unless (plist-get state :tag-undo)
+          (emacsvox-notmuch--call-for-search
+           state #'emacsvox-notmuch--announce-search-complete state buffer)))
        (t
         (emacsvox-notmuch--call-for-search
          state #'emacsvox-notmuch--search-completion-feedback
@@ -330,6 +332,8 @@ notifications."
                        (or destination
                            (cons (selected-frame) (emacsvox-frame-speech-endpoint)))))
           (buffer (current-buffer)))
+      (when (and (eq kind 'refresh) (eq buffer emacsvox-notmuch--tag-undo-buffer))
+        (setq state (plist-put state :tag-undo t)))
       (process-put process emacsvox-notmuch--search-process-property state)
       (setq-local emacsvox-notmuch--tracked-search-process process)
       (add-hook

@@ -4615,6 +4615,69 @@ Return the beginning of the inserted row."
           (mark-object before)
           (mail-has-attachment before)))))))
 
+(ert-deftest emacsvox-notmuch-tag-undo-describes-operation ()
+  "Undo names the inverse once without exposing the query or promising a restore."
+  (require 'emacsvox-test-speech)
+  (dolist (fixture '((notmuch-search-mode search)
+                     (notmuch-show-mode thread)
+                     (notmuch-tree-mode other)))
+    (with-temp-buffer
+      (setq major-mode (car fixture))
+      (let ((notmuch-tag-history
+             (list (list :query "id:private-id" :tag-changes
+                         (list "+flagged" "-inbox" (propertize "+private-tag" 'secret ?*)))))
+            (notmuch-buffer-refresh-function nil)
+            (emacsvox-speak-messages nil)
+            backend)
+        (cl-letf (((symbol-function 'notmuch-tag)
+                   (lambda (&rest args) (push args backend))))
+          (pcase-let* ((`(,wire ,plans ,history ,log)
+                        (emacsvox-test--command-output 'notmuch-tag-undo))
+                       (plan (car plans))
+                       (facts (emacsvox-aural-concrete-plan-facts plan)))
+            (should (equal backend
+                           '(("id:private-id" ("-flagged" "+inbox" "-private-tag") t))))
+            (should-not notmuch-tag-history)
+            (should (= (length plans) 1))
+            (should (string-match-p "Undo.*Remove flagged.*Add inbox"
+                                    (replace-regexp-in-string "\n" " " wire)))
+            (should-not (string-match-p "private-" (concat wire history log)))
+            (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                        'notmuch))
+            (should (eq (plist-get facts :mail-action-kind) 'tag-undo))
+            (should (eq (plist-get facts :mail-view-kind) (cadr fixture)))
+            (should (string-match-p "tag-undo" history)))
+          (should-error (call-interactively #'notmuch-tag-undo))
+          (should (= (length backend) 1)))))))
+
+(ert-deftest emacsvox-notmuch-tag-undo-retains-refresh-errors ()
+  "A delayed refresh after undo reports failure, and only failure."
+  (dolist (status '(0 1))
+    (with-temp-buffer
+      (notmuch-search-mode)
+      (let ((buffer (current-buffer))
+            (notmuch-tag-history '((:query "thread:one" :tag-changes ("-inbox"))))
+            (notmuch-buffer-refresh-function
+             (lambda ()
+               (interactive)
+               (emacsvox-notmuch--track-search-process 'refresh)))
+            properties events)
+        (emacsvox-notmuch-test--with-fake-search-process
+            ('process buffer properties 'exit status)
+          (cl-letf (((symbol-function 'notmuch-tag) #'ignore)
+                    ((symbol-function 'emacsvox-aural-submit)
+                     (emacsvox-test--notmuch-submission-recorder
+                      (lambda (event) (push event events))))
+                    ((symbol-function 'emacsvox-notmuch--search-completion-feedback)
+                     (lambda (&rest args) (push (car (last args)) events))))
+            (call-interactively #'notmuch-tag-undo)
+            (should (eq emacsvox-notmuch--tracked-search-process 'process))
+            (emacsvox--advice-notmuch-search-process-sentinel-after 'process nil)
+            (should-not emacsvox-notmuch--tracked-search-process)
+            (should (equal (nreverse events)
+                           (append '((speak "Undo. Add inbox"))
+                                   (when (= 1 status) '("Search refresh failed")))))))))))
+
 (ert-deftest emacsvox-notmuch-tag-menu-uses-active-region ()
   "The chosen action can affect two threads while point is on the third."
   (with-temp-buffer

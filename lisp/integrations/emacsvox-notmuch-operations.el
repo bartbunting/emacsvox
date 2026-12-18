@@ -48,7 +48,10 @@
 (declare-function emacsvox-notmuch-message-facts "emacsvox-notmuch" (message &optional event))
 (defvar emacsvox-notmuch-search-status-icons)
 (defvar emacsvox-notmuch-show-status-icons)
+(declare-function emacsvox-notmuch--view-kind "emacsvox-notmuch" ())
+(declare-function emacsvox-notmuch-view-facts "emacsvox-notmuch" (kind action event))
 (defvar notmuch-archive-tags)
+(defvar notmuch-tag-history)
 (declare-function notmuch-interactive-region "notmuch-lib" ())
 (declare-function notmuch-search-foreach-result "notmuch" (beg end fn))
 (declare-function notmuch-search-get-result "notmuch" (&optional pos))
@@ -60,6 +63,32 @@
 (require 'subr-x)
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
+
+(defvar emacsvox-notmuch--tag-undo-buffer nil
+  "Buffer whose undo confirmation covers the accompanying refresh.")
+
+(defun emacsvox--advice-notmuch-tag-undo-around (original &rest arguments)
+  "Name the reverse operations after ORIGINAL succeeds with ARGUMENTS.
+Notmuch reverses tag changes across the whole query.  A message that
+already had the tag can lose it, so avoid claiming its tags were restored."
+  (if (not (ems-interactive-p 'notmuch-tag-undo))
+      (apply original arguments)
+    (let ((changes (plist-get (car notmuch-tag-history) :tag-changes))
+          (kind (emacsvox-notmuch--view-kind))
+          (emacsvox-notmuch--tag-undo-buffer (current-buffer)))
+      (prog1 (apply original arguments)
+        (when changes
+          (emacsvox-notmuch--submit-content
+           (concat
+            "Undo. "
+            (mapconcat
+             (lambda (operation)
+               (concat (if (string-prefix-p "+" operation) "Add " "Remove ")
+                       (emacsvox-notmuch--prepare-field-text
+                        (substring operation 1) "tag")))
+             (save-match-data (notmuch-tag-change-list changes t)) ". "))
+           (emacsvox-notmuch-view-facts kind 'tag-undo nil)
+           'state-change nil))))))
 
 (defun emacsvox-notmuch--tag-change-summary (tag-changes)
   "Return a concise description of Notmuch TAG-CHANGES."

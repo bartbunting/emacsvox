@@ -946,16 +946,19 @@ contains a named MIME attachment, add an attachment cue alongside speech."
   (and (eq major-mode 'notmuch-tree-mode) (not notmuch-tree-unthreaded)
        (eq emacsvox-aural-submission-occasion 'navigation)))
 
+(defun emacsvox-notmuch--view-kind ()
+  "Return the presentation kind of the current Notmuch view."
+  (pcase major-mode
+    ('notmuch-hello-mode 'group)
+    ('notmuch-search-mode 'search)
+    ('notmuch-show-mode 'thread)
+    (_ 'other)))
+
 (defun emacsvox-notmuch--open-feedback ()
   "Speak a newly opened Notmuch view."
   (emacsvox-notmuch--submit-text-feedback
    (emacsvox-notmuch-view-facts
-    (pcase major-mode
-      ('notmuch-hello-mode 'group)
-      ('notmuch-search-mode 'search)
-      ('notmuch-show-mode 'thread)
-      (_ 'other))
-    'open 'mail-view-opened)
+    (emacsvox-notmuch--view-kind) 'open 'mail-view-opened)
    'state-change 'open-object
    (emacsvox-notmuch--view-summary)
    'replaceable 'lane))
@@ -1824,6 +1827,10 @@ use the save result instead of the requested ACTION."
    notmuch-show-tag-all))
 
 (push
+ '(notmuch-tag-undo :around emacsvox--advice-notmuch-tag-undo-around)
+ emacsvox-notmuch--advice)
+
+(push
  '(notmuch-show-mark-read
    :around emacsvox--advice-notmuch-show-mark-read-around)
  emacsvox-notmuch--advice)
@@ -1897,7 +1904,7 @@ When OBSERVE-STATE is non-nil, each target directly changes tags."
                     '((name . emacsvox-notmuch)))))))
 
 (dolist (feature
-         '(notmuch notmuch-hello notmuch-lib notmuch-search notmuch-show notmuch-tree outline))
+         '(notmuch notmuch-hello notmuch-lib notmuch-search notmuch-show notmuch-tag notmuch-tree outline))
   (eval `(with-eval-after-load ',feature
            (emacsvox-notmuch--install-advice))))
 

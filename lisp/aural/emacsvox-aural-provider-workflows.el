@@ -254,7 +254,7 @@
      :allowed-values
      (open close compose select unsubscribe catch-up restore list
            customize toggle-topic show hide scroll activate modify save
-           archive tag search refresh))
+           archive tag tag-undo search refresh))
     (mail-view-opened
      :kind event
      :summary "A mail reader view was opened or selected"
