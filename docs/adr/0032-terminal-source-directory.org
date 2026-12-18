@@ -4,13 +4,15 @@
 
 * Status
 
-Proposed. [[file:0029-lisp-source-layout.org][ADR 0029]] remains in force. The [[file:../terminal-modularisation-plan.org][terminal modularisation plan]]
-can proceed in the existing directory independently of this decision.
+Accepted on 2026-12-19. This extends the directory list in
+[[file:0029-lisp-source-layout.org][ADR 0029]]. The [[file:../terminal-modularisation-plan.org][terminal modularisation plan]] separates the move from
+the changes to reader responsibilities.
 
 * Context
 
 The [[file:../lisp-layout-plan.org][original migration]] kept four EAT libraries together in
-=lisp/integrations/=. There are now 17. They include an EAT adapter,
+=lisp/integrations/=. At the time of this decision there are 17.
+They include an EAT adapter,
 readers for terminal applications, tmux and GNU Screen, speech policy
 and review. A change to a pager can involve all of these.
 
@@ -19,7 +21,7 @@ interpret examples from Vterm and Emacs Term. Each terminal still
 needs its own way to capture the display, confirm input and follow
 focus. Giving terminal access one home makes that boundary visible.
 
-* Proposed decision
+* Decision
 
 Add =terminal= immediately after =integrations= in
 [[file:../../etc/lisp-directories][the directory registry]]. Use =lisp/terminal/= for adapters to terminal
@@ -54,6 +56,6 @@ Introduce no forwarding copies, recursive search or additional package.
   byte-code in =integrations/= could take precedence. Verify rejection
   and recovery before moving the libraries.
 
-The [[file:../terminal-modularisation-plan.org::*Moving the libraries][move checklist]] covers those costs. Acceptance of this directory
-would leave speech behaviour, settings, application support and the
-release process unchanged.
+The [[file:../terminal-modularisation-plan.org::*Moving the libraries][move checklist]] covers those costs. The directory change leaves
+speech behaviour, settings, application support and the release
+process unchanged.

@@ -2882,6 +2882,32 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
       "\e[Hone\e[K\r\ntwo\e[K\r\nthree\e[K\r\nfour\r\n:" (:wait 100) (:speech)
       (:sent "\r")))))
 
+(ert-deftest emacsvox-eat-pager-replay-key-before-announcement ()
+  "A quick second key uses the opening page without reading it twice."
+  (dolist (status '("[0] 0:bash*" "0 bash"))
+    (emacsvox-eat-test--replay
+     40 6
+     (append
+      (emacsvox-eat-test--shell-start "less notes.org" status)
+      '((:key ?\r) "\e[Hone\e[K\r\ntwo\r\nthree\r\nfour\r\n:"
+        (:wait 10) (:speech) (:key ?\s)
+        "\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:"
+        (:wait 100) (:speech "five\nsix\nseven\neight")
+        (:wait 2500) (:speech) (:sent "\r "))))))
+
+(ert-deftest emacsvox-eat-pager-replay-failed-delivery ()
+  "A failed Space cannot own a later page-shaped repaint."
+  (emacsvox-eat-test--replay
+   40 6
+   (append
+    (emacsvox-eat-test--pager-start "[0] 0:bash*")
+    (list (lambda ()
+            (eat-term-set-parameter
+             eat-terminal 'input-function (lambda (&rest _) (error "Failed send")))
+            (should-error (eat-self-input 1 ?\s))))
+    '("\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:"
+      (:wait 2500) (:speech) (:sent "\r")))))
+
 (ert-deftest emacsvox-eat-pager-replay-page-and-arrows ()
   "Read the same document with a status bar, without one and directly."
   (dolist (status '(nil "" "[0] 0:less*" "0 less" "   0 bash"))

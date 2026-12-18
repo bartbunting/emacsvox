@@ -10,11 +10,10 @@ review. Let the interaction code decide when to check, when to cancel
 and whether the result still belongs to the current pane. Test the
 same division with the =fzf= finder before converting other readers.
 
-Group this work under =lisp/terminal/= as proposed in
-[[file:adr/0032-terminal-source-directory.org][ADR 0032]]. Keep the move in its own commit. The reader work can use
-the current paths if the directory decision is deferred.
+Group this work under =lisp/terminal/= as specified in
+[[file:adr/0032-terminal-source-directory.org][ADR 0032]]. Keep the move in its own commit.
 
-This is a proposal. The [[file:eat-interaction-design.org][EAT interaction design]] describes the behaviour
+The [[file:eat-interaction-design.org][EAT interaction design]] describes the behaviour
 to preserve. The first measure of success is whether a change to what
 counts as a page needs edits only to the pager reader and its tests.
 The [[*Migration order][migration order]] gives a stopping point after each step.
@@ -350,8 +349,7 @@ launch followed by a prompt, a pane switch during a partial page
 and a late reply after Stop. Compare speech, silence, cues, review,
 reasons and bytes sent at each step.
 
-If [[file:adr/0032-terminal-source-directory.org][ADR 0032]] is accepted, do the [[*Moving the libraries][path change]] next. Otherwise
-continue in =integrations/= and refresh the move inventory later.
+Verify the [[*Moving the libraries][path change]] against this baseline before extracting readers.
 
 ** 2. Extract the pager
 
@@ -416,8 +414,7 @@ speech, privacy and review active. These experiments add no dependency.
 
 * Moving the libraries
 
-This step depends on approval of the directory change. Follow
-[[file:adr/0029-lisp-source-layout.org][ADR 0029]] and the [[file:lisp-layout-plan.org][original layout checks]].
+Follow [[file:adr/0032-terminal-source-directory.org][ADR 0032]], [[file:adr/0029-lisp-source-layout.org][ADR 0029]] and the [[file:lisp-layout-plan.org][original layout checks]].
 
 1. Inventory the current EAT libraries, provided features, deferred
    loads, resource lookups and remaining literal paths. At the baseline,

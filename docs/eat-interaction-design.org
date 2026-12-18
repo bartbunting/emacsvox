@@ -23,7 +23,7 @@ Use the [[file:manual/chapters/eat.org::*Speech Access To EAT][EAT guide]] for t
 automated evidence from listening still to do. The remaining examples
 under [[*Which applications to try next][candidate applications]] describe future comparisons.
 
-The [[file:terminal-modularisation-plan.org][terminal modularisation proposal]] uses =less= and =fzf= to test how
+The [[file:terminal-modularisation-plan.org][terminal modularisation plan]] uses =less= and =fzf= to test how
 readers can share timing, speech and review. It also covers ownership
 of terminal state and a separate move to =lisp/terminal/=.
 
