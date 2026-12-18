@@ -39,7 +39,7 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =05d70b74b= the branch differs from =2c27b7204= in
+integrations. At =cd44a47c2= the branch differs from =2c27b7204= in
 105 Lisp files, including 58 integrations, and 100 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -88,7 +88,7 @@ and Eshell, including 120 history and 160 split-line cases on
 each Emacs version. Tests used disposable sessions and synthetic
 commands. Listen separately for interruption and the timing of cues.
 
-1. Continue the [[*Flyspell checks to finish][Flyspell checks]] and the [[*Notmuch checks to finish][Notmuch checks]].
+1. Continue the [[*Notmuch checks to finish][Notmuch checks]] and the [[*Flyspell checks to finish][Flyspell checks]].
    Revisit the [[*History and input checks to finish][Shell history checks]] and
    [[*Markdown checks to finish][Markdown tables and link commands]].
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
@@ -4751,6 +4751,25 @@ without the optional chooser. Run
 comparisons retained the original edits and positions, including
 44 cases with marked text. (=896c84dfe=)
 
+Cycling could queue an earlier suggestion as the original word
+came back. =C-.= now reads the inserted word once. The original
+gets the configured spelling cue. A check without a correction can
+say “Already correct”, “No word” or “No suggestions”. Match
+=spelling-result= to customise one result. The tests include
+a rule that removes the selection sound only on correction.
+All 35 cycling comparisons kept the same edits. (=b539bd5ba=)
+
+With quick keys, the last thing spoken could be a digit or the
+number of suggestions. The chooser now confirms the word inserted
+with standard completion and Vertico. Tests check the last queued
+words after the prompt closes. (=330c4b03e=)
+
+An explicit mute could disappear on the second correction. A voice
+or mute assigned to the whole word now follows corrections in
+Flyspell and Ispell. Partial emphasis and ordinary highlighting
+stay under the editing mode's control. Checks compared 49 edits
+and the next line review on each version. (=986cccc0f=)
+
 ** Native suggestion prompt
 
 The chooser repeated the original spelling after the question.
@@ -4799,6 +4818,14 @@ With highlighting on, Ispell now uses its overlay on monochrome
 terminals too. Checks covered VT100 and colour terminals with
 ordinary, block and disabled highlighting. (=46514d21d=)
 
+After a numbered choice or Space, =M-$= could give just the
+completion sound. A buffer check could end in silence. A word
+check now identifies the corrected or kept spelling. An
+interrupted check gives the resume keys only when a position
+remains available. The result is available to rules and Recent
+Feedback. Checks compared 129 commands on Emacs 30 and 31 and
+compiled Emacs 31, including typed replacements. (=2e275e355=)
+
 ** Spelling cues during movement and checks
 
 With only the earcon enabled, Recent Feedback recorded Help with
@@ -4838,14 +4865,20 @@ repeat =C-,= to wrap. The flag at position one is skipped even
 after wrapping. Emacs 30.2 finds it. Emacsvox leaves navigation
 to Flyspell.
 
+The spelling sample read a flagged word even when its face was
+muted and spelling voices were off. The preview now honours the
+same mute as line reading. Check Space in the spelling menu after
+changing the face mapping. With the voice on, the spelling voice
+takes precedence over emphasis. Clearing the flag restores the
+emphasis. (=cd44a47c2=)
+
 ** Flyspell checks to finish
 
-Verify the actual replacement or kept word once. Distinguish exit
-from suspension and give resume keys when available. Check =C-.=
-while cycling, quick keys with and without Vertico and customisation
-of results. Compare the preview with actual reading. Check muting
-with spelling voices off and emphasis when a flag clears. Listen
-in ordinary text, code and mail.
+Compare a correction with the optional chooser's rapid mode and
+with no flagged words. Check =M-x ispell-continue= and the command
+to check only the comment at point. Listen for timing on repeated
+=C-.=, the return to the original spelling, the prompt and the
+voice after leaving a menu. Try ordinary text, code and mail.
 
 * IRC monitoring
 
