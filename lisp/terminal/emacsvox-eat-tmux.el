@@ -33,11 +33,9 @@
 ;;; Code:
 
 (require 'emacsvox-eat-layout)
-(require 'emacsvox-eat-presentation)
+(require 'emacsvox-eat-focus)
 (eval-when-compile (require 'cl-lib))
 
-(defvar emacsvox-eat--navigation-timeout)
-(defvar emacsvox-eat--update-serial)
 (defconst emacsvox-eat--tmux-bindings
   '((?x confirm "Pane confirmation") (?& confirm "Window confirmation")
     (?: command "tmux command") (?, rename-window "Rename window")
@@ -267,9 +265,9 @@ Return the document text, the scroll position and any match count."
                         (plist-get view :styles))))
     (cons (string-trim-right (substring line 0 left)) counter)))
 
-(defun emacsvox-eat--tmux-hidden-position-p (view prior request)
+(defun emacsvox-eat--tmux-hidden-position-p (view outer prior request)
   "Keep the same scroll view if P hid its indicator in VIEW.
-Require the window and pane in PRIOR.  Stop following on an exit
+Require the window and pane in PRIOR to match OUTER.  Stop following on an exit
 key in REQUEST, even if leaving copy mode makes no visible change."
   (let* ((key (plist-get request :key))
          (document (or (plist-get prior :document) prior))
@@ -280,7 +278,7 @@ key in REQUEST, even if leaving copy mode makes no visible change."
              (not (or (memq key '(?q ?\C-c ?\C-k ?\C-w ?\M-w ?\r ?\n return ?D ?A))
                       (and (memq key '(?\e escape)) (not (plist-get document :vi))))))
          (equal (seq-take (car (plist-get prior :origin)) 3)
-                (seq-take (car (emacsvox-eat--window-locations view emacsvox-eat--outer-screen)) 3)))))
+                (seq-take (car (emacsvox-eat--window-locations view outer)) 3)))))
 
 (defun emacsvox-eat--tmux-document-line (kind text)
   "Describe TEXT from a document of KIND.  Omit paste buffer contents."
@@ -295,16 +293,16 @@ key in REQUEST, even if leaving copy mode makes no visible change."
       "Buffer details unavailable"))
    (t (emacsvox-eat--bounded-output (list text)))))
 
-(defun emacsvox-eat--tmux-scroll-view (view prior request)
+(defun emacsvox-eat--tmux-scroll-view (view outer prior request)
   "Identify a tmux scroll VIEW reached from PRIOR or by REQUEST.
-Use the active pane only.  The default help list is also recognisable
+Use OUTER to verify the active pane.  The default help list is also recognisable
 when speech resumes after the list was opened."
   (when-let* (((not (eq (plist-get view :cursor-type) :invisible)))
               (rows (plist-get view :rows))
               (y (plist-get view :cursor-row))
               (top (if (plist-get view :layout) 0 (plist-get (emacsvox-eat--application-area view) :top)))
               (marker (or (emacsvox-eat--tmux-scroll-marker view top)
-                          (and prior (emacsvox-eat--tmux-hidden-position-p view prior request)
+                          (and prior (emacsvox-eat--tmux-hidden-position-p view outer prior request)
                                (list (nth top rows)))))
               (kind (or (car (assq (plist-get request :command) emacsvox-eat--tmux-scroll-views))
                         (car (assq (plist-get prior :kind) emacsvox-eat--tmux-scroll-views))
@@ -756,14 +754,15 @@ A remote terminal can paint this after the request acknowledgement."
       (list :tool 'tmux :command kind :window id :deadline (plist-get request :deadline)
             :parents (plist-get request :parents) :origin (plist-get request :origin)))))
 
-(defun emacsvox-eat--tmux-view (old before new)
-  "Give a tmux control precedence over the apparent pane in NEW.
+(defun emacsvox-eat--tmux-view (old before views request)
+  "Propose a tmux control over the apparent pane in VIEWS following REQUEST.
 OLD and BEFORE are the preceding active and full displays.  Only a
 numbered tmux window can establish the position of its status row."
   (let* ((previous (or before old))
-         (raw (or emacsvox-eat--outer-screen new))
-         (prior (plist-get old :mux-control))
-         (request (emacsvox-eat--mux-current-request)))
+         (new (plist-get views :active))
+         (outer (plist-get views :outer))
+         (raw (or outer new))
+         (prior (plist-get old :mux-control)))
     (if-let* ((new)
               (address (or (emacsvox-eat--tmux-status-address previous raw)
                            ;; A resize can displace the bar just as help
@@ -776,7 +775,7 @@ numbered tmux window can establish the position of its status row."
                            (and (equal id (plist-get (emacsvox-eat--application-area raw) :window))
                                 (or (emacsvox-eat--tmux-overlay raw old before prior request)
                                     (emacsvox-eat--tmux-list raw prior request)
-                                    (emacsvox-eat--tmux-scroll-view new prior request)))))
+                                    (emacsvox-eat--tmux-scroll-view new outer prior request)))))
               (origin (or (plist-get request :origin) (plist-get prior :origin)
                           (emacsvox-eat--window-locations old before)
                           (emacsvox-eat--window-locations new raw))))
@@ -786,11 +785,10 @@ numbered tmux window can establish the position of its status row."
           (when (emacsvox-eat--tmux-incremental-search-p control)
             (setq control (plist-put control :search-hit
                                      (emacsvox-eat--tmux-search-hit raw control origin prior))))
-          (setq emacsvox-eat--outer-screen
-                (plist-put raw :mux-control (list :row row :window id :kind (plist-get control :kind))))
-          (plist-put (emacsvox-eat--unresolved-view raw 'multiplexer) :mux-control
-                     (append control (list :tool 'tmux :row row :window id :origin origin :panes panes))))
-      new)))
+          (emacsvox-eat--control-views
+           raw (append control (list :tool 'tmux :row row :window id :origin origin :panes panes))
+           (list :row row :window id :kind (plist-get control :kind))))
+      views)))
 
 (defun emacsvox-eat--tmux-field-return (prior key origin view outer)
   "Read the visible result of KEY leaving PRIOR for VIEW in OUTER from ORIGIN."
@@ -1023,16 +1021,17 @@ Never include job arguments, earlier shell output or the paste buffer."
             (list "Suspend requested")))
          ((eq command 'detach) (list "Detach requested")))))))
 
-(defun emacsvox-eat--tmux-feedback (origin view outer unchanged request)
+(defun emacsvox-eat--tmux-feedback (origin view outer unchanged request serial)
   "Describe the settled VIEW in OUTER relative to ORIGIN.
 Prefer the rendered effect to an acknowledgement of REQUEST.  Only
-an UNCHANGED screen can justify a single-pane reply."
+an UNCHANGED screen can justify a single-pane reply.  SERIAL identifies
+the display update that supplied the response."
   (let* ((control (plist-get view :mux-control))
          (prior (plist-get request :control))
          (key (plist-get request :key))
          (command (plist-get request :command))
          (notice (or (plist-get view :tmux-notice) (plist-get control :notice))))
-    (or (and notice (not (equal (plist-get request :serial) emacsvox-eat--update-serial))
+    (or (and notice (not (equal (plist-get request :serial) serial))
              (list 'tmux-window-notice
                    (or (and (eq (nth 3 notice) 'help) (emacsvox-eat--tmux-binding-line (nth 2 notice)))
                        (nth 2 notice))

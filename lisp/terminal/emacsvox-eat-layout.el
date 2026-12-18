@@ -33,9 +33,6 @@
 (require 'emacsvox-eat-screen)
 (eval-when-compile (require 'cl-lib))
 
-(defvar-local emacsvox-eat--outer-screen nil
-  "Redacted full display for explicit review when automatic speech uses a pane.")
-
 (defvar-local emacsvox-eat--pending-window-origin nil
   "Window identities and bounds before a move, without titles or contents.")
 
@@ -320,6 +317,18 @@ bar.  It must never supply application text."
                           screen line (emacsvox-eat--snapshot-row-start screen y))))
                 (list (or (car id) 'status) id top 0 bottom width))))))))
 
+(defun emacsvox-eat--control-views (raw control geometry)
+  "Return a control and its geometry as one proposed pair of views.
+Keep CONTROL on the active view and only GEOMETRY on the full RAW
+display used by layout review.  Never edit the preceding display."
+  (list :active (plist-put (emacsvox-eat--unresolved-view raw 'multiplexer) :mux-control control)
+        :outer (plist-put (copy-sequence raw) :mux-control geometry)))
+
+(defun emacsvox-eat--with-view-property (views key value)
+  "Return VIEWS with KEY set to VALUE in a new active view."
+  (plist-put (copy-sequence views) :active
+             (plist-put (copy-sequence (plist-get views :active)) key value)))
+
 (defun emacsvox-eat--unresolved-view (screen reason)
   "Retain no automatic text while REASON prevents identifying a region in SCREEN."
   (list :generation (plist-get screen :generation) :alternate-screen t
@@ -412,39 +421,37 @@ from the earlier layout.  A prompt may temporarily cover either bar."
      (t (let ((area (emacsvox-eat--application-area previous)))
           (when (zerop (plist-get area :top)) (car (plist-get area :window))))))))
 
-(defun emacsvox-eat--capture-view (&optional retain direct previous)
-  "Capture the active region, keeping the original on RETAIN for review.
-DIRECT means a confirmed direct pager owns the entire document.
+(defun emacsvox-eat--layout-views (raw &optional direct previous)
+  "Return the active and outer views of RAW without changing PREVIOUS.
+DIRECT means a confirmed application owns the entire display.
 PREVIOUS identifies a status bar temporarily covered by a notice."
-  (let ((raw (emacsvox-eat--capture-screen)))
-    (when-let* ((previous) ((not direct))
-                (notice (emacsvox-eat--tmux-window-notice previous raw)))
-      (setq raw (plist-put raw :tmux-notice notice)))
-    (when-let* ((previous) ((not direct)) ((plist-get raw :alternate-screen))
-                ((plist-get previous :alternate-screen))
-                ((equal (plist-get previous :generation) (plist-get raw :generation)))
-                (size (plist-get raw :size)) ((equal size (plist-get previous :size)))
-                (area (emacsvox-eat--application-area raw))
-                ((and (> (plist-get area :top) 0) (< (plist-get area :bottom) (cdr size))))
-                (owner (emacsvox-eat--bottom-owner previous)))
-      (setq raw (plist-put raw :outer-bottom owner)))
-    ;; After splitting one column, both lower captions can be empty
-    ;; while a numbered caption spans only part of a row above them.
-    ;; Only follow that arrangement from a known Screen display. The
-    ;; pane reader still requires a continuous vertical separator.
-    (when-let* ((previous) ((not direct)) ((plist-get raw :alternate-screen))
-                ((equal (plist-get previous :generation) (plist-get raw :generation)))
-                (size (plist-get raw :size))
-                ((equal (plist-get previous :size) size))
-                (line (nth (1- (cdr size)) (plist-get raw :rows)))
-                ((string-match-p (rx string-start (* blank) "--" (+ (seq (+ blank) "--"))
-                                     (* blank) string-end) line))
-                ((or (eq (plist-get (plist-get previous :mux-control) :tool) 'screen)
-                     (eq (car (plist-get (emacsvox-eat--application-area previous) :window)) 'screen))))
-      (setq raw (plist-put raw :screen-empty-captions t)))
-    (let ((view (if direct raw (emacsvox-eat--active-screen raw))))
-      (when retain (setq emacsvox-eat--outer-screen (unless (eq raw view) raw)))
-      view)))
+  (when-let* ((previous) ((not direct))
+              (notice (emacsvox-eat--tmux-window-notice previous raw)))
+    (setq raw (plist-put (copy-sequence raw) :tmux-notice notice)))
+  (when-let* ((previous) ((not direct)) ((plist-get raw :alternate-screen))
+              ((plist-get previous :alternate-screen))
+              ((equal (plist-get previous :generation) (plist-get raw :generation)))
+              (size (plist-get raw :size)) ((equal size (plist-get previous :size)))
+              (area (emacsvox-eat--application-area raw))
+              ((and (> (plist-get area :top) 0) (< (plist-get area :bottom) (cdr size))))
+              (owner (emacsvox-eat--bottom-owner previous)))
+    (setq raw (plist-put (copy-sequence raw) :outer-bottom owner)))
+  ;; After splitting one column, both lower captions can be empty
+  ;; while a numbered caption spans only part of a row above them.
+  ;; Only follow that arrangement from a known Screen display. The
+  ;; pane reader still requires a continuous vertical separator.
+  (when-let* ((previous) ((not direct)) ((plist-get raw :alternate-screen))
+              ((equal (plist-get previous :generation) (plist-get raw :generation)))
+              (size (plist-get raw :size))
+              ((equal (plist-get previous :size) size))
+              (line (nth (1- (cdr size)) (plist-get raw :rows)))
+              ((string-match-p (rx string-start (* blank) "--" (+ (seq (+ blank) "--"))
+                                   (* blank) string-end) line))
+              ((or (eq (plist-get (plist-get previous :mux-control) :tool) 'screen)
+                   (eq (car (plist-get (emacsvox-eat--application-area previous) :window)) 'screen))))
+    (setq raw (plist-put (copy-sequence raw) :screen-empty-captions t)))
+  (let ((view (if direct raw (emacsvox-eat--active-screen raw))))
+    (list :active view :outer (unless (eq raw view) raw))))
 
 (defun emacsvox-eat--tmux-dividers (screen bounds)
   "Count horizontal and vertical dividers crossing the axes of BOUNDS.
@@ -735,13 +742,13 @@ for an unchanged display."
                    (equal (nth 3 window) '(0 . 0)))
           (list 'tmux-position (string-join (delq nil (list "Only one pane" (nth 4 window))) ", ") icon)))))
 
-(defun emacsvox-eat--inactive-refresh-p (before old new)
-  "Whether only the surroundings changed from BEFORE while OLD became NEW.
+(defun emacsvox-eat--inactive-refresh-p (before old new outer)
+  "Whether only OUTER changed from BEFORE while OLD became NEW.
 Leave the active timer and keys alone. An identical redraw of the
 whole terminal can still answer a deliberate clear or Vim command."
-  (and before emacsvox-eat--outer-screen
-       (or (not (equal (plist-get before :text) (plist-get emacsvox-eat--outer-screen :text)))
-           (not (equal (plist-get before :styles) (plist-get emacsvox-eat--outer-screen :styles))))
+  (and before outer
+       (or (not (equal (plist-get before :text) (plist-get outer :text)))
+           (not (equal (plist-get before :styles) (plist-get outer :styles))))
        (cl-every (lambda (key) (equal (plist-get old key) (plist-get new key)))
                  '(:generation :layout :size :cursor-offset :cursor-type :cursor-past-margin
                    :display-beginning :text :styles :tmux-notice :screen-notice :mux-control))))

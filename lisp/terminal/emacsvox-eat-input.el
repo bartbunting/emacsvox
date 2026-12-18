@@ -970,11 +970,11 @@ padding and a known outer status row.  Require other rows to match."
             (plist-put
              emacsvox-eat--pending-navigation-intent :ambiguous t)))))
 
-(defun emacsvox-eat--record-navigation-intent (direction &optional unit)
-  "Record content-free terminal navigation in DIRECTION and optional UNIT."
+(defun emacsvox-eat--record-navigation-intent (direction &optional unit view)
+  "Record content-free terminal navigation in DIRECTION and optional UNIT on VIEW."
   (let* ((now (float-time))
          (screen
-          (or emacsvox-eat--screen-snapshot
+          (or view emacsvox-eat--screen-snapshot
               (ignore-errors (emacsvox-eat--capture-view)))))
     (setq emacsvox-eat--recent-input nil
           emacsvox-eat--recent-navigation-intent
@@ -1123,8 +1123,7 @@ padding and a known outer status row.  Require other rows to match."
                 ((not (plist-get emacsvox-eat--screen-snapshot :activity)))
                 ((emacsvox-eat--automatic-eligible-p))
                 (activity (plist-get (emacsvox-eat--tracked-result emacsvox-eat--screen-snapshot) :activity)))
-      (setq emacsvox-eat--screen-snapshot
-            (plist-put (copy-sequence emacsvox-eat--screen-snapshot) :activity activity)))
+      (emacsvox-eat--refine-view :activity activity))
     (unless (emacsvox-eat--capturing-activity emacsvox-eat--screen-snapshot)
       (emacsvox-eat--cancel-activity-action))
     (setq emacsvox-eat--mux-request nil)
@@ -1265,8 +1264,7 @@ record a confirmation answer as field input."
       ;; A delivered key can change what the next key means without
       ;; changing a cell.  Preserve the original control for comparison.
       (unless (eq next control)
-        (setq emacsvox-eat--screen-snapshot
-              (plist-put (copy-sequence emacsvox-eat--screen-snapshot) :mux-control next)))
+        (emacsvox-eat--refine-view :mux-control next))
       (setq emacsvox-eat--mux-request
             (list :tool tool :key event :control control :label label :operation operation
                   :parents (plist-get control :parents)
@@ -1294,13 +1292,13 @@ Ignore repeated input of COUNT copies, text entry and prefix keys."
                 :tool (plist-get prior :tool) :parents (plist-get prior :parents)
                 :deadline (+ (float-time) emacsvox-eat--navigation-timeout)))))
 
-(defun emacsvox-eat--resume-notice-motion (prior before new)
-  "Use the normal movement reader if NEW restores PRIOR's window from BEFORE."
+(defun emacsvox-eat--resume-notice-motion (prior before new outer)
+  "Read motion when NEW and OUTER restore PRIOR's window from BEFORE."
   (when-let* ((request (emacsvox-eat--mux-current-request))
               (event (plist-get request :motion))
               ((eq (plist-get request :profile) emacsvox-eat-application-profile))
               ((emacsvox-eat--mux-input-ready-p 1))
-              (old (emacsvox-eat--gnu-screen-resume prior before new))
+              (old (emacsvox-eat--gnu-screen-resume prior before new outer))
               ((or (not (eq emacsvox-eat-application-profile 'vim))
                    (and (emacsvox-eat--vim-visible-p old) (emacsvox-eat--vim-visible-p new)))))
     (setq emacsvox-eat--mux-request nil)
@@ -1308,9 +1306,8 @@ Ignore repeated input of COUNT copies, text entry and prefix keys."
         (progn
           (setq emacsvox-eat--vim-suspended nil)
           (emacsvox-eat--vim-record-key event 1 old))
-      (let ((emacsvox-eat--screen-snapshot old))
-        (emacsvox-eat--record-navigation-intent
-         (emacsvox-eat--navigation-direction event) (emacsvox-eat--input-navigation-unit event 1))))
+      (emacsvox-eat--record-navigation-intent
+       (emacsvox-eat--navigation-direction event) (emacsvox-eat--input-navigation-unit event 1) old))
     old))
 
 (defconst emacsvox-eat--mux-prefix-keys '((?\C-a . screen) (?\C-b . tmux))
@@ -1329,7 +1326,7 @@ Ignore repeated input of COUNT copies, text entry and prefix keys."
          (origin (nthcdr (length parents) path))
          (tool (caaar origin))
          (command (cadr binding))
-         (wait (and (eq tool 'screen) (emacsvox-eat--gnu-screen-wait-until screen command event))))
+         (wait (and (eq tool 'screen) (emacsvox-eat--gnu-screen-wait-until screen command event (float-time)))))
     ;; Starting a shell can outlast a normal redraw.  The first reply
     ;; replaces this wait with the ordinary settling interval.
     (when (eq command 'create)

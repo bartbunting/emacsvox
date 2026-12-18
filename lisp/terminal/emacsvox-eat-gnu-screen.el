@@ -31,10 +31,9 @@
 ;;; Code:
 
 (require 'emacsvox-eat-layout)
-(require 'emacsvox-eat-presentation)
+(require 'emacsvox-eat-focus)
 (eval-when-compile (require 'cl-lib))
 
-(defvar emacsvox-eat--update-serial)
 
 (defconst emacsvox-eat--gnu-screen-bindings
   '(((?c ?\C-c) create "New window") ((?n ?\C-n ?\s 0) window "Next window")
@@ -228,16 +227,16 @@ A short message leaves two spaces and the tail of an older caption."
                     ((and (eq command 'select) field (string-match-p (rx string-start (+ digit) string-end) field))
                      field))))))))
 
-(defun emacsvox-eat--gnu-screen-wait-until (screen command event)
-  "Allow for Screen's key and status timers for COMMAND and EVENT in SCREEN."
+(defun emacsvox-eat--gnu-screen-wait-until (screen command event now)
+  "Allow for Screen's key and status timers for COMMAND and EVENT in SCREEN at NOW."
   (let ((until (plist-get (or (plist-get screen :screen-notice)
                               (plist-get screen :mux-control)) :hold-until)))
     ;; With hardstatus, Screen can hold one message for a second
     ;; before replacing it.  A real reply ends the wait immediately.
-    (when (and until (<= until (float-time))) (setq until nil))
+    (when (and until (<= until now)) (setq until nil))
     ;; The default maptimeout for Escape is 300 milliseconds.
     (if (and (eq command 'copy) (memq event '(27 escape)))
-        (max (or until 0) (+ (float-time) 0.45))
+        (max (or until 0) (+ now 0.45))
       until)))
 
 (defun emacsvox-eat--gnu-screen-title-p (title command)
@@ -561,9 +560,9 @@ geometry, a full inverse caption and an otherwise empty display in RAW."
         (when bounds
           (list :kind 'blank :text "Empty region" :origin (list (list '(screen nil) window bounds))))))))
 
-(defun emacsvox-eat--gnu-screen-control (raw view before origin prior request)
+(defun emacsvox-eat--gnu-screen-control (raw view before origin prior request now)
   "Identify a Screen control in RAW and VIEW relative to BEFORE and ORIGIN.
-PRIOR and REQUEST identify the control and the key that elicited it.
+PRIOR and REQUEST identify the control and key.  NOW dates a held notice.
 Only the caption message belongs to the whole display.  Inspect local
 controls within the original active rectangle, even when the new view
 temporarily hides its caption."
@@ -584,7 +583,7 @@ temporarily hides its caption."
      ((or copy notice overlay)
       (append (or copy (list :kind 'notice :text (or (car notice) "Screen message") :icon (cadr notice)))
               (and (eq (plist-get copy :kind) 'copy) (plist-get prior :selecting) '(:selecting t))
-              (when status (list :hold-until (+ (float-time) 1.10)))))
+              (when status (list :hold-until (+ now 1.10)))))
      ((and (or (memq command '(blank remove only)) (equal (car location) '(screen nil)))
            (emacsvox-eat--gnu-screen-blank raw location)))
      (t
@@ -632,12 +631,12 @@ Keep no application or caption text while a control owns the display."
           :cursor-offset (plist-get before :cursor-offset)
           :cursor-past-margin (plist-get before :cursor-past-margin))))
 
-(defun emacsvox-eat--gnu-screen-resume (prior before new)
-  "Recover the application behind PRIOR's notice after NEW confirms it.
+(defun emacsvox-eat--gnu-screen-resume (prior before new outer)
+  "Recover the application behind PRIOR's notice when NEW and OUTER confirm it.
 BEFORE still contains the visible rows above that notice.  Use them
 only when they match the application at the original cursor."
   (when-let* ((point (plist-get prior :return-point))
-              (outer (or emacsvox-eat--outer-screen new))
+              (outer (or outer new))
               ((equal (plist-get before :generation) (plist-get outer :generation)))
               ((equal (plist-get before :size) (plist-get outer :size)))
               ((equal (emacsvox-eat--mux-path prior) (emacsvox-eat--window-locations new outer)))
@@ -657,11 +656,12 @@ only when they match the application at the original cursor."
     (when (and view (equal (plist-get view :size) (plist-get new :size)))
       (plist-put view :layout (plist-get new :layout)))))
 
-(defun emacsvox-eat--gnu-screen-view (new before prior request)
-  "Separate Screen controls in NEW from application input and output.
-Use the generation and dimensions of BEFORE.  PRIOR can retain the
-original position across a notice and REQUEST identifies a delivered key."
-  (let ((raw (or emacsvox-eat--outer-screen new)))
+(defun emacsvox-eat--gnu-screen-view (views before prior request now)
+  "Find Screen controls in VIEWS at NOW, checking dimensions against BEFORE.
+PRIOR can retain the original position across a notice and REQUEST
+identifies a delivered key."
+  (let* ((new (plist-get views :active))
+         (raw (or (plist-get views :outer) new)))
     (if-let* ((new) ((plist-get raw :alternate-screen))
               ((eq (plist-get raw :alternate-screen) (plist-get before :alternate-screen)))
               ((equal (plist-get raw :generation) (plist-get before :generation)))
@@ -669,22 +669,17 @@ original position across a notice and REQUEST identifies a delivered key."
               ((not (eq (plist-get raw :cursor-type) :invisible)))
               (origin (or (plist-get request :origin) (plist-get prior :origin)))
               ((eq (caaar origin) 'screen))
-              (control (emacsvox-eat--gnu-screen-control raw new before origin prior request)))
+              (control (emacsvox-eat--gnu-screen-control raw new before origin prior request now)))
         (if (and (eq (plist-get control :kind) 'notice) (plist-get control :hold-until))
             ;; A title message leaves the application and caption usable.
-            (plist-put new :screen-notice control)
-          ;; Frozen review needs the geometry, never the editable field
-          ;; or a stale title from the last command.
-          (setq emacsvox-eat--outer-screen
-                (plist-put raw :mux-control
-                           (list :tool 'screen :kind (plist-get control :kind)
-                                 :origin (or (plist-get control :origin) origin))))
-          (plist-put (emacsvox-eat--unresolved-view raw 'multiplexer) :mux-control
-                     (append control (list :tool 'screen :origin origin
-                                           :return-point
-                                           (if prior (plist-get prior :return-point)
-                                             (emacsvox-eat--gnu-screen-return-point before origin))))))
-      new)))
+            (emacsvox-eat--with-view-property views :screen-notice control)
+          (emacsvox-eat--control-views
+           raw (append control (list :tool 'screen :origin origin
+                                     :return-point (if prior (plist-get prior :return-point)
+                                                     (emacsvox-eat--gnu-screen-return-point before origin))))
+           (list :tool 'screen :kind (plist-get control :kind)
+                 :origin (or (plist-get control :origin) origin))))
+      views)))
 
 (defun emacsvox-eat--gnu-screen-place (location)
   "Read the window and active region in LOCATION without application text."
@@ -715,10 +710,11 @@ original position across a notice and REQUEST identifies a delivered key."
        ((memq command '(title select))
         (list 'screen-position (emacsvox-eat--gnu-screen-place location) 'select-object 'window))))))
 
-(defun emacsvox-eat--gnu-screen-feedback (origin view outer unchanged request)
+(defun emacsvox-eat--gnu-screen-feedback (origin view outer unchanged request serial)
   "Describe a settled Screen response to REQUEST from ORIGIN.
 Use VIEW and OUTER for the new position.  On an UNCHANGED display,
-keep the request distinct from an observed effect."
+keep the request distinct from an observed effect.  SERIAL identifies
+the display update that supplied the response."
   (let* ((control (or (plist-get view :mux-control) (plist-get view :screen-notice)))
          (kind (plist-get control :kind))
          (prior (plist-get request :control))
@@ -731,12 +727,12 @@ keep the request distinct from an observed effect."
     (or
      (cond
       ((and (eq kind 'notice) request (plist-get control :icon)
-            (not (equal (plist-get request :serial) emacsvox-eat--update-serial)))
+            (not (equal (plist-get request :serial) serial)))
        (list 'screen-control (emacsvox-eat--sanitize-metadata-value text) (plist-get control :icon)))
       ((and (eq kind 'blank) (eq command 'blank)) (list 'screen-position text 'select-object))
       ((and (eq kind 'copy) request)
        (emacsvox-eat--gnu-screen-copy-result
-        control prior key (equal (plist-get request :serial) emacsvox-eat--update-serial)))
+        control prior key (equal (plist-get request :serial) serial)))
       ((and (eq kind 'isearch) request)
        (cond ((and (plist-get control :failed) (not (plist-get prior :failed)))
               '(screen-control "Pattern not found" warn-user))

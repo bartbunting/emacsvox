@@ -34,6 +34,7 @@
 
 ;;; Code:
 
+(require 'emacsvox-eat-capture)
 (require 'emacsvox-eat-action)
 (require 'emacsvox-eat-shell)
 (eval-when-compile (require 'cl-lib))
@@ -44,7 +45,6 @@
 (defvar emacsvox-eat-running-output)
 (defvar emacsvox-eat--generation)
 (defvar emacsvox-eat--update-serial)
-(defvar emacsvox-eat--screen-snapshot)
 (defvar emacsvox-eat--terminal-id)
 (defvar emacsvox-eat--secure-input-active-p)
 (declare-function emacsvox-eat--foreground-p "emacsvox-eat-core" ())
@@ -253,7 +253,7 @@ INSERT means more input may extend the last pasted row."
         emacsvox-eat--interaction-interrupted emacsvox-eat--interpretation-paused)
   ;; A fresh key can replace the document before its resize completes.
   (when (plist-get emacsvox-eat--screen-snapshot :reader-hint)
-    (setf (plist-get emacsvox-eat--screen-snapshot :reader-hint) nil))
+    (emacsvox-eat--refine-view :reader-hint nil))
   (emacsvox-eat--forget-submitted-menu)
   (emacsvox-eat--cancel-submission)
   (emacsvox-eat--cancel-tracked-action)

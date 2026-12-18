@@ -6,6 +6,7 @@
 
 (require 'ert)
 (require 'emacsvox-eat-pager)
+(require 'emacsvox-eat-mux)
 (require 'emacsvox-eat-finder)
 (require 'emacsvox-eat-mixer)
 (require 'emacsvox-eat-dialogue)
@@ -150,6 +151,39 @@
     (should-not (plist-get (emacsvox-eat--patch-observe
                             main area '(:rendered (4 "+++ b/wrong" "other" "-old" "+new")))
                            :file))))
+
+(ert-deftest emacsvox-eat-mux-reader-keeps-control-and-geometry-together ()
+  "Resolve a confirmation without changing the caller's view or publishing it."
+  (let* ((before (emacsvox-eat-reader-test--view '("host$ " "" "[test] 0:work*") 0 6))
+         (old (emacsvox-eat--active-screen before))
+         (question (format "%-40s" "kill-pane 0? (y/n)"))
+         (raw (emacsvox-eat-reader-test--view (list "host$ " "" question) 2 18))
+         (views (emacsvox-eat--layout-views raw nil before))
+         (request (list :tool 'tmux :command 'confirm :origin (emacsvox-eat--window-locations old before)))
+         (arguments (list old before views request 1.0))
+         (copy (copy-tree arguments))
+         (result (apply #'emacsvox-eat--mux-view arguments))
+         (active (plist-get result :active))
+         (control (plist-get active :mux-control))
+         (geometry (plist-get (plist-get result :outer) :mux-control)))
+    (should (equal copy arguments))
+    (should (eq 'confirm (plist-get control :kind)))
+    (should (equal (plist-get control :text) "Kill pane 0? Lowercase y for yes, n for no."))
+    (should (equal geometry '(:row 2 :window (tmux "test" "0") :kind confirm)))
+    (should (string-empty-p (plist-get active :text)))
+    (should (equal (plist-get raw :text) (plist-get (plist-get result :outer) :text)))))
+
+(ert-deftest emacsvox-eat-mux-reader-loses-the-parent ()
+  "A lost inner window invalidates the request without claiming an outer prompt."
+  (let* ((before (emacsvox-eat-reader-test--view '("host$ " "" "[test] 0:work*") 0 6))
+         (raw (emacsvox-eat-reader-test--view '("host$ " "[test] 0:work*") 0 6))
+         (views (emacsvox-eat--layout-views raw))
+         (request '(:tool screen :command select :parents (((tmux "test" "0")))))
+         (result (emacsvox-eat--mux-view (emacsvox-eat--active-screen before) before views request 1.0)))
+    (should (plist-get result :drop-request))
+    (should-not (plist-get views :drop-request))
+    (should (eq (plist-get views :active) (plist-get result :active)))
+    (should-not (plist-get (plist-get result :active) :mux-control))))
 
 (provide 'emacsvox-eat-reader-tests)
 ;;; emacsvox-eat-reader-tests.el ends here

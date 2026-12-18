@@ -63,8 +63,7 @@
 (declare-function emacsvox-eat--speak-field-change "emacsvox-eat-input" (old new))
 (require 'emacsvox-eat-focus)
 (require 'emacsvox-eat-presentation)
-(require 'emacsvox-eat-tmux)
-(require 'emacsvox-eat-gnu-screen)
+(require 'emacsvox-eat-mux)
 (autoload 'emacsvox-eat--vim-settled "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-unchanged-input-p "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-shell-return-p "emacsvox-eat-vim")
@@ -97,7 +96,7 @@
                   "emacsvox-eat-input" ())
 (declare-function emacsvox-eat--current-navigation-intent
                   "emacsvox-eat-input" ())
-(declare-function emacsvox-eat--resume-notice-motion "emacsvox-eat-input" (prior before new))
+(declare-function emacsvox-eat--resume-notice-motion "emacsvox-eat-input" (prior before new outer))
 (declare-function emacsvox-eat--deletion-intent-current-p
                   "emacsvox-eat-input" (intent))
 (declare-function emacsvox-eat--kill-review-buffer
@@ -243,9 +242,6 @@ Keep this while Terminal overrides Vim.  Never keep the prompt or command.")
 
 (defvar-local emacsvox-eat--completion-serial 0
   "Monotonic identity for terminal completion transactions in this buffer.")
-
-(defvar-local emacsvox-eat--screen-snapshot nil
-  "Most recent public-API snapshot of the visible EAT screen.")
 
 (defun emacsvox-eat--alternate-editing-p ()
   "Whether this session's Terminal profile follows alternate-screen edits."
@@ -510,7 +506,7 @@ orientation cue until confirmation, cancellation or the original timeout."
               (question (emacsvox-eat--alternate-question screen)))
     ;; The shell can time out without another key. A clock refresh must
     ;; not announce the question again.
-    (setq emacsvox-eat--screen-snapshot (plist-put (copy-sequence snapshot) :reply-question question))
+    (emacsvox-eat--refine-view :reply-question question)
     (emacsvox-eat--expect-shell-reply emacsvox-eat--screen-snapshot)
     (emacsvox-eat--question-text screen question)))
 
@@ -653,46 +649,6 @@ orientation cue until confirmation, cancellation or the original timeout."
       (emacsvox-eat--present-metadata-change diff snapshot)
       (emacsvox-eat--present-prompt-status diff))))
 
-(defun emacsvox-eat--mux-feedback (origin view outer unchanged request)
-  "Present a response to REQUEST in the window path that owns it.
-ORIGIN is the complete path.  Localise VIEW and OUTER for a nested
-reader, then identify the program on entry and numbered window
-changes.  UNCHANGED distinguishes a request from a visible result."
-  (let* ((visible (plist-get view :mux-control))
-         (parents (plist-get (or request visible) :parents))
-         (control (and (equal parents (plist-get visible :parents)) visible))
-         (raw (and parents (emacsvox-eat--mux-inside (or outer view) parents)))
-         (path (if raw (nthcdr (length parents) origin) origin))
-         (local (cond
-                 ;; An outer command may leave a question open inside
-                 ;; its pane.  Only the enclosing layout can answer it.
-                 ((and visible (not control))
-                  (emacsvox-eat--active-screen
-                   (plist-put (copy-sequence (or raw outer)) :mux-control nil)))
-                 ((and raw (not control))
-                  (let ((active (emacsvox-eat--active-screen raw)))
-                    (if-let* ((notice (plist-get view :screen-notice)))
-                        (plist-put active :screen-notice notice)
-                      active)))
-                 (t view)))
-         (feedback (funcall (if (eq (caaar path) 'screen)
-                                #'emacsvox-eat--gnu-screen-feedback
-                              #'emacsvox-eat--tmux-feedback)
-                            path local (or raw outer) unchanged (and (or raw (not parents)) request)))
-         (text (cadr feedback))
-         (prior (plist-get request :control))
-         (window (eq (nth 3 feedback) 'window))
-         (entry (and raw control (not (and prior (eq (plist-get control :kind) 'notice)))
-                     (not (eq (plist-get control :kind) (plist-get prior :kind)))
-                     (not (eq (plist-get control :kind) (plist-get prior :parent)))))
-         (name (if (or (eq (car feedback) 'screen-position)
-                       (and (not window) (eq (caaar path) 'screen))) "Screen" "tmux")))
-    (if (and (stringp text)
-             (or entry (and window (or (cdr origin) (cdr (emacsvox-eat--window-locations view outer)))))
-             (not (string-prefix-p name text)))
-        (cons (car feedback) (cons (concat name ". " text) (cddr feedback)))
-      feedback)))
-
 (defun emacsvox-eat--position-text (change previous screen)
   "Add a reader change since PREVIOUS to the position in CHANGE on SCREEN.
 Keep titles intact.  Avoid repeating a title that already names the reader."
@@ -788,7 +744,7 @@ the terminal still existed instead of consulting its deleted cursor."
                             (emacsvox-eat--alternate-screen-output)
                             (change (emacsvox-eat--mux-feedback
                                      window-origin snapshot emacsvox-eat--outer-screen
-                                     (plist-get diff :unchanged) mux-request)))
+                                     (plist-get diff :unchanged) mux-request emacsvox-eat--update-serial)))
                   (emacsvox-eat--diagnose-output 'presentation-selected (car change))
                   (pcase (car change)
                     ('tmux-request
@@ -859,8 +815,7 @@ the terminal still existed instead of consulting its deleted cursor."
                         (unless prompt (setq diff (plist-put diff :running-output t)))))
                      (result
                       (when activity
-                        (setq snapshot (plist-put (copy-sequence snapshot) :activity activity)
-                              emacsvox-eat--screen-snapshot snapshot))
+                        (setq snapshot (emacsvox-eat--refine-view :activity activity)))
                       (setq diff (plist-put diff :reader result))))))
                 (emacsvox-eat--screen-quiesced diff snapshot)
                 (when (and prompt emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p)
@@ -952,123 +907,15 @@ Other commands can interrupt speech internally while sending a key."
   (when (eq this-command 'tts-stop)
     (emacsvox-eat--interrupt-interaction)))
 
-(defun emacsvox-eat--mux-read-level (old before new request)
-  "Let one reader check NEW against OLD and BEFORE following REQUEST.
-All coordinates belong to the same multiplexer."
-  (let ((prior (plist-get old :mux-control)))
-    (if (eq (or (plist-get request :tool) (plist-get prior :tool)) 'screen)
-        (emacsvox-eat--gnu-screen-view new before (or prior (plist-get request :control)) request)
-      (emacsvox-eat--tmux-view old before new))))
-
-(defun emacsvox-eat--mux-inner-view (old before new request parents)
-  "Apply the ordinary reader inside PARENTS to OLD, BEFORE and NEW.
-Keep the full display for explicit review.  Only a confirmed control
-can replace NEW, including when REQUEST temporarily covers its bar."
-  (let ((raw (or emacsvox-eat--outer-screen new)))
-    (if-let* ((new) (before)
-              ((equal (plist-get raw :size) (plist-get before :size)))
-              ((equal (plist-get raw :generation) (plist-get before :generation)))
-              (previous (emacsvox-eat--mux-inside before parents))
-              (current (emacsvox-eat--mux-inside raw parents)))
-        (let* ((prior (plist-get old :mux-control))
-               (metadata (plist-get before :mux-control))
-               (continued (equal parents (plist-get prior :parents)))
-               (local-old (if continued old (emacsvox-eat--active-screen previous)))
-               (local-before (if continued (plist-put previous :mux-control (plist-get metadata :local))
-                               previous))
-               (notice (emacsvox-eat--tmux-window-notice local-before current))
-               local result)
-          (let ((emacsvox-eat--outer-screen current))
-            (setq result (emacsvox-eat--mux-read-level
-                          local-old local-before (emacsvox-eat--active-screen current) request)
-                  local (plist-get emacsvox-eat--outer-screen :mux-control)))
-          (if-let* ((control
-                     (or (plist-get result :mux-control)
-                         (and notice (eq (plist-get request :tool) 'tmux)
-                              (list :tool 'tmux :kind 'notice :notice notice :text (nth 2 notice)
-                                    :window (nth 1 notice) :row (car notice)
-                                    :origin (or (plist-get request :origin) (plist-get prior :origin)))))))
-              (progn
-                (setq emacsvox-eat--outer-screen
-                      (plist-put raw :mux-control
-                                 (list :tool (plist-get control :tool) :kind (plist-get control :kind)
-                                       :parents parents
-                                       :local (or local (list :row (car notice) :window (nth 1 notice))))))
-                (plist-put (emacsvox-eat--unresolved-view raw 'multiplexer)
-                           :mux-control (plist-put control :parents parents)))
-            (if-let* ((status (plist-get result :screen-notice)))
-                (plist-put new :screen-notice status)
-              new)))
-      ;; Losing the parent ends ownership even if the new pane has a
-      ;; similar prompt. Never retry the inner request on the full screen.
-      (setq emacsvox-eat--mux-request nil)
-      new)))
-
-(defun emacsvox-eat--mux-prompt-hint (control)
-  "Keep just enough of CONTROL to recognise a prompt after an overlay.
-Never retain the covered field, question text or application rows."
-  (cond
-   ((plist-get control :hint) control)
-   ((or (plist-get control :field) (eq (plist-get control :kind) 'confirm))
-    (append '(:hint t)
-            (cl-loop for key in '(:tool :kind :target :parent :origin :parents :window :row :covered)
-                     for value = (plist-get control key)
-                     when value append (list key value))))))
-
-(defun emacsvox-eat--mux-resume (view before covered)
-  "Recheck COVERED in VIEW after an enclosing command or prompt.
-BEFORE is the previous full display.  A redisplay may leave the inner
-control in place.  A prompt that was hidden must be recognised anew."
-  (let* ((control (plist-get view :mux-control))
-         (raw (or emacsvox-eat--outer-screen view))
-         (parents (plist-get covered :parents)))
-    (cond
-     (control
-      (when-let* ((hint (emacsvox-eat--mux-prompt-hint covered)))
-        (setq view (plist-put view :mux-control (plist-put control :covered hint))))
-      view)
-     ((or (not (plist-get raw :alternate-screen)) (plist-get view :tmux-notice)
-          (plist-get view :screen-notice)
-          (not (equal (plist-get before :generation) (plist-get raw :generation)))
-          (not (equal (plist-get before :size) (plist-get raw :size)))) view)
-     (t
-      (let* ((emacsvox-eat--mux-request nil)
-             (previous (if (plist-get covered :hint) raw before))
-             (metadata (list :local (list :row (plist-get covered :row)
-                                          :window (plist-get covered :window))))
-             (outer emacsvox-eat--outer-screen)
-             (candidate (emacsvox-eat--mux-inner-view
-                         (list :mux-control covered)
-                         (plist-put (copy-sequence previous) :mux-control metadata)
-                         view nil parents)))
-        (if (eq (plist-get (plist-get candidate :mux-control) :kind) (plist-get covered :kind))
-            candidate
-          (setq emacsvox-eat--outer-screen outer)
-          view))))))
-
-(defun emacsvox-eat--mux-view (old before new)
-  "Check NEW for controls using OLD and the preceding full display BEFORE."
-  (let* ((request (emacsvox-eat--mux-current-request))
-         (prior (plist-get old :mux-control))
-         (parents (plist-get (or request prior) :parents))
-         (covered (if (< (length parents) (length (plist-get prior :parents)))
-                      prior (plist-get prior :covered)))
-         (view (if parents
-                   (emacsvox-eat--mux-inner-view old before new request parents)
-                 (emacsvox-eat--mux-read-level
-                  (if (plist-get prior :parents) (emacsvox-eat--active-screen before) old)
-                  before new request))))
-    (if (and view covered) (emacsvox-eat--mux-resume view before covered) view)))
-
-(defun emacsvox-eat--observe-pane-change (old before new)
-  "Track zoom and report whether NEW left the pane in OLD and outer BEFORE.
+(defun emacsvox-eat--observe-pane-change (old before new outer)
+  "Track zoom and report whether NEW in OUTER left the pane in OLD and BEFORE.
 A control can temporarily hide the application.  Compare its original
 location with the destination once the control releases the display."
   (let* ((prior (plist-get old :mux-control))
          (from (or (emacsvox-eat--mux-path prior) (emacsvox-eat--window-locations old before)))
          (closing (and (eq (plist-get prior :tool) 'tmux)
                        (or (equal (plist-get prior :target) "pane") (eq (plist-get prior :kind) 'pane-menu))))
-         (to (emacsvox-eat--window-locations new emacsvox-eat--outer-screen closing))
+         (to (emacsvox-eat--window-locations new outer closing))
          (kind (car (emacsvox-eat--window-transition from to))))
     ;; A single command can both restore the split and select another
     ;; pane.  Compare the two unzoomed views before releasing an override.
@@ -1089,25 +936,33 @@ location with the destination once the control releases the display."
   (let* ((before emacsvox-eat--outer-screen)
          (snapshot emacsvox-eat--screen-snapshot)
          (activity (emacsvox-eat--current-activity snapshot))
-         (new (if (eq emacsvox-eat--output-skip-row-p 'protected)
-                  (progn (emacsvox-eat--cancel-quiescence) nil)
-                (emacsvox-eat--mux-view
-                 snapshot (or before snapshot)
-                 (emacsvox-eat--capture-view t (plist-get activity :direct) (or before snapshot)))))
+         (views (if (eq emacsvox-eat--output-skip-row-p 'protected)
+                    (progn (emacsvox-eat--cancel-quiescence) nil)
+                  (emacsvox-eat--mux-view
+                   snapshot (or before snapshot)
+                   (emacsvox-eat--layout-views (emacsvox-eat--capture-screen)
+                                  (plist-get activity :direct) (or before snapshot))
+                   (emacsvox-eat--mux-current-request) (float-time))))
+         (new (plist-get views :active))
+         (outer (plist-get views :outer))
          (control (plist-get new :mux-control))
          ;; A single redraw can both uncover a caption and move the
          ;; application cursor. Validate the old window before comparing.
          (old (or (and new before (not control) (not emacsvox-eat--pending-window-origin)
+                       (not (plist-get views :drop-request))
                        (eq (plist-get (plist-get snapshot :mux-control) :kind) 'notice)
-                       (emacsvox-eat--resume-notice-motion (plist-get snapshot :mux-control) before new))
+                       (emacsvox-eat--resume-notice-motion (plist-get snapshot :mux-control) before new outer))
                   snapshot))
          (prior (plist-get old :mux-control))
          (navigation (and new (emacsvox-eat--current-navigation-intent)))
          (window-changed (emacsvox-eat--window-changed-p old new))
          (profile-origin (or emacsvox-eat--pending-profile-origin emacsvox-eat-application-profile))
+         (inactive (and new (emacsvox-eat--inactive-refresh-p before old new outer)
+                        (emacsvox-eat--automatic-eligible-p)))
          origin)
-    (when (and new (not (and (emacsvox-eat--inactive-refresh-p before old new)
-                             (emacsvox-eat--automatic-eligible-p))))
+    (when (plist-get views :drop-request) (setq emacsvox-eat--mux-request nil))
+    (when inactive (emacsvox-eat--publish-views snapshot outer))
+    (when (and new (not inactive))
       (when (and (or (plist-get new :screen-notice)
                      (and (or prior control) (not (equal prior control))
                           (or (not (eq (plist-get prior :kind) (plist-get control :kind)))
@@ -1140,7 +995,7 @@ location with the destination once the control releases the display."
                  (or (not (equal (plist-get old :layout) (plist-get new :layout)))
                      (and window-changed
                           (or (eq emacsvox-eat-application-profile 'vim)
-                              (emacsvox-eat--window-locations new emacsvox-eat--outer-screen)))))
+                              (emacsvox-eat--window-locations new outer)))))
         (when (and emacsvox-eat--alternate-screen-output
                    (or emacsvox-eat--pending-window-origin (not emacsvox-eat--interaction-interrupted))
                    (equal (plist-get old :generation) (plist-get new :generation))
@@ -1153,11 +1008,11 @@ location with the destination once the control releases the display."
           (emacsvox-eat--cancel-terminal-action)
           (when (and prefix (eq (plist-get prior :kind) 'notice)
                      (emacsvox-eat--mux-prefix-current-p
-                      prefix emacsvox-eat--generation (emacsvox-eat--window-locations new emacsvox-eat--outer-screen)))
+                      prefix emacsvox-eat--generation (emacsvox-eat--window-locations new outer)))
             (setq emacsvox-eat--mux-prefix prefix)))
         (emacsvox-eat--cancel-quiescence)
         (cond
-         ((and (not control) (emacsvox-eat--observe-pane-change old before new))
+         ((and (not control) (emacsvox-eat--observe-pane-change old before new outer))
           (emacsvox-eat--leave-application))
          ((eq emacsvox-eat-application-profile 'vim)
           (emacsvox-eat--vim-reset)
@@ -1180,7 +1035,7 @@ location with the destination once the control releases the display."
                      ;; Leaving the pane already released a manual choice.
                      ;; Zooming it can expose an editor with no ruler.
                      (and (eq emacsvox-eat--profile-choice 'vim)
-                          (emacsvox-eat--window-locations new emacsvox-eat--outer-screen))
+                          (emacsvox-eat--window-locations new outer))
                      (emacsvox-eat--vim-visible-p new)))
         ;; Start with this window's own baseline.  A mode change in a
         ;; different window does not answer the key that changed windows.
@@ -1275,9 +1130,8 @@ location with the destination once the control releases the display."
                  (or (eq emacsvox-eat-application-profile 'vim) origin)
                  (emacsvox-eat--automatic-eligible-p))
         (setq emacsvox-eat--pending-profile-origin profile-origin))
-      (setq emacsvox-eat--update-serial
-            (1+ emacsvox-eat--update-serial)
-            emacsvox-eat--screen-snapshot new)
+      (cl-incf emacsvox-eat--update-serial)
+      (emacsvox-eat--publish-views new outer)
       (when emacsvox-eat--alternate-submission
         (emacsvox-eat--check-alternate-display old new))
       ;; Invalidate the old screen before deciding whether to announce
@@ -1449,13 +1303,12 @@ location with the destination once the control releases the display."
   (emacsvox-eat--cancel-completion)
   (emacsvox-eat--cancel-deletion)
   (emacsvox-eat--cancel-activity-action)
-  (setq emacsvox-eat--screen-snapshot nil
-        emacsvox-eat--unzoomed-location nil
+  (emacsvox-eat--publish-views nil nil)
+  (setq emacsvox-eat--unzoomed-location nil
         emacsvox-eat--profile-caller nil
         emacsvox-eat--mux-request nil
         emacsvox-eat--mux-prefix nil
         emacsvox-eat--last-decision nil
-        emacsvox-eat--outer-screen nil
         emacsvox-eat--exit-follow-window nil
         emacsvox-eat--output-skip-row-p nil
         emacsvox-eat--paste-echo nil
@@ -1527,7 +1380,8 @@ location with the destination once the control releases the display."
     (emacsvox-eat--install-bell-observer)
     ;; EAT creates and redisplays the terminal before its exec hook.  Retain
     ;; that empty public screen so even a command's first output is diffable.
-    (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-view t))
+    (let ((views (emacsvox-eat--layout-views (emacsvox-eat--capture-screen))))
+      (emacsvox-eat--publish-views (plist-get views :active) (plist-get views :outer)))
     ;; Initial creation already has the `eat' opening announcement.  A later
     ;; exec in the same terminal needs its own lifecycle boundary.
     (when (and (not quiet-start-p) emacsvox-eat-autospeak
