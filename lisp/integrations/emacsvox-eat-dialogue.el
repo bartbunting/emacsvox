@@ -27,8 +27,9 @@
 
 ;; A whiptail menu moves an invisible cursor with the selection.
 ;; Dialog keeps the cursor on a button and highlights a separate row.
-;; Require a closed frame around the cursor and work only on redacted
-;; screen cells. Field contents are never part of an announcement.
+;; Require a closed frame around the cursor and use redacted screen
+;; cells. Omit field values on entry and during active-area review.
+;; Visible fields still support typing, movement and deletion feedback.
 
 ;;; Code:
 

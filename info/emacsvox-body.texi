@@ -9999,6 +9999,7 @@ EAT speech settings. The menu keys apply only while the menu is open.
 
 @cindex EAT input modes
 @cindex completion, EAT
+@cindex SSH, EAT
 @cindex Corfu, EAT
 @findex eat-semi-char-mode
 @findex eat-char-mode
@@ -10151,6 +10152,13 @@ of the cleared screen@comma{} you get your chosen prompt feedback once.
 Inside @code{tmux} or GNU Screen@comma{} this preference takes effect with
 @ref{EAT Full-screen Applications,output on alternate screens,,emacsvox,}.
 
+After a simple login such as @code{ssh host}@comma{} Emacsvox can recognise a
+different prompt while the local command is still visible. In a
+remote Bash shell@comma{} try @kbd{@key{TAB}} on a partial directory name. Cancel the
+line with @kbd{C-c C-c} in semi-character mode@comma{} then run @code{clear}. A wrapped
+login command or an SSH command that starts another program can leave
+the prompt uncertain. This check affects speech only.
+
 @kbd{C-e q p} reads the last prompt identified by shell integration@comma{} even with
 autospeak off or margin annotations disabled. It can still be the outer
 shell's prompt inside @code{tmux}@comma{} GNU Screen or a remote session. Press @kbd{C-e q l}
@@ -10237,11 +10245,11 @@ hear the announcement when you start @code{tmux}. A program inside @code{tmux}
 can use the same screen without another announcement. “Terminal
 application screen exited” tells you the main screen is back.
 
-When you start @code{less}@comma{} @code{fzf} or @code{alsamixer} directly@comma{} the first page@comma{}
-match or control can tell you where you are. At normal or verbose
-detail you hear that result without a separate entry announcement.
-If Emacsvox cannot confirm the opening display@comma{} you can still hear
-the screen change after a short wait.
+When you start @code{less}@comma{} @code{fzf}@comma{} @code{whiptail}@comma{} @code{dialog} or @code{alsamixer}
+directly@comma{} the first page@comma{} match or control can tell you where you are.
+At normal or verbose detail you hear that result without a separate
+entry announcement. If Emacsvox cannot confirm the opening display@comma{}
+you can still hear the screen change after a short wait.
 
 Emacsvox can announce the row reached by an arrow key or a change in
 selection. A highlighted row alone can mean several things. Use
@@ -10348,8 +10356,9 @@ Pause or resume automatic terminal interpretation.
 
 Use @kbd{C-e q b} when you want to hear one part of a busy display. If
 Emacsvox cannot identify the area@comma{} it suggests row or frozen review.
-@kbd{C-e q s} includes other panes and status bars. Both readings are
-limited to 40 rows and 4@comma{}000 characters.
+@kbd{C-e q s} includes other panes and status bars. Both commands read up
+to 40 rows or 4@comma{}000 characters. For Git staging@comma{} @kbd{C-e q b} limits the
+changed lines so that you still hear the question.
 
 To investigate a silent action@comma{} press @kbd{C-e q e} before sending another
 key to the terminal. After @code{clear} you can check which prompt feedback
@@ -10459,8 +10468,9 @@ multiplexer. Automatic prompt feedback needs foreground speech.
 @kbd{t} chooses when to follow typing@comma{} horizontal movement@comma{} deletion and
 inline completion on alternate screens.
 @item
-@kbd{o} chooses when to read shell replies@comma{} pages and controls on alternate
-screens. See @ref{EAT Full-screen Applications,full-screen applications,,emacsvox,} for the difference between
+@kbd{o} chooses when to read shell replies@comma{} pages@comma{} controls and Git staging
+questions on alternate screens.
+See @ref{EAT Full-screen Applications,full-screen applications,,emacsvox,} for the difference between
 Automatic and On@comma{} including the effect on empty input in line mode.
 @end itemize
 
@@ -10606,10 +10616,12 @@ edit. A final newline puts the cursor on an empty row. Try pasting
 between them. Press @kbd{@key{RET}} to run both commands. With automatic output
 speech on@comma{} listen for “first” followed by “last”.
 
-In line mode@comma{} @kbd{C-y} uses Emacs’s ordinary yank command to edit the draft.
-The NonGNU ELPA release of EAT 0.9.4 ignores xterm paste events in this
-mode. Versions that bind the event to @code{xterm-paste} insert the text
-silently in the draft. Press @kbd{@key{RET}} to send it.
+In line mode@comma{} @kbd{C-y} uses Emacs’s ordinary yank command to edit the
+draft. When EAT handles a bracketed paste with @code{xterm-paste}@comma{} you
+hear “Pasted into terminal draft” once@comma{} without the clipboard text.
+Press @kbd{@key{RET}} to send the draft. EAT 0.9.4 from NonGNU ELPA ignores this
+event in line mode@comma{} so you hear no confirmation and the draft stays
+unchanged.
 
 @node EAT Clipboard Trust
 @section Terminal-Controlled Clipboard Trust
@@ -10657,8 +10669,9 @@ it as described under @ref{EAT Passwords And Privacy,Passwords and sensitive con
 A shell@comma{} pager and editor can use the same alternate screen in turn.
 The default Terminal profile follows movement@comma{} changes in selection
 and the results described below. Use semi-character or character mode
-so the program receives your keys. For pages and selected controls@comma{}
-leave foreground speech on and choose normal or verbose detail.
+so the program receives your keys. For pages@comma{} selected controls and
+Git staging questions@comma{} leave foreground speech on and choose normal
+or verbose detail.
 @ref{Vim in EAT, , Vim} has its own profile for commands and editing.
 
 @subsection Hear a shell inside tmux or GNU Screen
@@ -10715,9 +10728,9 @@ press @kbd{C-e q r} and then @kbd{p}. Press @kbd{q} to return.
 @subsection Choose editing and output independently
 
 Each EAT process starts with Automatic for both choices. Use @kbd{C-e S t}
-for shell editing and finder input@comma{} or @kbd{C-e S o} for shell replies@comma{}
-pages and controls. In either list press a number@comma{} then @kbd{q} to close
-the menu.
+for shell editing@comma{} finder queries and edits in dialogue fields. Use
+@kbd{C-e S o} for shell replies@comma{} pages@comma{} controls and Git staging questions.
+In either list press a number@comma{} then @kbd{q} to close the menu.
 
 @itemize
 @item
@@ -10731,7 +10744,7 @@ layouts when Emacsvox can confirm the result. For example@comma{} try
 silent. Choosing On for output also affects empty lines in line mode.
 @item
 @kbd{3} selects Off. For example@comma{} @kbd{C-e S o 3} leaves editing available
-and silences shell replies@comma{} pages and controls inside the multiplexer.
+and silences automatic output inside the multiplexer.
 @end itemize
 
 These choices leave the main shell@comma{} direct application results and Vim
@@ -10828,6 +10841,71 @@ stays out of selection speech. Use frozen review to read it. Full and
 part-height lists need a recognisable query@comma{} count and selection.
 Custom prompts@comma{} colours or layouts can prevent recognition.
 
+@subsection Choose an item in whiptail or dialog
+
+@cindex whiptail, EAT
+@cindex dialog, EAT
+@cindex checklists, EAT
+
+Installers often ask you to choose from a list or confirm a change.
+You can practise with this checklist if @code{whiptail} is installed.
+
+@example
+whiptail --title Trip --checklist Stops 12 42 2 1 Beach on 2 Park off
+@end example
+
+@enumerate
+@item
+Listen for “Trip”@comma{} “Stops” and “1 Beach@comma{} checked”. Press Down to
+hear “2 Park@comma{} unchecked”. Moving leaves the checkboxes alone.
+@item
+Press @kbd{@key{SPC}} to hear “2 Park@comma{} checked”. Press @kbd{C-e q b} to hear the
+question and choice together.
+@item
+Press @kbd{@key{TAB}} until you hear “Cancel button”@comma{} then @kbd{@key{RET}} to leave.
+In a confirmation box@comma{} use Left and Right to check the button
+before pressing @kbd{@key{RET}}.
+@end enumerate
+
+In a list of radio buttons@comma{} @kbd{@key{SPC}} selects one choice and clears the
+previous one. On entering an edit field or reviewing it with @kbd{C-e q b}@comma{}
+you hear the kind of field without its contents. In a visible field@comma{}
+typing follows your echo settings and you hear confirmed deletions.
+Left and Right read the character reached or “End of field”.
+
+“Protected field” means Emacsvox recognised a sensitive label or a
+mask over the value. Other labels or a custom display can defeat
+recognition. Use @ref{EAT Passwords And Privacy,protected password input,,emacsvox,} for secrets. Screen review can
+still include a value that the program prints.
+
+Emacsvox needs a recognisable box@comma{} buttons and a cursor or highlight
+to follow. On Emacs 31 with EAT 0.9.4@comma{} if @code{dialog} stops drawing the
+box@comma{} try putting @kbd{NCURSES_NO_UTF8_ACS=1} before the command.
+
+@subsection Review a change before staging it in Git
+
+@cindex git add -p, EAT
+@cindex staging changes, EAT
+
+Run @code{git add -p} in a practice repository with unstaged edits to a
+tracked file. Git presents one group of changes@comma{} called a hunk@comma{} at a
+time. With the English “Stage this hunk?” prompt@comma{} listen for the file
+name and hunk number@comma{} then “Removed” and “Added” lines and the question.
+Unchanged lines stay quiet.
+
+Press @kbd{C-e q b} for a longer reading. If an earlier dialogue still
+covers part of the change@comma{} you may hear “Active area uncertain”.
+Check the change before answering if the file name or start of the
+hunk has scrolled away or the line breaks are uncertain. Use @kbd{C-e q r}
+to inspect the visible lines in context. Press @kbd{q} to leave review.
+
+At Git’s question@comma{} press @kbd{? @key{RET}} for Help. Where Git offers @kbd{p}@comma{}
+use @kbd{p @key{RET}} after Help to see and hear the change again. Press @kbd{n @key{RET}}
+to skip a hunk. Listen for the next change even when the question
+repeats. Press @kbd{q @key{RET}} to skip the rest. If you use Git’s single-key
+setting@comma{} omit @kbd{@key{RET}}. Only choose @kbd{y} when you want to stage the change.
+Emacsvox leaves every answer to you.
+
 @subsection Check a control in alsamixer
 
 @cindex alsamixer, EAT
@@ -10875,6 +10953,12 @@ and verbosity. A slow redraw can arrive too late to identify which
 key caused it. Use @kbd{C-e q b} to check the result. For frequent delays
 on large displays@comma{} try a smaller window and check that EAT is
 byte-compiled. For earlier output@comma{} consult the terminal's scrollback.
+
+If a box or line wraps in the wrong place after a split@comma{} run
+@code{stty size} at the shell prompt. Compare the reported rows and
+columns with the space in the pane. A program drawing for the full
+terminal can break up a box across several rows. In GNU Screen@comma{} try
+creating the split after the shell has started.
 
 With EAT 0.9.4 from NonGNU ELPA@comma{} some display problems also affect what
 you can hear and review.

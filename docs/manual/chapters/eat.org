@@ -33,6 +33,7 @@ EAT speech settings. The menu keys apply only while the menu is open.
 
 #+cindex: EAT input modes
 #+cindex: completion, EAT
+#+cindex: SSH, EAT
 #+cindex: Corfu, EAT
 #+findex: eat-semi-char-mode
 #+findex: eat-char-mode
@@ -198,6 +199,13 @@ of the cleared screen, you get your chosen prompt feedback once.
 Inside =tmux= or GNU Screen, this preference takes effect with
 [[info:emacsvox#EAT Full-screen Applications][output on alternate screens]].
 
+After a simple login such as =ssh host=, Emacsvox can recognise a
+different prompt while the local command is still visible. In a
+remote Bash shell, try ~TAB~ on a partial directory name. Cancel the
+line with ~C-c C-c~ in semi-character mode, then run =clear=. A wrapped
+login command or an SSH command that starts another program can leave
+the prompt uncertain. This check affects speech only.
+
 ~C-e q p~ reads the last prompt identified by shell integration, even with
 autospeak off or margin annotations disabled. It can still be the outer
 shell's prompt inside =tmux=, GNU Screen or a remote session. Press ~C-e q l~
@@ -290,11 +298,11 @@ hear the announcement when you start =tmux=. A program inside =tmux=
 can use the same screen without another announcement. “Terminal
 application screen exited” tells you the main screen is back.
 
-When you start =less=, =fzf= or =alsamixer= directly, the first page,
-match or control can tell you where you are. At normal or verbose
-detail you hear that result without a separate entry announcement.
-If Emacsvox cannot confirm the opening display, you can still hear
-the screen change after a short wait.
+When you start =less=, =fzf=, =whiptail=, =dialog= or =alsamixer=
+directly, the first page, match or control can tell you where you are.
+At normal or verbose detail you hear that result without a separate
+entry announcement. If Emacsvox cannot confirm the opening display,
+you can still hear the screen change after a short wait.
 
 Emacsvox can announce the row reached by an arrow key or a change in
 selection. A highlighted row alone can mean several things. Use
@@ -392,8 +400,9 @@ a page still being drawn. The live display can change as you read.
 
 Use ~C-e q b~ when you want to hear one part of a busy display. If
 Emacsvox cannot identify the area, it suggests row or frozen review.
-~C-e q s~ includes other panes and status bars. Both readings are
-limited to 40 rows and 4,000 characters.
+~C-e q s~ includes other panes and status bars. Both commands read up
+to 40 rows or 4,000 characters. For Git staging, ~C-e q b~ limits the
+changed lines so that you still hear the question.
 
 To investigate a silent action, press ~C-e q e~ before sending another
 key to the terminal. After =clear= you can check which prompt feedback
@@ -500,8 +509,9 @@ the integration chooser, and ~C-e H /~ finds individual controls.
 - ~a~ chooses the application profile for this terminal session.
 - ~t~ chooses when to follow typing, horizontal movement, deletion and
   inline completion on alternate screens.
-- ~o~ chooses when to read shell replies, pages and controls on alternate
-  screens. See [[info:emacsvox#EAT Full-screen Applications][full-screen applications]] for the difference between
+- ~o~ chooses when to read shell replies, pages, controls and Git staging
+  questions on alternate screens.
+  See [[info:emacsvox#EAT Full-screen Applications][full-screen applications]] for the difference between
   Automatic and On, including the effect on empty input in line mode.
 
 Arrows announce values and ~RET~ activates a control. Choice lists start
@@ -657,10 +667,12 @@ edit. A final newline puts the cursor on an empty row. Try pasting
 between them. Press ~RET~ to run both commands. With automatic output
 speech on, listen for “first” followed by “last”.
 
-In line mode, ~C-y~ uses Emacs’s ordinary yank command to edit the draft.
-The NonGNU ELPA release of EAT 0.9.4 ignores xterm paste events in this
-mode. Versions that bind the event to =xterm-paste= insert the text
-silently in the draft. Press ~RET~ to send it.
+In line mode, ~C-y~ uses Emacs’s ordinary yank command to edit the
+draft. When EAT handles a bracketed paste with =xterm-paste=, you
+hear “Pasted into terminal draft” once, without the clipboard text.
+Press ~RET~ to send the draft. EAT 0.9.4 from NonGNU ELPA ignores this
+event in line mode, so you hear no confirmation and the draft stays
+unchanged.
 
 ** Terminal-Controlled Clipboard Trust
 :PROPERTIES:
@@ -716,8 +728,9 @@ it as described under [[info:emacsvox#EAT Passwords And Privacy][Passwords and s
 A shell, pager and editor can use the same alternate screen in turn.
 The default Terminal profile follows movement, changes in selection
 and the results described below. Use semi-character or character mode
-so the program receives your keys. For pages and selected controls,
-leave foreground speech on and choose normal or verbose detail.
+so the program receives your keys. For pages, selected controls and
+Git staging questions, leave foreground speech on and choose normal
+or verbose detail.
 [[*Vim in EAT][Vim]] has its own profile for commands and editing.
 
 *** Hear a shell inside tmux or GNU Screen
@@ -775,9 +788,9 @@ press ~C-e q r~ and then ~p~. Press ~q~ to return.
 :END:
 
 Each EAT process starts with Automatic for both choices. Use ~C-e S t~
-for shell editing and finder input, or ~C-e S o~ for shell replies,
-pages and controls. In either list press a number, then ~q~ to close
-the menu.
+for shell editing, finder queries and edits in dialogue fields. Use
+~C-e S o~ for shell replies, pages, controls and Git staging questions.
+In either list press a number, then ~q~ to close the menu.
 
 - ~1~ selects Automatic. Emacsvox follows recognised =tmux= and GNU
   Screen windows. A hidden or customised status bar can prevent
@@ -787,7 +800,7 @@ the menu.
   ~C-e S t 2~ if GNU Screen has no caption and inline completion is
   silent. Choosing On for output also affects empty lines in line mode.
 - ~3~ selects Off. For example, ~C-e S o 3~ leaves editing available
-  and silences shell replies, pages and controls inside the multiplexer.
+  and silences automatic output inside the multiplexer.
 
 These choices leave the main shell, direct application results and Vim
 feedback unchanged. With a hidden status line, Emacsvox can miss a
@@ -885,6 +898,72 @@ stays out of selection speech. Use frozen review to read it. Full and
 part-height lists need a recognisable query, count and selection.
 Custom prompts, colours or layouts can prevent recognition.
 
+*** Choose an item in whiptail or dialog
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+#+cindex: whiptail, EAT
+#+cindex: dialog, EAT
+#+cindex: checklists, EAT
+
+Installers often ask you to choose from a list or confirm a change.
+You can practise with this checklist if =whiptail= is installed.
+
+#+begin_example
+whiptail --title Trip --checklist Stops 12 42 2 1 Beach on 2 Park off
+#+end_example
+
+1. Listen for “Trip”, “Stops” and “1 Beach, checked”. Press Down to
+   hear “2 Park, unchecked”. Moving leaves the checkboxes alone.
+2. Press ~SPC~ to hear “2 Park, checked”. Press ~C-e q b~ to hear the
+   question and choice together.
+3. Press ~TAB~ until you hear “Cancel button”, then ~RET~ to leave.
+   In a confirmation box, use Left and Right to check the button
+   before pressing ~RET~.
+
+In a list of radio buttons, ~SPC~ selects one choice and clears the
+previous one. On entering an edit field or reviewing it with ~C-e q b~,
+you hear the kind of field without its contents. In a visible field,
+typing follows your echo settings and you hear confirmed deletions.
+Left and Right read the character reached or “End of field”.
+
+“Protected field” means Emacsvox recognised a sensitive label or a
+mask over the value. Other labels or a custom display can defeat
+recognition. Use [[info:emacsvox#EAT Passwords And Privacy][protected password input]] for secrets. Screen review can
+still include a value that the program prints.
+
+Emacsvox needs a recognisable box, buttons and a cursor or highlight
+to follow. On Emacs 31 with EAT 0.9.4, if =dialog= stops drawing the
+box, try putting ~NCURSES_NO_UTF8_ACS=1~ before the command.
+
+*** Review a change before staging it in Git
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+#+cindex: git add -p, EAT
+#+cindex: staging changes, EAT
+
+Run =git add -p= in a practice repository with unstaged edits to a
+tracked file. Git presents one group of changes, called a hunk, at a
+time. With the English “Stage this hunk?” prompt, listen for the file
+name and hunk number, then “Removed” and “Added” lines and the question.
+Unchanged lines stay quiet.
+
+Press ~C-e q b~ for a longer reading. If an earlier dialogue still
+covers part of the change, you may hear “Active area uncertain”.
+Check the change before answering if the file name or start of the
+hunk has scrolled away or the line breaks are uncertain. Use ~C-e q r~
+to inspect the visible lines in context. Press ~q~ to leave review.
+
+At Git’s question, press ~? RET~ for Help. Where Git offers ~p~,
+use ~p RET~ after Help to see and hear the change again. Press ~n RET~
+to skip a hunk. Listen for the next change even when the question
+repeats. Press ~q RET~ to skip the rest. If you use Git’s single-key
+setting, omit ~RET~. Only choose ~y~ when you want to stage the change.
+Emacsvox leaves every answer to you.
+
 *** Check a control in alsamixer
 :PROPERTIES:
 :TEXINFO_NODE: no
@@ -938,6 +1017,12 @@ and verbosity. A slow redraw can arrive too late to identify which
 key caused it. Use ~C-e q b~ to check the result. For frequent delays
 on large displays, try a smaller window and check that EAT is
 byte-compiled. For earlier output, consult the terminal's scrollback.
+
+If a box or line wraps in the wrong place after a split, run
+=stty size= at the shell prompt. Compare the reported rows and
+columns with the space in the pane. A program drawing for the full
+terminal can break up a box across several rows. In GNU Screen, try
+creating the split after the shell has started.
 
 With EAT 0.9.4 from NonGNU ELPA, some display problems also affect what
 you can hear and review.
