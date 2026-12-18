@@ -40,8 +40,8 @@ share a separate terminal audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =52ddaff6a= the branch differs from =2c27b7204= in
-110 Lisp files, including 62 integrations, and 103 Lisp test files.
+integrations. At =10784090b= the branch differs from =2c27b7204= in
+114 Lisp files, including 66 integrations, and 104 Lisp test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -95,7 +95,7 @@ spelling abbreviation require Emacs 31. The [[*Voice Workbench and settings retu
 has a fix below. Make the manual and installer fixtures available
 to the test profile.
 
-1. Check [[*Outline and list checks to finish][Outline and Orgalist]], [[*Markdown navigation checks to finish][Markdown navigation]]
+1. Check [[*Markdown navigation checks to finish][Markdown navigation]], [[*Orgalist checks to finish][Orgalist]]
    and [[*Temporary folds and voices on copied text][copied text]]. Revisit
    [[*Flashcard checks to finish][flashcards]] and [[*Flyspell checks to finish][spelling in code and mail]].
    Include [[*Notmuch checks to finish][Notmuch]] and [[*History and input checks to finish][Shell]] in the listening checks.
@@ -1251,22 +1251,44 @@ the same repeat map as the other six keys. All 14 key sequences
 passed in Outline and Text modes on Emacs 30 and 31 and compiled
 Emacs 31. (=52ddaff6a=)
 
-** Outline and list checks to finish
+Attempts to move beyond the first or last heading could repeat its
+title or play a section sound on the final blank line. Outline now
+reports the boundary. If a large count still reaches a different
+heading, it reads that heading. Org can handle the step itself, so
+the Outline command now checks the result after Org runs. (=922eb7a20=)
 
-- At the first heading, previous can read the same title again.
-  Next can reach the end of the buffer with just a section sound.
-  Say “No previous heading” or “No next heading” without that sound.
-  Preserve native errors. Read the destination if a large count
-  still reaches another heading.
-- In Org, the Outline menu’s next key can move silently. Keep the
-  section sound in both directions. Compare with Org’s own keys.
-- Cycle can play Open on a fold or when nothing changed. Say the
-  view with the heading and use the matching opening or closing
-  sound. Before the first heading, say “No heading here”.
-- Question mark in the Outline and Org navigation and table menus
-  can omit actions or stay silent. Read the key names and actions
-  on each request, even with message speech off. Keep automatic
-  hints from interrupting the result in the Outline menu.
+The question mark in the Outline and Org menus could stay silent
+on a second request. It now reads the keys and actions every time,
+even with message speech off. Automatic hints in the Outline menu
+no longer interrupt confirmations. (=8c761f3c2=)
+
+** Cycling an outline
+
+Cycling from body text could hide that line and then try to read it.
+A mouse click could read a different section. The command now reads
+the affected heading and the view together. It distinguishes a fold,
+visible child headings and the full text. The whole-buffer command
+names the view and gives the level when requested. It leaves out the
+line under point. (=fb7eea35d=)
+
+Plain Emacs 31 with Org 9.8.7 can stay folded when you repeat
+=M-x outline-cycle=. Outline checks for its own overlays and misses
+Org's folds. Emacsvox reports the actual view on each press and
+leaves folding to Org. Try Org's own =TAB= command to cycle the
+subtree. Recheck after upgrading Org or Emacs. The same test with
+Org 9.7.11 on Emacs 30 reached all three views.
+
+All 147 graphical checks for Outline and Markdown passed on
+Emacs 30 and 31 and in a compiled Emacs 31 session. After the
+underline fix, all 123 Markdown tests passed again in each session.
+The keyboard checks included 16 table moves among 76 uses of
+=TAB= and =S-TAB=. They also passed with the pinned Markdown Mode.
+
+Listen for the fold, title and general ellipses cue together.
+Compare the result with [[*Cycling a Markdown section][Markdown]].
+
+** Orgalist checks to finish
+
 - Orgalist in Text and Message modes uses the same selection sound
   for changing a checkbox, leaving it unchanged and indenting an
   item. Use Org’s checkbox words and fields with the Orgalist
@@ -2892,9 +2914,20 @@ mode and the literal text in editing mode. Name the missing item
 or heading at a boundary. Include the level for sibling and parent
 headings. Check repeated commands and numeric arguments.
 
-The heading reader can report a parent as folded when its child
-headings are visible. Compare full and partial folds on both kinds
-of heading. Revisit the same title and check its object identity.
+** Cycling a Markdown section
+
+=TAB= could start announcing the view and interrupt it with the
+title. =S-TAB= could read a line even after hiding it. Local changes
+now keep the view with its heading. The whole document cycles
+through all headings, top-level headings and all text. The speech
+names these views. The heading carries the folded state only if
+the entire section is folded. (=fb7eea35d=)
+
+In Markdown and GFM, =TAB= on the underline below a title could
+fold an earlier section or fail at the first heading. Interactive
+cycling now starts at that title. The title and underline identify
+the same heading for navigation, review and folding. Recheck both
+positions after a Markdown Mode upgrade. (=5909a93f0=)
 
 ** Heading titles
 
@@ -5576,13 +5609,23 @@ The tested identifiers, quoted mail, addresses and signatures
 stayed unflagged. Checks included Lisp, Python, Mail, Message and
 Notmuch drafts, typing and movement in both directions.
 
-** Flyspell checks to finish
+** Repeated words
 
-A duplicate can carry its own spelling face. Line review uses the
-configured cue, but character movement skips that face. Checking
-an adjacent repeated word can also skip the cue. Include both
-kinds of flags on entry, checking and typing. Respect the switch
-for repeated words and Flyspell’s exceptions.
+Flyspell can highlight both occurrences of a misspelling or the
+second word in a pair such as “the the”. Line reading used the
+configured sound. Entering either kind of highlight could lose it.
+Typing or checking an adjacent repetition could also give no cue.
+These paths now use the spelling settings once per flagged word.
+Flyspell still decides which repetitions to flag. Region and buffer
+scans remain quiet. (=10784090b=)
+
+The 55 graphical spelling checks passed on Emacs 30 and 31 and
+compiled Emacs 31. For the settings restart test, make the required
+Transient version available to the child Emacs too. Hunspell checks
+covered typing, movement, review and the exceptions in text, code
+and mail. Compare the spoken words, voices and queued sounds.
+
+** Flyspell checks to finish
 
 Listen for timing on repeated =C-.=, the return to the original
 spelling, the prompt and the voice after leaving a menu. Try ordinary
