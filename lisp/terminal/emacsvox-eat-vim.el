@@ -31,11 +31,8 @@
 ;;; Code:
 
 (require 'emacsvox-eat-vim-display)
-(require 'emacsvox-eat-presentation)
-(require 'emacsvox-eat-deletion)
-(require 'emacsvox-speak-presentation)
+(require 'emacsvox-eat-editor)
 (eval-when-compile (require 'cl-lib))
-(autoload 'emacsvox-speak--percentage-description "emacsvox-speak-status")
 
 (defvar-local emacsvox-eat--vim-keys nil
   "Delivered keys awaiting visible evidence, oldest first.")
@@ -236,85 +233,13 @@ Under a Terminal OVERRIDE the editor reader did not track the quit keys."
                          (rx (+ digit) ":" (or "sh" "bash" "dash" "zsh" "ksh" "fish") "*")
                          (car (last rows))))))))))
 
-(defun emacsvox-eat--vim-navigation-line (point)
-  "Prepare the editable line at POINT with its rendered indentation."
-  (let* ((text (emacsvox-eat--vim-row-text (plist-get point :line)))
-         (first (string-match "[^ ]" text)))
-    (emacsvox-speak--annotate-indentation text (and first (emacsvox-speak--indentation-facts first)))
-    text))
-
-(defun emacsvox-eat--vim-say (content kind &optional icon)
-  "Present CONTENT for KIND using the usual edit tone or optional auditory ICON."
-  (emacsvox-eat--diagnose-output 'presentation-selected 'editor)
-  (pcase kind
-    ((or 'navigation 'starts-offscreen 'continues-offscreen)
-     (emacsvox-eat--submit content (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation
-                                                      (unless (eq kind 'navigation)
-                                                        (list :word-clipping kind)))
-                           'navigation icon 'replaceable (emacsvox-eat--terminal-delivery-key 'focus)))
-    ('character (emacsvox-speak-this-char content))
-    ('completion
-     (emacsvox-eat--submit content (emacsvox-eat--facts 'command-output 'focus-entered 'completion)
-                           'navigation nil 'replaceable (emacsvox-eat--terminal-delivery-key 'focus)))
-    ('deletion
-     (if (characterp content)
-         (emacsvox-eat--speak-deleted-character content)
-       (emacsvox-eat--submit content (emacsvox-eat--facts 'command-input 'object-changed nil
-                                                         '(:edit-operation deletion)) 'edit)))
-    ((or 'uppercase 'lowercase 'line-created)
-     (if content
-         (emacsvox-eat--submit content (emacsvox-eat--facts 'command-input 'object-changed nil
-                                                           (list :edit-operation kind)) 'edit)
-       (let ((emacsvox-aural-submission-module 'eat))
-         (emacsvox-speak-edit-operation kind))))
-    ('paste
-     (emacsvox-eat--submit content (emacsvox-eat--facts 'command-input 'object-changed nil
-                                                       '(:command-input-origin copied)) 'edit 'yank-object))
-    ('edit
-     (emacsvox-eat--submit content (emacsvox-eat--facts 'command-input 'object-changed) 'edit icon))
-    (_ (emacsvox-eat--submit content (emacsvox-eat--facts 'command-interaction 'state-changed)
-                             'state-change icon))))
-
-(defvar emacsvox-line-echo)
-(defvar emacsvox-character-echo)
-(defvar emacsvox-word-echo)
-
-(defun emacsvox-eat--vim-present-echo (text after)
-  "Apply typing echo preferences to verified TEXT ending at AFTER."
-  (let* ((line (plist-get after :line)) (end (plist-get after :index))
-         (start (max 0 (- end (length text))))
-         (pos start) words)
-    (when (and emacsvox-word-echo (string-match-p (rx blank) text))
-      ;; Include the word already under construction when its space arrives.
-      (while (and (> pos 0) (memq (char-syntax (aref line (1- pos))) '(?w ?_))) (cl-decf pos))
-      (while (and (string-match (rx (group (+ (or word "_"))) (+ blank)) line pos)
-                  (<= (match-end 0) end))
-        (setq pos (match-end 0))
-        (when (> pos start) (push (match-string 1 line) words))))
-    (cond
-     ((and words (or (not emacsvox-character-echo) (string-blank-p text)))
-      (emacsvox-eat--vim-say (string-join (nreverse words) " ") 'edit))
-     ((not emacsvox-character-echo))
-     ((length= text 1) (emacsvox-speak-this-char (aref text 0)))
-     ((string-blank-p text) (emacsvox-eat--vim-say (format "%d spaces" (length text)) 'edit))
-     (t (emacsvox-eat--vim-say text 'edit)))))
+(defun emacsvox-eat--vim-character (character)
+  "Mark CHARACTER for naming when presenting a compound result."
+  (propertize (char-to-string character) 'emacsvox-eat--editor-part 'character))
 
 (defun emacsvox-eat--vim-deletion (text)
-  "Present verified removed TEXT using the ordinary character or text feedback."
-  (list 'deletion (if (length= text 1) (aref text 0)
-                    (string-trim-right (emacsvox-eat--deleted-text-content text '(:action delete))))))
-
-(defun emacsvox-eat--vim-blank-row (&optional location inspection)
-  "Present the configured empty-line cue, optionally speaking LOCATION.
-INSPECTION marks an explicit review rather than cursor movement."
-  (let ((facts (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation
-                                    '(:line-condition empty)))
-        (key (emacsvox-eat--terminal-delivery-key 'focus)))
-    (if location
-        (emacsvox-eat--submit location facts (if inspection 'inspection 'navigation) nil
-                              (unless inspection 'replaceable) (unless inspection key))
-      (emacsvox-aural-submit-actions :facts facts :module 'eat :occasion 'navigation :lane 'main
-                                     :delivery-policy 'replaceable :replacement-key key))))
+  "Return a character or a sequence of visibly removed cells from TEXT."
+  (if (length= text 1) (list 'deletion (aref text 0)) (list 'removed text)))
 
 (defun emacsvox-eat--vim-file-boundary (tail)
   "Return the buffer percentage requested by a plain gg or G in TAIL."
@@ -335,17 +260,6 @@ INSPECTION marks an explicit review rather than cursor movement."
                         (equal "~" (string-trim-right
                                     (or (emacsvox-eat--vim-line screen (1+ row)
                                           (emacsvox-eat--vim-window screen)) ""))))))))))
-
-(defun emacsvox-eat--vim-present-boundary (percent screen)
-  "Read the destination line and give the usual PERCENT position notification."
-  (let ((point (emacsvox-eat--vim-point screen))
-        (emacsvox-aural-submission-module 'eat))
-    (emacsvox-icon 'large-movement)
-    (if (string-blank-p (plist-get point :line)) (emacsvox-eat--vim-blank-row)
-      (emacsvox-eat--vim-say
-       (emacsvox-eat--vim-navigation-line point) 'navigation))
-    (tts-notify (emacsvox-speak--percentage-description percent))
-    (setq emacsvox-eat--vim-last-boundary (cons percent screen))))
 
 (defun emacsvox-eat--vim-echo (keys before after old new replace &optional changing)
   "Match the visible inserted text between BEFORE and AFTER to a prefix of KEYS.
@@ -472,7 +386,7 @@ COMMAND is the submitted Ex command, when known.  KEYS can switch buffers."
   (if (>= index (length line)) "blank"
     (let* ((char (aref line index)) (class (emacsvox-eat--vim-word-class char big))
            (start index) (end (1+ index)))
-      (if (null class) (emacsvox-eat--deleted-character-name char)
+      (if (null class) (emacsvox-eat--vim-character char)
         (while (and (> start 0) (eq class (emacsvox-eat--vim-word-class (aref line (1- start)) big)))
           (cl-decf start))
         (while (and (< end (length line)) (eq class (emacsvox-eat--vim-word-class (aref line end) big)))
@@ -618,7 +532,7 @@ their respective command rows."
             (concat location
                     (if (and (eq key ?%) (< index (length line)))
                         (format ", column %d, %s" (or (cdr ruler) (1+ (plist-get after :column)))
-                                (emacsvox-eat--deleted-character-name (aref line index)))
+                                (emacsvox-eat--vim-character (aref line index)))
                       (concat ", " (emacsvox-eat--vim-navigation-line after))))))))
      ((and direction
            (or (and ruler old-ruler (= origin row)
@@ -755,7 +669,8 @@ RESULT is a boundary percentage, a replay label, or the symbol `yank'."
         (cond
          ((numberp result)
           (when (emacsvox-eat--vim-at-file-boundary-p result emacsvox-eat--screen-snapshot)
-            (emacsvox-eat--vim-present-boundary result emacsvox-eat--screen-snapshot)
+            (setq emacsvox-eat--vim-last-boundary (cons result emacsvox-eat--screen-snapshot))
+            (emacsvox-eat--editor-present-boundary result emacsvox-eat--screen-snapshot)
             (emacsvox-eat--vim-forget-input)))
          ((eq result 'yank)
           (let* ((screen emacsvox-eat--screen-snapshot) (origin emacsvox-eat--vim-origin)
@@ -765,10 +680,10 @@ RESULT is a boundary percentage, a replay label, or the symbol `yank'."
                         ((eq (plist-get origin :alternate-screen) (plist-get screen :alternate-screen)))
                         (point)
                         (feedback (emacsvox-eat--vim-yank-feedback keys point point from to)))
-              (emacsvox-eat--vim-say (cadr feedback) 'edit 'mark-object)
+              (emacsvox-eat--editor-say (cadr feedback) 'edit 'mark-object)
               (emacsvox-eat--vim-forget-input))))
          (t
-          (emacsvox-eat--vim-say (concat result " requested") 'edit)
+          (emacsvox-eat--editor-say (concat result " requested") 'edit)
           ;; Keep the original screen for a late SSH result until another key.
           (emacsvox-eat--disarm 'emacsvox-eat--vim-quiet-timer)
           (setq emacsvox-eat--vim-quiet-announced t)))))))
@@ -804,9 +719,9 @@ STATUS contains Vim's rendered command row."
              (equal (substring a (1+ i)) (substring b (1+ i))))
         (if (equal command "~")
             (list (if (= (upcase (aref b i)) (aref b i)) 'uppercase 'lowercase)
-                  (emacsvox-eat--deleted-character-name (aref b i)))
-          (format "Replaced %s with %s" (emacsvox-eat--deleted-character-name (aref a i))
-                  (emacsvox-eat--deleted-character-name (aref b i)))))
+                  (emacsvox-eat--vim-character (aref b i)))
+          (format "Replaced %s with %s" (emacsvox-eat--vim-character (aref a i))
+                  (emacsvox-eat--vim-character (aref b i)))))
        ((and (member command '("D" "d$")) (< i (length a)) (equal (string-trim-right (substring a 0 i)) b))
         (emacsvox-eat--vim-deletion (substring a i)))
        ((and (equal command "diw") (<= j i) (< i (length a)))
@@ -888,8 +803,7 @@ STATUS describes the command row on NEW."
       (emacsvox-eat--vim-deletion "\n"))
      ((and inserting (eq key 'return) (= target (1+ row))
            (string-suffix-p (string-trim-right (substring a i)) (string-trim-right b)))
-      (list 'line-created (and emacsvox-line-echo (emacsvox-eat--vim-row-text
-                                                   (emacsvox-eat--vim-line new row window)))))
+      (list 'new-line (emacsvox-eat--vim-row-text (emacsvox-eat--vim-line new row window))))
      ((and (not inserting) (equal (last keys 2) '(?d ?d))
            (or (and same-row next (equal (string-trim-right b) (string-trim-right next)))
                (and (= (1+ target) row)
@@ -1224,12 +1138,13 @@ FROM and TO describe the footers.  AFTER is the cursor on SCREEN."
         (list 'navigation (concat direction " window, "
                                   (emacsvox-eat--vim-navigation-line after)))))))
 
-(defun emacsvox-eat--vim-settled (baseline screen diff automatic)
-  "Handle a foreground Vim repaint from BASELINE to SCREEN.
+(defun emacsvox-eat--vim-resolve (baseline screen diff automatic)
+  "Return ordered observations for a Vim repaint from BASELINE to SCREEN.
 DIFF is retained for explicit review.  AUTOMATIC permits unsolicited messages."
   (when (> (float-time) emacsvox-eat--vim-deadline)
     (emacsvox-eat--vim-forget-input))
-  (let* ((keys emacsvox-eat--vim-keys)
+  (let* (results
+         (keys emacsvox-eat--vim-keys)
          (old (or emacsvox-eat--vim-origin baseline))
          (from (emacsvox-eat--vim-status old)) (to (emacsvox-eat--vim-status screen))
          (previous (if (eq old baseline) from (emacsvox-eat--vim-status baseline)))
@@ -1346,50 +1261,34 @@ DIFF is retained for explicit review.  AUTOMATIC permits unsolicited messages."
                       (pcase emacsvox-eat--vim-last-selection
                         (`(,(pred (equal mode)) ,(pred (equal position)) ,anchor) anchor))
                     position)))))))
-    (when announcement
-      (emacsvox-eat--retain-status announcement)
-      (when (and (or automatic keys) (not row-mode) (not (and wrapped-search feedback)))
-        (when-let* ((automatic) ((not (eq emacsvox-eat-verbosity 'terse)))
-                    (reply (emacsvox-eat--vim-shell-output screen (plist-get to :continue-row) command)))
-          (emacsvox-eat--submit reply (emacsvox-eat--facts 'command-output 'command-output-received) 'continuous))
-        (emacsvox-eat--vim-say
-         (if (and message prior-message (string-prefix-p (concat prior-message ". ") message))
-             (substring message (+ 2 (length prior-message))) announcement)
-         (if (and (equal mode "Insert") (not prior-mode) compatible
-                  (memq (car (emacsvox-eat--vim-command-tail keys)) '(?o ?O))
-                  (or (/= (plist-get before :row) (plist-get after :row))
-                      (not (equal (plist-get old :rows) (plist-get screen :rows)))))
-             'line-created 'status)
-         (cond ((and (plist-get to :recording) (not (plist-get previous :recording))) 'open-object)
-               ((and (plist-get previous :recording) (not (plist-get to :recording))) 'close-object)
-               ((and mode (string-prefix-p "Visual" mode) (not prior-mode)) 'mark-object)))))
-    (pcase (car feedback)
-      ('file-boundary (emacsvox-eat--vim-present-boundary (nth 1 feedback) screen))
-      ('echo (emacsvox-eat--vim-present-echo (nth 1 feedback) after))
-      ('match-location
-       (setq emacsvox-eat--vim-awaiting-match t)
-       (emacsvox-eat--vim-say (nth 1 feedback) 'navigation))
-      ('blank-location (emacsvox-eat--vim-blank-row (nth 1 feedback)))
-      ('row
-       (let* ((row (plist-get after :row)) (text (nth 1 feedback))
-              (identity (list 'cursor-row (plist-get screen :generation) row
-                              (car (plist-get to :ruler)) (plist-get after :window) text))
-              (focus (list :kind 'cursor-row :text text :row-start row :row-end row
-                           :column-start (or (car (plist-get after :window)) 0) :confidence 'medium
-                           :generation (plist-get screen :generation) :screen-serial emacsvox-eat--update-serial
-                           :identity identity)))
-         (emacsvox-eat--retain-focus diff focus)
-         (when (emacsvox-eat--claim-focus identity row-mode)
-           (if (string-blank-p (plist-get after :line)) (emacsvox-eat--vim-blank-row row-mode)
-             (emacsvox-eat--vim-say (if row-mode (concat row-mode ". " text) text) 'navigation)))))
-      ('copy (emacsvox-eat--vim-say (nth 1 feedback) 'edit 'mark-object))
-      ('indent (emacsvox-eat--vim-say (nth 1 feedback) 'edit 'fill-object))
-      ('fold-opened (emacsvox-eat--vim-say (nth 1 feedback) 'navigation 'open-object))
-      ('fold-closed (emacsvox-eat--vim-say (nth 1 feedback) 'navigation 'close-object))
-      ('mark (emacsvox-eat--vim-say (nth 1 feedback) 'navigation 'mark-object))
-      ('jump (emacsvox-eat--vim-say (nth 1 feedback) 'navigation 'large-movement))
-      ((or 'navigation 'starts-offscreen 'continues-offscreen 'character 'edit 'deletion 'paste 'line-created 'uppercase 'lowercase 'completion)
-       (emacsvox-eat--vim-say (nth 1 feedback) (car feedback))))
+    (when (and announcement (or automatic keys) (not row-mode) (not (and wrapped-search feedback)))
+      (when-let* ((automatic) (reply (emacsvox-eat--vim-shell-output screen (plist-get to :continue-row) command)))
+        (push (list 'output 'editor reply) results))
+      (let ((content
+             (if (and message prior-message (string-prefix-p (concat prior-message ". ") message))
+                 (substring message (+ 2 (length prior-message))) announcement))
+            (kind
+             (cond
+              ((and (equal mode "Insert") (not prior-mode) compatible
+                    (memq (car (emacsvox-eat--vim-command-tail keys)) '(?o ?O))
+                    (or (/= (plist-get before :row) (plist-get after :row))
+                        (not (equal (plist-get old :rows) (plist-get screen :rows)))))
+               'line-created)
+              ((and (plist-get to :recording) (not (plist-get previous :recording))) 'recording)
+              ((and (plist-get previous :recording) (not (plist-get to :recording))) 'recording-ended)
+              ((and mode (string-prefix-p "Visual" mode) (not prior-mode)) 'selection-start)
+              (t 'status))))
+        (push (list kind 'editor content) results)))
+    (when feedback
+      (let ((kind (car feedback)) (value (cadr feedback)))
+        (pcase kind
+          ('file-boundary (setq emacsvox-eat--vim-last-boundary (cons value screen)))
+          ('match-location (setq emacsvox-eat--vim-awaiting-match t)))
+        (push (append (list kind 'editor value)
+                      (pcase kind
+                        ('echo (list after))
+                        ('row (list after (car (plist-get to :ruler)) row-mode))))
+              results)))
     (cond
      (opening-help)
      (remaining
@@ -1400,7 +1299,13 @@ DIFF is retained for explicit review.  AUTOMATIC permits unsolicited messages."
            (emacsvox-eat--vim-search-p keys from)
            (not (emacsvox-eat--vim-search-ready-p (plist-get after :line) from to))))
      ((or feedback announcement submitted (and keys (or (not compatible) (not (equal before after)))))
-      (emacsvox-eat--vim-forget-input)))))
+      (emacsvox-eat--vim-forget-input)))
+    (list :outcome (cond (results 'results) (emacsvox-eat--vim-keys 'waiting) (t 'quiet))
+          :status announcement :results (nreverse results))))
+
+(defun emacsvox-eat--vim-settled (baseline screen diff automatic)
+  "Resolve a settled DIFF from BASELINE to SCREEN using AUTOMATIC eligibility."
+  (emacsvox-eat--present-editor-results (emacsvox-eat--vim-resolve baseline screen diff automatic) screen diff))
 
 (provide 'emacsvox-eat-vim)
 ;;; emacsvox-eat-vim.el ends here

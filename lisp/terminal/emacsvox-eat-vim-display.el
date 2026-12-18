@@ -584,5 +584,11 @@ STATUS is the parsed Vim footer or nil.  ANCHOR can identify a single cell."
                      do (push (if (string-suffix-p "line" mode) (string-trim-right selected) selected) result))
             (nreverse result)))))))
 
+(defun emacsvox-eat--vim-navigation-line (point)
+  "Return a bounded row at POINT with the file indentation in columns."
+  (let* ((text (emacsvox-eat--vim-row-text (plist-get point :line)))
+         (first (string-match "[^ ]" text)))
+    (if (and first (> first 0)) (propertize text 'emacsvox-eat--editor-part first) text)))
+
 (provide 'emacsvox-eat-vim-display)
 ;;; emacsvox-eat-vim-display.el ends here

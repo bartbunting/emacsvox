@@ -71,7 +71,7 @@
 
 (autoload 'emacsvox-eat--vim-selected-rows "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-selection-row-text "emacsvox-eat-vim-display")
-(autoload 'emacsvox-eat--vim-blank-row "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--editor-blank-row "emacsvox-eat-editor")
 
 (defvar-local emacsvox-eat-review--metadata nil
   "Immutable sanitized terminal metadata change copied for this review buffer.")
@@ -581,7 +581,7 @@ rows and columns.  In frozen review describe the captured screen."
              (text (emacsvox-eat--sanitize-output-row
                     (if reader (funcall reader snapshot) (nth row rows)))))
         (if (and reader (string-blank-p text))
-            (emacsvox-eat--vim-blank-row (format "Current terminal row %d of %d" (1+ row) (length rows)) t)
+            (emacsvox-eat--editor-blank-row (format "Current terminal row %d of %d" (1+ row) (length rows)) t)
           (emacsvox-eat--submit-review
            (if (string-empty-p (string-trim text))
                (format "Current terminal row %d of %d is blank" (1+ row) (length rows))

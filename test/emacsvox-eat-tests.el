@@ -42,6 +42,7 @@
                   "terminal/emacsvox-eat-scheduler.el"
                   "terminal/emacsvox-eat-core.el"
                   "terminal/emacsvox-eat-vim-display.el"
+                  "terminal/emacsvox-eat-editor.el"
                   "terminal/emacsvox-eat-vim.el"
                   "terminal/emacsvox-eat-input.el"
                   "terminal/emacsvox-eat-review.el"
