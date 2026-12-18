@@ -1689,6 +1689,31 @@ use the save result instead of the requested ACTION."
    :around emacsvox--advice-notmuch-show-advance-and-archive-around)
  emacsvox-notmuch--advice)
 
+(defun emacsvox-notmuch--header-visibility-feedback ()
+  "Report visible headers or the setting for the next message opening."
+  (let* ((message (notmuch-show-get-message-properties))
+         (open (plist-get message :message-visible))
+         (enabled (plist-get message :headers-visible))
+         (headers (plist-get message :headers-overlay)))
+    (when (and (overlayp headers) (overlay-buffer headers)
+               (< (overlay-start headers) (overlay-end headers)))
+      (emacsvox-notmuch--submit-text-feedback
+       (list :role 'message-part :message-part-kind 'header
+             :mail-action-kind (if enabled 'show 'hide)
+             :events (if open '(visibility-changed) '(state-changed))
+             :visibility (if (and open enabled) 'expanded 'folded))
+       'state-change
+       (if open
+           (if enabled 'open-object 'close-object)
+         (if enabled 'on 'off))
+       (if open
+           (if enabled "Headers shown" "Headers hidden")
+         (if enabled "Headers on when opened" "Headers off when opened"))))))
+
+(emacsvox-notmuch--register-after-group
+ '(notmuch-show-toggle-visibility-headers)
+ #'emacsvox-notmuch--header-visibility-feedback)
+
 (defun emacsvox-notmuch--show-visibility-feedback ()
   "Indicate whether the current Notmuch message body is visible."
   (let* ((message (notmuch-show-get-message-properties))
