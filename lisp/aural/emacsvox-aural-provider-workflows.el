@@ -214,10 +214,10 @@
      :kind attribute
      :summary "The kind of mail-reader view being presented"
      :owner core
-     :roles (mail-view)
+     :roles (mail-view message message-thread message-part field tree-indicator)
      :value-type symbol
      :allowed-values
-     (group summary article compose server search thread topic other))
+     (group summary article compose server search thread tree unthreaded topic other))
     (message-part-kind
      :kind attribute
      :summary "The kind of content part within a message"

@@ -560,22 +560,29 @@ bounded copy of a larger source buffer."
    emacsvox-notmuch-automatic-total-byte-limit
    "automatic Notmuch speech"))
 
+(defvar emacsvox-notmuch--preview-view nil
+  "List presenting the message while Notmuch works in its preview buffer.")
+
 (defun emacsvox-notmuch--submit-content
     (text facts occasion compatibility-actions
           &optional delivery-policy interruption-policy)
   "Submit TEXT and COMPATIBILITY-ACTIONS under FACTS and OCCASION.
 DELIVERY-POLICY and INTERRUPTION-POLICY, when non-nil, control delivery."
-  (let ((text
-         (and text
-              (emacsvox-notmuch--limit-automatic-presentation text)))
-        (arguments
-         (append
-          (list :facts facts :module 'notmuch :occasion occasion
-                :compatibility-actions compatibility-actions)
-          (when delivery-policy
-            (list :delivery-policy delivery-policy))
-          (when interruption-policy
-            (list :interruption-policy interruption-policy)))))
+  (let* ((view (pcase major-mode
+                 ('notmuch-tree-mode (emacsvox-notmuch--view-kind))
+                 ('notmuch-show-mode emacsvox-notmuch--preview-view)))
+         (facts (if (and view (not (plist-member facts :mail-view-kind)))
+                    (append (list :mail-view-kind view) facts)
+                  facts))
+         (text (and text (emacsvox-notmuch--limit-automatic-presentation text)))
+         (arguments
+          (append
+           (list :facts facts :module 'notmuch :occasion occasion
+                 :compatibility-actions compatibility-actions)
+           (when delivery-policy
+             (list :delivery-policy delivery-policy))
+           (when interruption-policy
+             (list :interruption-policy interruption-policy)))))
     (if (and (stringp text) (not (string-empty-p text)))
         (apply #'emacsvox-aural-submit text arguments)
       (apply #'emacsvox-aural-submit-actions arguments))))
@@ -1008,7 +1015,7 @@ before its separate error process closes the diagnostics buffer."
         emacsvox-notmuch--advice))
 
 (emacsvox-notmuch--register-after-group
- '(notmuch-tree-show-message notmuch-tree-show-message-in notmuch-tree-show-message-out)
+ '(notmuch-tree-show-message notmuch-tree-show-message-out)
  #'emacsvox-notmuch--tree-end-feedback)
 
 (defun emacsvox-notmuch--tree-entry-feedback ()
@@ -1085,6 +1092,7 @@ before its separate error process closes the diagnostics buffer."
     ('notmuch-hello-mode 'group)
     ('notmuch-search-mode 'search)
     ('notmuch-show-mode 'thread)
+    ('notmuch-tree-mode (if (bound-and-true-p notmuch-tree-unthreaded) 'unthreaded 'tree))
     (_ 'other)))
 
 (defun emacsvox-notmuch--open-feedback ()
@@ -1287,6 +1295,16 @@ and folding while presenting the visible row through the core path."
  '(emacsvox-speak-visual-line
    :around emacsvox--advice-emacsvox-speak-visual-line-notmuch-around)
  emacsvox-notmuch--advice)
+
+(defun emacsvox--advice-notmuch-tree-preview-around (original &rest arguments)
+  "Keep the list view while ORIGINAL opens a message in a separate pane."
+  (let ((emacsvox-notmuch--preview-view (emacsvox-notmuch--view-kind)))
+    (prog1 (apply original arguments)
+      (when (ems-interactive-p 'notmuch-tree-show-message-in)
+        (emacsvox-notmuch--tree-end-feedback)))))
+
+(push '(notmuch-tree-show-message-in :around emacsvox--advice-notmuch-tree-preview-around)
+      emacsvox-notmuch--advice)
 
 (defun emacsvox--advice-notmuch-show-result (buffer)
   "Announce BUFFER when Show or an explicit Tree command opens it."
@@ -1800,7 +1818,8 @@ use the save result instead of the requested ACTION."
       (let ((before (emacsvox-notmuch--tree-preview-page))
             (row (line-beginning-position)))
         (prog1 (apply original arguments)
-          (let ((after (emacsvox-notmuch--tree-preview-page)))
+          (let ((after (emacsvox-notmuch--tree-preview-page))
+                (emacsvox-notmuch--preview-view (emacsvox-notmuch--view-kind)))
             (cond
              ((/= row (line-beginning-position))
               (emacsvox-notmuch--tree-entry-feedback))

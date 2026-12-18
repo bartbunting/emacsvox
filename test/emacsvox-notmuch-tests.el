@@ -3743,6 +3743,7 @@ Return the beginning of the inserted row."
                 (dotimes (i 240)
                   (insert (format "Row%03d " i) (propertize "Folded" 'invisible t)
                           (propertize "Masked" 'secret ?*) " end.\n"))
+                (notmuch-show-mode)
                 (goto-char (point-min)))
               (set-window-buffer window preview)
               (redisplay t)
@@ -3757,6 +3758,8 @@ Return the beginning of the inserted row."
                   (should (string-search "/scroll." wire))
                   (should-not (string-match-p "Folded\\|Masked" (concat wire history log)))
                   (should (eq 'scroll (plist-get facts :mail-action-kind)))
+                  (should (eq 'tree (plist-get facts :mail-view-kind)))
+                  (should (string-search ":mail-view-kind tree" history))
                   (should (eq 'page (plist-get facts :message-part-kind)))
                   (should (= 1 (length plans)))
                   (with-current-buffer preview
@@ -3842,6 +3845,9 @@ Return the beginning of the inserted row."
                   (should (string-search "/warn-user." wire))
                   (should-not (string-search "Alice" wire))
                   (should (= 1 (length plans)))
+                  (should (eq (if flat 'unthreaded 'tree)
+                              (plist-get (emacsvox-aural-concrete-plan-facts
+                                          (car plans)) :mail-view-kind)))
                   (should (equal '(operation-failed)
                                  (plist-get (emacsvox-aural-concrete-plan-facts
                                              (car plans)) :events)))
@@ -3884,7 +3890,16 @@ Return the beginning of the inserted row."
             (should (eq (equal id "b") (and (string-search "/mark-object." wire) t)))
             (should (equal '(focus-entered) (plist-get facts :events)))
             (should (eq (equal id "b") (and (memq 'flagged (plist-get facts :states)) t)))
-            (should (string-search subject history))))))))
+            (should (eq 'unthreaded (plist-get facts :mail-view-kind)))
+            (should (string-search ":mail-view-kind unthreaded" history))
+            (should (string-search subject history))))
+        (let* ((emacsvox-aural-session-rules
+                '((:id flat-subject
+                   :match (:role field :field-kind subject :mail-view-kind unthreaded)
+                   :render (:content (:speak nil)))))
+               (wire (car (emacsvox-test--command-output (key-binding "n")))))
+          (should (string-search "q {Ben " wire))
+          (should-not (string-search "Lunch" wire)))))))
 
 (ert-deftest emacsvox-notmuch-tree-speaks-reply-relationships ()
   "Real Tree keys speak each selected row once, with its actual parent."
@@ -4005,7 +4020,8 @@ Return the beginning of the inserted row."
                        (setq submission-args args)
                        (push text spoken))))
             (let ((emacsvox-aural-session-rules
-                   '((:id enter :match (:role tree-indicator :event tree-entered)
+                   '((:id enter :match (:role tree-indicator :event tree-entered
+                                       :mail-view-kind tree)
                           :render (:content (:speak nil)
                                    :before (:replace ((:id enter :kind cue :cue open-object))))))))
               (forward-line 4)
@@ -4176,24 +4192,28 @@ Return the beginning of the inserted row."
              (msg '(:id "reply" :match t :tags ("inbox") :date_relative "today"
                     :headers (:From "Reader" :Subject "Reply")
                     :body ((:id 1 :content-type "text/plain" :content "Reply body."))))
-             show spoken)
+             show spoken views)
         (let ((inhibit-read-only t)) (insert (propertize "Reply\n" :notmuch-message-properties msg)))
         (goto-char (point-min))
         (unwind-protect
             (cl-letf (((symbol-function 'notmuch--run-show) (lambda (&rest _) (copy-tree msg)))
                       ((symbol-function 'notmuch-tree-show-out) #'ignore)
                       ((symbol-function 'emacsvox-aural-submit)
-                       (lambda (text &rest _) (push text spoken))))
+                       (lambda (text &rest args)
+                         (push (plist-get (plist-get args :facts) :mail-view-kind) views)
+                         (push text spoken))))
               (setq show (notmuch-tree-show-message nil))
               (should (buffer-live-p show))
               (should-not spoken)
               (call-interactively (key-binding (kbd "RET")))
               (should (eq tree (current-buffer)))
               (should (equal spoken '("Reply\nReply body.")))
+              (should (equal views '(tree)))
               (setq spoken nil)
               (let ((current-prefix-arg '(4))) (call-interactively (key-binding (kbd "RET"))))
               (setq show (current-buffer))
               (should (eq major-mode 'notmuch-show-mode))
+              (should (equal views '(nil tree)))
               (should (equal spoken '("Reply\nReply body."))))
           (when (and (buffer-live-p show) (not (eq show tree))) (kill-buffer show)))))))
 
@@ -5013,9 +5033,11 @@ Return the beginning of the inserted row."
   (require 'emacsvox-test-speech)
   (dolist (fixture '((notmuch-search-mode search)
                      (notmuch-show-mode thread)
-                     (notmuch-tree-mode other)))
+                     (notmuch-tree-mode tree)
+                     (notmuch-tree-mode unthreaded t)))
     (with-temp-buffer
       (setq major-mode (car fixture))
+      (setq-local notmuch-tree-unthreaded (nth 2 fixture))
       (let ((notmuch-tag-history
              (list (list :query "id:private-id" :tag-changes
                          (list "+flagged" "-inbox" (propertize "+private-tag" 'secret ?*)))))

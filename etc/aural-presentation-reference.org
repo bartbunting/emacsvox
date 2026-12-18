@@ -311,7 +311,7 @@ Operational semantic contract version: =1=.
 | =mail-threads-targeted= | =attribute= | =core= | =positive-integer= | - | - | - | - | - | - | - | Number of search threads targeted by a tag command |
 | =mail-view= | =role= | =core= | - | - | - | - | - | =navigation=, =state-change=, =inspection=, =notification= | =before=, =content=, =after= | - | A mail reader group, summary, article, compose, or server view |
 | =mail-view-closed= | =event= | =core= | - | - | - | - | - | =navigation=, =state-change= | =before=, =content=, =after= | - | A mail reader view was closed, buried, or left |
-| =mail-view-kind= | =attribute= | =core= | =group=, =summary=, =article=, =compose=, =server=, =search=, =thread=, =topic=, =other= | =mail-view= | - | - | - | - | - | - | The kind of mail-reader view being presented |
+| =mail-view-kind= | =attribute= | =core= | =group=, =summary=, =article=, =compose=, =server=, =search=, =thread=, =tree=, =unthreaded=, =topic=, =other= | =mail-view=, =message=, =message-thread=, =message-part=, =field=, =tree-indicator= | - | - | - | - | - | - | The kind of mail-reader view being presented |
 | =mail-view-opened= | =event= | =core= | - | - | - | - | - | =navigation=, =state-change= | =before=, =content=, =after= | - | A mail reader view was opened or selected |
 | =markdown-code-block= | =role= | =markdown= | - | - | - | - | - | =navigation=, =continuous=, =state-change=, =edit=, =inspection=, =notification= | =before=, =content=, =after= | - | A fenced or indented Markdown code block |
 | =markdown-code-edit-opened= | =event= | =markdown= | - | - | - | - | - | =state-change= | =before=, =content=, =after= | - | A dedicated editor for a Markdown code block was opened |
