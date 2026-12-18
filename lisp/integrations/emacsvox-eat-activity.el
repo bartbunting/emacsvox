@@ -129,7 +129,11 @@ Require the same command and prompt before speaking intervening results."
                                  (not blank)) first))
               (prompt (match-string 1 first))
               ((emacsvox-eat--alternate-prompt-consistent-p prompt (seq-take rows row))))
-    (list :prompt prompt :row row :fingerprint (secure-hash 'sha256 line))))
+    ;; Bash can move to the next empty row after filling the last
+    ;; column. The returning prompt can occupy that same empty row.
+    (if (and (zerop (plist-get screen :cursor-column)) (string-blank-p line))
+        (list :prompt prompt :row (1- row) :fingerprint (secure-hash 'sha256 first))
+      (list :prompt prompt :row row :fingerprint (secure-hash 'sha256 line)))))
 
 (defun emacsvox-eat--remember-caller (screen)
   "Remember a possible calling shell before SCREEN scrolls or clears.

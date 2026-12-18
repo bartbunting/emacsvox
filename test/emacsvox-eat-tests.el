@@ -3404,6 +3404,20 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
             '(:key left) "\e[8;8H" '(:wait 110) '(:speech "OK button")
             '(:sent "\r\e[B \t\e[D"))))))
 
+(ert-deftest emacsvox-eat-dialogue-return-after-full-command ()
+  "Keep the command when Bash has moved to the next empty row."
+  (let ((command (concat "host$ " (make-string 34 ?x)))
+        (caption "\e[12;1H[0] 0:bash*")
+        (box (emacsvox-eat-test--dialogue '(" Save changes?" "" "    < Yes >   < No >") 4 9)))
+    (emacsvox-eat-test--replay
+     40 12
+     (list (concat "\e[?1049h" caption "\e[H" command "\r\n")
+           '(:wait 100) '(:speech)
+           '(:key ?\r) (concat "\e[2J" caption box) '(:wait 110)
+           '(:speech "Trip\nSave changes?\nYes button")
+           '(:key ?\r) (concat "\e[2J" caption "\e[H" command "\r\nhost$ ")
+           '(:wait 110) '(:speech ready) '(:sent "\r\r")))))
+
 (ert-deftest emacsvox-eat-dialogue-confirm-and-interrupt ()
   "Do not guess an answer or report a result after review interrupted it."
   (let ((box (emacsvox-eat-test--dialogue '(" Save changes?" "" "    < Yes >   < No >") 4 9)))
