@@ -660,27 +660,30 @@ the flush notice out of automatic speech."
 
 (defun emacsvox--advice-comint-delete-output-around (original &rest args)
   "Call ORIGINAL with ARGS and confirm one interactive transcript change."
-  ;; Never copy or delete a clipped range in place of the whole result.
-  ;; Leave Comint in charge when the narrowing hides a boundary.
-  (if (not (and (ems-interactive-p 'comint-delete-output)
-                (when-let* ((process (get-buffer-process (current-buffer))))
-                  (or (not (buffer-narrowed-p))
-                      (not (marker-position comint-last-input-end))
-                      (<= (point-min) comint-last-input-end
-                          (process-mark process) (point-max))))))
-      (apply original args)
-    (if-let* ((range (emacsvox-comint--output-range t)))
-        (prog1 (emacsvox-comint--clear-output original args (car range) (cdr range))
-          (setq emacsvox--output-flush-start (copy-marker comint-last-input-end))
-          (emacsvox-comint--submit
-           "Output cleared"
-           (emacsvox-comint-facts 'command-interaction 'object-changed 'delete-output)
-           'state-change 'delete-object))
+  (let* ((process (and (ems-interactive-p 'comint-delete-output)
+                       (get-buffer-process (current-buffer))))
+         ;; Comint reinserts the prompt.  A clipped prompt can move part
+         ;; of the result into the draft even when the result is visible.
+         (clipped (and process (buffer-narrowed-p)
+                       (marker-position comint-last-input-end)
+                       (not (<= (point-min) comint-last-input-end
+                                (process-mark process) (point-max)))))
+         (range (and process (not clipped) (emacsvox-comint--output-range t))))
+    (cond
+     ((not process) (apply original args))
+     (range
+      (prog1 (emacsvox-comint--clear-output original args (car range) (cdr range))
+        (setq emacsvox--output-flush-start (copy-marker comint-last-input-end))
+        (emacsvox-comint--submit
+         "Output cleared"
+         (emacsvox-comint-facts 'command-interaction 'object-changed 'delete-output)
+         'state-change 'delete-object)))
+     (t
       (emacsvox-comint--submit
-       "No output"
+       (if clipped "Widen to clear output" "No output")
        (emacsvox-comint-facts 'command-interaction 'operation-failed 'delete-output)
        'state-change)
-      nil)))
+      nil))))
 
 (advice-add
  'comint-delete-output :around

@@ -491,6 +491,47 @@
                  (should (string-search "No output" wire))
                  (should-not (string-search "flushed" wire)))))))))))
 
+(ert-deftest emacsvox-comint-narrowing-must-include-output-and-prompt-to-clear ()
+  "Refuse a partial clear without touching the draft, point, mark or kill ring."
+  (dolist (mode '(shell-mode comint-mode))
+    (dolist (prefix '(nil (4)))
+      (dolist (cut '(start end prompt neither))
+        (ert-info ((format "%S %S %S" mode prefix cut))
+          (emacsvox-test--with-comint-output
+           mode "Apples\nBananas\nTest $ "
+           (lambda ()
+             (let* ((kill-ring (list "old")) (interprogram-cut-function nil)
+                    (emacsvox-speak-messages nil)
+                    (whole (buffer-string))
+                    (start (marker-position comint-last-input-end))
+                    (end (marker-position (process-mark (get-buffer-process (current-buffer))))))
+               (narrow-to-region (if (eq cut 'start) (1+ start) start)
+                                 (pcase cut ('end (+ start 9)) ('prompt (1- end)) (_ end)))
+               (goto-char (+ start 3))
+               (set-mark (+ start 4))
+               (pcase-let ((`(,wire (,plan) . ,_)
+                            (emacsvox-test--command-output (key-binding (kbd "C-c C-o"))
+                                                           prefix)))
+                 (should (buffer-narrowed-p))
+                 (if (eq cut 'neither)
+                     (progn
+                       (should (string-search "Output cleared" wire))
+                       (should (equal kill-ring
+                                      (if prefix '("Apples\nBananas\n" "old") '("old"))))
+                       (widen)
+                       (should (string-suffix-p "*** output flushed ***\nTest $ Draft text"
+                                                (buffer-string))))
+                   (should (= (point) (+ start 3)))
+                   (should (= (mark t) (+ start 4)))
+                   (widen)
+                   (should (equal whole (buffer-string)))
+                   (should (equal kill-ring '("old")))
+                   (should (string-search "Widen to clear output" wire))
+                   (should-not (string-match-p "delete-object\\|Apples\\|Draft" wire))
+                   (should (equal '(operation-failed)
+                                  (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                             :events)))))))))))))
+
 (ert-deftest emacsvox-comint-clear-includes-the-result-beside-a-known-prompt ()
   "Copy through the last byte without changing the following prompt."
   (dolist (mode '(shell-mode comint-mode))
