@@ -168,6 +168,14 @@ Apply the same burst limits as the rendered main-screen collector."
                 text characters-truncated (- total-lines shown-count)))
     (unless (string-empty-p (string-trim text)) text)))
 
+(defun emacsvox-eat--render-description (description render)
+  "Format DESCRIPTION, using RENDER to bound just its rows.
+Keep any heading and trailing question outside the row budget."
+  (if (stringp description) description
+    (or (plist-get description :text)
+        (when-let* ((text (funcall render (plist-get description :rows))))
+          (concat (plist-get description :prefix) text (plist-get description :suffix))))))
+
 (defun emacsvox-eat--ordered-groups (text)
   "Split TEXT into short transactions, keeping whole lines where possible."
   (let ((start 0) (end 0) (count 0) groups)

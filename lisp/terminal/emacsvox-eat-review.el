@@ -292,12 +292,9 @@ An unresolved split must never widen the request to a whole terminal."
      ((emacsvox-eat--reader-property activity :describe)
       (if-let* ((description (funcall (emacsvox-eat--reader-property activity :describe)
                                       activity screen)))
-          (or (plist-get description :text)
-              (emacsvox-eat--bounded-review-output (plist-get description :rows))
+          (or (emacsvox-eat--render-description description #'emacsvox-eat--bounded-review-output)
               "Active area is blank")
         uncertain))
-     ((and (not vim) (eq (plist-get activity :kind) 'patch))
-      (emacsvox-eat--patch-description activity #'emacsvox-eat--bounded-review-output))
      ((and (not (or vim activity))
            (emacsvox-eat--review-question screen area)))
      (t

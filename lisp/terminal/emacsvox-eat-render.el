@@ -619,6 +619,16 @@ before redisplay joins scrollback lines, without parsing terminal escapes."
         (setq emacsvox-eat--output-partial ""
               emacsvox-eat--output-partial-truncated-p nil)))))
 
+(defun emacsvox-eat--rendered-rows ()
+  "Return the completed count and retained redacted rows in display order.
+Only whole rows can corroborate a scrolled view.  Keep live markers,
+style evidence and the collection buffer private."
+  (when (and emacsvox-eat--collected-output (not emacsvox-eat--collected-output-truncated-p))
+    (let (rows)
+      (dolist (row emacsvox-eat--collected-output)
+        (push (emacsvox-eat--finish-output-row row) rows))
+      (cons emacsvox-eat--collected-output-lines rows))))
+
 (defun emacsvox-eat--collected-output-text (&optional question)
   "Return pending output with QUESTION after any omission notice."
   (let ((text (mapconcat #'emacsvox-eat--finish-output-row

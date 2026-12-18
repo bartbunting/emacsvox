@@ -32,12 +32,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-prompt)
-(require 'emacsvox-eat-output)
 (eval-when-compile (require 'cl-lib))
-
-(defvar emacsvox-eat--collected-output)
-(defvar emacsvox-eat--collected-output-lines)
-(defvar emacsvox-eat--collected-output-truncated-p)
 
 (defconst emacsvox-eat--patch-question-pattern
   (rx string-start "(" (group (+ digit)) "/" (group (+ digit)) ") Stage this hunk [y,n,q,"
@@ -68,17 +63,17 @@
             (list :row y :number number :total total
                   :answered (not (string-empty-p (match-string 3 text))))))))))
 
-(defun emacsvox-eat--patch-rows (screen area question)
+(defun emacsvox-eat--patch-rows (screen area question &optional rendered)
   "Recover the rows above QUESTION from AREA of SCREEN.
-Direct EAT may still hold the start of a diff that has scrolled
-away. Join the two sources only at their expected overlap."
+RENDERED can supply a count and lines that have scrolled away.
+Join the two sources only at their expected overlap."
   (let* ((shown (emacsvox-eat--list-slice (plist-get screen :rows) (plist-get area :top)
                                             (plist-get question :row)))
-         (missing (- emacsvox-eat--collected-output-lines (length shown))))
+         (collected (cdr rendered))
+         (missing (and rendered (- (car rendered) (length shown)))))
     (if-let* (((not (plist-get screen :alternate-screen)))
-              ((not emacsvox-eat--collected-output-truncated-p))
-              ((< 0 missing (length emacsvox-eat--collected-output)))
-              (collected (reverse emacsvox-eat--collected-output))
+              (missing)
+              ((< 0 missing (length collected)))
               (overlap (nthcdr missing collected))
               ((equal overlap (seq-take shown (length overlap)))))
         (append (seq-take collected missing) shown)
@@ -153,12 +148,13 @@ it as a new line. Retry once with JOIN to test a soft wrap."
        ((and header (not join)) (emacsvox-eat--patch-changes rows width header t))
        (changes (list "Line breaks uncertain. Review the screen"))))))
 
-(defun emacsvox-eat--patch-complete (screen area previous)
+(defun emacsvox-eat--patch-complete (screen area previous rendered)
   "Read one Git staging question and its hunk from AREA of SCREEN.
-Only PREVIOUS in this same area can supply an earlier file name."
+Only PREVIOUS in this same area can supply an earlier file name.
+RENDERED supplies evidence of scrolled rows."
   (when-let* ((question (emacsvox-eat--patch-question screen area))
               ((or previous (not (plist-get question :answered))))
-              (rows (emacsvox-eat--patch-rows screen area question)))
+              (rows (emacsvox-eat--patch-rows screen area question rendered)))
     (let ((start (cl-loop for i downfrom (1- (length rows)) to 0
                           when (string-match-p emacsvox-eat--patch-header-pattern (nth i rows))
                           return i)))
@@ -192,11 +188,12 @@ This is enough to hold a partial redraw, never to announce a question."
                              (or "-p" "--patch") (or blank string-end))
                          (string-remove-prefix (plist-get parent :prompt) line)))))
 
-(defun emacsvox-eat--patch-display (screen area previous parent operation)
+(defun emacsvox-eat--patch-display (screen area previous parent operation rendered)
   "Identify a complete or partial staging view in AREA of SCREEN.
-PARENT can confirm an opening diff. Keep PREVIOUS across a partial
-redraw until OPERATION expires or the calling shell returns."
-  (or (emacsvox-eat--patch-complete screen area previous)
+PARENT can confirm an opening diff.  RENDERED can supply scrolled rows.
+Keep PREVIOUS across a partial redraw until OPERATION expires or the
+calling shell returns."
+  (or (emacsvox-eat--patch-complete screen area previous rendered)
       (when-let* ((operation)
                   (rows (plist-get screen :rows))
                   ((or (and parent (emacsvox-eat--patch-launch-p rows parent))
@@ -213,15 +210,60 @@ redraw until OPERATION expires or the calling shell returns."
         (list :kind 'patch :incomplete t :file (plist-get previous :file)
               :number (plist-get previous :number) :total (plist-get previous :total)))))
 
-(defun emacsvox-eat--patch-description (activity render)
-  "Describe staging ACTIVITY with RENDER bounding the help or changed rows.
-Keep the staging question audible even if the change itself is long."
-  (format "%s, hunk %d of %d\n%s%s\nStage this hunk?"
-          (or (plist-get activity :file) "File name off screen")
-          (plist-get activity :number) (plist-get activity :total)
-          (if (or (plist-get activity :hunk) (plist-get activity :help))
-              "" "Hunk starts off screen\n")
-          (funcall render (or (plist-get activity :help) (plist-get activity :changes)))))
+(defun emacsvox-eat--patch-observe (new area evidence)
+  "Check NEW in AREA for staging, using previous view and row EVIDENCE."
+  (let* ((old (plist-get evidence :old))
+         (operation (plist-get evidence :operation))
+         (previous (plist-get evidence :previous))
+         (prior (and (eq (plist-get previous :kind) 'patch) previous))
+         (box (plist-get evidence :box))
+         ;; Git can overwrite part of an earlier box on the question row.
+         ;; Use the wider limits only for a confirmed staging view.
+         (limits (or (plist-get evidence :remains)
+                     (and (plist-get old :covered-rows)
+                          (or (eq operation 'launch) prior)
+                          (emacsvox-eat--covered-rows old new box area 'question)))))
+    (if (and box (not limits))
+        (emacsvox-eat--obscured-patch old new area box)
+      (or (and (not limits) (plist-get prior :obscured)
+               (emacsvox-eat--obscured-patch old new area nil))
+          (when-let* ((view (emacsvox-eat--uncovered-view new limits))
+                      (current (emacsvox-eat--patch-display
+                                view area
+                                (and (eq (plist-get old :alternate-screen)
+                                         (plist-get new :alternate-screen)) prior)
+                                (plist-get evidence :parent) operation (plist-get evidence :rendered))))
+            (if limits (plist-put current :covered-rows limits) current))))))
+
+(defun emacsvox-eat--patch-key (_activity event action _direction)
+  "Interpret EVENT with ACTION at the staging question."
+  (cond ((memq event '(3 7)) 'cancel)
+        ((or (eq action 'submit) (and (characterp event) (>= event 32))) 'accept)))
+
+(defun emacsvox-eat--patch-limits (old new activity operation)
+  "Account for an echoed answer to OPERATION in staging ACTIVITY.
+When the next question or prompt appears in NEW along with that echo,
+include its cell before verifying the OLD drawing."
+  (when-let* ((box (plist-get old :covered-rows))
+              ((eq operation 'accept))
+              ((not (or (plist-get activity :incomplete) (plist-get activity :answered))))
+              ((< (plist-get old :cursor-row) (plist-get new :cursor-row)))
+              (i (1+ (- (plist-get old :cursor-row) (car box))))
+              (limit (and (> i 0) (nth i box)))
+              ((= limit (plist-get old :cursor-column))))
+    (let ((adjusted (copy-sequence box)))
+      (setf (nth i adjusted) (1+ limit))
+      adjusted)))
+
+(defun emacsvox-eat--patch-describe (activity _screen)
+  "Keep the question in ACTIVITY separate from the bounded diff or help."
+  (list :prefix (format "%s, hunk %d of %d\n%s"
+                        (or (plist-get activity :file) "File name off screen")
+                        (plist-get activity :number) (plist-get activity :total)
+                        (if (or (plist-get activity :hunk) (plist-get activity :help))
+                            "" "Hunk starts off screen\n"))
+        :rows (or (plist-get activity :help) (plist-get activity :changes))
+        :suffix "\nStage this hunk?"))
 
 (defun emacsvox-eat--patch-result (before after operation)
   "Identify the new change from BEFORE to AFTER for OPERATION."
@@ -230,7 +272,7 @@ Keep the staging question audible even if the change itself is long."
                  (and (eq operation 'accept)
                       (seq-some (lambda (key) (not (equal (plist-get before key) (plist-get after key))))
                                 '(:file :number :total :hunk :changes :help)))))
-    (emacsvox-eat--patch-description after #'emacsvox-eat--bounded-output)))
+    (emacsvox-eat--patch-describe after nil)))
 
 (provide 'emacsvox-eat-patch)
 ;;; emacsvox-eat-patch.el ends here

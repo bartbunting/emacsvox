@@ -9,6 +9,7 @@
 (require 'emacsvox-eat-finder)
 (require 'emacsvox-eat-mixer)
 (require 'emacsvox-eat-dialogue)
+(require 'emacsvox-eat-patch)
 (require 'emacsvox-eat-question)
 (require 'emacsvox-eat-prompt)
 
@@ -130,6 +131,25 @@
     (should (equal (plist-get (emacsvox-eat--uncovered-view view) :rows) '("old" "host$ ")))
     (should (equal copy view))
     (should (equal (emacsvox-eat--alternate-prompt (emacsvox-eat--uncovered-view view)) "host$ "))))
+
+(ert-deftest emacsvox-eat-patch-reader-verifies-scrolled-rows ()
+  "Use a scrolled filename only when the rendered diff overlaps visible rows."
+  (let* ((question "(1/1) Stage this hunk [y,n,q,a,?]? ")
+         (view (emacsvox-eat-reader-test--view (list "@@ -1 +1 @@" "-old" "+new" question)))
+         (main (plist-put view :alternate-screen nil))
+         (area (emacsvox-eat--application-area main))
+         (evidence '(:rendered (4 "+++ b/file" "@@ -1 +1 @@" "-old" "+new")))
+         (copy (copy-tree (list main evidence)))
+         (activity (emacsvox-eat--patch-observe main area evidence))
+         (description (emacsvox-eat--patch-result nil activity 'open)))
+    (should (equal description '(:prefix "file, hunk 1 of 1\n"
+                                 :rows ("Removed old" "Added new") :suffix "\nStage this hunk?")))
+    (should (equal description (emacsvox-eat--patch-describe activity main)))
+    (should (equal copy (list main evidence)))
+    (should-not (emacsvox-eat--patch-result activity activity (emacsvox-eat--patch-key activity ?y nil nil)))
+    (should-not (plist-get (emacsvox-eat--patch-observe
+                            main area '(:rendered (4 "+++ b/wrong" "other" "-old" "+new")))
+                           :file))))
 
 (provide 'emacsvox-eat-reader-tests)
 ;;; emacsvox-eat-reader-tests.el ends here

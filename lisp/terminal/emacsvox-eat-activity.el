@@ -76,7 +76,9 @@
               :covered-rows emacsvox-eat--dialogue-limits
               :view-operations (accept cancel) :field-feedback t
               :explanations ((dialogue-control . "Dialogue control selected for speech")))
-    (patch :label "Git staging" :reason staging-question :result emacsvox-eat--patch-result
+    (patch :label "Git staging" :reason staging-question :prompt-only t
+           :observe emacsvox-eat--patch-observe :key emacsvox-eat--patch-key :covered-rows emacsvox-eat--patch-limits
+           :result emacsvox-eat--patch-result :describe emacsvox-eat--patch-describe
            :view-operations (open accept cancel)
            :explanations ((staging-question . "Staging question selected for speech"))))
   "Ordered private readers.  A missing operation leaves that evidence unclaimed.")
@@ -200,13 +202,8 @@
 
 (defun emacsvox-eat--activity-key (activity event action direction count)
   "Classify COUNT copies of EVENT with ACTION and DIRECTION in ACTIVITY."
-  (let ((operation
-         (if-let* ((method (emacsvox-eat--reader-property activity :key)))
-             (funcall method activity event action direction)
-           (pcase (plist-get activity :kind)
-             ('patch
-              (cond ((memq event '(3 7)) 'cancel)
-                    ((or (eq action 'submit) (and (characterp event) (>= event 32))) 'accept)))))))
+  (let* ((method (emacsvox-eat--reader-property activity :key))
+         (operation (and method (funcall method activity event action direction))))
     (if operation
         (emacsvox-eat--when-delivered #'emacsvox-eat--begin-activity-action
                                      activity operation action count)
@@ -267,14 +264,14 @@ be a cancellation for the first such redraw of ACTIVITY."
               (rows (plist-get screen :rows))
               (row (plist-get parent :row))
               (end (plist-get screen :cursor-row))
-              ((or (< row end) (eq (plist-get activity :kind) 'patch)
+              ((or (< row end) (emacsvox-eat--reader-property activity :prompt-only)
                    (when-let* ((method (emacsvox-eat--reader-property activity :prompt-position)))
                      (funcall method activity row end)))))
     (let* ((line (nth row rows))
            (results
             (cond
-             ;; Earlier hunks and answers are still in the transcript.
-             ((eq (plist-get activity :kind) 'patch) nil)
+             ;; Earlier questions and answers can remain in the transcript.
+             ((emacsvox-eat--reader-property activity :prompt-only) nil)
              ;; A field can return its answer in clear text, even
              ;; when the application masked every key in the box.
              ((or (plist-get screen :shell-start) (plist-get activity :private-output)) nil)
@@ -287,25 +284,11 @@ be a cancellation for the first such redraw of ACTIVITY."
       (list :prompt prompt :output (and results (emacsvox-eat--bounded-output results))))))
 
 (defun emacsvox-eat--activity-box (old new activity operation)
-  "Get the prior dialogue bounds for OPERATION in ACTIVITY from OLD and NEW.
-Git can echo a single answer and draw the next question or prompt
-in one update.  Include that cell before verifying the old drawing."
+  "Find cells that may remain covered after OPERATION in ACTIVITY."
   (when (plist-get new :alternate-screen)
-    (let ((box (plist-get old :covered-rows)))
-      (cond
-       ((not box)
-        (when-let* ((method (emacsvox-eat--reader-property activity :covered-rows)))
-          (funcall method old new activity operation)))
-       ((and (eq operation 'accept) (eq (plist-get activity :kind) 'patch)
-             (not (or (plist-get activity :incomplete) (plist-get activity :answered)))
-             (< (plist-get old :cursor-row) (plist-get new :cursor-row)))
-        (let* ((i (1+ (- (plist-get old :cursor-row) (car box))))
-               (limit (and (> i 0) (nth i box))))
-          (when (and limit (= limit (plist-get old :cursor-column)))
-            (setq box (copy-sequence box))
-            (setf (nth i box) (1+ limit)))
-          box))
-       (t box)))))
+    (or (when-let* ((method (emacsvox-eat--reader-property activity :covered-rows)))
+          (funcall method old new activity operation))
+        (plist-get old :covered-rows))))
 
 (defun emacsvox-eat--observe-activity (old new eligible)
   "Return NEW with the recognised activity after OLD.
@@ -326,30 +309,18 @@ continues to own its display when automatic feedback is disabled."
                        (emacsvox-eat--resumed-field old new prior operation)))
          (box (emacsvox-eat--activity-box old new prior operation))
          (remains (emacsvox-eat--covered-rows old new box area))
-         ;; Git can overwrite part of an earlier box on the question row.
-         ;; Allow the wider reading only with an actual staging display.
-         (patch-limits
-          (or remains
-              (and (plist-get old :covered-rows)
-                   (or (eq operation 'launch) (eq (plist-get previous :kind) 'patch))
-                   (emacsvox-eat--covered-rows old new box area 'question))))
-         (current (unless (or resumed (plist-get new :activity)
-                              (emacsvox-eat--tracked-action))
-                    (or (emacsvox-eat--reader-first :observe new area (list :previous previous))
-                        (and (not patch-limits) (or box (plist-get previous :obscured))
-                             (emacsvox-eat--obscured-patch old new area box))
-                        (when (or (not box) patch-limits)
-                          (emacsvox-eat--patch-display
-                           (emacsvox-eat--uncovered-view new patch-limits) area
-                           (and (eq (plist-get previous :kind) 'patch)
-                                (eq (plist-get old :alternate-screen) (plist-get new :alternate-screen))
-                                previous)
-                           (and (eq operation 'launch) (plist-get origin :parent)) operation)))))
+         (current (unless (or resumed (plist-get new :activity) (emacsvox-eat--tracked-action))
+                    (emacsvox-eat--reader-first
+                     :observe new area
+                     (list :old old :previous previous :operation operation
+                           :parent (and (eq operation 'launch) (plist-get origin :parent))
+                           :box box :remains remains
+                           :rendered (unless (plist-get new :alternate-screen)
+                                       (emacsvox-eat--rendered-rows))))))
          (continuing (and prior current (eq (plist-get prior :kind) (plist-get current :kind))))
          (same (and continuing previous)))
     (when resumed (setq new (plist-put new :shell-start resumed)))
-    (when-let* ((limits (cond ((not current) remains)
-                              ((eq (plist-get current :kind) 'patch) patch-limits)))
+    (when-let* ((limits (if current (plist-get current :covered-rows) remains))
                 (width (car (plist-get new :size)))
                 ((seq-some (lambda (cut) (< cut width)) (cdr limits))))
       (setq new (plist-put new :covered-rows limits)))
@@ -401,9 +372,9 @@ continues to own its display when automatic feedback is disabled."
      ((not (emacsvox-eat--activity-output-p activity)) '(:outcome quiet))
      ((or (plist-get activity :incomplete) (plist-get action :partial))
       '(:outcome waiting))
-     ((when-let* ((text (funcall method before activity (plist-get action :operation))))
+     ((when-let* ((value (funcall method before activity (plist-get action :operation))))
         (list :outcome 'results
-              :results (list (list 'selection (emacsvox-eat--reader-property activity :reason) text)))))
+              :results (list (list 'selection (emacsvox-eat--reader-property activity :reason) value)))))
      (t '(:outcome waiting)))))
 
 (defun emacsvox-eat--resolve-activity (screen)

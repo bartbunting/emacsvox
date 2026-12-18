@@ -186,7 +186,7 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
                      (mapconcat (lambda (row)
                                   (emacsvox-eat--speech-row (emacsvox-eat--sanitize-output-row row)))
                                 value "\n")
-                   value)))
+                   (emacsvox-eat--render-description value #'emacsvox-eat--bounded-output))))
             (if entering
                 (emacsvox-eat--submit text (emacsvox-eat--facts 'command-output 'command-output-received)
                                       'continuous)

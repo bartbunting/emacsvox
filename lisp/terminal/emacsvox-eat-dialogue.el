@@ -205,7 +205,8 @@ Exclude the field from the title, the list and the shell result."
 (defun emacsvox-eat--dialogue-limits (old new activity operation)
   "Find the first occupied cell on each OLD box row below the prompt in NEW.
 Only a confirmed return from OPERATION in ACTIVITY can establish limits."
-  (when-let* (((memq operation '(accept cancel)))
+  (when-let* (((not (plist-get old :covered-rows)))
+              ((memq operation '(accept cancel)))
               (bounds (plist-get activity :box))
               ((< (plist-get new :cursor-row) (car bounds)))
               (prompt (plist-get (plist-get activity :parent) :prompt))
