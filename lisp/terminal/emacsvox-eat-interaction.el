@@ -43,12 +43,10 @@
 (autoload 'emacsvox-eat--vim-unchanged-input-p "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-shell-return-p "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-reset "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-entry-prompt "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-entry-prompt "emacsvox-eat-vim-display")
 (autoload 'emacsvox-eat--vim-forget-input "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-record-key "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-cursor-line "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-visible-p "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-display-p "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-visible-p "emacsvox-eat-vim-display")
 (autoload 'emacsvox-eat--vim-resuming-p "emacsvox-eat-vim")
 (defvar emacsvox-eat--vim-keys nil)
 (defvar-local emacsvox-eat--vim-suspended nil
@@ -390,7 +388,7 @@ Keep titles intact.  Avoid repeating a title that already names the reader."
   (let* ((text (cadr change))
          (label (when (and previous (not (eq previous emacsvox-eat-application-profile))
                            (memq (car change) '(tmux-position screen-position)))
-                  (cond ((eq emacsvox-eat-application-profile 'vim) "Vim")
+                  (cond ((plist-get (emacsvox-eat--profile-reader) :name))
                         ((or (emacsvox-eat--alternate-prompt screen)
                              (emacsvox-eat--shell-editing-row-p screen)) "Shell")))))
     (if (and label (not (member (downcase label) (split-string (downcase text) ", "))))
@@ -399,15 +397,14 @@ Keep titles intact.  Avoid repeating a title that already names the reader."
 
 (defun emacsvox-eat--automatic-profile (screen)
   "Choose an input reader from a newly exposed application in SCREEN."
-  (if (and (plist-get screen :alternate-screen)
+  (or (and (plist-get screen :alternate-screen)
            (not (or emacsvox-eat--secure-input-active-p
                     (eq emacsvox-eat--output-skip-row-p 'protected) emacsvox-eat--paste-echo
                     (plist-get screen :mux-control) (plist-get screen :activity) (plist-get screen :reply-question)
                     (plist-get screen :reader-hint)
                     (memq (caar (plist-get screen :layout)) '(multiplexer uncertain))))
-           (emacsvox-eat--vim-display-p screen))
-      'vim
-    'terminal))
+           (emacsvox-eat--detect-profile screen))
+      'terminal))
 
 (defun emacsvox-eat--follow-application (old new)
   "Follow a newly visible editor or a return to the shell from OLD to NEW.

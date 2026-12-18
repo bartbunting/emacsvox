@@ -13,6 +13,7 @@
 (require 'emacsvox-eat-patch)
 (require 'emacsvox-eat-question)
 (require 'emacsvox-eat-prompt)
+(require 'emacsvox-eat-vim-display)
 
 (defun emacsvox-eat-reader-test--view (rows &optional row column)
   "Return a display with ROWS and a cursor at ROW and COLUMN."
@@ -21,6 +22,34 @@
           :rows rows :text (string-join rows "\n")
           :cursor-row row :cursor-column (or column (string-width (nth row rows)))
           :cursor-type :block)))
+
+(ert-deftest emacsvox-eat-vim-display-needs-cursor-and-ruler ()
+  "A confirmed editor and its active review depend only on the visible cells."
+  (let* ((view (emacsvox-eat-reader-test--view
+                '("first" "second" "" "                      1,1           All") 0 0))
+         (original (copy-tree view)))
+    (should (emacsvox-eat--vim-display-p view))
+    (should (equal (plist-get (emacsvox-eat--vim-describe nil view) :rows) '("first" "second")))
+    (should (equal (emacsvox-eat--vim-cursor-line view) "first"))
+    (dolist (cursor '(nil :unknown :invisible))
+      (should-not (emacsvox-eat--vim-display-p (plist-put (copy-sequence view) :cursor-type cursor))))
+    (should-not (emacsvox-eat--vim-display-p
+                 (emacsvox-eat-reader-test--view '("first" "second" "-- INSERT --") 0 0)))
+    (should (equal view original))))
+
+(ert-deftest emacsvox-eat-vim-display-reviews-only-the-current-split ()
+  "Recognise a styled divider while preserving a pipe in the document."
+  (let* ((view (emacsvox-eat-reader-test--view
+                '("left  |RIGHT" "one|a |TWO" "third |FOUR" "") 1 0))
+         (starts (emacsvox-eat--row-start-offsets (plist-get view :text)))
+         (styles (cl-loop for row below 3 for at = (+ (aref starts row) 6)
+                          collect (list at (1+ at) '(:traits (inverse-like))))))
+    (setq view (plist-put view :styles styles))
+    (should (equal (plist-get (emacsvox-eat--vim-describe nil view) :rows)
+                   '("left" "one|a" "third")))
+    (let ((right (plist-put (copy-sequence view) :cursor-column 7)))
+      (should (equal (plist-get (emacsvox-eat--vim-describe nil right) :rows)
+                     '("RIGHT" "TWO" "FOUR"))))))
 
 (ert-deftest emacsvox-eat-pager-reader-checks-original-document-and-deadline ()
   "A partial redraw cannot replace the baseline or extend a page turn."

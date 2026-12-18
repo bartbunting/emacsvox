@@ -70,8 +70,7 @@
   "Visible Vim selection rows copied when opening this review.")
 
 (autoload 'emacsvox-eat--vim-selected-rows "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-review-rows "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-selection-row-text "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-selection-row-text "emacsvox-eat-vim-display")
 (autoload 'emacsvox-eat--vim-blank-row "emacsvox-eat-vim")
 
 (defvar-local emacsvox-eat-review--metadata nil
@@ -267,9 +266,8 @@ An unresolved split must never widen the request to a whole terminal."
   (let* ((screen emacsvox-eat--screen-snapshot)
          (rows (plist-get screen :rows))
          (layout (plist-get screen :layout))
-         (vim (eq emacsvox-eat-application-profile 'vim))
          (size (plist-get screen :size))
-         (activity (and (not vim) (emacsvox-eat--reader-context screen)))
+         (activity (emacsvox-eat--reader-context screen))
          (area (or (plist-get activity :area) (and size (emacsvox-eat--application-area screen))))
          (uncertain "Active area uncertain. Use row or frozen screen review"))
     (cond
@@ -292,19 +290,17 @@ An unresolved split must never widen the request to a whole terminal."
           (or (emacsvox-eat--render-description description #'emacsvox-eat--bounded-review-output)
               "Active area is blank")
         uncertain))
-     ((and (not (or vim activity))
+     ((and (not activity)
            (emacsvox-eat--review-question screen area)))
      (t
       (let ((body
-             (cond
-              (vim (emacsvox-eat--vim-review-rows screen))
-              (t
+             (when (or (not (plist-get screen :alternate-screen))
+                       (plist-get area :window) layout)
                (let ((lines (emacsvox-eat--list-slice rows (plist-get area :top)
-                                                  (min (length rows) (plist-get area :bottom)))))
-                 (when (or (not (plist-get screen :alternate-screen))
-                           (and (or (plist-get area :window) layout)
-                                (not (emacsvox-eat--divided-area-p screen area lines))))
-                   lines))))))
+                                          (min (length rows) (plist-get area :bottom)))))
+                 (unless (and (plist-get screen :alternate-screen)
+                              (emacsvox-eat--divided-area-p screen area lines))
+                   lines)))))
         (if (null body) uncertain
           (or (emacsvox-eat--bounded-review-output
                (reverse (seq-drop-while #'string-blank-p (reverse body))))
@@ -366,7 +362,7 @@ use row or frozen screen review.  In frozen review read the captured area."
 Use fixed descriptions and visible window numbers.  Omit titles,
 session names and application text."
   (let* ((screen emacsvox-eat--screen-snapshot)
-         (vim (eq emacsvox-eat-application-profile 'vim))
+         (profile (emacsvox-eat--profile-reader))
          (control (plist-get screen :mux-control))
          (alternate (plist-get screen :alternate-screen))
          (layout (plist-get screen :layout))
@@ -396,7 +392,7 @@ session names and application text."
                           ('confirm "Question") ('numbers "Pane numbers") ('clock "Clock")
                           ('blank "Empty region") ('notice "Message")
                           (_ "Control"))))
-           (vim (if emacsvox-eat--vim-suspended "Waiting for editor evidence" "Editor"))
+           (profile (if emacsvox-eat--vim-suspended "Waiting for editor evidence" (plist-get profile :label)))
            ((emacsvox-eat--activity-label activity))
            ((plist-get screen :reply-question) "Question")
            ((and area (or (emacsvox-eat--alternate-prompt screen)
@@ -428,17 +424,19 @@ session names and application text."
             (if emacsvox-eat--alternate-screen-output
                 (emacsvox-eat--decision-description emacsvox-eat--last-decision)
               "Alternate output is off"))
-           ((and alternate (not vim) (not direct)
+           ((and alternate (not profile) (not direct)
                  (not (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output area)))
             (if (eq emacsvox-eat--alternate-screen-output 'automatic)
                 "Automatic output needs a recognised window" "Alternate output is off"))
-           ((and (eq emacsvox-eat-verbosity 'terse) (not vim)
+           ((and (eq emacsvox-eat-verbosity 'terse) (not profile)
                  (not (memq emacsvox-eat--last-decision
                             '(prompt-cue prompt-text prompt-silent tmux-position tmux-window-notice screen-position))))
             "Terse output")
            ((plist-get activity :incomplete) "Incomplete display held for review")
            (t (emacsvox-eat--decision-description emacsvox-eat--last-decision)))))
-    (string-join (list (if vim "Vim profile" "Terminal profile") place kind why) ". ")))
+    (string-join (list (concat (or (plist-get profile :name) "Terminal") " profile")
+                       place kind why)
+                 ". ")))
 
 (defun emacsvox-eat-explain-speech ()
   "Explain this EAT profile, active layout, interaction and last decision.
@@ -579,11 +577,10 @@ rows and columns.  In frozen review describe the captured screen."
        "The retained terminal screen has no cursor row"
        'output-navigation))
      (t
-      (let ((text (emacsvox-eat--sanitize-output-row
-                   (if (eq emacsvox-eat-application-profile 'vim)
-                       (emacsvox-eat--vim-cursor-line snapshot)
-                     (nth row rows)))))
-        (if (and (eq emacsvox-eat-application-profile 'vim) (string-blank-p text))
+      (let* ((reader (plist-get (emacsvox-eat--profile-reader) :cursor))
+             (text (emacsvox-eat--sanitize-output-row
+                    (if reader (funcall reader snapshot) (nth row rows)))))
+        (if (and reader (string-blank-p text))
             (emacsvox-eat--vim-blank-row (format "Current terminal row %d of %d" (1+ row) (length rows)) t)
           (emacsvox-eat--submit-review
            (if (string-empty-p (string-trim text))

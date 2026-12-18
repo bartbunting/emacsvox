@@ -46,6 +46,10 @@
 (defconst emacsvox-eat--activity-view-timeout 3.0
   "Maximum association in seconds for a full application view repaint.")
 
+(autoload 'emacsvox-eat--vim-describe "emacsvox-eat-vim-display")
+(autoload 'emacsvox-eat--vim-display-p "emacsvox-eat-vim-display")
+(autoload 'emacsvox-eat--vim-cursor-line "emacsvox-eat-vim-display")
+
 (defconst emacsvox-eat--readers
   '((pager :selective t :launch emacsvox-eat--pager-open :track emacsvox-eat--pager-observe
            :interpret emacsvox-eat--pager-key :resolve emacsvox-eat--pager-resolve
@@ -78,8 +82,20 @@
            :observe emacsvox-eat--patch-observe :key emacsvox-eat--patch-key :covered-rows emacsvox-eat--patch-limits
            :result emacsvox-eat--patch-result :describe emacsvox-eat--patch-describe
            :view-operations (open accept cancel)
-           :explanations ((staging-question . "Staging question selected for speech"))))
+           :explanations ((staging-question . "Staging question selected for speech")))
+    (vim :profile t :name "Vim" :label "Editor"
+         :detect emacsvox-eat--vim-display-p :describe emacsvox-eat--vim-describe :cursor emacsvox-eat--vim-cursor-line))
   "Ordered private readers.  A missing operation leaves that evidence unclaimed.")
+
+(defun emacsvox-eat--profile-reader (&optional profile)
+  "Return operations for PROFILE, defaulting to the active input profile."
+  (cdr (assq (or profile emacsvox-eat-application-profile) emacsvox-eat--readers)))
+
+(defun emacsvox-eat--detect-profile (screen)
+  "Find the first registered profile proved by SCREEN."
+  (cl-loop for (kind . options) in emacsvox-eat--readers
+           for detect = (plist-get options :detect)
+           when (and detect (funcall detect screen)) return kind))
 
 (defun emacsvox-eat--reader-property (context property)
   "Look up PROPERTY for the reader that owns CONTEXT."
@@ -89,7 +105,8 @@
   "Return the first reader claim for PROPERTY with ARGUMENTS."
   (catch 'claimed
     (dolist (reader emacsvox-eat--readers)
-      (when-let* ((method (plist-get (cdr reader) property))
+      (when-let* (((not (plist-get (cdr reader) :profile)))
+                  (method (plist-get (cdr reader) property))
                   (result (apply method arguments)))
         (throw 'claimed result)))))
 
@@ -119,8 +136,10 @@
                 emacsvox-eat--readers)))
 
 (defun emacsvox-eat--reader-context (screen)
-  "Use the retained activity or recover one from SCREEN for explicit review."
-  (or (emacsvox-eat--current-activity screen)
+  "Return the active profile or retained activity on SCREEN for explicit review."
+  (or (and (not (eq emacsvox-eat-application-profile 'terminal))
+           (list :kind emacsvox-eat-application-profile))
+      (emacsvox-eat--current-activity screen)
       (and (plist-get screen :size) (plist-get screen :alternate-screen)
            (emacsvox-eat--reader-first :recover screen))))
 
