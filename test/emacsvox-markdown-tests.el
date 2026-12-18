@@ -62,6 +62,88 @@
   (dolist (target emacsvox-markdown--removed-targets)
     (should-not (fboundp target))))
 
+(defun emacsvox-markdown-test--mark-label ()
+  "Mark a copied label with a voice, a secret and an explicit mute."
+  (goto-char (point-min))
+  (search-forward "Public")
+  (put-text-property (match-beginning 0) (point) 'personality 'voice-animate)
+  (search-forward "PrivateWord")
+  (overlay-put (make-overlay (match-beginning 0) (point)) 'secret ?*)
+  (search-forward "Muted")
+  (put-text-property (match-beginning 0) (point) 'personality 'inaudible))
+
+(defun emacsvox-markdown-test--check-label (command-output)
+  "Check COMMAND-OUTPUT and subsequent review of a generated label."
+  ;; The generated list can start with Voice Lock off.  Turn it on
+  ;; for explicit review to exercise the copied voices in both buffers.
+  (let* ((case-fold-search t)
+         (voices voice-lock-mode)
+         (review (progn
+                   (setq-local voice-lock-mode t)
+                   (emacsvox-markdown-test--command 'emacsvox-speak-line))))
+    (dolist (result (list command-output review))
+      (pcase-let ((`(,wire ,_ ,history ,log) result))
+        (should (string-match-p "Public" wire))
+        (should (string-match-p "hidden password" wire))
+        (should (string-match-p "After" wire))
+        (when (or voices (eq result review))
+          (should-not (string-match-p "Muted" wire)))
+        (dolist (record (list wire history log))
+          (should-not (string-match-p "PrivateWord" record)))))
+    (save-excursion
+      (beginning-of-line)
+      (search-forward "Public" (line-end-position))
+      (should (eq (get-text-property (match-beginning 0) 'personality) 'voice-animate))
+      (search-forward "Muted" (line-end-position))
+      (should (eq (get-text-property (match-beginning 0) 'personality) 'inaudible))
+      (search-forward "After" (line-end-position))
+      (should-not (memq (get-text-property (match-beginning 0) 'personality)
+                        '(inaudible voice-animate))))))
+
+(ert-deftest emacsvox-markdown-reference-list-keeps-label-voices-and-targets ()
+  "The link list copies the label without changing the button or its target."
+  (dolist (image '("" "!"))
+    (save-window-excursion
+      (with-temp-buffer
+        (markdown-mode)
+        (switch-to-buffer (current-buffer))
+        (insert "Try " image "[Public PrivateWord Muted After][x] [Two][x].\n\n[x]: pear\n")
+        (emacsvox-markdown-test--mark-label)
+        (search-forward "[x]:")
+        (backward-char 2)
+        (let* ((source (current-buffer))
+               (output (emacsvox-markdown-test--command 'markdown-reference-goto-link))
+               (list-buffer (current-buffer)))
+          (should-not (eq source list-buffer))
+          (unwind-protect
+              (progn
+                (should (equal (button-label (button-at (point)))
+                               "Public PrivateWord Muted After"))
+                (emacsvox-markdown-test--check-label output)
+                (call-interactively #'push-button)
+                (should (eq source (current-buffer)))
+                (should (= (point) 5)))
+            (when (buffer-live-p list-buffer) (kill-buffer list-buffer))))))))
+
+(ert-deftest emacsvox-markdown-reference-definition-keeps-the-copied-name ()
+  "Keep speech properties on a lowercased name, leaving the URL editable."
+  (dolist (reference '("[Link][Public PrivateWord Muted After]"
+                       "[Public PrivateWord Muted After][]"))
+    (with-temp-buffer
+      (markdown-mode)
+      (setq-local voice-lock-mode t)
+      (insert "Try " reference ".\n")
+      (emacsvox-markdown-test--mark-label)
+      (goto-char 7)
+      (let* ((markdown-reference-location 'end)
+             (result (emacsvox-markdown-test--command 'markdown-reference-goto-definition)))
+        (should (equal (buffer-substring-no-properties (line-beginning-position) (point))
+                       "[public privateword muted after]: "))
+        (emacsvox-markdown-test--check-label result)
+        (insert "address")
+        (should-not (get-text-property (1- (point)) 'emacsvox-aural--password-source))
+        (should-not (get-text-property (1- (point)) 'personality))))))
+
 (ert-deftest emacsvox-markdown-follow-link-announces-destination-once ()
   "Following a file link speaks its destination, including an existing buffer."
   (let ((file (make-temp-file "emacsvox-markdown-link-" nil ".md" "Target\n")))

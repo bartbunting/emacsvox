@@ -56,6 +56,7 @@
 
 (defvar markdown-mode-map)
 (defvar markdown-regex-list)
+(defvar markdown-regex-link-reference)
 (defvar markdown-regex-reference-definition)
 (defvar markdown-regex-gfm-code-block-open)
 (defvar markdown-regex-tilde-fence-begin)
@@ -919,6 +920,58 @@ FORWARD is non-nil for the next link."
          (emacsvox-markdown--navigate-link ,(eq target 'markdown-next-link) original arguments)
        (apply original arguments))))
  (push (list target :around advice-function) emacsvox-markdown--advice))
+
+(defun emacsvox-markdown--label-source (start end)
+  "Keep the spelling and speech mask for a label from START to END.
+The speech copy can already contain stars in place of protected letters."
+  (cons (buffer-substring start end) (emacsvox-aural-source-substring start end)))
+
+(defun emacsvox-markdown--restore-label (start source)
+  "Restore explicit voices and masks on a copy of SOURCE at START.
+Leave highlighting, folding and button actions to the destination."
+  (when source
+    (let* ((text (car source))
+           (end (+ start (length text))))
+      (when (and (<= (point-min) start end (point-max))
+                 (string-equal-ignore-case text (buffer-substring-no-properties start end)))
+        (emacsvox--restore-inserted-masks start (cdr source))
+        (emacsvox--restore-inserted-voices start end text)))))
+
+(defun emacsvox--advice-markdown-insert-link-button-around (original link oldbuf)
+  "Keep speech properties on the label ORIGINAL copies from OLDBUF for LINK."
+  ;; Markdown records the start of the link, including the image prefix.
+  (let ((start (point))
+        (source
+         (with-current-buffer oldbuf
+           (let* ((pos (nth 1 link))
+                  (from (+ pos (if (eq (char-after pos) ?!) 2 1)))
+                  (to (+ from (length (car link)))))
+             (when (<= (point-min) from to (point-max))
+               (emacsvox-markdown--label-source from to))))))
+    (prog1 (funcall original link oldbuf)
+      (emacsvox-markdown--restore-label start source))))
+
+(push '(markdown-insert-link-button :around emacsvox--advice-markdown-insert-link-button-around)
+      emacsvox-markdown--advice)
+
+(defun emacsvox--advice-markdown-insert-reference-definition-around (original label &rest args)
+  "Retain speech properties if ORIGINAL creates a definition from the link here.
+LABEL and ARGS are the unmodified arguments to ORIGINAL."
+  ;; With no URL, Markdown leaves point after the new label and colon.
+  ;; A shorthand link uses the link text itself as its label.
+  (let ((source
+         (and (null (car args))
+              (save-match-data
+                (when (looking-at markdown-regex-link-reference)
+                  (let ((group (if (= (match-beginning 6) (match-end 6)) 3 6)))
+                    (emacsvox-markdown--label-source
+                     (match-beginning group) (match-end group))))))))
+    (prog1 (apply original label args)
+      (emacsvox-markdown--restore-label (1+ (line-beginning-position)) source))))
+
+(push '(markdown-insert-reference-definition
+        :around emacsvox--advice-markdown-insert-reference-definition-around)
+      emacsvox-markdown--advice)
 
 ;; Link commands call file-opening functions noninteractively, so their usual
 ;; buffer-change feedback does not run.  Consume the outer command's marker
