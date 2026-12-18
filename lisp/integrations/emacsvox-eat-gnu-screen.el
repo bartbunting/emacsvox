@@ -606,6 +606,57 @@ temporarily hides its caption."
                         (seq-take (car (emacsvox-eat--window-locations view raw)) 3))
                  (emacsvox-eat--gnu-screen-copy-row region prior request))))))))
 
+(defun emacsvox-eat--gnu-screen-body-id (screen cursor)
+  "Fingerprint the rows above SCREEN's bottom caption.
+Screen can clear the search field by writing a row of spaces. Ignore
+only final padding beyond the original application CURSOR."
+  (when-let* ((last (1- (cdr (plist-get screen :size))))
+              (caption (emacsvox-eat--snapshot-row-start screen last))
+              (end (1- caption)) (text (plist-get screen :text))
+              ((and (integerp cursor) (<= 0 cursor end))))
+    (while (and (> end cursor) (eq (aref text (1- end)) ?\s)) (cl-decf end))
+    (secure-hash 'sha256 text 0 end)))
+
+(defun emacsvox-eat--gnu-screen-return-point (before origin)
+  "Remember the cursor in BEFORE when its numbered region matches ORIGIN.
+Keep no application or caption text while a control owns the display."
+  (when-let* ((location (car origin))
+              ((null (cdr origin)))
+              ((emacsvox-eat--identified-window-p (car location)))
+              (window (nth 1 location))
+              ((= (nth 2 window) (1- (cdr (plist-get before :size)))))
+              ((equal origin (emacsvox-eat--window-locations (emacsvox-eat--active-screen before) before)))
+              (body (emacsvox-eat--gnu-screen-body-id before (plist-get before :cursor-offset))))
+    (list :body body :cursor-row (plist-get before :cursor-row)
+          :cursor-column (plist-get before :cursor-column)
+          :cursor-offset (plist-get before :cursor-offset)
+          :cursor-past-margin (plist-get before :cursor-past-margin))))
+
+(defun emacsvox-eat--gnu-screen-resume (prior before new)
+  "Recover the application behind PRIOR's notice after NEW confirms it.
+BEFORE still contains the visible rows above that notice.  Use them
+only when they match the application at the original cursor."
+  (when-let* ((point (plist-get prior :return-point))
+              (outer (or emacsvox-eat--outer-screen new))
+              ((equal (plist-get before :generation) (plist-get outer :generation)))
+              ((equal (plist-get before :size) (plist-get outer :size)))
+              ((equal (emacsvox-eat--mux-path prior) (emacsvox-eat--window-locations new outer)))
+              (local (emacsvox-eat--mux-inside before (plist-get prior :parents)))
+              ((equal (plist-get point :body)
+                      (emacsvox-eat--gnu-screen-body-id local (plist-get point :cursor-offset))))
+              (location (car (plist-get prior :origin)))
+              (view (copy-sequence local)))
+    (dolist (key '(:cursor-row :cursor-column :cursor-offset :cursor-past-margin))
+      (setq view (plist-put view key (plist-get point key))))
+    ;; A split always needs the original cut, even if the notice
+    ;; covered a different region's caption.
+    (setq view (plist-put view :mux-control nil)
+          view (if (equal (nth 1 location) (nth 2 location))
+                   (plist-put view :covered-caption (car location))
+                 (emacsvox-eat--pane-screen view (append (list 'screen (car location)) (nth 2 location)))))
+    (when (and view (equal (plist-get view :size) (plist-get new :size)))
+      (plist-put view :layout (plist-get new :layout)))))
+
 (defun emacsvox-eat--gnu-screen-view (new before prior request)
   "Separate Screen controls in NEW from application input and output.
 Use the generation and dimensions of BEFORE.  PRIOR can retain the
@@ -629,7 +680,10 @@ original position across a notice and REQUEST identifies a delivered key."
                            (list :tool 'screen :kind (plist-get control :kind)
                                  :origin (or (plist-get control :origin) origin))))
           (plist-put (emacsvox-eat--unresolved-view raw 'multiplexer) :mux-control
-                     (append control (list :tool 'screen :origin origin))))
+                     (append control (list :tool 'screen :origin origin
+                                           :return-point
+                                           (if prior (plist-get prior :return-point)
+                                             (emacsvox-eat--gnu-screen-return-point before origin))))))
       new)))
 
 (defun emacsvox-eat--gnu-screen-place (location)

@@ -594,6 +594,12 @@ NO-NEWLINE and edits before the terminal end leave speech running."
                      (memq basic '(left right))))
         'word))))
 
+(defun emacsvox-eat--input-navigation-unit (event count)
+  "Classify COUNT copies of EVENT for the navigation reader."
+  (cond ((and (memq event '(up down)) (equal count 1)) 'arrow)
+        ((memq event '(?\C-p ?\C-n)) 'history)
+        (t (emacsvox-eat--navigation-unit event))))
+
 (defconst emacsvox-eat--deletion-actions
   '(backspace delete kill backward-kill delete-or-eof)
   "Actions that may cause a visible deletion.")
@@ -1120,9 +1126,7 @@ padding and a known outer status row.  Require other rows to match."
   (let* ((event (or event last-command-event))
          (tab-p (emacsvox-eat--tab-event-p event))
          (direction (emacsvox-eat--navigation-direction event))
-         (unit (cond ((and (memq event '(up down)) (equal count 1)) 'arrow)
-                     ((memq event '(?\C-p ?\C-n)) 'history)
-                     (t (emacsvox-eat--navigation-unit event))))
+         (unit (emacsvox-eat--input-navigation-unit event count))
          (action (emacsvox-eat--raw-input-action event))
          (alternate-screen-p
           (plist-get emacsvox-eat--screen-snapshot :alternate-screen))
@@ -1297,6 +1301,40 @@ record a confirmation answer as field input."
   (let ((control (plist-get emacsvox-eat--screen-snapshot :mux-control)))
     (unless (memq (plist-get control :kind) '(notice blank)) control)))
 
+(defun emacsvox-eat--notice-motion (event count)
+  "Defer a single delivered movement EVENT while a notice holds the cursor.
+Ignore repeated input of COUNT copies, text entry and prefix keys."
+  (when-let* ((prior (plist-get emacsvox-eat--screen-snapshot :mux-control))
+              ((eq (plist-get prior :kind) 'notice)) ((plist-get prior :return-point))
+              ((emacsvox-eat--mux-input-ready-p count))
+              ((or (memq event '(up down left right C-left C-right))
+                   (if (eq emacsvox-eat-application-profile 'vim)
+                       (memq event '(?h ?j ?k ?l ?w ?b ?e))
+                     (memq event '(?\C-p ?\C-n))))))
+    (setq emacsvox-eat--mux-request
+          (list :motion event :profile emacsvox-eat-application-profile
+                :tool (plist-get prior :tool) :parents (plist-get prior :parents)
+                :deadline (+ (float-time) emacsvox-eat--navigation-timeout)))))
+
+(defun emacsvox-eat--resume-notice-motion (prior before new)
+  "Use the normal movement reader if NEW restores PRIOR's window from BEFORE."
+  (when-let* ((request (emacsvox-eat--mux-current-request))
+              (event (plist-get request :motion))
+              ((eq (plist-get request :profile) emacsvox-eat-application-profile))
+              ((emacsvox-eat--mux-input-ready-p 1))
+              (old (emacsvox-eat--gnu-screen-resume prior before new))
+              ((or (not (eq emacsvox-eat-application-profile 'vim))
+                   (and (emacsvox-eat--vim-visible-p old) (emacsvox-eat--vim-visible-p new)))))
+    (setq emacsvox-eat--mux-request nil)
+    (if (eq emacsvox-eat-application-profile 'vim)
+        (progn
+          (setq emacsvox-eat--vim-suspended nil)
+          (emacsvox-eat--vim-record-key event 1 old))
+      (let ((emacsvox-eat--screen-snapshot old))
+        (emacsvox-eat--record-navigation-intent
+         (emacsvox-eat--navigation-direction event) (emacsvox-eat--input-navigation-unit event 1))))
+    old))
+
 (defconst emacsvox-eat--mux-prefix-keys '((?\C-a . screen) (?\C-b . tmux))
   "Default prefix events and the programs that consume them.")
 
@@ -1376,8 +1414,9 @@ text.  Only unambiguous deletion keys can give a cue on their own."
           (progn
             (emacsvox-eat--commit-deletion serial)
             (unless (emacsvox-eat--mux-pane-key event count)
-              (when-let* ((control (emacsvox-eat--mux-input-control)))
-                (emacsvox-eat--mux-control-key control event action count)))
+              (if-let* ((control (emacsvox-eat--mux-input-control)))
+                  (emacsvox-eat--mux-control-key control event action count)
+                (emacsvox-eat--notice-motion event count)))
             (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-after-send)))
         (emacsvox-eat--cancel-terminal-action)))
     result))

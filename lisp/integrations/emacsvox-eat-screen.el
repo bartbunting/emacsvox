@@ -501,8 +501,11 @@ Keep the original screen intact for explicit review."
                              (emacsvox-eat--tmux-window (car rows))
                              (emacsvox-eat--screen-caption screen (car rows) 0))))
          (last (and outer (nth (1- height) rows)))
+         ;; Only the comparison screen can have a covered caption. Its
+         ;; identity comes from the restored numbered window.
          (bottom (and last
-                      (or (and (eq (car notice) (1- height)) (cadr notice))
+                      (or (plist-get screen :covered-caption)
+                          (and (eq (car notice) (1- height)) (cadr notice))
                           (emacsvox-eat--tmux-window last)
                           (emacsvox-eat--screen-caption screen last))))
          (inside (and top bottom (not (plist-get screen :layout))

@@ -96,6 +96,7 @@
                   "emacsvox-eat-input" ())
 (declare-function emacsvox-eat--current-navigation-intent
                   "emacsvox-eat-input" ())
+(declare-function emacsvox-eat--resume-notice-motion "emacsvox-eat-input" (prior before new))
 (declare-function emacsvox-eat--deletion-intent-current-p
                   "emacsvox-eat-input" (intent))
 (declare-function emacsvox-eat--kill-review-buffer
@@ -1029,14 +1030,21 @@ control in place.  A prompt that was hidden must be recognised anew."
   ;; An echo split across updates can look like a progress indicator.
   ;; End the burst without retaining or classifying the protected row.
   (let* ((before emacsvox-eat--outer-screen)
-         (old emacsvox-eat--screen-snapshot)
-         (pager (or (plist-get old :pager)
+         (snapshot emacsvox-eat--screen-snapshot)
+         (pager (or (plist-get snapshot :pager)
                     (plist-get (plist-get emacsvox-eat--alternate-submission :pager-action) :area)))
          (new (if (eq emacsvox-eat--output-skip-row-p 'protected)
                   (progn (emacsvox-eat--cancel-quiescence) nil)
                 (emacsvox-eat--mux-view
-                 old (or before old) (emacsvox-eat--capture-view t (plist-get pager :direct) (or before old)))))
+                 snapshot (or before snapshot)
+                 (emacsvox-eat--capture-view t (plist-get pager :direct) (or before snapshot)))))
          (control (plist-get new :mux-control))
+         ;; A single redraw can both uncover a caption and move the
+         ;; application cursor. Validate the old window before comparing.
+         (old (or (and new before (not control) (not emacsvox-eat--pending-window-origin)
+                       (eq (plist-get (plist-get snapshot :mux-control) :kind) 'notice)
+                       (emacsvox-eat--resume-notice-motion (plist-get snapshot :mux-control) before new))
+                  snapshot))
          (prior (plist-get old :mux-control))
          (navigation (and new (emacsvox-eat--current-navigation-intent)))
          (window-changed (emacsvox-eat--window-changed-p old new))

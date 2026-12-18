@@ -3124,8 +3124,89 @@ SECOND selects the bottom or right region.  Each region has five rows."
            '(:key ?\C-s) "\e[5;1H\e[7mI-search: \e[m\e[2;1H"
            '(:wait 100) '(:speech "Incremental search forward")
            '(:key ?w) "\e[5;11H\e[7mw\e[m\e[3;1H" '(:wait 100) '(:speech ?w)
-           '(:key escape) "\e[5;1H\e[K\e[3;1H" '(:wait 100) '(:speech "work$")
-           '(:key right) "\e[3;2H" '(:wait 100) '(:speech ?o)))))
+           ;; Screen waits for an Escape sequence and clears the field
+           ;; with spaces. The next arrow can also clear the exit notice.
+           '(:key escape) '(:wait 310) '(:speech)
+           (concat "\e[5;1H" (make-string 60 ?\s) "\e[3;1H") '(:wait 100) '(:speech "work$")
+           '(:key right) "\e[3;2H" '(:wait 100) '(:speech ?o)
+           '(:key ?q) (emacsvox-eat-test--gnu-message "Copy mode aborted")
+           '(:wait 110) '(:speech "Copy mode cancelled")
+           '(:key up) (concat "\e[6;1H\e[7m" (format "%-60s" "   0 shell") "\e[m\e[3;7Hecho first")
+           '(:wait 110) '(:speech "echo first")))))
+
+(ert-deftest emacsvox-eat-gnu-screen-resume-vim ()
+  "A motion can dismiss a copy notice and move the Vim cursor in one redraw."
+  (dolist (nested '(nil t))
+    (let ((bar (emacsvox-eat-test--gnu-caption)))
+      (emacsvox-eat-test--replay
+       60 (if nested 7 6)
+       (list (concat "\e[?1049h" (when nested "\e[7;1H[lab] 0:ssh*")
+                     bar "\e[Halpha\r\nbeta\r\ngamma\e[5;1H3,1 All\e[3;1H")
+             '(:wait 100) '(:speech)
+             (lambda () (emacsvox-eat--set-application-profile 'vim))
+             '(:key ?\C-a) '(:key ?\[)
+             (emacsvox-eat-test--gnu-message "Copy mode - Column 1 Line 3(+100)")
+             '(:wait 110) (list :speech (concat (when nested "Screen. ") "Copy mode. Row 3, column 1"))
+             '(:key up) (concat bar "\e[5;1H3,1 All\e[2;1H") '(:wait 110) '(:speech "beta")
+             '(:key ?q) (emacsvox-eat-test--gnu-message "Copy mode aborted")
+             '(:wait 110) '(:speech "Copy mode cancelled")
+             '(:key ?k) (concat bar "\e[5;1H2,1 All\e[2;1H") '(:wait 110) '(:speech "beta")
+             '(:sent "\C-a[\e[Aqk"))))))
+
+(ert-deftest emacsvox-eat-gnu-screen-resume-history ()
+  "Respect the restored window when an arrow dismisses a status message."
+  (dolist (change '(same redraw switch delayed changed interrupted))
+    (ert-info ((format "Restoring %s" change))
+      (emacsvox-eat-test--replay
+       60 6
+       (list (concat "\e[?1049h" (emacsvox-eat-test--gnu-caption) "\e[Hhost$ ")
+             '(:wait 100) '(:speech)
+             '(:key ?\C-a) '(:key ?n)
+             (concat (when (eq change 'changed) "\e[2;1Hother output")
+                     (emacsvox-eat-test--gnu-message "No other window."))
+             '(:wait 110) '(:speech "No other window.")
+             '(:key up)
+             (pcase change
+               ('delayed '(:wait 5000))
+               ('redraw (emacsvox-eat-test--gnu-message "No other window."))
+               ('interrupted #'emacsvox-eat--interrupt-interaction)
+               (_ '(:wait 5)))
+             '(:wait 100) '(:speech)
+             (concat (emacsvox-eat-test--gnu-caption (when (eq change 'switch) "   1 files"))
+                     "\e[1;7Hecho history")
+             '(:wait 110)
+             (pcase change
+               ((or 'same 'redraw) '(:speech "echo history"))
+               ('switch '(:speech "Window 1, files"))
+               (_ '(:speech)))
+             '(:sent "\C-an\e[A"))))))
+
+(ert-deftest emacsvox-eat-gnu-screen-resume-region ()
+  "A message at the bottom can obscure the focus in any region."
+  (dolist (layout '(screen-h screen-v))
+    (dolist (second '(nil t))
+      (ert-info ((format "Restoring %s second=%s" layout second))
+        (cl-labels ((draw (input)
+                      (emacsvox-eat-test--pane layout (list "first" (concat "host$ " input))
+                                                "PRIVATE" second)))
+          (let ((row (if (eq layout 'screen-h) 12 6)))
+            (emacsvox-eat-test--replay
+             41 row
+             (list (concat "\e[?1049h" (draw "")) '(:wait 100) '(:speech)
+                   '(:key ?\C-a) '(:key ?r)
+                   (format "\e[%d;1H\e[7m-wrap\e[m  \b\b" row)
+                   '(:wait 110) '(:speech "Wrap off")
+                   '(:key up) (draw "echo hi") '(:wait 110) '(:speech "echo hi")
+                   '(:key down) (draw "") '(:wait 110) '(:speech "Empty terminal input")
+                   '(:key ?\C-a) '(:key ?r)
+                   (format "\e[%d;1H\e[7m+wrap\e[m  \b\b" row)
+                   '(:wait 110) '(:speech "Wrap on")
+                   '(:key up) (emacsvox-eat-test--pane layout '("first" "host$ PRIVATE") "B" (not second))
+                   '(:wait 110)
+                   (list :speech (if (eq layout 'screen-h)
+                                     (if second "Window 0, shell, top region" "Window 1, shell, bottom region")
+                                   (if second "Window 0, shell, left region" "Window 1, shell, right region")))
+                   '(:sent "\C-ar\e[A\e[B\C-ar\e[A")))))))))
 
 (ert-deftest emacsvox-eat-gnu-screen-copy-append ()
   "A completed append, even in the title, speaks the count and releases copy mode."
