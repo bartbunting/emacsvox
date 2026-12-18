@@ -1,0 +1,110 @@
+;;; emacsvox-eat-action.el --- Pending terminal actions  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Emacsvox contributors
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;; Author: Emacsvox contributors
+;; Maintainer: Emacsvox contributors
+;; Keywords: accessibility, terminals
+;; URL: https://github.com/bartbunting/emacsvox
+
+;; This file is part of Emacsvox.
+;;
+;; Emacsvox is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation; either version 2, or (at your option)
+;; any later version.
+;;
+;; Emacsvox is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; Keep one deadline per application action.  A callback has to match
+;; both the terminal generation and the current action in its buffer.
+
+;;; Code:
+
+(defvar emacsvox-eat--generation)
+(defvar emacsvox-eat--update-serial)
+
+(defvar-local emacsvox-eat--interaction-interrupted nil
+  "Withhold delayed application feedback until the next terminal input.")
+
+(defvar-local emacsvox-eat--activity-action nil
+  "Action awaiting a change in the current application.")
+
+(defun emacsvox-eat--cancel-activity-action ()
+  "Forget this application's pending action without changing its display."
+  (when-let* ((timer (plist-get emacsvox-eat--activity-action :timer)))
+    (cancel-timer timer))
+  (setq emacsvox-eat--activity-action nil))
+
+(defun emacsvox-eat--interrupt-activity-action ()
+  "Prevent an interrupted redraw from starting a new announcement.
+A resize or window change can erase all evidence of the previous
+application before its answer arrives. Resume with the next key."
+  (when emacsvox-eat--activity-action
+    (setq emacsvox-eat--interaction-interrupted t)
+    (emacsvox-eat--cancel-activity-action)))
+
+(defun emacsvox-eat--expire-activity-action (buffer generation action expired)
+  "Release ACTION in BUFFER for GENERATION and notify EXPIRED once."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (when (and (= generation emacsvox-eat--generation) (eq action emacsvox-eat--activity-action))
+        (emacsvox-eat--cancel-activity-action)
+        (funcall expired action)))))
+
+(defun emacsvox-eat--schedule-activity (plan delay expired)
+  "Start PLAN for DELAY seconds and call EXPIRED on timeout.
+Reserve the changing fields before associating the timer with the action.
+All updates must preserve its identity and original deadline."
+  (let ((action (append (list :timer nil :entry nil :partial nil
+                              :deadline (+ (float-time) delay))
+                        plan)))
+    (emacsvox-eat--cancel-activity-action)
+    (setq emacsvox-eat--activity-action action)
+    (setf (plist-get action :timer)
+          (run-at-time delay nil #'emacsvox-eat--expire-activity-action
+                       (current-buffer) emacsvox-eat--generation action expired))
+    action))
+
+(defvar emacsvox-eat--preparing-input nil
+  "Non-nil while the input adapter prepares a key or line for delivery.")
+
+(defvar emacsvox-eat--prepared-input nil
+  "Provisional application or shell operation for the current send.")
+
+(defun emacsvox-eat--when-delivered (function &rest arguments)
+  "Run FUNCTION with ARGUMENTS once delivery is confirmed.
+When processing a delivered event directly there is no send to await."
+  (if emacsvox-eat--preparing-input
+      (setq emacsvox-eat--prepared-input
+            (list (current-buffer) emacsvox-eat--generation emacsvox-eat--update-serial function arguments))
+    (apply function arguments)))
+
+(defun emacsvox-eat--commit-input ()
+  "Apply a successful send only to its original terminal and display."
+  (when-let* ((pending emacsvox-eat--prepared-input))
+    (setq emacsvox-eat--prepared-input nil)
+    (when (and (eq (car pending) (current-buffer))
+               (= (nth 1 pending) emacsvox-eat--generation)
+               (= (nth 2 pending) emacsvox-eat--update-serial))
+      (apply (nth 3 pending) (nth 4 pending)))))
+
+(defun emacsvox-eat--pending-document ()
+  "Return the action awaiting a document redraw, if any."
+  (and (plist-get emacsvox-eat--activity-action :origin) emacsvox-eat--activity-action))
+
+(defun emacsvox-eat--end-document-action ()
+  "Stop waiting for a document when a prompt or new input takes over."
+  (when (emacsvox-eat--pending-document) (emacsvox-eat--cancel-activity-action)))
+
+(provide 'emacsvox-eat-action)
+;;; emacsvox-eat-action.el ends here

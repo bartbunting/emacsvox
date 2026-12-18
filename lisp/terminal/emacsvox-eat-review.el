@@ -301,13 +301,13 @@ An unresolved split must never widen the request to a whole terminal."
        (delq nil (list (unless (string-empty-p (plist-get activity :field))
                          (concat "Filter " (plist-get activity :field)))
                        (emacsvox-eat--finder-result nil activity 'open)))))
-     ((and (not (or vim activity pager (plist-get emacsvox-eat--alternate-submission :pager-action)))
+     ((and (not (or vim activity pager (emacsvox-eat--pending-document)))
            (emacsvox-eat--review-question screen area)))
      (t
       (let ((body
              (cond
               (vim (emacsvox-eat--vim-review-rows screen))
-              ((plist-get emacsvox-eat--alternate-submission :pager-action) nil)
+              ((emacsvox-eat--pending-document) nil)
               (pager
                (emacsvox-eat--less-page-rows
                 area (emacsvox-eat--pager-document screen area) (emacsvox-eat--pager-prompt screen)))
@@ -392,7 +392,7 @@ session names and application text."
          (layout (plist-get screen :layout))
          (area (and (plist-get screen :size) (emacsvox-eat--application-area screen)))
          (activity (plist-get screen :activity))
-         (pending (plist-get emacsvox-eat--alternate-submission :pager-action))
+         (pending (emacsvox-eat--pending-document))
          (pager (or (plist-get screen :pager) (plist-get pending :area)))
          (direct (or (plist-get pager :direct) (plist-get activity :direct)))
          (locations (or (and (eq (plist-get control :kind) 'blank) (emacsvox-eat--mux-path control))

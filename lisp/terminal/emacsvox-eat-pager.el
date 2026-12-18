@@ -215,6 +215,27 @@ checking the extent of the change, but keep them in the spoken page."
              (seq-every-p #'string-blank-p (seq-take old start))
              (seq-every-p #'string-blank-p (nthcdr end old))))))
 
+(defun emacsvox-eat--pager-plan (screen area filename direction)
+  "Describe a launch of FILENAME or movement in DIRECTION in AREA of SCREEN."
+  (list :before (list :kind 'pager :area area :direct (plist-get area :direct))
+        :operation (cond (filename 'open) (direction 'scroll) (t 'page))
+        :origin screen :area area :filename filename :direction direction
+        :waiting (if direction 'waiting-for-scroll 'waiting-for-pager)
+        :expiry (if direction 'scroll-unconfirmed 'page-incomplete)
+        :prompt-cleared nil))
+
+(defun emacsvox-eat--pager-update (action old new current)
+  "Classify evidence for ACTION from OLD to NEW with CURRENT document bounds."
+  (let ((area (plist-get action :area)))
+    (cond
+     ((or (plist-get current :notice)
+          (and (plist-get old :alternate-screen) (not (plist-get new :alternate-screen)))
+          (not (equal (plist-get old :size) (plist-get new :size)))
+          (not (emacsvox-eat--same-area-p area (emacsvox-eat--application-area new (plist-get area :direct)))))
+      'cancel)
+     ((string-blank-p (or (nth (1- (plist-get area :bottom)) (plist-get new :rows)) ""))
+      'cleared))))
+
 (defun emacsvox-eat--pager-result (action before screen now)
   "Check ACTION from BEFORE against SCREEN at NOW.
 Compare with the screen at the key press even across several redraws."

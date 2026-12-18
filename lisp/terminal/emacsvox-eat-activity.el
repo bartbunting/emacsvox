@@ -31,6 +31,7 @@
 
 ;;; Code:
 
+(require 'emacsvox-eat-pager)
 (require 'emacsvox-eat-finder)
 (require 'emacsvox-eat-mixer)
 (require 'emacsvox-eat-dialogue)
@@ -47,36 +48,9 @@
 (defconst emacsvox-eat--activity-view-timeout 3.0
   "Maximum association in seconds for a full application view repaint.")
 
-(defvar-local emacsvox-eat--activity-action nil
-  "Action awaiting a change in the current application.")
-
-(defun emacsvox-eat--cancel-activity-action ()
-  "Forget this application's pending action without changing its display."
-  (when-let* ((timer (plist-get emacsvox-eat--activity-action :timer)))
-    (cancel-timer timer))
-  (setq emacsvox-eat--activity-action nil))
-
-(defun emacsvox-eat--interrupt-activity-action ()
-  "Prevent an interrupted redraw from starting a new announcement.
-A resize or window change can erase all evidence of the previous
-application before its answer arrives. Resume with the next key."
-  (when emacsvox-eat--activity-action
-    (setq emacsvox-eat--interaction-interrupted t)
-    (emacsvox-eat--cancel-activity-action)))
-
-(defun emacsvox-eat--expire-activity-action (buffer action)
-  "Release ACTION if it still belongs to BUFFER."
-  (when (buffer-live-p buffer)
-    (with-current-buffer buffer
-      (when (eq action emacsvox-eat--activity-action)
-        (unless (eq (plist-get action :operation) 'launch)
-          (emacsvox-eat--diagnose-output 'retained 'activity-unconfirmed))
-        (emacsvox-eat--cancel-activity-action)
-        (emacsvox-eat--unconfirmed-entry action)))))
-
 (defun emacsvox-eat--begin-activity-action (activity operation &optional edit count)
   "Wait for OPERATION in ACTIVITY, optionally verifying EDIT of COUNT keys."
-  (let* ((delay (pcase operation
+  (let ((delay (pcase operation
                   ('view emacsvox-eat--activity-view-timeout)
                   ('open (if (eq (plist-get activity :kind) 'patch)
                              emacsvox-eat--activity-view-timeout
@@ -86,16 +60,53 @@ application before its answer arrives. Resume with the next key."
                        emacsvox-eat--activity-view-timeout
                      emacsvox-eat--navigation-timeout))
                   ((or 'launch 'edit) emacsvox-eat--completion-timeout)
-                  (_ emacsvox-eat--navigation-timeout)))
-         ;; Reserve mutable slots so updates preserve the identity held
-         ;; by the expiry timer even when plist-put prepends new keys.
-         (action (list :before activity :operation operation :edit edit :count count
-                       :timer nil :entry nil :partial nil :deadline (+ (float-time) delay))))
-    (emacsvox-eat--cancel-activity-action)
-    (setq emacsvox-eat--activity-action
-          (plist-put action :timer
-                     (run-at-time delay nil
-                                  #'emacsvox-eat--expire-activity-action (current-buffer) action)))))
+                  (_ emacsvox-eat--navigation-timeout))))
+    (emacsvox-eat--schedule-activity
+     (list :before activity :operation operation :edit edit :count count
+           :expiry (unless (eq operation 'launch) 'activity-unconfirmed))
+     delay #'emacsvox-eat--activity-expired)))
+
+(defun emacsvox-eat--activity-expired (action)
+  "Retain the reason for expiring ACTION and finish a deferred entry."
+  (when-let* ((reason (plist-get action :expiry)))
+    (emacsvox-eat--diagnose-output 'retained reason))
+  (emacsvox-eat--unconfirmed-entry action))
+
+(defun emacsvox-eat--begin-pager-action (screen area timeout &optional filename direction)
+  "Associate a document in AREA of SCREEN with a fixed TIMEOUT.
+FILENAME suggests a launch.  DIRECTION requests a line instead of a page."
+  (let ((plan (emacsvox-eat--pager-plan screen area filename direction)))
+    (emacsvox-eat--schedule-activity plan timeout #'emacsvox-eat--activity-expired)
+    (emacsvox-eat--diagnose-output 'waiting (plist-get plan :waiting))))
+
+(defun emacsvox-eat--pending-page-result (screen)
+  "Check the pending action against SCREEN, including before a second key."
+  (when-let* ((action (emacsvox-eat--pending-document)))
+    (emacsvox-eat--pager-result action (plist-get action :origin) screen (float-time))))
+
+(defun emacsvox-eat--observe-document (old new)
+  "Maintain document identity and pending evidence across OLD and NEW."
+  (let* ((action (emacsvox-eat--pending-document))
+         (area (emacsvox-eat--continuing-pager old new action)))
+    (when action
+      (pcase (emacsvox-eat--pager-update action old new area)
+        ('cancel (emacsvox-eat--cancel-activity-action))
+        ('cleared (setf (plist-get action :prompt-cleared) t))))
+    (cond
+     (area (plist-put new :pager area))
+     ((or (plist-get old :pager) (plist-get old :pager-resize))
+      (emacsvox-eat--resize-pager old new (float-time) emacsvox-eat--navigation-timeout))
+     (t new))))
+
+(defun emacsvox-eat--settled-reply (screen)
+  "Check SCREEN for a shell reply, including an unsuccessful launch."
+  (let* ((action (emacsvox-eat--pending-document))
+         (origin (plist-get action :origin))
+         (launch (and (eq (plist-get action :operation) 'open)
+                      (plist-get origin :alternate-screen) origin))
+         (reply (emacsvox-eat--alternate-reply screen launch)))
+    (when (and launch reply) (emacsvox-eat--cancel-activity-action))
+    reply))
 
 (defun emacsvox-eat--activity-output-p (activity)
   "Whether ACTIVITY may present automatic results in this terminal."
@@ -119,7 +130,8 @@ application before its answer arrives. Resume with the next key."
              ((or (memq direction '(up down)) (memq event '(14 16 prior next))) 'move)
              ((or action (and (characterp event) (>= event 32))) 'edit))))))
     (if operation
-        (emacsvox-eat--begin-activity-action activity operation action count)
+        (emacsvox-eat--when-delivered #'emacsvox-eat--begin-activity-action
+                                     activity operation action count)
       (emacsvox-eat--cancel-activity-action))
     operation))
 
@@ -146,6 +158,20 @@ Require the same command and prompt before speaking intervening results."
     (if (and (zerop (plist-get screen :cursor-column)) (string-blank-p line))
         (list :prompt prompt :row (1- row) :fingerprint (secure-hash 'sha256 first))
       (list :prompt prompt :row row :fingerprint (secure-hash 'sha256 line)))))
+
+(defun emacsvox-eat--commit-submission (screen prompt file)
+  "Begin the reply to a delivered command in SCREEN.
+PROMPT identifies a clear.  FILE identifies a possible opening document."
+  (let ((alternate (plist-get screen :alternate-screen)))
+    (cond
+     (prompt (emacsvox-eat--expect-shell-reply screen prompt))
+     (file
+      (emacsvox-eat--begin-pager-action
+       screen (emacsvox-eat--application-area screen (not alternate))
+       emacsvox-eat--completion-timeout file))
+     (t
+      (unless (or emacsvox-eat--submitted-paste emacsvox-eat--paste-echo) (emacsvox-eat--remember-caller screen))
+      (when alternate (emacsvox-eat--expect-shell-reply screen))))))
 
 (defun emacsvox-eat--remember-caller (screen)
   "Remember a possible calling shell before SCREEN scrolls or clears.
@@ -265,7 +291,7 @@ continues to own its display when automatic feedback is disabled."
                    (or (eq operation 'launch) (eq (plist-get previous :kind) 'patch))
                    (emacsvox-eat--dialogue-remains old new box area 'question))))
          (current (unless (or resumed (plist-get new :pager)
-                              (plist-get emacsvox-eat--alternate-submission :pager-action))
+                              (emacsvox-eat--pending-document))
                     (or (emacsvox-eat--finder-display new area)
                         (emacsvox-eat--mixer-display new area)
                         (emacsvox-eat--dialogue-display new area previous)

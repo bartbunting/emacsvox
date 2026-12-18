@@ -32,6 +32,7 @@
 
 ;;; Code:
 
+(require 'emacsvox-eat-action)
 (require 'emacsvox-eat-layout)
 (eval-when-compile (require 'cl-lib))
 (defvar eat-terminal)
@@ -45,7 +46,6 @@
 (defvar emacsvox-eat--terminal-id)
 (defvar emacsvox-eat--secure-input-active-p)
 (declare-function emacsvox-eat--foreground-p "emacsvox-eat-core" ())
-(declare-function emacsvox-eat--unconfirmed-entry "emacsvox-eat-core" (action))
 (declare-function emacsvox-eat--remember-exit-position "emacsvox-eat-core" ())
 (declare-function eat-term-beginning "eat" (terminal))
 (declare-function eat-term-display-beginning "eat" (terminal))
@@ -139,9 +139,6 @@ Each row holds text or (TEXT . CUT) while a possible meter is unconfirmed.")
 (defvar-local emacsvox-eat--interpretation-paused nil
   "Whether automatic screen and raw input feedback are paused for this process.")
 
-(defvar-local emacsvox-eat--interaction-interrupted nil
-  "Withhold delayed application feedback until the next terminal input.")
-
 (defvar-local emacsvox-eat--last-decision nil
   "Fixed reason for the latest EAT speech decision, without terminal text.")
 
@@ -149,12 +146,15 @@ Each row holds text or (TEXT . CUT) while a possible meter is unconfirmed.")
   "Whether the next reply may contain a multiline input echo.")
 
 (defvar-local emacsvox-eat--alternate-submission nil
-  "Redacted screen for one foreground shell reply or pager action.")
+  "Redacted screen for one foreground shell reply.")
+
+(defun emacsvox-eat--expect-shell-reply (screen &optional prompt)
+  "Keep SCREEN as the boundary of the next reply or redraw of PROMPT."
+  (setq emacsvox-eat--alternate-submission
+        (if prompt (cons :clear-prompt (cons prompt screen)) screen)))
 
 (defun emacsvox-eat--cancel-submission ()
-  "Release the pending terminal reply and its deadline, if any."
-  (when-let* ((timer (plist-get emacsvox-eat--alternate-submission :timer)))
-    (cancel-timer timer))
+  "Release the pending shell reply."
   (setq emacsvox-eat--alternate-submission nil))
 
 (defvar-local emacsvox-eat--submitted-menu nil
@@ -273,6 +273,7 @@ INSERT means more input may extend the last pasted row."
     (setf (plist-get emacsvox-eat--screen-snapshot :pager-resize) nil))
   (emacsvox-eat--forget-submitted-menu)
   (emacsvox-eat--cancel-submission)
+  (emacsvox-eat--end-document-action)
   (emacsvox-eat--forget-progress-tail)
   (emacsvox-eat--clear-unfinished-output)
   ;; Another key can arrive before the program finishes echoing protected
@@ -402,6 +403,7 @@ escape parsing or shell-prompt guessing is performed here."
        ;; A marked prompt owns its feedback, even when its end marker
        ;; arrives after the visible text has already settled.
        (emacsvox-eat--cancel-submission)
+       (emacsvox-eat--end-document-action)
        (emacsvox-eat--prune-prompt-ranges)
        (when (>= (length emacsvox-eat--prompt-ranges)
                  emacsvox-eat--maximum-output-lines)
@@ -1311,29 +1313,6 @@ Unlike a submitted command the cursor can be in the middle of the row."
               ((emacsvox-eat--alternate-prompt screen input)))
     input))
 
-(defun emacsvox-eat--expire-pager-action (buffer action)
-  "Release an unanswered ACTION only if BUFFER still owns it."
-  (when (buffer-live-p buffer)
-    (with-current-buffer buffer
-      (when (eq action (plist-get emacsvox-eat--alternate-submission :pager-action))
-        (emacsvox-eat--cancel-submission)
-        (emacsvox-eat--diagnose-output
-         'retained (if (plist-get action :direction) 'scroll-unconfirmed 'page-incomplete))
-        (emacsvox-eat--unconfirmed-entry action)))))
-
-(defun emacsvox-eat--begin-pager-action (screen area timeout &optional filename direction)
-  "Wait up to TIMEOUT seconds for a change to SCREEN in AREA.
-FILENAME identifies an opening page, DIRECTION a single line scroll.
-With neither, expect a page turn."
-  (let* ((action (list :area area :filename filename :prompt-cleared nil
-                       :direction direction :entry nil
-                       :deadline (+ (float-time) timeout)))
-         (timer (run-at-time timeout nil #'emacsvox-eat--expire-pager-action
-                             (current-buffer) action)))
-    (emacsvox-eat--diagnose-output 'waiting (if direction 'waiting-for-scroll 'waiting-for-pager))
-    (setq emacsvox-eat--alternate-submission
-          (append (list :pager-action action :timer timer) screen))))
-
 (defun emacsvox-eat--scroll-position-p (before after area end)
   "Whether END is at the scrolling edge of AREA in AFTER.
 A program can reserve the last row for a meter.  If that row
@@ -1423,23 +1402,13 @@ An Emacs window can change the height while a shell is answering.
 For alternate screens, require the same width and the same rows through
 the command, even if the window closes before the prompt returns."
   (let* ((before emacsvox-eat--alternate-submission)
-         (action (plist-get before :pager-action))
-         (area (plist-get action :area))
          (previous (plist-get old :size))
          (size (plist-get new :size)))
     (cond
      ((or (and (not (plist-get new :alternate-screen))
                (plist-get old :alternate-screen))
-          (not (equal (car previous) (car size)))
-          (and action (not (equal previous size))))
+          (not (equal (car previous) (car size))))
       (emacsvox-eat--cancel-submission))
-     (action
-      (cond
-       ((not (emacsvox-eat--same-area-p
-              area (emacsvox-eat--application-area new (plist-get area :direct))))
-        (emacsvox-eat--cancel-submission))
-       ((string-blank-p (or (nth (1- (plist-get area :bottom)) (plist-get new :rows)) ""))
-        (setf (plist-get action :prompt-cleared) t))))
      ;; A direct clear erases its command.  Once the shell has started
      ;; answering, a height change that preserves the entire display
      ;; and cursor leaves that reply intact.
@@ -1487,7 +1456,7 @@ After clear, only the first application row can contain text."
 
 (defun emacsvox-eat--running-area-p (before screen area)
   "Whether SCREEN can extend a pending reply from BEFORE in AREA."
-  (and (not (or (plist-get before :pager-action) (plist-get before :clear-prompt)
+  (and (not (or (plist-get before :clear-prompt)
                 (plist-get before :height-changed) (plist-get screen :activity)
                 (plist-get screen :activity-exit) (plist-get screen :mux-control)
                 (plist-get screen :pager) (eq (plist-get screen :cursor-type) :invisible)
@@ -1531,15 +1500,11 @@ multiplexer AREA as BEFORE.  Leave questions to the dialogue reader."
     (setq emacsvox-eat--alternate-submission (append (list :running-prompt prompt) screen))
     (cons nil body)))
 
-(defun emacsvox-eat--alternate-reply (screen)
+(defun emacsvox-eat--alternate-reply (screen &optional launch)
   "Return the optional prompt and newly completed rows in SCREEN once.
-While a command runs, advance only across verified output in its pane."
-  (when-let* ((before emacsvox-eat--alternate-submission)
-              ;; A failed opening command can still produce a shell reply.
-              ;; A page turn cannot.  Direct launch errors use main output.
-              ((or (not (plist-get before :pager-action))
-                   (and (plist-get before :alternate-screen)
-                        (plist-get (plist-get before :pager-action) :filename)))))
+Use LAUNCH as the reply boundary for an application that may have
+failed to start.  Only a confirmed shell return can answer it."
+  (when-let* ((before (or launch emacsvox-eat--alternate-submission)))
     (let* ((clear-prompt (plist-get before :clear-prompt))
            (area (emacsvox-eat--application-area screen))
            (rows (plist-get screen :rows))
@@ -1569,7 +1534,7 @@ While a command runs, advance only across verified output in its pane."
        ((and (plist-get before :height-changed) (not prompt)) nil)
        ((null row)
         ;; The first part of an opening redraw may erase the input row.
-        (unless (plist-get before :pager-action) (emacsvox-eat--cancel-submission)))
+        (unless launch (emacsvox-eat--cancel-submission)))
        ((and prompt (< row end))
         (when-let* ((input (nth (plist-get before :cursor-row) (plist-get before :rows)))
                     (input (substring input (or (car (plist-get before :shell-start)) 0)))
@@ -1586,7 +1551,7 @@ While a command runs, advance only across verified output in its pane."
             ;; A second command can arrive in the same redraw.
             (unless (seq-some (lambda (line) (string-prefix-p prompt line)) rows)
               (cons prompt rows)))))
-       (t (emacsvox-eat--running-reply before screen area row end))))))
+       ((not launch) (emacsvox-eat--running-reply before screen area row end))))))
 
 (defun emacsvox-eat--complete-output-rows (diff snapshot)
   "Return conservative complete output rows represented by DIFF and SNAPSHOT.
@@ -1810,7 +1775,7 @@ Use the same submitted row as a completed reply.  Keep the question
 audible even if the preceding explanation exceeds the output limit."
   (when-let* ((before emacsvox-eat--alternate-submission)
               ((plist-get screen :alternate-screen))
-              ((not (or (plist-get before :pager-action) (plist-get before :height-changed)
+              ((not (or (plist-get before :height-changed)
                         (plist-get screen :mux-control) emacsvox-eat--interaction-interrupted
                         emacsvox-eat--secure-input-active-p emacsvox-eat--submitted-paste)))
               (boundary (emacsvox-eat--question-at-cursor screen))

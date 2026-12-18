@@ -36,6 +36,7 @@
 ;; - `emacsvox-eat-gnu-screen' follows GNU Screen controls in the active region.
 ;; - `emacsvox-eat-focus' owns focus inference and navigation feedback.
 ;; - `emacsvox-eat-output' owns prompt boundaries and output collection.
+;; - `emacsvox-eat-action' associates delivered input with one deadline.
 ;; - `emacsvox-eat-activity' coordinates actions across application redraws.
 ;; - `emacsvox-eat-pager' identifies documents, prompts and page changes.
 ;; - `emacsvox-eat-finder' identifies the query and current fzf choice.

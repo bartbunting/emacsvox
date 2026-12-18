@@ -383,7 +383,6 @@ reaches this advice."
     ;; Line mode keeps the draft outside the display.  Remember only the
     ;; visible prompt when the single command will erase its own row.
     (let* ((screen (emacsvox-eat--dialogue-shell-view emacsvox-eat--screen-snapshot))
-           (alternate (plist-get screen :alternate-screen))
            (command "clear")
            (file (emacsvox-eat--less-filename (emacsvox-eat--alternate-shell-input screen)))
            (prompt
@@ -394,16 +393,7 @@ reaches this advice."
                                     command))
                     (emacsvox-eat--alternate-prompt screen)))
               (emacsvox-eat--alternate-prompt screen command))))
-      (cond
-       (prompt
-        (setq emacsvox-eat--alternate-submission (append (list :clear-prompt prompt) screen)))
-       (file
-        (emacsvox-eat--begin-pager-action
-         screen (emacsvox-eat--application-area screen (not alternate))
-         emacsvox-eat--completion-timeout file))
-       (t
-        (unless (or emacsvox-eat--submitted-paste emacsvox-eat--paste-echo) (emacsvox-eat--remember-caller screen))
-        (when alternate (setq emacsvox-eat--alternate-submission screen))))))
+      (emacsvox-eat--when-delivered #'emacsvox-eat--commit-submission screen prompt file)))
   (setq emacsvox-eat--alternate-multiline-input-p nil))
 
 (defun emacsvox-eat--interrupt-for-submit ()
@@ -477,11 +467,14 @@ NO-NEWLINE and edits before the terminal end leave speech running."
 
 (defun emacsvox--advice-eat-line-send-input-around (original &optional no-newline)
   "Call ORIGINAL with NO-NEWLINE and discard provisional feedback on failure."
-  (let (completed)
+  (let (emacsvox-eat--prepared-input completed)
     (unwind-protect
         (progn
-          (emacsvox--advice-eat-line-send-input-before no-newline)
-          (prog1 (funcall original no-newline) (setq completed t)))
+          (let ((emacsvox-eat--preparing-input t))
+            (emacsvox--advice-eat-line-send-input-before no-newline))
+          (prog1 (funcall original no-newline)
+            (setq completed t)
+            (emacsvox-eat--commit-input)))
       (unless completed (emacsvox-eat--cancel-terminal-action)))))
 
 (defconst emacsvox-eat--before-advice
@@ -540,15 +533,9 @@ NO-NEWLINE and edits before the terminal end leave speech running."
       (when (and (fboundp target)
                  (not (advice-member-p function target)))
         (advice-add target :around function '((name . emacsvox-state))))))
-  (when
-      (and
-       (fboundp 'eat-self-input)
-       (not
-        (advice-member-p
-         #'emacsvox--advice-eat-self-input-before 'eat-self-input)))
-    (advice-add
-     'eat-self-input :before #'emacsvox--advice-eat-self-input-before
-     '((name . emacsvox)))))
+  ;; The delivery guard now covers both preparation and sending.
+  (when (fboundp 'eat-self-input)
+    (advice-remove 'eat-self-input #'emacsvox--advice-eat-self-input-before)))
 
 (defun emacsvox-eat--tab-event-p (event)
   "Return non-nil when EVENT is a Tab key event."
@@ -1134,11 +1121,9 @@ padding and a known outer status row.  Require other rows to match."
     ;; A page can be visible before its speech timer fires. Preserve
     ;; its confirmed bounds when this key supersedes the announcement.
     (when-let* ((alternate-screen-p)
-                (pending (plist-get emacsvox-eat--alternate-submission :pager-action))
                 ((not (plist-get emacsvox-eat--screen-snapshot :pager)))
                 ((emacsvox-eat--automatic-eligible-p))
-                (result (emacsvox-eat--pager-result
-                         pending emacsvox-eat--alternate-submission emacsvox-eat--screen-snapshot (float-time))))
+                (result (emacsvox-eat--pending-page-result emacsvox-eat--screen-snapshot)))
       (setq emacsvox-eat--screen-snapshot
             (plist-put emacsvox-eat--screen-snapshot :pager (car result))))
     (unless (plist-get emacsvox-eat--screen-snapshot :activity)
@@ -1201,7 +1186,8 @@ padding and a known outer status row.  Require other rows to match."
       ;; Keep sending Return.  At the navigation prompt it asks less
       ;; for the same one-line scroll as Down.
       (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit))
-      (emacsvox-eat--begin-pager-action
+      (emacsvox-eat--when-delivered
+       #'emacsvox-eat--begin-pager-action
        emacsvox-eat--screen-snapshot pager emacsvox-eat--navigation-timeout
        nil (if (eq action 'submit) 'down direction)))
      (direction
@@ -1403,15 +1389,17 @@ Return is deliberately silent.  Wait for a visible removal before naming
 text.  Only unambiguous deletion keys can give a cue on their own."
   (let* ((event (or event last-command-event))
          (action (emacsvox-eat--raw-input-action event))
-         (serial (emacsvox-eat--begin-deletion action count))
-         completed
-         result)
+         emacsvox-eat--prepared-input serial completed result)
     (unwind-protect
         (progn
-          (setq result (funcall original count event)
+          (let ((emacsvox-eat--preparing-input t))
+            (emacsvox--advice-eat-self-input-before count event))
+          (setq serial (emacsvox-eat--begin-deletion action count)
+                result (funcall original count event)
                 completed t))
       (if completed
           (progn
+            (emacsvox-eat--commit-input)
             (emacsvox-eat--commit-deletion serial)
             (unless (emacsvox-eat--mux-pane-key event count)
               (if-let* ((control (emacsvox-eat--mux-input-control)))

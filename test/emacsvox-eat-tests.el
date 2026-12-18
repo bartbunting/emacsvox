@@ -13,6 +13,7 @@
   ;; otherwise select stale internal byte-code during source test runs.
   (dolist (file '("terminal/emacsvox-eat-screen.el"
                   "terminal/emacsvox-eat-layout.el"
+                  "terminal/emacsvox-eat-action.el"
                   "terminal/emacsvox-eat-pager.el"
                   "terminal/emacsvox-eat-output.el"
                   "terminal/emacsvox-eat-finder.el"
@@ -153,7 +154,7 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
            (intern (format "emacsvox--advice-%s-after" target))))
       (should (fboundp target))
       (should (advice-member-p function target))))
-  (should
+  (should-not
    (advice-member-p
     #'emacsvox--advice-eat-self-input-before 'eat-self-input))
   (should-not
@@ -2873,6 +2874,29 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
       (:wait 100) (:speech "one\ntwo")
       emacsvox-eat-speak-active-area (:speech "one\ntwo") (:sent "\r")))))
 
+(ert-deftest emacsvox-eat-pager-replay-replaced-action ()
+  "A superseded timeout cannot discard the next key or its opening bounds."
+  (let (earlier)
+    (emacsvox-eat-test--replay
+     40 6
+     (append
+      (emacsvox-eat-test--pager-start "[0] 0:bash*")
+      (list '(:key ?\s)
+            (lambda ()
+              (setq earlier emacsvox-eat--activity-action)
+              (should earlier)
+              (should-not emacsvox-eat--alternate-submission))
+            '(:key ?\s)
+            (lambda ()
+              (should-not (eq earlier emacsvox-eat--activity-action))
+              (emacsvox-eat--expire-activity-action
+               (current-buffer) emacsvox-eat--generation earlier #'ert-fail)
+              (emacsvox-eat--expire-activity-action
+               (current-buffer) (1- emacsvox-eat--generation) emacsvox-eat--activity-action #'ert-fail)))
+      '("\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:"
+        (:wait 100) (:speech "five\nsix\nseven\neight")
+        (:wait 2000) (:speech) (:sent "\r  "))))))
+
 (ert-deftest emacsvox-eat-pager-replay-failed-launch ()
   "A failed launch is a shell reply.  A later colon cannot revive it."
   (emacsvox-eat-test--replay
@@ -2905,8 +2929,12 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
     (emacsvox-eat-test--pager-start "[0] 0:bash*")
     (list (lambda ()
             (eat-term-set-parameter
-             eat-terminal 'input-function (lambda (&rest _) (error "Failed send")))
-            (should-error (eat-self-input 1 ?\s))))
+             eat-terminal 'input-function
+             (lambda (&rest _)
+               (should-not emacsvox-eat--activity-action)
+               (error "Failed send")))
+            (should-error (eat-self-input 1 ?\s))
+            (should-not emacsvox-eat--activity-action)))
     '("\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:"
       (:wait 2500) (:speech) (:sent "\r")))))
 
@@ -5077,7 +5105,7 @@ Keep the new page and never announce the superseded opening page."
         (list '(:key ?\s) overlay '(:wait 100) '(:speech)
               (lambda ()
                 (should-not (plist-get emacsvox-eat--screen-snapshot :pager))
-                (should-not (plist-get emacsvox-eat--alternate-submission :pager-action)))
+                (should-not (emacsvox-eat--pending-document)))
               '(:key ?\s)
               (concat "\e[Hnew\e[K\r\nselection\e[K\r\nmust\e[K\r\nwait\e[K\r\n:\e[K"
                       "\e[6;1H" (emacsvox-eat-test--status-row status) "\e[5;2H")

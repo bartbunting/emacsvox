@@ -59,7 +59,6 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-eat-screen)
 (require 'emacsvox-eat-output)
-(require 'emacsvox-eat-pager)
 (require 'emacsvox-eat-activity)
 (declare-function emacsvox-eat--speak-field-change "emacsvox-eat-input" (old new))
 (require 'emacsvox-eat-focus)
@@ -483,13 +482,10 @@ Do nothing when an input start is already known for the current prompt."
 If a direct application is still drawing, its existing action owns the
 orientation cue until confirmation, cancellation or the original timeout."
   (when (and (equal states '(t)) (not (eq emacsvox-eat-verbosity 'terse)))
-    (let* ((page (plist-get emacsvox-eat--alternate-submission :pager-action))
-           (action emacsvox-eat--activity-action)
+    (let* ((action emacsvox-eat--activity-action)
            (direct (plist-get (plist-get action :before) :direct)))
       (cond
        ((and (plist-get diff :less-page) (plist-get (plist-get snapshot :pager) :direct)) t)
-       ((and (plist-get page :filename) (plist-get (plist-get page :area) :direct))
-        (setf (plist-get page :entry) t))
        ((and direct
              (or (eq (plist-get action :operation) 'open)
                  (and (eq (plist-get action :operation) 'launch)
@@ -887,21 +883,19 @@ the terminal still existed instead of consulting its deleted cursor."
                     (setq prompt (plist-get reply :prompt)
                           diff (plist-put diff :activity-output (plist-get reply :output)))))
                 (when (and emacsvox-eat--automatic-feedback-allowed-p emacsvox-eat-autospeak)
-                  (if-let* ((result (emacsvox-eat--pager-result
-                                     (plist-get emacsvox-eat--alternate-submission :pager-action)
-                                     emacsvox-eat--alternate-submission snapshot (float-time))))
+                  (if-let* ((result (emacsvox-eat--pending-page-result snapshot)))
                       (progn
-                        (emacsvox-eat--cancel-submission)
+                        (emacsvox-eat--cancel-activity-action)
                         (setq snapshot (plist-put snapshot :pager (car result))
                               emacsvox-eat--screen-snapshot snapshot
                               diff (append (cdr result) diff)))
-                    (when-let* ((reply (emacsvox-eat--alternate-reply
+                    (when-let* ((reply (emacsvox-eat--settled-reply
                                         (emacsvox-eat--dialogue-shell-view snapshot))))
                       (setq prompt (or prompt (car reply)))
                       (when-let* ((output (emacsvox-eat--command-output (cdr reply) (not prompt))))
                         (setq diff (plist-put diff :collected-output output))
                         (unless prompt (setq diff (plist-put diff :running-output t)))))))
-                (when-let* ((action (plist-get emacsvox-eat--alternate-submission :pager-action))
+                (when-let* ((action (emacsvox-eat--pending-document))
                             ((not (plist-get action :direction)))
                             ((plist-get snapshot :alternate-screen)))
                   (setq diff (plist-put diff :page-incomplete t)))
@@ -1132,7 +1126,7 @@ location with the destination once the control releases the display."
   (let* ((before emacsvox-eat--outer-screen)
          (snapshot emacsvox-eat--screen-snapshot)
          (pager (or (plist-get snapshot :pager)
-                    (plist-get (plist-get emacsvox-eat--alternate-submission :pager-action) :area)))
+                    (plist-get (emacsvox-eat--pending-document) :area)))
          (new (if (eq emacsvox-eat--output-skip-row-p 'protected)
                   (progn (emacsvox-eat--cancel-quiescence) nil)
                 (emacsvox-eat--mux-view
@@ -1262,14 +1256,7 @@ location with the destination once the control releases the display."
           (setq emacsvox-eat--pending-screen-baseline nil
                 emacsvox-eat--pending-alternate-screen-transitions nil
                 emacsvox-eat--pending-user-input-p nil)))
-      (when (or (plist-get old :pager) (plist-get old :pager-resize))
-        (if-let* ((area (emacsvox-eat--continuing-pager
-                         old new (plist-get emacsvox-eat--alternate-submission :pager-action))))
-            (progn
-              (setq new (plist-put new :pager area))
-              ;; A notice answers this key without moving the document.
-              (when (plist-get area :notice) (emacsvox-eat--cancel-submission)))
-          (setq new (emacsvox-eat--resize-pager old new (float-time) emacsvox-eat--navigation-timeout))))
+      (setq new (emacsvox-eat--observe-document old new))
       ;; A temporary notice or a resize can hide a caption.  Cancel
       ;; outstanding actions without losing the pager's recovery state.
       (when (and window-changed
