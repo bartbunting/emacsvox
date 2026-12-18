@@ -398,7 +398,8 @@
         (unless invoke (should (equal emacsvox-last-message "previous")))))))
 
 (defun emacsvox-test--ispell-result (command keys &optional kind check)
-  "Run COMMAND with KEYS, then return queued words, sounds and events for KIND.
+  "Run COMMAND with KEYS, then return words, sounds, events, resume point and results.
+KIND selects the input or speech setting.
 If supplied, call CHECK in the source buffer after the command."
   (unless (and (executable-find "hunspell")
                (file-exists-p "/usr/share/hunspell/en_AU.dic"))
@@ -414,7 +415,7 @@ If supplied, call CHECK in the source buffer after the command."
          (current-prefix-arg (and (eq kind 'resume) '(4)))
          (send (symbol-function 'process-send-string))
          (queue (symbol-function 'tts--protocol-queue-text))
-         packets speech plans)
+         packets speech plans outcomes)
     (unwind-protect
         (save-window-excursion
           (with-temp-buffer
@@ -442,9 +443,10 @@ If supplied, call CHECK in the source buffer after the command."
                            (when (eq 'ispell (plist-get
                                               (emacsvox-aural-concrete-plan-context plan)
                                               :module))
-                             (push (plist-get (emacsvox-aural-concrete-plan-facts plan)
-                                              :events)
-                                   plans))))))
+                             (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+                               (push (plist-get facts :events) plans)
+                               (when-let* ((result (plist-get facts :spelling-result)))
+                                 (push result outcomes))))))))
               (cl-letf (((symbol-function 'process-send-string)
                          (lambda (process packet)
                            (if (eq process tts-speaker-process)
@@ -456,7 +458,7 @@ If supplied, call CHECK in the source buffer after the command."
                 (emacsvox-aural-flush-pending-deliveries tts-speaker-process)))
             (when check (funcall check))
             (list (apply #'concat (nreverse speech)) (apply #'concat (nreverse packets))
-                  (apply #'append plans) (marker-position ispell-region-end))))
+                  (apply #'append plans) (marker-position ispell-region-end) outcomes)))
       (when (process-live-p ispell-process) (delete-process ispell-process))
       (delete-process tts-speaker-process))))
 
@@ -472,12 +474,45 @@ If supplied, call CHECK in the source buffer after the command."
            (should-not (text-property-not-all 6 16 'personality voice))
            (should-not (get-text-property 16 'personality))))))))
 
+(ert-deftest emacsvox-ispell-word-result-follows-the-last-choice ()
+  "Check the words after the prompt as well as the final inspection."
+  (pcase-dolist (`(,key ,kind ,result ,word ,spoken)
+                 '(("0" nil corrected "misspelled" "misspelled")
+                   ("0" quiet corrected "misspelled" "misspelled")
+                   ("0" inaudible corrected "misspelled" "")
+                   ("SPC" nil kept "mispeled" "Kept mispeled")
+                   ("SPC" quiet kept "mispeled" "Kept mispeled")))
+    (ert-info ((format "%S %S" key kind))
+      (pcase-let ((`(,speech ,packets ,_ ,_ ,outcomes)
+                   (emacsvox-test--ispell-result
+                    'ispell-word key kind
+                    (lambda ()
+                      (should (equal (buffer-string) (concat "Some " word " text.")))))))
+        (should (string-search "Space keeps the spelling" speech))
+        (let ((parts (split-string speech "Space keeps the spelling[.]?")))
+          (should (= 2 (length parts)))
+          (should (equal (string-trim (cadr parts)) spoken)))
+        (should (= 2 (length (split-string packets "/task-done[.]"))))
+        (should (equal outcomes (list result)))))))
+
+(ert-deftest emacsvox-ispell-reports-the-rechecked-replacement ()
+  "A second check of a typed correction still has just one result."
+  (skip-unless (display-graphic-p))
+  (pcase-let ((`(,speech ,packets ,_ ,_ ,outcomes)
+               (emacsvox-test--ispell-result
+                'ispell-word "r M-DEL t e x t RET" nil
+                (lambda () (should (equal (buffer-string) "Some text text."))))))
+    (should (string-suffix-p "text" (string-trim-right speech)))
+    (should (= 2 (length (split-string packets "/task-done[.]"))))
+    (should (equal outcomes '(corrected)))))
+
 (ert-deftest emacsvox-ispell-word-only-reports-a-current-result ()
   "Never present the last Messages line as a result."
   (dolist (spec '(("" quiet) ("0" quiet) ("0") ("SPC") ("" muted) ("")))
     (ert-info ((format "%S" spec))
-      (pcase-let ((`(,speech ,packets ,events ,_)
+      (pcase-let ((`(,speech ,packets ,events ,_ ,outcomes)
                    (apply #'emacsvox-test--ispell-result 'ispell-word spec)))
+        (when (equal (car spec) "") (should (equal outcomes '(already-correct))))
         (when (equal spec '("" quiet)) (should (string-empty-p speech)))
         (should-not (string-search "Earlier notice" speech))
         (should-not (string-search "Checking spelling of" speech))
@@ -492,17 +527,25 @@ If supplied, call CHECK in the source buffer after the command."
   (dolist (command '(ispell-word ispell-buffer ispell-region ispell-comments-and-strings))
     (dolist (key '("X" "x" "C-g"))
       (ert-info ((format "%S %s" command key))
-        (pcase-let ((`(,speech ,packets ,events ,can-resume)
+        (pcase-let ((`(,speech ,packets ,events ,can-resume ,outcomes)
                      (emacsvox-test--ispell-result command key)))
           (should-not (string-search "/task-done." packets))
           (should (eq (not (null can-resume))
                       (and (not (eq command 'ispell-word)) (not (equal key "x")))))
           (should-not (memq 'operation-completed events))
-          (unless can-resume (should-not (string-search "resume" speech))))))))
+          (should (memq 'activity-ended events))
+          (if can-resume
+              (progn
+                (should (string-search "suspended" speech))
+                (should (string-search "control u meta dollar to resume" speech))
+                (should (equal outcomes '(suspended))))
+            (should (string-search "Exited spell-checking" speech))
+            (should-not (string-search "resume" speech))
+            (should (equal outcomes '(exited)))))))))
 
 (ert-deftest emacsvox-ispell-no-session-is-not-completion ()
   "A prefix with no suspended work gives the real refusal without success."
-  (pcase-let ((`(,speech ,packets ,events ,_)
+  (pcase-let ((`(,speech ,packets ,events ,_ ,_)
                (emacsvox-test--ispell-result 'ispell-word "" 'resume)))
     (should (string-search "No session to continue" speech))
     (should-not (string-search "/task-done." packets))
