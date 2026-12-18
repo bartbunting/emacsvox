@@ -864,34 +864,6 @@ replace pending progress output."
  #'emacsvox--advice-comint-accumulate-after
  '((name . emacsvox)))
 
-(defun emacsvox-comint--history-facts ()
-  "Describe the result of cycling through input or returning to the draft."
-  (emacsvox-comint-facts
-   'command-input 'focus-entered 'history-navigation
-   (if comint-input-ring-index
-       '(:command-input-origin history)
-     '(:command-input-origin current))))
-
-(cl-loop
- for target in
- '(comint-next-matching-input-from-input
-   comint-previous-matching-input-from-input)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after matching input from the current input."
-       (when (ems-interactive-p ',target)
-         (save-excursion
-           (goto-char (comint-line-beginning-position))
-           (emacsvox-comint--present-line-feedback
-            (emacsvox-comint--history-facts)
-            'navigation 'select-object 'before 1))))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
-
 (cl-loop
  for target in
  '(shell-forward-command shell-backward-command)
@@ -1120,48 +1092,87 @@ supply different text, so check the source before copying properties."
   (advice-add command :around #'emacsvox-comint--save-draft
               '((name . emacsvox-comint-draft))))
 
-(defun emacsvox-comint--call-silencing-history-position
-    (original arguments)
-  "Call ORIGINAL with ARGUMENTS without Comint's numeric history message.
-Other messages from ORIGINAL remain visible and speakable."
+(defun emacsvox-comint--history-facts ()
+  "Describe the result of cycling through input or returning to the draft."
+  (emacsvox-comint-facts
+   'command-input 'focus-entered 'history-navigation
+   (if comint-input-ring-index
+       '(:command-input-origin history)
+     '(:command-input-origin current))))
+
+(defun emacsvox-comint--present-history (target)
+  "Read the result of TARGET, including any input beyond point."
+  (let* ((missing (and (eq target 'comint-get-next-from-history)
+                       (null comint-save-input-ring-index)))
+         (match (memq target '(comint-next-matching-input-from-input
+                               comint-previous-matching-input-from-input)))
+         (input
+          (unless missing
+            ;; Use the same bounds as `comint-delete-input'.  A prefix
+            ;; search can leave point inside the first of several lines.
+            (emacsvox-aural-source-substring
+             (or (marker-position comint-accum-marker)
+                 (process-mark (get-buffer-process (current-buffer))))
+             (point-max)))))
+    (emacsvox-aural-submit
+     (cond (missing "No previous history command")
+           (comint-input-ring-index input)
+           ((string-empty-p input) "Input restored")
+           (t (concat "Input restored\n" input)))
+     :module (emacsvox-comint--module) :occasion 'navigation
+     :facts (if missing
+                (emacsvox-comint-facts
+                 'command-interaction 'operation-failed 'history-navigation)
+              (emacsvox-comint--history-facts))
+     :compatibility-actions
+     (unless missing
+       (list (emacsvox-aural-compatibility-icon (if match 'select-object 'item) 'before)))
+     :delivery-policy 'replaceable :replacement-key 'comint-history
+     :interruption-policy 'lane)))
+
+(defun emacsvox-comint--call-history (target original arguments)
+  "Run ORIGINAL with ARGUMENTS and present the result of TARGET once."
   (let ((message-function (symbol-function 'message)))
-    (cl-letf
-        (((symbol-function 'message)
-          (lambda (format-string &rest message-arguments)
-            (if (equal format-string "History item: %d")
-                (ems-with-messages-silenced
-                 (apply
-                  message-function format-string message-arguments))
-              (apply message-function format-string message-arguments)))))
-      (apply original arguments))))
+    (prog1
+        (cl-letf
+            (((symbol-function 'message)
+              (lambda (format-string &rest args)
+                (cond
+                 ((equal format-string "History item: %d")
+                  (ems-with-messages-silenced
+                   (apply message-function format-string args)))
+                 ((member format-string '("Input restored" "No previous history command"))
+                  (let ((emacsvox-speak-messages nil))
+                    (apply message-function format-string args)))
+                 (t (apply message-function format-string args))))))
+          (apply original arguments))
+      (if (memq target '(comint-next-input comint-next-matching-input
+                         comint-previous-input comint-previous-matching-input))
+          (tts-with-punctuations 'all (emacsvox-comint--present-history target))
+        (emacsvox-comint--present-history target)))))
 
 (cl-loop
  for target in
  '(comint-next-input
    comint-next-matching-input
    comint-previous-input
-   comint-previous-matching-input)
+   comint-previous-matching-input
+   comint-next-matching-input-from-input
+   comint-previous-matching-input-from-input
+   comint-get-next-from-history
+   comint-restore-input)
  for function =
  (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
      (defun ,function (original &rest arguments)
-       "Call ORIGINAL with ARGUMENTS, then present interactive history input.
-Routine Comint history-position messages are silenced while ORIGINAL runs."
-       (if (not (ems-interactive-p ',target))
-           (apply original arguments)
-         (let ((result
-                (emacsvox-comint--call-silencing-history-position
-                 original arguments)))
-           (tts-with-punctuations
-            'all
-            (save-excursion
-              (goto-char (comint-line-beginning-position))
-              (emacsvox-comint--present-line-feedback
-               (emacsvox-comint--history-facts)
-               'navigation 'item 'before 1)))
-           result)))
+       "Call ORIGINAL with ARGUMENTS and present interactive history input."
+       (if (and (ems-interactive-p ',target)
+                (or (not (eq ',target 'comint-restore-input))
+                    comint-input-ring-index))
+           (emacsvox-comint--call-history ',target original arguments)
+         (apply original arguments)))
      (advice-add
       ',target :around #',function '((name . emacsvox))))))
 
@@ -1201,22 +1212,6 @@ Routine Comint history-position messages are silenced while ORIGINAL runs."
           (unless (eolp) 1))))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
-
-(defun emacsvox--advice-comint-get-next-from-history-after (&rest _)
-  "Cue and speak after interactively fetching the next history item."
-  ;; Without a previous recall Comint only explains the missing history.
-  (when (and (ems-interactive-p 'comint-get-next-from-history)
-             comint-save-input-ring-index)
-    (save-excursion
-      (comint-bol)
-      (emacsvox-comint--present-line-feedback
-       (emacsvox-comint--history-facts)
-       'navigation 'item 'before 1))))
-
-(advice-add
- 'comint-get-next-from-history :after
- #'emacsvox--advice-comint-get-next-from-history-after
- '((name . emacsvox)))
 
 (defun emacsvox--advice-comint-dynamic-list-input-ring-around (original)
   "Call ORIGINAL with an accessible nonblocking history presentation."

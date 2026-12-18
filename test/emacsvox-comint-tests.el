@@ -109,8 +109,6 @@
 (defconst emacsvox-test--comint-navigation-history-after-targets
   '(comint-history-isearch-backward
     comint-history-isearch-backward-regexp
-    comint-next-matching-input-from-input
-    comint-previous-matching-input-from-input
     shell-forward-command
     shell-backward-command
     comint-show-output
@@ -118,15 +116,18 @@
     comint-bol-or-process-mark
     comint-copy-old-input
     comint-previous-prompt
-    comint-next-prompt
-    comint-get-next-from-history)
+    comint-next-prompt)
   "Comint navigation and history commands with direct after advice.")
 
 (defconst emacsvox-test--comint-history-around-targets
   '(comint-next-input
     comint-next-matching-input
     comint-previous-input
-    comint-previous-matching-input)
+    comint-previous-matching-input
+    comint-next-matching-input-from-input
+    comint-previous-matching-input-from-input
+    comint-get-next-from-history
+    comint-restore-input)
   "Comint history commands with direct around advice.")
 
 (ert-deftest emacsvox-comint-navigation-history-advice-is-directly-registered ()
@@ -211,8 +212,7 @@
   (dolist
       (case
        '((comint-history-isearch-backward select-object before)
-         (comint-next-matching-input-from-input select-object before)
-         (comint-get-next-from-history item before)))
+         (comint-history-isearch-backward-regexp select-object before)))
     (pcase-let ((`(,target ,icon ,phase) case))
       (let ((ems--interactive-fn-name target)
             (comint-save-input-ring-index 0)
@@ -240,70 +240,31 @@
           'history-navigation))))))
 
 (ert-deftest emacsvox-comint-history-navigation-silences-position-message ()
-  "Interactive history speaks input without Comint's numeric position message."
-  (with-temp-buffer
-    (shell-mode)
-    (insert "selected command")
-    (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'comint-next-input)
-          (emacsvox-speak-messages t)
-          (inhibit-message nil)
-          events)
-      (cl-letf
-          (((symbol-function 'comint-line-beginning-position)
-            (lambda () (point-min)))
-           ((symbol-function 'message)
-            (lambda (format-string &rest arguments)
-              (push
-               (list 'message format-string arguments
-                     inhibit-message emacsvox-speak-messages)
-               events)))
-           ((symbol-function 'emacsvox-comint--present-line-feedback)
-            (lambda (facts occasion icon phase &optional argument)
-              (push
-               (list 'feedback facts occasion icon phase argument
-                     inhibit-message emacsvox-speak-messages)
-               events))))
-        (should
-         (eq
-          (emacsvox--advice-comint-next-input-around
-           (lambda (&rest arguments)
-             (push
-              (list 'original arguments
-                    inhibit-message emacsvox-speak-messages)
-              events)
-             (message "History item: %d" 1)
-             (message "Input restored")
-             'stock-result)
-           3)
-          'stock-result)))
-      (setq events (nreverse events))
+  "Leave unrelated messages and the command return value alone."
+  (let ((ems--interactive-fn-name 'comint-next-input)
+        (emacsvox-speak-messages t) (inhibit-message nil) events)
+    (cl-letf (((symbol-function 'message)
+               (lambda (format-string &rest arguments)
+                 (push (list (apply #'format format-string arguments)
+                             inhibit-message emacsvox-speak-messages)
+                       events)))
+              ((symbol-function 'emacsvox-comint--present-history)
+               (lambda (target)
+                 (push (list target inhibit-message emacsvox-speak-messages) events))))
       (should
-       (equal
-        (car events)
-        '(original (3) nil t)))
-      (should
-       (equal
-        (cadr events)
-        '(message "History item: %d" (1) t nil)))
-      (should
-       (equal
-        (caddr events)
-        '(message "Input restored" nil nil t)))
-      (pcase-let
-          ((`(feedback ,facts ,occasion ,icon ,phase ,argument
-                      ,messages-inhibited ,speak-messages)
-            (cadddr events)))
-        (should (eq occasion 'navigation))
-        (should (eq icon 'item))
-        (should (eq phase 'before))
-        (should (= argument 1))
-        (should-not messages-inhibited)
-        (should speak-messages)
-        (should
-         (eq
-          (plist-get facts :command-operation)
-          'history-navigation))))))
+       (eq (emacsvox--advice-comint-next-input-around
+            (lambda (index)
+              (message "History item: %d" index)
+              (message "Input restored")
+              (message "Still connected")
+              'stock-result)
+            3)
+           'stock-result)))
+    (should (equal (nreverse events)
+                   '(("History item: 3" t nil)
+                     ("Input restored" nil nil)
+                     ("Still connected" nil t)
+                     (comint-next-input nil t))))))
 
 (ert-deftest emacsvox-comint-history-navigation-preserves-errors ()
   "History errors escape message silencing and do not speak stale input."
@@ -312,7 +273,7 @@
         (inhibit-message nil)
         feedback)
     (cl-letf
-        (((symbol-function 'emacsvox-comint--present-line-feedback)
+        (((symbol-function 'emacsvox-comint--present-history)
           (lambda (&rest _) (setq feedback t))))
       (should-error
        (emacsvox--advice-comint-previous-input-around
@@ -329,7 +290,7 @@
         (inhibit-message nil)
         feedback)
     (cl-letf
-        (((symbol-function 'emacsvox-comint--present-line-feedback)
+        (((symbol-function 'emacsvox-comint--present-history)
           (lambda (&rest _) (setq feedback t))))
       (should
        (equal
@@ -1513,6 +1474,28 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
            (should-not (get-text-property (1- (point)) 'personality))
            (should-not (get-text-property (1- (point)) 'emacsvox-aural--password-source))))))))
 
+(ert-deftest emacsvox-comint-history-direct-restoration-needs-a-draft ()
+  "The direct command confirms restoration once, even with messages off."
+  (emacsvox-test--with-comint-output
+   'comint-mode nil
+   (lambda ()
+     (let ((comint-input-ring (make-ring 2)) (emacsvox-speak-messages nil))
+       (ring-insert comint-input-ring "echo Oranges")
+       (emacsvox-test--command-output (key-binding (kbd "M-p")))
+       (pcase-let ((`(,wire ,plans . ,_) (emacsvox-test--command-output #'comint-restore-input)))
+         (should (string-suffix-p "Draft text" (buffer-string)))
+         (should (< (string-search "/item." wire)
+                    (string-search "Input restored" wire)
+                    (string-search "Draft text" wire)))
+         (should-not (string-search "Oranges" wire))
+         (should (= 1 (length plans)))
+         (should (eq 'current
+                     (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                :command-input-origin))))
+       (pcase-let ((`(,wire ,plans . ,_) (emacsvox-test--command-output #'comint-restore-input)))
+         (should-not plans)
+         (should-not (string-match-p "/item\\.\\|Draft text\\|Input restored" wire)))))))
+
 (ert-deftest emacsvox-comint-history-fetch-needs-an-earlier-choice ()
   "Never describe the current draft as a successful recall."
   (emacsvox-test--with-comint-output
@@ -1526,13 +1509,15 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
        (ring-insert comint-input-ring "echo Mint")
        (dolist (enabled '(t nil))
          (let ((emacsvox-speak-messages enabled))
-           (pcase-let ((`(,wire ,plans . ,_) (emacsvox-test--command-output command)))
-             (should (string-suffix-p "Draft text" (buffer-string)))
-             (should-not (string-match-p "Draft\\|/item\\." wire))
-             (dolist (plan plans)
-               (should-not (memq 'focus-entered
-                                 (plist-get (emacsvox-aural-concrete-plan-facts plan)
-                                            :events)))))))
+           (dotimes (_ 2)
+             (pcase-let ((`(,wire ,plans . ,_) (emacsvox-test--command-output command)))
+               (should (string-suffix-p "Draft text" (buffer-string)))
+               (should-not (string-match-p "Draft\\|/item\\." wire))
+               (should (string-search "No previous history command" wire))
+               (should (= 1 (length plans)))
+               (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                 (should (equal '(operation-failed) (plist-get facts :events)))
+                 (should (eq 'history-navigation (plist-get facts :command-operation))))))))
        (setq comint-save-input-ring-index 1)
        (pcase-let ((`(,wire ,plans . ,_) (emacsvox-test--command-output command)))
          (should (string-suffix-p "echo Gold" (buffer-string)))
@@ -1540,6 +1525,63 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
          (should (string-search "/item." wire))
          (should (eq 'history
                      (plist-get (emacsvox-aural-concrete-plan-facts (car (last plans)))
+                                :command-input-origin))))))))
+
+(ert-deftest emacsvox-comint-history-reads-the-whole-input-once ()
+  "Recall every line, including text beyond point after matching a prefix."
+  (dolist (mode '(shell-mode comint-mode))
+    (dolist (keys '(("M-p" "M-n" "item") ("C-c M-r" "C-c M-s" "select-object")))
+      (emacsvox-test--with-comint-output
+       mode "Old output\nTest $ "
+       (lambda ()
+         (let ((comint-input-ring (make-ring 2))
+               (comint-move-point-for-matching-input 'after-input)
+               (emacsvox-speak-messages t) (last-command nil))
+           (ring-insert comint-input-ring "Draft text earlier")
+           (ring-insert comint-input-ring
+                        (concat "Draft text copied\nSecond " (propertize "Private" 'secret ?*)
+                                "\nThird"))
+           (insert "\nUnfinished")
+           (forward-line -1)
+           (end-of-line)
+           (pcase-let ((`(,wire ,plans ,history ,log)
+                        (emacsvox-test--command-output (key-binding (kbd (car keys))))))
+             (should (= 1 (length plans)))
+             (should (< (string-search (concat "/" (nth 2 keys) ".") wire)
+                        (string-search "Draft text copied" wire)
+                        (string-search "Second" wire)
+                        (string-search "Third" wire)))
+             (should-not (string-match-p "Test \\|Unfinished\\|History item\\|Old output" wire))
+             (dolist (record (list wire history log))
+               (should-not (string-search "Private" record))))
+           (setq last-command (key-binding (kbd (car keys))))
+           (pcase-let ((`(,wire ,plans . ,_)
+                        (emacsvox-test--command-output (key-binding (kbd (cadr keys))))))
+             (should (= 1 (length plans)))
+             (should (string-suffix-p "Draft text\nUnfinished" (buffer-string)))
+             (should (< (string-search "Input restored" wire)
+                        (string-search "Draft text" wire)
+                        (string-search "Unfinished" wire)))
+             (should-not (string-match-p "Test \\|History item\\|Third" wire)))))))))
+
+(ert-deftest emacsvox-comint-history-identifies-an-empty-restored-input ()
+  "Name an empty draft even when Comint prints no restoration message."
+  (emacsvox-test--with-comint-output
+   'shell-mode nil
+   (lambda ()
+     (let ((comint-input-ring (make-ring 1))
+           (emacsvox-speak-messages nil))
+       (comint-delete-input)
+       (ring-insert comint-input-ring "echo First")
+       (emacsvox-test--command-output (key-binding (kbd "M-p")))
+       (pcase-let ((`(,wire ,plans . ,_)
+                    (emacsvox-test--command-output (key-binding (kbd "M-n")))))
+         (should (equal "Test $ " (buffer-string)))
+         (should-not (string-match-p "First\\|Test " wire))
+         (should (string-search "Input restored" wire))
+         (should (= 1 (length plans)))
+         (should (eq 'current
+                     (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
                                 :command-input-origin))))))))
 
 (ert-deftest emacsvox-comint-history-distinguishes-restored-input ()
