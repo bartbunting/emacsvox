@@ -701,6 +701,12 @@ A nil member in a page mark identifies the file list."
 (defvar-local emacsvox-epub--author-first nil
   "Whether the displayed bookshelf starts each entry with the author.")
 
+(defun emacsvox-epub--shelf-cue (icon occasion event)
+  "Present ICON for a shelf command with OCCASION and EVENT."
+  (emacsvox-aural-submit-actions
+   :module 'epub :occasion occasion :facts (list :events (list event))
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))
+
 (defun emacsvox-epub-bookshelf-redraw (&optional author-first)
   "Redraw Bookshelf.
 Optional interactive prefix arg author-first prints author at the
@@ -720,8 +726,8 @@ Optional interactive prefix arg author-first prints author at the
     (sort-subr nil #'ignore
                (lambda ()
                  (goto-char (next-single-property-change (point) 'epub nil (point-max))))))
-  (when (called-interactively-p 'interactive)
-    (emacsvox-icon 'task-done)))
+  (when (ems-interactive-p 'emacsvox-epub-bookshelf-redraw)
+    (emacsvox-epub--shelf-cue 'task-done 'notification 'refresh-completed)))
 
 (defun emacsvox-epub-bookshelf-refresh ()
   "Reload the current shelf, remove missing books and redraw it.
@@ -734,7 +740,8 @@ Only the default shelf adds new books from the library directory."
   (emacsvox-epub-bookshelf-update)
   (emacsvox-epub-bookshelf-redraw)
   (emacsvox-epub-bookshelf-save)
-  (emacsvox-icon 'task-done))
+  (when (ems-interactive-p 'emacsvox-epub-bookshelf-refresh)
+    (emacsvox-epub--shelf-cue 'task-done 'notification 'refresh-completed)))
 
 (define-derived-mode emacsvox-epub-mode special-mode
   "EPub Bookshelf"
@@ -1024,14 +1031,26 @@ No book files are deleted."
           (print books (current-buffer))
           (save-buffer))))
     (unless editor (kill-buffer buffer)))
-  (when (called-interactively-p 'interactive)
-    (emacsvox-icon 'save-object)))
+  (when (ems-interactive-p 'emacsvox-epub-bookshelf-save)
+    (emacsvox-epub--shelf-cue 'save-object 'state-change 'operation-completed)))
 
 (defun emacsvox-epub-bookshelf-load ()
   "Load bookshelf metadata from disk."
   (interactive)
   (when (or emacsvox-epub--named-shelf (file-exists-p emacsvox-epub-db-file))
     (setq emacsvox-epub-db (emacsvox-epub--read-shelf emacsvox-epub-db-file))))
+
+(defvar emacsvox-speak--header-leading-icon)
+
+(defun emacsvox-epub--announce-shelf (reader)
+  "Keep the opening sound with the shelf header read by READER."
+  (let ((emacsvox-speak--header-leading-icon 'open-object))
+    (emacsvox-aural-call-with-submission
+     (if header-line-format reader
+       (lambda () (emacsvox-speak--destination 'open-object)))
+     :module 'epub :occasion 'navigation :facts '(:events (focus-entered))
+     :lane 'notification :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+     :interruption-policy (if tts-stop-immediately 'lane 'none))))
 
 (defun emacsvox-epub-bookshelf-open (bookshelf)
   "Open BOOKSHELF and save subsequent changes to that file."
@@ -1055,8 +1074,7 @@ No book files are deleted."
           header-line-format
           (propertize (if name (format "EPub Bookshelf: %s" name) "EPub Bookshelf")
                       'face 'bold))
-    (emacsvox-icon 'open-object)
-    (emacsvox-speak-header-line)))
+    (emacsvox-epub--announce-shelf #'emacsvox-speak-header-line)))
 
 ;;;  Interactive Commands:
 
@@ -1079,8 +1097,7 @@ root directory,see \\[emacsvox-epub-mode]"
           (get-buffer-create emacsvox-epub-interaction-buffer)
         (emacsvox-epub-mode)))
     (pop-to-buffer emacsvox-epub-interaction-buffer)
-    (emacsvox-icon 'open-object)
-    (emacsvox-speak-mode-line)))
+    (emacsvox-epub--announce-shelf #'emacsvox-speak-mode-line)))
 
 (defun emacsvox-epub-open (epub-file)
   "Open specified Epub.
@@ -1305,7 +1322,8 @@ A prefix gives the number of books to move.  Zero reviews the current book."
           (emacsvox-epub--shelf-editor)
           (delete-file (emacsvox-epub-shell-unquote file))
           (emacsvox-epub-bookshelf-refresh)
-          (emacsvox-icon 'delete-object))))))
+          (emacsvox-epub--shelf-cue
+           'delete-object 'state-change 'operation-completed))))))
 
 ;;;  Gutenberg Hookup:
 
