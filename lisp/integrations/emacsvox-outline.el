@@ -72,22 +72,38 @@
                   (if folded '(:states (folded) :visibility folded)
                     '(:visibility expanded))))))))
 
+(defun emacsvox-outline--report-boundary (origin step)
+  "Report a failed heading STEP from the line at ORIGIN and return non-nil.
+A large count can still reach a heading at the edge of the buffer."
+  (when (and step (not (zerop step))
+             (or (= origin (line-beginning-position))
+                 (not (save-match-data (outline-on-heading-p t)))))
+    (emacsvox-aural-submit
+     (if (> step 0) "No next heading" "No previous heading")
+     :module (or emacsvox-aural-module 'outline)
+     :occasion 'navigation :facts '(:events (operation-failed)))
+    t))
+
 (defun emacsvox-outline--read-destination (origin)
   "Read the result of Outline movement from the line at ORIGIN."
   (let* ((start (line-beginning-position))
+         (module (or emacsvox-aural-module 'outline))
          (facts (and (/= origin start)
-                     (not emacsvox-aural-module)
-                     (emacsvox-outline--heading-facts))))
+                     (cond
+                      ((eq module 'outline) (emacsvox-outline--heading-facts))
+                      ((and (eq module 'org) (derived-mode-p 'org-mode)
+                            (fboundp 'emacsvox-org-heading-facts))
+                       (emacsvox-org-heading-facts 'focus-entered))))))
     (cond
      (facts
       (let ((actions (list (emacsvox-aural-compatibility-icon 'section))))
         (if tts-quiet
             (emacsvox-aural-submit-actions
-             :module 'outline :occasion 'navigation :facts facts
+             :module module :occasion 'navigation :facts facts
              :compatibility-actions actions)
           (emacsvox-aural-call-with-submission
            #'emacsvox-speak--present-physical-line
-           :module 'outline :occasion 'navigation :facts facts
+           :module module :occasion 'navigation :facts facts
            :arguments (list nil actions (list 'outline-heading start))))))
      ;; Markdown already includes the section cue in its heading plan.
      ((and (derived-mode-p 'markdown-mode)
@@ -111,11 +127,21 @@
      (defun ,function (original &rest args)
        "Read the heading reached by interactive Outline navigation."
        (if (not (ems-interactive-p ',target)) (apply original args)
-         (let ((origin (line-beginning-position)))
+         (let ((origin (line-beginning-position))
+               (step ,(pcase target
+                        ('outline-next-visible-heading '(car args))
+                        ('outline-previous-visible-heading '(- (car args)))
+                        ('outline-next-heading 1)
+                        ('outline-previous-heading -1))))
            (prog1 (apply original args)
-             (emacsvox-outline--read-destination origin)))))
+             (unless (emacsvox-outline--report-boundary origin step)
+               (if (eq step 0) (emacsvox-speak-line)
+                 (emacsvox-outline--read-destination origin)))))))
+     ;; Org implements the next heading itself and can skip the original.
      (advice-add
-      ',target :around #',function '((name . emacsvox))))))
+      ',target :around #',function
+      '((name . emacsvox)
+        (depth . ,(if (eq target 'outline-next-visible-heading) -10 0)))))))
 
 ;;; outline-flag-region:
 
@@ -245,9 +271,12 @@ Include CUE with the passage once the reading is confirmed."
 
 (defun emacsvox-outline-speak-heading (what direction)
   "Move with WHAT in DIRECTION and speak the section at the destination."
-  (funcall what direction)
-  (emacsvox-outline--speak-section
-   (memq what '(outline-forward-same-level outline-backward-same-level)) 'section))
+  (let ((origin (line-beginning-position)))
+    (funcall what direction)
+    (unless (and (eq what 'outline-next-visible-heading)
+                 (emacsvox-outline--report-boundary origin direction))
+      (emacsvox-outline--speak-section
+       (memq what '(outline-forward-same-level outline-backward-same-level)) 'section))))
 
 (defun emacsvox-outline-speak-next-heading ()
   "Analogous to outline-next-visible-heading,
