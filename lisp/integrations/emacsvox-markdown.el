@@ -1150,18 +1150,16 @@ with a pipe immediately followed by a dash or colon."
       (goto-char (car (nth (plist-get table :column-index)
                            (emacsvox-markdown--table-value-spans)))))))
 
-(defun emacsvox--advice-markdown-table-transpose-around (original &rest args)
+(defun emacsvox-markdown--transpose (original args)
   "Preserve values and their speech marks when ORIGINAL transposes with ARGS."
-  (if-let* (((ems-interactive-p 'markdown-table-transpose))
+  (if-let* (((eq emacsvox-markdown--table-operation 'transpose))
             ((markdown-table-at-point-p))
             (begin (markdown-table-begin))
             (end (markdown-table-end))
             (table (emacsvox-markdown--transpose-source begin end)))
-      (let* ((emacsvox-markdown--keeping-table-properties t)
-             (emacsvox-markdown--table-operation 'transpose)
-             (emacsvox-markdown--table-folds nil)
-             (cells (emacsvox-markdown--marked-cells begin end 'transpose))
-             (origin (point)) done)
+      (let ((emacsvox-markdown--keeping-table-properties t)
+            (cells (emacsvox-markdown--marked-cells begin end 'transpose))
+            (origin (point)) done)
         (unwind-protect
             (prog1 (atomic-change-group
                      (emacsvox-markdown--prepare-transpose table)
@@ -1171,12 +1169,22 @@ with a pipe immediately followed by a dash or colon."
           (unless done (goto-char origin))))
     (apply original args)))
 
+(defun emacsvox--advice-markdown-table-transpose-around (original &rest args)
+  "Follow the cell transposed by ORIGINAL with ARGS."
+  (emacsvox-markdown--table-command
+   'markdown-table-transpose 'transpose
+   (lambda () (emacsvox-markdown--transpose original args))))
+
 (push '(markdown-table-transpose :around emacsvox--advice-markdown-table-transpose-around)
       emacsvox-markdown--advice)
 
 (defun emacsvox--advice-markdown-table-align-around (original &rest args)
   "Keep voices and masks in rows realigned by ORIGINAL with ARGS."
-  (emacsvox-markdown--keep-table-properties original args))
+  (if (not (markdown-table-at-point-p))
+      (apply original args)
+    (emacsvox-markdown--table-command
+     'markdown-table-align 'align
+     (lambda () (emacsvox-markdown--keep-table-properties original args)))))
 
 (defun emacsvox--advice-markdown-table-move-column-around (original &rest args)
   "Track both columns exchanged by ORIGINAL with ARGS."
@@ -1394,7 +1402,9 @@ Wait for the outer command to finish positioning point before speaking."
                  (save-excursion (skip-chars-backward " \t") (bolp))))
     (setq operation 'newline))
   (cond
-   ((and operation emacsvox-markdown--table-operation)
+   ;; The editor may finish a table command by aligning the result.
+   ((and operation emacsvox-markdown--table-operation
+         (not (memq operation '(align transpose))))
     (setq emacsvox-markdown--table-operation operation)
     (funcall run))
    ((not (ems-interactive-p command)) (funcall run))

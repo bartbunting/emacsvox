@@ -99,7 +99,8 @@
      :summary "The completed Markdown table edit, including automatic row insertion"
      :owner markdown
      :value-type symbol
-     :allowed-values (insert-row delete-row move-row insert-column delete-column move-column))
+     :allowed-values (insert-row delete-row move-row insert-column delete-column
+                      move-column align transpose))
     (markdown-table-presentation
      :kind attribute
      :summary "Which part of the Markdown table the command describes"
@@ -316,7 +317,9 @@
           (insert-column open-object "Column inserted")
           (delete-column delete-object "Column deleted")
           (move-row button)
-          (move-column button))
+          (move-column button)
+          (align button "Table aligned")
+          (transpose button "Table transposed"))
         for name = (format "markdown-table-%s" action)
         collect
         `(:id ,(intern name)

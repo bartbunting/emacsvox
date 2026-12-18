@@ -2219,6 +2219,58 @@
       (should (string-search "Green" (car (emacsvox-markdown-test--command
                                           #'emacsvox-table-reader-speak-cell)))))))
 
+(ert-deftest emacsvox-markdown-table-direct-edit-feedback ()
+  "Direct alignment and transpose announce the result at the new position."
+  (dolist (spec '((markdown-table-align align "Table aligned" 2 3)
+                  (markdown-table-transpose transpose "Table transposed" 3 2)))
+    (pcase-let ((`(,command ,action ,label ,row ,col) spec))
+      (with-temp-buffer
+        (insert "| Fruit | Colour | Note |\n|---|---|---|\n| Pear | Green | Ripe |\n"
+                "| Apple | Red | Firm |\n")
+        (markdown-mode)
+        (goto-char (point-min))
+        (search-forward "Ripe")
+        (let* ((emacsvox-speak-messages nil)
+               (result (emacsvox-markdown-test--command command))
+               (wire (car result)) (plans (nth 1 result))
+               (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+          (should (looking-at-p "Ripe"))
+          (should (length= plans 1))
+          (should (eq action (plist-get facts :markdown-table-action)))
+          (should (= row (plist-get facts :markdown-table-row-number)))
+          (should (= col (plist-get facts :markdown-table-column-number)))
+          (should (string-search label wire))
+          (should (< (string-search label wire) (string-search "Ripe" wire)))
+          (should (= 2 (length (split-string wire "/button\\."))))
+          (should-not (string-search "/large-movement." wire))
+          (when (eq action 'align)
+            (let ((again (emacsvox-markdown-test--command command)))
+              (should-not (nth 1 again))
+              (should-not (string-search label (car again))))))))))
+
+(ert-deftest emacsvox-markdown-table-direct-rule-and-nested-alignment ()
+  "Customise the direct action without affecting Tab or nested alignment."
+  (with-temp-buffer
+    (insert "| Name | Link |\n|---|---|\n| Pear | Green |\n")
+    (markdown-mode)
+    (goto-char (point-min))
+    (search-forward "Pear")
+    (let ((emacsvox-aural-session-rules
+           '((:id change-table-transpose
+              :match (:module markdown :occasion edit :markdown-table-action transpose)
+              :render (:before (:replace ((:id transposed :kind speech :text "Turned"))))))))
+      (pcase-let ((`(,wire ,plans ,_ ,_)
+                   (emacsvox-markdown-test--command (key-binding (kbd "TAB")))))
+        (should (length= plans 1))
+        (should (string-search "Green" wire))
+        (should-not (string-match-p "Turned\\|Table aligned" wire)))
+      (pcase-let ((`(,wire ,plans ,_ ,_)
+                   (emacsvox-markdown-test--command #'markdown-table-transpose)))
+        (should (length= plans 1))
+        (should (string-search "Turned" wire))
+        (should (string-search "Green" wire))
+        (should-not (string-match-p "/button\\.\\|Table aligned\\|Table transposed" wire))))))
+
 (ert-deftest emacsvox-markdown-native-table-cell-movement ()
   "Tab, Backtab and Return read the cell reached by the native editor."
   (dolist (mode '(markdown-mode gfm-mode))
