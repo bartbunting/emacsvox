@@ -485,7 +485,7 @@ Operational semantic contract version: =1=.
 | =eat-separator-content= | =eat= | =1= | emacsvox-eat-output | Keep terminal separator placeholders silent |
 | =ein-notebook-feedback= | =ein= | =16= | emacsvox-aural-provider-workflows | Present notebook cell identity, structure, and lifecycle |
 | =gnus-mail-quote-voices= | =gnus= | =4= | emacsvox-aural-provider-workflows | Use the shared mail voices for quoted replies |
-| =markdown-compatibility= | =markdown= | =30= | emacsvox-aural-provider-markdown | Compatibility cues for semantic Markdown presentation |
+| =markdown-compatibility= | =markdown= | =31= | emacsvox-aural-provider-markdown | Compatibility cues for semantic Markdown presentation |
 | =message-mail-quote-voices= | =message= | =4= | emacsvox-aural-provider-workflows | Use the shared mail voices for quoted replies |
 | =notmuch-mail-quote-voices= | =notmuch= | =4= | emacsvox-aural-provider-workflows | Use the shared mail voices for quoted replies |
 | =org-compatibility= | =org= | =11= | emacsvox-aural-provider-org | Compatibility presentation for semantic Org headings |

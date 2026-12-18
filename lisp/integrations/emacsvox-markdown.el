@@ -217,24 +217,32 @@ For LINE reading, identify a Setext underline without repeating its title."
   (when (and (eq (plist-get facts :role) 'heading)
              (memq occasion '(navigation inspection)))
     (setq text (emacsvox-markdown--identify-heading text)))
-  ;; An inline icon starts a new presentation object.  Only the first
-  ;; object enters the line, but the entire task retains its state.
-  (when (and (eq (plist-get facts :role) 'markdown-task)
-             (eq (plist-get facts :markdown-navigation-kind) 'line)
-             (> (length text) 1))
-    (when-let* ((end (text-property-not-all 1 (length text) 'auditory-icon nil text)))
+  (when (and (memq (plist-get facts :role) '(markdown-task markdown-list-item))
+             (eq occasion 'navigation))
+    (setq text (emacsvox-speak--line-object
+                text (list 'markdown-list-item (line-beginning-position)))))
+  ;; Each inline sound starts another object.  Only the first object
+  ;; enters the line or makes the move.  Keep the item's state throughout.
+  (when-let* ((field (cond
+                      ((and (eq (plist-get facts :role) 'markdown-task)
+                            (eq (plist-get facts :markdown-navigation-kind) 'line))
+                       :markdown-navigation-kind)
+                      ((equal (plist-get facts :events) '(markdown-structure-navigated))
+                       :events)))
+              ((> (length text) 1))
+              (end (text-property-not-all 1 (length text) 'auditory-icon nil text)))
+    (let ((entry (list field (plist-get facts field)))
+          (start 0))
       (setq facts (copy-sequence facts) text (copy-sequence text))
-      (cl-remf facts :markdown-navigation-kind)
-      (let ((start 0))
-        (while (< start end)
-          (let ((next (next-single-property-change start emacsvox-aural-facts-property text end)))
-            (put-text-property
-             start next emacsvox-aural-facts-property
-             (emacsvox-aural-merge-facts
-              (get-text-property start emacsvox-aural-facts-property text)
-              '(:markdown-navigation-kind line))
-             text)
-            (setq start next))))))
+      (cl-remf facts field)
+      (while (< start end)
+        (let ((next (next-single-property-change start emacsvox-aural-facts-property text end)))
+          (put-text-property
+           start next emacsvox-aural-facts-property
+           (emacsvox-aural-merge-facts
+            (get-text-property start emacsvox-aural-facts-property text) entry)
+           text)
+          (setq start next)))))
   (let ((emacsvox-aural-submission-facts facts))
     (emacsvox-aural-submit
      text :facts facts :module 'markdown :occasion occasion :context context
@@ -303,7 +311,8 @@ as the optional argument to `emacsvox-speak-line'."
               (point)
             (line-end-position)))
          (box (and (eq (plist-get facts :role) 'markdown-task)
-                   (eq (plist-get facts :markdown-navigation-kind) 'line)
+                   (or (eq (plist-get facts :markdown-navigation-kind) 'line)
+                       (memq 'markdown-structure-navigated (plist-get facts :events)))
                    (emacsvox-markdown--task-start)))
          (source-icon (get-char-property (point) 'auditory-icon))
          (source-offset (- (point) source-start))
@@ -515,8 +524,9 @@ when the distinction is relevant to compatibility presentation."
       (emacsvox-markdown--code-facts code event navigation-kind)
     (emacsvox-markdown--prose-facts event navigation-kind)))
 
-(defun emacsvox-markdown--prose-facts (event navigation-kind)
-  "Describe the current Markdown prose for EVENT and NAVIGATION-KIND."
+(defun emacsvox-markdown--prose-facts (event navigation-kind &optional item)
+  "Describe the current Markdown prose for EVENT and NAVIGATION-KIND.
+An ITEM move selects the list item even if its text contains a link."
   (let* ((heading (emacsvox-markdown--heading-data))
          (task (emacsvox-markdown--at-task-list-p))
          (footnote (emacsvox-markdown--at-footnote-def-p))
@@ -525,6 +535,7 @@ when the distinction is relevant to compatibility presentation."
           (cond
            (heading 'heading)
            (task 'markdown-task)
+           ((and item list-kind) 'markdown-list-item)
            (footnote 'markdown-footnote)
            ((emacsvox-markdown--at-horizontal-rule-p)
             'markdown-separator)
@@ -749,16 +760,29 @@ When reading mode is active, strip markup from speech."
               (emacsvox-markdown--submit-text heading facts 'navigation)
             (emacsvox-markdown--present-current-line facts 'navigation))))))))
 
-(defun emacsvox-markdown--present-heading-or-line (event)
-  "Present the current heading or line under navigation EVENT."
-  (if-let* ((info (emacsvox-markdown--get-heading-info)))
+(defun emacsvox-markdown--present-step (origin item step)
+  "Read the heading or list item reached from ORIGIN.
+ITEM is the original list item's start for commands that follow lists.
+STEP gives the direction, or nil for a direct return to the heading."
+  (let* ((heading (emacsvox-markdown--heading-data))
+         (destination
+          (cond (heading (emacsvox-markdown--heading-start heading))
+                (item (car (markdown-cur-list-item-bounds))))))
+    (cond
+     ((eq step 0)
+      (if heading (emacsvox-markdown-speak-heading) (emacsvox-speak-line)))
+     ((and step (or (null destination) (= destination origin)))
+      (emacsvox-aural-submit
+       (if item
+           (if (> step 0) "No next item" "No previous item")
+         (if (> step 0) "No next heading" "No previous heading"))
+       :facts '(:events (operation-failed)) :module 'markdown :occasion 'navigation))
+     (heading
       (emacsvox-markdown--submit-text
-       info
-       (emacsvox-markdown-facts-at-point event 'structural)
-       'navigation)
-    (emacsvox-markdown--present-current-line
-     (emacsvox-markdown-facts-at-point event 'structural)
-     'navigation)))
+       (emacsvox-markdown--get-heading-info)
+       (emacsvox-markdown--prose-facts 'markdown-heading-navigated 'structural)
+       'navigation))
+     (t (emacsvox-markdown--read-jump item)))))
 
 (advice-add
  'emacsvox-speak-line :around
@@ -771,19 +795,34 @@ When reading mode is active, strip markup from speech."
   "Markdown Mode targets and their native advice functions.")
 
 (cl-loop
- for target in
- '(markdown-next-heading markdown-previous-heading
-   markdown-next-visible-heading markdown-previous-visible-heading
-   markdown-outline-next markdown-outline-previous)
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
+ for (target step list-aware) in
+ '((markdown-next-heading 1)
+   (markdown-previous-heading -1)
+   (markdown-next-visible-heading (car args))
+   (markdown-previous-visible-heading (- (car args)))
+   ;; These commands only iterate for positive counts.
+   (markdown-forward-same-level (max 0 (car args)))
+   (markdown-backward-same-level (- (max 0 (car args))))
+   (markdown-up-heading (- (max 0 (car args))))
+   (markdown-back-to-heading nil)
+   (markdown-outline-next 1 t)
+   (markdown-outline-previous -1 t)
+   (markdown-outline-next-same-level 1 t)
+   (markdown-outline-previous-same-level -1 t)
+   (markdown-outline-up -1 t)
+   (markdown-up-list -1 t))
+ for advice-function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
- `(defun ,advice-function (&rest _)
-     "Speak the heading we moved to."
-     (when (ems-interactive-p ',target)
-       (emacsvox-markdown--present-heading-or-line
-        'markdown-heading-navigated))))
- (push (list target :after advice-function) emacsvox-markdown--advice))
+  `(defun ,advice-function (original &rest args)
+     "Report the destination of an interactive heading or list step."
+     (if (not (ems-interactive-p ',target))
+         (apply original args)
+       (let* ((item ,(when list-aware '(car (markdown-cur-list-item-bounds))))
+              (origin (or item (line-beginning-position))))
+         (prog1 (apply original args)
+           (emacsvox-markdown--present-step origin item ,step))))))
+ (push (list target :around advice-function) emacsvox-markdown--advice))
 
 (defun emacsvox-markdown--link-label (start end)
   "Read a link label from its source, keeping voices inside markup."
@@ -1269,12 +1308,21 @@ LABEL and ARGS are the unmodified arguments to ORIGINAL."
         :around emacsvox--advice-markdown-insert-reference-definition-around)
       emacsvox-markdown--advice)
 
-(defun emacsvox-markdown--read-jump ()
-  "Announce the line reached by a structural jump."
-  (let ((facts (emacsvox-markdown-facts-at-point
-                'markdown-structure-navigated 'structural)))
-    (if (and emacsvox-markdown-reading-mode
-             (not (emacsvox-markdown--code-at-point)))
+(defun emacsvox-markdown--read-jump (&optional item)
+  "Announce a structural jump, giving the list item precedence for an ITEM move."
+  (let* ((code (emacsvox-markdown--code-at-point))
+         (box (and item code (emacsvox-markdown--task-start)))
+         (facts
+          (if code
+              ;; A sample checkbox can be a live button.  Its own sound
+              ;; identifies the destination without announcing a task.
+              (emacsvox-markdown--code-facts
+               code (if (and box (button-at box))
+                        'focus-entered
+                      'markdown-structure-navigated)
+               'structural)
+            (emacsvox-markdown--prose-facts 'markdown-structure-navigated 'structural item))))
+    (if (and emacsvox-markdown-reading-mode (not code))
         (emacsvox-markdown--speak-line-clean facts)
       (emacsvox-markdown--present-current-line facts 'navigation))))
 
@@ -1577,15 +1625,11 @@ Wait for the outer command to finish positioning point before speaking."
 
 (cl-loop
  for target in
- '(markdown-back-to-heading
-   markdown-backward-block markdown-backward-page
+ '(markdown-backward-block markdown-backward-page
    markdown-beginning-of-list markdown-beginning-of-text-block
    markdown-edit-code-block markdown-end-of-list
    markdown-end-of-text-block markdown-forward-block markdown-forward-page
    markdown-insert-kbd markdown-insert-strike-through
-   markdown-outline-next-same-level
-   markdown-outline-previous-same-level markdown-outline-up
-   markdown-up-heading markdown-up-list
    markdown-demote-subtree markdown-demote-list-item
    markdown-promote-subtree markdown-move-subtree-up markdown-move-subtree-down
    markdown-backward-paragraph markdown-beginning-of-defun
@@ -1605,7 +1649,6 @@ Wait for the outer command to finish positioning point before speaking."
    markdown-insert-reference-image
    markdown-insert-uri markdown-insert-wiki-link
    markdown-move-list-item-down markdown-move-list-item-up
-   markdown-forward-same-level markdown-backward-same-level
    markdown-indent-line markdown-indent-region markdown-blockquote-region
    markdown-promote-list-item)
  for advice-function = (intern (format "emacsvox--advice-%s-after" target))

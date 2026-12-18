@@ -299,6 +299,14 @@
       (:before
        ((:id markdown-structure-navigation-cue
          :kind cue :cue large-movement))))
+     (:id markdown-task-navigation-compatibility
+      :match
+      (:role markdown-task :module markdown :event markdown-structure-navigated
+       :occasion navigation)
+      :render
+      (:before
+       (:remove (markdown-structure-navigation-cue)
+        :append ((:id markdown-task-navigation-cue :kind cue :cue mark-object)))))
      (:id markdown-visibility-compatibility
       :match
       (:role heading :module markdown :event visibility-changed
