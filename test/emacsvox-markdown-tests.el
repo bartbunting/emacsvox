@@ -290,6 +290,72 @@
                                                 (car plans)) :role))))
             (kill-buffer destination)))))))
 
+(ert-deftest emacsvox-markdown-link-section-left-unfollowed ()
+  "Distinguish opening a document from reaching the section in the link."
+  (let* ((file (make-temp-file "LinkTarget" nil ".md" "Top\n\n## Reads\n"))
+         (target (find-file-noselect file)))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (key '("C-c C-o" "C-c C-d"))
+            (dolist (path (list "" file))
+              (with-temp-buffer
+                (markdown-mode)
+                (insert (format "[Here](%s#reads)\n\n## Reads\n" path))
+                (goto-char 3)
+                (switch-to-buffer (current-buffer))
+                (let* ((markdown-follow-link-functions nil)
+                       (out (emacsvox-markdown-test--command (key-binding (kbd key))))
+                       (wire (car out))
+                       (plans (cadr out))
+                       (facts (and plans (emacsvox-aural-concrete-plan-facts (car plans)))))
+                  (should (= 1 (length plans)))
+                  (should (string-search "Section link not followed" wire))
+                  (should-not (string-search "large-movement" wire))
+                  (should (memq 'operation-failed (plist-get facts :events)))
+                  (if (string-empty-p path)
+                      (progn
+                        (should (= 3 (point)))
+                        (should-not (memq 'focus-entered (plist-get facts :events))))
+                    (should (eq target (window-buffer)))
+                    (should (= (point-min) (point)))
+                    (should (< (string-search (buffer-name target) wire)
+                               (string-search "Section link not followed" wire)))
+                    (should (memq 'focus-entered (plist-get facts :events)))))))))
+      (kill-buffer target)
+      (delete-file file))))
+
+(ert-deftest emacsvox-markdown-link-handler-moves-in-this-document ()
+  "Only an actual in-buffer move needs a destination line."
+  (save-window-excursion
+    (with-temp-buffer
+      (markdown-mode)
+      (insert "[Read](#reads)\n\n## Reads Public PrivateWord After\n")
+      (switch-to-buffer (current-buffer))
+      (emacsvox-markdown-test--protect "PrivateWord" 'overlay)
+      (dolist (key '("C-c C-o" "C-c C-d"))
+        (dolist (move '(nil t))
+          (goto-char 3)
+          (let* ((emacsvox-markdown-reading-mode t)
+                 (markdown-follow-link-functions
+                  (list (lambda (url)
+                          (should (equal url "#reads"))
+                          (when move (forward-line 2))
+                          t)))
+                 (out (emacsvox-markdown-test--command (key-binding (kbd key))))
+                 (wire (car out)))
+            (if (not move)
+                (should-not (cadr out))
+              (should (= (line-number-at-pos) 3))
+              (emacsvox-markdown-test--check-mask out)
+              (should (= 1 (cl-count "large-movement" (split-string wire "[/.]" t)
+                                     :test #'equal)))
+              (should-not (string-search "Section link not followed" wire))
+              (let ((facts (emacsvox-aural-concrete-plan-facts (car (cadr out)))))
+                (should (eq 'heading (plist-get facts :role)))
+                (should (= 2 (plist-get facts :level)))
+                (should (memq 'markdown-structure-navigated
+                              (plist-get facts :events)))))))))))
+
 (ert-deftest emacsvox-markdown-follow-link-announces-destination-once ()
   "Following a file link speaks its destination, including an existing buffer."
   (let ((file (make-temp-file "emacsvox-markdown-link-" nil ".md" "Target\n")))
@@ -405,7 +471,7 @@
   "An external browser handoff does not claim to enter the source buffer."
   (with-temp-buffer
     (markdown-mode)
-    (insert "[Example](https://example.invalid/)")
+    (insert "[Example](https://example.invalid/#reads)")
     (goto-char 3)
     (let (opened spoken)
       (cl-letf (((symbol-function 'browse-url)
@@ -415,7 +481,7 @@
         (dolist (key '("C-c C-o" "C-c C-d"))
           (setq opened nil)
           (call-interactively (key-binding (kbd key)))
-          (should (equal opened "https://example.invalid/"))
+          (should (equal opened "https://example.invalid/#reads"))
           (should-not spoken))))))
 
 (ert-deftest emacsvox-markdown-follow-missing-link-preserves-error ()

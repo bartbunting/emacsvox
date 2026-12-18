@@ -43,7 +43,7 @@
 
 ;;; Code:
 
-(eval-when-compile (require 'cl-lib))
+(eval-when-compile (require 'cl-lib) (require 'url-parse))
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-table-reader)
@@ -1240,6 +1240,55 @@ LABEL and ARGS are the unmodified arguments to ORIGINAL."
         :around emacsvox--advice-markdown-insert-reference-definition-around)
       emacsvox-markdown--advice)
 
+(defun emacsvox-markdown--read-jump ()
+  "Announce the line reached by a structural jump."
+  (let ((facts (emacsvox-markdown-facts-at-point
+                'markdown-structure-navigated 'structural)))
+    (if (and emacsvox-markdown-reading-mode
+             (not (emacsvox-markdown--code-at-point)))
+        (emacsvox-markdown--speak-line-clean facts)
+      (emacsvox-markdown--present-current-line facts 'navigation))))
+
+(defvar emacsvox-markdown--following-link nil
+  "How the current interactive command followed its link.")
+
+(defun emacsvox--advice-markdown--browse-url-after (url)
+  "Record when Markdown's own file opener discards a section in URL.
+A custom handler can follow the section without calling this function."
+  (when emacsvox-markdown--following-link
+    (save-match-data
+      (let ((parsed (url-generic-parse-url url)))
+        (setq emacsvox-markdown--following-link
+              (if (and (not (url-fullness parsed))
+                       (not (string-empty-p (or (url-target parsed) ""))))
+                  'section-skipped
+                'opened))))))
+
+(push '(markdown--browse-url :after emacsvox--advice-markdown--browse-url-after)
+      emacsvox-markdown--advice)
+
+(defun emacsvox-markdown--follow-link (original arguments)
+  "Follow a link with ORIGINAL and ARGUMENTS, then describe its destination."
+  (let ((source (window-buffer)) (origin (window-point))
+        (emacsvox-markdown--following-link 'pending))
+    (prog1 (apply original arguments)
+      ;; A custom handler can work in a buffer it never displays.
+      (with-current-buffer (window-buffer)
+        (let ((name (unless (eq source (current-buffer))
+                      (emacsvox-aural--feedback-buffer-name))))
+          (cond
+           ((eq emacsvox-markdown--following-link 'section-skipped)
+            (emacsvox-markdown--submit-text
+             (concat (when name (concat name ". ")) "Section link not followed")
+             (list :role 'markdown-link :markdown-navigation-kind 'structural
+                   :events (if name '(focus-entered operation-failed) '(operation-failed)))
+             'navigation))
+           (name
+            (emacsvox-markdown--submit-text name '(:event focus-entered) 'navigation))
+           ((and (eq emacsvox-markdown--following-link 'pending)
+                 (/= origin (window-point)))
+            (emacsvox-markdown--read-jump))))))))
+
 ;; Link commands call file-opening functions noninteractively, so their usual
 ;; buffer-change feedback does not run.  Consume the outer command's marker
 ;; before following nested links to announce the destination only once.
@@ -1251,18 +1300,10 @@ LABEL and ARGS are the unmodified arguments to ORIGINAL."
  do
  (eval
   `(defun ,advice-function (original &rest arguments)
-     "Announce the destination buffer after following a Markdown link."
-     (let* ((interactive (or (ems-interactive-p ',target)
-                             (ems-interactive-p 'markdown-do)))
-            (source (window-buffer))
-            (result (apply original arguments))
-            (destination (window-buffer)))
-       ;; A custom link handler can work in a buffer it never displays.
-       (when (and interactive (not (eq source destination)))
-         (with-current-buffer destination
-           (emacsvox-markdown--submit-text
-            (emacsvox-aural--feedback-buffer-name) '(:event focus-entered) 'navigation)))
-       result)))
+     "Describe the result of following a Markdown link."
+     (if (or (ems-interactive-p ',target) (ems-interactive-p 'markdown-do))
+         (emacsvox-markdown--follow-link original arguments)
+       (apply original arguments))))
  (push (list target :around advice-function) emacsvox-markdown--advice))
 
 (defvar emacsvox--message-presenter)
@@ -1317,13 +1358,7 @@ The context command delegates to the same reference and footnote commands."
              "No reference link" '(:role markdown-content :events (operation-failed)
                                    :markdown-navigation-kind structural)
              'navigation))
-           ((/= origin (point))
-            (let ((facts (emacsvox-markdown-facts-at-point
-                          'markdown-structure-navigated 'structural)))
-              (if (and emacsvox-markdown-reading-mode
-                       (not (emacsvox-markdown--code-at-point)))
-                  (emacsvox-markdown--speak-line-clean facts)
-                (emacsvox-markdown--present-current-line facts 'navigation))))))))))
+           ((/= origin (point)) (emacsvox-markdown--read-jump))))))))
 
 (cl-loop
  for target in '(markdown-reference-goto-definition markdown-reference-goto-link
