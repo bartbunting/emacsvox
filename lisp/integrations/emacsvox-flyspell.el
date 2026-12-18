@@ -290,7 +290,8 @@ Announce each misspelling at most once during an ordinary editing pass."
                    (cl-find-if
                     (lambda (candidate)
                       (and (flyspell-overlay-p candidate)
-                           (eq (overlay-get candidate 'face) 'flyspell-incorrect)
+                           (memq (overlay-get candidate 'face)
+                                 '(flyspell-incorrect flyspell-duplicate))
                            (not (and (<= (overlay-start candidate) flyspell-pre-point)
                                      (< flyspell-pre-point (overlay-end candidate))))))
                     (overlays-at (point)))))
@@ -496,10 +497,10 @@ Leave point where Flyspell put it so the next command can cycle."
 (advice-add 'flyspell-auto-correct-word :around
             #'emacsvox--advice-flyspell-auto-correct-word-around)
 
-(defun emacsvox-flyspell--incorrect (start end possible)
-  "Cue a misspelling from START to END with corrections POSSIBLE.
-Leave Flyspell's highlighting intact, including for duplicate words."
-  (when (and (emacsvox-flyspell--cue-enabled-p) (not (eq possible 'doublon))
+(defun emacsvox-flyspell--incorrect (start end _possible)
+  "Cue a spelling error or repeated word from START to END.
+Leave Flyspell's highlighting intact."
+  (when (and (emacsvox-flyspell--cue-enabled-p)
              ;; Both automatic checkers leave the current change at the head
              ;; of the queue while checking its word.
              (not (and emacsvox-flyspell--reported-errors

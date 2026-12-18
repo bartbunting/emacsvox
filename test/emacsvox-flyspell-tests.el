@@ -1399,4 +1399,77 @@ Scanning a buffer or a region should still mark errors quietly."
                          "a mispeled z\n")))
       (when (process-live-p ispell-process) (delete-process ispell-process)))))
 
+(ert-deftest emacsvox-flyspell-cues-flagged-repetitions-once ()
+  "Follow Flyspell's duplicate overlay and its exceptions when checking or moving."
+  (skip-unless (executable-find "hunspell"))
+  (skip-unless (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+  (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+        (ispell-process nil) (text-mode-hook nil) (flyspell-abbrev-p nil)
+        (flyspell-issue-message-flag nil) (flyspell-issue-welcome-flag nil)
+        (flyspell-mark-duplications-exceptions '((nil "that")))
+        (emacsvox-flyspell-use-tone t) (emacsvox-flyspell-tone-pitch 721)
+        (emacsvox-flyspell-tone-duration 42) (emacsvox-flyspell-tone-timing 'insert)
+        (emacsvox-flyspell-tone-volume 100) (emacsvox-flyspell-tone-shape '(:waveform sine)))
+    (unwind-protect
+        (pcase-dolist
+            (`(,prefix ,word ,command ,occasion)
+             '(("Try the " "the" flyspell-word inspection)
+               ("Try the " "the" self-insert-command edit)
+               ("Try the " "the" forward-char navigation)
+               ("Try the " "the" backward-char navigation)
+               ("A mispeled word is " "mispeled" right-char navigation)
+               ("A mispeled word is " "mispeled" left-char navigation)
+               ("Try the " "the" flyspell-buffer nil)
+               ("Try that " "that" flyspell-word nil)
+               ("Try the " "the" flyspell-word disabled)))
+          (ert-info ((format "%s%s, %s, %s" prefix word command occasion))
+            (with-temp-buffer
+              (text-mode)
+              (insert prefix word " today.")
+              (let ((start (1+ (length prefix)))
+                    (end (+ 1 (length prefix) (length word)))
+                    (flyspell-mark-duplications-flag (not (eq occasion 'disabled))))
+                (let ((emacsvox-use-icons nil))
+                  (flyspell-mode 1)
+                  (when (eq occasion 'navigation) (flyspell-buffer)))
+                (setq-local flyspell-changes nil)
+                (goto-char (pcase command
+                             ((or 'right-char 'forward-char) (1- start))
+                             ('flyspell-word (1+ start))
+                             (_ end)))
+                (pcase-let*
+                    ((`(,plans ,wire)
+                      (emacsvox-test--flyspell-output
+                       (lambda ()
+                         (let ((this-command command) (last-command-event ?\s)
+                               (emacsvox-character-echo nil) (emacsvox-word-echo nil)
+                               (flyspell-delay 0))
+                           (emacsvox-flyspell--clear-read-errors)
+                           (flyspell-pre-command-hook)
+                           (call-interactively command)
+                           (flyspell-post-command-hook)))))
+                     (alerts
+                      (seq-filter
+                       (lambda (plan)
+                         (eq (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                        :module) 'flyspell))
+                       plans))
+                     (expected (if (memq occasion '(inspection navigation edit)) 1 0)))
+                  (should (eq (or (eq command 'flyspell-buffer) (= expected 1))
+                              (eq (get-char-property start 'face) 'flyspell-duplicate)))
+                  (should (= expected (length alerts)))
+                  (dolist (pattern '("^a .*/help[.]" "^t 721 42"))
+                    (should (= expected
+                               (cl-count-if (lambda (line) (string-match-p pattern line))
+                                            (split-string wire "\n" t)))))
+                  (when alerts
+                    (let ((plan (car alerts)))
+                      (should (eq occasion
+                                  (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                             :occasion)))
+                      (should (equal '(spelling-error-located)
+                                     (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                :events))))))))))
+      (when (process-live-p ispell-process) (delete-process ispell-process)))))
+
 (provide 'emacsvox-flyspell-tests)
