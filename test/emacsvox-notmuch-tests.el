@@ -6063,6 +6063,64 @@ Return the beginning of the inserted row."
       (when (buffer-live-p owner) (kill-buffer owner))
       (when (buffer-live-p parse-buffer) (kill-buffer parse-buffer)))))
 
+(ert-deftest emacsvox-notmuch-search-failure-omits-the-query ()
+  "Notmuch logs the diagnostic.  Its second message must not replay the query."
+  (require 'emacsvox-test-speech)
+  (dolist (kind '(refresh search global))
+    (ert-info ((symbol-name kind))
+      (with-temp-buffer
+        (notmuch-search-mode)
+        (let* ((parse (generate-new-buffer " *search parser*"))
+               (stderr (generate-new-buffer " *search error*"))
+               (diagnostic "Invalid search date:PrivateAmber")
+               (emacsvox-speak-messages t)
+               (emacsvox-last-message nil)
+               (emacsvox-notmuch-search-completion-style 'silent)
+               (process
+                (make-process
+                 :name "test-search-error" :buffer (current-buffer)
+                 :command (list (expand-file-name invocation-name invocation-directory)
+                                "-Q" "--batch" "--eval" "(kill-emacs 1)")
+                 :connection-type 'pipe :noquery t :sentinel #'ignore)))
+          (unwind-protect
+              (progn
+                (with-current-buffer stderr (insert diagnostic))
+                (process-put process 'parse-buf parse)
+                (process-put process 'err-buffer stderr)
+                (process-put process 'sub-sentinel #'notmuch-search-process-sentinel)
+                (if (eq kind 'global)
+                    (let ((this-command 'notmuch-refresh-all-buffers))
+                      (emacsvox--advice-notmuch-search-around #'ignore))
+                  (process-put process emacsvox-notmuch--search-process-property
+                               (list :kind kind :destination (cons (selected-frame) nil))))
+                (let ((deadline (+ (float-time) 10)))
+                  (while (and (process-live-p process) (< (float-time) deadline))
+                    (accept-process-output process 0.05)))
+                (should (= 1 (process-exit-status process)))
+                ;; Batch Emacs does not maintain an echo area.
+                (cl-letf (((symbol-function 'current-message)
+                           (if noninteractive (lambda () diagnostic)
+                             (symbol-function 'current-message))))
+                  (pcase-let ((`(,wire ,plans ,history ,log)
+                               (emacsvox-test--command-output
+                                (lambda ()
+                                  (interactive)
+                                  (notmuch-start-notmuch-sentinel process "failed")))))
+                    (should-not (string-search "PrivateAmber" (concat wire history log)))
+                    (if (eq kind 'global)
+                        (should-not plans)
+                      (should (string-search
+                               (if (eq kind 'refresh) "Search refresh failed" "Search failed")
+                               wire))
+                      (should (= 1 (length plans)))
+                      (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                        (should (equal '(refresh-failed) (plist-get facts :events)))))))
+                (with-current-buffer "*Notmuch errors*"
+                  (should (string-search diagnostic (buffer-string)))))
+            (when (process-live-p process) (delete-process process))
+            (when (buffer-live-p parse) (kill-buffer parse))
+            (kill-buffer stderr)))))))
+
 (ert-deftest emacsvox-notmuch-refresh-failure-uses-interruptible-main-speech ()
   "A failed live, undisplayed owner warns even when success is silent."
   (let ((buffer (generate-new-buffer " *emacsvox-notmuch-failure-test*"))

@@ -1890,6 +1890,11 @@ When OBSERVE-STATE is non-nil, each target directly changes tags."
  emacsvox-notmuch--advice)
 
 (push
+ '(notmuch-start-notmuch-sentinel
+   :around emacsvox--advice-notmuch-start-notmuch-sentinel-around)
+ emacsvox-notmuch--advice)
+
+(push
  '(notmuch-search-process-sentinel
    :after emacsvox--advice-notmuch-search-process-sentinel-after)
  emacsvox-notmuch--advice)
