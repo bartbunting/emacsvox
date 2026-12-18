@@ -89,7 +89,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1792 commands and 278 options.
+This chapter documents a total of 1792 commands and 279 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -10150,6 +10150,26 @@ Default Value:
 @verbatim
 
 text
+
+@end verbatim
+
+@end defvar
+
+@defvar {User Option} emacsvox-eat-running-output
+@verbatim
+How to read output while a command runs in this EAT terminal.
+With foreground speech at normal or verbose detail, ‘groups’ reads
+short groups of completed lines.  ‘latest’ gives occasional updates
+from the newest line.  ‘all’ queues observed lines in order and can
+fall behind.  Large bursts have safety limits and progress bars stay
+quiet.  In tmux and GNU Screen, output must also be enabled in a
+recognised window.  Prompt feedback is independent.
+@end verbatim
+
+Default Value:
+@verbatim
+
+groups
 
 @end verbatim
 

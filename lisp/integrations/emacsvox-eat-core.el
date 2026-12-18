@@ -168,6 +168,21 @@ terminal."
 
 (make-variable-buffer-local 'emacsvox-eat-verbosity)
 
+(defcustom emacsvox-eat-running-output 'groups
+  "How to read output while a command runs in this EAT terminal.
+With foreground speech at normal or verbose detail, `groups' reads
+short groups of completed lines.  `latest' gives occasional updates
+from the newest line.  `all' queues observed lines in order and can
+fall behind.  Large bursts have safety limits and progress bars stay
+quiet.  In tmux and GNU Screen, output must also be enabled in a
+recognised window.  Prompt feedback is independent."
+  :type '(choice (const :tag "Short groups" groups)
+                 (const :tag "Latest line" latest)
+                 (const :tag "All lines in order" all))
+  :group 'emacsvox-eat)
+
+(make-variable-buffer-local 'emacsvox-eat-running-output)
+
 (defcustom emacsvox-eat-monitor-background-output nil
   "Whether this EAT buffer cues output received while it is unselected.
 Monitoring never speaks background terminal content or identity.  It plays a
@@ -604,10 +619,8 @@ orientation cue until confirmation, cancellation or the original timeout."
             (emacsvox-eat--present-status (emacsvox-eat--status-row diff snapshot)))
            ((plist-get diff :collected-output)
             (emacsvox-eat--diagnose-output 'presentation-selected 'collected-output)
-            (emacsvox-eat--submit
-             (plist-get diff :collected-output)
-             (emacsvox-eat--facts 'command-output 'command-output-received)
-             'continuous))
+            (emacsvox-eat--present-command-output
+             (plist-get diff :collected-output) (plist-get diff :running-output)))
            ((and (not (plist-get diff :output-observed))
                  (emacsvox-eat--complete-output-rows diff snapshot))
             (emacsvox-eat--diagnose-output 'presentation-selected 'screen-output)
@@ -722,9 +735,18 @@ the terminal still existed instead of consulting its deleted cursor."
                  (= generation emacsvox-eat--generation)
                  (= serial emacsvox-eat--update-serial))
         (setq emacsvox-eat--quiescence-timer nil)
+        (emacsvox-eat--check-rendered-output)
         (let* ((completed-output-lines emacsvox-eat--collected-output-lines)
+               ;; A question or prompt at the cursor keeps its explanation.
+               (latest (and (eq emacsvox-eat-running-output 'latest)
+                            (not (or emacsvox-eat--unfinished-output emacsvox-eat--pending-prompt))
+                            (emacsvox-eat--finish-output-row emacsvox-eat--latest-output-row)))
                (prompt-output-p (not (null emacsvox-eat--prompt-ranges)))
-               (_ (emacsvox-eat--collect-unfinished-output))
+               (question (and emacsvox-eat--unfinished-output
+                              (not emacsvox-eat--interrupted-row)
+                              (emacsvox-eat--question-at-cursor emacsvox-eat--screen-snapshot)
+                              (car emacsvox-eat--unfinished-output)))
+               (_ (emacsvox-eat--collect-unfinished-output question))
                (prompt emacsvox-eat--pending-prompt)
               (baseline emacsvox-eat--pending-screen-baseline)
               (diff emacsvox-eat--pending-screen-diff)
@@ -732,7 +754,7 @@ the terminal still existed instead of consulting its deleted cursor."
               (window-origin emacsvox-eat--pending-window-origin)
               (profile-origin emacsvox-eat--pending-profile-origin)
               (mux-request (emacsvox-eat--mux-current-request))
-              (collected-output (emacsvox-eat--collected-output-text))
+              (collected-output (or latest (emacsvox-eat--collected-output-text question)))
               (output-observed emacsvox-eat--output-observed-p)
               (navigation emacsvox-eat--pending-navigation-intent)
               (deletion emacsvox-eat--deletion-intent)
@@ -765,7 +787,8 @@ the terminal still existed instead of consulting its deleted cursor."
             (when output-observed
               (setq diff (plist-put diff :output-observed t)))
             (when collected-output
-              (setq diff (plist-put diff :collected-output collected-output)))
+              (setq diff (plist-put diff :collected-output collected-output))
+              (when latest (setq diff (plist-put diff :running-output t))))
             (when alternate-screen-transitions
               (setq diff
                     (plist-put
@@ -873,8 +896,9 @@ the terminal still existed instead of consulting its deleted cursor."
                     (when-let* ((reply (emacsvox-eat--alternate-reply
                                         (emacsvox-eat--dialogue-shell-view snapshot))))
                       (setq prompt (or prompt (car reply)))
-                      (when-let* ((output (emacsvox-eat--bounded-output (cdr reply))))
-                        (setq diff (plist-put diff :collected-output output))))))
+                      (when-let* ((output (emacsvox-eat--command-output (cdr reply) (not prompt))))
+                        (setq diff (plist-put diff :collected-output output))
+                        (unless prompt (setq diff (plist-put diff :running-output t)))))))
                 (when-let* ((action (plist-get emacsvox-eat--alternate-submission :pager-action))
                             ((not (plist-get action :direction)))
                             ((plist-get snapshot :alternate-screen)))
@@ -905,7 +929,11 @@ the terminal still existed instead of consulting its deleted cursor."
                   (or emacsvox-eat--quiescence-started-at (float-time)))))
          (deadline-delay
           (max 0.0 (- emacsvox-eat--quiescence-maximum-delay elapsed)))
-         (delay (min emacsvox-eat--quiescence-delay deadline-delay))
+         (delay (or (and emacsvox-eat--alternate-submission
+                         (emacsvox-eat--running-delay
+                          (emacsvox-eat--dialogue-shell-view emacsvox-eat--screen-snapshot)
+                          deadline-delay))
+                    (min emacsvox-eat--quiescence-delay deadline-delay)))
          (wait-until (plist-get emacsvox-eat--mux-request :wait-until)))
     ;; Wait for the multiplexer only while its reply is missing.
     (when (and wait-until emacsvox-eat--pending-window-origin
@@ -2023,7 +2051,7 @@ Ordered output has already been sent.  Never stop a shared speech process."
   (when emacsvox-eat--terminal-id
     (dolist (owner (list tts-speaker-process tts-notify-process))
       (when owner
-        (dolist (kind '(status metadata))
+        (dolist (kind '(status metadata running-output))
           (emacsvox-aural-cancel-pending-deliveries
            owner (emacsvox-eat--terminal-delivery-key kind)))))))
 

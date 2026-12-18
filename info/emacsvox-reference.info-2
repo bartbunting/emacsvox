@@ -194,6 +194,20 @@ EAT.  Load 'emacsvox-eat' rather than requiring this module directly.
      text
 
 
+ -- Variable: User Option emacsvox-eat-running-output
+     How to read output while a command runs in this EAT terminal.
+     With foreground speech at normal or verbose detail, ‘groups’ reads
+     short groups of completed lines.  ‘latest’ gives occasional updates
+     from the newest line.  ‘all’ queues observed lines in order and can
+     fall behind.  Large bursts have safety limits and progress bars stay
+     quiet.  In tmux and GNU Screen, output must also be enabled in a
+     recognised window.  Prompt feedback is independent.
+
+     Default Value:
+
+     groups
+
+
  -- Variable: User Option emacsvox-eat-verbosity
      Amount of automatic feedback produced for EAT terminals.
      At ‘terse’, retain routine output and metadata for review but do not speak

@@ -2427,6 +2427,240 @@ the status above the shell."
       (:key ?\r) "\r\nDone\r\nhost$ " (:wait 150)
       (:speech "Done" "host$ ") (:icons) (:sent "\ry\ra\r"))))
 
+(defun emacsvox-eat-test--running-shell (height status mode steps)
+  "Submit a command in a terminal of HEIGHT rows and replay STEPS.
+Use the default output policy with a multiplexer STATUS or ordinary
+EAT when nil.  MODE selects a running output choice, or nil for the default."
+  (ert-info ((format "Status %s, running output %s" status mode))
+    (emacsvox-eat-test--replay
+     40 height
+     (append
+      (list (concat (when status
+                      (concat (format "\e[?1049h\e[%d;1H" height)
+                              (emacsvox-eat-test--status-row status) "\e[H"))
+                    "host$ build")
+            '(:wait 100) (if status '(:speech) '(:speech "host$ build"))
+            (lambda () (when mode (setq-local emacsvox-eat-running-output mode)))
+            '(:key ?\r))
+      steps))))
+
+(ert-deftest emacsvox-eat-running-output-after-answer ()
+  "Read each finished group once during a job, even above a progress bar."
+  (dolist (status '("[0] 0:shell*" "0 shell" nil))
+    (emacsvox-eat-test--running-shell
+     9 status nil
+     (list "\r\nThree targets\r\nContinue? [Y/n] " '(:wait 150)
+           (list :speech (concat "Three targets\nContinue? [Y/n]" (unless status " ")))
+           '(:key ?\r) "\r\nPreparing\r\n" '(:wait 400) '(:speech "Preparing")
+           "\e7\e[8;1HProgress: [ 12%] [##.........]\e8" '(:wait 400) '(:speech)
+           "Building a\r\nBuilding b\r\n\e7\e[8;1HProgress: [ 55%] [#####......]\e8"
+           '(:wait 400) '(:speech "Building a\nBuilding b")
+           "\e7\e[8;1HProgress: [ 74%] [########...]\e8" '(:wait 400) '(:speech)
+           "\e7\e[8;1H\e[K\e8Done\r\nhost$ " '(:wait 200)
+           (if status '(:speech "Done" "host$ ") '(:speech "Done\nhost$ ")) '(:sent "\r\r")))))
+
+(ert-deftest emacsvox-eat-running-output-choices ()
+  "The same burst can be bounded, sampled or queued in every shell."
+  (dolist (status '("[0] 0:shell*" "0 shell" nil))
+    (dolist (mode '(groups latest all))
+      (emacsvox-eat-test--running-shell
+       18 status mode
+       (list "\r\n1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9\r\n10\r\n"
+             '(:wait 400)
+             (pcase mode
+               ('groups '(:speech "1\n2\n3\n4\n5\n6\n7\n8\n2 additional lines not spoken"))
+               ('latest '(:speech "10"))
+               ('all '(:speech "1\n2\n3\n4\n5\n6\n7\n8" "9\n10")))
+             "11\r\n" '(:wait 400) (if (eq mode 'latest) '(:speech) '(:speech "11"))
+             '(:wait 1600) "12\r\n" '(:wait 400) '(:speech "12")
+             "Finished\r\nhost$ " '(:wait 200)
+             (if status '(:speech "Finished" "host$ ") '(:speech "Finished\nhost$ "))
+             '(:sent "\r"))))))
+
+(ert-deftest emacsvox-eat-running-output-keeps-a-question-after-long-output ()
+  "Omitting lines or sampling a burst must not displace a waiting question."
+  (dolist (status '("[0] 0:shell*" "0 shell" nil))
+    (dolist (mode '(groups latest))
+      (emacsvox-eat-test--running-shell
+       14 status mode
+       (list "\r\n1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9\r\nContinue? "
+             '(:wait 400)
+             (list :speech (concat "1\n2\n3\n4\n5\n6\n7\n8\n1 additional line not spoken\nContinue?"
+                                   (unless status " ")))
+             '(:sent "\r"))))))
+
+(ert-deftest emacsvox-eat-running-output-question-with-meter ()
+  "An update can finish with a question in the same burst as a bar."
+  (dolist (status '("[0] 0:shell*" "0 shell" nil))
+    (dolist (mode '(groups latest all))
+      (emacsvox-eat-test--running-shell
+       9 status mode
+       (append
+        (list "\r\nWorking\r\n" '(:wait 400) '(:speech "Working")
+              "80% [####.]\r\n100% [#####]\r\nReboot needed\r\nRestart now? " '(:wait 400)
+              (list :speech (concat "Reboot needed\nRestart now?" (unless status " ")))
+              '(:sent "\r"))
+        (when status
+          '(emacsvox-eat-speak-active-area
+            (:speech "80% [####.]\n100% [#####]\nReboot needed\nRestart now?"))))))))
+
+(ert-deftest emacsvox-eat-running-output-respects-mute ()
+  "Turning off alternate output also discards the pending group."
+  (dolist (status '("[0] 0:shell*" "0 shell"))
+    (emacsvox-eat-test--running-shell
+     9 status 'all
+     (list "\r\nStarted\r\n" '(:wait 400) '(:speech "Started")
+           "Pending\r\n" (lambda () (emacsvox-eat--set-alternate-policy 'output nil))
+           '(:wait 400) '(:speech) "Muted\r\n" '(:wait 400) '(:speech)
+           (lambda () (emacsvox-eat--set-alternate-policy 'output 'automatic))
+           "host$ " '(:wait 300) '(:speech) '(:sent "\r")))))
+
+(ert-deftest emacsvox-eat-running-output-keeps-question-on-progress-row ()
+  "A waiting question takes priority over a progress indicator."
+  (dolist (status '("[0] 0:shell*" "0 shell" nil))
+    (emacsvox-eat-test--replay
+     40 6
+     (append (emacsvox-eat-test--shell-start "build" status)
+             (list '(:key ?\r) "\r\n90% [###..] Resume? " '(:wait 400)
+                   (list :speech (concat "90% [###..] Resume?" (unless status " ")))
+                   '(:sent "\r"))))))
+
+(ert-deftest emacsvox-eat-running-output-meter-replacement ()
+  "Ignore changing bars without losing the text printed over them."
+  (dolist (status '("[0] 0:shell*" "0 shell" nil))
+    (emacsvox-eat-test--replay
+     40 6
+     (append (emacsvox-eat-test--shell-start "build" status)
+             '((:key ?\r) "\r\n 10% [###        ]" (:wait 400) (:speech)
+               "\r 50% [######     ]" (:wait 1800) (:speech)
+               "\r\e[KDownloaded\r\n" (:wait 400) (:speech "Downloaded")
+               "Compiled 100% [lib]\r\n" (:wait 400) (:speech "Compiled 100% [lib]") (:sent "\r"))))))
+
+(ert-deftest emacsvox-eat-running-output-reserved-bottom-row ()
+  "A program can reserve the bottom row in the first redraw of a full pane."
+  (emacsvox-eat-test--replay
+   40 6
+   '("\e[?1049h\e[6;1H[0] 0:shell*\e[Ha\r\nb\r\nc\r\nd\r\nhost$ build"
+     (:wait 100) (:speech) (:key ?\r)
+     "\e[Hd\e[K\r\nhost$ build\e[K\r\nFirst\e[K\r\n\e[K\r\n50% [###...]\e[K\e[4;1H"
+     (:wait 400) (:speech "First")
+     "Second\r\nhost$ \e[K" (:wait 100) (:speech "Second" "host$ ") (:sent "\r"))))
+
+(ert-deftest emacsvox-eat-running-output-with-status-on-top ()
+  "Follow new lines when a top caption leaves an unallocated tail."
+  (emacsvox-eat-test--replay
+   40 6
+   (append (emacsvox-eat-test--shell-start "build" "[0] 0:shell*" t)
+           '((:key ?\r) "\r\none\r\n" (:wait 300) (:speech "one")
+             "two\r\nend\r\nhost$ " (:wait 150) (:speech "two\nend" "host$ ") (:sent "\r")))))
+
+(ert-deftest emacsvox-eat-running-output-restores-last-row ()
+  "A final scroll can clear the meter and leave the cursor one row up."
+  (dolist (status '("[0] 0:shell*" "0 shell"))
+    (emacsvox-eat-test--replay
+     40 6
+     (list (concat "\e[?1049h\e[6;1H" (emacsvox-eat-test--status-row status)
+                   "\e[Ha\r\nb\r\nc\r\nd\r\nhost$ build")
+           '(:wait 100) '(:speech) '(:key ?\r)
+           "\e[Hd\e[K\r\nhost$ build\e[K\r\nFirst\e[K\r\n\e[K\r\n50% [###...]\e[K\e[4;1H"
+           '(:wait 400) '(:speech "First")
+           "\e[Hhost$ build\e[K\r\nFirst\e[K\r\nLast\e[K\r\nhost$ \e[K\e7\e[5;1H\e[K\e8"
+           '(:wait 300) '(:speech "Last" "host$ ") '(:sent "\r")))))
+
+(ert-deftest emacsvox-eat-running-output-fast-return ()
+  "A short job can reserve and clear its last row in the same redraw."
+  (dolist (status '("[0] 0:shell*" "0 shell"))
+    (emacsvox-eat-test--replay
+     40 9
+     (list (concat "\e[?1049h\e[9;1H" (emacsvox-eat-test--status-row status)
+                   "\e[Ha\r\nb\r\nc\r\nd\r\ne\r\nf\r\nhost$ build")
+           '(:wait 100) '(:speech) '(:key ?\r) "\r\nContinue? " '(:wait 300)
+           '(:speech "Continue?") '(:key ?\r)
+           (concat "\e[Hd\e[K\r\ne\e[K\r\nf\e[K\r\nhost$ build\e[K\r\n"
+                   "Continue? \e[K\r\nDone\e[K\r\nhost$ \e[K\e[8;1H\e[K\e[7;7H")
+           '(:wait 300) '(:speech "Done" "host$ ") '(:sent "\r\r")))))
+
+(ert-deftest emacsvox-eat-running-output-verbosity-and-prompt ()
+  "Terse skips the running lines, preserving questions and prompt preferences."
+  (dolist (mode '(groups latest all))
+    (emacsvox-eat-test--replay
+     40 6
+     (append (emacsvox-eat-test--shell-start "build" "[0] 0:shell*")
+             (list (lambda () (setq-local emacsvox-eat-verbosity 'terse
+                                          emacsvox-eat-prompt-feedback 'earcon
+                                          emacsvox-eat-running-output mode)))
+             '((:key ?\r) "\r\nChecking\r\n" (:wait 400) (:speech)
+               "Continue? " (:wait 100) (:speech "Continue?") (:icons ask-question)
+               (:key ?\r) "\r\nDone\r\nhost$ " (:wait 150) (:speech ready) (:sent "\r\r"))))))
+
+(ert-deftest emacsvox-eat-running-output-no-echo-or-stale-rows ()
+  "Leaked input, an old row and a hidden cursor cannot prove new output."
+  (dolist (status '("[0] 0:shell*" "0 shell"))
+    (dolist (change '("\r\n\e[?25lprivate\r\n" "\r\nhost$ secret\r\n"
+                      "\e[Hother command\e[K\r\nprivate\r\n"))
+      (emacsvox-eat-test--replay
+       40 6
+       (append (emacsvox-eat-test--shell-start "build" status)
+               (list '(:key ?\r) change '(:wait 500) '(:speech) '(:sent "\r")))))))
+
+(ert-deftest emacsvox-eat-running-output-scrolls ()
+  "Follow the same scrolling shell after the command has left its pane."
+  (dolist (status '("[0] 0:shell*" "0 shell"))
+    (emacsvox-eat-test--replay
+     40 6
+     (append
+      (emacsvox-eat-test--shell-start "watch-log" status)
+      '((:key ?\r) "\e[1;4r\e[1;16H\r\none\r\ntwo\r\n\e7\e[5;1H[10%] [#.........]\e8"
+        (:wait 400) (:speech "one\ntwo")
+        "three\r\nfour\r\n" (:wait 400) (:speech "three\nfour")
+        "five\r\n" (:wait 400) (:speech "five")
+        "\e7\e[5;1H\e[K\e8\e[r\e[4;1Hsix\r\nhost$ " (:wait 200)
+        (:speech "six" "host$ ") (:sent "\r"))))))
+
+(ert-deftest emacsvox-eat-running-output-rapid-scroll ()
+  "Read small groups before rapid scrolling erases the entire display."
+  (dolist (status '("[0] 0:shell*" "0 shell"))
+    (emacsvox-eat-test--replay
+     40 6
+     (append (emacsvox-eat-test--shell-start "build" status)
+             '((:key ?\r) "\e[1;5r\e[1;12H\r\none\r\n" (:wait 15)
+               "two\r\n" (:wait 15) "three\r\n" (:wait 15) "four\r\n" (:wait 15)
+               "five\r\n" (:wait 15) "six\r\n" (:wait 15) "seven\r\n" (:wait 300)
+               (:speech "one\ntwo" "three\nfour" "five\nsix" "seven")
+               "host$ " (:wait 150) (:speech "host$ ") (:sent "\r"))))))
+
+(ert-deftest emacsvox-eat-running-output-holds-the-cursor-row ()
+  "Wait briefly for a question, then read only the completed lines."
+  (emacsvox-eat-test--replay
+   40 6
+   (append (emacsvox-eat-test--shell-start "build" "[0] 0:shell*")
+           '((:key ?\r) "\r\none\r\ntw" (:wait 300) (:speech "one")
+             "o\r\nthree\r\nhost$ " (:wait 150) (:speech "two\nthree" "host$ ") (:sent "\r")))))
+
+(ert-deftest emacsvox-eat-running-output-before-another-question ()
+  "A new question includes just its unspoken context, without losing its answer boundary."
+  (emacsvox-eat-test--replay
+   40 9
+   '("\e[?1049h\e[9;1H[0] 0:shell*\e[Hhost$ build" (:wait 100) (:speech)
+     (:key ?\r) "\r\nCompiling\r\n" (:wait 400) (:speech "Compiling")
+     "Only two left\r\nContinue? " (:wait 200) (:speech "Only two left\nContinue?") (:icons ask-question)
+     (:key ?y) "y" (:wait 100) (:key ?\r) "\r\nLinking\r\n" (:wait 400) (:speech "Linking")
+     "host$ " (:wait 200) (:speech "host$ ") (:sent "\ry\r"))))
+
+(ert-deftest emacsvox-eat-running-output-needs-continuity ()
+  "A repaint, a switch or another key ends automatic tracking."
+  (dolist (event '("\e[H\e[2Jprivate\r\ntext\r\nmore\r\n"
+                   "\e[6;1H[0] 1:other*\e[3;1Hprivate\r\n"
+                   (:key ?x)))
+    (emacsvox-eat-test--replay
+     40 6
+     (append (emacsvox-eat-test--shell-start "build" "[0] 0:shell*")
+             (list '(:key ?\r) "\r\nWorking\r\n" '(:wait 400) '(:speech "Working")
+                   event '(:wait 400)
+                   (if (and (stringp event) (string-match-p "other" event))
+                       '(:speech "Window 1, other") '(:speech))
+                   "private\r\nhost$ " '(:wait 200) '(:speech))))))
+
 (ert-deftest emacsvox-eat-alternate-question-retry ()
   "A retry can follow an empty answer but a status update cannot repeat it."
   (should (equal (emacsvox-eat-test--alternate-output
@@ -2450,7 +2684,7 @@ the status above the shell."
            (concat (apply #'concat (make-list 9 "\r\nNotice")) "\r\n" question " ")
            '(:wait 150)
            (list :speech (concat (apply #'concat (make-list 8 "Notice\n"))
-                                 "1 additional lines not spoken\n" question))
+                                 "1 additional line not spoken\n" question))
            '(:icons ask-question) '(:sent "\r")))))
 
 (ert-deftest emacsvox-eat-alternate-question-at-right-margin ()
@@ -2856,6 +3090,34 @@ SECOND selects the bottom or right region.  Each region has five rows."
             (format "\e[%d;%dH" (+ (length active) (if (and second (not vertical)) 6 0))
                     (+ 1 (string-width (car (last active)))
                        (if (and second vertical) (1+ width) 0))))))
+
+(ert-deftest emacsvox-eat-running-output-scrolled-empty-answer ()
+  "Screen can trim the space for an empty answer as the question scrolls."
+  (cl-labels ((view (rows) (emacsvox-eat-test--pane 'screen-h rows "other" t)))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" (view '("1" "2" "3" "4" "host$ run")))
+           '(:wait 100) '(:speech) '(:key ?\r)
+           (view '("2" "3" "4" "host$ run" "Continue? ")) '(:wait 150) '(:speech "Continue?")
+           '(:key ?\r) (view '("4" "host$ run" "Continue?" "Working" ""))
+           '(:wait 400) '(:speech "Working")
+           (view '("host$ run" "Continue?" "Working" "Done" "host$ "))
+           '(:wait 150) '(:speech "Done" "host$ ") '(:sent "\r\r")))))
+
+(ert-deftest emacsvox-eat-running-output-only-in-active-pane ()
+  "Changing text next door cannot enter a running command's reply."
+  (dolist (layout '(tmux-v tmux-h screen-v screen-h))
+    (dolist (second '(nil t))
+      (ert-info ((format "Layout %s, second %s" layout second))
+        (cl-labels ((view (rows neighbor) (emacsvox-eat-test--pane layout rows neighbor second)))
+          (emacsvox-eat-test--replay
+           41 (if (memq layout '(tmux-v screen-v)) 6 12)
+           (list (concat "\e[?1049h" (view '("host$ run") "one"))
+                 '(:wait 100) '(:speech) '(:key ?\r)
+                 (view '("host$ run" "Started" "") "two") '(:wait 400) '(:speech "Started")
+                 (view '("host$ run" "Started" "") "three") '(:wait 400) '(:speech)
+                 (view '("host$ run" "Started" "Done" "host$ ") "four")
+                 '(:wait 150) '(:speech "Done" "host$ ") '(:sent "\r"))))))))
 
 (ert-deftest emacsvox-eat-pager-replay-full-width-filename ()
   "Read long paths on both sides of a split, even at the last cell."
@@ -5446,6 +5708,7 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
               "echo work" '(:wait 110) '(:speech)
               '(:key ?\r) (concat (when change "\e[6;20HX\e[3;16H") "\r\nwork\r\nhost$ ")
               '(:wait 110) (if change '(:speech) '(:speech "work" "host$ "))
+              '(:wait 250) '(:speech)
               (lambda () (should (string-match-p "Trip" (emacsvox-eat-test--screen-text))))
               "clear" '(:wait 110) '(:speech)
               '(:key ?\r) "\e[H\e[2Jhost$ \e[12;1H[0] 0:bash*\e[1;7H"
@@ -9195,7 +9458,7 @@ With QUOTE, use the semi-character quoted input command."
     (let ((content (caar submissions))
           (arguments (cadar submissions)))
       (should (equal content
-                     "one unsafe\nsecond li … output truncated\n1 additional lines not spoken"))
+                     "one unsafe\nsecond li … output truncated\n1 additional line not spoken"))
       (should
        (equal
         arguments
@@ -14219,6 +14482,140 @@ A nil element in CHUNKS finishes the current burst before later output."
                           nil "old\r\nbody\r\n$ ")
                          '("fresh output"))))))))
 
+(ert-deftest emacsvox-eat-running-output-reserved-row-in-chunks ()
+  "A meter can take the bottom row after the cursor arrives there."
+  (let ((start "\r\n\r\n\e7\e[0;5r\e8\e[1A\e7\e[6;1HProgress: [  0%] [..................] \e8"))
+    (dolist (split '(2 4 18 26 41))
+      (ert-info ((format "Split at %d" split))
+        (emacsvox-eat-test--replay
+         40 6
+         (list "a\r\nb\r\nc\r\nd\r\ne\r\nContinue? [Y/n] " '(:wait 400)
+               '(:speech "a\nb\nc\nd\ne\nContinue? [Y/n] ") '(:key ?\r)
+               (substring start 0 split) (substring start split) '(:wait 400) '(:speech)
+               "Preparing\r\nUnpacking sample-1\r\n" '(:wait 300)
+               '(:speech "Preparing\nUnpacking sample-1") '(:sent "\r")))))))
+
+(ert-deftest emacsvox-eat-running-output-meter-and-lines-in-same-burst ()
+  "Either the preceding or following chunk can confirm a meter overwrite."
+  (let* ((bar "\e7\e[6;0f\e[42mProgress: [  0%]\e[49m [..................] \e8")
+         (start (concat "\r\n\r\n\e7\e[0;5r\e8\e[1A" bar))
+         (lines "Preparing sample-1\r\nUnpacking sample-1\r\n")
+         (burst (concat start lines (replace-regexp-in-string " 0%" "12%" bar))))
+    ;; Split on the blank row, in the bar, in the overlapping text,
+    ;; before the next bar and just before the bar's final space.
+    (dolist (split (list 4 26 (- (length start) 3) (+ (length start) 22)
+                         (+ (length start) (length lines)) (- (length burst) 3)))
+      (ert-info ((format "Split at %d" split))
+        (emacsvox-eat-test--replay
+         40 6
+         (list "a\r\nb\r\nc\r\nd\r\ne\r\nContinue? [Y/n] " '(:wait 400)
+               '(:speech "a\nb\nc\nd\ne\nContinue? [Y/n] ") '(:key ?\r)
+               (substring burst 0 split) (substring burst split) '(:wait 400)
+               '(:speech "Preparing sample-1\nUnpacking sample-1") '(:sent "\r")))))))
+
+(ert-deftest emacsvox-eat-running-output-overwrites-meter ()
+  "Read the exact replacement across chunks, excluding leftover meter cells."
+  (let ((bar "Progress: [ 40%] [########............] ")
+        (line "Setting up sample-1##.."))
+    (dotimes (split (1+ (length line)))
+      (ert-info ((format "Split at %d" split))
+        (should (equal (emacsvox-eat-test--rendered-burst
+                        (list (concat "\r\n" bar "\r") nil
+                              (substring line 0 split)
+                              (concat (substring line split) "\r\n")))
+                       (list line)))))
+    (should (equal (emacsvox-eat-test--rendered-burst
+                    (list (concat "\r\n\e7\e[3;1H" bar "\e8") nil
+                          "Preparing\r\nUnpacking sample-1\r\n"))
+                   '("Preparing\nUnpacking sample-1")))))
+
+(ert-deftest emacsvox-eat-running-output-several-overwrites ()
+  "Several completed lines can each overwrite a meter in a single update."
+  (let* ((bar "\e[42m35%\e[49m [########......................] ")
+         (first (concat "\r\n\e7\e[3;1H" bar "\e8"))
+         (lines (concat "Preparing\r\nOne.##\r\n\e7\e[4;1H" bar "\e8Two##..\r\n\e7\e[5;1H"))
+         (last-bar (concat bar "\e8"))
+         (more (concat lines last-bar)))
+    (dolist (chunks (list (list first nil more) (list (concat first more))
+                          (list (concat first lines) last-bar)))
+      (should (equal (emacsvox-eat-test--rendered-burst chunks)
+                     '("Preparing\nOne.##\nTwo##..")))
+      (let ((emacsvox-eat-running-output 'latest))
+        (should (equal (emacsvox-eat-test--rendered-burst chunks) '("Two##..")))))))
+
+(ert-deftest emacsvox-eat-running-output-meter-cleared-before-redisplay ()
+  "A whole job can finish in one update, leaving only changing fill."
+  (let* ((first "\r\n\e7\e[3;1H\e[42m10%\e[49m [##............................] \e8")
+         (next "\e7\e[4;1H\e[42m50%\e[49m [###############...............] \e8")
+         (burst (concat first "Preparing\r\nOne.##\r\n" next "Two##..\r\n")))
+    (should (equal (emacsvox-eat-test--rendered-burst (list burst))
+                   '("Preparing\nOne.##\nTwo##..")))
+    (let ((emacsvox-eat-running-output 'latest))
+      (should (equal (emacsvox-eat-test--rendered-burst (list burst)) '("Two##.."))))))
+
+(ert-deftest emacsvox-eat-running-output-fast-meter-in-chunks ()
+  "Do not lose completed output when a chunk ends inside a temporary bar."
+  (let* ((draw "\e7\e[5;1H\e[42m")
+         (first (concat "\r\n\r\n\e7\e[0;4r\e8\e[1A" draw "10%\e[49m [##..................] \e8"))
+         (next (concat first "Preparing\r\nFirst row\r\n" draw "50%\e[49m [##########..........] \e8"))
+         (last (concat next "Later row\r\n" draw "100%\e[49m [####################] \e8\r\n"))
+         (burst (concat last "\e7\e[0;5r\e8\e[1A\e[JFinished\r\n")))
+    ;; Stop after allocating the row, during a partial draw, or
+    ;; while freeing that row before the last message.
+    (dolist (cuts (list '(4) (list 4 (string-search draw first))
+                        (list 4 (string-search draw next (length first)))
+                        (list (- (length first) 9)) (list (- (length next) 29))
+                        (list (- (length last) 7)) (list (length last))))
+      (ert-info ((format "Split at %S" cuts))
+        (emacsvox-eat-test--replay
+         40 5 (append '("a\r\nb\r\nc\r\nd\r\nContinue? " (:wait 400)
+                        (:speech "a\nb\nc\nd\nContinue? ") (:key ?\r))
+                      (cl-loop for (a b) on (cons 0 cuts) collect (substring burst a b))
+                      '((:wait 400) (:speech "Preparing\nFirst row\nLater row\nFinished")
+                        (:sent "\r"))))))))
+
+(ert-deftest emacsvox-eat-running-output-preserves-styled-punctuation ()
+  "Keep ordinary punctuation and bracketed text even next to a meter."
+  (dolist (bar '("" "\e7\e[5;1H35% [######]\e8"))
+    (should (equal (emacsvox-eat-test--rendered-burst
+                    (list (concat "\r\n" bar) nil
+                          "File \e[33m...]\e[0m\r\nData[\e[33m######]\e[0m\r\n"))
+                   '("File ...]\nData[######]"))))
+  (should (equal (emacsvox-eat-test--rendered-burst
+                  '("\r\nOne\e[33m.......]\e[0m\r\nTwo\e[33m.......]\e[0m\r\n"
+                    "New\e[33m#####..]\e[0m\r\nLonger\e[33m###....]\e[0m\r\n"))
+                 '("One.......]\nTwo.......]\nNew#####..]\nLonger###....]"))))
+
+(ert-deftest emacsvox-eat-running-output-needs-a-visible-meter ()
+  "A partial redraw or concealed text cannot establish a progress bar."
+  (dolist (chunks '(("\r\n\r\n" "\e[1Achanged\r\nmore\r\n")
+                    ("\r\npartial" "\r\e[Kchanged\r\nmore\e[33m###.....]\e[0m\r\n")))
+    (should-not (emacsvox-eat-test--rendered-burst chunks)))
+  (should (equal (emacsvox-eat-test--rendered-burst
+                  '("\r\npartial" "\r\e[Kchanged\r\nmore" nil "\r\nfresh\r\n"))
+                 '("fresh")))
+  (let ((bar "35% [###.......]"))
+    (should (equal (emacsvox-eat-test--rendered-burst
+                    (list (concat "\r\n\e7\e[5;1H" bar "\e8") nil "Update\r\n"))
+                   '("Update")))
+    (should-not (emacsvox-eat-test--rendered-burst
+                 (list (concat "\r\n\e7\e[5;1H\e[8m" bar "\e[0m\e8") nil "Update\r\n")))))
+
+(ert-deftest emacsvox-eat-running-output-ordered-limits ()
+  "Preserve duplicate lines and long words across groups, bounding floods."
+  (let ((emacsvox-eat-running-output 'all)
+        (emacsvox-eat--maximum-output-lines 2)
+        (emacsvox-eat--maximum-output-characters 6))
+    (should (equal (emacsvox-eat-test--rendered-burst
+                    '("\r\none\r\naa\r\naa\r\nabcdefgh\r\nend\r\n"))
+                   '("one\naa" "aa" "abcdef" "gh\nend"))))
+  (let* ((emacsvox-eat-running-output 'all)
+         (rows (make-list 260 "same"))
+         (spoken (emacsvox-eat-test--rendered-burst
+                  (list (concat "\r\n" (string-join rows "\r\n") "\r\n")))))
+    (should (equal (split-string (string-join spoken "\n") "\n")
+                   (append (make-list 256 "same") '("4 additional lines not spoken"))))))
+
 (ert-deftest emacsvox-eat-rendered-output-wrap-boundary-is-chunk-independent ()
   "A chunk ending exactly at the right margin cannot lose completed output."
   (let ((row (make-string 40 ?x)))
@@ -14483,6 +14880,7 @@ A nil element in CHUNKS finishes the current burst before later output."
           (emacsvox-eat--terminal-id 123)
           (emacsvox-eat--generation 4))
       (dolist (entry (list (list 'main (emacsvox-eat--terminal-delivery-key 'status))
+                          (list 'main (emacsvox-eat--terminal-delivery-key 'running-output))
                           (list 'main (emacsvox-eat--terminal-delivery-key 'metadata))
                           (list 'main (emacsvox-eat--terminal-delivery-key 'review-navigation))
                           (list 'main '(eat status 124 4))

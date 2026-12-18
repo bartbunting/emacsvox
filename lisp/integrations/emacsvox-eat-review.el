@@ -372,6 +372,7 @@ use row or frozen screen review.  In frozen review read the captured area."
     ('screen-control "GNU Screen control selected for speech")
     ('screen-request "GNU Screen request sent, result unconfirmed")
     ((or 'collected-output 'screen-output) "Output selected for speech")
+    ('running-output-throttled "Latest line mode is spacing out updates")
     ('continuity-unproven "Could not separate new output from existing text")
     ('window-changed "Window changed. Previous actions discarded")
     ('reviewing-scrollback "Reviewing scrollback")

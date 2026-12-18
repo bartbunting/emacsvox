@@ -39,6 +39,7 @@
 ;; Core owns settings, lifecycle identities and foreground eligibility.
 (defvar emacsvox-eat-prompt-feedback)
 (defvar emacsvox-eat-verbosity)
+(defvar emacsvox-eat-running-output)
 (defvar emacsvox-eat-monitor-background-output)
 (defvar emacsvox-eat--generation)
 (defvar emacsvox-eat--terminal-id)
@@ -217,9 +218,10 @@ Unlike `emacsvox-eat--status-row', this never authorizes automatic speech."
   "Retain and, when due, present terminal status TEXT."
   (let ((now (float-time)))
     (setq emacsvox-eat--last-status-text text)
-    (when (or (emacsvox-eat--final-status-p text)
-              (>= (- now emacsvox-eat--last-status-spoken-at)
-                  emacsvox-eat--status-minimum-interval))
+    (when (and (not (emacsvox-eat--progress-bar-p text))
+               (or (emacsvox-eat--final-status-p text)
+                   (>= (- now emacsvox-eat--last-status-spoken-at)
+                       emacsvox-eat--status-minimum-interval)))
       (setq emacsvox-eat--last-status-spoken-at now)
       (when-let* ((content (emacsvox-eat--bounded-output (list text))))
         (emacsvox-eat--submit
@@ -356,13 +358,47 @@ SNAPSHOT supplies the final state when DIFF was not produced by the observer."
       (setq emacsvox-eat--unread-output-count 0
             emacsvox-eat--last-background-cue-at nil))))
 
+(defun emacsvox-eat--ordered-groups (text)
+  "Split TEXT into short transactions, keeping whole lines where possible."
+  (let ((start 0) (end 0) (count 0) groups)
+    (while (< start (length text))
+      (let* ((limit (min (length text) (+ start emacsvox-eat--maximum-output-characters)))
+             (next (or (string-match "\n" text end) (length text))))
+        (cond
+         ((and (> next limit) (> end start))
+          (push (substring text start (1- end)) groups)
+          (setq start end count 0))
+         ((> next limit)
+          (push (substring text start limit) groups)
+          (setq start limit end limit count 0))
+         ((or (= next (length text)) (>= (1+ count) emacsvox-eat--maximum-output-lines))
+          (push (substring text start next) groups)
+          (setq start (1+ next) end start count 0))
+         (t (setq end (1+ next) count (1+ count))))))
+    (nreverse groups)))
+
+(defun emacsvox-eat--present-command-output (content running)
+  "Present ordinary CONTENT, throttling only sampled RUNNING updates."
+  (let ((facts (emacsvox-eat--facts 'command-output 'command-output-received)))
+    (cond
+     ((and running (eq emacsvox-eat-running-output 'latest))
+      (let ((now (float-time)))
+        (if (and emacsvox-eat--last-running-update
+                 (< (- now emacsvox-eat--last-running-update) emacsvox-eat--status-minimum-interval))
+            (emacsvox-eat--diagnose-output 'retained 'running-output-throttled)
+          (setq emacsvox-eat--last-running-update now)
+          (emacsvox-eat--submit content facts 'continuous nil 'replaceable
+                                 (emacsvox-eat--terminal-delivery-key 'running-output)))))
+     ((eq emacsvox-eat-running-output 'all)
+      (dolist (group (emacsvox-eat--ordered-groups content))
+        (unless (string-blank-p group)
+          (emacsvox-eat--submit group facts 'continuous))))
+     (t (emacsvox-eat--submit content facts 'continuous)))))
+
 (defun emacsvox-eat--present-output-rows (rows)
-  "Present bounded terminal output ROWS as one native aural transaction."
-  (when-let* ((content (emacsvox-eat--bounded-output rows)))
-    (emacsvox-eat--submit
-     content
-     (emacsvox-eat--facts 'command-output 'command-output-received)
-     'continuous)))
+  "Present completed terminal output ROWS according to the running choice."
+  (when-let* ((content (emacsvox-eat--command-output rows t)))
+    (emacsvox-eat--present-command-output content t)))
 
 (defun emacsvox-eat--observe-bell (terminal)
   "Record and, when appropriate, announce a bell from TERMINAL.
