@@ -616,16 +616,6 @@ remain available for explicit selection."
     flyspell-correct-region)
   "Commands supplied by the optional flyspell-correct package.")
 
-(defun emacsvox-flyspell--completion-owns-feedback-p ()
-  "Return non-nil when Vertico owns native correction feedback."
-  (and
-   (bound-and-true-p vertico-mode)
-   (boundp 'flyspell-correct-interface)
-   (memq
-    flyspell-correct-interface
-    '(emacsvox-flyspell-correct-completing-read
-      flyspell-correct-completing-read))))
-
 (defun emacsvox--advice-flyspell-correct-around (original &rest arguments)
   "Confirm the replacement made by ORIGINAL with ARGUMENTS.
 A directional or region command calls the same correction command at
@@ -648,11 +638,12 @@ each word.  Leave point and the result to the outer command."
       (prog1
           (emacsvox-flyspell--track-replacements
            original arguments (lambda (text _) (setq replacement text)))
-        (when (and (stringp replacement)
-                   (not (emacsvox-flyspell--completion-owns-feedback-p)))
+        ;; A number key can accept a suggestion before the completion
+        ;; frontend announces it.  Confirm only what reached the buffer.
+        (when (stringp replacement)
           (emacsvox-aural-submit
            replacement :module 'flyspell :occasion 'state-change
-           :facts '(:events (operation-completed))))))))
+           :facts '(:events (operation-completed) :spelling-result corrected)))))))
 
 (defun emacsvox-flyspell--install-correct-advice ()
   "Attach feedback to available flyspell-correct commands."

@@ -193,8 +193,9 @@
       (should (= calls 1))
       (should-not events))))
 
-(defun emacsvox-test--read-spelling-prompt (use-vertico keys private)
-  "Try KEYS in a real correction prompt, optionally with USE-VERTICO or PRIVATE."
+(defun emacsvox-test--read-spelling-prompt (use-vertico keys private &optional previous)
+  "Try KEYS in a correction prompt, optionally with USE-VERTICO or PRIVATE.
+With PREVIOUS, invoke the wrapper from the end of the sentence."
   (unless (and (display-graphic-p) (executable-find "hunspell")
                (file-exists-p "/usr/share/hunspell/en_AU.dic"))
     (ert-skip "Needs a graphical minibuffer and Hunspell with en_AU"))
@@ -213,7 +214,7 @@
          (completing-read-function #'completing-read-default)
          (ispell-program-name "hunspell") (ispell-dictionary "en_AU")
          (ispell-process nil) (text-mode-hook nil) (flyspell-abbrev-p nil)
-         (events (listify-key-sequence (kbd keys))) packets)
+         (events (listify-key-sequence (kbd keys))) packets writes)
     (unwind-protect
         (save-window-excursion
           (when (fboundp 'vertico-mode) (vertico-mode (if use-vertico 1 -1)))
@@ -222,10 +223,16 @@
             (text-mode)
             (insert "Some mispeled text.")
             (when private (put-text-property 8 10 'secret ?*))
-            (goto-char 8)
+            (if previous
+                (progn
+                  (flyspell-mode 1)
+                  (flyspell-buffer)
+                  (goto-char (point-max)))
+              (goto-char 8))
             (cl-letf (((symbol-function 'process-send-string)
                        (lambda (process text)
-                         (unless (eq process tts-speaker-process)
+                         (if (eq process tts-speaker-process)
+                             (push text writes)
                            (funcall send process text))))
                       ((symbol-function 'tts--protocol-queue-text)
                        (lambda (text) (push text packets) (funcall queue text))))
@@ -238,12 +245,28 @@
                                   (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
                                   (setq unread-command-events (list (or (pop events) 7))))
                                 95 t)))
-                (call-interactively #'flyspell-correct-at-point))
+                (call-interactively (if previous (key-binding (kbd "C-;"))
+                                      #'flyspell-correct-at-point)))
               (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
             (should (equal (buffer-string)
                            (if (equal keys "RET") "Some mispeled text."
                              "Some misspelled text.")))
-            (let ((speech (apply #'concat (nreverse packets))))
+            (when previous (should (eobp)))
+            (let* ((speech (apply #'concat (nreverse packets)))
+                   (wire (apply #'concat (nreverse writes)))
+                   (corrections
+                    (cl-loop for record in emacsvox-aural-presentation-history
+                             for plan = (emacsvox-aural-presentation-record-plan record)
+                             when (and (eq (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                                      :module) 'flyspell)
+                                       (eq (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                      :spelling-result) 'corrected))
+                             collect plan)))
+              (unless (equal keys "RET")
+                (let ((last (car (last (seq-filter (lambda (line) (string-prefix-p "q " line))
+                                                  (split-string wire "\n"))))))
+                  (should (string-search (if private "hidden text" "misspelled") last))))
+              (should (length= corrections (if (equal keys "RET") 0 1)))
               (should (string-search "Suggestions for" speech))
               (if private
                   (progn
@@ -254,7 +277,7 @@
                       (should-not
                        (string-search text (prin1-to-string emacsvox-aural-presentation-history)))))
                 (should (= 2 (length (split-string speech "mispeled"))))
-                (when (and use-vertico (not (equal keys "RET")))
+                (when (and use-vertico (equal keys "C-n RET"))
                   (should (string-search "m i s s p e l l e d" speech)))))))
       (when (fboundp 'vertico-mode) (vertico-mode (if was-active 1 -1)))
       (when (process-live-p ispell-process) (delete-process ispell-process))
@@ -372,25 +395,12 @@
       (when (process-live-p ispell-process)
         (delete-process ispell-process)))))
 
-(ert-deftest emacsvox-flyspell-native-completion-does-not-repeat-acceptance ()
-  "Do not repeat the accepted replacement when Vertico owns the feedback."
-  (with-temp-buffer
-    (insert "word")
-    (goto-char 1)
-    (let ((ems--interactive-fn-name 'flyspell-correct-at-point)
-          (flyspell-correct-interface #'emacsvox-flyspell-correct-completing-read)
-          (vertico-mode t)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-aural-submit)
-                 (lambda (&rest args) (push args events))))
-        (should (eq 'result
-                    (emacsvox--advice-flyspell-correct-around
-                     (lambda ()
-                       (delete-region 1 (point-max))
-                       (funcall flyspell-insert-function "corrected")
-                       'result)))))
-      (should (equal (buffer-string) "corrected"))
-      (should-not events))))
+(ert-deftest emacsvox-flyspell-quick-choices-confirm-the-insertion ()
+  "A number key exits the prompt before completion can read the choice."
+  (dolist (vertico '(t nil))
+    (dolist (previous '(nil t))
+      (ert-info ((format "Vertico %S, previous %S" vertico previous))
+        (emacsvox-test--read-spelling-prompt vertico "1" nil previous)))))
 
 (ert-deftest emacsvox-flyspell-programmatic-auto-correct-runs-once-quietly ()
   (let ((calls 0) events)
