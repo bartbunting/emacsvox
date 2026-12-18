@@ -10132,24 +10132,30 @@ announcements. Before pasting sensitive text@comma{} check
 
 @vindex emacsvox-eat-prompt-feedback
 @findex emacsvox-eat-speak-prompt
+@kindex C-e S p (EAT)
 @kindex C-e q p (EAT)
 
-When EAT shell integration identifies a ready prompt@comma{} Emacsvox gives a cue
-after output. To hear the prompt text@comma{} press @kbd{C-e S p 2} and close the
-menu with @kbd{q}. The option @code{emacsvox-eat-prompt-feedback} defaults to
-@code{earcon}. Choose @code{text} to hear the prompt or @code{silent} to suppress it.
-You can change this for one terminal. Prompt feedback needs foreground
-speech and works at any verbosity.
+By default@comma{} Emacsvox reads each ready prompt that EAT shell
+integration identifies. You hear the command output first. Prompt
+feedback needs foreground speech and works at any verbosity.
+
+Press @kbd{C-e S p} to change @code{emacsvox-eat-prompt-feedback} for this
+terminal. Choose @kbd{1} for Ready cue (@code{earcon})@comma{} @kbd{2} for Read prompt
+(@code{text}@comma{} the default) or @kbd{3} for Silent (@code{silent}). Ready cue is
+silent when auditory icons are off. Press @kbd{q} to close the menu.
+To keep your choice for future terminals@comma{} see
+@ref{EAT Feedback Preferences,saving terminal settings,,emacsvox,}.
 
 Split and multiline prompts are collected until ready. Redisplay and typing
 do not repeat them. If several prompts arrive in one burst@comma{} feedback describes
 the final ready prompt.
 
 Without shell integration@comma{} main-screen prompts and questions normally
-count as output. You can hear them even with prompt feedback set to
-Silent. One exception is @code{clear}. If the same prompt returns at the top
-of the cleared screen@comma{} you get your chosen prompt feedback once.
-Inside @code{tmux} or GNU Screen@comma{} this preference takes effect with
+count as output. Even with Silent selected@comma{} you can hear the prompt
+when you press @kbd{@key{RET}} on an empty line. After @code{clear}@comma{} if the same
+prompt returns at the top of the cleared screen@comma{} Emacsvox gives
+your chosen prompt feedback once. Inside @code{tmux} or GNU Screen@comma{} this
+preference takes effect with
 @ref{EAT Full-screen Applications,output on alternate screens,,emacsvox,}.
 
 After a simple login such as @code{ssh host}@comma{} Emacsvox can recognise a
@@ -10576,7 +10582,8 @@ the text and background colours. With the default background@comma{} EAT
 then read it aloud.
 
 Ordinary foreground output can contain sensitive information and be spoken.
-Verbose title and directory announcements can reveal host names and paths.
+Spoken prompts can reveal host names and paths at any verbosity.
+Verbose feedback can also announce the terminal title and directory.
 Background monitoring never reads content or terminal identity.
 
 @subsection What you hear when you paste
@@ -10698,21 +10705,20 @@ In semi-character mode@comma{} type @code{echo hello}. Press Left to hear “o�
 then Right to hear “End of terminal row”. Press @kbd{C-w} to hear the
 deletion of “hello”. Press @kbd{C-c C-c} to cancel the unfinished line.
 @item
-Type @code{echo hello} again and press @kbd{@key{RET}}. With foreground speech on
-and the usual settings@comma{} you hear “hello” followed by the ready cue.
+Type @code{echo hello} again and press @kbd{@key{RET}}. With the default settings@comma{}
+you hear “hello” followed by the shell prompt.
 @item
 Type @code{clear} and press @kbd{@key{RET}}. When the same prompt returns at the top
-of the shell@comma{} you hear just the ready cue. If auditory icons are off@comma{}
-that cue is silent. To hear prompt text instead@comma{} press @kbd{C-e S p 2}
-and close the menu with @kbd{q}. This changes
-@ref{EAT Automatic Feedback,prompt feedback,,emacsvox,} throughout the terminal.
+of the shell@comma{} you hear it once. Use @kbd{C-e S p} to change
+@ref{EAT Automatic Feedback,prompt feedback,,emacsvox,} throughout this terminal.
 @end enumerate
 
 Emacsvox waits for the same single-line prompt to return. When it can
 still identify the command row@comma{} it reads the intervening output@comma{} up to
 eight rows and 1@comma{}000 characters. Terse feedback leaves the result for
-review. The cue means the shell appears ready. For automatic reports
-of success or failure@comma{} see @ref{EAT Shell Integration,shell integration and command status,,emacsvox,}.
+review. A matching prompt suggests the shell is ready for input. For
+automatic reports of success or failure@comma{} see
+@ref{EAT Shell Integration,shell integration and command status,,emacsvox,}.
 
 Wait for the reply before typing again. More input or a change in
 width discards a pending reply. A change in height can leave it intact
@@ -10767,7 +10773,7 @@ looks for an earlier matching prompt or a recognisable opening prompt
 with the @code{tmux} status bar visible.
 
 Check the cursor row with @kbd{C-e q l} before pressing @kbd{@key{RET}}. A repeated
-question below a different shell prompt can suppress the ready cue and
+question below a different shell prompt can suppress prompt feedback and
 leave @kbd{@key{RET}} to EAT@. A program that imitates a shell could still receive
 a blank answer.
 

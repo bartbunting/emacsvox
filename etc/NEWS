@@ -10,6 +10,11 @@ Released notes are preserved in [[file:NEWS-2026.11.0][NEWS for Emacsvox 2026.11
 
 ** Follow a shell and full-screen applications in EAT
 
+Emacsvox now reads recognised shell prompts by default, including
+after =clear= and after command output in tmux or GNU Screen. Press
+~C-e S p~ to choose a ready cue, the prompt text or silence. Saved
+choices still apply.
+
 Editing and output follow recognised tmux and GNU Screen windows
 automatically. Choose each separately with ~C-e S t~ and ~C-e S o~.
 Only explicit On for output enables the empty Return workaround in

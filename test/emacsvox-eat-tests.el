@@ -1938,17 +1938,17 @@ Each string is a separately settled reply.  Other steps act in the terminal."
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-alternate-output-needs-enter-and-the-returning-prompt ()
-  "Read only the reply and give one ready cue, even on a split redraw."
+  "Read the reply followed by the prompt once, even on a split redraw."
   (should (equal (emacsvox-eat-test--alternate-output
                   "host$ echo hello" 'return "\r\nhello\r\nhost$ ")
-                 '("hello" cue)))
+                 '("hello" "host$ ")))
   (should (equal (emacsvox-eat-test--alternate-output
                   "host$ " 'return "\r\nhost$ ")
-                 '(cue)))
+                 '("host$ ")))
   (should (equal (emacsvox-eat-test--alternate-output
                   "host$ " 'return "echo fast\r\nfirst" "\r\nsecond\r\nho" "st$ "
                   "\e[6;1H[updated]\e[4;7H" "\r\nunrelated\r\nhost$ ")
-                 '("first\nsecond" cue)))
+                 '("first\nsecond" "host$ ")))
   (should-not (emacsvox-eat-test--alternate-output
                "host$ echo hello" "\r\nhello\r\nhost$ "))
   (should-not (emacsvox-eat-test--alternate-output
@@ -1958,8 +1958,7 @@ Each string is a separately settled reply.  Other steps act in the terminal."
 
 (ert-deftest emacsvox-eat-alternate-output-after-clear ()
   "Announce the returning prompt once, even when clear erases its own echo."
-  (let ((emacsvox-eat-prompt-feedback 'text)
-        (emacsvox-eat--alternate-screen-editing t)
+  (let ((emacsvox-eat--alternate-screen-editing t)
         (submit-line (lambda ()
                        (eat-line-mode)
                        (goto-char (point-max))
@@ -1976,7 +1975,8 @@ Each string is a separately settled reply.  Other steps act in the terminal."
                       "\e[H\e[2K\e[2;1H\e[K\e[Hhost$ ")
                      '("host$ ")))))
   (should (equal (emacsvox-eat-test--alternate-output
-                  "$ clear" 'return "\e[H\e[J$ ")
+                  "$ clear" (lambda () (setq emacsvox-eat-prompt-feedback 'earcon))
+                  'return "\e[H\e[J$ ")
                  '(cue)))
   (pcase-dolist (`(,input ,reply)
                  '(("host$ run" "host$ ")
@@ -2146,7 +2146,7 @@ the status above the shell."
                '(:key left) "\b" '(:wait 100) '(:speech "x")
                '(:key delete) "\e[K" '(:wait 100) '(:speech deletion ?x)
                "cd sr" '(:wait 100) '(:key ?\t) "c/" '(:wait 100) '(:speech "src/")
-               "\rhost$ clear\e[K" '(:wait 100) '(:key ?\r) "\rhost$ \e[K" '(:wait 100) '(:speech ready)
+               "\rhost$ clear\e[K" '(:wait 100) '(:key ?\r) "\rhost$ \e[K" '(:wait 100) '(:speech "host$ ")
                "less file" '(:wait 100) '(:key ?\r) "\e[Hone\e[K\r\ntwo\r\nthree\r\nfour\r\n:"
                '(:wait 100) '(:speech "one\ntwo\nthree\nfour")
                '(:key ?\r) "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n:"
@@ -2176,7 +2176,7 @@ the status above the shell."
      (list "\e[?1049h\e[6;1H[0] 0:bash*\e[Hhost$ " '(:wait 100) '(:speech)
            (lambda () (emacsvox-eat--set-alternate-policy 'editing nil))
            '(:key ?x) "x" '(:wait 100) '(:speech)
-           '(:key ?\r) "\r\nreply\r\nhost$ " '(:wait 100) '(:speech "reply" ready)
+           '(:key ?\r) "\r\nreply\r\nhost$ " '(:wait 100) '(:speech "reply" "host$ ")
            (lambda () (emacsvox-eat--set-alternate-policy 'editing 'automatic)
              (emacsvox-eat--set-alternate-policy 'output nil))
            '(:key ?y) "y" '(:wait 100) '(:speech ?y)
@@ -2186,7 +2186,7 @@ the status above the shell."
            (lambda () (emacsvox-eat--set-alternate-policy 'editing t)
              (emacsvox-eat--set-alternate-policy 'output t))
            '(:key ?a) "a" '(:wait 100) '(:speech ?a)
-           '(:key ?\r) "\r\nreply\r\nhost$ " '(:wait 100) '(:speech "reply" ready)
+           '(:key ?\r) "\r\nreply\r\nhost$ " '(:wait 100) '(:speech "reply" "host$ ")
            '(:sent "x\ry\rza\r")))))
 
 (ert-deftest emacsvox-eat-tmux-top-status-precedes-application ()
@@ -2195,7 +2195,7 @@ the status above the shell."
    40 6
    '("\e[?1049h[0] 0:bash*" (:wait 100) (:speech)
      "\r\nhost$ echo done" (:wait 100)
-     (:key ?\r) "\r\ndone\r\nhost$ " (:wait 100) (:speech "done" ready)
+     (:key ?\r) "\r\ndone\r\nhost$ " (:wait 100) (:speech "done" "host$ ")
      (:sent "\r"))))
 
 (ert-deftest emacsvox-eat-alternate-shell-top-bar ()
@@ -2205,9 +2205,9 @@ the status above the shell."
    (append
     (emacsvox-eat-test--shell-start "echo done" "[0] 0:bash* 12:00" t)
     '((:key ?\r) "\e[H[0] 0:bash* 12:01\e[3;1Hdone\r\nhost$ "
-      (:wait 100) (:speech "done" ready)
+      (:wait 100) (:speech "done" "host$ ")
       "clear" (:wait 100) (:key ?\r) "\e[2;1H\e[Jhost$" (:wait 100) (:speech)
-      " " (:wait 100) (:speech ready) "cd sr" (:wait 100))
+      " " (:wait 100) (:speech "host$ ") "cd sr" (:wait 100))
     (list (lambda () (setq emacsvox-eat--alternate-screen-editing t)))
     '((:key ?\t) "\e[H[0] 0:bash* 12:02\e[2;12Hc/"
       (:wait 100) (:speech "src/") (:sent "\r\r\t")))))
@@ -2276,14 +2276,14 @@ the status above the shell."
             '(:wait 100) '(:speech) '(:sent "\r"))))))
 
 (ert-deftest emacsvox-eat-direct-shell-clear ()
-  "Give one ready cue after clear with or without EAT prompt markers."
+  "Read the prompt once after clear with or without EAT prompt markers."
   (dolist (prompt '("host$ " "\e]51;e;J\e\\\e]51;e;B\e\\host$ \e]51;e;C\e\\"))
     (emacsvox-eat-test--replay
      40 6
      (append
       (emacsvox-eat-test--shell-start "clear" nil)
       (list '(:key ?\r) (concat "\r\n\e[H\e[J" prompt)
-            '(:wait 100) '(:speech ready) '(:sent "\r"))))))
+            '(:wait 100) '(:speech "host$ ") '(:sent "\r"))))))
 
 (ert-deftest emacsvox-eat-ssh-remote-prompt-after-local-command ()
   "Read completion, a reply and a cleared remote prompt with local history."
@@ -2295,11 +2295,11 @@ the status above the shell."
                      "\e[Hlocal$ pwd\r\n/tmp\r\nlocal$ ssh -p 2222 demo\r\nWelcome\r\nremote$ cd sr")
              '(:wait 100) '(:speech)
              '(:key ?\t) '(:wait 175) "c/" '(:wait 100) '(:speech "src/")
-             '(:key ?\r) "\r\nreply\r\nremote$ " '(:wait 100) '(:speech "reply" ready)
+             '(:key ?\r) "\r\nreply\r\nremote$ " '(:wait 100) '(:speech "reply" "remote$ ")
              "clear" '(:wait 100) '(:key ?\r)
              (concat "\e[2J\e[8;1H" (emacsvox-eat-test--status-row status) "\e[H")
              '(:wait 100) '(:speech) "remote$ " '(:wait 100)
-             '(:speech ready) '(:sent "\t\r\r"))))))
+             '(:speech "remote$ ") '(:sent "\t\r\r"))))))
 
 (ert-deftest emacsvox-eat-ssh-main-clear-after-local-command ()
   "Give prompt feedback once after clearing an ordinary SSH terminal."
@@ -2311,7 +2311,7 @@ the status above the shell."
     '((:key ?\r) "\r\nremote$ " (:wait 100) (:speech "remote$ ")
       (:key ?c) "c" (:key ?l) "l" (:key ?e) "e" (:key ?a) "a" (:key ?r) "r"
       (:wait 100) (:speech ?c ?l ?e ?a ?r) (:key ?\r) "\r\n\e[H\e[Jremote$ "
-      (:wait 100) (:speech ready) (:sent "\rclear\r")))))
+      (:wait 100) (:speech "remote$ ") (:sent "\rclear\r")))))
 
 (ert-deftest emacsvox-eat-ssh-repeated-questions-are-not-prompts ()
   "A login command cannot turn a question into a ready cue."
@@ -2330,7 +2330,7 @@ the status above the shell."
    (append
     (emacsvox-eat-test--shell-start "clear" nil)
     '((:key ?\r) "\r\n\e[H\e[J\e]51;e;B\e\\host$ "
-      (:wait 120) (:speech) "\e]51;e;C\e\\" (:wait 100) (:speech ready)
+      (:wait 120) (:speech) "\e]51;e;C\e\\" (:wait 100) (:speech "host$ ")
       (:sent "\r")))))
 
 (defun emacsvox-eat-test--pager-start (status &optional top)
@@ -2442,7 +2442,7 @@ the status above the shell."
    (append
     (emacsvox-eat-test--shell-start "less missing" "[0] 0:bash*")
     '((:key ?\r) "\r\nmissing: No such file\r\nhost$ "
-      (:wait 100) (:speech "missing: No such file" ready)
+      (:wait 100) (:speech "missing: No such file" "host$ ")
       "\e[Hone\e[K\r\ntwo\e[K\r\nthree\e[K\r\nfour\r\n:" (:wait 100) (:speech)
       (:sent "\r")))))
 
@@ -2734,7 +2734,7 @@ SECOND selects the bottom or right region.  Each region has five rows."
               (should (string-match-p "INACTIVE F" (emacsvox-eat-test--review-text)))))))))))
 
 (ert-deftest emacsvox-eat-panes-read-shell-results ()
-  "Keep completion, command output and the ready cue inside the active region."
+  "Read completion, command output and the prompt from the active region."
   (dolist (layout '(tmux-h tmux-v screen-h screen-v))
     (dolist (second '(nil t))
       (ert-info ((format "%s second=%S" layout second))
@@ -2750,10 +2750,10 @@ SECOND selects the bottom or right region.  Each region has five rows."
             (view '("host$ cd src/") "C") '(:wait 100) '(:speech "src/")
             (view '("host$ echo hi") "D") '(:wait 100) '(:speech)
             '(:key ?\r) (view '("host$ echo hi" "hi" "host$ ") "E") '(:wait 100)
-            '(:speech "hi" ready)
+            '(:speech "hi" "host$ ")
             (view '("host$ echo hi" "hi" "host$ clear") "F") '(:wait 100) '(:speech)
             '(:key ?\r) (view '("host$ ") "G") '(:wait 100)
-            '(:speech ready) '(:sent "\t\r\r"))))))))
+            '(:speech "host$ ") '(:sent "\t\r\r"))))))))
 
 (ert-deftest emacsvox-eat-panes-quick-next-key ()
   "A key can arrive after the opening redraw but before speech is due.
@@ -2998,7 +2998,7 @@ REVERSE places the query above the list. OFFSET reserves extra shell rows."
                               (concat "\e[7;1H" (emacsvox-eat-test--status-row layout) "\e[3;7H")))
                     '(:wait 100)
                     (append '(:speech) (when (eq layout 'direct) '("Terminal application screen exited"))
-                            '("alpha" ready))
+                            '("alpha" "host$ "))
                     '(:sent "\rbt\C-u\e[Azzz\177\177\177\r"))))))))))
 
 (ert-deftest emacsvox-eat-finder-cancel-and-quiet-echo ()
@@ -3010,7 +3010,7 @@ REVERSE places the query above the list. OFFSET reserves extra shell rows."
       (emacsvox-eat-test--finder-start 'partial "private" t)
       (list '(:key ?b) (emacsvox-eat-test--finder "b" '(beta) 1 "private" t)
             '(:wait 100) '(:speech "beta, 1 match")
-            '(:key ?\C-c) "\e[2;1H\e[Jhost$ " '(:wait 100) '(:speech ready)
+            '(:key ?\C-c) "\e[2;1H\e[Jhost$ " '(:wait 100) '(:speech "host$ ")
             "echo ok" '(:wait 100) '(:speech)
             '(:key ?\r) "\r\nok\r\nhost$ " '(:wait 100) '(:speech "ok\nhost$ ")
             '(:sent "\rb\C-c\r"))))))
@@ -3064,7 +3064,7 @@ REVERSE places the query above the list. OFFSET reserves extra shell rows."
              "\r\nhost$ " '(:wait 10)
              (if stop (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command)))
                #'ignore)
-             '(:wait 100) (if stop '(:speech) '(:speech "actual answer" ready))
+             '(:wait 100) (if stop '(:speech) '(:speech "actual answer" "host$ "))
              '(:sent "\r\r"))))))
 
 (ert-deftest emacsvox-eat-finder-delayed-highlight ()
@@ -3111,12 +3111,12 @@ REVERSE places the query above the list. OFFSET reserves extra shell rows."
       (list '(:key ?b) '(:key ?t)
             (emacsvox-eat-test--finder "bt" '(beta) 1)
             '(:wait 100) '(:speech "beta, 1 match")
-            '(:key ?\C-c) "host$ " '(:wait 100) '(:speech ready)
+            '(:key ?\C-c) "host$ " '(:wait 100) '(:speech "host$ ")
             "echo done" '(:wait 100) '(:speech)
             (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :activity)))
             '(:key ?\r)
             "\e[1;6r\e[6;16H\r\ndone\r\nhost$ "
-            '(:wait 100) '(:speech "done" ready) '(:sent "\rbt\C-c\r"))))))
+            '(:wait 100) '(:speech "done" "host$ ") '(:sent "\rbt\C-c\r"))))))
 
 (ert-deftest emacsvox-eat-finder-split-echo ()
   "A partial query must not announce an intermediate match."
@@ -3144,7 +3144,7 @@ REVERSE places the query above the list. OFFSET reserves extra shell rows."
               '(:wait 100) '(:speech "beta, 1 match")
               (if accept '(:key ?\r) '(:key ?\C-c))
               (if accept "\e[1;6r\e[6;5Hbeta\r\n\e[Khost$ " "host$ ")
-              '(:wait 100) (if accept '(:speech "beta" ready) '(:speech ready))
+              '(:wait 100) (if accept '(:speech "beta" "host$ ") '(:speech "host$ "))
               (if accept '(:sent "\rbt\r") '(:sent "\rbt\C-c"))))))))
 
 (ert-deftest emacsvox-eat-finder-needs-a-styled-field ()
@@ -3226,7 +3226,7 @@ REVERSE places the query above the list. OFFSET reserves extra shell rows."
                     "+++ b/next file\t\r\n@@ -7 +7 @@\r\n-first\r\n+last\r\n"
                     (emacsvox-eat-test--staging-question 1 1))
             '(:wait 120) '(:speech "next file, hunk 1 of 1\nRemoved first\nAdded last\nStage this hunk?")
-            '(:key ?q) "q\r\n\r\nhost$ " '(:wait 120) '(:speech ready)
+            '(:key ?q) "q\r\n\r\nhost$ " '(:wait 120) '(:speech "host$ ")
             '(:sent "\rn\rnq"))))))
 
 (ert-deftest emacsvox-eat-patch-no-stale-answers ()
@@ -3416,7 +3416,7 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
            '(:key ?\r) (concat "\e[2J" caption box) '(:wait 110)
            '(:speech "Trip\nSave changes?\nYes button")
            '(:key ?\r) (concat "\e[2J" caption "\e[H" command "\r\nhost$ ")
-           '(:wait 110) '(:speech ready) '(:sent "\r\r")))))
+           '(:wait 110) '(:speech "host$ ") '(:sent "\r\r")))))
 
 (ert-deftest emacsvox-eat-dialogue-return-on-padded-last-row ()
   "Screen can pad the previous row and restore the shell on the same row."
@@ -3432,7 +3432,7 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
                '(:key ?\r) (concat "\e[2J" caption box) '(:wait 110)
                '(:speech "Trip\nSave changes?\nYes button")
                '(:key ?\r) (concat "\e[2J" caption "\e[11;1H" prompt) '(:wait 110)
-               (if (equal prompt "host$ ") '(:speech ready) '(:speech))
+               (if (equal prompt "host$ ") '(:speech "host$ ") '(:speech))
                '(:sent "\r\r")))))))
 
 (ert-deftest emacsvox-eat-dialogue-confirm-and-interrupt ()
@@ -3448,7 +3448,7 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
             '(:key left) "\e[4;9H" '(:wait 110) '(:speech "Yes button")
             '(:key right) "\e[4;18H" '(:wait 110) '(:speech "No button")
             '(:key ?\r) "\e[?1049l\r\nhost$ " '(:wait 110)
-            '(:speech "Terminal application screen exited" ready)
+            '(:speech "Terminal application screen exited" "host$ ")
             '(:sent "\r\e[C\e[D\e[C\r"))))))
 
 (ert-deftest emacsvox-eat-dialogue-visible-and-protected-fields ()
@@ -3494,7 +3494,7 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
         (list (list :speech (concat "Trip\n" (string-trim label) "\nProtected field"))
               '(:key 9) "\e[?25l\e[6;7H" '(:wait 110) '(:speech "OK button")
               '(:key ?\r) "\e[?25h\e[?1049lPRIVATE\r\nhost$ " '(:wait 110)
-              '(:speech "Terminal application screen exited" ready)
+              '(:speech "Terminal application screen exited" "host$ ")
               (lambda () (should-not (string-match-p "PRIVATE" (emacsvox-eat--explain-view))))
               '(:sent "\r\t\r")))))))
 
@@ -3511,14 +3511,14 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
        (append
         (emacsvox-eat-test--dialogue-start box "[0] 0:bash*")
         (list '(:speech "Trip\nSave changes?\nYes button")
-              '(:key ?\r) '(:wait 950) "\e[3;1Hhost$ " '(:wait 100) '(:speech ready)
+              '(:key ?\r) '(:wait 950) "\e[3;1Hhost$ " '(:wait 100) '(:speech "host$ ")
               "echo work" '(:wait 110) '(:speech)
               '(:key ?\r) (concat (when change "\e[6;20HX\e[3;16H") "\r\nwork\r\nhost$ ")
-              '(:wait 110) (if change '(:speech) '(:speech "work" ready))
+              '(:wait 110) (if change '(:speech) '(:speech "work" "host$ "))
               (lambda () (should (string-match-p "Trip" (emacsvox-eat-test--screen-text))))
               "clear" '(:wait 110) '(:speech)
               '(:key ?\r) "\e[H\e[2Jhost$ \e[12;1H[0] 0:bash*\e[1;7H"
-              '(:wait 110) (if change '(:speech) '(:speech ready))
+              '(:wait 110) (if change '(:speech) '(:speech "host$ "))
               '(:sent "\r\r\r\r")))))))
 
 (defun emacsvox-eat-test--staging-over-box (left context)
@@ -3534,7 +3534,7 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
     (list (concat "\e[?1049h" caption "\e[Hhost$ choose") '(:wait 100) '(:speech)
           '(:key ?\r) (concat "\e[2J" caption box) '(:wait 110)
           '(:speech "Trip\nOld question\nYes button")
-          '(:key ?\r) "\e[2;1Hhost$ " '(:wait 110) '(:speech ready)
+          '(:key ?\r) "\e[2;1Hhost$ " '(:wait 110) '(:speech "host$ ")
           "git add -p" '(:wait 110) '(:speech)
           '(:key ?\r)
           (concat "\r\ndiff --git a/plan b/plan\r\n--- a/plan\r\n+++ b/plan\r\n"
@@ -3561,12 +3561,12 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
                  '(:key ?\r) (concat "\r\n@@ -10 +10 @@\r\n-first\r\n+last\r\n"
                                      (emacsvox-eat-test--staging-question 2 2))
                  '(:wait 110) '(:speech "plan, hunk 2 of 2\nRemoved first\nAdded last\nStage this hunk?")
-                 '(:key ?q) "q\r\nhost$ " '(:wait 110) '(:speech ready)
+                 '(:key ?q) "q\r\nhost$ " '(:wait 110) '(:speech "host$ ")
                  '(:sent "\r\r\rn\rq")))
           ('early
            '((:key ?q) "q" (:wait 110) (:speech)
-             (:key ?\r) "\r\n\r\nhost$ " (:wait 110) (:speech ready) (:sent "\r\r\rq\r")))
-          (_ '((:key ?q) "q\r\n\r\nhost$ " (:wait 110) (:speech ready) (:sent "\r\r\rq")))))))))
+             (:key ?\r) "\r\n\r\nhost$ " (:wait 110) (:speech "host$ ") (:sent "\r\r\rq\r")))
+          (_ '((:key ?q) "q\r\n\r\nhost$ " (:wait 110) (:speech "host$ ") (:sent "\r\r\rq")))))))))
 
 (ert-deftest emacsvox-eat-patch-cleared-box ()
   "A complete repaint can move the question above its former row."
@@ -3757,7 +3757,7 @@ Override the Item header with ITEM for a partial redraw."
     (emacsvox-eat-test--mixer-start "0 shell")
     (list '(:key f10) "\e[?25h\e[12;1Hhost$ " '(:wait 100)
           (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :activity)))
-          '(:speech ready)))))
+          '(:speech "host$ ")))))
 
 (ert-deftest emacsvox-eat-mixer-tall-display ()
   "Tall terminals leave unused rows between the controls and bottom border."
@@ -4061,7 +4061,7 @@ The next deliberate page turn must still work."
   (should (equal (emacsvox-eat-test--alternate-output
                   "100% complete\r\nAmount> 12\r\nhost$ echo done"
                   'return "\r\ndone\r\nhost$ ")
-                 '("done" cue)))
+                 '("done" "host$ ")))
   (dolist (prompt '("host$ " "device> " "user@host:~/new$ "))
     (let ((history (if (string-prefix-p "user@" prompt)
                        "user@host:~$ cd new\r\n"
@@ -4069,7 +4069,7 @@ The next deliberate page turn must still work."
       (should (equal (emacsvox-eat-test--alternate-output
                       (concat history prompt "echo done") 'return
                       (concat "\r\ndone\r\n" prompt))
-                     '("done" cue))))))
+                     (list "done" prompt))))))
 
 (ert-deftest emacsvox-eat-alternate-output-respects-prompt-and-output-preferences ()
   "Use the ordinary foreground speech, prompt and verbosity controls."
@@ -4085,7 +4085,7 @@ The next deliberate page turn must still work."
     (should (equal (emacsvox-eat-test--alternate-output
                     "$ echo hello" (lambda () (setq emacsvox-eat-verbosity 'terse))
                     'return reply)
-                   '(cue)))
+                   '("$ ")))
     (should-not (emacsvox-eat-test--alternate-output
                  "$ echo hello" (lambda () (setq emacsvox-eat-autospeak nil))
                  'return reply))
@@ -4098,13 +4098,13 @@ The next deliberate page turn must still work."
   (let ((before "one\r\ntwo\r\nthree\r\nfour\r\n$ echo fresh"))
     (should (equal (emacsvox-eat-test--alternate-output
                     before 'return "\e[Hthree\r\nfour\e[K\r\n$ echo fresh\r\nfresh\e[K\r\n$ \e[K")
-                   '("fresh" cue)))
+                   '("fresh" "$ ")))
     (should-not (emacsvox-eat-test--alternate-output
                  before 'return "\e[Helsewhere\r\nfour\r\n$ echo fresh\r\nwrong\r\n$ \e[K"))
     (should (equal (emacsvox-eat-test--alternate-output
                     "one\r\ntwo\r\nthree\r\nfour\r\n$ " 'return
                     "\e[Htwo\r\nthree\r\nfour\e[K\r\n$ \e[K\r\n$ ")
-                   '(cue)))))
+                   '("$ ")))))
 
 (ert-deftest emacsvox-eat-alternate-output-excludes-repainted-and-private-rows ()
   "Ignore other panes, overwritten rows, concealed cells and password echoes."
@@ -4118,7 +4118,7 @@ The next deliberate page turn must still work."
                "$ run" 'return "\e[?25l\r\nhidden cursor\r\n$ "))
   (should (equal (emacsvox-eat-test--alternate-output
                   "$ run" 'return "\r\nshown\e[8msecret\e[28m!\r\n$ ")
-                 '("shown      !" cue)))
+                 '("shown      !" "$ ")))
   (should (equal
            (emacsvox-eat-test--alternate-output
             "$ run" 'return
@@ -4165,19 +4165,19 @@ The next deliberate page turn must still work."
                   "host$ " 'return
                   (lambda () (emacsvox-eat-test--alternate-resize 5))
                   "\e[2;1Hhost$ ")
-                 '(cue)))
+                 '("host$ ")))
   (should (equal (emacsvox-eat-test--alternate-output
                   "earlier\r\nhost$ echo result" 'return
                   (lambda () (emacsvox-eat-test--alternate-resize 8))
                   "\e[3;1Hresult\r\nhost$ ")
-                 '("result" cue)))
+                 '("result" "host$ ")))
   (should (equal (emacsvox-eat-test--alternate-output
                   "host$ run" 'return "\r\nfirst"
                   (lambda () (emacsvox-eat-test--alternate-resize 8)
                     (emacsvox-eat-test--alternate-resize 6)
                     (emacsvox-eat-test--finish-screen-burst))
                   "\e[H\e[2Jhost$ run\r\nfirst\r\nsecond\r\nhost$ ")
-                 '("first\nsecond" cue))))
+                 '("first\nsecond" "host$ "))))
 
 (ert-deftest emacsvox-eat-alternate-output-rejects-uncertain-resizes ()
   "Width changes, replaced rows and scrolling must still cancel the reply."
@@ -4204,11 +4204,11 @@ The next deliberate page turn must still work."
   "Use the usual output limit and keep identical lines in the reply."
   (should (equal (emacsvox-eat-test--alternate-output
                   "desk$ run" 'return "\r\nsame\r\nsame\r\ndesk$ ")
-                 '("same\nsame" cue)))
+                 '("same\nsame" "desk$ ")))
   (let ((emacsvox-eat--maximum-output-lines 1))
     (should (equal (emacsvox-eat-test--alternate-output
                     "$ run" 'return "\r\nfirst\r\nsecond\r\nthird\r\n$ ")
-                   '("first\n2 additional lines not spoken" cue)))))
+                   '("first\n2 additional lines not spoken" "$ ")))))
 
 (ert-deftest emacsvox-eat-alternate-output-does-not-speak-continued-input ()
   "A late multiline echo or two submissions can include another input row."
@@ -4254,7 +4254,7 @@ The next deliberate page turn must still work."
            (should (< (point) (eat-term-end eat-terminal)))
            (execute-kbd-macro (kbd "RET")))
          (concat "\r\n" prompt))
-        '(cue)))
+        (list prompt)))
       (should (equal sent '("\n"))))))
 
 (ert-deftest emacsvox-eat-alternate-output-line-return-leaves-review-and-drafts-alone ()
@@ -12501,8 +12501,8 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
       (eat-mode)
       (setq-local buffer-read-only nil
                   eat-terminal (eat-term-make (current-buffer) (point-min))
-                  emacsvox-eat-prompt-feedback (or preference 'earcon)
                   emacsvox-eat-autospeak (not autospeak-off))
+      (when preference (setq-local emacsvox-eat-prompt-feedback preference))
       (unwind-protect
           (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () t))
                     ((symbol-function 'emacsvox-eat--selected-buffer-p) (lambda () t))
@@ -12547,16 +12547,19 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
     (should-not (plist-get (emacsvox-eat-test--prompt-output chunks 'silent) :events))
     (should-not (plist-get (emacsvox-eat-test--prompt-output chunks 'silent t t) :events))))
 
-(ert-deftest emacsvox-eat-prompt-ready-default-is-semantic-cue-after-output ()
-  "An identified prompt cues readiness after output without reading its text."
-  (let* ((result (emacsvox-eat-test--prompt-output
-                  '("\r\nhello\r\n\e]51;e;B\e\\host$ \e]51;e;C\e\\")))
-         (events (plist-get result :events)))
-    (should (equal (mapcar #'car events) '("hello" actions)))
-    (should (equal (plist-get result :prompt) "host$ "))
-    (should (eq (plist-get (cdr (cadr events)) :lane) 'main))
-    (should (equal (plist-get (plist-get (cdr (cadr events)) :facts) :events)
-                   '(command-prompt-ready)))))
+(ert-deftest emacsvox-eat-prompt-ready-follows-output ()
+  "Read a recognised prompt by default and honour a request for a cue."
+  (let ((chunks '("\r\nhello\r\n\e]51;e;B\e\\host$ \e]51;e;C\e\\")))
+    (dolist (preference '(nil earcon))
+      (let* ((result (emacsvox-eat-test--prompt-output chunks preference))
+             (events (plist-get result :events))
+             (prompt (cdr (cadr events))))
+        (should (equal (mapcar #'car events)
+                       (if preference '("hello" actions) '("hello" "host$ "))))
+        (should (equal (plist-get result :prompt) "host$ "))
+        (when preference (should (eq (plist-get prompt :lane) 'main)))
+        (should (equal (plist-get (plist-get prompt :facts) :events)
+                       '(command-prompt-ready)))))))
 
 (ert-deftest emacsvox-eat-prompt-split-multiline-and-preferences ()
   "Prompt fragments never leak as output and each ready prompt presents once."
@@ -12606,12 +12609,12 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
     (should (equal (plist-get result :prompt) "host$ "))))
 
 (ert-deftest emacsvox-eat-prompt-redraw-versus-new-shell-cycle ()
-  "Repainting an identical prompt is quiet; a new shell cycle cues again."
+  "Read the same prompt again only when a new shell cycle starts."
   (let ((result (emacsvox-eat-test--prompt-output
                  '("\r\n\e]51;e;B\e\\host$ \e]51;e;C\e\\"
                    "\r\e]51;e;B\e\\host$ \e]51;e;C\e\\"
                    "\r\e]51;e;J\e\\\e]51;e;B\e\\host$ \e]51;e;C\e\\"))))
-    (should (equal (mapcar #'car (plist-get result :events)) '(actions actions)))))
+    (should (equal (mapcar #'car (plist-get result :events)) '("host$ " "host$ ")))))
 
 (ert-deftest emacsvox-eat-prompt-range-and-content-budgets ()
   "Oversized prompts and many prompt signals cannot grow retained state unboundedly."
@@ -12622,7 +12625,7 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
   (let* ((prompt "\e]51;e;J\e\\\e]51;e;B\e\\host$ \e]51;e;C\e\\\r\n")
          (result (emacsvox-eat-test--prompt-output
                   (list (concat "\r\n" (apply #'concat (make-list 40 prompt)))))))
-    (should (equal (mapcar #'car (plist-get result :events)) '(actions)))))
+    (should (equal (mapcar #'car (plist-get result :events)) '("host$ ")))))
 
 (ert-deftest emacsvox-eat-prompt-manual-reading-and-secure-cleanup ()
   "Explicit prompt reading ignores automatic preferences and secure entry erases it."
@@ -12651,7 +12654,7 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
     (should (equal (car event) "Progress 100%"))
     (should (eq (plist-get (cdr event) :delivery-policy) 'replaceable))))
 
-(ert-deftest emacsvox-eat-prompt-bash-integration-cues-without-spoken-prompt ()
+(ert-deftest emacsvox-eat-prompt-bash-integration-reads-prompt-after-output ()
   "Actual EAT Bash integration identifies readiness, even without margin annotations."
   (let ((buffer (generate-new-buffer " *EAT prompt integration*")) process events)
     (unwind-protect
@@ -12688,10 +12691,9 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
             (dolist (char (string-to-list "printf result")) (eat-self-input 1 char))
             (eat-self-input 1 'return)
             (should (emacsvox-eat-test--wait-until
-                     process (lambda () (seq-some
-                                         (lambda (event) (eq (car event) 'actions)) events))))
+                     process (lambda () (assoc "EATPROMPT> " events))))
             (let ((ordered (nreverse events)))
-              (should (equal (mapcar #'car ordered) '("result" actions))))))
+              (should (equal (mapcar #'car ordered) '("result" "EATPROMPT> "))))))
       (emacsvox-eat-test--stop-process process)
       (when (buffer-live-p buffer) (kill-buffer buffer)))))
 
@@ -12709,7 +12711,7 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
   "An empty prompt can cue readiness; soft wraps do not split spoken words."
   (should (equal (mapcar #'car (plist-get
                                (emacsvox-eat-test--prompt-output
-                                '("\r\n\e]51;e;B\e\\\e]51;e;C\e\\")) :events))
+                                '("\r\n\e]51;e;B\e\\\e]51;e;C\e\\") 'earcon) :events))
                  '(actions)))
   (let* ((prompt (make-string 110 ?x))
          (result (emacsvox-eat-test--prompt-output
