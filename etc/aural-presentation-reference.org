@@ -303,9 +303,12 @@ Operational semantic contract version: =1=.
 | =level= | =attribute= | =core= | =positive-integer= | - | - | - | - | - | - | - | One-based structural depth |
 | =line-condition= | =attribute= | =core= | =empty=, =whitespace-only=, =separator=, =decorative=, =unspeakable= | - | - | - | - | - | - | - | Why the selected line segment is represented without text |
 | =mail-action-kind= | =attribute= | =core= | =open=, =close=, =compose=, =select=, =unsubscribe=, =catch-up=, =restore=, =list=, =customize=, =toggle-topic=, =show=, =hide=, =scroll=, =activate=, =modify=, =save=, =archive=, =tag=, =search=, =refresh= | - | - | - | - | - | - | - | The mail-reader operation whose feedback is being presented |
+| =mail-attachments-saved= | =attribute= | =core= | =integer= | - | - | - | - | - | - | - | Number of attachments written by a save command |
 | =mail-group= | =role= | =gnus= | - | - | - | - | - | =navigation=, =state-change=, =inspection=, =notification= | =before=, =content=, =after= | - | A mail or news group containing messages |
+| =mail-messages-targeted= | =attribute= | =core= | =positive-integer= | - | - | - | - | - | - | - | Number of individual messages targeted by a tag command |
 | =mail-quote-level= | =attribute= | =core= | =positive-integer= | - | - | - | - | - | - | - | Quote presentation level, with depths four and above grouped together |
 | =mail-quote-prose= | =attribute= | =core= | =boolean= | - | - | - | - | - | - | - | Quoted text without an active inline voice |
+| =mail-threads-targeted= | =attribute= | =core= | =positive-integer= | - | - | - | - | - | - | - | Number of search threads targeted by a tag command |
 | =mail-view= | =role= | =core= | - | - | - | - | - | =navigation=, =state-change=, =inspection=, =notification= | =before=, =content=, =after= | - | A mail reader group, summary, article, compose, or server view |
 | =mail-view-closed= | =event= | =core= | - | - | - | - | - | =navigation=, =state-change= | =before=, =content=, =after= | - | A mail reader view was closed, buried, or left |
 | =mail-view-kind= | =attribute= | =core= | =group=, =summary=, =article=, =compose=, =server=, =search=, =thread=, =topic=, =other= | =mail-view= | - | - | - | - | - | - | The kind of mail-reader view being presented |
