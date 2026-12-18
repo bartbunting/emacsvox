@@ -1539,6 +1539,33 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
          (should-not (string-match-p "Blue\\|Jade\\|Teal" wire))
          (should (= 2 (length (split-string wire "yank-object")))))))))
 
+(ert-deftest emacsvox-comint-argument-missing-when-cycling ()
+  "A missing argument replaces pending success even with message speech off."
+  (dolist (mode '(shell-mode comint-mode))
+    (emacsvox-test--with-comint-output
+     mode "Apples\nTest $ "
+     (lambda ()
+       (let ((command (key-binding (kbd "C-c .")))
+             (last-command nil) (emacsvox-speak-messages nil)
+             (comint-insert-previous-argument-from-end nil)
+             (comint-input-ring (make-ring 4)))
+         (dolist (entry '("echo Finished" "help" "echo First" "echo Ready"))
+           (ring-insert comint-input-ring entry))
+         (emacsvox-test--command-output command 1)
+         (should (string-suffix-p "Draft text Ready" (buffer-string)))
+         (setq last-command command)
+         (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-test--command-output command nil 2))
+                      (plan (car (last plans)))
+                      (facts (emacsvox-aural-concrete-plan-facts plan)))
+           (should (string-suffix-p "Draft text " (buffer-string)))
+           (should (string-search "No such argument" wire))
+           (should-not (string-match-p "First\\|Ready\\|yank-object" wire))
+           (should (eq 'insert-argument (plist-get facts :command-operation)))
+           (should (memq 'operation-failed (plist-get facts :events))))
+         (let ((wire (car (emacsvox-test--command-output command))))
+           (should (string-search "Finished" wire))
+           (should (string-search "yank-object" wire))))))))
+
 (ert-deftest emacsvox-comint-argument-preserves-protection-and-skips-false-paste ()
   "Do not reveal protected arguments or play Paste for a missing argument."
   (dolist (index '(-1 5))
@@ -1556,6 +1583,7 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                (progn
                  (should (string-suffix-p "Draft text Private" (buffer-string)))
                  (should (string-search "yank-object" wire)))
+             (should (string-search "No such argument" wire))
              (should-not (string-search "yank-object" wire)))))))))
 
 (ert-deftest emacsvox-comint-kill-input-reports-only-what-was-killed ()

@@ -732,16 +732,20 @@ replace pending progress output."
     (prog1 (funcall original index)
       ;; Cycling replaces the earlier argument.  Its old end may now
       ;; be past the end of the buffer.
-      (when-let* ((start comint-insert-previous-argument-last-start-pos)
-                  ((< start (point)))
-                  (text (emacsvox-aural-source-substring start (point)))
-                  ((not (string-blank-p text))))
+      (let* ((start comint-insert-previous-argument-last-start-pos)
+             (text (and start (< start (point))
+                        (emacsvox-aural-source-substring start (point))))
+             (found (and text (not (string-blank-p text)))))
         (emacsvox-aural-submit
-         text :module (emacsvox-comint--module) :occasion 'edit
-         :facts (emacsvox-comint-facts
-                 'command-input 'object-changed 'insert-argument
-                 '(:command-input-origin previous-argument))
-         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'yank-object 'after))
+         (if found text "No such argument")
+         :module (emacsvox-comint--module) :occasion (if found 'edit 'navigation)
+         :facts (if found
+                    (emacsvox-comint-facts
+                     'command-input 'object-changed 'insert-argument
+                     '(:command-input-origin previous-argument))
+                  (emacsvox-comint-facts 'command-interaction 'operation-failed 'insert-argument))
+         :compatibility-actions
+         (when found (list (emacsvox-aural-compatibility-icon 'yank-object 'after)))
          :delivery-policy 'replaceable :replacement-key 'comint-insert-previous-argument
          :interruption-policy 'lane)))))
 
