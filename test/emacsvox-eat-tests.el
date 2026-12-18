@@ -2155,6 +2155,111 @@ the status above the shell."
                  "host$ " command)
          '(:wait 100) (if status '(:speech) (list :speech (concat "host$ " command))))))
 
+(defun emacsvox-eat-test--repl (primary continuation)
+  "Return a test reader for a known PRIMARY and CONTINUATION prompt pair.
+The fixture supplies the caller.  It need not guess the running program."
+  (cl-labels
+      ((plan (screen returning)
+         (let ((direct (if returning (plist-get (plist-get screen :activity) :direct)
+                         (not (plist-get screen :alternate-screen)))))
+           (list :operation (if returning 'return 'submit) :track t :origin screen
+                 :timeout 'completion
+                 :before (list :kind 'sample-repl :direct direct
+                               :area (emacsvox-eat--application-area screen direct)))))
+       (launch (screen _input)
+         (when-let* ((row (plist-get screen :cursor-row))
+                     (line (nth row (plist-get screen :rows)))
+                     ((or (string-prefix-p primary line) (string-prefix-p continuation line))))
+           (plan screen nil)))
+       (interpret (screen event _action _direction count)
+         (when (and (= count 1) (eq event ?q)
+                    (eq (plist-get (plist-get screen :activity) :kind) 'pager))
+           (plan screen t)))
+       (resolve (action screen now)
+         (let* ((before (plist-get action :before))
+                (origin (plist-get action :origin))
+                (start (plist-get origin :cursor-row))
+                (returning (eq (plist-get action :operation) 'return))
+                (rows (plist-get screen :rows))
+                (end (plist-get screen :cursor-row))
+                (line (and end (nth end rows))))
+           (when (emacsvox-eat--same-area-p (plist-get before :area)
+                               (emacsvox-eat--application-area screen (plist-get before :direct)))
+             (or (and (not returning) (emacsvox-eat--pager-result action origin screen now))
+                 (when (and (emacsvox-eat--visible-cursor-p screen)
+                            (or (equal line primary) (equal line continuation))
+                            (= (string-width line) (plist-get screen :cursor-column))
+                            (or returning
+                                (and (< start end)
+                                     (equal (nth start rows) (nth start (plist-get origin :rows))))))
+                   (let ((results (list (if (equal line primary)
+                                            (list 'prompt 'ready line)
+                                          '(selection continuation "Continuation")))))
+                     (when (and (not returning) (< (1+ start) end))
+                       (push (list 'output 'collected-output
+                                   (emacsvox-eat--list-slice rows (1+ start) end))
+                             results))
+                     (list :outcome 'results :results results)))
+                 '(:outcome waiting))))))
+    (list 'sample-repl :selective t :launch #'launch :interpret #'interpret :resolve #'resolve)))
+
+(ert-deftest emacsvox-eat-sample-repl-replies ()
+  "Distinguish Python and psql continuations, reply text and ready prompts."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (dolist (sample '((">>> " "... " "if True:" "NameError: missing")
+                      ("db=> " "db-> " "SELECT" "ERROR: syntax")))
+      (pcase-let* ((`(,primary ,continuation ,command ,failure) sample)
+                   (emacsvox-eat--readers
+                    (cons (emacsvox-eat-test--repl primary continuation) emacsvox-eat--readers))
+                   (emacsvox-eat-prompt-feedback 'text)
+                   (input (concat primary command))
+                   (echo (concat primary "example")))
+        (emacsvox-eat-test--replay
+         40 8
+         (list (concat (when status
+                         (concat "\e[?1049h\e[8;1H" (emacsvox-eat-test--status-row status) "\e[H"))
+                       input)
+               '(:wait 100) (if status '(:speech) (list :speech input))
+               '(:key 13) (concat "\r\n" continuation) '(:wait 100) '(:speech "Continuation")
+               '(:key 13) (concat "\r\n" primary) '(:wait 100) (list :speech primary)
+               (lambda () (setq emacsvox-eat-prompt-feedback 'earcon))
+               '(:key ?x) "x" '(:speech ?x)
+               '(:key 13) (concat "\r\n" failure "\r\n") '(:wait 120) '(:speech)
+               primary '(:wait 1100) (list :speech failure 'ready)
+               (lambda () (setq emacsvox-eat-prompt-feedback 'silent))
+               '(:key ?y) "y" '(:speech ?y)
+               '(:key 13) (concat "\r\n" echo "\r\n" primary)
+               '(:wait 1100) (list :speech echo) '(:sent "\r\rx\ry\r")))))))
+
+(ert-deftest emacsvox-eat-sample-repl-pager ()
+  "Follow a query through the existing pager and back to the same prompt."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (let* ((emacsvox-eat--readers (cons (emacsvox-eat-test--repl "db=> " "db-> ") emacsvox-eat--readers))
+           (emacsvox-eat-prompt-feedback 'text)
+           (input "db=> SELECT * FROM sample;")
+           (first "one\ntwo\nthree\nfour")
+           (next "five\nsix\nseven\neight"))
+      (emacsvox-eat-test--replay
+       40 (if status 6 5)
+       (list (concat (when status
+                       (concat "\e[?1049h\e[6;1H" (emacsvox-eat-test--status-row status) "\e[H"))
+                     input)
+             '(:wait 100) (if status '(:speech) (list :speech input))
+             '(:key 13) (concat (unless status "\r\n\e[?1049h")
+                                "\e[Hone\e[K\r\ntwo\r\nthree\r\nfour\r\n:")
+             '(:wait 100) (list :speech first)
+             #'emacsvox-eat-speak-active-area (list :speech first)
+             '(:key 32) "\e[Hfive\r\nsix\r\nseven\r\neight\r\n(END)"
+             '(:wait 100) (list :speech next)
+             #'emacsvox-eat-speak-active-area (list :speech next)
+             '(:key ?q) (if status
+                            (concat "\e[H" input "\r\ndb=> \e[K\e[3;1H\e[K"
+                                    "\e[4;1H\e[K\e[5;1H\e[K\e[2;6H")
+                          "\e[?1049ldb=> ")
+             '(:wait 1100) (if status '(:speech "db=> ")
+                             '(:speech "Terminal application screen exited" "db=> "))
+             '(:sent "\r q"))))))
+
 (ert-deftest emacsvox-eat-failed-keys-do-not-claim-a-redraw ()
   "Ignore a matching later repaint if the terminal failed to send the key."
   (let ((emacsvox-character-echo t) (emacsvox-word-echo nil))

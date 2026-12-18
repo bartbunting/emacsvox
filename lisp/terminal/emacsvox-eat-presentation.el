@@ -230,26 +230,39 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
        (emacsvox-eat--terminal-delivery-key 'focus))
       t)))
 
+(defun emacsvox-eat--present-reader-focus (type value entering)
+  "Read VALUE of TYPE rows or selection, orienting on ENTERING."
+  (let ((text
+         (if (eq type 'rows)
+             (mapconcat (lambda (row)
+                          (emacsvox-eat--speech-row (emacsvox-eat--sanitize-output-row row)))
+                        value "\n")
+           (emacsvox-eat--render-description value #'emacsvox-eat--bounded-output))))
+    (if entering
+        (emacsvox-eat--submit text (emacsvox-eat--facts 'command-output 'command-output-received)
+                      'continuous)
+      (emacsvox-eat--submit text (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
+                    'navigation nil 'replaceable (emacsvox-eat--terminal-delivery-key 'focus)))))
+
 (defun emacsvox-eat--present-reader-results (results entering)
-  "Present confirmed RESULTS in order, using the first for orientation on ENTERING."
+  "Present confirmed RESULTS in order, using the first for orientation on ENTERING.
+Output and prompts use the same delivery and preferences as shell replies."
   (dolist (result results)
     (pcase-let ((`(,type ,reason ,value) result))
-      (when (or (eq type 'line) (not (eq emacsvox-eat-verbosity 'terse)))
+      (cond
+       ((eq type 'prompt) (emacsvox-eat--present-ready-prompt value))
+       ((eq type 'line)
         (emacsvox-eat--diagnose-output 'presentation-selected reason)
-        (if (eq type 'line)
-            (emacsvox-eat--present-scroll-line value)
-          (let ((text
-                 (if (eq type 'rows)
-                     (mapconcat (lambda (row)
-                                  (emacsvox-eat--speech-row (emacsvox-eat--sanitize-output-row row)))
-                                value "\n")
-                   (emacsvox-eat--render-description value #'emacsvox-eat--bounded-output))))
-            (if entering
-                (emacsvox-eat--submit text (emacsvox-eat--facts 'command-output 'command-output-received)
-                                      'continuous)
-              (emacsvox-eat--submit text (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
-                                    'navigation nil 'replaceable (emacsvox-eat--terminal-delivery-key 'focus)))))
-        (setq entering nil)))))
+        (emacsvox-eat--present-scroll-line value))
+       ((eq emacsvox-eat-verbosity 'terse))
+       ((eq type 'output)
+        (when-let* ((content (emacsvox-eat--command-output value)))
+          (emacsvox-eat--diagnose-output 'presentation-selected reason)
+          (emacsvox-eat--present-command-output content nil)))
+       ((memq type '(rows selection))
+        (emacsvox-eat--diagnose-output 'presentation-selected reason)
+        (emacsvox-eat--present-reader-focus type value entering)))
+      (setq entering nil))))
 
 (defun emacsvox-eat--present-ready-prompt (text)
   "Present identified prompt TEXT according to the buffer's prompt preference."
