@@ -399,7 +399,7 @@ escape parsing or shell-prompt guessing is performed here."
          (set-marker (car emacsvox-eat--prompt-identity) nil))
        (setq emacsvox-eat--prompt-identity nil))
       ("e;B"
-       ;; A marked prompt owns its ready cue, even when its end marker
+       ;; A marked prompt owns its feedback, even when its end marker
        ;; arrives after the visible text has already settled.
        (emacsvox-eat--cancel-submission)
        (emacsvox-eat--prune-prompt-ranges)
@@ -521,17 +521,23 @@ the bounded prompt-range list.  Text is redacted separately before retention."
 (defun emacsvox-eat--collect-unfinished-output ()
   "Finish the cached unfinished row once, even after trim or terminal exit."
   (when emacsvox-eat--unfinished-output
-    (cl-incf emacsvox-eat--collected-output-lines)
-    (when (<= emacsvox-eat--collected-output-lines emacsvox-eat--maximum-output-lines)
-      (push (car emacsvox-eat--unfinished-output) emacsvox-eat--collected-output)
-      (cl-incf emacsvox-eat--collected-output-characters
-               (1+ (length (car emacsvox-eat--unfinished-output))))
-      (setq emacsvox-eat--collected-output-truncated-p
-            (or emacsvox-eat--collected-output-truncated-p
-                (cadr emacsvox-eat--unfinished-output))))
-    (when emacsvox-eat--output-frontier
-      (set-marker emacsvox-eat--output-frontier
-                  (nth 2 emacsvox-eat--unfinished-output)))
+    (let* ((screen emacsvox-eat--screen-snapshot)
+           (prompt (emacsvox-eat--clear-redraw-prompt emacsvox-eat--alternate-submission screen)))
+      ;; A prompt on a separately erased screen can look like new output.
+      ;; Leave its prefix unconsumed until we can tell the two apart.
+      (unless prompt
+        (cl-incf emacsvox-eat--collected-output-lines)
+        (when (<= emacsvox-eat--collected-output-lines emacsvox-eat--maximum-output-lines)
+          (push (car emacsvox-eat--unfinished-output) emacsvox-eat--collected-output)
+          (cl-incf emacsvox-eat--collected-output-characters
+                   (1+ (length (car emacsvox-eat--unfinished-output))))
+          (setq emacsvox-eat--collected-output-truncated-p
+                (or emacsvox-eat--collected-output-truncated-p
+                    (cadr emacsvox-eat--unfinished-output)))))
+      (when (and emacsvox-eat--output-frontier
+                 (or (not prompt) (equal prompt (emacsvox-eat--alternate-prompt screen))))
+        (set-marker emacsvox-eat--output-frontier
+                    (nth 2 emacsvox-eat--unfinished-output))))
     (setq emacsvox-eat--output-partial ""
           emacsvox-eat--output-partial-truncated-p nil)
     (emacsvox-eat--clear-unfinished-output))
@@ -1346,7 +1352,7 @@ Compare with the screen at the key press even across several redraws."
       area)))
 
 (defun emacsvox-eat--alternate-command-row (before after area)
-  "Find the submitted row from BEFORE on the new alternate screen AFTER.
+  "Find the submitted row from BEFORE on the new screen AFTER.
 Allow a final echo to extend the input row.  When the shell scrolls,
 require surviving history above the command and a cursor near the bottom.
 Use only the application AREA so a clock can change independently."
@@ -1375,7 +1381,7 @@ Use only the application AREA so a clock can change independently."
 (defun emacsvox-eat--check-alternate-display (old new)
   "Keep the pending reply only across compatible OLD and NEW displays.
 An Emacs window can change the height while a shell is answering.
-After any resize, require the same width and the same rows through
+For alternate screens, require the same width and the same rows through
 the command, even if the window closes before the prompt returns."
   (let* ((before emacsvox-eat--alternate-submission)
          (action (plist-get before :pager-action))
@@ -1395,6 +1401,16 @@ the command, even if the window closes before the prompt returns."
         (emacsvox-eat--cancel-submission))
        ((string-blank-p (or (nth (1- (plist-get area :bottom)) (plist-get new :rows)) ""))
         (setf (plist-get action :prompt-cleared) t))))
+     ;; A direct clear erases its command.  Once the shell has started
+     ;; answering, a height change that preserves the entire display
+     ;; and cursor leaves that reply intact.
+     ((and (plist-get before :clear-prompt)
+           (not (plist-get new :alternate-screen))
+           (not (equal previous size))
+           (not (equal (plist-get before :text) (plist-get old :text)))
+           (equal (plist-get old :text) (plist-get new :text))
+           (eql (plist-get old :cursor-offset) (plist-get new :cursor-offset)))
+      nil)
      ((or (plist-get before :height-changed) (not (equal previous size)))
       (let* ((count (1+ (plist-get before :cursor-row)))
              (rows (seq-take (plist-get before :rows) count)))
@@ -1404,6 +1420,23 @@ the command, even if the window closes before the prompt returns."
                          (equal rows (seq-take (plist-get new :rows) count)))
                 (if (plist-get before :height-changed) before
                   (append '(:height-changed t) before)))))))))
+
+(defun emacsvox-eat--clear-redraw-prompt (before screen)
+  "Return the prompt from BEFORE if SCREEN shows its full or partial redraw.
+After clear, only the first application row can contain text."
+  (when-let* ((prompt (plist-get before :clear-prompt))
+              ((not (plist-get before :height-changed)))
+              ((eq (plist-get before :alternate-screen) (plist-get screen :alternate-screen)))
+              (area (emacsvox-eat--application-area screen))
+              (row (plist-get screen :cursor-row))
+              ((= row (plist-get area :top)))
+              (rows (plist-get screen :rows))
+              (line (nth row rows))
+              ((string-prefix-p (string-trim-right line) prompt))
+              ((seq-every-p #'string-blank-p
+                            (seq-take (nthcdr (1+ row) rows)
+                                      (- (plist-get area :bottom) row 1)))))
+    prompt))
 
 (defun emacsvox-eat--alternate-reply (screen)
   "Return the matching prompt and newly exposed rows in SCREEN once.
@@ -1425,14 +1458,20 @@ The prompt must have preceded the input even when its echo arrived late."
       (cond
        ;; Clear erases its own command.  Wait for the original prompt
        ;; at the top of the shell with no other application text.
-       ((and clear-prompt (eq alternate (plist-get before :alternate-screen))
-             (eql end (plist-get area :top)) (not (plist-get before :height-changed))
-             (seq-every-p #'string-blank-p
-                          (seq-take (nthcdr (1+ end) rows) (- (plist-get area :bottom) end 1)))
-             (string-prefix-p (string-trim-right (nth end rows)) clear-prompt))
+       ((emacsvox-eat--clear-redraw-prompt before screen)
         (when (equal prompt clear-prompt)
           (emacsvox-eat--cancel-submission)
           (list prompt)))
+       ;; Bash can echo Return before clear erases the main screen.
+       ;; Keep waiting while the cursor is on the command or on
+       ;; the empty row immediately below it.
+       ((and clear-prompt (not alternate)
+             (when-let* ((command-row (emacsvox-eat--alternate-command-row before screen area)))
+               (and (equal (nth command-row rows) (concat clear-prompt "clear"))
+                    (or (= command-row end)
+                        (and (= (1+ command-row) end)
+                             (string-blank-p (nth end rows)))))))
+        nil)
        ;; On shrink EAT can temporarily move the cursor to the status
        ;; bar.  The command still matches, so wait for a visible prompt.
        ((and (plist-get before :height-changed) (not prompt)) nil)

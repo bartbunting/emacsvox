@@ -14,6 +14,56 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: Reviewing The Term Screen,  Next: Term Help And Recovery,  Prev: Term Speech Feedback,  Up: Running Terminal Based Applications
+
+13.4 Reviewing The Term Screen
+==============================
+
+To check the last few lines of output, press ‘C-t .’ to place the review
+pointer at the terminal cursor.  Press ‘C-t p’ to hear the previous line
+and ‘C-t n’ to move forwards again.  Moving the pointer sends no keys to
+the program and leaves the terminal cursor in place.
+
+   You are reading the live Term buffer.  Its contents can change as you
+read.  For a fixed copy of a screen, see *note frozen review in EAT:
+(emacsvox)EAT Screen Review.
+
+‘C-t .’
+     Place the review pointer at the terminal cursor and announce its
+     coordinates.
+‘C-t p’
+‘C-t n’
+     Move to the previous or next line and speak it.  ‘C-t <up>’ and
+     ‘C-t <down>’ are equivalent.
+‘C-t <left>’
+‘C-t <right>’
+     Move by a character and speak the destination.
+‘C-t M-b’
+‘C-t M-f’
+     Move backward or forward by a word and speak it.
+‘C-t l’
+‘C-t w’
+‘C-t c’
+     Read the line, word, or character at the review pointer without
+     moving.
+‘C-t SPC’
+     Read from the pointer to the current end of the Term buffer.
+‘C-t s’
+     Ask for text, search forward from the pointer, and read the
+     matching line.
+
+   In character mode, ‘C-t q’ enters dedicated review.  Ordinary keys
+then stay in review rather than reaching the child.  Use ‘p’, ‘n’,
+arrows, ‘M-b’, ‘M-f’, ‘l’, ‘w’, ‘c’, and ‘s’ without the prefix.  ‘q’
+returns to character mode.  To copy text, set one endpoint with ‘m’,
+move the pointer, then press ‘y’ to copy the region to the kill ring.
+
+   Named rectangular regions and focus/filter windows are advanced,
+coordinate-based facilities.  Consult the live mode Help and generated
+reference before using them; remember the character-mode Help prefix
+when ordinary Emacs keys would otherwise reach the child.
+
+
 File: emacsvox.info,  Node: Term Help And Recovery,  Prev: Reviewing The Term Screen,  Up: Running Terminal Based Applications
 
 13.5 Help And Recovery
@@ -4713,7 +4763,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * Agent Shell, hearing a conversation on two devices: Agent Shell Speech And Privacy.
                                                               (line  36)
 * alsamixer, EAT:                        EAT Full-screen Applications.
-                                                              (line 216)
+                                                              (line 213)
 * alternate screen, EAT:                 EAT Full-screen Applications.
                                                               (line   6)
 * application feedback, unexpected:      Feedback Differs Between Buffers.
@@ -4735,7 +4785,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * audio formatting:                      Context-Sensitive Interaction.
                                                               (line  15)
 * audio mixer, EAT:                      EAT Full-screen Applications.
-                                                              (line 216)
+                                                              (line 213)
 * auditory icon, meaning:                Presentation Resource Terms.
                                                               (line   6)
 * Aural Doctor:                          Presentation Troubleshooting.
@@ -4771,7 +4821,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * character speech rate:                 Reading Scope And Punctuation.
                                                               (line  43)
 * checklists, EAT:                       EAT Full-screen Applications.
-                                                              (line 162)
+                                                              (line 159)
 * clipboard security, EAT:               EAT Clipboard Trust. (line   6)
 * clipboard, exchanging text:            Copying Through The Clipboard.
                                                               (line   6)
@@ -4822,7 +4872,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * diagrams, following a flowchart:       Browsing Structure.  (line  53)
 * dialog, EAT:                           EAT Full-screen Applications.
-                                                              (line 162)
+                                                              (line 159)
 * did my change succeed:                 Unconfirmed Speech Changes.
                                                               (line   6)
 * directories, browsing:                 Working With Files.  (line   6)
@@ -4889,11 +4939,11 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line 178)
 * frozen EAT review:                     EAT Screen Review.   (line  62)
 * fuzzy finder, EAT:                     EAT Full-screen Applications.
-                                                              (line 142)
+                                                              (line 139)
 * fzf, EAT:                              EAT Full-screen Applications.
-                                                              (line 142)
+                                                              (line 139)
 * git add -p, EAT:                       EAT Full-screen Applications.
-                                                              (line 194)
+                                                              (line 191)
 * glossary:                              Emacsvox Terminology.
                                                               (line   6)
 * GNU Screen, EAT:                       EAT Full-screen Applications.
@@ -4927,7 +4977,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * kill, meaning:                         Editing Terms.       (line   6)
 * learning Emacsvox:                     Guided Tutorial.     (line   6)
 * less, EAT:                             EAT Full-screen Applications.
-                                                              (line 110)
+                                                              (line 107)
 * line echo:                             Controlling Echo.    (line   6)
 * line mode, Term:                       Term Input Modes.    (line   6)
 * lost speech:                           Finding Reading Tasks.
@@ -5006,7 +5056,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * PaddleOCR:                             Desktop Applications.
                                                               (line  45)
 * pagers, EAT:                           EAT Full-screen Applications.
-                                                              (line 110)
+                                                              (line 107)
 * palette inheritance:                   Voices And Routing.  (line   6)
 * palette, meaning:                      Presentation Resource Terms.
                                                               (line   6)
@@ -5171,7 +5221,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line  65)
 * SSH, EAT:                              EAT Input Modes.     (line   6)
 * staging changes, EAT:                  EAT Full-screen Applications.
-                                                              (line 194)
+                                                              (line 191)
 * starting Notmuch:                      Starting Notmuch.    (line   6)
 * startup palette:                       Saving And Startup.  (line   6)
 * startup selection:                     Speech And Settings Terms.
@@ -5291,7 +5341,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * which voice setting to change:         Choosing A Presentation Change.
                                                               (line   6)
 * whiptail, EAT:                         EAT Full-screen Applications.
-                                                              (line 162)
+                                                              (line 159)
 * why did it paste a filename:           Finding Problem Tasks.
                                                               (line   6)
 * widgets, Notmuch Hello:                Notmuch Hello And Searches.

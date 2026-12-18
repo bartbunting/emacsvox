@@ -1300,7 +1300,7 @@
               (eat-mode)
               (setq-local emacsvox-eat-autospeak nil
                           emacsvox-eat-monitor-background-output t
-                          emacsvox-eat-prompt-feedback 'text
+                          emacsvox-eat-prompt-feedback 'earcon
                           emacsvox-eat-verbosity 'verbose))
             (with-current-buffer other
               (eat-mode)
@@ -1312,14 +1312,14 @@
             (should (eq (oref transient--prefix command) 'emacsvox-settings-integrations--eat))
             (should-not (file-exists-p custom-file))
             (execute-kbd-macro (kbd "w"))
-            (should (equal (mapcar #'default-value options) '(nil t text verbose)))
+            (should (equal (mapcar #'default-value options) '(nil t earcon verbose)))
             (should (equal (mapcar (lambda (option) (buffer-local-value option other)) options)
                            '(t nil silent terse)))
             (should (file-exists-p custom-file))
             ;; Reload the saved defaults after replacing them, as on startup.
             (dolist (entry defaults) (set-default (car entry) (cdr entry)))
             (load custom-file nil t)
-            (should (equal (mapcar #'default-value options) '(nil t text verbose)))
+            (should (equal (mapcar #'default-value options) '(nil t earcon verbose)))
             (execute-kbd-macro (kbd "q"))
             (with-selected-window transient--window
               (should (equal (oref (button-get (button-at (point)) 'button-data) key) "a"))))

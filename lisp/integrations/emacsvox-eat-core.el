@@ -133,14 +133,13 @@ feedback, verbosity, and background monitoring remain independent."
 
 (make-variable-buffer-local 'emacsvox-eat-autospeak)
 
-(defcustom emacsvox-eat-prompt-feedback 'earcon
+(defcustom emacsvox-eat-prompt-feedback 'text
   "Automatic feedback for ready shell prompts in this EAT terminal.
-Use `earcon' for a ready cue, `text' to read the prompt, or `silent' for no
-prompt feedback.  This is independent of verbosity and obeys foreground
-autospeak.  It applies to EAT shell integration, a recognised prompt
-returning after clear, and matching prompts when output on alternate
-screens is enabled.  Without shell integration, other main-screen
-prompts and questions remain ordinary output."
+Read the prompt (`text', the default), play a ready cue (`earcon') or
+stay silent (`silent').  This works at any verbosity with foreground
+speech on.  It covers shell integration, the same prompt after clear
+and matching prompts when alternate-screen output is enabled.
+Other main-screen prompts and questions count as ordinary output."
   :type '(choice (const :tag "Ready cue" earcon)
                  (const :tag "Read prompt" text)
                  (const :tag "Silent" silent))
