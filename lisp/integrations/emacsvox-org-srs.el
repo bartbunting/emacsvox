@@ -108,8 +108,11 @@ the answer."
 
 (defun emacsvox-org-srs--rating-ready-p ()
   "Return non-nil when the current answer has been revealed."
-  (not (and (fboundp 'org-srs-item-confirm-pending-p)
-            (org-srs-item-confirm-pending-p))))
+  ;; The before-confirm hook runs before Org SRS installs its pending
+  ;; confirmation.  If the question fails, the answer is still hidden.
+  (and (not (eq emacsvox-org-srs--phase 'question))
+       (not (and (fboundp 'org-srs-item-confirm-pending-p)
+                 (org-srs-item-confirm-pending-p)))))
 
 (defun emacsvox-org-srs--call-rating (command)
   "Call Org-srs rating COMMAND after checking that the answer is visible."
@@ -248,6 +251,12 @@ When ANSWER-P is non-nil, return the revealed answer."
 (defun emacsvox-org-srs--submit (content facts occasion)
   "Present CONTENT with semantic FACTS for OCCASION."
   (when (and (stringp content) (not (string-empty-p content)))
+    ;; A title can serve as either side of a card.  Its heading level
+    ;; and fold state apply only when reading the Org document.
+    (setq content (copy-sequence content))
+    (remove-list-of-text-properties
+     0 (length content) (list emacsvox-aural-facts-property emacsvox-aural-module-property)
+     content)
     (emacsvox-aural-submit
      content
      :facts facts
