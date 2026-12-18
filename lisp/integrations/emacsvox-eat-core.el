@@ -692,6 +692,8 @@ the terminal still existed instead of consulting its deleted cursor."
               (when (and (emacsvox-eat--alternate-editing-p)
                          (emacsvox-eat--status-refresh-p baseline snapshot 'allow-motion))
                 (setq diff (plist-put diff :status-refresh t)))
+              (when-let* ((start (emacsvox-eat--alternate-history-start baseline snapshot navigation)))
+                (setq diff (plist-put diff :history-start start)))
               (when-let* ((focus
                            (emacsvox-eat--likely-focus-change
                             baseline snapshot diff navigation)))

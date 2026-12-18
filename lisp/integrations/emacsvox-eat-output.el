@@ -1062,8 +1062,8 @@ could belong to another pane."
            prompt (seq-take (plist-get screen :rows) row) sending)
       prompt)))
 
-(defun emacsvox-eat--shell-editing-row-p (screen)
-  "Whether the cursor in SCREEN is editing a recognisable shell field.
+(defun emacsvox-eat--shell-input-start (screen)
+  "Return the character offset after the shell prompt in SCREEN's cursor row.
 Unlike a submitted command the cursor can be in the middle of the row."
   (when-let* (((not (eq (plist-get screen :cursor-type) :invisible)))
               ((not (plist-get screen :pager)))
@@ -1077,7 +1077,12 @@ Unlike a submitted command the cursor can be in the middle of the row."
               ((>= column (string-width (substring line 0 end))))
               (prompt (substring line start end)))
     (and (not (string-match-p "[│┃║|]" prompt))
-         (emacsvox-eat--alternate-prompt-consistent-p prompt (seq-take (plist-get screen :rows) row)))))
+         (emacsvox-eat--alternate-prompt-consistent-p prompt (seq-take (plist-get screen :rows) row))
+         end)))
+
+(defun emacsvox-eat--shell-editing-row-p (screen)
+  "Whether the cursor in SCREEN is editing a recognisable shell field."
+  (not (null (emacsvox-eat--shell-input-start screen))))
 
 (defun emacsvox-eat--alternate-shell-input (screen)
   "Return visible single-line input after a recognised prompt in SCREEN."

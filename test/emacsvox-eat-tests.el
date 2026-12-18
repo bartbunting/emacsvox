@@ -4999,6 +4999,54 @@ With QUOTE, use the semi-character quoted input command."
     (should-not
      (emacsvox-eat--main-screen-navigation-text left snapshot))))
 
+(ert-deftest emacsvox-eat-alternate-history-in-active-region ()
+  "Read only the command at the same prompt, with output turned off."
+  (dolist (layout '(tmux-h tmux-v screen-h screen-v))
+    (dolist (second '(nil t))
+      (ert-info ((format "%s second=%s" layout second))
+        (cl-labels ((draw (command other)
+                      (emacsvox-eat-test--pane
+                       layout (list "prior" (concat "host$ " command)) other second)))
+          (emacsvox-eat-test--replay
+           41 (if (memq layout '(tmux-h screen-h)) 12 6)
+           (list (lambda () (setq emacsvox-eat--alternate-screen-output nil))
+                 (concat "\e[?1049h" (draw "" "X")) '(:wait 100) '(:speech)
+                 '(:key up) (draw "echo first" "Y") '(:wait 100) '(:speech "echo first")
+                 '(:key up) (draw "echo prior" "Z") '(:wait 100) '(:speech "echo prior")
+                 '(:key down) (draw "echo first" "A") '(:wait 100) '(:speech "echo first")
+                 '(:key down) (draw "" "B") '(:wait 100) '(:speech "Empty terminal input")
+                 '(:key down) (draw "" "C") '(:wait 100) '(:speech)
+                 '(:sent "\e[A\e[A\e[B\e[B\e[B"))))))))
+
+(ert-deftest emacsvox-eat-alternate-history-at-shell ()
+  "Read the settled recall even with a clock change and unchanged cursor."
+  (emacsvox-eat-test--replay
+   40 6
+   (list "\e[?1049h\e[6;1H[0] 0:bash* 12:00\e[Hhost$ "
+         '(:wait 100) '(:speech) '(:key up) "echo " '(:wait 12) "one | cat"
+         '(:wait 100) '(:speech "echo one | cat")
+         '(:key ?\C-p) "\e[6;1H[0] 0:bash* 12:01\e[1;12Htwo | cat"
+         '(:wait 100) '(:speech "echo two | cat")
+         '(:key ?\C-n) "\e[1;12Hone | cat" '(:wait 100) '(:speech "echo one | cat")
+         '(:sent "\e[A\C-p\C-n"))))
+
+(ert-deftest emacsvox-eat-alternate-history-needs-confirmed-edit ()
+  "A changed prompt, application redraw or disabled editing stays quiet."
+  (dolist (case '(disabled changed-prompt other-row no-shell unchanged))
+    (ert-info ((format "Case %s" case))
+      (emacsvox-eat-test--replay
+       40 6
+       (list (lambda () (setq emacsvox-eat--alternate-screen-editing (not (eq case 'disabled))))
+             (concat "\e[?1049h\e[6;1H[0] 0:bash*\e[H"
+                     (if (eq case 'no-shell) "Search " "host$ "))
+             '(:wait 100) '(:speech) '(:key up)
+             (pcase case
+               ('changed-prompt "\e[Hnew$ unrelated")
+               ('other-row "\e[2;1Houtput\e[1;7Hunrelated")
+               ('unchanged "\e[1;7H")
+               (_ "unrelated"))
+             '(:wait 100) '(:speech) '(:sent "\e[A"))))))
+
 (ert-deftest emacsvox-eat-main-screen-history-speaks-resulting-row ()
   "Up and Down report redrawn input without repeating the observed prompt."
   (let ((diff

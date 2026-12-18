@@ -1119,9 +1119,9 @@ padding and a known outer status row.  Require other rows to match."
   (let* ((event (or event last-command-event))
          (tab-p (emacsvox-eat--tab-event-p event))
          (direction (emacsvox-eat--navigation-direction event))
-         (unit (if (and (memq event '(up down)) (equal count 1))
-                   'arrow
-                 (emacsvox-eat--navigation-unit event)))
+         (unit (cond ((and (memq event '(up down)) (equal count 1)) 'arrow)
+                     ((memq event '(?\C-p ?\C-n)) 'history)
+                     (t (emacsvox-eat--navigation-unit event))))
          (action (emacsvox-eat--raw-input-action event))
          (alternate-screen-p
           (plist-get emacsvox-eat--screen-snapshot :alternate-screen))

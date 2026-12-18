@@ -286,6 +286,37 @@ Ignore Tab, a selection change or a text redraw in DIFF."
        (or (not (plist-get diff :text-changed)) (plist-get diff :status-refresh))
        (not (plist-get diff :style-changed))))
 
+(defun emacsvox-eat--alternate-history-start (old new navigation)
+  "Locate recalled input when NAVIGATION replaces one shell field in OLD.
+The prompt and the rest of the active region must survive in NEW.  A
+clock update or output in a neighbouring pane can accompany the recall."
+  (when-let* (((memq (plist-get navigation :direction) '(up down)))
+              ((memq (plist-get navigation :unit) '(arrow history)))
+              ((and (plist-get old :alternate-screen) (plist-get new :alternate-screen)))
+              ((not (or (plist-get old :activity) (plist-get new :activity)
+                        emacsvox-eat--alternate-multiline-input-p)))
+              ((emacsvox-eat--alternate-editing-p))
+              ((equal (plist-get old :size) (plist-get new :size)))
+              (row (plist-get new :cursor-row))
+              ((equal row (plist-get old :cursor-row)))
+              ((equal row (plist-get navigation :cursor-row)))
+              (start (emacsvox-eat--shell-input-start old))
+              ((equal start (emacsvox-eat--shell-input-start new)))
+              (area (emacsvox-eat--application-area new))
+              ((emacsvox-eat--same-area-p (emacsvox-eat--application-area old) area))
+              (top (plist-get area :top))
+              (bottom (plist-get area :bottom))
+              ((<= top row (1- bottom)))
+              (before (plist-get old :rows))
+              (after (plist-get new :rows))
+              ((= (length before) (length after)))
+              ((not (equal (nth row before) (nth row after))))
+              ((equal (substring (nth row before) 0 start) (substring (nth row after) 0 start))))
+    (when (cl-loop for y from top below bottom
+                   for a on (nthcdr top before) for b on (nthcdr top after)
+                   always (or (= row y) (equal (car a) (car b))))
+      start)))
+
 (defun emacsvox-eat--cursor-row-focus-change (old new diff navigation)
   "Return a conservative alternate-screen cursor-row change from OLD to NEW."
   (let ((direction (plist-get navigation :direction)))
@@ -515,6 +546,7 @@ resulting rendered input or history row without its observed prompt prefix."
   (when-let* ((navigation (plist-get diff :navigation))
               ((not (plist-get navigation :ambiguous)))
               ((or (not (plist-get snapshot :alternate-screen))
+                   (plist-get diff :history-start)
                    (emacsvox-eat--alternate-horizontal-p navigation diff snapshot)))
               ((not (plist-get diff :size-changed)))
               ((not (plist-get diff :alternate-screen-changed)))
@@ -576,10 +608,10 @@ resulting rendered input or history row without its observed prompt prefix."
                     (and (integerp old-row)
                          (< -1 old-row (length old-rows))
                          (nth old-row old-rows)))
-                   (input-row-offset
-                    (plist-get navigation :input-row-offset))
-                   (input-start-row
-                    (plist-get navigation :input-start-row))
+                   (input-row-offset (or (plist-get diff :history-start)
+                                         (plist-get navigation :input-row-offset)))
+                   (input-start-row (if (plist-get diff :history-start) new-row
+                                      (plist-get navigation :input-start-row)))
                    ((or
                      (and
                       (plist-get diff :cursor-moved)
