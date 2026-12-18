@@ -2042,6 +2042,8 @@ expectation.  Functions can change the environment between updates."
                          (setq timers (assq-delete-all timer timers))
                        (funcall cancel timer))))
                   ((symbol-function 'tts-stop) #'ignore)
+                  ((symbol-function 'emacsvox-icon)
+                   (lambda (icon &rest _) (push icon icons)))
                   ((symbol-function 'emacsvox-speak-this-char)
                    (lambda (char) (push char speech)))
                   ((symbol-function 'emacsvox-speak-edit-operation)
@@ -3040,6 +3042,85 @@ SECOND selects the bottom or right region.  Each region has five rows."
            '(:key ?\r) (concat "\e[2J" (emacsvox-eat-test--gnu-caption "   1 build logs"))
            '(:wait 100) '(:speech "Window 1, build logs")))))
 
+(ert-deftest emacsvox-eat-gnu-screen-copy-notices ()
+  "Changing join and append options and checking margins must leave copy motion active."
+  (let ((bar (emacsvox-eat-test--gnu-caption)))
+    (emacsvox-eat-test--replay
+     60 6
+     (list (concat "\e[?1049h" bar "\e[Hfirst row\r\nsecond word\r\nwork$ ") '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?\[)
+           (emacsvox-eat-test--gnu-message "Copy mode - Column 7 Line 3(+1024) (60,5)")
+           '(:wait 110) '(:speech "Copy mode. Row 3, column 7")
+           '(:key ?J) (emacsvox-eat-test--gnu-message "Lines joined with blanks") '(:wait 100)
+           '(:speech "Lines joined with blanks")
+           '(:key ?a) (emacsvox-eat-test--gnu-message ":set append") '(:wait 110) '(:speech "Append on")
+           '(:key ?\C-g) (emacsvox-eat-test--gnu-message "Column 7(1..30) Line 3(+1024)")
+           '(:wait 110) '(:speech "Row 3, column 7, margins 1 to 30")
+           '(:key up) (concat bar "\e[2;1H") '(:wait 100) '(:speech "second word")
+           '(:key ?w) "\e[2;8H" '(:wait 100) '(:speech "word")
+           '(:key ?B) "\e[2;7H" '(:wait 100) '(:speech "word")
+           '(:key ?E) "\e[2;12H" '(:wait 100) '(:speech "word")
+           '(:key ?b) "\e[2;1H" '(:wait 100) '(:speech "second")
+           '(:key ?f) '(:wait 110) '(:speech "Find forward, press a character")
+           '(:key ?o) "\e[2;4H" '(:wait 100) '(:speech ?o)
+           '(:key ?v) (emacsvox-eat-test--gnu-message ":set nu") '(:wait 100) '(:speech "Skip line numbers")
+           '(:key ?V) (emacsvox-eat-test--gnu-message ":set nonu") '(:wait 100) '(:speech "Include line numbers")
+           '(:key ?0) (concat bar "\e[2;1H") '(:wait 100) '(:speech ?s)
+           '(:key ?q) (emacsvox-eat-test--gnu-message "Copy mode aborted") '(:wait 100)
+           '(:speech "Copy mode cancelled")))))
+
+(ert-deftest emacsvox-eat-gnu-screen-copy-highlight ()
+  "Read the new row or word while extending a visible mark, never the copied range."
+  (let ((bar (emacsvox-eat-test--gnu-caption)))
+    (emacsvox-eat-test--replay
+     60 6
+     (list (concat "\e[?1049h" bar "\e[Hfirst row\r\nsecond word\r\nwork$ ") '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?\[)
+           (emacsvox-eat-test--gnu-message "Copy mode - Column 7 Line 3(+1024) (60,5)")
+           '(:wait 110) '(:speech "Copy mode. Row 3, column 7") '(:icons open-object)
+           '(:key up) (concat bar "\e[2;1H") '(:wait 100) '(:speech "second word")
+           '(:key ?y) "\r\e[7msecond word\e[m\r" '(:wait 100) '(:speech "Line selected") '(:icons mark-object)
+           '(:key ?k) "\e[1;1H\e[7mfirst row\e[m\r" '(:wait 100) '(:speech "first row") '(:icons mark-object)
+           '(:key ?w) "\rfirst \e[7mrow\e[m\e[1;7H" '(:wait 100) '(:speech "row") '(:icons mark-object)
+           '(:key ?\s) (emacsvox-eat-test--gnu-message "Copied 15 characters into buffer") '(:wait 100)
+           '(:speech "Copied 15 characters") '(:icons save-object)))))
+
+(ert-deftest emacsvox-eat-gnu-screen-copy-incremental-search ()
+  "The field can change while the cursor stays on the document match."
+  (let ((bar (emacsvox-eat-test--gnu-caption)))
+    (emacsvox-eat-test--replay
+     60 6
+     (list (concat "\e[?1049h" bar "\e[Hbegin\r\nbeta\r\nwork$ ") '(:wait 100) '(:speech)
+           '(:key ?\C-a) '(:key ?\[)
+           (emacsvox-eat-test--gnu-message "Copy mode - Column 7 Line 3(+1024) (60,5)")
+           '(:wait 110) '(:speech "Copy mode. Row 3, column 7")
+           '(:key ?\C-r) (concat bar "\e[5;1H\e[7mI-search backward: \e[m\e[3;7H") '(:wait 100)
+           '(:speech "Incremental search backward")
+           '(:key ?b) "\e[5;20H\e[7mb\e[m\e[2;1H" '(:wait 100) '(:speech ?b)
+           '(:key ?e) "\e[5;21H\e[7me\e[m\e[2;1H" '(:wait 100) '(:speech ?e)
+           '(:key ?\C-r) "\e[1;1H" '(:wait 100) '(:speech "begin")
+           '(:key ?\C-r) "\e[5;1H\e[7mfailing I-search backward: be\e[m\e[1;1H"
+           '(:wait 100) '(:speech "Pattern not found")
+           '(:key ?\C-g) "\e[5;1H\e[K\e[3;7H" '(:wait 100) '(:speech "Cancelled")
+           '(:key up) "\e[2;1H" '(:wait 100) '(:speech "beta")))))
+
+(ert-deftest emacsvox-eat-gnu-screen-copy-append ()
+  "A completed append, even in the title, speaks the count and releases copy mode."
+  (let ((bar (emacsvox-eat-test--gnu-caption)))
+    (dolist (title '(nil t))
+      (emacsvox-eat-test--replay
+       60 6
+       (list (concat "\e[?1049h" bar "\e[Hsecret\r\nwork$ ") '(:wait 100) '(:speech)
+             '(:key ?\C-a) '(:key ?\[)
+             (emacsvox-eat-test--gnu-message "Copy mode - Column 7 Line 2(+1024) (60,5)")
+             '(:wait 110) '(:speech "Copy mode. Row 2, column 7") '(:icons open-object)
+             '(:key ?A)
+             (if title (concat bar "\e]2;Appended 6 characters to buffer\e\\")
+               (emacsvox-eat-test--gnu-message "Appended 6 characters to buffer"))
+             '(:wait 110) '(:speech "Appended 6 characters") '(:icons save-object)
+             '(:key ?\C-a) bar '(:key ?A) "\e[5;1H\e[7mSet window's title to: shell"
+             '(:wait 110) '(:speech "Window title, shell"))))))
+
 (ert-deftest emacsvox-eat-gnu-screen-copy ()
   "Read cursor motion after the notice clears. Never quote copied or pasted text."
   (let ((bar (emacsvox-eat-test--gnu-caption)))
@@ -3491,6 +3572,81 @@ SECOND selects the bottom or right region.  Each region has five rows."
                      (format "\e[%d;1H" row))
              '(:wait 110) '(:speech "control b r, Refresh")
              '(:key ?q) (concat "\e[2J" bar) '(:wait 120) '(:speech "Key bindings closed"))))))
+
+(ert-deftest emacsvox-eat-tmux-copy-hidden-position ()
+  "Keep reading in the same pane after P, including a jump.  Release on exit."
+  (let ((bar "\e[6;1H[0] 0:logs*")
+        (heading (emacsvox-eat-test--tmux-heading "first" "[0/10]")))
+    (emacsvox-eat-test--replay
+     41 6
+     (list (concat "\e[?1049h" bar "\e[Hfirst\r\nsecond row\r\nwork$ ") '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?\[) (concat heading "\e[3;7H") '(:wait 110) '(:speech "Copy mode. work$")
+           '(:key ?P) "\e[Hfirst\e[K\e[3;7H" '(:wait 110) '(:speech "Position hidden")
+           '(:key up) "\e[2;7H" '(:wait 100) '(:speech "second row")
+           '(:key ?f) (emacsvox-eat-test--tmux-field "(jump forward) ") '(:wait 110)
+           '(:speech "Jump forward, press a character")
+           '(:key ?r) (concat bar "\e[K\e[2;8H") '(:wait 100) '(:speech ?r)
+           '(:key ?P) (concat heading "\e[2;8H") '(:wait 110) '(:speech "Position shown")
+           '(:key ?P) "\e[Hfirst\e[K\e[2;8H" '(:wait 110) '(:speech "Position hidden")
+           '(:key ?q) "\e[3;7H" '(:wait 110) '(:speech "Copy mode closed")
+           '(:key ?P) "\e[3;8H" '(:wait 110) '(:speech)))))
+
+(ert-deftest emacsvox-eat-tmux-copy-words-and-marks ()
+  "Speak the destination and cue visible changes.  Ignore unrelated colour."
+  (emacsvox-eat-test--replay
+   41 6
+   (list "\e[?1049h\e[6;1H[0] 0:logs*\e[Hfirst\r\nnext word\r\nwork$ " '(:wait 100) '(:speech)
+         '(:key ?\C-b) '(:key ?\[)
+         (concat (emacsvox-eat-test--tmux-heading "first" "[0/10]") "\e[3;7H")
+         '(:wait 110) '(:speech "Copy mode. work$") '(:icons open-object)
+         '(:key up) "\e[2;1H" '(:wait 110) '(:speech "next word")
+         '(:key ?\M-f) "\e[2;5H" '(:wait 110) '(:speech "next")
+         '(:key ?\M-b) "\e[2;1H" '(:wait 110) '(:speech "next") '(:icons)
+         '(:key 0) "\e[30;43mn\e[m\b" '(:wait 110) '(:speech "Selection started") '(:icons mark-object)
+         '(:key right) "\e[2;2H" '(:wait 110) '(:speech ?e) '(:icons)
+         '(:key right) "\e[30;43me\e[m" '(:wait 110) '(:speech ?x) '(:icons mark-object)
+         '(:key ?\M-f) "\e[30;43mxt\e[m" '(:wait 110) '(:speech "next") '(:icons mark-object)
+         '(:key ?\C-g) "\rnext" '(:wait 110) '(:speech "Selection cleared") '(:icons deselect-object)
+         '(:key right) "\e[2;6H\e[30;43mword\e[m\e[2;6H" '(:wait 110) '(:speech ?w) '(:icons)
+         '(:key ?q) "\e[Hfirst\e[K\e[3;7H" '(:wait 110) '(:speech "Copy mode closed"))))
+
+(ert-deftest emacsvox-eat-tmux-copy-vi-repeat ()
+  "Retain the document across the repeat count field and vi word movement."
+  (let ((bar "\e[6;1H[0] 0:logs*\e[K"))
+    (emacsvox-eat-test--replay
+     41 6
+     (list (concat "\e[?1049h" bar "\e[Hfirst\r\nnext word\r\nwork$ ") '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?\[)
+           (concat (emacsvox-eat-test--tmux-heading "first" "[0/10]") "\e[3;7H")
+           '(:wait 110) '(:speech "Copy mode. work$")
+           '(:key ?2) (emacsvox-eat-test--tmux-field "(repeat) 2") '(:wait 110) '(:speech "Repeat, 2")
+           '(:key ?k) (concat bar "\e[1;1H") '(:wait 110) '(:speech "first")
+           '(:key ?j) "\e[2;1H" '(:wait 110) '(:speech "next word")
+           '(:key ?w) "\e[2;6H" '(:wait 110) '(:speech "word")
+           '(:key ?e) "\e[2;9H" '(:wait 110) '(:speech "word")
+           '(:key ?V) "\r\e[30;43mnext word\e[m\e[2;9H" '(:wait 110) '(:speech "Line selected")
+           '(:key ?\r) "\e[Hfirst\e[K\e[2;1Hnext word\e[3;7H" '(:wait 110) '(:speech "Copy requested")))))
+
+(ert-deftest emacsvox-eat-tmux-copy-search-return ()
+  "Announce the observed match count, never an unverified search result."
+  (let ((bar "\e[6;1H[0] 0:logs*\e[K"))
+    (emacsvox-eat-test--replay
+     41 6
+     (list (concat "\e[?1049h" bar "\e[Hfirst\r\nnext word\r\nwork$ ") '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?\[)
+           (concat (emacsvox-eat-test--tmux-heading "first" "[0/10]") "\e[3;7H")
+           '(:wait 110) '(:speech "Copy mode. work$")
+           '(:key ?\C-r) (emacsvox-eat-test--tmux-field "(search up) zz") '(:wait 110)
+           '(:speech "Search up, zz")
+           '(:key ?\r) (concat bar "\e[3;7H") '(:wait 110) '(:speech "Search requested")
+           '(:key ?\C-r) (emacsvox-eat-test--tmux-field "(search up) word") '(:wait 110)
+           '(:speech "Search up, word")
+           '(:key ?\r) (concat (emacsvox-eat-test--tmux-heading "first" "[0/10] (1 results)") bar "\e[2;6H")
+           '(:wait 110) '(:speech "1 match. next word")
+           '(:key ?n) '(:wait 110) '(:speech "Repeat search requested")
+           '(:key ?r) '(:wait 110) '(:speech "Refresh requested")
+           '(:key ?R) '(:wait 110) '(:speech "Rectangle toggle requested")
+           '(:key ?X) '(:wait 110) '(:speech "Set mark requested")))))
 
 (ert-deftest emacsvox-eat-tmux-copy-lines ()
   "Follow copy mode through a scroll and ordinary cursor motion.  Ignore passive redraws."

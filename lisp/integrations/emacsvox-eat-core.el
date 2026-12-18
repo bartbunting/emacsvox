@@ -740,7 +740,9 @@ the terminal still existed instead of consulting its deleted cursor."
                      (setq emacsvox-eat--mux-request
                            (emacsvox-eat--gnu-screen-opening-hint mux-request))))
                   (if (characterp (cadr change))
-                      (emacsvox-speak-this-char (cadr change))
+                      (progn
+                        (when (nth 2 change) (emacsvox-icon (nth 2 change)))
+                        (emacsvox-speak-this-char (cadr change)))
                     (emacsvox-eat--submit
                      (cadr change) (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
                      'navigation (nth 2 change) 'replaceable (emacsvox-eat--terminal-delivery-key 'focus)))))

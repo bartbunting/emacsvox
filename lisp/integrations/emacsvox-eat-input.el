@@ -1264,12 +1264,12 @@ ACTION identifies a deletion or submission of COUNT keys.  Never
 record a confirmation answer as field input."
   (when (emacsvox-eat--mux-input-ready-p count)
     (let* ((tool (plist-get control :tool))
-           (wait (and (eq tool 'screen) (eq (plist-get control :kind) 'copy)
-                      (memq event '(?\s ?\r return ?q ?\C-g))
-                      (plist-get control :hold-until)))
-           (label (if (eq tool 'screen)
-                      (emacsvox-eat--gnu-screen-control-label control event)
-                    (emacsvox-eat--tmux-copy-label control event)))
+           (intent (if (eq tool 'screen)
+                       (emacsvox-eat--gnu-screen-control-action control event)
+                     (emacsvox-eat--tmux-control-action control event)))
+           (wait (plist-get intent :wait-until))
+           (label (plist-get intent :label))
+           (next (plist-get intent :next))
            (field (and emacsvox-eat--alternate-screen-editing (plist-get control :field)))
            (operation
             (when field
@@ -1280,6 +1280,11 @@ record a confirmation answer as field input."
                ((and (not action) (characterp event) (>= event 32)
                      (emacsvox-eat--record-input event)) 'edit)))))
       (unless (and (eq operation 'edit) (not action)) (setq emacsvox-eat--recent-input nil))
+      ;; A delivered key can change what the next key means without
+      ;; changing a cell.  Preserve the original control for comparison.
+      (unless (eq next control)
+        (setq emacsvox-eat--screen-snapshot
+              (plist-put (copy-sequence emacsvox-eat--screen-snapshot) :mux-control next)))
       (setq emacsvox-eat--mux-request
             (list :tool tool :key event :control control :label label :operation operation
                   :edit action :count count :serial emacsvox-eat--update-serial :partial nil :wait-until wait

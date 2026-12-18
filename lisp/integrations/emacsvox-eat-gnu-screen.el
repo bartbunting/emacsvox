@@ -78,12 +78,38 @@ Retain no field contents and never repeat an acknowledgement."
     (list :tool 'screen :command (plist-get request :command) :origin (plist-get request :origin)
           :deadline (plist-get request :deadline))))
 
+(defconst emacsvox-eat--gnu-screen-find-keys
+  '((?f . "Find forward") (?F . "Find backward") (?t . "Until forward") (?T . "Until backward"))
+  "Copy motions that silently wait for one target character.")
+
+(defun emacsvox-eat--gnu-screen-control-action (control key)
+  "Describe a delivered KEY in CONTROL, including any wait for hardstatus.
+The target of a silent find is one character, even if it is a command key."
+  (let* ((copy (eq (plist-get control :kind) 'copy))
+         (find (and copy (not (plist-get control :find)) (alist-get key emacsvox-eat--gnu-screen-find-keys)))
+         (wait (and copy (not (plist-get control :find))
+                    (memq key '(?\s ?\r return ?q ?\C-g ?A ?Y ?W ?> ?a ?J ?v ?V))
+                    (plist-get control :hold-until)))
+         (next (if (or find (plist-get control :find))
+                   (plist-put (copy-sequence control) :find find)
+                 control)))
+    (list :next next :wait-until wait :label (emacsvox-eat--gnu-screen-control-label control key))))
+
 (defun emacsvox-eat--gnu-screen-control-label (control event)
   "Return a request label if EVENT in CONTROL can have an invisible result."
   (pcase (plist-get control :kind)
     ('displays (and (eq event ?\s) "Refresh"))
     ('windows (and (memq event '(up down ?j ?k ?\C-n ?\C-p next prior ?n ?N)) "Window choice"))
-    ('copy (and (memq event '(?\s ?\r return)) "Copy selection"))
+    ('copy
+     (cond
+      ((plist-get control :find) "Find character")
+      ((alist-get event emacsvox-eat--gnu-screen-find-keys))
+      ((memq event '(?\s ?\r return ?Y ?W ?A ?>)) "Copy selection")
+      ((memq event '(?n ?N)) "Repeat search")
+      ((memq event '(?\; ?,)) "Repeat find")
+      ((memq event '(?o ?x)) "Other end")
+      ((eq event ?c) "Left margin") ((eq event ?C) "Right margin")
+      ((eq event ?\C-l) "Refresh")))
     (kind (when (memq event '(?\r return))
             (pcase kind
               ('command "Screen command") ('title "Title change") ('select "Window selection"))))))
@@ -210,8 +236,7 @@ An application can change that same title at any time."
       (pcase command
         ((or 'window 'select 'list 'number)
          (string-match-p (rx string-start (or "This " "No other window." digit)) title))
-        ('copy (string-match-p (rx string-start (or "Copy mode " "Copied " "First mark set "
-                                                    "Column " "Pattern not found")) title))
+        ('copy (emacsvox-eat--gnu-screen-copy-message title))
         ('wrap (string-match-p (rx string-start (any "+-") "wrap") title))
         ('flow (string-match-p (rx string-start (any "+-") "flow") title))
         ('bell (string-prefix-p "switched to " title))
@@ -388,6 +413,13 @@ Match the heading and row to COMMAND.  Omit device and account names."
          (list 'screen-control text 'select-object))
         ((emacsvox-eat--gnu-screen-control-label prior key) (list 'screen-control text 'item)))))))
 
+(defconst emacsvox-eat--gnu-screen-copy-settings
+  '((":set append" . "Append on") (":set noappend" . "Append off")
+    (":set nu" . "Skip line numbers") (":set nonu" . "Include line numbers")
+    ("Lines joined" . "Lines joined") ("Lines joined with blanks" . "Lines joined with blanks")
+    ("Lines joined with comma" . "Lines joined with comma") ("Multiple lines (LF)" . "Separate lines"))
+  "Screen copy settings that leave the selection active.")
+
 (defun emacsvox-eat--gnu-screen-copy-message (message)
   "Describe a copy-mode MESSAGE without quoting the selection."
   (cond
@@ -399,41 +431,100 @@ Match the heading and row to COMMAND.  Omit device and account names."
                           (match-string 3 message) (match-string 2 message))
             :row (1- (string-to-number (match-string 3 message)))
             :column (1- (string-to-number (match-string 2 message)))
+            :selecting (not opening)
             :icon (if opening 'open-object 'mark-object))))
-   ((string-match (rx string-start "Copied " (group (+ digit)) " character" (optional "s")
-                      " into buffer" string-end) message)
-    (let ((n (match-string 1 message)))
-      (list :kind 'notice :text (concat "Copied " n (if (equal n "1") " character" " characters"))
+   ((string-match (rx string-start (group (or "Copied" "Appended")) " " (group (+ digit))
+                      " character" (optional "s") (or " into buffer" " to buffer") string-end) message)
+    (let ((n (match-string 2 message)))
+      (list :kind 'notice :text (concat (match-string 1 message) " " n
+                                      (if (equal n "1") " character" " characters"))
             :icon 'save-object)))
    ((equal message "Copy mode aborted") '(:kind notice :text "Copy mode cancelled" :icon close-object))
    ((equal message "Pattern not found")
     '(:kind copy :title "Copy mode" :text "Pattern not found" :icon warn-user))
-   ((string-match (rx string-start "Column " (group (+ digit)) " Line " (group (+ digit)) "(") message)
+   ((assoc message emacsvox-eat--gnu-screen-copy-settings)
     (list :kind 'copy :title "Copy mode" :icon 'item
-          :text (format "Row %s, column %s" (match-string 2 message) (match-string 1 message))))))
+          :text (cdr (assoc message emacsvox-eat--gnu-screen-copy-settings))))
+   ((string-match (rx string-start "Column " (group (+ digit))
+                      (optional "(" (group (+ digit)) ".." (group (+ digit)) ")")
+                      " Line " (group (+ digit)) "(") message)
+    (list :kind 'copy :title "Copy mode" :icon 'item
+          :text (concat (format "Row %s, column %s" (match-string 4 message) (match-string 1 message))
+                        (when (match-string 2 message)
+                          (format ", margins %s to %s" (match-string 2 message) (match-string 3 message))))))))
 
-(defun emacsvox-eat--gnu-screen-copy-row (region prior)
-  "Track REGION after the temporary notice in PRIOR clears."
+(defun emacsvox-eat--gnu-screen-isearch (region prior key)
+  "Read the incremental search prompt in REGION after KEY in PRIOR.
+The cursor follows the match, so the query ends at the last inverse cell."
+  (when-let* ((row (1- (cdr (plist-get region :size))))
+              (line (nth row (plist-get region :rows)))
+              ((string-match (rx string-start (group (optional "failing ")) "I-search"
+                                 (group (optional " backward")) ": ") line))
+              (start (match-end 0))
+              (status (match-string 1 line))
+              (direction (match-string 2 line))
+              (offset (emacsvox-eat--snapshot-row-start region row))
+              (end (cl-loop with pos = offset
+                            for (a b style) in (plist-get region :styles)
+                            while (<= a pos)
+                            when (and (< pos b) (memq 'inverse-like (plist-get style :traits)))
+                            do (setq pos b)
+                            finally return (min (length line) (- pos offset))))
+              ((<= start end)) ((emacsvox-eat--gnu-screen-highlight region row 0 end)))
+    (let* ((query (emacsvox-eat--sanitize-output-row (substring line start end)))
+           (backward (not (string-empty-p direction)))
+           (cursor (plist-get region :cursor-row))
+           (match (and (eq (plist-get prior :kind) 'isearch) (memq key '(?\C-s ?\C-r))
+                       (string-empty-p status) (not (string-empty-p query)) (< cursor row)
+                       (nth cursor (plist-get region :rows)))))
+      (list :kind 'isearch :parent 'copy :field query :point (length query)
+            :text (if backward "Incremental search backward" "Incremental search forward")
+            :match (and match (emacsvox-eat--bounded-output (list (string-trim-right match))))
+            :selecting (plist-get prior :selecting)
+            :failed (not (string-empty-p status)) :backward backward))))
+
+(defun emacsvox-eat--gnu-screen-copy-row (region prior request)
+  "Track REGION after the temporary notice in PRIOR clears following REQUEST."
   (let* ((row (plist-get region :cursor-row))
          (line (string-trim-right (or (nth row (plist-get region :rows)) ""))))
     (list :kind 'copy :title "Copy mode" :row row :column (plist-get region :cursor-column)
           :text (if (string-blank-p line) "Blank" (emacsvox-eat--bounded-output (list line)))
+          :find (plist-get prior :find)
+          :selecting (or (plist-get prior :selecting)
+                         (and (eq (plist-get prior :kind) 'copy) (eq (plist-get request :key) ?y)))
+          :span (emacsvox-eat--mux-copy-span region row line)
           :content line :hold-until (plist-get prior :hold-until))))
 
-(defun emacsvox-eat--gnu-screen-copy-result (control prior key)
-  "Speak the copy-mode CONTROL reached by KEY in PRIOR."
-  (let ((text (plist-get control :text)) (icon (plist-get control :icon))
-        (column (plist-get control :column)) (line (plist-get control :content)))
+(defun emacsvox-eat--gnu-screen-copy-result (control prior key unchanged)
+  "Speak the copy-mode CONTROL reached by KEY in PRIOR.
+Ignore stale notices when the display is UNCHANGED."
+  (let* ((find (plist-get prior :find))
+         (prompt (and (not find) (alist-get key emacsvox-eat--gnu-screen-find-keys)))
+         (same-row (or (not (plist-get prior :row)) (equal (plist-get control :row) (plist-get prior :row))))
+         (cue (and (not (memq key '(?o ?x))) (emacsvox-eat--mux-copy-cue control prior))))
     (cond
-     (icon (list 'screen-control text icon))
-     ((and line (memq key '(left right ?h ?l ?0 ?$ ?^ ?w ?b ?e))
-           (equal (plist-get control :row) (plist-get prior :row)))
-      (let ((index (emacsvox-eat--column-index line column)))
-        (list 'screen-control (if (and index (< index (length line))) (aref line index) "End of line"))))
-     ((and line (or (eq (plist-get prior :parent) 'copy)
-                    (memq key '(up down left right home end prior next ?k ?j ?h ?l ?w ?b ?e ?g ?G
-                                   ?H ?M ?L ?n ?N ?\C-u ?\C-d ?\C-b ?\C-f ?\C-p ?\C-n))))
-      (list 'screen-control text (and (memq key '(prior next ?\C-u ?\C-d ?\C-b ?\C-f)) 'scroll))))))
+     ((and prompt (eq (plist-get prior :kind) 'copy))
+      (list 'screen-control (concat prompt ", press a character") 'ask-question))
+     ((and (plist-get control :icon) (not unchanged))
+      (list 'screen-control (plist-get control :text) (plist-get control :icon)))
+     ((and (eq (plist-get prior :parent) 'copy) (eq key ?\C-g))
+      '(screen-cancelled "Cancelled" close-object))
+     ((or unchanged (not (plist-get control :content))) nil)
+     ((and cue (eq key ?y) (not find)) (list 'screen-control "Line selected" cue))
+     (t
+      (let ((unit (cond ((eq (plist-get prior :parent) 'copy) 'line)
+                        ((or find (memq key '(?\; ?,))) 'character)
+                        ((memq key '(?w ?b ?e)) 'word)
+                        ((eq key ?B) 'before-space-word)
+                        ((eq key ?E) 'after-space-word)
+                        ((and same-row (memq key '(left right ?h ?l ?0 ?$ ?^ ?| ?\C-a ?\C-h ?x ?o)))
+                         'character)
+                        ((memq key '(up down left right home end prior next ?k ?j ?h ?l ?g ?G ?H ?M ?L
+                                       ?n ?N ?+ ?- ?% ?x ?o ?\C-u ?\C-d ?\C-b ?\C-f ?\C-p ?\C-n ?\C-y ?\C-e))
+                         'line))))
+        (when unit
+          (list 'screen-control (emacsvox-eat--mux-copy-destination control unit)
+                (or cue (and (memq key '(prior next ?\C-u ?\C-d ?\C-b ?\C-f)) 'scroll)))))))))
 
 (defun emacsvox-eat--gnu-screen-blank (raw location)
   "Follow a confirmed Screen LOCATION into a display of only empty regions.
@@ -474,13 +565,18 @@ temporarily hides its caption."
     (cond
      ((or copy notice overlay)
       (append (or copy (list :kind 'notice :text (or (car notice) "Screen message") :icon (cadr notice)))
+              (and (eq (plist-get copy :kind) 'copy) (plist-get prior :selecting) '(:selecting t))
               (when status (list :hold-until (+ (float-time) 1.10)))))
      ((and (or (memq command '(blank remove only)) (equal (car location) '(screen nil)))
            (emacsvox-eat--gnu-screen-blank raw location)))
      (t
       (when-let* ((region (emacsvox-eat--pane-screen
                            raw (append (list 'screen (car location)) (nth 2 location)))))
-        (or (and (or (not (eq command 'copy))
+        (or (and (eq command 'copy)
+                 (or (eq (plist-get prior :kind) 'isearch)
+                     (and (eq (plist-get prior :kind) 'copy) (memq (plist-get request :key) '(?\C-r ?\C-s))))
+                 (emacsvox-eat--gnu-screen-isearch region prior (plist-get request :key)))
+            (and (or (not (eq command 'copy))
                      (eq (plist-get prior :parent) 'copy)
                      (and (eq (plist-get prior :kind) 'copy) (memq (plist-get request :key) '(?/ ??))))
                  (emacsvox-eat--gnu-screen-prompt region command))
@@ -490,7 +586,7 @@ temporarily hides its caption."
                  (or (eq (plist-get prior :kind) 'copy) (eq (plist-get prior :parent) 'copy))
                  (equal (seq-take location 3)
                         (seq-take (car (emacsvox-eat--window-locations view raw)) 3))
-                 (emacsvox-eat--gnu-screen-copy-row region prior))))))))
+                 (emacsvox-eat--gnu-screen-copy-row region prior request))))))))
 
 (defun emacsvox-eat--gnu-screen-view (new before prior request)
   "Separate Screen controls in NEW from application input and output.
@@ -566,7 +662,16 @@ keep the request distinct from an observed effect."
             (not (equal (plist-get request :serial) emacsvox-eat--update-serial)))
        (list 'screen-control (emacsvox-eat--sanitize-metadata-value text) (plist-get control :icon)))
       ((and (eq kind 'blank) (eq command 'blank)) (list 'screen-position text 'select-object))
-      ((and (eq kind 'copy) request) (emacsvox-eat--gnu-screen-copy-result control prior key))
+      ((and (eq kind 'copy) request)
+       (emacsvox-eat--gnu-screen-copy-result
+        control prior key (equal (plist-get request :serial) emacsvox-eat--update-serial)))
+      ((and (eq kind 'isearch) request)
+       (cond ((and (plist-get control :failed) (not (plist-get prior :failed)))
+              '(screen-control "Pattern not found" warn-user))
+             ((or (not (eq from kind)) (not (eq (plist-get control :backward) (plist-get prior :backward))))
+              (list 'screen-control (if-let* ((match (plist-get control :match)))
+                                       (concat text ". " match) text) 'ask-question))
+             ((plist-get control :match) (list 'screen-control (plist-get control :match) 'item))))
       ((and (eq kind 'confirm) (not (eq from kind)) request) (list 'screen-question text 'ask-question))
       ((and (plist-get control :field) (not (eq from kind)) request) (list 'screen-control text 'ask-question))
       ((and (memq from '(help license displays)) after)

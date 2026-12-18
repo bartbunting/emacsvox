@@ -81,6 +81,55 @@
        ((and (memq 'background-color traits) background)
         (list :background background))))))
 
+(defun emacsvox-eat--mux-copy-span (view row line)
+  "Return the highlighted range at the copy cursor on ROW in VIEW.
+The cursor can be immediately after the selection.  Exclude padding
+and any position indicator beyond LINE.  Keep no selected text."
+  (when-let* ((start (emacsvox-eat--snapshot-row-start view row))
+              (index (emacsvox-eat--column-index line (plist-get view :cursor-column)))
+              (cursor (+ start index))
+              (limit (+ start (length line))))
+    (cl-loop for (a b style) in (plist-get view :styles)
+             when (and (< a limit) (> b start) (<= a cursor b)
+                       (emacsvox-eat--highlight-signature style))
+             return (list row (max 0 (- a start)) (- (min b limit) start)))))
+
+(defun emacsvox-eat--mux-copy-destination (control unit)
+  "Read the UNIT reached in CONTROL at a rendered character boundary.
+An Emacs forward word ends just after the word.  A vi end motion
+stops on its final character.  A space-delimited word can also
+be identified by the blank before it or after it."
+  (let* ((line (plist-get control :content))
+         (index (and line (emacsvox-eat--column-index line (plist-get control :column))))
+         (target (cond ((not index) nil)
+                       ((eq unit 'after-word) (max 0 (1- index)))
+                       ((eq unit 'before-space-word) (or (string-match (rx (not blank)) line index) index))
+                       ((eq unit 'after-space-word)
+                        (if (or (= index (length line)) (memq (aref line index) '(?\s ?\t)))
+                            (max 0 (1- (length (string-trim-right (substring line 0 index)))))
+                          index))
+                       (t index))))
+    (cond
+     ((or (eq unit 'line) (not target)) (plist-get control :text))
+     ((>= target (length line)) "End of line")
+     ((eq unit 'character) (aref line target))
+     (t
+      (let ((pattern (if (memq unit '(space-word before-space-word after-space-word)) (rx (+ (not blank)))
+                       (rx (or (+ (or word "_")) (+ (not (or word "_" blank)))))))
+            (start 0) result)
+        (while (and (<= start target) (string-match pattern line start))
+          (setq start (match-end 0))
+          (when (<= (match-beginning 0) target (1- start))
+            (setq result (emacsvox-eat--bounded-output (list (match-string 0 line))))))
+        (or result (aref line target)))))))
+
+(defun emacsvox-eat--mux-copy-cue (control prior)
+  "Cue only a changed highlight at a selection endpoint in CONTROL.
+PRIOR may already show syntax colours or a search match."
+  (and (plist-get control :selecting) (plist-get control :span)
+       (not (equal (plist-get control :span) (plist-get prior :span)))
+       'mark-object))
+
 (defun emacsvox-eat--highlight-regions (snapshot)
   "Return compact selection-like rendered regions from SNAPSHOT."
   (let* ((text (or (plist-get snapshot :text) ""))
