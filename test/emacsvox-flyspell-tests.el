@@ -606,6 +606,47 @@ With PREVIOUS, invoke the wrapper from the end of the sentence."
   (emacsvox-test--auto-correct "Some mispeled text." 9 'corrected)
   (emacsvox-test--auto-correct "Some mispeled text." 9 'corrected t))
 
+(ert-deftest emacsvox-flyspell-corrections-keep-explicit-voices-on-whole-words ()
+  "Two corrections must not revive muted speech or copy the error highlight."
+  (skip-unless (executable-find "hunspell"))
+  (skip-unless (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+  (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+        (ispell-process nil) (text-mode-hook nil) (flyspell-abbrev-p nil)
+        (flyspell-issue-message-flag nil) (flyspell-issue-welcome-flag nil))
+    (unwind-protect
+        (save-window-excursion
+          (dolist (style '(inaudible voice-animate partial face plain))
+            (ert-info ((symbol-name style))
+              (with-temp-buffer
+                (switch-to-buffer (current-buffer))
+                (text-mode)
+                (insert "Some mispeled text.")
+                (setq-local voice-lock-mode t)
+                (pcase style
+                  ('plain nil)
+                  ('partial (put-text-property 6 9 'personality 'voice-animate))
+                  ('face (put-text-property 6 14 'face 'bold))
+                  (_ (put-text-property 6 14 'personality style)))
+                (flyspell-mode 1)
+                (flyspell-buffer)
+                (goto-char 9)
+                (let* ((this-command 'flyspell-auto-correct-word) (last-command nil)
+                       (out (emacsvox-test--flyspell-output
+                             (lambda ()
+                               (call-interactively this-command)
+                               (setq last-command this-command)
+                               (call-interactively this-command))))
+                       (end (+ 6 (cdr flyspell-auto-correct-region)))
+                       (word (buffer-substring-no-properties 6 end))
+                       (voice (and (memq style '(inaudible voice-animate)) style)))
+                  (should (equal word (car flyspell-auto-correct-ring)))
+                  (should-not (text-property-not-all 6 end 'personality voice))
+                  (should-not (get-text-property end 'personality))
+                  (if (eq style 'inaudible)
+                      (should-not (string-match-p "^q " (cadr out)))
+                    (should (string-search word (cadr out)))))))))
+      (when (process-live-p ispell-process) (delete-process ispell-process)))))
+
 (ert-deftest emacsvox-flyspell-auto-correct-back-to-the-original ()
   "Reaching the original word must not flush the preceding choice into speech."
   (skip-unless (executable-find "hunspell"))

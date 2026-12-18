@@ -397,8 +397,9 @@
         (should (equal feedback (and invoke '(ispell))))
         (unless invoke (should (equal emacsvox-last-message "previous")))))))
 
-(defun emacsvox-test--ispell-result (command keys &optional kind)
-  "Run COMMAND with KEYS, then return queued words, sounds and events for KIND."
+(defun emacsvox-test--ispell-result (command keys &optional kind check)
+  "Run COMMAND with KEYS, then return queued words, sounds and events for KIND.
+If supplied, call CHECK in the source buffer after the command."
   (unless (and (executable-find "hunspell")
                (file-exists-p "/usr/share/hunspell/en_AU.dic"))
     (ert-skip "Needs Hunspell with en_AU"))
@@ -423,6 +424,8 @@
               (text-mode)
               (insert (if (equal keys "") "Some xylophone text." "Some mispeled text.")))
             (setq-local voice-lock-mode t)
+            (when (memq kind '(voice-animate inaudible))
+              (put-text-property 6 14 'personality kind))
             (when (eq kind 'muted)
               (put-text-property 6 15 'personality 'inaudible))
             (goto-char 8)
@@ -451,10 +454,23 @@
                          (lambda (text) (push text speech) (funcall queue text))))
                 (call-interactively command)
                 (emacsvox-aural-flush-pending-deliveries tts-speaker-process)))
+            (when check (funcall check))
             (list (apply #'concat (nreverse speech)) (apply #'concat (nreverse packets))
                   (apply #'append plans) (marker-position ispell-region-end))))
       (when (process-live-p ispell-process) (delete-process ispell-process))
       (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-ispell-corrections-keep-explicit-voices-on-whole-words ()
+  "Word and region checks insert and delete in opposite orders."
+  (dolist (command '(ispell-word ispell-region))
+    (dolist (voice '(inaudible voice-animate))
+      (ert-info ((format "%s %s" command voice))
+        (emacsvox-test--ispell-result
+         command "0" voice
+         (lambda ()
+           (should (equal (buffer-string) "Some misspelled text."))
+           (should-not (text-property-not-all 6 16 'personality voice))
+           (should-not (get-text-property 16 'personality))))))))
 
 (ert-deftest emacsvox-ispell-word-only-reports-a-current-result ()
   "Never present the last Messages line as a result."

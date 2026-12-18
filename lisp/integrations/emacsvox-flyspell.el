@@ -323,6 +323,8 @@ Announce each misspelling at most once during an ordinary editing pass."
             #'emacsvox--advice-flyspell-region-around)
 
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+(declare-function emacsvox--correction-voice "emacsvox-advice-editing")
+(declare-function emacsvox--apply-correction-voice "emacsvox-advice-editing")
 
 (defun emacsvox-flyspell--muted-p (position)
   "Check both the correction highlight and the original voice at POSITION."
@@ -398,7 +400,7 @@ Pass REPORT the spoken replacement and its source protection.  During an
 AUTOMATIC correction also keep private suggestions out of the message log."
   (let* ((source (current-buffer))
          (insert-word flyspell-insert-function)
-         removed-at protection
+         removed-at protection voice
          (message-log-max message-log-max)
          (before-change-functions
           (cons (lambda (start end)
@@ -406,6 +408,7 @@ AUTOMATIC correction also keep private suggestions out of the message log."
                              (or (not automatic)
                                  (eq start (car-safe flyspell-auto-correct-region))))
                     (setq removed-at start
+                          voice (emacsvox--correction-voice start end)
                           protection (emacsvox-flyspell--word-protection start end))
                     (when (and automatic (eq protection 'secret))
                       (setq message-log-max nil))))
@@ -415,9 +418,11 @@ AUTOMATIC correction also keep private suggestions out of the message log."
             (let ((start (point)))
               (prog1 (funcall insert-word word)
                 (when (and (eq source (current-buffer)) (< start (point)))
+                  (when (eq start removed-at)
+                    (emacsvox--apply-correction-voice start (point) voice))
                   (let ((guard (and (eq removed-at start) protection)))
                     (funcall report (emacsvox-flyspell--replacement start (point) guard) guard))
-                  (setq removed-at nil protection nil)))))))
+                  (setq removed-at nil protection nil voice nil)))))))
     (apply original arguments)))
 
 (defvar emacsvox--message-presenter)

@@ -752,6 +752,29 @@ of highlighted text, leaving temporary overlays and faces to the mode."
               (put-text-property (+ start from) (+ start offset) 'personality voice)
               (emacsvox--overlay-nonsticky (+ start from) (+ start offset) '(personality)))))))))
 
+(defun emacsvox--correction-voice (start end)
+  "Return the explicit voice shared by the whole spelling from START to END.
+A correction can change every letter, so leave partial emphasis behind.
+A temporary spelling highlight can cover the original voice."
+  (let (voice)
+    (catch 'mixed
+      (while (< start end)
+        (let* ((current (emacsvox-aural-source-text-property start 'personality))
+               (mirror (get-text-property start 'emacsvox--overlay-personality))
+               (original (if (and (consp mirror) (equal (car mirror) current))
+                             (cdr mirror) current)))
+          (unless (and original (or (null voice) (equal original voice)))
+            (throw 'mixed nil))
+          (setq voice original start (next-property-change start nil end))))
+      voice)))
+
+(defun emacsvox--apply-correction-voice (start end voice)
+  "Keep VOICE on the spelling correction from START to END only."
+  (when voice
+    (with-silent-modifications
+      (put-text-property start end 'personality voice)
+      (emacsvox--overlay-nonsticky start end '(personality)))))
+
 (defvar emacsvox--yank-review nil
   "Destination buffer and folded source for one paste announcement.")
 

@@ -152,12 +152,14 @@ highest-ranked corrections and announces the total."
       (emacsvox-aural-submit prompt :module 'ispell :occasion 'notification))))
 
 (defvar emacsvox-ispell--correction nil
-  "Source buffer and pending protected edit during a spelling check.")
+  "Source buffer and pending edit during a spelling check.")
 
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+(declare-function emacsvox--correction-voice "emacsvox-advice-editing")
+(declare-function emacsvox--apply-correction-voice "emacsvox-advice-editing")
 
 (defun emacsvox-ispell--protect-insertion (start end _old)
-  "Restore the speech mask on a correction inserted from START to END."
+  "Restore the voice and speech mask on a correction from START to END."
   (when-let* (((< start end))
               ((eq (current-buffer) (plist-get emacsvox-ispell--correction :buffer)))
               (at (plist-get emacsvox-ispell--correction :start)))
@@ -165,7 +167,10 @@ highest-ranked corrections and announces the total."
     (when (and (= at start)
                (equal (plist-get emacsvox-ispell--correction :replacement)
                       (buffer-substring-no-properties start end)))
-      (emacsvox--protect-yanked-range start end 'hidden t))))
+      (when (plist-get emacsvox-ispell--correction :word)
+        (emacsvox--protect-yanked-range start end 'hidden t))
+      (emacsvox--apply-correction-voice
+       start end (plist-get emacsvox-ispell--correction :voice)))))
 
 (defun emacsvox-ispell--call (target original arguments)
   "Run TARGET's ORIGINAL with ARGUMENTS and protect each correction.
@@ -214,24 +219,27 @@ the word.  Pass REFRESH through to ORIGINAL on colour displays."
 
 (defun emacsvox-ispell--choose (original choices guess word start end)
   "Call ORIGINAL with CHOICES, GUESS and WORD for START through END."
-  (if (not (emacsvox-ispell--private-p start end))
-      (funcall original choices guess word start end)
-    (let* ((options (mapcar #'emacsvox-ispell--protected-copy choices))
-           (initial (emacsvox-ispell--protected-copy word))
-           (result (funcall original options
-                            (mapcar #'emacsvox-ispell--protected-copy guess)
-                            initial start end))
-           (value (if (consp result) (car result) result))
-           (index (cl-position value options :test #'eq))
-           (raw (cond (index (nth index choices))
-                      ((eq value initial) word)
-                      (t value))))
-      (when (and (stringp raw)
-                 (eq (plist-get emacsvox-ispell--correction :buffer) (current-buffer)))
-        (setq emacsvox-ispell--correction
-              (list :buffer (current-buffer) :word word :replacement raw
-                    :start (if (markerp start) (marker-position start) start))))
-      (if (consp result) (cons raw (cdr result)) raw))))
+  (let* ((private (emacsvox-ispell--private-p start end))
+         (voice (emacsvox--correction-voice start end))
+         (options (if private (mapcar #'emacsvox-ispell--protected-copy choices) choices))
+         (initial (if private (emacsvox-ispell--protected-copy word) word))
+         (result (funcall original options
+                          (if private (mapcar #'emacsvox-ispell--protected-copy guess) guess)
+                          initial start end))
+         (value (if (consp result) (car result) result))
+         (index (and private (cl-position value options :test #'eq)))
+         (raw (cond (index (nth index choices))
+                    ((eq value initial) word)
+                    (t value))))
+    (when (and (or private voice) (stringp raw)
+               (eq (plist-get emacsvox-ispell--correction :buffer) (current-buffer)))
+      (setq emacsvox-ispell--correction
+            (list :buffer (current-buffer) :word (and private word)
+                  :replacement raw :voice voice
+                  :start (if (markerp start) (marker-position start) start))))
+    (cond ((not private) result)
+          ((consp result) (cons raw (cdr result)))
+          (t raw))))
 
 (defun emacsvox--advice-ispell-command-loop-around
     (original choices guess word start end)
