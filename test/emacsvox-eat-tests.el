@@ -310,6 +310,53 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
          :occasion edit
          :compatibility-actions ((icon yank-object))))))))
 
+(ert-deftest emacsvox-eat-line-bracketed-paste-confirms-only-an-insertion ()
+  "Handle the actual line-mode binding without speaking or sending the draft."
+  (dolist (keep '(nil t))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (eat-mode)
+        (setq-local buffer-read-only nil
+                    eat-terminal (eat-term-make (current-buffer) (point-min)))
+        (let ((xterm-store-paste-on-kill-ring keep)
+              (kill-ring nil) (kill-ring-yank-pointer nil)
+              (interprogram-cut-function nil)
+              (event '(xterm-paste "private\nlines")) sent spoken)
+          (unwind-protect
+              (progn
+                (eat-line-mode)
+                (eat-term-set-parameter eat-terminal 'input-function
+                                        (lambda (_ data) (push data sent)))
+                (goto-char (point-max))
+                (insert "before after")
+                (backward-char 5)
+                (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                           (lambda (text &rest _) (push text spoken))))
+                  (let ((target (key-binding [xterm-paste])))
+                    (pcase target
+                      ('ignore
+                       (funcall-interactively target event)
+                       (should (equal (buffer-string) "before after"))
+                       (should-not spoken))
+                      ('xterm-paste
+                       (funcall-interactively target event)
+                       (should (equal (buffer-string) "before private\nlinesafter"))
+                       (should (equal spoken '("Pasted into terminal draft")))
+                       (setq spoken nil)
+                       (funcall target event)
+                       (should-not spoken)
+                       (let ((yank-transform-functions (list (lambda (_) ""))))
+                         (funcall-interactively target event)
+                         (should-not spoken))
+                       (let ((buffer-read-only t))
+                         (should-error (funcall-interactively target event))
+                         (should-not spoken)))
+                      (_ (ert-fail (format "Unexpected paste command %S" target)))))
+                  (should-not sent)))
+            (emacsvox-eat--clear-transient-state)
+            (let ((inhibit-read-only t)) (eat-term-delete eat-terminal))))))))
+
 (ert-deftest emacsvox-eat-keyboard-yank-presents-only-transported-text ()
   "Match the text EAT sent after yank transformations, including bracketed paste."
   (save-window-excursion
@@ -342,16 +389,16 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
 
 (ert-deftest emacsvox-eat-paste-feedback-covers-every-public-entry-point ()
   "Keyboard, kill-ring, xterm, and mouse paste paths have human labels."
-  (dolist (entry emacsvox-eat--yank-labels)
-    (let ((target (car entry))
-          (expected (cdr entry))
-          (ems--interactive-fn-name (car entry))
+  (dolist (target emacsvox-eat--yank-targets)
+    (let ((expected (alist-get target emacsvox-eat--yank-labels))
+          (ems--interactive-fn-name target)
           (kill-ring-yank-pointer nil)
           content)
       (cl-letf (((symbol-function 'emacsvox-aural-submit)
                  (lambda (text &rest _) (setq content text))))
         (funcall
          (intern (format "emacsvox--advice-%s-after" target))))
+      (should (stringp expected))
       (should (equal content expected)))))
 
 (defun emacsvox-eat-test--paste-output (paste updates &optional keyboard earlier)

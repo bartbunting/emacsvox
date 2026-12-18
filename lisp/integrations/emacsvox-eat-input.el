@@ -169,6 +169,7 @@ the recalled input's navigation presentation.  Other messages remain audible."
   '((eat-yank . "Pasted terminal input")
     (eat-yank-from-kill-ring . "Pasted selected kill-ring input")
     (eat-xterm-paste . "Pasted clipboard input")
+    (xterm-paste . "Pasted into terminal draft")
     (eat-mouse-yank-primary . "Pasted primary selection")
     (eat-mouse-yank-secondary . "Pasted secondary selection"))
   "Human fallback feedback for EAT terminal paste commands.")
@@ -198,6 +199,18 @@ Mouse paste commands select their destination just before sending."
    (emacsvox-eat--facts
     'command-input 'object-changed nil '(:command-input-origin copied))
    'edit 'yank-object))
+
+(defun emacsvox--advice-eat-draft-paste-around (original event)
+  "Confirm EVENT only when ORIGINAL inserts text into a live EAT draft.
+Emacs handles the paste and the kill ring.  Never inspect the clipboard."
+  (if (and (bound-and-true-p eat--line-mode) (bound-and-true-p eat-terminal)
+           (eat-term-live-p eat-terminal) (>= (point) (eat-term-end eat-terminal))
+           (ems-interactive-p 'xterm-paste))
+      (let ((buffer (current-buffer)) (size (buffer-size)))
+        (prog1 (funcall original event)
+          (when (and (eq buffer (current-buffer)) (> (buffer-size) size))
+            (emacsvox-eat--present-terminal-paste 'xterm-paste))))
+    (funcall original event)))
 
 (defun emacsvox--advice-eat-term-send-string-as-yank-after (terminal text)
   "Read TEXT actually sent to TERMINAL for an interactive keyboard yank.
@@ -491,6 +504,12 @@ NO-NEWLINE and edits before the terminal end leave speech running."
 
 (defun emacsvox-eat--install-advice ()
   "Install native advice after the optional Eat package loads."
+  ;; Earlier EAT versions ignore this event in line mode.
+  (when (and (boundp 'eat-line-mode-map)
+             (eq (lookup-key eat-line-mode-map [xterm-paste]) 'xterm-paste)
+             (not (advice-member-p #'emacsvox--advice-eat-draft-paste-around 'xterm-paste)))
+    (advice-add 'xterm-paste :around #'emacsvox--advice-eat-draft-paste-around
+                '((name . emacsvox-state))))
   ;; Preparation now runs inside the guard for a failed line submission.
   (when (fboundp 'eat-line-send-input)
     (advice-remove 'eat-line-send-input #'emacsvox--advice-eat-line-send-input-before))
