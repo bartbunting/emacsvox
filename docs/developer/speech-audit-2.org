@@ -30,14 +30,19 @@ replay. Use only synthetic data for speech captures.
 
 ** Restart checkpoint for 18 December 2026
 
-Continue on the local =fix/speech-audit-2= branch. Use
-=git worktree list= to locate its checkout. Check =git status --short=
-and the latest commits. Read =AGENTS.md= and run =make check-emacs=.
-Run =make bytecode-check= before a fresh profile.
-Use fresh, isolated Emacs processes for tests. Leave running sessions,
-personal settings and unrelated changes alone. At this checkpoint, six
-unstaged Agent Shell and EAT files belong to separate work. Leave
-EAT, VTerm and Term to the terminal audit. Keep commits local.
+Use =git worktree list= to locate =fix/speech-audit-2=. Check
+=git status --short= and compare its tip with local master. If
+master contains the audit branch, start further work from the
+merged tree. Read =AGENTS.md= and run =make check-emacs=. Run
+=make bytecode-check= before starting a fresh profile and
+=make bytecode-rebuild= after a branch change.
+
+Use isolated Emacs processes for tests. Leave running sessions,
+personal settings and unrelated changes alone. Keep commits local.
+The six unstaged Agent Shell and EAT files at the previous checkpoint
+matched =6341340ae= byte for byte. Their local copies were restored
+to the audit branch versions. Master has the newer implementations.
+Leave EAT, VTerm and Term to the terminal audit.
 
 1. Start with [[*Flashcard checks to finish][Org SRS]]. Then check [[*Temporary folds and voices on copied text][copied text]] before
    [[*Orgalist checks to finish][Orgalist]]. Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]],
@@ -57,10 +62,9 @@ captures and scripts can disappear when the host restarts.
 
 ** Scope and earlier verification
 
-The last three fixes cover [[*Finishing and repeating a flashcard][Org SRS]] and [[*Markdown heading and list navigation][Markdown]]. They passed
-focused graphical tests on Emacs 30.2 and 31.0.90, including a
-compiled run on Emacs 31. Byte-code, advice, aural and staged
-privacy checks passed. Listening remains open.
+The [[*Finishing and repeating a flashcard][Org SRS]] and [[*Markdown heading and list navigation][Markdown]] fixes passed focused graphical tests
+on Emacs 30.2 and 31.0.90, including a compiled run on Emacs 31.
+Byte-code, advice, aural and staged privacy checks passed. Listening remains open.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
@@ -73,8 +77,7 @@ The local merge at =4d03d7876= includes the audit through
 =5ef9dd3f1=. A test still expected a separate movement sound.
 It now checks that the region carries the sound. The speech test
 also checks that the stop comes first. The test correction
-(=dfc58723a=) reached master in =6341340ae=. Later changes are on
-the audit branch.
+(=dfc58723a=) reached master in =6341340ae=.
 
 The figures for the merge below predate the later fixes.
 The merged tree passed 5,258 unit tests with 507 skips and 1,203
@@ -5255,6 +5258,18 @@ with compiled Emacs 31. Each run also covered 42 search cases using
 a temporary mail database with one or two speech connections. Checks
 included overlapping searches, arrivals before and after a refresh,
 a closed search and a failed search. Counts stayed with their source.
+
+** Running the preview checks
+
+Two Tree tests for Space and Delete need a visible message window.
+The batch integration gate rejected both skips. The graphical
+integration gate now runs both tests. (=5c551e09f=)
+
+With master at =83800ba6e= and the audit at =5c551e09f=, the combined
+tree passed all 1,215 tests in =make integration-test= and all 35 in
+=make graphical-integration-test=. The separate compiled Notmuch run
+passed 185 and skipped seven that require a graphical frame. All seven
+ran in the graphical integration suite.
 
 ** Notmuch checks to finish
 
