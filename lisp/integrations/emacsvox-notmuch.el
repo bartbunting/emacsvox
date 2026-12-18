@@ -631,7 +631,10 @@ DELIVERY-POLICY and INTERRUPTION-POLICY, when non-nil, control delivery."
     :message-part-kind
     (if (plist-get part :filename) 'attachment 'mime-part))
    (when action (list :mail-action-kind action))
-   (when event (list :events (list event)))))
+   (when event (list :events (list event)))
+   (when (and (eq action 'save) (eq event 'operation-completed)
+              (plist-get part :filename))
+     '(:mail-attachments-saved 1))))
 
 (defun emacsvox-notmuch--annotate-field (text field)
   "Return TEXT annotated as semantic Notmuch FIELD content."
@@ -1593,7 +1596,8 @@ use the save result instead of the requested ACTION."
             (setq facts (plist-put facts :states
                                    (append (plist-get facts :states) '(has-attachments)))))
           (emacsvox-notmuch--submit-text-feedback
-           (append facts '(:mail-action-kind save)) 'state-change
+           (append facts (list :mail-action-kind 'save :mail-attachments-saved saved))
+           'state-change
            (cond ((> saved 0) 'save-object) (empty 'select-object))
            (cond ((> saved 0) (emacsvox-notmuch--saved-count saved))
                  (empty "No attachments to save")

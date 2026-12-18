@@ -120,61 +120,54 @@
    tag-changes))
 
 (defun emacsvox-notmuch--removed-status-p (tag-changes status-icons)
-  "Return non-nil when TAG-CHANGES removes a status in STATUS-ICONS."
-  (cl-some
-   (lambda (change)
-     (and
-      (string-prefix-p "-" change)
-      (assoc (substring change 1) status-icons)))
-   tag-changes))
+  "Return non-nil when TAG-CHANGES removes a status with a cue in STATUS-ICONS."
+  (cl-some (lambda (entry)
+             (and (cdr entry) (member (concat "-" (car entry)) tag-changes)))
+           status-icons))
+
+(defun emacsvox-notmuch--tag-targets (show count)
+  "Describe COUNT targeted messages in SHOW or threads in Search."
+  (list (if show :mail-messages-targeted :mail-threads-targeted) count))
+
+(defun emacsvox-notmuch--tag-actions (changes ordinary icons item show)
+  "Return cues for CHANGES and ITEM using ICONS, with attachments in SHOW.
+ORDINARY contains the changes without status mappings.
+For a group, ITEM is nil.  Only changes to the group supply status cues."
+  (append
+   (when ordinary
+     (list (emacsvox-aural-compatibility-icon 'task-done)))
+   (when (emacsvox-notmuch--removed-status-p changes icons)
+     (list (emacsvox-aural-compatibility-icon 'deselect-object)))
+   (emacsvox-notmuch--status-compatibility-actions
+    (or item (list :tags (cl-loop for change in changes
+                                  when (string-prefix-p "+" change)
+                                  collect (substring change 1))))
+    icons 'state-change (and item show))))
 
 (defun emacsvox-notmuch--tag-operation-feedback
     (tag-changes status-icons item &optional show-message-p)
   "Submit TAG-CHANGES and updated Notmuch ITEM as one transaction.
 
 STATUS-ICONS keeps represented statuses nonverbal.  When SHOW-MESSAGE-P is
-non-nil, ITEM is a Show message with attachment state; otherwise it is a
+non-nil, ITEM is a Show message with attachment state.  Otherwise it is a
 search result."
   (when tag-changes
-    (let* ((ordinary
-            (emacsvox-notmuch--ordinary-tag-changes
-             tag-changes status-icons))
-           (change-summary
-            (and ordinary
-                 (emacsvox-notmuch--tag-change-summary ordinary)))
+    (let* ((ordinary (emacsvox-notmuch--ordinary-tag-changes tag-changes status-icons))
+           (change-summary (and ordinary (emacsvox-notmuch--tag-change-summary ordinary)))
            (item-summary
             (and item
                  (if show-message-p
                      (emacsvox-notmuch-format-show-message item)
                    (emacsvox-notmuch-format-search-result item))))
-           (content
-            (string-join
-             (delq nil (list change-summary item-summary))
-             "\n"))
            (facts
             (append
-             (if item
-                 (emacsvox-notmuch-message-facts
-                  item 'message-marked)
-               '(:role message :events (message-marked)))
-             '(:mail-action-kind tag)))
-           (actions
-            (append
-             (when ordinary
-               (list
-                (emacsvox-aural-compatibility-icon 'task-done)))
-             (when
-                 (emacsvox-notmuch--removed-status-p
-                  tag-changes status-icons)
-               (list
-                (emacsvox-aural-compatibility-icon
-                 'deselect-object)))
-             (and
-              item
-              (emacsvox-notmuch--status-compatibility-actions
-               item status-icons 'state-change show-message-p)))))
+             (emacsvox-notmuch-message-facts item 'message-marked)
+             '(:mail-action-kind tag)
+             (emacsvox-notmuch--tag-targets show-message-p 1))))
       (emacsvox-notmuch--submit-content
-       content facts 'state-change actions))))
+       (string-join (delq nil (list change-summary item-summary)) "\n")
+       facts 'state-change
+       (emacsvox-notmuch--tag-actions tag-changes ordinary status-icons item show-message-p)))))
 
 (defun emacsvox-notmuch--tag-feedback (tag-changes)
   "Confirm TAG-CHANGES and speak the updated Notmuch result."
@@ -277,6 +270,7 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
        (list
         :buffer (current-buffer)
         :kind 'search
+        :group (or (eq target 'notmuch-search-tag-all) (/= beginning end))
         :begin (copy-marker beginning)
         :end (copy-marker end t)
         :identifiable
@@ -297,6 +291,7 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
        (list
         :buffer (current-buffer)
         :kind 'show
+        :group (eq target 'notmuch-show-tag-all)
         :identifiable
         (cl-every (lambda (entry) (plist-get entry :id)) entries)
         :entries entries)))))
@@ -358,11 +353,39 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
           :uncertain (cl-some (lambda (entry) (plist-get entry :uncertain))
                               (plist-get snapshot :entries)))))
 
-(defun emacsvox-notmuch--tag-unchanged-feedback ()
-  "Report that an interactive Notmuch tag command changed no tags."
-  (emacsvox-notmuch--submit-text-feedback
-   '(:role message :mail-action-kind tag)
-   'state-change nil "Tags unchanged"))
+(defun emacsvox-notmuch--tag-result-feedback (snapshot)
+  "Report the change to the threads or messages in SNAPSHOT.
+A region can end on the row after its last target.  Neither that row
+nor its status cues describe the result of a group operation."
+  (let* ((outcome (emacsvox-notmuch--tag-snapshot-result snapshot))
+         (changes (plist-get outcome :changes))
+         (uncertain (plist-get outcome :uncertain))
+         (show (eq (plist-get snapshot :kind) 'show))
+         (count (length (plist-get snapshot :entries)))
+         (group (or (plist-get snapshot :group) (> count 1))))
+    (when (and (plist-get outcome :available) (> count 0))
+      (if (and changes (not group))
+          (if show
+              (emacsvox-notmuch--show-tag-feedback changes)
+            (emacsvox-notmuch--tag-feedback changes))
+        (let* ((icons (if show emacsvox-notmuch-show-status-icons
+                        emacsvox-notmuch-search-status-icons))
+               (ordinary (emacsvox-notmuch--ordinary-tag-changes changes icons))
+               (summary (cond (ordinary (emacsvox-notmuch--tag-change-summary ordinary))
+                              ((or changes uncertain) "Tag changes applied")
+                              (t "Tags unchanged"))))
+          (emacsvox-notmuch--submit-content
+           (if group
+               (format "%s. %d %s%s targeted" summary count
+                       (if show "message" "thread") (if (= count 1) "" "s"))
+             summary)
+           (append (list :role (if (or group uncertain) 'message-thread 'message)
+                         :mail-action-kind 'tag)
+                   (emacsvox-notmuch--tag-targets show count)
+                   (when changes '(:events (message-marked))))
+           'state-change
+           (when changes
+             (emacsvox-notmuch--tag-actions changes ordinary icons nil show))))))))
 
 (defun emacsvox-notmuch--direct-tag-state-around
     (target original arguments)
@@ -370,28 +393,10 @@ When ALL-SHOW-MESSAGES is non-nil, capture every message in a Show buffer."
 Call ORIGINAL once with ARGUMENTS and preserve its result."
   (if (not (eq ems--interactive-fn-name target))
       (apply original arguments)
-    (let ((mode major-mode)
-          (snapshot (emacsvox-notmuch--capture-tag-snapshot target arguments)))
-      (let ((result (apply original arguments)))
-        (when (ems-interactive-p target)
-          (when snapshot
-            (let* ((outcome
-                    (emacsvox-notmuch--tag-snapshot-result snapshot))
-                   (changes (plist-get outcome :changes)))
-              (when (plist-get outcome :available)
-                (cond
-                 (changes
-                    (pcase mode
-                      ('notmuch-search-mode
-                       (emacsvox-notmuch--tag-feedback changes))
-                      ('notmuch-show-mode
-                       (emacsvox-notmuch--show-tag-feedback changes))))
-                 ((plist-get outcome :uncertain)
-                  (emacsvox-notmuch--submit-text-feedback
-                   '(:role message-thread :mail-action-kind tag)
-                   'state-change nil "Tag changes applied"))
-                 (t (emacsvox-notmuch--tag-unchanged-feedback)))))))
-        result))))
+    (let ((snapshot (emacsvox-notmuch--capture-tag-snapshot target arguments)))
+      (prog1 (apply original arguments)
+        (when (and (ems-interactive-p target) snapshot)
+          (emacsvox-notmuch--tag-result-feedback snapshot))))))
 
 (defun emacsvox-notmuch--tag-state-around (target original arguments)
   "Report structured tag changes made by TARGET.

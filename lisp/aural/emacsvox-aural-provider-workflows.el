@@ -234,6 +234,18 @@
      :kind attribute
      :summary "Quoted text without an active inline voice"
      :owner core :value-type boolean)
+    (mail-attachments-saved
+     :kind attribute
+     :summary "Number of attachments written by a save command"
+     :owner core :value-type integer)
+    (mail-threads-targeted
+     :kind attribute
+     :summary "Number of search threads targeted by a tag command"
+     :owner core :value-type positive-integer)
+    (mail-messages-targeted
+     :kind attribute
+     :summary "Number of individual messages targeted by a tag command"
+     :owner core :value-type positive-integer)
     (mail-action-kind
      :kind attribute
      :summary "The mail-reader operation whose feedback is being presented"

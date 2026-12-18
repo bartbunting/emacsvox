@@ -2539,7 +2539,8 @@ Return the beginning of the inserted row."
        (equal
         (plist-get arguments :facts)
         '(:role message-part :message-part-kind attachment
-          :mail-action-kind save :events (operation-completed))))
+          :mail-action-kind save :events (operation-completed)
+          :mail-attachments-saved 1)))
       (should (eq (plist-get arguments :module) 'notmuch))
       (should (eq (plist-get arguments :occasion) 'state-change))
       (should (= (length actions) 1))
@@ -2684,6 +2685,7 @@ Return the beginning of the inserted row."
               (pcase-let* ((`(,text . ,args) (pop submissions))
                            (facts (plist-get args :facts)))
                 (should (equal text "No attachments saved"))
+                (should (= (plist-get facts :mail-attachments-saved) 0))
                 (should (memq 'has-attachments (plist-get facts :states)))
                 (should-not (memq 'operation-completed (plist-get facts :events)))
                 (should-not (plist-get args :compatibility-actions)))
@@ -2698,6 +2700,7 @@ Return the beginning of the inserted row."
               (pcase-let* ((`(,text . ,args) (pop submissions))
                            (facts (plist-get args :facts)))
                 (should (equal text "1 attachment saved"))
+                (should (= (plist-get facts :mail-attachments-saved) 1))
                 (should (eq (plist-get args :module) 'notmuch))
                 (should (eq (plist-get facts :mail-action-kind) 'save))
                 (should (equal (plist-get facts :events) '(operation-completed)))
@@ -4211,7 +4214,7 @@ Return the beginning of the inserted row."
                          (facts (plist-get arguments :facts)))
               (should (equal content "Tags unchanged"))
               (should
-               (equal facts '(:role message :mail-action-kind tag)))
+               (equal facts '(:role message :mail-action-kind tag :mail-threads-targeted 1)))
               (should-not (plist-get facts :events))
               (should-not
                (plist-get arguments :compatibility-actions)))))))))
@@ -4247,7 +4250,7 @@ Return the beginning of the inserted row."
 (ert-deftest emacsvox-notmuch-search-tag-union-cannot-prove-message-changes ()
   "A multi-message thread can already display a tag held by one message."
   (dolist (case '((notmuch-search-add-tag "+work" "Tag changes applied")
-                  (notmuch-search-tag-all "-work" "Tag changes applied")
+                  (notmuch-search-tag-all "-work" "Tag changes applied. 1 thread targeted")
                   (notmuch-search-remove-tag "-absent" "Tags unchanged")))
     (with-temp-buffer
       (setq major-mode 'notmuch-search-mode)
@@ -4265,6 +4268,89 @@ Return the beginning of the inserted row."
                    (lambda (text &rest _) (push text spoken))))
           (funcall-interactively target (list (cadr case))))
         (should (equal spoken (list (nth 2 case))))))))
+
+(ert-deftest emacsvox-notmuch-target-count-respects-status-map ()
+  "A group reports its size without reading status tags or playing muted cues."
+  (dolist (icon '(nil mark-object))
+    (with-temp-buffer
+      (notmuch-search-mode)
+      (let ((inhibit-read-only t)
+            (emacsvox-notmuch-search-status-icons (list (cons "review" icon)))
+            (entry (copy-tree emacsvox-notmuch-test--search-result))
+            events)
+        (setf (plist-get entry :thread) "one"
+              (plist-get entry :query) '("thread:one" nil)
+              (plist-get entry :matched) 1
+              (plist-get entry :total) 1)
+        (emacsvox-notmuch-test--insert-rendered-search-result entry)
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'notmuch-tag) #'ignore)
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (emacsvox-test--notmuch-submission-recorder
+                    (lambda (event) (push event events)))))
+          (dolist (case '(("+review" mark-object) ("-review" deselect-object)))
+            (setq events nil)
+            (funcall-interactively #'notmuch-search-tag-all (list (car case)))
+            (should
+             (equal (nreverse events)
+                    (append (when icon (list (list 'icon (cadr case))))
+                            '((speak "Tag changes applied. 1 thread targeted"))))))
+          (setq events nil)
+          (funcall-interactively #'notmuch-search-tag-all '("+review" "+blue"))
+          (should
+           (equal (nreverse events)
+                  (append '((icon task-done))
+                          (when icon '((icon mark-object)))
+                          '((speak "Added blue. 1 thread targeted"))))))))))
+
+(ert-deftest emacsvox-notmuch-target-count-excludes-next-row ()
+  "A selection ending at the next thread names neither its sender nor its state."
+  (with-temp-buffer
+    (notmuch-search-mode)
+    (let ((inhibit-read-only t)
+          (emacsvox-use-icons t)
+          (emacsvox-aural-user-rules
+           '((:id quiet-pair
+              :match (:module notmuch :mail-threads-targeted 2 :legacy-cue task-done)
+              :render (:before (:remove (legacy-cue))))))
+          queries starts speech)
+      (dolist (id '("one" "two" "three"))
+        (let ((entry (copy-tree emacsvox-notmuch-test--search-result)))
+          (setf (plist-get entry :thread) id
+                (plist-get entry :query) (list (concat "thread:" id) nil)
+                (plist-get entry :subject) id
+                (plist-get entry :matched) 1
+                (plist-get entry :total) 1)
+          (push (emacsvox-notmuch-test--insert-rendered-search-result entry) starts)))
+      (goto-char (car starts))
+      (cl-letf (((symbol-function 'notmuch-tag)
+                 (lambda (query _changes &rest _) (push query queries)))
+                ((symbol-function 'tts-speak)
+                 (lambda (prepared) (push prepared speech))))
+        (funcall-interactively #'notmuch-search-add-tag '("+review") (point-min) (point))
+        (should (= (length queries) 1))
+        (should (string-match-p "thread:one" (car queries)))
+        (should (string-match-p "thread:two" (car queries)))
+        (should-not (string-match-p "thread:three" (car queries)))
+        (should (= (length speech) 1))
+        (should (equal (car speech) "Added review. 2 threads targeted"))
+        (let* ((plan (emacsvox-aural-concrete-plan-at 0 (pop speech)))
+               (facts (emacsvox-aural-concrete-plan-facts plan)))
+          (should (eq (plist-get facts :role) 'message-thread))
+          (should (equal (plist-get facts :events) '(message-marked)))
+          (should (eq (plist-get facts :mail-action-kind) 'tag))
+          (should (= (plist-get facts :mail-threads-targeted) 2))
+          (should-not (plist-get facts :states))
+          (should-not (emacsvox-aural-concrete-plan-before plan)))
+        (should (equal (plist-get (notmuch-search-get-result) :thread) "three"))
+        (funcall-interactively #'notmuch-search-add-tag '("+review") (point) (point))
+        (should (= (length speech) 1))
+        (let* ((plan (emacsvox-aural-concrete-plan-at 0 (car speech)))
+               (facts (emacsvox-aural-concrete-plan-facts plan)))
+          (should (= (plist-get facts :mail-threads-targeted) 1))
+          (should (memq 'task-done
+                        (mapcar #'emacsvox-aural-concrete-action-cue
+                                (emacsvox-aural-concrete-plan-before plan)))))))))
 
 (ert-deftest emacsvox-notmuch-search-region-reports-only-actual-tag-delta ()
   "A mixed Search region reports tags changed on at least one target."
@@ -4311,10 +4397,7 @@ Return the beginning of the inserted row."
         (setq events (nreverse events))
         (should (equal (car events) '(icon task-done)))
         (should (= (length events) 2))
-        (should
-         (string-prefix-p
-          "Added work\nBob Jones"
-          (cadr (cadr events))))))))
+        (should (equal (cadr events) '(speak "Added work. 2 threads targeted")))))))
 
 (ert-deftest emacsvox-notmuch-show-tag-reports-actual-change-once ()
   "A public interactive Show tag wrapper preserves and reports its result."
@@ -4420,11 +4503,8 @@ Return the beginning of the inserted row."
         (should (= first-start (point-min)))
         (setq events (nreverse events))
         (should (equal (car events) '(icon task-done)))
-        (should (= (length events) 3))
-        (should
-         (string-prefix-p
-          "Added work\nBob Jones"
-          (cadr (nth 2 events))))))))
+        (should (= (length events) 2))
+        (should (equal (cadr events) '(speak "Added work. 2 messages targeted")))))))
 
 (ert-deftest emacsvox-notmuch-direct-tag-errors-do-not-announce ()
   "A failed public tag command re-signals without feedback."
