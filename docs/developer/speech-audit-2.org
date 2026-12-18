@@ -39,7 +39,7 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =b6b1711b2= the branch differs from =2c27b7204= in
+integrations. At =5420ee382= the branch differs from =2c27b7204= in
 109 Lisp files, including 60 integrations, and 101 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -2933,13 +2933,53 @@ protected. The checks covered 100 actions on each version. All
 Emacs 30 and 31 and with compiled Emacs 31 and the installed
 package. Two tests need a frame. (=1952a740e=)
 
+** Reading source tables in Org and Markdown
+
+The shared table reader could speak protected data or titles,
+including on leaving the table. It also dropped the document's
+voices. Reading now captures the selected source spans at the time
+of the command. The table index can stay cached when an overlay
+appears or disappears. Values use the document's voices. Titles
+keep their distinct voices and respect explicit emphasis and muting.
+(=d997b4425=, =25be83b2b=)
+
+A refused copy says “Nothing copied” without Save. Accepted copies
+keep speech protection through markup removal, kill review and
+paste, including escaped brackets in an Org filename. Checks
+covered cells, rows, columns, surrounding public text and a
+separate clipboard. (=baac39af4=, =0bfa1c298=)
+
+Folded text could run words together or leave only punctuation.
+=emacsvox-folded-content-feedback= defaults to one ellipses sound
+per reading and “Hidden text” for a wholly folded value. You can
+choose sound, speech or both. A fully folded value keeps the words
+when icons are off. The reader records the folded state only for
+content included in the reading. Copying retains the original value.
+Ordinary line reading keeps its existing cues. (=ea757ce9e=)
+
+Each graphical version passed 192 voice and protection checks,
+94 copy checks and 224 fold readings. Compiled Emacs 31 repeated
+them at the corresponding checkpoints. Listen for the item and
+ellipses sounds with several folds in a single row.
+
+** Markdown cell identity
+
+The shared reader described every result as a table row, even
+after leaving the table. A cell is now =markdown-table-cell=.
+A row keeps =markdown-table-row=. The fields
+=:markdown-table-row-number= and =:markdown-table-column-number=
+count from one, including the header and skipping separators.
+=:markdown-table-presentation= identifies the part being read.
+Prose after a table has no cell coordinates. All 136 graphical
+Markdown and table tests passed on both versions and compiled
+Emacs 31. (=5420ee382=)
+
 ** Markdown checks to finish
 
-Check the ordinary and protected versions of a source cell,
-row, column and both titles in Org and Markdown. The shared
-reader drops protection on reading, on copies and on exit.
-A refused copy still reports success. Check the active voice,
-muting, overlays changed after entry, replay and later paste.
+Tab can realign an uneven row. Alignment and column swaps can
+remove explicit masks or voices. Check unchanged cells, repeated
+values, Undo and later review on both Emacs versions. Decide how
+to read a fold removed by alignment.
 
 Check the destination cell for Tab, Backtab and Return with
 title and empty cell settings. Distinguish a move from a new
@@ -4697,7 +4737,8 @@ already had the tag. (=5de33c989=, =6dde58f2b=)
 
 The rule fields =:mail-threads-targeted=, =:mail-messages-targeted=
 and =:mail-attachments-saved= distinguish the scope of a tag operation
-from the number of files written. Checks included zero saved files,
+from the number of files written. The generated reference lists
+all three. (=de572702f=) Checks included zero saved files,
 Recent Feedback and matching each count in a rule. Tests on a local
 mail database checked menu actions against tags, selection and speech.
 All 177 graphical tests passed on Emacs 30 and 31 and with compiled
