@@ -5773,6 +5773,45 @@ Return the beginning of the inserted row."
       (select-frame-set-input-focus origin)
       (delete-frame other))))
 
+(ert-deftest emacsvox-notmuch-delayed-search-keeps-the-source-in-recent-feedback ()
+  "Name the original search in Recent Feedback without speaking its query."
+  (require 'emacsvox-test-speech)
+  (require 'emacsvox-aural-recent-feedback)
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer (generate-new-buffer-name "*notmuch-search-subject:Apricot*"))
+      (let ((owner (current-buffer))
+            (emacsvox-notmuch-search-completion-style 'summary)
+            entry)
+        (emacsvox-notmuch-test--insert-search-result
+         "First result" (copy-tree emacsvox-notmuch-test--search-result))
+        (dolist (protected '(nil t))
+          (when protected
+            (setq-local header-line-format (copy-sequence (buffer-name)))
+            (let ((start (string-search "Apricot" header-line-format)))
+              (put-text-property start (+ start 7) 'secret ?* header-line-format)))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (pcase-let ((`(,wire (,plan) ,history ,log)
+                         (emacsvox-test--command-output
+                          (lambda ()
+                            (interactive)
+                            (emacsvox-notmuch--announce-search-complete
+                             '(:kind search) owner)
+                            (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                            (setq entry (cadr (emacsvox-aural-recent-feedback--entry
+                                               (car emacsvox-aural-presentation-history))))))))
+              (should (eq (window-buffer) (current-buffer)))
+              (should (string-search "Search complete" wire))
+              (should-not (string-search "Apricot" wire))
+              (should (equal (aref entry 0) "Search complete, 1 thread"))
+              (should (equal (aref entry 2)
+                             (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                        :source-buffer-name)))
+              (if protected
+                  (should-not (string-search "Apricot" (concat history log (aref entry 2))))
+                (should (equal (buffer-name owner) (aref entry 2)))))))))))
+
 (ert-deftest emacsvox-notmuch-background-search-notification-is-generic ()
   "Background completion omits query and message metadata from notifications."
   (let ((buffer (generate-new-buffer " *emacsvox-notmuch-background-test*"))

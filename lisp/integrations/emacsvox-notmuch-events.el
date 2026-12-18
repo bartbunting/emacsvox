@@ -161,11 +161,11 @@ FACTS describe the event, ICON is its leading cue, and TEXT is optional."
 A user-owned refresh joins primary speech without interrupting current speech,
 even after leaving BUFFER.  Navigation can cancel it.  Other completions use
 notifications."
-  (if (eq kind 'refresh)
-      (with-current-buffer buffer
+  (with-current-buffer buffer
+    (if (eq kind 'refresh)
         (emacsvox-notmuch--submit-text-feedback
-         facts 'notification icon text 'ordered 'none))
-    (emacsvox-notmuch--notify-search-feedback facts icon text)))
+         facts 'notification icon text 'ordered 'none)
+      (emacsvox-notmuch--notify-search-feedback facts icon text))))
 
 (defun emacsvox-notmuch--maybe-speak-initial-search-result (process)
   "Speak PROCESS's selected result once, as soon as a complete row exists."
