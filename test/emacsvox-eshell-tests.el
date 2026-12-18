@@ -465,6 +465,53 @@
                   (should (eq 'command-output (plist-get facts :role)))
                   (should (eq 'output-navigation (plist-get facts :command-operation))))))))))))
 
+(ert-deftest emacsvox-eshell-review-mark-and-clear-include-live-output ()
+  "Use all the output received so far, excluding the draft and later arrivals."
+  (save-window-excursion
+    (dolist (key '("C-c C-r" "C-c M-o" "C-c C-o"))
+      (dolist (prefix '(nil (4)))
+        (ert-info ((format "%s %S" key prefix))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (emacsvox-test--eshell-output "")
+            ;; Keep the draft, but the command has not emitted a prompt yet.
+            (delete-region eshell-last-output-start eshell-last-output-end)
+            (let ((eshell-preoutput-filter-functions nil)
+                  (eshell-output-filter-functions nil)
+                  (kill-ring (list "Previous"))
+                  (interprogram-cut-function nil)
+                  (emacsvox-speak-messages nil))
+              (eshell-interactive-filter (current-buffer) "Apples\n")
+              (eshell-interactive-filter (current-buffer) "Bananas\n")
+              (let* ((start (marker-position eshell-last-input-end))
+                     (end (marker-position eshell-last-output-end))
+                     (wire (car (emacsvox-test--command-output (key-binding (kbd key))
+                                                              prefix))))
+                (should-not (string-match-p "Draft\\|Test\\|Previous" wire))
+                (pcase key
+                  ("C-c C-o"
+                   (should (string-search "Output cleared" wire))
+                   (should (equal (car kill-ring) (if prefix "Apples\nBananas\n" "Previous")))
+                   (should (string-suffix-p "*** output flushed ***\nDraft" (buffer-string))))
+                  (_
+                   (should (= start (point)))
+                   (should (string-search "pples" wire))
+                   (when prefix (should (= end (point-max))))
+                   (if (equal key "C-c C-r")
+                       (should (string-search "Bananas" wire))
+                     (should-not (string-search "Bananas" wire))
+                     (should (= end (mark t))))))
+                (widen)
+                (eshell-interactive-filter (current-buffer) "Cherries\n")
+                (should (string-suffix-p "Cherries\nDraft" (buffer-string)))
+                (let ((later (car (emacsvox-test--command-output
+                                   (key-binding (kbd "C-c C-r"))))))
+                  (should (string-search "Cherries" later))
+                  (should-not (string-match-p "Draft\\|flushed" later))
+                  (if (equal key "C-c C-o")
+                      (should-not (string-search "Bananas" later))
+                    (should (string-search "Bananas" later))))))))))))
+
 (ert-deftest emacsvox-eshell-mark-output-stops-before-the-prompt ()
   "Keep the first prompt and the draft outside the marked passage."
   (save-window-excursion

@@ -287,7 +287,9 @@ personalities.")
 An empty Return draws another prompt without advancing the input markers."
   (when (< eshell-last-input-start eshell-last-input-end)
     (let ((from (marker-position eshell-last-input-end))
-          (limit (min (point-max) (eshell-end-of-output))))
+          ;; Before the prompt arrives, the last output starts at the
+          ;; newest chunk.  Stop at its end or the first actual prompt.
+          (limit (min (point-max) eshell-last-output-end)))
       (when (<= (point-min) from limit)
         (let* ((end (or (text-property-any from limit 'field 'prompt) limit))
                (start (emacsvox--command-output-start from end)))
