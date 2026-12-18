@@ -208,7 +208,7 @@
 (defconst emacsvox-settings--search-aliases
   '(("Capitalisation indication and camel case" "Capitalization indication and camel case")
     ("Agent processing start and finish cues" "Agent processing lifecycle cues")
-    ("EAT application profile" "EAT Vim profile" "EAT Terminal profile")
+    ("EAT application profile" "EAT Vim profile" "EAT Terminal profile" "EAT automatic profile")
     ("EAT editing on alternate screens (tmux)" "GNU Screen editing" "tmux editing" "dialogue field editing")
     ("EAT output on alternate screens" "terminal panes" "pane changes" "window changes"
      "GNU Screen output" "less pages"

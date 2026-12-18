@@ -10475,9 +10475,11 @@ Speak a bounded overview of the current immutable review view.
 @findex emacsvox-eat-select-application-profile
 
 @format
-Choose Terminal or Vim speech for this EAT buffer.
-Browse with the arrows and press Return to apply. Vim speaks visible modes,
-motion, edits and command results in local or remote Vim sessions.
+Choose Automatic, Terminal or Vim speech for this EAT buffer.
+Automatic follows the active pane.  Vim reads visible modes, motion,
+edits and command results in local or remote Vim sessions.  A manual
+choice lasts until you leave the pane or application.  Browse with
+the arrows and press Return to apply.
 @end format
 @end deffn
 

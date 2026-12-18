@@ -683,49 +683,58 @@ enclosing pane.  Compare the path again before extracting any text."
               (concat ", " (emacsvox-eat--region-name window bounds (car id))))
             (when (equal id '(screen nil)) ", empty"))))
 
-(defun emacsvox-eat--window-change (before after icon)
-  "Describe the first changed window or region from BEFORE to AFTER with ICON.
-Return the presentation reason, text, cue and an optional `window'
-marker for a numbered destination.  Pane moves omit the marker.
-Require the same multiplexer and terminal size.  Overlapping rectangles
-can result from moving an existing divider."
+(defun emacsvox-eat--window-transition (before after)
+  "Return the first confirmed change between location paths BEFORE and AFTER.
+Return its kind and the two locations.  A moving divider can change both
+rectangles without moving focus.  A zoom changes the view of the same pane."
   (while (and before after (equal (seq-take (car before) 3) (seq-take (car after) 3)))
     (pop before)
     (pop after))
   (when (and before after (equal (butlast (caar before)) (butlast (caar after)))
              (equal (cadar before) (cadar after)))
-    (pcase-let* ((`(,id ,window ,bounds ,dividers ,title ,regions) (car after))
-                 (`(,prior ,_ (,top ,left ,bottom ,right) ,previous . ,_) (car before))
-                 (`(,y ,x ,end ,edge) bounds)
-                 (region (or (cadr (assoc bounds regions))
-                             (emacsvox-eat--region-name window bounds (car id))))
-                 (moved (or (<= bottom y) (<= end top) (<= right x) (<= edge left)))
-                 (numbered (and (not (equal prior id)) (emacsvox-eat--identified-window-p id)))
-                 (text
+    (pcase-let* ((`(,prior ,_ (,top ,left ,bottom ,right) ,previous . ,_) (car before))
+                 (`(,id ,_ (,y ,x ,end ,edge) ,dividers . ,_) (car after))
+                 (kind
                   (cond
-                   (numbered
-                    (string-join (delq nil (list (concat "Window " (car (last id))) title
-                                                 (cond ((eq dividers 'zoomed) "zoomed")
-                                                       ((not (equal window bounds)) region)))) ", "))
-                   ((eq dividers 'zoomed)
-                    (string-join (delq nil (list "Zoomed"
-                                                 (emacsvox-eat--region-name window (nth 2 (car before)) 'tmux)
-                                                 title)) ", "))
-                   ((eq previous 'zoomed)
-                    (string-join (delq nil (list "Zoom off" region title)) ", "))
-                   ((or moved (not (equal prior id)))
-                    (concat (upcase (substring region 0 1)) (substring region 1)
-                            (when (and (eq (car id) 'tmux) title) (concat ", " title))
-                            (when (equal id '(screen nil)) ", empty")))
+                   ((and (not (equal prior id)) (emacsvox-eat--identified-window-p id)) 'window)
+                   ((eq dividers 'zoomed) 'zoom)
+                   ((eq previous 'zoomed) 'unzoom)
+                   ((or (not (equal prior id)) (<= bottom y) (<= end top) (<= right x) (<= edge left))
+                    'pane)
                    ((and previous dividers (<= top y) (<= end bottom) (<= left x) (<= edge right)
                          (or (and (= left x) (= right edge) (< (- end y) (- bottom top))
                                   (> (car dividers) (car previous)))
                              (and (= top y) (= bottom end) (< (- edge x) (- right left))
                                   (> (cdr dividers) (cdr previous)))))
-                    (concat "Split, " region)))))
-      (when text
-        (list (if (eq (car id) 'tmux) 'tmux-position 'screen-position) text icon
-              (and numbered 'window))))))
+                    'split))))
+      (when kind (list kind (car before) (car after))))))
+
+(defun emacsvox-eat--window-change (before after icon)
+  "Describe the first changed window or region from BEFORE to AFTER with ICON.
+Return the presentation reason, text, cue and an optional `window'
+marker for a numbered destination.  Pane moves omit the marker."
+  (when-let* ((move (emacsvox-eat--window-transition before after)))
+    (pcase-let* ((`(,kind ,from (,id ,window ,bounds ,dividers ,title ,regions)) move)
+                 (region (or (cadr (assoc bounds regions))
+                             (emacsvox-eat--region-name window bounds (car id))))
+                 (text
+                  (pcase kind
+                    ('window
+                     (string-join (delq nil (list (concat "Window " (car (last id))) title
+                                                  (cond ((eq dividers 'zoomed) "zoomed")
+                                                        ((not (equal window bounds)) region)))) ", "))
+                    ('zoom
+                     (string-join (delq nil (list "Zoomed"
+                                                  (emacsvox-eat--region-name window (nth 2 from) 'tmux)
+                                                  title)) ", "))
+                    ('unzoom (string-join (delq nil (list "Zoom off" region title)) ", "))
+                    ('pane
+                     (concat (upcase (substring region 0 1)) (substring region 1)
+                             (when (and (eq (car id) 'tmux) title) (concat ", " title))
+                             (when (equal id '(screen nil)) ", empty")))
+                    ('split (concat "Split, " region)))))
+      (list (if (eq (car id) 'tmux) 'tmux-position 'screen-position) text icon
+            (and (eq kind 'window) 'window)))))
 
 (defun emacsvox-eat--window-feedback (origin view outer cycle icon)
   "Describe a settled move from ORIGIN into VIEW within OUTER.

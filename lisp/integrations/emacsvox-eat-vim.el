@@ -380,7 +380,13 @@ After the profile menu resizes EAT, the prompt can sit above the last row."
     (when (and end (>= (plist-get screen :cursor-column) (string-width end)))
       (cond
        ((string-prefix-p "-- More --" end)
-        (or (emacsvox-eat--vim-recovery-prompt rows row width t) end))
+        (or (emacsvox-eat--vim-recovery-prompt rows row width t)
+            (let ((top (plist-get (emacsvox-eat--application-area screen) :top)))
+              (when (and (> row (1+ top))
+                         (equal (string-trim-right (nth top rows)) "E325: ATTENTION")
+                         (string-prefix-p "Found a swap file" (nth (1+ top) rows)))
+                "Swap file already exists. Press Space for the next page."))
+            end))
        ((string-match-p (rx (or string-start ":") (* blank) (* digit) string-end) end)
         (or (and (string-suffix-p ":" end) (emacsvox-eat--vim-swap-prompt rows row))
             (emacsvox-eat--vim-recovery-prompt rows row width)))))))
@@ -391,9 +397,18 @@ After the profile menu resizes EAT, the prompt can sit above the last row."
     (cons (string-to-number (match-string 1 line))
           (string-to-number (or (match-string 3 line) (match-string 2 line))))))
 
-(defun emacsvox-eat--vim-window-ruler (screen command-row)
+(defun emacsvox-eat--vim-ruler-position-p (line start width)
+  "Check that the ruler at START in LINE occupies Vim's right margin.
+Vim normally reserves 18 columns.  The last cell can be empty or
+padded by a multiplexer.  A short numeric example in a list is not
+enough to start the reader."
+  (and (<= (- width 19) (string-width (substring line 0 start)) (- width 16))
+       (<= (- width 2) (string-width (string-trim-right line)) width)))
+
+(defun emacsvox-eat--vim-window-ruler (screen command-row &optional discovering)
   "Read the ruler in the first styled status line below the cursor on SCREEN.
-Use only the cursor's pane and stop before COMMAND-ROW."
+Use only the cursor's pane and stop before COMMAND-ROW.  When DISCOVERING
+an editor, also check the ruler's position in this pane."
   (let ((cursor (plist-get screen :cursor-row))
         (rows (plist-get screen :rows)) pane starts)
     (when (and cursor (< cursor command-row))
@@ -411,10 +426,12 @@ Use only the cursor's pane and stop before COMMAND-ROW."
                      (let ((index (match-beginning 0)))
                        (unless starts (setq starts (emacsvox-eat--row-start-offsets (plist-get screen :text))))
                        (let ((offset (+ (aref starts row) (length (truncate-string-to-width line (car pane))) index)))
-                         (when (cl-some (lambda (run)
-                                          (and (<= (car run) offset) (< offset (cadr run))
-                                               (emacsvox-eat--highlight-signature (caddr run))))
-                                        (plist-get screen :styles))
+                         (when (and (or (not discovering)
+                                        (emacsvox-eat--vim-ruler-position-p part index (- (cdr pane) (car pane))))
+                                    (cl-some (lambda (run)
+                                               (and (<= (car run) offset) (< offset (cadr run))
+                                                    (emacsvox-eat--highlight-signature (caddr run))))
+                                             (plist-get screen :styles)))
                            ruler))))))))))
 
 (defun emacsvox-eat--vim-status (screen)
@@ -483,6 +500,30 @@ Use only the cursor's pane and stop before COMMAND-ROW."
       (when (or (plist-get state :blocking) (plist-get state :pager) (plist-get state :confirmation))
         (plist-get state :message)))))
 
+(defun emacsvox-eat--vim-display-p (screen)
+  "Recognise a new Vim display in the active application area of SCREEN.
+Starting a reader requires stronger evidence than following an existing
+one.  A mode label or a line of example text can appear in any document."
+  (let* ((case-fold-search nil)
+         (area (emacsvox-eat--application-area screen))
+         (bottom (1- (plist-get area :bottom)))
+         (cursor (plist-get screen :cursor-row))
+         (width (car (plist-get screen :size)))
+         (line (nth bottom (plist-get screen :rows))))
+    (and cursor line (<= (plist-get area :top) cursor bottom)
+         (not (eq (plist-get screen :cursor-type) :invisible))
+         (or (and (< cursor bottom)
+                  (or (and (emacsvox-eat--vim-read-ruler line)
+                           (emacsvox-eat--vim-ruler-position-p line (match-beginning 0) width))
+                      ;; With split editor windows the active ruler is in
+                      ;; the highlighted status line above the command row.
+                      (and (plist-get screen :styles)
+                           (string-match-p "[0-9],[0-9]" (plist-get screen :text))
+                           (emacsvox-eat--vim-window-ruler screen bottom t))))
+             ;; A swap question can precede the first file redraw.
+             (when-let* ((prompt (emacsvox-eat--vim-blocking-prompt screen)))
+               (not (string-prefix-p "-- More --" prompt)))))))
+
 (defun emacsvox-eat--vim-visible-p (screen)
   "Whether SCREEN shows fresh Vim evidence in the new terminal window."
   (let ((status (emacsvox-eat--vim-status screen)))
@@ -540,9 +581,11 @@ back through an unidentified boundary into the file or shell history."
                        (optional "!") (* blank) string-end)
                    (concat (when prompt (plist-get state :command)) (apply #'string input))))))))
 
-(defun emacsvox-eat--vim-shell-return-p (screen integrated-prompt)
-  "Confirm a pending quit using SCREEN or a newly reported INTEGRATED-PROMPT."
-  (when (and emacsvox-eat--vim-quitting (<= (float-time) emacsvox-eat--vim-deadline))
+(defun emacsvox-eat--vim-shell-return-p (screen integrated-prompt &optional caller override)
+  "Confirm a pending quit using SCREEN or a newly reported INTEGRATED-PROMPT.
+CALLER can identify the shell even when launch messages intervened.
+Under a Terminal OVERRIDE the editor reader did not track the quit keys."
+  (when (or override (and emacsvox-eat--vim-quitting (<= (float-time) emacsvox-eat--vim-deadline)))
     (or integrated-prompt
         (let* ((state (emacsvox-eat--vim-status screen))
                (rows (plist-get screen :rows)) (row (plist-get screen :cursor-row))
@@ -553,6 +596,10 @@ back through an unidentified boundary into the file or shell history."
                (string-match-p (rx (any "$#%>❯") (* blank) string-end) line)
                (>= (plist-get screen :cursor-column) (string-width (string-trim-right line)))
                (or (= row command-row)
+                   (when-let* (((consp caller)) (prompt (emacsvox-eat--alternate-prompt screen))
+                               (start (plist-get caller :row)) ((< start row)))
+                     (and (equal (secure-hash 'sha256 prompt) (plist-get caller :prompt-hash))
+                          (equal (secure-hash 'sha256 (nth start rows)) (plist-get caller :fingerprint))))
                    ;; A restored pane can put the prompt anywhere on screen.
                    (let ((launch (rx string-start (literal line) (*? nonl) word-start
                                      (or "vi" "vim" "nvim") word-end)))
@@ -1457,20 +1504,24 @@ STATUS, when supplied, is the already parsed Vim footer."
                      do (push (if (string-suffix-p "line" mode) (string-trim-right selected) selected) result))
             (nreverse result)))))))
 
-(defun emacsvox-eat--vim-after-entry (keys mode prompt)
-  "Return KEYS following an observed entry into MODE or PROMPT."
+(defun emacsvox-eat--vim-after-entry (keys mode prompt &optional command)
+  "Return KEYS still pending after entry into MODE or PROMPT.
+An Ex COMMAND can arrive in the same repaint as its opening colon."
   (let ((entry (cond (prompt (list prompt))
                      ((equal mode "Insert") '(?i ?I ?a ?A ?o ?O ?s ?S ?c))
                      ((member mode '("Replace" "Virtual Replace")) '(?R))
                      ((and mode (string-match-p "\\`\\(?:Visual\\|Select\\)" mode)) '(?v ?V 22))
                      (t '(escape 3 ?v ?V ?y ?d ?x ?p ?P)))))
     (when-let* ((tail (cl-loop for pending on keys when (memq (car pending) entry) return pending)))
-      (if (and (eq (car tail) ?c) (equal mode "Insert") (not prompt))
-          ;; A change enters Insert after its motion or text object.
-          (let ((motion (seq-drop-while (lambda (k) (and (integerp k) (<= ?0 k ?9)))
-                                        (cdr tail))))
-            (nthcdr (if (memq (car motion) '(?i ?a ?f ?F ?t ?T ?g)) 2 1) motion))
-        (cdr tail)))))
+      (cond
+       ((and (eq prompt ?:) command (equal (seq-take tail (length command)) (string-to-list command)))
+        (nthcdr (length command) tail))
+       ((and (eq (car tail) ?c) (equal mode "Insert") (not prompt))
+        ;; A change enters Insert after its motion or text object.
+        (let ((motion (seq-drop-while (lambda (k) (and (integerp k) (<= ?0 k ?9)))
+                                      (cdr tail))))
+          (nthcdr (if (memq (car motion) '(?i ?a ?f ?F ?t ?T ?g)) 2 1) motion)))
+       (t (cdr tail))))))
 
 (defun emacsvox-eat--vim-file-argument (state)
   "Return the displayed filename argument in an active Ex file prompt STATE."
@@ -1837,7 +1888,7 @@ DIFF is retained for explicit review.  AUTOMATIC permits unsolicited messages."
                            (cdr keys))
                           (feedback (nth 2 feedback))
                           ((or submitted (and announcement message)) (cdr (memq 'return keys)))
-                          (announcement (emacsvox-eat--vim-after-entry keys mode prompt)))))
+                          (announcement (emacsvox-eat--vim-after-entry keys mode prompt (plist-get to :command))))))
     (emacsvox-eat--vim-observe-keywords command from to keys)
     (cond ((or mode prompt (plist-get to :confirmation) (eq (car feedback) 'echo))
            (setq emacsvox-eat--vim-normal-evidence nil))

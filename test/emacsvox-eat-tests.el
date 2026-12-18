@@ -3892,7 +3892,8 @@ SECOND selects the bottom or right region.  Each region has five rows."
            '(:key ?\C-b) '(:key ?o) '(:wait 120) '(:speech "Only one pane, build logs")
            '(:key ?\C-b) '(:key ?o) "\e[1;7H" '(:wait 120) '(:speech "Only one pane, build logs")
            '(:key ?\C-b) '(:key ?o) '(:key ?\C-b) '(:key ?n)
-           "\e[6;1H[0] 1:next*Z\e[K\e[1;7H" '(:wait 120) '(:speech "Window 1, next, zoomed")
+           "\e[6;1H[0] 1:next*Z\e[K\e[1;7H" '(:wait 120)
+           (list :speech (if (eq profile 'vim) "Window 1, next, zoomed, Shell" "Window 1, next, zoomed"))
            '(:key ?\C-b) '(:key ?o) '(:wait 120) '(:speech "Next pane requested")
            '(:sent "o\C-bo\C-bo\C-bo\C-bn\C-bo")))))
 
@@ -4610,7 +4611,8 @@ Keep the neighbouring pane and ambiguous highlights out of speech."
            '(:wait 100) '(:speech "No previous window")
            '(:key ?\C-b) '(:key ?n) (format "\e[6;1H%-41s\e[1;7H" "No next window")
            '(:wait 10) '(:key ?\C-b) '(:key ?c) "\e[?25h\e[6;1H[0] 0:bash- 1:work*\e[K\e[1;7H"
-           '(:wait 100) '(:speech "Window 1, work") '(:sent "\C-bn\C-bp\C-bn\C-bc")))))
+           '(:wait 100) (list :speech (if (eq profile 'vim) "Window 1, work, Shell" "Window 1, work"))
+           '(:sent "\C-bn\C-bp\C-bn\C-bc")))))
 
 (ert-deftest emacsvox-eat-tmux-window-notice-needs-evidence ()
   "Require the right status row and respect output and interruption."
@@ -10554,6 +10556,214 @@ With QUOTE, use the semi-character quoted input command."
          (emacsvox-eat--cancel-quiescence)
          (eat-term-delete eat-terminal)))))
 
+(ert-deftest emacsvox-eat-automatic-vim-launch-and-quit ()
+  "A settled ruler enables the first movement and does not repeat on redraw."
+  (emacsvox-eat-test--replay
+   40 5
+   (list "host$ vim notes" '(:wait 100) '(:speech "host$ vim notes")
+         '(:key ?\r) "\e[?1049h\e[2J\e[Halpha\r\nbeta\r\n~\r\n~"
+         '(:wait 15) "\e[5;1H\"notes\" 2L, 11B\e[5;23H1,1           All\e[H"
+         '(:wait 110) '(:speech "Vim")
+         '(:key ?j) "\e[5;23H2,1\e[2;1H" '(:wait 110) '(:speech "beta")
+         "\e[5;1H\e[2K:quit" '(:wait 100)
+         (lambda () (should (eq emacsvox-eat-application-profile 'vim)))
+         '(:key ?\r) "\e[?1049l\r\nhost$ " '(:wait 100)
+         (lambda ()
+           (should (eq emacsvox-eat-application-profile 'terminal))
+           (should (eq emacsvox-eat--profile-choice 'automatic)))
+         '(:sent "\rj\r"))))
+
+(ert-deftest emacsvox-eat-automatic-vim-panes ()
+  "Use only the active pane and hand shell history back on the first key."
+  (dolist (layout '(tmux-h screen-h))
+    (let ((initial (concat "\e[?1049h"
+                           (emacsvox-eat-test--pane layout '("host$ ") "file")
+                           "\e[7;1Halpha\e[K\e[8;1Hbeta\e[K\e[9;1H~\e[K"
+                           "\e[11;1H\e[2K\e[11;24H1,1           All\e[1;7H"))
+          (tmux (eq layout 'tmux-h)))
+      (emacsvox-eat-test--replay
+       41 12
+       (list initial '(:wait 100) '(:speech)
+             (lambda () (should (eq emacsvox-eat-application-profile 'terminal)))
+             "\e[7;1H" '(:wait 100)
+             (list :speech (if tmux "Bottom pane, bash, Vim" "Window 1, shell, bottom region, Vim"))
+             '(:key ?j) "\e[11;24H2,1\e[8;1H" '(:wait 100) '(:speech "beta")
+             "\e[1;7H" '(:wait 100)
+             (list :speech (if tmux "Top pane, bash, Shell" "Window 0, shell, top region"))
+             '(:key up) "echo hello" '(:wait 100) '(:speech "echo hello")
+             "\e[8;1H" '(:wait 100)
+             (list :speech (if tmux "Bottom pane, bash, Vim" "Window 1, shell, bottom region, Vim"))
+             '(:key ?k) "\e[11;24H1,1\e[7;1H" '(:wait 100) '(:speech "alpha"))))))
+
+(ert-deftest emacsvox-eat-automatic-vim-weak-evidence ()
+  "Neither a title, an isolated mode label nor example text proves an editor."
+  (emacsvox-eat-test--replay
+   40 5
+   (list "\e[?1049h\e[5;1H[work] 0:vim*\e[Hhost$ vim" '(:wait 100)
+         "\e[4;1H-- INSERT --\e[H" '(:wait 100)
+         (lambda () (should (eq emacsvox-eat-application-profile 'terminal)))
+         "\e[4;1Hexamples 1,1 All\e[K\e[H" '(:wait 100)
+         (lambda () (should (eq emacsvox-eat-application-profile 'terminal)))
+         "\e[3;1H\e[7mEntry 1,1 All\e[0m\e[H" '(:wait 100)
+         (lambda () (should (eq emacsvox-eat-application-profile 'terminal)))
+         "\e[4;1H\e[K\e[4;23H1,1           All" '(:wait 100)
+         (lambda () (should (eq emacsvox-eat-application-profile 'terminal)))
+         "\e[?25l\e[H" '(:wait 100)
+         (lambda () (should (eq emacsvox-eat-application-profile 'terminal))))))
+
+(ert-deftest emacsvox-eat-automatic-vim-manual-override ()
+  "Respect a manual choice on redraw and forget it when leaving the window."
+  (let ((editor "\e[2J\e[Halpha\r\nbeta\e[4;23H1,1           All\e[5;1H[work] 0:edit*\e[H"))
+    (emacsvox-eat-test--replay
+     40 5
+     (list (concat "\e[?1049h" editor) '(:wait 100)
+           (lambda ()
+             (should (eq emacsvox-eat-application-profile 'vim))
+             (emacsvox-eat--set-application-profile 'terminal))
+           editor '(:wait 100)
+           (lambda ()
+             (should (eq emacsvox-eat-application-profile 'terminal))
+             (emacsvox-eat--set-application-profile 'automatic)
+             (should (eq emacsvox-eat-application-profile 'vim))
+             (emacsvox-eat--set-application-profile 'terminal))
+           "\e[2J\e[Hhost$ \e[5;1H[work] 1:work*\e[1;7H" '(:wait 100)
+           (lambda () (should (eq emacsvox-eat--profile-choice 'automatic)))
+           editor '(:wait 100)
+           (lambda () (should (eq emacsvox-eat-application-profile 'vim)))))))
+
+(ert-deftest emacsvox-eat-automatic-vim-numbered-windows ()
+  "Switching after input must not lose the first movement or repeat the title."
+  (dolist (tool '(tmux screen))
+    (let* ((tmux (eq tool 'tmux))
+           (editor (concat "\e[2J\e[Halpha\r\nbeta\e[4;23H1,1           All\e[5;1H"
+                           (emacsvox-eat-test--status-row (if tmux "[s] 0:notes*" "   0 notes")) "\e[H"))
+           (shell (concat "\e[2J\e[Hhost$ \e[5;1H"
+                          (emacsvox-eat-test--status-row (if tmux "[s] 1:shell*" "   1 shell")) "\e[1;7H"))
+           (prefix (list :key (if tmux ?\C-b ?\C-a))))
+      (emacsvox-eat-test--replay
+       40 5
+       (list (concat "\e[?1049h" shell) '(:wait 100) '(:speech)
+             '(:key up) "echo hello" '(:wait 100) '(:speech "echo hello")
+             '(:key down) "\e[1;7H\e[K" '(:wait 100) '(:speech "Empty terminal input")
+             prefix '(:key ?p) editor '(:wait 100) '(:speech "Window 0, notes, Vim")
+             '(:key ?j) "\e[4;23H2,1\e[2;1H" '(:wait 100) '(:speech "beta")
+             prefix '(:key ?n) shell '(:wait 100) '(:speech "Window 1, shell")
+             (lambda () (should (eq emacsvox-eat-application-profile 'terminal))))))))
+
+(ert-deftest emacsvox-eat-automatic-vim-override-expires-on-shell-return ()
+  "Even a forced Terminal reader should follow the next launch after a quit."
+  (let ((editor "\e[2J\e[Halpha\r\nbeta\e[4;23H1,1           All\e[5;1H[lab] 0:work*\e[H"))
+    (emacsvox-eat-test--replay
+     40 5
+     (list (concat "\e[?1049h" editor) '(:wait 100)
+           (lambda () (emacsvox-eat--set-application-profile 'terminal))
+           "\e[4;1H\e[K:q" '(:key ?\r) "\e[4;1HE37: No write since last change\e[H" '(:wait 100)
+           editor '(:wait 100)
+           (lambda () (should (eq emacsvox-eat--profile-choice 'terminal)))
+           "\e[4;1H\e[K:q!" '(:key ?\r)
+           "\e[2J\e[Hhost$ vim notes\r\nhost$ \e[5;1H[lab] 0:work*\e[2;7H" '(:wait 100)
+           (lambda () (should (eq emacsvox-eat--profile-choice 'automatic)))
+           editor '(:wait 100)
+           (lambda () (should (eq emacsvox-eat-application-profile 'vim)))))))
+
+(ert-deftest emacsvox-eat-automatic-vim-caller-after-startup-output ()
+  "Match the submitted command even when its own messages precede the prompt."
+  (emacsvox-eat-test--replay
+   40 5
+   (list "\e[?1049h\e[5;1H[lab] 0:work*\e[Hhost$ vim -O one two" '(:wait 100)
+         '(:key ?\r) "\e[2J\e[Halpha\r\nbeta\e[4;23H1,1           All\e[5;1H[lab] 0:work*\e[H"
+         '(:wait 100) '(:speech "Vim")
+         '(:key ?:) '(:key ?q) '(:key ?a) '(:key ?!)
+         "\e[4;1H\e[K:qa!" '(:wait 100)
+         '(:key ?\r)
+         "\e[2J\e[Hhost$ vim -O one two\r\n2 files to edit\r\nhost$ \e[5;1H[lab] 0:work*\e[3;7H"
+         '(:wait 100) '(:speech "Command" "qa!" "Terminal profile")
+         (lambda () (should (eq emacsvox-eat-application-profile 'terminal))))))
+
+(ert-deftest emacsvox-eat-automatic-vim-startup-question ()
+  "A paged swap warning can precede the editor's first ruler."
+  (emacsvox-eat-test--replay
+   80 5
+   (list "\e[?1049h\e[5;1H[lab] 0:work*\e[Hhost$ vim notes" '(:wait 100)
+         '(:key ?\r) "\e[2J\e[HE325: ATTENTION\r\nFound a swap file by the name PRIVATE"
+         "\e[5;1H[lab] 0:work*\e[4;1H-- More --" '(:wait 100)
+         '(:speech "Vim. Swap file already exists. Press Space for the next page.")
+         '(:key ?\s)
+         "\e[4;1H[O]pen Read-Only, (E)dit anyway, (R)ecover, (Q)uit, (A)bort: "
+         '(:wait 100) '(:speech "Swap file already exists. O open read-only, E edit anyway, R recover, Q quit, A abort"))))
+
+(ert-deftest emacsvox-eat-automatic-vim-close-pane ()
+  "A cancelled question keeps the override.  A closed pane releases it."
+  (let ((split (concat (emacsvox-eat-test--pane 'tmux-h '("alpha" "beta") "PRIVATE" t)
+                       "\e[11;24H1,1           All\e[7;1H"))
+        (question (emacsvox-eat-test--tmux-question "kill-pane 1? (y/n)" 12)))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" split) '(:wait 100)
+           (lambda () (emacsvox-eat--set-application-profile 'vim))
+           '(:key ?\C-b) '(:key ?x) question '(:wait 100)
+           '(:key ?n) split '(:wait 100)
+           (lambda () (should (eq emacsvox-eat--profile-choice 'vim)))
+           '(:key ?\C-b) '(:key ?x) question '(:wait 100)
+           '(:key ?y) "\e[2J\e[12;1H[0] 0:bash*\e[Hhost$ " '(:wait 100)
+           (lambda () (should (eq emacsvox-eat--profile-choice 'automatic)))
+           '(:key up) "echo hello" '(:wait 100)
+           '(:speech "Kill pane 1? Lowercase y for yes, n for no." "Cancelled"
+                     "Kill pane 1? Lowercase y for yes, n for no."
+                     "Pane closed. One pane, bash, Shell" "echo hello")))))
+
+(ert-deftest emacsvox-eat-automatic-vim-silent-switch ()
+  "Reader selection follows the pane even without an orientation announcement."
+  (dolist (mute '(output foreground pause))
+    (emacsvox-eat-test--replay
+     40 5
+     (list "\e[?1049h\e[5;1H[work] 0:home*\e[Hhost$ " '(:wait 100) '(:speech)
+           (lambda ()
+             (pcase mute
+               ('output (setq emacsvox-eat--alternate-screen-output nil))
+               ('foreground (setq emacsvox-eat-autospeak nil))
+               ('pause (setq emacsvox-eat--interpretation-paused t))))
+           "\e[2J\e[Halpha\r\nbeta\e[4;23H1,1           All\e[5;1H[work] 1:file*\e[H"
+           '(:wait 100) '(:speech)
+           (lambda () (should (eq emacsvox-eat-application-profile 'vim)))
+           "\e[2J\e[Hhost$ \e[5;1H[work] 0:home*\e[1;7H" '(:wait 100) '(:speech)
+           (lambda ()
+             (should (eq emacsvox-eat-application-profile 'terminal))
+             (setq emacsvox-eat--interpretation-paused nil emacsvox-eat-autospeak t))
+           '(:key up) "echo hello" '(:wait 100) '(:speech "echo hello")))))
+
+(ert-deftest emacsvox-eat-automatic-vim-same-reader ()
+  "Clear the manual selection but do not repeat Vim between editors."
+  (emacsvox-eat-test--replay
+   40 5
+   (list "\e[?1049h\e[Hfirst\r\nsecond\e[4;23H1,1           All\e[5;1H[work] 0:one*\e[H"
+         '(:wait 100) '(:speech)
+         (lambda () (emacsvox-eat--set-application-profile 'vim))
+         "\e[2J\e[Hred\r\nblue\e[4;23H1,1           All\e[5;1H[work] 1:two*\e[H"
+         '(:wait 100) '(:speech "Window 1, two")
+         (lambda () (should (eq emacsvox-eat--profile-choice 'automatic)))
+         '(:key ?j) "\e[4;23H2,1\e[2;1H" '(:wait 100) '(:speech "blue"))))
+
+(ert-deftest emacsvox-eat-automatic-vim-zoom-and-cycle ()
+  "Keep manual Vim without a ruler through zoom, until cycling leaves the pane."
+  (let* ((split (concat (emacsvox-eat-test--pane 'tmux-h '("alpha" "beta") "PRIVATE" t)
+                        "\e[1;1H\e[Khost$ \e[7;1H"))
+         (zoom "\e[2J\e[Halpha\r\nbeta\e[12;1H[0] 0:bash*Z\e[H"))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" split) '(:wait 100)
+           (lambda () (emacsvox-eat--set-application-profile 'vim))
+           '(:key ?\C-b) '(:key ?z) zoom '(:wait 100) '(:speech "Zoomed, bottom pane, bash")
+           '(:key ?j) "\e[2;1H" '(:wait 100) '(:speech "beta")
+           '(:key ?\C-b) '(:key ?z) split '(:wait 100) '(:speech "Zoom off, bottom pane, bash")
+           (lambda () (should (eq emacsvox-eat--profile-choice 'vim)))
+           '(:key ?j) "\e[8;1H" '(:wait 100) '(:speech "beta")
+           '(:key ?\C-b) '(:key ?z) zoom '(:wait 100) '(:speech "Zoomed, bottom pane, bash")
+           '(:key ?\C-b) '(:key ?o) (concat split "\e[1;7H") '(:wait 100)
+           '(:speech "Zoom off, top pane, bash, Shell")
+           (lambda () (should (eq emacsvox-eat--profile-choice 'automatic)))
+           '(:key up) "echo hello" '(:wait 100) '(:speech "echo hello")))))
+
 (ert-deftest emacsvox-eat-vim-activation-reads-an-existing-question ()
   "Read the choices Vim is waiting for, even above the bottom terminal row."
   (emacsvox-eat-test--with-vim
@@ -10786,15 +10996,16 @@ With QUOTE, use the semi-character quoted input command."
     (send "\e[3;1H-- VISUAL --    1,1 Top\e[H" ?v)
     (should emacsvox-eat--vim-anchor)
     (key ?y)
-    (should (equal (send "\e[2J\e[Hhost$ \e[4;1H[0] 1:bash*\e[1;7H") '("Window 1, bash")))
+    (should (equal (send "\e[2J\e[Hhost$ \e[4;1H[0] 1:bash*\e[1;7H") '("Window 1, bash, Shell")))
     (should-not emacsvox-eat--vim-keys)
     (should-not emacsvox-eat--vim-anchor)
-    (should (eq emacsvox-eat-application-profile 'vim))
-    (should-not (send "j" ?j))
-    (should-not (send "\e[2;1Hother\e[2;1H" ?j))
-    (should (equal (send "\e[2J\e[Halpha\e[2;1Hbeta\e[3;1H1,1 All\e[4;1H[0] 0:vim*\e[H")
+    (should (eq emacsvox-eat-application-profile 'terminal))
+    (should (eq emacsvox-eat--profile-choice 'automatic))
+    (should (equal (send "j" ?j) '(?j)))
+    (should-not emacsvox-eat--vim-keys)
+    (should (equal (send "\e[2J\e[Halpha\e[2;1Hbeta\e[3;23H1,1           All\e[4;1H[0] 0:vim*\e[H")
                    '("Window 0, vim")))
-    (should (equal (send "\e[3;1H2,1 All\e[2;1H" ?j) '("beta")))
+    (should (equal (send "\e[3;23H2,1\e[2;1H" ?j) '("beta")))
     (should (equal (send "\e[2J\e[Halpha\e[2;1Hbeta\e[4;1H[0] 1:other*\e[H") '("Window 1, other")))
     (emacsvox-eat--set-application-profile 'vim)
     (should (equal (send "\e[2;1H" ?j) '("beta")))))

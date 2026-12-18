@@ -33,10 +33,10 @@
 (declare-function emacsvox-agent-shell--cancel-background-pending-speech "emacsvox-agent-shell" ())
 (declare-function emacsvox-eat--control-buffer "emacsvox-eat-core" ())
 (declare-function emacsvox-eat--terminal-buffer-p "emacsvox-eat-core" ())
-(declare-function emacsvox-eat--set-application-profile "emacsvox-eat-core" (profile))
+(declare-function emacsvox-eat--set-application-profile "emacsvox-eat-core" (choice))
 (declare-function emacsvox-eat--set-alternate-policy "emacsvox-eat-core" (kind value))
 (defvar emacsvox-eat--generation)
-(defvar emacsvox-eat--screen-snapshot)
+(defvar emacsvox-eat--profile-scope)
 (declare-function emacsvox-eww-shr-outline-toggle "emacsvox-eww" ())
 (defvar emacsvox-eww-masquerade)
 (defvar outline-search-function)
@@ -247,11 +247,18 @@ A nil group denotes a focused menu with buffer-only controls.")
   "Describe terminal VARIABLE with LABEL, including its current value."
   (if (not (emacsvox-settings-integrations--eat-p))
       (concat label ": open from a live EAT terminal or its review")
-    (let ((value (buffer-local-value variable (emacsvox-settings-integrations--eat-source))))
+    (let* ((source (emacsvox-settings-integrations--eat-source))
+           (value (buffer-local-value variable source)))
       (format "%s: %s" label
               (pcase value
                 ('t "on") ('nil "off") ('earcon "ready cue")
-                ('text "read prompt") (_ value))))))
+                ('text "read prompt")
+                ((and 'automatic (guard (eq variable 'emacsvox-eat--profile-choice)))
+                 (concat "Automatic, using " (emacsvox-settings-integrations--eat-reader source)))
+                (_ value))))))
+(defun emacsvox-settings-integrations--eat-reader (source)
+  "Name the reader currently handling input in SOURCE."
+  (if (eq (buffer-local-value 'emacsvox-eat-application-profile source) 'vim) "Vim" "Terminal"))
 (defun emacsvox-settings-integrations--eat-call (command)
   "Run the existing local EAT COMMAND in the captured terminal."
   (with-current-buffer (emacsvox-settings-integrations--eat-source)
@@ -293,10 +300,11 @@ Save defaults omits this choice."
   (interactive)
   (emacsvox-settings-integrations--eat-choose 'output))
 (defconst emacsvox-settings-integrations--eat-choices
-  '((profile emacsvox-eat-application-profile "Application profile"
+  '((profile emacsvox-eat--profile-choice "Application profile"
              emacsvox-settings-integrations--eat-profile
-             (terminal "Terminal, ordinary shell and application feedback")
-             (vim "Vim, hear modes, movements, edits and command results"))
+             (terminal "Terminal, use shell and application feedback until you leave the pane or application")
+             (vim "Vim, hear modes, movements, edits and command results until you leave the pane or Vim")
+             (automatic "Automatic, follow Vim and the shell in the active pane"))
     (editing emacsvox-eat--alternate-screen-editing "Editing on alternate screens"
              emacsvox-settings-integrations--eat-editing
              (automatic "Automatic, follow recognised tmux and Screen fields")
@@ -324,10 +332,12 @@ Save defaults omits this choice."
   "Describe choice INDEX, including whether it is the current terminal value."
   (let* ((spec (emacsvox-settings-integrations--eat-choice-spec))
          (choice (nth index (nthcdr 4 spec)))
-         (selected (eq (car choice)
-                       (buffer-local-value (nth 1 spec)
-                                           (emacsvox-settings-integrations--eat-source)))))
-    (concat (cadr choice) (when selected ", selected"))))
+         (source (emacsvox-settings-integrations--eat-source))
+         (selected (eq (car choice) (buffer-local-value (nth 1 spec) source))))
+    (concat (cadr choice)
+            (when (and selected (eq (car spec) 'profile) (eq (car choice) 'automatic))
+              (concat ", using " (emacsvox-settings-integrations--eat-reader source)))
+            (when selected ", selected"))))
 (defun emacsvox-settings-integrations--eat-choose (kind &optional context)
   "Open KIND's choices for CONTEXT or the terminal in the current menu."
   (let* ((context (copy-sequence (or context (emacsvox-aural-menu--context))))
@@ -340,8 +350,7 @@ Save defaults omits this choice."
     (when (memq kind '(profile editing output))
       (with-current-buffer source
         (setq context (plist-put context :eat-generation emacsvox-eat--generation)
-              context (plist-put context :eat-alternate
-                                 (plist-get emacsvox-eat--screen-snapshot :alternate-screen)))))
+              context (plist-put context :eat-profile-scope emacsvox-eat--profile-scope))))
     (transient-setup
      'emacsvox-settings-integrations--eat-choice nil nil
      :scope (plist-put context :eat-choice kind))
@@ -385,9 +394,8 @@ confirmed prompt returns, including after clear."
           (user-error "The terminal session has ended"))
         (pcase (car spec)
           ('profile
-           (when (and (eq value 'vim) (plist-get context :eat-alternate)
-                      (not (plist-get emacsvox-eat--screen-snapshot :alternate-screen)))
-             (user-error "The terminal application screen has ended"))
+           (unless (= emacsvox-eat--profile-scope (plist-get context :eat-profile-scope))
+             (user-error "The active pane or application has changed. Open the profile menu again"))
            (setq prompt (emacsvox-eat--set-application-profile value)))
           ((or 'editing 'output) (emacsvox-eat--set-alternate-policy (car spec) value))
           (_ (set (make-local-variable (nth 1 spec)) value)))))
@@ -464,7 +472,7 @@ confirmed prompt returns, including after clear."
     emacsvox-settings-integrations--eat-detail
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
    ("a" (lambda () (emacsvox-settings-integrations--eat-label
-                    'emacsvox-eat-application-profile "Application profile"))
+                    'emacsvox-eat--profile-choice "Application profile"))
     emacsvox-settings-integrations--eat-profile
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
    ("t" (lambda () (emacsvox-settings-integrations--eat-label

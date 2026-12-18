@@ -813,11 +813,16 @@ numbered tmux window can establish the position of its status row."
        (t (list 'tmux-request (if (eq kind 'command) "tmux command sent"
                                (concat (plist-get prior :heading) " requested"))))))))
 
-(defun emacsvox-eat--tmux-pane-closed (prior origin location icon)
-  "Describe one pane disappearing since PRIOR at ORIGIN, with LOCATION and ICON."
+(defun emacsvox-eat--tmux-pane-closed-p (prior origin location)
+  "Return the pane count if LOCATION lost a pane since PRIOR at ORIGIN."
   (when-let* (((equal (caar origin) (car location)))
               (count (emacsvox-eat--tmux-pane-count location))
               ((equal (plist-get prior :panes) (1+ count))))
+    count))
+
+(defun emacsvox-eat--tmux-pane-closed (prior origin location icon)
+  "Describe one pane disappearing since PRIOR at ORIGIN, with LOCATION and ICON."
+  (when-let* ((count (emacsvox-eat--tmux-pane-closed-p prior origin location)))
     (let ((region (if (= count 1) "One pane"
                     (emacsvox-eat--region-name (nth 1 location) (nth 2 location) 'tmux))))
       (list 'tmux-position (concat "Pane closed. " region

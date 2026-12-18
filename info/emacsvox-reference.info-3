@@ -8697,33 +8697,33 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e q a:                               emacsvox-eat-review.
                                                              (line  189)
 * C-e q b:                               emacsvox-eat-review.
-                                                             (line  199)
+                                                             (line  201)
 * C-e q c:                               emacsvox-eat-review.
-                                                             (line  209)
+                                                             (line  211)
 * C-e q d:                               emacsvox-eat-review.
-                                                             (line  225)
+                                                             (line  227)
 * C-e q e:                               emacsvox-eat-review.
                                                              (line   30)
 * C-e q h:                               emacsvox-eat-review.
-                                                             (line  233)
+                                                             (line  235)
 * C-e q i:                               emacsvox-eat-review.
-                                                             (line  250)
+                                                             (line  252)
 * C-e q l:                               emacsvox-eat-review.
-                                                             (line  217)
+                                                             (line  219)
 * C-e q m:                               emacsvox-eat-core.  (line   78)
 * C-e q p:                               emacsvox-eat-review.
-                                                             (line  241)
+                                                             (line  243)
 * C-e q r:                               emacsvox-eat-review.
                                                              (line  147)
 * C-e q s:                               emacsvox-eat-review.
-                                                             (line  274)
+                                                             (line  276)
 * C-e q t:                               emacsvox-eat-review.
-                                                             (line  258)
+                                                             (line  260)
 * C-e q v:                               emacsvox-eat-core.  (line   17)
 * C-e q w:                               emacsvox-eat-review.
                                                              (line   17)
 * C-e q x:                               emacsvox-eat-review.
-                                                             (line  266)
+                                                             (line  268)
 * C-e q z:                               emacsvox-eat-core.  (line   90)
 * C-e R:                                 emacsvox-speak.     (line  261)
 * C-e r:                                 emacsvox-speak.     (line  273)
@@ -11186,45 +11186,45 @@ Function Index
 * emacsvox-eat-select-application-profile <1>: emacsvox-eat-review.
                                                              (line  190)
 * emacsvox-eat-speak-active-area:        emacsvox-eat-review.
-                                                             (line  197)
+                                                             (line  199)
 * emacsvox-eat-speak-active-area <1>:    emacsvox-eat-review.
-                                                             (line  200)
+                                                             (line  202)
 * emacsvox-eat-speak-completion-output:  emacsvox-eat-review.
-                                                             (line  207)
+                                                             (line  209)
 * emacsvox-eat-speak-completion-output <1>: emacsvox-eat-review.
-                                                             (line  210)
+                                                             (line  212)
 * emacsvox-eat-speak-current-row:        emacsvox-eat-review.
-                                                             (line  215)
+                                                             (line  217)
 * emacsvox-eat-speak-current-row <1>:    emacsvox-eat-review.
-                                                             (line  218)
+                                                             (line  220)
 * emacsvox-eat-speak-last-change:        emacsvox-eat-review.
-                                                             (line  223)
+                                                             (line  225)
 * emacsvox-eat-speak-last-change <1>:    emacsvox-eat-review.
-                                                             (line  226)
+                                                             (line  228)
 * emacsvox-eat-speak-likely-focus:       emacsvox-eat-review.
-                                                             (line  231)
+                                                             (line  233)
 * emacsvox-eat-speak-likely-focus <1>:   emacsvox-eat-review.
-                                                             (line  234)
+                                                             (line  236)
 * emacsvox-eat-speak-prompt:             emacsvox-eat-review.
-                                                             (line  239)
+                                                             (line  241)
 * emacsvox-eat-speak-prompt <1>:         emacsvox-eat-review.
-                                                             (line  242)
+                                                             (line  244)
 * emacsvox-eat-speak-retained-metadata:  emacsvox-eat-review.
-                                                             (line  248)
+                                                             (line  250)
 * emacsvox-eat-speak-retained-metadata <1>: emacsvox-eat-review.
-                                                             (line  251)
+                                                             (line  253)
 * emacsvox-eat-speak-retained-status:    emacsvox-eat-review.
-                                                             (line  256)
+                                                             (line  258)
 * emacsvox-eat-speak-retained-status <1>: emacsvox-eat-review.
-                                                             (line  259)
+                                                             (line  261)
 * emacsvox-eat-speak-vim-selection:      emacsvox-eat-review.
-                                                             (line  264)
+                                                             (line  266)
 * emacsvox-eat-speak-vim-selection <1>:  emacsvox-eat-review.
-                                                             (line  267)
+                                                             (line  269)
 * emacsvox-eat-speak-visible-screen:     emacsvox-eat-review.
-                                                             (line  272)
+                                                             (line  274)
 * emacsvox-eat-speak-visible-screen <1>: emacsvox-eat-review.
-                                                             (line  275)
+                                                             (line  277)
 * emacsvox-eat-toggle-alternate-screen-editing: emacsvox-eat-core.
                                                              (line   24)
 * emacsvox-eat-toggle-alternate-screen-editing <1>: emacsvox-eat-core.

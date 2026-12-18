@@ -497,9 +497,11 @@ Load 'emacsvox-eat' rather than requiring this module directly.
  -- Command: emacsvox-eat-select-application-profile
      ‘C-e q a’
 
-     Choose Terminal or Vim speech for this EAT buffer.
-     Browse with the arrows and press Return to apply. Vim speaks visible modes,
-     motion, edits and command results in local or remote Vim sessions.
+     Choose Automatic, Terminal or Vim speech for this EAT buffer.
+     Automatic follows the active pane.  Vim reads visible modes, motion,
+     edits and command results in local or remote Vim sessions.  A manual
+     choice lasts until you leave the pane or application.  Browse with
+     the arrows and press Return to apply.
 
 2.140.1.17 emacsvox-eat-speak-active-area
 .........................................
