@@ -1413,6 +1413,7 @@
   (skip-unless (require 'eat nil t))
   (require 'emacsvox-eat)
   (dolist (term '("GNU Screen editing" "tmux editing" "dialogue field editing" "GNU Screen output"
+                  "terminal panes" "pane changes" "window changes"
                   "less pages" "whiptail menus" "dialog menus" "Git staging" "git add -p"))
     (ert-info ((format "Search for %s" term))
       (emacsvox-test--with-settings

@@ -52,10 +52,12 @@ check and tree sounds do not need another general acceptance pass.
 ** EAT editing and output on alternate screens
 
 Try the [[file:manual/chapters/eat.org::*Hear a shell inside tmux or GNU Screen][editing and output examples]] with Automatic and the separate On
-and Off choices. Check Enter on an empty line-mode prompt after explicit
-opt-in. Compare the first page, match, dialogue control or Git question
-directly and in a split. Check field editing separately from output,
-then try active review, explanations and pause in the [[file:evidence/eat-audit.org::*Listening acceptance still open][listening steps]].
+and Off choices. Listen for the destination after a tmux split and
+a numbered window change. Check Enter on an empty line-mode
+prompt after explicit opt-in. Compare the first page, match, dialogue
+control or Git question directly and in a split. Check field editing
+separately from output, then try active review, explanations and pause
+in the [[file:evidence/eat-audit.org::*Listening acceptance still open][listening steps]].
 
 ** Review the later voice-menu organisation and tutorial
 

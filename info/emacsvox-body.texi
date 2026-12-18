@@ -10474,8 +10474,8 @@ multiplexer. Automatic prompt feedback needs foreground speech.
 @kbd{t} chooses when to follow typing@comma{} horizontal movement@comma{} deletion and
 inline completion on alternate screens.
 @item
-@kbd{o} chooses when to read shell replies@comma{} pages@comma{} controls and Git staging
-questions on alternate screens.
+@kbd{o} controls automatic output on alternate screens@comma{} including
+announcements when you move between @code{tmux} panes or windows.
 See @ref{EAT Full-screen Applications,full-screen applications,,emacsvox,} for the difference between
 Automatic and On@comma{} including the effect on empty input in line mode.
 @end itemize
@@ -10684,6 +10684,7 @@ or verbose detail.
 @subsection Hear a shell inside tmux or GNU Screen
 
 @cindex tmux, EAT
+@cindex panes and windows, tmux
 @cindex GNU Screen, EAT
 @findex emacsvox-eat-toggle-alternate-screen-editing
 @findex emacsvox-eat-toggle-alternate-screen-output
@@ -10694,10 +10695,36 @@ With @code{tmux} or GNU Screen@comma{} you can work in several shells in one
 terminal. Emacsvox uses the visible status bar or numbered caption
 to identify the current window. It follows the cursor into a recognised
 pane or region@comma{} even when one multiplexer runs inside the other.
-Changes to the clock or another pane stay quiet. Switching panes or
-opening a recognised window chooser cancels outstanding feedback.
+Changes to the clock or an inactive pane stay quiet. Emacsvox cancels
+pending feedback when you change panes@comma{} switch windows or open a
+recognised window chooser.
 
-Try these steps in a shell with a visible status bar or caption.
+In @code{tmux}@comma{} a numbered window can contain several panes. To try the
+default keys@comma{} start with one pane in semi-character or character mode.
+Press @kbd{C-b}@comma{} release it@comma{} then press the next key.
+
+@enumerate
+@item
+Press @kbd{C-b "} (double quote) to split the window into two panes.
+You hear “Split@comma{} bottom pane”. For side-by-side panes@comma{} use @kbd{C-b %}
+(percent) instead. You hear “Split@comma{} right pane”.
+@item
+Press @kbd{C-b o} to move to the next pane. In a top and bottom split@comma{}
+you hear “Top pane”. Press it again to hear “Bottom pane”.
+@item
+If you have several windows@comma{} use @kbd{C-b n} or @kbd{C-b p} for the next
+or previous window. You hear its number and@comma{} if it is split@comma{} the
+active pane's position@comma{} for example “Window 0@comma{} top pane”.
+@end enumerate
+
+The announcement leaves out the title@comma{} prompt and pane contents.
+Press @kbd{C-e q b} to read the active pane. Emacsvox needs a recognisable
+numbered @code{tmux} status bar and clear pane boundaries. If a move stays
+silent@comma{} press @kbd{C-e q e} to check the layout and speech settings.
+To read the @code{tmux} manual in Emacs@comma{} use @kbd{M-x man @key{RET} tmux @key{RET}} in
+semi-character mode. You can also run @code{man tmux} at the shell.
+
+Try these steps at a shell prompt in either @code{tmux} or GNU Screen.
 
 @enumerate
 @item
@@ -10736,6 +10763,8 @@ press @kbd{C-e q r} and then @kbd{p}. Press @kbd{q} to return.
 Each EAT process starts with Automatic for both choices. Use @kbd{C-e S t}
 for shell editing@comma{} finder queries and edits in dialogue fields. Use
 @kbd{C-e S o} for shell replies@comma{} pages@comma{} controls and Git staging questions.
+With foreground speech on@comma{} Automatic and On also announce @code{tmux} pane
+and window changes at any verbosity in both application profiles.
 In either list press a number@comma{} then @kbd{q} to close the menu.
 
 @itemize

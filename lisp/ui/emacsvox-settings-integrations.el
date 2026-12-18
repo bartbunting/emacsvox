@@ -282,6 +282,8 @@ Each process starts on Automatic.  Save defaults leaves this choice out."
 Automatic follows recognised tmux and GNU Screen windows in the
 Terminal profile.  On also permits other layouts and an empty Return
 in line mode at a recognised prompt.  Apps can imitate a shell.
+With foreground speech on, both choices announce recognised tmux
+pane and window changes in either profile.
 Direct applications, including whiptail and dialog, still use foreground
 speech at normal or verbose detail.  Each process starts on Automatic.
 Save defaults omits this choice."

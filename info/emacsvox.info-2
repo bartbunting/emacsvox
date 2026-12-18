@@ -4848,11 +4848,11 @@ opens the integration chooser, and ‘C-e H /’ finds individual controls.
    • ‘a’ chooses the application profile for this terminal session.
    • ‘t’ chooses when to follow typing, horizontal movement, deletion
      and inline completion on alternate screens.
-   • ‘o’ chooses when to read shell replies, pages, controls and Git
-     staging questions on alternate screens.  See *note full-screen
-     applications: (emacsvox)EAT Full-screen Applications. for the
-     difference between Automatic and On, including the effect on empty
-     input in line mode.
+   • ‘o’ controls automatic output on alternate screens, including
+     announcements when you move between ‘tmux’ panes or windows.  See
+     *note full-screen applications: (emacsvox)EAT Full-screen
+     Applications. for the difference between Automatic and On,
+     including the effect on empty input in line mode.
 
    Arrows announce values and ‘<RET>’ activates a control.  Choice lists
 start on the current value.  Browse without applying a change, then
@@ -5059,10 +5059,31 @@ With ‘tmux’ or GNU Screen, you can work in several shells in one
 terminal.  Emacsvox uses the visible status bar or numbered caption to
 identify the current window.  It follows the cursor into a recognised
 pane or region, even when one multiplexer runs inside the other.
-Changes to the clock or another pane stay quiet.  Switching panes or
-opening a recognised window chooser cancels outstanding feedback.
+Changes to the clock or an inactive pane stay quiet.  Emacsvox cancels
+pending feedback when you change panes, switch windows or open a
+recognised window chooser.
 
-   Try these steps in a shell with a visible status bar or caption.
+   In ‘tmux’, a numbered window can contain several panes.  To try the
+default keys, start with one pane in semi-character or character mode.
+Press ‘C-b’, release it, then press the next key.
+
+  1. Press ‘C-b "’ (double quote) to split the window into two panes.
+     You hear “Split, bottom pane”.  For side-by-side panes, use ‘C-b %’
+     (percent) instead.  You hear “Split, right pane”.
+  2. Press ‘C-b o’ to move to the next pane.  In a top and bottom split,
+     you hear “Top pane”.  Press it again to hear “Bottom pane”.
+  3. If you have several windows, use ‘C-b n’ or ‘C-b p’ for the next or
+     previous window.  You hear its number and, if it is split, the
+     active pane's position, for example “Window 0, top pane”.
+
+   The announcement leaves out the title, prompt and pane contents.
+Press ‘C-e q b’ to read the active pane.  Emacsvox needs a recognisable
+numbered ‘tmux’ status bar and clear pane boundaries.  If a move stays
+silent, press ‘C-e q e’ to check the layout and speech settings.  To
+read the ‘tmux’ manual in Emacs, use ‘M-x man <RET> tmux <RET>’ in
+semi-character mode.  You can also run ‘man tmux’ at the shell.
+
+   Try these steps at a shell prompt in either ‘tmux’ or GNU Screen.
 
   1. In semi-character mode, type ‘echo hello’.  Press Left to hear “o”,
      then Right to hear “End of terminal row”.  Press ‘C-w’ to hear the
@@ -5099,7 +5120,9 @@ prompt, press ‘C-e q r’ and then ‘p’.  Press ‘q’ to return.
 Each EAT process starts with Automatic for both choices.  Use ‘C-e S t’
 for shell editing, finder queries and edits in dialogue fields.  Use
 ‘C-e S o’ for shell replies, pages, controls and Git staging questions.
-In either list press a number, then ‘q’ to close the menu.
+With foreground speech on, Automatic and On also announce ‘tmux’ pane
+and window changes at any verbosity in both application profiles.  In
+either list press a number, then ‘q’ to close the menu.
 
    • ‘1’ selects Automatic.  Emacsvox follows recognised ‘tmux’ and GNU
      Screen windows.  A hidden or customised status bar can prevent
@@ -5658,26 +5681,3 @@ character mode, press ‘C-t C-t’ to send a literal ‘C-t’ to the program.
    To close a settings menu or leave dedicated review, press ‘q’ while
 that interface is active.  Once you return to the terminal, the program
 has its own commands for quitting.
-
-
-File: emacsvox.info,  Node: Term Speech Feedback,  Next: Reviewing The Term Screen,  Prev: Term Input Modes,  Up: Running Terminal Based Applications
-
-13.3 Automatic Speech Feedback
-==============================
-
-Press ‘C-t C-q’ to turn automatic speech off or on in this Term buffer.
-It starts enabled.  The option is ‘emacsvox-eterm-autospeak’.  The older
-spelling ‘eterm-autospeak’ is not an Emacsvox variable.
-
-   A Term buffer must be displayed in a live window for automatic output
-speech.  A hidden buffer can keep running silently.  EAT also checks
-which buffer is selected and whether Emacs has keyboard focus.
-
-   In line mode, Emacsvox reads each new stretch of output together.  In
-character mode it follows changes on screen and the terminal cursor.
-You may hear a character, a word, a movement or the line you reach.  New
-activity can interrupt speech.
-
-   Term handles rapidly changing output, completion and alternate
-screens differently from EAT.  If a redraw is hard to follow or speech
-stops too soon, use the review commands below.

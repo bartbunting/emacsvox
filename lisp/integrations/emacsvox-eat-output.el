@@ -268,6 +268,7 @@ INSERT means more input may extend the last pasted row."
   ;; A status refresh can leave the last decision relevant. A new
   ;; input cannot inherit a result from an earlier key.
   (setq emacsvox-eat--last-decision nil
+        emacsvox-eat--pending-tmux-origin nil
         emacsvox-eat--interaction-interrupted emacsvox-eat--interpretation-paused)
   ;; A fresh key can replace the document before its resize completes.
   (when (plist-get emacsvox-eat--screen-snapshot :pager-resize)

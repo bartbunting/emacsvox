@@ -103,6 +103,8 @@ EAT.  Load 'emacsvox-eat' rather than requiring this module directly.
      Automatic follows recognised tmux and GNU Screen windows.  On also
      permits other layouts and enables sending an empty Return at a confirmed
      line-mode shell prompt.  Other programs can imitate that prompt.
+     With foreground speech enabled, Automatic and On announce recognised
+     tmux pane and window changes in both the Terminal and Vim profiles.
      Off suppresses alternate output.  Direct pages, controls and Git staging
      questions still use foreground speech at normal or verbose detail.
      Toggle based on the current layout, or enable with a positive prefix

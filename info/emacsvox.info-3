@@ -14,6 +14,29 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: Term Speech Feedback,  Next: Reviewing The Term Screen,  Prev: Term Input Modes,  Up: Running Terminal Based Applications
+
+13.3 Automatic Speech Feedback
+==============================
+
+Press ‘C-t C-q’ to turn automatic speech off or on in this Term buffer.
+It starts enabled.  The option is ‘emacsvox-eterm-autospeak’.  The older
+spelling ‘eterm-autospeak’ is not an Emacsvox variable.
+
+   A Term buffer must be displayed in a live window for automatic output
+speech.  A hidden buffer can keep running silently.  EAT also checks
+which buffer is selected and whether Emacs has keyboard focus.
+
+   In line mode, Emacsvox reads each new stretch of output together.  In
+character mode it follows changes on screen and the terminal cursor.
+You may hear a character, a word, a movement or the line you reach.  New
+activity can interrupt speech.
+
+   Term handles rapidly changing output, completion and alternate
+screens differently from EAT.  If a redraw is hard to follow or speech
+stops too soon, use the review commands below.
+
+
 File: emacsvox.info,  Node: Reviewing The Term Screen,  Next: Term Help And Recovery,  Prev: Term Speech Feedback,  Up: Running Terminal Based Applications
 
 13.4 Reviewing The Term Screen
@@ -4763,7 +4786,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * Agent Shell, hearing a conversation on two devices: Agent Shell Speech And Privacy.
                                                               (line  36)
 * alsamixer, EAT:                        EAT Full-screen Applications.
-                                                              (line 213)
+                                                              (line 236)
 * alternate screen, EAT:                 EAT Full-screen Applications.
                                                               (line   6)
 * application feedback, unexpected:      Feedback Differs Between Buffers.
@@ -4785,7 +4808,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * audio formatting:                      Context-Sensitive Interaction.
                                                               (line  15)
 * audio mixer, EAT:                      EAT Full-screen Applications.
-                                                              (line 213)
+                                                              (line 236)
 * auditory icon, meaning:                Presentation Resource Terms.
                                                               (line   6)
 * Aural Doctor:                          Presentation Troubleshooting.
@@ -4821,7 +4844,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * character speech rate:                 Reading Scope And Punctuation.
                                                               (line  43)
 * checklists, EAT:                       EAT Full-screen Applications.
-                                                              (line 159)
+                                                              (line 182)
 * clipboard security, EAT:               EAT Clipboard Trust. (line   6)
 * clipboard, exchanging text:            Copying Through The Clipboard.
                                                               (line   6)
@@ -4872,7 +4895,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * diagrams, following a flowchart:       Browsing Structure.  (line  53)
 * dialog, EAT:                           EAT Full-screen Applications.
-                                                              (line 159)
+                                                              (line 182)
 * did my change succeed:                 Unconfirmed Speech Changes.
                                                               (line   6)
 * directories, browsing:                 Working With Files.  (line   6)
@@ -4939,11 +4962,11 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line 178)
 * frozen EAT review:                     EAT Screen Review.   (line  62)
 * fuzzy finder, EAT:                     EAT Full-screen Applications.
-                                                              (line 139)
+                                                              (line 162)
 * fzf, EAT:                              EAT Full-screen Applications.
-                                                              (line 139)
+                                                              (line 162)
 * git add -p, EAT:                       EAT Full-screen Applications.
-                                                              (line 191)
+                                                              (line 214)
 * glossary:                              Emacsvox Terminology.
                                                               (line   6)
 * GNU Screen, EAT:                       EAT Full-screen Applications.
@@ -4977,7 +5000,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * kill, meaning:                         Editing Terms.       (line   6)
 * learning Emacsvox:                     Guided Tutorial.     (line   6)
 * less, EAT:                             EAT Full-screen Applications.
-                                                              (line 107)
+                                                              (line 130)
 * line echo:                             Controlling Echo.    (line   6)
 * line mode, Term:                       Term Input Modes.    (line   6)
 * lost speech:                           Finding Reading Tasks.
@@ -5056,10 +5079,12 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * PaddleOCR:                             Desktop Applications.
                                                               (line  45)
 * pagers, EAT:                           EAT Full-screen Applications.
-                                                              (line 107)
+                                                              (line 130)
 * palette inheritance:                   Voices And Routing.  (line   6)
 * palette, meaning:                      Presentation Resource Terms.
                                                               (line   6)
+* panes and windows, tmux:               EAT Full-screen Applications.
+                                                              (line  17)
 * password input, EAT:                   EAT Passwords And Privacy.
                                                               (line   6)
 * passwords, terminal:                   Finding Application Tasks.
@@ -5221,7 +5246,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line  65)
 * SSH, EAT:                              EAT Input Modes.     (line   6)
 * staging changes, EAT:                  EAT Full-screen Applications.
-                                                              (line 191)
+                                                              (line 214)
 * starting Notmuch:                      Starting Notmuch.    (line   6)
 * startup palette:                       Saving And Startup.  (line   6)
 * startup selection:                     Speech And Settings Terms.
@@ -5341,7 +5366,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * which voice setting to change:         Choosing A Presentation Change.
                                                               (line   6)
 * whiptail, EAT:                         EAT Full-screen Applications.
-                                                              (line 159)
+                                                              (line 182)
 * why did it paste a filename:           Finding Problem Tasks.
                                                               (line   6)
 * widgets, Notmuch Hello:                Notmuch Hello And Searches.

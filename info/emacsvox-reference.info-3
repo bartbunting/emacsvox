@@ -8288,7 +8288,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
                                                              (line  236)
 * C-e q l:                               emacsvox-eat-review.
                                                              (line  203)
-* C-e q m:                               emacsvox-eat-core.  (line   74)
+* C-e q m:                               emacsvox-eat-core.  (line   76)
 * C-e q p:                               emacsvox-eat-review.
                                                              (line  227)
 * C-e q r:                               emacsvox-eat-review.
@@ -8300,7 +8300,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e q v:                               emacsvox-eat-core.  (line   17)
 * C-e q x:                               emacsvox-eat-review.
                                                              (line  252)
-* C-e q z:                               emacsvox-eat-core.  (line   86)
+* C-e q z:                               emacsvox-eat-core.  (line   88)
 * C-e R:                                 emacsvox-speak.     (line  261)
 * C-e r:                                 emacsvox-speak.     (line  273)
 * C-e RET:                               emacsvox-websearch. (line   47)
@@ -10805,16 +10805,16 @@ Function Index
                                                              (line   41)
 * emacsvox-eat-toggle-alternate-screen-output <1>: emacsvox-eat-core.
                                                              (line   43)
-* emacsvox-eat-toggle-autospeak:         emacsvox-eat-core.  (line   59)
-* emacsvox-eat-toggle-autospeak <1>:     emacsvox-eat-core.  (line   60)
+* emacsvox-eat-toggle-autospeak:         emacsvox-eat-core.  (line   61)
+* emacsvox-eat-toggle-autospeak <1>:     emacsvox-eat-core.  (line   62)
 * emacsvox-eat-toggle-background-monitoring: emacsvox-eat-core.
-                                                             (line   71)
+                                                             (line   73)
 * emacsvox-eat-toggle-background-monitoring <1>: emacsvox-eat-core.
-                                                             (line   75)
+                                                             (line   77)
 * emacsvox-eat-toggle-interpretation-pause: emacsvox-eat-core.
-                                                             (line   84)
+                                                             (line   86)
 * emacsvox-eat-toggle-interpretation-pause <1>: emacsvox-eat-core.
-                                                             (line   87)
+                                                             (line   89)
 * emacsvox-ediff-speak-current-difference: emacsvox-ediff.   (line   25)
 * emacsvox-ediff-speak-current-difference <1>: emacsvox-ediff.
                                                              (line   26)

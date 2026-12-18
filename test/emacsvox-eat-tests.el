@@ -2246,14 +2246,15 @@ the status above the shell."
     (list (lambda ()
             (setq-local emacsvox-eat--alternate-screen-editing t
                         emacsvox-character-echo t)))
-    '((:key ?x) "\e[6;1H[0] 1:bash*\e[1;7Hx" (:wait 100) (:speech)
+    '((:key ?x) "\e[6;1H[0] 1:bash*\e[1;7Hx" (:wait 100) (:speech "Window 1")
       (:key ?y) "y" (:wait 100) (:speech ?y)
-      "\e[6;1H[0] 2:bash*\e[H$ \e[K" (:wait 100) (:speech)
+      "\e[6;1H[0] 2:bash*\e[H$ \e[K" (:wait 100) (:speech "Window 2")
       (:key ?z) "z" (:wait 100) (:speech ?z) (:sent "xyz")))))
 
 (ert-deftest emacsvox-eat-alternate-shell-window-change ()
   "A different window cannot answer Return or Tab, even at the same prompt."
-  (dolist (pair '(("[0] 0:bash*" "[0] 1:bash*") ("0 bash" "1 bash")))
+  (dolist (pair '(("[0] 0:bash*" "[0] 1:bash*" (:speech "Window 1"))
+                  ("0 bash" "1 bash" (:speech))))
     (dolist (tab '(nil t))
       (emacsvox-eat-test--replay
        40 6
@@ -2263,7 +2264,7 @@ the status above the shell."
               (if tab '(:key ?\t) '(:key ?\r))
               (concat "\e[6;1H" (emacsvox-eat-test--status-row (cadr pair))
                       (if tab "\e[1;12Hc/" "\e[2;1Hother window\r\nhost$ "))
-              '(:wait 100) '(:speech) (if tab '(:sent "\t") '(:sent "\r"))))))))
+              '(:wait 100) (nth 2 pair) (if tab '(:sent "\t") '(:sent "\r"))))))))
 
 (ert-deftest emacsvox-eat-alternate-shell-clear-checks-last-row ()
   "A display with no outer status needs an empty final row after clear."
@@ -2794,6 +2795,117 @@ SECOND selects the bottom or right region.  Each region has five rows."
             '(:key ?\r) (view '("host$ ") "G") '(:wait 100)
             '(:speech "host$ ") '(:sent "\t\r\r"))))))))
 
+(ert-deftest emacsvox-eat-tmux-split-and-select-panes ()
+  "Speak the destination once, even when both shells have the same prompt."
+  (dolist (vertical '(nil t))
+    (let ((height (if vertical 6 12))
+          (key (if vertical ?% ?\"))
+          (first (if vertical "Left pane" "Top pane"))
+          (second (if vertical "Right pane" "Bottom pane"))
+          (other (if vertical "\e[1;28H" "\e[7;7H")))
+      (emacsvox-eat-test--replay
+       41 height
+       (list (format "\e[?1049h\e[%d;1H[0] 0:bash*\e[Hhost$ " height)
+             '(:wait 100) '(:speech)
+             '(:key ?\C-b) (list :key key)
+             (emacsvox-eat-test--pane (if vertical 'tmux-v 'tmux-h) '("host$ ") "private" t)
+             '(:wait 15) "\e[Hhost$ " other
+             '(:wait 100) (list :speech (concat "Split, " (downcase second)))
+             '(:key ?\C-b) '(:key ?o) "\e[1;7H"
+             '(:wait 100) (list :speech first)
+             '(:key ?\C-b) '(:key ?o) other
+             '(:wait 100) (list :speech second)
+             "\e[2;1Hnew text" other '(:wait 100) '(:speech)
+             (list :sent (concat "\C-b" (string key) "\C-bo\C-bo")))))))
+
+(ert-deftest emacsvox-eat-tmux-repeated-splits-and-resizes ()
+  "Count a new divider once. Moving one or unzooming is not a split."
+  (let ((rule (make-string 41 ?─)))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" (emacsvox-eat-test--pane 'tmux-h '("host$ ") "other" t))
+           '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?\")
+           (concat "\e[9;1H" rule "\e[10;1Hhost$ ") '(:wait 100) '(:speech "Split, bottom pane")
+           '(:key ?\C-b) '(:key ?o) "\e[1;7H" '(:wait 100) '(:speech "Top pane")
+           '(:key ?\C-b) '(:key ?o) "\e[7;7H" '(:wait 100) '(:speech "Middle pane")
+           (concat "\e[6;1H\e[2K\e[5;1H" rule "\e[7;7H") '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?z) "\e[2J\e[12;1H[0] 0:bash*Z\e[Hhost$ " '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?z) (emacsvox-eat-test--pane 'tmux-h '("host$ ") "other" t)
+           '(:wait 100) '(:speech) '(:sent "\C-b\"\C-bo\C-bo\C-bz\C-bz")))))
+
+(ert-deftest emacsvox-eat-tmux-window-and-pane-position ()
+  "Window changes include the position when returning to a split window."
+  (let ((split (emacsvox-eat-test--pane 'tmux-h '("host$ ") "private")))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" split) '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?n)
+           "\e[2J\e[Hhost$ \e[12;1H[0] 0:bash- 12:private*\e[1;7H"
+           '(:wait 100) '(:speech "Window 12")
+           "\e[12;1H[0] 0:bash- 12:edit* 12:00\e[1;7H"
+           '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?p) split '(:wait 100) '(:speech "Window 0, top pane")
+           '(:sent "\C-bn\C-bp")))))
+
+(ert-deftest emacsvox-eat-tmux-top-bar-and-mixed-splits ()
+  "A partial horizontal divider inside a column uses terminal coordinates."
+  (emacsvox-eat-test--replay
+   41 8
+   (list (lambda () (setq emacsvox-eat-verbosity 'terse
+                          emacsvox-eat--alternate-screen-editing nil))
+         (concat "\e[?1049h[0] 0:bash*"
+                 (cl-loop for row from 2 to 8 concat (format "\e[%d;21H│" row))
+                 "\e[2;1Hhost$ \e[2;22Hother$ \e[2;7H")
+         '(:wait 100) '(:speech)
+         '(:key ?\C-b) '(:key ?\") (concat "\e[5;1H" (make-string 20 ?─) "┤\e[6;1Hhost$ ")
+         '(:wait 100) '(:speech "Split, bottom left pane")
+         '(:key ?\C-b) '(:key ?o) "\e[2;29H" '(:wait 100) '(:speech "Right pane")
+         '(:key ?\C-b) '(:key ?o) "\e[2;7H" '(:wait 100) '(:speech "Top left pane")
+         (lambda () (should (string-match-p "tmux position" (emacsvox-eat--explain-view))))
+         '(:sent "\C-b\"\C-bo\C-bo"))))
+
+(ert-deftest emacsvox-eat-tmux-only-the-final-position ()
+  "A transient cursor, a change of focus or new input can displace a move."
+  (emacsvox-eat-test--replay
+   41 12
+   (list (concat "\e[?1049h" (emacsvox-eat-test--pane 'tmux-h '("host$ ") "private"))
+         '(:wait 100) '(:speech)
+         "\e[7;7H" '(:wait 10) "\e[1;7H" '(:wait 100) '(:speech)
+         "\e[7;7H" '(:wait 10)
+         (lambda ()
+           (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () nil)))
+             (emacsvox-eat--check-foreground)))
+         '(:wait 100) '(:speech)
+         "\e[1;7H" '(:wait 10) '(:key ?\C-b) '(:key ?o)
+         "\e[7;7H" '(:wait 100) '(:speech "Bottom pane")
+         "\e[1;7H" '(:wait 10) '(:key ?\C-b) '(:key ?n)
+         "\e[2J\e[12;1H[0] 1:private*\e[Hhost$ " '(:wait 100) '(:speech "Window 1")
+         '(:sent "\C-bo\C-bn"))))
+
+(ert-deftest emacsvox-eat-tmux-quiet-or-interrupted-switch ()
+  "An interrupted or ineligible switch never speaks on a later redraw."
+  (dolist (case '(stop off output pause unrecognised))
+    (ert-info ((format "%s" case))
+      (emacsvox-eat-test--replay
+       41 12
+       (list (concat "\e[?1049h" (emacsvox-eat-test--pane 'tmux-h '("host$ ") "private")
+                     (when (eq case 'unrecognised) "\e[12;1H\e[2K\e[1;7H"))
+             '(:wait 100) '(:speech)
+             (lambda ()
+               (pcase case
+                 ('off (setq emacsvox-eat-autospeak nil))
+                 ('output (setq emacsvox-eat--alternate-screen-output nil))
+                 ('pause (setq emacsvox-eat--interpretation-paused t))))
+             '(:key ?\C-b) '(:key ?o) "\e[7;7H" '(:wait 10)
+             (lambda ()
+               (when (eq case 'stop)
+                 (let ((this-command 'tts-stop)) (emacsvox-eat--before-command)))
+               (setq emacsvox-eat-autospeak t emacsvox-eat--interpretation-paused nil
+                     emacsvox-eat--alternate-screen-output 'automatic))
+             '(:wait 120) "\e[Hchanged\e[7;7H" '(:wait 100) '(:speech)
+             '(:sent "\C-bo"))))))
+
 (ert-deftest emacsvox-eat-panes-quick-next-key ()
   "A key can arrive after the opening redraw but before speech is due.
 Keep the new page and never announce the superseded opening page."
@@ -2937,9 +3049,15 @@ Keep the new page and never announce the superseded opening page."
            (emacsvox-eat-test--pane layout '("one" "two" "three" "four" ":") "B")
            '(:wait 100) '(:speech "one\ntwo\nthree\nfour")
            '(:key ?\s) (emacsvox-eat-test--pane layout '("new" "pane" "private" "row" ":") "A" t)
-           '(:wait 100) '(:speech) '(:key ?\s)
+           '(:wait 100)
+           (pcase layout ('tmux-h '(:speech "Bottom pane")) ('tmux-v '(:speech "Right pane"))
+                  (_ '(:speech)))
+           '(:key ?\s)
            (emacsvox-eat-test--pane layout '("five" "six" "seven" "eight" ":") "B")
-           '(:wait 100) '(:speech) '(:sent "\r  ")))))
+           '(:wait 100)
+           (pcase layout ('tmux-h '(:speech "Top pane")) ('tmux-v '(:speech "Left pane"))
+                  (_ '(:speech)))
+           '(:sent "\r  ")))))
 
 (defun emacsvox-eat-test--finder (query choices matches &optional preview reverse offset)
   "Render a finder for QUERY with visible CHOICES and MATCHES out of three.
@@ -3282,7 +3400,8 @@ REVERSE places the query above the list. OFFSET reserves extra shell rows."
               ('window "\e[28;1H[0] 1:bash*\e[10;16H"))
             (concat "n\r\n@@ -20 +20 @@\r\n-stale\r\n+other\r\n"
                     (emacsvox-eat-test--staging-question 2 2))
-            '(:wait 120) '(:speech) '(:sent "\rn"))))))
+            '(:wait 120) (if (eq interrupt 'window) '(:speech "Window 1") '(:speech))
+            '(:sent "\rn"))))))
 
 (ert-deftest emacsvox-eat-patch-bounded-changes ()
   "Keep the question audible after the ordinary output limit."
@@ -3642,7 +3761,7 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
                 ('stop (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command)))))
               (concat "n\r\n@@ -10 +10 @@\r\n-first\r\n+last\r\n"
                       (emacsvox-eat-test--staging-question 2 2))
-              '(:wait 120) '(:speech)
+              '(:wait 120) (if (eq boundary 'window) '(:speech "Window 1") '(:speech))
               '(:key ?n)
               (concat "\e[2J\e[18;1H[0] " (if (eq boundary 'window) "1" "0") ":git* \e[H"
                       "--- a/next\r\n+++ b/next\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n"
@@ -3956,13 +4075,15 @@ Override the Item header with ITEM for a partial redraw."
 
 (ert-deftest emacsvox-eat-pager-replay-discard-old-window ()
   "A window switch invalidates pager recognition even at the same colon."
-  (dolist (pair '(("[0] 0:less*" "[0] 0:less- 1:tool*") ("0 bash" "1 bash")))
+  (dolist (pair '(("[0] 0:less*" "[0] 0:less- 1:tool*" (:speech "Window 1"))
+                  ("0 bash" "1 bash" (:speech))))
     (emacsvox-eat-test--replay
      40 6
      (append
       (emacsvox-eat-test--pager-start (car pair))
-      (list (concat "\e[6;1H" (emacsvox-eat-test--status-row (cadr pair)) "\e[5;2H"))
-      '((:wait 100) (:key ?\s) "\e[Ha\e[K\r\nb\e[K\r\nc\e[K\r\nd\e[K\r\n:"
+      (list (concat "\e[6;1H" (emacsvox-eat-test--status-row (cadr pair)) "\e[5;2H")
+            '(:wait 100) (nth 2 pair))
+      '((:key ?\s) "\e[Ha\e[K\r\nb\e[K\r\nc\e[K\r\nd\e[K\r\n:"
         (:wait 100) (:speech) (:sent "\r "))))))
 
 (ert-deftest emacsvox-eat-pager-replay-clock-and-window-change ()
@@ -3976,7 +4097,7 @@ Override the Item header with ITEM for a partial redraw."
         (list (list :key key)
               (if switch "\e[6;1H[0] 1:tool* 12:01\e[5;2H"
                 "\e[6;1H[0] 0:less* 12:01\e[5;2H")
-              '(:wait 120) '(:speech)
+              '(:wait 120) (if switch '(:speech "Window 1") '(:speech))
               (if (eq key ?\r) "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n:"
                 "\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:")
               '(:wait 100)
@@ -8286,7 +8407,7 @@ With QUOTE, use the semi-character quoted input command."
      (list "\e[?1049h\e[6;1H[0] 0:bash* 12:00\e[Hone\r\ntwo\r\nthree\r\nfour\r\n:"
            '(:wait 125) '(:speech) '(:key down)
            (concat "\e[6;1H[0] " (if switch "1" "0") ":bash* 12:01\e[5;2H")
-           '(:wait 110) '(:speech)
+           '(:wait 110) (if switch '(:speech "Window 1") '(:speech))
            "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n:"
            '(:wait 100) (if switch '(:speech) '(:speech "five")) '(:sent "\e[B")))))
 
@@ -8846,15 +8967,16 @@ With QUOTE, use the semi-character quoted input command."
     (send "\e[3;1H-- VISUAL --    1,1 Top\e[H" ?v)
     (should emacsvox-eat--vim-anchor)
     (key ?y)
-    (should-not (send "\e[2J\e[Hhost$ \e[4;1H[0] 1:bash*\e[1;7H"))
+    (should (equal (send "\e[2J\e[Hhost$ \e[4;1H[0] 1:bash*\e[1;7H") '("Window 1")))
     (should-not emacsvox-eat--vim-keys)
     (should-not emacsvox-eat--vim-anchor)
     (should (eq emacsvox-eat-application-profile 'vim))
     (should-not (send "j" ?j))
     (should-not (send "\e[2;1Hother\e[2;1H" ?j))
-    (should-not (send "\e[2J\e[Halpha\e[2;1Hbeta\e[3;1H1,1 All\e[4;1H[0] 0:vim*\e[H"))
+    (should (equal (send "\e[2J\e[Halpha\e[2;1Hbeta\e[3;1H1,1 All\e[4;1H[0] 0:vim*\e[H")
+                   '("Window 0")))
     (should (equal (send "\e[3;1H2,1 All\e[2;1H" ?j) '("beta")))
-    (should-not (send "\e[2J\e[Halpha\e[2;1Hbeta\e[4;1H[0] 1:other*\e[H"))
+    (should (equal (send "\e[2J\e[Halpha\e[2;1Hbeta\e[4;1H[0] 1:other*\e[H") '("Window 1")))
     (emacsvox-eat--set-application-profile 'vim)
     (should (equal (send "\e[2;1H" ?j) '("beta")))))
 

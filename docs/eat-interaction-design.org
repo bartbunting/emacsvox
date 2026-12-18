@@ -171,10 +171,16 @@ layers. A recognised outer status line can remain in the view. Use
 Vim's own splits and status lines belong inside these bounds.
 
 A confirmed switch ends the old interaction even if both windows show
-identical prompts. A clock refresh leaves it alone. When the multiplexer
-itself opens a command prompt or window chooser, suspend interpretation
-of keys by the application underneath. Check the destination afresh
-when the chooser closes.
+identical prompts. A clock refresh leaves it alone. In a numbered tmux
+window, announce the destination once the cursor and dividers settle.
+Give the pane position and add the window number when it changes.
+Announce a split when a new divider cuts the previous pane. Moving a
+divider or restoring a zoomed pane can change the bounds without a
+split. Leave titles and pane contents for explicit review.
+
+When the multiplexer opens a command prompt or window chooser, suspend
+interpretation of keys by the application underneath. Check the
+destination afresh when the chooser closes.
 
 ** Follow nested sessions
 
@@ -221,11 +227,11 @@ Automatic is the starting choice for both editing and output in each
 process. Require a recognised window number in the current status line,
 caption or enclosing layout. A clock alone cannot enable either. Editing
 also needs a shell field, finder query or visible dialogue field.
-Output covers shell replies, pages, control results and Git staging
-questions. On permits other layouts subject to the same checks on the
-result. Off suppresses that category in the multiplexer. Both choices
-leave direct application results and Vim independent. The focused
-settings menu can restore Automatic.
+Output covers tmux position announcements, shell replies, pages,
+control results and Git staging questions. On permits other layouts
+subject to the same checks on the result. Off suppresses that category
+in the multiplexer. Direct application results and Vim editing remain
+independent. The focused settings menu can restore Automatic.
 
 Only explicit On for output permits the empty Return workaround in line
 mode. Keep its separate prompt and input checks even when the layout

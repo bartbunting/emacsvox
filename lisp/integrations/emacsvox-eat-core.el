@@ -391,6 +391,7 @@ Do nothing when an input start is already known for the current prompt."
         emacsvox-eat--pending-screen-baseline nil
         emacsvox-eat--pending-screen-diff nil
         emacsvox-eat--pending-alternate-screen-transitions nil
+        emacsvox-eat--pending-tmux-origin nil
         emacsvox-eat--pending-follow-live-p nil
         emacsvox-eat--pending-automatic-p nil
         emacsvox-eat--pending-user-input-p nil
@@ -648,6 +649,7 @@ the terminal still existed instead of consulting its deleted cursor."
               (baseline emacsvox-eat--pending-screen-baseline)
               (diff emacsvox-eat--pending-screen-diff)
               (snapshot emacsvox-eat--screen-snapshot)
+              (tmux-origin emacsvox-eat--pending-tmux-origin)
               (collected-output (emacsvox-eat--collected-output-text))
               (output-observed emacsvox-eat--output-observed-p)
               (navigation emacsvox-eat--pending-navigation-intent)
@@ -662,6 +664,7 @@ the terminal still existed instead of consulting its deleted cursor."
                 emacsvox-eat--pending-screen-baseline nil
                 emacsvox-eat--pending-screen-diff nil
                 emacsvox-eat--pending-alternate-screen-transitions nil
+                emacsvox-eat--pending-tmux-origin nil
                 emacsvox-eat--pending-follow-live-p nil
                 emacsvox-eat--pending-automatic-p nil
                 emacsvox-eat--pending-user-input-p nil
@@ -700,6 +703,17 @@ the terminal still existed instead of consulting its deleted cursor."
               (setq diff (plist-put diff :deletion deletion)))
             (let ((live (if terminal-exiting-p followed-live-p (emacsvox-eat--following-live-p))))
               (cond
+               ((and live tmux-origin (not terminal-exiting-p) (not alternate-screen-transitions))
+                ;; Only orient the listener.  A redraw of the destination
+                ;; cannot be a reply from the shell or editor we left.
+                (when-let* ((emacsvox-eat-autospeak) (emacsvox-eat--automatic-feedback-allowed-p)
+                            (emacsvox-eat--alternate-screen-output)
+                            (destination (emacsvox-eat--tmux-location snapshot emacsvox-eat--outer-screen))
+                            (text (emacsvox-eat--tmux-change tmux-origin destination)))
+                  (emacsvox-eat--diagnose-output 'presentation-selected 'tmux-position)
+                  (emacsvox-eat--submit
+                   text (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
+                   'navigation nil 'replaceable (emacsvox-eat--terminal-delivery-key 'focus))))
                ((and (eq emacsvox-eat-application-profile 'vim)
                      (or (null alternate-screen-transitions) (not (plist-get snapshot :alternate-screen))
                          (emacsvox-eat--vim-resuming-p)))
@@ -807,7 +821,8 @@ output remains eligible."
   (when (or emacsvox-eat--alternate-submission emacsvox-eat--activity-action
             emacsvox-eat--vim-keys emacsvox-eat--completion-snapshot emacsvox-eat--deletion-intent
             emacsvox-eat--pending-user-input-p emacsvox-eat--recent-input
-            emacsvox-eat--recent-navigation-intent emacsvox-eat--pending-alternate-screen-transitions)
+            emacsvox-eat--recent-navigation-intent emacsvox-eat--pending-alternate-screen-transitions
+            emacsvox-eat--pending-tmux-origin)
     (setq emacsvox-eat--interaction-interrupted t)
     (emacsvox-eat--cancel-quiescence)
     (emacsvox-eat--discard-automatic-feedback)
@@ -824,26 +839,32 @@ Other commands can interrupt speech internally while sending a key."
   "Capture and aggregate the current EAT screen without producing speech."
   ;; An echo split across updates can look like a progress indicator.
   ;; End the burst without retaining or classifying the protected row.
-  (when-let* ((new (if (eq emacsvox-eat--output-skip-row-p 'protected)
-                       (progn (emacsvox-eat--cancel-quiescence) nil)
-                     (let* ((before emacsvox-eat--outer-screen)
-                            (pager (or (plist-get emacsvox-eat--screen-snapshot :pager)
-                                       (plist-get (plist-get emacsvox-eat--alternate-submission :pager-action)
-                                                  :area)))
-                            (view (emacsvox-eat--capture-view t (plist-get pager :direct))))
-                       (unless (and (emacsvox-eat--inactive-refresh-p
-                                     before emacsvox-eat--screen-snapshot view)
-                                    (emacsvox-eat--automatic-eligible-p))
-                         view)))))
-    (let ((old emacsvox-eat--screen-snapshot)
-          (navigation (emacsvox-eat--current-navigation-intent)))
+  (let* ((before emacsvox-eat--outer-screen)
+         (old emacsvox-eat--screen-snapshot)
+         (pager (or (plist-get old :pager)
+                    (plist-get (plist-get emacsvox-eat--alternate-submission :pager-action) :area)))
+         (new (if (eq emacsvox-eat--output-skip-row-p 'protected)
+                  (progn (emacsvox-eat--cancel-quiescence) nil)
+                (emacsvox-eat--capture-view t (plist-get pager :direct))))
+         (navigation (and new (emacsvox-eat--current-navigation-intent)))
+         (window-changed (emacsvox-eat--window-changed-p old new))
+         origin)
+    (when (and new (not (and (emacsvox-eat--inactive-refresh-p before old new)
+                             (emacsvox-eat--automatic-eligible-p))))
       ;; Never compare the contents of two different panes.  A switch
       ;; away and back can fit inside a single settling interval.
       (when (and (plist-get old :alternate-screen)
                  (plist-get new :alternate-screen)
                  (or (not (equal (plist-get old :layout) (plist-get new :layout)))
-                     (and (eq emacsvox-eat-application-profile 'vim)
-                          (emacsvox-eat--window-changed-p old new))))
+                     (and window-changed
+                          (or (eq emacsvox-eat-application-profile 'vim)
+                              (emacsvox-eat--tmux-location new emacsvox-eat--outer-screen)))))
+        (when (and emacsvox-eat--alternate-screen-output
+                   (or emacsvox-eat--pending-tmux-origin (not emacsvox-eat--interaction-interrupted))
+                   (equal (plist-get old :generation) (plist-get new :generation))
+                   (emacsvox-eat--automatic-eligible-p))
+          (setq origin (or emacsvox-eat--pending-tmux-origin
+                           (emacsvox-eat--tmux-location old before))))
         (emacsvox-eat--cancel-terminal-action)
         (emacsvox-eat--cancel-quiescence)
         (when (eq emacsvox-eat-application-profile 'vim)
@@ -851,6 +872,8 @@ Other commands can interrupt speech internally while sending a key."
           (setq emacsvox-eat--vim-suspended t))
         (emacsvox-eat--diagnose-output 'discarded 'window-changed)
         (setq old nil navigation nil
+              window-changed nil
+              emacsvox-eat--pending-prompt nil
               emacsvox-eat--input-start-row nil
               emacsvox-eat--input-row-offset nil
               emacsvox-eat--input-row-anchor nil
@@ -863,8 +886,13 @@ Other commands can interrupt speech internally while sending a key."
       (when (and emacsvox-eat--vim-suspended (emacsvox-eat--vim-visible-p new))
         ;; Start with this window's own baseline.  A mode change in a
         ;; different window does not answer the key that changed windows.
+        (setq origin (or origin emacsvox-eat--pending-tmux-origin))
         (emacsvox-eat--cancel-quiescence)
         (setq emacsvox-eat--vim-suspended nil old nil))
+      ;; Start a fresh burst from the destination.  Keep only the origin's
+      ;; geometry and window identity across a multi-step redraw.
+      (when origin
+        (setq emacsvox-eat--pending-tmux-origin origin old new))
       ;; Protected input drops the previous screen.  Use the new screen as
       ;; its own baseline so only independently collected replies can speak.
       (when (and (null old)
@@ -899,14 +927,14 @@ Other commands can interrupt speech internally while sending a key."
               ;; A notice answers this key without moving the document.
               (when (plist-get area :notice) (emacsvox-eat--cancel-submission)))
           (setq new (emacsvox-eat--resize-pager old new))))
-      ;; The prompt and cursor can look identical in two windows.  Check
-      ;; each observed switch, even if we switch back before settling.
-      (when (and (eq emacsvox-eat-application-profile 'terminal)
+      ;; A temporary notice or a resize can hide a caption.  Cancel
+      ;; outstanding actions without losing the pager's recovery state.
+      (when (and window-changed
+                 (eq emacsvox-eat-application-profile 'terminal)
                  (or emacsvox-eat--alternate-submission emacsvox-eat--completion-snapshot
                      emacsvox-eat--activity-action
                      emacsvox-eat--deletion-intent emacsvox-eat--pending-navigation-intent
-                     emacsvox-eat--input-start-row emacsvox-eat--recent-input navigation)
-                 (emacsvox-eat--window-changed-p old new))
+                     emacsvox-eat--input-start-row emacsvox-eat--recent-input navigation))
         (emacsvox-eat--cancel-terminal-action)
         (emacsvox-eat--diagnose-output 'discarded 'window-changed)
         (setq navigation nil
@@ -1021,6 +1049,7 @@ Other commands can interrupt speech internally while sending a key."
                  (zerop emacsvox-eat--collected-output-lines)
                  (null emacsvox-eat--unfinished-output)
                  (null emacsvox-eat--pending-prompt)
+                 (null emacsvox-eat--pending-tmux-origin)
                  (null emacsvox-eat--pending-alternate-screen-transitions))
             (emacsvox-eat--cancel-quiescence)
           (emacsvox-eat--schedule-quiescence))))))
@@ -1463,7 +1492,8 @@ Use `automatic', t or nil for automatic, on or off."
      (unless (eq value emacsvox-eat--alternate-screen-output)
        (emacsvox-eat--cancel-activity-action)
        (emacsvox-eat--cancel-submission)
-       (setq emacsvox-eat--alternate-screen-output value))))
+       (setq emacsvox-eat--pending-tmux-origin nil
+             emacsvox-eat--alternate-screen-output value))))
   value)
 
 (defun emacsvox-eat--toggle-alternate (kind argument)
@@ -1499,6 +1529,8 @@ to return to Automatic.  Frozen review controls its source terminal."
 Automatic follows recognised tmux and GNU Screen windows.  On also
 permits other layouts and enables sending an empty Return at a confirmed
 line-mode shell prompt.  Other programs can imitate that prompt.
+With foreground speech enabled, Automatic and On announce recognised
+tmux pane and window changes in both the Terminal and Vim profiles.
 Off suppresses alternate output.  Direct pages, controls and Git staging
 questions still use foreground speech at normal or verbose detail.
 Toggle based on the current layout, or enable with a positive prefix
@@ -1585,6 +1617,7 @@ Ordered output has already been sent.  Never stop a shared speech process."
             emacsvox-eat--collected-output emacsvox-eat--unfinished-output)
     (emacsvox-eat--diagnose-output 'discarded 'automatic-feedback-boundary))
   (setq emacsvox-eat--pending-automatic-p nil
+        emacsvox-eat--pending-tmux-origin nil
         emacsvox-eat--pending-prompt nil
         emacsvox-eat--prompt-eligible-p nil)
   (emacsvox-eat--interrupt-activity-action)

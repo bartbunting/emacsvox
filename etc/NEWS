@@ -21,6 +21,11 @@ Only explicit On for output enables the empty Return workaround in
 line mode. Hear pages and single lines in =less=, matches in =fzf=
 and selected controls in =alsamixer=. Choose Vim with ~C-e q a~.
 
+In =tmux=, press ~C-b "~ to hear “Split, bottom pane” or ~C-b %~
+to hear “Split, right pane”. Use ~C-b o~ to hear the pane you reach.
+When you change windows, you hear the window number and the active
+pane's position if the window is split.
+
 After a simple SSH login, completion and prompt feedback can follow
 the remote shell while the local prompt is still visible. Hear the
 current choice, checkbox, field or button in =whiptail= and =dialog=.

@@ -36,6 +36,9 @@
 (defvar-local emacsvox-eat--outer-screen nil
   "Redacted full display for explicit review when automatic speech uses a pane.")
 
+(defvar-local emacsvox-eat--pending-tmux-origin nil
+  "Window and bounds before a tmux change, without any pane contents.")
+
 (defun emacsvox-eat--column-index (row column)
   "Return the character boundary at display COLUMN in ROW.
 Keep combining marks with their base.  Refuse cuts through a wide cell."
@@ -149,6 +152,11 @@ line or a box drawn in a document cannot enable speech on its own."
         (setq columns (seq-filter (lambda (x) (memq x more)) columns))))
     columns))
 
+(defun emacsvox-eat--tmux-horizontal-border-p (line width)
+  "Whether LINE is a horizontal divider spanning WIDTH cells."
+  (and (string-match-p (rx string-start (+ (any "─━═┬┴┼╦╩╬")) string-end) line)
+       (= (string-width line) width)))
+
 (defun emacsvox-eat--screen-columns (screen lines top caption starts)
   "Locate GNU Screen borders in LINES beside the numbered CAPTION.
 They are inverse spaces at one column on every row.  Require a window
@@ -193,9 +201,7 @@ region. Return `uncertain' for a shared caption with no reliable cut."
       (cl-loop for line in (nthcdr top rows) for y from top below bottom
                when (if gnu
                         (emacsvox-eat--screen-caption screen line (aref starts y))
-                      (and (= (string-width line) width)
-                           (string-match-p (rx string-start (+ (any "─━═┬┴┼╦╩╬")) string-end)
-                                           line)))
+                      (emacsvox-eat--tmux-horizontal-border-p line width))
                do (setq divided t)
                (if (< y row) (setq top (1+ y)) (setq bottom y) (cl-return)))
       (when (<= top row (1- bottom))
@@ -296,6 +302,81 @@ DIRECT means a confirmed direct pager owns the entire document."
          (view (if direct raw (emacsvox-eat--active-screen raw))))
     (when retain (setq emacsvox-eat--outer-screen (unless (eq raw view) raw)))
     view))
+
+(defun emacsvox-eat--tmux-dividers (screen bounds)
+  "Count horizontal and vertical dividers crossing the axes of BOUNDS.
+Only compare counts along the unchanged dimension of a possible split."
+  (pcase-let ((`(,top ,left ,bottom ,right) bounds)
+              (rows (plist-get screen :rows)))
+    (cons (cl-count-if
+           (lambda (row)
+             (and (string-match-p "[─━═]" row)
+                  (emacsvox-eat--tmux-horizontal-border-p
+                   (truncate-string-to-width row right left) (- right left))))
+           rows)
+          (length (emacsvox-eat--tmux-columns (seq-take (nthcdr top rows) (- bottom top)))))))
+
+(defun emacsvox-eat--tmux-location (view outer)
+  "Return the numbered tmux window, usable bounds, pane and divider counts.
+OUTER is the original display when VIEW has been narrowed.  A T-shaped
+split may need several cuts before reaching the active rectangle."
+  (when-let* (((plist-get view :alternate-screen))
+              (screen (or outer view))
+              (area (emacsvox-eat--application-area screen))
+              (id (plist-get area :window))
+              ((and (eq (car id) 'tmux) (emacsvox-eat--identified-window-p id)))
+              (top (plist-get area :top))
+              (bottom (plist-get area :bottom))
+              (row (plist-get screen :cursor-row))
+              ((<= top row (1- bottom)))
+              (window (list top 0 bottom (car (plist-get screen :size)))))
+    (let* ((layers (plist-get view :layout))
+           (bounds (if layers (and (equal (cadar layers) id) (cddar layers)) window)))
+      (while (and bounds (setq layers (cdr layers))
+                  (eq (caar layers) 'tmux) (not (cadar layers)))
+        (pcase-let ((`(,y ,x ,_ ,_) bounds)
+                    (`(,a ,b ,c ,d) (cddar layers)))
+          (setq bounds (list (+ y a) (+ x b) (+ y c) (+ x d)))))
+      (when bounds
+        ;; Restoring a zoomed pane reveals existing dividers.
+        (list id window bounds
+              (unless (string-search "*Z" (emacsvox-eat--area-status-row screen area))
+                (if (equal bounds window) '(0 . 0)
+                  (emacsvox-eat--tmux-dividers screen bounds))))))))
+
+(defun emacsvox-eat--tmux-pane-name (window bounds)
+  "Name BOUNDS by their position within WINDOW, excluding the status bar."
+  (pcase-let ((`(,top ,left ,bottom ,right) window)
+              (`(,y ,x ,end ,edge) bounds))
+    (string-join
+     (delq nil (list (cond ((and (= top y) (= end bottom)) nil)
+                           ((= top y) "top") ((= end bottom) "bottom") (t "middle"))
+                     (cond ((and (= left x) (= edge right)) nil)
+                           ((= left x) "left") ((= edge right) "right") (t "centre"))
+                     "pane"))
+     " ")))
+
+(defun emacsvox-eat--tmux-change (before after)
+  "Describe a confirmed move or split from BEFORE to AFTER.
+Compare only locations within the same session and terminal size.
+Overlapping rectangles can result from moving an existing divider."
+  (when (and before after (equal (cadar before) (cadar after))
+             (equal (cadr before) (cadr after)))
+    (pcase-let* ((`((tmux ,_ ,number) ,window ,bounds ,dividers) after)
+                 (`(,_ ,_ (,top ,left ,bottom ,right) ,previous) before)
+                 (`(,y ,x ,end ,edge) bounds)
+                 (pane (emacsvox-eat--tmux-pane-name window bounds)))
+      (cond
+       ((not (equal (car before) (car after)))
+        (concat "Window " number (unless (equal window bounds) (concat ", " pane))))
+       ((or (<= bottom y) (<= end top) (<= right x) (<= edge left))
+        (concat (upcase (substring pane 0 1)) (substring pane 1)))
+       ((and previous dividers (<= top y) (<= end bottom) (<= left x) (<= edge right)
+             (or (and (= left x) (= right edge) (< (- end y) (- bottom top))
+                      (> (car dividers) (car previous)))
+                 (and (= top y) (= bottom end) (< (- edge x) (- right left))
+                      (> (cdr dividers) (cdr previous)))))
+        (concat "Split, " pane))))))
 
 (defun emacsvox-eat--inactive-refresh-p (before old new)
   "Whether only the surroundings changed from BEFORE while OLD became NEW.
