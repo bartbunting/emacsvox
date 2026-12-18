@@ -40,7 +40,7 @@ share a separate terminal audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =e77a2957d= the branch differs from =2c27b7204= in
+integrations. At =52ddaff6a= the branch differs from =2c27b7204= in
 110 Lisp files, including 62 integrations, and 103 Lisp test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -95,7 +95,8 @@ spelling abbreviation require Emacs 31. The [[*Voice Workbench and settings retu
 has a fix below. Make the manual and installer fixtures available
 to the test profile.
 
-1. Continue with Orgalist, Org menus and Markdown. Revisit
+1. Check [[*Outline and list checks to finish][Outline and Orgalist]], [[*Markdown navigation checks to finish][Markdown navigation]]
+   and [[*Temporary folds and voices on copied text][copied text]]. Revisit
    [[*Flashcard checks to finish][flashcards]] and [[*Flyspell checks to finish][spelling in code and mail]].
    Include [[*Notmuch checks to finish][Notmuch]] and [[*History and input checks to finish][Shell]] in the listening checks.
    See the [[file:speech-audit-priorities.org][prioritised list of remaining areas]] for the full
@@ -1220,6 +1221,71 @@ invisibility categories.  (=6a4227bd1=)
 Reopening an Outline subtree could clear another feature’s mask inside
 it. Reopening now restores only the visibility controlled by Outline, so
 independent hidden spans remain hidden.  (=94df4711c=)
+
+** Outline sections and headings
+
+Reading a section started the sound before stopping speech. The stop
+could cancel it. Declining a long section or failing to reach it
+could also play the sound. Successful readings now include the cue
+after the stop. (=9c97545eb=)
+
+Showing only headings said that one entry had folded. Showing
+branches could claim to hide bodies that were still visible.
+Descriptions now follow the scope of each command. The confirmation
+keeps the sound when speech uses one connection or two. (=3e892afc3=)
+
+Ordinary Outline movement read the title but lost the heading level
+and the identity of the destination. The command now submits the
+heading and section sound together. It uses the mode’s level function
+and distinguishes two headings with the same name. The fold state
+reflects whether the whole subtree is closed. (=363334fc3=)
+
+Both Emacs versions passed 18 graphical tests. The checks included
+316 navigation and reading cases, 200 heading cases and 18 keyboard
+actions in Org and Outline on each version. A separate run exercised
+102 keyboard actions with the compiled Emacs 31 menus.
+
+With Repeat mode on, pressing =p= again after the previous section
+command inserted a letter into the heading. The command now enters
+the same repeat map as the other six keys. All 14 key sequences
+passed in Outline and Text modes on Emacs 30 and 31 and compiled
+Emacs 31. (=52ddaff6a=)
+
+** Outline and list checks to finish
+
+- At the first heading, previous can read the same title again.
+  Next can reach the end of the buffer with just a section sound.
+  Say “No previous heading” or “No next heading” without that sound.
+  Preserve native errors. Read the destination if a large count
+  still reaches another heading.
+- In Org, the Outline menu’s next key can move silently. Keep the
+  section sound in both directions. Compare with Org’s own keys.
+- Cycle can play Open on a fold or when nothing changed. Say the
+  view with the heading and use the matching opening or closing
+  sound. Before the first heading, say “No heading here”.
+- Question mark in the Outline and Org navigation and table menus
+  can omit actions or stay silent. Read the key names and actions
+  on each request, even with message speech off. Keep automatic
+  hints from interrupting the result in the Outline menu.
+- Orgalist in Text and Message modes uses the same selection sound
+  for changing a checkbox, leaving it unchanged and indenting an
+  item. Use Org’s checkbox words and fields with the Orgalist
+  module. Play the change sound only on a change. Give the new
+  indentation and any item text after indenting or outdenting.
+
+** Temporary folds and voices on copied text
+
+In a program buffer, fold a function with Hideshow, duplicate it
+and show everything. The copy can still sound folded. Duplicate
+a word flagged by Flyspell and switch off Flyspell. The copy can
+keep the spelling voice. Moving Orgalist items and pasting text
+can also retain a temporary voice without its original overlay.
+
+A trial removed stale copies of overlay properties and preserved
+explicit voices and masks. The 183 graphical tests passed on each
+Emacs version, including one rerun with Notmuch. The immediate edit
+announcement still needs to skip words that were folded or muted
+before the move. Later review should follow the destination.
 
 ** Overlapping highlights
 
@@ -2784,20 +2850,18 @@ and overlays stayed masked in questions, hints and answers.
 
 ** Flashcard checks to finish
 
-- With message speech on, the reveal hint can interrupt the
-  question. Decide when to include it. Repeating ~C-c C-c~
-  after reveal can raise an assertion in Org SRS.
-- Move into the Front section before revealing the Back. Org SRS
-  can unfold the wrong section. Speech now uses the right entry
-  but can give just “Answer” while the Back stays folded.
-- Review a line with a study blank. The display gives a hint but
-  line, region and word reading can give away the answer. Decide
-  how explicit source inspection should behave during review.
-- Check the operation event on a final rating, postponement,
-  suspension or undo. The session completion event can replace it.
+- The reveal hint can interrupt a question. Include it after the
+  first question only, when message speech is on. Repeating
+  ~C-c C-c~ after reveal should read the answer again.
+- Moving into the Front section can make Org SRS unfold the wrong
+  section. Reveal the original card and preserve point.
+- Line, region and word reading can give away a study blank.
+  Read the blank and hint until reveal, then the displayed answer.
+  Keep the answer hidden during character inspection too.
+- Preserve the action event on a final rating, postponement,
+  suspension or undo alongside the session completion event.
 - Creating blanks in an Org table announces the last field visited
-  internally. Check the edited cells and choose confirmation for
-  a batch change.
+  internally. Give the count and change sound instead.
 
 * Markdown
 
@@ -2807,6 +2871,30 @@ included the two table checks that skipped without it. Both versions
 passed all 37 focused graphical link and table tests at =611c2e6ac=.
 Later runs passed all nine link tests and all nine focused row tests
 on both versions. At =9b214a9a0= all 47 Markdown batch tests passed.
+
+** Reaching a Markdown heading through Outline
+
+With Outline minor mode enabled, a heading jump sent one section
+sound from Outline and another from the Markdown line reader.
+The line reader now owns that cue in both reading and editing
+modes. The title, voice and level still use the Markdown rules.
+The 135 graphical tests passed on Emacs 30 and 31 and compiled
+Emacs 31. (=a045f3f6b=)
+
+** Markdown navigation checks to finish
+
+In both Markdown modes, =C-c C-n= and =C-c C-p= can identify a
+list item as a heading move. A task can sound like the letter X.
+Moving to the same task with =C-c C-f= can play the movement sound
+twice and the button sound once. Use one movement sound for an
+item or one mark sound for a task. Give the checked state in reading
+mode and the literal text in editing mode. Name the missing item
+or heading at a boundary. Include the level for sibling and parent
+headings. Check repeated commands and numeric arguments.
+
+The heading reader can report a parent as folded when its child
+headings are visible. Compare full and partial folds on both kinds
+of heading. Revisit the same title and check its object identity.
 
 ** Heading titles
 
@@ -5492,9 +5580,9 @@ Notmuch drafts, typing and movement in both directions.
 
 A duplicate can carry its own spelling face. Line review uses the
 configured cue, but character movement skips that face. Checking
-an adjacent repeated word can also skip the cue. Decide whether
-to include these flags in movement and typing feedback. Keep
-Flyspell’s exceptions for legitimate repetitions.
+an adjacent repeated word can also skip the cue. Include both
+kinds of flags on entry, checking and typing. Respect the switch
+for repeated words and Flyspell’s exceptions.
 
 Listen for timing on repeated =C-.=, the return to the original
 spelling, the prompt and the voice after leaving a menu. Try ordinary
