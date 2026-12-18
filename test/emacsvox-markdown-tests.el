@@ -839,6 +839,33 @@
              (facts (emacsvox-aural-concrete-plan-facts (caadr output))))
         (should (eq (plist-get facts :role) 'markdown-separator))))))
 
+(ert-deftest emacsvox-markdown-outline-movement-uses-one-heading-cue ()
+  "Let the Markdown line plan present a heading reached through Outline."
+  (require 'emacsvox-outline)
+  (dolist (reading '(nil t))
+    (with-temp-buffer
+      (insert "# Garden\nTrees\n## Market\nApples\n")
+      (markdown-mode)
+      (outline-minor-mode 1)
+      (font-lock-ensure)
+      (setq-local emacsvox-markdown-reading-mode reading)
+      (goto-char (point-min))
+      (dolist (step '((outline-next-visible-heading "Market" 2)
+                      (outline-previous-visible-heading "Garden" 1)))
+        (pcase-let* ((`(,cmd ,title ,level) step)
+                     (`(,wire ,plans . ,_) (emacsvox-markdown-test--command cmd)))
+          (should (string-search title (thing-at-point 'line t)))
+          (should (string-search title wire))
+          (should (= 1 (cl-count-if (lambda (line) (string-search "/section." line))
+                                     (split-string wire "\n"))))
+          (should (= 1 (length plans)))
+          (let ((facts (emacsvox-aural-concrete-plan-facts (car plans)))
+                (context (emacsvox-aural-concrete-plan-context (car plans))))
+            (should (eq (plist-get context :module) 'markdown))
+            (should (eq (plist-get context :occasion) 'navigation))
+            (should (eq (plist-get facts :role) 'heading))
+            (should (= level (plist-get facts :level)))))))))
+
 (ert-deftest emacsvox-markdown-heading-hash-can-be-part-of-the-title ()
   "Keep attached hash marks and remove a separate closing sequence."
   (dolist (title '("## C#" "## C# ###" "## C# ##   "))

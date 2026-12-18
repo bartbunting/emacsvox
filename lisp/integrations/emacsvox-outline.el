@@ -89,6 +89,11 @@
            #'emacsvox-speak--present-physical-line
            :module 'outline :occasion 'navigation :facts facts
            :arguments (list nil actions (list 'outline-heading start))))))
+     ;; Markdown already includes the section cue in its heading plan.
+     ((and (derived-mode-p 'markdown-mode)
+           (fboundp 'emacsvox-markdown--heading-data)
+           (save-match-data (emacsvox-markdown--heading-data)))
+      (emacsvox-speak-line))
      (t
       (emacsvox-icon 'section)
       (emacsvox-speak-line)))))
