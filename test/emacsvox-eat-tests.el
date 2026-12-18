@@ -2285,6 +2285,45 @@ the status above the shell."
       (list '(:key ?\r) (concat "\r\n\e[H\e[J" prompt)
             '(:wait 100) '(:speech "host$ ") '(:sent "\r"))))))
 
+(ert-deftest emacsvox-eat-direct-shell-clear-after-newline ()
+  "Wait through separate newline, erase and prompt updates after clear."
+  (pcase-dolist (`(,preference . ,result) '((text "host$ ") (earcon ready) (silent)))
+    (let ((emacsvox-eat-prompt-feedback preference))
+      (dolist (delay '(0 180))
+        (emacsvox-eat-test--replay
+         40 6
+         (append
+          (emacsvox-eat-test--shell-start "clear" nil)
+          (list '(:key ?\r) "\r\n\e[?2004l\r" '(:wait 180) '(:speech)
+                "\e[H\e[2J" (list :wait delay) '(:speech)
+                "\e[?2004hhos" (list :wait delay) '(:speech)
+                "t$" (list :wait delay) '(:speech)
+                " " '(:wait 100) (cons :speech result)
+                "\rhost$ " '(:wait 100) '(:speech) '(:sent "\r"))))))))
+
+(ert-deftest emacsvox-eat-direct-shell-clear-unrelated-prefix ()
+  "Keep the prefix when a partial prompt turns out to be ordinary output."
+  (emacsvox-eat-test--replay
+   40 6
+   (append
+    (emacsvox-eat-test--shell-start "clear" nil)
+    '((:key ?\r) "\r\n" (:wait 180) (:speech)
+      "\e[H\e[2J" (:wait 100) (:speech)
+      "host" (:wait 100) (:speech)
+      " unreachable" (:wait 100) (:speech "host unreachable")
+      "\r\n" (:wait 100) (:speech) (:sent "\r")))))
+
+(ert-deftest emacsvox-eat-direct-shell-clear-abandons-unrelated-output ()
+  "A command that reports an error cannot claim a later prompt redraw."
+  (let ((emacsvox-eat-prompt-feedback 'earcon))
+    (emacsvox-eat-test--replay
+     40 6
+     (append
+      (emacsvox-eat-test--shell-start "clear" nil)
+      '((:key ?\r) "\r\n" (:wait 180) (:speech)
+        "clear failed\r\n" (:wait 100) (:speech "clear failed")
+        "\e[H\e[2Jhost$ " (:wait 100) (:speech) (:sent "\r"))))))
+
 (ert-deftest emacsvox-eat-ssh-remote-prompt-after-local-command ()
   "Read completion, a reply and a cleared remote prompt with local history."
   (dolist (status '("[0] 0:ssh*" "0 shell"))
@@ -4158,6 +4197,24 @@ The next deliberate page turn must still work."
   (let ((window-adjust-process-window-size-function
          (lambda (_process _windows) (cons (or width 40) height))))
     (eat--adjust-process-window-size nil (list (selected-window)))))
+
+(ert-deftest emacsvox-eat-direct-shell-clear-across-height-change ()
+  "Another window can shrink the terminal while clear is answering."
+  (dolist (resize '(after-newline after-prompt width))
+    (emacsvox-eat-test--replay
+     40 6
+     (append
+      (emacsvox-eat-test--shell-start "clear" nil)
+      (list '(:key ?\r) "\r\n" '(:wait 100) '(:speech)
+            (lambda ()
+              (when (eq resize 'after-newline)
+                (emacsvox-eat-test--alternate-resize 5)))
+            "\e[H\e[2Jhost$ " '(:wait 20) '(:speech)
+            (lambda ()
+              (unless (eq resize 'after-newline)
+                (emacsvox-eat-test--alternate-resize 5 (if (eq resize 'width) 41 40))))
+            '(:wait 110) (if (eq resize 'width) '(:speech) '(:speech "host$ "))
+            '(:sent "\r"))))))
 
 (ert-deftest emacsvox-eat-alternate-output-matches-replies-after-height-changes ()
   "An extra window can change the height between Return and a verified reply."
