@@ -230,6 +230,12 @@ The selection can be empty and copying is not visible on the screen."
       (?n "Repeat search") (?N "Reverse search")
       (?\; "Repeat jump") (?, "Reverse jump"))))
 
+(defun emacsvox-eat--tmux-incremental-search-p (control)
+  "Whether CONTROL can show incremental matches in a copy pane."
+  (and (eq (plist-get control :parent) 'copy)
+       (memq (plist-get control :kind) '(search-up search-down))
+       (not (plist-get (plist-get control :document) :vi))))
+
 (defun emacsvox-eat--tmux-control-action (control key)
   "Describe a delivered KEY in CONTROL, including a possible empty selection.
 An empty selection can leave the display unchanged.  Only a subsequent
@@ -239,7 +245,9 @@ change in the highlight can confirm it."
                (or (memq key '(0 ?\C-\s ?\C-g))
                    (and (plist-get control :vi) (memq key '(?\s ?\e escape)))))
       (setq next (plist-put (copy-sequence control) :selecting (not (memq key '(?\C-g ?\e escape))))))
-    (list :next next :label (or (emacsvox-eat--tmux-copy-label control key)
+    (list :next next :label (or (and (emacsvox-eat--tmux-incremental-search-p control)
+                                     (pcase key (?\C-r "Search up") (?\C-s "Search down")))
+                                (emacsvox-eat--tmux-copy-label control key)
                                 (emacsvox-eat--tmux-list-label (plist-get control :kind) key)))))
 
 (defun emacsvox-eat--tmux-scroll-marker (view row)
@@ -323,6 +331,49 @@ when speech resumes after the list was opened."
                                               (equal (cadr marker) (plist-get prior :position))))))
             :content (unless (eq kind 'list-buffers) text)
             :text (emacsvox-eat--tmux-document-line kind text)))))
+
+(defun emacsvox-eat--tmux-search-match (pane marker query known)
+  "Locate the distinct highlight for QUERY in PANE with scroll MARKER.
+The field holds the cursor.  Compare the styles of visible occurrences
+without assuming particular colours.  With only two matches, require
+the KNOWN highlight from an earlier view of this search."
+  (let* ((needle (downcase query))
+         (hits (seq-filter
+                (lambda (region)
+                  (and (equal (downcase (plist-get region :text)) needle)
+                       (or (> (plist-get region :row-start) 0)
+                           (<= (plist-get region :end) (length (car marker))))))
+                (emacsvox-eat--highlight-regions pane)))
+         (groups (seq-group-by (lambda (hit) (plist-get hit :signature)) hits))
+         (single (seq-filter (lambda (group) (length= (cdr group) 1)) groups)))
+    (when (and (<= (length hits) (string-to-number (nth 2 marker)))
+               (<= (length groups) 2))
+      (cond
+       (known (cadr (assoc known single)))
+       ((equal (nth 2 marker) "1") (car hits))
+       ((and (length= groups 2) (length= single 1)) (cadar single))))))
+
+(defun emacsvox-eat--tmux-search-hit (raw control origin prior)
+  "Find a confirmed match in RAW behind CONTROL from ORIGIN.
+Use PRIOR only while the query is unchanged.  Keep the location
+so moving between identical lines also counts."
+  (when-let* ((location (car origin))
+              (window (nth 1 location)) (bounds (nth 2 location))
+              (query (plist-get control :field)) ((not (string-blank-p query)))
+              ((member bounds (catch 'uncertain
+                                (emacsvox-eat--tmux-rectangles (plist-get raw :rows) window 0))))
+              (pane (emacsvox-eat--pane-screen raw (append (list 'tmux (car location)) bounds) 'document))
+              (marker (emacsvox-eat--tmux-scroll-marker pane 0))
+              (count (nth 2 marker)))
+    (if (equal count "0") '(:failed t)
+      (let ((known (and (equal query (plist-get prior :field))
+                        (plist-get (plist-get prior :search-hit) :signature))))
+        (when-let* ((hit (emacsvox-eat--tmux-search-match pane marker query known))
+                    (row (plist-get hit :row-start))
+                    (line (if (zerop row) (car marker) (nth row (plist-get pane :rows)))))
+          (list :text (emacsvox-eat--tmux-document-line 'copy (string-trim-right line))
+                :position (list (cadr marker) row (plist-get hit :column-start))
+                :signature (plist-get hit :signature)))))))
 
 (defun emacsvox-eat--tmux-copy-return (control field)
   "Describe the destination in CONTROL after the copy-mode FIELD closes."
@@ -731,6 +782,10 @@ numbered tmux window can establish the position of its status row."
                           (emacsvox-eat--window-locations new raw))))
         (let ((panes (if prior (plist-get prior :panes)
                        (emacsvox-eat--tmux-pane-count (car (emacsvox-eat--window-locations old before t))))))
+          ;; The field cursor can stay still while only the match moves.
+          (when (emacsvox-eat--tmux-incremental-search-p control)
+            (setq control (plist-put control :search-hit
+                                     (emacsvox-eat--tmux-search-hit raw control origin prior))))
           (setq emacsvox-eat--outer-screen
                 (plist-put raw :mux-control (list :row row :window id :kind (plist-get control :kind))))
           (plist-put (emacsvox-eat--unresolved-view raw 'multiplexer) :mux-control
@@ -836,6 +891,11 @@ the result of a destructive command."
     (cond
      ((not (eq (plist-get control :kind) (plist-get prior :kind)))
       (list 'tmux-control (plist-get control :text) 'ask-question))
+     ((and (memq key '(?\C-r ?\C-s)) (emacsvox-eat--tmux-incremental-search-p prior))
+      (let ((hit (plist-get control :search-hit)))
+        (cond ((plist-get hit :failed) '(tmux-control "No matches" warn-user))
+              ((and hit (not (equal hit (plist-get prior :search-hit))))
+               (list 'tmux-control (plist-get hit :text) 'item)))))
      ((memq key '(up down ?\C-p ?\C-n ?\t tab))
       (list 'tmux-control (plist-get control :field) 'item))))
    ((assq (plist-get control :kind) emacsvox-eat--tmux-scroll-views)

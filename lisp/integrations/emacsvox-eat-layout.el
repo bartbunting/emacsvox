@@ -71,21 +71,22 @@ Keep combining marks with their base.  Refuse cuts through a wide cell."
         (cl-incf i))
       (and (<= width column) i))))
 
-(defun emacsvox-eat--pane-screen (screen layer &optional keep-padding)
+(defun emacsvox-eat--pane-screen (screen layer &optional purpose)
   "Extract the rows, styles and relative cursor in LAYER of SCREEN.
 Bounds are half open and measured in terminal cells.  Trailing padding
 before a vertical border is outside the input.  Keep spaces up to the
-cursor and never copy styles from a neighbouring pane.  KEEP-PADDING
-preserves the full width of a nested multiplexer status line."
+cursor and never copy styles from a neighbouring pane.  PURPOSE
+`nested' retains status line padding.  Use `document' only with verified
+bounds when a separate field holds the cursor.  It omits the cursor."
   (pcase-let* ((`(,_ ,_ ,top ,left ,bottom ,right) layer)
-               (row (plist-get screen :cursor-row))
+               (row (unless (eq purpose 'document) (plist-get screen :cursor-row)))
                (column (plist-get screen :cursor-column))
                (styles (plist-get screen :styles))
                (starts (emacsvox-eat--row-start-offsets (plist-get screen :text)))
                (source (nthcdr top (plist-get screen :rows)))
                (pos 0) (lines nil) (runs nil) (cursor nil))
     (catch 'invalid
-      (unless (and (<= top row (1- bottom)) (<= left column right))
+      (unless (or (eq purpose 'document) (and (<= top row (1- bottom)) (<= left column right)))
         (throw 'invalid nil))
       (cl-loop for y from top below bottom
                ;; EAT can omit trailing empty rows below a top caption.
@@ -96,8 +97,8 @@ preserves the full width of a nested multiplexer status line."
                do
                (unless (and a b) (throw 'invalid nil))
                (let* ((raw (substring line a b))
-                      (offset (and (= y row) (- (plist-get screen :cursor-offset) begin a)))
-                      (trim (if (or keep-padding (= right (car (plist-get screen :size)))
+                      (offset (and row (= y row) (- (plist-get screen :cursor-offset) begin a)))
+                      (trim (if (or purpose (= right (car (plist-get screen :size)))
                                     (and (emacsvox-eat--caption-window raw)
                                          (emacsvox-eat--inverse-range-p screen (+ begin a) (+ begin b))))
                                 (length raw)
@@ -125,7 +126,7 @@ preserves the full width of a nested multiplexer status line."
       (let ((view (copy-sequence screen))
             (fields (list :rows lines :text (string-join lines "\n") :styles (nreverse runs)
                           :size (cons (- right left) (- bottom top))
-                          :cursor-row (- row top) :cursor-column (- column left)
+                          :cursor-row (and row (- row top)) :cursor-column (and row (- column left))
                           :cursor-offset cursor
                           :layout (append (plist-get screen :layout) (list layer)))))
         (while fields
@@ -653,7 +654,7 @@ enclosing pane.  Compare the path again before extracting any text."
     (catch 'invalid
       (dolist (parent parents)
         (let ((layer (append (list (caar parent) (car parent)) (nth 2 parent))))
-          (setq raw (or (emacsvox-eat--pane-screen raw layer t) (throw 'invalid nil)))
+          (setq raw (or (emacsvox-eat--pane-screen raw layer 'nested) (throw 'invalid nil)))
           ;; The inner reader uses coordinates local to this rectangle.
           (dolist (property '(:layout :mux-control :tmux-notice :screen-empty-captions :outer-bottom))
             (setq raw (plist-put raw property nil)))))

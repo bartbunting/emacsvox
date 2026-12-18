@@ -3850,6 +3850,70 @@ SECOND selects the bottom or right region.  Each region has five rows."
            '(:key ?V) "\r\e[30;43mnext word\e[m\e[2;9H" '(:wait 110) '(:speech "Line selected")
            '(:key ?\r) "\e[Hfirst\e[K\e[2;1Hnext word\e[3;7H" '(:wait 110) '(:speech "Copy requested")))))
 
+(ert-deftest emacsvox-eat-tmux-copy-incremental-search ()
+  "Read the distinguished match inside the copy pane, even with a field cursor.
+Keep the neighbouring pane and ambiguous highlights out of speech."
+  (let* ((pane (emacsvox-eat-test--pane 'tmux-v '("a" "go one" "go two" "go three" "work$ ") "PRIVATE" t))
+         (field (emacsvox-eat-test--tmux-field "(search up) go"))
+         (results "\e[1;22H  \e[30;43m[0/12] (3 results)\e[m")
+         (first "\e[2;22H\e[30;46mgo\e[m")
+         (second "\e[3;22H\e[30;46mgo\e[m")
+         (third "\e[4;22H\e[30;46mgo\e[m"))
+    (emacsvox-eat-test--replay
+     41 6
+     (list (concat "\e[?1049h" pane) '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?\[) "\e[1;36H\e[30;43m[0/12]\e[m\e[5;28H"
+           '(:wait 110) '(:speech "Copy mode. work$")
+           '(:key ?\C-r) (concat results first second "\e[4;22H\e[30;41mgo\e[m" field)
+           '(:wait 110) '(:speech "Search up, go")
+           '(:key ?\C-r) (concat third "\e[3;22H\e[30;41mg\e[m\e[30;41mo\e[m" field)
+           '(:wait 110) '(:speech "go two")
+           '(:key ?\C-s) (concat second "\e[4;22H\e[30;41mgo\e[m" field)
+           '(:wait 110) '(:speech "go three")
+           ;; A scroll leaves just two matches. The earlier display
+           ;; distinguished the current highlight from ordinary hits.
+           '(:key ?\C-r) (concat "\e[1;24H\e[30;43m[1/12] (3 results)\e[m"
+                                 "\e[2;22Hno match\e[3;22H\e[30;41mgo\e[m" third field)
+           '(:wait 110) '(:speech "go two")
+           '(:key ?\C-r) (concat results first second "\e[4;22H\e[30;41mgo\e[m" field)
+           '(:wait 110) '(:speech "go three")
+           '(:key ?\C-r) (concat third field) '(:wait 110) '(:speech "Search up requested")
+           '(:key ?\C-r) '(:wait 110) '(:speech "Search up requested")
+           '(:key ?\C-r) (concat "\e[2;22Hno match\e[3;22H\e[30;41mgo\e[m" field)
+           '(:wait 110) '(:speech "Search up requested")
+           '(:key ?\C-r) (concat "\e[2;1H\e[30;46mgo\e[m PRIVATE" field)
+           '(:wait 110) '(:speech "Search up requested")
+           '(:key ?\C-r) (concat "\e[1;24H\e[30;43m[0/12] (0 results)\e[m" field)
+           '(:wait 110) '(:speech "No matches")
+           '(:key ?\C-g) (concat pane "\e[1;36H\e[30;43m[0/12]\e[m\e[5;28H")
+           '(:wait 110) '(:speech "Cancelled")))))
+
+(ert-deftest emacsvox-eat-tmux-copy-identical-search-lines ()
+  "Position distinguishes repeated lines. A changed query needs fresh evidence."
+  (let ((field (emacsvox-eat-test--tmux-field "(search up) go")))
+    (emacsvox-eat-test--replay
+     41 6
+     (list "\e[?1049h\e[6;1H[0] 0:logs*\e[Hfirst\r\ngood here\r\ngood here\r\ngo home\r\nwork$ "
+           '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?\[)
+           (concat (emacsvox-eat-test--tmux-heading "first" "[0/10]") "\e[5;7H")
+           '(:wait 110) '(:speech "Copy mode. work$")
+           '(:key ?\C-r)
+           (concat (emacsvox-eat-test--tmux-heading "first" "[0/10] (3 results)")
+                   "\e[2;1H\e[44mgo\e[3;1Hgo\e[4;1H\e[42mgo\e[m" field)
+           '(:wait 110) '(:speech "Search up, go")
+           '(:key ?\C-r) (concat "\e[4;1H\e[44mgo\e[3;1H\e[42mgo\e[m" field)
+           '(:wait 110) '(:speech "good here")
+           '(:key ?\C-r) (concat "\e[3;1H\e[44mgo\e[2;1H\e[42mgo\e[m" field)
+           '(:wait 110) '(:speech "good here")
+           '(:key ?o) (concat (emacsvox-eat-test--tmux-heading "first" "[0/10] (2 results)")
+                              "\e[4;1Hgo\e[3;1H\e[44mgoo\e[2;1H\e[42mgoo\e[m"
+                              (emacsvox-eat-test--tmux-field "(search up) goo"))
+           '(:wait 110) '(:speech ?o)
+           '(:key ?\C-r) (concat "\e[3;1H\e[42mgoo\e[2;1H\e[44mgoo\e[m"
+                                 (emacsvox-eat-test--tmux-field "(search up) goo"))
+           '(:wait 110) '(:speech "Search up requested")))))
+
 (ert-deftest emacsvox-eat-tmux-copy-search-return ()
   "Announce the observed match count, never an unverified search result."
   (let ((bar "\e[6;1H[0] 0:logs*\e[K"))
