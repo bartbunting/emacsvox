@@ -45,6 +45,8 @@
     emacsvox-notmuch-search-in-another-frame-keeps-results-private
     emacsvox-notmuch-html-table-graphical-wrapped-cells
     emacsvox-notmuch-tree-fold-speech-follows-visible-replies
+    emacsvox-notmuch-tree-scroll-and-advance
+    emacsvox-notmuch-tree-scroll-reads-just-new-lines
     emacsvox-notmuch-toggle-html-quotations
     emacsvox-eat-graphical-foreground-and-line-draft)
   "Cases owned by the graphical gate and excluded from the batch gate.")
