@@ -652,12 +652,24 @@ each word.  Leave point and the result to the outer command."
                     (emacsvox-aural--describe-passwords
                      (propertize word 'emacsvox-aural--password-source 'hidden))
                   (funcall formatter word))))
-             replacement)
+             ;; Two universal arguments reverse direction without enabling
+             ;; rapid correction.  The directional commands use any prefix.
+             (multiple
+              (pcase command
+                ('flyspell-correct-region t)
+                ('flyspell-correct-wrapper (member current-prefix-arg '((4) (64))))
+                ((or 'flyspell-correct-previous 'flyspell-correct-next) current-prefix-arg)))
+             (count 0) replacement)
         (prog1
             (emacsvox-flyspell--track-replacements
-             original arguments (lambda (text _) (setq replacement text)))
+             original arguments
+             (lambda (text _)
+               (cl-incf count)
+               (unless multiple (setq replacement text))))
           ;; A number key can accept a suggestion before the completion
           ;; frontend announces it.  Confirm only what reached the buffer.
+          (when (and multiple (> count 0))
+            (setq replacement (if (= count 1) "1 correction" (format "%d corrections" count))))
           (cond
            ((stringp replacement)
             (emacsvox-aural-submit

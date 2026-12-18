@@ -1219,6 +1219,70 @@ Scanning a buffer or a region should still mark errors quietly."
         (should-not (string-match-p "^[apt] \\|Lead\\|Final\\|From the" wire))))
     wire))
 
+(ert-deftest emacsvox-flyspell-reports-the-number-corrected-in-one-run ()
+  "Check the edited words, especially when the last prompt was cancelled."
+  (skip-unless (executable-find "hunspell"))
+  (skip-unless (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+  (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+        (ispell-process nil) (text-mode-hook nil) (flyspell-abbrev-p nil)
+        (flyspell-issue-message-flag nil) (flyspell-issue-welcome-flag nil)
+        (flyspell-correct-default-direction 'backward))
+    (unwind-protect
+        (save-window-excursion
+          (pcase-dolist
+              (`(,command ,prefix ,first ,second ,expected ,spoken)
+               '((flyspell-correct-wrapper (4) fix fix
+                  "My misspelled word in a sentence." "2 corrections")
+                 (flyspell-correct-wrapper (64) fix quit
+                  "My misspelled word in a sentnce." "1 correction")
+                 (flyspell-correct-previous (4) fix stop
+                  "My mispeled word in a sentence." "1 correction")
+                 (flyspell-correct-next 2 skip fix
+                  "My mispeled word in a sentence." "1 correction")
+                 (flyspell-correct-region nil fix quit
+                  "My misspelled word in a sentnce." "1 correction")
+                 (flyspell-correct-region nil same skip
+                  "My mispeled word in a sentnce." nil)
+                 (flyspell-correct-wrapper (16) fix nil
+                  "My misspelled word in a sentnce." "misspelled")))
+            (ert-info ((format "%s %S %S %S" command prefix first second))
+              (with-temp-buffer
+                (switch-to-buffer (current-buffer))
+                (text-mode)
+                (insert "My mispeled word in a sentnce.")
+                (flyspell-mode 1)
+                (flyspell-buffer)
+                (when (eq command 'flyspell-correct-region)
+                  (push-mark (point-max) t t)
+                  (setq mark-active t transient-mark-mode t))
+                (goto-char (if (or (eq command 'flyspell-correct-previous)
+                                   (equal prefix '(4))) (point-max) (point-min)))
+                (let* ((current-prefix-arg prefix)
+                       (answers (list first second))
+                       (flyspell-correct-interface
+                        (lambda (_choices word)
+                          (pcase (pop answers)
+                            ('quit (signal 'quit nil))
+                            ('stop (cons 'stop word))
+                            ('skip (cons 'skip word))
+                            ('same word)
+                            ('fix (if (equal word "mispeled") "misspelled" "sentence"))
+                            (_ (ert-fail "Unexpected prompt")))))
+                       (out (emacsvox-test--flyspell-output
+                             (lambda () (call-interactively command))))
+                       (wire (cadr out))
+                       (results
+                        (cl-loop for plan in (car out)
+                                 when (eq (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                     :spelling-result) 'corrected)
+                                 collect plan)))
+                  (should (equal (buffer-string) expected))
+                  (should (= (length results) (if spoken 1 0)))
+                  (when spoken (should (string-search (concat "q {" spoken " ") wire)))
+                  (when second
+                    (should-not (string-match-p "misspelled\\|sentence" wire))))))))
+      (when (process-live-p ispell-process) (delete-process ispell-process)))))
+
 (ert-deftest emacsvox-flyspell-directional-correction-reports-empty-searches ()
   "Report an empty direction on each request, even when messages are silent."
   (dolist (case '((flyspell-correct-previous 1)
