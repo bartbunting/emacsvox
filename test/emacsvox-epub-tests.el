@@ -360,6 +360,62 @@
     (insert-file-contents file)
     (sort (hash-table-keys (read (current-buffer))) #'string<)))
 
+(ert-deftest emacsvox-epub-directory-commands-agree-with-refresh ()
+  "Add and remove real EPUB files, skipping backups and directories."
+  (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
+                    emacsvox-epub-zipinfo (libxml-available-p)))
+  (ert-with-temp-directory directory
+    (let* ((default-directory (file-name-as-directory directory))
+           (emacsvox-epub-library-directory default-directory)
+           (emacsvox-epub-db-file (expand-file-name "shelf.bsf"))
+           (emacsvox-epub-db (make-hash-table :test #'equal)))
+      (with-temp-buffer
+        (emacsvox-epub-mode)
+        (let* ((book (emacsvox-test--epub-create directory "A book.EPuB"))
+               (key (shell-quote-argument book))
+               (backup (concat book ".epub.bak")))
+          (copy-file book backup)
+          (make-directory "empty.epub")
+          (emacsvox-epub-bookshelf-add-directory directory)
+          (should (equal (list key) (emacsvox-test--saved-books emacsvox-epub-db-file)))
+          (emacsvox-epub-bookshelf-remove-directory directory)
+          (should-not (emacsvox-test--saved-books emacsvox-epub-db-file))
+          (should (file-exists-p book))
+          (emacsvox-epub-bookshelf-refresh)
+          (should (equal (list key) (emacsvox-test--saved-books emacsvox-epub-db-file)))
+          (should (equal key (get-text-property (point-min) 'epub))))))))
+
+(ert-deftest emacsvox-epub-directory-recursive-filenames ()
+  "A recursive scan keeps the full path of each book."
+  (skip-unless (and emacsvox-epub-find (not (eq system-type 'windows-nt))))
+  (ert-with-temp-directory directory
+    (let* ((default-directory (file-name-as-directory directory))
+           (book (expand-file-name "shelf/Two\nlines.EPUB")))
+      (make-directory "shelf")
+      (make-directory "empty.epub")
+      (with-temp-file book)
+      (with-temp-file "shelf/one.epub.bak")
+      (should (equal (emacsvox-epub-find-epubs-in-directory directory) (list book))))))
+
+(ert-deftest emacsvox-epub-directory-error-leaves-the-shelf-intact ()
+  "A failed scan must not leave invisible books for a later save."
+  (skip-unless (and (executable-find "zip") emacsvox-epub-unzip
+                    emacsvox-epub-zipinfo (libxml-available-p)))
+  (ert-with-temp-directory directory
+    (let* ((default-directory (file-name-as-directory directory))
+           (emacsvox-epub-library-directory default-directory)
+           (emacsvox-epub-db-file (expand-file-name "shelf.bsf"))
+           (emacsvox-epub-db (make-hash-table :test #'equal)))
+      (with-temp-buffer
+        (emacsvox-epub-mode)
+        (emacsvox-test--epub-create directory "A.epub")
+        (with-temp-file "Z.epub" (insert "broken"))
+        (should-error (emacsvox-epub-bookshelf-add-directory directory))
+        (should (zerop (buffer-size)))
+        (should (zerop (hash-table-count emacsvox-epub-db)))
+        (emacsvox-epub-bookshelf-save)
+        (should-not (emacsvox-test--saved-books emacsvox-epub-db-file))))))
+
 (ert-deftest emacsvox-epub-named-shelf-saves-and-refreshes-its-own-list ()
   "The shelf named in the header owns edits, reloads and manual saves."
   (let* ((directory (file-name-as-directory (make-temp-file "shelf-" t)))

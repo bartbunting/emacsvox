@@ -814,44 +814,47 @@ Letters do not insert themselves; instead, they are commands.
   title
   author)
 
+(defun emacsvox-epub-find-epubs-in-directory (directory)
+  "Return a list of all epub files under directory dir."
+  (split-string
+   (emacsvox-epub--archive-output
+    directory emacsvox-epub-find (expand-file-name directory)
+    "-type" "f" "-name" "*.[Ee][Pp][Uu][Bb]" "-print0")
+   "\0" t))
+
+(defun emacsvox-epub--directory-books (directory &optional recursive)
+  "List EPUB files in DIRECTORY, including subdirectories if RECURSIVE."
+  (if recursive
+      (emacsvox-epub-find-epubs-in-directory directory)
+    (cl-remove-if-not #'file-regular-p
+                      (directory-files directory t "\\.[Ee][Pp][Uu][Bb]\\'"))))
+
+(defun emacsvox-epub--add-books (files)
+  "Read FILES before changing the shelf and return the number added."
+  (let (books)
+    (dolist (file files)
+      (let ((key (shell-quote-argument file)))
+        (unless (gethash key emacsvox-epub-db)
+          (let ((book (emacsvox-epub-make-epub file)))
+            (push (cons key (make-emacsvox-epub-metadata
+                             :title (emacsvox-epub-title book)
+                             :author (emacsvox-epub-author book)))
+                  books)))))
+    ;; A broken archive must not leave earlier books waiting for a later save.
+    (dolist (entry books)
+      (puthash (car entry) (cdr entry) emacsvox-epub-db))
+    (length books)))
+
 (defun emacsvox-epub-bookshelf-update ()
   "Update bookshelf metadata."
   (emacsvox-epub--shelf-editor)
-  (let ((updated nil)
-        (filename nil))
-    (cl-loop
-     for f in
-     (unless emacsvox-epub--named-shelf
-       (directory-files emacsvox-epub-library-directory 'full "\\.epub\\'"))
-     do
-     (setq filename (shell-quote-argument f))
-     (unless
-         (gethash filename emacsvox-epub-db)
-       (setq updated t)
-       (let* ((epub (emacsvox-epub-make-epub f))
-              (title (emacsvox-epub-title epub))
-              (author  (emacsvox-epub-author epub)))
-         (setf (gethash filename emacsvox-epub-db)
-               (make-emacsvox-epub-metadata :title title :author author)))))
-    (cl-loop for f being the hash-keys of emacsvox-epub-db
-             do
-             (setq filename (emacsvox-epub-shell-unquote f))
-             (unless (file-exists-p filename) (remhash f emacsvox-epub-db)))
-    (when updated (emacsvox-epub-bookshelf-save))))
-
-(defun emacsvox-epub-find-epubs-in-directory (directory)
-  "Return a list of all epub files under directory dir."
-  
-  (with-temp-buffer
-    (call-process emacsvox-epub-find
-                  nil t nil
-                  (expand-file-name directory)
-                  "-type" "f"
-                  "-name" "*.epub")
-    (delete ""
-            (split-string (buffer-substring (point-min)
-                                            (point-max))
-                          "\n"))))
+  (let ((added (emacsvox-epub--add-books
+                (unless emacsvox-epub--named-shelf
+                  (emacsvox-epub--directory-books emacsvox-epub-library-directory)))))
+    (cl-loop for key being the hash-keys of emacsvox-epub-db
+             unless (file-exists-p (emacsvox-epub-shell-unquote key))
+             do (remhash key emacsvox-epub-db))
+    (when (> added 0) (emacsvox-epub-bookshelf-save))))
 
 (defun emacsvox-epub-bookshelf-rename (name &optional overwrite)
   "Copy the current shelf to NAME without switching to the copy.
@@ -878,23 +881,8 @@ Interactive prefix arg searches recursively in directory."
   (interactive "DAdd books from Directory: \nP")
   
   (emacsvox-epub--shelf-editor)
-  (let ((updated 0)
-        (filename nil))
-    (cl-loop
-     for f in
-     (if recursive
-         (emacsvox-epub-find-epubs-in-directory directory)
-       (directory-files directory  'full "epub"))
-     do
-     (setq filename (shell-quote-argument f))
-     (unless
-         (gethash filename emacsvox-epub-db)
-       (cl-incf updated)
-       (let* ((epub (emacsvox-epub-make-epub f))
-              (title (emacsvox-epub-title epub))
-              (author  (emacsvox-epub-author epub)))
-         (setf (gethash filename emacsvox-epub-db)
-               (make-emacsvox-epub-metadata :title title :author author)))))
+  (let ((updated (emacsvox-epub--add-books
+                  (emacsvox-epub--directory-books directory recursive))))
     (unless (zerop updated)
       (emacsvox-epub-bookshelf-save)
       (emacsvox-epub-bookshelf-redraw)
@@ -947,18 +935,12 @@ Interactive prefix arg searches recursively in directory."
   (interactive "DRemove Directory: \nP")
   
   (emacsvox-epub--shelf-editor)
-  (let ((updated 0)
-        (filename nil))
-    (cl-loop
-     for f in
-     (if recursive
-         (emacsvox-epub-find-epubs-in-directory directory)
-       (directory-files directory  'full "epub"))
-     do
-     (setq filename (shell-quote-argument f))
-     (when (gethash filename emacsvox-epub-db)
-       (cl-incf updated)
-       (remhash filename emacsvox-epub-db)))
+  (let ((updated 0))
+    (dolist (file (emacsvox-epub--directory-books directory recursive))
+      (let ((key (shell-quote-argument file)))
+        (when (gethash key emacsvox-epub-db)
+          (cl-incf updated)
+          (remhash key emacsvox-epub-db))))
     (unless (zerop updated)
       (emacsvox-epub-bookshelf-save)
       (emacsvox-epub-bookshelf-redraw)
