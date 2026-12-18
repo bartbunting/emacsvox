@@ -39,7 +39,7 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =27eb5e6ad= the branch differs from =2c27b7204= in
+integrations. At =8855b5431= the branch differs from =2c27b7204= in
 109 Lisp files, including 60 integrations, and 101 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -4817,6 +4817,15 @@ confirm EOF only after sending it. In Eshell an unsent draft or a
 closed buffer could previously sound like a successful send.
 (=1136103e1=, =751ca6471=)
 
+With Eshell's optional input keys, Backspace at the start or =C-d=
+at the end of a draft could beep without identifying the boundary.
+Both now name the boundary. At an empty prompt, =C-d= can send EOF,
+bury the buffer or close it. On leaving Eshell, the close sound
+precedes the destination name and any distinct header. A refused
+exit stays quiet. All 100 graphical Shell, Comint and Eshell tests
+passed on both versions. Checks with a foreground process confirmed
+that only a successful send reported EOF. (=8855b5431=)
+
 In Sage Shell, =C-d= could say it sent EOF when no send took
 place. Confirmation now follows the send when messages are on.
 The checks used an isolated process and compared 26 commands
@@ -4838,6 +4847,11 @@ all the text. Both readers use the output boundaries and keep
 the prompt and draft out of speech. Eshell's =C-c M-o= reads the
 first marked line. Review leaves point and mark where the command
 put them. (=9571c52e6=, =7371a5a10=)
+
+With a new prompt or a silent command, =C-c C-r= in Shell or Comint
+could leave you waiting for a result. It now says “No output” each
+time without the movement sound. Tests compared the point, mark,
+draft and kill ring in 63 Bash cases per version. (=1187bb825=)
 
 ** Clearing output
 
@@ -4864,7 +4878,9 @@ the replacement or past the end of the buffer. Speech could read
 one letter, go silent or raise an error. The reader now uses
 Comint's insertion marker and keeps one paste cue with the latest
 argument. An out-of-range index can still leave a space in the
-buffer. It gives no paste cue. (=e611e8134=)
+buffer. A quick repeat could still read the earlier argument. A
+missing argument now replaces pending speech with “No such argument”
+and gives no paste cue. (=e611e8134=, =bf3f6ba07=)
 
 ** History and split input
 
@@ -4873,6 +4889,22 @@ explanation. Moving back to the draft could describe it as an
 entry in history. Feedback now follows an actual recall and
 distinguishes restored input. (=bdcef4c7d=)
 
+Comint saves unfinished input as plain text. A return through
+history could speak a protected value and lose a voice or mute.
+History and history Isearch now keep explicit speech marks on
+matching drafts. A temporary highlight stays behind. Tests used
+a marked example in an unfinished command, including an overlay
+and a second line. (=cb6eb0e59=)
+
+History recall read only the first line. A numeric message could
+interrupt a prefix search, and an empty draft gave just a sound.
+Shell and Comint now read the complete input once. Returning to a
+draft starts with “Input restored”, including an empty draft.
+Direct restoration stays quiet if nothing was recalled. Without
+a saved choice, =C-c C-x= gives its explanation each time even
+with message speech off. Tests compared 186 history and draft
+commands on each version and compiled Emacs 31. (=cc13fb830=)
+
 On multiline input, =C-c SPC= announced the first line before
 the split. A read-only buffer could get the same confirmation.
 Speech now follows the completed edit and reads the line you
@@ -4880,12 +4912,13 @@ just finished. (=5730ec3cd=)
 
 ** History and input checks to finish
 
-Check full command recall without a number, “Input restored” with
-the draft, failed recall with messages off and “No such argument”.
-Verify “Output cleared” once, “No output” on an empty result
-and the first line when marking Eshell output. Check partial
-input kills, both input boundaries and the destination on closing
-or burying Eshell.
+Verify a single “Output cleared” for =C-c C-o=. Check silent
+commands, blank lines, a result joined to the prompt, repeated
+clears, the copy prefix and actual output resembling a flush marker.
+In Eshell, empty Returns can leave earlier prompts in the result.
+Check review, marking, clearing and the kill ring before any command,
+after an empty Return and after clearing output. Listen separately
+for interruption, the returned draft and the timing of the exit cue.
 
 ** Prompt after a command
 
