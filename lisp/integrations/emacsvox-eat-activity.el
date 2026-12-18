@@ -122,11 +122,15 @@ Require the same command and prompt before speaking intervening results."
   (when-let* ((rows (plist-get screen :rows))
               (row (plist-get screen :cursor-row))
               (line (nth row rows))
-              (first (or (when-let* (((> row 0)) (prior (nth (1- row) rows)))
-                           (and (= (string-width prior) (car (plist-get screen :size))) prior))
-                         line))
-              ((string-match (rx string-start (group (*? anything) (any "$#%❯") (+ blank))
-                                 (not blank)) first))
+              (pattern (rx string-start (group (*? anything) (any "$#%❯") (+ blank)) (not blank)))
+              ;; Screen can pad earlier output to the full terminal width.
+              ;; Prefer the current command before trying a wrapped one.
+              (first (or (and (string-match-p pattern line) line)
+                         (when-let* (((> row 0)) (prior (nth (1- row) rows)))
+                           (and (= (string-width prior) (car (plist-get screen :size)))
+                                (or (not (string-blank-p line)) (not (string-suffix-p " " prior)))
+                                prior))))
+              ((string-match pattern first))
               (prompt (match-string 1 first))
               ((emacsvox-eat--alternate-prompt-consistent-p prompt (seq-take rows row))))
     ;; Bash can move to the next empty row after filling the last
@@ -182,7 +186,11 @@ be a cancellation for the first such redraw of ACTIVITY."
               (rows (plist-get screen :rows))
               (row (plist-get parent :row))
               (end (plist-get screen :cursor-row))
-              ((or (< row end) (eq (plist-get activity :kind) 'patch))))
+              ((or (< row end) (eq (plist-get activity :kind) 'patch)
+                   ;; A dialogue opened at the bottom can restore the
+                   ;; original prompt there after the command scrolls.
+                   (and (eq (plist-get activity :kind) 'dialogue)
+                        (= row end (1- (plist-get (plist-get activity :area) :bottom)))))))
     (let* ((line (nth row rows))
            (results
             (cond

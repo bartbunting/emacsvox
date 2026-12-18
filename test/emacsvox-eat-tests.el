@@ -3418,6 +3418,23 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
            '(:key ?\r) (concat "\e[2J" caption "\e[H" command "\r\nhost$ ")
            '(:wait 110) '(:speech ready) '(:sent "\r\r")))))
 
+(ert-deftest emacsvox-eat-dialogue-return-on-padded-last-row ()
+  "Screen can pad the previous row and restore the shell on the same row."
+  (dolist (prompt '("host$ " "other$ "))
+    (dolist (above '("" "earlier output"))
+      (let* ((caption (concat "\e[12;1H" (emacsvox-eat-test--status-row "0 shell")))
+             (box (emacsvox-eat-test--dialogue '(" Save changes?" "" "    < Yes >   < No >") 4 9)))
+        (emacsvox-eat-test--replay
+         40 12
+         (list (concat "\e[?1049h" caption "\e[10;1H" (format "%-40s" above)
+                       "\e[11;1H" (format "%-40s" "host$ choose") "\e[11;13H")
+               '(:wait 110) '(:speech)
+               '(:key ?\r) (concat "\e[2J" caption box) '(:wait 110)
+               '(:speech "Trip\nSave changes?\nYes button")
+               '(:key ?\r) (concat "\e[2J" caption "\e[11;1H" prompt) '(:wait 110)
+               (if (equal prompt "host$ ") '(:speech ready) '(:speech))
+               '(:sent "\r\r")))))))
+
 (ert-deftest emacsvox-eat-dialogue-confirm-and-interrupt ()
   "Do not guess an answer or report a result after review interrupted it."
   (let ((box (emacsvox-eat-test--dialogue '(" Save changes?" "" "    < Yes >   < No >") 4 9)))
