@@ -77,6 +77,7 @@
 (declare-function notmuch-show-move-to-message-top "notmuch-show" ())
 (declare-function notmuch-tree-clean-address "notmuch-tree" (address))
 (declare-function notmuch-tree-get-message-properties "notmuch-tree" ())
+(declare-function notmuch-tree-outline--message-open-p "notmuch-tree" ())
 (defvar notmuch-tree-unthreaded)
 (defvar notmuch-tree-outline-mode)
 (defvar notmuch-hello-thousands-separator)
@@ -937,11 +938,61 @@ before its separate error process closes the diagnostics buffer."
 (push '(outline-cycle :around emacsvox-notmuch--tree-cycle-branch) emacsvox-notmuch--advice)
 (push '(outline-cycle-buffer :around emacsvox-notmuch--tree-cycle-buffer) emacsvox-notmuch--advice)
 
+(defun emacsvox-notmuch--tree-end-feedback ()
+  "Report the end marker or its trailing newline once the list is complete."
+  (when (and (eq major-mode 'notmuch-tree-mode)
+             (not (notmuch-tree-get-message-properties))
+             (save-excursion
+               (goto-char (point-max))
+               (forward-line -1)
+               (looking-at-p "End of search results\\.\n\\'")))
+    (setq emacsvox-notmuch--tree-speech-context nil)
+    (emacsvox-notmuch--search-boundary-feedback 'forward)))
+
+(defconst emacsvox-notmuch--tree-message-commands
+  '(notmuch-tree-next-message notmuch-tree-prev-message
+    notmuch-tree-next-matching-message notmuch-tree-prev-matching-message
+    notmuch-tree-outline-next notmuch-tree-outline-previous)
+  "Commands for moving by message in Tree and the unthreaded list.")
+
+(defun emacsvox--advice-notmuch-tree-move-around (original &rest arguments)
+  "Report the row reached by ORIGINAL or the boundary that stopped it."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command emacsvox-notmuch--tree-message-commands)
+                  (ems-interactive-p command)))
+        (apply original arguments)
+      (let ((tree (current-buffer))
+            (row (line-beginning-position))
+            (can-open (and (memq command '(notmuch-tree-outline-next
+                                          notmuch-tree-outline-previous))
+                           (fboundp 'notmuch-tree-outline--message-open-p)
+                           (not (notmuch-tree-outline--message-open-p)))))
+        (prog1 (apply original arguments)
+          ;; A prefix can quit Tree.  Outline navigation can open the
+          ;; current message without moving to another line.
+          (when (eq tree (current-buffer))
+            (cond
+             ((not (notmuch-tree-get-message-properties))
+              (emacsvox-notmuch--tree-end-feedback))
+             ((and (= row (line-beginning-position))
+                   (not (and can-open (notmuch-tree-outline--message-open-p))))
+              (emacsvox-notmuch--search-boundary-feedback
+               (if (memq command '(notmuch-tree-prev-message
+                                   notmuch-tree-prev-matching-message
+                                   notmuch-tree-outline-previous))
+                   'backward 'forward)))
+             (t (emacsvox-notmuch--tree-feedback)))))))))
+
+(dolist (command emacsvox-notmuch--tree-message-commands)
+  (push (list command :around #'emacsvox--advice-notmuch-tree-move-around)
+        emacsvox-notmuch--advice))
+
 (emacsvox-notmuch--register-after-group
- '(notmuch-tree-next-message notmuch-tree-prev-message
-   notmuch-tree-next-matching-message notmuch-tree-prev-matching-message
-   notmuch-tree-next-thread notmuch-tree-prev-thread
-   notmuch-tree-outline-next notmuch-tree-outline-previous
+ '(notmuch-tree-show-message notmuch-tree-show-message-in notmuch-tree-show-message-out)
+ #'emacsvox-notmuch--tree-end-feedback)
+
+(emacsvox-notmuch--register-after-group
+ '(notmuch-tree-next-thread notmuch-tree-prev-thread
    notmuch-tree-outline-next-thread notmuch-tree-outline-previous-thread)
  #'emacsvox-notmuch--tree-feedback)
 
@@ -1201,7 +1252,9 @@ and folding while presenting the visible row through the core path."
 (defun emacsvox-notmuch--search-boundary-feedback (direction)
   "Announce the Notmuch search boundary reached in DIRECTION."
   (emacsvox-notmuch--submit-text-feedback
-   (emacsvox-notmuch-view-facts 'search 'select 'operation-failed)
+   (emacsvox-notmuch-view-facts
+    (if (eq major-mode 'notmuch-tree-mode) (emacsvox-notmuch--view-kind) 'search)
+    'select 'operation-failed)
    'navigation 'warn-user
    (cond
     ((emacsvox-notmuch--empty-search-p) "No search results")

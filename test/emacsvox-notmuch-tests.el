@@ -3606,6 +3606,80 @@ Return the beginning of the inserted row."
                                (string-search "End of search results." text))))))
             (when (buffer-live-p parser) (kill-buffer parser))))))))
 
+(ert-deftest emacsvox-notmuch-tree-repeated-preview-is-still-a-boundary ()
+  "Rebuilding a split preview on the first row does not advance the selection."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (delete-other-windows)
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (let* ((tree (current-buffer))
+             (notmuch-tree-target-msg "found")
+             (notmuch-show-mark-read-tags nil)
+             (msg '(:id "a" :match t :date_relative "today"
+                    :headers (:From "Alice" :Subject "Coffee")
+                    :body ((:id 1 :content-type "text/plain" :content "Here.")))))
+        (let ((inhibit-read-only t))
+          (notmuch-tree-insert-forest (list (list (list msg)))))
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'notmuch--run-show) (lambda (&rest _) (copy-tree msg))))
+          (unwind-protect
+              (progn
+                (notmuch-tree-show-message-in)
+                (dolist (key '("p" "P"))
+                  (let ((wire (car (emacsvox-test--command-output (key-binding key)))))
+                    (should (eq tree (current-buffer)))
+                    (should (window-live-p notmuch-tree-message-window))
+                    (should (string-search "Beginning of search results" wire))
+                    (should-not (string-search "Coffee" wire)))))
+            (notmuch-tree-close-message-window)))))))
+
+(ert-deftest emacsvox-notmuch-tree-reports-boundaries ()
+  "The final row, end marker and trailing newline are distinct positions."
+  (require 'emacsvox-test-speech)
+  (require 'notmuch-tree)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (notmuch-tree-mode)
+      (let ((emacsvox-speak-messages nil)
+            (notmuch-tree-target-msg "found"))
+        (dolist (flat '(nil t))
+          (setq-local notmuch-tree-unthreaded flat)
+          (dolist (empty '(nil t))
+            (let ((inhibit-read-only t))
+              (erase-buffer)
+              (unless empty
+                (notmuch-tree-insert-forest
+                 '((((:id "a" :match t :date_relative "today"
+                      :headers (:From "Alice" :Subject "Coffee")))))))
+              (goto-char (point-max))
+              (insert "End of search results.\n"))
+            (dolist (step '(("p" 1 "Beginning") ("P" 1 "Beginning")
+                            ("N" 2 "End") ("n" 3 "End") ("n" 3 "End" t)
+                            ("RET" 2 "End") ("RET" 3 "End")))
+              (pcase-let ((`(,key ,line ,boundary . ,repeat) step))
+                (goto-char (point-min))
+                (when (or repeat (equal key "RET"))
+                  (forward-line (- line (if empty 2 1))))
+                (pcase-let* ((`(,wire ,plans ,history ,_)
+                              (emacsvox-test--command-output (key-binding (kbd key))))
+                             (label (if empty "No search results"
+                                      (concat boundary " of search results"))))
+                  (should (= (cond ((and empty (equal key "N")) 2)
+                                   (empty (max 1 (1- line)))
+                                   (t line)) (line-number-at-pos)))
+                  (should (string-search label wire))
+                  (should (string-search "/warn-user." wire))
+                  (should-not (string-search "Alice" wire))
+                  (should (= 1 (length plans)))
+                  (should (equal '(operation-failed)
+                                 (plist-get (emacsvox-aural-concrete-plan-facts
+                                             (car plans)) :events)))
+                  (should (string-search label history)))))))))))
+
 (ert-deftest emacsvox-notmuch-tree-unthreaded-navigation ()
   "The flat list uses actual status, sender and subject without tree levels."
   (require 'emacsvox-test-speech)
