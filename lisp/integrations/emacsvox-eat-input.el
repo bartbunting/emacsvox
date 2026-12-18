@@ -1227,6 +1227,36 @@ padding and a known outer status row.  Require other rows to match."
 
 (autoload 'emacsvox-eat--vim-after-send "emacsvox-eat-vim")
 
+(defun emacsvox-eat--tmux-pane-key (event count)
+  "Follow one successfully sent EVENT with COUNT copies in a lone pane.
+The default C-b o can leave every cell unchanged.  Only in that case
+request a reading of the existing layout after the normal settling delay.
+Actual moves always follow the rendered screen, regardless of binding."
+  (let ((prefix emacsvox-eat--tmux-prefix)
+        (screen emacsvox-eat--screen-snapshot))
+    (setq emacsvox-eat--tmux-prefix nil)
+    (when-let* (((or (and (not prefix) (eq event ?\C-b)) (and prefix (eq event ?o))))
+                ((equal count 1))
+                (emacsvox-eat--alternate-screen-output)
+                ((not (or emacsvox-eat--secure-input-active-p emacsvox-eat--paste-echo
+                          (eq emacsvox-eat--output-skip-row-p 'protected)
+                          (plist-get screen :tmux-notice))))
+                ((emacsvox-eat--automatic-eligible-p))
+                (origin (emacsvox-eat--window-locations screen emacsvox-eat--outer-screen))
+                (location (car origin))
+                ((equal (nth 3 location) '(0 . 0)))
+                (identity (cons emacsvox-eat--generation (car location))))
+      (if (not prefix)
+          (setq emacsvox-eat--tmux-prefix identity)
+        (when (and (equal prefix identity) (not emacsvox-eat--pending-screen-baseline))
+          (setq emacsvox-eat--pending-window-origin origin
+                emacsvox-eat--pending-screen-baseline (plist-put (copy-sequence screen) :tmux-cycle t)
+                emacsvox-eat--pending-screen-diff (list :unchanged t)
+                emacsvox-eat--pending-automatic-p t
+                emacsvox-eat--pending-follow-live-p t
+                emacsvox-eat--quiescence-started-at (float-time))
+          (emacsvox-eat--schedule-quiescence))))))
+
 (defun emacsvox--advice-eat-self-input-around
     (original count &optional event)
   "Call ORIGINAL, observing rendered deletion for COUNT copies of EVENT.
@@ -1244,6 +1274,7 @@ text.  Only unambiguous deletion keys can give a cue on their own."
       (if completed
           (progn
             (emacsvox-eat--commit-deletion serial)
+            (emacsvox-eat--tmux-pane-key event count)
             (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-after-send)))
         (emacsvox-eat--cancel-terminal-action)))
     result))

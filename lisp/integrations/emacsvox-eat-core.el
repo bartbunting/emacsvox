@@ -710,11 +710,9 @@ the terminal still existed instead of consulting its deleted cursor."
                 ;; cannot be a reply from the shell or editor we left.
                 (when-let* ((emacsvox-eat-autospeak) (emacsvox-eat--automatic-feedback-allowed-p)
                             (emacsvox-eat--alternate-screen-output)
-                            (change (if-let* ((notice (plist-get snapshot :tmux-notice)))
-                                        (cons 'tmux-window-notice (nth 2 notice))
-                                      (emacsvox-eat--window-change
-                                       window-origin (emacsvox-eat--window-locations
-                                                      snapshot emacsvox-eat--outer-screen t)))))
+                            (change (emacsvox-eat--window-feedback
+                                     window-origin snapshot emacsvox-eat--outer-screen
+                                     (and (plist-get baseline :tmux-cycle) (plist-get diff :unchanged)))))
                   (emacsvox-eat--diagnose-output 'presentation-selected (car change))
                   (emacsvox-eat--submit
                    (cdr change) (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
@@ -814,7 +812,8 @@ the terminal still existed instead of consulting its deleted cursor."
   (emacsvox-eat--cancel-submission)
   (emacsvox-eat--cancel-completion)
   (emacsvox-eat--cancel-deletion)
-  (setq emacsvox-eat--recent-input nil
+  (setq emacsvox-eat--tmux-prefix nil
+        emacsvox-eat--recent-input nil
         emacsvox-eat--recent-navigation-intent nil
         emacsvox-eat--pending-navigation-intent nil))
 
@@ -1161,6 +1160,7 @@ Other commands can interrupt speech internally while sending a key."
   (emacsvox-eat--cancel-deletion)
   (emacsvox-eat--cancel-activity-action)
   (setq emacsvox-eat--screen-snapshot nil
+        emacsvox-eat--tmux-prefix nil
         emacsvox-eat--last-decision nil
         emacsvox-eat--outer-screen nil
         emacsvox-eat--exit-follow-window nil

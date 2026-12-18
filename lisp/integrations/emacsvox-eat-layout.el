@@ -39,6 +39,9 @@
 (defvar-local emacsvox-eat--pending-window-origin nil
   "Window identities and bounds before a move, without titles or contents.")
 
+(defvar-local emacsvox-eat--tmux-prefix nil
+  "Window identity and generation of a possible tmux pane cycle.")
+
 (defun emacsvox-eat--column-index (row column)
   "Return the character boundary at display COLUMN in ROW.
 Keep combining marks with their base.  Refuse cuts through a wide cell."
@@ -185,15 +188,16 @@ on each side.  A highlighted space in a file is insufficient."
             (push x columns))))
       (nreverse columns))))
 
-(defun emacsvox-eat--pane-layer (screen area)
-  "Identify the rectangle containing the cursor inside AREA of SCREEN.
+(defun emacsvox-eat--pane-layer (screen area &optional row column)
+  "Identify the rectangle at ROW and COLUMN inside AREA of SCREEN.
+Default to the cursor.  Layout review can inspect other regions.
 Use only complete borders. Screen captions can be above or below the
 region. Return `uncertain' for a shared caption with no reliable cut."
   (when-let* ((size (plist-get screen :size))
               (width (car size))
               (rows (plist-get screen :rows))
-              (row (plist-get screen :cursor-row))
-              (col (plist-get screen :cursor-column))
+              (row (or row (plist-get screen :cursor-row)))
+              (col (or column (plist-get screen :cursor-column)))
               (top (plist-get area :top))
               (bottom (plist-get area :bottom))
               ((<= top row (1- bottom))))
@@ -268,8 +272,13 @@ Peel adjacent lines one at a time so each window has its own identity."
     (when (and (> height 2) rows (integerp (plist-get screen :cursor-row)))
       (or
        (and (emacsvox-eat--multiplexer-controls-p screen area) 'multiplexer)
-       ;; A caption at one end and another status at the other.
-       (and (> top 0) (< bottom height) (list (car id) id 1 0 height width))
+       ;; A Screen caption at the bottom can belong to just the lower
+       ;; pane of a tmux window with a status bar at the top.
+       (and (> top 0) (< bottom height)
+            (or (and (eq (car id) 'tmux)
+                     (emacsvox-eat--screen-caption screen (nth bottom rows))
+                     (emacsvox-eat--pane-layer screen (plist-put (copy-sequence area) :bottom height)))
+                (list (car id) id 1 0 height width)))
        (and (or (eq (car id) 'screen) (string-match-p "[│┃║─━═]" (plist-get screen :text)))
             (emacsvox-eat--pane-layer screen area))
        (when (or (> top 0) (< bottom height))
@@ -374,10 +383,98 @@ own caption.  Exclude padding, neighbouring titles and hidden text."
                 ((not (string-empty-p name))))
       name)))
 
+(defun emacsvox-eat--tmux-zoomed-p (screen area)
+  "Check the active window flags in AREA of SCREEN for tmux zoom."
+  (when-let* ((line (emacsvox-eat--area-status-row screen area))
+              (field (emacsvox-eat--tmux-current-field line)))
+    (string-match-p (rx string-start "*" (* (any "!#~M-")) "Z")
+                    (substring line (nth 3 field)))))
+
+(defun emacsvox-eat--tmux-rectangles (rows bounds depth)
+  "Find visible tmux panes in BOUNDS of ROWS at split DEPTH.
+Cut along complete dividers first.  A partial divider in a T-shaped
+split spans the smaller rectangle on the next pass."
+  (pcase-let* ((`(,top ,left ,bottom ,right) bounds)
+               (lines
+                (cl-loop for line in (nthcdr top rows) repeat (- bottom top)
+                         for a = (emacsvox-eat--column-index line left)
+                         for b = (emacsvox-eat--column-index line right)
+                         unless (and a b) do (throw 'uncertain nil)
+                         collect (substring line a b)))
+               (horizontal
+                (cl-loop for line in lines for y from top
+                         when (emacsvox-eat--tmux-horizontal-border-p line (- right left))
+                         collect y))
+               (cuts (or horizontal
+                         (and (>= (length lines) 2) (= (length lines) (- bottom top))
+                              (mapcar (lambda (x) (+ left x)) (emacsvox-eat--tmux-columns lines))))))
+    (cond
+     ((null cuts) (list bounds))
+     ((>= depth 8) (throw 'uncertain nil))
+     (t
+      (cl-loop with start = (if horizontal top left)
+               for end in (append cuts (list (if horizontal bottom right)))
+               unless (< start end) do (throw 'uncertain nil)
+               append (emacsvox-eat--tmux-rectangles
+                       rows (if horizontal (list start left end right) (list top start bottom end))
+                       (1+ depth))
+               do (setq start (1+ end)))))))
+
+(defun emacsvox-eat--screen-regions (screen area window)
+  "Follow numbered captions across WINDOW in AREA of GNU Screen SCREEN."
+  (pcase-let ((`(,row ,left ,bottom ,right) window) (regions nil))
+    (while (< row bottom)
+      (let ((col left) end)
+        (while (< col right)
+          (let ((layer (emacsvox-eat--pane-layer screen area row col)))
+            (unless (and (eq (car-safe layer) 'screen)
+                         (= (nth 2 layer) row) (= (nth 3 layer) col)
+                         (< row (nth 4 layer)) (< col (nth 5 layer)))
+              (throw 'uncertain nil))
+            (push (list (cddr layer) (cadr layer)
+                        (emacsvox-eat--window-title screen area (cadr layer) (cddr layer)))
+                  regions)
+            (setq end (nth 4 layer) col (1+ (nth 5 layer)))))
+        (setq row (1+ end))))
+    (nreverse regions)))
+
+(defun emacsvox-eat--label-regions (regions window tool)
+  "Label fresh REGIONS of WINDOW for TOOL, numbering repeated positions.
+The ordinal counts matching labels in display order.  It is independent
+of the indices assigned by the multiplexer."
+  (let ((groups (make-hash-table :test #'equal)))
+    (dolist (region regions)
+      (push region (gethash (emacsvox-eat--region-name window (car region) tool) groups)))
+    (maphash
+     (lambda (name group)
+       (cl-loop with count = (length group) for region in group for i downfrom count
+                do (push (if (= count 1) name (format "%s %d of %d" name i count))
+                         (cdr region))))
+     groups)
+    regions))
+
+(defun emacsvox-eat--visible-regions (screen area id window bounds)
+  "List visible rectangles and position labels in display order in WINDOW.
+Include separate region identities and titles for GNU Screen.  Require
+the same focused BOUNDS and ID as automatic feedback in AREA of SCREEN."
+  (catch 'uncertain
+    (let ((regions
+           (if (eq (car id) 'screen)
+               (emacsvox-eat--screen-regions screen area window)
+             (mapcar #'list
+                     (sort (emacsvox-eat--tmux-rectangles (plist-get screen :rows) window 0)
+                           (lambda (a b) (or (< (car a) (car b))
+                                             (and (= (car a) (car b)) (< (cadr a) (cadr b))))))))))
+      (when-let* ((focus (assoc bounds regions))
+                  ((or (null (cdr focus)) (equal id (cadr focus)))))
+        (emacsvox-eat--label-regions regions window (car id))))))
+
 (defun emacsvox-eat--window-locations (view outer &optional titles)
   "Return active windows from OUTER down to VIEW, in outside-in order.
 Each entry gives identity, usable window, focused bounds, tmux divider
-counts and an optional title.  Request TITLES only at presentation time.
+counts or `zoomed', optional title and visible regions.  Request TITLES
+only at presentation time for tmux pane labels and the active window
+title.  Use `layout' to include other GNU Screen captions in review.
 Several cuts through a T-shaped tmux split belong to one window."
   (let ((layers (plist-get view :layout))
         (screen (and (plist-get view :alternate-screen) (or outer view)))
@@ -393,8 +490,7 @@ Several cuts through a T-shaped tmux split belong to one window."
                           (and layer (equal id '(screen nil))))
                       (<= top (plist-get screen :cursor-row) (1- bottom))))
             (setq screen nil)
-          ;; With a status at each end, the first cut removes only the
-          ;; top one.  The bottom one belongs to the nested application.
+          ;; A status at the other end belongs to a nested application.
           (when (and layer (> top 0) (< bottom (cdr (plist-get screen :size))))
             (setq bottom (cdr (plist-get screen :size))))
           (let* ((window (list top 0 bottom width))
@@ -408,11 +504,14 @@ Several cuts through a T-shaped tmux split belong to one window."
                         next (if layers (emacsvox-eat--pane-screen next cut) view)))))
             (push (list id window bounds
                         ;; Restoring a zoomed pane reveals existing dividers.
-                        (when (and tmux (not (string-search "*Z" (emacsvox-eat--area-status-row screen area))))
-                          (if (equal bounds window) '(0 . 0)
-                            (emacsvox-eat--tmux-dividers screen bounds)))
+                        (when tmux
+                          (cond ((emacsvox-eat--tmux-zoomed-p screen area) 'zoomed)
+                                ((equal bounds window) '(0 . 0))
+                                (t (emacsvox-eat--tmux-dividers screen bounds))))
                         (and titles (emacsvox-eat--identified-window-p id)
-                             (emacsvox-eat--window-title screen area id bounds)))
+                             (emacsvox-eat--window-title screen area id bounds))
+                        (and titles (or tmux (eq titles 'layout)) (not (equal bounds window))
+                             (emacsvox-eat--visible-regions screen area id window bounds)))
                   locations)
             (setq screen next)))))
     (nreverse locations)))
@@ -435,6 +534,7 @@ Several cuts through a T-shaped tmux split belong to one window."
     (concat (if (eq (car id) 'tmux) "tmux" "GNU Screen")
             (when (emacsvox-eat--identified-window-p id)
               (concat " window " (car (last id))))
+            (when (eq (nth 3 location) 'zoomed) ", zoomed")
             (unless (equal window bounds)
               (concat ", " (emacsvox-eat--region-name window bounds (car id))))
             (when (equal id '(screen nil)) ", empty"))))
@@ -448,18 +548,27 @@ can result from moving an existing divider."
     (pop after))
   (when (and before after (equal (butlast (caar before)) (butlast (caar after)))
              (equal (cadar before) (cadar after)))
-    (pcase-let* ((`(,id ,window ,bounds ,dividers ,title) (car after))
-                 (`(,prior ,_ (,top ,left ,bottom ,right) ,previous ,_) (car before))
+    (pcase-let* ((`(,id ,window ,bounds ,dividers ,title ,regions) (car after))
+                 (`(,prior ,_ (,top ,left ,bottom ,right) ,previous . ,_) (car before))
                  (`(,y ,x ,end ,edge) bounds)
-                 (region (emacsvox-eat--region-name window bounds (car id)))
+                 (region (or (cadr (assoc bounds regions))
+                             (emacsvox-eat--region-name window bounds (car id))))
                  (moved (or (<= bottom y) (<= end top) (<= right x) (<= edge left)))
                  (text
                   (cond
                    ((and (not (equal prior id)) (emacsvox-eat--identified-window-p id))
                     (string-join (delq nil (list (concat "Window " (car (last id))) title
-                                                 (unless (equal window bounds) region))) ", "))
+                                                 (cond ((eq dividers 'zoomed) "zoomed")
+                                                       ((not (equal window bounds)) region)))) ", "))
+                   ((eq dividers 'zoomed)
+                    (string-join (delq nil (list "Zoomed"
+                                                 (emacsvox-eat--region-name window (nth 2 (car before)) 'tmux)
+                                                 title)) ", "))
+                   ((eq previous 'zoomed)
+                    (string-join (delq nil (list "Zoom off" region title)) ", "))
                    ((or moved (not (equal prior id)))
                     (concat (upcase (substring region 0 1)) (substring region 1)
+                            (when (and (eq (car id) 'tmux) title) (concat ", " title))
                             (when (equal id '(screen nil)) ", empty")))
                    ((and previous dividers (<= top y) (<= end bottom) (<= left x) (<= edge right)
                          (or (and (= left x) (= right edge) (< (- end y) (- bottom top))
@@ -468,6 +577,18 @@ can result from moving an existing divider."
                                   (> (cdr dividers) (cdr previous)))))
                     (concat "Split, " region)))))
       (when text (cons (if (eq (car id) 'tmux) 'tmux-position 'screen-position) text)))))
+
+(defun emacsvox-eat--window-feedback (origin view outer cycle)
+  "Describe a settled move from ORIGIN into VIEW within OUTER.
+CYCLE requests the single-pane response only for an unchanged display."
+  (if-let* ((notice (plist-get view :tmux-notice)))
+      (cons 'tmux-window-notice (nth 2 notice))
+    (let* ((destination (emacsvox-eat--window-locations view outer t))
+           (window (car destination)))
+      (or (emacsvox-eat--window-change origin destination)
+          (when (and cycle window (equal (caar origin) (car window))
+                     (equal (nth 3 window) '(0 . 0)))
+            (cons 'tmux-position (string-join (delq nil (list "Only one pane" (nth 4 window))) ", ")))))))
 
 (defun emacsvox-eat--inactive-refresh-p (before old new)
   "Whether only the surroundings changed from BEFORE while OLD became NEW.

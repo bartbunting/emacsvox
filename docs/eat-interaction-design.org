@@ -173,9 +173,18 @@ Vim's own splits and status lines belong inside these bounds.
 A confirmed switch ends the old interaction even if both windows show
 identical prompts. Compare window numbers and bounds from the outside
 in. Announce the first level that changed once the cursor and dividers
-settle. Within a window, give the pane or region position. Announce a
-tmux split when a new divider cuts the previous pane. Moving a divider
-or restoring a zoomed pane can change the bounds without a split.
+settle. Give the pane or region position. For a move within a tmux
+window, follow the position with the window name. Distinguish repeated
+positions in display order. Announce a split when a new divider cuts
+the previous pane. Moving a divider or restoring a zoomed pane can
+change the bounds without a split.
+
+Use the active tmux window's zoom flag to distinguish a maximised pane
+from a single pane. On zoom, give the pane's previous position. On
+restoring the split, give the position where input now goes. With one
+unzoomed pane, the default ~C-b o~ can leave every cell unchanged.
+Report “Only one pane” when that key reaches the terminal and the same
+window still has one pane after the usual settling delay.
 
 On a numbered window change, give the number, visible name and position
 in a split. Read the name only from the active tmux field or the focused
@@ -620,6 +629,13 @@ changed the display.
   window, finder field and match, selected control or current hunk.
   If the bounds are uncertain, offer row or frozen review. Reading
   the whole terminal remains an explicit choice.
+- ~C-e q w~ describes visible panes and regions in the retained or
+  frozen display. Follow complete dividers, then repeat within each
+  rectangle. Check the selected rectangle against the active area.
+  Include visible window names and numbers, even for other GNU Screen
+  regions. Omit pane text, session names and hidden windows. With a
+  prefix argument, translate the bounds to one-based rows and columns
+  in the outer terminal.
 - ~C-e q e~ gives the selected profile, layout, interaction and reason
   for the last speech decision. A clock update can leave that decision
   relevant. A new key starts afresh. Distinguish a silent ready prompt

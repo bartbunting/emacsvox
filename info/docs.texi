@@ -89,7 +89,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1791 commands and 276 options.
+This chapter documents a total of 1792 commands and 276 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -10196,6 +10196,25 @@ Frozen, read-only review and explicit inspection for EAT screen state.
 Load `emacsvox-eat' rather than requiring this module directly.
 
 @subsection Emacsvox-Eat-Review Commands
+
+@subsubsection emacsvox-eat-describe-layout
+@deffn {Command} emacsvox-eat-describe-layout  (&optional details)
+@table @kbd
+@item C-e q w
+@kindex C-e q w
+@end table
+
+@findex emacsvox-eat-describe-layout
+
+@format
+Describe visible tmux panes or GNU Screen regions in EAT.
+Identify the selected region, visible window numbers and names, and
+tmux zoom.  With prefix argument DETAILS, include one-based terminal
+rows and columns.  In frozen review describe the captured screen.
+
+(fn &optional DETAILS)
+@end format
+@end deffn
 
 @subsubsection emacsvox-eat-explain-speech
 @deffn {Command} emacsvox-eat-explain-speech

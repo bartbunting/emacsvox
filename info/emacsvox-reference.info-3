@@ -8273,33 +8273,35 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-e p:                                 emacsvox-speak-windows.
                                                              (line   17)
 * C-e q a:                               emacsvox-eat-review.
-                                                             (line  176)
+                                                             (line  189)
 * C-e q b:                               emacsvox-eat-review.
-                                                             (line  186)
+                                                             (line  199)
 * C-e q c:                               emacsvox-eat-review.
-                                                             (line  196)
+                                                             (line  209)
 * C-e q d:                               emacsvox-eat-review.
-                                                             (line  212)
+                                                             (line  225)
 * C-e q e:                               emacsvox-eat-review.
-                                                             (line   17)
+                                                             (line   30)
 * C-e q h:                               emacsvox-eat-review.
-                                                             (line  220)
+                                                             (line  233)
 * C-e q i:                               emacsvox-eat-review.
-                                                             (line  237)
+                                                             (line  250)
 * C-e q l:                               emacsvox-eat-review.
-                                                             (line  204)
+                                                             (line  217)
 * C-e q m:                               emacsvox-eat-core.  (line   78)
 * C-e q p:                               emacsvox-eat-review.
-                                                             (line  228)
+                                                             (line  241)
 * C-e q r:                               emacsvox-eat-review.
-                                                             (line  134)
+                                                             (line  147)
 * C-e q s:                               emacsvox-eat-review.
-                                                             (line  261)
+                                                             (line  274)
 * C-e q t:                               emacsvox-eat-review.
-                                                             (line  245)
+                                                             (line  258)
 * C-e q v:                               emacsvox-eat-core.  (line   17)
+* C-e q w:                               emacsvox-eat-review.
+                                                             (line   17)
 * C-e q x:                               emacsvox-eat-review.
-                                                             (line  253)
+                                                             (line  266)
 * C-e q z:                               emacsvox-eat-core.  (line   90)
 * C-e R:                                 emacsvox-speak.     (line  261)
 * C-e r:                                 emacsvox-speak.     (line  273)
@@ -10697,106 +10699,110 @@ Function Index
 * emacsvox-dired-speak-symlink-target <1>: emacsvox-dired.   (line  156)
 * emacsvox-eat-cycle-verbosity:          emacsvox-eat-core.  (line   15)
 * emacsvox-eat-cycle-verbosity <1>:      emacsvox-eat-core.  (line   18)
-* emacsvox-eat-explain-speech:           emacsvox-eat-review.
+* emacsvox-eat-describe-layout:          emacsvox-eat-review.
                                                              (line   15)
-* emacsvox-eat-explain-speech <1>:       emacsvox-eat-review.
+* emacsvox-eat-describe-layout <1>:      emacsvox-eat-review.
                                                              (line   18)
+* emacsvox-eat-explain-speech:           emacsvox-eat-review.
+                                                             (line   28)
+* emacsvox-eat-explain-speech <1>:       emacsvox-eat-review.
+                                                             (line   31)
 * emacsvox-eat-review-goto-cursor:       emacsvox-eat-review.
-                                                             (line   26)
+                                                             (line   39)
 * emacsvox-eat-review-goto-cursor <1>:   emacsvox-eat-review.
-                                                             (line   27)
-* emacsvox-eat-review-goto-focus:        emacsvox-eat-review.
-                                                             (line   33)
-* emacsvox-eat-review-goto-focus <1>:    emacsvox-eat-review.
-                                                             (line   34)
-* emacsvox-eat-review-mode:              emacsvox-eat-review.
                                                              (line   40)
+* emacsvox-eat-review-goto-focus:        emacsvox-eat-review.
+                                                             (line   46)
+* emacsvox-eat-review-goto-focus <1>:    emacsvox-eat-review.
+                                                             (line   47)
+* emacsvox-eat-review-mode:              emacsvox-eat-review.
+                                                             (line   53)
 * emacsvox-eat-review-mode <1>:          emacsvox-eat-review.
-                                                             (line   41)
+                                                             (line   54)
 * emacsvox-eat-review-next-line:         emacsvox-eat-review.
-                                                             (line   93)
+                                                             (line  106)
 * emacsvox-eat-review-next-line <1>:     emacsvox-eat-review.
-                                                             (line   94)
+                                                             (line  107)
 * emacsvox-eat-review-next-styled-region: emacsvox-eat-review.
-                                                             (line  102)
+                                                             (line  115)
 * emacsvox-eat-review-next-styled-region <1>: emacsvox-eat-review.
-                                                             (line  103)
+                                                             (line  116)
 * emacsvox-eat-review-previous-line:     emacsvox-eat-review.
-                                                             (line  109)
+                                                             (line  122)
 * emacsvox-eat-review-previous-line <1>: emacsvox-eat-review.
-                                                             (line  110)
+                                                             (line  123)
 * emacsvox-eat-review-previous-styled-region: emacsvox-eat-review.
-                                                             (line  118)
+                                                             (line  131)
 * emacsvox-eat-review-previous-styled-region <1>: emacsvox-eat-review.
-                                                             (line  119)
-* emacsvox-eat-review-quit:              emacsvox-eat-review.
-                                                             (line  125)
-* emacsvox-eat-review-quit <1>:          emacsvox-eat-review.
-                                                             (line  126)
-* emacsvox-eat-review-screen:            emacsvox-eat-review.
                                                              (line  132)
+* emacsvox-eat-review-quit:              emacsvox-eat-review.
+                                                             (line  138)
+* emacsvox-eat-review-quit <1>:          emacsvox-eat-review.
+                                                             (line  139)
+* emacsvox-eat-review-screen:            emacsvox-eat-review.
+                                                             (line  145)
 * emacsvox-eat-review-screen <1>:        emacsvox-eat-review.
-                                                             (line  135)
-* emacsvox-eat-review-show-completion:   emacsvox-eat-review.
-                                                             (line  141)
-* emacsvox-eat-review-show-completion <1>: emacsvox-eat-review.
-                                                             (line  142)
-* emacsvox-eat-review-show-screen:       emacsvox-eat-review.
                                                              (line  148)
-* emacsvox-eat-review-show-screen <1>:   emacsvox-eat-review.
-                                                             (line  149)
-* emacsvox-eat-review-speak-current-line: emacsvox-eat-review.
+* emacsvox-eat-review-show-completion:   emacsvox-eat-review.
+                                                             (line  154)
+* emacsvox-eat-review-show-completion <1>: emacsvox-eat-review.
                                                              (line  155)
-* emacsvox-eat-review-speak-current-line <1>: emacsvox-eat-review.
-                                                             (line  157)
-* emacsvox-eat-review-speak-view:        emacsvox-eat-review.
-                                                             (line  167)
-* emacsvox-eat-review-speak-view <1>:    emacsvox-eat-review.
+* emacsvox-eat-review-show-screen:       emacsvox-eat-review.
+                                                             (line  161)
+* emacsvox-eat-review-show-screen <1>:   emacsvox-eat-review.
+                                                             (line  162)
+* emacsvox-eat-review-speak-current-line: emacsvox-eat-review.
                                                              (line  168)
+* emacsvox-eat-review-speak-current-line <1>: emacsvox-eat-review.
+                                                             (line  170)
+* emacsvox-eat-review-speak-view:        emacsvox-eat-review.
+                                                             (line  180)
+* emacsvox-eat-review-speak-view <1>:    emacsvox-eat-review.
+                                                             (line  181)
 * emacsvox-eat-select-application-profile: emacsvox-eat-review.
-                                                             (line  174)
-* emacsvox-eat-select-application-profile <1>: emacsvox-eat-review.
-                                                             (line  177)
-* emacsvox-eat-speak-active-area:        emacsvox-eat-review.
-                                                             (line  184)
-* emacsvox-eat-speak-active-area <1>:    emacsvox-eat-review.
                                                              (line  187)
-* emacsvox-eat-speak-completion-output:  emacsvox-eat-review.
-                                                             (line  194)
-* emacsvox-eat-speak-completion-output <1>: emacsvox-eat-review.
+* emacsvox-eat-select-application-profile <1>: emacsvox-eat-review.
+                                                             (line  190)
+* emacsvox-eat-speak-active-area:        emacsvox-eat-review.
                                                              (line  197)
-* emacsvox-eat-speak-current-row:        emacsvox-eat-review.
-                                                             (line  202)
-* emacsvox-eat-speak-current-row <1>:    emacsvox-eat-review.
-                                                             (line  205)
-* emacsvox-eat-speak-last-change:        emacsvox-eat-review.
+* emacsvox-eat-speak-active-area <1>:    emacsvox-eat-review.
+                                                             (line  200)
+* emacsvox-eat-speak-completion-output:  emacsvox-eat-review.
+                                                             (line  207)
+* emacsvox-eat-speak-completion-output <1>: emacsvox-eat-review.
                                                              (line  210)
-* emacsvox-eat-speak-last-change <1>:    emacsvox-eat-review.
-                                                             (line  213)
-* emacsvox-eat-speak-likely-focus:       emacsvox-eat-review.
+* emacsvox-eat-speak-current-row:        emacsvox-eat-review.
+                                                             (line  215)
+* emacsvox-eat-speak-current-row <1>:    emacsvox-eat-review.
                                                              (line  218)
-* emacsvox-eat-speak-likely-focus <1>:   emacsvox-eat-review.
-                                                             (line  221)
-* emacsvox-eat-speak-prompt:             emacsvox-eat-review.
+* emacsvox-eat-speak-last-change:        emacsvox-eat-review.
+                                                             (line  223)
+* emacsvox-eat-speak-last-change <1>:    emacsvox-eat-review.
                                                              (line  226)
+* emacsvox-eat-speak-likely-focus:       emacsvox-eat-review.
+                                                             (line  231)
+* emacsvox-eat-speak-likely-focus <1>:   emacsvox-eat-review.
+                                                             (line  234)
+* emacsvox-eat-speak-prompt:             emacsvox-eat-review.
+                                                             (line  239)
 * emacsvox-eat-speak-prompt <1>:         emacsvox-eat-review.
-                                                             (line  229)
+                                                             (line  242)
 * emacsvox-eat-speak-retained-metadata:  emacsvox-eat-review.
-                                                             (line  235)
+                                                             (line  248)
 * emacsvox-eat-speak-retained-metadata <1>: emacsvox-eat-review.
-                                                             (line  238)
-* emacsvox-eat-speak-retained-status:    emacsvox-eat-review.
-                                                             (line  243)
-* emacsvox-eat-speak-retained-status <1>: emacsvox-eat-review.
-                                                             (line  246)
-* emacsvox-eat-speak-vim-selection:      emacsvox-eat-review.
                                                              (line  251)
-* emacsvox-eat-speak-vim-selection <1>:  emacsvox-eat-review.
-                                                             (line  254)
-* emacsvox-eat-speak-visible-screen:     emacsvox-eat-review.
+* emacsvox-eat-speak-retained-status:    emacsvox-eat-review.
+                                                             (line  256)
+* emacsvox-eat-speak-retained-status <1>: emacsvox-eat-review.
                                                              (line  259)
+* emacsvox-eat-speak-vim-selection:      emacsvox-eat-review.
+                                                             (line  264)
+* emacsvox-eat-speak-vim-selection <1>:  emacsvox-eat-review.
+                                                             (line  267)
+* emacsvox-eat-speak-visible-screen:     emacsvox-eat-review.
+                                                             (line  272)
 * emacsvox-eat-speak-visible-screen <1>: emacsvox-eat-review.
-                                                             (line  262)
+                                                             (line  275)
 * emacsvox-eat-toggle-alternate-screen-editing: emacsvox-eat-core.
                                                              (line   24)
 * emacsvox-eat-toggle-alternate-screen-editing <1>: emacsvox-eat-core.

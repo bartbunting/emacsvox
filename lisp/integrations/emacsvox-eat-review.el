@@ -429,6 +429,87 @@ interrupted before playback.  In frozen review use the captured decision."
       (format "row %d" (1+ start))
     (format "rows %d through %d" (1+ start) (1+ end))))
 
+(defun emacsvox-eat--layout-coordinates (bounds row column)
+  "Describe BOUNDS relative to terminal offsets ROW and COLUMN."
+  (pcase-let ((`(,top ,left ,bottom ,right) bounds))
+    (concat ", " (emacsvox-eat--row-range-label (+ row top) (+ row bottom -1))
+            (if (= (1+ left) right)
+                (format ", column %d" (+ column right))
+              (format ", columns %d through %d" (+ column left 1) (+ column right))))))
+
+(defun emacsvox-eat--layout-window (location details row column)
+  "Describe one LOCATION at ROW and COLUMN with optional coordinate DETAILS."
+  (pcase-let* ((`(,id ,window ,focus ,dividers ,title ,regions) location)
+               (tmux (eq (car id) 'tmux))
+               (single (equal window focus)))
+    (concat
+     (if tmux "tmux" "GNU Screen")
+     (when (and (or tmux single) (emacsvox-eat--identified-window-p id))
+       (concat " window " (car (last id)) (when title (concat ", " title))))
+     ". "
+     (cond
+      ((or single (eq dividers 'zoomed))
+       (concat (cond ((eq dividers 'zoomed) "Zoomed pane")
+                     (tmux "One pane") (t "One region"))
+               (when details (emacsvox-eat--layout-coordinates window row column)) "."))
+      ((not regions) "Region boundaries uncertain.")
+      (t
+       (concat
+        (format "%d %s. " (length regions) (if tmux "panes" "regions"))
+        (mapconcat
+         (lambda (region)
+           (pcase-let ((`(,bounds ,label ,region-id ,name) region))
+             (concat (upcase (substring label 0 1)) (substring label 1)
+                     (unless tmux
+                       (if (cadr region-id)
+                           (concat ", window " (cadr region-id) (when name (concat ", " name)))
+                         ", empty"))
+                     (when (equal bounds focus) ", selected")
+                     (when details (emacsvox-eat--layout-coordinates bounds row column))
+                     ".")))
+         regions " ")))))))
+
+(defun emacsvox-eat--layout-description (screen details)
+  "Describe visible windows in retained SCREEN with optional DETAILS.
+Only the selected path can expose a nested multiplexer."
+  (let* ((size (plist-get screen :size))
+         (direct (or (plist-get (plist-get screen :pager) :direct)
+                     (plist-get (plist-get screen :activity) :direct)))
+         (view (and size (not direct) (emacsvox-eat--active-screen screen)))
+         (locations (and view (emacsvox-eat--window-locations view screen 'layout))))
+    (cond
+     ((not size) "No terminal screen snapshot is available")
+     (locations
+      (let ((row 0) (column 0))
+        (mapconcat
+         (lambda (location)
+           (prog1 (emacsvox-eat--layout-window location details row column)
+             (cl-incf row (car (nth 2 location)))
+             (cl-incf column (cadr (nth 2 location)))))
+         locations " Inside, ")))
+     (t
+      (concat (cond ((not (plist-get screen :alternate-screen)) "EAT main screen")
+                    (direct "Direct EAT application")
+                    ((eq (caar (plist-get view :layout)) 'multiplexer) "Multiplexer controls")
+                    ((plist-get view :layout) "Layout uncertain")
+                    (t "Unidentified alternate screen"))
+              (when details (emacsvox-eat--layout-coordinates (list 0 0 (cdr size) (car size)) 0 0))
+              ".")))))
+
+(defun emacsvox-eat-describe-layout (&optional details)
+  "Describe visible tmux panes or GNU Screen regions in EAT.
+Identify the selected region, visible window numbers and names, and
+tmux zoom.  With prefix argument DETAILS, include one-based terminal
+rows and columns.  In frozen review describe the captured screen."
+  (interactive "P")
+  (let ((screen (if (derived-mode-p 'emacsvox-eat-review-mode)
+                    emacsvox-eat-review--snapshot
+                  (emacsvox-eat--ensure-review-context)
+                  (or emacsvox-eat--outer-screen emacsvox-eat--screen-snapshot))))
+    (emacsvox-eat--submit-review
+     (emacsvox-eat--bounded-review-output (list (emacsvox-eat--layout-description screen details)))
+     'output-navigation)))
+
 (defun emacsvox-eat-speak-current-row ()
   "Speak the terminal cursor row from the latest retained screen snapshot."
   (interactive)
@@ -1129,6 +1210,7 @@ motion, edits and command results in local or remote Vim sessions."
 (define-key emacsvox-eat-review-map (kbd "a") #'emacsvox-eat-select-application-profile)
 (define-key emacsvox-eat-review-map (kbd "b") #'emacsvox-eat-speak-active-area)
 (define-key emacsvox-eat-review-map (kbd "e") #'emacsvox-eat-explain-speech)
+(define-key emacsvox-eat-review-map (kbd "w") #'emacsvox-eat-describe-layout)
 (define-key emacsvox-eat-review-map (kbd "z") #'emacsvox-eat-toggle-interpretation-pause)
 (define-key emacsvox-eat-review-map (kbd "x") #'emacsvox-eat-speak-vim-selection)
 (define-key emacsvox-eat-review-map (kbd "l")

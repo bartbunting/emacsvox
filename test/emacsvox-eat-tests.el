@@ -2812,9 +2812,9 @@ SECOND selects the bottom or right region.  Each region has five rows."
              '(:wait 15) "\e[Hhost$ " other
              '(:wait 100) (list :speech (concat "Split, " (downcase second)))
              '(:key ?\C-b) '(:key ?o) "\e[1;7H"
-             '(:wait 100) (list :speech first)
+             '(:wait 100) (list :speech (concat first ", bash"))
              '(:key ?\C-b) '(:key ?o) other
-             '(:wait 100) (list :speech second)
+             '(:wait 100) (list :speech (concat second ", bash"))
              "\e[2;1Hnew text" other '(:wait 100) '(:speech)
              (list :sent (concat "\C-b" (string key) "\C-bo\C-bo")))))))
 
@@ -2827,12 +2827,13 @@ SECOND selects the bottom or right region.  Each region has five rows."
            '(:wait 100) '(:speech)
            '(:key ?\C-b) '(:key ?\")
            (concat "\e[9;1H" rule "\e[10;1Hhost$ ") '(:wait 100) '(:speech "Split, bottom pane")
-           '(:key ?\C-b) '(:key ?o) "\e[1;7H" '(:wait 100) '(:speech "Top pane")
-           '(:key ?\C-b) '(:key ?o) "\e[7;7H" '(:wait 100) '(:speech "Middle pane")
+           '(:key ?\C-b) '(:key ?o) "\e[1;7H" '(:wait 100) '(:speech "Top pane, bash")
+           '(:key ?\C-b) '(:key ?o) "\e[7;7H" '(:wait 100) '(:speech "Middle pane, bash")
            (concat "\e[6;1H\e[2K\e[5;1H" rule "\e[7;7H") '(:wait 100) '(:speech)
-           '(:key ?\C-b) '(:key ?z) "\e[2J\e[12;1H[0] 0:bash*Z\e[Hhost$ " '(:wait 100) '(:speech)
+           '(:key ?\C-b) '(:key ?z) "\e[2J\e[12;1H[0] 0:bash*Z\e[Hhost$ " '(:wait 100)
+           '(:speech "Zoomed, middle pane, bash")
            '(:key ?\C-b) '(:key ?z) (emacsvox-eat-test--pane 'tmux-h '("host$ ") "other" t)
-           '(:wait 100) '(:speech) '(:sent "\C-b\"\C-bo\C-bo\C-bz\C-bz")))))
+           '(:wait 100) '(:speech "Zoom off, bottom pane, bash") '(:sent "\C-b\"\C-bo\C-bo\C-bz\C-bz")))))
 
 (ert-deftest emacsvox-eat-tmux-window-and-pane-position ()
   "Window changes include the position when returning to a split window."
@@ -2857,7 +2858,7 @@ SECOND selects the bottom or right region.  Each region has five rows."
          '(:key ?\C-b) '(:key ?n)
          "\e[6;1H[session] 0:bash- 1:starting* 2:neighbour   host 12:01\e[1;7H"
          '(:wait 10) "\e[6;1H[session] 0:bash- 1:build logs*Z 2:neighbour   host 12:01\e[1;7H"
-         '(:wait 100) '(:speech "Window 1, build logs")
+         '(:wait 100) '(:speech "Window 1, build logs, zoomed")
          "\e[6;1H[session] 0:bash- 1:renamed* 2:neighbour   host 12:02\e[K\e[1;7H"
          '(:wait 100) '(:speech)
          '(:key ?\C-b) '(:key ?p) "\e[6;1H[session] 0:shell* 1:renamed-\e[K\e[1;7H"
@@ -2873,6 +2874,7 @@ SECOND selects the bottom or right region.  Each region has five rows."
          '(:wait 100) '(:speech "Window 1")
          #'emacsvox-eat-explain-speech
          '(:speech "Terminal profile. tmux window 1. Shell. tmux position selected for speech")
+         #'emacsvox-eat-describe-layout '(:speech "tmux window 1. One pane.")
          '(:sent "\C-bn"))))
 
 (ert-deftest emacsvox-eat-screen-numbered-windows ()
@@ -2947,13 +2949,57 @@ SECOND selects the bottom or right region.  Each region has five rows."
          '(:wait 100) '(:speech)
          '(:key ?\C-b) '(:key ?\") (concat "\e[5;1H" (make-string 20 ?─) "┤\e[6;1Hhost$ ")
          '(:wait 100) '(:speech "Split, bottom left pane")
-         '(:key ?\C-b) '(:key ?o) "\e[2;29H" '(:wait 100) '(:speech "Right pane")
-         '(:key ?\C-b) '(:key ?o) "\e[2;7H" '(:wait 100) '(:speech "Top left pane")
+         '(:key ?\C-b) '(:key ?o) "\e[2;29H" '(:wait 100) '(:speech "Right pane, bash")
+         #'emacsvox-eat-describe-layout
+         '(:speech "tmux window 0, bash. 3 panes. Top left pane. Right pane, selected. Bottom left pane.")
+         '(:key ?\C-b) '(:key ?o) "\e[2;7H" '(:wait 100) '(:speech "Top left pane, bash")
+         (lambda () (emacsvox-eat-describe-layout t))
+         '(:speech "tmux window 0, bash. 3 panes. Top left pane, selected, rows 2 through 4, columns 1 through 20. Right pane, rows 2 through 8, columns 22 through 41. Bottom left pane, rows 6 through 8, columns 1 through 20.")
          (lambda ()
            (let ((description (emacsvox-eat--explain-view)))
              (should (string-match-p "tmux window 0, top left pane" description))
              (should (string-match-p "tmux position" description))))
          '(:sent "\C-b\"\C-bo\C-bo"))))
+
+(ert-deftest emacsvox-eat-tmux-single-pane ()
+  "Only the default cycle key can request feedback without a redraw."
+  (dolist (profile '(terminal vim))
+    (emacsvox-eat-test--replay
+     41 6
+     (list "\e[?1049h\e[6;1H[0] 0:build logs*\e[Hhost$ " '(:wait 100) '(:speech)
+           (lambda () (setq emacsvox-eat-application-profile profile))
+           '(:key ?o) '(:wait 120) '(:speech)
+           '(:key ?\C-b) '(:key ?o) '(:wait 120) '(:speech "Only one pane, build logs")
+           '(:key ?\C-b) '(:key ?o) "\e[1;7H" '(:wait 120) '(:speech "Only one pane, build logs")
+           '(:key ?\C-b) '(:key ?o) '(:key ?\C-b) '(:key ?n)
+           "\e[6;1H[0] 1:next*Z\e[K\e[1;7H" '(:wait 120) '(:speech "Window 1, next, zoomed")
+           '(:key ?\C-b) '(:key ?o) '(:wait 120) '(:speech)
+           '(:sent "o\C-bo\C-bo\C-bo\C-bn\C-bo")))))
+
+(ert-deftest emacsvox-eat-tmux-single-pane-guards ()
+  "Do not guess at another pane after a context change or in other applications."
+  (dolist (case '(other hidden off focus stop pause double-prefix changed interrupted))
+    (ert-info ((format "%s" case))
+      (emacsvox-eat-test--replay
+       41 6
+       (list (concat "\e[?1049h\e[6;1H" (pcase case ('other "not tmux") ('hidden "[0]") (_ "[0] 0:bash*"))
+                     "\e[Hhost$ ")
+             '(:wait 100) '(:speech)
+             (lambda ()
+               (pcase case
+                 ('off (setq emacsvox-eat--alternate-screen-output nil))
+                 ('pause (setq emacsvox-eat--interpretation-paused t))))
+             '(:key ?\C-b) (if (eq case 'double-prefix) '(:key ?\C-b) '(:wait 20))
+             '(:key ?o)
+             (pcase case
+               ('changed "o")
+               ('interrupted '(:key ?x))
+               ('stop #'emacsvox-eat--interrupt-interaction)
+               ('focus (lambda ()
+                         (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () nil)))
+                           (emacsvox-eat--check-foreground))))
+               (_ '(:wait 10)))
+             '(:wait 130) (if (eq case 'changed) '(:speech ?o) '(:speech)))))))
 
 (ert-deftest emacsvox-eat-tmux-only-window ()
   "A temporary tmux notice leaves the same window and pane selected."
@@ -3036,7 +3082,7 @@ SECOND selects the bottom or right region.  Each region has five rows."
              (emacsvox-eat--check-foreground)))
          '(:wait 100) '(:speech)
          "\e[1;7H" '(:wait 10) '(:key ?\C-b) '(:key ?o)
-         "\e[7;7H" '(:wait 100) '(:speech "Bottom pane")
+         "\e[7;7H" '(:wait 100) '(:speech "Bottom pane, bash")
          "\e[1;7H" '(:wait 10) '(:key ?\C-b) '(:key ?n)
          "\e[2J\e[12;1H[0] 1:build*\e[Hhost$ " '(:wait 100) '(:speech "Window 1, build")
          '(:sent "\C-bo\C-bn"))))
@@ -3194,6 +3240,7 @@ Keep the new page and never announce the superseded opening page."
          (lambda ()
            (should-not (string-match-p "hidden" (plist-get emacsvox-eat--screen-snapshot :text)))
            (should (string-match-p "hidden" (emacsvox-eat-test--review-text))))
+         #'emacsvox-eat-describe-layout '(:speech "Layout uncertain.")
          '(:sent "\r"))))
 
 (ert-deftest emacsvox-eat-panes-cancel-turn-on-switch ()
@@ -3208,13 +3255,13 @@ Keep the new page and never announce the superseded opening page."
            '(:wait 100) '(:speech "one\ntwo\nthree\nfour")
            '(:key ?\s) (emacsvox-eat-test--pane layout '("new" "pane" "private" "row" ":") "A" t)
            '(:wait 100)
-           (pcase layout ('tmux-h '(:speech "Bottom pane")) ('tmux-v '(:speech "Right pane"))
+           (pcase layout ('tmux-h '(:speech "Bottom pane, bash")) ('tmux-v '(:speech "Right pane, bash"))
                   ('screen-h '(:speech "Window 1, shell, bottom region"))
                   ('screen-v '(:speech "Window 1, shell, right region")))
            '(:key ?\s)
            (emacsvox-eat-test--pane layout '("five" "six" "seven" "eight" ":") "B")
            '(:wait 100)
-           (pcase layout ('tmux-h '(:speech "Top pane")) ('tmux-v '(:speech "Left pane"))
+           (pcase layout ('tmux-h '(:speech "Top pane, bash")) ('tmux-v '(:speech "Left pane, bash"))
                   ('screen-h '(:speech "Window 0, shell, top region"))
                   ('screen-v '(:speech "Window 0, shell, left region")))
            '(:sent "\r  ")))))
@@ -10762,7 +10809,114 @@ With QUOTE, use the semi-character quoted input command."
     (setq major-mode 'eat-mode)
     (let ((emacsvox-eat--secure-input-active-p t) (emacsvox-eat--screen-snapshot '(:rows ("PRIVATE"))))
       (should-error (emacsvox-eat-explain-speech) :type 'user-error)
+      (should-error (emacsvox-eat-describe-layout t) :type 'user-error)
       (should-error (emacsvox-eat-speak-active-area) :type 'user-error))))
+
+(ert-deftest emacsvox-eat-layout-visible-regions ()
+  "Identify the selected pane or region without reading either shell."
+  (dolist (layout '(tmux-h tmux-v screen-h screen-v))
+    (ert-info ((format "%s" layout))
+      (let ((vertical (memq layout '(tmux-v screen-v))))
+        (emacsvox-eat-test--replay
+         41 (if vertical 6 12)
+         (list (concat "\e[?1049h" (emacsvox-eat-test--pane layout '("SECRET$ ") "PRIVATE" t))
+               '(:wait 100) '(:speech)
+               #'emacsvox-eat-describe-layout
+               (list :speech
+                     (pcase layout
+                       ('tmux-h "tmux window 0, bash. 2 panes. Top pane. Bottom pane, selected.")
+                       ('tmux-v "tmux window 0, bash. 2 panes. Left pane. Right pane, selected.")
+                       ('screen-h "GNU Screen. 2 regions. Top region, window 0, shell. Bottom region, window 1, shell, selected.")
+                       ('screen-v "GNU Screen. 2 regions. Left region, window 0, shell. Right region, window 1, shell, selected.")))
+               '(:sent "")))))))
+
+(ert-deftest emacsvox-eat-layout-repeated-positions ()
+  "Distinguish two middle panes in display order when cycling and reviewing."
+  (emacsvox-eat-test--replay
+   41 12
+   (list (concat "\e[?1049h\e[12;1H[0] 0:build*"
+                 (cl-loop for row in '(3 6 9) concat (format "\e[%d;1H%s" row (make-string 41 ?─)))
+                 "\e[Hhost$ ")
+         '(:wait 100) '(:speech)
+         '(:key ?\C-b) '(:key ?o) "\e[4;1H" '(:wait 100) '(:speech "Middle pane 1 of 2, build")
+         '(:key ?\C-b) '(:key ?o) "\e[7;1H" '(:wait 100) '(:speech "Middle pane 2 of 2, build")
+         #'emacsvox-eat-describe-layout
+         '(:speech "tmux window 0, build. 4 panes. Top pane. Middle pane 1 of 2. Middle pane 2 of 2, selected. Bottom pane.")
+         '(:sent "\C-bo\C-bo"))))
+
+(ert-deftest emacsvox-eat-layout-zoom-and-frozen-review ()
+  "Zoom hides the other panes.  A saved review keeps the old layout."
+  (let (review)
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" (emacsvox-eat-test--pane 'tmux-h '("host$ ") "A"))
+           '(:wait 100) '(:speech)
+           (lambda () (setq review (save-window-excursion (emacsvox-eat-review-screen))))
+           '(:speech "Frozen screen review opened. Terminal row 1 of 12, captured cursor: host$ ")
+           "\e[2J\e[12;1H[0] 0:bash*Z 1:hidden-\e[Hhost$ "
+           '(:wait 100) '(:speech "Zoomed, top pane, bash")
+           #'emacsvox-eat-describe-layout '(:speech "tmux window 0, bash. Zoomed pane.")
+           (lambda ()
+             (with-current-buffer review
+               (let ((before (point)) text)
+                 (cl-letf (((symbol-function 'emacsvox-eat--submit-review)
+                            (lambda (s &rest _) (setq text s))))
+                   (emacsvox-eat-describe-layout t))
+                 (should (equal text "tmux window 0, bash. 2 panes. Top pane, selected, rows 1 through 5, columns 1 through 41. Bottom pane, rows 7 through 11, columns 1 through 41."))
+                 (should (= before (point))))))
+           '(:sent "")))))
+
+(ert-deftest emacsvox-eat-layout-screen-empty-region ()
+  "Read the caption for a neighbouring window and identify an empty region."
+  (emacsvox-eat-test--replay
+   41 6
+   (list (concat "\e[?1049h"
+                 (string-replace "1 shell" "--     "
+                                 (emacsvox-eat-test--pane 'screen-v '("host$ ") "A")))
+         '(:wait 100) '(:speech)
+         (lambda () (emacsvox-eat-describe-layout t))
+         '(:speech "GNU Screen. 2 regions. Left region, window 0, shell, selected, rows 1 through 5, columns 1 through 20. Right region, empty, rows 1 through 5, columns 22 through 41.")
+         '(:sent ""))))
+
+(ert-deftest emacsvox-eat-layout-screen-hidden-neighbour ()
+  "A concealed span breaks the inverse caption.  Omit both names."
+  (emacsvox-eat-test--replay
+   41 6
+   (list (concat "\e[?1049h"
+                 (string-replace "1 shell" "1 s\e[0;8mhel\e[0;7ml"
+                                 (emacsvox-eat-test--pane 'screen-v '("host$ ") "A")))
+         '(:wait 100) '(:speech)
+         (lambda ()
+           (should (string-match-p "1 s   l" (plist-get emacsvox-eat--screen-snapshot :text))))
+         #'emacsvox-eat-describe-layout
+         '(:speech "Unidentified alternate screen.")
+         '(:sent ""))))
+
+(ert-deftest emacsvox-eat-layout-nested-coordinates ()
+  "Translate an inner caption to full terminal coordinates."
+  (emacsvox-eat-test--replay
+   40 10
+   (list (concat "\e[?1049h[outer] 0:ssh*\e[2;1HPRIVATE\e[4;1H" (make-string 40 ?─)
+                 "\e[10;1H" (emacsvox-eat-test--status-row "1 build") "\e[5;1Hhost$ ")
+         '(:wait 100) '(:speech)
+         (lambda () (emacsvox-eat-describe-layout t))
+         '(:speech "tmux window 0, ssh. 2 panes. Top pane, rows 2 through 3, columns 1 through 40. Bottom pane, selected, rows 5 through 10, columns 1 through 40. Inside, GNU Screen window 1, build. One region, rows 5 through 9, columns 1 through 40.")
+         '(:sent ""))))
+
+(ert-deftest emacsvox-eat-layout-direct-or-unknown ()
+  "A document that looks like a status line cannot supply a window title."
+  (emacsvox-eat-test--replay
+   40 5
+   (append (emacsvox-eat-test--shell-start "less notes.org" nil)
+           (list (lambda () (emacsvox-eat-describe-layout t))
+                 '(:speech "EAT main screen, rows 1 through 5, columns 1 through 40.")
+                 '(:key ?\r) "\r\n\e[?1049h\e[H[demo] 1:PRIVATE*\r\ntwo\r\nthree\r\nfour\r\n:"
+                 '(:wait 100) '(:speech "[demo] 1:PRIVATE*\ntwo\nthree\nfour")
+                 #'emacsvox-eat-describe-layout '(:speech "Direct EAT application.") '(:sent "\r"))))
+  (emacsvox-eat-test--replay
+   40 5
+   (list "\e[?1049h\e[HPRIVATE" '(:wait 100) '(:speech)
+         #'emacsvox-eat-describe-layout '(:speech "Unidentified alternate screen.") '(:sent ""))))
 
 (ert-deftest emacsvox-eat-explain-nested-review ()
   "Keep a captured explanation independent of source-terminal controls."
@@ -10775,6 +10929,8 @@ With QUOTE, use the semi-character quoted input command."
          "\e[Hone\e[K\r\ntwo\r\nthree\r\nfour\r\n:" '(:wait 100) '(:speech "one\ntwo\nthree\nfour")
          #'emacsvox-eat-explain-speech
          '(:speech "Terminal profile. GNU Screen window 1 inside tmux window 0. Pager. Page selected for speech")
+         #'emacsvox-eat-describe-layout
+         '(:speech "tmux window 0, ssh. One pane. Inside, GNU Screen window 1, shell. One region.")
          (lambda ()
            (let* ((terminal (current-buffer))
                   (review (save-window-excursion (emacsvox-eat-review-screen))))
@@ -10827,6 +10983,7 @@ With QUOTE, use the semi-character quoted input command."
            '(("l" . emacsvox-eat-speak-current-row)
              ("b" . emacsvox-eat-speak-active-area)
              ("e" . emacsvox-eat-explain-speech)
+             ("w" . emacsvox-eat-describe-layout)
              ("z" . emacsvox-eat-toggle-interpretation-pause)
              ("d" . emacsvox-eat-speak-last-change)
              ("h" . emacsvox-eat-speak-likely-focus)

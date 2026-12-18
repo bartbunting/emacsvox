@@ -19,10 +19,11 @@ The shell, router or other program running in EAT handles terminal
 input and completion. Emacsvox reads what appears on screen. It cannot
 inspect the program's internal state or supply its completion choices.
 
-Use ~C-e q l~ to check the row at the terminal cursor. To hear the
-active pane, page or control, press ~C-e q b~. For a fixed copy of the
-whole screen, press ~C-e q r~ and then ~q~ to return. Use ~C-e S~ for
-EAT speech settings. The menu keys apply only while the menu is open.
+Use ~C-e q l~ to check the row at the terminal cursor. Press ~C-e q w~
+to hear how the terminal is divided and ~C-e q b~ to read the active
+pane, page or control. For a fixed copy of the whole screen, press
+~C-e q r~ and then ~q~ to return. Use ~C-e S~ for EAT speech settings.
+The menu keys apply only while the menu is open.
 
 ** Input Modes And Completion Responsibilities
 :PROPERTIES:
@@ -364,9 +365,11 @@ check [[info:emacsvox#EAT Full-screen Applications][editing on alternate screens
 #+cindex: terminal screen review
 #+findex: emacsvox-eat-speak-current-row
 #+findex: emacsvox-eat-speak-active-area
+#+findex: emacsvox-eat-describe-layout
 #+findex: emacsvox-eat-explain-speech
 #+findex: emacsvox-eat-toggle-interpretation-pause
 #+kindex: C-e q b (EAT)
+#+kindex: C-e q w (EAT)
 #+kindex: C-e q e (EAT)
 #+kindex: C-e q z (EAT)
 #+findex: emacsvox-eat-speak-last-change
@@ -389,6 +392,7 @@ a page still being drawn. The live display can change as you read.
 #+attr_texinfo: :indic kbd :compact t
 - C-e q l :: Speak the cursor row from the latest retained screen.
 - C-e q b :: Read the active area, such as a page or the current Vim window.
+- C-e q w :: Describe visible panes or regions and say which is selected.
 - C-e q e :: Explain the profile, layout, activity and last speech decision.
 - C-e q d :: Describe the last change Emacsvox recognised.
 - C-e q h :: Hear where Emacsvox thinks the focus is and how certain it is.
@@ -409,6 +413,21 @@ Emacsvox cannot identify the area, it suggests row or frozen review.
 ~C-e q s~ includes other panes and status bars. Both commands read up
 to 40 rows or 4,000 characters. For Git staging, ~C-e q b~ limits the
 changed lines so that you still hear the question.
+
+Use ~C-e M-t~ to hear the windows in the current Emacs frame.
+For the layout inside one EAT terminal, press ~C-e q w~.
+In a split, you hear the number of panes or regions, their positions
+and which one is selected. You also hear visible window numbers and
+names. Each GNU Screen region can show a different window or be
+empty. If one multiplexer runs inside another, Emacsvox follows the
+selection into the inner layout. It omits the contents of each pane.
+In an ordinary shell you hear “EAT main screen”.
+
+In semi-character mode, press ~C-u C-e q w~ to include rows and
+columns. Both start at 1 in the top left of the terminal. The ranges
+exclude dividers, captions and status bars. In character mode, ~C-u~
+goes to the terminal. Press ~C-e q r~ first, use ~C-u C-e q w~ in
+the frozen copy, then press ~q~ to return.
 
 To investigate a silent action, press ~C-e q e~ before sending another
 key to the terminal. After =clear= you can check which prompt feedback
@@ -432,10 +451,10 @@ the transition. The copy retains styling, positions for the cursor and
 likely focus, and completion rows. Reading it leaves the live cursor
 in place and sends no input.
 
-Use ~C-e q b~ or ~C-e q e~ in the copy to hear the area or explanation
-captured when you opened it. Changes to the profile, verbosity,
-monitoring or pause apply to the source terminal. For example, ~C-e q z~
-can pause speech there while you inspect the copy.
+Use ~C-e q w~, ~C-e q b~ or ~C-e q e~ in the copy to hear the layout,
+active area or explanation captured when you opened it. Changes to the
+profile, verbosity, monitoring or pause apply to the source terminal.
+For example, ~C-e q z~ can pause speech there while you inspect the copy.
 
 #+attr_texinfo: :indic kbd :compact t
 - n, p; C-n, C-p; down, up ::
@@ -749,6 +768,7 @@ or verbose detail.
 
 #+cindex: tmux, EAT
 #+cindex: panes and windows, tmux
+#+cindex: zooming a tmux pane
 #+cindex: GNU Screen, EAT
 #+findex: emacsvox-eat-toggle-alternate-screen-editing
 #+findex: emacsvox-eat-toggle-alternate-screen-output
@@ -763,42 +783,58 @@ Changes to the clock or an inactive pane stay quiet. Emacsvox cancels
 pending feedback when you change panes, switch windows or open a
 recognised window chooser.
 
-In =tmux=, a numbered window can contain several panes. To try the
-default keys, start with one pane in semi-character or character mode.
-Press ~C-b~, release it, then press the next key.
+In =tmux=, a numbered window can contain several panes. They share
+the window name, often the name of the program in the selected pane.
+To try the default keys, start with one pane in semi-character or
+character mode. Press ~C-b~, release it, then press the next key.
 
 1. Press ~C-b "~ (double quote) to split the window into two panes.
    You hear “Split, bottom pane”. For side-by-side panes, use ~C-b %~
    (percent) instead. You hear “Split, right pane”.
-2. Press ~C-b o~ to move to the next pane. In a top and bottom split,
-   you hear “Top pane”. Press it again to hear “Bottom pane”.
-3. Press ~C-b n~ for the next window or ~C-b p~ for the previous one.
+2. Press ~C-b o~ to move to the next pane. With two Bash prompts
+   you might hear “Top pane, bash”. Press it again to hear
+   “Bottom pane, bash”. With a single pane you hear “Only one pane”
+   followed by the window name.
+3. Press ~C-e q w~ to check the layout. For example, you might hear
+   “tmux window 0, bash. 2 panes. Top pane. Bottom pane, selected.”
+   When several positions have the same label, “Middle pane 1 of 2”
+   means the first of two middle panes, counting from the top.
+4. Press ~C-b z~ to zoom the selected pane. You might hear “Zoomed,
+   bottom pane, bash”. The pane fills this window and the others keep
+   running. The text stays the same size. Press ~C-b z~ again to
+   restore the split, or ~C-b o~ to restore it and move to the next
+   pane. While zoomed, ~C-e q w~ describes only the visible pane.
+5. Press ~C-b n~ for the next window or ~C-b p~ for the previous one.
    If you have only one window, both panes belong to it. You stay in
    the same pane and hear “No next window” or “No previous window”
    when =tmux= displays that message on the status bar.
-4. Press ~C-b c~ to create a second window. Use ~C-b p~ to return to
+6. Press ~C-b c~ to create a second window. Use ~C-b p~ to return to
    the split window. You might hear “Window 0, bash, top pane”.
+   If you left that window zoomed, you hear “Window 0, bash, zoomed”.
 
 To read the =tmux= manual in Emacs, use ~M-x man RET tmux RET~ in
 semi-character mode. You can also run =man tmux= at the shell.
 
-In GNU Screen, press ~C-a c~ to create a window. Use ~C-a n~ and
-~C-a p~ for the next and previous windows. To show the number and
-name even when only one region is visible, press ~C-a :~, type
-=caption always= and press ~RET~. To keep the caption for future
-sessions, put =caption always= on a line in =~/.screenrc=. The caption
-uses one row per region, including when you use Screen outside EAT.
-Press ~C-a TAB~ to move between regions. If a region has no window,
-you might hear “Bottom region, empty”.
+In GNU Screen, use ~C-a n~ and ~C-a p~ for the next and previous
+windows. To show the number and name even when only one region is
+visible, press ~C-a :~, type =caption always= and press ~RET~. To keep
+the caption for future sessions, put =caption always= on a line in
+=~/.screenrc=. The caption uses one row per region, including when
+you use Screen outside EAT.
 
-When you change numbered windows, you hear the number, the visible
-name and your position in a split. Names can contain private text.
-A program can change the name while you work. A rename alone stays
-quiet. Moving within the same window gives just the position.
+Press ~C-a S~ to create a region below the current one or ~C-a |~
+for a region to its right. Use ~C-a TAB~ to move between regions.
+If you hear “Bottom region, empty”, press ~C-a c~ to create a window
+there. Press ~C-e q w~ to hear both window names and your position.
+
+When you change numbered windows, you hear the number, visible name
+and your position in a split. Names can contain private text. A
+program can change the name while you work. A rename alone stays
+quiet. To check your position without hearing names, press ~C-e q e~.
 
 Emacsvox needs a recognisable status bar or caption and clear pane
-boundaries. Press ~C-e q e~ to check the window number, your position
-and the speech settings. Press ~C-e q b~ to read the active area.
+boundaries. For [[info:emacsvox#EAT Screen Review][layout review]], Emacsvox uses only what EAT displays.
+It cannot list hidden panes or look up a pane's internal number.
 
 Try these steps at a shell prompt in either =tmux= or GNU Screen.
 

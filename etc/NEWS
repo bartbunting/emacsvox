@@ -28,11 +28,16 @@ line mode. Hear pages and single lines in =less=, matches in =fzf=
 and selected controls in =alsamixer=. Choose Vim with ~C-e q a~.
 
 In =tmux=, press ~C-b "~ to hear “Split, bottom pane” or ~C-b %~
-to hear “Split, right pane”. Use ~C-b o~ to hear the pane you reach.
+to hear “Split, right pane”. Use ~C-b o~ to hear the pane you reach
+and the window name, or “Only one pane” when there is nowhere to move.
+Press ~C-b z~ to zoom a pane or restore the split.
+
 Change windows with ~C-b n~ or ~C-b p~ in =tmux=, or ~C-a n~ or
 ~C-a p~ in GNU Screen with a numbered caption. You hear the number,
-visible name and your position in a split. Window names can contain
-private text. Press ~C-e q e~ to check your position without the name.
+visible name and your position in a split. Press ~C-e q w~ to hear
+the visible layout and selection. A prefix argument adds rows and
+columns. Window names can contain private text. Press ~C-e q e~
+to check your position without the name.
 
 At a recognised shell prompt in either program, Up and Down read the
 recalled command or restored draft when it fits on the same row.
