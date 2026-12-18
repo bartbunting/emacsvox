@@ -382,11 +382,12 @@ name, or just the title or author as a separate field."
 (defconst emacsvox-speak--header-separator "[[:space:]|:–—]"
   "Boundary between the buffer name and other header fields.")
 
-(defun emacsvox-speak--header-name-pattern (name)
-  "Match NAME as a complete header field, capturing its text in group one."
+(defun emacsvox-speak--header-name-pattern (name &optional protected)
+  "Match NAME as a complete header field, capturing its text in group one.
+A PROTECTED phrase can also end before a file extension."
   (let ((separator emacsvox-speak--header-separator))
     (concat "\\(?:\\`\\|" separator "\\)\\(" (regexp-quote name)
-            "\\)\\(?:\\'\\|" separator "\\)")))
+            "\\)\\(?:\\'\\|" separator (when protected "\\|[.]") "\\)")))
 
 (defun emacsvox-speak--protected-title-fields (name header masked)
   "Separate protected fields of NAME from accompanying HEADER text.
@@ -660,7 +661,7 @@ Keep the header's protection on every matching field."
               (cl-loop for (from to props) in (object-intervals name)
                        thereis (and (plist-get props 'emacsvox-aural--password-source)
                                     (equal field (substring name from to))))))
-         (pattern (if phrase (emacsvox-speak--header-name-pattern field)
+         (pattern (if phrase (emacsvox-speak--header-name-pattern field t)
                     (concat "\\(?:\\`\\|[|:–—][ \t]*\\)\\(" (regexp-quote field)
                             "\\)\\(?:[ \t]*[|:–—]\\|\\'\\)")))
          (pos 0) parts)
