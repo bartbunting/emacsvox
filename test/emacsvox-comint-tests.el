@@ -400,12 +400,23 @@
 
 (ert-deftest emacsvox-comint-review-keeps-empty-results-out-of-the-draft ()
   "A silent command or a new prompt has no result to review."
-  (dolist (output '(nil "Test $ "))
-    (emacsvox-test--with-comint-output
-     'shell-mode output
-     (lambda ()
-       (let ((wire (car (emacsvox-test--command-output (key-binding (kbd "C-c C-r"))))))
-         (should-not (string-match-p "Test\\|Draft\\|Previous\\|large-movement" wire)))))))
+  (dolist (mode '(shell-mode comint-mode))
+    (dolist (output '(nil "" "Test $ "))
+      (emacsvox-test--with-comint-output
+       mode output
+       (lambda ()
+         (let ((emacsvox-speak-messages nil))
+           (dotimes (_ 2)
+             (let ((old (point)))
+               (pcase-let ((`(,wire ,plans . ,_)
+                            (emacsvox-test--command-output (key-binding (kbd "C-c C-r")))))
+                 (should (= old (mark t)))
+                 (should (string-search "No output" wire))
+                 (should-not (string-match-p "Test\\|Draft\\|Previous\\|large-movement" wire))
+                 (should (= 1 (length plans)))
+                 (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                   (should (eq 'output-navigation (plist-get facts :command-operation)))
+                   (should (equal '(operation-failed) (plist-get facts :events)))))))))))))
 
 (ert-deftest emacsvox-comint-review-respects-narrowing ()
   "Keep review inside the accessible part of a result."

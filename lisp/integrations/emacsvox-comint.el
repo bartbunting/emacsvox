@@ -903,22 +903,31 @@ replace pending progress output."
                        (buffer-substring-no-properties tail end))))
           (if split (+ tail (length (car split))) end))))))
 
-(defun emacsvox--advice-comint-show-output-after (&rest _)
-  "Read the latest result without including the command, prompt or draft."
-  ;; The mark records where review started.  With prompt regexps point
-  ;; can be on the command itself.
-  (when-let* (((ems-interactive-p 'comint-show-output))
-              (input-end (marker-position comint-last-input-end))
+(defun emacsvox-comint--output-range ()
+  "Return the accessible bounds of the latest result, or nil if empty."
+  (when-let* ((input-end (marker-position comint-last-input-end))
               (output-end (emacsvox-comint--output-end input-end))
               (start (max input-end (point-min)))
               (end (min output-end (point-max)))
               ((< start end)))
-    (let ((emacsvox-show-point t)
-          (emacsvox-speak--passage-icon 'large-movement))
-      (emacsvox-comint--call-with-aural-presentation
-       (emacsvox-comint-facts
-        'command-output 'focus-entered 'output-navigation)
-       'navigation #'emacsvox-speak-region start end))))
+    (cons start end)))
+
+(defun emacsvox--advice-comint-show-output-after (&rest _)
+  "Read the latest result without including the command, prompt or draft."
+  ;; The mark records where review started.  With prompt regexps point
+  ;; can be on the command itself.
+  (when (ems-interactive-p 'comint-show-output)
+    (if-let* ((range (emacsvox-comint--output-range)))
+        (let ((emacsvox-show-point t)
+              (emacsvox-speak--passage-icon 'large-movement))
+          (emacsvox-comint--call-with-aural-presentation
+           (emacsvox-comint-facts
+            'command-output 'focus-entered 'output-navigation)
+           'navigation #'emacsvox-speak-region (car range) (cdr range)))
+      (emacsvox-comint--submit
+       "No output"
+       (emacsvox-comint-facts 'command-interaction 'operation-failed 'output-navigation)
+       'navigation))))
 
 (advice-add
  'comint-show-output :after
