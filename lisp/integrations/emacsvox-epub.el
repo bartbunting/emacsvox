@@ -1575,8 +1575,9 @@ Letters do not insert themselves; instead, they are commands.
   (let ((path (get-text-property (point) 'path)))
     (unless path (error "No valid result here"))
     (dired (expand-file-name path emacsvox-epub-calibre-root-dir))
-    (emacsvox-icon 'open-object)
-    (emacsvox-speak-mode-line)))
+    (emacsvox-aural-call-with-submission
+     #'emacsvox-speak--destination :arguments '(open-object)
+     :module 'epub :occasion 'navigation :facts '(:events (focus-entered)))))
 
 (cl-declaim (special emacsvox-calibre-mode-map))
 (define-key emacsvox-calibre-mode-map "\C-m"
@@ -1585,34 +1586,30 @@ Letters do not insert themselves; instead, they are commands.
 (defun emacsvox-epub-calibre-results ()
   "Show most recent Calibre search results."
   (interactive)
-  
-  (let ((inhibit-read-only  t)
-        (buffer (get-buffer-create "*Calibre Results*"))
-        (start nil))
-    (with-current-buffer buffer
-      (erase-buffer)
-      (setq buffer-undo-list  t)
+  (if (null emacsvox-epub-calibre-results)
+      (emacsvox-aural-submit
+       "No Calibre results" :module 'epub :occasion 'inspection
+       :facts '(:role field :field-kind summary :states (empty))
+       :interruption-policy (if tts-stop-immediately 'lane 'none))
+    (let ((buffer (get-buffer-create "*Calibre Results*")))
+      (with-current-buffer buffer
+        (let ((inhibit-read-only t))
+          (erase-buffer)
+          (insert "Calibre Results\n\n")
+          (dolist (row emacsvox-epub-calibre-results)
+            (let ((start (point)))
+              (insert (emacsvox-epub--metadata-line
+                       (emacsvox-epub-calibre-record-title row) "Untitled")
+                      "\t" (emacsvox-epub--metadata-line
+                            (emacsvox-epub-calibre-record-author row) "Unknown")
+                      "\t" (emacsvox-epub-calibre-record-format row) "\n")
+              (put-text-property start (point) 'path (emacsvox-epub-calibre-record-path row))))
+          (emacsvox-calibre-mode)))
+      ;; Reusing a window can restore its old position in this buffer.
+      (switch-to-buffer buffer)
       (goto-char (point-min))
-      (insert "Calibre Results\n\n")
-      (cl-loop
-       for r in emacsvox-epub-calibre-results
-       do
-       (setq start (point))
-       (insert
-        (format "%s\t%s\t%s"
-                (emacsvox-epub-calibre-record-title r)
-                (emacsvox-epub-calibre-record-author r)
-                (emacsvox-epub-calibre-record-format r)))
-       (put-text-property start (point)
-                          'path (emacsvox-epub-calibre-record-path r))
-       (insert "\n"))
-      (setq buffer-read-only t)
-      (emacsvox-calibre-mode)
-      (goto-char (point-min))
-      (forward-line 2))
-    (switch-to-buffer buffer)
-    (emacsvox-icon 'open-object)
-    (emacsvox-speak-line)))
+      (forward-line 2)
+      (emacsvox-epub--read-book 'navigation 'open-object))))
 
 ;;;  Locate epub using Locate:
 (defun emacsvox-epub-locate-epubs (pattern)

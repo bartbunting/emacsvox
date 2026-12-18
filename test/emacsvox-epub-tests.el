@@ -222,6 +222,92 @@
       (should-not (emacsvox-epub-calibre-get-results
                    (emacsvox-epub-calibre-author-query "Jane's"))))))
 
+(ert-deftest emacsvox-epub-calibre-results-empty-preserves-the-shelf ()
+  "Slash on an empty result set reports it without opening a blank list."
+  (require 'emacsvox-test-speech)
+  (skip-when (get-buffer "*Calibre Results*"))
+  (let ((emacsvox-epub-calibre-results nil)
+        (emacsvox-epub-library-directory temporary-file-directory)
+        (emacsvox-speak-messages nil))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (use-local-map emacsvox-epub-mode-map)
+            (let* ((here (current-buffer))
+                   (output (emacsvox-test--command-output (key-binding "/")))
+                   (wire (car output))
+                   (plan (car (cadr output))))
+              (should (eq here (current-buffer)))
+              (should (string-search "No Calibre results" wire))
+              (should-not (string-match-p "^[apt] " wire))
+              (should (memq 'empty (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                              :states)))))
+        (when-let* ((buffer (get-buffer "*Calibre Results*")))
+          (kill-buffer buffer))))))
+
+(ert-deftest emacsvox-epub-calibre-results-open-the-book-on-the-selected-row ()
+  "Slash selects a complete row even on reopening.  Return uses that row at EOL."
+  (require 'emacsvox-test-speech)
+  (skip-when (get-buffer "*Calibre Results*"))
+  (ert-with-temp-directory directory
+    (let* ((emacsvox-epub-library-directory directory)
+           (emacsvox-epub-calibre-root-dir directory)
+           (emacsvox-epub-calibre-results
+            (list (make-emacsvox-epub-calibre-record
+                   :title "Summer\nRain" :author "Jane\nLake" :format "EPUB" :path "First")
+                  (make-emacsvox-epub-calibre-record
+                   :title "Winter" :author "John Brown" :format "PDF" :path "Second")))
+           (emacsvox-speak-messages nil)
+           (emacsvox-mail-alert nil)
+           (shelf (generate-new-buffer " *Test Calibre shelf*"))
+           results listing)
+      (make-directory (expand-file-name "First" directory))
+      (make-directory (expand-file-name "Second" directory))
+      (save-window-excursion
+        (unwind-protect
+            (progn
+              (switch-to-buffer shelf)
+              (use-local-map emacsvox-epub-mode-map)
+              (dotimes (_ 2)
+                (pcase-let* ((`(,wire ,plans . ,_)
+                              (emacsvox-test--command-output (key-binding "/")))
+                             (cue (string-search "/open-object." wire)))
+                  (setq results (current-buffer))
+                  (should (eq major-mode 'emacsvox-calibre-mode))
+                  (should (looking-at "Summer Rain\tJane Lake\tEPUB$"))
+                  (should cue)
+                  (should-not (string-search "\ns\n" wire cue))
+                  (should (string-search "Summer Rain" wire cue))
+                  (should-not (string-search "Winter" wire))
+                  (should (= 1 (length plans)))
+                  (should (eq 'epub (plist-get (emacsvox-aural-concrete-plan-context
+                                               (car plans)) :module)))
+                  (should (memq 'focus-entered
+                                (plist-get (emacsvox-aural-concrete-plan-facts
+                                            (car plans)) :events))))
+                (forward-line)
+                (switch-to-buffer shelf))
+              (switch-to-buffer results)
+              (dolist (name '("Second" "First"))
+                (end-of-line)
+                (let* ((output (emacsvox-test--command-output (key-binding (kbd "RET"))))
+                       (wire (car output))
+                       (cue (string-search "/open-object." wire))
+                       (plan (car (last (cadr output)))))
+                  (setq listing (current-buffer))
+                  (should (memq 'focus-entered
+                                (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
+                  (should (eq major-mode 'dired-mode))
+                  (should (file-equal-p default-directory (expand-file-name name directory)))
+                  (should cue)
+                  (should-not (string-search "\ns\n" wire cue)))
+                (switch-to-buffer results)
+                (kill-buffer listing)
+                (forward-line -1)))
+          (dolist (buffer (list listing results shelf))
+            (when (buffer-live-p buffer) (kill-buffer buffer))))))))
+
 (ert-deftest emacsvox-epub-calibre-search-reports-unavailable-sqlite ()
   "An unavailable search program is distinct from no matches."
   (let ((exec-path nil) (emacsvox-epub-sqlite nil)
