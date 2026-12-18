@@ -1,0 +1,59 @@
+#+title: ADR 0032: A shared Lisp directory for terminal access
+#+date: 2026-12-19
+#+startup: content
+
+* Status
+
+Proposed. [[file:0029-lisp-source-layout.org][ADR 0029]] remains in force. The [[file:../terminal-modularisation-plan.org][terminal modularisation plan]]
+can proceed in the existing directory independently of this decision.
+
+* Context
+
+The [[file:../lisp-layout-plan.org][original migration]] kept four EAT libraries together in
+=lisp/integrations/=. There are now 17. They include an EAT adapter,
+readers for terminal applications, tmux and GNU Screen, speech policy
+and review. A change to a pager can involve all of these.
+
+The [[file:../evidence/eat-tmux-commands.org::*Reusing the reader in other terminals][tmux comparison]] found that the same display reader could also
+interpret examples from Vterm and Emacs Term. Each terminal still
+needs its own way to capture the display, confirm input and follow
+focus. Giving terminal access one home makes that boundary visible.
+
+* Proposed decision
+
+Add =terminal= immediately after =integrations= in
+[[file:../../etc/lisp-directories][the directory registry]]. Use =lisp/terminal/= for adapters to terminal
+emulators and code that interprets their rendered displays, follows
+interactions and presents or reviews terminal results.
+
+Move the EAT libraries together in a change limited to paths and
+their consumers. Consider =emacsvox-vterm.el= and =emacsvox-eterm.el=
+in later, independent batches. Sharing a directory requires neither
+adapter to load another. Share implementation only where the same
+interpretation works with each adapter's evidence.
+
+Keep Comint and Eshell in =integrations/=. Their ordinary input and
+output belong to Emacs buffers. Keep EAT's part of the Eshell handoff
+with EAT, settings menus in =ui/= and general aural services in =aural/=.
+
+Only the list of responsibilities and registered directories in
+ADR 0029 changes. Preserve the single level, bootstrap, library
+basenames, features, load order, optional dependencies and public
+interfaces. Keep [[file:../../lisp/Makefile][the Lisp Makefile]] authoritative for compilation.
+Introduce no forwarding copies, recursive search or additional package.
+
+* Alternatives and consequences
+
+- Keeping the current paths avoids any installation work. It remains
+  a viable fallback while testing the new reader boundaries.
+- An =eat/= directory would organise one package but give shared
+  readers no clear home. Nesting it inside =integrations/= would also
+  change the one-level loading and validation rules.
+- A terminal directory adds one registered path and requires checking
+  builds, test loaders, documentation and installed payloads. Old
+  byte-code in =integrations/= could take precedence. Verify rejection
+  and recovery before moving the libraries.
+
+The [[file:../terminal-modularisation-plan.org::*Moving the libraries][move checklist]] covers those costs. Acceptance of this directory
+would leave speech behaviour, settings, application support and the
+release process unchanged.

@@ -1,0 +1,526 @@
+#+title: Modular terminal speech and review
+#+date: 2026-12-19
+#+startup: content
+
+* Recommendation
+
+Start with =less=. Give one reader responsibility for recognising a
+page, interpreting Space and Return, and identifying the document for
+review. Let the interaction code decide when to check, when to cancel
+and whether the result still belongs to the current pane. Test the
+same division with the =fzf= finder before converting other readers.
+
+Group this work under =lisp/terminal/= as proposed in
+[[file:adr/0032-terminal-source-directory.org][ADR 0032]]. Keep the move in its own commit. The reader work can use
+the current paths if the directory decision is deferred.
+
+This is a proposal. The [[file:eat-interaction-design.org][EAT interaction design]] describes the behaviour
+to preserve. The first measure of success is whether a change to what
+counts as a page needs edits only to the pager reader and its tests.
+The [[*Migration order][migration order]] gives a stopping point after each step.
+
+* Where the responsibilities overlap today
+
+At =3df0d7ed3= the 17 EAT libraries contain 15,437 lines. The
+[[file:../lisp/integrations/emacsvox-eat.el][entry library]] already separates installation from most behaviour.
+The screen and layout helpers, and readers such as the finder and
+mixer, give us useful starting points. The hardest changes involve
+several files making decisions about the same interaction.
+
+- For =less=, input looks for a filename and can confirm a page before
+  the next key. Output recognises the document and owns an expiry timer.
+  Core chooses between a page, a shell reply and a screen announcement.
+  Review checks the pager and reconstructs the document again.
+- A shell reply and a pager action share =emacsvox-eat--alternate-submission=.
+  Clearing it can discard either kind of work. A failed opening
+  command still has a shell reply. A later Space has none.
+- The activity module already asks several readers for results. Adding
+  a kind also means finding separate choices about keys, recognition,
+  feedback, active review and explanations in other functions.
+
+A source inspection found assignments in multiple libraries for 39 of
+128 local variables and options. Core refers directly to 113 distinct
+functions in 12 other EAT libraries. These counts identify places to
+inspect. A reset and a normal update can legitimately need the same
+operation. The problem is having to remember which fields to clear in
+each caller. See the [[*State ownership inventory][state inventory]] for the proposed owners.
+
+* Which libraries can depend on each other
+
+Use the existing libraries as starting points. Extract a helper when
+it gives a decision one owner or removes a dependency in both directions.
+
+- =emacsvox-eat= wires up the adapter. Keep the adapter's access to
+  EAT separate from the screen comparisons in =emacsvox-eat-screen=.
+  Layout and readers can use those comparisons with plain data.
+- Narrow =emacsvox-eat-core= to lifecycle and coordination. Build on
+  =emacsvox-eat-activity= for dispatch. Pass facts about a delivered
+  key or changed display into the coordinator. Return decisions to
+  presentation and review. Keep Vim's existing deferred loading.
+- Readers depend on display and comparison helpers. They must be
+  testable without installing advice, loading the terminal package
+  or starting speech. If two readers need the same operation, such
+  as comparing rows, extract it below both.
+- Remove two-way dependencies as each feature moves. For example,
+  =emacsvox-eat-focus= calls presentation to speak a selection.
+  Presentation loads focus to find highlighted regions. Keep highlight
+  detection with the display helpers and pass the selection to
+  presentation as a result.
+
+Check the actual calls as well as =require= and Make prerequisites.
+A forward declaration can hide a dependency from both inventories.
+
+* How a key becomes feedback
+
+** 1. Capture input and output at the terminal
+
+Keep =emacsvox-eat= as the public entry. The EAT adapter owns hooks,
+advice, input modes, terminal accessors and markers. It can prepare
+an action against the display before sending a key. Commit that action
+only after EAT sends the key. Discard it if sending fails.
+A local draft edit never starts an application action. Preserve the
+timing of typing echo and verified deletion feedback.
+
+Follow the [[file:developer/integration-maintenance.org::*EAT rendered output and prompt observation][rendered output and prompt contract]]. Collect new rendered
+text around =eat-term-process-output= before redisplay trims scrollback.
+Preserve soft wraps, an unfinished row and the boundary at =eat-term-end=.
+Keep EAT's original =ui-command-function= callback and use its parsed
+prompt events. Check whether the window follows the live cursor after
+EAT synchronises it. Keep ownership of Eshell subprocess output through
+cleanup until the next Eshell prompt so it is presented once.
+
+Supply a redacted display, delivered input if any, and available output
+and prompt evidence. A display includes rows, style runs, size, display
+columns, cursor position and visibility, and screen type. Distinguish
+an unknown cursor state from a visible or hidden cursor. Keep raw bytes,
+buffer markers, drafts and protected keystrokes out of reader inputs.
+
+** 2. Locate the active area and the control that owns input
+
+Resolve the outer display and active view together. Keep the path
+through recognised windows, panes and regions, including coordinates
+for translating a local row back to the terminal. Compare identities
+at every update. A switch away and back can happen before speech runs.
+Titles help name a destination but can change while the pane stays put.
+
+Let the tmux and GNU Screen readers interpret prefixes, forwarded keys,
+prompts, menus, copy modes and notices at the level that received the
+key. A control can cover the application temporarily. Save enough
+geometry to check what is exposed when the control closes. Require
+fresh evidence before resuming the application. A chooser covering a
+split must not turn into a zoom announcement.
+
+In ordinary work a shell, pager or editor sees the same active view
+whether direct or nested. Exclude confirmed borders, captions and other
+panes. Pass along evidence of clipping at an edge when it matters.
+For example, only a recognised GNU Screen layout can supply evidence
+that the last cell might be missing. The pager still checks the
+highlight, filename and cursor. An uncertain split cannot justify
+reading the whole terminal. Never query a local multiplexer or remote
+process.
+
+** 3. Coordinate the interaction
+
+One coordinator sequences events. It asks for the layout, chooses the
+profile, calls the reader, applies the result once and arranges the
+next check. Give each terminal its own state. Keep three lifetimes
+distinct, as in the [[file:eat-interaction-design.org::*Keep three lifetimes separate][interaction design]].
+
+- The process has an identity and generation, preferences and pause
+  state. Reset or replacement invalidates earlier callbacks.
+- The active view has a location, profile, current activity and, when
+  known, a caller to return to. A manual Terminal or Vim choice ends
+  on leaving that pane or quitting the application. Re-evaluate
+  Automatic in the destination, including a second Vim pane.
+- An action has an owner, an identity, a starting view, an operation
+  and a deadline. One action can span keys and redraws. Finishing a
+  page turn leaves the pager active. A stream of shell output can
+  continue without a pending key.
+
+Check the originating buffer, generation, view, profile, current action
+and frame attachment again before delayed speech. A stale callback
+cannot consume a newer action. Use an update serial to invalidate a
+superseded settling check without losing the original key's baseline.
+Keep observations read-only once handed to another owner. Copy changed
+fields, avoiding a fresh copy of the entire display for each reader.
+
+** 4. Ask the reader what happened
+
+Use a private list of readers in a defined order. Each entry names the
+reader and supplies the operations it needs. Start with ordinary Lisp
+functions and the existing display data. Keep dispatch in one place
+and the interface private while testing it.
+
+- *Observe* takes the previous context, current view and evidence.
+  Return the new context, watched area and any change of ownership.
+  A command can suggest a launch. Only the resulting display confirms it.
+- *Interpret input* takes the starting context and key, including count
+  and direction. Return an operation and the applicable time limit,
+  or leave the key unclaimed. The adapter reports delivery separately.
+- *Resolve* takes the starting view, accumulated changes, current view,
+  pending operation if any and time. Return the next context, the part
+  of the change claimed, an outcome, a fixed reason and any ordered
+  results. A result identifies its meaning and the content to read.
+  The watched area and the spoken area can differ.
+- *Describe* supplies the activity label and the active content or
+  bounds for explicit review. It also identifies uncertainty. This
+  read-only operation works on a retained view with no running process.
+
+Readers may keep private context, including Vim's mode, counts, command
+sequence, selection and ruler evidence. They return updates to their
+own context. They cannot send input, move point, run timers, select a
+voice, submit speech or clear another reader's state.
+
+For each affected change distinguish four outcomes.
+
+1. *Unclaimed* permits the next eligible reader or generic feedback.
+2. *Waiting* reserves just this action and area until more evidence
+   arrives or the original deadline passes.
+3. *Handled quietly* ends consideration of this change. An unchanged
+   end-of-file line must not fall through to cursor echo.
+4. *Results* give one or more confirmed observations in order.
+   A reply can contain both output and a ready prompt.
+
+A confirmed multiplexer control has first use of its input. Otherwise
+the active profile interprets it. Within Terminal give a confirmed
+activity precedence over generic focus, scroll and output for the same
+change. Muting a result cannot enable a weaker rule. An independent
+error or question can still be heard. If it replaces the activity,
+end its wait and handle the replacement on the same update.
+
+** 5. Choose and present the feedback
+
+Apply foreground eligibility, verbosity, editing, output and prompt
+preferences to each result. Keep editing and output independently
+Automatic, On or Off. Direct applications and Vim retain their
+[[file:eat-interaction-design.org::*When to reconsider the two switches][existing exceptions]]. Only explicit On for output permits the
+empty Return workaround in line mode. Its separate prompt and draft
+checks remain in the input adapter.
+
+Use the existing character reader, typing preferences, line and edit
+cues and aural submissions. An opening page provides orientation.
+Later pages replace obsolete navigation. On a switch, give the visible
+window number, title and pane position when known. Add “Vim” or “Shell”
+only when the profile changes and the title leaves it unclear.
+When only the key delivery is confirmed, say “Refresh requested” for
+a refresh. Keep the selected result and its cue together.
+
+Foreground feedback belongs to the originating frame's main lane.
+Background monitoring keeps its content-free cue and unread count.
+Leave routing, interruption and transport to the existing aural services
+under [[file:adr/0009-foreground-and-notification-speech-lanes.org][ADR 0009]] and [[file:adr/0031-frame-speech-endpoints.org][ADR 0031]]. Never redirect a late result to another frame.
+
+** 6. Review the retained result
+
+Use the same reader and bounds for ~C-e q b~ as for automatic speech.
+Use the layout for ~C-e q w~ and the last decision for ~C-e q e~.
+Capture these with the redacted display for ~C-e q r~. Frozen review
+must remain stable after the application changes. Never send the key
+again or rerun live recognition to reconstruct a frozen result.
+
+Retain fixed reasons for waiting, suppression, cancellation and
+selection. Keep commands, filenames, titles, screen text and pasted
+content out of =eat-output-decision= records. Preserve the existing
+distinction between an explicit review request and automatic speech.
+Use synthetic fixtures for replays. Add no capture history or automatic
+recording. [[file:adr/0030-bounded-delivery-reproduction.org][ADR 0030]] governs explicit delivery recording.
+
+* The first reader in detail
+
+** A page turn
+
+Use the existing four-row [[file:eat-interaction-design.org::*When a page is ready][split redraw]] as a worked example.
+
+1. The pager shows lines one through four. Space reaches the terminal
+   once. Save these rows and the active area as the starting view.
+2. Five and six replace the first two lines. The old colon might
+   remain. The reader returns /waiting/ with reason =waiting-for-pager=.
+   A clock refresh cannot complete the page or extend its deadline.
+3. Seven and eight arrive. Check the same area, document and prompt.
+   Return a page result with reason =pager-page=. Present five through
+   eight once. Retain those document bounds for review.
+4. Pressing Return shifts the page by one row. Verify the direction
+   and overlap using distinct shared rows. The line result has reason
+   =pager-line=. Read only nine. In a search field Return belongs to
+   the search. At the end of the file preserve the bell if present.
+
+If the second half never arrives, retain =page-incomplete= at expiry.
+A late update can improve review but cannot revive the key. If a second
+key arrives before the settling check, resolve any already confirmed
+view for the next key without speaking the superseded result.
+
+** Changes to the current implementation
+
+Start by extracting the document and prompt checks from
+=emacsvox-eat-output= into a private =emacsvox-eat-pager= library.
+Keep filename matching, short-file offsets, search, end padding,
+one-row overlap and resize recovery together. Leave generally useful
+row comparison in the display helpers. Keep the current entry points
+working while replacing one caller at a time.
+
+Separate the pending page from the shell reply. For an opening command,
+keep the caller's reply boundary until the page is confirmed or the
+shell responds. A launch failure consumes that boundary once. A
+confirmed page retires the launch attempt. A later page turn cannot
+create or consume a shell reply. On direct entry let the first confirmed
+page replace the generic application-screen announcement. On expiry
+give the usual entry cue once only if it is still due and eligible.
+
+Route the early check before the next key and the check after a redraw
+through the same operation. Replace the independent =:less-page= and
+=:pager-line= handling in core with page and line results. Keep the
+generic one-row scroll check for unclaimed movement in unknown programs.
+Remove the need for =emacsvox-eat--arrow-scroll-area= to inspect pager
+search or notice state. Have review ask for the document. Finish when
+only the reader needs to recognise a =less= prompt or inspect a private
+pager action.
+
+* Timing and cancellation
+
+Keep scheduling in one place. Readers specify what would constitute
+completion and how long a result can be associated with input. A timer
+only establishes when to check. Preserve the ordinary 60 ms quiet
+interval and 250 ms burst limit, early collection in small panes and
+the separate waits for multiplexer replies. Keep the existing 750 ms
+navigation, two-second launch or completion and three-second Vim
+association limits where they apply. Measure before changing them.
+
+- *New input* supersedes incompatible pending work. A failed send
+  cannot claim a later redraw. Preserve independent output.
+- *Stop or explicit review* cancels pending automatic feedback for the
+  interrupted action, including delayed entry. A later independent
+  output burst remains eligible. ~C-e q z~ pauses all automatic
+  interpretation for this process. Resume from the current display.
+- *Focus loss, scrollback or disabled foreground speech* discards
+  pending local feedback. Do not issue a process-wide stop. Speech
+  already sent can finish. Do not replay it on return.
+- *Resize* invalidates a pending page turn. Reconfirm the same document
+  and prompt before accepting fresh movement. A shell reply has its
+  own continuity checks for height changes.
+- *Window, pane or profile change* invalidates old actions and comparisons.
+  Orient the listener to the destination. Preserve a manual choice
+  through a temporary control in the same pane.
+- *Protected input* clears sensitive state and frozen review. Exclude
+  the protected row through delayed wraps. Keep known paste echoes
+  out of output while preserving the distinct [[file:manual/chapters/eat.org::*What you hear when you paste][paste commands]].
+- *Exit* finishes eligible collected output before the terminal goes
+  away. Release timers and markers. Reset, replacement and dead buffers
+  cannot leave work for a later process.
+
+* Shell replies and progress
+
+Keep two ways of establishing which output is new. On the main screen,
+an EAT marker can follow a line that has already scrolled away. Inside
+a multiplexer compare completed rows against the command, answer or
+last confirmed group in the same active area. Reject a repaint when
+continuity is lost. A single screen difference cannot replace the
+main-screen collector.
+
+Both sources should report completed lines, any unfinished field,
+known prompt boundaries, evidence of a replaced progress bar and
+omissions. Keep marker tracking in EAT. Separate the rules for progress
+redraws, interactive questions and returning prompts from the choice
+of how much to say. Preserve the [[file:evidence/eat-audit.org::*Running commands][running output checks]].
+
+- Keep Short groups as the default, up to eight lines and 1,000
+  characters per burst. Latest line samples at most once every 1.5
+  seconds. With All lines in order, collect up to 256 lines and
+  32,000 characters per burst. Bound collection at the source and
+  retain omission notices. Keep progress bars quiet and reviewable.
+- Reserve room for a question and include its unspoken explanation,
+  even on a progress row. Test the full SSH host-key warning,
+  fingerprint and question without matching the program name.
+  A recognised menu keeps its own fields.
+- Present remaining output before the final identified prompt. Read
+  it by default, respecting the ready cue and silent choices. Preserve
+  EAT prompt markers, the matching prompt after =clear= and verified
+  returns inside multiplexers. An unmarked main-screen prompt can
+  still be omitted as a ninth line in Short groups. Test that limit
+  explicitly. Improving it is a separate behaviour change requiring
+  evidence stronger than punctuation.
+
+* Migration order
+
+** 1. Establish the baseline
+
+Run the existing [[file:../test/emacsvox-eat-tests.el][EAT replays]] and record which checks require a real
+terminal or listening. Fill gaps at the boundaries between readers.
+Start with failed delivery, a second key before settlement, a failed
+launch followed by a prompt, a pane switch during a partial page
+and a late reply after Stop. Compare speech, silence, cues, review,
+reasons and bytes sent at each step.
+
+If [[file:adr/0032-terminal-source-directory.org][ADR 0032]] is accepted, do the [[*Moving the libraries][path change]] next. Otherwise
+continue in =integrations/= and refresh the move inventory later.
+
+** 2. Extract the pager
+
+First isolate recognition, then separate pending work and finally
+route results and review through the reader. Use separate passing
+commits. Run the four partial redraw cases with 10 and 120 ms gaps,
+each with the prompt visible and erased. Include split, nested,
+resized, narrow and short documents. Require the same page and line
+results for equivalent evidence in all three environments.
+
+** 3. Check a second reader and consolidate scheduling
+
+Convert the [[file:eat-interaction-design.org::*Test several interactions together with fzf][finder]] next. A field edit, a moving selection, a preview
+repaint and a return to the calling shell exercise different parts of
+the contract. If the coordinator needs finder-specific fields, revise
+the boundary before proceeding. Move the common expiry and cancellation
+operations out of the pager and activity paths as each switches over.
+Keep only one live timer owner for each action during the transition.
+
+** 4. Separate shell output and convert the remaining activities
+
+Separate the two collectors, prompt and question recognition, progress
+filtering and running output policy in small steps. Verify identical
+speech for equivalent replies. Follow with the mixer, dialogues and
+Git staging, one reader at a time. Test a meter moving during a volume
+change and a Git question drawn over a dismissed dialogue.
+
+** 5. Finish the layout and profile boundaries
+
+Move writing of the outer and active views into one operation. Return
+proposed control and geometry changes from both multiplexer readers.
+Use the [[file:evidence/eat-tmux-commands.org::*Default keys by task][tmux]] and [[file:evidence/eat-screen-commands.org::*Prefix keys by task][GNU Screen]] command audits. Test both nesting
+orders, forwarded prefixes, a confirmation over a chooser, a covered
+caption and a cancelled copy selection.
+
+Adapt Vim last. Keep its state machine intact behind the same input,
+result, timing and review boundaries. Keep the physical Escape binding
+in the adapter. Exercise the first motion after Escape, Insert and
+Normal mode, selection, a delayed search match, failed quit, a shell
+escape and a return to the editor. Switch between Vim and a shell and
+between two editors. Check the first key after each switch.
+
+** 6. Test extensibility before adding applications
+
+Try synthetic Python and psql sessions. Distinguish a continuation
+from a fresh prompt, speak an error once and follow a long query into
+a pager and back. Check that prompt-like text in the reply stays text.
+First try composing existing behaviours. A new pattern belongs in a
+reader when it needs distinct evidence or history. A new application
+using existing result types should require at most a reader, one
+dispatch entry, build registration and tests.
+
+Repeat the [[file:evidence/eat-tmux-commands.org::*Reusing the reader in other terminals][Vterm and Emacs Term experiment]] with EAT unloaded.
+Vterm matched 33 of 33 cases. Term matched 20. The other 13 involved
+menus and choosers with unreliable cursor visibility. The experiment
+bypassed key bindings, timers and speech. When cursor evidence is
+missing, leave the chooser for review and guard against a false zoom
+announcement. Only extract a shared =emacsvox-terminal-*=
+helper when two adapters can use it without loading each other.
+Enabling another terminal needs separate checks with its own bindings,
+speech, privacy and review active. These experiments add no dependency.
+
+* Moving the libraries
+
+This step depends on approval of the directory change. Follow
+[[file:adr/0029-lisp-source-layout.org][ADR 0029]] and the [[file:lisp-layout-plan.org][original layout checks]].
+
+1. Inventory the current EAT libraries, provided features, deferred
+   loads, resource lookups and remaining literal paths. At the baseline,
+   the group is =emacsvox-eat.el= and its 16 companion libraries.
+   Keep the separate =eat=, =vterm= and =term= registrations in
+   [[file:../lisp/emacsvox.el][the package entry]].
+2. Test a move between sibling directories in an isolated fixture.
+   Cover a relocated root with spaces, invalid or linked children,
+   duplicate basenames including case variants and an orphaned
+   =integrations/= byte-code file ahead of the new source. Check
+   rejection during registration and preflight, then recovery with
+   only owned generated files replaced.
+3. Register =terminal= in [[file:../etc/lisp-directories][the directory list]]. Move the whole group
+   from =lisp/integrations/= to =lisp/terminal/= without changing
+   library contents. Update both the module list and prerequisites in
+   [[file:../lisp/Makefile][the Lisp Makefile]], the EAT tests' explicit source and compiled paths
+   and their compile-before-install fixture. Check current links in
+   this plan, the interaction design, command audits and developer
+   backlog. Preserve historical inventories. Regenerate affected
+   documentation from its sources.
+4. Inspect rename detection. Verify Make and native module agreement,
+   autoloads, the generated reference, headers, unchanged resource
+   roots and fresh source and compiled loading. Compile without EAT
+   installed, then attach EAT. Check that advice and hooks run once.
+   Verify actual loaded paths, including after an upgrade.
+5. Check the source archive, installed Debian tree, WSL launcher and
+   native Windows x64 build and installation. Ship sources only.
+   Record native acceptance separately from package fixture results.
+
+If a step fails, isolate the failing commit and retain the last passing
+behaviour. A reversal of the move must restore its consumers and generated
+documents together. Rebuild byte-code after moving in either direction.
+
+* Verification and completion
+
+- Reuse =emacsvox-eat-test--replay= with its controlled clock and
+  =emacsvox-eat-test--rendered-burst= for chunked output. The clock
+  currently recognises timer names beginning with =emacsvox-eat--=.
+  Extend the fixture before moving a callback outside that prefix.
+  Check before and after expiry without real sleeps.
+- Test readers on data alone. Run the same examples through EAT to
+  catch input, scheduling or presentation errors. Include false
+  matches, protected input, inactive panes, concealed cells and
+  paste echoes. Inspect results, automatic submissions and diagnostics
+  separately. Preserve [[file:manual/chapters/eat.org::*Passwords And Sensitive Content][the limits on sensitive content]].
+- Run =make integration-test= and =make graphical-integration-test=
+  from source. After compiling repeat both with
+  =EMACSVOX_EAT_TEST_LOAD= set to =compiled=. Check the installed
+  EAT and the [[file:../test/integration-dependencies.json][pinned revision]] separately. Record actual paths as
+  both can report the same version. Use a fresh graphical Emacs for
+  focus, scrollback, wrapping, drafts and real application checks.
+- Follow [[file:../AGENTS.md][the build workflow]]. For the move, run =make bytecode-rebuild=
+  and =make bytecode-check= before checking generated documentation.
+  Keep Emacs 30.2 compatibility in a separate checkout. Include unit
+  and menu tests at shared boundaries, then =make docs-release-check=
+  and the staged privacy check before review.
+- Compare typing, navigation and busy redraws with the same builds
+  and the [[file:evidence/eat-audit.org::*Resizing, focus and scrollback][short and long scrollback cases]]. Investigate repeatable
+  slowdowns. Keep work proportional to new output and visible cells.
+  Report speech submission, playback and [[file:evidence/eat-audit.org::*Listening acceptance still open][listening]] separately.
+
+Finish when the converted readers need no application-specific branches
+in generic input, timing, speech or review, each migrated state item has
+one writer, and the comparison shows no unexplained change in speech,
+silence, cues or terminal input. Keep new behaviour and additional
+terminal support in separate proposals.
+
+* State ownership inventory
+
+The following groups cover the 39 variables found above. Names omit
+=emacsvox-eat--=. Each proposed owner provides the operations to start,
+update and clear its own state. Callers report events such as a bell or
+loss of focus. They do not reset another owner's fields. Keep small
+records with different lifetimes separate.
+
+- *View storage* owns =outer-screen= and =screen-snapshot=. Publish
+  both together after layout and control resolution.
+- *Scheduler* owns =pending-window-origin=, =pending-screen-baseline=,
+  =pending-screen-diff=, =quiescence-started-at=, =pending-automatic-p=,
+  =pending-follow-live-p= and =interaction-interrupted=. It also owns
+  the timer handles and validates their identities.
+- *Interaction coordinator* owns =vim-suspended=, =mux-request=,
+  =mux-prefix=, =recent-navigation-intent=, =pending-navigation-intent=
+  and =recent-input=. Keep reader-specific details in private contexts.
+- *EAT input* owns =secure-input-active-p=, =input-start-row=,
+  =input-row-offset=, =input-row-anchor= and =alternate-multiline-input-p=.
+- *Rendered output collection* owns =output-skip-row-p=, =paste-echo=,
+  =paste-ended-at=, =pending-prompt=, =prompt-eligible-p= and
+  =submitted-menu=. Keep live markers here for as long as needed.
+- *Shell replies* own the reply portion of =alternate-submission=.
+  The coordinator takes the pending action and its pager context.
+- *Retained feedback* owns =last-decision=, =last-likely-focus=,
+  =last-status-text=, =last-metadata-change= and =last-bell-at=.
+  Review reads a consistent snapshot.
+- *Presentation* owns =last-focus-presentation-identity=,
+  =last-bell-spoken-at=, =last-status-spoken-at=, =last-metadata-spoken-at=,
+  =last-running-update=, =last-background-cue-at= and =unread-output-count=.
+
+To repeat the inspection, read the top-level forms in the EAT libraries.
+Index =defvar-local= and =defcustom= names and the functions defined by
+=defun=, =cl-defun=, =defsubst= and =defmacro=. Walk those definitions,
+skipping quoted forms. Count distinct sibling functions in call position
+and files assigning each indexed variable through =setq=, =setq-local=
+or =setf=, including direct =plist-get= places. Check callbacks, aliases,
+indirect updates and mutations of shared values separately. The scan
+cannot establish runtime ownership by itself.
