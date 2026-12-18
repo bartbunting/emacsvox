@@ -73,6 +73,51 @@
           (should (= (plist-get facts :org-table-column) 2)))
         (should (> native-lookups 0))))))
 
+(ert-deftest emacsvox-table-reader-copy-obeys-the-kill-filter ()
+  "Keep the previous entry and omit the success cue when a filter declines."
+  (require 'emacsvox-test-speech)
+  (dolist (mode '(markdown-mode org-mode))
+    (with-temp-buffer
+      (delay-mode-hooks (funcall mode))
+      (if (eq mode 'org-mode)
+          (emacsvox-org-enable-aural-annotations)
+        (emacsvox-markdown-mode-hook))
+      (insert "| Name | Role |\n"
+              (if (eq mode 'org-mode) "|----+----|\n" "|---|---|\n")
+              "| Alice | Engineer |\n")
+      (search-backward "Engineer")
+      (dolist (case '((emacsvox-table-reader-copy-cell "Engineer")
+                      (emacsvox-table-reader-copy-row "Alice\tEngineer")
+                      (emacsvox-table-reader-copy-column "Role\nEngineer")))
+        (dolist (decline '(t nil))
+          (let* ((kill-ring (list "PreviousEntry"))
+                 (kill-ring-yank-pointer kill-ring)
+                 (kill-transform-function (and decline #'ignore))
+                 (save-interprogram-paste-before-kill nil)
+                 (interprogram-paste-function (lambda () (ert-fail "Read unrelated clipboard")))
+                 writes (interprogram-cut-function (lambda (value) (push value writes))))
+            (pcase-let* ((`(,wire ,plans ,history ,_)
+                          (emacsvox-test--command-output (car case)))
+                         (facts (emacsvox-aural-concrete-plan-facts (car plans)))
+                         (module (plist-get (emacsvox-aural-concrete-plan-context
+                                             (car plans)) :module)))
+              (should (eq module (if (eq mode 'org-mode) 'org 'markdown)))
+              (should (string-search "kill-ring-result" history))
+              (if decline
+                  (progn
+                    (should (equal kill-ring '("PreviousEntry")))
+                    (should-not writes)
+                    (should (string-search "Nothing copied" wire))
+                    (should-not (string-search "save-object" wire))
+                    (should-not (string-search "Copied table" wire))
+                    (should (eq (plist-get facts :kill-ring-result) 'copy-declined))
+                    (should (memq 'operation-failed (plist-get facts :events))))
+                (should (equal (car kill-ring) (cadr case)))
+                (should (equal writes (cdr case)))
+                (should (string-search "save-object" wire))
+                (should (string-search "Copied table" wire))
+                (should (eq (plist-get facts :kill-ring-result) 'copy))))))))))
+
 (ert-deftest emacsvox-table-reader-exits-protect-the-destination-line ()
   "Read the actual prose reached on either side, retaining its voice settings."
   (require 'emacsvox-test-speech)

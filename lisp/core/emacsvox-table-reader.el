@@ -706,12 +706,21 @@ With QUIET, let the following movement submit the single entry announcement."
   (interactive)
   (emacsvox-table-reader--inspect 'dimensions))
 
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--present-copy "emacsvox-advice-editing")
+
 (defun emacsvox-table-reader--copy (object)
-  "Copy the logical table OBJECT and confirm with one submission."
-  (let ((cell (emacsvox-table-reader--cell)))
-    (kill-new (emacsvox-table-reader--copy-text cell object))
-    (emacsvox-table-reader--submit
-     (format "Copied table %s." object) 'state-change object 'save-object cell)))
+  "Copy the logical table OBJECT and confirm the result once."
+  (let* ((cell (emacsvox-table-reader--cell))
+         (text (emacsvox-table-reader--copy-text cell object))
+         (copy (emacsvox--observe-copy #'kill-new (list text) t 'declined)))
+    (if (eq (cdr copy) 'declined)
+        (emacsvox--present-copy (or emacsvox-aural-module 'core) 'declined)
+      (emacsvox-table-reader--submit
+       (propertize (format "Copied table %s." object)
+                   emacsvox-aural-facts-property '(:kill-ring-result copy))
+       'state-change object 'save-object cell))))
+
 (defun emacsvox-table-reader-copy-cell ()
   "Copy the logical cell as plain text."
   (interactive)
