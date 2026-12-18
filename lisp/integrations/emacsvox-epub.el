@@ -1429,9 +1429,14 @@ Fetch if needed, or if refresh is T."
 (defconst emacsvox-epub-sqlite (executable-find "sqlite3")
   "Path to sqlite3.")
 
-(defvar emacsvox-epub-calibre-db
+(defvar emacsvox-epub--initial-calibre-db
   (expand-file-name "metadata.db" emacsvox-epub-calibre-root-dir)
-  "Calibre database.")
+  "Original default path, shared with the database variable until you set it.")
+
+(defvar emacsvox-epub-calibre-db emacsvox-epub--initial-calibre-db
+  "Calibre database file.
+By default, searches use metadata.db in the current Calibre library.
+Set this to a file name to use that database across library changes.")
 
 ;; Record returned by queries:
 
@@ -1483,7 +1488,11 @@ Searches for matches in both  Title and Author."
                          (file-executable-p emacsvox-epub-sqlite)
                          emacsvox-epub-sqlite)
                     (executable-find "sqlite3")))
-        (database (expand-file-name emacsvox-epub-calibre-db))
+        ;; A separately assigned path may name the same file as the
+        ;; original default.  Only the original object follows the library.
+        (database (if (eq emacsvox-epub-calibre-db emacsvox-epub--initial-calibre-db)
+                      (expand-file-name "metadata.db" emacsvox-epub-calibre-root-dir)
+                    (expand-file-name emacsvox-epub-calibre-db)))
         (coding-system-for-read 'utf-8-unix)
         (coding-system-for-write 'utf-8-unix)
         results)
@@ -1513,26 +1522,31 @@ Searches for matches in both  Title and Author."
 (defvar emacsvox-epub-calibre-results nil
   "Results from most recent Calibre search.")
 
+(defvar emacsvox-epub--calibre-results-origin nil
+  "The last imported results paired with their absolute library directory.")
+
 (defun emacsvox-epub--calibre-import (query interactivep)
   "Import the books matching QUERY and announce the result if INTERACTIVEP."
   (unless (eq major-mode 'emacsvox-epub-mode)
     (error "Not in an Emacsvox Epub Bookshelf."))
-  (let ((results (emacsvox-epub-calibre-get-results query)))
+  (let ((root (expand-file-name emacsvox-epub-calibre-root-dir))
+        (results (emacsvox-epub-calibre-get-results query)))
     (unless results
-      (setq emacsvox-epub-calibre-results nil)
+      (setq emacsvox-epub-calibre-results nil
+            emacsvox-epub--calibre-results-origin nil)
       (error "No results found, check query."))
     (emacsvox-epub--shelf-editor)
     ;; Each format has a result row, often in the same book directory.
     (let* ((directories
             (delete-dups
              (mapcar (lambda (row)
-                       (expand-file-name (emacsvox-epub-calibre-record-path row)
-                                         emacsvox-epub-calibre-root-dir))
+                       (expand-file-name (emacsvox-epub-calibre-record-path row) root))
                      results)))
            (files (cl-mapcan #'emacsvox-epub--directory-books directories))
            (added (emacsvox-epub--add-books (delete-dups files))))
       (prog1 (emacsvox-epub--shelf-result added 'calibre interactivep)
-        (setq emacsvox-epub-calibre-results results)))))
+        (setq emacsvox-epub-calibre-results results
+              emacsvox-epub--calibre-results-origin (cons results root))))))
 
 (defun emacsvox-epub-bookshelf-calibre-search (pattern)
   "Add results of an title/author search to current bookshelf."
@@ -1591,7 +1605,11 @@ Letters do not insert themselves; instead, they are commands.
        "No Calibre results" :module 'epub :occasion 'inspection
        :facts '(:role field :field-kind summary :states (empty))
        :interruption-policy (if tts-stop-immediately 'lane 'none))
-    (let ((buffer (get-buffer-create "*Calibre Results*")))
+    (let ((buffer (get-buffer-create "*Calibre Results*"))
+          (root (if (eq emacsvox-epub-calibre-results
+                        (car emacsvox-epub--calibre-results-origin))
+                    (cdr emacsvox-epub--calibre-results-origin)
+                  (expand-file-name emacsvox-epub-calibre-root-dir))))
       (with-current-buffer buffer
         (let ((inhibit-read-only t))
           (erase-buffer)
@@ -1603,7 +1621,9 @@ Letters do not insert themselves; instead, they are commands.
                       "\t" (emacsvox-epub--metadata-line
                             (emacsvox-epub-calibre-record-author row) "Unknown")
                       "\t" (emacsvox-epub-calibre-record-format row) "\n")
-              (put-text-property start (point) 'path (emacsvox-epub-calibre-record-path row))))
+              (put-text-property
+               start (point) 'path
+               (expand-file-name (emacsvox-epub-calibre-record-path row) root))))
           (emacsvox-calibre-mode)))
       ;; Reusing a window can restore its old position in this buffer.
       (switch-to-buffer buffer)

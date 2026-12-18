@@ -490,6 +490,60 @@
           (emacsvox-test--epub-import "C-d" imports "No books removed" nil)
           (should-not (emacsvox-test--saved-books emacsvox-epub-db-file)))))))
 
+(ert-deftest emacsvox-epub-calibre-results-keep-their-library ()
+  "A library change affects future searches and leaves previous results usable."
+  (skip-unless (executable-find "sqlite3"))
+  (skip-when (get-buffer "*Calibre Results*"))
+  (require 'emacsvox-test-speech)
+  (ert-with-temp-directory directory
+    (let* ((default-directory (file-name-as-directory directory))
+           (emacsvox-epub-library-directory default-directory)
+           (emacsvox-epub-db-file (expand-file-name "shelf.bsf"))
+           (emacsvox-epub-db (make-hash-table :test #'equal))
+           (first (expand-file-name "Summer"))
+           (second (expand-file-name "Winter"))
+           (emacsvox-epub-calibre-root-dir first)
+           (emacsvox-epub--initial-calibre-db (expand-file-name "metadata.db" first))
+           (emacsvox-epub-calibre-db emacsvox-epub--initial-calibre-db)
+           (emacsvox-epub--calibre-results-origin nil)
+           (emacsvox-epub-calibre-results nil)
+           (emacsvox-speak-messages nil)
+           (emacsvox-mail-alert nil)
+           (shelf (generate-new-buffer " *Calibre search shelf*"))
+           results listing)
+      (save-window-excursion
+        (unwind-protect
+            (progn
+              (dolist (root (list first second))
+                (make-directory (expand-file-name "Fiction" root) t)
+                (should (equal 0 (call-process
+                                  "sqlite3" nil nil nil (expand-file-name "metadata.db" root)
+                                  (concat "CREATE TABLE books(id, title, author_sort, path);"
+                                          "CREATE TABLE data(book, format);"
+                                          "INSERT INTO books VALUES(1,'"
+                                          (file-name-nondirectory root)
+                                          "','Lake','Fiction');"
+                                          "INSERT INTO data VALUES(1,'PDF');")))))
+              (switch-to-buffer shelf)
+              (emacsvox-epub-mode)
+              (emacsvox-test--epub-import "T" "Summer" "No new books" nil)
+              (setq emacsvox-epub-calibre-root-dir second)
+              (emacsvox-test--command-output (key-binding "/"))
+              (setq results (current-buffer))
+              (should (looking-at "Summer"))
+              (switch-to-buffer shelf)
+              (emacsvox-test--epub-import "S" "Winter" "No new books" nil)
+              (switch-to-buffer results)
+              (emacsvox-test--command-output (key-binding (kbd "RET")))
+              (setq listing (current-buffer))
+              (should (eq major-mode 'dired-mode))
+              (should (file-equal-p default-directory (expand-file-name "Fiction" first)))
+              (let ((emacsvox-epub-calibre-db (expand-file-name "metadata.db" first)))
+                (should (emacsvox-epub-calibre-get-results
+                         (emacsvox-epub-calibre-title-query "Summer")))))
+          (dolist (buffer (list listing results shelf))
+            (when (buffer-live-p buffer) (kill-buffer buffer))))))))
+
 (ert-deftest emacsvox-epub-calibre-counts-added-books-and-keeps-each-format ()
   "A search matching three formats adds one book and a repeat adds none."
   (require 'emacsvox-test-speech)
@@ -502,6 +556,7 @@
            (emacsvox-epub-db (make-hash-table :test #'equal))
            (emacsvox-epub-calibre-root-dir directory)
            (emacsvox-epub-calibre-db (expand-file-name "metadata.db"))
+           (emacsvox-epub--calibre-results-origin nil)
            (emacsvox-epub-calibre-results nil)
            (emacsvox-speak-messages nil))
       (make-directory "Fiction")
