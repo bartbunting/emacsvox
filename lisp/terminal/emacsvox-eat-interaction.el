@@ -39,19 +39,19 @@
 (require 'emacsvox-eat-deletion)
 (eval-when-compile (require 'cl-lib))
 
-(autoload 'emacsvox-eat--vim-settled "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-settled "emacsvox-eat-editor")
 (autoload 'emacsvox-eat--vim-unchanged-input-p "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-shell-return-p "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-reset "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-reset "emacsvox-eat-editor")
 (autoload 'emacsvox-eat--vim-entry-prompt "emacsvox-eat-vim-display")
-(autoload 'emacsvox-eat--vim-forget-input "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-record-key "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-forget-input "emacsvox-eat-editor")
+(autoload 'emacsvox-eat--vim-record-key "emacsvox-eat-editor")
 (autoload 'emacsvox-eat--vim-visible-p "emacsvox-eat-vim-display")
 (autoload 'emacsvox-eat--vim-resuming-p "emacsvox-eat-vim")
 (defvar emacsvox-eat--vim-keys nil)
 (defvar-local emacsvox-eat--vim-suspended nil
   "Wait for fresh editor evidence after the active terminal window changes.")
-(autoload 'emacsvox-eat--vim-after-send "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-after-send "emacsvox-eat-editor")
 
 (defvar-local emacsvox-eat--mux-prefix nil
   "Generation and path through the window receiving a multiplexer prefix.")
@@ -430,7 +430,7 @@ A Terminal override still needs to observe when the application ends."
          (or (plist-get new :activity-exit)
              (and (plist-get old :activity) (not (plist-get new :activity)))
              (and emacsvox-eat--profile-caller
-                  (emacsvox-eat--vim-shell-return-p new nil emacsvox-eat--profile-caller 'override))))
+                  (emacsvox-eat--vim-shell-return-p new nil (float-time) emacsvox-eat--profile-caller 'override))))
     (emacsvox-eat--leave-application))))
 
 (defun emacsvox-eat--activate-profile (profile)

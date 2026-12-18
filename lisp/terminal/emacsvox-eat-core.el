@@ -344,7 +344,7 @@ Other commands can interrupt speech internally while sending a key."
       (when (and old (not (eq (plist-get old :alternate-screen)
                               (plist-get new :alternate-screen))))
         (when (and (eq emacsvox-eat-application-profile 'vim)
-                   (not (or (emacsvox-eat--vim-resuming-p)
+                   (not (or (emacsvox-eat--vim-resuming-p (float-time))
                             (and emacsvox-eat--vim-shell-command-until
                                  (<= (float-time) emacsvox-eat--vim-shell-command-until)))))
           (emacsvox-eat--vim-reset))

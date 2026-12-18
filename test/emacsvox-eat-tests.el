@@ -42,8 +42,8 @@
                   "terminal/emacsvox-eat-scheduler.el"
                   "terminal/emacsvox-eat-core.el"
                   "terminal/emacsvox-eat-vim-display.el"
-                  "terminal/emacsvox-eat-editor.el"
                   "terminal/emacsvox-eat-vim.el"
+                  "terminal/emacsvox-eat-editor.el"
                   "terminal/emacsvox-eat-input.el"
                   "terminal/emacsvox-eat-review.el"
                   "terminal/emacsvox-eat.el"))
@@ -142,6 +142,7 @@ When EVENT is non-nil, record it through EAT's real input-advice path first."
               "--eval"
               (prin1-to-string
                '(dolist (feature '(eat emacsvox-eat emacsvox-eat-capture emacsvox-eat-presentation
+                                       emacsvox-eat-clock emacsvox-eat-editor emacsvox-eat-input
                                        emacsvox-preamble emacsvox-aural-schemes tts-speak))
                   (when (featurep feature) (error "Display readers loaded %s" feature))))
               "-f" "ert-run-tests-batch-and-exit")))

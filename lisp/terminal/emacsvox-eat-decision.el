@@ -306,12 +306,12 @@ recorded live position instead of consulting the deleted cursor."
                'state-change (if question 'ask-short-question 'open-object)))))
          ((and (eq emacsvox-eat-application-profile 'vim)
                (or profile-origin (null alternate-screen-transitions) (not (plist-get snapshot :alternate-screen))
-                   (emacsvox-eat--vim-resuming-p)))
+                   (emacsvox-eat--vim-resuming-p (float-time))))
           (unless live (emacsvox-eat--vim-reset))
           (emacsvox-eat--retain-screen-change diff snapshot)
           (cond
            ((or emacsvox-eat--vim-suspended emacsvox-eat--interaction-interrupted))
-           ((and live (emacsvox-eat--vim-shell-return-p snapshot prompt emacsvox-eat--profile-caller))
+           ((and live (emacsvox-eat--vim-shell-return-p snapshot prompt (float-time) emacsvox-eat--profile-caller))
             (emacsvox-eat--leave-application)
             (when (or user-input-p (and emacsvox-eat-autospeak
                                         emacsvox-eat--automatic-feedback-allowed-p))

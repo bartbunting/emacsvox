@@ -26,16 +26,17 @@
 ;;; Commentary:
 
 ;; Resolve editor observations into standard character, edit, movement and
-;; line feedback. Apply configured speech and cue preferences here.
+;; line feedback.  Connect the reader's deadlines to the terminal clock.
 
 ;;; Code:
 
 (require 'emacsvox-eat-deletion)
-(require 'emacsvox-eat-vim-display)
+(require 'emacsvox-eat-vim)
 (require 'emacsvox-speak-presentation)
 (eval-when-compile (require 'cl-lib))
 (autoload 'emacsvox-speak--percentage-description "emacsvox-speak-status")
 (defvar emacsvox-eat-verbosity)
+(defvar emacsvox-eat-application-profile)
 
 (defun emacsvox-eat--editor-text (content)
   "Apply character names and indentation to marked fragments of CONTENT.
@@ -179,6 +180,67 @@ FILE-ROW identifies the reached line.  ROW-MODE can accompany a motion."
       ('mark (emacsvox-eat--editor-say value 'navigation 'mark-object))
       ('jump (emacsvox-eat--editor-say value 'navigation 'large-movement))
       (_ (emacsvox-eat--editor-say value kind)))))
+
+(defun emacsvox-eat--cancel-editor-checks ()
+  "Release both checks for a pending editor command."
+  (emacsvox-eat--disarm 'emacsvox-eat--vim-expiry)
+  (emacsvox-eat--disarm 'emacsvox-eat--vim-quiet-timer))
+
+(defun emacsvox-eat--vim-forget-input ()
+  "End feedback for the previous editor command."
+  (emacsvox-eat--cancel-editor-checks)
+  (emacsvox-eat--vim-clear-input))
+
+(defun emacsvox-eat--vim-reset ()
+  "Release the editor's pending work and all evidence about its document."
+  (emacsvox-eat--cancel-editor-checks)
+  (emacsvox-eat--vim-clear-state))
+
+(defun emacsvox-eat--vim-expire (buffer)
+  "Release pending input in BUFFER even if the peer never redraws."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (let ((remaining (- emacsvox-eat--vim-deadline (float-time))))
+        (if (<= remaining 0) (emacsvox-eat--vim-forget-input)
+          (emacsvox-eat--arm 'emacsvox-eat--vim-expiry remaining nil #'emacsvox-eat--vim-expire buffer))))))
+
+(defun emacsvox-eat--vim-record-key (event count screen)
+  "Associate delivered EVENT with COUNT and SCREEN until the reader deadline."
+  (let ((now (float-time)))
+    (emacsvox-eat--disarm 'emacsvox-eat--vim-quiet-timer)
+    (emacsvox-eat--vim-interpret event count screen now)
+    (cond
+     ((not emacsvox-eat--vim-keys) (emacsvox-eat--disarm 'emacsvox-eat--vim-expiry))
+     ((not emacsvox-eat--vim-expiry)
+      (emacsvox-eat--arm 'emacsvox-eat--vim-expiry (- emacsvox-eat--vim-deadline now) nil
+            #'emacsvox-eat--vim-expire (current-buffer))))))
+
+(defun emacsvox-eat--vim-quiet-response (buffer keys result)
+  "Check whether delivered KEYS in BUFFER prove the proposed RESULT."
+  (when (buffer-live-p buffer)
+    (with-current-buffer buffer
+      (when (and (eq emacsvox-eat-application-profile 'vim)
+                 (not emacsvox-eat--secure-input-active-p) (emacsvox-eat--foreground-p)
+                 (emacsvox-eat--following-live-p))
+        (when-let* ((screen emacsvox-eat--screen-snapshot)
+                    (answer (emacsvox-eat--vim-quiet-result keys result screen (float-time))))
+          (emacsvox-eat--disarm 'emacsvox-eat--vim-quiet-timer)
+          (unless emacsvox-eat--vim-keys (emacsvox-eat--disarm 'emacsvox-eat--vim-expiry))
+          (emacsvox-eat--present-editor-results answer screen nil))))))
+
+(defun emacsvox-eat--vim-after-send ()
+  "Schedule one response if the delivered editor command can leave no redraw."
+  (when-let* ((plan (emacsvox-eat--vim-quiet-plan)))
+    (emacsvox-eat--arm 'emacsvox-eat--vim-quiet-timer (plist-get plan :delay) #'emacsvox-eat--vim-forget-input
+          #'emacsvox-eat--vim-quiet-response (current-buffer) (plist-get plan :keys)
+          (plist-get plan :result))))
+
+(defun emacsvox-eat--vim-settled (baseline screen diff automatic)
+  "Resolve a settled DIFF from BASELINE to SCREEN using AUTOMATIC eligibility."
+  (let ((result (emacsvox-eat--vim-resolve baseline screen diff automatic
+                              (float-time) emacsvox-eat--last-bell-at)))
+    (unless emacsvox-eat--vim-keys (emacsvox-eat--cancel-editor-checks))
+    (emacsvox-eat--present-editor-results result screen diff)))
 
 (provide 'emacsvox-eat-editor)
 ;;; emacsvox-eat-editor.el ends here

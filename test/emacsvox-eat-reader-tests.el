@@ -13,7 +13,7 @@
 (require 'emacsvox-eat-patch)
 (require 'emacsvox-eat-question)
 (require 'emacsvox-eat-prompt)
-(require 'emacsvox-eat-vim-display)
+(require 'emacsvox-eat-vim)
 
 (defun emacsvox-eat-reader-test--view (rows &optional row column)
   "Return a display with ROWS and a cursor at ROW and COLUMN."
@@ -50,6 +50,46 @@
     (let ((right (plist-put (copy-sequence view) :cursor-column 7)))
       (should (equal (plist-get (emacsvox-eat--vim-describe nil right) :rows)
                      '("RIGHT" "TWO" "FOUR"))))))
+
+(ert-deftest emacsvox-eat-vim-reader-late-match-keeps-original-deadline ()
+  "Read the ruler first and the matching row once if it arrives in time."
+  (let ((start (emacsvox-eat-reader-test--view '("alpha one" "" "rest" "/alpha         1,1 Top") 0 0))
+        (moved (emacsvox-eat-reader-test--view '("alpha one" "" "rest" "/alpha         2,1 Top") 1 0))
+        (filled (emacsvox-eat-reader-test--view '("alpha one" "alpha again" "rest" "/alpha         2,1 Top") 1 0)))
+    (dolist (time '(3.99 4.01))
+      (with-temp-buffer
+        (emacsvox-eat--vim-interpret ?n 1 start 1.0)
+        (let ((first (emacsvox-eat--vim-resolve start moved nil t 3.8 nil)))
+          (should (equal (plist-get first :results)
+                         '((match-location editor "Match on line 2")))))
+        (let ((result (emacsvox-eat--vim-resolve moved filled nil t time nil)))
+          (if (< time 4.0)
+              (should (equal (seq-take (car (plist-get result :results)) 3)
+                             '(row editor "alpha again")))
+            (should-not (plist-get result :results))))
+        (should-not (plist-get (emacsvox-eat--vim-resolve filled filled nil t 4.1 nil) :results))))))
+
+(ert-deftest emacsvox-eat-vim-reader-quiet-yank-needs-evidence ()
+  "A key sequence alone cannot prove a yank while the mode is unknown."
+  (with-temp-buffer
+    (let ((first (emacsvox-eat-reader-test--view '("one" "two" "" "1,1 Top") 0 0))
+          (second (emacsvox-eat-reader-test--view '("one" "two" "" "2,1 Top") 1 0)))
+      (emacsvox-eat--vim-interpret ?y 1 first 1.0)
+      (emacsvox-eat--vim-interpret ?$ 1 first 1.1)
+      (should-not (emacsvox-eat--vim-quiet-plan))
+      (emacsvox-eat--vim-clear-input)
+      (emacsvox-eat--vim-interpret ?j 1 first 2.0)
+      (emacsvox-eat--vim-resolve first second nil t 2.1 nil)
+      (emacsvox-eat--vim-interpret ?y 1 second 2.2)
+      (emacsvox-eat--vim-interpret ?$ 1 second 2.3)
+      (let* ((plan (emacsvox-eat--vim-quiet-plan))
+             (keys (plist-get plan :keys))
+             (check (plist-get plan :result)))
+        (should (eq check 'yank))
+        (should-not (emacsvox-eat--vim-quiet-result keys check first 2.6))
+        (should (equal (plist-get (emacsvox-eat--vim-quiet-result keys check second 2.7) :results)
+                       '((copy editor "Yank to end, two"))))
+        (should-not (emacsvox-eat--vim-quiet-result keys check second 2.8))))))
 
 (ert-deftest emacsvox-eat-pager-reader-checks-original-document-and-deadline ()
   "A partial redraw cannot replace the baseline or extend a page turn."
