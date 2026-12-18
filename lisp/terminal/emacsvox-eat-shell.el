@@ -103,7 +103,7 @@ Use only the application AREA so a clock can change independently."
               ((and (<= top start (1- bottom)) (<= top end (1- bottom))))
               (old (plist-get before :rows))
               (new (plist-get after :rows))
-              (input (emacsvox-eat--shell-line before (nth start old)))
+              (input (emacsvox-eat--shell-command-line before start))
               ((not (string-blank-p input)))
               (row (+ top (emacsvox-eat--suffix-prefix-row-overlap
                            (emacsvox-eat--list-slice old top start)
@@ -113,7 +113,7 @@ Use only the application AREA so a clock can change independently."
                         (if (emacsvox-eat--alternate-feedback-p 'automatic area)
                             (emacsvox-eat--scroll-position-p before after area end)
                           (and (>= end start) (>= end (- (cdr (plist-get after :size)) 2)))))))
-              (echo (emacsvox-eat--shell-line before (nth row new)))
+              (echo (emacsvox-eat--shell-command-line after row before))
               ;; A scrolled question can lose the space for an empty
               ;; answer.  Require the entire field up to that space.
               ((or (string-prefix-p input echo)

@@ -2307,6 +2307,48 @@ The fixture supplies the caller.  It need not guess the running program."
                '(:key ?\r) "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n:"
                '(:wait 100) '(:speech "five") '(:sent "x\e[D\e[3~\t\r\r\r")))))))
 
+(ert-deftest emacsvox-eat-shell-padded-command-row ()
+  "After a dialogue the shell may reuse a row of full-width spaces."
+  (dolist (status '("0 work" "[0] 0:work*"))
+    (let ((start (concat "\e[?1049h\e[6;1H" (emacsvox-eat-test--status-row status)
+                         "\e[H" (make-string 40 ?\s) "\rhost$ ")))
+      (ert-info ((format "Status %s" status))
+        (emacsvox-eat-test--replay
+         40 6
+         (list (concat start "clear") '(:wait 100) '(:speech)
+               '(:key ?\r) "\e[H\e[Khost$ " '(:wait 100) '(:speech "host$ ")
+               '(:sent "\r")))
+        (emacsvox-eat-test--replay
+         40 6
+         (list (concat start "cd sr") '(:wait 100) '(:speech)
+               '(:key ?\t) "c/" '(:wait 100) '(:speech "src/") '(:sent "\t")))
+        (emacsvox-eat-test--replay
+         40 6
+         (list (concat start "echo hi") '(:wait 100) '(:speech)
+               '(:key ?\r) "\r\nhi\r\nhost$ " '(:wait 100) '(:speech "hi" "host$ ")
+               '(:sent "\r")))))))
+
+(ert-deftest emacsvox-eat-shell-padded-command-scrolls ()
+  "Match the displayed column of a wide prompt after the command scrolls."
+  (let ((padding (make-string 40 ?\s)))
+    (emacsvox-eat-test--replay
+     40 6
+     (list (concat "\e[?1049h\e[6;1H" (emacsvox-eat-test--status-row "0 work")
+                   "\e[Hone\r\ntwo\r\nthree\r\nfour\r\n" padding "\r本$ echo hi")
+           '(:wait 100) '(:speech) '(:key ?\r)
+           (concat "\e[Hthree\r\nfour\r\n" padding "\r本$ echo hi\r\nhi\e[K\r\n本$ \e[K")
+           '(:wait 100) '(:speech "hi" "本$ ") '(:sent "\r")))))
+
+(ert-deftest emacsvox-eat-shell-padded-command-boundary ()
+  "Keep real input, a concealed tail and cells after the cursor significant."
+  (dolist (extra '(" " " x\e[1;12H" "\e[8mx\e[0m\e[1;12H" " │\e[1;12H"))
+    (emacsvox-eat-test--replay
+     40 6
+     (list (concat "\e[?1049h\e[6;1H" (emacsvox-eat-test--status-row "0 work")
+                   "\e[H" (make-string 40 ?\s) "\rhost$ clear" extra)
+           '(:wait 100) '(:speech) '(:key ?\r) "\e[H\e[Khost$ "
+           '(:wait 100) '(:speech) '(:sent "\r")))))
+
 (ert-deftest emacsvox-eat-automatic-requires-a-window-and-an-editable-field ()
   "A clock, hidden caption or non-shell application cannot enable raw echo."
   (let ((emacsvox-character-echo t))

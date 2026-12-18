@@ -98,6 +98,27 @@ Preserve spaces up to the shell cursor COLUMN when it is known."
       (emacsvox-eat--application-tail line (plist-get screen :cursor-column))
     line))
 
+(defun emacsvox-eat--shell-command-line (screen row &optional before)
+  "Return ROW for command comparison, ignoring visible padding after input.
+After a full-screen application, even a short command can fill the
+whole display width with spaces.  For an echo that may have scrolled,
+use BEFORE for the original cursor and SCREEN for the current cells."
+  (let* ((origin (or before screen))
+         (line (emacsvox-eat--shell-line origin (nth row (plist-get screen :rows)))))
+    (if-let* ((line)
+              ((string-suffix-p " " line))
+              (column (plist-get origin :cursor-column))
+              ((not (plist-get origin :cursor-past-margin)))
+              ((emacsvox-eat--visible-cursor-p origin))
+              ((eql (string-width line) (car (plist-get screen :size))))
+              (end (emacsvox-eat--column-index line column))
+              ((< end (length line)))
+              ((not (string-match-p "[^ ]" line end)))
+              (start (emacsvox-eat--snapshot-row-start screen row))
+              ((not (emacsvox-eat--snapshot-range-concealed-p screen start (+ start (length line))))))
+        (substring line 0 end)
+      line)))
+
 (defun emacsvox-eat--alternate-prompt (screen &optional command sending)
   "Return a shell-like prompt ending at the visible cursor in SCREEN.
 If COMMAND is given, require it between the prompt and the cursor.
@@ -107,7 +128,9 @@ could belong to another pane."
   (when-let* (((emacsvox-eat--visible-cursor-p screen))
               ((not (plist-get screen :cursor-past-margin)))
               (row (plist-get screen :cursor-row))
-              (input (emacsvox-eat--shell-line screen (nth row (plist-get screen :rows))))
+              (input (if (and command (not sending))
+                         (emacsvox-eat--shell-command-line screen row)
+                       (emacsvox-eat--shell-line screen (nth row (plist-get screen :rows)))))
               (cursor (plist-get screen :cursor-column))
               ((or (not command)
                    (and (= cursor (string-width input))
@@ -150,7 +173,7 @@ Unlike a submitted command the cursor can be in the middle of the row."
 (defun emacsvox-eat--alternate-shell-input (screen)
   "Return visible single-line input after a recognised prompt in SCREEN."
   (when-let* ((row (plist-get screen :cursor-row))
-              (line (emacsvox-eat--shell-line screen (nth row (plist-get screen :rows))))
+              (line (emacsvox-eat--shell-command-line screen row))
               ((string-match (rx (any "$#%>❯") (+ blank)
                                  (group (+ nonl)) string-end)
                              line (car (plist-get screen :shell-start))))
