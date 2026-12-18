@@ -39,6 +39,7 @@
     emacsvox-navigation-graphical-down-advances-and-speaks-once
     emacsvox-navigation-graphical-programmatic-movement-is-unchanged
     emacsvox-navigation-graphical-tall-image-keeps-partial-scrolling
+    emacsvox-eat-graphical-same-buffer-different-frame
     emacsvox-eat-graphical-output-survives-scrolling
     emacsvox-notmuch-space-reads-complete-graphical-pages
     emacsvox-notmuch-space-from-search-reads-opening-page

@@ -39,6 +39,9 @@
 (defvar emacsvox-eat-autospeak)
 (defvar emacsvox-eat-monitor-background-output)
 
+(defvar-local emacsvox-eat--feedback-origin nil
+  "Frame and speech attachment that began the current interaction.")
+
 (defvar-local emacsvox-eat--pending-window-origin nil
   "Window identities and bounds before a move, without titles or contents.")
 
@@ -153,9 +156,9 @@ TERMINAL-EXITING-P selects the last recorded live position."
 (defun emacsvox-eat--flush-quiescence-before-exit ()
   "Finish eligible foreground output before EAT deletes its process state."
   (when emacsvox-eat--quiescence-timer
-    (emacsvox-eat--finish-quiescence
-     (current-buffer) emacsvox-eat--generation
-     emacsvox-eat--update-serial 'terminal-exiting)))
+    (emacsvox-eat--call-at-origin
+     (or emacsvox-eat--feedback-origin (emacsvox-eat--speech-origin)) #'emacsvox-eat--cancel-quiescence
+     #'emacsvox-eat--finish-quiescence (current-buffer) emacsvox-eat--generation emacsvox-eat--update-serial 'terminal-exiting)))
 
 (defun emacsvox-eat--schedule-quiescence ()
   "Restart the timer for the current selected EAT update burst."
@@ -179,7 +182,15 @@ TERMINAL-EXITING-P selects the last recorded live position."
                         (not (plist-get emacsvox-eat--screen-snapshot :mux-control)))))
       (setq delay (max delay (- wait-until (float-time)))))
     (emacsvox-eat--arm 'emacsvox-eat--quiescence-timer delay #'emacsvox-eat--cancel-quiescence
-          #'emacsvox-eat--finish-quiescence (current-buffer) emacsvox-eat--generation emacsvox-eat--update-serial)))
+                       #'emacsvox-eat--finish-quiescence (current-buffer) emacsvox-eat--generation emacsvox-eat--update-serial)))
+
+(defun emacsvox-eat--discard-queued-output ()
+  "Cancel this terminal's replaceable output on its original workers."
+  (dolist (owner (list tts-speaker-process tts-notify-process))
+    (when owner
+      (dolist (kind '(status metadata running-output))
+        (emacsvox-aural-cancel-pending-deliveries
+         owner (emacsvox-eat--terminal-delivery-key kind))))))
 
 (defun emacsvox-eat--discard-automatic-feedback ()
   "Discard only this terminal's locally pending automatic feedback.
@@ -195,11 +206,28 @@ Ordered output has already been sent.  Never stop a shared speech process."
   (emacsvox-eat--interrupt-activity-action)
   (emacsvox-eat--clear-output-frontier 'keep-paste)
   (when emacsvox-eat--terminal-id
-    (dolist (owner (list tts-speaker-process tts-notify-process))
-      (when owner
-        (dolist (kind '(status metadata running-output))
-          (emacsvox-aural-cancel-pending-deliveries
-           owner (emacsvox-eat--terminal-delivery-key kind)))))))
+    (if (and emacsvox-eat--feedback-origin (fboundp 'emacsvox-frame-speech-call))
+        (emacsvox-frame-speech-call (cdr emacsvox-eat--feedback-origin) #'emacsvox-eat--discard-queued-output)
+      (emacsvox-eat--discard-queued-output))))
+
+(defun emacsvox-eat--release-origin ()
+  "Retire this process's feedback destination."
+  (setq emacsvox-eat--feedback-origin nil))
+
+(defun emacsvox-eat--check-origin ()
+  "Discard unfinished input when its frame or speech attachment changed.
+Return non-nil across a change so the first new display can become a
+baseline.  The same buffer may still be selected in the other frame."
+  (let ((changed (and emacsvox-eat--feedback-origin (not (emacsvox-eat--origin-current-p emacsvox-eat--feedback-origin)))))
+    (when changed
+      (emacsvox-eat--discard-automatic-feedback)
+      (emacsvox-eat--cancel-terminal-action)
+      (emacsvox-eat--cancel-quiescence)
+      (emacsvox-eat--discard-stale-focus)
+      (emacsvox-eat--release-origin))
+    (when (and (not emacsvox-eat--feedback-origin) (emacsvox-eat--selected-buffer-p))
+      (setq emacsvox-eat--feedback-origin (emacsvox-eat--speech-origin)))
+    changed))
 
 (defun emacsvox-eat--cancel-output-actions ()
   "End requests that depend on the current output preference."
@@ -316,8 +344,8 @@ result even when the last key left the visible cells unchanged."
           emacsvox-eat--background-output-serial
           (1+ emacsvox-eat--background-output-serial))
     (emacsvox-eat--arm 'emacsvox-eat--background-output-timer delay #'emacsvox-eat--commit-background-output-burst
-          #'emacsvox-eat--finish-background-output-burst (current-buffer) emacsvox-eat--generation
-          emacsvox-eat--background-output-serial)))
+                       #'emacsvox-eat--finish-background-output-burst (current-buffer) emacsvox-eat--generation
+                       emacsvox-eat--background-output-serial)))
 
 (defun emacsvox-eat--commit-background-output-burst ()
   "Commit one pending background-output burst to the unread count."

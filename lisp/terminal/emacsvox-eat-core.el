@@ -189,7 +189,8 @@ Other commands can interrupt speech internally while sending a key."
   "Capture and aggregate the current EAT screen without producing speech."
   ;; An echo split across updates can look like a progress indicator.
   ;; End the burst without retaining or classifying the protected row.
-  (let* ((before emacsvox-eat--outer-screen)
+  (let* ((changed-origin (emacsvox-eat--check-origin))
+         (before emacsvox-eat--outer-screen)
          (snapshot emacsvox-eat--screen-snapshot)
          (activity (emacsvox-eat--current-activity snapshot))
          (views (if (eq emacsvox-eat--output-skip-row-p 'protected)
@@ -354,7 +355,7 @@ Other commands can interrupt speech internally while sending a key."
         (emacsvox-eat--reset-editing 'screen)
         (emacsvox-eat--reset-feedback 'screen))
       (emacsvox-eat--aggregate-screen
-       old new navigation
+       (unless changed-origin old) new navigation
        (and (eq emacsvox-eat-application-profile 'vim) emacsvox-eat--vim-keys)
        (and (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-unchanged-input-p))))))
 
@@ -372,6 +373,7 @@ Other commands can interrupt speech internally while sending a key."
   "Forget display content, remaining in PROTECTED input when requested.
 A process RESET also releases content-free records such as bell timing."
   (emacsvox-eat--discard-automatic-feedback)
+  (emacsvox-eat--release-origin)
   (emacsvox-eat--clear-prompt-state)
   (emacsvox-eat--forget-input-echo)
   (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-reset))
@@ -812,6 +814,7 @@ The command also works from the terminal's frozen review buffer."
   "Discard automatic feedback when this terminal loses eligibility."
   (let ((live (and (emacsvox-eat--foreground-p)
                    (emacsvox-eat--following-live-p))))
+    (when live (emacsvox-eat--check-origin))
     ;; Requested input feedback can outlive autospeak, but belongs only to
     ;; the live terminal where the key was pressed.
     (unless live

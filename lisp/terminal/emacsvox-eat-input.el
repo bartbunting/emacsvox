@@ -178,6 +178,7 @@ the recalled input's navigation presentation.  Other messages remain audible."
   "Invalidate input feedback in the buffer receiving a paste to TERMINAL.
 Mouse paste commands select their destination just before sending."
   (when (eq terminal eat-terminal)
+    (emacsvox-eat--check-origin)
     (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-forget-input))
     (emacsvox-eat--output-input-boundary nil t)
     (emacsvox-eat--observe-paste terminal text)
@@ -412,6 +413,7 @@ prompt or a recognisable shell prompt and corroborating tmux status."
 (defun emacsvox--advice-eat-line-send-input-before (&optional no-newline)
   "Prepare line input, interrupting speech only when sending a newline.
 NO-NEWLINE and edits before the terminal end leave speech running."
+  (emacsvox-eat--check-origin)
   ;; The terminal's read-only display can extend below the shell prompt.
   ;; Let EAT send the empty line through its normal editable input path.
   (when (and (not no-newline) eat-terminal (emacsvox-eat--empty-alternate-line-p))
@@ -432,7 +434,7 @@ NO-NEWLINE and edits before the terminal end leave speech running."
             (emacsvox--advice-eat-line-send-input-before no-newline))
           (prog1 (funcall original no-newline)
             (setq completed t)
-            (emacsvox-eat--commit-input)))
+            (unless (emacsvox-eat--check-origin) (emacsvox-eat--commit-input))))
       (unless completed (emacsvox-eat--cancel-terminal-action)))))
 
 (defconst emacsvox-eat--before-advice
@@ -518,6 +520,7 @@ NO-NEWLINE and edits before the terminal end leave speech running."
          (alternate-screen-p
           (plist-get emacsvox-eat--screen-snapshot :alternate-screen))
          plan)
+    (emacsvox-eat--check-origin)
     ;; A second key can supersede a settled view before its first announcement.
     (when-let* ((alternate-screen-p) ((emacsvox-eat--tracked-action))
                 ((not (plist-get emacsvox-eat--screen-snapshot :activity)))
@@ -619,7 +622,7 @@ text.  Only unambiguous deletion keys can give a cue on their own."
           (setq serial (emacsvox-eat--begin-deletion action count emacsvox-eat--mux-prefix)
                 result (funcall original count event)
                 completed t))
-      (if completed
+      (if (and completed (not (emacsvox-eat--check-origin)))
           (progn
             (emacsvox-eat--commit-input)
             (emacsvox-eat--commit-deletion serial)

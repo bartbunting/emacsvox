@@ -4857,6 +4857,27 @@ Keep the neighbouring pane and ambiguous highlights out of speech."
            '(:key ?\C-b) '(:key ?\C-b) '(:key ?r) '(:wait 120) '(:speech)
            '(:sent "\C-br\C-br\C-br\C-bE\C-br\C-b\C-br")))))
 
+(ert-deftest emacsvox-eat-new-attachment-cannot-inherit-a-prefix ()
+  "A pending tmux prefix belongs to the frame attachment that sent it."
+  (require 'emacsvox-frame-speech)
+  (let* ((frame (selected-frame))
+         (main (make-pipe-process :name "EAT first destination" :noquery t))
+         (next (make-pipe-process :name "EAT second destination" :noquery t)))
+    (unwind-protect
+        (progn
+          (emacsvox-frame-speech-attach frame main)
+          (emacsvox-eat-test--replay
+           41 6
+           (list "\e[?1049h\e[6;1H[0] 0:logs*\e[Hwork$ " '(:wait 100) '(:speech)
+                 '(:key ?\C-b)
+                 (lambda () (emacsvox-frame-speech-attach frame next))
+                 '(:key ?r) '(:wait 120) '(:speech)
+                 '(:key ?\C-b) '(:key ?r) '(:wait 120) '(:speech "Refresh requested")
+                 '(:sent "\C-br\C-br"))))
+      (emacsvox-frame-speech-detach frame)
+      (delete-process main)
+      (delete-process next))))
+
 (ert-deftest emacsvox-eat-tmux-delayed-control ()
   "An acknowledgement allows a late result in the same window until the deadline."
   (let ((field (emacsvox-eat-test--tmux-field "(rename-session) build")))
@@ -14916,6 +14937,50 @@ A nil element in CHUNKS finishes the current burst before later output."
                 (not (eq (frame-focus-state) focused)))
       (sit-for 0.02))
     (eq (frame-focus-state) focused)))
+
+(ert-deftest emacsvox-eat-graphical-same-buffer-different-frame ()
+  "A frame change retires a pending result even when the buffer stays selected."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-frame-speech)
+  (let* ((first (selected-frame))
+         (other (make-frame))
+         (worker (make-pipe-process :name "EAT other frame" :noquery t))
+         (terminal (generate-new-buffer " *EAT shared display*"))
+         call results)
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer terminal)
+          (set-window-buffer (frame-selected-window other) terminal)
+          (emacsvox-frame-speech-attach other worker)
+          (cl-letf (((symbol-function 'run-at-time)
+                     (lambda (_delay _repeat callback &rest args)
+                       (setq call (cons callback args))
+                       (timer-create)))
+                    ((symbol-function 'cancel-timer) #'ignore)
+                    ((symbol-function 'emacsvox-eat--settle-update)
+                     (lambda (_burst) (push tts-speaker-process results))))
+            (emacsvox-eat--check-origin)
+            (emacsvox-eat--schedule-quiescence)
+            (with-selected-frame other
+              (should (eq terminal (current-buffer)))
+              (apply (car call) (cdr call))
+              (should-not results)
+              (should-not emacsvox-eat--quiescence-timer)
+              (emacsvox-eat--check-origin)
+              (emacsvox-eat--schedule-quiescence)
+              (apply (car call) (cdr call))
+              (should (equal results (list worker)))
+              ;; A stopped worker still has a frame handle until detached.
+              (delete-process worker)
+              (emacsvox-eat--schedule-quiescence)
+              (apply (car call) (cdr call))
+              (should-not emacsvox-eat--quiescence-timer)
+              (should (equal results (list worker))))
+            (should (eq first (selected-frame)))))
+      (emacsvox-frame-speech-detach other)
+      (when (process-live-p worker) (delete-process worker))
+      (delete-frame other t)
+      (kill-buffer terminal))))
 
 (ert-deftest emacsvox-eat-graphical-output-survives-scrolling ()
   "A real graphical PTY speaks bounded scrolling output in both input modes."
