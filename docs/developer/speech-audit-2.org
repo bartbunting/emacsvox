@@ -39,7 +39,7 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =f1a9f5077= the branch differs from =2c27b7204= in
+integrations. At =5c51e9a2d= the branch differs from =2c27b7204= in
 109 Lisp files, including 61 integrations, and 102 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -81,7 +81,7 @@ Org 9.8.13, revision =e24d7f830=, on both Emacs versions without
 Emacsvox. All 29 Agenda tests at =ad92fd038= passed with that version.
 Recheck the final row guard after an Org upgrade.
 
-The 104 graphical Shell, Comint and Eshell checks passed on Emacs
+The 109 graphical Shell, Comint and Eshell checks passed on Emacs
 30 and 31 and compiled Emacs 31. Two required a graphical frame.
 The command probes compared edits, positions and speech in Bash
 and Eshell, including 120 history and 160 split-line cases on
@@ -4814,11 +4814,31 @@ Emacs 31. The standalone runner now sets up the library paths before
 loading the table reader. Both source and compiled runs passed 174
 checks and skipped the five that need a frame. (=d3e6d482b=)
 
+** A second warning after a failed search
+
+When a search failed, Emacsvox gave a short warning. Notmuch then
+reported the full query in a message. Speech could read it over the
+warning after you had left the search. The warning now stands alone.
+The diagnostic remains available in Notmuch. Global refresh stays
+quiet. (=f81ba696a=)
+
+All 180 graphical checks passed on Emacs 30, Emacs 31 and compiled
+Emacs 31. Another 81 cases per run used delayed searches in a local
+mail database, with one and two speech connections. They covered
+switching windows and frames, returning, killing the search buffer,
+empty searches, failures and all four completion settings.
+
 ** Notmuch checks to finish
 
-Check search refresh after switching buffers, tree navigation and
-replies. Listen for the relative timing
-of search status cues and for interruptions on repeated commands.
+Recent Feedback can identify a delayed count with the buffer you
+switched to. An actual search buffer name can include the query.
+Check the source labels in Recent Feedback and diagnostics separately
+from spoken content.
+
+In Tree, check the end marker, a blank final line, opening another
+thread, scrolling the message window and leaving split view.
+Compare the reply announcement with the finished draft. Listen for
+the relative timing of status cues and interruptions on repeated keys.
 
 * Shell and other Comint buffers
 
@@ -4880,6 +4900,15 @@ Emacsvox reports a change to the session and avoids replaying
 Comint's replacement message and prompt through autospeak.
 (=7ec3e17fa=)
 
+In Shell and Comint, text joined to a repeated prompt could stay on
+screen and disappear from a prefix copy. Clearing now includes the
+last word when the same prompt preceded the command. An explicit
+shell prompt change or an unknown prompt leaves the last line
+alone. An empty result or repeated clear leaves the buffer and kill
+ring alone. You hear “No output”. Reviewing a real blank line keeps
+the movement sound and blank line cue. Tests covered 183 Bash
+commands on each version and compiled Emacs 31. (=5c51e9a2d=)
+
 In Eshell an empty Return left earlier prompts in the result. Clearing
 could copy a prompt before failing on its protected text. Review,
 marking and clearing now stop at the first prompt after the command.
@@ -4939,10 +4968,11 @@ just finished. (=5730ec3cd=)
 
 ** History and input checks to finish
 
-Check Shell and Comint clear feedback, repeated clears, the copy
-prefix, blank results and a final line joined to the prompt. Bash
-can send the same bytes if the prompt changes to a longer one that
-ends with the old prompt. Leave uncertain text in place.
+Widen before clearing Shell output. When narrowing hides part of the
+prompt or result, plain Comint can move output into your draft. This
+happened on Emacs 30 and 31. Decide how to handle a clipped range.
+Bash can send identical bytes for output and an indirect change to
+a longer prompt ending with the previous prompt.
 
 While an Eshell command is running, the prompt module can put the
 end of the result before the latest output chunk. Check whether to
