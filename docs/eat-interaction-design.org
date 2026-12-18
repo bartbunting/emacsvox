@@ -184,6 +184,10 @@ alone stays quiet. Keep titles out of the pending location and the
 speech explanation. Identify an empty Screen region only alongside a
 numbered caption. Leave pane contents for explicit review.
 
+When tmux temporarily replaces a recognised status bar with “No next
+window” or “No previous window”, keep the current window and pane.
+Read the notice once per attempt. Restoring the bar stays quiet.
+
 At a recognised shell prompt, Up and Down can replace the input with
 a history entry or restore a draft. Follow this as an edit when the
 prompt, row and rest of the active area stay in place. Read just the

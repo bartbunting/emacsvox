@@ -10726,9 +10726,13 @@ You hear “Split@comma{} bottom pane”. For side-by-side panes@comma{} use @kb
 Press @kbd{C-b o} to move to the next pane. In a top and bottom split@comma{}
 you hear “Top pane”. Press it again to hear “Bottom pane”.
 @item
-Press @kbd{C-b c} to create a window. Use @kbd{C-b n} or @kbd{C-b p} for the
-next or previous window. Returning to a split window@comma{} you might
-hear “Window 0@comma{} bash@comma{} top pane”.
+Press @kbd{C-b n} for the next window or @kbd{C-b p} for the previous one.
+If you have only one window@comma{} both panes belong to it. You stay in
+the same pane and hear “No next window” or “No previous window”
+when @code{tmux} displays that message on the status bar.
+@item
+Press @kbd{C-b c} to create a second window. Use @kbd{C-b p} to return to
+the split window. You might hear “Window 0@comma{} bash@comma{} top pane”.
 @end enumerate
 
 To read the @code{tmux} manual in Emacs@comma{} use @kbd{M-x man @key{RET} tmux @key{RET}} in

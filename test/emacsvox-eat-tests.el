@@ -2955,6 +2955,74 @@ SECOND selects the bottom or right region.  Each region has five rows."
              (should (string-match-p "tmux position" description))))
          '(:sent "\C-b\"\C-bo\C-bo"))))
 
+(ert-deftest emacsvox-eat-tmux-only-window ()
+  "A temporary tmux notice leaves the same window and pane selected."
+  (dolist (layout '(whole top tmux-h tmux-v))
+    (let* ((split (memq layout '(tmux-h tmux-v)))
+           (height (if (eq layout 'tmux-h) 12 6))
+           (bar (format "\e[%d;1H" (if (eq layout 'top) 1 height)))
+           (cursor (if (eq layout 'top) "\e[2;7H" "\e[1;7H"))
+           (status (lambda (text) (concat bar (format "%-41s" text) cursor)))
+           (initial (if split (emacsvox-eat-test--pane layout '("host$ ") "private")
+                      (concat (funcall status "[0] 0:bash*") "\rhost$ "))))
+      (ert-info ((format "%s" layout))
+        (emacsvox-eat-test--replay
+         41 height
+         (list (concat "\e[?1049h" initial) '(:wait 100) '(:speech)
+               '(:key ?\C-b) '(:key ?n)
+               (concat "\e[?25l" (funcall status "No next window"))
+               '(:wait 100) '(:speech "No next window")
+               (lambda ()
+                 (should (string-match-p "tmux window 0" (emacsvox-eat--explain-view)))
+                 (when split
+                   (should (equal (plist-get emacsvox-eat--screen-snapshot :size)
+                                  (if (eq layout 'tmux-h) '(41 . 5) '(20 . 5))))))
+               (funcall status "No next window") '(:wait 100) '(:speech)
+               '(:key ?\C-b) '(:key ?n) (funcall status "No next window")
+               '(:wait 100) '(:speech "No next window")
+               '(:key ?\C-b) '(:key ?p) (funcall status "No previous window")
+               '(:wait 100) '(:speech "No previous window")
+               (concat "\e[?25h" (funcall status "[0] 0:bash*"))
+               '(:wait 100) '(:speech)
+               '(:key up) "echo first" '(:wait 100) '(:speech "echo first")
+               '(:sent "\C-bn\C-bn\C-bp\e[A")))))))
+
+(ert-deftest emacsvox-eat-tmux-window-notice-displaced ()
+  "A later result wins even when a notice still covers the window list."
+  (dolist (profile '(terminal vim))
+    (emacsvox-eat-test--replay
+     41 6
+     (list "\e[?1049h\e[6;1H[0] 0:bash*\e[Hhost$ " '(:wait 100) '(:speech)
+           (lambda () (setq emacsvox-eat-application-profile profile
+                            emacsvox-eat-verbosity 'terse))
+           '(:key ?\C-b) '(:key ?n) (format "\e[?25l\e[6;1H%-41s\e[1;7H" "No next window")
+           '(:wait 10) '(:key ?\C-b) '(:key ?p) (format "\e[6;1H%-41s\e[1;7H" "No previous window")
+           '(:wait 100) '(:speech "No previous window")
+           '(:key ?\C-b) '(:key ?n) (format "\e[6;1H%-41s\e[1;7H" "No next window")
+           '(:wait 10) '(:key ?\C-b) '(:key ?c) "\e[?25h\e[6;1H[0] 0:bash- 1:work*\e[K\e[1;7H"
+           '(:wait 100) '(:speech "Window 1, work") '(:sent "\C-bn\C-bp\C-bn\C-bc")))))
+
+(ert-deftest emacsvox-eat-tmux-window-notice-needs-evidence ()
+  "Require the right status row and respect output and interruption."
+  (dolist (case '(unknown wrong-row visible-cursor arbitrary output foreground stop))
+    (ert-info ((format "%s" case))
+      (emacsvox-eat-test--replay
+       41 6
+       (list (concat "\e[?1049h" (unless (eq case 'unknown) "\e[6;1H[0] 0:shell*") "\e[Hhost$ ")
+             '(:wait 100) '(:speech)
+             (lambda ()
+               (pcase case
+                 ('output (setq emacsvox-eat--alternate-screen-output nil))
+                 ('foreground (setq emacsvox-eat-autospeak nil))
+                 ('unknown (setq emacsvox-eat--alternate-screen-output t))))
+             '(:key ?\C-b) '(:key ?n)
+             (concat (unless (eq case 'visible-cursor) "\e[?25l")
+                     (if (eq case 'wrong-row) "\e[4;1H" "\e[6;1H")
+                     (format "%-41s" (if (eq case 'arbitrary) "No next window PRIVATE" "No next window"))
+                     "\e[1;7H")
+             (lambda () (when (eq case 'stop) (emacsvox-eat--interrupt-interaction)))
+             '(:wait 100) '(:speech) '(:sent "\C-bn"))))))
+
 (ert-deftest emacsvox-eat-tmux-only-the-final-position ()
   "A transient cursor, a change of focus or new input can displace a move."
   (emacsvox-eat-test--replay

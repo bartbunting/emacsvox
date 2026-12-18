@@ -710,8 +710,11 @@ the terminal still existed instead of consulting its deleted cursor."
                 ;; cannot be a reply from the shell or editor we left.
                 (when-let* ((emacsvox-eat-autospeak) (emacsvox-eat--automatic-feedback-allowed-p)
                             (emacsvox-eat--alternate-screen-output)
-                            (destination (emacsvox-eat--window-locations snapshot emacsvox-eat--outer-screen t))
-                            (change (emacsvox-eat--window-change window-origin destination)))
+                            (change (if-let* ((notice (plist-get snapshot :tmux-notice)))
+                                        (cons 'tmux-window-notice (nth 2 notice))
+                                      (emacsvox-eat--window-change
+                                       window-origin (emacsvox-eat--window-locations
+                                                      snapshot emacsvox-eat--outer-screen t)))))
                   (emacsvox-eat--diagnose-output 'presentation-selected (car change))
                   (emacsvox-eat--submit
                    (cdr change) (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
@@ -847,12 +850,25 @@ Other commands can interrupt speech internally while sending a key."
                     (plist-get (plist-get emacsvox-eat--alternate-submission :pager-action) :area)))
          (new (if (eq emacsvox-eat--output-skip-row-p 'protected)
                   (progn (emacsvox-eat--cancel-quiescence) nil)
-                (emacsvox-eat--capture-view t (plist-get pager :direct))))
+                (emacsvox-eat--capture-view t (plist-get pager :direct) (or before old))))
          (navigation (and new (emacsvox-eat--current-navigation-intent)))
          (window-changed (emacsvox-eat--window-changed-p old new))
          origin)
     (when (and new (not (and (emacsvox-eat--inactive-refresh-p before old new)
                              (emacsvox-eat--automatic-eligible-p))))
+      ;; A failed move consumes the key without leaving the current pane.
+      ;; Only repeat an identical notice in response to fresh input.
+      (when (and (plist-get new :tmux-notice)
+                 (or (not (equal (plist-get old :tmux-notice) (plist-get new :tmux-notice)))
+                     (and emacsvox-eat--recent-input
+                          (<= (float-time) (caddr emacsvox-eat--recent-input)))
+                     (and (eq emacsvox-eat-application-profile 'vim) emacsvox-eat--vim-keys)))
+        (emacsvox-eat--cancel-terminal-action)
+        (setq navigation nil)
+        (when (and emacsvox-eat--alternate-screen-output
+                   (not emacsvox-eat--interaction-interrupted)
+                   (emacsvox-eat--automatic-eligible-p))
+          (setq origin (emacsvox-eat--window-locations old before))))
       ;; Never compare the contents of two different panes.  A switch
       ;; away and back can fit inside a single settling interval.
       (when (and (plist-get old :alternate-screen)

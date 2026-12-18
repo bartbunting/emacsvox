@@ -493,11 +493,16 @@ Keep the original screen intact for explicit review."
   (let* ((rows (plist-get screen :rows))
          (height (cdr (plist-get screen :size)))
          (outer (and (not direct) (plist-get screen :alternate-screen)))
-         (top (and outer (or (emacsvox-eat--tmux-window (car rows))
+         ;; A tmux notice covers one status row on the full display.
+         ;; Its identity must not become a status row inside a pane.
+         (notice (and outer (not (plist-get screen :layout)) (plist-get screen :tmux-notice)))
+         (top (and outer (or (and (eq (car notice) 0) (cadr notice))
+                             (emacsvox-eat--tmux-window (car rows))
                              (emacsvox-eat--screen-caption screen (car rows) 0))))
          (last (and outer (nth (1- height) rows)))
          (bottom (and last
-                      (or (emacsvox-eat--tmux-window last)
+                      (or (and (eq (car notice) (1- height)) (cadr notice))
+                          (emacsvox-eat--tmux-window last)
                           (emacsvox-eat--screen-caption screen last)))))
     (list :top (if top 1 0)
           :bottom (if (or bottom

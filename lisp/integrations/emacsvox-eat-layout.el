@@ -301,13 +301,38 @@ A failed cut must never widen the text available to automatic feedback."
                         screen (if (eq layer 'multiplexer) layer 'uncertain))))))
     view))
 
-(defun emacsvox-eat--capture-view (&optional retain direct)
+(defun emacsvox-eat--tmux-window-notice (previous screen)
+  "Identify a failed window change on the status row in PREVIOUS.
+Return the row, prior window identity and fixed notice from SCREEN.
+tmux hides the cursor and covers the bar briefly.  No key binding or
+window count can tell us whether the requested move succeeded."
+  (when-let* (((eq (plist-get screen :cursor-type) :invisible))
+              ((and (plist-get previous :alternate-screen) (plist-get screen :alternate-screen)))
+              ((equal (plist-get previous :generation) (plist-get screen :generation)))
+              (size (plist-get screen :size))
+              ((equal (plist-get previous :size) size))
+              (area (emacsvox-eat--application-area previous))
+              (id (plist-get area :window))
+              ((and (eq (car id) 'tmux) (emacsvox-eat--identified-window-p id)))
+              (row (if (zerop (plist-get area :top)) (plist-get area :bottom) 0))
+              (line (nth row (plist-get screen :rows)))
+              ((= (string-width line) (car size)))
+              (text (car (member (string-trim-right line) '("No next window" "No previous window"))))
+              (start (emacsvox-eat--snapshot-row-start screen row))
+              ((not (emacsvox-eat--snapshot-range-concealed-p screen start (+ start (length line))))))
+    (list row id text)))
+
+(defun emacsvox-eat--capture-view (&optional retain direct previous)
   "Capture the active region, keeping the original on RETAIN for review.
-DIRECT means a confirmed direct pager owns the entire document."
-  (let* ((raw (emacsvox-eat--capture-screen))
-         (view (if direct raw (emacsvox-eat--active-screen raw))))
-    (when retain (setq emacsvox-eat--outer-screen (unless (eq raw view) raw)))
-    view))
+DIRECT means a confirmed direct pager owns the entire document.
+PREVIOUS identifies a status bar temporarily covered by a notice."
+  (let ((raw (emacsvox-eat--capture-screen)))
+    (when-let* ((previous) ((not direct))
+                (notice (emacsvox-eat--tmux-window-notice previous raw)))
+      (setq raw (plist-put raw :tmux-notice notice)))
+    (let ((view (if direct raw (emacsvox-eat--active-screen raw))))
+      (when retain (setq emacsvox-eat--outer-screen (unless (eq raw view) raw)))
+      view)))
 
 (defun emacsvox-eat--tmux-dividers (screen bounds)
   "Count horizontal and vertical dividers crossing the axes of BOUNDS.
@@ -453,7 +478,7 @@ whole terminal can still answer a deliberate clear or Vim command."
            (not (equal (plist-get before :styles) (plist-get emacsvox-eat--outer-screen :styles))))
        (cl-every (lambda (key) (equal (plist-get old key) (plist-get new key)))
                  '(:generation :layout :size :cursor-offset :cursor-type :cursor-past-margin
-                   :display-beginning :text :styles))))
+                   :display-beginning :text :styles :tmux-notice))))
 
 (provide 'emacsvox-eat-layout)
 ;;; emacsvox-eat-layout.el ends here

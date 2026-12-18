@@ -328,6 +328,7 @@ use row or frozen screen review.  In frozen review read the captured area."
     ('status "Status selected for speech")
     ('screen-transition "Screen change selected for speech")
     ('tmux-position "tmux position selected for speech")
+    ('tmux-window-notice "tmux window notice selected for speech")
     ('screen-position "GNU Screen position selected for speech")
     ((or 'collected-output 'screen-output) "Output selected for speech")
     ('continuity-unproven "Could not separate new output from existing text")
@@ -404,7 +405,7 @@ session names and application text."
                 "Automatic output needs a recognised window" "Alternate output is off"))
            ((and (eq emacsvox-eat-verbosity 'terse) (not vim)
                  (not (memq emacsvox-eat--last-decision
-                            '(prompt-cue prompt-text prompt-silent tmux-position screen-position))))
+                            '(prompt-cue prompt-text prompt-silent tmux-position tmux-window-notice screen-position))))
             "Terse output")
            ((plist-get activity :incomplete) "Incomplete display held for review")
            (t (emacsvox-eat--decision-description emacsvox-eat--last-decision)))))

@@ -5073,9 +5073,12 @@ Press ‘C-b’, release it, then press the next key.
      (percent) instead.  You hear “Split, right pane”.
   2. Press ‘C-b o’ to move to the next pane.  In a top and bottom split,
      you hear “Top pane”.  Press it again to hear “Bottom pane”.
-  3. Press ‘C-b c’ to create a window.  Use ‘C-b n’ or ‘C-b p’ for the
-     next or previous window.  Returning to a split window, you might
-     hear “Window 0, bash, top pane”.
+  3. Press ‘C-b n’ for the next window or ‘C-b p’ for the previous one.
+     If you have only one window, both panes belong to it.  You stay in
+     the same pane and hear “No next window” or “No previous window”
+     when ‘tmux’ displays that message on the status bar.
+  4. Press ‘C-b c’ to create a second window.  Use ‘C-b p’ to return to
+     the split window.  You might hear “Window 0, bash, top pane”.
 
    To read the ‘tmux’ manual in Emacs, use ‘M-x man <RET> tmux <RET>’ in
 semi-character mode.  You can also run ‘man tmux’ at the shell.
