@@ -38,6 +38,7 @@
                   "terminal/emacsvox-eat-mux.el"
                   "terminal/emacsvox-eat-interaction.el"
                   "terminal/emacsvox-eat-decision.el"
+                  "terminal/emacsvox-eat-scheduler.el"
                   "terminal/emacsvox-eat-core.el"
                   "terminal/emacsvox-eat-vim.el"
                   "terminal/emacsvox-eat-input.el"

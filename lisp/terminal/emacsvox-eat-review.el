@@ -39,6 +39,12 @@
 
 ;;;  Snapshot Review:
 
+(defconst emacsvox-eat--maximum-review-lines 40
+  "Maximum retained terminal rows spoken by one explicit review command.")
+
+(defconst emacsvox-eat--maximum-review-characters 4000
+  "Maximum retained terminal characters spoken by one review command.")
+
 (defvar-local emacsvox-eat-review--source-buffer nil
   "Live EAT buffer from which this frozen review was explicitly copied.")
 
