@@ -1009,26 +1009,30 @@ Leave highlighting, folding and button actions to the destination."
 
 (defun emacsvox-markdown--marked-cells (start end swap)
   "Record affected cells between START and END before Markdown rewrites them.
-SWAP is the first of two columns changing places, counting from one."
+SWAP is the first column exchanged, counting from one, or
+`transpose' for an exchange of rows and columns without separators."
   (when (emacsvox-markdown--marked-range-p start end)
     (save-excursion
       (goto-char start)
-      (let ((row 0) cells)
+      (let ((row 0) (transpose (eq swap 'transpose)) cells)
         (while (< (point) end)
-          (cl-loop
-           for (from . to) in (when (emacsvox-markdown--marked-range-p (point) (line-end-position))
-                                (emacsvox-markdown--table-value-spans))
-           for col from 1
-           when (and (< from to) (emacsvox-markdown--marked-range-p from to))
-           do (push (list row
-                          (cond ((eq col swap) (1+ col))
-                                ((eq (1- col) swap) (1- col))
-                                (t col))
-                          (copy-marker from)
-                          (emacsvox-markdown--label-source from to)) cells))
-          (forward-line 1)
-          (cl-incf row))
-        (nreverse cells)))))
+          (unless (and transpose (emacsvox-markdown--table-separator-p
+                                  (buffer-substring-no-properties (point) (line-end-position))))
+            (cl-loop
+             for (from . to) in (when (emacsvox-markdown--marked-range-p (point) (line-end-position))
+                                  (emacsvox-markdown--table-value-spans))
+             for col from 1
+             when (and (< from to) (emacsvox-markdown--marked-range-p from to))
+             do (push (list (if transpose (1- col) row)
+                            (cond (transpose (1+ row))
+                                  ((eq col swap) (1+ col))
+                                  ((eq (1- col) swap) (1- col))
+                                  (t col))
+                            (copy-marker from)
+                            (emacsvox-markdown--label-source from to)) cells))
+            (cl-incf row))
+          (forward-line 1))
+        (if transpose (seq-sort-by #'car #'< cells) (nreverse cells))))))
 
 (defun emacsvox-markdown--remember-cell-folds (start source)
   "Keep effective folds in SOURCE for this reading of the cell at START.
@@ -1084,7 +1088,10 @@ adds exactly the missing value and leaves every other cell alone."
    ((not emacsvox-markdown--keeping-table-properties) (funcall original line))
    ;; Markdown parses each line in a temporary buffer, losing local
    ;; wiki link support.  Use the same spans as the table reader.
-   ((and (string-search "[[" line) (string-search "]]" line))
+   ((or (and (string-search "[[" line) (string-search "]]" line))
+        ;; Transpose strips the face that protects literal pipes in code.
+        (and (eq emacsvox-markdown--table-operation 'transpose)
+             (string-search "`" line)))
     (let ((wiki (bound-and-true-p markdown-enable-wiki-links)))
       (with-temp-buffer
         (insert line)
@@ -1102,6 +1109,69 @@ adds exactly the missing value and leaves every other cell alone."
 
 (push '(markdown--table-line-to-columns :around
         emacsvox--advice-markdown--table-line-to-columns-around)
+      emacsvox-markdown--advice)
+
+(defun emacsvox-markdown--transpose-source (begin end)
+  "Read the raw data rows between BEGIN and END, without formatting markup."
+  (emacsvox-table-reader--source-cell
+   (cons begin end) #'emacsvox-markdown--literal-pipe-p
+   #'identity #'emacsvox-markdown--table-separator-p))
+
+(defun emacsvox-markdown--prepare-transpose (table)
+  "Give Markdown a rectangular TABLE with unambiguous row boundaries.
+Transpose takes its width from the first row and starts replacing
+text at the first pipe.  It only recognises separators starting
+with a pipe immediately followed by a dash or colon."
+  (let* ((rows (plist-get table :rows))
+         (width (plist-get table :column-count))
+         (begin (car (plist-get table :region)))
+         (end (cdr (plist-get table :region))))
+    (when (or (/= width (length (car rows)))
+              (save-excursion
+                (goto-char begin)
+                (catch 'irregular
+                  (while (< (point) end)
+                    (unless (and (looking-at-p "[ \t]*|")
+                                 (eq (looking-at-p "[ \t]*|[-:]")
+                                     (emacsvox-markdown--table-separator-p
+                                      (buffer-substring-no-properties
+                                       (point) (line-end-position)))))
+                      (throw 'irregular t))
+                    (forward-line 1))
+                  nil)))
+      (goto-char begin)
+      (let ((indent (buffer-substring-no-properties begin (progn (back-to-indentation) (point)))))
+        (delete-region begin end)
+        (dolist (row rows)
+          (let ((padded (append row (make-list (- width (length row)) ""))))
+            (insert indent "| " (string-join padded " | ") " |\n"))))
+      (goto-char begin)
+      (forward-line (plist-get table :row-index))
+      (goto-char (car (nth (plist-get table :column-index)
+                           (emacsvox-markdown--table-value-spans)))))))
+
+(defun emacsvox--advice-markdown-table-transpose-around (original &rest args)
+  "Preserve values and their speech marks when ORIGINAL transposes with ARGS."
+  (if-let* (((ems-interactive-p 'markdown-table-transpose))
+            ((markdown-table-at-point-p))
+            (begin (markdown-table-begin))
+            (end (markdown-table-end))
+            (table (emacsvox-markdown--transpose-source begin end)))
+      (let* ((emacsvox-markdown--keeping-table-properties t)
+             (emacsvox-markdown--table-operation 'transpose)
+             (emacsvox-markdown--table-folds nil)
+             (cells (emacsvox-markdown--marked-cells begin end 'transpose))
+             (origin (point)) done)
+        (unwind-protect
+            (prog1 (atomic-change-group
+                     (emacsvox-markdown--prepare-transpose table)
+                     (prog1 (apply original args)
+                       (emacsvox-markdown--restore-cells begin cells)))
+              (setq done t))
+          (unless done (goto-char origin))))
+    (apply original args)))
+
+(push '(markdown-table-transpose :around emacsvox--advice-markdown-table-transpose-around)
       emacsvox-markdown--advice)
 
 (defun emacsvox--advice-markdown-table-align-around (original &rest args)

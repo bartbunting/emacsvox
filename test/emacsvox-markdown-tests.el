@@ -1947,6 +1947,113 @@
       (should (string-search "Count" (car (emacsvox-markdown-test--command
                                            #'emacsvox-table-reader-speak-cell)))))))
 
+(ert-deftest emacsvox-markdown-transpose-keeps-table-values ()
+  "Transpose the whole table, excluding separators and keeping ragged cells."
+  (dolist (input '("| Fruit | Colour | Count |\n|---|---|---|\n| Pear | Green | 3\n| Apple | Red | 22 |"
+                   "Fruit | Colour | Count\n---|---|---\nPear | Green | 3\nApple | Red | 22"
+                   "| Fruit | Colour | Count |\n| --- | --- | --- |\n| Pear | Green | 3 |\n| Apple | Red | 22 |"
+                   "| Fruit | Colour | Count |\n|---|---|---|\n| Pear | Green | 3 | Late |\n| Apple | Red | 22 |"))
+    (dolist (align '(t nil))
+      (with-temp-buffer
+        (insert "Before\n\n" input "\n\nAfter\n")
+        (gfm-mode)
+        (font-lock-ensure)
+        (goto-char (point-min))
+        (search-forward "Green")
+        (buffer-enable-undo)
+        (setq buffer-undo-list nil)
+        (let ((markdown-table-align-p align)
+              (before (buffer-substring-no-properties (point-min) (point-max))))
+          (emacsvox-markdown-test--command #'markdown-table-transpose)
+          (should (= (line-number-at-pos) 4))
+          (should (looking-at-p "Green"))
+          (should (equal
+                   (mapcar (lambda (line) (replace-regexp-in-string " +" " " line))
+                           (split-string (buffer-substring-no-properties
+                                          (point-min) (point-max)) "\n"))
+                   (append '("Before" "" "| Fruit | Pear | Apple |" "| Colour | Green | Red |"
+                             "| Count | 3 | 22 |")
+                           (when (string-search "Late" input) '("| | Late | |"))
+                           '("" "After" ""))))
+          (undo-boundary)
+          (undo-only 1)
+          (should (equal before (buffer-substring-no-properties (point-min) (point-max)))))))))
+
+(ert-deftest emacsvox-markdown-transpose-keeps-voices-and-masks ()
+  "The data changes places, including protected and explicitly voiced words."
+  (dolist (mode '(markdown-mode gfm-mode))
+    (with-temp-buffer
+      (insert "| Fruit | Colour | Count |\n|---|---|---|\n"
+              "| Pear | Public HiddenWord Muted | 3 |\n| Apple | HiddenWord | 22 |\n")
+      (funcall mode)
+      (font-lock-ensure)
+      (setq-local voice-lock-mode t)
+      (goto-char (point-min))
+      (search-forward "Public")
+      (put-text-property (match-beginning 0) (point) 'personality 'voice-animate)
+      (search-forward "HiddenWord")
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret ?*)
+      (search-forward "Muted")
+      (put-text-property (match-beginning 0) (point) 'personality 'inaudible)
+      (let ((result (emacsvox-markdown-test--command #'markdown-table-transpose)))
+        (should (looking-at-p "Public"))
+        (should (eq 'voice-animate (get-text-property (point) 'personality)))
+        (dolist (text (list (car result) (nth 2 result) (nth 3 result)))
+          (should-not (string-search "HiddenWord" text))))
+      (pcase-let ((`(,wire ,_ ,history ,log)
+                   (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell)))
+        (should (string-search "Public" wire))
+        (should (string-search "hidden password" wire))
+        (should-not (string-search "Muted" wire))
+        (dolist (text (list wire history log)) (should-not (string-search "HiddenWord" text))))
+      (search-forward "Muted")
+      (search-forward "HiddenWord")
+      (should (string-search "HiddenWord"
+                             (car (emacsvox-markdown-test--command
+                                   #'emacsvox-table-reader-speak-cell)))))))
+
+(ert-deftest emacsvox-markdown-transpose-literal-pipes ()
+  "Keep code and wiki labels with their value, including protection."
+  (dolist (value '("`start|finish`" "[[Page|finish]]" "start\\\\|finish"))
+    (with-temp-buffer
+      (insert "| Name | Link | Count |\n|---|---|---|\n| Pear | " value " | 72 |\n"
+              "| Apple | Red | 22 |\n")
+      (gfm-mode)
+      (setq-local markdown-enable-wiki-links t)
+      (font-lock-ensure)
+      (emacsvox-markdown-test--protect "finish" 'overlay)
+      (goto-char (point-min))
+      (search-forward (if (string-prefix-p "[[" value) "Page" "start"))
+      (emacsvox-markdown-test--command #'markdown-table-transpose)
+      (goto-char (point-min))
+      (forward-line 1)
+      (should (search-forward value (line-end-position) t))
+      (backward-char 3)
+      (let ((wire (car (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell))))
+        (should-not (string-search "finish" wire))
+        (should (string-search "hidden password" wire)))
+      (forward-line 1)
+      (should (looking-at-p "| Count +| +72 +| +22 +|$")))))
+
+(ert-deftest emacsvox-markdown-transpose-rolls-back-on-failure ()
+  "A failed transpose must not leave a normalised table behind."
+  (with-temp-buffer
+    (insert "Name | Colour\n---|---\nPear | Green | 3\n")
+    (gfm-mode)
+    (goto-char (point-min))
+    (search-forward "Green")
+    (emacsvox-markdown-test--protect "Green" 'overlay)
+    (let ((before (buffer-string)) (origin (point)))
+      (cl-letf (((symbol-function 'markdown-table-goto-dline)
+                 (lambda (&rest _) (user-error "Interrupted transpose"))))
+        (should-error (emacsvox-markdown-test--command #'markdown-table-transpose)
+                      :type 'user-error))
+      (should (equal before (buffer-string)))
+      (should (= origin (point)))
+      (let ((wire (car (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell))))
+        (should (string-search "hidden password" wire))
+        (should-not (string-search "Green" wire))))))
+
 (ert-deftest emacsvox-markdown-table-short-last-cell ()
   "Alignment keeps each one-character last value without a closing pipe."
   (dolist (key '("TAB" markdown-table-align))
