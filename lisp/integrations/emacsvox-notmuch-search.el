@@ -189,21 +189,24 @@ partial trusted-status word."
       ((`(,tags ,omitted ,complete)
         (emacsvox-notmuch--bounded-ordinary-tags
          (plist-get result :tags) status-icons))
-       (`(,orig-tags ,orig-omitted ,orig-complete)
-        (emacsvox-notmuch--bounded-ordinary-tags
-         (plist-get result :orig-tags) status-icons))
+       ;; The display includes struck-out tags.  Pass only surviving
+       ;; originals so Notmuch still formats newly added tags correctly.
        (formatted
-        (unless (and (null tags) (null orig-tags))
-          (notmuch-tag-format-tags tags orig-tags)))
+        (when tags
+          (let ((original
+                 (car (emacsvox-notmuch--bounded-ordinary-tags
+                       (plist-get result :orig-tags) status-icons))))
+            (notmuch-tag-format-tags
+             tags (cl-intersection tags original :test #'equal)))))
        (notice
         (cond
-         ((or (not complete) (not orig-complete))
+         ((not complete)
           (format
            " … [tags shortened: additional tags omitted; %s]"
            (emacsvox-notmuch--truncation-hint)))
-         ((> (+ omitted orig-omitted) 0)
+         ((> omitted 0)
           (emacsvox-notmuch--truncation-notice
-           "tags" (+ omitted orig-omitted)))))
+           "tags" omitted))))
        (text
         (cond
          ((and formatted notice) (concat formatted notice))

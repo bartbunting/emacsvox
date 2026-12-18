@@ -832,6 +832,43 @@ Return the beginning of the inserted row."
       '(:module notmuch :mode notmuch-show-mode
         :occasion state-change)))))
 
+(ert-deftest emacsvox-notmuch-current-tags-in-search-and-show ()
+  "A removed tag stays in the display history but leaves speech and status cues."
+  (let ((emacsvox-notmuch-search-result-fields '(tags))
+        (emacsvox-notmuch-show-message-fields '(tags))
+        (notmuch-tag--format-cache (make-hash-table :test #'equal))
+        (notmuch-tag-added-formats '((".*" (concat "new " tag))))
+        (notmuch-tag-formats '(("quiet")))
+        (item '(:tags ("inbox" "project" "quiet" "unread")
+                :orig-tags ("inbox" "flagged" "removed" "quiet")))
+        events)
+    (let ((display (notmuch-tag-format-tags
+                    (plist-get item :tags) (plist-get item :orig-tags))))
+      (should (string-match-p "removed" display))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (emacsvox-test--notmuch-submission-recorder
+                  (lambda (event) (push event events)))))
+        (dolist (reader '(emacsvox-notmuch-speak-search-result
+                          emacsvox-notmuch-speak-show-message))
+          (setq events nil)
+          (funcall reader item)
+          (should (equal (nreverse events)
+                         '((icon mail-unread) (speak "inbox new project"))))))
+      (should (equal-including-properties
+               display
+               (notmuch-tag-format-tags
+                (plist-get item :tags) (plist-get item :orig-tags)))))))
+
+(ert-deftest emacsvox-notmuch-removed-tags-use-no-summary-budget ()
+  "Old tags cannot displace current information or add an omission notice."
+  (let ((emacsvox-notmuch--automatic-presentation-p t)
+        (emacsvox-notmuch-search-result-fields '(tags))
+        (emacsvox-notmuch-automatic-field-character-limit 200))
+    (should (equal
+             (emacsvox-notmuch-format-search-result
+              (list :tags '("work") :orig-tags (list (make-string 20000 ?a))))
+             "work"))))
+
 (ert-deftest emacsvox-notmuch-status-feedback-shares-message-facts ()
   "Status cues and message speech enter one semantic submission."
   (let (captured)
