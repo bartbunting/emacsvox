@@ -31,7 +31,7 @@
   "Mail field commands converted to per-target native advice.")
 
 (defconst emacsvox-test--mail-action-targets
-  '(mail-signature mail-send-and-exit compose-mail expand-mail-aliases)
+  '(mail-signature mail-send-and-exit expand-mail-aliases)
   "Mail actions converted to per-target native advice.")
 
 (defun emacsvox-test--mail-field-advice-function (target)
@@ -40,9 +40,10 @@
 
 (ert-deftest emacsvox-mail-converted-advice-is-directly-registered ()
   "Every converted Mail advice uses native advice directly."
+  (should (advice-member-p #'emacsvox--advice-compose-mail-around 'compose-mail))
   (dolist (target emacsvox-test--mail-compose-targets)
     (should
-     (advice-member-p #'emacsvox--mail-compose-after target)))
+     (advice-member-p #'emacsvox--mail-compose-around target)))
   (dolist (target emacsvox-test--mail-field-targets)
     (let ((function (emacsvox-test--mail-field-advice-function target)))
       (should (fboundp function))
@@ -52,24 +53,39 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-mail-compose-advice-preserves-feedback-and-point ()
-  "Composition feedback speaks the first line without moving point."
-  (with-temp-buffer
-    (insert "To: person@example.com\nSubject: Test\n")
-    (goto-char (point-max))
-    (let ((original-point (point))
-          events)
-      (cl-letf (((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'emacsvox-speak-line)
-                 (lambda () (push (list 'speak-line (point)) events))))
-        ;; The old advice deliberately had no interactive-only guard.
-        (let ((ems--interactive-fn-name nil))
-          (emacsvox--mail-compose-after)))
-      (should
-       (equal
-        (nreverse events) '((icon open-object) (speak-line 1))))
-      (should (= (point) original-point)))))
+(ert-deftest emacsvox-mail-draft-opening ()
+  "The outer command owns a single opening sound and leaves point in To."
+  (require 'emacsvox-test-speech)
+  (skip-when (get-buffer "*mail*"))
+  (dolist (command '(compose-mail mail mail-other-window programmatic))
+    (ert-info ((symbol-name command))
+      (save-window-excursion
+        (let ((mail-user-agent 'sendmail-user-agent)
+              (user-mail-address "reader@example.invalid")
+              (user-full-name "Test Reader")
+              (auto-save-default nil) (mail-setup-hook nil)
+              (mail-signature nil) (mail-default-headers nil)
+              (emacsvox-speak-messages nil))
+          (unwind-protect
+              (pcase-let ((`(,wire (,plan) . ,_)
+                           (emacsvox-test--command-output
+                            (if (eq command 'programmatic)
+                                (lambda () (interactive) (mail))
+                              command))))
+                (should (eq major-mode 'mail-mode))
+                (should (looking-back "^To: *" (line-beginning-position)))
+                (should (= 1 (cl-count-if
+                              (lambda (line) (string-match-p "/open-object\\.ogg" line))
+                              (split-string wire "\n"))))
+                (should (< (string-search "open-object" wire)
+                           (string-search (if (eq command 'compose-mail) "To:" "From:") wire)))
+                (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+                  (should (eq (plist-get facts :mail-view-kind) 'compose))
+                  (should (equal (plist-get facts :events) '(mail-view-opened)))))
+            (when-let* ((draft (get-buffer "*mail*")))
+              (with-current-buffer draft
+                (set-buffer-modified-p nil)
+                (kill-buffer draft)))))))))
 
 (ert-deftest emacsvox-mail-field-advice-preserves-interactive-check ()
   "Field feedback occurs once interactively and not programmatically."
@@ -109,20 +125,6 @@
      (equal
       (nreverse events)
       '((icon close-object) speak-mode-line)))))
-
-(ert-deftest emacsvox-compose-mail-feedback-preserves-order ()
-  "Interactive composition cues opening before speaking its current line."
-  (let ((ems--interactive-fn-name 'compose-mail)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events))))
-      (emacsvox--advice-compose-mail-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) speak-line)))))
 
 (ert-deftest emacsvox-expand-mail-aliases-speaks-expanded-address ()
   "Interactive alias expansion reports the address before its selection cue."

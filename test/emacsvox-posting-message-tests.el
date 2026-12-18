@@ -615,6 +615,40 @@
           (should (eq 'empty (plist-get destination :line-condition)))
           (should (string-match-p "^t [0-9]" (car result))))))))
 
+(ert-deftest emacsvox-posting-message-compose-mail-opens-once ()
+  "Check the outer composition command and the actual Message setup together."
+  (save-window-excursion
+    (let ((mail-user-agent 'message-user-agent)
+          (message-auto-save-directory nil)
+          (compose-mail-user-agent-warnings nil)
+          (message-signature nil)
+          (message-setup-hook nil)
+          (message-default-mail-headers nil)
+          (message-default-headers nil)
+          (user-full-name "Test Reader")
+          (user-mail-address "reader@example.invalid")
+          (before (buffer-list))
+          (command (key-binding (kbd "C-x m"))))
+      (should (eq command 'compose-mail))
+      (unwind-protect
+          (let* ((this-command command)
+                 (result (emacsvox-test--posting-output
+                          (lambda () (call-interactively command))))
+                 (items (emacsvox-test--posting-sequence (car result)))
+                 (plans (cadr result)))
+            (should (derived-mode-p 'message-mode))
+            (should (looking-back "^To: *" (line-beginning-position)))
+            (should (equal items '(stop open-object "Compose message" "To:")))
+            (should (equal (mapcar (lambda (plan)
+                                     (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                :role))
+                                   plans)
+                           '(mail-view message-part))))
+        (when (and (derived-mode-p 'message-mode)
+                   (not (memq (current-buffer) before)))
+          (set-buffer-modified-p nil)
+          (kill-buffer (current-buffer)))))))
+
 (ert-deftest emacsvox-posting-message-movement-feedback-is-target-aware ()
   "Only the requested header jump should cue and read the resulting field."
   (with-temp-buffer

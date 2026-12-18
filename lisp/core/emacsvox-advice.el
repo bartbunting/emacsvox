@@ -1148,16 +1148,46 @@ to ORIGINAL unchanged."
 
 ;;;  composing mail
 
-(defun emacsvox--mail-compose-after (&rest _)
-  "Give auditory feedback after opening a mail composition buffer."
-  (emacsvox-icon 'open-object)
-  (save-excursion
-    (goto-char (point-min))
-    (emacsvox-speak-line)))
+(defvar emacsvox--mail-composition nil
+  "Non-nil inside a composition command that owns its opening feedback.
+Message sets this to the draft buffer after announcing the field itself.")
+
+(defun emacsvox--open-mail-draft (original arguments &optional at-point)
+  "Announce the draft opened by ORIGINAL with ARGUMENTS once.
+Mail reads the first header.  With AT-POINT read the current line."
+  (if emacsvox--mail-composition
+      (apply original arguments)
+    (let ((emacsvox--mail-composition t))
+      (prog1 (apply original arguments)
+        (unless (eq emacsvox--mail-composition (current-buffer))
+          (save-excursion
+            (unless at-point (goto-char (point-min)))
+            (emacsvox-aural-call-with-submission
+             (lambda ()
+               (emacsvox-speak--present-physical-line
+                nil (list (emacsvox-aural-compatibility-icon 'open-object))))
+             :module (or emacsvox-aural-module 'core) :occasion 'state-change
+             :interruption-policy (if (and tts-stop-immediately (not tts-quiet)) 'lane 'none)
+             :facts '(:role mail-view :mail-view-kind compose :mail-action-kind compose
+                      :events (mail-view-opened)))))))))
+
+(defun emacsvox--mail-compose-around (original &rest arguments)
+  "Announce the Mail draft once, including when ORIGINAL calls `mail'.
+Pass ARGUMENTS through to the composer."
+  (emacsvox--open-mail-draft original arguments))
 
 (dolist (command '(mail mail-other-window mail-other-frame))
   (advice-add
-   command :after #'emacsvox--mail-compose-after '((name . emacsvox))))
+   command :around #'emacsvox--mail-compose-around '((name . emacsvox))))
+
+(defun emacsvox--advice-compose-mail-around (original &rest arguments)
+  "Read the field reached by interactive ORIGINAL with ARGUMENTS."
+  (if (ems-interactive-p 'compose-mail)
+      (emacsvox--open-mail-draft original arguments t)
+    (apply original arguments)))
+
+(advice-add 'compose-mail :around #'emacsvox--advice-compose-mail-around
+            '((name . emacsvox)))
 
 (emacsvox-advice--define-interactive-after-advice
     (mail-text mail-subject mail-cc mail-bcc
@@ -2944,13 +2974,6 @@ TARGET identifies the browse command, and ARGUMENTS are passed unchanged."
     "Speak the character after moving horizontally in a rectangle."
   (let ((emacsvox-aural-submission-occasion 'navigation))
     (emacsvox-speak-char t)))
-;;; Compose Mail:
-
-(emacsvox-advice--define-interactive-after-advice
-    (compose-mail)
-    "Cue opening a mail composition buffer and speak its current line."
-  (emacsvox-icon 'open-object)
-  (emacsvox-speak-line))
 
 ;;; Speaking Spaces:
 

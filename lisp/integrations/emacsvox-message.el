@@ -177,6 +177,8 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
  'message-send :around #'emacsvox--advice-message-send-around
  '((name . emacsvox)))
 
+(defvar emacsvox--mail-composition)
+
 (defun emacsvox--advice-message-setup-1-after (&rest _)
   "Announce a newly prepared Message composition buffer."
   (emacsvox-message--present
@@ -189,7 +191,9 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
    :module 'message :occasion 'navigation
    :facts (list :role 'message-part :events '(focus-entered)
                 :message-part-kind (if (message-point-in-header-p) 'header 'body))
-   :delivery-policy 'ordered :interruption-policy 'none))
+   :delivery-policy 'ordered :interruption-policy 'none)
+  (when (bound-and-true-p emacsvox--mail-composition)
+    (setq emacsvox--mail-composition (current-buffer))))
 
 (advice-add
  'message-setup-1 :after #'emacsvox--advice-message-setup-1-after
