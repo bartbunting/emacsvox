@@ -22,12 +22,15 @@
 ;; library that users load.
 (require 'foldout)
 
-(defconst emacsvox-test--outline-after-targets
+(defconst emacsvox-test--outline-navigation-targets
   '(outline-next-heading outline-previous-heading outline-next-preface
     outline-next-visible-heading outline-previous-visible-heading
     outline-back-to-heading outline-up-heading
-    outline-backward-same-level outline-forward-same-level
-    outline-insert-heading outline-cycle-buffer outline-cycle
+    outline-backward-same-level outline-forward-same-level)
+  "Movement commands that compare the starting line with the destination.")
+
+(defconst emacsvox-test--outline-after-targets
+  '(outline-insert-heading outline-cycle-buffer outline-cycle
     outline-show-only-headings outline-hide-entry outline-show-entry
     outline-hide-body outline-show-all outline-hide-subtree
     outline-hide-leaves outline-show-subtree outline-hide-sublevels
@@ -60,6 +63,9 @@
 
 (ert-deftest emacsvox-outline-advice-is-directly-registered ()
   "Outline advice uses native advice directly."
+  (dolist (target emacsvox-test--outline-navigation-targets)
+    (let ((function (intern (format "emacsvox--advice-%s-around" target))))
+      (should (advice-member-p function target))))
   (dolist (target emacsvox-test--outline-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -70,21 +76,6 @@
    (advice-member-p
     #'emacsvox--advice-outline-flag-region-around
     'outline-flag-region)))
-
-(ert-deftest emacsvox-outline-navigation-feedback-is-target-aware ()
-  "Only the matching navigation command cues and speaks its line."
-  (let ((ems--interactive-fn-name 'outline-next-visible-heading)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events))))
-      (emacsvox--advice-outline-previous-visible-heading-after 1)
-      (emacsvox--advice-outline-next-visible-heading-after 1))
-    (should
-     (equal
-      (nreverse events)
-      '((icon section) speak-line)))))
 
 (ert-deftest emacsvox-outline-cycle-feedback-preserves-order ()
   "Interactive visibility cycling cues before speaking its line."
@@ -319,6 +310,56 @@
             (let ((context (emacsvox-aural-concrete-plan-context (caadr out))))
               (should (eq (plist-get context :module) 'outline))
               (should (eq (plist-get context :occasion) 'state-change)))))))))
+
+(ert-deftest emacsvox-outline-navigation-reports-the-heading-reached ()
+  "Movement to equal titles should keep their depths, states and identities."
+  (dolist (minor '(nil t))
+    (with-temp-buffer
+      (if (not minor) (outline-mode)
+        (text-mode)
+        (outline-minor-mode 1)
+        (setq-local outline-regexp "[*]+" outline-heading-alist '(("**" . 4))))
+      (insert "* Trees\n** Market\nApples\n** Market\nPears\n")
+      (goto-char (point-min))
+      (forward-line 1)
+      (outline-hide-subtree)
+      (goto-char (point-min))
+      (let (ids)
+        (dolist (command '(outline-next-visible-heading outline-next-visible-heading
+                           outline-previous-visible-heading))
+          (let* ((out (emacsvox-test--command-output command))
+                 (wire (car out))
+                 (plan (car (cadr out)))
+                 (context (emacsvox-aural-concrete-plan-context plan))
+                 (facts (emacsvox-aural-concrete-plan-facts plan))
+                 (closed (invisible-p (line-end-position))))
+            (should (looking-at-p "\\*\\* Market"))
+            (should (eq (plist-get context :module) 'outline))
+            (should (eq (plist-get context :occasion) 'navigation))
+            (should (eq (plist-get facts :role) 'heading))
+            (should (memq 'focus-entered (plist-get facts :events)))
+            (should (= (plist-get facts :level) (if minor 4 2)))
+            (should (eq (plist-get facts :visibility) (if closed 'folded 'expanded)))
+            (should (equal (and (memq 'folded (plist-get facts :states)) t)
+                           (and closed t)))
+            (should (< (string-match "^s\n" wire) (string-search "section" wire)
+                       (string-search "Market" wire)))
+            (should (= (length (cadr out)) 1))
+            (push (emacsvox-aural-concrete-plan-object-id plan) ids)))
+        (should (car ids))
+        (should (equal (car ids) (nth 2 ids)))
+        (should-not (equal (car ids) (nth 1 ids)))))))
+
+(ert-deftest emacsvox-outline-navigation-respects-programmatic-movement ()
+  "A movement used by another command must not start reading a heading."
+  (with-temp-buffer
+    (outline-mode)
+    (insert "* Trees\n** Market\n")
+    (goto-char (point-min))
+    (let ((out (emacsvox-test--command-output
+                (lambda () (interactive) (outline-next-visible-heading 1)))))
+      (should (looking-at-p "\\*\\* Market"))
+      (should-not (cadr out)))))
 
 (provide 'emacsvox-outline-tests)
 ;;; emacsvox-outline-tests.el ends here

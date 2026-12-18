@@ -40,6 +40,7 @@
 ;;;  requires
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
 (require 'outline)
 
 ;;; Emacsvox source setup:
@@ -55,24 +56,61 @@
 
 ;;;   Navigating through an outline:
 
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox-outline--heading-facts ()
+  "Describe a visible heading using the mode's own level function."
+  (save-excursion
+    (save-match-data
+      (beginning-of-line)
+      (when (outline-on-heading-p)
+        (let ((level (funcall outline-level))
+              (folded (and (outline-invisible-p (line-end-position))
+                           (eq (outline--cycle-state) 'hide-all))))
+          (append '(:role heading :events (focus-entered))
+                  (when (and (integerp level) (> level 0)) (list :level level))
+                  (if folded '(:states (folded) :visibility folded)
+                    '(:visibility expanded))))))))
+
+(defun emacsvox-outline--read-destination (origin)
+  "Read the result of Outline movement from the line at ORIGIN."
+  (let* ((start (line-beginning-position))
+         (facts (and (/= origin start)
+                     (not emacsvox-aural-module)
+                     (emacsvox-outline--heading-facts))))
+    (cond
+     (facts
+      (let ((actions (list (emacsvox-aural-compatibility-icon 'section))))
+        (if tts-quiet
+            (emacsvox-aural-submit-actions
+             :module 'outline :occasion 'navigation :facts facts
+             :compatibility-actions actions)
+          (emacsvox-aural-call-with-submission
+           #'emacsvox-speak--present-physical-line
+           :module 'outline :occasion 'navigation :facts facts
+           :arguments (list nil actions (list 'outline-heading start))))))
+     (t
+      (emacsvox-icon 'section)
+      (emacsvox-speak-line)))))
+
 (cl-loop
  for target in
- '(
-   outline-next-heading outline-previous-heading outline-next-preface
+ '(outline-next-heading outline-previous-heading outline-next-preface
    outline-next-visible-heading outline-previous-visible-heading
    outline-back-to-heading outline-up-heading
    outline-backward-same-level outline-forward-same-level)
- for function = (intern (format "emacsvox--advice-%s-after" target))
+ for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactive Outline navigation."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'section)
-         (emacsvox-speak-line)))
+     (defun ,function (original &rest args)
+       "Read the heading reached by interactive Outline navigation."
+       (if (not (ems-interactive-p ',target)) (apply original args)
+         (let ((origin (line-beginning-position)))
+           (prog1 (apply original args)
+             (emacsvox-outline--read-destination origin)))))
      (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+      ',target :around #',function '((name . emacsvox))))))
 
 ;;; outline-flag-region:
 
