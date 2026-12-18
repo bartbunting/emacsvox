@@ -1496,38 +1496,62 @@ use the save result instead of the requested ACTION."
 (push '(notmuch-count-attachments :filter-return emacsvox--advice-notmuch-attachment-count)
       emacsvox-notmuch--advice)
 
+(defun emacsvox-notmuch--saved-count (saved)
+  "Describe the number of attachments SAVED in this command."
+  (format "%d attachment%s saved" saved (if (= saved 1) "" "s")))
+
+(defun emacsvox-notmuch--save-interrupted (err saved)
+  "Keep ERR and include any attachments already SAVED."
+  (let ((data (cdr err))
+        (progress (and (> saved 0) (emacsvox-notmuch--saved-count saved))))
+    (signal (car err)
+            (cond
+             ((not progress) data)
+             ((and (null data) (memq 'quit (get (car err) 'error-conditions)))
+              (list progress))
+             ((and (memq (car err) '(error user-error)) (stringp (car data)))
+              (cons (concat (car data) ", " progress) (cdr data)))
+             ((memq 'file-error (get (car err) 'error-conditions))
+              (append data (list progress)))
+             (t data)))))
+
 (defun emacsvox--advice-notmuch-show-save-attachments-around
     (original &rest arguments)
-  "Report a save only when ORIGINAL with ARGUMENTS wrote an attachment."
+  "Report how many attachments ORIGINAL wrote with ARGUMENTS."
   (if (not (ems-interactive-p 'notmuch-show-save-attachments))
       (apply original arguments)
-    ;; The displayed body may be incomplete.  Notmuch parses the raw
-    ;; message again and can skip every part or decline an overwrite.
+    ;; Notmuch parses the raw message again.  Count successful MIME
+    ;; saves, including those before a refusal or an interrupted prompt.
     (let* ((source (current-buffer))
            (message (ignore-errors (notmuch-show-get-message-properties)))
            (emacsvox-notmuch--saving-attachments 'unknown)
-           (saved nil)
+           (saved 0)
            (emacsvox-notmuch--observe-part-save
-            (lambda (written) (when written (setq saved t))))
+            (lambda (written) (when written (cl-incf saved))))
            (outer (bound-and-true-p emacsvox--message-presenter))
            (emacsvox--message-presenter
             (lambda (args value)
               (or (and (eq source (current-buffer))
                        (equal args '("Done"))
-                       (or saved (eq emacsvox-notmuch--saving-attachments 0)))
+                       (or (> saved 0) (integerp emacsvox-notmuch--saving-attachments)))
                   (and outer (funcall outer args value)))))
-           (result (apply original arguments)))
-      (when (or saved (eq emacsvox-notmuch--saving-attachments 0))
-        (let ((facts (emacsvox-notmuch-message-facts
-                      (list :tags (plist-get message :tags))
-                      (when saved 'operation-completed))))
-          (when saved
+           (result (condition-case err
+                       (apply original arguments)
+                     ((quit error) (emacsvox-notmuch--save-interrupted err saved)))))
+      (when (or (> saved 0) (integerp emacsvox-notmuch--saving-attachments))
+        (let* ((empty (and (zerop saved) (eq emacsvox-notmuch--saving-attachments 0)))
+               (facts (emacsvox-notmuch-message-facts
+                       (list :tags (plist-get message :tags))
+                       (when (> saved 0) 'operation-completed))))
+          (unless empty
             (setq facts (plist-put facts :states
                                    (append (plist-get facts :states) '(has-attachments)))))
           (emacsvox-notmuch--submit-text-feedback
            (append facts '(:mail-action-kind save)) 'state-change
-           (if saved 'save-object 'select-object)
-           (if saved "Finished saving attachments" "No attachments to save"))))
+           (cond ((> saved 0) 'save-object) (empty 'select-object))
+           (cond ((> saved 0) (emacsvox-notmuch--saved-count saved))
+                 (empty "No attachments to save")
+                 (t "No attachments saved")))))
       result)))
 
 (push
