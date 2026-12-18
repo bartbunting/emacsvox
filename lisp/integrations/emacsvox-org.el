@@ -4035,28 +4035,42 @@ Press `y' to play to next amark."
 
 ;;; Explicit table reading, separate from native editing feedback:
 
-(defun emacsvox-org--table-object-text (object)
-  "Return logical text from an Org inline OBJECT, preserving literal code."
-  (if (stringp object) (substring-no-properties object)
-    (concat
-     (pcase (org-element-type object)
-       ((or 'code 'verbatim) (org-element-property :value object))
-       ('link (if (org-element-contents object)
-                  (mapconcat #'emacsvox-org--table-object-text
-                             (org-element-contents object) "")
-                (org-element-property :raw-link object)))
-       (_ (mapconcat #'emacsvox-org--table-object-text
-                     (org-element-contents object) "")))
-     (make-string (or (org-element-property :post-blank object) 0) ?\s))))
+(defun emacsvox-org--table-objects-text (text objects offset)
+  "Read Org OBJECTS from cell TEXT, starting at zero-based OFFSET.
+Org parses a separate string without the original voices or visibility.
+Use the parsed positions to take each spoken part from the same source."
+  (mapconcat
+   (lambda (object)
+     (if (stringp object)
+         (substring text offset (cl-incf offset (length object)))
+       (let* ((start (1- (org-element-begin object)))
+              (blank (or (org-element-property :post-blank object) 0))
+              (contents (org-element-contents object)))
+         (setq offset (1- (org-element-end object)))
+         (concat
+          (cond
+           (contents
+            (emacsvox-org--table-objects-text
+             text contents (1- (org-element-contents-begin object))))
+           ((memq (org-element-type object) '(code verbatim))
+            (substring text (1+ start) (- offset blank 1)))
+           ((eq (org-element-type object) 'link)
+            (let* ((raw (org-element-property :raw-link object))
+                   (pos (string-search raw text start)))
+              (if (and pos (<= (+ pos (length raw)) (- offset blank)))
+                  (substring text pos (+ pos (length raw)))
+                raw))))
+          (make-string blank ?\s)))))
+   objects ""))
 
 (defun emacsvox-org--table-plain-text (text)
   "Return logical Org cell TEXT, using link labels and literal code values.
-Formulas are not evaluated; unrecognized syntax remains literal."
+Formulas are not evaluated.  Unrecognized syntax remains literal."
   (if (not (string-match-p "[][*/_=~+]" text)) text
-    (mapconcat
-     #'emacsvox-org--table-object-text
-     (org-element-parse-secondary-string
-      text '(bold italic underline strike-through code verbatim link)) "")))
+    (emacsvox-org--table-objects-text
+     text (org-element-parse-secondary-string
+           text '(bold italic underline strike-through code verbatim link))
+     0)))
 
 (defun emacsvox-org--table-snapshot ()
   "Return a fresh logical Org table cell, excluding source/example blocks."

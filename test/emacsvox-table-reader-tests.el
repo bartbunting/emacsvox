@@ -742,6 +742,114 @@
       (should-not (emacsvox-table-reader--preference 'titles))
       (should (eq (emacsvox-table-reader--preference 'activation) 'on-demand)))))
 
+(ert-deftest emacsvox-table-reader-follows-live-protection ()
+  "A cached table must respect new and removed overlays in cells and titles."
+  (require 'emacsvox-test-speech)
+  (dolist (mode '(markdown-mode org-mode))
+    (with-temp-buffer
+      (delay-mode-hooks (funcall mode))
+      (insert "| Name | PrivateTitle |\n"
+              (if (eq mode 'org-mode) "|----+----|\n" "|---|---|\n")
+              "| PrivateRow | Public "
+              (if (eq mode 'org-mode)
+                  "[[https://example.org][PrivateWord]]"
+                "[PrivateWord](https://example.org)")
+              " After |\n")
+      (goto-char (point-min))
+      (search-forward "Public")
+      (let ((emacsvox-table-reader-titles '(row column))
+            (emacsvox-table-reader-mode-preferences nil)
+            (read-cell #'emacsvox-table-reader-speak-cell)
+            overlays)
+        (should (string-search "PrivateWord" (car (emacsvox-test--command-output read-cell))))
+        (save-excursion
+          (goto-char (point-min))
+          (while (re-search-forward "Private[A-Za-z]+" nil t)
+            (push (make-overlay (match-beginning 0) (match-end 0)) overlays)
+            (overlay-put (car overlays) 'secret ?*)))
+        (dolist (command (list read-cell #'emacsvox-table-reader-speak-row
+                               #'emacsvox-table-reader-speak-column))
+          (pcase-let ((`(,wire ,plans ,history ,diagnostics)
+                       (emacsvox-test--command-output command)))
+            (should plans)
+            (should (string-search "hidden password" wire))
+            (dolist (record (list wire history diagnostics))
+              (should (string-search "Public" record))
+              (should (string-search "After" record))
+              (should-not (string-search "Private" record)))))
+        (mapc #'delete-overlay overlays)
+        (let ((wire (car (emacsvox-test--command-output read-cell))))
+          (dolist (word '("PrivateTitle" "PrivateRow" "PrivateWord"))
+            (should (string-search word wire))))))))
+
+(ert-deftest emacsvox-table-reader-source-voices-in-markup ()
+  "Retain explicit voices and muting in logical cells without altering copies."
+  (require 'emacsvox-test-speech)
+  (dolist (mode '(markdown-mode org-mode))
+    (with-temp-buffer
+      (delay-mode-hooks (funcall mode))
+      (insert "| Name | Value |\n"
+              (if (eq mode 'org-mode) "|----+----|\n" "|---|---|\n")
+              "| First | "
+              (if (eq mode 'org-mode)
+                  "*Public* =Muted= [[https://example.org][Protected]] After"
+                "**Public** `Muted` [Protected](https://example.org) After")
+              " |\n")
+      (goto-char (point-min))
+      (dolist (pair '((personality voice-animate) (personality inaudible) (secret ?x)))
+        (re-search-forward "Public\\|Muted\\|Protected")
+        (add-text-properties (match-beginning 0) (match-end 0) pair))
+      (let ((voice-lock-mode t)
+            (finish (symbol-function 'emacsvox-aural--finish-concrete-plan))
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (kill-ring nil) (kill-ring-yank-pointer nil) runs)
+        (cl-letf (((symbol-function 'emacsvox-aural--finish-concrete-plan)
+                   (lambda (plan text &rest arguments)
+                     (push (cons text (emacsvox-aural-concrete-content-voice-request
+                                       (emacsvox-aural-concrete-plan-content plan))) runs)
+                     (apply finish plan text arguments))))
+          (let ((wire (car (emacsvox-test--command-output #'emacsvox-table-reader-speak-cell))))
+            (should (string-search "Public" wire))
+            (should (string-search "After" wire))
+            (should-not (string-search "Muted" wire))
+            (should-not (string-search "Protected" wire))
+            (should (string-search "hidden password" wire))
+            (should (eq (cdr (assoc "Public" runs)) 'animate))))
+        (emacsvox-test--command-output #'emacsvox-table-reader-copy-cell)
+        (should (equal "Public Muted Protected After" (car kill-ring)))))))
+
+(ert-deftest emacsvox-table-reader-source-voices-distinguish-titles ()
+  "Use the table face for data, distinct title voices and explicit muting."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (delay-mode-hooks (markdown-mode))
+    (insert (propertize "| Name | Colour |\n|---|---|\n| Pear | Green |\n"
+                        'face 'markdown-table-face))
+    (search-backward "Green")
+    (let ((emacsvox-table-reader-mode-preferences nil)
+          (emacsvox-table-reader-titles '(row column))
+          (voice-lock-mode t)
+          (finish (symbol-function 'emacsvox-aural--finish-concrete-plan))
+          runs)
+      (cl-letf (((symbol-function 'emacsvox-aural--finish-concrete-plan)
+                 (lambda (plan text &rest arguments)
+                   (push (cons text (emacsvox-aural-concrete-content-voice-request
+                                     (emacsvox-aural-concrete-plan-content plan))) runs)
+                   (apply finish plan text arguments))))
+        (emacsvox-test--command-output #'emacsvox-table-reader-speak-cell)
+        (should (eq (cdr (assoc "Green" runs)) 'monotone))
+        (should (eq (cdr (assoc "Pear" runs)) 'animate))
+        (should (eq (cdr (assoc "Colour" runs)) 'bolden))
+        (save-excursion
+          (search-backward "Pear")
+          (put-text-property (point) (+ 4 (point)) 'personality 'inaudible)
+          (search-backward "Colour")
+          (put-text-property (point) (+ 6 (point)) 'personality 'voice-animate))
+        (setq runs nil)
+        (let ((wire (car (emacsvox-test--command-output #'emacsvox-table-reader-speak-cell))))
+          (should-not (string-search "Pear" wire))
+          (should (eq (cdr (assoc "Colour" runs)) 'animate)))))))
+
 (ert-deftest emacsvox-table-reader-source-movement-reuses-unchanged-table ()
   "Moving repeatedly in a large source table does not parse every cell again."
   (dolist (mode '(markdown-mode org-mode))

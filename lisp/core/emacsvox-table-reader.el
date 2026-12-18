@@ -222,6 +222,27 @@ MOVEMENT enables optional coordinate and repeated-title feedback."
           (concat text " " (emacsvox-table-reader--context-speech cell))
         text))))
 
+(declare-function emacsvox-aural--string-style "emacsvox-aural-planner")
+
+(defun emacsvox-table-reader--title-face (title face)
+  "Give TITLE its reader FACE without overriding explicit voices or muting."
+  ;; The planner prefers captured faces over the string's face property.
+  ;; Give the reader face the same priority in that snapshot.
+  (let ((start 0))
+    (while (< start (length title))
+      (let* ((end (next-property-change start title (length title)))
+             (faces (get-text-property start emacsvox-aural-source-faces-property title)))
+        (when (and faces (not (get-text-property start 'personality title))
+                   (not (emacsvox-aural-voice-inaudible-p
+                         (emacsvox-aural--string-style title start faces))))
+          (put-text-property
+           start end emacsvox-aural-source-faces-property
+           (emacsvox-aural--normalize-source-face-records
+            (append (emacsvox-aural--source-face-records face 'text-property 'face) faces))
+           title))
+        (setq start end))))
+  title)
+
 (defun emacsvox-table-reader--title (title face data)
   "Return TITLE voiced with FACE unless it is blank or duplicates DATA."
   (when-let* ((title (and title (string-trim title)))
@@ -239,21 +260,39 @@ MOVEMENT enables optional coordinate and repeated-title feedback."
         (string-trim phrase)
       default)))
 
+(defun emacsvox-table-reader--spoken-value (cell row column value &optional face)
+  "Read VALUE at ROW and COLUMN in CELL, using FACE for a title.
+Overlays can change without invalidating the plain source index.
+Capture only the cells we read, leaving rendered adapters alone."
+  (if-let* ((clean (plist-get cell :source-clean))
+            (span (nth column (aref (plist-get cell :source-spans) row))))
+      (save-match-data
+        ;; Expand masks before a string of stars can become emphasis.
+        (let* ((source (emacsvox-aural-source-substring (car span) (cdr span)))
+               (text (funcall clean (string-trim (emacsvox-aural--describe-passwords source)))))
+          (if face (emacsvox-table-reader--title-face text face) text)))
+    value))
+
 (defun emacsvox-table-reader--cell-speech (cell)
   "Format semantic table CELL according to the table speech options."
-  (let* ((raw-data (or (plist-get cell :data) ""))
-         (data (string-trim raw-data))
+  (let* ((row (plist-get cell :row-index))
+         (column (plist-get cell :column-index))
+         (raw-data (emacsvox-table-reader--spoken-value
+                    cell row column (plist-get cell :data)))
+         (data (string-trim (or raw-data "")))
          (data (if (string-empty-p data)
                    (emacsvox-table-reader--empty-cell-text "blank")
                  data))
          (row-title
-          (when (memq 'row emacsvox-table-reader-titles)
+          (when-let* (((memq 'row emacsvox-table-reader-titles))
+                      (title (plist-get cell :row-title)))
             (emacsvox-table-reader--title
-             (plist-get cell :row-title) 'italic data)))
+             (emacsvox-table-reader--spoken-value cell row 0 title 'italic) 'italic data)))
          (column-title
-          (when (memq 'column emacsvox-table-reader-titles)
+          (when-let* (((memq 'column emacsvox-table-reader-titles))
+                      (title (plist-get cell :column-title)))
             (emacsvox-table-reader--title
-             (plist-get cell :column-title) 'bold data)))
+             (emacsvox-table-reader--spoken-value cell 0 column title 'bold) 'bold data)))
          (titles (delq nil (list row-title column-title)))
          (parts (if (eq emacsvox-table-reader-data-position 'first)
                     (cons data titles)
@@ -309,7 +348,7 @@ MOVEMENT enables optional coordinate and repeated-title feedback."
           (when (and (not header-row-p)
                      (memq 'row emacsvox-table-reader-titles))
             (emacsvox-table-reader--leading-title-speech
-             (car row) 'italic)))
+             (emacsvox-table-reader--spoken-value cell row-index 0 (car row) 'italic) 'italic)))
          (first-column (if row-title 1 0))
          entries)
     (when header-row-p
@@ -322,10 +361,12 @@ MOVEMENT enables optional coordinate and repeated-title feedback."
      do
      (push
       (emacsvox-table-reader--cell-speech
-       (list :data data
+       (list :data (emacsvox-table-reader--spoken-value cell row-index column data)
              :column-title
-             (nth column (or (plist-get cell :column-titles)
-                             (and column-titles-p (car rows))))))
+             (when-let* (((memq 'column emacsvox-table-reader-titles))
+                         (title (nth column (or (plist-get cell :column-titles)
+                                                (and column-titles-p (car rows))))))
+               (emacsvox-table-reader--spoken-value cell 0 column title 'bold))))
       entries))
     (string-join (nreverse entries) " ")))
 
@@ -338,17 +379,24 @@ MOVEMENT enables optional coordinate and repeated-title feedback."
           (when (and (or column-titles-p (plist-get cell :column-titles))
                      (memq 'column emacsvox-table-reader-titles))
             (emacsvox-table-reader--leading-title-speech
-             (nth column (or (plist-get cell :column-titles) (car rows))) 'bold)))
+             (emacsvox-table-reader--spoken-value
+              cell 0 column (nth column (or (plist-get cell :column-titles) (car rows)))
+              'bold)
+             'bold)))
          (data-rows (if column-titles-p (cdr rows) rows))
          entries)
     (when column-title
       (push column-title entries))
-    (dolist (row data-rows)
-      (push
-       (emacsvox-table-reader--cell-speech
-        (list :data (nth column row)
-              :row-title (car row)))
-       entries))
+    (cl-loop for row in data-rows
+             for index from (if column-titles-p 1 0)
+             do (push
+                 (emacsvox-table-reader--cell-speech
+                  (list :data (emacsvox-table-reader--spoken-value
+                               cell index column (nth column row))
+                        :row-title
+                        (when (memq 'row emacsvox-table-reader-titles)
+                          (emacsvox-table-reader--spoken-value cell index 0 (car row) 'italic))))
+                 entries))
     (string-join (nreverse entries) " ")))
 
 (defun emacsvox-table-reader--plain-cell (data)
@@ -1040,7 +1088,7 @@ one row establishes column titles.  Mid-table separators are never data."
       (emacsvox-table-reader--source-cell-at-point
        (list :region region :positions positions :rows rows
              :row-count (length rows) :column-count (apply #'max (mapcar #'length rows))
-             :column-titles-p header :source-lines (vconcat lines)
+             :column-titles-p header :source-clean clean :source-lines (vconcat lines)
              :source-spans (vconcat spans-by-row) :source-rows (vconcat rows)
              :source-positions (vconcat (nreverse positions-by-row)))))))
 
