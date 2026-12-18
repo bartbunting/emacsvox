@@ -1699,20 +1699,25 @@ use the save result instead of the requested ACTION."
          (open (plist-get message :message-visible))
          (enabled (plist-get message :headers-visible))
          (headers (plist-get message :headers-overlay)))
-    (when (and (overlayp headers) (overlay-buffer headers)
-               (< (overlay-start headers) (overlay-end headers)))
-      (emacsvox-notmuch--submit-text-feedback
-       (list :role 'message-part :message-part-kind 'header
-             :mail-action-kind (if enabled 'show 'hide)
-             :events (if open '(visibility-changed) '(state-changed))
-             :visibility (if (and open enabled) 'expanded 'folded))
-       'state-change
-       (if open
-           (if enabled 'open-object 'close-object)
-         (if enabled 'on 'off))
-       (if open
-           (if enabled "Headers shown" "Headers hidden")
-         (if enabled "Headers on when opened" "Headers off when opened"))))))
+    (when (and (overlayp headers) (overlay-buffer headers))
+      ;; Notmuch can leave the only header outside the folding overlay.
+      (if (= (overlay-start headers) (overlay-end headers))
+          (emacsvox-notmuch--submit-text-feedback
+           '(:role message-part :message-part-kind header
+             :mail-action-kind modify :events (state-changed))
+           'state-change nil "No additional headers")
+        (emacsvox-notmuch--submit-text-feedback
+         (list :role 'message-part :message-part-kind 'header
+               :mail-action-kind (if enabled 'show 'hide)
+               :events (if open '(visibility-changed) '(state-changed))
+               :visibility (if (and open enabled) 'expanded 'folded))
+         'state-change
+         (if open
+             (if enabled 'open-object 'close-object)
+           (if enabled 'on 'off))
+         (if open
+             (if enabled "Headers shown" "Headers hidden")
+           (if enabled "Headers on when opened" "Headers off when opened")))))))
 
 (emacsvox-notmuch--register-after-group
  '(notmuch-show-toggle-visibility-headers)

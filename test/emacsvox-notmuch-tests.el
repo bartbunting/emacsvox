@@ -2764,6 +2764,26 @@ Return the beginning of the inserted row."
   (search-forward text)
   (goto-char (match-beginning 0)))
 
+(ert-deftest emacsvox-notmuch-headers-with-only-a-subject ()
+  "When the one header stays visible, neither toggle claims to hide it."
+  (with-temp-buffer
+    (notmuch-show-mode)
+    (let ((notmuch-message-headers '("Subject"))
+          (notmuch-message-headers-visible t)
+          events)
+      (emacsvox-notmuch-test--insert-quote-mail
+       "Apricot" '((:id 1 :content-type "text/plain" :content "Message text")))
+      (let ((position (emacsvox-notmuch-test--find-text "Apricot")))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                   (emacsvox-test--notmuch-submission-recorder
+                    (lambda (event) (push event events)))))
+          (dolist (enabled '(nil t))
+            (setq events nil)
+            (call-interactively (key-binding "h"))
+            (should (eq (notmuch-show-headers-visible-p) enabled))
+            (should-not (invisible-p position))
+            (should (equal events '((speak "No additional headers"))))))))))
+
 (ert-deftest emacsvox-notmuch-headers-follow-message-visibility ()
   "The header key reports a visible change or the setting for next opening."
   (with-temp-buffer
