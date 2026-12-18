@@ -73,6 +73,68 @@
           (should (= (plist-get facts :org-table-column) 2)))
         (should (> native-lookups 0))))))
 
+(ert-deftest emacsvox-table-reader-copy-keeps-source-protection ()
+  "Paste the logical text and keep protected parts out of review and replay."
+  (require 'emacsvox-test-speech)
+  (dolist (mode '(markdown-mode org-mode))
+    (with-temp-buffer
+      (delay-mode-hooks (funcall mode))
+      (insert "| Name | Value |\n"
+              (if (eq mode 'org-mode) "|----+----|\n" "|---|---|\n")
+              "| First | Public "
+              (if (eq mode 'org-mode)
+                  "[[https://example.org][PrivateWord]]"
+                "[PrivateWord](https://example.org)")
+              " After |\n")
+      (search-backward "Public")
+      (let* ((interprogram-paste-function nil) (interprogram-cut-function nil)
+             (kill-ring nil) (kill-ring-yank-pointer nil)
+             (value "Public PrivateWord After"))
+        ;; The source index already exists when the overlay is added.
+        (emacsvox-test--command-output #'emacsvox-table-reader-speak-cell)
+        (search-forward "PrivateWord")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret ?*)
+        (dolist (case `((emacsvox-table-reader-copy-cell ,value)
+                        (emacsvox-table-reader-copy-row ,(concat "First\t" value))
+                        (emacsvox-table-reader-copy-column ,(concat "Value\n" value))))
+          (emacsvox-test--command-output (car case))
+          (should (equal (car kill-ring) (cadr case)))
+          (with-temp-buffer
+            (let ((last-command 'ignore))
+              (dolist (command '(emacsvox-speak-current-kill yank emacsvox-speak-line))
+                (when (eq command 'emacsvox-speak-line)
+                  (should (equal (buffer-string) (cadr case)))
+                  (search-backward "Public"))
+                (pcase-let ((`(,wire ,_ ,history ,log)
+                             (emacsvox-test--command-output command)))
+                  (should (string-search "Public" wire))
+                  (should (string-search "hidden password" wire))
+                  (should (string-search "After" wire))
+                  (dolist (record (list wire history log))
+                    (should-not (string-search "PrivateWord" record))))))))))))
+
+(ert-deftest emacsvox-table-reader-copy-keeps-masks-on-decoded-org-links ()
+  "An unlabeled Org link can change length when Org unescapes its brackets."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (delay-mode-hooks (org-mode))
+    (insert "| Name | File |\n|---+---|\n"
+            "| First | See [[file:PrivateWord\\[2\\].txt]] here |\n")
+    (search-backward "PrivateWord")
+    (put-text-property (point) (match-end 0) 'secret ?*)
+    (let ((interprogram-paste-function nil) (interprogram-cut-function nil)
+          (kill-transform-function #'substring-no-properties)
+          (kill-ring nil) (kill-ring-yank-pointer nil))
+      (emacsvox-test--command-output #'emacsvox-table-reader-copy-cell)
+      (should (equal (car kill-ring) "See file:PrivateWord[2].txt here"))
+      (pcase-let ((`(,wire ,_ ,history ,log)
+                   (emacsvox-test--command-output #'emacsvox-speak-current-kill)))
+        (should (string-search "hidden password" wire))
+        (should (string-search "See" wire))
+        (should (string-search "here" wire))
+        (dolist (record (list wire history log))
+          (should-not (string-search "PrivateWord" record)))))))
+
 (ert-deftest emacsvox-table-reader-copy-obeys-the-kill-filter ()
   "Keep the previous entry and omit the success cue when a filter declines."
   (require 'emacsvox-test-speech)

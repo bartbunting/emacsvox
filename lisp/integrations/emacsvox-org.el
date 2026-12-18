@@ -4035,6 +4035,20 @@ Press `y' to play to next amark."
 
 ;;; Explicit table reading, separate from native editing feedback:
 
+(declare-function emacsvox--filter-kill "emacsvox-advice-editing")
+
+(defun emacsvox-org--table-link-text (link text start end)
+  "Keep the source spans when reading or copying an unlabeled table LINK.
+START and END bound the link in TEXT, excluding trailing space."
+  (let* ((raw (org-element-property :raw-link link))
+         (target (pcase (org-element-property :format link)
+                   ('bracket (org-link-unescape (substring text (+ start 2) (- end 2))))
+                   ('angle (substring text (1+ start) (1- end)))
+                   (_ (substring text start end)))))
+    (if (equal raw target) target
+      ;; Expansion of a link abbreviation can change all the offsets.
+      (emacsvox--filter-kill start end (lambda () raw) text))))
+
 (defun emacsvox-org--table-objects-text (text objects offset)
   "Read Org OBJECTS from cell TEXT, starting at zero-based OFFSET.
 Org parses a separate string without the original voices or visibility.
@@ -4055,11 +4069,7 @@ Use the parsed positions to take each spoken part from the same source."
            ((memq (org-element-type object) '(code verbatim))
             (substring text (1+ start) (- offset blank 1)))
            ((eq (org-element-type object) 'link)
-            (let* ((raw (org-element-property :raw-link object))
-                   (pos (string-search raw text start)))
-              (if (and pos (<= (+ pos (length raw)) (- offset blank)))
-                  (substring text pos (+ pos (length raw)))
-                raw))))
+            (emacsvox-org--table-link-text object text start (- offset blank))))
           (make-string blank ?\s)))))
    objects ""))
 

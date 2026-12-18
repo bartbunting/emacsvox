@@ -399,9 +399,17 @@ Capture only the cells we read, leaving rendered adapters alone."
                  entries))
     (string-join (nreverse entries) " ")))
 
-(defun emacsvox-table-reader--plain-cell (data)
-  "Return table cell DATA without padding or text properties."
-  (substring-no-properties (string-trim (or data ""))))
+(declare-function emacsvox--plain-copy-source "emacsvox-advice-editing")
+
+(defun emacsvox-table-reader--plain-cell (cell row column data)
+  "Get plain DATA for copying ROW and COLUMN in CELL, retaining speech masks."
+  (if-let* ((clean (plist-get cell :source-clean))
+            (span (nth column (aref (plist-get cell :source-spans) row))))
+      (save-match-data
+        ;; Follow protected characters through markup removal.  A spoken
+        ;; description of a password cannot substitute for the copied value.
+        (funcall clean (string-trim (emacsvox--plain-copy-source (car span) (cdr span)))))
+    (substring-no-properties (string-trim (or data "")))))
 
 (defun emacsvox-table-reader--exit-destination (region direction)
   "Return a useful point outside table REGION in DIRECTION."
@@ -462,16 +470,22 @@ move at the edge row.  A further step there reports the edge direction."
 
 (defun emacsvox-table-reader--copy-text (cell object)
   "Return plain logical CELL, row or column text for OBJECT."
-  (pcase object
-    ('cell (emacsvox-table-reader--plain-cell (plist-get cell :data)))
-    ('row (mapconcat #'emacsvox-table-reader--plain-cell
-                     (nth (plist-get cell :row-index) (plist-get cell :rows)) "\t"))
-    ('column
-     (mapconcat (lambda (row)
-                  (emacsvox-table-reader--plain-cell
-                   (nth (plist-get cell :column-index) row)))
-                (plist-get cell :rows) "\n"))))
-
+  (let ((row (plist-get cell :row-index))
+        (column (plist-get cell :column-index))
+        (rows (plist-get cell :rows)))
+    (pcase object
+      ('cell (emacsvox-table-reader--plain-cell cell row column (plist-get cell :data)))
+      ('row
+       (string-join
+        (cl-loop for data in (nth row rows) for index from 0
+                 collect (emacsvox-table-reader--plain-cell cell row index data))
+        "\t"))
+      ('column
+       (string-join
+        (cl-loop for items in rows for index from 0
+                 collect (emacsvox-table-reader--plain-cell
+                          cell index column (nth column items)))
+        "\n")))))
 
 (defvar-local emacsvox-table-reader-mode nil
   "Non-nil during explicit table reading.")
