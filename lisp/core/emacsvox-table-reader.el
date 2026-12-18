@@ -260,6 +260,18 @@ MOVEMENT enables optional coordinate and repeated-title feedback."
         (string-trim phrase)
       default)))
 
+(defun emacsvox-table-reader--capture-value (cell span)
+  "Capture SPAN for CELL, including any folds removed by the current edit."
+  (let* ((start (car span))
+         (text (emacsvox-aural-source-substring start (cdr span))))
+    (dolist (range (plist-get cell :source-folds))
+      (let ((from (max start (car range)))
+            (to (min (cdr span) (cdr range))))
+        (when (< from to)
+          (put-text-property (- from start) (- to start)
+                             emacsvox-aural-source-invisible-property t text))))
+    text))
+
 (defun emacsvox-table-reader--spoken-value (cell row column value &optional face)
   "Read VALUE at ROW and COLUMN in CELL, using FACE for a title.
 Overlays can change without invalidating the plain source index.
@@ -268,7 +280,7 @@ Capture only the cells we read, leaving rendered adapters alone."
             (span (nth column (aref (plist-get cell :source-spans) row))))
       (save-match-data
         ;; Expand masks before a string of stars can become emphasis.
-        (let* ((source (emacsvox-aural-source-substring (car span) (cdr span)))
+        (let* ((source (emacsvox-table-reader--capture-value cell span))
                (value (funcall clean (string-trim (emacsvox-aural--describe-passwords source))))
                (text (emacsvox-aural--describe-folds value)))
           (if face (emacsvox-table-reader--title-face text face) text)))
