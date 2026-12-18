@@ -33,11 +33,11 @@
 
 ;;; Code:
 
+(require 'emacsvox-eat-session)
 (require 'emacsvox-eat-layout)
 (eval-when-compile (require 'cl-lib))
 
 (defvar eat-terminal)
-(defvar emacsvox-eat--generation)
 (declare-function eat-term-live-p "eat" (object))
 (declare-function eat-term-display-beginning "eat" (terminal))
 (declare-function eat-term-end "eat" (terminal))

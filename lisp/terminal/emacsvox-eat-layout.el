@@ -33,9 +33,6 @@
 (require 'emacsvox-eat-screen)
 (eval-when-compile (require 'cl-lib))
 
-(defvar-local emacsvox-eat--pending-window-origin nil
-  "Window identities and bounds before a move, without titles or contents.")
-
 (defvar-local emacsvox-eat--mux-prefix nil
   "Generation and path through the window receiving a multiplexer prefix.")
 

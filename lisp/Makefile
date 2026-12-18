@@ -281,6 +281,7 @@ integrations/emacsvox-dired.elc \
 integrations/emacsvox-dumb-jump.elc \
 terminal/emacsvox-eat-screen.elc \
 terminal/emacsvox-eat-layout.elc \
+terminal/emacsvox-eat-session.elc \
 terminal/emacsvox-eat-capture.elc \
 terminal/emacsvox-eat-action.elc \
 terminal/emacsvox-eat-pager.elc \
@@ -520,7 +521,8 @@ integrations/emacsvox-agent-shell-interaction.elc integrations/emacsvox-agent-sh
 integrations/emacsvox-agent-shell-tables.elc integrations/emacsvox-agent-shell-navigation.elc
 integrations/emacsvox-markdown.elc integrations/emacsvox-org.elc: core/emacsvox-table-reader.elc core/emacsvox-text-tree.elc
 
-terminal/emacsvox-eat-capture.elc: terminal/emacsvox-eat-layout.elc
+terminal/emacsvox-eat-capture.elc: terminal/emacsvox-eat-layout.elc terminal/emacsvox-eat-session.elc
+terminal/emacsvox-eat-action.elc: terminal/emacsvox-eat-session.elc
 terminal/emacsvox-eat-layout.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-pager.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-output.elc: terminal/emacsvox-eat-screen.elc

@@ -180,7 +180,8 @@ Mouse paste commands select their destination just before sending."
   (when (eq terminal eat-terminal)
     (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-forget-input))
     (emacsvox-eat--output-input-boundary nil t)
-    (emacsvox-eat--remember-paste-echo terminal text)
+    (when (eq (emacsvox-eat--remember-paste-echo terminal text) 'alternate)
+      (setq emacsvox-eat--alternate-multiline-input-p t))
     (emacsvox-eat--resolve-deletion-as-cue)
     (emacsvox-eat--cancel-completion)
     (emacsvox-eat--remember-input-row-offset)
@@ -250,17 +251,15 @@ reaches this advice."
         (interactive-p (ems-interactive-p 'eat-send-password))
         completed-p)
     (with-current-buffer terminal-buffer
-      (emacsvox-eat--clear-sensitive-screen-state)
-      (setq emacsvox-eat--secure-input-active-p t))
+      (emacsvox-eat--clear-sensitive-screen-state t))
     (unwind-protect
         (prog1 (apply original arguments)
           (setq completed-p t))
       (when (buffer-live-p terminal-buffer)
         (with-current-buffer terminal-buffer
           (emacsvox-eat--clear-sensitive-screen-state)
-          (setq emacsvox-eat--secure-input-active-p nil)
           ;; Exclude any delayed echo, including soft wraps of the input row.
-          (when completed-p (setq emacsvox-eat--output-skip-row-p 'protected))
+          (when completed-p (emacsvox-eat--forget-input-echo 'protected))
           (when (and interactive-p (emacsvox-eat--selected-buffer-p))
             ;; Feedback must not prevent a password send or mask its error.
             (condition-case nil
@@ -1099,14 +1098,7 @@ padding and a known outer status row.  Require other rows to match."
                      (plist-get snapshot :rows) (plist-get snapshot :cursor-row)
                      (car (plist-get snapshot :size))))
               ((plist-get menu :expo)))
-    (save-excursion
-      (goto-char (eat-term-display-beginning eat-terminal))
-      (forward-line (plist-get menu :question-row))
-      (setq emacsvox-eat--submitted-menu
-            (list (point-marker)
-                  (concat "✔ " (plist-get menu :question) " › "
-                          (nth (plist-get menu :index) (plist-get menu :choices)))
-                  (+ (float-time) emacsvox-eat--navigation-timeout))))))
+    (emacsvox-eat--expect-menu-echo menu)))
 
 (defun emacsvox--advice-eat-self-input-before (count &optional event)
   "Record the context for COUNT copies of EVENT before EAT sends them."
@@ -1219,21 +1211,6 @@ padding and a known outer status row.  Require other rows to match."
        (not (or emacsvox-eat--interpretation-paused emacsvox-eat--secure-input-active-p
                 emacsvox-eat--paste-echo (eq emacsvox-eat--output-skip-row-p 'protected)))
        (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p)))
-
-(defun emacsvox-eat--mux-await-result (origin)
-  "Settle a request from ORIGIN even when the multiplexer sends no redraw.
-Preserve any real screen change already waiting for feedback."
-  (when (and emacsvox-eat-autospeak emacsvox-eat--alternate-screen-output origin
-             (or (null emacsvox-eat--pending-screen-baseline)
-                 (plist-get emacsvox-eat--pending-screen-baseline :mux-pending)))
-    (setq emacsvox-eat--pending-window-origin origin
-          emacsvox-eat--pending-screen-baseline
-          (plist-put (copy-sequence emacsvox-eat--screen-snapshot) :mux-pending t)
-          emacsvox-eat--pending-screen-diff (list :unchanged t)
-          emacsvox-eat--pending-automatic-p t
-          emacsvox-eat--pending-follow-live-p t
-          emacsvox-eat--quiescence-started-at (float-time))
-    (emacsvox-eat--schedule-quiescence)))
 
 (defun emacsvox-eat--mux-deadline (wait)
   "Allow one final redraw after the optional Screen timer expires at WAIT."
@@ -1862,6 +1839,12 @@ The surrounding list and preview may have changed independently."
        ((not (equal a b))
         (emacsvox-eat--verify-field-edit action after a b left right))))))
 
+(defun emacsvox-eat--record-field-echo (action partial)
+  "Retain a PARTIAL echo only for the application or control owning ACTION."
+  (if (eq action emacsvox-eat--mux-request)
+      (setf (plist-get action :partial) partial)
+    (emacsvox-eat--record-action-evidence action (list :partial partial))))
+
 (defun emacsvox-eat--verify-field-edit (action after a b left right)
   "Check ACTION against field AFTER, from A at LEFT to B at RIGHT."
   (let* ((input emacsvox-eat--recent-input)
@@ -1869,14 +1852,14 @@ The surrounding list and preview may have changed independently."
          (size (- (length a) (length b)))
          (added (- right left)))
     (setq emacsvox-eat--recent-input nil)
-    (setf (plist-get action :partial) nil)
+    (emacsvox-eat--record-field-echo action nil)
     (cond
      ((and input (not edit) (< 0 added (nth 4 input)) (= added (- size))
            (equal a (concat (substring b 0 left) (substring b right))))
       ;; The rest of a burst can arrive after quiescence. Keep the
       ;; original fingerprint and deadline until the field agrees.
       (setq emacsvox-eat--recent-input input)
-      (setf (plist-get action :partial) t))
+      (emacsvox-eat--record-field-echo action t))
      ((and input (not edit) (> added 0) (= added (- size))
            (= (car input) emacsvox-eat--generation)
            (<= added emacsvox-eat--maximum-echo-keys) (= added (nth 4 input))

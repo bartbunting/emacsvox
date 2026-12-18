@@ -213,18 +213,6 @@ Keep this while Terminal overrides Vim.  Never keep the prompt or command.")
 (defvar-local emacsvox-eat--pending-profile-origin nil
   "Effective reader before the first profile change in this update burst.")
 
-(defvar-local emacsvox-eat--alternate-screen-editing 'automatic
-  "Policy for alternate editing, automatic, t to opt in, or nil to opt out.")
-
-(defvar-local emacsvox-eat--generation 0
-  "Monotonic identity for the current EAT terminal presentation.")
-
-(defvar-local emacsvox-eat--active-process nil
-  "Process associated with the current EAT generation.")
-
-(defvar-local emacsvox-eat--exit-follow-window nil
-  "Window following the cursor before final output, or `review' if none.")
-
 (defvar-local emacsvox-eat--visual-command-origin-p nil
   "Non-nil when this process generation was launched by Eshell as visual.")
 
@@ -251,6 +239,9 @@ Keep this while Terminal overrides Vim.  Never keep the prompt or command.")
            (plist-get (plist-get emacsvox-eat--screen-snapshot :activity) :field)
            (emacsvox-eat--shell-editing-row-p emacsvox-eat--screen-snapshot))))
 
+(defvar-local emacsvox-eat--pending-window-origin nil
+  "Window identities and bounds before a move, without titles or contents.")
+
 (defvar-local emacsvox-eat--pending-screen-baseline nil
   "Screen snapshot at the beginning of the current update burst.")
 
@@ -272,9 +263,6 @@ Keep this while Terminal overrides Vim.  Never keep the prompt or command.")
 (defvar-local emacsvox-eat--pending-follow-live-p nil
   "Non-nil when every update in the pending burst followed the live cursor.")
 
-(defvar-local emacsvox-eat--update-serial 0
-  "Monotonic serial number for observed EAT screen updates.")
-
 (defvar-local emacsvox-eat--recent-input nil
   "Generation, last key, deadline, digest of earlier keys, key count and
 number of characters seen from the group so far.")
@@ -284,6 +272,9 @@ number of characters seen from the group so far.")
 
 (defvar-local emacsvox-eat--pending-navigation-intent nil
   "Content-free terminal navigation intent for the current update burst.")
+
+(defvar-local emacsvox-eat--alternate-multiline-input-p nil
+  "Whether the next reply may contain a multiline input echo.")
 
 (defvar-local emacsvox-eat--input-row-offset nil
   "Character offset where editable input starts on its prompt row.")
@@ -302,9 +293,6 @@ number of characters seen from the group so far.")
 
 (defvar-local emacsvox-eat--deletion-serial 0
   "Monotonic identity for terminal deletion transactions in this buffer.")
-
-(defvar-local emacsvox-eat--secure-input-active-p nil
-  "Non-nil while EAT is reading and sending protected terminal input.")
 
 (defvar-local emacsvox-eat--last-screen-diff nil
   "Most recent quiesced screen diff retained for explicit review.")
@@ -342,26 +330,11 @@ number of characters seen from the group so far.")
 (defvar-local emacsvox-eat--review-buffer nil
   "Read-only buffer holding this terminal's explicitly frozen screen review.")
 
-(defvar-local emacsvox-eat--terminal-id nil
-  "Process-local integer used in replaceable EAT delivery keys.")
-
-(defvar emacsvox-eat--next-terminal-id 0
-  "Next process-local identifier for an initialized EAT buffer.")
-
 (defconst emacsvox-eat--quiescence-delay 0.06
   "Seconds of quiet that finish one EAT screen update burst.")
 
 (defconst emacsvox-eat--quiescence-maximum-delay 0.25
   "Maximum seconds a continuous EAT update burst may postpone classification.")
-
-(defconst emacsvox-eat--completion-timeout 2.0
-  "Seconds a terminal-side completion may await compatible remote output.")
-
-(defconst emacsvox-eat--navigation-timeout 0.75
-  "Seconds terminal navigation intent may be correlated with screen changes.")
-
-(defconst emacsvox-eat--deletion-timeout 0.75
-  "Seconds a visible terminal deletion may await a rendered result.")
 
 (defconst emacsvox-eat--maximum-spoken-candidates 8
   "Maximum inferred terminal candidates spoken automatically at once.")
@@ -412,6 +385,32 @@ Do nothing when an input start is already known for the current prompt."
                       (forward-line row)
                       (point-marker)))))))))
   emacsvox-eat--input-row-offset)
+
+(defun emacsvox-eat--output-input-boundary (&optional submit insert)
+  "Start an input transaction, identifying a SUBMIT or INSERT when known."
+  ;; A status refresh can leave the last decision relevant. A new
+  ;; input cannot inherit a result from an earlier key.
+  (setq emacsvox-eat--pending-window-origin nil)
+  (emacsvox-eat--begin-interaction)
+  ;; A fresh key can replace the document before its resize completes.
+  (when (plist-get emacsvox-eat--screen-snapshot :reader-hint)
+    (emacsvox-eat--refine-view :reader-hint nil))
+  (emacsvox-eat--begin-input-echo submit insert))
+
+(defun emacsvox-eat--mux-await-result (origin)
+  "Settle a request from ORIGIN even when the multiplexer sends no redraw.
+Preserve any real screen change already waiting for feedback."
+  (when (and emacsvox-eat-autospeak emacsvox-eat--alternate-screen-output origin
+             (or (null emacsvox-eat--pending-screen-baseline)
+                 (plist-get emacsvox-eat--pending-screen-baseline :mux-pending)))
+    (setq emacsvox-eat--pending-window-origin origin
+          emacsvox-eat--pending-screen-baseline
+          (plist-put (copy-sequence emacsvox-eat--screen-snapshot) :mux-pending t)
+          emacsvox-eat--pending-screen-diff (list :unchanged t)
+          emacsvox-eat--pending-automatic-p t
+          emacsvox-eat--pending-follow-live-p t
+          emacsvox-eat--quiescence-started-at (float-time))
+    (emacsvox-eat--schedule-quiescence)))
 
 (defun emacsvox-eat--cancel-quiescence ()
   "Cancel and clear the pending EAT quiescence transaction."
@@ -487,7 +486,7 @@ orientation cue until confirmation, cancellation or the original timeout."
              (or (eq (plist-get action :operation) 'open)
                  (and (eq (plist-get action :operation) 'launch)
                       (string-blank-p (or (plist-get snapshot :text) "")))))
-        (setf (plist-get action :entry) t))))))
+        (emacsvox-eat--record-action-evidence action '(:entry t)))))))
 
 (defun emacsvox-eat--unconfirmed-entry (action)
   "Announce the screen once if ACTION expires before a confirmed result."
@@ -895,7 +894,7 @@ output remains eligible."
             emacsvox-eat--pending-user-input-p emacsvox-eat--recent-input
             emacsvox-eat--recent-navigation-intent emacsvox-eat--pending-alternate-screen-transitions
             emacsvox-eat--pending-window-origin)
-    (setq emacsvox-eat--interaction-interrupted t)
+    (emacsvox-eat--interrupt-activity-action 'force)
     (emacsvox-eat--cancel-quiescence)
     (emacsvox-eat--discard-automatic-feedback)
     (emacsvox-eat--diagnose-output 'discarded 'interrupted))
@@ -1018,9 +1017,9 @@ location with the destination once the control releases the display."
           (emacsvox-eat--vim-reset)
           (setq emacsvox-eat--vim-suspended t)))
         (emacsvox-eat--diagnose-output 'discarded 'window-changed)
+        (emacsvox-eat--discard-prompt)
         (setq old nil navigation nil
               window-changed nil
-              emacsvox-eat--pending-prompt nil
               emacsvox-eat--input-start-row nil
               emacsvox-eat--input-row-offset nil
               emacsvox-eat--input-row-anchor nil
@@ -1292,10 +1291,11 @@ location with the destination once the control releases the display."
         (emacsvox-eat--present-unread-output-count))
     (emacsvox-eat--check-foreground)))
 
-(defun emacsvox-eat--clear-sensitive-screen-state ()
-  "Forget content-bearing EAT observation state in the current buffer."
+(defun emacsvox-eat--clear-sensitive-screen-state (&optional protected)
+  "Forget display content, remaining in PROTECTED input when requested."
   (emacsvox-eat--discard-automatic-feedback)
   (emacsvox-eat--clear-prompt-state)
+  (emacsvox-eat--forget-input-echo)
   (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-reset))
   (emacsvox-eat--kill-review-buffer)
   (emacsvox-eat--clear-background-monitor-state)
@@ -1304,15 +1304,12 @@ location with the destination once the control releases the display."
   (emacsvox-eat--cancel-deletion)
   (emacsvox-eat--cancel-activity-action)
   (emacsvox-eat--publish-views nil nil)
+  (emacsvox-eat--reset-display-scope protected)
   (setq emacsvox-eat--unzoomed-location nil
         emacsvox-eat--profile-caller nil
         emacsvox-eat--mux-request nil
         emacsvox-eat--mux-prefix nil
         emacsvox-eat--last-decision nil
-        emacsvox-eat--exit-follow-window nil
-        emacsvox-eat--output-skip-row-p nil
-        emacsvox-eat--paste-echo nil
-        emacsvox-eat--paste-ended-at nil
         emacsvox-eat--recent-input nil
         emacsvox-eat--recent-navigation-intent nil
         emacsvox-eat--pending-navigation-intent nil
@@ -1336,14 +1333,13 @@ location with the destination once the control releases the display."
         emacsvox-eat--profile-choice 'automatic
         emacsvox-eat--vim-suspended nil
         emacsvox-eat--interpretation-paused nil
-        emacsvox-eat--interaction-interrupted nil
         emacsvox-eat--alternate-screen-editing 'automatic
         emacsvox-eat--alternate-screen-output 'automatic
         emacsvox-eat--alternate-multiline-input-p nil
-        emacsvox-eat--secure-input-active-p nil
         emacsvox-eat--visual-command-origin-p nil
         emacsvox-eat--last-bell-at nil
-        emacsvox-eat--last-bell-spoken-at nil))
+        emacsvox-eat--last-bell-spoken-at nil)
+  (emacsvox-eat--begin-interaction))
 
 (defun emacsvox-eat--advance-generation ()
   "Invalidate asynchronous state and advance the current EAT generation."
@@ -1503,13 +1499,6 @@ Ignore a stale or duplicate exit after another process has become active."
    (eat-term-italic voice-smoothen)))
 ;;; Eat Setup:
 
-(defun emacsvox-eat--terminal-buffer-p ()
-  "Return non-nil for a normal or active Eshell-embedded EAT terminal."
-  (or (derived-mode-p 'eat-mode)
-      (and (derived-mode-p 'eshell-mode)
-           eat-terminal
-           (eat-term-live-p eat-terminal))))
-
 (defun emacsvox-eat--concealed-character-p (position &optional _insertion-end)
   "Use the ordinary masked character response for a concealed terminal POSITION."
   (and (local-variable-p 'emacsvox-eat--generation)
@@ -1668,10 +1657,10 @@ preferences.  From frozen review control the source terminal."
       (when (eq emacsvox-eat-application-profile 'vim) (emacsvox-eat--vim-reset))
       (setq paused (not emacsvox-eat--interpretation-paused)
             emacsvox-eat--interpretation-paused paused
-            emacsvox-eat--interaction-interrupted t
             emacsvox-eat--input-start-row nil
             emacsvox-eat--input-row-offset nil
             emacsvox-eat--input-row-anchor nil)
+      (emacsvox-eat--interrupt-activity-action 'force)
       (emacsvox-eat--diagnose-output 'discarded (if paused 'paused 'resumed)))
     (emacsvox-eat--submit
      (if paused "Terminal speech paused" "Terminal speech resumed")
@@ -1820,25 +1809,6 @@ The command also works from the terminal's frozen review buffer."
      'state-change 'button)
     verbosity))
 
-(defun emacsvox-eat--selected-buffer-p ()
-  "Return non-nil when the current EAT buffer is selected."
-  (eq (current-buffer) (window-buffer (selected-window))))
-
-(defun emacsvox-eat--foreground-p ()
-  "Return non-nil when this terminal owns detectable keyboard focus.
-On displays reporting unknown focus, selected-window ownership suffices."
-  (and (emacsvox-eat--selected-buffer-p)
-       (not (active-minibuffer-window))
-       (or (not (display-graphic-p))
-           (not (null (frame-focus-state (selected-frame)))))))
-
-(defun emacsvox-eat--automatic-eligible-p ()
-  "Return non-nil when new automatic terminal feedback is eligible."
-  (and emacsvox-eat-autospeak
-       (not emacsvox-eat--interpretation-paused)
-       (emacsvox-eat--foreground-p)
-       (emacsvox-eat--following-live-p)))
-
 (defun emacsvox-eat--discard-automatic-feedback ()
   "Discard only this terminal's locally pending automatic feedback.
 Ordered output has already been sent.  Never stop a shared speech process."
@@ -1849,9 +1819,8 @@ Ordered output has already been sent.  Never stop a shared speech process."
         emacsvox-eat--mux-prefix nil
         emacsvox-eat--mux-request nil
         emacsvox-eat--pending-window-origin nil
-        emacsvox-eat--pending-profile-origin nil
-        emacsvox-eat--pending-prompt nil
-        emacsvox-eat--prompt-eligible-p nil)
+        emacsvox-eat--pending-profile-origin nil)
+  (emacsvox-eat--discard-prompt 'ineligible)
   (emacsvox-eat--interrupt-activity-action)
   (emacsvox-eat--clear-output-frontier 'keep-paste)
   (when emacsvox-eat--terminal-id
@@ -1892,40 +1861,13 @@ Ordered output has already been sent.  Never stop a shared speech process."
 (add-function :after after-focus-change-function
               #'emacsvox-eat--foreground-context-changed)
 
-(defun emacsvox-eat--remember-exit-position ()
-  "Remember live follow before EAT renders the first chunk at process exit.
-During shutdown EAT drains queued output without synchronizing window
-point.  A later chunk can also move the cursor back onto a review point."
-  (when (and (not emacsvox-eat--exit-follow-window)
-             (processp emacsvox-eat--active-process)
-             (memq (process-status emacsvox-eat--active-process) '(exit signal))
-             (derived-mode-p 'eat-mode))
-    (setq emacsvox-eat--exit-follow-window
-          (if (and (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p))
-              (selected-window)
-            'review))))
-
-(defun emacsvox-eat--following-live-p ()
-  "Return non-nil when the selected EAT window follows its live cursor.
-Editable line-mode input after the terminal extent also counts as live.
-EAT exposes its line-mode state through the minor-mode variable."
-  (and (emacsvox-eat--selected-buffer-p)
-       (eat-term-live-p eat-terminal)
-       (if emacsvox-eat--exit-follow-window
-           (eq emacsvox-eat--exit-follow-window (selected-window))
-         (or (= (eat-term-display-cursor eat-terminal)
-                (window-point (selected-window)))
-             (and (bound-and-true-p eat--line-mode)
-                  (>= (window-point (selected-window))
-                      (eat-term-end eat-terminal)))))))
-
 ;;; Speech-Enable Terminal Emulation:
 
 (defun emacsvox-eat-update-hook ()
   "Speak an EAT update when its buffer is selected."
   (emacsvox-eat--install-bell-observer)
   (if emacsvox-eat--secure-input-active-p
-      (emacsvox-eat--clear-sensitive-screen-state)
+      (emacsvox-eat--clear-sensitive-screen-state t)
     (let ((selected-p (emacsvox-eat--selected-buffer-p))
           (old emacsvox-eat--screen-snapshot))
       (when (and selected-p emacsvox-eat-monitor-background-output)

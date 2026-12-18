@@ -30,8 +30,7 @@
 
 ;;; Code:
 
-(defvar emacsvox-eat--generation)
-(defvar emacsvox-eat--update-serial)
+(require 'emacsvox-eat-session)
 
 (defvar-local emacsvox-eat--interaction-interrupted nil
   "Withhold delayed application feedback until the next terminal input.")
@@ -45,13 +44,19 @@
     (cancel-timer timer))
   (setq emacsvox-eat--activity-action nil))
 
-(defun emacsvox-eat--interrupt-activity-action ()
+(defun emacsvox-eat--interrupt-activity-action (&optional force)
   "Prevent an interrupted redraw from starting a new announcement.
 A resize or window change can erase all evidence of the previous
-application before its answer arrives. Resume with the next key."
-  (when emacsvox-eat--activity-action
+application before its answer arrives.  FORCE also interrupts a launch
+whose first action is still unknown.  Resume with the next key."
+  (when (or force emacsvox-eat--activity-action)
     (setq emacsvox-eat--interaction-interrupted t)
     (emacsvox-eat--cancel-activity-action)))
+
+(defun emacsvox-eat--begin-interaction ()
+  "Start with fresh input or a new process, respecting a local pause."
+  (setq emacsvox-eat--interaction-interrupted emacsvox-eat--interpretation-paused)
+  (emacsvox-eat--cancel-tracked-action))
 
 (defun emacsvox-eat--expire-activity-action (buffer generation action expired)
   "Release ACTION in BUFFER for GENERATION and notify EXPIRED once."
@@ -103,7 +108,8 @@ When processing a delivered event directly there is no send to await."
   (when (and action (eq action emacsvox-eat--activity-action))
     (while evidence
       (let ((key (pop evidence)) (value (pop evidence)))
-        (setf (plist-get action key) value)))))
+        (setf (plist-get action key) value)))
+    t))
 
 (defun emacsvox-eat--tracked-action ()
   "Return the action accumulating evidence across redraws, if any."

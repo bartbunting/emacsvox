@@ -41,15 +41,7 @@
 (eval-when-compile (require 'cl-lib))
 (defvar eat-terminal)
 
-;; Core owns terminal generations, foreground eligibility and observation timing.
-(defvar emacsvox-eat-autospeak)
 (defvar emacsvox-eat-running-output)
-(defvar emacsvox-eat--generation)
-(defvar emacsvox-eat--update-serial)
-(defvar emacsvox-eat--terminal-id)
-(defvar emacsvox-eat--secure-input-active-p)
-(declare-function emacsvox-eat--foreground-p "emacsvox-eat-core" ())
-(declare-function emacsvox-eat--remember-exit-position "emacsvox-eat-core" ())
 (declare-function eat-term-beginning "eat" (terminal))
 (declare-function eat-term-display-beginning "eat" (terminal))
 (declare-function eat-term-end "eat" (terminal))
@@ -124,20 +116,23 @@ Each row holds text or (TEXT . CUT) while a possible meter is unconfirmed.")
 (defvar-local emacsvox-eat--output-continuity-lost-p nil
   "Non-nil when the pending burst can no longer be collected as appended output.")
 
-(defvar-local emacsvox-eat--alternate-screen-output 'automatic
-  "Policy for alternate output, automatic, t to opt in, or nil to opt out.")
-
-(defvar-local emacsvox-eat--interpretation-paused nil
-  "Whether automatic screen and raw input feedback are paused for this process.")
-
 (defvar-local emacsvox-eat--last-decision nil
   "Fixed reason for the latest EAT speech decision, without terminal text.")
 
-(defvar-local emacsvox-eat--alternate-multiline-input-p nil
-  "Whether the next reply may contain a multiline input echo.")
-
 (defvar-local emacsvox-eat--submitted-menu nil
   "Question marker, expected rendered answer and deadline for a submitted menu.")
+
+(defun emacsvox-eat--expect-menu-echo (menu)
+  "Remember the expected answer to MENU at its rendered question marker."
+  (emacsvox-eat--forget-submitted-menu)
+  (save-excursion
+    (goto-char (eat-term-display-beginning eat-terminal))
+    (forward-line (plist-get menu :question-row))
+    (setq emacsvox-eat--submitted-menu
+          (list (point-marker)
+                (concat "✔ " (plist-get menu :question) " › "
+                        (nth (plist-get menu :index) (plist-get menu :choices)))
+                (+ (float-time) emacsvox-eat--navigation-timeout)))))
 
 (defun emacsvox-eat--forget-submitted-menu ()
   "Release the marker for the last submitted terminal menu."
@@ -242,22 +237,14 @@ before a row separator."
     (setf (plist-get paste :end) (marker-position anchor))
     t))
 
-(defun emacsvox-eat--output-input-boundary (&optional submit insert)
+(defun emacsvox-eat--begin-input-echo (&optional submit insert)
   "Exclude the current input row from output collection.
 A SUBMIT can arrive before the terminal echoes a preceding paste.
 INSERT means more input may extend the last pasted row."
-  ;; A status refresh can leave the last decision relevant. A new
-  ;; input cannot inherit a result from an earlier key.
-  (setq emacsvox-eat--last-decision nil
-        emacsvox-eat--last-running-update nil
-        emacsvox-eat--pending-window-origin nil
-        emacsvox-eat--interaction-interrupted emacsvox-eat--interpretation-paused)
-  ;; A fresh key can replace the document before its resize completes.
-  (when (plist-get emacsvox-eat--screen-snapshot :reader-hint)
-    (emacsvox-eat--refine-view :reader-hint nil))
   (emacsvox-eat--forget-submitted-menu)
   (emacsvox-eat--cancel-submission)
-  (emacsvox-eat--cancel-tracked-action)
+  (setq emacsvox-eat--last-decision nil
+        emacsvox-eat--last-running-update nil)
   (emacsvox-eat--forget-progress-tail)
   (emacsvox-eat--clear-unfinished-output)
   ;; Another key can arrive before the program finishes echoing protected
@@ -316,6 +303,17 @@ An unfinished prompt has a nil end marker.")
   "Release owned markers in prompt RANGE."
   (set-marker (car range) nil)
   (when (cdr range) (set-marker (cdr range) nil)))
+
+(defun emacsvox-eat--discard-prompt (&optional ineligible)
+  "Drop a pending announcement, also ignoring unfinished prompts if INELIGIBLE."
+  (setq emacsvox-eat--pending-prompt nil)
+  (when ineligible (setq emacsvox-eat--prompt-eligible-p nil)))
+
+(defun emacsvox-eat--forget-input-echo (&optional protected)
+  "Drop paste evidence and exclude any delayed PROTECTED input through wraps."
+  (setq emacsvox-eat--paste-echo nil
+        emacsvox-eat--paste-ended-at nil
+        emacsvox-eat--output-skip-row-p (and protected 'protected)))
 
 (defun emacsvox-eat--clear-prompt-state ()
   "Discard retained prompt content and owned marker ranges."
@@ -796,13 +794,12 @@ geometrically to bound the total work even for a long first line."
     (nreverse checks)))
 
 (defun emacsvox-eat--remember-paste-echo (terminal text)
-  "Remember how to recognize a multiline echo of TEXT in TERMINAL."
+  "Track multiline TEXT in TERMINAL or return `alternate' for input tracking."
   (when (and (stringp text) (string-match-p "[\r\n]" text)
              (not emacsvox-eat--secure-input-active-p)
              (not (eq emacsvox-eat--output-skip-row-p 'protected)))
     (cond
-     ((eat-term-in-alternative-display-p terminal)
-      (setq emacsvox-eat--alternate-multiline-input-p t))
+     ((eat-term-in-alternative-display-p terminal) 'alternate)
      ((plist-get emacsvox-eat--paste-echo :start)
       ;; The cursor still belongs to an earlier paste.  Keep its evidence
       ;; and count subsequent input rows without retaining clipboard text.

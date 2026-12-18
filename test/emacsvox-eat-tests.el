@@ -13,6 +13,7 @@
   ;; otherwise select stale internal byte-code during source test runs.
   (dolist (file '("terminal/emacsvox-eat-screen.el"
                   "terminal/emacsvox-eat-layout.el"
+                  "terminal/emacsvox-eat-session.el"
                   "terminal/emacsvox-eat-capture.el"
                   "terminal/emacsvox-eat-action.el"
                   "terminal/emacsvox-eat-pager.el"

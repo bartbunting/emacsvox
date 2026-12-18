@@ -42,13 +42,7 @@
 (defvar emacsvox-eat-verbosity)
 (defvar emacsvox-eat-running-output)
 (defvar emacsvox-eat-monitor-background-output)
-(defvar emacsvox-eat--generation)
-(defvar emacsvox-eat--terminal-id)
-(defvar emacsvox-eat--next-terminal-id)
-(defvar emacsvox-eat--secure-input-active-p)
 (defvar emacsvox-eat--recent-input)
-(declare-function emacsvox-eat--selected-buffer-p "emacsvox-eat-core" ())
-(declare-function emacsvox-eat--following-live-p "emacsvox-eat-core" ())
 (declare-function emacsvox-eat--cancel-deletion "emacsvox-eat-input" ())
 (declare-function eat-term-parameter "eat" (terminal parameter))
 
@@ -268,14 +262,6 @@ Unlike `emacsvox-eat--status-row', this never authorizes automatic speech."
   "Return a conservative status from DIFF at SNAPSHOT for explicit review."
   (or (emacsvox-eat--status-row diff snapshot)
       (emacsvox-eat--application-status-row diff snapshot)))
-
-(defun emacsvox-eat--terminal-delivery-key (kind)
-  "Return a stable replacement key for terminal presentation KIND."
-  (unless emacsvox-eat--terminal-id
-    (setq emacsvox-eat--next-terminal-id
-          (1+ emacsvox-eat--next-terminal-id)
-          emacsvox-eat--terminal-id emacsvox-eat--next-terminal-id))
-  (list 'eat kind emacsvox-eat--terminal-id emacsvox-eat--generation))
 
 (defun emacsvox-eat--final-status-p (text)
   "Return non-nil when status TEXT describes completion or failure."

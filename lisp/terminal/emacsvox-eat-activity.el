@@ -39,10 +39,6 @@
 (require 'emacsvox-eat-patch)
 (eval-when-compile (require 'cl-lib))
 
-(defvar emacsvox-eat--navigation-timeout)
-(defvar emacsvox-eat--completion-timeout)
-(defvar emacsvox-eat--alternate-screen-output)
-(defvar emacsvox-eat--alternate-screen-editing)
 (defvar emacsvox-eat-verbosity)
 (declare-function emacsvox-eat--unconfirmed-entry "emacsvox-eat-core" (action))
 (defconst emacsvox-eat--activity-view-timeout 3.0
@@ -343,7 +339,7 @@ continues to own its display when automatic feedback is disabled."
                      (not (or emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at))
                      (emacsvox-eat--activity-output-p activity))
             (emacsvox-eat--begin-activity-action activity 'open)
-            (when entry (setf (plist-get emacsvox-eat--activity-action :entry) t))))
+            (when entry (emacsvox-eat--record-action-evidence emacsvox-eat--activity-action '(:entry t)))))
         (plist-put new :activity activity)))
      ((or prior (memq operation '(accept cancel)))
       (unless (memq operation '(accept cancel)) (emacsvox-eat--cancel-activity-action))
