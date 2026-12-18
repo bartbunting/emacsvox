@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'repeat)
 (require 'emacsvox-advice)
 (require 'emacsvox-test-speech)
 
@@ -349,6 +350,30 @@
         (should (car ids))
         (should (equal (car ids) (nth 2 ids)))
         (should-not (equal (car ids) (nth 1 ids)))))))
+
+(ert-deftest emacsvox-outline-repeat-previous-section-does-not-insert-text ()
+  "Press p twice after the Outline prefix and reach the first section."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (outline-mode)
+      (insert "* First\nApples\n* Second\nGrapes\n* Third\nPears\n")
+      (goto-char (point-min))
+      (forward-line 4)
+      (let ((source (buffer-string))
+            (repeat-mode t)
+            (repeat-echo-function #'ignore)
+            (repeat-exit-timeout nil)
+            (repeat-in-progress nil))
+        (add-hook 'post-command-hook #'repeat-post-hook nil t)
+        (unwind-protect
+            (let ((output (emacsvox-test--command-output
+                           (lambda () (interactive)
+                             (execute-kbd-macro (kbd "C-c p p"))))))
+              (should (equal (buffer-string) source))
+              (should (bobp))
+              (should (string-search "Apples" (car output))))
+          (repeat-exit))))))
 
 (ert-deftest emacsvox-outline-navigation-respects-programmatic-movement ()
   "A movement used by another command must not start reading a heading."

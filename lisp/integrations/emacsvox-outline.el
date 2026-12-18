@@ -301,6 +301,7 @@ except that the outline section is  spoken"
    #'(lambda (cmd)
        (put cmd 'repeat-map 'outline-navigation-repeat-map))
    '(emacsvox-outline-speak-next-heading
+     emacsvox-outline-speak-previous-heading
      emacsvox-outline-speak-backward-heading
      emacsvox-outline-speak-forward-heading
      emacsvox-outline-speak-this-heading)))
