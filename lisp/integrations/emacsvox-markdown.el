@@ -1037,6 +1037,24 @@ Markdown rebuilds uneven rows and swapped cells from plain strings."
         (when (and cells (/= tick (buffer-chars-modified-tick)))
           (save-match-data (emacsvox-markdown--restore-cells start cells)))))))
 
+(defun emacsvox--advice-markdown--table-line-to-columns-around (original line)
+  "Keep a single final character dropped by ORIGINAL when aligning LINE.
+Some Markdown versions compare a buffer position with a string length.
+Accept the result with an explicit closing pipe only if the parser
+adds exactly the missing value and leaves every other cell alone."
+  (let ((cells (funcall original line)))
+    (if (and emacsvox-markdown--keeping-table-properties
+             (string-match-p "|[ \t]*[^| \t\n]\\'" line))
+        (let ((closed (save-match-data (funcall original (concat line " |")))))
+          (if (equal closed (append cells (list (substring-no-properties line -1))))
+              closed
+            cells))
+      cells)))
+
+(push '(markdown--table-line-to-columns :around
+        emacsvox--advice-markdown--table-line-to-columns-around)
+      emacsvox-markdown--advice)
+
 (defun emacsvox--advice-markdown-table-align-around (original &rest args)
   "Keep voices and masks in rows realigned by ORIGINAL with ARGS."
   (emacsvox-markdown--keep-table-properties original args))

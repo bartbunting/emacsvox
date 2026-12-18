@@ -1889,6 +1889,43 @@
                        150 'overlay)
                  'dispatch))))))))))
 
+(ert-deftest emacsvox-markdown-table-short-last-cell ()
+  "Alignment keeps each one-character last value without a closing pipe."
+  (dolist (key '("TAB" markdown-table-align))
+    (with-temp-buffer
+      (insert "Fruit | Colour | Count\n---|---|---\nPear | Green | 3\n"
+              "Apple | Red | 2\nLime | Green | ✓\nPlum | Blue | 10\n")
+      (gfm-mode)
+      (font-lock-ensure)
+      (goto-char (point-min))
+      (search-forward "Pear")
+      (let ((markdown-table-align-p t))
+        (emacsvox-markdown-test--command
+         (if (stringp key) (key-binding (kbd key)) key)))
+      (goto-char (point-min))
+      (forward-line 2)
+      (dolist (value '("3" "2" "✓" "10"))
+        (should (re-search-forward (concat "| +" value " +|$") (line-end-position) t))
+        (forward-line 1)))))
+
+(ert-deftest emacsvox-markdown-table-short-last-protected-cell ()
+  "Tab cannot drop a protected number or expose it on later review."
+  (with-temp-buffer
+    (insert "| Fruit | Count\n|---|---|\n| Pear | 7\n| Apple | 8 |\n")
+    (gfm-mode)
+    (font-lock-ensure)
+    (emacsvox-markdown-test--protect "7" 'text)
+    (goto-char (point-min))
+    (search-forward "Pear")
+    (let ((markdown-table-align-p t))
+      (dolist (command (list (key-binding (kbd "TAB")) #'emacsvox-table-reader-speak-cell))
+        (let ((wire (car (emacsvox-markdown-test--command command))))
+          (should (string-search "hidden password" wire))
+          (should-not (string-match-p "q {[^}]*7" wire))))
+      (should (looking-at-p "7 +|$"))
+      (forward-line 1)
+      (should (looking-at-p "| Apple +| +8 +|$")))))
+
 (ert-deftest emacsvox-markdown-table-keeps-values-across-alignment ()
   "Tab may replace a whole row, including cells away from the destination."
   (dolist (mode '(markdown-mode gfm-mode))
