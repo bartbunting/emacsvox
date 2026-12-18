@@ -47,6 +47,8 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-aural-provider-workflows)
+(declare-function emacsvox-speak--destination-text "emacsvox-speak-status" ())
+(declare-function eshell-point-within-input-p "em-rebind" (pos))
 (declare-function eshell-head-process "esh-cmd" ())
 (declare-function eshell-end-of-output "esh-mode" ())
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
@@ -222,21 +224,53 @@ personalities.")
                 :events (command-process-signalled) :command-operation send-eof)
        :compatibility-actions (list (emacsvox-aural-compatibility-icon 'key))))))
 
-(defun emacsvox--advice-eshell-delchar-or-maybe-eof-around (original &rest args)
-  "Confirm an input deletion or a successful EOF from ORIGINAL with ARGS."
-  (if (not (eobp))
-      (emacsvox--deletion-around
-       'eshell-delchar-or-maybe-eof original args nil #'emacsvox-eshell--input-deleted)
-    ;; With unsent input Eshell beeps.  Without a process it may exit.
-    (let ((send (and (ems-interactive-p 'eshell-delchar-or-maybe-eof)
-                     (= (point) eshell-last-output-end) (eshell-head-process))))
+(defun emacsvox-eshell--input-boundary (text)
+  "Report TEXT when an input binding reaches a boundary."
+  (emacsvox-aural-submit
+   text :module 'eshell :occasion 'navigation
+   :facts '(:role command-interaction :command-interaction-kind shell
+            :events (operation-failed) :command-operation input-boundary)
+   :delivery-policy 'replaceable :replacement-key 'eshell-input-boundary
+   :interruption-policy 'lane))
+
+(defun emacsvox-eshell--delete-input (target original args count)
+  "Call ORIGINAL with ARGS for TARGET, moving COUNT characters backward."
+  (if (and (> count 0)
+           (not (eshell-point-within-input-p (- (point) count)))
+           (ems-interactive-p target))
       (prog1 (apply original args)
-        (when send (emacsvox-eshell--sent-eof))))))
+        (emacsvox-eshell--input-boundary "Beginning of input"))
+    (emacsvox--deletion-around target original args nil #'emacsvox-eshell--input-deleted)))
+
+(defun emacsvox--advice-eshell-delchar-or-maybe-eof-around (original &rest args)
+  "Confirm the actual deletion, boundary, EOF or exit from ORIGINAL with ARGS."
+  (cond
+   ((not (eobp))
+    (emacsvox-eshell--delete-input
+     'eshell-delchar-or-maybe-eof original args (- (prefix-numeric-value (car args)))))
+   ((not (ems-interactive-p 'eshell-delchar-or-maybe-eof)) (apply original args))
+   ((/= (point) eshell-last-output-end)
+    (prog1 (apply original args)
+      (emacsvox-eshell--input-boundary "End of input")))
+   ((eshell-head-process)
+    (prog1 (apply original args) (emacsvox-eshell--sent-eof)))
+   (t
+    (let ((shell (current-buffer)))
+      (prog1 (apply original args)
+        ;; A query can veto the attempted exit.
+        (unless (eq shell (window-buffer))
+          (require 'emacsvox-speak-status)
+          (with-current-buffer (window-buffer)
+            (emacsvox-aural-submit
+             (emacsvox-speak--destination-text)
+             :module 'eshell :occasion 'navigation :facts '(:events (focus-entered))
+             :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object))
+             :interruption-policy 'lane))))))))
 
 (defun emacsvox--advice-eshell-delete-backward-char-around (original &rest args)
   "Confirm the input characters removed by ORIGINAL with ARGS."
-  (emacsvox--deletion-around
-   'eshell-delete-backward-char original args nil #'emacsvox-eshell--input-deleted))
+  (emacsvox-eshell--delete-input
+   'eshell-delete-backward-char original args (prefix-numeric-value (car args))))
 
 (with-eval-after-load 'em-rebind
   (advice-add
