@@ -107,6 +107,8 @@ the answer."
 (defvar-local emacsvox-org-srs--current-type nil)
 (defvar-local emacsvox-org-srs--current-args nil)
 (defvar-local emacsvox-org-srs--phase nil)
+(defvar-local emacsvox-org-srs--item-bounds nil
+  "Markers delimiting the entry narrowed by Org SRS for this review.")
 (defvar-local emacsvox-org-srs--previous-module nil
   "Local module in a list before review, or nil for an inherited module.")
 
@@ -177,6 +179,7 @@ the answer."
     (kill-local-variable 'emacsvox-org-srs--previous-module)
     (kill-local-variable 'emacsvox-org-srs--current-type)
     (kill-local-variable 'emacsvox-org-srs--current-args)
+    (kill-local-variable 'emacsvox-org-srs--item-bounds)
     (kill-local-variable 'emacsvox-org-srs--phase)))
 
 (defun emacsvox-org-srs--clean-content (content)
@@ -314,7 +317,9 @@ When ANSWER-P is non-nil, return the revealed answer."
   "Speak the question before Org-srs confirms TYPE with ARGS."
   (setq-local emacsvox-org-srs--current-type type
               emacsvox-org-srs--current-args args
-              emacsvox-org-srs--phase 'question)
+              emacsvox-org-srs--phase 'question
+              emacsvox-org-srs--item-bounds
+              (cons (copy-marker (point-min)) (copy-marker (point-max))))
   (emacsvox-org-srs-review-mode 1)
   (org-srs-review-add-hook-once
    'org-srs-review-continue-hook
@@ -341,11 +346,24 @@ When ANSWER-P is non-nil, return the revealed answer."
      (emacsvox-org-srs--question-facts type count started-p pending)
      'state-change)))
 
+(defun emacsvox-org-srs--review-content (type args answer-p)
+  "Read the original review entry for TYPE, ARGS and ANSWER-P.
+Org SRS finds card sides relative to point and blanks throughout the
+accessible text.  Neither should follow movement away from the item."
+  (save-excursion
+    (save-restriction
+      (when-let* ((bounds emacsvox-org-srs--item-bounds))
+        (unless (< (car bounds) (cdr bounds))
+          (user-error "There is no current Org-srs review item"))
+        (narrow-to-region (car bounds) (cdr bounds))
+        (goto-char (point-min)))
+      (emacsvox-org-srs--item-content type args answer-p))))
+
 (defun emacsvox-org-srs--after-review (type &rest args)
   "Speak the answer after Org-srs reveals TYPE with ARGS."
   (unless emacsvox-org-srs--suppress-answer
     (setq-local emacsvox-org-srs--phase 'answer)
-    (let ((answer (emacsvox-org-srs--item-content type args t)))
+    (let ((answer (emacsvox-org-srs--review-content type args t)))
       (emacsvox-org-srs--submit
        (concat "Answer: " answer)
        (list :role 'learning-item
@@ -430,7 +448,7 @@ When ANSWER-P is non-nil, return the revealed answer."
                   'learning-question-presented)))
     (emacsvox-org-srs--submit
      (concat label
-             (emacsvox-org-srs--item-content
+             (emacsvox-org-srs--review-content
               emacsvox-org-srs--current-type
               emacsvox-org-srs--current-args
               answer-p))
