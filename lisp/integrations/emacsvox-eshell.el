@@ -34,10 +34,10 @@
 
 ;;; Forward variable declarations:
 
+(defvar eshell-last-input-start)
 (defvar eshell-last-input-end)
 (defvar eshell-last-output-end)
 (defvar eshell-last-output-start)
-(defvar emacsvox-speak--passage-icon)
 (defvar eat-terminal)
 (defvar emacsvox-eat--eshell-output-owned-p)
 (declare-function eat-term-live-p "eat" (object))
@@ -282,54 +282,92 @@ personalities.")
    #'emacsvox--advice-eshell-delete-backward-char-around
    '((name . emacsvox))))
 
-(defun emacsvox-eshell--read-output (&optional marked)
-  "Review Eshell output, reading its first line when MARKED."
-  ;; Show Output moves to the start but leaves any existing mark alone.
-  (let ((end (min (point-max) (eshell-end-of-output)))
-        (emacsvox-show-point t))
-    (when (< (point) end)
-      (emacsvox-aural-call-with-submission
-       (lambda ()
-         (if marked
-             (save-restriction
-               (narrow-to-region (point) end)
-               (emacsvox-speak--present-physical-line
-                nil (list (emacsvox-aural-compatibility-icon 'mark-object))))
-           (let ((emacsvox-speak--passage-icon 'large-movement))
-             (emacsvox-speak-region (point) end))))
-       :module 'eshell :occasion 'navigation
-       :facts '(:role command-output :command-interaction-kind shell
-                :events (focus-entered) :command-operation output-navigation)))))
+(defun emacsvox-eshell--output-range ()
+  "Return bounds for the last command's result, excluding the startup banner.
+An empty Return draws another prompt without advancing the input markers."
+  (when (< eshell-last-input-start eshell-last-input-end)
+    (let ((from (marker-position eshell-last-input-end))
+          (limit (min (point-max) (eshell-end-of-output))))
+      (when (<= (point-min) from limit)
+        (let* ((end (or (text-property-any from limit 'field 'prompt) limit))
+               (start (emacsvox--command-output-start from end)))
+          (when (< start end) (cons start end)))))))
 
-(defun emacsvox--advice-eshell-show-output-after (&rest _)
-  "Read the output Eshell displayed."
-  (when (ems-interactive-p 'eshell-show-output)
-    (emacsvox-eshell--read-output)))
+(defun emacsvox-eshell--present-output (marked)
+  "Read the output Eshell displayed, or just its first line when MARKED."
+  (let ((emacsvox-show-point t)
+        (end (min (point-max) (eshell-end-of-output))))
+    (emacsvox-aural-call-with-submission
+     (lambda ()
+       (if marked
+           (save-restriction
+             (narrow-to-region (point) end)
+             (emacsvox-speak--present-physical-line
+              nil (list (emacsvox-aural-compatibility-icon 'mark-object))))
+         (emacsvox--review-command-output (point) end)))
+     :module 'eshell :occasion 'navigation
+     :facts '(:role command-output :command-interaction-kind shell
+              :events (focus-entered) :command-operation output-navigation))))
+
+(defun emacsvox-eshell--output-command (target original args)
+  "Call ORIGINAL with ARGS on the last result for interactive TARGET."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let ((clear (eq target 'eshell-delete-output)))
+      (if-let* ((range (emacsvox-eshell--output-range))
+                (start (car range))
+                (end (cdr range))
+                ;; Bound Eshell's own show, narrow, mark and delete operations.
+                (eshell-last-output-start (copy-marker end)))
+          (if clear
+              (progn
+                ;; More output may have arrived after the last flush.
+                (when (and (car args) (> start eshell-last-input-end))
+                  (copy-region-as-kill start end)
+                  (setq args '(nil)))
+                (prog1 (apply original args)
+                  (setq emacsvox--output-flush-start (copy-marker eshell-last-input-end))
+                  (emacsvox-aural-submit
+                   "Output cleared" :module 'eshell :occasion 'state-change
+                   :facts '(:role command-interaction :command-interaction-kind shell
+                            :events (object-changed) :command-operation delete-output)
+                   :compatibility-actions
+                   (list (emacsvox-aural-compatibility-icon 'delete-object)))))
+            (let ((eshell-last-input-end (copy-marker start)))
+              (prog1 (apply original args)
+                (emacsvox-eshell--present-output (eq target 'eshell-mark-output)))))
+        (emacsvox-aural-submit
+         "No output" :module 'eshell :occasion (if clear 'state-change 'navigation)
+         :facts (list :role 'command-interaction :command-interaction-kind 'shell
+                      :events '(operation-failed)
+                      :command-operation (if clear 'delete-output 'output-navigation)))
+        nil))))
+
+(defun emacsvox--advice-eshell-show-output-around (original &rest args)
+  "Handle interactive `eshell-show-output' via ORIGINAL and ARGS."
+  (emacsvox-eshell--output-command 'eshell-show-output original args))
 
 (advice-add
- 'eshell-show-output :after
- #'emacsvox--advice-eshell-show-output-after
+ 'eshell-show-output :around
+ #'emacsvox--advice-eshell-show-output-around
  '((name . emacsvox)))
 
-(defun emacsvox--advice-eshell-mark-output-after (&rest _)
-  "Confirm the output Eshell marked."
-  (when (ems-interactive-p 'eshell-mark-output)
-    (emacsvox-eshell--read-output t)))
+(defun emacsvox--advice-eshell-mark-output-around (original &rest args)
+  "Handle interactive `eshell-mark-output' via ORIGINAL and ARGS."
+  (emacsvox-eshell--output-command 'eshell-mark-output original args))
 
 (advice-add
- 'eshell-mark-output :after
- #'emacsvox--advice-eshell-mark-output-after
+ 'eshell-mark-output :around
+ #'emacsvox--advice-eshell-mark-output-around
  '((name . emacsvox)))
 
-(defun emacsvox--advice-eshell-delete-output-after (&rest _)
-  "Produce auditory feedback."
-  (when (ems-interactive-p 'eshell-delete-output)
-    (emacsvox-icon 'delete-object)
-    (message "Flushed output")))
+(defun emacsvox--advice-eshell-delete-output-around (original &rest args)
+  "Handle interactive `eshell-delete-output' via ORIGINAL and ARGS."
+  (emacsvox-eshell--output-command 'eshell-delete-output original args))
 
 (advice-add
- 'eshell-delete-output :after
- #'emacsvox--advice-eshell-delete-output-after
+ 'eshell-delete-output :around
+ #'emacsvox--advice-eshell-delete-output-around
  '((name . emacsvox)))
 
 (defun emacsvox--advice-eshell-kill-input-around (original &rest args)

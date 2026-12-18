@@ -456,6 +456,37 @@ with a count or when ordinary deletion ignores the selection."
   (emacsvox--region-edit-around
    'uncomment-region "Uncommented" original arguments))
 
+(defvar-local emacsvox--output-flush-start nil
+  "Marker at the last notice inserted by Eshell or Comint on clearing output.")
+
+(defun emacsvox--command-output-start (start end)
+  "Skip a known flush notice at START of the command result ending at END.
+A command can print the very same string.  Only skip a notice we observed."
+  (let* ((notice "*** output flushed ***\n")
+         (after (+ start (length notice))))
+    (if (and emacsvox--output-flush-start
+             (= start emacsvox--output-flush-start)
+             (<= after end)
+             (equal notice (buffer-substring-no-properties start after)))
+        after
+      start)))
+
+(defvar emacsvox-speak--passage-icon)
+(declare-function emacsvox-speak--present-line-condition "emacsvox-speak")
+
+(defun emacsvox--review-command-output (start end)
+  "Read the nonempty result from START to END with the movement cue.
+Preserve the usual blank line feedback for a result with no words."
+  (let ((emacsvox-speak--passage-icon 'large-movement))
+    (if (save-excursion
+          (goto-char start)
+          (skip-chars-forward " \t\r\n" end)
+          (= (point) end))
+        (emacsvox-speak--present-line-condition
+         (if (eq (char-after start) ?\n) 'empty 'whitespace-only)
+         (list (emacsvox-aural-compatibility-icon 'large-movement)))
+      (emacsvox-speak-region start end))))
+
 (defun emacsvox--kill-ring-facts (result)
   "Return the presentation facts for a kill ring RESULT."
   (list :kill-ring-result result

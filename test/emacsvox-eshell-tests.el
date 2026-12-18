@@ -54,11 +54,11 @@
     (eshell-delete-backward-char
      :around emacsvox--advice-eshell-delete-backward-char-around)
     (eshell-show-output
-     :after emacsvox--advice-eshell-show-output-after)
+     :around emacsvox--advice-eshell-show-output-around)
     (eshell-mark-output
-     :after emacsvox--advice-eshell-mark-output-after)
+     :around emacsvox--advice-eshell-mark-output-around)
     (eshell-delete-output
-     :after emacsvox--advice-eshell-delete-output-after)
+     :around emacsvox--advice-eshell-delete-output-around)
     (eshell-kill-input
      :around emacsvox--advice-eshell-kill-input-around)
     (eshell-complete-lisp-symbol
@@ -330,6 +330,104 @@
                   (should (eq 'kill-input (plist-get facts :command-operation)))
                   (should (equal '(object-changed) (plist-get facts :events))))))))))))
 
+(ert-deftest emacsvox-eshell-empty-output-leaves-banner-and-draft-alone ()
+  "There is nothing to display, mark or copy before a result exists."
+  (save-window-excursion
+    (dolist (case '(banner silent))
+      (dolist (key '("C-c C-r" "C-c M-o" "C-c C-o"))
+        (ert-info ((format "%S %s" case key))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (emacsvox-test--eshell-output "")
+            (when (eq case 'banner)
+              (set-marker eshell-last-input-start (point-min))
+              (set-marker eshell-last-input-end (point-min)))
+            (push-mark (point-min) t)
+            (let ((before (buffer-string)) (here (point))
+                  (kill-ring (list "old")) (interprogram-cut-function nil)
+                  (emacsvox-speak-messages nil))
+              (pcase-let ((`(,wire (,plan) . ,_)
+                           (emacsvox-test--command-output (key-binding (kbd key)) '(4))))
+                (should (equal (buffer-string) before))
+                (should (= here (point)))
+                (should (= (mark t) (point-min)))
+                (should (equal kill-ring '("old")))
+                (should-not (buffer-narrowed-p))
+                (should (string-search "No output" wire))
+                (should-not (string-match-p "movement\\|mark-object\\|delete-object" wire))
+                (should (equal '(operation-failed)
+                               (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                          :events)))))))))))
+
+(ert-deftest emacsvox-eshell-output-stops-at-the-first-prompt ()
+  "Empty Returns after a command leave its result available for review."
+  (save-window-excursion
+    (dolist (key '("C-c C-r" "C-c M-o"))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let ((text "Apples\nBananas\n"))
+          (emacsvox-test--eshell-output
+           (concat text (propertize "Test $ " 'field 'prompt) "\n"))
+          (let* ((start (marker-position eshell-last-input-end))
+                 (end (+ start (length text)))
+                 (wire (car (emacsvox-test--command-output (key-binding (kbd key)) '(4)))))
+            (should (equal text (buffer-string)))
+            (should (= end (point-max)))
+            (should (= start (point)))
+            (should (string-search "pples" wire))
+            (should-not (string-match-p "Test\\|Draft" wire))
+            (if (equal key "C-c M-o")
+                (progn
+                  (should (= (mark t) end))
+                  (should (string-search "mark-object" wire))
+                  (should-not (string-search "Bananas" wire)))
+              (should (string-search "large-movement" wire))
+              (should (string-search "Bananas" wire)))
+            ;; The later prompt markers remain outside the narrowed result.
+            (let ((again (car (emacsvox-test--command-output (key-binding (kbd key))))))
+              (should (string-search "pples" again))
+              (should-not (string-search "Test" again)))))))))
+
+(ert-deftest emacsvox-eshell-clear-only-the-result-once ()
+  "Even output identical to the cleared marker is a result on first use."
+  (save-window-excursion
+    (dolist (text '("Apples\n" "*** output flushed ***\n"))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (emacsvox-test--eshell-output
+         (concat text (propertize "Test $ " 'field 'prompt 'read-only t) "\n"))
+        (let ((kill-ring (list "old")) (interprogram-cut-function nil)
+              (emacsvox-speak-messages nil)
+              (clear (key-binding (kbd "C-c C-o"))))
+          (pcase-let ((`(,wire (,plan) . ,_) (emacsvox-test--command-output clear '(4))))
+            (should (equal kill-ring (list text "old")))
+            (should (string-suffix-p "Test $ \nTest $ Draft" (buffer-string)))
+            (should (string-search "Output cleared" wire))
+            (should (string-search "delete-object" wire))
+            (should (eq 'delete-output
+                        (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                   :command-operation))))
+          (let ((before (buffer-string)) (here (point)))
+            (dolist (key '("C-c C-r" "C-c M-o" "C-c C-o"))
+              (let ((wire (car (emacsvox-test--command-output (key-binding (kbd key)) '(4)))))
+                (should (string-search "No output" wire))
+                (should (equal (buffer-string) before))
+                (should (= (point) here))
+                (should (equal kill-ring (list text "old")))))))))))
+
+(ert-deftest emacsvox-eshell-output-review-blank-line ()
+  "A newline is a result with a movement cue and an empty line condition."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-test--eshell-output "\n")
+      (pcase-let ((`(,wire (,plan) . ,_)
+                   (emacsvox-test--command-output (key-binding (kbd "C-c C-r")))))
+        (should (string-search "large-movement" wire))
+        (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+          (should (eq 'command-output (plist-get facts :role)))
+          (should (eq 'empty (plist-get facts :line-condition))))))))
+
 (ert-deftest emacsvox-eshell-review-follows-output-and-keeps-mark ()
   "Review the last output even when the mark is missing or in the draft."
   (save-window-excursion
@@ -370,7 +468,7 @@
 (ert-deftest emacsvox-eshell-mark-output-stops-before-the-prompt ()
   "Keep the first prompt and the draft outside the marked passage."
   (save-window-excursion
-    (dolist (text '("" "Apples"))
+    (dolist (text '("Apples" "Apples\n"))
       (with-temp-buffer
         (switch-to-buffer (current-buffer))
         (emacsvox-test--eshell-output text)
@@ -379,10 +477,8 @@
           (should (= (point) eshell-last-input-end))
           (should (= (mark t) eshell-last-output-start))
           (should-not (string-match-p "Test\\|Draft" wire))
-          (if (string-empty-p text)
-              (should-not (string-search "mark-object" wire))
-            (should (string-search "mark-object" wire))
-            (should (string-search "pples" wire))))))))
+          (should (string-search "mark-object" wire))
+          (should (string-search "pples" wire)))))))
 
 (ert-deftest emacsvox-eshell-review-long-output-stays-in-the-window ()
   "The windowful fallback starts at output and keeps the movement cue."
@@ -402,23 +498,16 @@
         (should-not (string-search "Final result" wire))
         (should (= (point) eshell-last-input-end))))))
 
-(ert-deftest emacsvox-eshell-output-feedback-is-target-aware ()
-  "Only matching interactive output deletion produces its feedback."
-  (let ((ems--interactive-fn-name 'eshell-delete-output)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (list 'message (apply #'format format-string arguments))
-                  events))))
-      (emacsvox--advice-eshell-show-output-after)
-      (emacsvox--advice-eshell-delete-output-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon delete-object) (message "Flushed output"))))))
+(ert-deftest emacsvox-eshell-output-noninteractive-stays-quiet ()
+  "A Lisp caller still gets native output commands without a confirmation."
+  (with-temp-buffer
+    (emacsvox-test--eshell-output "Apples\n")
+    (let ((ems--interactive-fn-name 'other-command))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (&rest _) (ert-fail "Unexpected speech"))))
+        (eshell-delete-output)
+        (should-not (string-search "Apples" (buffer-string)))
+        (should (string-search "output flushed" (buffer-string)))))))
 
 (ert-deftest emacsvox-eshell-output-defers-to-active-eat-terminal ()
   "Generic Eshell output never duplicates an active EAT screen observer."
