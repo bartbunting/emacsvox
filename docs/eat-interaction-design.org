@@ -190,8 +190,10 @@ On a numbered window change, give the number, visible name and position
 in a split. Read the name only from the active tmux field or the focused
 Screen caption. Omit missing or concealed names. A title or clock change
 alone stays quiet. Keep titles out of the pending location and the
-speech explanation. Identify an empty Screen region only alongside a
-numbered caption. Leave pane contents for explicit review.
+speech explanation. Establish Screen from a numbered caption. Follow
+it into an empty region only with a neighbouring caption or a verified
+previous layout and matching empty markers. Leave pane contents for
+explicit review.
 
 When tmux temporarily replaces a recognised status bar with “No next
 window” or “No previous window”, keep the current window and pane.
@@ -231,6 +233,32 @@ as “Refresh requested” leave the outcome open. A delayed control may
 still arrive before the original deadline. Discard the expectation
 on fresh input, interruption or a change of context. See the
 [[file:evidence/eat-tmux-commands.org][tmux command checks]] for the default key groups and remaining limits.
+
+** Follow controls in a GNU Screen region
+
+The [[file:../lisp/integrations/emacsvox-eat-gnu-screen.el][Screen reader]] shares delivered key tracking, interruption, field
+editing and the settling timer with tmux. A recognised outer window
+determines which prefix to follow. Keep its number and bounds through
+a covered caption. Discard a pending action when focus, generation or
+size changes. Neither reader sends a query or an answer.
+
+Screen can put a prompt in the last row of the active region while
+leaving its caption intact. Check that rectangle first for a complete
+highlighted question or field in the expected position. A separate
+message can cover the bottom caption of the whole display. Read only
+the highlighted text up to the cursor. Some configurations send it
+to the terminal title. Require a changed title that fits the action
+and an unchanged location. Never use an old title as a new reply.
+Describe known results without reading log paths, device names or
+copied text. Give a request acknowledgement if the outcome is unclear.
+
+In the window list, follow the highlighted number and name. A search
+or confirmation takes precedence until it closes. In copy mode,
+follow the cursor in the original region, even after the opening
+message disappears. In help, announce the page and the available
+keys. Leave the grid of bindings for active review. Open frozen review
+in the same Emacs window so a terminal resize cannot dismiss help.
+See the [[file:evidence/eat-screen-commands.org][Screen command checks]] for the bindings, evidence and limits.
 
 ** Follow nested sessions
 

@@ -10263,9 +10263,9 @@ redraw rows while EAT keeps the main screen for your return. You may
 hear the announcement when you start @code{tmux}. A program inside @code{tmux}
 can use the same screen without another announcement. “Terminal
 application screen exited” tells you the main screen is back.
-When Emacsvox recognises the return to the shell after @kbd{C-b d}@comma{}
-you hear “tmux detached”. The programs in that session can still
-be running.
+When Emacsvox recognises the return to the shell after @kbd{C-b d} in
+@code{tmux} or @kbd{C-a d} in GNU Screen@comma{} you hear “tmux detached” or
+“Screen detached”. The programs in that session can still be running.
 
 When you start @code{less}@comma{} @code{fzf}@comma{} @code{whiptail}@comma{} @code{dialog} or @code{alsamixer}
 directly@comma{} the first page@comma{} match or control can tell you where you are.
@@ -10384,8 +10384,9 @@ Use @kbd{C-e q b} when you want to hear one part of a busy display. If
 Emacsvox cannot identify the area@comma{} it suggests row or frozen review.
 @kbd{C-e q s} includes other panes and status bars. Both commands read up
 to 40 rows or 4@comma{}000 characters. For Git staging@comma{} @kbd{C-e q b} limits the
-changed lines so that you still hear the question. In a recognised
-@code{tmux} menu or prompt@comma{} it repeats the current choice or question.
+changed lines so that you still hear the question. In @code{tmux} or GNU
+Screen@comma{} it repeats a recognised choice@comma{} field or question. In Screen
+help@comma{} it reads the bindings on the current page.
 
 Use @kbd{C-e M-t} to hear the windows in the current Emacs frame.
 For the layout inside one EAT terminal@comma{} press @kbd{C-e q w}.
@@ -10781,17 +10782,32 @@ If you left that window zoomed@comma{} you hear “Window 0@comma{} bash@comma{}
 To read the @code{tmux} manual in Emacs@comma{} use @kbd{M-x man @key{RET} tmux @key{RET}} in
 semi-character mode. You can also run @code{man tmux} at the shell.
 
-In GNU Screen@comma{} use @kbd{C-a n} and @kbd{C-a p} for the next and previous
-windows. To show the number and name even when only one region is
-visible@comma{} press @kbd{C-a :}@comma{} type @code{caption always} and press @kbd{@key{RET}}. To keep
-the caption for future sessions@comma{} put @code{caption always} on a line in
-@code{~/.screenrc}. The caption uses one row per region@comma{} including when
-you use Screen outside EAT@.
+In GNU Screen@comma{} each region can show a different numbered window.
+To show the number and name even with one region@comma{} press @kbd{C-a :}@comma{}
+type @code{caption always} and press @kbd{@key{RET}}. The command prompt can be
+silent until the caption appears. To keep it for future sessions@comma{}
+put @code{caption always} on a line in @code{~/.screenrc}. The caption uses
+one row per region@comma{} including when you use Screen outside EAT@.
 
+@enumerate
+@item
 Press @kbd{C-a S} to create a region below the current one or @kbd{C-a |}
-for a region to its right. Use @kbd{C-a @key{TAB}} to move between regions.
-If you hear “Bottom region@comma{} empty”@comma{} press @kbd{C-a c} to create a window
-there. Press @kbd{C-e q w} to hear both window names and your position.
+(vertical bar) for a region to its right. After a horizontal split
+you stay in the top region and hear “Split@comma{} top region”.
+@item
+Press @kbd{C-a @key{TAB}} to move to the next region. If you hear “Bottom
+region@comma{} empty”@comma{} press @kbd{C-a c} to create a window there. Press
+@kbd{C-e q w} to hear both names and your position. Use @kbd{C-a S-@key{TAB}}
+to go back.
+@item
+Use @kbd{C-a n} and @kbd{C-a p} for the next and previous windows in
+the selected region. Press @kbd{C-a N} to check the current window.
+If there is only one window@comma{} a move can give “No other window”.
+@item
+To keep just the selected region@comma{} press @kbd{C-a Q}. To remove
+the selected region from a split@comma{} press @kbd{C-a X} (capital X).
+The windows keep running. Lowercase @kbd{C-a x} locks the display.
+@end enumerate
 
 When you change numbered windows@comma{} you hear the number@comma{} visible name
 and your position in a split. Names can contain private text. When
@@ -10910,14 +10926,80 @@ the first visible preview line when it matches that name. Use @kbd{q}
 to leave. Pressing @kbd{@key{RET}} pastes the choice. @kbd{C-b ]} pastes the most
 recent buffer directly. Pasting can run commands in the shell.
 
+@subsection Use GNU Screen prompts@comma{} lists and help
+
+@cindex GNU Screen, questions and window list
+@cindex GNU Screen, help and copy mode
+@kindex C-a " (GNU Screen)
+@kindex C-a A (GNU Screen)
+@kindex C-a k (GNU Screen)
+@kindex C-a ? (GNU Screen)
+@kindex C-a [ (GNU Screen)
+
+Use semi-character or character mode with a numbered caption@comma{}
+foreground speech on and output set to Automatic or On. The examples
+use Screen’s usual prefix@comma{} @kbd{C-a}. Release it before the next key.
+
+Press @kbd{C-a "} (double quote) to choose a window. You hear its number
+and name. Press Up or Down to move@comma{} or @kbd{/} to search the list. Press
+@kbd{@key{RET}} to select a window. To cancel a search or leave the list@comma{}
+press @kbd{C-q C-g} in semi-character mode or @kbd{C-g} in character mode.
+Use @kbd{C-a w} for a quick list without opening the chooser.
+
+To rename the current window@comma{} press @kbd{C-a A}. You hear “Window title”
+and the existing name. Edit it and press @kbd{@key{RET}} to hear the new name
+from the caption. You can cancel as in the window list. Use @kbd{C-a '}
+(apostrophe) to enter a window number and @kbd{C-a :} for a Screen command.
+
+With @kbd{C-a k}@comma{} Screen asks whether to kill the current window.
+Capital @kbd{K} in the window list asks about the highlighted window.
+Press @kbd{C-e q b} to repeat the question. Press lowercase @kbd{n} to
+cancel. Answering @kbd{y} can end the program in that window. If you
+hear that the region is too narrow@comma{} check the screen before typing.
+Screen may have returned to the program without asking the question.
+
+To detach@comma{} press @kbd{C-a d} (lowercase d). Take care with @kbd{C-a D}.
+Screen can show just “D” for the power detach question. You hear a
+warning because confirming can log you out. Use @kbd{n} to cancel.
+
+Press @kbd{C-a ?} for help. You hear the page number when visible and
+the keys for advancing or closing help. The arrows do not move
+through the bindings. Choose how to read them.
+
+@itemize
+@item
+Press @kbd{C-e q b} to hear the commands and keys on this page.
+@item
+Press @kbd{C-e q r} to browse a frozen copy in the same Emacs window.
+You start at the top of the help page. Use @kbd{n} and @kbd{p} to move
+by row@comma{} then @kbd{q} to return to Screen.
+@end itemize
+
+Back in Screen@comma{} press @kbd{@key{SPC}} for the next page or @kbd{@key{RET}} to close help.
+On the last page@comma{} either key closes help. For the manual@comma{} use
+@kbd{M-x man @key{RET} screen @key{RET}} in semi-character mode or run @code{man screen}
+at the shell.
+
+Press @kbd{C-a [} (left bracket) to enter copy mode. Use Up and Down
+to hear the line you reach@comma{} Left and Right to hear a character@comma{}
+or @kbd{/} to search. Press @kbd{@key{SPC}} to set the first mark@comma{} move and press
+@kbd{@key{SPC}} again to copy. Listen for the character count. Press @kbd{q} to
+leave without copying. @kbd{C-a ]} (right bracket) pastes Screen’s
+buffer into the program. Pasting can run commands in a shell.
+
+If you hear “Redisplay requested” after @kbd{C-a l} or a similar
+acknowledgement@comma{} EAT sent the keys and Emacsvox could not confirm
+the result. Screen can repeat a message without changing the display.
+Check the result with @kbd{C-e q b} or @kbd{C-e q r} before repeating a command.
+
 @subsection Choose editing and output independently
 
 Each EAT process starts with Automatic for both choices. Use @kbd{C-e S t}
 for shell editing@comma{} finder queries@comma{} dialogue fields and edits in
-@code{tmux} prompts. Use @kbd{C-e S o} for shell replies@comma{} pages@comma{} controls@comma{}
-questions and the initial reading of a @code{tmux} prompt. With foreground
-speech on@comma{} Automatic and On also announce changes of pane@comma{} region or
-window at any verbosity in both application profiles.
+@code{tmux} and GNU Screen prompts. Use @kbd{C-e S o} for shell replies@comma{} pages@comma{}
+controls@comma{} questions and the initial reading of a multiplexer prompt.
+With foreground speech on@comma{} Automatic and On also announce changes of
+pane@comma{} region or window at any verbosity in both application profiles.
 In either list press a number@comma{} then @kbd{q} to close the menu.
 
 @itemize

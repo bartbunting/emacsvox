@@ -52,6 +52,13 @@ Use ~C-b ?~ to browse key bindings one line at a time. When a command
 leaves no visible result, you may hear “Refresh requested” or a
 similar acknowledgement.
 
+In GNU Screen with a numbered caption, press ~C-a "~ to choose a
+window or ~C-a A~ to edit its name. Hear the question on ~C-a k~
+and press ~n~ to cancel. ~C-a ?~ announces the help page and its
+keys. Press ~C-e q b~ to read the bindings or ~C-e q r~ to browse
+by row. Press ~q~ to leave review, then ~SPC~ for the next page
+or ~RET~ to close help. ~C-a [~ follows movement in copy mode.
+
 At a recognised shell prompt in either program, Up and Down read the
 recalled command or restored draft when it fits on the same row.
 This uses the editing choice, even with output off.

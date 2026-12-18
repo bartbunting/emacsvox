@@ -859,6 +859,9 @@ in semi-character mode with automatic speech on.
 11. Use a separate disposable session for the [[file:eat-tmux-commands.org::*Listening checks][tmux listening checks]].
     Check questions, chooser navigation, paste previews and the return
     to a split window with both status bar positions.
+12. Try the [[file:eat-screen-commands.org::*Listening checks][GNU Screen listening checks]] with a numbered caption.
+    Check empty regions, window selection, questions and the return
+    from frozen review to the same help page.
 
 * Evidence still needed
 

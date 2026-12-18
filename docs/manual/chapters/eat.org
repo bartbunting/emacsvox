@@ -304,9 +304,9 @@ redraw rows while EAT keeps the main screen for your return. You may
 hear the announcement when you start =tmux=. A program inside =tmux=
 can use the same screen without another announcement. “Terminal
 application screen exited” tells you the main screen is back.
-When Emacsvox recognises the return to the shell after ~C-b d~,
-you hear “tmux detached”. The programs in that session can still
-be running.
+When Emacsvox recognises the return to the shell after ~C-b d~ in
+=tmux= or ~C-a d~ in GNU Screen, you hear “tmux detached” or
+“Screen detached”. The programs in that session can still be running.
 
 When you start =less=, =fzf=, =whiptail=, =dialog= or =alsamixer=
 directly, the first page, match or control can tell you where you are.
@@ -415,8 +415,9 @@ Use ~C-e q b~ when you want to hear one part of a busy display. If
 Emacsvox cannot identify the area, it suggests row or frozen review.
 ~C-e q s~ includes other panes and status bars. Both commands read up
 to 40 rows or 4,000 characters. For Git staging, ~C-e q b~ limits the
-changed lines so that you still hear the question. In a recognised
-=tmux= menu or prompt, it repeats the current choice or question.
+changed lines so that you still hear the question. In =tmux= or GNU
+Screen, it repeats a recognised choice, field or question. In Screen
+help, it reads the bindings on the current page.
 
 Use ~C-e M-t~ to hear the windows in the current Emacs frame.
 For the layout inside one EAT terminal, press ~C-e q w~.
@@ -822,17 +823,26 @@ character mode. Press ~C-b~, release it, then press the next key.
 To read the =tmux= manual in Emacs, use ~M-x man RET tmux RET~ in
 semi-character mode. You can also run =man tmux= at the shell.
 
-In GNU Screen, use ~C-a n~ and ~C-a p~ for the next and previous
-windows. To show the number and name even when only one region is
-visible, press ~C-a :~, type =caption always= and press ~RET~. To keep
-the caption for future sessions, put =caption always= on a line in
-=~/.screenrc=. The caption uses one row per region, including when
-you use Screen outside EAT.
+In GNU Screen, each region can show a different numbered window.
+To show the number and name even with one region, press ~C-a :~,
+type =caption always= and press ~RET~. The command prompt can be
+silent until the caption appears. To keep it for future sessions,
+put =caption always= on a line in =~/.screenrc=. The caption uses
+one row per region, including when you use Screen outside EAT.
 
-Press ~C-a S~ to create a region below the current one or ~C-a |~
-for a region to its right. Use ~C-a TAB~ to move between regions.
-If you hear “Bottom region, empty”, press ~C-a c~ to create a window
-there. Press ~C-e q w~ to hear both window names and your position.
+1. Press ~C-a S~ to create a region below the current one or ~C-a |~
+   (vertical bar) for a region to its right. After a horizontal split
+   you stay in the top region and hear “Split, top region”.
+2. Press ~C-a TAB~ to move to the next region. If you hear “Bottom
+   region, empty”, press ~C-a c~ to create a window there. Press
+   ~C-e q w~ to hear both names and your position. Use ~C-a S-TAB~
+   to go back.
+3. Use ~C-a n~ and ~C-a p~ for the next and previous windows in
+   the selected region. Press ~C-a N~ to check the current window.
+   If there is only one window, a move can give “No other window”.
+4. To keep just the selected region, press ~C-a Q~. To remove
+   the selected region from a split, press ~C-a X~ (capital X).
+   The windows keep running. Lowercase ~C-a x~ locks the display.
 
 When you change numbered windows, you hear the number, visible name
 and your position in a split. Names can contain private text. When
@@ -948,6 +958,71 @@ the first visible preview line when it matches that name. Use ~q~
 to leave. Pressing ~RET~ pastes the choice. ~C-b ]~ pastes the most
 recent buffer directly. Pasting can run commands in the shell.
 
+*** Use GNU Screen prompts, lists and help
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+#+cindex: GNU Screen, questions and window list
+#+cindex: GNU Screen, help and copy mode
+#+kindex: C-a " (GNU Screen)
+#+kindex: C-a A (GNU Screen)
+#+kindex: C-a k (GNU Screen)
+#+kindex: C-a ? (GNU Screen)
+#+kindex: C-a [ (GNU Screen)
+
+Use semi-character or character mode with a numbered caption,
+foreground speech on and output set to Automatic or On. The examples
+use Screen’s usual prefix, ~C-a~. Release it before the next key.
+
+Press ~C-a "~ (double quote) to choose a window. You hear its number
+and name. Press Up or Down to move, or ~/~ to search the list. Press
+~RET~ to select a window. To cancel a search or leave the list,
+press ~C-q C-g~ in semi-character mode or ~C-g~ in character mode.
+Use ~C-a w~ for a quick list without opening the chooser.
+
+To rename the current window, press ~C-a A~. You hear “Window title”
+and the existing name. Edit it and press ~RET~ to hear the new name
+from the caption. You can cancel as in the window list. Use ~C-a '~
+(apostrophe) to enter a window number and ~C-a :~ for a Screen command.
+
+With ~C-a k~, Screen asks whether to kill the current window.
+Capital ~K~ in the window list asks about the highlighted window.
+Press ~C-e q b~ to repeat the question. Press lowercase ~n~ to
+cancel. Answering ~y~ can end the program in that window. If you
+hear that the region is too narrow, check the screen before typing.
+Screen may have returned to the program without asking the question.
+
+To detach, press ~C-a d~ (lowercase d). Take care with ~C-a D~.
+Screen can show just “D” for the power detach question. You hear a
+warning because confirming can log you out. Use ~n~ to cancel.
+
+Press ~C-a ?~ for help. You hear the page number when visible and
+the keys for advancing or closing help. The arrows do not move
+through the bindings. Choose how to read them.
+
+- Press ~C-e q b~ to hear the commands and keys on this page.
+- Press ~C-e q r~ to browse a frozen copy in the same Emacs window.
+  You start at the top of the help page. Use ~n~ and ~p~ to move
+  by row, then ~q~ to return to Screen.
+
+Back in Screen, press ~SPC~ for the next page or ~RET~ to close help.
+On the last page, either key closes help. For the manual, use
+~M-x man RET screen RET~ in semi-character mode or run =man screen=
+at the shell.
+
+Press ~C-a [~ (left bracket) to enter copy mode. Use Up and Down
+to hear the line you reach, Left and Right to hear a character,
+or ~/~ to search. Press ~SPC~ to set the first mark, move and press
+~SPC~ again to copy. Listen for the character count. Press ~q~ to
+leave without copying. ~C-a ]~ (right bracket) pastes Screen’s
+buffer into the program. Pasting can run commands in a shell.
+
+If you hear “Redisplay requested” after ~C-a l~ or a similar
+acknowledgement, EAT sent the keys and Emacsvox could not confirm
+the result. Screen can repeat a message without changing the display.
+Check the result with ~C-e q b~ or ~C-e q r~ before repeating a command.
+
 *** Choose editing and output independently
 :PROPERTIES:
 :TEXINFO_NODE: no
@@ -955,10 +1030,10 @@ recent buffer directly. Pasting can run commands in the shell.
 
 Each EAT process starts with Automatic for both choices. Use ~C-e S t~
 for shell editing, finder queries, dialogue fields and edits in
-=tmux= prompts. Use ~C-e S o~ for shell replies, pages, controls,
-questions and the initial reading of a =tmux= prompt. With foreground
-speech on, Automatic and On also announce changes of pane, region or
-window at any verbosity in both application profiles.
+=tmux= and GNU Screen prompts. Use ~C-e S o~ for shell replies, pages,
+controls, questions and the initial reading of a multiplexer prompt.
+With foreground speech on, Automatic and On also announce changes of
+pane, region or window at any verbosity in both application profiles.
 In either list press a number, then ~q~ to close the menu.
 
 - ~1~ selects Automatic. Emacsvox follows recognised =tmux= and GNU

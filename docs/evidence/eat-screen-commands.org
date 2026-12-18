@@ -1,0 +1,156 @@
+#+title: Checking GNU Screen speech in EAT
+#+date: 2026-12-18
+#+startup: overview
+
+* What was checked
+
+The [[file:../manual/chapters/eat.org::*Use GNU Screen prompts, lists and help][EAT guide]] gives the everyday keys. The [[file:../eat-interaction-design.org::*Follow controls in a GNU Screen region][interaction design]] explains
+when the [[file:../../lisp/integrations/emacsvox-eat-gnu-screen.el][Screen reader]] follows a question, field, list or page in place
+of the application in a region.
+
+GNU Screen 4.09.01 ran inside EAT 0.9.4 in a fresh graphical Emacs
+31.0.90 on Linux. The checks used compiled Lisp, a private home and
+socket directory, a private exchange file, a synthetic shell prompt
+and the standard numbered caption with =caption always=. A harmless
+stand-in returned immediately for the lock program. The tests cancelled
+kill, quit and power detach and used only disposable windows and files.
+
+The inventories came from the pages of ~C-a ?~ with the installed
+system configuration and again with that configuration disabled.
+Each listed 88 prefix bindings, counting aliases separately. The
+installed configuration replaced ~C-k~ and control backslash with
+~K~ and backslash. This gives 90 distinct keys across the two lists.
+
+Each key produced one feedback submission in each input mode.
+The checks compared the words and the requested cue. The counts
+describe these sequences. A different starting window or an earlier
+message can change which result Screen displays.
+
+| Configuration | Input mode     | Observed results | Requests | Total |
+|---------------+----------------+------------------+----------+-------|
+| Installed     | Semi-character |               71 |       17 |    88 |
+| Installed     | Character      |               71 |       17 |    88 |
+| Built-in      | Semi-character |               49 |       39 |    88 |
+| Built-in      | Character      |               50 |       38 |    88 |
+
+The installed configuration wrote messages over the bottom caption.
+The built-in configuration could use the terminal title. Repeating a
+command could leave that title unchanged. On one repeat of the time
+command EAT received no screen update at all. Emacsvox submitted
+“Time requested”. A delayed message could still arrive after
+the next key. The reader gives priority to a result it can associate
+with the current action and leaves an uncertain outcome open.
+
+In semi-character mode, ~C-q~ quoted ~C-h~, ~C-g~, ~C-q~, Escape,
+~C-c~ and ~C-x~, plus control backslash with the built-in bindings.
+In character mode the checks sent Escape twice to deliver one Escape
+and sent the other 87 keys directly. Each prefix went through EAT’s
+keyboard bindings.
+
+For 20 sample announcements, the Emacsvox session, submission and
+dispatch identifiers matched the speaker process and its Omnivox
+log through protocol admission, synthesis, mixing and completed
+playback. The checks used eSpeak and a null device. Cue selection
+was checked at submission. Volume, pacing and cue audibility still
+need listening.
+
+* Prefix keys by task
+
+Each group counts keys after ~C-a~. Uppercase letters matter.
+
+- *Windows, 27.* Create with ~c~ or ~C-c~. Move with ~n~, ~C-n~,
+  Space, ~C-@~, ~p~, ~C-p~, ~C-h~, Delete, ~C-a~, the ten digits
+  or apostrophe. Check minus for an empty region, ~N~ for the
+  current number, ~w~ or ~C-w~ for a short list and double quote
+  for the chooser. Check names, positions, missing windows and the
+  warning when there is no other window.
+- *Regions, 7.* Check ~S~, vertical bar, Tab, Shift Tab, ~X~, ~Q~
+  and ~F~. Check a split, an empty destination, a region removed
+  from a split, a single remaining region and a fit request.
+- *Fields and questions, 7.* Check ~A~, colon and ~C-v~ for title,
+  command and digraph prompts. Check ~k~, ~K~, backslash and ~D~
+  for the window, session and power detach questions. Use the
+  alternative control keys above with the built-in configuration.
+- *Help and displays, 3.* Question mark, comma and star open key
+  help, the licence and the display list. Check the page keys and
+  the selected display size. Omit account and device names.
+- *Copy and exchange, 9.* Left bracket and Escape enter copy mode.
+  Right bracket and control right bracket paste. The two braces
+  request a history copy. Less-than, greater-than and equals read,
+  write and remove the exchange file. Check counts and errors
+  without repeating copied text or a path.
+- *Information, 6.* Check ~i~, ~t~, ~C-t~, ~v~, ~m~ and ~C-m~ for
+  dimensions, time, version and the last message. Omit the host
+  and load averages. Keep unrecognised messages for review.
+- *Monitoring and terminal state, 8.* Check ~M~, underscore, ~r~,
+  ~C-r~, ~f~, ~C-f~, ~C-g~ and ~W~. Check activity and silence
+  monitoring, wrap, flow control, bell and the width warning.
+- *Files, 3.* Check ~h~, ~H~ and dot for a hardcopy, logging and
+  a termcap dump. Check logging with a new file and an existing one.
+- *Terminal requests, 12.* Check ~l~, ~C-l~, ~C~, ~Z~, ~b~, ~C-b~,
+  ~B~, ~a~, ~s~, ~C-s~, ~q~ and ~C-q~. Redisplay, clear, reset,
+  break, a literal prefix and output flow keys can leave every cell
+  unchanged. A request acknowledgement makes no success claim.
+- *Session, 6.* Check ~d~, ~C-d~, ~z~, ~C-z~, ~x~ and ~C-x~.
+  Identify detachment or suspension from the return to the shell.
+  A lock request does not establish whether the display is locked.
+
+* Further checks and limits
+
+In the window chooser, the checks followed the highlighted number
+and name, a search, a nested kill question, cancellation and selection.
+In help, ~C-e q b~ read the bindings. ~C-e q r~ opened at the top of
+the page in the same window. After leaving review, Space advanced the
+original page. In copy mode, the checks covered row and character
+movement, search, marking, cancellation and a completed copy.
+
+With Vim 9.1 in the bottom region and the Vim profile selected,
+~j~ and ~k~ read the expected file lines before and after the kill
+question, help, window list and title field. The checks cancelled
+the question and edits. Quitting Vim restored the Terminal profile
+and left the file unchanged in both EAT input modes.
+
+A three-region split left a full-height neighbour beside two stacked
+regions. Focus moved through both empty regions and back to the numbered
+window. With 23 columns available, ~C-a k~ produced a width warning.
+There was no question to answer. Help still gave the page keys when
+the page count was clipped. The display list showed a plain dollar
+sign at the end of the highlighted row.
+
+The [[file:../../test/emacsvox-eat-tests.el][regression tests]] replay delayed updates, concealed and partial
+prompts, interruptions, independent editing and output choices,
+copy mode and layout changes. The inventory covers the prefix list.
+It leaves custom bindings, translated prompts, nested control keys,
+every command within a mode and authentication in a real lock program
+outside the tested scope. A missing caption, an incomplete redraw or
+a custom layout can prevent recognition.
+
+* Listening checks
+
+Start outside any multiplexer in a disposable EAT shell. Use
+semi-character mode with foreground speech on and editing and output
+on Automatic. Use a numbered caption and avoid private content.
+
+#+begin_src sh
+screen -ln -m -S "eat-audit-$$" -t shell
+#+end_src
+
+1. If the caption is missing, press ~C-a :~, type =caption always=
+   and press ~RET~. Check ~C-e q w~. Try ~C-a n~ with one window.
+2. Press ~C-a A~. Listen for the existing title. Move left and
+   cancel with ~C-q C-g~. Repeat with output off to check editing
+   independently, then restore Automatic.
+3. Press ~C-a k~. Wait for the whole question. Repeat it with
+   ~C-e q b~ and press lowercase ~n~ to cancel. If the question
+   is missing, inspect the screen before sending any answer.
+4. Press ~C-a c~ and then ~C-a "~. Move up, listen for the name
+   and number, then press ~RET~. Check the result with ~C-a N~.
+5. Press ~C-a ?~. Check ~C-e q b~ for the bindings and ~C-e q r~
+   for row review. Press ~n~, ~p~ and ~q~. If another page is
+   available, press Space, listen for the page and press ~RET~.
+6. Press ~C-a S~, ~C-a TAB~ and ~C-a c~, pausing after each.
+   Check the layout with ~C-e q w~. Press ~C-a TAB~ to go back.
+   Check ~C-a [~, Up and Down. Press ~q~ to leave copy mode.
+7. Repeat in character mode with ~C-g~ to cancel a field. Leave
+   each practice shell with =exit= when finished. Detaching alone
+   leaves the session running.
