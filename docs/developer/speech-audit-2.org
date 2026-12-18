@@ -39,8 +39,8 @@ personal settings and unrelated changes alone. EAT has a separate audit.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
 The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =8d5688d90= the branch differs from =2c27b7204= in
-107 Lisp files, including 60 integrations, and 100 test files.
+integrations. At =b6b1711b2= the branch differs from =2c27b7204= in
+109 Lisp files, including 60 integrations, and 101 test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
 
@@ -90,8 +90,9 @@ commands. Listen separately for interruption and the timing of cues.
 
 The wider graphical check at =c1ac1759f= passed all 1,030 tests on
 Emacs 31. Emacs 30 passed 1,027. Column completion and saving a
-spelling abbreviation require Emacs 31. One test failed on leaving
-the [[*Voice Workbench and settings returns][voice browser]]. The manual must be available to the test profile.
+spelling abbreviation require Emacs 31. The [[*Voice Workbench and settings returns][voice browser]] failure
+has a fix below. Make the manual and installer fixtures available
+to the test profile.
 
 1. Continue the [[*Markdown checks to finish][Markdown table checks]] and the
    [[*History and input checks to finish][Shell history and input checks]]. Revisit the
@@ -111,19 +112,27 @@ captures and scripts can disappear when the host restarts.
 
 ** Voice Workbench and settings returns
 
-Start with two drafts in separate windows. From the first, open
-the Voice Workbench, engine details and the engine’s voices. Press
-=q= three times. Both Emacs versions selected the second draft.
-Quitting the workbench directly returned to the first. Emacs 30
-also left two copies of the draft in a previously unsplit frame.
-Plain Emacs reproduced the behaviour with nested =pop-to-buffer=
-and =quit-window=. Check restoration without changing display rules.
+Opening engine details and then voices reused the browser window.
+After three quits Emacs selected the other draft. Emacs 30 could
+also leave two windows showing a single draft. Details now retain
+the browser window’s original return information and restore it
+only when the same window shows that browser again. The final
+quit leaves a new split in place and respects a window you closed.
+(=b6b1711b2=)
 
-On leaving an aural interface, a protected buffer title reached
-speech before its masked header and the close sound played twice.
-Also check ordinary names repeated in the mode line. Compare
-settings Help with the settings view itself. The destination
-wording and window choice remain open.
+Settings read the raw buffer name and then the mode line. This
+repeated names, exposed a protected title and could play Close
+twice. Settings and their Help pages now share the name and header
+formatter with Help. You hear the name once and any distinct header.
+The command that returns to a window owns the sound and any
+warning about unsaved edits. Temporary switches stay quiet.
+(=ac7984079=)
+
+All 119 graphical workbench and component checks passed on
+Emacs 30 and 31, including a separate fixture rerun on Emacs 30.
+Each version also passed 63 destination and Help checks. The
+compiled checks passed on Emacs 31. Listen for Close, the name
+and the header on leaving nested settings.
 
 ** How to interpret hidden content
 
@@ -2925,6 +2934,12 @@ Emacs 30 and 31 and with compiled Emacs 31 and the installed
 package. Two tests need a frame. (=1952a740e=)
 
 ** Markdown checks to finish
+
+Check the ordinary and protected versions of a source cell,
+row, column and both titles in Org and Markdown. The shared
+reader drops protection on reading, on copies and on exit.
+A refused copy still reports success. Check the active voice,
+muting, overlays changed after entry, replay and later paste.
 
 Check the destination cell for Tab, Backtab and Return with
 title and empty cell settings. Distinguish a move from a new
