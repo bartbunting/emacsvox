@@ -991,10 +991,11 @@ before its separate error process closes the diagnostics buffer."
  '(notmuch-tree-show-message notmuch-tree-show-message-in notmuch-tree-show-message-out)
  #'emacsvox-notmuch--tree-end-feedback)
 
-(emacsvox-notmuch--register-after-group
- '(notmuch-tree-next-thread notmuch-tree-prev-thread
-   notmuch-tree-outline-next-thread notmuch-tree-outline-previous-thread)
- #'emacsvox-notmuch--tree-feedback)
+(defun emacsvox-notmuch--tree-entry-feedback ()
+  "Read the selected row or explain that the new list is empty."
+  (if (notmuch-tree-get-message-properties)
+      (emacsvox-notmuch--tree-feedback)
+    (emacsvox-notmuch--tree-end-feedback)))
 
 (defvar-local emacsvox-notmuch--tree-entry-process nil
   "Notmuch process rendering the Tree view opened interactively.")
@@ -1011,25 +1012,39 @@ before its separate error process closes the diagnostics buffer."
     (emacsvox-notmuch--cancel-tree-entry)
     (when (and (eq (process-status process) 'exit) (zerop (process-exit-status process))
                (eq (current-buffer) (window-buffer (selected-window)))
-               (not (input-pending-p)) (notmuch-tree-get-message-properties))
-      (emacsvox-notmuch--tree-feedback))))
+               (not (input-pending-p)))
+      (emacsvox-notmuch--tree-entry-feedback))))
 
 (defun emacsvox-notmuch--tree-entry ()
-  "Read the selected Tree row once when the view opened interactively."
-  (when (and (eq major-mode 'notmuch-tree-mode) (not notmuch-tree-unthreaded))
+  "Read the selected message once the new thread or list is ready."
+  (when (eq major-mode 'notmuch-tree-mode)
     (if-let* ((process (get-buffer-process (current-buffer))))
         (progn
           (setq emacsvox-notmuch--tree-entry-process process)
           (add-hook 'notmuch-tree-process-exit-functions
                     #'emacsvox-notmuch--finish-tree-entry 90 t)
           (add-hook 'pre-command-hook #'emacsvox-notmuch--cancel-tree-entry nil t))
-      (when (notmuch-tree-get-message-properties)
-        (emacsvox-notmuch--tree-feedback)))))
+      (emacsvox-notmuch--tree-entry-feedback))))
 
 (emacsvox-notmuch--register-after-group
  '(notmuch-tree notmuch-tree-from-search-thread notmuch-tree-from-search-current-query
-   notmuch-tree-from-show-current-query)
+   notmuch-tree-from-show-current-query
+   notmuch-tree-next-thread notmuch-tree-prev-thread
+   notmuch-tree-outline-next-thread notmuch-tree-outline-previous-thread
+   notmuch-unthreaded notmuch-unthreaded-from-search-current-query
+   notmuch-unthreaded-from-show-current-query)
  #'emacsvox-notmuch--tree-entry)
+
+(defun emacsvox-notmuch--tree-switch-after (&rest _)
+  "Read a change of layout only when Notmuch rebuilt the list."
+  (when (and (memq ems--interactive-fn-name
+                   '(notmuch-tree-from-unthreaded-current-query
+                     notmuch-unthreaded-from-tree-current-query))
+             (ems-interactive-p ems--interactive-fn-name))
+    (emacsvox-notmuch--tree-entry)))
+
+(push '(notmuch-tree-refresh-view :after emacsvox-notmuch--tree-switch-after)
+      emacsvox-notmuch--advice)
 
 (defun emacsvox-notmuch--tree-line-navigation-p ()
   "Return non-nil when ordinary line navigation is reading a threaded Tree."
