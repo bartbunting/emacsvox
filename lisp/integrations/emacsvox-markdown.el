@@ -957,6 +957,100 @@ Leave highlighting, folding and button actions to the destination."
         (emacsvox--restore-inserted-masks start (cdr source))
         (emacsvox--restore-inserted-voices start end text)))))
 
+(declare-function markdown-table-at-point-p "markdown-mode")
+(declare-function markdown-table-begin "markdown-mode")
+(declare-function markdown-table-end "markdown-mode")
+(declare-function markdown-table-get-column "markdown-mode")
+
+(defvar emacsvox-markdown--keeping-table-properties nil
+  "Non-nil when a column move also runs alignment.")
+
+(defun emacsvox-markdown--marked-range-p (start end)
+  "Does START to END have explicit voices or speech protection?"
+  (or (seq-some (lambda (property) (text-property-not-all start end property nil))
+                '(personality secret emacsvox-aural--password-source emacsvox--overlay-secret))
+      (seq-some (lambda (overlay) (overlay-get overlay 'secret))
+                (overlays-in start end))))
+
+(defun emacsvox-markdown--table-value-spans ()
+  "Return the raw cells on this line without their alignment padding."
+  (mapcar
+   (lambda (span)
+     (goto-char (car span))
+     (skip-chars-forward " \t" (cdr span))
+     (let ((start (point)))
+       (goto-char (cdr span))
+       (skip-chars-backward " \t" start)
+       (cons start (point))))
+   (emacsvox-table-reader--pipe-spans (line-beginning-position) (line-end-position) t)))
+
+(defun emacsvox-markdown--marked-cells (start end swap)
+  "Record affected cells between START and END before Markdown rewrites them.
+SWAP is the first of two columns changing places, counting from one."
+  (when (emacsvox-markdown--marked-range-p start end)
+    (save-excursion
+      (goto-char start)
+      (let ((row 0) cells)
+        (while (< (point) end)
+          (cl-loop
+           for (from . to) in (when (emacsvox-markdown--marked-range-p (point) (line-end-position))
+                                (emacsvox-markdown--table-value-spans))
+           for col from 1
+           when (and (< from to) (emacsvox-markdown--marked-range-p from to))
+           do (push (list row
+                          (cond ((eq col swap) (1+ col))
+                                ((eq (1- col) swap) (1- col))
+                                (t col))
+                          (copy-marker from)
+                          (emacsvox-markdown--label-source from to)) cells))
+          (forward-line 1)
+          (cl-incf row))
+        (nreverse cells)))))
+
+(defun emacsvox-markdown--restore-cells (start cells)
+  "Return explicit voices and masks to matching CELLS below START."
+  (save-excursion
+    (goto-char start)
+    (let ((row 0) spans)
+      (pcase-dolist (`(,line ,col ,origin ,source) cells)
+        (unless (and spans (= row line))
+          (forward-line (- line row))
+          (setq row line spans (emacsvox-markdown--table-value-spans)))
+        ;; If the marker is still at this value, the cell was untouched.
+        ;; Leave its temporary overlays alone.
+        (when-let* ((span (nth (1- col) spans))
+                    ((/= origin (car span)))
+                    ((= (length (car source)) (- (cdr span) (car span)))))
+          (emacsvox-markdown--restore-label (car span) source))))))
+
+(defun emacsvox-markdown--keep-table-properties (original args &optional swap)
+  "Run ORIGINAL with ARGS, retaining speech marks through alignment or SWAP.
+Markdown rebuilds uneven rows and swapped cells from plain strings."
+  (if (or emacsvox-markdown--keeping-table-properties (not (markdown-table-at-point-p)))
+      (apply original args)
+    (let* ((emacsvox-markdown--keeping-table-properties t)
+           (start (markdown-table-begin))
+           (cells (save-match-data
+                    (emacsvox-markdown--marked-cells start (markdown-table-end) swap)))
+           (tick (buffer-chars-modified-tick)))
+      (unwind-protect (apply original args)
+        (when (and cells (/= tick (buffer-chars-modified-tick)))
+          (save-match-data (emacsvox-markdown--restore-cells start cells)))))))
+
+(defun emacsvox--advice-markdown-table-align-around (original &rest args)
+  "Keep voices and masks in rows realigned by ORIGINAL with ARGS."
+  (emacsvox-markdown--keep-table-properties original args))
+
+(defun emacsvox--advice-markdown-table-move-column-around (original &rest args)
+  "Track both columns exchanged by ORIGINAL with ARGS."
+  (emacsvox-markdown--keep-table-properties
+   original args (- (markdown-table-get-column) (if (car args) 1 0))))
+
+(push '(markdown-table-align :around emacsvox--advice-markdown-table-align-around)
+      emacsvox-markdown--advice)
+(push '(markdown-table-move-column :around emacsvox--advice-markdown-table-move-column-around)
+      emacsvox-markdown--advice)
+
 (defun emacsvox--advice-markdown-insert-link-button-around (original link oldbuf)
   "Keep speech properties on the label ORIGINAL copies from OLDBUF for LINK."
   ;; Markdown records the start of the link, including the image prefix.

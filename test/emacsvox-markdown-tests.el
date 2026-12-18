@@ -1888,6 +1888,97 @@
                        150 'overlay)
                  'dispatch))))))))))
 
+(ert-deftest emacsvox-markdown-table-keeps-values-across-alignment ()
+  "Tab may replace a whole row, including cells away from the destination."
+  (dolist (mode '(markdown-mode gfm-mode))
+    (dolist (kind '(text overlay))
+      (with-temp-buffer
+        (insert "| Fruit | Label | Note |\n|---|---|---|\n"
+                "| Pear | Public PrivateWord Muted | PrivateWord |\n")
+        (funcall mode)
+        (font-lock-ensure)
+        (setq-local voice-lock-mode t markdown-table-align-p t)
+        (let ((emacsvox-table-reader-titles nil)
+              (emacsvox-table-reader-mode-preferences nil)
+              (before (buffer-substring-no-properties (point-min) (point-max))))
+          (goto-char (point-min))
+          (search-forward "Public")
+          (put-text-property (match-beginning 0) (point) 'personality 'voice-animate)
+          (search-forward "PrivateWord")
+          (if (eq kind 'overlay)
+              (overlay-put (make-overlay (match-beginning 0) (point)) 'secret ?*)
+            (put-text-property (match-beginning 0) (point) 'secret ?*))
+          (search-forward "Muted")
+          (put-text-property (match-beginning 0) (point) 'personality 'inaudible)
+          (goto-char (point-min))
+          (search-forward "Pear")
+          (buffer-enable-undo)
+          (setq buffer-undo-list nil)
+          (emacsvox-markdown-test--command (key-binding (kbd "TAB")))
+          (should (looking-at "Public"))
+          (should (eq 'voice-animate (get-text-property (point) 'personality)))
+          (pcase-let ((`(,wire ,_ ,history ,log)
+                       (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell)))
+            (should (string-search "Public" wire))
+            (should (string-search "hidden password" wire))
+            (should-not (string-search "Muted" wire))
+            (dolist (record (list wire history log))
+              (should-not (string-search "PrivateWord" record))))
+          (search-forward "Muted")
+          (search-forward "PrivateWord")
+          (should (string-search "PrivateWord" (car (emacsvox-markdown-test--command
+                                                   #'emacsvox-table-reader-speak-cell))))
+          (undo-boundary)
+          (undo-only 1)
+          (should (equal before (buffer-substring-no-properties (point-min) (point-max)))))))))
+
+(ert-deftest emacsvox-markdown-table-keeps-swapped-values ()
+  "Distinguish two equal labels with different marks when they trade places."
+  (dolist (align '(t nil))
+    (with-temp-buffer
+      (insert "| Name | Left | Right |\n|---|---|---|\n| Pear | Same | Same |\n")
+      (markdown-mode)
+      (setq-local markdown-table-align-p align)
+      (goto-char (point-min))
+      (search-forward "Same")
+      (put-text-property (match-beginning 0) (point) 'secret ?*)
+      (search-forward "Same")
+      (put-text-property (match-beginning 0) (point) 'personality 'voice-animate)
+      (backward-char)
+      (dolist (key '("C-c <left>" "C-c <right>"))
+        (emacsvox-markdown-test--command (key-binding (kbd key)))
+        (should (eq (get-text-property (point) 'personality) 'voice-animate))
+        (should (string-search "Same" (car (emacsvox-markdown-test--command
+                                           #'emacsvox-table-reader-speak-cell))))
+        (save-excursion
+          (beginning-of-line)
+          (search-forward "Same" nil nil (if (equal key "C-c <left>") 2 1))
+          (let ((wire (car (emacsvox-markdown-test--command
+                            #'emacsvox-table-reader-speak-cell))))
+            (should (string-search "hidden password" wire))
+            (should-not (string-search "Same" wire))))))))
+
+(ert-deftest emacsvox-markdown-table-keeps-unchanged-overlays-temporary ()
+  "Rewriting another row must leave a removable overlay removable."
+  (with-temp-buffer
+    (insert "| Fruit | Colour |\n|---|---|\n| Pear | Green |\n| Fig | Red |\n")
+    (markdown-mode)
+    (goto-char (point-min))
+    (search-forward "Pear")
+    (markdown-table-align)
+    (search-forward "Green")
+    (let ((mask (make-overlay (match-beginning 0) (point))))
+      (overlay-put mask 'secret ?*)
+      (save-excursion
+        (search-forward "Red")
+        (insert " "))
+      (markdown-table-align)
+      (delete-overlay mask)
+      (goto-char (point-min))
+      (search-forward "Green")
+      (should (string-search "Green" (car (emacsvox-markdown-test--command
+                                          #'emacsvox-table-reader-speak-cell)))))))
+
 (ert-deftest emacsvox-markdown-table-row-starting-with-dash-is-still-data ()
   "Reading mode must not drop data after a missing first value."
   (with-temp-buffer
