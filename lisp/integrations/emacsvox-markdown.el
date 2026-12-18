@@ -629,15 +629,15 @@ FOOTNOTE distinguishes note text from a URL with an optional title."
             (setq url (substring url 1 -1)))
           (concat label (unless (string-empty-p url) (concat ". " url))))))))
 
-(defun emacsvox-markdown--speak-line-clean ()
-  "Present the current line with markup removed and structure announced."
+(defun emacsvox-markdown--speak-line-clean (&optional navigation)
+  "Present the current line without markup, using NAVIGATION facts for a jump."
   (let* ((text
           (emacsvox-aural-source-substring
            (line-beginning-position) (line-end-position)))
          (heading (emacsvox-markdown--get-heading-info t))
          (task (emacsvox-markdown--at-task-list-p))
          (table-separator (emacsvox-markdown--at-table-separator-p))
-         (facts (emacsvox-markdown-facts-at-point 'focus-entered 'line))
+         (facts (or navigation (emacsvox-markdown-facts-at-point 'focus-entered 'line)))
          (role (plist-get facts :role))
          (definition
           (when (memq role '(markdown-footnote markdown-link))
@@ -998,6 +998,62 @@ LABEL and ARGS are the unmodified arguments to ORIGINAL."
        result)))
  (push (list target :around advice-function) emacsvox-markdown--advice))
 
+(defvar emacsvox--message-presenter)
+
+(defun emacsvox-markdown--present-reference-button (button)
+  "Read the first reference BUTTON and its line number as one destination."
+  (let ((line (emacsvox-aural--feedback-copy
+               (emacsvox-aural-source-substring (line-beginning-position)
+                                                (line-end-position)))))
+    ;; The movement cue already identifies the selected button.
+    (remove-text-properties 0 (length line) '(auditory-icon nil) line)
+    (put-text-property 0 (length line) emacsvox-aural-object-property
+                       (list 'button (button-start button) (button-end button)) line)
+    (emacsvox-markdown--submit-text
+     line '(:role button :events (markdown-structure-navigated)) 'navigation)))
+
+(defun emacsvox-markdown--jump (target original arguments)
+  "Read the destination of TARGET when ORIGINAL moves with ARGUMENTS.
+The context command delegates to the same reference and footnote commands."
+  (let ((direct (ems-interactive-p target)))
+    (if (not (or direct (ems-interactive-p 'markdown-do)))
+        (apply original arguments)
+      (let* ((source (current-buffer)) (origin (point))
+             (tick (buffer-chars-modified-tick))
+             (outer (bound-and-true-p emacsvox--message-presenter))
+             ;; Multiple references open a View buffer.  Keep the visual
+             ;; help message without speaking over its first result.
+             (emacsvox--message-presenter
+              (lambda (args value)
+                (or (and (eq target 'markdown-reference-goto-link)
+                         (stringp value) (string-prefix-p "View mode: " value))
+                    (and outer (funcall outer args value))))))
+        (prog1 (apply original arguments)
+          (cond
+           ((not (eq source (current-buffer)))
+            (when-let* ((button (button-at (point))))
+              (emacsvox-markdown--present-reference-button button)))
+           ((and (/= origin (point))
+                 ;; The context key can also create a missing definition.
+                 (or direct (= tick (buffer-chars-modified-tick))))
+            (let ((facts (emacsvox-markdown-facts-at-point
+                          'markdown-structure-navigated 'structural)))
+              (if (and emacsvox-markdown-reading-mode
+                       (not (emacsvox-markdown--code-at-point)))
+                  (emacsvox-markdown--speak-line-clean facts)
+                (emacsvox-markdown--present-current-line facts 'navigation))))))))))
+
+(cl-loop
+ for target in '(markdown-reference-goto-definition markdown-reference-goto-link
+                 markdown-footnote-goto-text markdown-footnote-return)
+ for advice-function = (intern (format "emacsvox--advice-%s-around" target))
+ do
+ (eval
+  `(defun ,advice-function (original &rest arguments)
+     "Read the reference or footnote reached by ORIGINAL with ARGUMENTS."
+     (emacsvox-markdown--jump ',target original arguments)))
+ (push (list target :around advice-function) emacsvox-markdown--advice))
+
 ;;;  Advice editing/movement commands:
 
 (defun emacsvox--advice-markdown-outdent-or-delete-around (original &rest arguments)
@@ -1062,7 +1118,6 @@ LABEL and ARGS are the unmodified arguments to ORIGINAL."
    markdown-insert-kbd markdown-insert-strike-through
    markdown-outline-next-same-level
    markdown-outline-previous-same-level markdown-outline-up
-   markdown-reference-goto-link
    markdown-up-heading markdown-up-list
    markdown-demote-subtree markdown-demote markdown-demote-list-item
    markdown-promote-subtree markdown-move-subtree-up markdown-move-subtree-down
@@ -1070,7 +1125,7 @@ LABEL and ARGS are the unmodified arguments to ORIGINAL."
    markdown-enter-key markdown-beginning-of-defun
    markdown-insert-footnote markdown-insert-code
    markdown-insert-bold markdown-insert-blockquote
-   markdown-forward-paragraph markdown-footnote-goto-text
+   markdown-forward-paragraph
    markdown-end-of-defun markdown-insert-gfm-code-block
    markdown-insert-header markdown-insert-header-atx-1
    markdown-insert-header-atx-2 markdown-insert-header-atx-3
@@ -1088,7 +1143,7 @@ LABEL and ARGS are the unmodified arguments to ORIGINAL."
    markdown-forward-same-level markdown-backward-same-level
    markdown-indent-line markdown-indent-region markdown-blockquote-region
    markdown-promote markdown-promote-list-item
-   markdown-reference-goto-definition markdown-shifttab)
+   markdown-shifttab)
  for advice-function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval

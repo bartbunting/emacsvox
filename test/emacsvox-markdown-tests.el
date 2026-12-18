@@ -144,6 +144,66 @@
         (should-not (get-text-property (1- (point)) 'emacsvox-aural--password-source))
         (should-not (get-text-property (1- (point)) 'personality))))))
 
+(ert-deftest emacsvox-markdown-jumps-read-the-reference-or-footnote-destination ()
+  "Both the context key and the direct commands read the actual destination."
+  (pcase-dolist
+      (`(,label ,command ,line ,word)
+       '(("Fruit" markdown-reference-goto-definition 3 "orange")
+         ("code]:" markdown-reference-goto-link 1 "Try")
+         ("note]" markdown-footnote-goto-text 7 "Pears")
+         ("Pears" markdown-footnote-return 5 "Apples")))
+    (dolist (reading '(nil t))
+      (dolist (direct '(nil t))
+        (ert-info ((format "%S, direct %s, reading %s" command direct reading))
+          (with-temp-buffer
+            (markdown-mode)
+            (insert "Try [Fruit][code] here.\n\n[code]: orange\n\n"
+                    "Apples[^note] here.\n\n[^note]: Pears.\n")
+            (goto-char 1)
+            (search-forward label)
+            (goto-char (match-beginning 0))
+            (let* ((emacsvox-markdown-reading-mode reading)
+                   (target (if direct command (key-binding (kbd "C-c C-d"))))
+                   (out (emacsvox-markdown-test--command target))
+                   (wire (car out))
+                   (plan (car (cadr out))))
+              (should (= line (line-number-at-pos)))
+              (should (string-search word wire))
+              (should (= 1 (cl-count "large-movement"
+                                     (split-string wire "[/.]" t) :test #'equal)))
+              (should (eq 'markdown (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                               :module)))
+              (should (memq 'markdown-structure-navigated
+                            (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
+              (when (and reading (= line 7))
+                (should (string-search "Footnote note" wire))))))))))
+
+(ert-deftest emacsvox-markdown-jumps-read-the-first-use-in-the-link-list ()
+  "Read the first button once, without an extra button sound or View instructions."
+  (dolist (direct '(nil t))
+    (save-window-excursion
+      (with-temp-buffer
+        (markdown-mode)
+        (switch-to-buffer (current-buffer))
+        (insert "Try [One][fruit] and [Two][fruit].\n\n[fruit]: pear\n")
+        (search-backward "fruit")
+        (let* ((source (current-buffer))
+               (emacsvox-last-message nil) (emacsvox-speak-messages t)
+               (command (if direct 'markdown-reference-goto-link (key-binding (kbd "C-c C-d"))))
+               (out (emacsvox-markdown-test--command command))
+               (wire (car out)) (plans (cadr out)) (destination (current-buffer)))
+          (should-not (eq source destination))
+          (unwind-protect
+              (progn
+                (should (equal "One" (button-label (button-at (point)))))
+                (should (string-search "One (line 1)" wire))
+                (should-not (string-match-p "button\\.ogg\\|View mode\\|Two" wire))
+                (should (string-search "large-movement" wire))
+                (should (= 1 (length plans)))
+                (should (eq 'button (plist-get (emacsvox-aural-concrete-plan-facts
+                                                (car plans)) :role))))
+            (kill-buffer destination)))))))
+
 (ert-deftest emacsvox-markdown-follow-link-announces-destination-once ()
   "Following a file link speaks its destination, including an existing buffer."
   (let ((file (make-temp-file "emacsvox-markdown-link-" nil ".md" "Target\n")))
