@@ -439,17 +439,22 @@ When ANSWER-P is non-nil, return the revealed answer."
            (emacsvox-org-srs--item-kind emacsvox-org-srs--current-type))
      'notification)))
 
-(defun emacsvox-org-srs--queue-operation (event text)
-  "Queue an Org-srs operation EVENT and TEXT for the next question."
-  (setq emacsvox-org-srs--pending-result
-        (list :event event :text text)))
+(defun emacsvox-org-srs--call-operation (interactive-p event text original args)
+  "Run ORIGINAL with ARGS and present EVENT and TEXT during its continuation.
+
+Only a direct command owns the result.  Org SRS advances synchronously,
+so an error or a command outside a review cannot leave a confirmation for
+a later question.  Postpone needs an interactive call to advance at all."
+  (if (not interactive-p)
+      (apply original args)
+    (let ((emacsvox-org-srs--pending-result (list :event event :text text)))
+      (apply #'funcall-interactively original args))))
 
 (defun emacsvox-org-srs--around-postpone (original &rest args)
   "Announce an interactive postpone around ORIGINAL with ARGS."
-  (when (ems-interactive-p 'org-srs-review-postpone)
-    (emacsvox-org-srs--queue-operation
-     'learning-item-postponed "Item postponed."))
-  (apply original args))
+  (emacsvox-org-srs--call-operation
+   (ems-interactive-p 'org-srs-review-postpone)
+   'learning-item-postponed "Item postponed." original args))
 
 (defun emacsvox-org-srs--around-quit (original &rest args)
   "Suppress answer reveal while quitting via ORIGINAL with ARGS."
@@ -467,24 +472,21 @@ When ANSWER-P is non-nil, return the revealed answer."
 
 (defun emacsvox-org-srs--around-suspend (original &rest args)
   "Announce an interactive suspension around ORIGINAL with ARGS."
-  (when (ems-interactive-p 'org-srs-review-suspend)
-    (emacsvox-org-srs--queue-operation
-     'learning-item-suspended "Item suspended."))
-  (apply original args))
+  (emacsvox-org-srs--call-operation
+   (ems-interactive-p 'org-srs-review-suspend)
+   'learning-item-suspended "Item suspended." original args))
 
 (defun emacsvox-org-srs--around-undo (original &rest args)
   "Announce an interactive rating undo around ORIGINAL with ARGS."
-  (when (ems-interactive-p 'org-srs-review-undo)
-    (emacsvox-org-srs--queue-operation
-     'learning-rating-undone "Rating undone."))
-  (apply original args))
+  (emacsvox-org-srs--call-operation
+   (ems-interactive-p 'org-srs-review-undo)
+   'learning-rating-undone "Rating undone." original args))
 
 (defun emacsvox-org-srs--around-redo (original &rest args)
   "Announce an interactive rating redo around ORIGINAL with ARGS."
-  (when (ems-interactive-p 'org-srs-review-undo-redo)
-    (emacsvox-org-srs--queue-operation
-     'learning-rating-redone "Rating restored."))
-  (apply original args))
+  (emacsvox-org-srs--call-operation
+   (ems-interactive-p 'org-srs-review-undo-redo)
+   'learning-rating-redone "Rating restored." original args))
 
 (defun emacsvox-org-srs--after-create (&rest _)
   "Announce interactive creation of an Org-srs item."

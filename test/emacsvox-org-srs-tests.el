@@ -358,15 +358,60 @@
           (should (eq (local-variable-p 'emacsvox-aural-module)
                       (eq module 'org))))))))
 
+(ert-deftest emacsvox-org-srs-postpone-advances-the-review ()
+  "Postponing interactively should change the date and continue the review."
+  (skip-unless (locate-library "org-srs-review"))
+  (require 'org-srs-review)
+  (with-temp-buffer
+    (emacsvox-test--activate-org-srs-mode)
+    (insert "| ! | timestamp            | rating |\n"
+            "|---+----------------------+--------|\n"
+            "|   | 2020-01-01T00:00:00Z |        |\n"
+            "| * | 2020-01-01T00:01:00Z |        |\n")
+    (goto-char (point-min))
+    (setq-local org-srs-review-continue-hook '(t))
+    (let ((emacsvox-org-srs--session-active-p t)
+          (emacsvox-org-srs--pending-result nil)
+          (later (time-add (current-time) (days-to-time 3))))
+      (cl-letf (((symbol-function 'org-read-date) (lambda (&rest _) later))
+                ((symbol-function 'org-srs-review-next) #'emacsvox-org-srs--finish))
+        (let ((results (emacsvox-test--capture-org-srs-submissions
+                         (call-interactively #'org-srs-review-postpone))))
+          (should (equal (org-srs-item-due-timestamp) (org-srs-timestamp later)))
+          (should (equal (mapcar #'car results)
+                         '("Item postponed. Review complete.")))
+          (should-not emacsvox-org-srs--pending-result))))))
+
+(ert-deftest emacsvox-org-srs-failed-actions-do-not-reach-the-next-review ()
+  "A rejected operation must not be reported by a later review."
+  (dolist (command '(org-srs-review-undo org-srs-review-undo-redo
+                     org-srs-review-suspend org-srs-review-postpone))
+    (let ((emacsvox-org-srs--pending-result nil)
+          (emacsvox-org-srs--session-active-p nil)
+          (wrapper (pcase command
+                     ('org-srs-review-undo #'emacsvox-org-srs--around-undo)
+                     ('org-srs-review-undo-redo #'emacsvox-org-srs--around-redo)
+                     ('org-srs-review-suspend #'emacsvox-org-srs--around-suspend)
+                     ('org-srs-review-postpone #'emacsvox-org-srs--around-postpone))))
+      (let ((ems--interactive-fn-name command))
+        (should-error (funcall wrapper (lambda () (user-error "Unavailable")))
+                      :type 'user-error))
+      (let ((results (emacsvox-test--capture-org-srs-submissions
+                       (emacsvox-org-srs--finish))))
+        (should (equal (mapcar #'car results) '("Review complete.")))))))
+
 (ert-deftest emacsvox-org-srs-secondary-feedback-is-target-aware ()
-  "Only the directly invoked Org-srs operation queues feedback."
+  "Nested calls cannot substitute their own success for the direct command."
   (let ((ems--interactive-fn-name 'org-srs-review-postpone)
-        (emacsvox-org-srs--pending-result nil))
-    (emacsvox-org-srs--around-suspend #'ignore)
-    (should-not emacsvox-org-srs--pending-result)
-    (emacsvox-org-srs--around-postpone #'ignore)
-    (should (equal (plist-get emacsvox-org-srs--pending-result :event)
-                   'learning-item-postponed))))
+        (emacsvox-org-srs--pending-result nil)
+        (emacsvox-org-srs--session-active-p t))
+    (let ((results
+           (emacsvox-test--capture-org-srs-submissions
+             (emacsvox-org-srs--around-postpone
+              (lambda ()
+                (emacsvox-org-srs--around-suspend #'emacsvox-org-srs--finish))))))
+      (should (equal (mapcar #'car results) '("Item postponed. Review complete.")))
+      (should-not emacsvox-org-srs--pending-result))))
 
 (provide 'emacsvox-org-srs-tests)
 ;;; emacsvox-org-srs-tests.el ends here
