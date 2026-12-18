@@ -120,6 +120,45 @@
                 (should (= (point) 5)))
             (when (buffer-live-p list-buffer) (kill-buffer list-buffer))))))))
 
+(ert-deftest emacsvox-markdown-reference-definition-reports-creation ()
+  "Identify the empty definition created by either command, once."
+  (dolist (direct '(nil t))
+    (dolist (reading '(nil t))
+      (with-temp-buffer
+        (markdown-mode)
+        (insert "Try ![One][Fruit] here.\n\nOther text.\n")
+        (goto-char 8)
+        (let* ((markdown-reference-location (if reading 'immediately 'end))
+               (emacsvox-markdown-reading-mode reading)
+               (command (if direct 'markdown-reference-goto-definition (key-binding (kbd "C-c C-d"))))
+               (out (emacsvox-markdown-test--command command))
+               (wire (car out))
+               (plan (car (cadr out))))
+          (should (equal (buffer-substring-no-properties (line-beginning-position) (point))
+                         "[fruit]: "))
+          (should (and (eolp) (string-search "Definition created" wire)))
+          (should (string-search "fruit" wire))
+          (should-not (string-match-p "Other text\\|Try" wire))
+          (should (= 2 (length (split-string wire "large-movement\\.ogg"))))
+          (should (eq 'edit (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)))
+          (should (eq 'markdown-link (plist-get (emacsvox-aural-concrete-plan-facts plan) :role)))
+          (should (memq 'object-changed (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                   :events))))))))
+
+(ert-deftest emacsvox-markdown-reference-definition-needs-a-reference ()
+  "An ordinary line has no reference.  A repeat should give the same answer."
+  (with-temp-buffer
+    (markdown-mode)
+    (insert "Ordinary text.\n")
+    (goto-char 5)
+    (dotimes (_ 2)
+      (let ((out (emacsvox-markdown-test--command 'markdown-reference-goto-definition)))
+        (should (= 5 (point)))
+        (should (string-search "No reference link" (car out)))
+        (should-not (string-match-p "\\.ogg\\|Ordinary" (car out)))
+        (should (memq 'operation-failed
+                      (plist-get (emacsvox-aural-concrete-plan-facts (caadr out)) :events)))))))
+
 (ert-deftest emacsvox-markdown-reference-definition-keeps-the-copied-name ()
   "Keep speech properties on a lowercased name, leaving the URL editable."
   (dolist (reference '("[Link][Public PrivateWord Muted After]"

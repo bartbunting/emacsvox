@@ -1053,9 +1053,24 @@ The context command delegates to the same reference and footnote commands."
            ((not (eq source (current-buffer)))
             (when-let* ((button (button-at (point))))
               (emacsvox-markdown--present-reference-button button)))
-           ((and (/= origin (point))
-                 ;; The context key can also create a missing definition.
-                 (or direct (= tick (buffer-chars-modified-tick))))
+           ((and (eq target 'markdown-reference-goto-definition)
+                 (/= tick (buffer-chars-modified-tick)))
+            ;; Both commands leave point ready for the missing address.
+            (let ((line (emacsvox-aural-source-substring
+                         (line-beginning-position) (line-end-position))))
+              (emacsvox-markdown--submit-text
+               (concat "Definition created. "
+                       (or (and emacsvox-markdown-reading-mode
+                                (emacsvox-markdown--definition-text line nil))
+                           line))
+               '(:role markdown-link :events (object-changed)) 'edit)))
+           ((and direct (eq target 'markdown-reference-goto-definition)
+                 (= origin (point)))
+            (emacsvox-markdown--submit-text
+             "No reference link" '(:role markdown-content :events (operation-failed)
+                                   :markdown-navigation-kind structural)
+             'navigation))
+           ((/= origin (point))
             (let ((facts (emacsvox-markdown-facts-at-point
                           'markdown-structure-navigated 'structural)))
               (if (and emacsvox-markdown-reading-mode
