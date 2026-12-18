@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'ert-x)
 (require 'message)
 
 (let ((module
@@ -614,6 +615,57 @@
             (should (member "Subject:" items))
           (should (eq 'empty (plist-get destination :line-condition)))
           (should (string-match-p "^t [0-9]" (car result))))))))
+
+(ert-deftest emacsvox-posting-message-notmuch-reply-at-point ()
+  "Read the attribution Notmuch inserts after Message prepares the draft."
+  (skip-unless (require 'notmuch-mua nil t))
+  (ert-with-temp-directory directory
+    (let ((message-directory directory)
+          (message-auto-save-directory nil)
+          (message-signature nil)
+          (message-citation-line-function #'message-insert-citation-line)
+          (message-cite-style nil)
+          (message-cite-reply-position 'below)
+          (message-setup-hook nil)
+          (notmuch-mua-user-agent-function nil)
+          (notmuch-mua-cite-function #'message-cite-original)
+          (notmuch-message-replied-tags nil)
+          (notmuch-show-process-crypto nil)
+          (user-mail-address "reader@example.invalid")
+          (user-full-name "Test Reader"))
+      (with-temp-buffer
+        (cl-letf (((symbol-function 'notmuch-call-notmuch-sexp)
+                   (lambda (&rest _)
+                     '(:reply-headers
+                       (:From "Reader <reader@example.invalid>"
+                        :To "Chris North <chris@example.invalid>"
+                        :Subject "Re: Notes")
+                       :original
+                       (:headers (:From "Chris North <chris@example.invalid>"
+                                  :Date "Thu, 15 Oct 2026 12:42:28 +0200")))))
+                  ((symbol-function 'notmuch-mua-pop-to-buffer)
+                   (lambda (&rest _) (notmuch-message-mode)))
+                  ((symbol-function 'notmuch-address-setup) #'ignore)
+                  ((symbol-function 'notmuch-fcc-header-setup) #'ignore)
+                  ((symbol-function 'notmuch-mua-maybe-set-window-dedicated) #'ignore)
+                  ((symbol-function 'notmuch-show-insert-body)
+                   (lambda (&rest _) (insert "Only in the quotation.\n"))))
+          (pcase-let* ((`(,wire ,plans ,history ,log)
+                        (emacsvox-test--posting-output
+                         (lambda () (notmuch-mua-new-reply "id:example"))))
+                       (items (emacsvox-test--posting-sequence wire))
+                       (facts (emacsvox-aural-concrete-plan-facts (car (last plans)))))
+            (should (looking-at "Chris North <chris@example\\.invalid> writes:"))
+            (should (equal (seq-take items 3) '(stop open-object "Compose message")))
+            (should-not (seq-intersection '(open-object stop) (nthcdr 3 items)))
+            (should (eq 'body (plist-get facts :message-part-kind)))
+            (should (memq 'focus-entered (plist-get facts :events)))
+            (should-not (plist-get facts :line-condition))
+            (should (string-search "Chris North" wire))
+            (should (string-search "chris@example.invalid" wire))
+            (should-not (string-search "Only in the quotation" wire))
+            (should (string-search "Chris North" (prin1-to-string history)))
+            (should (string-search "Chris North" log))))))))
 
 (ert-deftest emacsvox-posting-message-compose-mail-opens-once ()
   "Check the outer composition command and the actual Message setup together."

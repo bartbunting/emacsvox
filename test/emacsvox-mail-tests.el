@@ -54,31 +54,34 @@
       (should (advice-member-p function target)))))
 
 (ert-deftest emacsvox-mail-draft-opening ()
-  "The outer command owns a single opening sound and leaves point in To."
+  "The outer command reads the actual field with a single opening sound."
   (require 'emacsvox-test-speech)
   (skip-when (get-buffer "*mail*"))
-  (dolist (command '(compose-mail mail mail-other-window programmatic))
+  (dolist (command '(compose-mail mail mail-other-window programmatic subject))
     (ert-info ((symbol-name command))
       (save-window-excursion
         (let ((mail-user-agent 'sendmail-user-agent)
               (user-mail-address "reader@example.invalid")
               (user-full-name "Test Reader")
-              (auto-save-default nil) (mail-setup-hook nil)
+              (auto-save-default nil)
+              (mail-setup-hook (and (eq command 'subject) (list #'mail-subject)))
               (mail-signature nil) (mail-default-headers nil)
               (emacsvox-speak-messages nil))
           (unwind-protect
               (pcase-let ((`(,wire (,plan) . ,_)
                            (emacsvox-test--command-output
-                            (if (eq command 'programmatic)
-                                (lambda () (interactive) (mail))
-                              command))))
+                            (pcase command
+                              ('programmatic (lambda () (interactive) (mail)))
+                              ('subject 'mail)
+                              (_ command)))))
                 (should (eq major-mode 'mail-mode))
-                (should (looking-back "^To: *" (line-beginning-position)))
+                (let ((field (if (eq command 'subject) "Subject:" "To:")))
+                  (should (looking-back (concat "^" field " *") (line-beginning-position)))
+                  (should (string-search field wire (string-search "open-object" wire))))
+                (should-not (string-search "From:" wire))
                 (should (= 1 (cl-count-if
                               (lambda (line) (string-match-p "/open-object\\.ogg" line))
                               (split-string wire "\n"))))
-                (should (< (string-search "open-object" wire)
-                           (string-search (if (eq command 'compose-mail) "To:" "From:") wire)))
                 (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
                   (should (eq (plist-get facts :mail-view-kind) 'compose))
                   (should (equal (plist-get facts :events) '(mail-view-opened)))))

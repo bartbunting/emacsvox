@@ -1152,16 +1152,14 @@ to ORIGINAL unchanged."
   "Non-nil inside a composition command that owns its opening feedback.
 Message sets this to the draft buffer after announcing the field itself.")
 
-(defun emacsvox--open-mail-draft (original arguments &optional at-point)
-  "Announce the draft opened by ORIGINAL with ARGUMENTS once.
-Mail reads the first header.  With AT-POINT read the current line."
+(defun emacsvox--open-mail-draft (original arguments)
+  "Announce the line reached in the draft opened by ORIGINAL with ARGUMENTS."
   (if emacsvox--mail-composition
       (apply original arguments)
     (let ((emacsvox--mail-composition t))
       (prog1 (apply original arguments)
         (unless (eq emacsvox--mail-composition (current-buffer))
           (save-excursion
-            (unless at-point (goto-char (point-min)))
             (emacsvox-aural-call-with-submission
              (lambda ()
                (emacsvox-speak--present-physical-line
@@ -1183,7 +1181,7 @@ Pass ARGUMENTS through to the composer."
 (defun emacsvox--advice-compose-mail-around (original &rest arguments)
   "Read the field reached by interactive ORIGINAL with ARGUMENTS."
   (if (ems-interactive-p 'compose-mail)
-      (emacsvox--open-mail-draft original arguments t)
+      (emacsvox--open-mail-draft original arguments)
     (apply original arguments)))
 
 (advice-add 'compose-mail :around #'emacsvox--advice-compose-mail-around

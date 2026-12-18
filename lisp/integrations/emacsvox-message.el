@@ -179,8 +179,11 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
 
 (defvar emacsvox--mail-composition)
 
-(defun emacsvox--advice-message-setup-1-after (&rest _)
-  "Announce a newly prepared Message composition buffer."
+(defvar emacsvox-message--pending-reply nil
+  "Non-nil during Notmuch reply setup, then the draft awaiting its citation.")
+
+(defun emacsvox-message--announce-draft ()
+  "Announce the draft and the line where you can start editing."
   (emacsvox-message--present
    "Compose message"
    '(:role mail-view :mail-view-kind compose :mail-action-kind compose
@@ -194,6 +197,24 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
    :delivery-policy 'ordered :interruption-policy 'none)
   (when (bound-and-true-p emacsvox--mail-composition)
     (setq emacsvox--mail-composition (current-buffer))))
+
+(defun emacsvox--advice-message-setup-1-after (&rest _)
+  "Announce a draft when ready, or remember it until Notmuch finishes."
+  (if (and (eq emacsvox-message--pending-reply t)
+           (derived-mode-p 'notmuch-message-mode))
+      (setq emacsvox-message--pending-reply (current-buffer))
+    (emacsvox-message--announce-draft)))
+
+(defun emacsvox--advice-notmuch-mua-reply-around (original &rest arguments)
+  "Read the reply after ORIGINAL inserts the citation and positions point."
+  (let ((emacsvox-message--pending-reply t))
+    (prog1 (apply original arguments)
+      (when (eq emacsvox-message--pending-reply (current-buffer))
+        (emacsvox-message--announce-draft)))))
+
+(with-eval-after-load 'notmuch-mua
+  (advice-add 'notmuch-mua-reply :around #'emacsvox--advice-notmuch-mua-reply-around
+              '((name . emacsvox))))
 
 (advice-add
  'message-setup-1 :after #'emacsvox--advice-message-setup-1-after
