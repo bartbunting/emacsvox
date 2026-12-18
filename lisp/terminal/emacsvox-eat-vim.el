@@ -41,8 +41,8 @@
 (defvar-local emacsvox-eat--vim-origin nil
   "Screen as it looked before the oldest pending key.")
 (defvar-local emacsvox-eat--vim-deadline 0.0)
-(defvar-local emacsvox-eat--vim-expiry nil)
-(defvar-local emacsvox-eat--vim-quiet-timer nil)
+(defvar-local emacsvox-eat--vim-quiet-announced nil
+  "Whether a request has been announced while awaiting the editor's reply.")
 (defvar-local emacsvox-eat--vim-normal-evidence nil
   "Whether an observed Normal action permits feedback for a silent replay.")
 (defvar-local emacsvox-eat--vim-awaiting-match nil
@@ -92,11 +92,11 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
 
 (defun emacsvox-eat--vim-forget-input ()
   "Discard keys and their original screen."
-  (when (timerp emacsvox-eat--vim-expiry) (cancel-timer emacsvox-eat--vim-expiry))
-  (when (timerp emacsvox-eat--vim-quiet-timer) (cancel-timer emacsvox-eat--vim-quiet-timer))
+  (emacsvox-eat--disarm 'emacsvox-eat--vim-expiry)
+  (emacsvox-eat--disarm 'emacsvox-eat--vim-quiet-timer)
   (setq emacsvox-eat--vim-keys nil emacsvox-eat--vim-origin nil
         emacsvox-eat--vim-awaiting-match nil emacsvox-eat--vim-quitting nil
-        emacsvox-eat--vim-expiry nil emacsvox-eat--vim-quiet-timer nil emacsvox-eat--vim-deadline 0.0))
+        emacsvox-eat--vim-quiet-announced nil emacsvox-eat--vim-deadline 0.0))
 
 (defun emacsvox-eat--vim-expire (buffer)
   "Release pending input in BUFFER even if the peer never redraws."
@@ -104,8 +104,7 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
     (with-current-buffer buffer
       (let ((remaining (- emacsvox-eat--vim-deadline (float-time))))
         (if (<= remaining 0) (emacsvox-eat--vim-forget-input)
-          (setq emacsvox-eat--vim-expiry
-                (run-at-time remaining nil #'emacsvox-eat--vim-expire buffer)))))))
+          (emacsvox-eat--arm 'emacsvox-eat--vim-expiry remaining nil #'emacsvox-eat--vim-expire buffer))))))
 
 (defun emacsvox-eat--vim-reset ()
   "Forget all keyboard and selection evidence for this terminal."
@@ -124,7 +123,7 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
   (setq emacsvox-eat--vim-shell-command-until nil emacsvox-eat--vim-keyword-query-until nil)
   (unless (memq event '(?g ?G)) (setq emacsvox-eat--vim-last-boundary nil))
   (when (or emacsvox-eat--vim-awaiting-match emacsvox-eat--vim-quitting
-            (eq emacsvox-eat--vim-quiet-timer 'announced)
+            emacsvox-eat--vim-quiet-announced
             (> (float-time) emacsvox-eat--vim-deadline)
             ;; A search with just one match or a motion at a boundary can
             ;; leave no repaint.  Start a new Ex command in Normal mode.
@@ -154,9 +153,9 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
       (emacsvox-eat--vim-forget-input))
      (t
       (unless emacsvox-eat--vim-keys
-        (setq emacsvox-eat--vim-origin screen
-              emacsvox-eat--vim-expiry (run-at-time emacsvox-eat--vim-input-timeout nil
-                                                    #'emacsvox-eat--vim-expire (current-buffer))))
+        (setq emacsvox-eat--vim-origin screen)
+        (emacsvox-eat--arm 'emacsvox-eat--vim-expiry emacsvox-eat--vim-input-timeout nil
+              #'emacsvox-eat--vim-expire (current-buffer)))
       (setq emacsvox-eat--vim-keys (nconc emacsvox-eat--vim-keys (make-list count key))
             emacsvox-eat--vim-deadline (+ (float-time) emacsvox-eat--vim-input-timeout))
       (when (and emacsvox-eat--vim-normal-evidence
@@ -1264,7 +1263,8 @@ RESULT is a boundary percentage, a replay label, or the symbol `yank'."
          (t
           (emacsvox-eat--vim-say (concat result " requested") 'edit)
           ;; Keep the original screen for a late SSH result until another key.
-          (setq emacsvox-eat--vim-quiet-timer 'announced)))))))
+          (emacsvox-eat--disarm 'emacsvox-eat--vim-quiet-timer)
+          (setq emacsvox-eat--vim-quiet-announced t)))))))
 
 (defun emacsvox-eat--vim-after-send ()
   "Allow one response for a silent yank, replay or jump to an existing boundary."
@@ -1279,9 +1279,8 @@ RESULT is a boundary percentage, a replay label, or the symbol `yank'."
                              (emacsvox-eat--vim-yank-command (emacsvox-eat--vim-command-tail keys)))
                         'yank))))
     (when result
-      (when (timerp emacsvox-eat--vim-quiet-timer) (cancel-timer emacsvox-eat--vim-quiet-timer))
-      (setq emacsvox-eat--vim-quiet-timer
-            (run-at-time 0.35 nil #'emacsvox-eat--vim-quiet-response (current-buffer) (copy-sequence keys) result)))))
+      (emacsvox-eat--arm 'emacsvox-eat--vim-quiet-timer 0.35 #'emacsvox-eat--vim-forget-input
+            #'emacsvox-eat--vim-quiet-response (current-buffer) (copy-sequence keys) result))))
 
 (defun emacsvox-eat--vim-normal-edit (keys a b i j next status)
   "Describe a Normal command in KEYS using rows A, B, indexes I, J and NEXT.

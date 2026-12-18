@@ -51,9 +51,6 @@
 (defvar-local emacsvox-eat--pending-alternate-screen-transitions nil
   "Alternate-screen states crossed during the pending update burst.")
 
-(defvar-local emacsvox-eat--quiescence-timer nil
-  "Timer waiting to finish the current EAT update burst.")
-
 (defvar-local emacsvox-eat--pending-automatic-p nil
   "Non-nil when the whole pending burst permits automatic feedback.")
 
@@ -65,9 +62,6 @@
 
 (defvar-local emacsvox-eat--quiescence-started-at nil
   "Time at which the current bounded EAT update burst began.")
-
-(defvar-local emacsvox-eat--background-output-timer nil
-  "Timer waiting to finish one monitored background-output burst.")
 
 (defvar-local emacsvox-eat--background-output-started-at nil
   "Time at which the pending monitored background-output burst began.")
@@ -110,8 +104,8 @@ Preserve any real screen change already waiting for feedback."
 
 (defun emacsvox-eat--release-update ()
   "Release one screen burst without affecting later input or collected output."
-  (setq emacsvox-eat--quiescence-timer nil
-        emacsvox-eat--pending-screen-baseline nil
+  (emacsvox-eat--disarm 'emacsvox-eat--quiescence-timer)
+  (setq emacsvox-eat--pending-screen-baseline nil
         emacsvox-eat--pending-screen-diff nil
         emacsvox-eat--pending-alternate-screen-transitions nil
         emacsvox-eat--pending-window-origin nil
@@ -122,8 +116,6 @@ Preserve any real screen change already waiting for feedback."
 
 (defun emacsvox-eat--cancel-quiescence ()
   "Cancel and clear the pending EAT quiescence transaction."
-  (when (timerp emacsvox-eat--quiescence-timer)
-    (cancel-timer emacsvox-eat--quiescence-timer))
   (emacsvox-eat--clear-collected-output)
   (emacsvox-eat--take-navigation)
   (emacsvox-eat--take-profile-origin)
@@ -161,16 +153,12 @@ TERMINAL-EXITING-P selects the last recorded live position."
 (defun emacsvox-eat--flush-quiescence-before-exit ()
   "Finish eligible foreground output before EAT deletes its process state."
   (when emacsvox-eat--quiescence-timer
-    (when (timerp emacsvox-eat--quiescence-timer)
-      (cancel-timer emacsvox-eat--quiescence-timer))
     (emacsvox-eat--finish-quiescence
      (current-buffer) emacsvox-eat--generation
      emacsvox-eat--update-serial 'terminal-exiting)))
 
 (defun emacsvox-eat--schedule-quiescence ()
   "Restart the timer for the current selected EAT update burst."
-  (when (timerp emacsvox-eat--quiescence-timer)
-    (cancel-timer emacsvox-eat--quiescence-timer))
   (let* ((elapsed
           (max 0.0
                (- (float-time)
@@ -190,11 +178,8 @@ TERMINAL-EXITING-P selects the last recorded live position."
                    (and (memq (plist-get emacsvox-eat--mux-request :key) '(escape 27))
                         (not (plist-get emacsvox-eat--screen-snapshot :mux-control)))))
       (setq delay (max delay (- wait-until (float-time)))))
-    (setq emacsvox-eat--quiescence-timer
-          (run-at-time
-           delay nil #'emacsvox-eat--finish-quiescence
-           (current-buffer) emacsvox-eat--generation
-           emacsvox-eat--update-serial))))
+    (emacsvox-eat--arm 'emacsvox-eat--quiescence-timer delay #'emacsvox-eat--cancel-quiescence
+          #'emacsvox-eat--finish-quiescence (current-buffer) emacsvox-eat--generation emacsvox-eat--update-serial)))
 
 (defun emacsvox-eat--discard-automatic-feedback ()
   "Discard only this terminal's locally pending automatic feedback.
@@ -300,10 +285,8 @@ result even when the last key left the visible cells unchanged."
 
 (defun emacsvox-eat--cancel-background-output-burst ()
   "Cancel the pending monitored background-output burst."
-  (when (timerp emacsvox-eat--background-output-timer)
-    (cancel-timer emacsvox-eat--background-output-timer))
-  (setq emacsvox-eat--background-output-timer nil
-        emacsvox-eat--background-output-started-at nil
+  (emacsvox-eat--disarm 'emacsvox-eat--background-output-timer)
+  (setq emacsvox-eat--background-output-started-at nil
         emacsvox-eat--background-output-pending-p nil))
 
 (defun emacsvox-eat--clear-background-monitor-state ()
@@ -321,8 +304,6 @@ result even when the last key left the visible cells unchanged."
 
 (defun emacsvox-eat--schedule-background-output-burst ()
   "Coalesce the current monitored background-output burst."
-  (when (timerp emacsvox-eat--background-output-timer)
-    (cancel-timer emacsvox-eat--background-output-timer))
   (let* ((now (float-time))
          (started-at
           (or emacsvox-eat--background-output-started-at now))
@@ -333,12 +314,10 @@ result even when the last key left the visible cells unchanged."
     (setq emacsvox-eat--background-output-started-at started-at
           emacsvox-eat--background-output-pending-p t
           emacsvox-eat--background-output-serial
-          (1+ emacsvox-eat--background-output-serial)
-          emacsvox-eat--background-output-timer
-          (run-at-time
-           delay nil #'emacsvox-eat--finish-background-output-burst
-           (current-buffer) emacsvox-eat--generation
-           emacsvox-eat--background-output-serial))))
+          (1+ emacsvox-eat--background-output-serial))
+    (emacsvox-eat--arm 'emacsvox-eat--background-output-timer delay #'emacsvox-eat--commit-background-output-burst
+          #'emacsvox-eat--finish-background-output-burst (current-buffer) emacsvox-eat--generation
+          emacsvox-eat--background-output-serial)))
 
 (defun emacsvox-eat--commit-background-output-burst ()
   "Commit one pending background-output burst to the unread count."

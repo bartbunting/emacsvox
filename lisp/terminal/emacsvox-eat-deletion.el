@@ -40,9 +40,6 @@
 (defvar-local emacsvox-eat--deletion-intent nil
   "Observed main-screen deletion awaiting its rendered terminal result.")
 
-(defvar-local emacsvox-eat--deletion-timer nil
-  "Timer that resolves an unobserved terminal deletion with a cue.")
-
 (defvar-local emacsvox-eat--deletion-serial 0
   "Monotonic identity for terminal deletion transactions in this buffer.")
 
@@ -51,10 +48,8 @@
 
 (defun emacsvox-eat--cancel-deletion ()
   "Cancel and forget the current observed terminal deletion."
-  (when (timerp emacsvox-eat--deletion-timer)
-    (cancel-timer emacsvox-eat--deletion-timer))
-  (setq emacsvox-eat--deletion-intent nil
-        emacsvox-eat--deletion-timer nil))
+  (emacsvox-eat--disarm 'emacsvox-eat--deletion-timer)
+  (setq emacsvox-eat--deletion-intent nil))
 
 (defun emacsvox-eat--deletion-intent-current-p (intent)
   "Return non-nil when observed terminal deletion INTENT is current."
@@ -120,10 +115,8 @@ Return its serial, or nil during a multiplexer PREFIX or unsafe input."
              (normalized-count
               (if (integerp count) (max 1 (abs count)) 1)))
         (unless merge-p (emacsvox-eat--resolve-deletion-as-cue))
-        (when (timerp emacsvox-eat--deletion-timer)
-          (cancel-timer emacsvox-eat--deletion-timer))
-        (setq emacsvox-eat--deletion-timer nil
-              emacsvox-eat--deletion-serial
+        (emacsvox-eat--disarm 'emacsvox-eat--deletion-timer)
+        (setq emacsvox-eat--deletion-serial
               (1+ emacsvox-eat--deletion-serial)
               emacsvox-eat--deletion-intent
               (list
@@ -157,16 +150,10 @@ Return its serial, or nil during a multiplexer PREFIX or unsafe input."
              (= serial (plist-get emacsvox-eat--deletion-intent :serial)))
     (setq emacsvox-eat--deletion-intent
           (plist-put emacsvox-eat--deletion-intent :transported t))
-    (when (timerp emacsvox-eat--deletion-timer)
-      (cancel-timer emacsvox-eat--deletion-timer))
-    (setq emacsvox-eat--deletion-timer
-          (run-at-time
-           (max
-            0.0
-            (- (plist-get emacsvox-eat--deletion-intent :deadline)
-               (float-time)))
-           nil #'emacsvox-eat--expire-deletion
-           (current-buffer) emacsvox-eat--generation serial))))
+    (emacsvox-eat--arm 'emacsvox-eat--deletion-timer
+          (max 0.0 (- (plist-get emacsvox-eat--deletion-intent :deadline) (float-time)))
+          #'emacsvox-eat--cancel-deletion #'emacsvox-eat--expire-deletion
+          (current-buffer) emacsvox-eat--generation serial)))
 
 (defun emacsvox-eat--snapshot-row-local-cursor (snapshot row)
   "Return SNAPSHOT's logical cursor offset relative to ROW, or nil."

@@ -30,7 +30,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-session)
+(require 'emacsvox-eat-clock)
 
 (defvar-local emacsvox-eat--interaction-interrupted nil
   "Withhold delayed application feedback until the next terminal input.")
@@ -40,8 +40,7 @@
 
 (defun emacsvox-eat--cancel-activity-action ()
   "Forget this application's pending action without changing its display."
-  (when-let* ((timer (plist-get emacsvox-eat--activity-action :timer)))
-    (cancel-timer timer))
+  (emacsvox-eat--disarm 'emacsvox-eat--activity-timer)
   (setq emacsvox-eat--activity-action nil))
 
 (defun emacsvox-eat--interrupt-activity-action (&optional force)
@@ -70,14 +69,13 @@ whose first action is still unknown.  Resume with the next key."
   "Start PLAN for DELAY seconds and call EXPIRED on timeout.
 Reserve the changing fields before associating the timer with the action.
 All updates must preserve its identity and original deadline."
-  (let ((action (append (list :timer nil :entry nil :partial nil
+  (let ((action (append (list :entry nil :partial nil
                               :deadline (+ (float-time) delay))
                         plan)))
     (emacsvox-eat--cancel-activity-action)
     (setq emacsvox-eat--activity-action action)
-    (setf (plist-get action :timer)
-          (run-at-time delay nil #'emacsvox-eat--expire-activity-action
-                       (current-buffer) emacsvox-eat--generation action expired))
+    (emacsvox-eat--arm 'emacsvox-eat--activity-timer delay #'emacsvox-eat--cancel-activity-action
+          #'emacsvox-eat--expire-activity-action (current-buffer) emacsvox-eat--generation action expired)
     action))
 
 (defvar emacsvox-eat--preparing-input nil

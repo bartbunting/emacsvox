@@ -283,6 +283,7 @@ terminal/emacsvox-eat-screen.elc \
 terminal/emacsvox-eat-layout.elc \
 terminal/emacsvox-eat-session.elc \
 terminal/emacsvox-eat-capture.elc \
+terminal/emacsvox-eat-clock.elc \
 terminal/emacsvox-eat-action.elc \
 terminal/emacsvox-eat-pager.elc \
 terminal/emacsvox-eat-output.elc \
@@ -529,7 +530,7 @@ integrations/emacsvox-agent-shell-tables.elc integrations/emacsvox-agent-shell-n
 integrations/emacsvox-markdown.elc integrations/emacsvox-org.elc: core/emacsvox-table-reader.elc core/emacsvox-text-tree.elc
 
 terminal/emacsvox-eat-capture.elc: terminal/emacsvox-eat-layout.elc terminal/emacsvox-eat-session.elc
-terminal/emacsvox-eat-action.elc: terminal/emacsvox-eat-session.elc
+terminal/emacsvox-eat-action.elc: terminal/emacsvox-eat-clock.elc
 terminal/emacsvox-eat-feedback.elc: terminal/emacsvox-eat-capture.elc terminal/emacsvox-eat-focus.elc
 terminal/emacsvox-eat-editing.elc: terminal/emacsvox-eat-activity.elc
 terminal/emacsvox-eat-completion.elc: terminal/emacsvox-eat-editing.elc
@@ -537,6 +538,7 @@ terminal/emacsvox-eat-deletion.elc: terminal/emacsvox-eat-editing.elc
 terminal/emacsvox-eat-interaction.elc: terminal/emacsvox-eat-mux.elc terminal/emacsvox-eat-completion.elc terminal/emacsvox-eat-deletion.elc
 terminal/emacsvox-eat-decision.elc: terminal/emacsvox-eat-interaction.elc
 terminal/emacsvox-eat-scheduler.elc: terminal/emacsvox-eat-decision.elc
+terminal/emacsvox-eat-clock.elc: terminal/emacsvox-eat-session.elc
 terminal/emacsvox-eat-layout.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-pager.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-output.elc: terminal/emacsvox-eat-screen.elc

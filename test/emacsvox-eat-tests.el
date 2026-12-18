@@ -15,6 +15,7 @@
                   "terminal/emacsvox-eat-layout.el"
                   "terminal/emacsvox-eat-session.el"
                   "terminal/emacsvox-eat-capture.el"
+                  "terminal/emacsvox-eat-clock.el"
                   "terminal/emacsvox-eat-action.el"
                   "terminal/emacsvox-eat-pager.el"
                   "terminal/emacsvox-eat-output.el"
@@ -13975,6 +13976,62 @@ With QUOTE, use the semi-character quoted input command."
       (should (eq emacsvox-eat--last-screen-diff diff))
       (should (eq emacsvox-eat--last-changed-screen snapshot)))))
 
+(ert-deftest emacsvox-eat-mux-no-redraw-check-belongs-to-one-request ()
+  "Deliver a cancelled timer after another request with no intervening redraw."
+  (with-temp-buffer
+    (let ((emacsvox-eat-autospeak t)
+          (emacsvox-eat--alternate-screen-output t)
+          calls results)
+      (cl-letf (((symbol-function 'run-at-time)
+                 (lambda (_delay _repeat callback &rest args)
+                   (push (cons callback args) calls)
+                   (timer-create)))
+                ((symbol-function 'cancel-timer) #'ignore)
+                ((symbol-function 'emacsvox-eat--settle-update)
+                 (lambda (burst) (push (plist-get burst :window-origin) results))))
+        (emacsvox-eat--mux-await-result '(first))
+        (emacsvox-eat--mux-await-result '(second))
+        (should (= 2 (length calls)))
+        (apply (caadr calls) (cdadr calls))
+        (should-not results)
+        (apply (caar calls) (cdar calls))
+        (should (equal results '((second))))
+        (should-not emacsvox-eat--quiescence-timer)))))
+
+(ert-deftest emacsvox-eat-expired-attachment-cannot-inherit-a-redraw ()
+  "An attachment and its replacement on the same frame are distinct."
+  (with-temp-buffer
+    (let ((endpoint 'first) owner call results)
+      (cl-letf (((symbol-function 'emacsvox-frame-speech-endpoint)
+                 (lambda (&optional _frame) endpoint))
+                ((symbol-function 'emacsvox-frame-speech-call)
+                 (lambda (target fn &rest args)
+                   (when (eq target endpoint)
+                     (let ((old owner))
+                       (unwind-protect
+                           (progn (setq owner target) (apply fn args))
+                         (setq owner old))))))
+                ((symbol-function 'run-at-time)
+                 (lambda (_delay _repeat callback &rest args)
+                   (setq call (cons callback args))
+                   (timer-create)))
+                ((symbol-function 'cancel-timer) #'ignore)
+                ((symbol-function 'emacsvox-eat--settle-update)
+                 (lambda (_burst) (push owner results))))
+        (emacsvox-eat--schedule-quiescence)
+        (setq endpoint 'second)
+        (apply (car call) (cdr call))
+        (should-not results)
+        (should-not emacsvox-eat--quiescence-timer)
+        (emacsvox-eat--schedule-quiescence)
+        (apply (car call) (cdr call))
+        (should (equal results '(second)))
+        (emacsvox-eat--schedule-quiescence)
+        (setq endpoint nil)
+        (apply (car call) (cdr call))
+        (should (equal results '(second)))
+        (should-not emacsvox-eat--quiescence-timer)))))
+
 (ert-deftest emacsvox-eat-screen-observer-has-an-absolute-burst-deadline ()
   "Continuous repaint cannot postpone screen classification indefinitely."
   (with-temp-buffer
@@ -13993,12 +14050,13 @@ With QUOTE, use the semi-character quoted input command."
                    'test-timer)))
         (emacsvox-eat--schedule-quiescence))
       (should (< (abs (- scheduled-delay 0.02)) 0.000001))
-      (should
-       (equal
-        (cdr scheduled-arguments)
-        (list #'emacsvox-eat--finish-quiescence
-              (current-buffer) 3 8)))
-      (setq emacsvox-eat--quiescence-timer nil))))
+      (should-not (car scheduled-arguments))
+      (let (settled)
+        (cl-letf (((symbol-function 'emacsvox-eat--settle-update)
+                   (lambda (_burst) (setq settled t))))
+          (apply (cadr scheduled-arguments) (cddr scheduled-arguments))
+          (should settled)
+          (should-not emacsvox-eat--quiescence-timer))))))
 
 (ert-deftest emacsvox-eat-screen-observer-is-chunk-boundary-independent ()
   "Split text and escape sequences converge on the same final screen diff."

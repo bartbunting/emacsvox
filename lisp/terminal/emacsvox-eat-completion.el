@@ -39,9 +39,6 @@
 (defvar-local emacsvox-eat--completion-snapshot nil
   "Generation-scoped public screen state captured before terminal Tab input.")
 
-(defvar-local emacsvox-eat--completion-timer nil
-  "Timer that expires `emacsvox-eat--completion-snapshot'.")
-
 (defvar-local emacsvox-eat--completion-serial 0
   "Monotonic identity for terminal completion transactions in this buffer.")
 
@@ -67,21 +64,15 @@
              :serial emacsvox-eat--completion-serial
              :started-at started-at
              :deadline deadline
-             :screen screen)
-            emacsvox-eat--completion-timer
-            (run-at-time
-             emacsvox-eat--completion-timeout nil
-             #'emacsvox-eat--expire-completion
-             (current-buffer) emacsvox-eat--generation
-             emacsvox-eat--completion-serial)))))
+             :screen screen))
+      (emacsvox-eat--arm 'emacsvox-eat--completion-timer emacsvox-eat--completion-timeout nil
+            #'emacsvox-eat--expire-completion (current-buffer) emacsvox-eat--generation emacsvox-eat--completion-serial))))
 
 (defun emacsvox-eat--cancel-completion (&optional reset)
   "Cancel pending completion and on RESET forget earlier candidate lists."
   (when reset (setq emacsvox-eat--last-completion-output nil))
-  (when (timerp emacsvox-eat--completion-timer)
-    (cancel-timer emacsvox-eat--completion-timer))
-  (setq emacsvox-eat--completion-snapshot nil
-        emacsvox-eat--completion-timer nil))
+  (emacsvox-eat--disarm 'emacsvox-eat--completion-timer)
+  (setq emacsvox-eat--completion-snapshot nil))
 
 (defun emacsvox-eat--expire-completion (buffer generation serial)
   "Expire BUFFER's terminal completion identified by GENERATION and SERIAL."
@@ -92,8 +83,7 @@
                  (= serial emacsvox-eat--completion-serial)
                  (= serial
                     (plist-get emacsvox-eat--completion-snapshot :serial)))
-        (setq emacsvox-eat--completion-snapshot nil
-              emacsvox-eat--completion-timer nil)))))
+        (emacsvox-eat--cancel-completion)))))
 
 (defun emacsvox-eat--completion-current-p ()
   "Return non-nil when the terminal completion transaction is current."
