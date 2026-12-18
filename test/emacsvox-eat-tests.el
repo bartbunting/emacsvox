@@ -30,6 +30,7 @@
                   "terminal/emacsvox-eat-patch.el"
                   "terminal/emacsvox-eat-presentation.el"
                   "terminal/emacsvox-eat-activity.el"
+                  "terminal/emacsvox-eat-editing.el"
                   "terminal/emacsvox-eat-tmux.el"
                   "terminal/emacsvox-eat-gnu-screen.el"
                   "terminal/emacsvox-eat-mux.el"
@@ -1824,7 +1825,7 @@ the simulated clock by that many seconds."
                  (lambda () (push 'line events)))
                 ((symbol-function 'emacsvox-speak-this-char)
                  (lambda (character) (push character events))))
-        (emacsvox-eat--speak-input-correlated-update (point) nil))
+        (emacsvox-eat--speak-input-correlated-update (point) nil emacsvox-eat--pending-screen-diff))
       (should-not emacsvox-eat--recent-input)
       (should-not events))))
 
