@@ -662,6 +662,27 @@ tests on Emacs 30.2. Both had the same failure in
 =eat-test-character-sets= on Emacs 31.0.90. The patched combined
 revision passed all 64 of its tests on both versions.
 
+** U-10. High. Deleting through the bottom margin can add a row or fail.
+
+Reproduced on 2026-12-19. The [[*U-09. High. Editing lines in a lower pane can damage the display.][scrolling bound]] limits the count
+correctly. A separate problem occurs when the deletion reaches the
+bottom margin and EAT needs to insert replacement lines. EAT backs
+up one row before inserting them.
+
+- In a 47-row alternate screen containing numbered lines, set the
+  margins to rows 1 and 45. Delete 45 lines at row 1. There is no
+  previous line. EAT passes a negative count to the function that
+  inserts newlines and signals
+  =wrong-type-argument wholenump -1=.
+- Start with the same display and the default margins. At row 47,
+  select a blue background and delete one line. The newline before
+  this row is already present. EAT adds another, leaving 48 rows.
+
+Both examples fail in 0.9.4 with or without the first patch.
+Of the three forks with the corrected bound, only the lite branch
+passed the additional checks on Emacs 30.2 and 31.0.90. See the
+[[https://github.com/blahgeek/emacs-eat/commit/c019ff959b81f1501ef302dfade4e7504e153271][first-row fix]] and the [[https://github.com/blahgeek/emacs-eat/commit/970a1b0806d87ad81923e461f0d7174a938f7a5c][follow-up for the extra row]].
+
 ** Upstream and fork comparison
 
 On 2026-12-16 [[https://elpa.nongnu.org/nongnu/eat.html][NonGNU ELPA]] listed 0.9.4 at =c91451f2d= as stable.
@@ -688,24 +709,31 @@ stable shell scripts and terminal descriptions. These comparisons
 tested the Lisp only. The combined fork also had separate checks
 using its complete package.
 
-For [[*U-09. High. Editing lines in a lower pane can damage the display.][lower-pane scrolling]], the 2026-12-19 check covered the default
-branch tips of all 47 Codeberg forks listed by the original project,
-selected development branches and 14 GitHub copies. The original
-master, the combined test revision and the current fuzy and Stebalien
-defaults still had the faulty calculation. Three branches had the
-correct bound in both functions.
+For [[*U-09. High. Editing lines in a lower pane can damage the display.][lower-pane scrolling]], the 2026-12-19 comparison covered 121
+branches in the original project and all 47 forks listed on
+Codeberg. These pointed to 64 distinct commits. Of these, 62 still
+had the faulty calculation, including the original master and the
+combined test revision. Checking 14 GitHub copies added one more
+implementation with the correct bound. The following three branches
+had the correction in both functions.
 
-- [[https://codeberg.org/teapotonmars/emacs-eat/commit/92212eef10676846313196104caeb18cb3522cb1][Emma Liddell's change]] includes a short regression test with a
-  footer below the scrolling region.
-- [[https://github.com/lucasec/emacs-eat/commit/73e68fb5f13e7dd67d86d8253e27442b59b2d26f][Lucas Christian's change]] describes a Neovim failure. Its tests
-  cover insertion and deletion, including excessive counts. The
-  Codeberg and GitHub development branches had identical =eat.el=.
+- [[https://codeberg.org/teapotonmars/emacs-eat/commit/92212eef10676846313196104caeb18cb3522cb1][Emma Liddell's change]] on =teapotonmars/master= includes a short
+  regression test with a footer below the scrolling region.
+- [[https://github.com/lucasec/emacs-eat/commit/73e68fb5f13e7dd67d86d8253e27442b59b2d26f][Lucas Christian's change]] on =lucasec/development= describes a Neovim
+  failure. Its tests cover insertion and deletion, including excessive
+  counts. The Codeberg and GitHub branches had identical =eat.el=.
 - [[https://github.com/blahgeek/emacs-eat/tree/lite][The lite branch]] also has the corrected bound. Its feature set
   differs from the package used for the integration tests.
 
-Use issue 111 to share the reproducer and link the related viewer
-report. The combined branch can take the focused fix and test
-without adopting the other changes in these forks.
+All three passed the 200 display and cursor comparisons on Emacs
+30.2 and 31.0.90. Each run loaded that branch's =eat.el= in a fresh
+process with only Compat and the test added. This check covers the
+scrolling bound only.
+
+[[https://elpa.nongnu.org/nongnu/eat.html][NonGNU ELPA]] lists Akib Azmain Turja as the package maintainer. Use
+[[https://codeberg.org/akib/emacs-eat/issues/111][issue 111]] to share the reproducer and link the related viewer report.
+[[https://codeberg.org/benthamite/emacs-eat/src/branch/combined-open-prs][Pablo Stafforini's combined branch]] can take the focused fix and
+test independently of the other changes in these forks.
 
 * Decisions
 
