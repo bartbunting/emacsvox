@@ -10401,8 +10401,9 @@ Never query or change a sound device from the speech integration.
 @node emacsvox-eat-mux
 @section emacsvox-eat-mux
 
-Use the same display readers for inner and outer controls.  Return a
-proposed active view and the matching outer geometry in one result.
+Interpret delivered keys and visible replies at the same level of
+a nested display.  The caller owns pending input, deadlines and
+presentation.  These operations never send keys or start a timer.
 
 @node emacsvox-eat-nano
 @section emacsvox-eat-nano

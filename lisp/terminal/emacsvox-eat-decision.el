@@ -313,12 +313,7 @@ recorded live position instead of consulting the deleted cursor."
                diff :alternate-screen-transitions
                alternate-screen-transitions)))
       (when-let* ((mux-request) (emacsvox-eat--alternate-screen-output)
-                  ((or (equal alternate-screen-transitions '(nil))
-                       (and (equal alternate-screen-transitions '(nil t))
-                            (eq (plist-get mux-request :command) 'lock))))
-                  (exit (if (eq (plist-get mux-request :tool) 'screen)
-                            (emacsvox-eat--gnu-screen-exit snapshot mux-request)
-                          (emacsvox-eat--tmux-exit snapshot mux-request))))
+                  (exit (emacsvox-eat--mux-exit snapshot mux-request alternate-screen-transitions)))
         (setq diff (plist-put diff :mux-exit exit)))
       (setq diff (emacsvox-eat--settled-movement baseline snapshot diff
                                                  (plist-get burst :navigation) (plist-get burst :deletion)))

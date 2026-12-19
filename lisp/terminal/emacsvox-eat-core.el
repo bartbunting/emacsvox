@@ -212,6 +212,8 @@ Other commands can interrupt speech internally while sending a key."
                        (emacsvox-eat--resume-notice-motion (plist-get snapshot :mux-control) before new outer))
                   snapshot))
          (prior (plist-get old :mux-control))
+         (mux (and new (emacsvox-eat--mux-update
+                        old new (unless (plist-get views :drop-request) (emacsvox-eat--mux-current-request)))))
          (navigation (and new (emacsvox-eat--current-navigation-intent)))
          (window-changed (emacsvox-eat--window-changed-p old new))
          (profile-origin (or emacsvox-eat--pending-profile-origin emacsvox-eat-application-profile))
@@ -221,22 +223,18 @@ Other commands can interrupt speech internally while sending a key."
     (when (plist-get views :drop-request) (emacsvox-eat--take-mux-request))
     (when inactive (emacsvox-eat--publish-views snapshot outer))
     (when (and new (not inactive))
-      (when (and (or (plist-get new :screen-notice)
-                     (and (or prior control) (not (equal prior control))
-                          (or (not (eq (plist-get prior :kind) (plist-get control :kind)))
-                              (emacsvox-eat--mux-current-request))))
+      (when (and (plist-get mux :changed)
                  (plist-get new :alternate-screen)
                  emacsvox-eat--alternate-screen-output
                  (not emacsvox-eat--interaction-interrupted)
                  (emacsvox-eat--automatic-eligible-p))
         ;; An empty Screen region already carries its new bounds. Keep
         ;; the starting rectangle until its removal or split settles.
-        (setq origin (or emacsvox-eat--pending-window-origin (emacsvox-eat--mux-path (or prior control))
-                         (emacsvox-eat--mux-path emacsvox-eat--mux-request))))
+        (setq origin (or emacsvox-eat--pending-window-origin (plist-get mux :origin))))
       ;; A failed move consumes the key without leaving the current pane.
       ;; Only repeat an identical notice in response to fresh input.
-      (when (and (plist-get new :tmux-notice)
-                 (or (not (equal (plist-get old :tmux-notice) (plist-get new :tmux-notice)))
+      (when (and (plist-get mux :motion)
+                 (or (eq (plist-get mux :motion) 'new)
                      (and emacsvox-eat--recent-input
                           (<= (float-time) (caddr emacsvox-eat--recent-input)))
                      (plist-get (emacsvox-eat--profile-evidence) :input)))

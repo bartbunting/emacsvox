@@ -676,10 +676,69 @@ enclosing pane.  Compare the path again before extracting any text."
                      (if (eq tool 'tmux) "pane" "region")))
      " ")))
 
+(defun emacsvox-eat--mux-name (tool)
+  "Return the spoken name of a recognised multiplexer TOOL."
+  (pcase tool ('tmux "tmux") ('screen "GNU Screen")))
+
+(defun emacsvox-eat--row-range-label (start end)
+  "Return a human one-based row label for zero-based START through END."
+  (if (= start end)
+      (format "row %d" (1+ start))
+    (format "rows %d through %d" (1+ start) (1+ end))))
+
+(defun emacsvox-eat--layout-coordinates (bounds row column)
+  "Describe BOUNDS relative to terminal offsets ROW and COLUMN."
+  (pcase-let ((`(,top ,left ,bottom ,right) bounds))
+    (concat ", " (emacsvox-eat--row-range-label (+ row top) (+ row bottom -1))
+            (if (= (1+ left) right)
+                (format ", column %d" (+ column right))
+              (format ", columns %d through %d" (+ column left 1) (+ column right))))))
+
+(defun emacsvox-eat--layout-window (location details row column)
+  "Describe one LOCATION at ROW and COLUMN with optional coordinate DETAILS."
+  (pcase-let* ((`(,id ,window ,focus ,dividers ,title ,regions) location)
+               (tmux (eq (car id) 'tmux))
+               (single (equal window focus)))
+    (concat
+     (emacsvox-eat--mux-name (car id))
+     (when (and (or tmux single) (emacsvox-eat--identified-window-p id))
+       (concat " window " (car (last id)) (when title (concat ", " title))))
+     ". "
+     (cond
+      ((or single (eq dividers 'zoomed))
+       (concat (cond ((eq dividers 'zoomed) "Zoomed pane")
+                     ((equal id '(screen nil)) "One region, empty")
+                     (tmux "One pane") (t "One region"))
+               (when details (emacsvox-eat--layout-coordinates window row column)) "."))
+      ((not regions) "Region boundaries uncertain.")
+      (t
+       (concat
+        (format "%d %s. " (length regions) (if tmux "panes" "regions"))
+        (mapconcat
+         (lambda (region)
+           (pcase-let ((`(,bounds ,label ,region-id ,name) region))
+             (concat (upcase (substring label 0 1)) (substring label 1)
+                     (unless tmux
+                       (if (cadr region-id)
+                           (concat ", window " (cadr region-id) (when name (concat ", " name)))
+                         ", empty"))
+                     (when (equal bounds focus) ", selected")
+                     (when details (emacsvox-eat--layout-coordinates bounds row column))
+                     ".")))
+         regions " ")))))))
+
+(defun emacsvox-eat--blank-location (screen control)
+  "Return the location of a confirmed empty region in SCREEN for CONTROL."
+  (pcase-let* ((`(,id ,window ,bounds) (car (plist-get control :origin)))
+               (area (list :window id :top (car window) :bottom (nth 2 window)))
+               (regions (unless (equal bounds window)
+                          (emacsvox-eat--visible-regions screen area id window bounds))))
+    (list id window bounds nil nil regions)))
+
 (defun emacsvox-eat--location-description (location)
   "Describe LOCATION for review without the session or window title."
   (pcase-let ((`(,id ,window ,bounds . ,_) location))
-    (concat (if (eq (car id) 'tmux) "tmux" "GNU Screen")
+    (concat (emacsvox-eat--mux-name (car id))
             (when (emacsvox-eat--identified-window-p id)
               (concat " window " (car (last id))))
             (when (eq (nth 3 location) 'zoomed) ", zoomed")

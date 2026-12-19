@@ -671,8 +671,9 @@ File: emacsvox-reference.info,  Node: emacsvox-eat-mux,  Next: emacsvox-eat-nano
 2.153 emacsvox-eat-mux
 ======================
 
-Use the same display readers for inner and outer controls.  Return a
-proposed active view and the matching outer geometry in one result.
+Interpret delivered keys and visible replies at the same level of a
+nested display.  The caller owns pending input, deadlines and
+presentation.  These operations never send keys or start a timer.
 
 
 File: emacsvox-reference.info,  Node: emacsvox-eat-nano,  Next: emacsvox-eat-nano-display,  Prev: emacsvox-eat-mux,  Up: Emacsvox Commands And Options

@@ -187,12 +187,18 @@ Profiles split detection, editing and presentation across libraries."
       (puthash (car item) nil edges)
       (when (memq (cadr item) '(defun defmacro defsubst cl-defun))
         (puthash (caddr item) (car item) owners)))
+    ;; Check the defining library.  Geometry helpers can also have
+    ;; program-specific names but do not interpret the delivered key.
+    (dolist (reader '(emacsvox-eat-tmux emacsvox-eat-gnu-screen))
+      (should-not (eq (gethash reader edges 'absent) 'absent))
+      (puthash reader 'emacsvox-eat-mux routes))
     (dolist (item (append (emacsvox-eat-boundary--reader-references forms owners routes) forms))
       (let ((library (car item)))
         (emacsvox-eat-boundary--walk
          (cdr item)
          (lambda (form)
-           (when (and (eq library 'emacsvox-eat-lifecycle)
+           (when (and (memq library '(emacsvox-eat-lifecycle emacsvox-eat-mux
+                                      emacsvox-eat-tmux emacsvox-eat-gnu-screen))
                       (or (memq (car form) '(run-at-time run-with-timer run-with-idle-timer))
                           (and (memq (car form) '(current-time float-time)) (null (cdr form)))))
              (ert-fail (list library 'uses-live-clock (car form))))

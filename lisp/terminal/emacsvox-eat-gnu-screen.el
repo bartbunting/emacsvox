@@ -338,6 +338,14 @@ the grid and put the key first."
                         (mapconcat #'emacsvox-eat--gnu-screen-key (split-string keys) " or ")) cells)))
       (if cells (string-join (nreverse cells) ". ") (string-trim row)))))
 
+(defun emacsvox-eat--gnu-screen-describe (control)
+  "Describe CONTROL for active review, including the bindings on a help page."
+  (if-let* ((rows (plist-get control :rows)))
+      (list :rows (if (eq (plist-get control :kind) 'help)
+                      (cons "After control a" (mapcar #'emacsvox-eat--gnu-screen-binding-row rows))
+                    rows))
+    (plist-get control :text)))
+
 (defun emacsvox-eat--gnu-screen-page (region command prior)
   "Identify a help or licence page in REGION for COMMAND following PRIOR."
   (when (memq command '(help license))

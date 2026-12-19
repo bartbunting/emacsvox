@@ -273,14 +273,8 @@ An unresolved split must never widen the request to a whole terminal."
     (cond
      ((null screen) "No terminal screen snapshot is available")
      ((plist-get screen :mux-control)
-      (let ((control (plist-get screen :mux-control)))
-        (if-let* ((rows (plist-get control :rows))
-                  ((eq (plist-get control :tool) 'screen)))
-            (emacsvox-eat--bounded-review-output
-             (if (eq (plist-get control :kind) 'help)
-                 (cons "After control a" (mapcar #'emacsvox-eat--gnu-screen-binding-row rows))
-               rows))
-          (plist-get control :text))))
+      (emacsvox-eat--render-description (emacsvox-eat--mux-describe (plist-get screen :mux-control))
+                                       #'emacsvox-eat--bounded-review-output))
      ((or (null size) (memq (caar layout) '(uncertain multiplexer)) emacsvox-eat--profile-suspended
           (plist-get activity :incomplete) (plist-get screen :activity-exit)) uncertain)
      ((emacsvox-eat--tracked-action) uncertain)
@@ -336,17 +330,7 @@ use row or frozen screen review.  In frozen review read the captured area."
     ('question "Question or choice selected for speech")
     ('status "Status selected for speech")
     ('screen-transition "Screen change selected for speech")
-    ('tmux-position "tmux position selected for speech")
-    ('tmux-question "tmux question selected for speech")
-    ('tmux-cancelled "tmux cancellation selected for speech")
-    ('tmux-control "tmux control selected for speech")
-    ('tmux-request "tmux request sent, result unconfirmed")
-    ('tmux-window-notice "tmux window notice selected for speech")
-    ('screen-position "GNU Screen position selected for speech")
-    ('screen-question "GNU Screen question selected for speech")
-    ('screen-cancelled "GNU Screen cancellation selected for speech")
-    ('screen-control "GNU Screen control selected for speech")
-    ('screen-request "GNU Screen request sent, result unconfirmed")
+    ((app emacsvox-eat--mux-explanation (and explanation (pred stringp))) explanation)
     ((or 'collected-output 'screen-output) "Output selected for speech")
     ('running-output-throttled "Latest line mode is spacing out updates")
     ('continuity-unproven "Could not separate new output from existing text")
@@ -378,20 +362,15 @@ session names and application text."
            ((null screen) "No retained screen")
            (direct "Direct EAT")
            (locations (mapconcat #'emacsvox-eat--location-description (reverse locations) " inside "))
-           (control (if (eq (plist-get control :tool) 'screen) "GNU Screen controls" "tmux controls"))
+           (control (concat (emacsvox-eat--mux-name (plist-get control :tool)) " controls"))
            ((eq (caar layout) 'multiplexer) "Multiplexer controls")
            ((eq (caar layout) 'uncertain) "Layout uncertain")
-           ((eq (or (caar layout) (car (plist-get area :window))) 'tmux) "tmux")
-           ((eq (or (caar layout) (car (plist-get area :window))) 'screen) "GNU Screen")
+           ((emacsvox-eat--mux-name (or (caar layout) (car (plist-get area :window)))))
            (alternate "Unidentified alternate screen")
            (t "Main screen")))
          (kind
           (cond
-           (control (or (plist-get control :title) (plist-get control :heading)
-                        (pcase (plist-get control :kind)
-                          ('confirm "Question") ('numbers "Pane numbers") ('clock "Clock")
-                          ('blank "Empty region") ('notice "Message")
-                          (_ "Control"))))
+           (control (emacsvox-eat--mux-control-label control))
            (profile (if emacsvox-eat--profile-suspended "Waiting for editor evidence" (plist-get profile :label)))
            ((emacsvox-eat--activity-label activity))
            ((plist-get screen :reply-question) "Question")
@@ -430,8 +409,8 @@ session names and application text."
             (if (eq emacsvox-eat--alternate-screen-output 'automatic)
                 "Automatic output needs a recognised window" "Alternate output is off"))
            ((and (eq emacsvox-eat-verbosity 'terse) (not profile)
-                 (not (memq emacsvox-eat--last-decision
-                            '(prompt-cue prompt-text prompt-silent tmux-position tmux-window-notice screen-position))))
+                 (not (memq emacsvox-eat--last-decision '(prompt-cue prompt-text prompt-silent)))
+                 (not (emacsvox-eat--mux-position-p emacsvox-eat--last-decision 'include-notices)))
             "Terse output")
            ((plist-get activity :incomplete) "Incomplete display held for review")
            (t (emacsvox-eat--decision-description emacsvox-eat--last-decision)))))
@@ -451,61 +430,6 @@ interrupted before playback.  In frozen review use the captured decision."
      (emacsvox-eat--ensure-review-context #'emacsvox-eat--explain-view))
    'output-navigation))
 
-(defun emacsvox-eat--row-range-label (start end)
-  "Return a human one-based row label for zero-based START through END."
-  (if (= start end)
-      (format "row %d" (1+ start))
-    (format "rows %d through %d" (1+ start) (1+ end))))
-
-(defun emacsvox-eat--layout-coordinates (bounds row column)
-  "Describe BOUNDS relative to terminal offsets ROW and COLUMN."
-  (pcase-let ((`(,top ,left ,bottom ,right) bounds))
-    (concat ", " (emacsvox-eat--row-range-label (+ row top) (+ row bottom -1))
-            (if (= (1+ left) right)
-                (format ", column %d" (+ column right))
-              (format ", columns %d through %d" (+ column left 1) (+ column right))))))
-
-(defun emacsvox-eat--layout-window (location details row column)
-  "Describe one LOCATION at ROW and COLUMN with optional coordinate DETAILS."
-  (pcase-let* ((`(,id ,window ,focus ,dividers ,title ,regions) location)
-               (tmux (eq (car id) 'tmux))
-               (single (equal window focus)))
-    (concat
-     (if tmux "tmux" "GNU Screen")
-     (when (and (or tmux single) (emacsvox-eat--identified-window-p id))
-       (concat " window " (car (last id)) (when title (concat ", " title))))
-     ". "
-     (cond
-      ((or single (eq dividers 'zoomed))
-       (concat (cond ((eq dividers 'zoomed) "Zoomed pane")
-                     ((equal id '(screen nil)) "One region, empty")
-                     (tmux "One pane") (t "One region"))
-               (when details (emacsvox-eat--layout-coordinates window row column)) "."))
-      ((not regions) "Region boundaries uncertain.")
-      (t
-       (concat
-        (format "%d %s. " (length regions) (if tmux "panes" "regions"))
-        (mapconcat
-         (lambda (region)
-           (pcase-let ((`(,bounds ,label ,region-id ,name) region))
-             (concat (upcase (substring label 0 1)) (substring label 1)
-                     (unless tmux
-                       (if (cadr region-id)
-                           (concat ", window " (cadr region-id) (when name (concat ", " name)))
-                         ", empty"))
-                     (when (equal bounds focus) ", selected")
-                     (when details (emacsvox-eat--layout-coordinates bounds row column))
-                     ".")))
-         regions " ")))))))
-
-(defun emacsvox-eat--blank-location (screen control)
-  "Return the location of a confirmed empty region in SCREEN for CONTROL."
-  (pcase-let* ((`(,id ,window ,bounds) (car (plist-get control :origin)))
-               (area (list :window id :top (car window) :bottom (nth 2 window)))
-               (regions (unless (equal bounds window)
-                          (emacsvox-eat--visible-regions screen area id window bounds))))
-    (list id window bounds nil nil regions)))
-
 (defun emacsvox-eat--layout-description (screen details)
   "Describe visible windows in retained SCREEN with optional DETAILS.
 Only the selected path can expose a nested multiplexer."
@@ -521,9 +445,7 @@ Only the selected path can expose a nested multiplexer."
                      (or (not parents) local)
                      (emacsvox-eat--blank-location (or local screen) (or (plist-get control :local) control))))
          (covered (when (and control (not blank))
-                    (if (eq (plist-get control :tool) 'screen)
-                        "GNU Screen controls cover the layout."
-                      "tmux controls cover the layout."))))
+                    (concat (emacsvox-eat--mux-name (plist-get control :tool)) " controls cover the layout."))))
     (when parents (setq locations (seq-take locations (length parents))))
     (when blank (setq locations (append locations (list blank))))
     (cond
@@ -1199,10 +1121,7 @@ The command never captures mutable live terminal-buffer text."
         nil)
     (let* ((source (current-buffer))
            (control (plist-get emacsvox-eat--screen-snapshot :mux-control))
-           (gnu (eq (plist-get control :tool) 'screen))
-           (page-start (when (and gnu (memq (plist-get control :kind) '(help license)))
-                         (+ (car (nth 2 (car (plist-get control :origin))))
-                            (cl-loop for parent in (plist-get control :parents) sum (car (nth 2 parent))))))
+           (placement (emacsvox-eat--mux-review-placement control))
            (snapshot
             (emacsvox-eat-review--copy-data
                  (or emacsvox-eat--outer-screen emacsvox-eat--screen-snapshot)))
@@ -1235,10 +1154,8 @@ The command never captures mutable live terminal-buffer text."
                     navigation-delivery-key)
         (emacsvox-eat-review--render 'screen)
         (emacsvox-eat-review--goto-row
-         (or page-start (plist-get snapshot :cursor-row) 0)))
-      ;; Splitting the EAT window resizes the terminal.  Screen can
-      ;; dismiss its help or chooser as soon as that happens.
-      (if gnu (pop-to-buffer-same-window buffer) (pop-to-buffer buffer))
+         (or (plist-get placement :row) (plist-get snapshot :cursor-row) 0)))
+      (if (plist-get placement :same-window) (pop-to-buffer-same-window buffer) (pop-to-buffer buffer))
       (emacsvox-eat--submit
        (concat
         "Frozen screen review opened. "

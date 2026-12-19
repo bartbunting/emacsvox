@@ -81,13 +81,9 @@ Keep this through a Terminal override.  Omit the prompt and command.")
     (when discard-prefix (setq emacsvox-eat--mux-prefix nil))))
 
 (defun emacsvox-eat--keep-opening-hint (request reason)
-  "After acknowledging REQUEST with REASON, allow a delayed control to open."
-  (pcase reason
-    ('tmux-request
-     (setq emacsvox-eat--mux-request
-           (emacsvox-eat--tmux-opening-hint request (caar (plist-get request :origin)))))
-    ('screen-request
-     (setq emacsvox-eat--mux-request (emacsvox-eat--gnu-screen-opening-hint request)))))
+  "Keep the opening hint for REQUEST after acknowledging it with REASON."
+  (when-let* ((hint (emacsvox-eat--mux-opening-hint request reason)))
+    (setq emacsvox-eat--mux-request hint)))
 
 (defun emacsvox-eat--mux-input-ready-p (count)
   "Whether a single delivered multiplexer input of COUNT copies can be followed."
@@ -107,9 +103,7 @@ ACTION identifies a deletion or submission of COUNT keys.  Never
 record a confirmation answer as field input."
   (when (emacsvox-eat--mux-input-ready-p count)
     (let* ((tool (plist-get control :tool))
-           (intent (if (eq tool 'screen)
-                       (emacsvox-eat--gnu-screen-control-action control event)
-                     (emacsvox-eat--tmux-control-action control event)))
+           (intent (emacsvox-eat--mux-control-action control event))
            (wait (plist-get intent :wait-until))
            (label (plist-get intent :label))
            (next (plist-get intent :next))
@@ -133,11 +127,6 @@ record a confirmation answer as field input."
                   :edit action :count count :serial emacsvox-eat--update-serial :partial nil :wait-until wait
                   :deadline (emacsvox-eat--mux-deadline wait))))))
 
-(defun emacsvox-eat--mux-input-control ()
-  "Return the visible control that consumes ordinary input, if any."
-  (let ((control (plist-get emacsvox-eat--screen-snapshot :mux-control)))
-    (unless (memq (plist-get control :kind) '(notice blank)) control)))
-
 (defun emacsvox-eat--notice-motion (event count)
   "Defer a single delivered movement EVENT while a notice holds the cursor.
 Ignore repeated input of COUNT copies, text entry and prefix keys."
@@ -159,7 +148,7 @@ Ignore repeated input of COUNT copies, text entry and prefix keys."
               (event (plist-get request :motion))
               ((eq (plist-get request :profile) emacsvox-eat-application-profile))
               ((emacsvox-eat--mux-input-ready-p 1))
-              (old (emacsvox-eat--gnu-screen-resume prior before new outer))
+              (old (emacsvox-eat--mux-resume-motion prior before new outer))
               ((or (not (emacsvox-eat--profile-reader))
                    (and (emacsvox-eat--profile-call :visible old) (emacsvox-eat--profile-call :visible new)))))
     (setq emacsvox-eat--mux-request nil)
@@ -171,65 +160,32 @@ Ignore repeated input of COUNT copies, text entry and prefix keys."
        (emacsvox-eat--navigation-direction event) (emacsvox-eat--input-navigation-unit event 1) old))
     old))
 
-(defconst emacsvox-eat--mux-prefix-keys '((?\C-a . screen) (?\C-b . tmux))
-  "Default prefix events and the programs that consume them.")
-
-(defun emacsvox-eat--mux-claim-prefix (tool available start)
-  "Track a prefix for the first TOOL in AVAILABLE at or below START."
-  (when-let* (((< start (length available)))
-              (level (cl-position tool available :key #'caar :start start)))
-    (setq emacsvox-eat--mux-prefix
-          (cons emacsvox-eat--generation (seq-take available (1+ level))))))
-
-(defun emacsvox-eat--mux-prefix-command (binding event path parents)
-  "Remember BINDING for EVENT on PATH below PARENTS until the display settles."
-  (let* ((screen emacsvox-eat--screen-snapshot)
-         (origin (nthcdr (length parents) path))
-         (tool (caaar origin))
-         (command (cadr binding))
-         (wait (and (eq tool 'screen) (emacsvox-eat--gnu-screen-wait-until screen command event (float-time)))))
-    ;; Starting a shell can outlast a normal redraw.  The first reply
-    ;; replaces this wait with the ordinary settling interval.
-    (when (eq command 'create)
-      (setq wait (max (or wait 0) (+ (float-time) emacsvox-eat--quiescence-maximum-delay))))
+(defun emacsvox-eat--track-mux-command (request now)
+  "Assign REQUEST to this update and allow time for a redraw from NOW."
+  (let ((wait (plist-get request :wait-until)))
+    ;; A new shell can take longer to start than a typical redraw.
+    (when (eq (plist-get request :command) 'create)
+      (setq wait (max (or wait 0) (+ now emacsvox-eat--quiescence-maximum-delay))))
     (setq emacsvox-eat--mux-request
-          (list :tool tool :key event :command command :label (nth 2 binding)
-                :parents parents :origin origin :serial emacsvox-eat--update-serial :wait-until wait
-                :notice (and (plist-get screen :tmux-notice) t)
-                :mark (when (eq command 'mark)
-                        (emacsvox-eat--tmux-mark
-                         (emacsvox-eat--mux-inside (or emacsvox-eat--outer-screen screen) parents)))
-                :deadline (emacsvox-eat--mux-deadline wait)))))
+          (append (plist-put request :wait-until wait)
+                  (list :serial emacsvox-eat--update-serial :deadline (emacsvox-eat--mux-deadline wait))))))
 
 (defun emacsvox-eat--mux-pane-key (event count)
-  "Follow EVENT with COUNT copies through the visible window path.
-An outer prefix can interrupt an inner control.  When the outer
-program forwards its prefix, follow the key below that program.
-Only observe the delivered input, never send a second key."
-  (let ((prefix emacsvox-eat--mux-prefix)
-        (owner (alist-get event emacsvox-eat--mux-prefix-keys))
-        (screen emacsvox-eat--screen-snapshot))
+  "Track a delivered EVENT with COUNT copies without sending a second key."
+  (let ((prefix emacsvox-eat--mux-prefix))
     (setq emacsvox-eat--mux-prefix nil)
-    (when-let* (((or prefix owner))
+    (when-let* (((or prefix (assq event emacsvox-eat--mux-prefix-keys)))
                 ((emacsvox-eat--mux-input-ready-p count))
-                (path (or (emacsvox-eat--mux-path (plist-get screen :mux-control))
-                          (emacsvox-eat--window-locations screen emacsvox-eat--outer-screen))))
-      (let* ((control (emacsvox-eat--mux-input-control))
-             (available (if control (plist-get control :parents) path)))
-        (if (not prefix)
-            (emacsvox-eat--mux-claim-prefix owner available 0)
-          (when-let* (((emacsvox-eat--mux-prefix-current-p prefix emacsvox-eat--generation available))
-                      (tool (caaar (last prefix)))
-                      (binding (if (eq tool 'screen) (emacsvox-eat--gnu-screen-binding event)
-                                 (emacsvox-eat--tmux-binding event))))
-            (let ((forward (and (eq (cadr binding) 'send-prefix)
-                                (car (rassq tool emacsvox-eat--mux-prefix-keys)))))
-              (cond
-               ((and forward (emacsvox-eat--mux-claim-prefix tool available (length (cdr prefix)))))
-               ((and forward control)
-                (emacsvox-eat--mux-control-key control forward (emacsvox-eat--raw-input-action forward) count))
-               (t (emacsvox-eat--mux-prefix-command binding event path (butlast (cdr prefix)))))))
-          t)))))
+                (now (float-time))
+                (route (emacsvox-eat--mux-key
+                        event prefix emacsvox-eat--generation emacsvox-eat--screen-snapshot
+                        emacsvox-eat--outer-screen now)))
+      (setq emacsvox-eat--mux-prefix (plist-get route :prefix))
+      (when-let* ((key (plist-get route :forward)))
+        (emacsvox-eat--mux-control-key (plist-get route :control) key (emacsvox-eat--raw-input-action key) count))
+      (when-let* ((request (plist-get route :request)))
+        (emacsvox-eat--track-mux-command request now))
+      t)))
 
 (defun emacsvox-eat--accept-profile-key (event count screen)
   "Give a delivered EVENT with COUNT to the profile that owned SCREEN."
@@ -240,7 +196,7 @@ Only observe the delivered input, never send a second key."
   "Follow delivered EVENT and ACTION with COUNT through the visible levels.
 Return the path to settle even if this control produces no redraw."
   (unless (emacsvox-eat--mux-pane-key event count)
-    (if-let* ((control (emacsvox-eat--mux-input-control)))
+    (if-let* ((control (emacsvox-eat--mux-input-control emacsvox-eat--screen-snapshot)))
         (emacsvox-eat--mux-control-key control event action count)
       ;; A confirmed prefix consumes its key without changing the display.
       ;; Only the level that received the key can claim its next redraw.
@@ -357,33 +313,18 @@ The surrounding list and preview may have changed independently."
   (emacsvox-eat--reset-editing))
 
 (defun emacsvox-eat--observe-pane-change (old before new outer)
-  "Track zoom and report whether NEW in OUTER left the pane in OLD and BEFORE.
-A control can temporarily hide the application.  Compare its original
-location with the destination once the control releases the display."
-  (let* ((prior (plist-get old :mux-control))
-         (from (or (emacsvox-eat--mux-path prior) (emacsvox-eat--window-locations old before)))
-         (closing (and (eq (plist-get prior :tool) 'tmux)
-                       (or (equal (plist-get prior :target) "pane") (eq (plist-get prior :kind) 'pane-menu))))
-         (to (emacsvox-eat--window-locations new outer closing))
-         (kind (car (emacsvox-eat--window-transition from to))))
-    ;; A single command can both restore the split and select another
-    ;; pane.  Compare the two unzoomed views before releasing an override.
-    (pcase kind
-      ('zoom (setq emacsvox-eat--unzoomed-location from))
-      ('unzoom
-       (setq kind (if emacsvox-eat--unzoomed-location
-                      (car (emacsvox-eat--window-transition emacsvox-eat--unzoomed-location to))
-                    (and (memq (plist-get (emacsvox-eat--mux-current-request) :command) '(cycle pane)) 'pane))
-             emacsvox-eat--unzoomed-location nil)))
-    (or (memq kind '(window pane split))
-        (and closing (emacsvox-eat--tmux-pane-closed-p prior from (car to))))))
+  "Track zoom and report whether NEW in OUTER left the pane in OLD and BEFORE."
+  (let ((change (emacsvox-eat--mux-pane-change
+                 old before new outer emacsvox-eat--unzoomed-location (emacsvox-eat--mux-current-request))))
+    (setq emacsvox-eat--unzoomed-location (plist-get change :unzoomed))
+    (plist-get change :left)))
 
 (defun emacsvox-eat--position-text (change previous screen)
   "Add a reader change since PREVIOUS to the position in CHANGE on SCREEN.
 Keep titles intact.  Avoid repeating a title that already names the reader."
   (let* ((text (cadr change))
          (label (when (and previous (not (eq previous emacsvox-eat-application-profile))
-                           (memq (car change) '(tmux-position screen-position)))
+                           (emacsvox-eat--mux-position-p (car change)))
                   (cond ((plist-get (emacsvox-eat--profile-reader) :name))
                         ((plist-get (plist-get screen :reader-field) :label))
                         ((or (emacsvox-eat--alternate-prompt screen)

@@ -173,13 +173,10 @@ TERMINAL-EXITING-P selects the last recorded live position."
                           (emacsvox-eat--uncovered-view emacsvox-eat--screen-snapshot)
                           deadline-delay))
                     (min (max 0.0 (- emacsvox-eat--quiescence-delay stable)) deadline-delay)))
-         (wait-until (plist-get emacsvox-eat--mux-request :wait-until)))
-    ;; Wait for the multiplexer only while its reply is missing.
+         (wait-until (emacsvox-eat--mux-wait-until
+                      emacsvox-eat--mux-request emacsvox-eat--update-serial emacsvox-eat--screen-snapshot)))
     (when (and wait-until emacsvox-eat--pending-window-origin
-               (null emacsvox-eat--pending-alternate-screen-transitions)
-               (or (equal emacsvox-eat--update-serial (plist-get emacsvox-eat--mux-request :serial))
-                   (and (memq (plist-get emacsvox-eat--mux-request :key) '(escape 27))
-                        (not (plist-get emacsvox-eat--screen-snapshot :mux-control)))))
+               (null emacsvox-eat--pending-alternate-screen-transitions))
       (setq delay (max delay (- wait-until (float-time)))))
     (emacsvox-eat--arm 'emacsvox-eat--quiescence-timer delay #'emacsvox-eat--cancel-quiescence
                        #'emacsvox-eat--finish-quiescence (current-buffer) emacsvox-eat--generation emacsvox-eat--update-serial)))

@@ -25,13 +25,149 @@
 
 ;;; Commentary:
 
-;; Use the same display readers for inner and outer controls.  Return a
-;; proposed active view and the matching outer geometry in one result.
+;; Interpret delivered keys and visible replies at the same level of
+;; a nested display.  The caller owns pending input, deadlines and
+;; presentation.  These operations never send keys or start a timer.
 
 ;;; Code:
 
 (require 'emacsvox-eat-tmux)
 (require 'emacsvox-eat-gnu-screen)
+(eval-when-compile (require 'cl-lib))
+
+(defconst emacsvox-eat--mux-prefix-keys '((?\C-a . screen) (?\C-b . tmux))
+  "Default prefix events and the programs that consume them.")
+
+(defun emacsvox-eat--mux-input-control (screen)
+  "Return the visible control that consumes ordinary input in SCREEN."
+  (let ((control (plist-get screen :mux-control)))
+    (unless (memq (plist-get control :kind) '(notice blank)) control)))
+
+(defun emacsvox-eat--mux-control-action (control event)
+  "Return the next state of CONTROL, request label and any wait after EVENT."
+  (pcase (plist-get control :tool)
+    ('screen (emacsvox-eat--gnu-screen-control-action control event))
+    ('tmux (emacsvox-eat--tmux-control-action control event))))
+
+(defun emacsvox-eat--mux-claim-prefix (tool available start generation)
+  "Address the first TOOL in AVAILABLE at or below START in GENERATION."
+  (when-let* (((< start (length available)))
+              (level (cl-position tool available :key #'caar :start start)))
+    (list :prefix (cons generation (seq-take available (1+ level))))))
+
+(defun emacsvox-eat--mux-command (binding event path parents screen outer now)
+  "Describe BINDING for EVENT on PATH below PARENTS at NOW.
+Take evidence from SCREEN and OUTER before the command can change it."
+  (let* ((origin (nthcdr (length parents) path))
+         (tool (caaar origin))
+         (command (cadr binding)))
+    (append (list :tool tool :key event :command command :label (nth 2 binding)
+                  :parents parents :origin origin)
+            (pcase tool
+              ('screen
+               (list :wait-until (emacsvox-eat--gnu-screen-wait-until screen command event now)))
+              ('tmux
+               (list :notice (and (plist-get screen :tmux-notice) t)
+                     :mark (when (eq command 'mark)
+                             (emacsvox-eat--tmux-mark
+                              (emacsvox-eat--mux-inside (or outer screen) parents)))))))))
+
+(defun emacsvox-eat--mux-key (event prefix generation screen outer now)
+  "Route a delivered prefix or following EVENT through SCREEN and OUTER at NOW.
+Return a new prefix, a request, or the key forwarded to a visible
+control.  A stale PREFIX cannot address another window or GENERATION.
+Return nil for keys that pass through to ordinary input."
+  (when-let* (((or prefix (assq event emacsvox-eat--mux-prefix-keys)))
+              (path (or (emacsvox-eat--mux-path (plist-get screen :mux-control))
+                        (emacsvox-eat--window-locations screen outer))))
+    (let* ((control (emacsvox-eat--mux-input-control screen))
+           (available (if control (plist-get control :parents) path))
+           (tool (and prefix (emacsvox-eat--mux-prefix-current-p prefix generation available)
+                      (caaar (last prefix))))
+           (binding (pcase tool
+                      ('screen (emacsvox-eat--gnu-screen-binding event))
+                      ('tmux (emacsvox-eat--tmux-binding event))))
+           (forward (and (eq (cadr binding) 'send-prefix)
+                         (car (rassq tool emacsvox-eat--mux-prefix-keys)))))
+      (cond
+       ((not prefix)
+        (emacsvox-eat--mux-claim-prefix (alist-get event emacsvox-eat--mux-prefix-keys) available 0 generation))
+       ((not binding) '(:consumed t))
+       ;; A prefix can pass through another copy of the same program.
+       ((and forward (emacsvox-eat--mux-claim-prefix tool available (length (cdr prefix)) generation)))
+       ((and forward control) (list :control control :forward forward))
+       (t (list :request (emacsvox-eat--mux-command
+                          binding event path (butlast (cdr prefix)) screen outer now)))))))
+
+(defun emacsvox-eat--mux-opening-hint (request reason)
+  "Retain only the evidence needed for a late reply to REQUEST after REASON."
+  (pcase reason
+    ('tmux-request (emacsvox-eat--tmux-opening-hint request (caar (plist-get request :origin))))
+    ('screen-request (emacsvox-eat--gnu-screen-opening-hint request))))
+
+(defun emacsvox-eat--mux-wait-until (request serial screen)
+  "Return the hold time if REQUEST still awaits a reply at SERIAL in SCREEN."
+  (when (and (plist-get request :wait-until)
+             (or (equal serial (plist-get request :serial))
+                 ;; Escape may arrive before Screen's key timeout expires.
+                 (and (memq (plist-get request :key) '(escape 27))
+                      (not (plist-get screen :mux-control)))))
+    (plist-get request :wait-until)))
+
+(defun emacsvox-eat--mux-exit (screen request transitions)
+  "Describe a return to SCREEN following REQUEST and alternate screen TRANSITIONS."
+  (pcase (plist-get request :tool)
+    ('screen
+     (when (or (equal transitions '(nil))
+               (and (equal transitions '(nil t)) (eq (plist-get request :command) 'lock)))
+       (emacsvox-eat--gnu-screen-exit screen request)))
+    ('tmux
+     (when (equal transitions '(nil))
+       (emacsvox-eat--tmux-exit screen request)))))
+
+(defun emacsvox-eat--mux-update (old new request)
+  "Identify control changes and motion replies in NEW since OLD for REQUEST.
+A changed control needs a position decision.  An unchanged motion
+notice consumes a key only if the caller has fresh input evidence."
+  (let* ((prior (plist-get old :mux-control))
+         (control (plist-get new :mux-control))
+         (notice (plist-get new :tmux-notice))
+         (changed (or (plist-get new :screen-notice)
+                      (and (or prior control) (not (equal prior control))
+                           (or (not (eq (plist-get prior :kind) (plist-get control :kind))) request)))))
+    (when (or changed notice)
+      (list :changed (and changed t)
+            :origin (when changed (or (emacsvox-eat--mux-path (or prior control))
+                                      (emacsvox-eat--mux-path request)))
+            :motion (when notice (if (equal notice (plist-get old :tmux-notice)) 'repeat 'new))))))
+
+(defun emacsvox-eat--mux-resume-motion (prior before new outer)
+  "Recover the display behind PRIOR in BEFORE if NEW and OUTER confirm it."
+  (when (eq (plist-get prior :tool) 'screen)
+    (emacsvox-eat--gnu-screen-resume prior before new outer)))
+
+(defun emacsvox-eat--mux-pane-change (old before new outer unzoomed request)
+  "Compare OLD in BEFORE with NEW in OUTER after REQUEST.
+Return whether the active pane changed and the UNZOOMED geometry to
+retain.  A control may have temporarily hidden the previous location."
+  (let* ((prior (plist-get old :mux-control))
+         (from (or (emacsvox-eat--mux-path prior) (emacsvox-eat--window-locations old before)))
+         (closing (and (eq (plist-get prior :tool) 'tmux)
+                       (or (equal (plist-get prior :target) "pane") (eq (plist-get prior :kind) 'pane-menu))))
+         (to (emacsvox-eat--window-locations new outer closing))
+         (kind (car (emacsvox-eat--window-transition from to))))
+    ;; A single command can restore the split and select another pane.
+    (pcase kind
+      ('zoom (setq unzoomed from))
+      ('unzoom
+       (setq kind (if unzoomed
+                      (car (emacsvox-eat--window-transition unzoomed to))
+                    (and (memq (plist-get request :command) '(cycle pane)) 'pane))
+             unzoomed nil)))
+    (list :unzoomed unzoomed
+          :left (and (or (memq kind '(window pane split))
+                         (and closing (emacsvox-eat--tmux-pane-closed-p prior from (car to))))
+                     t))))
 
 (defun emacsvox-eat--mux-read-level (old before views request now)
   "Read the control at one level of VIEWS in response to REQUEST at NOW.
@@ -180,6 +316,51 @@ request from a visible result."
              (not (string-prefix-p name text)))
         (cons (car feedback) (cons (concat name ". " text) (cddr feedback)))
       feedback)))
+
+(defun emacsvox-eat--mux-position-p (reason &optional include-notices)
+  "Whether REASON reports a position or, with INCLUDE-NOTICES, a window notice."
+  (or (memq reason '(tmux-position screen-position))
+      (and include-notices (eq reason 'tmux-window-notice))))
+
+(defun emacsvox-eat--mux-explanation (reason)
+  "Explain REASON without window titles, field contents or application text."
+  (pcase reason
+    ('tmux-position "tmux position selected for speech")
+    ('tmux-question "tmux question selected for speech")
+    ('tmux-cancelled "tmux cancellation selected for speech")
+    ('tmux-control "tmux control selected for speech")
+    ('tmux-request "tmux request sent, result unconfirmed")
+    ('tmux-window-notice "tmux window notice selected for speech")
+    ('screen-position "GNU Screen position selected for speech")
+    ('screen-question "GNU Screen question selected for speech")
+    ('screen-cancelled "GNU Screen cancellation selected for speech")
+    ('screen-control "GNU Screen control selected for speech")
+    ('screen-request "GNU Screen request sent, result unconfirmed")))
+
+(defun emacsvox-eat--mux-control-label (control)
+  "Identify CONTROL without including its contents."
+  (or (plist-get control :title) (plist-get control :heading)
+      (pcase (plist-get control :kind)
+        ('confirm "Question") ('numbers "Pane numbers") ('clock "Clock")
+        ('blank "Empty region") ('notice "Message")
+        (_ "Control"))))
+
+(defun emacsvox-eat--mux-describe (control)
+  "Return text or rows for explicit review of CONTROL."
+  (if (eq (plist-get control :tool) 'screen)
+      (emacsvox-eat--gnu-screen-describe control)
+    (plist-get control :text)))
+
+(defun emacsvox-eat--mux-review-placement (control)
+  "Choose the window and initial row for frozen review of CONTROL.
+Keep Screen at its current width.  Start a page at its first visible
+row, counting offsets from all enclosing regions."
+  (when (eq (plist-get control :tool) 'screen)
+    (list :same-window t
+          :row (when-let* (((memq (plist-get control :kind) '(help license)))
+                           (bounds (nth 2 (car (plist-get control :origin)))))
+                 (+ (car bounds)
+                    (cl-loop for parent in (plist-get control :parents) sum (car (nth 2 parent))))))))
 
 (provide 'emacsvox-eat-mux)
 ;;; emacsvox-eat-mux.el ends here
