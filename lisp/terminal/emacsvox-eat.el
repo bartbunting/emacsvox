@@ -37,10 +37,11 @@
 ;; the display.  Screen, layout and focus compare those views.  Mux asks
 ;; the tmux and GNU Screen readers which control owns the active area.
 ;;
-;; Input handles key delivery, including physical Escape.  Editing,
-;; completion and deletion verify its effects.  Interaction tracks
-;; multiplexer input and profile changes.  Activity registers the readers
-;; in `emacsvox-eat--readers'.  Action owns the pending operation.
+;; Input delivers keys, including physical Escape.  Editing, completion
+;; and deletion verify their effects.  Interaction tracks multiplexer
+;; input and profile changes.  Action owns the pending operation.
+;; Activity dispatches the readers in `emacsvox-eat--readers'.
+;; Lifecycle checks selection changes, resizes and returns to a caller.
 ;;
 ;; Render collects marked prompts and ordinary output.  Shell compares
 ;; visible replies.  Both use the prompt, question and output helpers.

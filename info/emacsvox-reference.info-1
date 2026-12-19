@@ -570,6 +570,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-eat-input:: EAT interactive input feedback.
 * emacsvox-eat-interaction:: Coordinate terminal interactions.
 * emacsvox-eat-layout:: Locate the active EAT terminal pane.
+* emacsvox-eat-lifecycle:: Follow applications across EAT redraws.
 * emacsvox-eat-mixer:: Read the selected EAT mixer control.
 * emacsvox-eat-mux:: Resolve nested terminal controls.
 * emacsvox-eat-output:: Terminal output limits and speech text.
@@ -8809,11 +8810,3 @@ advice desktop package
      Preserve: Dont kill this buffer when clearing desktop.
 
      (fn BUFFER)
-
-
-File: emacsvox-reference.info,  Node: emacsvox-devdocs,  Next: emacsvox-dictionary,  Prev: emacsvox-desktop,  Up: Emacsvox Commands And Options
-
-2.122 emacsvox-devdocs
-======================
-
-DEVDOCS == Browse DevDocs
