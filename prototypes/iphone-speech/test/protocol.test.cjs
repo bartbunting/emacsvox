@@ -59,8 +59,9 @@ test('visual-line recording has a spoken fallback and follows legacy cue orderin
   input.write(Buffer.from('q before\na ' + file + '\nq after\np ' + file + '\nd\n'));
   assert.deepEqual(packets, [{...cue, immediate:true}, {type:'speak', text:'before'}, cue, {type:'speak', text:'after'}]);
   packets.length = 0;
-  input.write(Buffer.from('a ' + file + '\ns\nd\np "/unrelated/visual-line.wav"\n'));
-  assert.deepEqual(packets, [{type:'stop'}]);
+  const desktop = JSON.stringify(path.resolve(__dirname, '../../../sounds/modules/core/visual-line-local.ogg')).replace(/[$[]/g, '\\$&');
+  input.write(Buffer.from('a ' + file + '\ns\nd\np "/unrelated/visual-line.wav"\np "/unrelated/visual-line-local.ogg"\np ' + desktop + '\n'));
+  assert.deepEqual(packets, [{type:'stop'}, {...cue, immediate:true}]);
 });
 
 test('physical socket reset, receiver replacement and producer EOF', async t => {

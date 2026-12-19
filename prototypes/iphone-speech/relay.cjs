@@ -22,7 +22,8 @@ function resourceWords(...paths) {
   return new Set(paths.flatMap(p => [p, JSON.stringify(p).replace(/[$[]/g, '\\$&')]));
 }
 const openObjectPaths = resourceWords(resource, 'omnivox-icon:packs/accent/open-object.ogg');
-const chimePaths = resourceWords(path.join(__dirname, 'assets/visual-line.wav'));
+const chimePaths = resourceWords(path.join(__dirname, 'assets/visual-line.wav'),
+  path.resolve(__dirname, '../../sounds/modules/core/visual-line-local.ogg'));
 // Older receivers speak the label. Receivers with the recording play it locally.
 const visualLine = {type: 'speak', text: 'Visual lines', cue: 'visual-line'};
 

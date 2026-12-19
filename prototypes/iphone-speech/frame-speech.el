@@ -38,6 +38,9 @@
 (defconst iphone-frame-speech--accent-file "packs/accent/open-object.ogg")
 (defconst iphone-frame-speech--visual-line-file
   (expand-file-name "assets/visual-line.wav" (file-name-directory load-file-name)))
+(defconst iphone-frame-speech--visual-line-digest
+  "208e75955a2fab5714061abb318c4d734988c3775b7113610bfbbc9dda822127"
+  "Digest of the desktop recording that matches the phone's visual-line chime.")
 (defvar iphone-frame-speech--directory nil)
 (defvar iphone-frame-speech--entry-buffer nil)
 (defvar iphone-frame-speech--subscription nil)
@@ -109,23 +112,32 @@
          (alias (gethash digest iphone-frame-speech--bundled-paths)))
     (cond ((and expected (equal expected digest)) (concat "omnivox-icon:" relative))
           (alias (concat "omnivox-icon:" alias))
+          ((and (equal digest iphone-frame-speech--visual-line-digest)
+                (gethash "visual-line.wav" iphone-frame-speech--digests))
+           "omnivox-icon:visual-line.wav")
           (digest (concat "omnivox-icon:personal/" digest))
           (t "omnivox-icon:unavailable"))))
 
 (defun iphone-frame-speech--resource (original file)
   ;; Different installations can resolve the same bundled cue to different
   ;; absolute paths. Use Omnivox's bundled-resource ID on the phone stream.
-  (if (and emacsvox-frame-speech--active (process-get tts-speaker-process 'iphone-wire))
-      (or (iphone-frame-speech--wire-resource file) file)
-    (if (and emacsvox-frame-speech--active (process-get tts-speaker-process 'iphone-connection)
-           (equal file (expand-file-name iphone-frame-speech--accent-file emacsvox-sounds-dir))
-           (equal (ignore-errors (emacsvox-aural--file-digest file))
-                  "d5ee5d380a01d530f9a09336161b75e6426cb3604843967612d370b0fc547e96"))
-      (concat "omnivox-icon:" iphone-frame-speech--accent-file)
-    (funcall original file))))
+  (cond
+   ((not emacsvox-frame-speech--active) (funcall original file))
+   ((process-get tts-speaker-process 'iphone-wire)
+    (iphone-frame-speech--wire-resource file))
+   ((not (process-get tts-speaker-process 'iphone-connection)) (funcall original file))
+   ((and (equal file (expand-file-name iphone-frame-speech--accent-file emacsvox-sounds-dir))
+         (equal (ignore-errors (emacsvox-aural--file-digest file))
+                "d5ee5d380a01d530f9a09336161b75e6426cb3604843967612d370b0fc547e96"))
+    (concat "omnivox-icon:" iphone-frame-speech--accent-file))
+   ((and (equal file (expand-file-name "modules/core/visual-line-local.ogg" emacsvox-sounds-dir))
+         (equal (ignore-errors (emacsvox-aural--file-digest file))
+                iphone-frame-speech--visual-line-digest))
+    iphone-frame-speech--visual-line-file)
+   (t (funcall original file))))
 
 (defun iphone-frame-speech--chime (original &optional tempo speed)
-  ;; The visual-line indicator normally starts a local SoX process.
+  ;; Support desktops started before the recorded visual-line cue was added.
   (let ((owner (iphone-frame-speech--command-worker)))
     (if (and owner (equal tempo 2) (equal speed 2))
         (when (bound-and-true-p sox-gen-p)
@@ -462,7 +474,8 @@ Terminfo can name Shift+F6 as F18, which has a separate Emacs binding."
   (advice-add 'tts-set-rate :around #'iphone-frame-speech--set-rate '((depth . -15)))
   (advice-add 'tts-stop :around #'iphone-frame-speech--stop '((depth . -15)))
   (advice-add 'omnivox-remote-resource :around #'iphone-frame-speech--resource)
-  (advice-add 'sox-chime :around #'iphone-frame-speech--chime)
+  (unless (emacsvox-aural-cue 'visual-line-local)
+    (advice-add 'sox-chime :around #'iphone-frame-speech--chime))
   (add-hook 'emacsvox-agent-shell-frame-permission-functions #'iphone-frame-speech--permission)
   t)
 
