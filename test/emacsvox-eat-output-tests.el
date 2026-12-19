@@ -5,6 +5,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-test-support)
+(require 'emacsvox-advice)              ; Interactive line reading.
 
 (defun emacsvox-eat-test--prompt-before-string (face)
   "Return an EAT-shaped margin annotation using public FACE."
