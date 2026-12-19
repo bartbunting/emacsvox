@@ -72,6 +72,24 @@
                      '(:speech "Right panel, ~/two, alias, link, 4 bytes, modified May 10 11:04, points to memo")
                      '(:sent "\r\e[B\t\e[B")))))))
 
+(ert-deftest emacsvox-eat-mc-subshell ()
+  "Recognise panel switches with a subshell prompt, including unknown prompts."
+  (let ((emacsvox-character-echo t)
+        (left (emacsvox-eat-test--mc-panels 'left))
+        (right (emacsvox-eat-test--mc-panels 'right)))
+    (setf (nth 10 left) "lab$ " (nth 10 right) "⚡ ")
+    (emacsvox-eat-test--replay
+     80 12
+     (append (emacsvox-eat-test--mc-start)
+             (list '(:key down) (emacsvox-eat-test--mc-draw left 10 5)
+                   '(:wait 110) '(:speech "alpha, file, 125 bytes, modified May 10 11:04")
+                   '(:key ?x) "x" '(:wait 110) '(:speech ?x)
+                   #'emacsvox-eat-speak-active-area
+                   '(:speech "Left panel, ~/one, alpha, file, 125 bytes, modified May 10 11:04, Command x")
+                   '(:key 127) "\b \b" '(:wait 110) '(:speech deletion ?x)
+                   '(:key 9) (emacsvox-eat-test--mc-draw right 10 3)
+                   '(:wait 110) '(:speech "Right panel, ~/two, alpha, file, 125 bytes, modified May 10 11:04"))))))
+
 (ert-deftest emacsvox-eat-mc-mark-and-return ()
   "Confirm a mark from the count and read the entry reached after Insert."
   (emacsvox-eat-test--replay

@@ -124,16 +124,17 @@ The colour of marked text follows the current skin."
               ((= row (- bottom 2)))
               (column (plist-get screen :cursor-column))
               (line (nth row (plist-get screen :rows)))
-              ((string-match (rx string-start (any "$#") " " (group (*? nonl))
+              ((string-match (rx string-start (*? nonl) (any "$#%>❯") " " (group (*? nonl))
                                  (? "[^]") string-end) line))
               (text (match-string 1 line))
-              (point (emacsvox-eat--column-index text (max 0 (- column 2)))))
+              (width (string-width (substring line 0 (match-beginning 1))))
+              ((>= column width))
+              (point (emacsvox-eat--column-index text (- column width))))
     (list :field (substring text 0 (max point (length (string-trim-right text)))) :point point)))
 
 (defun emacsvox-eat--mc-panel (screen top bottom starts)
   "Use row STARTS to find the current panel in SCREEN between TOP and BOTTOM."
-  (when-let* ((command (emacsvox-eat--mc-command screen bottom))
-              (rows (plist-get screen :rows))
+  (when-let* ((rows (plist-get screen :rows))
               (panels (emacsvox-eat--mc-columns (nth (+ top 2) rows)))
               (end (cl-loop for i from (+ top 3) below (- bottom 2)
                             for line in (nthcdr (+ top 3) rows)
@@ -150,7 +151,9 @@ The colour of marked text follows the current skin."
            (target (and detail (string-prefix-p "-> " detail) (string-trim-right (substring detail 3)))))
       (append (list :role 'panel :side side :directory dir :target target
                     :selection-id (list side dir (plist-get entry :name) (plist-get marks :marked)))
-              entry marks command))))
+              ;; A subshell can supply its own prompt. Only command
+              ;; editing needs a confirmed start for the field.
+              entry marks (emacsvox-eat--mc-command screen bottom)))))
 
 (defun emacsvox-eat--mc-file-description (entry orient &optional review)
   "Describe ENTRY, including its panel for ORIENT and visible details for REVIEW."
