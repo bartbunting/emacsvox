@@ -568,6 +568,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-eat-gnu-screen:: Follow GNU Screen controls in EAT.
 * emacsvox-eat-htop:: Follow the selected process in EAT.
 * emacsvox-eat-input:: EAT interactive input feedback.
+* emacsvox-eat-installation:: Check managed EAT packages.
 * emacsvox-eat-interaction:: Coordinate terminal interactions.
 * emacsvox-eat-layout:: Locate the active EAT terminal pane.
 * emacsvox-eat-lifecycle:: Follow applications across EAT redraws.
