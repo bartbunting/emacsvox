@@ -538,6 +538,7 @@ Default spatialization is =neutral=, =stereo=, or =pre-spatialized=.  Mark HRTF 
 | =ellipses= | =cue= | =core= | - | Content is hidden, omitted, or abbreviated |
 | =emacspeak= | =prompt= | =core= | - | The Emacspeak product identity |
 | =emacsvox= | =compatibility= | =core= | =startup= | Legacy Emacsvox identity cue |
+| =eww-page= | =cue= | =eww= | =doc= | EWW reloaded a page or rendered a page without a title |
 | =fill-object= | =cue= | =core= | - | An object was filled, formatted, or reflowed |
 | =help= | =cue= | =core= | - | Help content became available |
 | =html-table= | =cue= | =html= | =item= | An HTML table was reached while reading |
@@ -568,6 +569,7 @@ Default spatialization is =neutral=, =stereo=, or =pre-spatialized=.  Mark HRTF 
 | =process-active= | =cue= | =core= | - | A process remains active |
 | =progress= | =cue= | =core= | - | An operation is making progress |
 | =pwd= | =prompt= | =core= | - | A password is requested |
+| =reminder-chime= | =cue= | =core= | =time= | A scheduled reminder is due |
 | =repeat-active= | =cue= | =core= | - | Repeated activity remains active |
 | =repeat-end= | =cue= | =core= | - | Repeated activity ended |
 | =repeat-start= | =cue= | =core= | - | Repeated activity started |
@@ -585,6 +587,7 @@ Default spatialization is =neutral=, =stereo=, or =pre-spatialized=.  Mark HRTF 
 | =shutdown= | =cue= | =core= | =close-object= | A game or activity ended |
 | =startup= | =prompt= | =core= | - | Emacsvox is ready or identified |
 | =success= | =prompt= | =core= | - | An external operation succeeded |
+| =table-blank= | =cue= | =core= | =item= | The column heading and cell are both blank |
 | =task-done= | =cue= | =core= | - | A task completed successfully |
 | =tick-tick= | =cue= | =core= | - | A short repeated clock tick |
 | =time= | =cue= | =core= | - | Time information was presented |
@@ -593,10 +596,21 @@ Default spatialization is =neutral=, =stereo=, or =pre-spatialized=.  Mark HRTF 
 | =unlocked= | =prompt= | =core= | - | The desktop session was unlocked |
 | =unmark-object= | =compatibility= | =core= | =deselect-object= | Legacy cleared-selection cue |
 | =unmodified-object= | =cue= | =core= | - | An object has no unsaved modifications |
+| =visual-line-local= | =cue= | =core= | =on= | Visual Line mode is on in this buffer only |
 | =voice-mail= | =cue= | =core= | - | A voice message arrived or was reached |
 | =waking-up= | =prompt= | =core= | - | Emacsvox speech is becoming ready |
 | =warn-user= | =cue= | =core= | - | A warning requires attention |
+| =window-bottom= | =cue= | =windows= | =center= | The selected window spans the bottom of the frame |
+| =window-bottom-left= | =cue= | =windows= | =left= | The bottom left window is selected |
+| =window-bottom-right= | =cue= | =windows= | =right= | The bottom right window is selected |
+| =window-left= | =cue= | =windows= | =left= | The selected window is on the left of an uneven split |
+| =window-left-half= | =cue= | =windows= | =left= | The selected window occupies the left half |
 | =window-resize= | =cue= | =core= | - | A window or pane was resized |
+| =window-right= | =cue= | =windows= | =right= | The selected window is on the right of an uneven split |
+| =window-right-half= | =cue= | =windows= | =right= | The selected window occupies the right half |
+| =window-top= | =cue= | =windows= | =center= | The selected window spans the top of the frame |
+| =window-top-left= | =cue= | =windows= | =left= | The top left window is selected |
+| =window-top-right= | =cue= | =windows= | =right= | The top right window is selected |
 | =wrapped-line-first= | =cue= | =core= | =left= | Source line continues below |
 | =wrapped-line-last= | =cue= | =core= | =right= | Source line continues above |
 | =wrapped-line-middle= | =cue= | =core= | =item= | Source line continues above and below |
