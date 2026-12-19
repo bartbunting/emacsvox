@@ -578,6 +578,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-eat-prompt:: Recognise visible terminal prompts.
 * emacsvox-eat-question:: Terminal questions and answer boundaries.
 * emacsvox-eat-render:: EAT rendered output and prompt markers.
+* emacsvox-eat-repl:: Interactive Python and psql.
 * emacsvox-eat-review:: Frozen EAT screen review.
 * emacsvox-eat-scheduler:: Bound foreground and background update bursts.
 * emacsvox-eat-screen:: EAT screen snapshots and differences.

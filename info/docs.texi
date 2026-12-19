@@ -1,7 +1,7 @@
 @c Auto-generated, do not hand-edit.
 @c Generator Emacs: GNU Emacs 31.0.90
 @c Manifest: lisp/Makefile OBJECTS via documentation-modules.
-@c Modules: 418 loaded; 0 intentionally omitted.
+@c Modules: 419 loaded; 0 intentionally omitted.
 @c Loaded: aural/emacsvox-aural-compatibility-voice.elc aural/emacsvox-aural-compiler.elc aural/emacsvox-aural-concrete.elc aural/emacsvox-aural-description.elc aural/emacsvox-aural-explanation.elc
 @c Loaded: aural/emacsvox-aural-history.elc aural/emacsvox-aural-inspection.elc aural/emacsvox-aural-planner.elc aural/emacsvox-aural-preview.elc aural/emacsvox-aural-profile-service.elc
 @c Loaded: aural/emacsvox-aural-provider-markdown.elc aural/emacsvox-aural-provider-notmuch.elc aural/emacsvox-aural-provider-org-srs.elc aural/emacsvox-aural-provider-org.elc aural/emacsvox-aural-provider-workflows.elc
@@ -72,20 +72,20 @@
 @c Loaded: terminal/emacsvox-eat-editor.elc terminal/emacsvox-eat-feedback.elc terminal/emacsvox-eat-finder.elc terminal/emacsvox-eat-focus.elc terminal/emacsvox-eat-gnu-screen.elc
 @c Loaded: terminal/emacsvox-eat-input.elc terminal/emacsvox-eat-interaction.elc terminal/emacsvox-eat-layout.elc terminal/emacsvox-eat-mixer.elc terminal/emacsvox-eat-mux.elc
 @c Loaded: terminal/emacsvox-eat-output.elc terminal/emacsvox-eat-pager.elc terminal/emacsvox-eat-patch.elc terminal/emacsvox-eat-presentation.elc terminal/emacsvox-eat-prompt.elc
-@c Loaded: terminal/emacsvox-eat-question.elc terminal/emacsvox-eat-render.elc terminal/emacsvox-eat-review.elc terminal/emacsvox-eat-scheduler.elc terminal/emacsvox-eat-screen.elc
-@c Loaded: terminal/emacsvox-eat-session.elc terminal/emacsvox-eat-shell.elc terminal/emacsvox-eat-tmux.elc terminal/emacsvox-eat-vim-display.elc terminal/emacsvox-eat-vim.elc
-@c Loaded: terminal/emacsvox-eat.elc ui/emacsvox-aural-change-feedback.elc ui/emacsvox-aural-doctor.elc ui/emacsvox-aural-editor.elc ui/emacsvox-aural-feature-fragments.elc
-@c Loaded: ui/emacsvox-aural-feedback-details.elc ui/emacsvox-aural-home.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-overrides.elc ui/emacsvox-aural-profiles.elc
-@c Loaded: ui/emacsvox-aural-recent-feedback.elc ui/emacsvox-aural-semantics.elc ui/emacsvox-aural-sound-packs.elc ui/emacsvox-aural-ui.elc ui/emacsvox-aural-voice-bulk.elc
-@c Loaded: ui/emacsvox-aural-voice-context.elc ui/emacsvox-aural-voice-editor.elc ui/emacsvox-aural-voice-engine-controls.elc ui/emacsvox-aural-voice-menu.elc ui/emacsvox-aural-voice-palettes.elc
-@c Loaded: ui/emacsvox-aural-voice-workbench-apply.elc ui/emacsvox-aural-voice-workbench-library.elc ui/emacsvox-aural-voice-workbench-preview.elc ui/emacsvox-aural-voice-workbench-routing.elc ui/emacsvox-aural-voice-workbench-views.elc
-@c Loaded: ui/emacsvox-aural-voice-workbench.elc ui/emacsvox-capitalization.elc ui/emacsvox-caps-lock-settings.elc ui/emacsvox-indentation.elc ui/emacsvox-interaction.elc
-@c Loaded: ui/emacsvox-line-cues.elc ui/emacsvox-mail-quote-settings.elc ui/emacsvox-muggles-ui.elc ui/emacsvox-omnivox-components.elc ui/emacsvox-output-settings.elc
-@c Loaded: ui/emacsvox-reading-settings.elc ui/emacsvox-settings-changes.elc ui/emacsvox-settings-integrations.elc ui/emacsvox-settings-workflows.elc ui/emacsvox-settings.elc
-@c Loaded: ui/emacsvox-sound-library.elc ui/emacsvox-spelling.elc ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc ui/emacsvox-tree-settings.elc
-@c Loaded: ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc ui/omnivox-espeak-variants.elc
-@c Loaded: ui/omnivox-library.elc ui/omnivox-output-devices.elc ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc voices/emacsvox-aural-voice-drafts.elc
-@c Loaded: voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc voices/voice-defs.elc
+@c Loaded: terminal/emacsvox-eat-question.elc terminal/emacsvox-eat-render.elc terminal/emacsvox-eat-repl.elc terminal/emacsvox-eat-review.elc terminal/emacsvox-eat-scheduler.elc
+@c Loaded: terminal/emacsvox-eat-screen.elc terminal/emacsvox-eat-session.elc terminal/emacsvox-eat-shell.elc terminal/emacsvox-eat-tmux.elc terminal/emacsvox-eat-vim-display.elc
+@c Loaded: terminal/emacsvox-eat-vim.elc terminal/emacsvox-eat.elc ui/emacsvox-aural-change-feedback.elc ui/emacsvox-aural-doctor.elc ui/emacsvox-aural-editor.elc
+@c Loaded: ui/emacsvox-aural-feature-fragments.elc ui/emacsvox-aural-feedback-details.elc ui/emacsvox-aural-home.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-overrides.elc
+@c Loaded: ui/emacsvox-aural-profiles.elc ui/emacsvox-aural-recent-feedback.elc ui/emacsvox-aural-semantics.elc ui/emacsvox-aural-sound-packs.elc ui/emacsvox-aural-ui.elc
+@c Loaded: ui/emacsvox-aural-voice-bulk.elc ui/emacsvox-aural-voice-context.elc ui/emacsvox-aural-voice-editor.elc ui/emacsvox-aural-voice-engine-controls.elc ui/emacsvox-aural-voice-menu.elc
+@c Loaded: ui/emacsvox-aural-voice-palettes.elc ui/emacsvox-aural-voice-workbench-apply.elc ui/emacsvox-aural-voice-workbench-library.elc ui/emacsvox-aural-voice-workbench-preview.elc ui/emacsvox-aural-voice-workbench-routing.elc
+@c Loaded: ui/emacsvox-aural-voice-workbench-views.elc ui/emacsvox-aural-voice-workbench.elc ui/emacsvox-capitalization.elc ui/emacsvox-caps-lock-settings.elc ui/emacsvox-indentation.elc
+@c Loaded: ui/emacsvox-interaction.elc ui/emacsvox-line-cues.elc ui/emacsvox-mail-quote-settings.elc ui/emacsvox-muggles-ui.elc ui/emacsvox-omnivox-components.elc
+@c Loaded: ui/emacsvox-output-settings.elc ui/emacsvox-reading-settings.elc ui/emacsvox-settings-changes.elc ui/emacsvox-settings-integrations.elc ui/emacsvox-settings-workflows.elc
+@c Loaded: ui/emacsvox-settings.elc ui/emacsvox-sound-library.elc ui/emacsvox-spelling.elc ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc
+@c Loaded: ui/emacsvox-tree-settings.elc ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc
+@c Loaded: ui/omnivox-espeak-variants.elc ui/omnivox-library.elc ui/omnivox-output-devices.elc ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc
+@c Loaded: voices/emacsvox-aural-voice-drafts.elc voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc voices/voice-defs.elc
 @c Omitted: none.
 @node Emacsvox Commands And Options
 
@@ -250,6 +250,7 @@ This chapter documents a total of 1792 commands and 279 options.
 * emacsvox-eat-prompt:: Recognise visible terminal prompts.
 * emacsvox-eat-question:: Terminal questions and answer boundaries.
 * emacsvox-eat-render:: EAT rendered output and prompt markers.
+* emacsvox-eat-repl:: Interactive Python and psql.
 * emacsvox-eat-review:: Frozen EAT screen review.
 * emacsvox-eat-scheduler:: Bound foreground and background update bursts.
 * emacsvox-eat-screen:: EAT screen snapshots and differences.
@@ -9997,6 +9998,7 @@ in `emacsvox-eat--readers'.  Action owns the pending operation.
 
 Render collects marked prompts and ordinary output.  Shell compares
 visible replies.  Both use the prompt, question and output helpers.
+Repl identifies interactive Python and psql fields from visible input.
 The pager, finder, mixer, dialogue and patch readers supply results
 and review content.  Vim display detection can load before the command
 interpreter and its editor feedback.
@@ -10189,12 +10191,14 @@ nil
 
 @defvar {User Option} emacsvox-eat-prompt-feedback
 @verbatim
-Automatic feedback for ready shell prompts in this EAT terminal.
+Automatic feedback for recognised ready prompts in this EAT terminal.
 Read the prompt (‘text’, the default), play a ready cue (‘earcon’) or
 stay silent (‘silent’).  This works at any verbosity with foreground
-speech on.  It covers shell integration, the same prompt after clear
-and matching prompts when alternate-screen output is enabled.
-Other main-screen prompts and questions count as ordinary output.
+speech on.  It covers shell integration, the same prompt after clear,
+and recognised Python and psql prompts.  Read prompt names the
+interpreter and includes the visible database name for psql.
+Inside a multiplexer, matching prompts need alternate-screen output.
+Requests for more input have their own feedback.
 @end verbatim
 
 Default Value:
@@ -10381,6 +10385,13 @@ The explanation and question each have their own reading limit.
 Observe rendered cells before redisplay trims scrollback.  Follow
 soft wraps, marked prompts, paste echoes and unfinished rows in EAT.
 Only redacted, bounded results leave the collector.
+
+@node emacsvox-eat-repl
+@section emacsvox-eat-repl
+
+A launch suggests a prompt family.  A visible prompt at the cursor
+confirms it.  Retain only the field and caller, leaving output,
+editing and speech preferences to the ordinary reply machinery.
 
 @node emacsvox-eat-review
 @section emacsvox-eat-review

@@ -114,14 +114,19 @@ chunks inside its renderer. Editable line-mode text lies after =eat-term-end=;
 it can share the final physical row with the terminal cursor.
 
 Prompt observation wraps the public =ui-command-function= terminal parameter
-and preserves its original callback. EAT has already parsed the protocol:
-=e;B= and =e;C= bracket a prompt, and =e;J= identifies a new shell prompt cycle.
-The adapter reads bounded rendered ranges, excludes those ranges from ordinary
-output, and deduplicates same-position prompt repaint. It does not infer a
-prompt from punctuation or require annotation overlays. Keep this protocol seam
-covered against the pinned EAT source and its real Bash integration when
-upgrading. Unmarked unfinished text remains ordinary output; otherwise remote
-questions can disappear indefinitely while waiting for a newline.
+and preserves its original callback. EAT has already parsed the protocol.
+The markers =e;B= and =e;C= bracket a prompt, and =e;J= identifies a new
+shell prompt cycle. The adapter reads bounded rendered ranges, excludes
+them from ordinary output and suppresses duplicate prompt repaints at the
+same position. This works independently of punctuation and annotation
+overlays. Test it against the pinned EAT source and its real Bash integration
+when upgrading.
+
+Treat unmarked unfinished text as ordinary output unless a reader can
+identify a prompt. For interactive Python and psql, check the visible
+launch and the input field at the cursor. Keep results and errors ahead
+of the next prompt. Waiting for a newline before speaking an unconfirmed
+field can hide a remote question indefinitely.
 
 Foreground loss discards Emacs-local automatic work only. It must not call a
 process-wide speech stop. Already dispatched speech may finish; scoped Omnivox

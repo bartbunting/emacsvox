@@ -21,17 +21,26 @@ after =clear= and after command output in tmux or GNU Screen. Press
 ~C-e S p~ to choose a ready cue, the prompt text or silence. Saved
 choices still apply.
 
+With Read prompt selected, you hear “Python” in interactive Python
+and “psql” with the visible database name in psql. Results and errors
+come first. At normal or verbose detail, “Continuation” tells you
+when to enter another line. If a query opens =less=, press ~q~ to
+return to the database prompt.
+
 By default, you hear new lines in short groups while a command runs
 in EAT, including inside recognised tmux and GNU Screen windows.
-Redrawn progress bars stay quiet. Press ~C-e S r~ to choose occasional
-updates from the latest line or all observed lines in order instead.
-Press ~w~ in the EAT menu to save your choice.
+Redrawn progress bars stay quiet. You hear a completed line that
+replaces a percentage on the same row. Press ~C-e S r~ to choose
+occasional updates from the latest line or all observed lines in
+order. Press ~w~ in the EAT menu to save your choice.
 
 Editing and output follow recognised tmux and GNU Screen windows
 automatically. Choose each separately with ~C-e S t~ and ~C-e S o~.
 Only explicit On for output enables the empty Return workaround in
 line mode. Hear pages and single lines in =less=, matches in =fzf=
-and selected controls in =alsamixer=. Choose Vim with ~C-e q a~.
+and selected controls in =alsamixer=. Automatic follows Vim and
+the shell as you switch panes. Use ~C-e q a~ to choose a profile
+if Emacsvox cannot identify the program.
 
 In =tmux=, press ~C-b "~ to hear “Split, bottom pane” or ~C-b %~
 to hear “Split, right pane”. Use ~C-b o~ to hear the pane you reach

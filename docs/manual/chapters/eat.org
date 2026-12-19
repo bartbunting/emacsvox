@@ -169,21 +169,22 @@ Press ~C-e S r~ to choose Running output for this terminal.
   and reports omissions.
 
 These choices set =emacsvox-eat-running-output=. Press ~w~ in the EAT
-menu to [[info:emacsvox#EAT Feedback Preferences][save your defaults]]. Questions and identified shell prompts
+menu to [[info:emacsvox#EAT Feedback Preferences][save your defaults]]. Questions and recognised prompts
 keep their own feedback.
 
 On the main screen, Emacsvox joins wrapped output and can follow
 repeated lines even after they scroll off screen. You need no extra
-scrollback. Input continuations and empty placeholders stay quiet.
-You can hear a request for input before the program prints a newline.
-In a multiplexer, Emacsvox needs enough of the previous display to
-recognise the next group of lines.
+scrollback. Emacsvox skips wrapped input and empty placeholders when
+reading output. You can hear a request for input before the program
+prints a newline. In a multiplexer, Emacsvox needs enough of the
+previous display to recognise the next group of lines.
 
-Automatic speech skips redrawn percentage bars. You can still hear
+Automatic speech skips redrawn progress bars. You can still hear
 messages such as “Unpacking” and “Setting up” while a bar changes.
-If the same row asks a question, you hear it. You can inspect the
-original rows with [[info:emacsvox#EAT Screen Review][screen review]]. Text status updates that replace
-each other on one row are rate limited.
+A percentage on its own can be spoken as a status update. If the
+program erases it and writes a completed line or a question on the
+same row, you hear the replacement. Emacsvox limits how often it
+speaks changing status text. Use [[info:emacsvox#EAT Screen Review][screen review]] to check the display.
 
 When reading a row, speech omits runs of three or more horizontal box-drawing
 strokes separated from surrounding text by spaces, while retaining figures
@@ -210,9 +211,10 @@ You also hear when the process exits. Before pasting sensitive text, check
 #+kindex: C-e S p (EAT)
 #+kindex: C-e q p (EAT)
 
-By default, Emacsvox reads each ready prompt that EAT shell
-integration identifies. You hear the command output first. Prompt
-feedback needs foreground speech and works at any verbosity.
+By default, you hear the command output followed by the ready prompt
+when EAT shell integration identifies it. The same preference applies
+to recognised Python and psql prompts. Prompt feedback needs foreground
+speech and works at any verbosity.
 
 Press ~C-e S p~ to change =emacsvox-eat-prompt-feedback= for this
 terminal. Choose ~1~ for Ready cue (=earcon=), ~2~ for Read prompt
@@ -245,6 +247,56 @@ the prompt uncertain. This check affects speech only.
 autospeak off or margin annotations disabled. It can still be the outer
 shell's prompt inside =tmux=, GNU Screen or a remote session. Press ~C-e q l~
 to read the current cursor row.
+
+*** Work at a Python or psql prompt
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+#+cindex: Python, interactive prompts in EAT
+#+cindex: psql, database prompts in EAT
+#+cindex: continuation prompts, EAT
+
+Start at a shell prompt in semi-character or character mode. Leave
+foreground speech on and use normal or verbose detail to hear results
+and errors. Inside =tmux= or GNU Screen, leave alternate-screen output
+on Automatic for a recognised window. Python and psql both use
+the Terminal profile.
+
+Run =python3 -q= if Python is installed. With Read prompt selected,
+you hear “Python” at the ready prompt, even when your punctuation
+settings leave the greater-than signs silent.
+
+1. Type =(2+= and press ~RET~. “Continuation” means Python needs
+   another line to finish the expression.
+2. Type =3)= and press ~RET~. You hear “5” followed by “Python”.
+3. Type =(2+= and press ~RET~ again. To cancel, press ~C-c C-c~ in
+   semi-character mode or ~C-c~ in character mode. Listen for the
+   interruption and the ready prompt.
+4. Type =exit()= and press ~RET~ to return to the shell.
+
+If you use PostgreSQL, start =psql= with its usual prompt. With Read
+prompt selected, you hear the database name, for example “psql, lab”.
+Enter =select 1= and press ~RET~. When you hear “Continuation”, type
+a semicolon and press ~RET~ to run the query. You hear the result
+before the ready prompt. A simple =\connect= command can change the
+name you hear. Enter =\q= to leave psql.
+
+If a query opens =less=, press ~SPC~ for a page or ~RET~ for one
+more line. Press ~q~ to return to the database prompt. For search
+and review, see [[info:emacsvox#EAT Full-screen Applications][reading a page in a terminal application]].
+
+Ready cue and Silent change what you hear when the program is ready
+for a new command. At normal or verbose detail, you still hear
+“Continuation” when it needs another line. Up and Down read a
+recalled single line without the prompt when Emacsvox can identify
+the input field.
+
+Emacsvox checks the visible command and the prompt at the cursor.
+A script, a custom prompt or a wrapped launch can prevent recognition.
+When you return to a pane, the launch may have scrolled out of view.
+Use ~C-e q l~ to read the cursor row and ~C-e q e~ to check what
+Emacsvox recognised.
 
 *** Hear input and deletion results
 :PROPERTIES:
@@ -564,9 +616,10 @@ the integration chooser, and ~C-e H /~ finds individual controls.
 
 - ~s~ toggles automatic foreground speech.
 - ~b~ toggles background cues and unread counts independently.
-- ~p~ chooses a ready cue, prompt text or silence for shell integration,
-  recognised prompts after =clear= and matching prompts inside a
-  multiplexer. Automatic prompt feedback needs foreground speech.
+- ~p~ chooses a ready cue, prompt text or silence for [[info:emacsvox#EAT Automatic Feedback][recognised prompts]].
+  This includes shell integration, the prompt after =clear=, matching
+  prompts in a multiplexer and interactive Python and psql prompts.
+  Automatic prompt feedback needs foreground speech.
 - ~d~ chooses terse, normal, or verbose feedback.
 - ~r~ chooses [[info:emacsvox#EAT Automatic Feedback][running output]] in short groups, as occasional updates
   from the latest line or with all observed lines in order.
@@ -689,9 +742,10 @@ the text and background colours. With the default background, EAT
 then read it aloud.
 
 Ordinary foreground output can contain sensitive information and be spoken.
-Spoken prompts can reveal host names and paths at any verbosity.
-Verbose feedback can also announce the terminal title and directory.
-Background monitoring never reads content or terminal identity.
+Spoken prompts can reveal host names, paths and database names at
+any verbosity. Verbose feedback can also announce the terminal title
+and directory. Background monitoring never reads content or terminal
+identity.
 
 *** What you hear when you paste
 :PROPERTIES:
@@ -796,9 +850,9 @@ it as described under [[info:emacsvox#EAT Passwords And Privacy][Passwords and s
 
 A shell, pager and editor can use the same alternate screen in turn.
 Each EAT process starts with Automatic selected under ~C-e q a~.
-Emacsvox uses the Terminal profile for shells, pages, lists and controls.
-When it recognises [[*Vim in EAT][Vim]] in the active area, it switches to the Vim
-profile for commands and editing.
+Emacsvox uses the Terminal profile for shells, interpreters, pages,
+lists and controls. When it recognises [[*Vim in EAT][Vim]] in the active area, it
+switches to the Vim profile for commands and editing.
 
 Use semi-character or character mode so the program receives your keys.
 For pages, selected controls and Git staging questions, leave foreground
@@ -1212,7 +1266,9 @@ follows the output choice. Editing can stay off.
 - At the end of the file, pressing ~RET~ again leaves the last line
   quiet. You may hear a bell. GNU Screen can display a message in
   place of the prompt or caption. Press Up to scroll back one line.
-- Press ~C-e s~ to stop speech. Press ~q~ to quit =less=.
+- Press ~C-e s~ to stop speech. Press ~q~ to quit =less=. When
+  Emacsvox recognises the returning shell or interpreter prompt, you
+  hear your chosen prompt feedback.
 
 Press ~C-e q b~ to hear the page again without advancing the file.
 If the redraw is incomplete or the pane boundaries are uncertain,
@@ -1642,8 +1698,9 @@ Up now recalls a shell command. Press ~C-b o~ again. You hear
 Use ~C-e q b~ to read the visible text of the active Vim window.
 
 The same rule applies to numbered windows and GNU Screen regions.
-Emacsvox adds “Vim” or “Shell” only when the profile changes and the
-window name hasn't already told you. A window name alone cannot
+When the profile changes, Emacsvox adds “Vim” or “Shell” unless the
+window name already tells you. On leaving Vim for a recognised
+interpreter, you hear “Python” or “psql”. A window name alone cannot
 identify the program. Zooming a pane or cancelling a window chooser
 keeps the current choice. When you move to another pane, Emacsvox
 discards unfinished commands from the pane you left.

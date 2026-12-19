@@ -251,8 +251,9 @@ pane, work, Vim”.  In Normal mode, ‘j’ reads the next line.  Use ‘C-e q
 b’ to read the visible text of the active Vim window.
 
    The same rule applies to numbered windows and GNU Screen regions.
-Emacsvox adds “Vim” or “Shell” only when the profile changes and the
-window name hasn't already told you.  A window name alone cannot
+When the profile changes, Emacsvox adds “Vim” or “Shell” unless the
+window name already tells you.  On leaving Vim for a recognised
+interpreter, you hear “Python” or “psql”.  A window name alone cannot
 identify the program.  Zooming a pane or cancelling a window chooser
 keeps the current choice.  When you move to another pane, Emacsvox
 discards unfinished commands from the pane you left.
@@ -3569,14 +3570,18 @@ share the final physical row with the terminal cursor.
 
    Prompt observation wraps the public ‘ui-command-function’ terminal
 parameter and preserves its original callback.  EAT has already parsed
-the protocol: ‘e;B’ and ‘e;C’ bracket a prompt, and ‘e;J’ identifies a
-new shell prompt cycle.  The adapter reads bounded rendered ranges,
-excludes those ranges from ordinary output, and deduplicates
-same-position prompt repaint.  It does not infer a prompt from
-punctuation or require annotation overlays.  Keep this protocol seam
-covered against the pinned EAT source and its real Bash integration when
-upgrading.  Unmarked unfinished text remains ordinary output; otherwise
-remote questions can disappear indefinitely while waiting for a newline.
+the protocol.  The markers ‘e;B’ and ‘e;C’ bracket a prompt, and ‘e;J’
+identifies a new shell prompt cycle.  The adapter reads bounded rendered
+ranges, excludes them from ordinary output and suppresses duplicate
+prompt repaints at the same position.  This works independently of
+punctuation and annotation overlays.  Test it against the pinned EAT
+source and its real Bash integration when upgrading.
+
+   Treat unmarked unfinished text as ordinary output unless a reader can
+identify a prompt.  For interactive Python and psql, check the visible
+launch and the input field at the cursor.  Keep results and errors ahead
+of the next prompt.  Waiting for a newline before speaking an
+unconfirmed field can hide a remote question indefinitely.
 
    Foreground loss discards Emacs-local automatic work only.  It must
 not call a process-wide speech stop.  Already dispatched speech may
@@ -5142,7 +5147,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * Agent Shell, hearing a conversation on two devices: Agent Shell Speech And Privacy.
                                                               (line  36)
 * alsamixer, EAT:                        EAT Full-screen Applications.
-                                                              (line 474)
+                                                              (line 476)
 * alternate screen, EAT:                 EAT Full-screen Applications.
                                                               (line   6)
 * application feedback, unexpected:      Feedback Differs Between Buffers.
@@ -5164,7 +5169,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * audio formatting:                      Context-Sensitive Interaction.
                                                               (line  15)
 * audio mixer, EAT:                      EAT Full-screen Applications.
-                                                              (line 474)
+                                                              (line 476)
 * auditory icon, meaning:                Presentation Resource Terms.
                                                               (line   6)
 * Aural Doctor:                          Presentation Troubleshooting.
@@ -5200,7 +5205,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * character speech rate:                 Reading Scope And Punctuation.
                                                               (line  43)
 * checklists, EAT:                       EAT Full-screen Applications.
-                                                              (line 420)
+                                                              (line 422)
 * clipboard security, EAT:               EAT Clipboard Trust. (line   6)
 * clipboard, exchanging text:            Copying Through The Clipboard.
                                                               (line   6)
@@ -5225,6 +5230,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * Context-Sensitive Interaction:         Context-Sensitive Interaction.
                                                               (line   6)
+* continuation prompts, EAT:             EAT Automatic Feedback.
+                                                              (line 144)
 * continuous reading:                    Reading From Point.  (line   6)
 * Control, key notation:                 Emacs Key Notation.  (line   6)
 * copy and paste:                        Finding Editing Tasks.
@@ -5251,7 +5258,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * diagrams, following a flowchart:       Browsing Structure.  (line  53)
 * dialog, EAT:                           EAT Full-screen Applications.
-                                                              (line 420)
+                                                              (line 422)
 * did my change succeed:                 Unconfirmed Speech Changes.
                                                               (line   6)
 * directories, browsing:                 Working With Files.  (line   6)
@@ -5318,11 +5325,11 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line 178)
 * frozen EAT review:                     EAT Screen Review.   (line  85)
 * fuzzy finder, EAT:                     EAT Full-screen Applications.
-                                                              (line 400)
+                                                              (line 402)
 * fzf, EAT:                              EAT Full-screen Applications.
-                                                              (line 400)
+                                                              (line 402)
 * git add -p, EAT:                       EAT Full-screen Applications.
-                                                              (line 452)
+                                                              (line 454)
 * glossary:                              Emacsvox Terminology.
                                                               (line   6)
 * GNU Screen, EAT:                       EAT Full-screen Applications.
@@ -5502,6 +5509,10 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * proofreading, spoken text:             Reading Without Moving Point.
                                                               (line   6)
+* psql, database prompts in EAT:         EAT Automatic Feedback.
+                                                              (line 144)
+* Python, interactive prompts in EAT:    EAT Automatic Feedback.
+                                                              (line 144)
 * quiet speech, settings menu:           Reading Scope And Punctuation.
                                                               (line  43)
 * quotation levels, mail:                Sounds And Space.    (line  96)
@@ -5614,7 +5625,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line  65)
 * SSH, EAT:                              EAT Input Modes.     (line   6)
 * staging changes, EAT:                  EAT Full-screen Applications.
-                                                              (line 452)
+                                                              (line 454)
 * starting Notmuch:                      Starting Notmuch.    (line   6)
 * startup palette:                       Saving And Startup.  (line   6)
 * startup selection:                     Speech And Settings Terms.
@@ -5736,7 +5747,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * which voice setting to change:         Choosing A Presentation Change.
                                                               (line   6)
 * whiptail, EAT:                         EAT Full-screen Applications.
-                                                              (line 420)
+                                                              (line 422)
 * why did it paste a filename:           Finding Problem Tasks.
                                                               (line   6)
 * widgets, Notmuch Hello:                Notmuch Hello And Searches.

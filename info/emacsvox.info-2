@@ -4524,21 +4524,22 @@ Full-screen Applications. enabled.
 
    These choices set ‘emacsvox-eat-running-output’.  Press ‘w’ in the
 EAT menu to *note save your defaults: (emacsvox)EAT Feedback
-Preferences.  Questions and identified shell prompts keep their own
-feedback.
+Preferences.  Questions and recognised prompts keep their own feedback.
 
    On the main screen, Emacsvox joins wrapped output and can follow
 repeated lines even after they scroll off screen.  You need no extra
-scrollback.  Input continuations and empty placeholders stay quiet.  You
-can hear a request for input before the program prints a newline.  In a
-multiplexer, Emacsvox needs enough of the previous display to recognise
-the next group of lines.
+scrollback.  Emacsvox skips wrapped input and empty placeholders when
+reading output.  You can hear a request for input before the program
+prints a newline.  In a multiplexer, Emacsvox needs enough of the
+previous display to recognise the next group of lines.
 
-   Automatic speech skips redrawn percentage bars.  You can still hear
-messages such as “Unpacking” and “Setting up” while a bar changes.  If
-the same row asks a question, you hear it.  You can inspect the original
-rows with *note screen review: (emacsvox)EAT Screen Review.  Text status
-updates that replace each other on one row are rate limited.
+   Automatic speech skips redrawn progress bars.  You can still hear
+messages such as “Unpacking” and “Setting up” while a bar changes.  A
+percentage on its own can be spoken as a status update.  If the program
+erases it and writes a completed line or a question on the same row, you
+hear the replacement.  Emacsvox limits how often it speaks changing
+status text.  Use *note screen review: (emacsvox)EAT Screen Review. to
+check the display.
 
    When reading a row, speech omits runs of three or more horizontal
 box-drawing strokes separated from surrounding text by spaces, while
@@ -4560,9 +4561,10 @@ Privacy.
 12.2.2 Recognise and inspect prompts
 ------------------------------------
 
-By default, Emacsvox reads each ready prompt that EAT shell integration
-identifies.  You hear the command output first.  Prompt feedback needs
-foreground speech and works at any verbosity.
+By default, you hear the command output followed by the ready prompt
+when EAT shell integration identifies it.  The same preference applies
+to recognised Python and psql prompts.  Prompt feedback needs foreground
+speech and works at any verbosity.
 
    Press ‘C-e S p’ to change ‘emacsvox-eat-prompt-feedback’ for this
 terminal.  Choose ‘1’ for Ready cue (‘earcon’), ‘2’ for Read prompt
@@ -4596,7 +4598,52 @@ with autospeak off or margin annotations disabled.  It can still be the
 outer shell's prompt inside ‘tmux’, GNU Screen or a remote session.
 Press ‘C-e q l’ to read the current cursor row.
 
-12.2.3 Hear input and deletion results
+12.2.3 Work at a Python or psql prompt
+--------------------------------------
+
+Start at a shell prompt in semi-character or character mode.  Leave
+foreground speech on and use normal or verbose detail to hear results
+and errors.  Inside ‘tmux’ or GNU Screen, leave alternate-screen output
+on Automatic for a recognised window.  Python and psql both use the
+Terminal profile.
+
+   Run ‘python3 -q’ if Python is installed.  With Read prompt selected,
+you hear “Python” at the ready prompt, even when your punctuation
+settings leave the greater-than signs silent.
+
+  1. Type ‘(2+’ and press ‘<RET>’.  “Continuation” means Python needs
+     another line to finish the expression.
+  2. Type ‘3)’ and press ‘<RET>’.  You hear “5” followed by “Python”.
+  3. Type ‘(2+’ and press ‘<RET>’ again.  To cancel, press ‘C-c C-c’ in
+     semi-character mode or ‘C-c’ in character mode.  Listen for the
+     interruption and the ready prompt.
+  4. Type ‘exit()’ and press ‘<RET>’ to return to the shell.
+
+   If you use PostgreSQL, start ‘psql’ with its usual prompt.  With Read
+prompt selected, you hear the database name, for example “psql, lab”.
+Enter ‘select 1’ and press ‘<RET>’.  When you hear “Continuation”, type
+a semicolon and press ‘<RET>’ to run the query.  You hear the result
+before the ready prompt.  A simple ‘\connect’ command can change the
+name you hear.  Enter ‘\q’ to leave psql.
+
+   If a query opens ‘less’, press ‘<SPC>’ for a page or ‘<RET>’ for one
+more line.  Press ‘q’ to return to the database prompt.  For search and
+review, see *note reading a page in a terminal application:
+(emacsvox)EAT Full-screen Applications.
+
+   Ready cue and Silent change what you hear when the program is ready
+for a new command.  At normal or verbose detail, you still hear
+“Continuation” when it needs another line.  Up and Down read a recalled
+single line without the prompt when Emacsvox can identify the input
+field.
+
+   Emacsvox checks the visible command and the prompt at the cursor.  A
+script, a custom prompt or a wrapped launch can prevent recognition.
+When you return to a pane, the launch may have scrolled out of view.
+Use ‘C-e q l’ to read the cursor row and ‘C-e q e’ to check what
+Emacsvox recognised.
+
+12.2.4 Hear input and deletion results
 --------------------------------------
 
 When the terminal has keyboard focus, ‘<RET>’ stops earlier main speech
@@ -4664,7 +4711,7 @@ scrollback suppresses it.  In a recognised ‘tmux’ or GNU Screen window,
 the Terminal profile follows *note shell editing on the alternate
 screen: (emacsvox)EAT Full-screen Applications.
 
-12.2.4 Bells and application-screen changes
+12.2.5 Bells and application-screen changes
 -------------------------------------------
 
 Bells retain EAT's configured sound without speaking "Terminal bell" by
@@ -4896,10 +4943,11 @@ opens the integration chooser, and ‘C-e H /’ finds individual controls.
 
    • ‘s’ toggles automatic foreground speech.
    • ‘b’ toggles background cues and unread counts independently.
-   • ‘p’ chooses a ready cue, prompt text or silence for shell
-     integration, recognised prompts after ‘clear’ and matching prompts
-     inside a multiplexer.  Automatic prompt feedback needs foreground
-     speech.
+   • ‘p’ chooses a ready cue, prompt text or silence for *note
+     recognised prompts: (emacsvox)EAT Automatic Feedback.  This
+     includes shell integration, the prompt after ‘clear’, matching
+     prompts in a multiplexer and interactive Python and psql prompts.
+     Automatic prompt feedback needs foreground speech.
    • ‘d’ chooses terse, normal, or verbose feedback.
    • ‘r’ chooses *note running output: (emacsvox)EAT Automatic Feedback.
      in short groups, as occasional updates from the latest line or with
@@ -5013,9 +5061,9 @@ display that text as an ordinary highlight.  Emacsvox can then read it
 aloud.
 
    Ordinary foreground output can contain sensitive information and be
-spoken.  Spoken prompts can reveal host names and paths at any
-verbosity.  Verbose feedback can also announce the terminal title and
-directory.  Background monitoring never reads content or terminal
+spoken.  Spoken prompts can reveal host names, paths and database names
+at any verbosity.  Verbose feedback can also announce the terminal title
+and directory.  Background monitoring never reads content or terminal
 identity.
 
 12.7.1 What you hear when you paste
@@ -5110,9 +5158,9 @@ File: emacsvox.info,  Node: EAT Full-screen Applications,  Next: Vim in EAT,  Pr
 
 A shell, pager and editor can use the same alternate screen in turn.
 Each EAT process starts with Automatic selected under ‘C-e q a’.
-Emacsvox uses the Terminal profile for shells, pages, lists and
-controls.  When it recognises *note Vim: Vim in EAT. in the active area,
-it switches to the Vim profile for commands and editing.
+Emacsvox uses the Terminal profile for shells, interpreters, pages,
+lists and controls.  When it recognises *note Vim: Vim in EAT. in the
+active area, it switches to the Vim profile for commands and editing.
 
    Use semi-character or character mode so the program receives your
 keys.  For pages, selected controls and Git staging questions, leave
@@ -5486,7 +5534,9 @@ follows the output choice.  Editing can stay off.
    • At the end of the file, pressing ‘<RET>’ again leaves the last line
      quiet.  You may hear a bell.  GNU Screen can display a message in
      place of the prompt or caption.  Press Up to scroll back one line.
-   • Press ‘C-e s’ to stop speech.  Press ‘q’ to quit ‘less’.
+   • Press ‘C-e s’ to stop speech.  Press ‘q’ to quit ‘less’.  When
+     Emacsvox recognises the returning shell or interpreter prompt, you
+     hear your chosen prompt feedback.
 
    Press ‘C-e q b’ to hear the page again without advancing the file.
 If the redraw is incomplete or the pane boundaries are uncertain,
