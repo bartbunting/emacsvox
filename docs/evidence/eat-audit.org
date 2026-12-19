@@ -641,26 +641,8 @@ insert and delete. On Emacs 31.0.90 the original 0.9.4 package and
 the pinned revision passed 80 of 200 display comparisons. Both
 passed all 200 after the change.
 
-To compare versions, set =EAT_DIR= to a source copy of EAT and
-=COMPAT_DIR= to Compat. From the Emacsvox root, run the check before
-and after applying the patch to the copy. Load the source explicitly
-so an existing byte-compiled file cannot mask the change.
-
-#+begin_src sh
-check_eat_region() {
-  emacs -Q --batch -L "$COMPAT_DIR" -L "$EAT_DIR" \
-    -l "$EAT_DIR/eat.el" -l test/eat-scroll-region.el \
-    -f ert-run-tests-batch-and-exit
-}
-check_eat_region
-patch --forward --fuzz=0 -d "$EAT_DIR" -p1 < docs/evidence/eat-scroll-region.patch
-check_eat_region
-#+end_src
-
-The original and patched upstream master both passed all 57 EAT
-tests on Emacs 30.2. Both had the same failure in
-=eat-test-character-sets= on Emacs 31.0.90. The patched combined
-revision passed all 64 of its tests on both versions.
+The [[*Checking both EAT patches][verification steps]] also cover deletion through the bottom
+margin, which needs a second correction.
 
 ** U-10. High. Deleting through the bottom margin can add a row or fail.
 
@@ -678,10 +660,67 @@ up one row before inserting them.
   select a blue background and delete one line. The newline before
   this row is already present. EAT adds another, leaving 48 rows.
 
-Both examples fail in 0.9.4 with or without the first patch.
+Both examples fail in 0.9.4 with or without the scrolling bound fix.
 Of the three forks with the corrected bound, only the lite branch
 passed the additional checks on Emacs 30.2 and 31.0.90. See the
 [[https://github.com/blahgeek/emacs-eat/commit/c019ff959b81f1501ef302dfade4e7504e153271][first-row fix]] and the [[https://github.com/blahgeek/emacs-eat/commit/970a1b0806d87ad81923e461f0d7174a938f7a5c][follow-up for the extra row]].
+
+The [[file:eat-delete-to-margin.patch][second patch]] combines both changes to =eat.el= by Yikai Zhao.
+When the deletion reaches the bottom margin, EAT starts inserting
+blank lines on the cursor row. It can leave plain trailing blanks
+implicit. Coloured rows keep their background across the full
+width. A following line, such as a status bar, keeps its position.
+
+With the bound corrected, 16 of 48 additional deletion cases failed
+on EAT 0.9.4. Zhao's first change reduced that to six. With both
+changes all 48 passed. The [[file:../../test/eat-scroll-region.el][standalone tests]] also check the cursor
+and the background of replacement cells.
+
+** Checking both EAT patches
+
+Use a disposable source copy. Set =EAT_DIR= to the directory
+containing =eat.el= and =COMPAT_DIR= to the directory containing
+=compat.el=. From the Emacsvox root, apply the patches in order.
+Load the source explicitly so an existing byte-compiled file
+cannot mask the changes.
+
+#+begin_src sh
+check_eat_region() {
+  emacs -Q --batch -L "$COMPAT_DIR" -L "$EAT_DIR" \
+    -l "$EAT_DIR/eat.el" -l test/eat-scroll-region.el \
+    -f ert-run-tests-batch-and-exit
+}
+patch --batch --forward --fuzz=0 -d "$EAT_DIR" -p1 \
+  < docs/evidence/eat-scroll-region.patch &&
+patch --batch --forward --fuzz=0 -d "$EAT_DIR" -p1 \
+  < docs/evidence/eat-delete-to-margin.patch &&
+check_eat_region
+#+end_src
+
+To reproduce the failures, run =check_eat_region= before the first
+patch and again between the two. After the first patch, only
+=eat-scroll-test-delete-through-bottom= should fail on 0.9.4. A
+package upgrade can replace local changes. Test the new version
+before reapplying either patch.
+
+With both patches, 0.9.4, upstream master and the pinned combined
+revision passed all 248 cases on Emacs 30.2 and 31.0.90. The following
+counts include Zhao's regression test in the development suites.
+
+| EAT source with both patches | Emacs 30.2 | Emacs 31.0.90 |
+|------------------------------+------------+---------------|
+| Upstream =c8d54d649=         |   58 of 58 |      57 of 58 |
+| Combined =c10a9b8d6=         |   65 of 65 |      65 of 65 |
+
+The only failure, =eat-test-character-sets=, also occurred on
+unchanged upstream master. The comparison used a copy of the
+pinned dependency.
+
+With patched 0.9.4 installed, the WSL launcher passed the 248
+display checks and 237 [[file:terminal-modularisation.org::*Following two file panels][Midnight Commander checks]] in lower tmux
+and GNU Screen panes. All 123 numbered speech requests completed
+playback on a null audio device. This verified the speech path
+up to the output device. Listening remains a separate check.
 
 ** Upstream and fork comparison
 
