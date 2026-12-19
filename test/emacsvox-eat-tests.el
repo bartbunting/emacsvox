@@ -15021,6 +15021,58 @@ A nil element in CHUNKS finishes the current burst before later output."
                           "Preparing\r\nUnpacking sample-1\r\n"))
                    '("Preparing\nUnpacking sample-1")))))
 
+(ert-deftest emacsvox-eat-running-output-replaces-percentage ()
+  "Keep the line that replaces a recognised percentage across split writes."
+  (let ((status "Progress: [100%]"))
+    ;; Clearing an extra cell or writing a longer replacement moves
+    ;; the old right edge.  A write can straddle the last old cell.
+    (pcase-dolist (`(,erase ,line) '(("\e[K" "Installing third")
+                                     ("                \r" "Installing third")
+                                     ("                 \r" "Installing third")
+                                     ("\r\n" "Installing third")
+                                     ("" "Installing third item")))
+      (let ((update (concat erase line "\r\n")))
+        (dotimes (split (1+ (length update)))
+          (ert-info ((format "Update %S, split at %d" update split))
+            (let ((spoken (emacsvox-eat-test--rendered-burst
+                           (list "\r\nPreparing\r\n" nil "Progress: [ 12%]\r" nil
+                                 (concat status "\r") nil (substring update 0 split)
+                                 (substring update split) nil "Ready\r\n"))))
+              (should (equal (mapcar #'string-trim-right spoken)
+                             (list "Preparing" "Progress: [ 12%]" status line "Ready")))))))))
+  (dolist (chunks '(("100%\r" nil "100%\r" nil "ok\r\n")
+                    ("100%" nil "\rok\r\n")
+                    ("100%\r" nil "o" "k\r\n")
+                    ("100%" nil "\r\e[Kok\r\n")
+                    ("100%\r" nil "\e[K" nil "ok\r\n")))
+    (should (equal (emacsvox-eat-test--rendered-burst
+                    (append '("\r\nPreparing\r\n" nil) chunks))
+                   '("Preparing" "100%" "ok")))))
+
+(ert-deftest emacsvox-eat-running-output-percentage-boundary ()
+  "Only a confirmed numeric status can establish the replacement row."
+  (dolist (row '("Save 50%" "Save 50%? " "100% completed"))
+    (should (equal (emacsvox-eat-test--rendered-burst
+                    (list "\r\nPreparing\r\n" nil row nil "\r\e[Kchanged\r\nmore\r\n"))
+                   (list "Preparing" row))))
+  (dolist (chunks '(("100%\r" nil "\e[2J\e[Hchanged\r\nmore\r\n")
+                    ("100%\r" nil "\e[1A\e[Kchanged\r\nmore\r\n")))
+    (should (equal (emacsvox-eat-test--rendered-burst
+                    (append '("\r\nPreparing\r\n" nil) chunks))
+                   '("Preparing" "100%"))))
+  (dolist (chunks '(("100%\r" "\e[Kchanged\r\nmore\r\n")
+                    ("\e[8m100%\e[0m\r" nil "\e[Kchanged\r\nmore\r\n")))
+    (should (equal (emacsvox-eat-test--rendered-burst
+                    (append '("\r\nPreparing\r\n" nil) chunks))
+                   '("Preparing"))))
+  (should (equal (emacsvox-eat-test--rendered-burst
+                  '("\r\nPreparing\r\n" nil "100%\r" nil
+                    "\e[Ksaved \e[8mSECRET\e[0m\r\nContinue? "))
+                 '("Preparing" "100%" "saved       \nContinue? ")))
+  (should (equal (emacsvox-eat-test--paste-output
+                  "100%" '("100%" return "\r\nSave 50% today\r\n"))
+                 '("Pasted clipboard input" "Save 50% today"))))
+
 (ert-deftest emacsvox-eat-running-output-several-overwrites ()
   "Several completed lines can each overwrite a meter in a single update."
   (let* ((bar "\e[42m35%\e[49m [########......................] ")

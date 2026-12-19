@@ -255,10 +255,23 @@ shell prompt. The package names were synthetic.
   the end of the row gave the same distinction. With a newline before
   the third line it was read, though the final percentage could repeat.
 
-The [[file:../../lisp/terminal/emacsvox-eat-render.el][main-screen collector]] requires evidence that the old row was a bar.
-A number followed by a percent sign can also be ordinary output or
-part of a field. Treating it as a bar unconditionally would hide
-legitimate text and weaken the check against reading a redraw.
+The [[file:../../lisp/terminal/emacsvox-eat-render.el][main-screen collector]] now checks the previous status against the
+visible row at the output boundary. A plain percentage can identify
+that row only. Markers follow the first cell and the old right edge
+through partial writes. The new line can be shorter or longer than
+the percentage. A newline alone leaves the old status behind.
+
+Replays covered every split in the replacement, including erasing one
+extra cell. A question, a paste, concealed text and a redraw elsewhere
+cannot establish this boundary. Ordinary percentages remain audible.
+
+In a fresh graphical run all three layouts delivered the four lines
+and the prompt once with each type of progress display. The same run
+covered completion, pages, Vim, pane and window changes. All 100
+requests completed on the muted workers, including process notices.
+No mixer observations overlapped. From sending a navigation key to
+the first speech request, the median over 20 actions was 76 ms and
+the longest was 92 ms. These times exclude synthesis and playback.
 
 * Other terminals
 
@@ -383,8 +396,6 @@ No live EAT processing changed in this correction.
   prompts after a long command, the timing of page turns and the first
   movement after changing panes. The automated checks do not tell us
   how the speech sounds at a given rate or whether a cue masks a word.
-- The [[file:../developer/backlog.org::*Follow completed output that overwrites a percentage][percentage follow-up]] needs a safe way to recognise completed
-  output after a plain status has been overwritten in ordinary EAT.
 - A custom status line, a hidden caption or an ambiguous cell can
   still prevent recognition. Use ~C-e q w~ for layout, ~C-e q e~ for
   the last decision and ~C-e q r~ for frozen review.

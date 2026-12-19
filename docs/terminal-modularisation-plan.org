@@ -15,8 +15,7 @@ the result of each step and the [[file:evidence/terminal-modularisation.org::*Wh
 5. Gave layout, multiplexer controls and Vim distinct responsibilities.
 6. Tested new interactions and other terminals without enabling them.
 
-Listening is still open. A [[file:evidence/terminal-modularisation.org::*Output after a changing percentage][pre-existing gap]] can hide the first
-completed line that overwrites a plain percentage in ordinary EAT.
+Listening is still open. Ordinary EAT now follows the [[file:evidence/terminal-modularisation.org::*Output after a changing percentage][first line after a percentage]] when a program reuses the same row.
 
 Continue to require [[file:../lisp/terminal/emacsvox-eat.el][emacsvox-eat]]. The libraries now live in
 =lisp/terminal/= under [[file:adr/0032-terminal-source-directory.org][ADR 0032]]. To change what counts as a page,

@@ -54,6 +54,16 @@ producer must never create an unbounded queue in the process filter."
                         (+ blank) string-end)
                     text)))
 
+(defun emacsvox-eat--percentage-status-p (text)
+  "Whether TEXT is just a percentage, optionally labelled as progress."
+  (let ((case-fold-search t))
+    (string-match-p
+     (rx string-start (* blank) (? "progress" (? ":") (+ blank))
+         (or (seq "[" (* blank) (+ digit) (? "." (+ digit)) "%" (* blank) "]")
+             (seq (+ digit) (? "." (+ digit)) "%"))
+         (* blank) string-end)
+     text)))
+
 (defconst emacsvox-eat--progress-fill
   (rx (>= 3 (any "#=.█▓▒░▏▎▍▌▋▊▉-")) (* (any "#=.> █▓▒░▏▎▍▌▋▊▉-")) (or "]" "|"))
   "Graphical fill and closing edge of a terminal progress bar.")
