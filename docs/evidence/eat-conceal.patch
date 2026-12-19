@@ -1,0 +1,28 @@
+Subject: Keep concealed text hidden under reverse video
+From: Emacsvox contributors
+
+Resolve concealment before choosing the reverse video default.
+Without an explicit background, both colours must still agree.
+Disabling concealment restores the selected colours.
+
+Original eat.el copyright (C) 2022, 2023 Akib Azmain Turja.
+Changes copyright (C) 2026 Emacsvox contributors.
+SPDX-License-Identifier: GPL-3.0-or-later
+
+diff --git a/eat.el b/eat.el
+--- a/eat.el
++++ b/eat.el
+@@ -2713,10 +2713,10 @@
+                                      (eat--t-face-bg face)
+                                    (eat--t-face-fg face))
+                                  (cond
+-                                  ((eat--t-face-inverse face)
+-                                   (face-foreground 'default))
+                                   ((eat--t-face-conceal face)
+-                                   (face-background 'default))))))
++                                   (face-background 'default))
++                                  ((eat--t-face-inverse face)
++                                   (face-foreground 'default))))))
+                 (list (if (eat--t-face-inverse face)
+                           :background
+                         :foreground)

@@ -1,0 +1,38 @@
+Subject: Keep incomplete cursor instructions across output chunks
+From: Emma Liddell
+
+Extracted the eat.el change from
+https://codeberg.org/teapotonmars/emacs-eat/commit/88d371030699c9b3a0f7a3501db442bbc1fa43dd
+
+Original eat.el copyright (C) 2022, 2023 Akib Azmain Turja.
+SPDX-License-Identifier: GPL-3.0-or-later
+
+diff --git a/eat.el b/eat.el
+--- a/eat.el
++++ b/eat.el
+@@ -3523,12 +3523,7 @@ If NULLIFY is non-nil, nullify flushed part of Sixel buffer."
+                (cl-incf index))))))
+         (`(read-csi-function ,format ,params ,function)
+          (let ((loop t))
+-           (while loop
+-             (cond
+-              ((= index (length output))
+-               (setf (eat--t-term-parser-state eat--t-term)
+-                     `(read-csi-function ,format ,params ,function))
+-               (setq loop nil)))
++           (while (and loop (< index (length output)))
+              (push (aref output index) function)
+              (cl-incf index)
+              (when (<= ?@ (car function) ?~)
+@@ -3661,7 +3656,10 @@ If NULLIFY is non-nil, nullify flushed part of Sixel buffer."
+                   (eat--t-save-cur))
+                  ;; CSI u.
+                  (`((?u) nil nil)
+-                  (eat--t-restore-cur)))))))
++                  (eat--t-restore-cur)))))
++           (when loop
++             (setf (eat--t-term-parser-state eat--t-term)
++                   `(read-csi-function ,format ,params ,function)))))
+         (`(,(and (or 'read-sos 'read-osc 'read-pm 'read-apc) state)
+            ,buf)
+          ;; Find the end of string.

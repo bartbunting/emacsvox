@@ -39,12 +39,19 @@ character-pronunciation work by Lukas Loehrer.
 Other directories
 -----------------
 
-docs/evidence/eat-scroll-region.patch and
-docs/evidence/eat-delete-to-margin.patch contain code from eat.el,
-copyright (C) 2022, 2023 Akib Azmain Turja. The second patch combines
-two changes by Yikai Zhao from the lite branch of blahgeek/emacs-eat.
-Both patches use the same GNU General Public License version 3 or later
-as EAT. See LICENSES/GPL-3.0-or-later.txt.
+The following patches in docs/evidence contain code from eat.el,
+copyright (C) 2022, 2023 Akib Azmain Turja. They use the same GNU
+General Public License version 3 or later as EAT. See
+LICENSES/GPL-3.0-or-later.txt.
+
+  eat-scroll-region.patch and eat-conceal.patch include changes by
+  Emacsvox contributors.
+  eat-delete-to-margin.patch combines two changes by Yikai Zhao
+  from the lite branch of blahgeek/emacs-eat.
+  eat-dec-graphics.patch, eat-wide-character.patch and eat-resize.patch
+  carry changes by Pablo Stafforini from benthamite/emacs-eat.
+  eat-split-csi.patch carries a change by Emma Liddell from
+  teapotonmars/emacs-eat. The patches identify the source commits.
 
 etc/WINDOWS-THIRD-PARTY-NOTICES.txt preserves upstream licence and attribution
 texts for the bundled Windows runtime libraries, their source dependencies,

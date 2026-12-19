@@ -1,0 +1,33 @@
+Subject: Build a fresh string when drawing DEC borders
+From: Pablo Stafforini
+
+Extracted the eat.el change from
+https://codeberg.org/benthamite/emacs-eat/commit/2c76bb39d8459d644e50b9dcecf7bfadaf03853a
+
+Original eat.el copyright (C) 2022, 2023 Akib Azmain Turja.
+SPDX-License-Identifier: GPL-3.0-or-later
+
+diff --git a/eat.el b/eat.el
+--- a/eat.el
++++ b/eat.el
+@@ -1763,12 +1763,14 @@ character to actually show.")
+                      ;; less expensive in terms of bytes needed to
+                      ;; transfer than `us-ascii'.
+                      ('dec-line-drawing
+-                      (dotimes (i (length s))
+-                        (when-let*
+-                            ((r (gethash
+-                                 (aref s i)
+-                                 eat--t-dec-line-drawing-chars)))
+-                          (aset s i r)))))
++                      ;; Build a new string: Emacs 31 refuses to
++                      ;; `aset' a character whose byte length differs.
++                      (setq s (concat
++                               (mapcar
++                                (lambda (c)
++                                  (gethash
++                                   c eat--t-dec-line-drawing-chars c))
++                                s)))))
+                    ;; Add face.
+                    (put-text-property 0 (length s) 'face face s)
+                    (put-text-property

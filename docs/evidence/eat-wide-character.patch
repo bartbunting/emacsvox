@@ -1,0 +1,44 @@
+Subject: Handle a wide character at the right margin
+From: Pablo Stafforini
+
+Extracted the eat.el change from
+https://codeberg.org/benthamite/emacs-eat/commit/841b92e7a328a9c0d1d076b17afc763ad2412598
+
+Original eat.el copyright (C) 2022, 2023 Akib Azmain Turja.
+SPDX-License-Identifier: GPL-3.0-or-later
+
+diff --git a/eat.el b/eat.el
+--- a/eat.el
++++ b/eat.el
+@@ -1731,7 +1731,8 @@ character to actually show.")
+     (while (< inserted-till end)
+       ;; Insert STR, and record the width of STR inserted
+       ;; successfully.
+-      (let ((ins-count
++      (let ((start inserted-till)
++            (ins-count
+              (named-let write
+                  ((max (min (- (eat--t-disp-width disp)
+                                (1- (eat--t-cur-x cursor)))
+@@ -1807,6 +1808,21 @@ character to actually show.")
+                    (write (- max wrote (cdr next-multi-col))
+                           (+ written wrote
+                              (cdr next-multi-col))))))))
++        ;; Nothing was written: the next character is wider than the
++        ;; columns left on the line.  Like XTerm, wrap before it when
++        ;; automatic margin is on and the line has something on it;
++        ;; otherwise drop it, as it can never fit.  Without this the
++        ;; loop retries forever.
++        (when (= inserted-till start)
++          (if (and (eat--t-term-auto-margin eat--t-term)
++                   (> (eat--t-cur-x cursor) 1))
++              (progn
++                (goto-char (car (eat--t-eol)))
++                (setf (eat--t-cur-x cursor)
++                      (1+ (eat--t-disp-width disp))))
++            (cl-incf inserted-till)
++            (setq multi-col-char-indices
++                  (cdr multi-col-char-indices))))
+         (cl-incf (eat--t-cur-x cursor) ins-count)
+         (if (eat--t-term-ins-mode eat--t-term)
+             (delete-region

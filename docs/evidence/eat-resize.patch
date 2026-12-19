@@ -1,0 +1,34 @@
+Subject: Restore the cursor after shrinking an alternate screen
+From: Pablo Stafforini
+
+Extracted the eat.el change from
+https://codeberg.org/benthamite/emacs-eat/commit/c10a9b8d6c2e0b6cf98b98d1232ce8d00bd13cc8
+
+Original eat.el copyright (C) 2022, 2023 Akib Azmain Turja.
+SPDX-License-Identifier: GPL-3.0-or-later
+
+diff --git a/eat.el b/eat.el
+--- a/eat.el
++++ b/eat.el
+@@ -3936,12 +3936,15 @@ If NULLIFY is non-nil, nullify flushed part of Sixel buffer."
+                 (unless (eobp)
+                   (if (< (1+ l) height)
+                       (forward-char)
+-                    (delete-region (point) (point-max))
+-                    (let ((y (eat--t-cur-y cursor))
+-                          (x (eat--t-cur-x cursor)))
+-                      (eat--t-goto 1 1)
+-                      (eat--t-goto y x))))
+-                (cl-incf l))))
++                    (delete-region (point) (point-max))))
++                (cl-incf l)))
++            ;; The loop moved point away from the cursor, so move back
++            ;; to it, even when the display has fewer lines than
++            ;; HEIGHT and nothing was deleted below.
++            (let ((y (eat--t-cur-y cursor))
++                  (x (eat--t-cur-x cursor)))
++              (eat--t-goto 1 1)
++              (eat--t-goto y x)))
+         ;; REVIEW: This works, but it is very simple.  Most
+         ;; terminals have more sophisticated mechanisms to do this.
+         ;; It would be nice thing have them here.
