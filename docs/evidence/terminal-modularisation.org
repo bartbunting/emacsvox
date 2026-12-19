@@ -41,7 +41,7 @@ See [[*What remains][what remains]] for listening and the limits of the experime
    separately from the command interpreter. Tests cover the first
    movement after Escape, temporary controls, switches between programs
    and between two editors, selection, search and returning to the shell.
-6. *Test extension without adding applications.* A [[file:../../test/emacsvox-eat-tests.el][test reader]] handles
+6. *Test extension without adding applications.* A [[file:../../test/emacsvox-eat-interpreter-tests.el][test reader]] handles
    Python and psql prompt pairs in ordinary EAT, tmux and GNU Screen.
    It distinguishes continuation, error, ordinary prompt-like text
    and a confirmed ready prompt. A query can open a pager and return.
@@ -79,6 +79,50 @@ and review in the EAT replays. The interpreter experiment exposed a
 missing handoff for ordered output and prompt results. One change to
 presentation lets readers return both. Input, timing and review stay
 independent of the interpreter.
+
+** What changed with the process reader
+
+The [[file:../terminal-modularisation-plan.org::*State ownership inventory][source inspection]] compares =2d19f74ca= with =f1c358299=. It covers
+the new reader and shared transitions.
+
+| Measure | Before | After |
+|---------+--------+-------|
+| EAT libraries | 37 | 38 |
+| Lines including headers and comments | 17,365 | 17,756 |
+| Buffer-local variables and options | 132 | 132 |
+| Names assigned in several libraries | 0 | 0 |
+| Distinct sibling functions called by core | 78 | 78 |
+| Distinct sibling functions called by activity | 26 | 29 |
+
+The [[file:../../lisp/terminal/emacsvox-eat-htop.el][process reader]] uses three helpers from the screen library.
+The screen library is also the pager's only EAT dependency.
+The interpreter no longer calls the pager. The [[file:../../lisp/terminal/emacsvox-eat-activity.el][activity coordinator]]
+remembers the caller and confirms a return, even when the next
+key arrives before speech. It also tracks the selection during
+refreshes. The coordinator grew by 212 lines, including registration
+and the callback contract.
+The scheduler now asks how long the selection has been stable.
+The reader supplies the identity. The scheduler and input handler
+remain independent of =htop=.
+
+Keep recognition of program displays and keys in their own libraries.
+The coordinator is the main place to watch for growth. The next
+reader should reuse its handling of entry, refresh and return.
+If a new transition is needed, check it against a second reader.
+
+The [[file:../../test/emacsvox-eat-boundary-tests.el][boundary tests]] check callback arguments for the three [[file:../terminal-modularisation-plan.org::*Adding a reader][reader families]],
+including deferred editor code. Two deliberately misplaced calls
+passed the cycle check. The new dependency check rejected both,
+one from the interpreter to the pager and one from the scheduler
+to the process reader. The [[file:../../test/emacsvox-eat-test-support.el][replay helper]] checks each reader's result
+before presentation can discard an invalid one.
+
+A [[file:../../test/emacsvox-eat-scheduler-tests.el][sample reader]] exposed a problem when a progress row disappeared.
+Adding a new property can replace the head of a Lisp list. The
+timer still held the original list and missed the observation.
+Each action now has its own copy of the plan. Updating it preserves
+the identity of the list and the deadline. A second command can
+reuse the plan without inheriting the earlier progress.
 
 * Build and integration checks
 
@@ -363,6 +407,83 @@ three graphical EAT cases with the pinned package in both runs.
 The compatibility suite passed 569 and skipped 50. All 20 standalone
 reader tests and three boundary tests passed.
 
+** Following a process in htop
+
+A private graphical Emacs ran =htop= 3.4.1 in ordinary EAT, tmux 3.6
+and GNU Screen 4.09.01. To reproduce this safely, start four temporary
+jobs with distinct names and harmless arguments. Run =htop --readonly=
+with =-p= followed by their comma-separated PIDs and =-s PID=. Try
+both colour and =-C=, then =-t= with a parent and its children. Verify
+the selection on entry, arrows, Home, End and page movement. Leave
+the display idle and let the selected job finish. Check ~C-e q b~
+against the new selection and ~q~ against the returning prompt.
+
+The [[file:../../test/emacsvox-eat-htop-tests.el][replays]] and live checks exposed problems with timing, tree view
+and returning from review.
+
+- With a refresh every 100 ms, ten of 88 moves were silent in an
+  early run. A redraw could interrupt delivery or keep postponing
+  speech. A later run in tmux confirmed all 88 moves,
+  including seven that overlapped redraws during delivery. The median
+  time to the presentation decision was 74 ms and the maximum 81 ms.
+- Tree connectors could become the spoken name. Tests now cover
+  folded and expanded branches, Unicode and ASCII, and a pane too
+  narrow to show the name. Repeating a move at the boundary stays quiet.
+- In monochrome, the layout reader could mistake an inverse row
+  for a Screen caption. Ignoring rows containing decimal values
+  also lost a real caption in a split with a two-digit window number
+  and two measurements in its title. Requiring both values to align
+  with percentage headings in the same region restored the boundary.
+  Review read only the active region.
+- Opening frozen review reduced the terminal height from 31 rows to
+  15 in the launcher check. EAT reported the clipped screen before
+  the footer returned. On closing review the next arrow went silent
+  in ordinary EAT. Inside tmux and Screen the same process could
+  repeat. A short resize hint lets the same reader resume. Tests
+  include a caption returning 90 ms before the selected row,
+  a different window and a different selection. With a refresh every
+  100 ms, the first 46 moves after closing review in each of the
+  three layouts read the correct process. Idle refreshes stayed quiet.
+
+A disposable profile started with the WSL launcher and installed EAT.
+In each layout, try Down, ~C-e q b~, ~C-e q r~, ~C-e q b~, ~q~, Down
+and ~q~. The first ~q~ should close the copy without repeating the
+process. The second should quit and return to the prompt.
+
+With Emacsvox diagnostics and Omnivox synthesis text logging enabled,
+all 15 process readings reached Linux Omnivox 1.19.2. Dispatch IDs
+linked them to synthesis, the mixer and completed playback on the
+null device. All six explicit reviews included the visible argument
+in both logs. The nine automatic readings contained only the name,
+PID, CPU and memory. The same keys worked in semi-character mode
+with both logs off.
+
+Two further runs repeated the [[*Time from a key to a speech request][shell timing check]] across all three
+layouts. All 312 keys produced the expected response. The medians
+were 9.7 to 10.3 ms for typing and 69.9 to 70.6 ms for Left.
+
+** Checks after adding htop
+
+All 726 original EAT test names remain. The [[file:../../test/emacsvox-eat-tests.el][suite entry point]]
+loads 18 focused suites and the standalone readers. Running each
+focused suite in its own Emacs caught a missing dependency on line
+navigation. All 721 batch cases now pass independently. With 24
+standalone, three graphical and four boundary cases, there are
+752 distinct EAT tests.
+
+On Emacs 31.0.90 the pinned integration suite passed 1,359 tests
+and the graphical suite passed 36, each from source and byte-code.
+With the installed EAT package, both runs passed all 745 batch
+and three graphical EAT cases. The full unit suite passed 6,013
+and skipped 553. The three graphical cases were the only EAT
+skips in batch. All 314 compiled menu tests and the frame speech
+checks passed separately.
+
+On Emacs 30.2 a separate build passed the same 745 batch and
+three graphical EAT cases with the pinned package, both from
+source and byte-code. The standalone reader and boundary tests
+also passed. The compatibility suite passed 569 and skipped 50.
+
 * Other terminals
 
 With EAT and its speech code unloaded, two temporary graphical
@@ -492,6 +613,9 @@ No live EAT processing changed in this correction.
 - A script, a wrapped launch or a custom prompt can prevent
   recognition of Python or psql. When you return to a pane, the
   launch must still be visible. Use ~C-e q l~ to read the cursor row.
+- Listen to [[file:../eat-interaction-design.org::*Follow a process in htop][htop]] across a refresh and after changing panes. Custom
+  columns or a clipped command can prevent recognition. Use harmless
+  arguments when checking explicit review with text logging enabled.
 - Vterm and Term remain experiments. Supporting another terminal
   requires its own input, privacy, focus, review and delivery tests.
   The [[file:../eat-interaction-design.org::*Which applications to try next][application candidates]] remain separate.
