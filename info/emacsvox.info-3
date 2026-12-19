@@ -5147,7 +5147,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * Agent Shell, hearing a conversation on two devices: Agent Shell Speech And Privacy.
                                                               (line  36)
 * alsamixer, EAT:                        EAT Full-screen Applications.
-                                                              (line 549)
+                                                              (line 554)
 * alternate screen, EAT:                 EAT Full-screen Applications.
                                                               (line   6)
 * application feedback, unexpected:      Feedback Differs Between Buffers.
@@ -5169,7 +5169,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * audio formatting:                      Context-Sensitive Interaction.
                                                               (line  15)
 * audio mixer, EAT:                      EAT Full-screen Applications.
-                                                              (line 549)
+                                                              (line 554)
 * auditory icon, meaning:                Presentation Resource Terms.
                                                               (line   6)
 * Aural Doctor:                          Presentation Troubleshooting.
@@ -5205,7 +5205,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * character speech rate:                 Reading Scope And Punctuation.
                                                               (line  43)
 * checklists, EAT:                       EAT Full-screen Applications.
-                                                              (line 495)
+                                                              (line 500)
 * clipboard security, EAT:               EAT Clipboard Trust. (line   6)
 * clipboard, exchanging text:            Copying Through The Clipboard.
                                                               (line   6)
@@ -5258,7 +5258,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * diagrams, following a flowchart:       Browsing Structure.  (line  53)
 * dialog, EAT:                           EAT Full-screen Applications.
-                                                              (line 495)
+                                                              (line 500)
 * did my change succeed:                 Unconfirmed Speech Changes.
                                                               (line   6)
 * directories, browsing:                 Working With Files.  (line   6)
@@ -5331,7 +5331,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * fzf, EAT:                              EAT Full-screen Applications.
                                                               (line 402)
 * git add -p, EAT:                       EAT Full-screen Applications.
-                                                              (line 527)
+                                                              (line 532)
 * glossary:                              Emacsvox Terminology.
                                                               (line   6)
 * GNU Screen, EAT:                       EAT Full-screen Applications.
@@ -5635,7 +5635,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line  65)
 * SSH, EAT:                              EAT Input Modes.     (line   6)
 * staging changes, EAT:                  EAT Full-screen Applications.
-                                                              (line 527)
+                                                              (line 532)
 * starting Notmuch:                      Starting Notmuch.    (line   6)
 * startup palette:                       Saving And Startup.  (line   6)
 * startup selection:                     Speech And Settings Terms.
@@ -5757,7 +5757,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * which voice setting to change:         Choosing A Presentation Change.
                                                               (line   6)
 * whiptail, EAT:                         EAT Full-screen Applications.
-                                                              (line 495)
+                                                              (line 500)
 * why did it paste a filename:           Finding Problem Tasks.
                                                               (line   6)
 * widgets, Notmuch Hello:                Notmuch Hello And Searches.

@@ -10031,9 +10031,9 @@ program.
 @table @asis
 @item Semi-character mode
 The default. Most keys@comma{} including @kbd{@key{TAB}}@comma{} go to the terminal@comma{} while
-prefixes such as @kbd{C-x}@comma{} @kbd{C-c}@comma{} and @kbd{M-x} remain available. Use @kbd{C-q}
-before a normally reserved key to send it through. @kbd{C-c C-j} selects
-this mode.
+Emacs keeps the function keys and prefixes such as @kbd{C-x}@comma{} @kbd{C-c}
+and @kbd{M-x}. Use @kbd{C-q} before a reserved key to send it through.
+@kbd{C-c C-j} selects this mode.
 @item Character mode
 Supported input keys go to the terminal@comma{} useful for programs needing
 Emacs-like keys. Emacsvox's review prefix remains available as described
@@ -11332,6 +11332,11 @@ If Midnight Commander is installed@comma{} run @code{mc} in semi-character or
 character mode. With the usual English display and two panels side by
 side@comma{} you hear the active panel@comma{} directory and selected entry.
 
+In character mode@comma{} press the function keys below directly. In
+semi-character mode@comma{} press @kbd{C-q} before each function key. For
+example@comma{} @kbd{C-q F3} sends @kbd{F3} to Midnight Commander. On its own@comma{}
+@kbd{F3} normally starts recording an Emacs keyboard macro.
+
 Use Up and Down to hear each name@comma{} file type@comma{} size and modification
 date or time as displayed. “Parent directory” takes you up one level
 when you press @kbd{@key{RET}}. Press @kbd{@key{TAB}} to switch panels. You hear the
@@ -11449,8 +11454,8 @@ control. Press @kbd{C-e q b} to check the control again. Up and Down change
 the level. You hear the new percentage@comma{} with separate left and right
 values when they differ. If the control supports mute@comma{} @kbd{m} toggles it.
 Emacsvox reads the displayed switch state even at zero volume. In the
-capture view it can report whether capture is enabled. Press @kbd{F10} to
-quit.
+capture view it can report whether capture is enabled. To quit@comma{}
+press @kbd{C-q F10} in semi-character mode or @kbd{F10} in character mode.
 
 Emacsvox reads the English labels and displayed values. It sends no
 extra commands to the device. Other controls and changing meters stay

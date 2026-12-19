@@ -302,7 +302,10 @@
        (append (emacsvox-eat-test--mc-start status)
                (list '(:key down) (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-panels 'left))
                      '(:wait 110) '(:speech "alpha, file, 125 bytes, modified May 10 11:04")
-                     '(:key f3) (emacsvox-eat-test--mc-draw first 11 79) '(:wait 110)
+                     ;; Semi-character mode leaves unquoted F3 to Emacs.
+                     (lambda () (execute-kbd-macro (kbd "C-q <f3>")))
+                     '(:sent "\r\e[B\eOR")
+                     (emacsvox-eat-test--mc-draw first 11 79) '(:wait 110)
                      '(:speech "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten")
                      '(:key down) (emacsvox-eat-test--mc-draw next 0 79) '(:wait 110) '(:speech "eleven")
                      '(:key up) (emacsvox-eat-test--mc-draw first 0 79) '(:wait 110) '(:speech "one")
@@ -321,9 +324,12 @@
   (let ((page (emacsvox-eat-test--mc-page '("First" "Second"))))
     (emacsvox-eat-test--replay
      80 12
-     (append (emacsvox-eat-test--mc-start)
-             (list '(:key f3) (emacsvox-eat-test--mc-draw page 11 79) '(:wait 110) '(:speech "First\nSecond")
-                   '(:key f7)
+     (append (list #'eat-char-mode) (emacsvox-eat-test--mc-start)
+             (list (lambda () (execute-kbd-macro (kbd "<f3>")))
+                   '(:sent "\r\eOR")
+                   (emacsvox-eat-test--mc-draw page 11 79) '(:wait 110) '(:speech "First\nSecond")
+                   (lambda () (execute-kbd-macro (kbd "<f7>")))
+                   '(:sent "\e[18~")
                    (emacsvox-eat-test--mc-box "Search" '(" Enter search string:" "" nil
                                           " (*) Normal" " ( ) Regular expression" nil
                                           " [< OK >] [ Cancel ]") 1 1 page)

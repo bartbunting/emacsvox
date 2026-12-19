@@ -4416,9 +4416,9 @@ reaches the terminal program.
 
 Semi-character mode
      The default.  Most keys, including ‘<TAB>’, go to the terminal,
-     while prefixes such as ‘C-x’, ‘C-c’, and ‘M-x’ remain available.
-     Use ‘C-q’ before a normally reserved key to send it through.  ‘C-c
-     C-j’ selects this mode.
+     while Emacs keeps the function keys and prefixes such as ‘C-x’,
+     ‘C-c’ and ‘M-x’.  Use ‘C-q’ before a reserved key to send it
+     through.  ‘C-c C-j’ selects this mode.
 Character mode
      Supported input keys go to the terminal, useful for programs
      needing Emacs-like keys.  Emacsvox's review prefix remains
@@ -5606,6 +5606,11 @@ If Midnight Commander is installed, run ‘mc’ in semi-character or
 character mode.  With the usual English display and two panels side by
 side, you hear the active panel, directory and selected entry.
 
+   In character mode, press the function keys below directly.  In
+semi-character mode, press ‘C-q’ before each function key.  For example,
+‘C-q F3’ sends ‘F3’ to Midnight Commander.  On its own, ‘F3’ normally
+starts recording an Emacs keyboard macro.
+
    Use Up and Down to hear each name, file type, size and modification
 date or time as displayed.  “Parent directory” takes you up one level
 when you press ‘<RET>’.  Press ‘<TAB>’ to switch panels.  You hear the
@@ -5710,7 +5715,8 @@ change the level.  You hear the new percentage, with separate left and
 right values when they differ.  If the control supports mute, ‘m’
 toggles it.  Emacsvox reads the displayed switch state even at zero
 volume.  In the capture view it can report whether capture is enabled.
-Press ‘F10’ to quit.
+To quit, press ‘C-q F10’ in semi-character mode or ‘F10’ in character
+mode.
 
    Emacsvox reads the English labels and displayed values.  It sends no
 extra commands to the device.  Other controls and changing meters stay
