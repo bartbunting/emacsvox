@@ -11,6 +11,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-test-support)
+(require 'emacsvox-eat-lifecycle-tests)
 (require 'emacsvox-eat-reader-tests)
 (require 'emacsvox-eat-adapter-tests)
 (require 'emacsvox-eat-input-tests)

@@ -39,6 +39,7 @@
 
 (require 'emacsvox-eat-render)
 (require 'emacsvox-eat-presentation)
+(require 'emacsvox-eat-lifecycle)
 (require 'emacsvox-eat-pager)
 (require 'emacsvox-eat-repl)
 (require 'emacsvox-eat-finder)
@@ -255,13 +256,6 @@ Do not carry the reply across repeated keys, a prompt or another control."
                         (plist-get screen :reader-field)))))
     (memq event (emacsvox-eat--reader-property (plist-get action :before) :reply-keys))))
 
-(defun emacsvox-eat--return-plan (screen)
-  "Request confirmation of the caller when leaving the activity on SCREEN."
-  (when-let* ((activity (plist-get screen :activity))
-              (caller (plist-get activity :return-to))
-              ((emacsvox-eat--same-area-p (plist-get caller :area) (plist-get activity :area))))
-    (list :before caller :origin screen :operation 'return :track t :timeout 'completion)))
-
 (defun emacsvox-eat--navigation-plan (screen event action direction count)
   "Check EVENT with ACTION, DIRECTION and COUNT against readers of SCREEN."
   (when-let* ((intent (emacsvox-eat--reader-first :interpret screen event action direction count))
@@ -271,27 +265,6 @@ Do not carry the reply across repeated keys, a prompt or another control."
                    (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output
                                                     (plist-get before :area)))))
     plan))
-
-(defun emacsvox-eat--with-caller (activity caller)
-  "Keep CALLER with a confirmed ACTIVITY in the same area.
-Only the caller's input context survives.  Never retain the submission
-or a previous screen in the new activity."
-  (if (and caller activity
-           (equal (plist-get (plist-get caller :area) :window)
-                  (plist-get (plist-get activity :area) :window))
-           (emacsvox-eat--same-area-p (plist-get caller :area) (plist-get activity :area)))
-      (plist-put (copy-sequence activity) :return-to caller)
-    activity))
-
-(defun emacsvox-eat--action-caller (action)
-  "Return the resumable input context for a display confirmed by ACTION.
-On submission, :before is the field descriptor.  On further navigation
-the original caller survives only with the confirmed display."
-  (pcase (plist-get action :operation)
-    ('submit (plist-get action :before))
-    ('open (plist-get action :return-to))
-    (_ (let ((activity (plist-get (plist-get action :origin) :activity)))
-         (plist-get activity :return-to)))))
 
 (defun emacsvox-eat--receive-submission (action screen now)
   "Offer an unclaimed submission to a replacement display on SCREEN at NOW.
@@ -324,10 +297,7 @@ the new display must have replaced the command that started ACTION."
                         (or (when-let* ((method (emacsvox-eat--reader-property before :resolve)))
                               (funcall method action screen now))
                             (emacsvox-eat--receive-submission action screen now)))))
-    (if-let* ((activity (plist-get result :activity))
-              (caller (emacsvox-eat--action-caller action)))
-        (plist-put (copy-sequence result) :activity (emacsvox-eat--with-caller activity caller))
-      result)))
+    (emacsvox-eat--child-result action result)))
 
 (defun emacsvox-eat--accept-reader-view (screen result)
   "Apply a confirmed RESULT to SCREEN and return the current view.
@@ -363,11 +333,7 @@ Release the input field when a child takes over or the caller exits."
     (when-let* ((evidence (plist-get change :evidence)))
       (emacsvox-eat--record-action-evidence action evidence))
     (when-let* ((activity (plist-get change :activity)))
-      (let* ((previous (plist-get old :activity))
-             (caller (and (eq (plist-get previous :kind) (plist-get activity :kind))
-                          (equal (plist-get old :size) (plist-get new :size))
-                          (plist-get previous :return-to))))
-        (setq new (plist-put new :activity (emacsvox-eat--with-caller activity caller)))))
+      (setq new (plist-put new :activity (emacsvox-eat--continue-child old new activity))))
     (dolist (key '(:reader-hint :reader-field))
       (when-let* ((value (plist-get change key)))
         (setq new (plist-put new key value))))
