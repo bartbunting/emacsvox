@@ -847,17 +847,21 @@
       (should-not emacsvox-eat--editor-expiry)
       (should-not emacsvox-eat--vim-keys))))
 
-(ert-deftest emacsvox-eat-vim-terminal-input-keys ()
-  "Forward graphical Escape and word arrows only in Vim terminal input maps."
+(ert-deftest emacsvox-eat-editor-terminal-input-keys ()
+  "Forward graphical Escape and word arrows for the profiles that use them."
   (let ((eat-semi-char-mode-map (make-sparse-keymap))
         (eat-char-mode-map (make-sparse-keymap))
         (eat-eshell-char-mode-map (make-sparse-keymap))
         (eat-eshell-semi-char-mode-map (make-sparse-keymap))
         (emacsvox-eat-application-profile 'terminal) sent)
     (define-key eat-char-mode-map [escape] #'ignore)
-    (emacsvox-eat--vim-install-input-keys)
+    (emacsvox-eat--install-editor-keys)
     (should-not (lookup-key eat-semi-char-mode-map [escape]))
     (should-not (lookup-key eat-semi-char-mode-map [C-right]))
+    (setq emacsvox-eat-application-profile 'nano)
+    (should (eq (lookup-key eat-semi-char-mode-map [C-right]) #'eat-self-input))
+    (should (eq (lookup-key eat-char-mode-map [C-left]) #'eat-self-input))
+    (should-not (lookup-key eat-semi-char-mode-map [escape]))
     (setq emacsvox-eat-application-profile 'vim)
     (should (eq (lookup-key eat-char-mode-map [escape]) #'ignore))
     (should (eq (lookup-key eat-semi-char-mode-map [C-right]) #'eat-self-input))
@@ -891,6 +895,13 @@
       (let ((emacsvox-word-echo nil))
         (mapc #'key '(?a ?\s))
         (should-not (send "a "))))))
+
+(ert-deftest emacsvox-eat-vim-echo-before-existing-space ()
+  "Inserting a space just before another still completes the word."
+  (emacsvox-eat-test--with-vim
+    (send "\e[4;1H-- INSERT --\e[K\e[1;6H" ?i)
+    (let ((emacsvox-character-echo nil) (emacsvox-word-echo t))
+      (should (equal (send "  one\e[1;7H" ?\s) '("alpha"))))))
 
 (ert-deftest emacsvox-eat-vim-open-type-and-backspace ()
   "Use the same edit tone and character reader as ordinary Emacs Backspace."

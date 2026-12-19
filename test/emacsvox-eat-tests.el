@@ -26,6 +26,7 @@
 (require 'emacsvox-eat-control-tests)
 (require 'emacsvox-eat-htop-tests)
 (require 'emacsvox-eat-mc-tests)
+(require 'emacsvox-eat-nano-tests)
 (require 'emacsvox-eat-vim-tests)
 (require 'emacsvox-eat-capture-tests)
 (require 'emacsvox-eat-output-tests)

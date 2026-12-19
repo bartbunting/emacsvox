@@ -16,6 +16,7 @@
 (require 'emacsvox-eat-question)
 (require 'emacsvox-eat-prompt)
 (require 'emacsvox-eat-repl)
+(require 'emacsvox-eat-nano)
 (require 'emacsvox-eat-vim)
 
 (defun emacsvox-eat-reader-test--view (rows &optional row column)
@@ -68,6 +69,98 @@
          (field (plist-put screen :reader-field '(:kind repl :prefix ">>> "))))
     (should (= 4 (emacsvox-eat--shell-input-start field)))
     (should-not (emacsvox-eat--alternate-prompt field nil 'sending))))
+
+(ert-deftest emacsvox-eat-nano-title-needs-independent-evidence ()
+  "Recognise a styled title or a pair of shortcuts, never just a version."
+  (let* ((title "  GNU nano 8.7.1        lab notes   ")
+         (rows (list title "123 sample" "next" "" ""))
+         (plain (emacsvox-eat-reader-test--view rows 1 0))
+         (styled (plist-put (copy-sequence plain) :styles '((0 36 (:traits (inverse-like))))))
+         (normal (emacsvox-eat-reader-test--view
+                  (append rows '("^G Help  ^O Write Out" "^X Exit  ^R Read File")) 1 0)))
+    (should-not (emacsvox-eat--nano-display-p plain))
+    (should-not (emacsvox-eat--nano-display-p
+                 (emacsvox-eat-reader-test--view '("shell$ nano --version" " GNU nano 8.7.1" "shell$ ") 2)))
+    (dolist (view (list styled normal))
+      (should (emacsvox-eat--nano-display-p view))
+      (should (equal (emacsvox-eat--nano-opening view) "lab notes. 123 sample"))
+      (should (equal (emacsvox-eat--nano-describe nil view) '(:rows ("123 sample" "next"))))
+      (dolist (type '(nil :unknown :invisible))
+        (should-not (emacsvox-eat--nano-display-p (plist-put (copy-sequence view) :cursor-type type)))))
+    (should-not (emacsvox-eat--nano-display-p
+                 (append '(:rows ("  GNU nano 8.7.1        lab notes" "123 sample" "next" "" "lab$ ")
+                           :cursor-row 4 :cursor-column 5)
+                         styled)))))
+
+(ert-deftest emacsvox-eat-nano-small-pane-and-numbered-rows ()
+  "Recognise a narrow file title, remove only the gutter and keep wide cells."
+  (let* ((rows '("      lab notes    Modified" " 1 界 a" " 2 " ""
+                 "^G Help   ^O Write Out" "^X Exit   ^R Read File" "[0] 0:work*"))
+         (view (emacsvox-eat-reader-test--view rows 1 6))
+         (start (emacsvox-eat--snapshot-row-start view 1)))
+    (should-not (emacsvox-eat--nano-display-p view))
+    (setq view (plist-put view :styles
+                          (list '(0 27 (:traits (inverse-like)))
+                                (list start (+ start 2) '(:traits (inverse-like))))))
+    (should (emacsvox-eat--nano-display-p view))
+    (should (equal (emacsvox-eat--nano-opening view) "lab notes. 界 a"))
+    (let ((point (plist-get (emacsvox-eat--nano-view view) :point)))
+      (should (= 3 (plist-get point :column)))
+      (should (= 2 (plist-get point :index))))
+    (should (equal (emacsvox-eat--nano-describe nil view) '(:rows (" 1 界 a" " 2 "))))))
+
+(ert-deftest emacsvox-eat-nano-controls-and-modern-shortcuts ()
+  "Recognise modern shortcuts, fields and visible choices without live input."
+  (cl-flet ((display (line first last &optional editing)
+              (emacsvox-eat-reader-test--view
+               (list "  GNU nano 8.7.1        New Buffer " "" "body" line first last)
+               (if editing 1 3))))
+    (let ((view (display "[ Read 2 lines ]" "^H Help    ^W Write Out" "^Q Exit   ^O Read File" t)))
+      (should (emacsvox-eat--nano-display-p view))
+      (should (equal (emacsvox-eat--nano-opening view) "New Buffer. blank")))
+    (let* ((view (display "Replace this instance?" " Y Yes   A All" " N No   ^C Cancel"))
+           (text "Replace this instance? Y Yes, A All, N No, Control C Cancel"))
+      (should (equal text (emacsvox-eat--nano-entry-prompt view)))
+      (should (equal (list :text text) (emacsvox-eat--nano-describe nil view))))
+    (let ((view (display "File Name to Write: two words" "^G Help" "^C Cancel")))
+      (should (equal (emacsvox-eat--nano-cursor-line view) "File Name to Write: two words"))
+      (should (equal (plist-get (plist-get (emacsvox-eat--nano-view view) :point) :line) "two words")))))
+
+(ert-deftest emacsvox-eat-nano-replacement-needs-a-unique-match ()
+  "A selected number can be text.  Leave ambiguous locations unannounced."
+  (let* ((view (emacsvox-eat-reader-test--view
+                '("  GNU nano 8.7    sample" "123 sample" "plain" "Replace this instance?"
+                  " Y Yes   A All" " N No   ^C Cancel") 3))
+         (pos (emacsvox-eat--snapshot-row-start view 1))
+         (match (list pos (+ pos 3) '(:traits (inverse-like))))
+         (other (list (+ pos 5) (+ pos 8) '(:traits (inverse-like)))))
+    (setq view (plist-put view :styles (list match)))
+    (should (equal (plist-get (emacsvox-eat--nano-view view) :target) "Row 2, column 1. 123 sample"))
+    (setf (plist-get view :styles) (list match other))
+    (should-not (plist-get (emacsvox-eat--nano-view view) :target))
+    (should (equal (emacsvox-eat--nano-entry-prompt view)
+                   "Replace this instance? Y Yes, A All, N No, Control C Cancel"))))
+
+(ert-deftest emacsvox-eat-nano-typing-waits-for-visible-text ()
+  "A partial remote echo keeps the original deadline and cannot repeat."
+  (with-temp-buffer
+    (cl-flet ((view (line) (emacsvox-eat-reader-test--view
+                            (list "  GNU nano 8.7.1       demo" line "" "^G Help" "^X Exit") 1)))
+      (let ((old (view "")) (one (view "A")) (two (view "AB")))
+        (emacsvox-eat--nano-interpret ?A 1 old 1.0)
+        (emacsvox-eat--nano-interpret ?B 1 old 1.1)
+        (should (eq 'waiting (plist-get (emacsvox-eat--nano-resolve old old nil t 1.2 nil) :outcome)))
+        (should (equal "A" (nth 2 (car (plist-get (emacsvox-eat--nano-resolve old one nil t 3.9 nil)
+                                                 :results)))))
+        (should-not (plist-get (emacsvox-eat--nano-resolve one two nil t 4.2 nil) :results))
+        (should-not (emacsvox-eat--nano-evidence 4.2))
+        (emacsvox-eat--nano-interpret ?x 1 one 5.0)
+        (should-not (plist-get (emacsvox-eat--nano-resolve one two nil t 5.1 nil) :results))
+        (emacsvox-eat--nano-interpret ?y 1 two 5.15)
+        (should (equal "y" (nth 2 (car (plist-get (emacsvox-eat--nano-resolve two (view "ABy") nil t 5.17 nil)
+                                                  :results)))))
+        (emacsvox-eat--nano-interpret ?x 1000000 one 5.2)
+        (should-not (emacsvox-eat--nano-evidence 5.2))))))
 
 (ert-deftest emacsvox-eat-vim-display-needs-cursor-and-ruler ()
   "A confirmed editor and its active review depend only on the visible cells."

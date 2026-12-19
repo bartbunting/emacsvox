@@ -50,7 +50,7 @@
   "Most recent delivered action in a recognised multiplexer window.")
 
 (defvar-local emacsvox-eat--profile-choice 'automatic
-  "Follow the active display or temporarily use `terminal' or `vim'.")
+  "Follow the active display or temporarily select an input profile.")
 
 (defvar-local emacsvox-eat--profile-scope 0
   "Identity of the pane or application to which a menu choice applies.")

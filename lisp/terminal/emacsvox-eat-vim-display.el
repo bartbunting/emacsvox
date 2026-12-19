@@ -107,12 +107,9 @@
 
 (defun emacsvox-eat--vim-confirmation (screen row ruler question)
   "Describe QUESTION and its visible substitution match above ROW on SCREEN."
-  (let* ((hits (cl-remove-if-not
-                (lambda (region)
-                  (and (< (plist-get region :row-start) row)
-                       (or (not ruler) (= (plist-get region :column-start) (1- (cdr ruler))))))
-                (emacsvox-eat--highlight-regions screen)))
-         (hit (and (length= hits 1) (car hits)))
+  (let* ((hit (emacsvox-eat--unique-highlight
+               screen 0 row (when ruler
+                              (lambda (region) (= (plist-get region :column-start) (1- (cdr ruler)))))))
          (point (when hit
                   (let ((view (copy-sequence screen)))
                     (setq view (plist-put view :cursor-row (plist-get hit :row-start))

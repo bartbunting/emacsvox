@@ -86,13 +86,13 @@
      (:recover screen) (:recover-field screen) :selective :expiry-reasons :reply-keys)
     (profile
      (:name :detect :evidence :interpret :resolve :present :cancel :reset)
-     (:detect screen) (:visible screen) (:entry screen)
+     (:detect screen) (:visible screen) (:entry screen) (:opening screen)
      (:return screen prompt now caller override) (:evidence now)
      (:interpret event count screen now) (:resolve before after diff automatic now bell)
      (:quiet-plan) (:quiet-result keys result screen now)
      (:present result screen diff) (:cancel) (:reset)
      (:cursor screen) (:blank location inspection)
-     (:selection screen) (:selection-row line) :profile :name :motions))
+     (:selection screen) (:selection-row line) :profile :name :motions :input-keys))
   "Each family lists required properties followed by its allowed operations.
 Lists give the arguments at the call site.  Keywords alone denote data.")
 
@@ -260,7 +260,17 @@ Profiles split detection, editing and presentation across libraries."
               "-l" "emacsvox-preamble" "-l" "emacsvox-eat" "--eval"
               (prin1-to-string
                '(with-temp-buffer
-                  (when (featurep 'emacsvox-eat-vim-display) (error "Eager editor detection"))
+                  (when (or (featurep 'emacsvox-eat-vim-display) (featurep 'emacsvox-eat-nano-display))
+                    (error "Eager editor detection"))
+                  (unless (eq (emacsvox-eat--automatic-profile
+                               '(:alternate-screen t :size (40 . 5) :cursor-type :block
+                                 :cursor-row 1 :cursor-column 0
+                                 :rows (" GNU nano 8.7   demo" "word" "" "^G Help" "^X Exit")))
+                              'nano)
+                    (error "Nano display not recognised"))
+                  (when (or (featurep 'emacsvox-eat-editor) (featurep 'emacsvox-eat-nano)
+                            (featurep 'emacsvox-eat-vim-display))
+                    (error "Nano detection started an editor or another detector"))
                   (unless (eq (emacsvox-eat--automatic-profile
                                '(:alternate-screen t :size (40 . 3) :cursor-type :block
                                  :cursor-row 0 :cursor-column 0
@@ -270,6 +280,11 @@ Profiles split detection, editing and presentation across libraries."
                     (error "Editor display not recognised"))
                   (when (or (featurep 'emacsvox-eat-editor) (featurep 'emacsvox-eat-vim))
                     (error "Detection started the editor"))
+                  (emacsvox-eat--set-application-profile 'nano)
+                  (emacsvox-eat--profile-call :reset)
+                  (unless (and (featurep 'emacsvox-eat-editor) (featurep 'emacsvox-eat-nano)
+                               (not (featurep 'emacsvox-eat-vim)))
+                    (error "Nano depends on the Vim interpreter"))
                   (emacsvox-eat--set-application-profile 'vim)
                   (emacsvox-eat--profile-call :reset)
                   (unless (and (featurep 'emacsvox-eat-editor) (featurep 'emacsvox-eat-vim)

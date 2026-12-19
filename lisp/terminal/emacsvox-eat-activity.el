@@ -55,6 +55,16 @@
 (defconst emacsvox-eat--activity-view-timeout 3.0
   "Maximum association in seconds for a full application view repaint.")
 
+(autoload 'emacsvox-eat--nano-display-p "emacsvox-eat-nano-display")
+(autoload 'emacsvox-eat--nano-entry-prompt "emacsvox-eat-nano-display")
+(autoload 'emacsvox-eat--nano-opening "emacsvox-eat-nano-display")
+(autoload 'emacsvox-eat--nano-describe "emacsvox-eat-nano-display")
+(autoload 'emacsvox-eat--nano-cursor-line "emacsvox-eat-nano-display")
+(autoload 'emacsvox-eat--nano-shell-return-p "emacsvox-eat-nano")
+(autoload 'emacsvox-eat--nano-evidence "emacsvox-eat-nano")
+(autoload 'emacsvox-eat--nano-interpret "emacsvox-eat-nano")
+(autoload 'emacsvox-eat--nano-resolve "emacsvox-eat-nano")
+(autoload 'emacsvox-eat--nano-clear-input "emacsvox-eat-nano")
 (autoload 'emacsvox-eat--vim-evidence "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-shell-return-p "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-entry-prompt "emacsvox-eat-vim-display")
@@ -123,10 +133,21 @@
            :result emacsvox-eat--patch-result :describe emacsvox-eat--patch-describe
            :view-operations (open accept cancel)
            :explanations ((staging-question . "Staging question selected for speech")))
+    (nano :profile t :name "Nano" :label "Editor"
+          :detect emacsvox-eat--nano-display-p :visible emacsvox-eat--nano-display-p
+          :entry emacsvox-eat--nano-entry-prompt :opening emacsvox-eat--nano-opening
+          :return emacsvox-eat--nano-shell-return-p :evidence emacsvox-eat--nano-evidence
+          :motions (1 2 5 14 16 home end prior next) :input-keys (C-left C-right)
+          :interpret emacsvox-eat--nano-interpret :resolve emacsvox-eat--nano-resolve
+          :present emacsvox-eat--present-editor-results
+          :cancel emacsvox-eat--nano-clear-input :reset emacsvox-eat--nano-clear-input
+          :describe emacsvox-eat--nano-describe :cursor emacsvox-eat--nano-cursor-line
+          :blank emacsvox-eat--editor-blank-row)
     (vim :profile t :name "Vim" :label "Editor"
          :detect emacsvox-eat--vim-display-p :visible emacsvox-eat--vim-visible-p
          :entry emacsvox-eat--vim-entry-prompt :return emacsvox-eat--vim-shell-return-p
          :evidence emacsvox-eat--vim-evidence :motions (?h ?j ?k ?l ?w ?b ?e)
+         :input-keys (escape C-left C-right)
          :interpret emacsvox-eat--vim-interpret :resolve emacsvox-eat--vim-resolve
          :quiet-plan emacsvox-eat--vim-quiet-plan :quiet-result emacsvox-eat--vim-quiet-result
          :present emacsvox-eat--present-editor-results
@@ -154,6 +175,8 @@ An unclaimed submission can open another reader via :receive.  Its
 Profiles receive time through `emacsvox-eat--profile-call'. Their :evidence
 includes :deadline while awaiting a redraw. An optional :quiet-plan can
 request one :quiet-result check for an action without a visible change.
+An :entry question takes precedence over the :opening description.
+:input-keys selects which extra physical keys the terminal may forward.
 All readers can supply :describe for review without a live terminal.")
 
 (defun emacsvox-eat--profile-reader (&optional profile)

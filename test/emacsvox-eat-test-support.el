@@ -55,6 +55,8 @@
                   "terminal/emacsvox-eat-scheduler.el"
                   "terminal/emacsvox-eat-core.el"
                   "terminal/emacsvox-eat-editor-text.el"
+                  "terminal/emacsvox-eat-nano-display.el"
+                  "terminal/emacsvox-eat-nano.el"
                   "terminal/emacsvox-eat-vim-display.el"
                   "terminal/emacsvox-eat-vim.el"
                   "terminal/emacsvox-eat-editor.el"

@@ -104,7 +104,8 @@ the old character and the new one.  Only the marked part gets the cue."
     (when (and emacsvox-word-echo (string-match-p (rx blank) text))
       ;; Include the word already under construction when its space arrives.
       (while (and (> pos 0) (memq (char-syntax (aref line (1- pos))) '(?w ?_))) (cl-decf pos))
-      (while (and (string-match (rx (group (+ (or word "_"))) (+ blank)) line pos)
+      ;; Existing spaces after the cursor are outside the verified insertion.
+      (while (and (string-match (rx (group (+ (or word "_"))) blank) line pos)
                   (<= (match-end 0) end))
         (setq pos (match-end 0))
         (when (> pos start) (push (match-string 1 line) words))))
@@ -137,9 +138,10 @@ INSPECTION marks an explicit review rather than cursor movement."
        (emacsvox-eat--editor-navigation-line point) 'navigation))
     (tts-notify (emacsvox-speak--percentage-description percent))))
 
-(defun emacsvox-eat--editor-present-row (content screen diff after file-row row-mode)
+(defun emacsvox-eat--editor-present-row (content screen diff after file-row row-mode &optional repeat)
   "Retain CONTENT at AFTER in SCREEN, adding focus evidence to DIFF.
-FILE-ROW identifies the reached line.  ROW-MODE can accompany a motion."
+FILE-ROW identifies the reached line.  ROW-MODE can accompany a motion.
+REPEAT permits an explicit return to the last spoken line."
   (let* ((row (plist-get after :row)) (text (emacsvox-eat--editor-text content))
          (identity (list 'cursor-row (plist-get screen :generation) row
                          file-row (plist-get after :window) text))
@@ -148,7 +150,7 @@ FILE-ROW identifies the reached line.  ROW-MODE can accompany a motion."
                       :generation (plist-get screen :generation) :screen-serial emacsvox-eat--update-serial
                       :identity identity)))
     (emacsvox-eat--retain-focus diff focus)
-    (when (emacsvox-eat--claim-focus identity row-mode)
+    (when (emacsvox-eat--claim-focus identity (or repeat row-mode))
       (if (string-blank-p (plist-get after :line)) (emacsvox-eat--editor-blank-row row-mode)
         (emacsvox-eat--editor-say (if row-mode (concat row-mode ". " text) text) 'navigation)))))
 
@@ -167,6 +169,7 @@ FILE-ROW identifies the reached line.  ROW-MODE can accompany a motion."
       ('row (apply #'emacsvox-eat--editor-present-row value screen diff details))
       ('removed (emacsvox-eat--editor-say (string-trim-right (emacsvox-eat--deleted-text-content value '(:action delete))) 'deletion))
       ('new-line (emacsvox-eat--editor-say (and emacsvox-line-echo value) 'line-created))
+      ('question (emacsvox-eat--editor-say value 'status 'ask-short-question))
       ('recording (emacsvox-eat--editor-say value 'status 'open-object))
       ('recording-ended (emacsvox-eat--editor-say value 'status 'close-object))
       ('selection-start (emacsvox-eat--editor-say value 'status 'mark-object))

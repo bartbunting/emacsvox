@@ -269,11 +269,12 @@ new profile with no delivered key yet."
     (cond
      (entering
       (when (and automatic (not emacsvox-eat--interaction-interrupted))
-        (let ((question (emacsvox-eat--profile-call :entry snapshot))
-              (name (plist-get (emacsvox-eat--profile-reader) :name)))
+        (let* ((question (emacsvox-eat--profile-call :entry snapshot))
+               (detail (or question (emacsvox-eat--profile-call :opening snapshot)))
+               (name (plist-get (emacsvox-eat--profile-reader) :name)))
           (when question (emacsvox-eat--retain-status question))
           (emacsvox-eat--diagnose-output 'presentation-selected 'editor)
-          (emacsvox-eat--submit (if question (concat name ". " question) name)
+          (emacsvox-eat--submit (if detail (concat name ". " detail) name)
                    (emacsvox-eat--facts 'command-interaction 'state-changed)
                    'state-change (if question 'ask-short-question 'open-object)))))
      ((or emacsvox-eat--profile-suspended emacsvox-eat--interaction-interrupted))

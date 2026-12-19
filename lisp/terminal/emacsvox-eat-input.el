@@ -458,28 +458,30 @@ NO-NEWLINE and edits before the terminal end leave speech running."
 
 (declare-function eat-self-input "eat" (n &optional event))
 
-(defun emacsvox-eat--vim-escape ()
+(defun emacsvox-eat--editor-escape ()
   "Send one Escape through EAT's normal input path."
   (interactive)
   (eat-self-input 1 27))
 
-(defun emacsvox-eat--vim-install-input-keys ()
-  "Route physical Escape and Control word arrows in Vim terminal input modes.
+(defun emacsvox-eat--install-editor-keys ()
+  "Route physical Escape and Control word arrows for profiles that use them.
 Keep existing explicit bindings and leave the ASCII Meta prefix available."
   (dolist (symbol '(eat-semi-char-mode-map eat-char-mode-map
                     eat-eshell-semi-char-mode-map eat-eshell-char-mode-map))
     (when-let* ((map (and (boundp symbol) (symbol-value symbol))))
-      (dolist (binding '(([escape] . emacsvox-eat--vim-escape)
+      (dolist (binding '(([escape] . emacsvox-eat--editor-escape)
                          ([C-left] . eat-self-input) ([C-right] . eat-self-input)))
-        (unless (lookup-key map (car binding))
-          (define-key map (car binding)
-                      (list 'menu-item "" (cdr binding) :filter
-                            (lambda (command)
-                              (when (eq emacsvox-eat-application-profile 'vim) command)))))))))
+        (let ((event (aref (car binding) 0)))
+          (unless (lookup-key map (car binding))
+            (define-key map (car binding)
+                        (list 'menu-item "" (cdr binding) :filter
+                              (lambda (command)
+                                (when (memq event (plist-get (emacsvox-eat--profile-reader) :input-keys))
+                                  command))))))))))
 
 (defun emacsvox-eat--install-advice ()
   "Install native advice after the optional Eat package loads."
-  (emacsvox-eat--vim-install-input-keys)
+  (emacsvox-eat--install-editor-keys)
   ;; Earlier EAT versions ignore this event in line mode.
   (when (and (boundp 'eat-line-mode-map)
              (eq (lookup-key eat-line-mode-map [xterm-paste]) 'xterm-paste)

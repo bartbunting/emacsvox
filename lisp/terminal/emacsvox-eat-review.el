@@ -1249,11 +1249,11 @@ The command never captures mutable live terminal-buffer text."
       buffer)))
 
 (defun emacsvox-eat-select-application-profile ()
-  "Choose Automatic, Terminal or Vim speech for this EAT buffer.
-Automatic follows the active pane.  Vim reads visible modes, motion,
-edits and command results in local or remote Vim sessions.  A manual
-choice lasts until you leave the pane or application.  Browse with
-the arrows and press Return to apply."
+  "Choose Automatic, Terminal, Vim or Nano speech for this EAT buffer.
+Automatic follows the active pane.  The editor profiles read movement,
+edits and visible prompts in local or remote sessions.  A manual choice
+lasts until you leave the pane or application.  Browse with the arrows
+and press Return to apply."
   (interactive)
   (let ((terminal (emacsvox-eat--control-buffer)))
     (require 'emacsvox-settings-integrations)

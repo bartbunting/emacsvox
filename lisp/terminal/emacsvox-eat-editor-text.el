@@ -92,6 +92,40 @@ check both changes in visible width and changes excluding terminal padding."
                                 trimmed))
                return (emacsvox-eat--editor-deletion (substring a start end))))))
 
+(defun emacsvox-eat--editor-indent-p (before after)
+  "Whether only whitespace was inserted up to the cursor from BEFORE to AFTER."
+  (let ((a (plist-get before :line)) (b (plist-get after :line))
+        (i (plist-get before :index)) (j (plist-get after :index)))
+    (and (= (plist-get before :row) (plist-get after :row)) (< i j) (<= j (length b))
+         (equal (substring a 0 i) (substring b 0 i))
+         (string-blank-p (substring b i j))
+         (equal (string-trim-right (substring a i)) (string-trim-right (substring b j))))))
+
+(defun emacsvox-eat--editor-joined-p (before after)
+  "Whether the text at BEFORE has joined the preceding row at AFTER."
+  (and (= (1+ (plist-get after :row)) (plist-get before :row))
+       (string-suffix-p (string-trim-right (plist-get before :line))
+                        (string-trim-right (plist-get after :line)))))
+
+(defun emacsvox-eat--editor-split-line (before after old new)
+  "Return the completed line if BEFORE and AFTER show a split in OLD and NEW.
+At the lower edge the cursor can stay on the same row.  Check the
+completed prefix and the shift above it before reporting that split."
+  (let* ((row (plist-get before :row)) (target (plist-get after :row))
+         (a (plist-get before :line)) (i (plist-get before :index))
+         (window (plist-get after :text-window))
+         (completed (emacsvox-eat--editor-line new (1- target) window)))
+    (when (and completed
+               (string-suffix-p (string-trim-right (substring a i))
+                                (string-trim-right (plist-get after :line)))
+               (or (= target (1+ row))
+                   (and (= target row)
+                        (equal (string-trim-right (substring a 0 i)) (string-trim-right completed))
+                        (let ((prior (emacsvox-eat--editor-line old (1- row) (plist-get before :text-window))))
+                          (and (not (equal prior completed))
+                               (equal prior (emacsvox-eat--editor-line new (- target 2) window)))))))
+      (emacsvox-eat--editor-row-text completed))))
+
 (defun emacsvox-eat--editor-echo (keys before after old new replace &optional changing)
   "Match the visible inserted text between BEFORE and AFTER to a prefix of KEYS.
 OLD and NEW are the public screens.  REPLACE permits a visible overwrite.

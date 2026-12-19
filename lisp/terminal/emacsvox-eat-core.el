@@ -731,7 +731,7 @@ Automatic follows recognised tmux and GNU Screen shells, finder fields
 and visible dialogue fields.  At a shell prompt, Up and Down read the
 recalled command when it fits on the same row.
 On also permits verified edits in other alternate screens.  Off suppresses
-this editing feedback.  Output and the Vim profile remain independent.
+this editing feedback.  Output and editor profiles remain independent.
 Toggle based on the current layout, or enable with a positive prefix
 ARGUMENT and disable with zero or a negative prefix.  Use EAT settings
 to return to Automatic.  Frozen review controls its source terminal."
@@ -744,7 +744,7 @@ Automatic follows recognised tmux and GNU Screen windows.  On also
 permits other layouts and enables sending an empty Return at a confirmed
 line-mode shell prompt.  Other programs can imitate that prompt.
 With foreground speech enabled, Automatic and On announce position
-changes in either profile.  Switching numbered tmux or GNU Screen
+changes in every profile.  Switching numbered tmux or GNU Screen
 windows includes the visible window name, which can contain private text.
 Off suppresses alternate output.  Direct pages, controls and Git staging
 questions still use foreground speech at normal or verbose detail.

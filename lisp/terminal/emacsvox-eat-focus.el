@@ -165,6 +165,18 @@ PRIOR may already show syntax colours or a search match."
           text (plist-get region :start) (plist-get region :end)))))
      (nreverse regions))))
 
+(defun emacsvox-eat--unique-highlight (screen top end &optional accept)
+  "Return the only plausible highlight between TOP and END in SCREEN.
+END is exclusive.  ACCEPT can exclude a number margin or check the
+reported column.  Leave the position unknown if several regions fit."
+  (let ((hits (cl-remove-if-not
+               (lambda (region)
+                 (and (<= top (plist-get region :row-start))
+                      (< (plist-get region :row-end) end)
+                      (or (not accept) (funcall accept region))))
+               (emacsvox-eat--highlight-regions screen))))
+    (and (length= hits 1) (car hits))))
+
 (defun emacsvox-eat--same-highlight-region-p (left right)
   "Return non-nil when LEFT and RIGHT identify the same styled region."
   (and (= (plist-get left :start) (plist-get right :start))
