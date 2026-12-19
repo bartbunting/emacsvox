@@ -179,6 +179,21 @@
                    '(:speech "Create a new Directory\nEnter directory name: alphax")
                    '(:key 127) "\b \b" '(:wait 110) '(:speech deletion ?x))))))
 
+(ert-deftest emacsvox-eat-mc-replace-field ()
+  "Typing over a default name requires a complete matching echo in the same field."
+  (dolist (reply '("x" "z" "xtra"))
+    (let ((emacsvox-character-echo t) (emacsvox-word-echo nil))
+      (emacsvox-eat-test--replay
+       80 12
+       (append (emacsvox-eat-test--mc-start)
+               (list '(:key f7)
+                     (emacsvox-eat-test--mc-box "Directory" '(" Name:" " alpha" nil " [< OK >] [ Cancel ]") 1 6)
+                     '(:wait 110) '(:speech "Directory\nName: alpha")
+                     '(:key ?x)
+                     (emacsvox-eat-test--mc-box "Directory" (list " Name:" (concat " " reply)
+                                                  nil " [< OK >] [ Cancel ]") 1 (1+ (length reply)))
+                     '(:wait 110) (if (equal reply "x") '(:speech ?x) '(:speech))))))))
+
 (defun emacsvox-eat-test--mc-menu (selection)
   "Draw the File menu with SELECTION highlighted above the active panel."
   (let ((rows (emacsvox-eat-test--mc-panels 'parent)))

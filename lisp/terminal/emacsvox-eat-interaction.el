@@ -289,7 +289,17 @@ The surrounding list and preview may have changed independently."
        ((memq operation '(left right))
         (emacsvox-eat--speak-field-motion before after operation))
        ((not (equal a b))
-        (emacsvox-eat--verify-field-edit action after a b left right))))))
+        ;; A field can start with its whole value selected. Verify the
+        ;; replacement as an insertion at zero, including the usual
+        ;; digest check for keys that arrived together.
+        (if (and (plist-get before :replace-field) (plist-get after :replace-field)
+                 (plist-get before :selection-id)
+                 (equal (plist-get before :selection-id) (plist-get after :selection-id))
+                 emacsvox-eat--recent-input (not (plist-get action :edit))
+                 (= left (length a)) (= right (length b))
+                 (<= 1 right (nth 4 emacsvox-eat--recent-input)))
+            (emacsvox-eat--verify-field-edit action after "" b 0 right)
+          (emacsvox-eat--verify-field-edit action after a b left right)))))))
 
 (defun emacsvox-eat--record-field-echo (action partial)
   "Retain a PARTIAL echo only for the application or control owning ACTION."

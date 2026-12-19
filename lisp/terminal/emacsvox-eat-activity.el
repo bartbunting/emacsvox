@@ -134,6 +134,8 @@ and :result a confirmed selection or an explicit :outcome as below.
 A missing selection keeps waiting.
 An optional :selection-id in a complete context identifies the same
 selection across refreshes while moving or leaving a control.
+A visible field with :replace-field can replace its entire value on
+input. The same :selection-id and a matching input echo are required.
 An optional :exit-row marks a control footer that a shell prompt can
 replace on cancellation. Only the prompt can be recovered this way.
 Selective readers propose plans with :launch or :interpret.  Their

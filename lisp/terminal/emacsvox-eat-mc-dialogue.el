@@ -82,7 +82,7 @@ interior line so the cursor can distinguish neighbouring controls."
     (let* ((text (string-remove-suffix "[^]" (string-trim-right (substring line 1))))
            (pos (1- point))
            (value (if (> pos (length text)) (substring line 1 point) text)))
-      (list :heading label :field value :point pos
+      (list :heading label :field value :point pos :replace-field t
             :item (concat label " " (if (string-empty-p value) "blank" value))))))
 
 (defun emacsvox-eat--mc-question (title lines stop)
