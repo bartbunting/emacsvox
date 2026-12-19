@@ -5,10 +5,12 @@
 * Interaction design and current scope
 
 The goal is equivalent speech in ordinary EAT, tmux and GNU Screen.
-The Terminal profile follows shells, =less=, =fzf=, =alsamixer=,
-dialogue controls and Git staging questions. Each uses the active
-area in a recognised window, including split and nested layouts.
-Automatic follows Vim and the shell as the active area changes.
+The Terminal profile follows shells, interactive Python and psql,
+=less=, =fzf=, =alsamixer=, dialogue controls and Git staging questions.
+Each uses the active area in a recognised window, including split
+and nested layouts.
+Automatic switches between the Vim and Terminal profiles as the
+active area changes.
 Editing and output have independent
 [[*When to reconsider the two switches][automatic settings and overrides]].
 
@@ -392,7 +394,7 @@ recognise a complete result and what ends the interaction. Turning a page
 completes one action. The pager remains active for the next. Keep the
 interface private while testing these choices.
 
-The [[file:../lisp/terminal/emacsvox-eat-activity.el][reader table]] connects the [[file:../lisp/terminal/emacsvox-eat-pager.el][pager]], [[file:../lisp/terminal/emacsvox-eat-finder.el][finder]], [[file:../lisp/terminal/emacsvox-eat-mixer.el][mixer]], [[file:../lisp/terminal/emacsvox-eat-dialogue.el][dialogue]] and [[file:../lisp/terminal/emacsvox-eat-patch.el][Git staging]]
+The [[file:../lisp/terminal/emacsvox-eat-activity.el][reader table]] connects the [[file:../lisp/terminal/emacsvox-eat-repl.el][interpreter]], [[file:../lisp/terminal/emacsvox-eat-pager.el][pager]], [[file:../lisp/terminal/emacsvox-eat-finder.el][finder]], [[file:../lisp/terminal/emacsvox-eat-mixer.el][mixer]], [[file:../lisp/terminal/emacsvox-eat-dialogue.el][dialogue]] and [[file:../lisp/terminal/emacsvox-eat-patch.el][Git staging]]
 readers to the same input and review operations. The opening command
 can still produce a shell error. Once the page is confirmed, a page
 turn has its own action and cannot finish a shell reply. The Vim
@@ -452,6 +454,7 @@ differ from the area to read.
 | Git answer  | Hunk and current question agree           | File, changes and question   |
 | Mixer Up    | Selected control shows a changed level    | New percentage               |
 | Shell Tab   | Input field extends after delivered Tab   | Completed field              |
+| Expression  | Command, prompt and cursor agree          | Result and next prompt       |
 
 For the pager experiment, use the same document bounds for pages and
 single lines. The layout adapter has already excluded any confirmed
@@ -481,10 +484,11 @@ track changes within their bounds across updates.
    evidence remains ambiguous at the action's deadline, leave the
    display available for review. Expiry alone cannot confirm success.
 
-Set the deadline when the action begins. Choose a bound for each kind
-of action using the replay and listening tests. Keep timing and
-cancellation in shared code. A question or error that replaces the
-pager ends the wait and gets its own feedback immediately.
+Set a deadline for a launch or movement when the action begins.
+Use replay and listening tests to choose the bound. A confirmed
+command can keep printing until it finishes or is interrupted.
+Keep timing and cancellation in shared code. A question or error
+that replaces the pager gets its own feedback immediately.
 
 ** Resolve competing explanations
 
@@ -614,6 +618,33 @@ trigger automatic speech.
 
 An SSH host-key warning exercises this shared behaviour. The program
 name and the wording of the warning play no part in detecting a question.
+
+** Interactive Python and psql
+
+The [[file:../lisp/terminal/emacsvox-eat-repl.el][interpreter reader]] checks a simple [[https://docs.python.org/3/tutorial/interpreter.html][Python]] or [[https://www.postgresql.org/docs/18/app-psql.html][psql]] command and a
+matching field at the visible cursor. Use the full command echo even
+if it arrives after Return. A filename can turn what looked like an
+interactive launch into a script. A matching row printed in the middle
+of a reply is ordinary output.
+
+Keep the field with the active view. It provides the boundary for
+typing and history. It cannot authorise an empty line in line mode.
+After switching panes, require a visible launch in the destination
+before identifying the interpreter again. Discard the previous
+pane's pending work.
+
+Deliver results and errors before the ready prompt. With Read prompt
+selected, name Python or psql and include the visible database name
+for psql. Treat a request for another line as “Continuation”. Keep
+questions such as a Python =input()= prompt audible. A recognised
+dialogue can take over the display.
+
+Use the ordinary launch deadline. Once the interpreter is identified,
+a submitted expression or query can run for longer. Control-C during
+a running reply can produce an error and a prompt. Keep the last
+output boundary so earlier lines stay quiet. If a pager replaces
+the command, let it own page and line movement. Check the original
+field again after ~q~. See the [[file:evidence/terminal-modularisation.org::*Interactive Python and psql][graphical checks]].
 
 ** Dialogue controls
 
@@ -795,16 +826,6 @@ speech device for live listening.
 
 These are candidates for comparison. Add a dedicated adapter only
 where shared behaviour falls short.
-
-** Prompts and decisions
-
-- [[https://docs.python.org/3/tutorial/interpreter.html][Python]] and [[https://www.postgresql.org/docs/18/app-psql.html][psql]]. Distinguish a request for another line from a new
-  command prompt. Read errors promptly. Follow a long query result into
-  a pager and back to the database prompt. A [[file:evidence/terminal-modularisation.org::*Completed steps][test reader]] supplies
-  the two prompt pairs to exercise these transitions. Detecting a
-  real interpreter session remains open.
-
-** Changing views
 
 - [[https://man7.org/linux/man-pages/man1/htop.1.html][htop]]. Follow the selected process as rows reorder. Keep routine
   figures quiet during navigation and available for inspection. Test

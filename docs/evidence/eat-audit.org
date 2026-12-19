@@ -871,6 +871,9 @@ in semi-character mode with automatic speech on.
     Compare ~C-e S r~ choices with =seq 1 12 && sleep 3= in a pane
     tall enough to show all twelve lines. Check that progress bars
     stay quiet and a question after long output remains audible.
+14. Try [[file:../manual/chapters/eat.org::*Work at a Python or psql prompt][Python or psql]]. Check “Continuation”, an error followed by the
+    ready prompt and the first command after interrupting a reply.
+    For a long query, check the first page and the prompt after ~q~.
 
 * Evidence still needed
 

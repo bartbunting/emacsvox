@@ -15,7 +15,9 @@ the result of each step and the [[file:evidence/terminal-modularisation.org::*Wh
 5. Gave layout, multiplexer controls and Vim distinct responsibilities.
 6. Tested new interactions and other terminals without enabling them.
 
-Listening is still open. Ordinary EAT now follows the [[file:evidence/terminal-modularisation.org::*Output after a changing percentage][first line after a percentage]] when a program reuses the same row.
+After the migration, ordinary EAT gained support for the [[file:evidence/terminal-modularisation.org::*Output after a changing percentage][first line after a percentage]]
+when a program reuses the same row. The [[file:../lisp/terminal/emacsvox-eat-repl.el][interpreter reader]] follows
+[[file:evidence/terminal-modularisation.org::*Interactive Python and psql][interactive Python and psql]] in all three layouts. Listening is still open.
 
 Continue to require [[file:../lisp/terminal/emacsvox-eat.el][emacsvox-eat]]. The libraries now live in
 =lisp/terminal/= under [[file:adr/0032-terminal-source-directory.org][ADR 0032]]. To change what counts as a page,
@@ -25,8 +27,7 @@ The [[file:../test/emacsvox-eat-tests.el][EAT replays]] include a test reader fo
 
 The design below records the starting point, intended boundaries and
 migration checks. The [[*State ownership inventory][state inventory]] lists the resulting owners.
-Python and psql remain examples in tests. The comparison with Vterm
-and Emacs Term did not enable new terminal integrations.
+The comparison with Vterm and Emacs Term remains an experiment.
 
 * Starting point
 
@@ -139,9 +140,11 @@ distinct, as in the [[file:eat-interaction-design.org::*Keep three lifetimes sep
   known, a caller to return to. A manual Terminal or Vim choice ends
   on leaving that pane or quitting the application. Re-evaluate
   Automatic in the destination, including a second Vim pane.
-- An action has an owner, an identity, a starting view, an operation
-  and a deadline. One action can span keys and redraws. Finishing a
-  page turn leaves the pager active. A stream of shell output can
+- An action has an owner, an identity, a starting view and an operation.
+  A deadline bounds the wait for a launch or movement. A confirmed
+  interpreter reply can span several groups of output until the prompt
+  returns, a pager takes over or the action is interrupted. Finishing
+  a page turn leaves the pager active. A stream of shell output can
   continue without a pending key.
 
 Check the originating buffer, generation, view, profile, current action
@@ -516,6 +519,10 @@ remain in that category. Names below omit =emacsvox-eat--=. The
   =submitted-menu=. Keep live markers here for as long as needed.
 - *Shell* owns =alternate-submission= for replies. A page turn
   has a separate action and cannot consume a pending shell reply.
+- *Activity* attaches the reader's field to the active view. The
+  [[file:../lisp/terminal/emacsvox-eat-repl.el][interpreter reader]] supplies the prompt boundary and caller. The
+  pager can keep the caller for checking a return. Neither reader
+  needs a separate buffer-local variable or timer.
 - *Retained feedback* owns =last-decision=, =last-likely-focus=,
   =last-status-text=, =last-metadata-change= and =last-bell-at=.
   Review reads a consistent snapshot.

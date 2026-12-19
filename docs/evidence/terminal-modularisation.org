@@ -46,10 +46,14 @@ See [[*What remains][what remains]] for listening and the limits of the experime
    It distinguishes continuation, error, ordinary prompt-like text
    and a confirmed ready prompt. A query can open a pager and return.
    Results use the same output and ready preferences. The fixture
-   supplies the interpreter identity. The [[*Other terminals][second experiment]] compares
-   tmux displays with EAT unloaded.
+   supplies the interpreter identity. The [[*Interactive Python and psql][later reader]] recognises
+   a real session. The [[*Other terminals][second experiment]] compares tmux displays
+   with EAT unloaded.
 
 * How the boundaries changed
+
+These figures cover the six migration steps, before the new
+[[*Interactive Python and psql][interpreter reader]].
 
 | Source inspection | Before | After |
 |-------------------+--------+-------|
@@ -78,7 +82,7 @@ independent of the interpreter.
 
 * Build and integration checks
 
-The baseline and final checkout used Emacs 31.0.90. The pinned
+The migration checks used Emacs 31.0.90. The pinned
 terminal loaded from ~$TEST_DEPS_DIR/eat/eat.el~ at revision
 =c10a9b8d6=. The installed library loaded from
 ~$HOME/.emacs.d/elpa/eat-0.9.4/eat.elc~ with Compat 31.1.0.0.
@@ -259,7 +263,8 @@ The [[file:../../lisp/terminal/emacsvox-eat-render.el][main-screen collector]] n
 visible row at the output boundary. A plain percentage can identify
 that row only. Markers follow the first cell and the old right edge
 through partial writes. The new line can be shorter or longer than
-the percentage. A newline alone leaves the old status behind.
+the percentage. A newline alone keeps a previously announced
+status quiet.
 
 Replays covered every split in the replacement, including erasing one
 extra cell. A question, a paste, concealed text and a redraw elsewhere
@@ -272,6 +277,91 @@ requests completed on the muted workers, including process notices.
 No mixer observations overlapped. From sending a navigation key to
 the first speech request, the median over 20 actions was 76 ms and
 the longest was 92 ms. These times exclude synthesis and playback.
+
+A shorter example exposed a separate case. Run the following command
+in ordinary EAT.
+
+#+begin_example
+printf '12%%\r' && sleep 1 && printf 'Done\n'
+#+end_example
+
+The percentage arrived with the command's first newline and created
+a row. The status check only recognised changes to an existing row.
+A longer replacement disappeared from speech. When =OK= replaced
+=100%= the remaining digits could make it sound like “OK0%”.
+
+The collector now checks the last changed row at the cursor. Automatic
+status speech still requires a replacement. Tests include scrolling,
+a question, concealed text and an unchanged number completed by a
+newline. The [[*Interactive Python and psql][final speech run]] confirmed “Done” followed by the
+prompt in all three layouts.
+
+** Interactive Python and psql
+
+The [[file:../../lisp/terminal/emacsvox-eat-repl.el][new reader]] follows a visible launch and prompt. It shares the
+ordinary reply collectors, editing, pager and speech policy. The
+[[file:../manual/chapters/eat.org::*Work at a Python or psql prompt][manual exercises]] use the same prompts as these checks.
+
+Fresh graphical Emacs processes ran Python 3.14.4 and psql 18.7 in
+ordinary EAT, tmux and GNU Screen. A disposable PostgreSQL instance
+served a sample database over a private Unix socket. Each run passed
+188 checks with the compiled adapter. One used the pinned EAT in
+semi-character mode and the other used the installed EAT in character
+mode. The checks compared speech requests with the visible results.
+
+- Python read “Python” on entry and “Continuation” for an unfinished
+  expression or block. The checks included Up immediately after
+  returning from Vim, a question from =input()=, an error, output
+  resembling a prompt and a reply delayed by over three seconds.
+- psql read “psql, lab” at both ~lab=>~ and ~lab=#~. An open quote,
+  parenthesis or unfinished statement needed another line. The checks
+  covered an error in a transaction, rollback and a change of database
+  with =\connect=.
+- A query for =generate_series(1,90)= opened =less=. At 87 columns
+  and 26 rows, the first page held a heading, a rule and values
+  1 to 23. ~C-e q b~ read the same page. ~SPC~ read 24 to 48 and
+  ~RET~ read 49. With a multiplexer status row the ranges were
+  1 to 22, 23 to 46 and then 47. In each case ~q~ restored
+  “psql, lab” and a new query worked. Quitting a separate =less=
+  session restored the shell prompt.
+- A separate source run passed 27 checks on interrupting a running
+  command. Python's earlier output stayed quiet after the interrupt.
+  Both programs reported the interruption and accepted another command.
+- Bash with and without EAT shell integration passed 15 checks each
+  in semi-character mode. ~C-c C-c~ interrupted a Python continuation.
+  Read prompt gave “KeyboardInterrupt” followed by “Python”. Ready
+  cue followed a result with one cue. Silent still allowed the result
+  and a request for another line.
+
+Two further runs used private Omnivox workers with eSpeak and null
+audio as in [[*Following speech through Omnivox][the earlier speech check]]. All 88 requests in the interpreter
+run and all 119 in the shell, progress, pager and Vim run reached
+synthesis, entered the mixer and completed. No mixer observations
+overlapped. The counts include process notices. When Python replaced
+a percentage with a completed line, all three layouts gave “Done”
+followed by “Python”.
+
+The median time to the first speech request for nine page, line and
+quit actions in the query pager was 72 ms, with a maximum of 76 ms.
+For 20 navigation actions in the other run it was 72 ms, with a
+maximum of 77 ms. These exclude synthesis and playback. Listening
+at the intended speech rate is still needed to judge interruptions
+and cues.
+
+** Verification after both changes
+
+On Emacs 31.0.90, the pinned suite passed 1,334 integration and
+36 graphical checks from source and again with the compiled EAT
+adapter. With the installed EAT package, both runs passed all 720
+batch and three graphical EAT cases. The WSL launcher loaded the
+compiled reader in a temporary profile. The full batch suite passed
+5,987 tests and skipped 553, including the three graphical EAT
+cases. All 314 compiled menu checks and the frame speech checks passed.
+
+On Emacs 30.2, the separate build passed the same 720 batch and
+three graphical EAT cases with the pinned package in both runs.
+The compatibility suite passed 569 and skipped 50. All 20 standalone
+reader tests and three boundary tests passed.
 
 * Other terminals
 
@@ -399,6 +489,9 @@ No live EAT processing changed in this correction.
 - A custom status line, a hidden caption or an ambiguous cell can
   still prevent recognition. Use ~C-e q w~ for layout, ~C-e q e~ for
   the last decision and ~C-e q r~ for frozen review.
-- The interpreter and terminal comparisons are experiments. Supporting
-  another terminal requires its own input, privacy, focus, review
-  and delivery tests. The [[file:../eat-interaction-design.org::*Which applications to try next][application candidates]] remain separate.
+- A script, a wrapped launch or a custom prompt can prevent
+  recognition of Python or psql. When you return to a pane, the
+  launch must still be visible. Use ~C-e q l~ to read the cursor row.
+- Vterm and Term remain experiments. Supporting another terminal
+  requires its own input, privacy, focus, review and delivery tests.
+  The [[file:../eat-interaction-design.org::*Which applications to try next][application candidates]] remain separate.
