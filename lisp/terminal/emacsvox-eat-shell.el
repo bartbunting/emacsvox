@@ -68,6 +68,20 @@ to the calling prompt.  A short job may redraw only once."
      (t (when-let* ((prompt (emacsvox-eat--alternate-prompt after)))
           (equal prompt (emacsvox-eat--reply-prompt before (nth start old))))))))
 
+(defun emacsvox-eat--shell-history-overlap (old new)
+  "Align completed shell rows OLD and NEW across a scroll.
+Screen can erase a blank row's padding while moving it.  Retry a failed
+comparison with space-only rows treated as empty.  Require some matching
+text for this retry and keep all spaces on nonblank rows significant."
+  (let ((exact (emacsvox-eat--suffix-prefix-row-overlap old new)))
+    (if (or (> exact 0) (null old) (null new)) exact
+      (cl-flet ((unpad (line)
+                  (if (and line (string-match-p (rx string-start (+ " ") string-end) line)) "" line)))
+        (let* ((rows (mapcar #'unpad new))
+               (match (emacsvox-eat--suffix-prefix-row-overlap (mapcar #'unpad old) rows)))
+          (if (cl-loop for line in rows repeat match thereis (and line (not (string-blank-p line))))
+              match 0))))))
+
 (defun emacsvox-eat--running-boundary (before after area)
   "Find the last completed row of BEFORE still visible in AFTER.
 Compare only completed rows in the same AREA.  Ignore the unfinished
@@ -82,7 +96,7 @@ Allow scrolling at the bottom, including above a reserved status row."
                     (emacsvox-eat--same-area-p (emacsvox-eat--application-area before) area)))
               (old (emacsvox-eat--reply-history before top start))
               (new (emacsvox-eat--reply-history after top end))
-              (overlap (emacsvox-eat--suffix-prefix-row-overlap old new))
+              (overlap (emacsvox-eat--shell-history-overlap old new))
               ((or (= (+ top overlap) start) (emacsvox-eat--scroll-position-p before after area end)))
               ((seq-some (lambda (line) (not (string-blank-p line))) (seq-take new overlap)))
               ;; Do not read text that was already below the cursor.
@@ -104,7 +118,7 @@ Use only the application AREA so a clock can change independently."
               (old (plist-get before :rows))
               (input (emacsvox-eat--shell-command-line before start))
               ((not (string-blank-p input)))
-              (row (+ top (emacsvox-eat--suffix-prefix-row-overlap
+              (row (+ top (emacsvox-eat--shell-history-overlap
                            (emacsvox-eat--reply-history before top start)
                            (emacsvox-eat--reply-history after top end))))
               ((or (= row start)

@@ -844,6 +844,21 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
                     "\e[Htwo\r\nthree\r\nfour\e[K\r\n$ \e[K\r\n$ ")
                    '("$ ")))))
 
+(ert-deftest emacsvox-eat-alternate-output-scroll-drops-blank-padding ()
+  "A blank row can lose its last space when Screen scrolls a shell reply."
+  (let ((before "one\r\ntwo\r\nhistory\r\n \r\n$ echo fresh")
+        (after "\e[Hhistory\e[K\r\n\e[K\r\n$ echo fresh\e[K\r\nfresh\e[K\r\n$ \e[K"))
+    (should (equal (emacsvox-eat-test--alternate-output before 'return after)
+                   '("fresh" "$ ")))
+    ;; Different nonblank rows and an overlap made only of padding
+    ;; cannot establish that this is the same scrolling shell.
+    (dolist (other '("one\r\ntwo\r\nother\r\n \r\n$ echo fresh"
+                     "one\r\ntwo\r\nhistory \r\n \r\n$ echo fresh"))
+      (should-not (emacsvox-eat-test--alternate-output other 'return after)))
+    (should-not (emacsvox-eat-test--alternate-output
+                 "one\r\ntwo\r\n \r\n \r\n$ echo fresh" 'return
+                 "\e[H\e[K\r\n\e[K\r\n$ echo fresh\e[K\r\nfresh\e[K\r\n$ \e[K"))))
+
 (ert-deftest emacsvox-eat-alternate-output-excludes-repainted-and-private-rows ()
   "Ignore other panes, overwritten rows, concealed cells and password echoes."
   (should-not (emacsvox-eat-test--alternate-output
