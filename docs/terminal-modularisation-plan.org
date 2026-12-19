@@ -19,6 +19,7 @@ After the migration, ordinary EAT gained support for the [[file:evidence/termina
 when a program reuses the same row. The [[file:../lisp/terminal/emacsvox-eat-repl.el][interpreter reader]] follows
 [[file:evidence/terminal-modularisation.org::*Interactive Python and psql][interactive Python and psql]] in all three layouts. The [[file:../lisp/terminal/emacsvox-eat-htop.el][htop reader]]
 tracks a selection across changes in row order and measurements.
+The [[file:evidence/terminal-modularisation.org::*Separating lifecycle decisions][lifecycle checks]] now run without a terminal or speech server.
 Listening is still open.
 
 Continue to require [[file:../lisp/terminal/emacsvox-eat.el][emacsvox-eat]]. The libraries now live in
@@ -40,14 +41,22 @@ Choose an existing family in the [[file:../lisp/terminal/emacsvox-eat-activity.e
   to identify a highlighted row, =:key= to classify navigation and
   =:result= to compare the old and new selections. Use =:selection-id=
   when the same item can refresh during a key. Exclude changing
-  measurements and row positions from that identity.
+  measurements and row positions from that identity. Include the
+  panel when two [[file:evidence/terminal-modularisation.org::*Following two file panels][file panels]] can select the same name. Check for a
+  dialogue before reading the highlight behind it.
 - A *selective reader* claims individual actions. The [[file:../lisp/terminal/emacsvox-eat-pager.el][pager]] can open
   after a launch or receive a query result through =:receive=. Its
-  =:interpret= can request a return. The coordinator keeps the caller
-  in =:return-to= and checks that its field comes back in the same
-  area. The [[file:../test/emacsvox-eat-interpreter-tests.el][interpreter replays]] exercise this with two prompt pairs.
+  =:interpret= can request a return. The [[file:../lisp/terminal/emacsvox-eat-lifecycle.el][lifecycle library]] keeps the
+  caller in =:return-to= while the child stays in the same area.
+  The reader must confirm the restored field. The [[file:../test/emacsvox-eat-interpreter-tests.el][interpreter replays]]
+  exercise this with two prompt pairs.
 - A *profile* interprets its own command language. [[file:../lisp/terminal/emacsvox-eat-vim-display.el][Vim detection]]
   can run before its command interpreter and presentation load.
+
+Keep program-specific clues in the reader. If a change affects how
+long a selection or caller survives, start with the [[file:../test/emacsvox-eat-lifecycle-tests.el][lifecycle tests]].
+Give them the old and new displays, the action and an observation
+time. Check a second reader before changing a shared rule.
 
 When a redraw can erase a clue before the result settles, return
 =:evidence= from =:track=. The [[file:../test/emacsvox-eat-scheduler-tests.el][progress row replay]] remembers that
@@ -106,10 +115,11 @@ it gives a decision one owner or removes a dependency in both directions.
 - =emacsvox-eat= wires up the adapter. Keep the adapter's access to
   EAT separate from the screen comparisons in =emacsvox-eat-screen=.
   Layout and readers can use those comparisons with plain data.
-- Narrow =emacsvox-eat-core= to lifecycle and coordination. Build on
-  =emacsvox-eat-activity= for dispatch. Pass facts about a delivered
-  key or changed display into the coordinator. Return decisions to
-  presentation and review. Keep Vim's existing deferred loading.
+- Core coordinates the terminal process. Activity calls the reader
+  and applies the result once. Lifecycle compares the supplied views
+  and times to decide which facts can survive a change. It can use
+  screen, layout and prompt helpers. Keep the clock, terminal, reader
+  table and speech calls outside it. Keep Vim's deferred loading.
 - Readers depend on display and comparison helpers. They must be
   testable without installing advice, loading the terminal package
   or starting speech. If two readers need the same operation, such
@@ -562,9 +572,12 @@ remain in that category. Names below omit =emacsvox-eat--=. The
   =submitted-menu=. Keep live markers here for as long as needed.
 - *Shell* owns =alternate-submission= for replies. A page turn
   has a separate action and cannot consume a pending shell reply.
-- *Activity* attaches the reader's field to the active view, keeps
-  the caller for a return and records when continuous selection
-  began. If a resize hides the footer, a short-lived =:reader-hint=
+- *Activity* attaches the reader's field to the active view, applies
+  the decision to open or cancel an action and confirms reader-specific
+  results. A recognised control still owns input when speech is off.
+- *Lifecycle* keeps no buffer state. It returns the caller, the start
+  of a continuous selection and any evidence for a return. If a
+  resize hides the footer, a short-lived =:reader-hint=
   can identify the control on redraw. In a numbered window, check
   the window and selection before suppressing a repeated reading.
   In ordinary EAT, keep only the exact prompt from the caller.

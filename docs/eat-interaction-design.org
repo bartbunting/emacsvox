@@ -860,6 +860,8 @@ where shared behaviour falls short.
 - [[https://source.midnight-commander.org/man/mc.html][Midnight Commander]]. Announce the active file panel and selected entry.
   Follow a file operation into a dialogue and back. Inside a multiplexer,
   distinguish a switch between file panels from a change of terminal.
+  The [[file:evidence/terminal-modularisation.org::*Following two file panels][two-panel experiment]] tested this distinction with a temporary
+  reader. Automatic navigation for this application is still a proposal.
 - [[https://www.nano-editor.org/dist/latest/nano.html][GNU nano]]. Reuse editing feedback in a second editor. Follow a search
   or save prompt and resume at the file cursor. The shortcut legend
   should stay out of ordinary movement speech.

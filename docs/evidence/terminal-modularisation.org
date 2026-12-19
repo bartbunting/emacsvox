@@ -96,19 +96,14 @@ the new reader and shared transitions.
 
 The [[file:../../lisp/terminal/emacsvox-eat-htop.el][process reader]] uses three helpers from the screen library.
 The screen library is also the pager's only EAT dependency.
-The interpreter no longer calls the pager. The [[file:../../lisp/terminal/emacsvox-eat-activity.el][activity coordinator]]
-remembers the caller and confirms a return, even when the next
-key arrives before speech. It also tracks the selection during
-refreshes. The coordinator grew by 212 lines, including registration
-and the callback contract.
+The interpreter no longer calls the pager. At this stage the
+[[file:../../lisp/terminal/emacsvox-eat-activity.el][activity coordinator]] remembered the caller and confirmed a return,
+even when the next key arrived before speech. It also tracked the
+selection during refreshes. The coordinator grew by 212 lines,
+including registration and the callback contract.
 The scheduler now asks how long the selection has been stable.
 The reader supplies the identity. The scheduler and input handler
 remain independent of =htop=.
-
-Keep recognition of program displays and keys in their own libraries.
-The coordinator is the main place to watch for growth. The next
-reader should reuse its handling of entry, refresh and return.
-If a new transition is needed, check it against a second reader.
 
 The [[file:../../test/emacsvox-eat-boundary-tests.el][boundary tests]] check callback arguments for the three [[file:../terminal-modularisation-plan.org::*Adding a reader][reader families]],
 including deferred editor code. Two deliberately misplaced calls
@@ -123,6 +118,67 @@ timer still held the original list and missed the observation.
 Each action now has its own copy of the plan. Updating it preserves
 the identity of the list and the deadline. A second command can
 reuse the plan without inheriting the earlier progress.
+
+** Separating lifecycle decisions
+
+The [[file:../../lisp/terminal/emacsvox-eat-lifecycle.el][lifecycle library]] answers two questions. Is this still the
+same selection? Can this application return to the original prompt?
+Both decisions use ordinary Lisp data and an observation time.
+Activity calls the readers and applies the decisions. The scheduler
+still decides when to deliver feedback.
+
+- For a control, =emacsvox-eat--control-history= checks the old and
+  new displays, the previous control and the pending key. A change
+  of process or size invalidates the key. A resize can leave a brief
+  hint about the selection. It cannot preserve old coordinates.
+- After recognition, =emacsvox-eat--control-transition= determines
+  whether to open, continue or leave the control. A redraw can change
+  a CPU reading without restarting the wait for a selected process.
+  Losing the highlight breaks that continuity. A control can own
+  its keys while automatic speech is off.
+- When a query opens a pager, keep the input field that issued the
+  query. Check the area and window again on return. If the command
+  row has scrolled away, the prompt alone cannot confirm a reply.
+  A reader can verify a candidate against the accepted choice.
+
+The [[file:../terminal-modularisation-plan.org::*State ownership inventory][source inspection]] compares =ce5c127d3= with =3a78f8aae=.
+
+| Measure | Before | After |
+|---------+--------+-------|
+| Lines in activity | 707 | 549 |
+| Lines in all EAT libraries, including headers | 17,756 | 17,873 |
+| Distinct sibling functions called by activity | 29 | 32 |
+| Distinct sibling functions called by core | 78 | 78 |
+| Buffer-local variables and options | 132 | 132 |
+| Names assigned in several libraries | 0 | 0 |
+
+The extra library makes the decisions independently testable. It
+also adds a dependency for activity. Lifecycle calls nine functions
+in screen, layout and prompt. The [[file:../../test/emacsvox-eat-boundary-tests.el][boundary tests]] reject a call to
+another EAT library or a direct clock read there. A fresh Emacs
+runs the [[file:../../test/emacsvox-eat-lifecycle-tests.el][transition tests]] with just the terminal directory added to
+its load path. From the project root, use Emacs 30.2 or later.
+
+#+begin_src sh
+emacs -Q --batch -L lisp/terminal -l test/emacsvox-eat-lifecycle-tests.el \
+  -f ert-run-tests-batch-and-exit
+#+end_src
+
+A separate comparison held time fixed and replayed 3,500 combinations
+of display, resize, control, key and speech eligibility, then 1,620
+possible returns. All 5,120 matched the original coordinator for
+selection, caller, pending actions, prompt and output with both source
+and compiled code. Ten prompt-only results carried an explicit empty
+output field. The speech code reads the same value either way.
+
+Two runs measured =emacsvox-eat--observe-activity= in Emacs 31.0.90.
+Each alternated the compiled coordinators over 12 pairs of 1,600
+observations per display. After discarding two warm-up pairs, the
+median cost per observation rose by 0.33 to 0.57 microseconds for a
+shell, 0.77 to 0.80 for a tmux shell and 1.90 to 2.04 for a selected
+process. The extra lists used 16 more cons cells per shell update and
+24 per process update. These timings exclude terminal input, speech
+and garbage collection.
 
 * Build and integration checks
 
@@ -518,6 +574,50 @@ current views to =emacsvox-eat--mux-view=. Compare the resulting
 control, text and intended cue from =emacsvox-eat--mux-feedback=.
 The experiment bypasses the terminal's own bindings, timers and
 speech. No live Vterm or Term behaviour changed.
+
+** Following two file panels
+
+A temporary reader for Midnight Commander 4.8.33 tested the
+[[*Separating lifecycle decisions][same decisions]] with two selections on screen. Both directories
+contained a file named =alpha=. The cursor stayed on the command
+line while the highlight moved. The reader used the panel and
+filename together as the selection identity. The Copy dialogue
+left a highlight visible behind it, so the reader checked for the
+dialogue and viewer first. These views belonged to one application.
+The shell remained its caller.
+
+The reader supplied =:observe=, =:key=, =:result= and =:describe=
+through the existing table. No changes to the coordinator, timer,
+speech or review code were needed. The [[file:../../test/emacsvox-eat-lifecycle-tests.el][panel and dialogue test]]
+retains the transitions. The temporary reader recognised only the
+test directories, English labels and a few rows. It is absent from
+the installed readers.
+
+In a muted graphical WSL profile, all 107 checks passed across
+ordinary EAT, tmux and GNU Screen, including a second run with a
+horizontal split in each multiplexer. The checks covered speech
+requests, active review and which control owned input.
+
+1. Start =mc -u left right= with =alpha= first after the parent
+   directory in each panel. Press Down, Tab and Down.
+2. Open Copy with F5 and cancel with ~C-g~. Open and close the
+   viewer with F3. Each return restored “right alpha”.
+3. Press Tab. “Left alpha” confirmed the panel change despite the
+   identical name. Use ~C-e q b~ to check the active item.
+4. In a split terminal, change panes and return. Pane position
+   took precedence over the file list. The next arrow read the
+   new selection. F10 released the display.
+
+Two temporary adapters repeated the single-pane sequence through
+tmux with EAT and speech unloaded. Vterm matched all 11 observations.
+Emacs Term matched only the first. Checking the tmux pane confirmed
+that the application display also failed to advance as expected.
+Starting a fresh private tmux server without the inherited =TERMCAP=
+gave 11 matches twice. Removing it only when starting the file
+manager still gave one. The tmux client used =eterm-color= throughout
+this comparison. The adapters supplied the keys and display data.
+Terminal bindings, speech delivery and the [[*Other terminals][cursor visibility issue]]
+still need separate checks.
 
 * Timing
 
