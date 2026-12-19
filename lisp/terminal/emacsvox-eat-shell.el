@@ -80,8 +80,8 @@ Allow scrolling at the bottom, including above a reserved status row."
               ((and (< top end bottom)
                     (equal (plist-get before :size) (plist-get after :size))
                     (emacsvox-eat--same-area-p (emacsvox-eat--application-area before) area)))
-              (old (emacsvox-eat--list-slice (plist-get before :rows) top start))
-              (new (emacsvox-eat--list-slice (plist-get after :rows) top end))
+              (old (emacsvox-eat--reply-history before top start))
+              (new (emacsvox-eat--reply-history after top end))
               (overlap (emacsvox-eat--suffix-prefix-row-overlap old new))
               ((or (= (+ top overlap) start) (emacsvox-eat--scroll-position-p before after area end)))
               ((seq-some (lambda (line) (not (string-blank-p line))) (seq-take new overlap)))
@@ -102,12 +102,11 @@ Use only the application AREA so a clock can change independently."
               (end (plist-get after :cursor-row))
               ((and (<= top start (1- bottom)) (<= top end (1- bottom))))
               (old (plist-get before :rows))
-              (new (plist-get after :rows))
               (input (emacsvox-eat--shell-command-line before start))
               ((not (string-blank-p input)))
               (row (+ top (emacsvox-eat--suffix-prefix-row-overlap
-                           (emacsvox-eat--list-slice old top start)
-                           (emacsvox-eat--list-slice new top end))))
+                           (emacsvox-eat--reply-history before top start)
+                           (emacsvox-eat--reply-history after top end))))
               ((or (= row start)
                    (and (> row top)
                         (if (emacsvox-eat--alternate-feedback-p 'automatic area)
@@ -129,9 +128,10 @@ Use only the application AREA so a clock can change independently."
 
 (defun emacsvox-eat--reply-boundary (before after area)
   "Locate the command or latest completed row in AREA from BEFORE in AFTER."
-  (if (plist-get before :running-prompt)
-      (emacsvox-eat--running-boundary before after area)
-    (emacsvox-eat--alternate-command-row before after area)))
+  (when (emacsvox-eat--compatible-coverage-p before after)
+    (if (plist-get before :running-prompt)
+        (emacsvox-eat--running-boundary before after area)
+      (emacsvox-eat--alternate-command-row before after area))))
 
 (defun emacsvox-eat--check-alternate-display (old new)
   "Keep the pending reply only across compatible OLD and NEW displays.

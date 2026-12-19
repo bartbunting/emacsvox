@@ -6009,14 +6009,18 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
               (lambda () (should-not (string-match-p "PRIVATE" (emacsvox-eat--explain-view))))
               '(:sent "\r\t\r")))))))
 
+(defun emacsvox-eat-test--offset-dialogue ()
+  "Return a box on rows five to nine, leaving room for output to its left."
+  (let* ((indent (make-string 15 ?\s))
+         (box (emacsvox-eat-test--dialogue '(" Save changes?" "" "    <Yes>  <No>") 4 7)))
+    (concat "\e[5;1H" indent
+            (string-replace "\r\n" (concat "\r\n" indent)
+                            (string-replace "\e[4;7H" "\e[8;22H" (substring box 3))))))
+
 (ert-deftest emacsvox-eat-dialogue-return-over-old-box ()
   "Keep the next command usable when tmux leaves the old frame below the prompt."
   (dolist (change '(nil t))
-    (let* ((indent (make-string 15 ?\s))
-           (box (emacsvox-eat-test--dialogue '(" Save changes?" "" "    <Yes>  <No>") 4 7))
-           (box (concat "\e[5;1H" indent
-                        (string-replace "\r\n" (concat "\r\n" indent)
-                                        (string-replace "\e[4;7H" "\e[8;22H" (substring box 3))))))
+    (let ((box (emacsvox-eat-test--offset-dialogue)))
       (emacsvox-eat-test--replay
        50 12
        (append
@@ -6032,6 +6036,48 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
               '(:key ?\r) "\e[H\e[2Jhost$ \e[12;1H[0] 0:bash*\e[1;7H"
               '(:wait 110) (if change '(:speech) '(:speech "host$ "))
               '(:sent "\r\r\r\r")))))))
+
+(ert-deftest emacsvox-eat-dialogue-reply-crosses-bottom-edge ()
+  "Read through a verified old box and withhold a reply if a label changed."
+  (dolist (change '(nil t))
+    (emacsvox-eat-test--replay
+     50 12
+     (append
+      (emacsvox-eat-test--dialogue-start (emacsvox-eat-test--offset-dialogue) "[0] 0:bash*")
+      (list '(:speech "Trip\nSave changes?\nYes button")
+            '(:key ?\r) "\e[3;1Hhost$ " '(:wait 100) '(:speech "host$ ")
+            "seq 6" '(:wait 110) '(:speech)
+            '(:key ?\r) (concat (when change "\e[6;20HX\e[3;12H")
+                                "\r\n1\r\n2\r\n3\r\n4\r\n5\r\n6\r\nhost$ ")
+            '(:wait 110) (if change '(:speech) '(:speech "1\n2\n3\n4\n5\n6" "host$ "))
+            (lambda () (should (string-match-p "Trip" (emacsvox-eat-test--screen-text)))))
+      (if change '((:sent "\r\r\r"))
+        ;; The command starts below the old box.  Scroll its echo up
+        ;; by one row while leaving the status line in place.
+        '("echo done" (:wait 100) (:speech) (:key ?\r)
+          "\e[1;11r\e[10;16H\r\ndone\r\nhost$ "
+          (:wait 110) (:speech "done" "host$ ") (:sent "\r\r\r\r")))))))
+
+(ert-deftest emacsvox-eat-dialogue-reply-protects-concealed-text ()
+  "A return on the lower border still protects speech and frozen review."
+  (emacsvox-eat-test--replay
+   50 12
+   (append
+    (emacsvox-eat-test--dialogue-start (emacsvox-eat-test--offset-dialogue) "[0] 0:bash*")
+    (list '(:speech "Trip\nSave changes?\nYes button")
+          '(:key ?\r) "\e[9;1Hhost$ " '(:wait 100) '(:speech "host$ ")
+          "show" '(:wait 110) '(:speech)
+          '(:key ?\r) "\r\nitem\e[8mPRIVATE\e[0m\r\nhost$ "
+          '(:wait 110) '(:speech "item" "host$ ")
+          (lambda ()
+            (should (string-match-p "PRIVATE" (buffer-string)))
+            (should-not (string-match-p "PRIVATE" (emacsvox-eat-test--screen-text)))
+            (let ((review (save-window-excursion (emacsvox-eat-review-screen))))
+              (with-current-buffer review
+                (should (string-match-p "Trip" (buffer-string)))
+                (should (string-match-p "item" (buffer-string)))
+                (should-not (string-match-p "PRIVATE" (buffer-string))))))
+          '(:sent "\r\r\r")))))
 
 (defun emacsvox-eat-test--staging-over-box (left context &optional row delayed)
   "Draw a change with CONTEXT over a previous box at LEFT.

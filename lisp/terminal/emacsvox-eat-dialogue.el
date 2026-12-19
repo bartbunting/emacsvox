@@ -209,7 +209,7 @@ occupied cell.  The shared coverage check must still verify every suffix."
   (when-let* (((not (plist-get old :covered-rows)))
               ((memq operation '(accept cancel)))
               (bounds (plist-get activity :box))
-              ((< (plist-get new :cursor-row) (cdr bounds)))
+              ((<= (plist-get new :cursor-row) (cdr bounds)))
               (prompt (plist-get (plist-get activity :parent) :prompt))
               (limits (cons (car bounds)
                             (cl-loop for y from (car bounds) to (cdr bounds)

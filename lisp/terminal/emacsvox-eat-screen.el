@@ -291,13 +291,12 @@ row if the last visible cell of the old frame has gone too."
 (defun emacsvox-eat--covered-rows (old new box area &optional question)
   "Verify the remaining rows of BOX in AREA against OLD and NEW.
 A candidate QUESTION can extend through the old frame to the cursor.
-Check the remaining suffix there as well.  Shell replies require the
-whole box to stay in place."
+Check the remaining suffix there as well.  A shell reply can pass
+the bottom of a box if the whole drawing stays in place."
   (when-let* ((box)
               ((equal (plist-get old :size) (plist-get new :size)))
               ((emacsvox-eat--same-area-p (emacsvox-eat--application-area old) area))
-              (row (plist-get new :cursor-row))
-              ((or question (< row (+ (car box) (1- (length (cdr box))))))))
+              (row (plist-get new :cursor-row)))
     (let ((column (plist-get new :cursor-column))
           (width (and question (car (plist-get new :size))))
           limits)
@@ -326,8 +325,10 @@ Keep SCREEN intact for review and all decisions about sending input."
       (let ((limits (cdr box))
             (row (plist-get screen :cursor-row))
             (column (plist-get screen :cursor-column)))
+        ;; Scroll alignment compares the complete redacted rows, even
+        ;; when the application no longer covers the same place.
         (plist-put
-         (copy-sequence screen) :rows
+         (plist-put (copy-sequence screen) :display-rows (plist-get screen :rows)) :rows
          (cl-loop for line in (plist-get screen :rows) for y from 0
                   for cut = (and (>= y (car box)) limits (emacsvox-eat--column-index line (pop limits)))
                   for visible = (if cut (substring line 0 cut) line)
@@ -337,6 +338,18 @@ Keep SCREEN intact for review and all decisions about sending input."
                                          (max end (or (emacsvox-eat--column-index visible column) 0))
                                        end)))))
     screen))
+
+(defun emacsvox-eat--reply-history (screen top end)
+  "Return the original redacted rows from TOP up to END for alignment."
+  (emacsvox-eat--list-slice (or (plist-get screen :display-rows) (plist-get screen :rows))
+               top end))
+
+(defun emacsvox-eat--compatible-coverage-p (before after)
+  "Whether a reply can exclude the same cells in BEFORE and AFTER.
+Changes to an old box above the command cannot contaminate its reply."
+  (let ((box (plist-get before :covered-rows)))
+    (or (not box) (equal box (plist-get after :covered-rows))
+        (>= (plist-get before :cursor-row) (+ (car box) (length (cdr box)))))))
 
 (defun emacsvox-eat--same-window-p (before after)
   "Check the window in AFTER against any known identity in BEFORE."
