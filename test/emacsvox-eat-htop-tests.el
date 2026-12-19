@@ -36,13 +36,6 @@
                  (emacsvox-eat-test--htop-row 26 "1.0" "worker data" t)))
         '(:wait 130) '(:speech "run, PID 17, CPU 0.0 percent, memory 1.2 percent")))
 
-(defun emacsvox-eat-test--htop-review-details ()
-  "Request the selected command as in a session without speech logging."
-  (let ((process-environment (copy-sequence process-environment))
-        (emacsvox-aural-diagnostic-log-file nil))
-    (setenv "OMNIVOX_LOG_SYNTHESIS_TEXT" nil)
-    (emacsvox-eat-speak-active-area)))
-
 (ert-deftest emacsvox-eat-htop-selection-and-review ()
   "Follow the highlighted process and reserve arguments for explicit review."
   (dolist (status '(nil "[0] 0:bash*" "  0 work"))
@@ -55,7 +48,7 @@
               (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "0.0" "/bin/run arg" t)
                       (emacsvox-eat-test--htop-row 26 "3.2" "worker data"))
               '(:wait 120) '(:speech "worker, PID 26, CPU 3.2 percent, memory 1.2 percent")
-              #'emacsvox-eat-test--htop-review-details
+              #'emacsvox-eat-speak-active-area
               '(:speech "worker data, PID 26, CPU 3.2 percent, memory 1.2 percent")
               '(:key up)
               (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "9.4" "/bin/run arg")
@@ -93,37 +86,31 @@
           '(:speech "Active area uncertain. Use row or frozen screen review")
           (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 26 "2.4" "worker data") "")
           '(:wait 170) '(:speech)
-          #'emacsvox-eat-test--htop-review-details
+          #'emacsvox-eat-speak-active-area
           '(:speech "worker data, PID 26, CPU 2.4 percent, memory 1.2 percent")))))
 
-(ert-deftest emacsvox-eat-htop-check-logging-at-review-time ()
-  "Check live and frozen readings even if logging changed since capture."
-  (let ((process-environment (copy-sequence process-environment))
-        (emacsvox-aural-diagnostic-log-file nil)
-        (full "/bin/run arg, PID 17, CPU 0.0 percent, memory 1.2 percent")
-        (brief (concat "run, PID 17, CPU 0.0 percent, memory 1.2 percent. "
-                       "Command details omitted while logging")))
-    (setenv "OMNIVOX_LOG_SYNTHESIS_TEXT" nil)
+(ert-deftest emacsvox-eat-htop-review-uses-the-selected-view ()
+  "Read visible arguments on request, even with speech diagnostics enabled."
+  (let ((process-environment (copy-sequence process-environment)))
+    (setenv "OMNIVOX_LOG_SYNTHESIS_TEXT" "1")
     (emacsvox-eat-test--replay
      80 6
      (append
       (emacsvox-eat-test--htop-start nil)
       (list (lambda ()
-              (save-window-excursion (emacsvox-eat-review-screen))
-              (dolist (buffer (list (current-buffer) emacsvox-eat--review-buffer))
-                (with-current-buffer buffer
-                  (let (spoken)
-                    (cl-letf (((symbol-function 'emacsvox-eat--submit-review)
-                               (lambda (text &rest _) (setq spoken text))))
-                      (dolist (flag '("1" " yes " "On" "TRUE" "0" "false" nil))
-                        (setenv "OMNIVOX_LOG_SYNTHESIS_TEXT" flag)
-                        (setq spoken nil)
-                        (emacsvox-eat-speak-active-area)
-                        (should (equal spoken (if (member flag '("0" "false" nil)) full brief))))
-                      (let ((emacsvox-aural-diagnostic-log-file "test.log"))
-                        (emacsvox-eat-speak-active-area)
-                        (should (equal spoken brief))))))))
-            '(:sent "\r"))))))
+              (cl-letf (((symbol-function 'emacsvox-aural-submit) #'ignore))
+                (save-window-excursion (emacsvox-eat-review-screen))))
+            '(:key down)
+            (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 26 "1.0" "worker data") "")
+            '(:wait 120) '(:speech "worker, PID 26, CPU 1.0 percent, memory 1.2 percent")
+            (lambda ()
+              (let ((emacsvox-aural-diagnostic-log-file "test.log"))
+                (emacsvox-eat-speak-active-area)
+                (with-current-buffer emacsvox-eat--review-buffer
+                  (emacsvox-eat-speak-active-area))))
+            '(:speech "worker data, PID 26, CPU 1.0 percent, memory 1.2 percent"
+                      "/bin/run arg, PID 17, CPU 0.0 percent, memory 1.2 percent")
+            '(:sent "\r\e[B"))))))
 
 (defun emacsvox-eat-test--htop-interleave (frames fail &optional key)
   "Render FRAMES while sending KEY or Down. If FAIL is set, reject the key."

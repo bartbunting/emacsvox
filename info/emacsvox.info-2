@@ -5579,25 +5579,24 @@ you might hear “worker, PID 217, CPU 2.4 percent, memory 1.2 percent”.
 Press Up or Down to move to another process.  Home, End, Page Up and
 Page Down also read the process you reach when the selection changes.
 
-   The list can move as CPU use changes.  Refreshes stay quiet, even if
-the selected process disappears.  Press ‘C-e q b’ to check which process
-is now selected and hear its latest figures.  Emacsvox takes the program
-name from the first visible word of the command, skipping the lines
-connecting processes in tree view.
+   Emacsvox takes the program name from the first visible word of the
+command, skipping the lines connecting processes in tree view.  The list
+can move as CPU use changes.  Refreshes stay quiet, even if the selected
+process disappears.
 
-   ‘C-e q b’ also reads the visible command and arguments.  If you hear
-“Command details omitted while logging”, Emacsvox has left those details
-out of the reading.  In both live and frozen review it checks for
-Omnivox text logging and *note speech diagnostic logging:
-(emacsvox)Reporting Speech Problems.  A separate speech server can have
-different logging settings.  Reading a whole row or screen can still put
-arguments in a speech log.
+   Press ‘C-e q b’ to hear the selected process's visible command and
+arguments, PID and latest figures.  In frozen review, the same key reads
+the process and figures captured when you opened the copy.  If you
+enable *note speech text logging: (emacsvox)Reporting Speech Problems.,
+the log can include any arguments you read.  Check for private details
+before sharing a log.
 
    Emacsvox needs the ‘PID’, ‘CPU%’, ‘MEM%’ and ‘Command’ headings, the
 function keys at the bottom and one highlighted process.  A narrow pane
 or custom columns can prevent recognition.  Press ‘C-e q e’ to check
-what Emacsvox recognised.  Use ‘C-e q r’ for a fixed copy.  Press ‘q’ to
-leave the copy and ‘q’ in the process list to quit ‘htop’.
+what Emacsvox recognised.  Use ‘C-e q r’ to browse a fixed copy of the
+screen.  Press ‘q’ to return to the live list.  Press ‘q’ there to quit
+‘htop’.
 
 12.9.9 Choose an item in whiptail or dialog
 -------------------------------------------

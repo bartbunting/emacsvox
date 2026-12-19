@@ -49,10 +49,9 @@ Choose an existing family in the [[file:../lisp/terminal/emacsvox-eat-activity.e
 - A *profile* interprets its own command language. [[file:../lisp/terminal/emacsvox-eat-vim-display.el][Vim detection]]
   can run before its command interpreter and presentation load.
 
-Use =:describe= for ~C-e q b~. Supply the same visible selection in a
-retained view and a frozen copy. An optional =:summary= can omit
-private details when speech logging is active. The review command
-chooses between the readings when you request it. Keep the reason for
+Use =:describe= for ~C-e q b~. Describe the selected item in the
+requested view, whether live or frozen. Keep visible details available
+for review regardless of speech logging settings. Keep the reason for
 ~C-e q e~ independent of the displayed text.
 
 Register the callbacks in the table, add the library and prerequisites
@@ -559,9 +558,13 @@ remain in that category. Names below omit =emacsvox-eat--=. The
   has a separate action and cannot consume a pending shell reply.
 - *Activity* attaches the reader's field to the active view, keeps
   the caller for a return and records when continuous selection
-  began. If a pane switch discarded the caller, a control can mark
-  its footer with =:exit-row=. On cancellation only a confirmed shell
-  prompt in that area can be recovered. Output stays out of this check.
+  began. If a resize temporarily hides a direct control, a short
+  =:reader-hint= can identify the same reader on redraw. Only the
+  exact shell prompt can survive from the caller. A new key or the
+  deadline ends recovery. If a pane switch discarded the caller, a
+  control can mark its footer with =:exit-row=. On cancellation only
+  a confirmed shell prompt in that area can be recovered. Output
+  stays out of this check.
 - *Retained feedback* owns =last-decision=, =last-likely-focus=,
   =last-status-text=, =last-metadata-change= and =last-bell-at=.
   Review reads a consistent snapshot.

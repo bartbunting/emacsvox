@@ -843,12 +843,14 @@ in the same area. After a move, changing figures must not postpone
 speech once the new selection is stable.
 
 ~C-e q b~ adds the visible command and arguments for a confirmed
-process. At review time check =emacsvox-aural-diagnostic-log-file=
-and the inherited =OMNIVOX_LOG_SYNTHESIS_TEXT= flag. If either
-enables logging, use the summary and tell the listener when details
-were omitted. Apply this check even if logging started after frozen
-review opened. An independent server can log speech without Emacs
-knowing. General row and screen review can still include arguments.
+process. Use the live selection or the frozen copy as requested.
+Logging settings must never limit access to visible text. The usual
+speech diagnostics can record the requested reading.
+
+Opening frozen review can briefly clip the function keys. When the same
+control redraws after the resize, resume navigation on the next key.
+Discard the old movement and row positions. On exit, confirm the exact
+prompt on the main screen before reading it.
 
 * Which applications to try next
 

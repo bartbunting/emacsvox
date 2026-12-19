@@ -44,8 +44,8 @@ if Emacsvox cannot identify the program.
 
 In =htop=, moving through the process list reads the program name,
 PID, CPU and memory percentages. Refreshes stay quiet. Press ~C-e q b~
-to check the latest figures. You also hear the visible command arguments
-unless Emacsvox detects logging of spoken text.
+to hear the visible command and arguments along with the figures.
+Speech text logs can include the arguments you read.
 
 In =tmux=, press ~C-b "~ to hear “Split, bottom pane” or ~C-b %~
 to hear “Split, right pane”. Use ~C-b o~ to hear the pane you reach

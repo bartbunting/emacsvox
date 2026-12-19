@@ -11304,24 +11304,23 @@ you might hear “worker@comma{} PID 217@comma{} CPU 2.4 percent@comma{} memory 
 Press Up or Down to move to another process. Home@comma{} End@comma{} Page Up and
 Page Down also read the process you reach when the selection changes.
 
-The list can move as CPU use changes. Refreshes stay quiet@comma{} even
-if the selected process disappears. Press @kbd{C-e q b} to check which
-process is now selected and hear its latest figures. Emacsvox takes
-the program name from the first visible word of the command@comma{} skipping
-the lines connecting processes in tree view.
+Emacsvox takes the program name from the first visible word of the
+command@comma{} skipping the lines connecting processes in tree view. The list
+can move as CPU use changes. Refreshes stay quiet@comma{} even if the selected
+process disappears.
 
-@kbd{C-e q b} also reads the visible command and arguments. If you hear
-“Command details omitted while logging”@comma{} Emacsvox has left those
-details out of the reading. In both live and frozen review it checks
-for Omnivox text logging and @ref{Reporting Speech Problems,speech diagnostic logging,,emacsvox,}.
-A separate speech server can have different logging settings.
-Reading a whole row or screen can still put arguments in a speech log.
+Press @kbd{C-e q b} to hear the selected process's visible command and
+arguments@comma{} PID and latest figures. In frozen review@comma{} the same key
+reads the process and figures captured when you opened the copy.
+If you enable @ref{Reporting Speech Problems,speech text logging,,emacsvox,}@comma{} the log can include any arguments
+you read. Check for private details before sharing a log.
 
 Emacsvox needs the @code{PID}@comma{} @code{CPU%}@comma{} @code{MEM%} and @code{Command} headings@comma{}
 the function keys at the bottom and one highlighted process. A
 narrow pane or custom columns can prevent recognition. Press @kbd{C-e q e}
-to check what Emacsvox recognised. Use @kbd{C-e q r} for a fixed copy.
-Press @kbd{q} to leave the copy and @kbd{q} in the process list to quit @code{htop}.
+to check what Emacsvox recognised. Use @kbd{C-e q r} to browse a fixed
+copy of the screen. Press @kbd{q} to return to the live list. Press @kbd{q}
+there to quit @code{htop}.
 
 @subsection Choose an item in whiptail or dialog
 

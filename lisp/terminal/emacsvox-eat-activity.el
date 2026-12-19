@@ -134,8 +134,7 @@ triples of type, reason and value.  Quiet suppresses fallback speech.
 An unclaimed submission can open another reader via :receive.  Its
 :interpret can return the symbol return to resume the confirmed caller.
 Profiles use their own :interpret and :resolve via `emacsvox-eat--profile-call'.
-All readers can supply :describe for review without a live terminal.
-A description can include :summary for use while logging spoken text.")
+All readers can supply :describe for review without a live terminal.")
 
 (defun emacsvox-eat--profile-reader (&optional profile)
   "Return operations for PROFILE, defaulting to the active input profile."

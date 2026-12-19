@@ -52,7 +52,7 @@
   "Immutable concealed-redacted EAT screen copied for this review buffer.")
 
 (defvar-local emacsvox-eat-review--active-area nil
-  "Bounded active area reading and any alternate summary captured on entry.")
+  "Bounded active area speech copied when this review was opened.")
 
 (defvar-local emacsvox-eat-review--explanation nil
   "Content-free decision explanation captured with this frozen review.")
@@ -260,7 +260,7 @@ alone never triggers automatic speech or authorises input."
                      screen area (emacsvox-eat--list-slice rows (plist-get area :top) (1+ cursor))))))
     (emacsvox-eat--question-text screen question #'emacsvox-eat--bounded-review-output)))
 
-(defun emacsvox-eat--active-review-content ()
+(defun emacsvox-eat--active-review-text ()
   "Describe the active part of the retained redacted terminal display.
 An unresolved split must never widen the request to a whole terminal."
   (let* ((screen emacsvox-eat--screen-snapshot)
@@ -287,11 +287,8 @@ An unresolved split must never widen the request to a whole terminal."
      ((emacsvox-eat--reader-property activity :describe)
       (if-let* ((description (funcall (emacsvox-eat--reader-property activity :describe)
                                       activity screen)))
-          (let ((text (or (emacsvox-eat--render-description description #'emacsvox-eat--bounded-review-output)
-                          "Active area is blank")))
-            (if-let* (((consp description)) (summary (plist-get description :summary)))
-                (list :text text :summary summary)
-              text))
+          (or (emacsvox-eat--render-description description #'emacsvox-eat--bounded-review-output)
+              "Active area is blank")
         uncertain))
      ((and (not activity)
            (emacsvox-eat--review-question screen area)))
@@ -309,29 +306,13 @@ An unresolved split must never widen the request to a whole terminal."
                (reverse (seq-drop-while #'string-blank-p (reverse body))))
               "Active area is blank")))))))
 
-(defun emacsvox-eat--review-reading (content)
-  "Choose a reading of CONTENT at the time of live or frozen review.
-Check the current aural log and the inherited Omnivox text logging flag.
-An independently configured speech server can have different settings."
-  (cond
-   ((not (consp content)) content)
-   ((or (bound-and-true-p emacsvox-aural-diagnostic-log-file)
-        (member (downcase (string-trim (or (getenv "OMNIVOX_LOG_SYNTHESIS_TEXT") "")))
-                '("1" "true" "yes" "on")))
-    (plist-get content :summary))
-   (t (plist-get content :text))))
-
-(defun emacsvox-eat--active-review-text ()
-  "Return the current active area reading."
-  (emacsvox-eat--review-reading (emacsvox-eat--active-review-content)))
-
 (defun emacsvox-eat-speak-active-area ()
   "Read the current EAT pane, document, editor window or selected control.
 Exclude recognised status bars and previews.  If the bounds are uncertain,
 use row or frozen screen review.  In frozen review read the captured area."
   (interactive)
   (let ((text (if (derived-mode-p 'emacsvox-eat-review-mode)
-                  (emacsvox-eat--review-reading emacsvox-eat-review--active-area)
+                  emacsvox-eat-review--active-area
                 (emacsvox-eat--ensure-review-context #'emacsvox-eat--active-review-text))))
     (emacsvox-eat--submit-review (or text "No active area was captured") 'output-navigation)))
 
@@ -1206,7 +1187,7 @@ without sending terminal input; and q kills the content-bearing review buffer."
 The command never captures mutable live terminal-buffer text."
   (interactive)
   (let ((context (emacsvox-eat--ensure-review-context
-                  (lambda () (cons (emacsvox-eat--active-review-content) (emacsvox-eat--explain-view))))))
+                  (lambda () (cons (emacsvox-eat--active-review-text) (emacsvox-eat--explain-view))))))
     (emacsvox-eat--open-frozen-review (car context) (cdr context))))
 
 (defun emacsvox-eat--open-frozen-review (active explanation)
