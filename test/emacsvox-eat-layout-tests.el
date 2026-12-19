@@ -7,25 +7,26 @@
 (require 'emacsvox-eat-test-support)
 
 (ert-deftest emacsvox-eat-screen-highlighted-table-row ()
-  "A numbered row in a wider table column must not cut the screen in half."
+  "Two aligned measurement columns identify a highlighted table row."
   (dolist (number '("     17" "1234567"))
     (emacsvox-eat-test--replay
      40 6
-     (list (concat "\e[?1049h\e[?25l\e[Hheading\r\n"
+     (list (concat "\e[?1049h\e[?25l\e[H     ID user   sz   dt CPU% MEM% Name\r\n"
                    (emacsvox-eat-test--status-row (concat number " sample  20   0  0.1  3.2  job"))
                    "\e[3;1Hother\r\nfour\r\ncontrols\e[6;1H"
                    (emacsvox-eat-test--status-row "   0 work") "\e[5;1H")
            '(:wait 140)
            (lambda ()
              (should-not (plist-get emacsvox-eat--screen-snapshot :layout))
-             (should (equal (car (plist-get emacsvox-eat--screen-snapshot :rows)) "heading")))))))
+             (should (string-search "CPU%" (car (plist-get emacsvox-eat--screen-snapshot :rows)))))))))
 
 (ert-deftest emacsvox-eat-screen-keep-numbered-region-boundaries ()
   "Even a caption containing figures can separate two real regions."
-  (dolist (title '("   1 build 20 0 200" "   1 build 0.1 3.2 test" "1234567 build 20 0 200"))
+  (dolist (title '("   1 build 20 0 200" "   1 build 0.1 3.2 test" "1234567 build 20 0 200"
+                   "   10 build 0.1 3.2 test" "1234567 build 0.1 3.2 test"))
     (emacsvox-eat-test--replay
      40 6
-     (list (concat "\e[?1049h\e[?25l\e[HPRIVATE\r\n"
+     (list (concat "\e[?1049h\e[?25l\e[HPRIVATE    CPU%   MEM%\r\n"
                    (emacsvox-eat-test--status-row title)
                    "\e[3;1Hactive\r\nfour\r\ncontrols\e[6;1H"
                    (emacsvox-eat-test--status-row "   0 work") "\e[5;1H")
@@ -33,6 +34,21 @@
            (lambda ()
              (should (equal (car (plist-get emacsvox-eat--screen-snapshot :rows)) "active"))
              (should-not (string-search "PRIVATE" (emacsvox-eat--active-review-text))))))))
+
+(ert-deftest emacsvox-eat-screen-table-heading-stays-in-its-region ()
+  "A heading in another region cannot turn an aligned caption into data."
+  (emacsvox-eat-test--replay
+   40 7
+   (list (concat "\e[?1049h\e[?25l\e[H     ID user   sz   dt CPU% MEM% Name\r\n"
+                 (emacsvox-eat-test--status-row "   1 table")
+                 "\e[3;1HPRIVATE\r\n"
+                 (emacsvox-eat-test--status-row "1234567 sample  20   0  0.1  3.2  job")
+                 "\e[5;1Hactive\e[7;1H"
+                 (emacsvox-eat-test--status-row "   0 work") "\e[5;1H")
+         '(:wait 140)
+         (lambda ()
+           (should (equal (car (plist-get emacsvox-eat--screen-snapshot :rows)) "active"))
+           (should (equal (emacsvox-eat--active-review-text) "active"))))))
 
 (ert-deftest emacsvox-eat-panes-read-just-the-active-document ()
   "A busy neighbour cannot delay a page, become document text or own a key."
