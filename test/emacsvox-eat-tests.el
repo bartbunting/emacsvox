@@ -2057,6 +2057,27 @@ Each string is a separately settled reply.  Other steps act in the terminal."
     (should-not (emacsvox-eat-test--alternate-output
                  "host$ cd sr" enable tab "\r\nanother row"))))
 
+(defun emacsvox-eat-test--check-outcome (result)
+  "Check a terminal reader RESULT before presentation can discard it."
+  (when result
+    (let ((items (plist-get result :results)))
+      (pcase (plist-get result :outcome)
+        ((or 'waiting 'quiet) (should-not items))
+        ('results
+         (should (consp items))
+         (pcase-dolist (`(,type ,reason ,value) items)
+           (should (and reason (symbolp reason)))
+           (should
+            (pcase type
+              ((or 'prompt 'line) (stringp value))
+              ((or 'output 'rows) (and (consp value) (cl-every #'stringp value)))
+              ('selection
+               (or (stringp value) (stringp (plist-get value :text))
+                   (and (consp (plist-get value :rows))
+                        (cl-every #'stringp (plist-get value :rows)))))))))
+        (_ (ert-fail (list 'unknown-reader-outcome result))))))
+  result)
+
 (defun emacsvox-eat-test--replay (width height steps)
   "Replay synthetic terminal STEPS on a WIDTH by HEIGHT display.
 Strings are chunks sent by the application.  Advance the clock explicitly
@@ -2073,11 +2094,14 @@ expectation.  Functions can change the environment between updates."
       (let ((clock (symbol-function 'float-time))
             (schedule (symbol-function 'run-at-time))
             (cancel (symbol-function 'cancel-timer))
+            (resolve (symbol-function 'emacsvox-eat--resolve-activity))
             (now (float-time))
             timers speech icons input)
         (eat-term-set-parameter eat-terminal 'input-function
                                 (lambda (_ bytes) (push bytes input)))
-        (cl-letf (((symbol-function 'float-time)
+        (cl-letf (((symbol-function 'emacsvox-eat--resolve-activity)
+                   (lambda (screen) (emacsvox-eat-test--check-outcome (funcall resolve screen))))
+                  ((symbol-function 'float-time)
                    (lambda (&optional time) (if time (funcall clock time) now)))
                   ((symbol-function 'run-at-time)
                    (lambda (delay repeat fn &rest args)

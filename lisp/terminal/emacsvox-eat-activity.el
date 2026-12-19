@@ -28,6 +28,12 @@
 ;; Keep the recognised display across keys, but retain an action only
 ;; until a matching result, cancellation or its original deadline.
 ;; Application readers return data. They never send keys or speak.
+;;
+;; A control observes a display, classifies its keys and confirms a
+;; selection. A selective reader claims individual actions and follows
+;; their redraws. A profile owns a separate input language and presenter.
+;; The private callback signatures for each are checked against source
+;; in emacsvox-eat-boundary-tests, including deferred editor functions.
 
 ;;; Code:
 
@@ -108,7 +114,15 @@
          :cancel emacsvox-eat--vim-forget-input :reset emacsvox-eat--vim-reset
          :describe emacsvox-eat--vim-describe :cursor emacsvox-eat--vim-cursor-line :blank emacsvox-eat--editor-blank-row
          :selection emacsvox-eat--vim-selected-rows :selection-row emacsvox-eat--vim-selection-row-text))
-  "Ordered private readers.  A missing operation leaves that evidence unclaimed.")
+  "Ordered private readers.  The first matching reader claims the evidence.
+For controls, :observe returns a context with :kind, :key an operation
+and :result a confirmed selection.  A missing selection keeps waiting.
+Selective readers propose plans with :launch or :interpret.  Their
+:track returns display changes and :resolve returns nil to yield, or
+an :outcome of waiting, quiet or results.  Only results carry ordered
+triples of type, reason and value.  Quiet suppresses fallback speech.
+Profiles use their own :interpret and :resolve via `emacsvox-eat--profile-call'.
+All readers can supply :describe for review without a live terminal.")
 
 (defun emacsvox-eat--profile-reader (&optional profile)
   "Return operations for PROFILE, defaulting to the active input profile."
