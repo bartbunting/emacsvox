@@ -844,6 +844,15 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
                     "\e[Htwo\r\nthree\r\nfour\e[K\r\n$ \e[K\r\n$ ")
                    '("$ ")))))
 
+(ert-deftest emacsvox-eat-alternate-output-scroll-drops-text-padding ()
+  "A right-hand Screen region can lose trailing spaces on an old editor line."
+  (let ((before "one\r\ntwo\r\nsame\r\nold text  \r\n$ echo fresh")
+        (after "\e[Hsame\e[K\r\nold text\e[K\r\n$ echo fresh\e[K\r\nfresh\e[K\r\n$ \e[K"))
+    (should (equal (emacsvox-eat-test--alternate-output before 'return after) '("fresh" "$ ")))
+    (dolist (old '("other\r\nold text  " "same\r\n old text  " "same\r\nold  text  " "same \r\nold text  "))
+      (should-not (emacsvox-eat-test--alternate-output
+                   (concat "one\r\ntwo\r\n" old "\r\n$ echo fresh") 'return after)))))
+
 (ert-deftest emacsvox-eat-alternate-output-scroll-drops-blank-padding ()
   "A blank row can lose its last space when Screen scrolls a shell reply."
   (let ((before "one\r\ntwo\r\nhistory\r\n \r\n$ echo fresh")

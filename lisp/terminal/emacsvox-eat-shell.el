@@ -70,16 +70,16 @@ to the calling prompt.  A short job may redraw only once."
 
 (defun emacsvox-eat--shell-history-overlap (old new)
   "Align completed shell rows OLD and NEW across a scroll.
-Screen can erase a blank row's padding while moving it.  Retry a failed
-comparison with space-only rows treated as empty.  Require some matching
-text for this retry and keep all spaces on nonblank rows significant."
+Screen can erase trailing spaces on both text and blank rows.  Retry
+a failed comparison without that padding only when a nonblank row in
+the overlap still matches exactly.  Keep the original rows for review."
   (let ((exact (emacsvox-eat--suffix-prefix-row-overlap old new)))
     (if (or (> exact 0) (null old) (null new)) exact
       (cl-flet ((unpad (line)
-                  (if (and line (string-match-p (rx string-start (+ " ") string-end) line)) "" line)))
-        (let* ((rows (mapcar #'unpad new))
-               (match (emacsvox-eat--suffix-prefix-row-overlap (mapcar #'unpad old) rows)))
-          (if (cl-loop for line in rows repeat match thereis (and line (not (string-blank-p line))))
+                  (if (and line (string-suffix-p " " line)) (string-trim-right line " +") line)))
+        (let ((match (emacsvox-eat--suffix-prefix-row-overlap (mapcar #'unpad old) (mapcar #'unpad new))))
+          (if (cl-loop for prior in (last old match) for current in new
+                       thereis (and prior (equal prior current) (not (string-blank-p current))))
               match 0))))))
 
 (defun emacsvox-eat--running-boundary (before after area)
