@@ -281,7 +281,6 @@ integrations/emacsvox-dired.elc \
 integrations/emacsvox-dumb-jump.elc \
 terminal/emacsvox-eat-screen.elc \
 terminal/emacsvox-eat-layout.elc \
-terminal/emacsvox-eat-lifecycle.elc \
 terminal/emacsvox-eat-session.elc \
 terminal/emacsvox-eat-capture.elc \
 terminal/emacsvox-eat-clock.elc \
@@ -289,6 +288,7 @@ terminal/emacsvox-eat-action.elc \
 terminal/emacsvox-eat-output.elc \
 terminal/emacsvox-eat-question.elc \
 terminal/emacsvox-eat-prompt.elc \
+terminal/emacsvox-eat-lifecycle.elc \
 terminal/emacsvox-eat-pager.elc \
 terminal/emacsvox-eat-shell.elc \
 terminal/emacsvox-eat-focus.elc \
@@ -548,7 +548,7 @@ terminal/emacsvox-eat-vim-display.elc: terminal/emacsvox-eat-focus.elc
 terminal/emacsvox-eat-editor.elc: terminal/emacsvox-eat-vim.elc terminal/emacsvox-eat-presentation.elc
 terminal/emacsvox-eat-repl.elc: terminal/emacsvox-eat-prompt.elc terminal/emacsvox-eat-shell.elc
 terminal/emacsvox-eat-layout.elc: terminal/emacsvox-eat-screen.elc
-terminal/emacsvox-eat-lifecycle.elc: terminal/emacsvox-eat-layout.elc
+terminal/emacsvox-eat-lifecycle.elc: terminal/emacsvox-eat-layout.elc terminal/emacsvox-eat-prompt.elc
 terminal/emacsvox-eat-pager.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-output.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-question.elc: terminal/emacsvox-eat-output.elc

@@ -92,6 +92,28 @@ Preserve spaces up to the shell cursor COLUMN when it is known."
         (substring line 0 (max cut (or (and column (emacsvox-eat--column-index line column)) 0))))
     line))
 
+(defun emacsvox-eat--resumed-field (old new candidate)
+  "Locate a shell prompt in NEW drawn over an application in OLD.
+CANDIDATE pairs the offset found by a reader with the calling
+prompt. Check the unchanged prefix and cursor before accepting the
+prompt. Retain the offset as more characters appear after it."
+  (when-let* ((row (plist-get new :cursor-row))
+              ((emacsvox-eat--visible-cursor-p new))
+              ((equal (plist-get old :size) (plist-get new :size)))
+              ((equal (plist-get old :generation) (plist-get new :generation)))
+              (prior (nth row (plist-get old :rows)))
+              (line (nth row (plist-get new :rows)))
+              (continued (or (and (eql row (plist-get old :cursor-row))
+                                  (plist-get old :shell-start))
+                             candidate))
+              (cut (car continued))
+              ((<= 0 cut (length prior)))
+              (prefix (concat (substring prior 0 cut) (cdr continued)))
+              ((string-prefix-p prefix line))
+              ((or (plist-get old :shell-start)
+                   (= (string-width prefix) (plist-get new :cursor-column)))))
+    continued))
+
 (defun emacsvox-eat--shell-line (screen line)
   "Return LINE as used by the shell in SCREEN after a confirmed handover."
   (if (and line (plist-get screen :shell-start))

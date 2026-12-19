@@ -278,13 +278,6 @@ the new display must have replaced the command that started ACTION."
                    (not (emacsvox-eat--alternate-command-row origin screen area)))))
     result))
 
-(defun emacsvox-eat--shell-return (caller screen)
-  "Confirm CALLER's exact visible shell prompt on SCREEN."
-  (when-let* (((emacsvox-eat--same-area-p (plist-get caller :area) (emacsvox-eat--application-area screen)))
-              (prompt (emacsvox-eat--alternate-prompt screen))
-              ((equal prompt (plist-get caller :prompt))))
-    (list :outcome 'results :results (list (list 'prompt 'ready prompt)))))
-
 (defun emacsvox-eat--tracked-result (screen)
   "Check SCREEN against the original action, even before a second key."
   (when-let* ((action (emacsvox-eat--tracked-action))
@@ -419,65 +412,15 @@ With ECHO-PENDING keep the redacted view until the command can be checked."
              :before (list :area (emacsvox-eat--application-area screen) :parent parent
                            :direct (not (plist-get screen :alternate-screen))))))))
 
-(defun emacsvox-eat--resumed-field (old new activity operation)
-  "Locate a restored prompt drawn over the old application.
-Check the exact prefix in OLD, the known calling prompt and the cursor
-in NEW. Retain the offset while typing at this prompt. OPERATION must
-be a cancellation for the first such redraw of ACTIVITY."
-  (when-let* ((row (plist-get new :cursor-row))
-              ((emacsvox-eat--visible-cursor-p new))
-              ((equal (plist-get old :size) (plist-get new :size)))
-              (prior (nth row (plist-get old :rows)))
+(defun emacsvox-eat--field-candidate (old new activity operation)
+  "Ask ACTIVITY where a cancel OPERATION can restore a prompt over OLD in NEW."
+  (when-let* (((eq operation 'cancel))
+              (prompt (plist-get (plist-get activity :parent) :prompt))
+              (method (emacsvox-eat--reader-property activity :resume-offset))
+              (row (plist-get new :cursor-row))
               (line (nth row (plist-get new :rows)))
-              (continued
-               (or (and (eql row (plist-get old :cursor-row)) (plist-get old :shell-start))
-                   (when-let* (((eq operation 'cancel))
-                               (prompt (plist-get (plist-get activity :parent) :prompt))
-                               (method (emacsvox-eat--reader-property activity :resume-offset))
-                               (cut (funcall method activity old row line)))
-                     (cons cut prompt))))
-              (cut (car continued))
-              ((<= cut (length prior)))
-              (prefix (concat (substring prior 0 cut) (cdr continued)))
-              ((string-prefix-p prefix line))
-              ((or (plist-get old :shell-start)
-                   (= (string-width prefix) (plist-get new :cursor-column)))))
-    continued))
-
-(defun emacsvox-eat--activity-reply-rows (activity screen operation)
-  "Check the output between ACTIVITY's calling row and the prompt in SCREEN.
-OPERATION may also confirm an accepted value when the command scrolled away."
-  ;; A field can return its answer in clear text, even when the
-  ;; application masked every key in the box.
-  (unless (or (plist-get screen :shell-start) (plist-get activity :private-output))
-    (let* ((parent (plist-get activity :parent))
-           (row (plist-get parent :row))
-           (end (plist-get screen :cursor-row))
-           (rows (plist-get screen :rows)))
-      (cond
-       ((equal (secure-hash 'sha256 (nth row rows)) (plist-get parent :fingerprint))
-        (emacsvox-eat--list-slice rows (1+ row) end))
-       ((eq operation 'accept)
-        (when-let* ((method (emacsvox-eat--reader-property activity :accepted-rows))
-                    (answer (nth (1- end) rows)))
-          (funcall method activity (string-trim-right (emacsvox-eat--application-tail answer)))))))))
-
-(defun emacsvox-eat--activity-return (activity screen operation)
-  "Confirm the calling shell's result in SCREEN after OPERATION in ACTIVITY."
-  (when-let* ((parent (plist-get activity :parent))
-              (prompt (emacsvox-eat--alternate-prompt (emacsvox-eat--uncovered-view screen)))
-              ((equal prompt (plist-get parent :prompt)))
-              (end (plist-get screen :cursor-row)))
-    (let ((row (plist-get parent :row)))
-      (cond
-       ;; After a resize only the exact prompt on the main screen survives.
-       ((not row) (unless (plist-get screen :alternate-screen) (list :prompt prompt)))
-       ((emacsvox-eat--reader-property activity :prompt-only) (list :prompt prompt))
-       ((or (< row end)
-            (when-let* ((method (emacsvox-eat--reader-property activity :prompt-position)))
-              (funcall method activity row end)))
-        (let ((results (emacsvox-eat--activity-reply-rows activity screen operation)))
-          (list :prompt prompt :output (and results (emacsvox-eat--bounded-output results)))))))))
+              (cut (funcall method activity old row line)))
+    (cons cut prompt)))
 
 (defun emacsvox-eat--activity-box (old new activity operation)
   "Find cells that may remain covered after OPERATION in ACTIVITY."
@@ -525,7 +468,8 @@ continues to own its display when automatic feedback is disabled."
          (operation (plist-get history :operation)))
     (when (plist-get history :interrupt) (emacsvox-eat--interrupt-activity-action))
     (let* ((resumed (and (or prior (plist-get old :shell-start))
-                         (emacsvox-eat--resumed-field old new prior operation)))
+                         (emacsvox-eat--resumed-field
+                          old new (emacsvox-eat--field-candidate old new prior operation))))
            (box (emacsvox-eat--activity-box old new prior operation))
            (remains (emacsvox-eat--covered-rows old new box area))
            ;; A command can open a dialogue before it prints its reply.
@@ -548,29 +492,30 @@ continues to own its display when automatic feedback is disabled."
           (emacsvox-eat--apply-control-transition new change)
         new))))
 
+(defun emacsvox-eat--control-return-rule (activity screen)
+  "Check for a reader restriction or special prompt position on SCREEN."
+  (cond
+   ((emacsvox-eat--reader-property activity :prompt-only) 'prompt-only)
+   ((when-let* ((method (emacsvox-eat--reader-property activity :prompt-position))
+                (row (plist-get (plist-get activity :parent) :row))
+                (end (plist-get screen :cursor-row))
+                ((>= row end)))
+      (funcall method activity row end))
+    'position-confirmed)))
+
 (defun emacsvox-eat--finish-activity-return (screen)
   "Check the original action and caller at speech time, after SCREEN settles."
   (when-let* ((action emacsvox-eat--activity-action)
-              (op (plist-get action :operation))
-              ((memq op '(accept cancel)))
-              ((< (float-time) (plist-get action :deadline)))
               (before (plist-get action :before))
               ((emacsvox-eat--activity-output-p before))
-              (area (emacsvox-eat--application-area screen))
-              ((emacsvox-eat--same-window-p (plist-get before :area) area))
-              (result
-               (if (plist-get before :parent)
-                   (emacsvox-eat--activity-return before screen op)
-                 ;; Re-entering a pane loses the original caller. Recover
-                 ;; only a prompt in that same identified pane, never output.
-                 (when-let* (((eq op 'cancel)) ((not (plist-get before :incomplete)))
-                             (footer (plist-get before :exit-row))
-                             ((equal area (plist-get before :area)))
-                             ((emacsvox-eat--alternate-feedback-p 'automatic area))
-                             (prompt (emacsvox-eat--restored-shell-prompt screen area footer)))
-                   (list :prompt prompt)))))
-    (emacsvox-eat--cancel-activity-action)
-    result))
+              (reply (emacsvox-eat--control-return
+                      action screen (float-time) (emacsvox-eat--control-return-rule before screen))))
+    (let ((rows (or (plist-get reply :rows)
+                    (when-let* ((line (plist-get reply :candidate))
+                                (method (emacsvox-eat--reader-property before :accepted-rows)))
+                      (funcall method before line)))))
+      (emacsvox-eat--cancel-activity-action)
+      (list :prompt (plist-get reply :prompt) :output (and rows (emacsvox-eat--bounded-output rows))))))
 
 (defun emacsvox-eat--control-result (action activity)
   "Resolve ACTION for an application control in ACTIVITY."

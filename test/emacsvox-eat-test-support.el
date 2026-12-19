@@ -21,7 +21,6 @@
   ;; otherwise select stale internal byte-code during source test runs.
   (dolist (file '("terminal/emacsvox-eat-screen.el"
                   "terminal/emacsvox-eat-layout.el"
-                  "terminal/emacsvox-eat-lifecycle.el"
                   "terminal/emacsvox-eat-session.el"
                   "terminal/emacsvox-eat-capture.el"
                   "terminal/emacsvox-eat-clock.el"
@@ -29,6 +28,7 @@
                   "terminal/emacsvox-eat-output.el"
                   "terminal/emacsvox-eat-question.el"
                   "terminal/emacsvox-eat-prompt.el"
+                  "terminal/emacsvox-eat-lifecycle.el"
                   "terminal/emacsvox-eat-pager.el"
                   "terminal/emacsvox-eat-shell.el"
                   "terminal/emacsvox-eat-focus.el"

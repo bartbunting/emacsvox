@@ -32,6 +32,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-layout)
+(require 'emacsvox-eat-prompt)
 
 (defun emacsvox-eat--caller-matches-p (caller activity)
   "Whether CALLER can resume after ACTIVITY in the same area.
@@ -193,6 +194,60 @@ Check the complete selection before suppressing a repeated reading."
    ((and (plist-get action :previous-selection)
          (equal (plist-get action :previous-selection) (plist-get activity :selection-id)))
     '(:outcome quiet))))
+
+(defun emacsvox-eat--shell-return (caller screen)
+  "Confirm CALLER's exact visible shell prompt on SCREEN."
+  (when-let* (((emacsvox-eat--same-area-p (plist-get caller :area) (emacsvox-eat--application-area screen)))
+              (prompt (emacsvox-eat--alternate-prompt screen))
+              ((equal prompt (plist-get caller :prompt))))
+    (list :outcome 'results :results (list (list 'prompt 'ready prompt)))))
+
+(defun emacsvox-eat--control-reply (activity screen operation)
+  "Find output from ACTIVITY before the returning prompt in SCREEN.
+When the calling row no longer matches after an accept OPERATION,
+offer the line above the prompt to the reader for confirmation."
+  ;; A masked field can print its answer in clear text on exit.
+  (unless (or (plist-get screen :shell-start) (plist-get activity :private-output))
+    (let* ((parent (plist-get activity :parent))
+           (row (plist-get parent :row))
+           (end (plist-get screen :cursor-row))
+           (rows (plist-get screen :rows)))
+      (cond
+       ((equal (secure-hash 'sha256 (nth row rows)) (plist-get parent :fingerprint))
+        (list :rows (emacsvox-eat--list-slice rows (1+ row) end)))
+       ((eq operation 'accept)
+        (when-let* ((answer (and (> end 0) (nth (1- end) rows))))
+          (list :candidate (string-trim-right (emacsvox-eat--application-tail answer)))))))))
+
+(defun emacsvox-eat--control-return (action screen now &optional rule)
+  "Confirm ACTION's return to its caller on SCREEN at NOW.
+RULE can restrict a reader to `prompt-only' or report that it has
+confirmed an unusual prompt position with `position-confirmed'.
+A candidate still needs the reader to verify the accepted choice."
+  (when-let* ((op (plist-get action :operation))
+              ((memq op '(accept cancel)))
+              ((< now (plist-get action :deadline)))
+              (before (plist-get action :before))
+              (area (emacsvox-eat--application-area screen))
+              ((emacsvox-eat--same-window-p (plist-get before :area) area)))
+    (if-let* ((parent (plist-get before :parent)))
+        (when-let* ((prompt (emacsvox-eat--alternate-prompt (emacsvox-eat--uncovered-view screen)))
+                    ((equal prompt (plist-get parent :prompt)))
+                    (end (plist-get screen :cursor-row)))
+          (let ((row (plist-get parent :row)))
+            (cond
+             ;; After a resize only the exact prompt on the main screen survives.
+             ((not row) (unless (plist-get screen :alternate-screen) (list :prompt prompt)))
+             ((eq rule 'prompt-only) (list :prompt prompt))
+             ((or (< row end) (eq rule 'position-confirmed))
+              (append (list :prompt prompt) (emacsvox-eat--control-reply before screen op))))))
+      ;; After re-entry we can recover a prompt in the same pane, never output.
+      (when-let* (((eq op 'cancel)) ((not (plist-get before :incomplete)))
+                  (footer (plist-get before :exit-row))
+                  ((equal area (plist-get before :area)))
+                  ((emacsvox-eat--alternate-feedback-p 'automatic area))
+                  (prompt (emacsvox-eat--restored-shell-prompt screen area footer)))
+        (list :prompt prompt)))))
 
 (provide 'emacsvox-eat-lifecycle)
 ;;; emacsvox-eat-lifecycle.el ends here
