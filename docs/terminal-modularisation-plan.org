@@ -49,6 +49,12 @@ Choose an existing family in the [[file:../lisp/terminal/emacsvox-eat-activity.e
 - A *profile* interprets its own command language. [[file:../lisp/terminal/emacsvox-eat-vim-display.el][Vim detection]]
   can run before its command interpreter and presentation load.
 
+When a redraw can erase a clue before the result settles, return
+=:evidence= from =:track=. The [[file:../test/emacsvox-eat-scheduler-tests.el][progress row replay]] remembers that
+“Running” appeared before “Done”. The [[file:../lisp/terminal/emacsvox-eat-action.el][action]] owns that information
+until completion, cancellation or its original deadline. You can
+reuse the same plan for the next key.
+
 Use =:describe= for ~C-e q b~. Describe the selected item in the
 requested view, whether live or frozen. Keep visible details available
 for review regardless of speech logging settings. Keep the reason for

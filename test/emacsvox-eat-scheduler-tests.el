@@ -154,6 +154,32 @@
         (should (equal results '((second))))
         (should-not emacsvox-eat--quiescence-timer)))))
 
+(ert-deftest emacsvox-eat-reader-follows-a-transient-progress-row ()
+  "Confirm completion only for the command that displayed a progress row."
+  (let* ((plan (list :operation 'open :track t :timeout 'completion
+                     :before '(:kind task :direct t)))
+         (reader
+          (list 'task :selective t :launch (lambda (_screen _input) plan)
+                :track (lambda (_old new _action _now _timeout)
+                         (when (member "Running" (plist-get new :rows))
+                           ;; A reader cannot change the coordinator's deadline.
+                           '(:evidence (:progress-seen t :deadline 0))))
+                :resolve (lambda (action screen _now)
+                           (cond
+                            ((not (member "Done" (plist-get screen :rows))) '(:outcome waiting))
+                            ((plist-get action :progress-seen)
+                             '(:outcome results :results ((line task-finished "Task finished"))))
+                            (t '(:outcome quiet))))))
+         (emacsvox-eat--readers (cons reader emacsvox-eat--readers)))
+    (dolist (started '(t nil))
+      (emacsvox-eat-test--replay
+       40 6
+       (append '("host$ job" (:wait 120) (:speech "host$ job") (:key 13))
+               (when started '("\r\nRunning" (:wait 20)))
+               (list (if started "\r\e[KDone" "\r\nDone")
+                     '(:wait 120) (if started '(:speech "Task finished") '(:speech))
+                     '(:sent "\r")))))))
+
 (ert-deftest emacsvox-eat-expired-attachment-cannot-inherit-a-redraw ()
   "An attachment and its replacement on the same frame are distinct."
   (with-temp-buffer

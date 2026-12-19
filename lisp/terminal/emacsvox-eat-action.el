@@ -68,11 +68,9 @@ whose first action is still unknown.  Resume with the next key."
 (defun emacsvox-eat--schedule-activity (plan delay expired)
   "Start PLAN for DELAY seconds and call EXPIRED on timeout.
 A nil DELAY follows a command reply until completion or interruption.
-Reserve the changing fields before associating the timer with the action.
-All updates must preserve its identity and original deadline."
-  (let ((action (append (list :entry nil :partial nil
-                              :deadline (and delay (+ (float-time) delay)))
-                        plan)))
+Each action owns its fields. The reader can reuse PLAN for the next key."
+  (let ((action (copy-sequence plan)))
+    (setf (plist-get action :deadline) (and delay (+ (float-time) delay)))
     (emacsvox-eat--cancel-activity-action)
     (setq emacsvox-eat--activity-action action)
     (when delay
@@ -117,7 +115,12 @@ When processing a delivered event directly there is no send to await."
   (when (and action (eq action emacsvox-eat--activity-action))
     (while evidence
       (let ((key (pop evidence)) (value (pop evidence)))
-        (setf (plist-get action key) value)))
+        ;; The timer holds the original list. Adding a key with plist-put
+        ;; can produce a new head and leave the timer with the old values.
+        (unless (eq key :deadline)
+          (if-let* ((field (plist-member action key)))
+              (setcar (cdr field) value)
+            (nconc action (list key value))))))
     t))
 
 (defun emacsvox-eat--tracked-action ()

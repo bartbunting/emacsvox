@@ -575,8 +575,7 @@ The first repaint can show the headings before the selected row."
     (when (and (or (not recovered) previous)
                (not (or emacsvox-eat--interaction-interrupted emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at))
                (emacsvox-eat--activity-output-p activity))
-      (emacsvox-eat--begin-activity-action activity 'open :previous-selection previous)
-      (when entry (emacsvox-eat--record-action-evidence emacsvox-eat--activity-action '(:entry t))))))
+      (emacsvox-eat--begin-activity-action activity 'open :entry entry :previous-selection previous))))
 
 (defun emacsvox-eat--observe-activity (old new eligible)
   "Return NEW with the recognised activity after OLD.
