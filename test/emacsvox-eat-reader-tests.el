@@ -10,6 +10,7 @@
 (require 'emacsvox-eat-finder)
 (require 'emacsvox-eat-mixer)
 (require 'emacsvox-eat-htop)
+(require 'emacsvox-eat-mc)
 (require 'emacsvox-eat-dialogue)
 (require 'emacsvox-eat-patch)
 (require 'emacsvox-eat-question)
@@ -250,6 +251,20 @@
     (dolist (end (list (list 15 20 plain) '(14 20 (:traits (inverse-like)))
                        (list 14 20 (plist-put (copy-sequence plain) :traits '(concealed background-color)))))
       (should-not (emacsvox-eat--range-highlight (append start (list end)) 5 20)))))
+
+(ert-deftest emacsvox-eat-reader-panel-columns ()
+  "Read visible cells independently of terminal width, spacing and box characters."
+  (let* ((head "|.n     Name      | Size  |Modify time |")
+         (panels (emacsvox-eat--mc-columns (concat head head "  ")))
+         (data "| file            |     90|Apr 21  2026|")
+         (wide "| a静|b           |    123|Apr 22 10:15|"))
+    (should (equal (emacsvox-eat--mc-directory "+<- ~/files ----------------------.[^]>+" (car panels))
+                   "~/files"))
+    (should (equal (emacsvox-eat--mc-entry (concat wide data) (car panels))
+                   '(:name "a静|b" :type "file" :bytes "123" :modified "Apr 22 10:15")))
+    (should (equal "file" (plist-get (emacsvox-eat--mc-entry (concat wide data) (cadr panels)) :name)))
+    (should-not (emacsvox-eat--mc-entry (concat wide "| cropped") (cadr panels)))
+    (should-not (emacsvox-eat--mc-columns (concat head data)))))
 
 (defun emacsvox-eat-reader-test--process-list (header process &optional tree)
   "Show HEADER and a highlighted PROCESS in list or TREE view."

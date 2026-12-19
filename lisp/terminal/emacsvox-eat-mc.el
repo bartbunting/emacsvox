@@ -1,0 +1,237 @@
+;;; emacsvox-eat-mc.el --- Read Midnight Commander in EAT  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Emacsvox contributors
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;; Author: Emacsvox contributors
+;; Maintainer: Emacsvox contributors
+;; Keywords: accessibility, terminals
+;; URL: https://github.com/bartbunting/emacsvox
+
+;; This file is part of Emacsvox.
+;;
+;; Emacsvox is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation; either version 2, or (at your option)
+;; any later version.
+;;
+;; Emacsvox is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; A panel switch and a directory change both move the selection.
+;; Identify it from the visible panel, directory and entry. The cursor
+;; usually stays in the command field. Never look up files on this host.
+
+;;; Code:
+
+(require 'emacsvox-eat-screen)
+(eval-when-compile (require 'cl-lib))
+
+(defconst emacsvox-eat--mc-types
+  '((?\s . "file") (?/ . "directory") (?* . "executable") (?@ . "link")
+    (?~ . "link to directory") (?! . "broken link") (?= . "socket")
+    (?- . "character device") (?+ . "block device") (?| . "pipe"))
+  "File types identified by the first cell of a panel entry.")
+
+(defun emacsvox-eat--mc-slice (line from to)
+  "Read display columns FROM up to TO of LINE without splitting a wide cell."
+  (when-let* ((start (emacsvox-eat--column-index line from))
+              (end (emacsvox-eat--column-index line to))
+              ((< start end)))
+    (substring line start end)))
+
+(defun emacsvox-eat--mc-foreground (runs offset)
+  "Return the visible foreground in ordered RUNS at OFFSET."
+  (while (and runs (<= (cadar runs) offset)) (setq runs (cdr runs)))
+  (when-let* ((run (car runs)) ((<= (car run) offset))
+              (style (nth 2 run)) ((not (memq 'concealed (plist-get style :traits)))))
+    (alist-get :foreground (plist-get (plist-get style :face) :attributes))))
+
+(defun emacsvox-eat--mc-columns (line)
+  "Find the borders of two standard file panels in heading LINE."
+  (let ((bars (cl-loop for i from 0 below (length line)
+                       when (memq (aref line i) '(?│ ?|)) collect i)))
+    (when (and (= (length bars) 8) (zerop (car bars))
+               (= (1+ (nth 3 bars)) (nth 4 bars))
+               (string-blank-p (substring line (1+ (nth 7 bars)))))
+      (let ((panels (list (take 4 bars) (nthcdr 4 bars))))
+        (and (cl-every
+              (lambda (panel)
+                (cl-loop for (from to) on panel
+                         for label in '("Name" "Size" "Modify")
+                         always (string-match-p label (substring line (1+ from) to))))
+              panels)
+             panels)))))
+
+(defun emacsvox-eat--mc-directory (title panel)
+  "Read the visible directory in PANEL from TITLE."
+  (when-let* ((slice (emacsvox-eat--mc-slice title (car panel) (1+ (nth 3 panel))))
+              ((string-match (rx string-start (any "┌+") "<" (+ (any "─-")) " "
+                                 (group (+? nonl)) " " (* (any "─-"))
+                                 ".[^]>" (any "┐+") string-end)
+                             slice)))
+    (match-string 1 slice)))
+
+(defun emacsvox-eat--mc-entry (line panel)
+  "Read a selected entry on LINE according to PANEL's column boundaries."
+  (let ((cells (mapcar (lambda (col) (emacsvox-eat--column-index line col)) panel)))
+    (when (cl-every (lambda (i) (and i (< i (length line)) (memq (aref line i) '(?│ ?|)))) cells)
+      (cl-destructuring-bind (left size time end) cells
+        (let* ((type (alist-get (aref line (1+ left)) emacsvox-eat--mc-types))
+               (name (string-trim-right (substring line (+ left 2) size)))
+               (bytes (string-trim (substring line (1+ size) time)))
+               (modified (string-join (split-string (substring line (1+ time) end)) " ")))
+          (when (and type (not (string-blank-p name)))
+            (list :name name :type type :bytes bytes :modified modified)))))))
+
+(defun emacsvox-eat--mc-selection (rows panels starts runs first end)
+  "Find one highlighted entry in PANELS between FIRST and END.
+ROWS, STARTS and RUNS use the original screen coordinates. Treat a
+second highlight or an unreadable selected row as ambiguous."
+  (let (found)
+    (cl-loop for line in (nthcdr first rows) for row from first below end
+             for offset = (aref starts row)
+             do (while (and runs (<= (cadar runs) offset)) (setq runs (cdr runs)))
+             (dolist (panel panels)
+               (when-let* ((left (emacsvox-eat--column-index line (car panel)))
+                           (right (emacsvox-eat--column-index line (nth 3 panel)))
+                           ((< (1+ left) right (length line)))
+                           (start (+ offset left 1))
+                           (focus (emacsvox-eat--range-highlight runs start (+ offset right)))
+                           ((not (equal focus (emacsvox-eat--range-highlight runs (1- start) start)))))
+                 (when found (cl-return nil))
+                 (let ((entry (emacsvox-eat--mc-entry line panel)))
+                   (unless entry (cl-return nil))
+                   (setq found (list panel entry (emacsvox-eat--mc-foreground runs start))))))
+             finally return found)))
+
+(defun emacsvox-eat--mc-marks (summary panel runs offset foreground)
+  "Check the marked count and FOREGROUND against PANEL's SUMMARY at OFFSET.
+The colour of marked text follows the current skin."
+  (when-let* ((left (emacsvox-eat--column-index summary (car panel)))
+              (right (emacsvox-eat--column-index summary (nth 3 panel)))
+              (line (substring summary left right))
+              ((string-match (rx " in " (group (+ digit)) " file" (? "s") word-end) line)))
+    (let* ((count (string-to-number (match-string 1 line)))
+           (color (emacsvox-eat--mc-foreground runs (+ offset left (match-beginning 1)))))
+      (list :marked-count count :marked (and color (equal color foreground))
+            :summary (string-trim line "[├| ─-]+" "[ ─-]+")))))
+
+(defun emacsvox-eat--mc-command (screen bottom)
+  "Find the command field above BOTTOM when it contains the cursor in SCREEN."
+  (when-let* ((row (plist-get screen :cursor-row))
+              ((= row (- bottom 2)))
+              (column (plist-get screen :cursor-column))
+              (line (nth row (plist-get screen :rows)))
+              ((string-match (rx string-start (any "$#") " " (group (*? nonl))
+                                 (? "[^]") string-end) line))
+              (text (match-string 1 line))
+              (point (emacsvox-eat--column-index text (max 0 (- column 2)))))
+    (list :field (substring text 0 (max point (length (string-trim-right text)))) :point point)))
+
+(defun emacsvox-eat--mc-panel (screen top bottom)
+  "Find the current file panel in SCREEN between TOP and BOTTOM."
+  (when-let* ((command (emacsvox-eat--mc-command screen bottom))
+              (rows (plist-get screen :rows))
+              (panels (emacsvox-eat--mc-columns (nth (+ top 2) rows)))
+              (end (cl-loop for i from (+ top 3) below (- bottom 2)
+                            for line in (nthcdr (+ top 3) rows)
+                            when (string-match-p (rx string-start (any "├|+") (+ (any "─-"))) line)
+                            return i))
+              (starts (emacsvox-eat--row-start-offsets (plist-get screen :text)))
+              ((< end (length starts)))
+              (runs (plist-get screen :styles))
+              (picked (emacsvox-eat--mc-selection rows panels starts runs (+ top 3) end))
+              (panel (car picked))
+              (side (if (zerop (car panel)) "Left" "Right"))
+              (dir (emacsvox-eat--mc-directory (nth (1+ top) rows) panel))
+              (entry (nth 1 picked)))
+    (let* ((marks (emacsvox-eat--mc-marks (nth end rows) panel runs (aref starts end) (nth 2 picked)))
+           (detail (emacsvox-eat--mc-slice (nth (1+ end) rows) (1+ (car panel)) (nth 3 panel)))
+           (target (and detail (string-prefix-p "-> " detail) (string-trim-right (substring detail 3)))))
+      (append (list :role 'panel :side side :directory dir :target target
+                    :selection-id (list side dir (plist-get entry :name) (plist-get marks :marked)))
+              entry marks command))))
+
+(defun emacsvox-eat--mc-file-description (entry orient &optional review)
+  "Describe ENTRY, including its panel for ORIENT and visible details for REVIEW."
+  (let* ((name (plist-get entry :name))
+         (parent (equal name ".."))
+         (size (plist-get entry :bytes))
+         (modified (plist-get entry :modified))
+         (target (plist-get entry :target))
+         (field (plist-get entry :field)))
+    (string-join
+     (delq nil
+           (list (and orient (concat (plist-get entry :side) " panel"))
+                 (and orient (plist-get entry :directory))
+                 (if parent "Parent directory" name)
+                 (unless parent (plist-get entry :type))
+                 (and (plist-get entry :marked) "marked")
+                 (unless (member size '("" "UP--DIR" "SUB-DIR"))
+                   (if (string-match-p (rx string-start (+ digit) string-end) size)
+                       (concat size (if (equal size "1") " byte" " bytes")) size))
+                 (unless (string-empty-p modified) (concat "modified " modified))
+                 (and review target (concat "points to " target))
+                 (and review (plist-get entry :summary))
+                 (and review field (not (string-empty-p field)) (concat "Command " field))))
+     ", ")))
+
+(defun emacsvox-eat--mc-panel-result (before after operation)
+  "Confirm the panel selection AFTER OPERATION against BEFORE."
+  (let* ((entering (or (eq operation 'open) (not (eq (plist-get before :role) 'panel))
+                       (not (equal (plist-get before :side) (plist-get after :side)))
+                       (not (equal (plist-get before :directory) (plist-get after :directory)))))
+         (delta (- (or (plist-get after :marked-count) 0) (or (plist-get before :marked-count) 0)))
+         (mark (and (not entering) (eq operation 'mark)
+                    (pcase delta (1 "Marked ") (-1 "Unmarked ")))))
+    (when (or entering mark (not (equal (plist-get before :selection-id) (plist-get after :selection-id))))
+      (concat (and mark (concat mark (plist-get before :name) ". "))
+              (emacsvox-eat--mc-file-description after entering)))))
+
+(defun emacsvox-eat--mc-display (screen area _evidence)
+  "Identify Midnight Commander from the visible contents of AREA in SCREEN."
+  (when-let* (((plist-get screen :alternate-screen))
+              ((not (memq (caar (plist-get area :layout)) '(uncertain multiplexer))))
+              (rows (plist-get screen :rows))
+              (top (plist-get area :top)) (bottom (plist-get area :bottom))
+              ((<= (+ top 7) bottom (length rows)))
+              ((string-match-p (rx string-start (* blank) "Left" (+ blank) "File" (+ blank)
+                                   "Command" (+ blank) "Options" (+ blank) "Right" (* blank) string-end)
+                               (nth top rows)))
+              ((string-match-p (rx string-start (* blank) "1Help" (* blank) "2Menu"
+                                   (* blank) "3View" (* blank) "4Edit" (* blank) "5Copy")
+                               (nth (1- bottom) rows))))
+    (append (list :kind 'mc :exit-row (1- bottom))
+            (or (emacsvox-eat--mc-panel screen top bottom) '(:incomplete t)))))
+
+(defun emacsvox-eat--mc-key (activity event action direction)
+  "Classify EVENT, ACTION and DIRECTION for the visible control in ACTIVITY."
+  (cond
+   ((eq event 'f10) 'cancel)
+   ((eq event 'insert) 'mark)
+   ((and (memq direction '(left right)) (not (string-empty-p (or (plist-get activity :field) ""))))
+    direction)
+   ((or direction (memq event '(tab 9 backtab home end prior next f3 f5 f6 f7 f8 f9 escape 27 7))
+        (eq action 'submit)) 'move)
+   ((and (plist-get activity :field) (characterp event)) 'edit)))
+
+(defun emacsvox-eat--mc-result (before after operation)
+  "Return a confirmed result for OPERATION from BEFORE to AFTER."
+  (when (eq (plist-get after :role) 'panel)
+    (emacsvox-eat--mc-panel-result before after operation)))
+
+(defun emacsvox-eat--mc-describe (activity _screen)
+  "Describe the selected item in ACTIVITY for explicit review."
+  (when (eq (plist-get activity :role) 'panel)
+    (list :text (emacsvox-eat--mc-file-description activity t t))))
+
+(provide 'emacsvox-eat-mc)
+;;; emacsvox-eat-mc.el ends here

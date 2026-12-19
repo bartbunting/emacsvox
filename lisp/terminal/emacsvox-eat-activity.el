@@ -45,6 +45,7 @@
 (require 'emacsvox-eat-finder)
 (require 'emacsvox-eat-mixer)
 (require 'emacsvox-eat-htop)
+(require 'emacsvox-eat-mc)
 (require 'emacsvox-eat-dialogue)
 (require 'emacsvox-eat-patch)
 (eval-when-compile (require 'cl-lib))
@@ -100,6 +101,10 @@
           :observe emacsvox-eat--htop-display :key emacsvox-eat--htop-key
           :result emacsvox-eat--htop-result :describe emacsvox-eat--htop-describe
           :explanations ((process-selection . "Selected process confirmed")))
+    (mc :label "Midnight Commander" :reason file-selection :prompt-only t :field-feedback t
+        :observe emacsvox-eat--mc-display :key emacsvox-eat--mc-key
+        :result emacsvox-eat--mc-result :describe emacsvox-eat--mc-describe
+        :explanations ((file-selection . "Midnight Commander selection confirmed")))
     (dialogue :label "Dialogue" :reason dialogue-control
               :observe emacsvox-eat--dialogue-display :key emacsvox-eat--dialogue-operation
               :result emacsvox-eat--dialogue-result :describe emacsvox-eat--dialogue-describe
