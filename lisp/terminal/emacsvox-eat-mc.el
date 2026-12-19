@@ -241,7 +241,7 @@ The colour of marked text follows the current skin."
                             header footer
                             (and (/= cursor (- bottom 2))
                                  (eq (plist-get (plist-get evidence :previous) :kind) 'mc))) 'files))))
-    (append (list :kind 'mc :exit-row (1- bottom))
+    (append (list :kind 'mc :exit-row (1- bottom) :exit-command "mc")
             (or (cond
                  ((eq view 'viewer)
                   (if (or (= cursor top) (= cursor (1- bottom)))

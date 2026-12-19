@@ -293,5 +293,21 @@
                    '(:key f3) (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-page nil t) 11 79)
                    '(:wait 110) '(:speech "Empty file"))))))
 
+(ert-deftest emacsvox-eat-mc-quit-after-pane-switch ()
+  "Recover a visible caller after re-entry without speaking the intervening output."
+  (dolist (command '("host$ mc one two" "host$ mcedit" "other$ mc" "host$ mc\r\nhost$ other"))
+    (ert-info ((format "Command %s" command))
+      (emacsvox-eat-test--replay
+       80 13
+       (list "\e[?1049h\e[13;1H[0] 0:work*\e[Hhost$ " '(:wait 110) '(:speech)
+             (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-panels 'parent))
+             '(:wait 150) '(:speech "Left panel, ~/one, Parent directory, modified May 10 11:04")
+             (lambda () (should-not (plist-get (plist-get emacsvox-eat--screen-snapshot :activity) :parent)))
+             '(:key f10)
+             (concat "\e[H\e[2J" command "\r\nPRIVATE\r\n\r\nhost$ "
+                     "\e[13;1H[0] 0:work*" (if (string-match-p "\n" command) "\e[5;7H" "\e[4;7H"))
+             '(:wait 150) (if (equal command "host$ mc one two") '(:speech "host$ ") '(:speech))
+             '(:wait 1000) '(:speech))))))
+
 (provide 'emacsvox-eat-mc-tests)
 ;;; emacsvox-eat-mc-tests.el ends here

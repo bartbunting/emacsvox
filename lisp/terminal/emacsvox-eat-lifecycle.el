@@ -246,7 +246,8 @@ A candidate still needs the reader to verify the accepted choice."
                   (footer (plist-get before :exit-row))
                   ((equal area (plist-get before :area)))
                   ((emacsvox-eat--alternate-feedback-p 'automatic area))
-                  (prompt (emacsvox-eat--restored-shell-prompt screen area footer)))
+                  (prompt (emacsvox-eat--restored-shell-prompt
+                           screen area footer (plist-get before :exit-command))))
         (list :prompt prompt)))))
 
 (provide 'emacsvox-eat-lifecycle)

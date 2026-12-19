@@ -170,19 +170,29 @@ could belong to another pane."
            prompt (seq-take (plist-get screen :rows) row) sending)
       prompt)))
 
-(defun emacsvox-eat--restored-shell-prompt (screen area footer)
+(defun emacsvox-eat--visible-invocation-p (rows top row prompt program)
+  "Check the nearest command in ROWS between TOP and ROW for PROMPT and PROGRAM."
+  (when-let* ((command (seq-find (lambda (text) (string-match-p emacsvox-eat--shell-history-prefix text))
+                                 (reverse (emacsvox-eat--list-slice rows top row))))
+              ((string-prefix-p prompt command)))
+    (equal program (car (split-string (substring command (length prompt)))))))
+
+(defun emacsvox-eat--restored-shell-prompt (screen area footer &optional program)
   "Find a simple ready prompt in AREA of SCREEN after a control exits.
-Require the same prompt on a command immediately above the cursor
-or a visible shell prompt replacing the old control's FOOTER row."
+Accept a prompt replacing the control's FOOTER or repeating the
+prompt on the line above. Across intervening output, require that
+the nearest command at that prompt invoked PROGRAM."
   (when-let* ((prompt (emacsvox-eat--alternate-prompt screen))
               ((string-match-p (concat emacsvox-eat--shell-history-prefix (rx string-end)) prompt))
               (row (plist-get screen :cursor-row))
-              ((or (= row footer)
-                   (when-let* (((< (plist-get area :top) row))
-                               (line (nth (1- row) (plist-get screen :rows))))
-                     (and (string-prefix-p prompt line)
-                          (not (string-blank-p (substring line (length prompt)))))))))
-    prompt))
+              (rows (plist-get screen :rows))
+              (top (plist-get area :top)))
+    (when (or (= row footer)
+              (when-let* (((< top row)) (line (nth (1- row) rows)))
+                (or (and (string-prefix-p prompt line)
+                         (not (string-blank-p (substring line (length prompt)))))
+                    (and program (emacsvox-eat--visible-invocation-p rows top row prompt program)))))
+      prompt)))
 
 (defun emacsvox-eat--shell-input-start (screen)
   "Return the character offset after the shell prompt in SCREEN's cursor row.
