@@ -361,12 +361,38 @@ themed overrides below an active sound pack."
     (waking-up "Emacsvox speech is becoming ready"))
   "Intent descriptions for theme-independent prompt cues.")
 
-(defconst emacsvox-aural--mail-cue-definitions
-  '((mail-forwarded "A forwarded mail message was reached" right)
-    (mail-has-attachment "A mail message with attachments was reached" doc)
-    (mail-replied "A replied-to mail message was reached" left)
-    (mail-unread "An unread mail message was reached" new-mail))
-  "Mail-state cues and their generic compatibility fallbacks.")
+(defconst emacsvox-aural--bundled-overlays
+  '((mail-earcons mail "Mail-state earcons" neutral
+     (mail-forwarded "A forwarded mail message was reached" right)
+     (mail-has-attachment "A mail message with attachments was reached" doc)
+     (mail-replied "A replied-to mail message was reached" left)
+     (mail-unread "An unread mail message was reached" new-mail))
+    (html-earcons html "HTML reading earcons" neutral
+     (html-table "An HTML table was reached while reading" item))
+    (agent-shell-earcons agent-shell "Agent Shell input-state earcons" neutral
+     (agent-input-on "Inline Agent Shell input was activated" open-object)
+     (agent-input-off "Inline Agent Shell input was deactivated" close-object))
+    (window-earcons windows "Window positions" pre-spatialized
+     (window-left-half "The selected window occupies the left half" left)
+     (window-right-half "The selected window occupies the right half" right)
+     (window-left "The selected window is on the left of an uneven split" left)
+     (window-right "The selected window is on the right of an uneven split" right)
+     (window-top "The selected window spans the top of the frame" center)
+     (window-bottom "The selected window spans the bottom of the frame" center)
+     (window-top-left "The top left window is selected" left)
+     (window-top-right "The top right window is selected" right)
+     (window-bottom-left "The bottom left window is selected" left)
+     (window-bottom-right "The bottom right window is selected" right))
+    (core-earcons core "Reading and reminder earcons" neutral
+     (visual-line-local "Visual Line mode is on in this buffer only" on)
+     (table-blank "The column heading and cell are both blank" item)
+     (reminder-chime "A scheduled reminder is due" time))
+    (eww-earcons eww "EWW page feedback" neutral
+     (eww-page "EWW reloaded a page or rendered a page without a title" doc)))
+  "Bundled overlays and the cues they own.
+Each entry gives the overlay ID, owner, summary and spatialization,
+followed by (CUE SUMMARY FALLBACK) entries.  The owner names the
+subdirectory in both the distribution and individual sound packs.")
 
 (defconst emacsvox-aural-legacy-complete-cues
   '(alarm alert-user ask-question ask-short-question button center char
@@ -2004,22 +2030,12 @@ PERSISTENT requires durable references instead of generated handles."
     (unless (emacsvox-aural-cue (car definition))
       (emacsvox-aural-register-cue
        (car definition) :summary (cadr definition) :kind 'prompt)))
-  (dolist (definition emacsvox-aural--mail-cue-definitions)
-    (unless (emacsvox-aural-cue (car definition))
-      (emacsvox-aural-register-cue
-       (car definition)
-       :summary (nth 1 definition)
-       :fallback (nth 2 definition)
-       :owner 'mail)))
-  (dolist (definition
-           '((agent-input-on "Inline Agent Shell input was activated" open-object)
-             (agent-input-off "Inline Agent Shell input was deactivated" close-object)))
-    (unless (emacsvox-aural-cue (car definition))
-      (emacsvox-aural-register-cue
-       (car definition)
-       :summary (nth 1 definition)
-       :fallback (nth 2 definition)
-       :owner 'agent-shell)))
+  ;; Register meanings even if this installation lacks the recordings.
+  (pcase-dolist (`(,_ ,owner ,_ ,_ . ,cues) emacsvox-aural--bundled-overlays)
+    (pcase-dolist (`(,id ,summary ,fallback) cues)
+      (unless (emacsvox-aural-cue id)
+        (emacsvox-aural-register-cue
+         id :summary summary :fallback fallback :owner owner))))
   (dolist (definition '((wrapped-line-first "Source line continues below" left)
                         (wrapped-line-middle "Source line continues above and below" item)
                         (wrapped-line-last "Source line continues above" right)))
@@ -2031,12 +2047,6 @@ PERSISTENT requires durable references instead of generated handles."
      'point-marker
      :summary "Buffer point was reached within selected text"
      :fallback 'button))
-  (unless (emacsvox-aural-cue 'html-table)
-    (emacsvox-aural-register-cue
-     'html-table
-     :summary "An HTML table was reached while reading"
-     :fallback 'item
-     :owner 'html))
   (dolist (definition emacsvox-aural-default-tone-definitions)
     (unless (emacsvox-aural-tone (car definition))
       (emacsvox-aural-register-tone
@@ -2128,36 +2138,14 @@ compatibility source."
            :directory (expand-file-name (nth 3 definition) sounds-directory)
            :profiles (nth 4 definition)
            :default-spatialization (nth 5 definition)))))
-    (let ((mail-directory (expand-file-name "modules/mail" root)))
-      (when
-          (and
-           (file-directory-p mail-directory)
-           (not (emacsvox-aural-resource-overlay 'mail-earcons)))
-        (emacsvox-aural-register-resource-overlay
-         'mail-earcons
-         :summary "Mail-state earcons"
-         :owner 'mail
-         :directory mail-directory)))
-    (let ((html-directory (expand-file-name "modules/html" root)))
-      (when
-          (and
-           (file-directory-p html-directory)
-           (not (emacsvox-aural-resource-overlay 'html-earcons)))
-        (emacsvox-aural-register-resource-overlay
-         'html-earcons
-         :summary "HTML reading earcons"
-         :owner 'html
-         :directory html-directory)))
-    (let ((agent-directory (expand-file-name "modules/agent-shell" root)))
-      (when
-          (and
-           (file-directory-p agent-directory)
-           (not (emacsvox-aural-resource-overlay 'agent-shell-earcons)))
-        (emacsvox-aural-register-resource-overlay
-         'agent-shell-earcons
-         :summary "Agent Shell input-state earcons"
-         :owner 'agent-shell
-         :directory agent-directory)))
+    (pcase-dolist (`(,id ,owner ,summary ,spatial . ,_)
+                   emacsvox-aural--bundled-overlays)
+      (let ((directory (expand-file-name (format "modules/%s" owner) root)))
+        (when (and (file-directory-p directory)
+                   (not (emacsvox-aural-resource-overlay id)))
+          (emacsvox-aural-register-resource-overlay
+           id :summary summary :owner owner :directory directory
+           :default-spatialization spatial))))
     ;; Load bundled parents before personal children.  Configured precedence
     ;; still gives personal packs priority over bundled copies.
     (dolist (discovery-root (reverse discovery-roots))

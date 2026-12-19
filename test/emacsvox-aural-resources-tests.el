@@ -221,6 +221,35 @@
               (should (equal (emacsvox-aural-resolve-cue id pack)
                              (emacsvox-aural-resolve-cue (nth 1 entry) pack))))))))))
 
+(ert-deftest emacsvox-aural-resources-portable-feedback ()
+  "Resolve the recorded cues across packs and preserve their stereo placement."
+  (emacsvox-test--with-empty-resource-packs
+    (emacsvox-aural-register-bundled-resources emacsvox-test--sounds-directory)
+    (pcase-dolist
+        (`(,module ,spatial . ,ids)
+         '((windows pre-spatialized
+            window-left window-right window-left-half window-right-half
+            window-top window-bottom window-top-left window-top-right
+            window-bottom-left window-bottom-right)
+           (core neutral visual-line-local reminder-chime table-blank)
+           (eww neutral eww-page)))
+      (dolist (id ids)
+        (let ((file (expand-file-name (format "modules/%s/%s.ogg" module id)
+                                      emacsvox-test--sounds-directory)))
+          (with-temp-buffer
+            (set-buffer-multibyte nil)
+            (insert-file-contents-literally file nil 0 64)
+            (should (looking-at "OggS"))
+            ;; The channel count follows the four-byte Vorbis version.
+            (should (search-forward "\001vorbis\0\0\0\0" nil t))
+            (when (eq module 'windows) (should (= 2 (char-after)))))
+          (dolist (pack '(chimes 3d accent))
+            (should (equal file (emacsvox-aural-resolve-cue id pack)))
+            (should (eq spatial (emacsvox-aural-resource-spatialization file pack)))))))
+    (let ((emacsvox-aural-disabled-resource-overlays '(window-earcons)))
+      (should (equal (emacsvox-aural-resolve-cue 'window-right-half 'chimes)
+                     (emacsvox-aural-resolve-cue 'right 'chimes))))))
+
 (ert-deftest emacsvox-aural-resources-html-table-shares-quiet-default ()
   "HTML tables use the same quiet asset across bundled and personal packs."
   (emacsvox-test--with-empty-resource-packs

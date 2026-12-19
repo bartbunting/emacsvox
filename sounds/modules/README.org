@@ -1,0 +1,34 @@
+#+title: Bundled feedback recordings
+
+Emacsvox resolves these recordings through the active sound pack. You can
+assign a replacement to a cue in a personal pack. A pack can also supply
+a file with the same name in its =windows/=, =core/= or =eww/= directory.
+If the module defaults are unavailable, each cue has a generic fallback.
+
+The ten window cues already contain their stereo timing. For side-by-side
+windows you hear a plucked sound when they have equal width and a sine tone
+when their widths differ. The side you are on sounds first. For stacked
+windows the top cue has a higher pitch. The four corner cues combine pitch
+with channel order.
+
+The core recordings cover local Visual Line mode, the chime accompanying
+a reminder, and a blank table cell with a blank column heading. EWW uses
+one rising tone for a reload or a page that has no title.
+
+* Regenerating the recordings
+
+The fourteen Ogg Vorbis files come from the original sound recipes in
+[[file:../../lisp/aural/sox-gen.el][sox-gen.el]] by T. V. Raman. See that file for the copyright notices.
+The recordings and generator use GPL-2.0-or-later. The generator uses SoX
+in repeatable mode at 44,100 Hz. Listening requires only the distributed
+recordings and a player provided by your audio setup.
+
+To regenerate them, run this command from the repository root with the
+Emacs you use to build Emacsvox.
+
+#+begin_src sh
+emacs -Q --batch -l sounds/modules/render-cues.el
+#+end_src
+
+The command writes files without playing them. It leaves the HTML, mail
+and Agent Shell recordings alone.
