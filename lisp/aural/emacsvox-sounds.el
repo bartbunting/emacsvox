@@ -445,16 +445,16 @@ directory.")
 Automatically Set when the player is selected, do not set by hand.")
 
 (defcustom emacsvox-play-program
-  (or emacsvox-pactl sox-play)
-  "Play program.
-Pulse: For systems running Pipewire or Pulseaudio.
-sox-play: For systems using SoX as the local player.
-None: For systems that rely on the speech server playing the icon."
+  emacsvox-pactl
+  "Local player for immediate auditory icons.
+With nil the speech server plays the icons.  Omnivox uses that route.
+Other setups default to PulseAudio or PipeWire when pactl is installed
+and to the speech server otherwise.  You can select SoX explicitly."
   :type
   `(choice
-    (const  :tag "None" nil)
-    (const  :tag "Pulse" ,emacsvox-pactl)
-    (const  :tag "SoX" ,sox-play))
+    (const :tag "Speech server" nil)
+    ,@(when emacsvox-pactl `((const :tag "PulseAudio or PipeWire" ,emacsvox-pactl)))
+    ,@(when sox-play `((const :tag "SoX" ,sox-play))))
   :set
   #'(lambda(sym val)
       (set-default sym val)

@@ -118,6 +118,7 @@ standalone library load independently during native compilation.")
 
 (defvar sox-gen-p sox-sox "Is sox available?")
 
+;;;###autoload
 (defun sox-gen-cmd (cmd)
   "Play specified command."
   
@@ -126,6 +127,7 @@ standalone library load independently during native compilation.")
     (apply #'start-process "SoX" nil sox-play (split-string cmd))))
 
 ;;;  Binaural Audio:
+;;;###autoload
 (defcustom sox-binaural-gain-offset 0
   "User specified offset that is added to default gain when generating
 tones using SoX, e.g., for binaural beats."
@@ -136,6 +138,7 @@ tones using SoX, e.g., for binaural beats."
   "-q -n synth %s sin %s sin %s gain %s channels 2 "
   "Command-line that produces a binaural beat.")
 
+;;;###autoload
 (defun sox-tone-binaural (length freq beat gain)
   "Play binaural audio with carrier frequency `freq', beat `beat', and
 gain `gain'."
@@ -152,6 +155,7 @@ gain `gain'."
     freq (+ freq beat)
     (+ gain sox-binaural-gain-offset))))
 
+;;;###autoload
 (defun sox-tone-slide-binaural (length freq beat-start beat-end  gain)
   "Play binaural audio with carrier frequency `freq', beat
 `beat-start' -> `beat-end', and gain `gain'."
@@ -174,6 +178,7 @@ gain `gain'."
   "-q -n synth %s %s gain %s channels 2 "
   "Command-line that produces multiple  binaural beats.")
 
+;;;###autoload
 (defun sox-read-binaural-beats ()
   "Read and return a list of binaural beat-spec tuples."
   (let ((specs nil)
@@ -187,6 +192,7 @@ gain `gain'."
         (push (list this-freq this-beat) specs)))
     (nreverse specs)))
 
+;;;###autoload
 (defun sox-beats-binaural (length beat-spec-list  gain)
   "Play binaural audio with beat-spec specifying the various tones.
 Param `beat-spec-list' is a list of `(carrier beat) tuples."
@@ -233,11 +239,13 @@ Param `beat-spec-list' is a list of `(carrier beat) tuples."
 (defvar sox-binaural-effects-table (make-hash-table :test #'equal)
   "Hash table mapping binaural effect names to effect structures.")
 
+;;;###autoload
 (defun sox-define-binaural-effect   (name effect)
   "Setup mapping  from name to binaural effect."
   
   (puthash name effect sox-binaural-effects-table))
 
+;;;###autoload
 (defun sox-binaural-get-effect (name)
   "Return predefined effect."
   
@@ -284,6 +292,7 @@ Param `beat-spec-list' is a list of `(carrier beat) tuples."
   "Audio-format seconds."
   (format-seconds "%H %M and%z %S" secs))
 
+;;;###autoload
 (defun sox-binaural (name duration)
   "Play specified binaural effect."
   (interactive
@@ -294,6 +303,7 @@ Param `beat-spec-list' is a list of `(carrier beat) tuples."
   (sox--binaural-play duration (sox-binaural-get-effect name))
   (emacsvox-pip (format "%s: %s" name (sox--format-seconds duration))))
 
+;;;###autoload
 (defun sox-slide-binaural (name-1 name-2 duration)
   "Play specified binaural slide from `name-1' to `name-2'."
   (interactive
@@ -360,6 +370,7 @@ Param `beat-spec-list' is a list of `(carrier beat) tuples."
   "List of  beats to use for relaxing.")
 
 ;; Theme Helper:
+;;;###autoload
 (defcustom sox-binaural-slider-scale 5.0
   "Scale factor used to compute slide duration when moving from one
 binaural beat to another."
@@ -423,24 +434,28 @@ binaural beat to another."
           b next slider-len)
          (setq start (+ start slider-len)))))))
 
+;;;###autoload
 (defun sox-rev-up (length)
   "Play rev-up set of  binaural beats for `length' seconds. "
   (interactive "sDuration: ")
   
   (sox--theme-play sox-rev-up-beats length))
 
+;;;###autoload
 (defun sox-turn-down (length)
   "Play turn-down set of  binaural beats for `length' seconds. "
   (interactive "sDuration: ")
   
   (sox--theme-play sox-turn-down-beats length))
 
+;;;###autoload
 (defun sox-wind-down (length)
   "Play wind-down set of  binaural beats for `length' seconds."
   (interactive "sDuration: ")
   
   (sox--theme-play sox-wind-down-beats length))
 
+;;;###autoload
 (defun sox-relax (length)
   "Play relax set of  binaural beats for `length' seconds."
   (interactive "sDuration: ")
@@ -495,6 +510,7 @@ binaural beat to another."
    :beats `(,(cdr s))
    :gain -20)))
 
+;;;###autoload
 (defun sox-chakras (theme duration)
   "Play each chakra for specified duration.
 Parameter `theme' specifies variant."
@@ -519,6 +535,7 @@ Parameter `theme' specifies variant."
   "-q -n synth %s "
   "Invoke synth generation.")
 
+;;;###autoload
 (defun sox-synth (length  &rest args)
   "Call synth with length and args."
   
@@ -533,6 +550,7 @@ Parameter `theme' specifies variant."
   "-q -n synth %s sin %s "
   "Command-line that produces a simple sine wave.")
 
+;;;###autoload
 (defun sox-sin (length freq &rest args)
   "Play sine wave specified by length and freq.
 Freq can be specified as a frequency, note (%nn) or frequency range.
@@ -549,6 +567,7 @@ Remaining args specify additional commandline args."
   "-q -n synth %s pluck %s channels 2 "
   "Command-line that produces a simple plucke.")
 
+;;;###autoload
 (defun sox-pluck (length freq &rest args)
   "Play plucke  specified by length and freq.
 Freq can be specified as a frequency, note (%nn) or frequency range."
@@ -566,6 +585,7 @@ Freq can be specified as a frequency, note (%nn) or frequency range."
                   1.3 1 .76 .54 .27 remix - fade h 0 2.7 2.5 norm -1 channels 2"
   "Command-line that produces a simple chime.")
 
+;;;###autoload
 (defun sox-chime (&optional tempo speed)
   "Play chime --- optional args tempo and speed default to 1."
   ;; Parallel channel processing can take longer than this short cue lasts.
@@ -588,6 +608,7 @@ channels 2 tempo 1.3   gain -10"
   "Chime used to indicate multiple windows.
 %s is an op --- either sin or pluck.")
 
+;;;###autoload
 (defun sox-multiwindow (&optional swap  speed op)
   "Produce a short note used to cue multiwindow."
   
@@ -609,6 +630,7 @@ delay 0.1 0.5 \
 tempo 2 channels 2"
   "A quick scroll sound.")
 
+;;;###autoload
 (defun sox-do-scroll-up (&optional  speed)
   "Produce a short do-scroll-up."
   
@@ -624,6 +646,7 @@ delay 0.5 0.1 \
 tempo 2 channels 2   "
   "A quick scroll sound.")
 
+;;;###autoload
 (defun sox-do-scroll-down (&optional speed)
   "Produce a short do-scroll-down."
   
@@ -642,6 +665,7 @@ delay  1.3 1 .76 .54 .27 \
   norm -1 channels 2"
   "Command-line that produces a sequence of  tones.")
 
+;;;###autoload
 (defun sox-tones (&optional tempo speed)
   "Play sequence of tones --- optional args tempo and speed default to 1."
   
@@ -658,6 +682,7 @@ delay  1.3 1 .76 .54 .27 \
 remix - fade 0 4 .1 norm -1 channels 2"
   "Play a guitar chord.")
 
+;;;###autoload
 (defun sox-guitar-chord (&optional tempo speed)
   "Play a guitar chord"
   

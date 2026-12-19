@@ -395,16 +395,23 @@ without aborting other registrations or automatically retrying partial loads."
 This cannot be set via custom; set this in your startup file before
   you load anything else.")
 
+(defun emacsvox--play-startup-recording (file)
+  "Play the optional local FILE if audio is still enabled after startup."
+  (when (and emacsvox-play-startup-icon emacsvox-use-icons
+             (not (omnivox-remote-enabled-p))
+             (or emacsvox-play-program (process-live-p tts-speaker-process))
+             (file-readable-p file) (file-regular-p file))
+    (emacsvox-sounds-play-concrete-cue
+     file (emacsvox-aural-sample-id 'core 'startup file))))
+
 (defsubst emacsvox-easter-egg ()
-  "Easter Egg"
-  
-  (let ((f (expand-file-name "ai/01-gemini.ogg" emacsvox-etc-directory)))
-    (when
-        (and
-         emacsvox-play-startup-icon sox-play
-         (file-exists-p f)
-         (string= (format-time-string "%m-%d") (format-time-string "04-25")))
-      (run-at-time 3 nil #'(lambda () (start-process "ogg" nil sox-play f))))))
+  "Schedule the optional local startup recording on April 25."
+  (let ((file (expand-file-name "ai/01-gemini.ogg" emacsvox-etc-directory)))
+    (when (and emacsvox-play-startup-icon emacsvox-use-icons
+               (string= (format-time-string "%m-%d") "04-25")
+               (file-regular-p file)
+               (not (omnivox-remote-enabled-p)))
+      (run-at-time 3 nil #'emacsvox--play-startup-recording file))))
 
 (defvar emacsvox-startup
   (format

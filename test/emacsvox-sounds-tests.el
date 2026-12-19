@@ -11,6 +11,21 @@
 (require 'ert)
 (require 'emacsvox-sounds)
 (require 'tts-speak)
+(defvar sox-gen-p)
+
+(ert-deftest emacsvox-sounds-without-pactl-defaults-to-speech-server ()
+  "Installing SoX for media tools leaves routine cues on the speech server."
+  (require 'emacsvox-optional-module-test-utils)
+  (emacsvox-optional-module-test-load
+   "emacsvox-sounds.el"
+   '(advice-add 'executable-find :around
+                (lambda (original program &rest args)
+                  (cond ((equal program "pactl") nil)
+                        ((equal program "play") "/synthetic/play")
+                        (t (apply original program args)))))
+   '(unless (and (equal sox-play "/synthetic/play")
+                 (null emacsvox-pactl) (null emacsvox-play-program))
+      (error "Unexpected player %S" emacsvox-play-program))))
 
 (ert-deftest emacsvox-sounds-independent-load-finds-bundled-resources ()
   "The standalone fallback registers the installation's sound directory."

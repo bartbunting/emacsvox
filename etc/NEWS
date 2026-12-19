@@ -14,6 +14,22 @@ Press ~C-x o~ to hear the selected window's position before its usual
 buffer information. After ~C-x 2~ or ~C-x 3~ you hear where typing
 will continue, even when both windows show the same buffer.
 
+** Hear familiar cues through your speech audio settings
+
+Omnivox now plays the window position tones, the local Visual Line
+chime, the EWW tone for reloads and untitled pages, and the tone for
+a blank table cell with a blank heading. These cues keep their original
+pitch and stereo placement. Press ~C-e C-a~ to toggle auditory icons in
+the current buffer.
+
+When a reminder is due, its two sounds follow the spoken message on
+the notification device. You can still hear the message with icons off.
+
+These cues work without SoX. You can still use SoX for media editing
+and binaural tones. If your speech server cannot play icons, use
+~M-x customize-option RET~ and enter ~emacsvox-play-program~ to choose
+a local player.
+
 ** Follow a shell and full-screen applications in EAT
 
 Emacsvox now reads recognised shell prompts by default, including

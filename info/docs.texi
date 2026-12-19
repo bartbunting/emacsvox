@@ -21444,10 +21444,10 @@ Optional interactive PREFIX arg toggles global value.
 
 @defvar {User Option} emacsvox-play-program
 @verbatim
-Play program.
-Pulse: For systems running Pipewire or Pulseaudio.
-sox-play: For systems using SoX as the local player.
-None: For systems that rely on the speech server playing the icon.
+Local player for immediate auditory icons.
+With nil the speech server plays the icons.  Omnivox uses that route.
+Other setups default to PulseAudio or PipeWire when pactl is installed
+and to the speech server otherwise.  You can select SoX explicitly.
 @end verbatim
 
 Default Value:
@@ -21529,7 +21529,6 @@ Run shell command COMMANDAND speak its output.
 (fn COMMAND)
 @end format
 @end deffn
-
 @subsubsection emacsvox-silence
 @deffn {Command} emacsvox-silence
 @table @kbd
@@ -24137,6 +24136,7 @@ Control-Meta arrows and application lists always stop.
 
 Default Value:
 @verbatim
+
 leave
 
 @end verbatim

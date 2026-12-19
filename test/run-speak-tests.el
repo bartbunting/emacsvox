@@ -36,7 +36,7 @@
   (set 'emacsvox-sounds-dir (expand-file-name "sounds/" root))
   ;; These are existing dependencies of the reading facade.
   (mapc #'require '(tts-speak voice-setup voice-defs emacsvox-pronounce
-                   emacsvox-sounds emacsvox-aural-submission sox-gen))
+                   emacsvox-sounds emacsvox-aural-submission))
   (cl-labels
       ((activation ()
          (list

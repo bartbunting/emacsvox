@@ -51,7 +51,6 @@
 (require 'emacsvox-text-tree)
 (add-hook 'after-change-major-mode-hook #'emacsvox-reading-lines--apply-mode)
 (add-hook 'post-command-hook #'emacsvox-reading-lines--track-place)
-(require 'sox-gen)
 (require 'shr)
 (declare-function operate-on-rectangle "rect" (function start end coerce-tabs))
 (declare-function extract-rectangle-bounds "rect" (start end))

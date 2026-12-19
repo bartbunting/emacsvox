@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'ert-x)
 (let* ((kind (or (getenv "EMACSVOX_STARTUP_TEST_LOAD") "source"))
        (file (pcase kind
                ("source" "emacsvox.el")
@@ -146,6 +147,65 @@
   (should (eq (lookup-key help-map "W") 'emacsvox-welcome))
   (should (eq (lookup-key global-map [menu-bar help-menu emacsvox-welcome])
               'emacsvox-welcome)))
+
+(ert-deftest emacsvox-startup-optional-recording-uses-local-audio ()
+  "Keep a delayed local recording off a remote connection and respect mute."
+  (ert-with-temp-directory directory
+    (let* ((emacsvox-etc-directory directory)
+           (file (expand-file-name "ai/01-gemini.ogg" directory))
+           (emacsvox-play-startup-icon t) (emacsvox-use-icons t)
+           (emacsvox-play-program nil) (sox-play nil)
+           (tts-speaker-process (make-pipe-process :name "startup-cue" :noquery t))
+           (schedule (symbol-function 'run-at-time))
+           scheduled remote writes)
+      (unwind-protect
+          (cl-letf (((symbol-function 'format-time-string) (lambda (&rest _) "04-25"))
+                    ((symbol-function 'omnivox-remote-enabled-p) (lambda () remote))
+                    ((symbol-function 'process-send-string)
+                     (lambda (target text)
+                       (when (and (eq target tts-speaker-process)
+                                  (string-match-p "^p " text))
+                         (push text writes))))
+                    ((symbol-function 'run-at-time)
+                     (lambda (&rest args)
+                       (if (equal (car args) 3) (setq scheduled args)
+                         (apply schedule args)))))
+            (emacsvox-easter-egg)
+            (should-not scheduled)
+            (make-directory (file-name-directory file))
+            (copy-file (expand-file-name "modules/core/table-blank.ogg" emacsvox-sounds-dir)
+                       file)
+            (emacsvox-easter-egg)
+            (should (equal (seq-take scheduled 2) '(3 nil)))
+            (should-not writes)
+            (let ((emacsvox-use-icons nil))
+              (apply (nth 2 scheduled) (nthcdr 3 scheduled)))
+            (setq remote t)
+            (apply (nth 2 scheduled) (nthcdr 3 scheduled))
+            (should-not writes)
+            (setq remote nil)
+            (apply (nth 2 scheduled) (nthcdr 3 scheduled))
+            (should (= 1 (length writes)))
+            (should (string-search file (car writes))))
+        (delete-process tts-speaker-process)))))
+
+(ert-deftest emacsvox-startup-sox-tools-load-on-demand ()
+  "Reading works before the optional sound generator is loaded."
+  (require 'emacsvox-optional-module-test-utils)
+  (emacsvox-optional-module-test-load
+   "emacsvox-speak.el"
+   '(progn
+      (require 'emacsvox-preamble)
+      (load "emacsvox-loaddefs" nil t)
+      (setq-default sox-gen-p nil emacsvox-play-program nil))
+   '(progn
+      (dolist (command '(sox-tone-binaural sox-tone-slide-binaural sox-beats-binaural
+                         sox-binaural sox-slide-binaural sox-rev-up sox-turn-down
+                         sox-wind-down sox-relax sox-chakras))
+        (unless (commandp command) (error "Missing media command %s" command)))
+      (when (featurep 'sox-gen) (error "Reading loaded the SoX generator"))
+      (sox-tone-binaural 1 100 4 -18)
+      (unless (featurep 'sox-gen) (error "Command did not load the generator")))))
 
 (ert-deftest emacsvox-startup-tips-command-autoloads ()
   "The Tips shortcut is interactive before the utilities library is loaded."
