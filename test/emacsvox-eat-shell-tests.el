@@ -853,6 +853,24 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
       (should-not (emacsvox-eat-test--alternate-output
                    (concat "one\r\ntwo\r\n" old "\r\n$ echo fresh") 'return after)))))
 
+(ert-deftest emacsvox-eat-alternate-output-scroll-trims-only-text-row ()
+  "A command and prompt can confirm a scroll after leaving a short file."
+  (dolist (layout '(screen-h tmux-h))
+    (cl-labels ((view (rows) (emacsvox-eat-test--pane layout rows "other" t))
+                (reply (prior current echo prompt &rest speech)
+                  (emacsvox-eat-test--replay
+                   41 12
+                   (list (concat "\e[?1049h"
+                                 (view (list "title" "first" prior "" "host$ echo after")))
+                         '(:wait 100) '(:speech) '(:key ?\r)
+                         (view (list current "" echo "after" prompt))
+                         '(:wait 400) (cons :speech speech) '(:sent "\r")))))
+      (reply "peach grape " "peach grape" "host$ echo after" "host$ " "after" "host$ ")
+      (reply "peach grape " "peach grape" "host$ echo after2" "host$ ")
+      (reply "peach grape " "peach grape" "host$ echo after" "new$ ")
+      (reply "peach grape " "peach  grape" "host$ echo after" "host$ ")
+      (reply " " "" "host$ echo after" "host$ "))))
+
 (ert-deftest emacsvox-eat-alternate-output-scroll-drops-blank-padding ()
   "A blank row can lose its last space when Screen scrolls a shell reply."
   (let ((before "one\r\ntwo\r\nhistory\r\n \r\n$ echo fresh")

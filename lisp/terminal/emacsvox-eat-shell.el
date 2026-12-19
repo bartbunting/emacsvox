@@ -68,18 +68,23 @@ to the calling prompt.  A short job may redraw only once."
      (t (when-let* ((prompt (emacsvox-eat--alternate-prompt after)))
           (equal prompt (emacsvox-eat--reply-prompt before (nth start old))))))))
 
-(defun emacsvox-eat--shell-history-overlap (old new)
+(defun emacsvox-eat--shell-history-overlap (old new &optional confirm)
   "Align completed shell rows OLD and NEW across a scroll.
 Screen can erase trailing spaces on both text and blank rows.  Retry
-a failed comparison without that padding only when a nonblank row in
-the overlap still matches exactly.  Keep the original rows for review."
+a failed comparison without that padding.  Require surviving text
+and an exact row match.  CONFIRM can verify the command at the end
+of a shifted overlap of the given length if all text lost padding."
   (let ((exact (emacsvox-eat--suffix-prefix-row-overlap old new)))
     (if (or (> exact 0) (null old) (null new)) exact
       (cl-flet ((unpad (line)
                   (if (and line (string-suffix-p " " line)) (string-trim-right line " +") line)))
         (let ((match (emacsvox-eat--suffix-prefix-row-overlap (mapcar #'unpad old) (mapcar #'unpad new))))
-          (if (cl-loop for prior in (last old match) for current in new
-                       thereis (and prior (equal prior current) (not (string-blank-p current))))
+          (if (or (cl-loop for prior in (last old match) for current in new
+                           thereis (and prior (equal prior current) (not (string-blank-p current))))
+                  (and confirm (< match (length old))
+                       (seq-some (lambda (line) (and line (not (string-blank-p line))))
+                                 (seq-take new match))
+                       (funcall confirm match)))
               match 0))))))
 
 (defun emacsvox-eat--running-boundary (before after area)
@@ -120,7 +125,9 @@ Use only the application AREA so a clock can change independently."
               ((not (string-blank-p input)))
               (row (+ top (emacsvox-eat--shell-history-overlap
                            (emacsvox-eat--reply-history before top start)
-                           (emacsvox-eat--reply-history after top end))))
+                           (emacsvox-eat--reply-history after top end)
+                           (lambda (count)
+                             (emacsvox-eat--confirmed-echo-p before after area (+ top count))))))
               ((or (= row start)
                    (and (> row top)
                         (if (emacsvox-eat--alternate-feedback-p 'automatic area)
@@ -213,6 +220,17 @@ After clear, only the first application row can contain text."
                 (eq (plist-get screen :cursor-type) :invisible)))
        (emacsvox-eat--alternate-feedback-p 'automatic area)
        (emacsvox-eat--same-area-p (emacsvox-eat--application-area before) area)))
+
+(defun emacsvox-eat--confirmed-echo-p (before after area row)
+  "Check the complete command at ROW and its returning prompt in AREA.
+After a short document scrolls away, the echo can be the only
+unchanged text linking BEFORE and AFTER in a recognised window."
+  (when-let* (((not (or (plist-get before :reply-question) (plist-get before :reader-field))))
+              ((emacsvox-eat--running-area-p before after area))
+              (command (nth (plist-get before :cursor-row) (plist-get before :rows)))
+              ((equal command (nth row (plist-get after :rows))))
+              (prompt (emacsvox-eat--alternate-prompt after)))
+    (equal prompt (emacsvox-eat--reply-prompt before command))))
 
 (defun emacsvox-eat--running-delay (screen maximum)
   "Adjust settling time for an active shell in SCREEN, up to MAXIMUM.
