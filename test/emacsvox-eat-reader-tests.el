@@ -9,6 +9,7 @@
 (require 'emacsvox-eat-mux)
 (require 'emacsvox-eat-finder)
 (require 'emacsvox-eat-mixer)
+(require 'emacsvox-eat-htop)
 (require 'emacsvox-eat-dialogue)
 (require 'emacsvox-eat-patch)
 (require 'emacsvox-eat-question)
@@ -236,6 +237,66 @@
     (should (equal (emacsvox-eat--mixer-result base louder up) "61 percent"))
     (should (equal (plist-get (emacsvox-eat--mixer-describe louder nil) :rows)
                    '("Master, 61 percent, muted")))))
+
+(defun emacsvox-eat-reader-test--process-list (header process)
+  "Show HEADER and a highlighted PROCESS above the function keys."
+  (let* ((rows (list header process "     24   1.0  0.1 other"
+                     "F1Help  F2Setup F3SearchF4FilterF5Tree"))
+         (view (emacsvox-eat-reader-test--view rows))
+         (start (1+ (length header)))
+         (end (+ start (length process)))
+         (style '(:traits (background-color) :face (:attributes ((:background . "cyan"))))))
+    (plist-put view :cursor-type :invisible)
+    (plist-put view :styles (list (list start (+ start 10) style)
+                                  (list (+ start 10) end style)))))
+
+(ert-deftest emacsvox-eat-htop-reader-uses-rendered-columns ()
+  "Read a coloured row across style runs. Never retain the argument in focus."
+  (dolist (header '("    PID+ CPU% MEM% Command" "    PID  CPU%▽MEM% Command"
+                    "    PID  CPU% MEM%▽Command"))
+    (let* ((screen (emacsvox-eat-reader-test--process-list
+                    header "    123 124.5  0.4 /bin/app payload"))
+           (activity (emacsvox-eat--htop-display screen (emacsvox-eat--application-area screen) nil)))
+      (should (equal (emacsvox-eat--htop-result nil activity 'open)
+                     "app, PID 123, CPU 124.5 percent, memory 0.4 percent"))
+      (should-not (string-search "payload" (prin1-to-string activity)))
+      (should (equal (plist-get (emacsvox-eat--htop-describe activity screen) :rows)
+                     '("/bin/app payload, PID 123, CPU 124.5 percent, memory 0.4 percent"))))))
+
+(ert-deftest emacsvox-eat-htop-reader-requires-a-single-visible-selection ()
+  "Reject ambiguous, concealed, incomplete and unhighlighted rows."
+  (dolist (condition '(double concealed gap plain clipped figure))
+    (let* ((screen (emacsvox-eat-reader-test--process-list
+                    "    PID  CPU% MEM% Command"
+                    (pcase condition
+                      ('clipped "    123 124.5  0.4")
+                      ('figure "    123     ?  0.4 app")
+                      (_ "    123 124.5  0.4 app"))))
+           (runs (plist-get screen :styles))
+           (start (1+ (cadr (cadr runs)))))
+      (pcase condition
+        ('double (setcdr (last runs)
+                         (list (list start (+ start (length (nth 2 (plist-get screen :rows))))
+                                     '(:traits (inverse-like))))))
+        ('concealed (setf (caddr (cadr runs)) '(:traits (inverse-like concealed))))
+        ('gap (cl-incf (car (cadr runs))))
+        ('plain (plist-put screen :styles nil)))
+      (let ((activity (emacsvox-eat--htop-display screen (emacsvox-eat--application-area screen) nil)))
+        (should (plist-get activity :incomplete))
+        (should-not (emacsvox-eat--htop-result nil activity 'open))
+        (should-not (emacsvox-eat--htop-describe activity screen))))))
+
+(ert-deftest emacsvox-eat-htop-reader-confirms-the-view ()
+  "A command name, table header or status line alone cannot establish focus."
+  (let* ((screen (emacsvox-eat-reader-test--process-list
+                  "    PID  CPU% MEM% Command" "    123 124.5  0.4 htop"))
+         (area (emacsvox-eat--application-area screen)))
+    (dolist (change '((:cursor-type :block) (:alternate-screen nil)
+                      (:rows ("host$ htop" "data" "row" "F1Help  F2Setup F3SearchF4Filter"))
+                      (:rows ("    PID  CPU% MEM% Command" "data" "row" "host$ "))))
+      (should-not (emacsvox-eat--htop-display
+                   (plist-put (copy-sequence screen) (car change) (cadr change)) area nil)))
+    (should-not (emacsvox-eat--htop-display screen (plist-put area :layout '((uncertain))) nil))))
 
 (ert-deftest emacsvox-eat-dialogue-reader-protects-covered-cells ()
   "Keep old box cells for review and exclude them from the returned prompt."

@@ -43,6 +43,7 @@
 (require 'emacsvox-eat-repl)
 (require 'emacsvox-eat-finder)
 (require 'emacsvox-eat-mixer)
+(require 'emacsvox-eat-htop)
 (require 'emacsvox-eat-dialogue)
 (require 'emacsvox-eat-patch)
 (eval-when-compile (require 'cl-lib))
@@ -94,6 +95,10 @@
            :result emacsvox-eat--mixer-result :describe emacsvox-eat--mixer-describe
            :resume-offset emacsvox-eat--border-resume-offset
            :explanations ((mixer-control . "Control selected for speech")))
+    (htop :label "htop" :reason process-selection :prompt-only t
+          :observe emacsvox-eat--htop-display :key emacsvox-eat--htop-key
+          :result emacsvox-eat--htop-result :describe emacsvox-eat--htop-describe
+          :explanations ((process-selection . "Selected process confirmed")))
     (dialogue :label "Dialogue" :reason dialogue-control
               :observe emacsvox-eat--dialogue-display :key emacsvox-eat--dialogue-operation
               :result emacsvox-eat--dialogue-result :describe emacsvox-eat--dialogue-describe

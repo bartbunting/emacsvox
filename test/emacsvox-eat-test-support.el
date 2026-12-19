@@ -35,6 +35,7 @@
                   "terminal/emacsvox-eat-render.el"
                   "terminal/emacsvox-eat-finder.el"
                   "terminal/emacsvox-eat-mixer.el"
+                  "terminal/emacsvox-eat-htop.el"
                   "terminal/emacsvox-eat-dialogue.el"
                   "terminal/emacsvox-eat-patch.el"
                   "terminal/emacsvox-eat-presentation.el"

@@ -1,0 +1,92 @@
+;;; emacsvox-eat-htop-tests.el --- EAT process table feedback  -*- lexical-binding: t; -*-
+;; Copyright (C) 2026 Emacsvox contributors
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;;; Code:
+
+(require 'emacsvox-eat-test-support)
+
+(defun emacsvox-eat-test--htop-row (pid cpu command &optional plain)
+  "Draw PID with CPU usage and COMMAND, highlighted unless PLAIN."
+  (let ((line (format "%7d user        20   0 17652  8072  6808 S %5s  1.2  0:00.00 %s"
+                      pid cpu command)))
+    (if plain line (concat "\e[7m" (format "%-80s" line) "\e[m"))))
+
+(defun emacsvox-eat-test--htop (first second)
+  "Draw two process rows FIRST and SECOND with the cursor in the footer."
+  (concat "\e[?25l\e[H\e[KTasks\r\n"
+          "\e[7m    PID USER       PRI  NI  VIRT   RES   SHR S  CPU%▽MEM%   TIME+  Command\e[m"
+          "\e[3;1H\e[K" first "\e[4;1H\e[K" second
+          "\e[6;1HF1Help  F2Setup F3SearchF4FilterF5Tree  F6SortByF7Nice -F8Nice +F9Kill  F10Quit"))
+
+(defun emacsvox-eat-test--htop-start (status)
+  "Open the process list on the main terminal or inside STATUS."
+  (list (concat (when status
+                  (concat "\e[?1049h\e[7;1H"
+                          (if (string-prefix-p "[" status) status
+                            (concat "\e[7m" (format "%-80s" status) "\e[m"))
+                          "\e[H"))
+                "host$ htop")
+        '(:wait 100) (if status '(:speech) '(:speech "host$ htop"))
+        '(:key 13)
+        (concat (unless status "\r\n\e[?1049h")
+                (emacsvox-eat-test--htop
+                 (emacsvox-eat-test--htop-row 17 "0.0" "/bin/run arg")
+                 (emacsvox-eat-test--htop-row 26 "1.0" "worker data" t)))
+        '(:wait 130) '(:speech "run, PID 17, CPU 0.0 percent, memory 1.2 percent")))
+
+(ert-deftest emacsvox-eat-htop-selection-and-review ()
+  "Follow the highlighted process and reserve arguments for explicit review."
+  (dolist (status '(nil "[0] 0:bash*" "  0 work"))
+    (ert-info ((format "Status %S" status))
+      (emacsvox-eat-test--replay
+       80 (if status 7 6)
+       (append
+        (emacsvox-eat-test--htop-start status)
+        (list '(:key down)
+              (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "0.0" "/bin/run arg" t)
+                      (emacsvox-eat-test--htop-row 26 "3.2" "worker data"))
+              '(:wait 120) '(:speech "worker, PID 26, CPU 3.2 percent, memory 1.2 percent")
+              #'emacsvox-eat-speak-active-area
+              '(:speech "worker data, PID 26, CPU 3.2 percent, memory 1.2 percent")
+              '(:key up)
+              (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "9.4" "/bin/run arg")
+                      (emacsvox-eat-test--htop-row 26 "0.2" "worker data" t))
+              '(:wait 120) '(:speech "run, PID 17, CPU 9.4 percent, memory 1.2 percent")
+              '(:sent "\r\e[B\e[A")))))))
+
+(ert-deftest emacsvox-eat-htop-refresh-and-reorder ()
+  "Ignore changing figures and row numbers even while waiting for a move."
+  (emacsvox-eat-test--replay
+   80 6
+   (append
+    (emacsvox-eat-test--htop-start nil)
+    (list (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "5.3" "/bin/run arg")
+                  (emacsvox-eat-test--htop-row 26 "1.0" "worker data" t))
+          '(:wait 210) '(:speech)
+          '(:key down)
+          (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 26 "7.0" "worker data" t)
+                  (emacsvox-eat-test--htop-row 17 "4.5" "/bin/run arg"))
+          '(:wait 100) '(:speech)
+          (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "1.0" "/bin/run arg" t)
+                  (emacsvox-eat-test--htop-row 26 "8.0" "worker data"))
+          '(:wait 120) '(:speech "worker, PID 26, CPU 8.0 percent, memory 1.2 percent")
+          '(:wait 1000) '(:speech)))))
+
+(ert-deftest emacsvox-eat-htop-disappearing-process ()
+  "Never repeat an old process after it disappears or announce an exit."
+  (emacsvox-eat-test--replay
+   80 6
+   (append
+    (emacsvox-eat-test--htop-start nil)
+    (list (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 26 "2.1" "worker data" t) "")
+          '(:wait 140) '(:speech)
+          #'emacsvox-eat-speak-active-area
+          '(:speech "Active area uncertain. Use row or frozen screen review")
+          (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 26 "2.4" "worker data") "")
+          '(:wait 170) '(:speech)
+          #'emacsvox-eat-speak-active-area
+          '(:speech "worker data, PID 26, CPU 2.4 percent, memory 1.2 percent")))))
+
+(provide 'emacsvox-eat-htop-tests)
+;;; emacsvox-eat-htop-tests.el ends here
