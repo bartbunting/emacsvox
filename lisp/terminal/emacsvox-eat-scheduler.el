@@ -162,17 +162,17 @@ TERMINAL-EXITING-P selects the last recorded live position."
 
 (defun emacsvox-eat--schedule-quiescence ()
   "Restart the timer for the current selected EAT update burst."
-  (let* ((elapsed
-          (max 0.0
-               (- (float-time)
-                  (or emacsvox-eat--quiescence-started-at (float-time)))))
+  (let* ((now (float-time))
+         (elapsed (max 0.0 (- now (or emacsvox-eat--quiescence-started-at now))))
+         (since (emacsvox-eat--selection-since emacsvox-eat--screen-snapshot))
+         (stable (if since (max 0.0 (- now since)) 0.0))
          (deadline-delay
           (max 0.0 (- emacsvox-eat--quiescence-maximum-delay elapsed)))
          (delay (or (and emacsvox-eat--alternate-submission (emacsvox-eat--running-eligible-p)
                          (emacsvox-eat--running-delay
                           (emacsvox-eat--uncovered-view emacsvox-eat--screen-snapshot)
                           deadline-delay))
-                    (min emacsvox-eat--quiescence-delay deadline-delay)))
+                    (min (max 0.0 (- emacsvox-eat--quiescence-delay stable)) deadline-delay)))
          (wait-until (plist-get emacsvox-eat--mux-request :wait-until)))
     ;; Wait for the multiplexer only while its reply is missing.
     (when (and wait-until emacsvox-eat--pending-window-origin

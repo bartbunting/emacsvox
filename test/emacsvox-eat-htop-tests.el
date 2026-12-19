@@ -133,5 +133,60 @@
                 '(:wait 1000) '(:speech)
                 (list :sent (if (eq case 'failed) "\r" "\r\e[B")))))))))
 
+(ert-deftest emacsvox-eat-htop-figures-cannot-postpone-a-stable-selection ()
+  "Updating figures keep the latest reading and the first selection time."
+  (emacsvox-eat-test--replay
+   80 6
+   (append
+    (emacsvox-eat-test--htop-start nil)
+    (list '(:key down)
+          (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "0.0" "/bin/run arg" t)
+                  (emacsvox-eat-test--htop-row 26 "1.0" "worker data"))
+          '(:wait 40) '(:speech)
+          (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "0.0" "/bin/run arg" t)
+                  (emacsvox-eat-test--htop-row 26 "2.7" "worker data"))
+          '(:wait 25)
+          '(:speech "worker, PID 26, CPU 2.7 percent, memory 1.2 percent")
+          '(:wait 230) '(:speech) '(:sent "\r\e[B")))))
+
+(ert-deftest emacsvox-eat-htop-changing-selection-needs-time-to-settle ()
+  "A second selection must have its own settling interval."
+  (emacsvox-eat-test--replay
+   80 6
+   (append
+    (emacsvox-eat-test--htop-start nil)
+    (list '(:key down)
+          (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "0.0" "/bin/run arg" t)
+                  (emacsvox-eat-test--htop-row 26 "1.0" "worker data"))
+          '(:wait 40)
+          (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "0.0" "/bin/run arg" t)
+                  (emacsvox-eat-test--htop-row 39 "1.5" "other"))
+          '(:wait 25) '(:speech)
+          '(:wait 50) '(:speech "other, PID 39, CPU 1.5 percent, memory 1.2 percent")
+          '(:sent "\r\e[B")))))
+
+(ert-deftest emacsvox-eat-htop-new-key-supersedes-pending-speech ()
+  "A timer that fires while sending the next key cannot speak the old result."
+  (emacsvox-eat-test--replay
+   80 6
+   (append
+    (emacsvox-eat-test--htop-start nil)
+    (list '(:key down)
+          (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "0.0" "/bin/run arg" t)
+                  (emacsvox-eat-test--htop-row 26 "1.0" "worker data"))
+          '(:wait 20)
+          (lambda ()
+            (let ((send (eat-term-parameter eat-terminal 'input-function)))
+              (eat-term-set-parameter
+               eat-terminal 'input-function
+               (lambda (term bytes)
+                 (emacsvox-eat-test--finish-screen-burst)
+                 (funcall send term bytes)))))
+          '(:key up) '(:speech)
+          (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "2.3" "/bin/run arg")
+                  (emacsvox-eat-test--htop-row 26 "1.0" "worker data" t))
+          '(:wait 100) '(:speech "run, PID 17, CPU 2.3 percent, memory 1.2 percent")
+          '(:sent "\r\e[B\e[A")))))
+
 (provide 'emacsvox-eat-htop-tests)
 ;;; emacsvox-eat-htop-tests.el ends here

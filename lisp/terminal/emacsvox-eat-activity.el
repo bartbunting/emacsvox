@@ -392,7 +392,7 @@ Release the input field when a child takes over or the caller exits."
        (not (eq emacsvox-eat-verbosity 'terse))))
 
 (defun emacsvox-eat--selection-token (current previous area)
-  "Identify uninterrupted focus on the same selection in AREA.
+  "Return (IDENTITY . STARemacsvox-eat-test--TIME) for uninterrupted focus in AREA.
 PREVIOUS must already match the reader and size of CURRENT. Reuse
 the same object only across complete observations. Returning to a
 selection after a gap or switch starts a new sequence."
@@ -401,23 +401,36 @@ selection after a gap or switch starts a new sequence."
     (or (and (equal area (plist-get previous :area))
              (equal id (plist-get previous :selection-id))
              (plist-get previous :selection-token))
-        (list id))))
+        (cons id (float-time)))))
+
+(defun emacsvox-eat--selection-since (screen)
+  "Return the start of a stable selection awaiting feedback in SCREEN.
+Changing measurements can update the result without postponing it.
+Keep the normal redraw delay while still on the starting item."
+  (when-let* ((action emacsvox-eat--activity-action)
+              (token (plist-get (emacsvox-eat--capturing-activity screen) :selection-token)))
+    (when (pcase (plist-get action :operation)
+            ('open t)
+            ('move (not (equal (car token) (plist-get (plist-get action :before) :selection-id)))))
+      (cdr token))))
 
 (defun emacsvox-eat--activity-key (activity event action direction count)
   "Classify COUNT copies of EVENT with ACTION and DIRECTION in ACTIVITY."
   (let* ((method (emacsvox-eat--reader-property activity :key))
          (operation (and method (funcall method activity event action direction))))
-    (if operation
-        (emacsvox-eat--stage-input
-         #'emacsvox-eat--begin-activity-action (list activity operation action count)
-         (when-let* (((eq operation 'move))
-                     (token (plist-get activity :selection-token)))
-           (lambda ()
-             (and (not emacsvox-eat--interaction-interrupted)
-                  (emacsvox-eat--automatic-eligible-p)
-                  (eq token (plist-get (emacsvox-eat--capturing-activity emacsvox-eat--screen-snapshot)
-                                       :selection-token))))))
-      (emacsvox-eat--cancel-activity-action))
+    ;; Sending can run timers. Stop the old result before it can interrupt
+    ;; this key, but defer the new action until delivery succeeds.
+    (emacsvox-eat--cancel-activity-action)
+    (when operation
+      (emacsvox-eat--stage-input
+       #'emacsvox-eat--begin-activity-action (list activity operation action count)
+       (when-let* (((eq operation 'move))
+                   (token (plist-get activity :selection-token)))
+         (lambda ()
+           (and (not emacsvox-eat--interaction-interrupted)
+                (emacsvox-eat--automatic-eligible-p)
+                (eq token (plist-get (emacsvox-eat--capturing-activity emacsvox-eat--screen-snapshot)
+                                     :selection-token)))))))
     operation))
 
 (defun emacsvox-eat--commit-submission (screen prompt input &optional echo-pending)
