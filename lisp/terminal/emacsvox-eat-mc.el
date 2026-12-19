@@ -195,7 +195,7 @@ The colour of marked text follows the current skin."
   "Check the menu HEADER and key FOOTER, allowing an OVERLAY over known panels."
   (and (or (string-match-p (rx string-start (* blank) "1Help" (* blank) "2Menu"
                                (* blank) "3View" (* blank) "4Edit" (* blank) "5Copy") footer)
-           ;; In a short pane a list can cover the middle keys.
+           ;; A list or menu can reach the last row of a short pane.
            (and overlay (string-match-p (rx string-start (* blank) "1Help" (* nonl)
                                             "10Quit" (* blank) string-end) footer)))
        (string-match-p (rx string-start (* blank) "Left" (+ blank) "File" (+ blank)
@@ -238,9 +238,8 @@ The colour of marked text follows the current skin."
               (cursor (plist-get screen :cursor-row))
               (view (cond ((emacsvox-eat--mc-viewer-p header footer) 'viewer)
                           ((emacsvox-eat--mc-file-screen-p
-                            header footer
-                            (and (/= cursor (- bottom 2))
-                                 (eq (plist-get (plist-get evidence :previous) :kind) 'mc))) 'files))))
+                            header footer (eq (plist-get (plist-get evidence :previous) :kind) 'mc))
+                           'files))))
     (append (list :kind 'mc :exit-row (1- bottom) :exit-command "mc")
             (or (cond
                  ((eq view 'viewer)

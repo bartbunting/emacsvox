@@ -35,10 +35,11 @@
 (require 'emacsvox-eat-screen)
 (eval-when-compile (require 'cl-lib))
 
-(defun emacsvox-eat--mc-box (rows left right)
-  "Read a closed box from ROWS between columns LEFT and RIGHT inclusive.
+(defun emacsvox-eat--mc-box (rows left right &optional clipped)
+  "Read a box from ROWS between columns LEFT and RIGHT inclusive.
 Start below the top border. Preserve the width and position of each
-interior line so the cursor can distinguish neighbouring controls."
+interior line so the cursor can distinguish neighbouring controls.
+With CLIPPED, accept intact sides down to the last row of a pane."
   (let (lines)
     (cl-loop for row in rows
              for line = (emacsvox-eat--column-slice row left (1+ right))
@@ -48,7 +49,8 @@ interior line so the cursor can distinguish neighbouring controls."
              ;; A scrolling list puts its thumb and arrows in the right border.
              unless (and (memq (aref line 0) '(?│ ?├ ?|))
                          (memq (aref line (1- (length line))) '(?│ ?┤ ?| ?* ?^ ?v))) return nil
-             do (push (substring line 1 -1) lines))))
+             do (push (substring line 1 -1) lines)
+             finally return (and clipped (nreverse lines)))))
 
 (defconst emacsvox-eat--mc-flag
   (rx (or (seq "[" (any " xX") "]") (seq "(" (any " *") ")")) (+ blank))
@@ -188,7 +190,7 @@ Elsewhere look for a highlight inside the padding of a list row."
            (open (string-match (rx (any "┌+") (+ (any "─-")) (any "┐+")) line))
            (item (when-let* ((left (and open (string-width (substring line 0 open))))
                              (right (1- (string-width (substring line 0 (match-end 0)))))
-                             (lines (emacsvox-eat--mc-box (emacsvox-eat--list-slice rows (+ top 2) bottom) left right)))
+                             (lines (emacsvox-eat--mc-box (emacsvox-eat--list-slice rows (+ top 2) bottom) left right t)))
                    (emacsvox-eat--mc-menu-item screen (+ top 2) left lines starts (cadr heading)))))
       (if (and open (not item)) '(:incomplete t)
         (emacsvox-eat--mc-menu-choice (concat title " menu") item)))))

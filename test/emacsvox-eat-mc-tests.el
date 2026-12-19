@@ -221,6 +221,22 @@
                  '(:key f10) (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-panels 'parent))
                  '(:wait 110) '(:speech "Left panel, ~/one, Parent directory, modified May 10 11:04")))))
 
+(ert-deftest emacsvox-eat-mc-short-pane-menu ()
+  "Follow a menu that reaches the last row of a pane and covers part of the key bar."
+  (let ((tail (concat (mapconcat (lambda (row) (format "\e[%d;10H│ Other          │" row))
+                                 (number-sequence 5 11) "")
+                      "\e[12;10H│ Unselect group │\e[11;3H")))
+    (emacsvox-eat-test--replay
+     80 13
+     (append (emacsvox-eat-test--mc-start "[0] 0:work*")
+             (list '(:key f9) (emacsvox-eat-test--mc-menu nil) '(:wait 110) '(:speech "File menu")
+                   '(:key down) (emacsvox-eat-test--mc-menu 'first) tail
+                   '(:wait 110) '(:speech "View, F3")
+                   '(:key down) (emacsvox-eat-test--mc-menu 'second) tail
+                   "\e[8;10H \e[11;3H" '(:wait 110) '(:speech)
+                   "\e[8;10H│\e[11;3H" '(:wait 110) '(:speech "Copy, F5")
+                   #'emacsvox-eat-speak-active-area '(:speech "File menu, Copy, F5"))))))
+
 (ert-deftest emacsvox-eat-mc-user-menu ()
   "Follow a list highlight away from the parked cursor in the User menu."
   (let* ((lines '(" a       Alphabet" " b       Books" " c       Calendar"))
