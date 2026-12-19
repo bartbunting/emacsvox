@@ -174,7 +174,12 @@ the operation owns the announcement.")
     (original &rest arguments)
   "Call ORIGINAL and speak a newly set minibuffer message."
   (let ((displayed (apply original arguments)))
-    (when (and displayed emacsvox-speak-messages (not inhibit-message)
+    ;; A nil result leaves the key echo for Emacs to display in the echo
+    ;; area.  Keyboard echoes bypass the ordinary Lisp `message' advice.
+    (when (and (or displayed
+                   (and emacsvox-frame-speech--prefix-echo
+                        (eq (car arguments) emacsvox-frame-speech--prefix-echo)))
+               emacsvox-speak-messages (not inhibit-message)
                (not (and (minibufferp (current-buffer) t)
                          (emacsvox-aural--protected-input-p))))
       (emacsvox--announce-new-message (car arguments)))

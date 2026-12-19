@@ -54,6 +54,8 @@
 
 (defvar emacsvox-frame-speech--command-owner nil)
 (defvar emacsvox-frame-speech--hook-owner nil)
+(defvar emacsvox-frame-speech--prefix-echo nil
+  "Complete prefix echo awaiting display on an attached frame.")
 (defvar emacsvox-frame-speech--active nil)
 (defvar emacsvox-frame-speech--desktop-values nil)
 (defvar emacsvox-frame-speech--installed nil)
@@ -161,14 +163,21 @@ discards the callback. Nested calls can target a different frame."
 (defun emacsvox-frame-speech--key-echo (function text)
   ;; Emacs can echo a partial key before either command hook runs.
   (let* ((endpoint (emacsvox-frame-speech-endpoint))
-         (keys (and endpoint (this-single-command-keys)))
+         (owner (emacsvox-frame-speech--origin))
+         (keys (and endpoint (not owner) (this-single-command-keys)))
          (name (and (length> keys 0) (key-description keys)))
+         (prefix (and name (concat name "-")))
+         ;; The bare key can arrive just before the dash and help text.
+         ;; Only claim a prefix that Emacs could display for these keys.
+         (emacsvox-frame-speech--prefix-echo
+          (and prefix (stringp text) (string-prefix-p prefix text)
+               (keymapp (key-binding keys))
+               (or (equal text prefix)
+                   (equal text (help--append-keystrokes-help prefix)))
+               text))
          (emacsvox-frame-speech--command-owner
-          (or (emacsvox-frame-speech--origin)
-              (and name (stringp text)
-                   (or (equal text name) (equal text (concat name "-"))
-                       (string-prefix-p (concat name "- (") text))
-                   endpoint))))
+          (or owner (and name (or (equal text name) emacsvox-frame-speech--prefix-echo)
+                         endpoint))))
     (funcall function text)))
 
 (defun emacsvox-frame-speech--phonetic (function request)

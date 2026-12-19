@@ -207,10 +207,15 @@ On 22 November 2026 the [[file:test/shared-frame.cjs][routed trial]] passed with
 and a real terminal frame. Alternating Control+n and Stop affected the
 expected speech process. The same test passed over SwiftNIO SSH to a
 disposable existing Emacs. On 23 November, navigation worked from both
-physical keyboards. A paused phone =C-e m= exposed an exception: Emacs
-spoke prefix help on the laptop before the command hooks ran. After
-routing the partial key sequence, pausing at =C-e= in Org-mode on the
-physical phone spoke the help there and the laptop stayed quiet.
+physical keyboards. Initially a pause during =C-e m= on the phone made
+the laptop speak prefix help before the command hooks ran. Routing the
+partial key sequence to its frame kept the laptop quiet. The physical
+phone spoke the help in Org mode.
+
+The routed trial now waits for Emacs to echo the pending =C-e=, checks
+that the phone receives the complete hint once and then finishes the
+command with =m=. It waits for the hint before querying Emacs because
+another input event can interrupt the echo delay.
 
 Arrowing onto =a= also exposed a delayed routing error. The character
 reader now saves the phone speaker when scheduling its idle timer. The

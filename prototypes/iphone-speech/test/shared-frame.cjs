@@ -150,25 +150,24 @@ async function main() {
       assert.equal(Number(windowId), Number(JSON.parse(await observe(`(frame-parameter ${pc} 'outer-window-id)`))));
       const pressPC = (...keys) => run('python3', [path.join(__dirname, 'xvfb-key.py'), windowId, ...keys], {env: xenv});
       const spoke = (packets, row) => packets.some(p => p.type === 'speak' && p.text.trim() === row);
-      // Exercise Emacs's prefix-message callback while the terminal is
-      // waiting for the second physical key. Redisplay timing varies on Xvfb.
+      // Asking emacsclient for the pending keys can interrupt the echo delay.
+      // Wait for the phone's speech before sending any further input.
       await observe(`(with-selected-frame ${phone}
         (switch-to-buffer (get-buffer-create "PhoneModeFixture"))
-        (org-mode) (visual-line-mode 1) (insert "Row one\\nWarmup row\\nLast row\\n") (goto-char (point-min)))`);
+        (org-mode) (visual-line-mode 1)
+        (setq-local echo-keystrokes 0.2 echo-keystrokes-help t)
+        (insert "Row one\\nWarmup row\\nLast row\\n") (goto-char (point-min)))`);
       ws.send('key \x0e');
       await until('phone reads its Org window', () => records.some(p => p.type === 'speak' && p.text.includes('Warmup row')));
       desktop.length = records.length = 0;
       ws.send('key \x05');
-      await until('real phone prefix is pending', async () =>
-        (await observe(`(with-selected-frame ${phone} (key-description (this-single-command-keys)))`)) === '"C-e"');
-      await observe(`(with-selected-frame ${phone}
-        (let ((echo (help--append-keystrokes-help (concat (key-description (this-single-command-keys)) "-"))))
-          (let ((emacsvox-speak-messages nil)) (message "%s" echo))
-          (set-minibuffer-message echo)))`);
-      await until('phone speaks its prefix help', () => records.some(p => p.type === 'speak' && /C-e.*for help/.test(p.text)));
-      assert.ok(!desktop.some(p => p.type === 'speak' && /C-e.*for help/.test(p.text)));
+      const prefixHelp = p => p.type === 'speak' && /C-e.*for help/.test(p.text);
+      await until('phone speaks its prefix help', () => records.some(prefixHelp));
+      assert.equal(await observe(`(with-selected-frame ${phone} (key-description (this-single-command-keys)))`), '"C-e"');
       ws.send('key m');
       await until('phone reads its mode line', () => records.some(p => p.type === 'speak' && /PhoneModeFixture/i.test(p.text)));
+      assert.equal(records.filter(prefixHelp).length, 1);
+      assert.ok(!desktop.some(prefixHelp));
       assert.equal(records.filter(p => p.cue === 'visual-line' && p.immediate).length, 1);
       assert.ok(!desktop.some(p => p.cue === 'visual-line'));
       await observe(`(global-set-key (kbd "<f4>") (lambda () (interactive)
