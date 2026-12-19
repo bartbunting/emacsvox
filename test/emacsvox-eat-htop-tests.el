@@ -12,12 +12,13 @@
                       pid cpu command)))
     (if plain line (concat "\e[7m" (format "%-80s" line) "\e[m"))))
 
-(defun emacsvox-eat-test--htop (first second)
-  "Draw two process rows FIRST and SECOND with the cursor in the footer."
+(defun emacsvox-eat-test--htop (first second &optional footer)
+  "Draw FIRST and SECOND with the cursor on FOOTER, normally row six."
   (concat "\e[?25l\e[H\e[KTasks\r\n"
           "\e[7m    PID USER       PRI  NI  VIRT   RES   SHR S  CPU%▽MEM%   TIME+  Command\e[m"
           "\e[3;1H\e[K" first "\e[4;1H\e[K" second
-          "\e[6;1HF1Help  F2Setup F3SearchF4FilterF5Tree  F6SortByF7Nice -F8Nice +F9Kill  F10Quit"))
+          (format "\e[%d;1H" (or footer 6))
+          "F1Help  F2Setup F3SearchF4FilterF5Tree  F6SortByF7Nice -F8Nice +F9Kill  F10Quit"))
 
 (defun emacsvox-eat-test--htop-start (status)
   "Open the process list on the main terminal or inside STATUS."
@@ -250,6 +251,45 @@
                  (_ "\e[?25h\e[H\e[Khost$ job PRIVATE\e[2;1H\e[Khost$ "))
                '(:wait 150) (if (memq case '(command footer)) '(:speech "host$ ") '(:speech))
                '(:wait 1000) '(:speech) '(:sent "q")))))))
+
+(ert-deftest emacsvox-eat-htop-resume-after-review-resizes ()
+  "Read the next move and the original prompt after review splits and closes."
+  (dolist (prompt '("host$ " "other$ "))
+    (emacsvox-eat-test--replay
+     80 6
+     (append
+      (emacsvox-eat-test--htop-start nil)
+      (list '(:key down)
+            (lambda () (emacsvox-eat-test--alternate-resize 5 80))
+            (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 26 "2.0" "worker data") "" 5)
+            '(:wait 120) '(:speech)
+            (lambda () (emacsvox-eat-test--alternate-resize 6 80))
+            (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 26 "3.0" "worker data") "")
+            '(:wait 120) '(:speech)
+            '(:key up)
+            (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "2.0" "/bin/run arg") "")
+            '(:wait 120) '(:speech "run, PID 17, CPU 2.0 percent, memory 1.2 percent")
+            '(:key ?q) (concat "\e[?25h\e[?1049l\e[H\e[Jhost$ htop\r\nPRIVATE\r\n" prompt)
+            '(:wait 120)
+            (append '(:speech "Terminal application screen exited")
+                    (when (equal prompt "host$ ") (list prompt)))
+            '(:sent "\r\e[B\e[Aq"))))))
+
+(ert-deftest emacsvox-eat-htop-resize-recovery-expires ()
+  "Input and a late repaint invalidate the association with a direct control."
+  (dolist (interrupt '((:key ?x) (:wait 1500)))
+    (emacsvox-eat-test--replay
+     80 6
+     (append
+      (emacsvox-eat-test--htop-start nil)
+      (list (lambda () (emacsvox-eat-test--alternate-resize 5 80))
+            interrupt
+            (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 26 "2.0" "worker data") "" 5)
+            '(:wait 120) '(:speech)
+            '(:key up)
+            (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "1.0" "run") "" 5)
+            '(:wait 120) '(:speech)
+            (list :sent (if (eq (car interrupt) :key) "\rx\e[A" "\r\e[A")))))))
 
 (ert-deftest emacsvox-eat-htop-refresh-during-quit ()
   "Do not lose a delivered quit when htop refreshes the same process."

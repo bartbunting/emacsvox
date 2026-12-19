@@ -116,6 +116,22 @@
           '(:key down) (emacsvox-eat-test--finder "" '(alpha "beta" "gamma") 3)
           '(:wait 100) '(:speech "alpha") '(:sent "\r\e[A\e[B")))))
 
+(ert-deftest emacsvox-eat-finder-resize-forgets-the-submitted-row ()
+  "A fresh acceptance can confirm the prompt but cannot recover old output."
+  (emacsvox-eat-test--replay
+   40 7
+   (append
+    (emacsvox-eat-test--finder-start 'direct)
+    (list (lambda () (emacsvox-eat-test--alternate-resize 4 40))
+          (lambda () (emacsvox-eat-test--alternate-resize 7 40))
+          (emacsvox-eat-test--finder "" '(alpha "beta" "gamma") 3)
+          '(:wait 120) '(:speech)
+          '(:key up) (emacsvox-eat-test--finder "" '("alpha" beta "gamma") 3)
+          '(:wait 120) '(:speech "beta")
+          '(:key ?\r) "\e[?1049l\e[H\e[Jhost$ pick\r\nPRIVATE\r\nhost$ "
+          '(:wait 120) '(:speech "Terminal application screen exited" "host$ ")
+          '(:sent "\r\e[A\r")))))
+
 (ert-deftest emacsvox-eat-finder-wrapped-command-and-delayed-return ()
   "Preserve a caller over an empty line, a wrapped command and a late prompt."
   (dolist (stop '(nil t))

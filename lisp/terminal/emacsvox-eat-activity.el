@@ -494,32 +494,40 @@ be a cancellation for the first such redraw of ACTIVITY."
                    (= (string-width prefix) (plist-get new :cursor-column)))))
     continued))
 
+(defun emacsvox-eat--activity-reply-rows (activity screen operation)
+  "Check the output between ACTIVITY's calling row and the prompt in SCREEN.
+OPERATION may also confirm an accepted value when the command scrolled away."
+  ;; A field can return its answer in clear text, even when the
+  ;; application masked every key in the box.
+  (unless (or (plist-get screen :shell-start) (plist-get activity :private-output))
+    (let* ((parent (plist-get activity :parent))
+           (row (plist-get parent :row))
+           (end (plist-get screen :cursor-row))
+           (rows (plist-get screen :rows)))
+      (cond
+       ((equal (secure-hash 'sha256 (nth row rows)) (plist-get parent :fingerprint))
+        (emacsvox-eat--list-slice rows (1+ row) end))
+       ((eq operation 'accept)
+        (when-let* ((method (emacsvox-eat--reader-property activity :accepted-rows))
+                    (answer (nth (1- end) rows)))
+          (funcall method activity (string-trim-right (emacsvox-eat--application-tail answer)))))))))
+
 (defun emacsvox-eat--activity-return (activity screen operation)
   "Confirm the calling shell's result in SCREEN after OPERATION in ACTIVITY."
   (when-let* ((parent (plist-get activity :parent))
               (prompt (emacsvox-eat--alternate-prompt (emacsvox-eat--uncovered-view screen)))
               ((equal prompt (plist-get parent :prompt)))
-              (rows (plist-get screen :rows))
-              (row (plist-get parent :row))
-              (end (plist-get screen :cursor-row))
-              ((or (< row end) (emacsvox-eat--reader-property activity :prompt-only)
-                   (when-let* ((method (emacsvox-eat--reader-property activity :prompt-position)))
-                     (funcall method activity row end)))))
-    (let* ((line (nth row rows))
-           (results
-            (cond
-             ;; Earlier questions and answers can remain in the transcript.
-             ((emacsvox-eat--reader-property activity :prompt-only) nil)
-             ;; A field can return its answer in clear text, even
-             ;; when the application masked every key in the box.
-             ((or (plist-get screen :shell-start) (plist-get activity :private-output)) nil)
-             ((equal (secure-hash 'sha256 line) (plist-get parent :fingerprint))
-              (emacsvox-eat--list-slice rows (1+ row) end))
-             ((and (eq operation 'accept)
-                   (when-let* ((method (emacsvox-eat--reader-property activity :accepted-rows))
-                               (answer (nth (1- end) rows)))
-                     (funcall method activity (string-trim-right (emacsvox-eat--application-tail answer)))))))))
-      (list :prompt prompt :output (and results (emacsvox-eat--bounded-output results))))))
+              (end (plist-get screen :cursor-row)))
+    (let ((row (plist-get parent :row)))
+      (cond
+       ;; After a resize only the exact prompt on the main screen survives.
+       ((not row) (unless (plist-get screen :alternate-screen) (list :prompt prompt)))
+       ((emacsvox-eat--reader-property activity :prompt-only) (list :prompt prompt))
+       ((or (< row end)
+            (when-let* ((method (emacsvox-eat--reader-property activity :prompt-position)))
+              (funcall method activity row end)))
+        (let ((results (emacsvox-eat--activity-reply-rows activity screen operation)))
+          (list :prompt prompt :output (and results (emacsvox-eat--bounded-output results)))))))))
 
 (defun emacsvox-eat--activity-box (old new activity operation)
   "Find cells that may remain covered after OPERATION in ACTIVITY."
@@ -527,6 +535,25 @@ be a cancellation for the first such redraw of ACTIVITY."
     (or (when-let* ((method (emacsvox-eat--reader-property activity :covered-rows)))
           (funcall method old new activity operation))
         (plist-get old :covered-rows))))
+
+(defun emacsvox-eat--resizing-control (old new area prior)
+  "Keep evidence of a direct control while NEW redraws AREA at a new size.
+EAT can truncate the footer in OLD before the application repaints it.
+Keep only the kind of PRIOR and the shell prompt for a short interval.
+The next key clears any unused hint."
+  (when (and (plist-get old :alternate-screen) (plist-get new :alternate-screen)
+             (equal (plist-get old :generation) (plist-get new :generation))
+             (not (or (plist-get area :window) (plist-get area :layout)
+                      (plist-get new :mux-control) (plist-get new :activity)
+                      (plist-get new :reader-hint) (plist-get new :reader-field))))
+    (let ((hint (plist-get old :reader-hint)))
+      (cond
+       ((and (plist-get prior :direct) (not (equal (plist-get old :size) (plist-get new :size))))
+        (list :kind (plist-get prior :kind) :direct t
+              :parent (when-let* ((prompt (plist-get (plist-get prior :parent) :prompt)))
+                        (list :prompt prompt))
+              :deadline (+ (float-time) emacsvox-eat--navigation-timeout)))
+       ((and (plist-get hint :direct) (< (float-time) (plist-get hint :deadline))) hint)))))
 
 (defun emacsvox-eat--observe-activity (old new eligible)
   "Return NEW with the recognised activity after OLD.
@@ -559,7 +586,11 @@ continues to own its display when automatic feedback is disabled."
                            :rendered (unless (plist-get new :alternate-screen)
                                        (emacsvox-eat--rendered-rows))))))
          (continuing (and prior current (eq (plist-get prior :kind) (plist-get current :kind))))
-         (same (and continuing previous)))
+         (same (and continuing previous))
+         (hint (and (not previous) (or prior (plist-get old :reader-hint))
+                    (emacsvox-eat--resizing-control old new area prior)))
+         (recovered (and current hint (eq (plist-get current :kind) (plist-get hint :kind)))))
+    (when (and hint (not current)) (setq new (plist-put new :reader-hint hint)))
     (when resumed (setq new (plist-put new :shell-start resumed)))
     (when-let* ((limits (if current (plist-get current :covered-rows) remains))
                 (width (car (plist-get new :size)))
@@ -568,6 +599,7 @@ continues to own its display when automatic feedback is disabled."
     (cond
      (current
       (let* ((caller (cond (same prior)
+                           (recovered hint)
                            ((and (eq operation 'launch)
                                  (emacsvox-eat--same-window-p (plist-get origin :area) area))
                             origin)))
@@ -582,7 +614,7 @@ continues to own its display when automatic feedback is disabled."
         (emacsvox-eat--cancel-submission)
         (unless same
           (emacsvox-eat--cancel-activity-action)
-          (when (and eligible (not emacsvox-eat--interaction-interrupted) (not prior)
+          (when (and eligible (not emacsvox-eat--interaction-interrupted) (not prior) (not recovered)
                      (not (or emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at))
                      (emacsvox-eat--activity-output-p activity))
             (emacsvox-eat--begin-activity-action activity 'open)
