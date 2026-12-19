@@ -121,6 +121,13 @@ Keep combining marks with their base.  Refuse cuts through a wide cell."
         (cl-incf i))
       (and (<= width column) i))))
 
+(defun emacsvox-eat--column-slice (line from to)
+  "Read display columns FROM up to TO of LINE without splitting a wide cell."
+  (when-let* ((start (emacsvox-eat--column-index line from))
+              (end (emacsvox-eat--column-index line to))
+              ((< start end)))
+    (substring line start end)))
+
 (defun emacsvox-eat--highlight-signature (style)
   "Return a conservative selection-like signature for rendered STYLE."
   (let* ((traits (plist-get style :traits))

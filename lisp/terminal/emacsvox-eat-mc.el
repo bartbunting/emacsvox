@@ -32,6 +32,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-screen)
+(require 'emacsvox-eat-mc-dialogue)
 (eval-when-compile (require 'cl-lib))
 
 (defconst emacsvox-eat--mc-types
@@ -39,13 +40,6 @@
     (?~ . "link to directory") (?! . "broken link") (?= . "socket")
     (?- . "character device") (?+ . "block device") (?| . "pipe"))
   "File types identified by the first cell of a panel entry.")
-
-(defun emacsvox-eat--mc-slice (line from to)
-  "Read display columns FROM up to TO of LINE without splitting a wide cell."
-  (when-let* ((start (emacsvox-eat--column-index line from))
-              (end (emacsvox-eat--column-index line to))
-              ((< start end)))
-    (substring line start end)))
 
 (defun emacsvox-eat--mc-foreground (runs offset)
   "Return the visible foreground in ordered RUNS at OFFSET."
@@ -72,7 +66,7 @@
 
 (defun emacsvox-eat--mc-directory (title panel)
   "Read the visible directory in PANEL from TITLE."
-  (when-let* ((slice (emacsvox-eat--mc-slice title (car panel) (1+ (nth 3 panel))))
+  (when-let* ((slice (emacsvox-eat--column-slice title (car panel) (1+ (nth 3 panel))))
               ((string-match (rx string-start (any "┌+") "<" (+ (any "─-")) " "
                                  (group (+? nonl)) " " (* (any "─-"))
                                  ".[^]>" (any "┐+") string-end)
@@ -154,7 +148,7 @@ The colour of marked text follows the current skin."
               (dir (emacsvox-eat--mc-directory (nth (1+ top) rows) panel))
               (entry (nth 1 picked)))
     (let* ((marks (emacsvox-eat--mc-marks (nth end rows) panel runs (aref starts end) (nth 2 picked)))
-           (detail (emacsvox-eat--mc-slice (nth (1+ end) rows) (1+ (car panel)) (nth 3 panel)))
+           (detail (emacsvox-eat--column-slice (nth (1+ end) rows) (1+ (car panel)) (nth 3 panel)))
            (target (and detail (string-prefix-p "-> " detail) (string-trim-right (substring detail 3)))))
       (append (list :role 'panel :side side :directory dir :target target
                     :selection-id (list side dir (plist-get entry :name) (plist-get marks :marked)))
@@ -210,28 +204,33 @@ The colour of marked text follows the current skin."
                                    (* blank) "3View" (* blank) "4Edit" (* blank) "5Copy")
                                (nth (1- bottom) rows))))
     (append (list :kind 'mc :exit-row (1- bottom))
-            (or (emacsvox-eat--mc-panel screen top bottom) '(:incomplete t)))))
+            (or (and (/= (or (plist-get screen :cursor-row) -1) (- bottom 2))
+                     (emacsvox-eat--mc-dialogue screen top bottom))
+                (emacsvox-eat--mc-panel screen top bottom) '(:incomplete t)))))
 
 (defun emacsvox-eat--mc-key (activity event action direction)
   "Classify EVENT, ACTION and DIRECTION for the visible control in ACTIVITY."
   (cond
    ((eq event 'f10) 'cancel)
-   ((eq event 'insert) 'mark)
+   ((and (eq event 'insert) (eq (plist-get activity :role) 'panel)) 'mark)
    ((and (memq direction '(left right)) (not (string-empty-p (or (plist-get activity :field) ""))))
     direction)
    ((or direction (memq event '(tab 9 backtab home end prior next f3 f5 f6 f7 f8 f9 escape 27 7))
         (eq action 'submit)) 'move)
-   ((and (plist-get activity :field) (characterp event)) 'edit)))
+   ((plist-get activity :field) 'edit)
+   ((characterp event) 'move)))
 
 (defun emacsvox-eat--mc-result (before after operation)
   "Return a confirmed result for OPERATION from BEFORE to AFTER."
-  (when (eq (plist-get after :role) 'panel)
-    (emacsvox-eat--mc-panel-result before after operation)))
+  (pcase (plist-get after :role)
+    ('panel (emacsvox-eat--mc-panel-result before after operation))
+    ('dialogue (emacsvox-eat--mc-dialogue-result before after operation))))
 
 (defun emacsvox-eat--mc-describe (activity _screen)
   "Describe the selected item in ACTIVITY for explicit review."
-  (when (eq (plist-get activity :role) 'panel)
-    (list :text (emacsvox-eat--mc-file-description activity t t))))
+  (pcase (plist-get activity :role)
+    ('panel (list :text (emacsvox-eat--mc-file-description activity t t)))
+    ('dialogue (list :text (emacsvox-eat--mc-dialogue-result nil activity 'review)))))
 
 (provide 'emacsvox-eat-mc)
 ;;; emacsvox-eat-mc.el ends here

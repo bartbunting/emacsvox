@@ -266,6 +266,17 @@
     (should-not (emacsvox-eat--mc-entry (concat wide "| cropped") (cadr panels)))
     (should-not (emacsvox-eat--mc-columns (concat head data)))))
 
+(ert-deftest emacsvox-eat-reader-file-question ()
+  "Respect wide text beside and inside a question, and require a closed frame."
+  (let* ((rows '("静+----- Confirm -----+" "  |  Save 静 now?     |" "  |-------------------|"
+                 "  |  [ Yes ]  [ No ]  |" "  +-------------------+"))
+         (frame (list :cursor-row 3 :cursor-column 16 :rows rows))
+         (focus (emacsvox-eat--mc-dialogue frame 0 5)))
+    (should (equal (emacsvox-eat--mc-dialogue-result nil focus 'open)
+                   "Confirm. Save 静 now?\nNo button"))
+    (should-not (emacsvox-eat--mc-dialogue frame 0 4))
+    (should-not (emacsvox-eat--mc-dialogue (plist-put frame :cursor-column 1) 0 5))))
+
 (defun emacsvox-eat-reader-test--process-list (header process &optional tree)
   "Show HEADER and a highlighted PROCESS in list or TREE view."
   (let* ((rows (list header process "     24   1.0  0.1 other"

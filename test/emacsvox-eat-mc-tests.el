@@ -100,5 +100,66 @@
                    '(:key f5) (emacsvox-eat-test--mc-draw rows 8 33) '(:wait 110) '(:speech)
                    '(:wait 3000) '(:speech))))))
 
+(defun emacsvox-eat-test--mc-box (title lines row column)
+  "Draw TITLE and LINES over a file with focus at interior ROW and COLUMN."
+  (let ((n (- 38 (string-width title))) (y 2))
+    (concat
+     (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-panels 'left))
+     (format "\e[2;19H┌%s %s %s┐" (make-string (/ n 2) ?─) title (make-string (- n (/ n 2)) ?─))
+     (mapconcat (lambda (line)
+                  (concat (format "\e[%d;19H" (cl-incf y))
+                          (if line (format "│%-40s│" line)
+                            (concat "├" (make-string 40 ?─) "┤"))))
+                lines "")
+     (format "\e[%d;19H└%s┘\e[%d;%dH" (1+ y) (make-string 40 ?─) (+ 3 row) (+ 20 column)))))
+
+(ert-deftest emacsvox-eat-mc-confirmation ()
+  "Read the whole question, follow buttons and recover the file on cancellation."
+  (dolist (status '(nil "[0] 0:work*" "  0 work"))
+    (emacsvox-eat-test--replay
+     80 (if status 13 12)
+     (append (emacsvox-eat-test--mc-start status)
+             (list '(:key down) (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-panels 'left))
+                   '(:wait 110) '(:speech "alpha, file, 125 bytes, modified May 10 11:04")
+                   '(:key f8)
+                   (emacsvox-eat-test--mc-box "Delete" '("  Delete file" "  \"alpha\"?" nil "  [ Yes ]  [ No ]") 3 4)
+                   '(:wait 110) '(:speech "Delete file \"alpha\"?\nYes button")
+                   '(:key right) "\e[6;33H" '(:wait 110) '(:speech "No button")
+                   #'emacsvox-eat-speak-active-area '(:speech "Delete file \"alpha\"?\nNo button")
+                   '(:key 7) (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-panels 'left))
+                   '(:wait 110) '(:speech "Left panel, ~/one, alpha, file, 125 bytes, modified May 10 11:04"))))))
+
+(ert-deftest emacsvox-eat-mc-file-operation ()
+  "Read the destination and distinguish adjacent options, state and buttons."
+  (emacsvox-eat-test--replay
+   80 12
+   (append (emacsvox-eat-test--mc-start)
+           (list '(:key f5)
+                 (emacsvox-eat-test--mc-box "Copy" '(" Copy files with mask:" " *" " to:" " ~/two/" nil
+                                         " [ ] Links        [x] Preserve" " [< OK >] [ Cancel ]") 3 7)
+                 '(:wait 110) '(:speech "Copy files with mask: *\nto: ~/two/")
+                 '(:key 9) "\e[8;22H" '(:wait 110) '(:speech "Links, unchecked")
+                 '(:key 32) "x\b" '(:wait 110) '(:speech "Links, checked")
+                 '(:key 9) "\e[8;39H" '(:wait 110) '(:speech "Preserve, checked")
+                 '(:key 9) "\e[9;24H" '(:wait 110) '(:speech "OK button")
+                 '(:key 9) "\e[9;32H" '(:wait 110) '(:speech "Cancel button")))))
+
+(ert-deftest emacsvox-eat-mc-visible-field ()
+  "Review the visible name and use normal input feedback within the field."
+  (let ((emacsvox-character-echo t) (emacsvox-word-echo nil))
+    (emacsvox-eat-test--replay
+     80 12
+     (append (emacsvox-eat-test--mc-start)
+             (list '(:key f7)
+                   (emacsvox-eat-test--mc-box "Create a new Directory"
+                              '(" Enter directory name:" " alpha" nil " [< OK >] [ Cancel ]") 1 6)
+                   '(:wait 110) '(:speech "Create a new Directory\nEnter directory name: alpha")
+                   '(:key left) "\b" '(:wait 110) '(:speech ?a)
+                   '(:key right) "\e[C" '(:wait 110) '(:speech "End of field")
+                   '(:key ?x) "x" '(:wait 110) '(:speech ?x)
+                   #'emacsvox-eat-speak-active-area
+                   '(:speech "Create a new Directory\nEnter directory name: alphax")
+                   '(:key 127) "\b \b" '(:wait 110) '(:speech deletion ?x))))))
+
 (provide 'emacsvox-eat-mc-tests)
 ;;; emacsvox-eat-mc-tests.el ends here
