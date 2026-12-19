@@ -123,6 +123,8 @@
   "Ordered private readers.  The first matching reader claims the evidence.
 For controls, :observe returns a context with :kind, :key an operation
 and :result a confirmed selection.  A missing selection keeps waiting.
+An optional :selection-id in a complete context identifies the same
+selection across refreshes that can arrive while sending a move.
 Selective readers propose plans with :launch or :interpret.  Their
 :track returns display changes and :resolve returns nil to yield, or
 an :outcome of waiting, quiet or results.  Only results carry ordered
@@ -389,13 +391,32 @@ Release the input field when a child takes over or the caller exits."
            (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output (plist-get activity :area)))
        (not (eq emacsvox-eat-verbosity 'terse))))
 
+(defun emacsvox-eat--selection-token (current previous area)
+  "Identify uninterrupted focus on the same selection in AREA.
+PREVIOUS must already match the reader and size of CURRENT. Reuse
+the same object only across complete observations. Returning to a
+selection after a gap or switch starts a new sequence."
+  (when-let* ((id (plist-get current :selection-id))
+              ((not (plist-get current :incomplete))))
+    (or (and (equal area (plist-get previous :area))
+             (equal id (plist-get previous :selection-id))
+             (plist-get previous :selection-token))
+        (list id))))
+
 (defun emacsvox-eat--activity-key (activity event action direction count)
   "Classify COUNT copies of EVENT with ACTION and DIRECTION in ACTIVITY."
   (let* ((method (emacsvox-eat--reader-property activity :key))
          (operation (and method (funcall method activity event action direction))))
     (if operation
-        (emacsvox-eat--when-delivered #'emacsvox-eat--begin-activity-action
-                                     activity operation action count)
+        (emacsvox-eat--stage-input
+         #'emacsvox-eat--begin-activity-action (list activity operation action count)
+         (when-let* (((eq operation 'move))
+                     (token (plist-get activity :selection-token)))
+           (lambda ()
+             (and (not emacsvox-eat--interaction-interrupted)
+                  (emacsvox-eat--automatic-eligible-p)
+                  (eq token (plist-get (emacsvox-eat--capturing-activity emacsvox-eat--screen-snapshot)
+                                       :selection-token))))))
       (emacsvox-eat--cancel-activity-action))
     operation))
 
@@ -539,7 +560,9 @@ continues to own its display when automatic feedback is disabled."
                               (and continuing (plist-get prior :direct))
                               (and old (not (plist-get old :alternate-screen))))))
              (parent (plist-get caller :parent))
-             (activity (append current (list :area area :direct direct :parent parent))))
+             (token (and eligible (emacsvox-eat--selection-token current same area)))
+             (activity (append current (when token (list :selection-token token))
+                               (list :area area :direct direct :parent parent))))
         (emacsvox-eat--cancel-submission)
         (unless same
           (emacsvox-eat--cancel-activity-action)

@@ -88,5 +88,50 @@
           #'emacsvox-eat-speak-active-area
           '(:speech "worker data, PID 26, CPU 2.4 percent, memory 1.2 percent")))))
 
+(defun emacsvox-eat-test--htop-interleave (frames fail)
+  "Render FRAMES during delivery of Down. If FAIL is set, reject the key."
+  (let ((send (eat-term-parameter eat-terminal 'input-function)))
+    (unwind-protect
+        (progn
+          (eat-term-set-parameter
+           eat-terminal 'input-function
+           (lambda (terminal bytes)
+             (dolist (frame frames)
+               (emacsvox-eat-test--process-chunks (list frame)))
+             (if fail (error "Failed send") (funcall send terminal bytes))))
+          (if fail (should-error (eat-self-input 1 'down))
+            (eat-self-input 1 'down)))
+      (eat-term-set-parameter eat-terminal 'input-function send))))
+
+(ert-deftest emacsvox-eat-htop-refresh-during-delivery ()
+  "A refresh during a send may change figures while preserving the selection."
+  (let ((refresh (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "1.8" "/bin/run arg")
+                         (emacsvox-eat-test--htop-row 26 "2.0" "worker data" t)))
+        (moved (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "2.4" "/bin/run arg" t)
+                       (emacsvox-eat-test--htop-row 26 "2.0" "worker data"))))
+    (dolist (case '(refresh several failed switched disappeared))
+      (ert-info ((format "During send %s" case))
+        (emacsvox-eat-test--replay
+         80 7
+         (append
+          (emacsvox-eat-test--htop-start "[0] 0:work*")
+          (list (lambda ()
+                  (emacsvox-eat-test--htop-interleave
+                   (pcase case
+                     ('several (list refresh (emacsvox-eat-test--htop
+                                               (emacsvox-eat-test--htop-row 17 "3.2" "/bin/run arg")
+                                               (emacsvox-eat-test--htop-row 26 "2.0" "worker data" t))))
+                     ('switched (list moved refresh))
+                     ('disappeared (list (emacsvox-eat-test--htop "" "") refresh))
+                     (_ (list refresh)))
+                   (eq case 'failed)))
+                '(:wait 100) '(:speech)
+                moved '(:wait 120)
+                (if (memq case '(refresh several))
+                    '(:speech "worker, PID 26, CPU 2.0 percent, memory 1.2 percent")
+                  '(:speech))
+                '(:wait 1000) '(:speech)
+                (list :sent (if (eq case 'failed) "\r" "\r\e[B")))))))))
+
 (provide 'emacsvox-eat-htop-tests)
 ;;; emacsvox-eat-htop-tests.el ends here

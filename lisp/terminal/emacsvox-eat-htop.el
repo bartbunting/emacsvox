@@ -74,7 +74,8 @@ program name for automatic feedback."
                         (when (string-match (rx (+ (not (any "/"))) string-end) word)
                           (match-string 0 word))
                       word)))
-    (list :pid pid :cpu cpu :memory memory :name name :row row :command-index index)))
+    (list :pid pid :cpu cpu :memory memory :name name :row row :command-index index
+          :selection-id (list pid name))))
 
 (defun emacsvox-eat--htop-highlight-p (runs start end)
   "Whether a single visible highlight covers START through END in RUNS."

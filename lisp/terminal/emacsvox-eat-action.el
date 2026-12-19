@@ -87,22 +87,30 @@ All updates must preserve its identity and original deadline."
 (defvar emacsvox-eat--prepared-input nil
   "Provisional application or shell operation for the current send.")
 
-(defun emacsvox-eat--when-delivered (function &rest arguments)
+(defun emacsvox-eat--stage-input (function arguments &optional still-current)
   "Run FUNCTION with ARGUMENTS once delivery is confirmed.
+After a redraw, require STILL-CURRENT to confirm continuous focus.
 When processing a delivered event directly there is no send to await."
   (if emacsvox-eat--preparing-input
       (setq emacsvox-eat--prepared-input
-            (list (current-buffer) emacsvox-eat--generation emacsvox-eat--update-serial function arguments))
+            (list (current-buffer) emacsvox-eat--generation emacsvox-eat--update-serial
+                  function arguments still-current))
     (apply function arguments)))
 
+(defun emacsvox-eat--when-delivered (function &rest arguments)
+  "Run FUNCTION with ARGUMENTS on delivery to the unchanged display."
+  (emacsvox-eat--stage-input function arguments))
+
 (defun emacsvox-eat--commit-input ()
-  "Apply a successful send only to its original terminal and display."
+  "Apply a successful send only to its original terminal and target."
   (when-let* ((pending emacsvox-eat--prepared-input))
     (setq emacsvox-eat--prepared-input nil)
-    (when (and (eq (car pending) (current-buffer))
-               (= (nth 1 pending) emacsvox-eat--generation)
-               (= (nth 2 pending) emacsvox-eat--update-serial))
-      (apply (nth 3 pending) (nth 4 pending)))))
+    (pcase-let ((`(,buffer ,generation ,serial ,function ,arguments ,still-current) pending))
+      (when (and (eq buffer (current-buffer))
+                 (= generation emacsvox-eat--generation)
+                 (or (= serial emacsvox-eat--update-serial)
+                     (and still-current (funcall still-current))))
+        (apply function arguments)))))
 
 (defun emacsvox-eat--record-action-evidence (action evidence)
   "Accumulate EVIDENCE only for the current ACTION without resetting its timer."
