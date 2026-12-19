@@ -701,7 +701,8 @@ the mode line and documentation. It still showed U-01 through U-05.
 - [[https://codeberg.org/Stebalien/emacs-eat/commit/ed3da9be954aaa7b87abc5bd218a3157c8fe3ad1][Stebalien]] and [[https://codeberg.org/fuzy/emacs-eat/commit/ca791925a9b6ada7bf55b121e1869ea2adcec91c][fuzy]] handled the wide character and border. Both
   lost the accent and failed the resize and scrollback cases.
 - [[https://github.com/blahgeek/emacs-eat/commits/lite/][blahgeek's lite branch]] removes password sending and paste support.
-  It was excluded from the execution checks.
+  The integration comparison on 16 December excluded it. The later
+  scrolling checks below tested its terminal code alone.
 
 The development version, both benthamite snapshots, teapotonmars,
 Stebalien and fuzy each passed 330 Emacsvox batch tests with the
@@ -730,10 +731,17 @@ All three passed the 200 display and cursor comparisons on Emacs
 process with only Compat and the test added. This check covers the
 scrolling bound only.
 
-[[https://elpa.nongnu.org/nongnu/eat.html][NonGNU ELPA]] lists Akib Azmain Turja as the package maintainer. Use
-[[https://codeberg.org/akib/emacs-eat/issues/111][issue 111]] to share the reproducer and link the related viewer report.
-[[https://codeberg.org/benthamite/emacs-eat/src/branch/combined-open-prs][Pablo Stafforini's combined branch]] can take the focused fix and
-test independently of the other changes in these forks.
+[[https://elpa.nongnu.org/nongnu/eat.html][NonGNU ELPA]] lists Akib Azmain Turja as the package maintainer.
+The latest commit on the [[https://codeberg.org/akib/emacs-eat/commit/c8d54d649872bfe7b2b9f49ae5c2addbf12d3b99][original master]] was dated 6 February 2025.
+The repository remained open and Akib [[https://www.reddit.com/r/emacs/comments/1t821vz/just_a_quick_eat_survey/][asked for feedback]] in 2026.
+Add the short example to [[https://codeberg.org/akib/emacs-eat/issues/111][issue 111]], link [[https://codeberg.org/akib/emacs-eat/issues/141][the viewer report]] and
+point to the existing fixes and tests.
+
+[[https://codeberg.org/benthamite/emacs-eat/src/branch/combined-open-prs][Pablo Stafforini's combined branch]] is a second destination. Its
+6 December 2026 revision still needs the correction. The fork
+accepts pull requests and has no separate issue tracker. Mention
+=@benthamite= on the original issue so both projects can use the
+same reproducer and credit the existing work.
 
 * Decisions
 
