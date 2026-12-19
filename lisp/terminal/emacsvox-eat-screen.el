@@ -136,6 +136,19 @@ Keep combining marks with their base.  Refuse cuts through a wide cell."
        ((and (memq 'background-color traits) background)
         (list :background background))))))
 
+(defun emacsvox-eat--range-highlight (runs start end)
+  "Return the common highlight across START up to END in ordered RUNS.
+Pass the remaining runs when scanning successive rows. A gap, a
+concealed cell or a change of highlight breaks the range."
+  (while (and runs (<= (cadar runs) start)) (setq runs (cdr runs)))
+  (when-let* (((< start end))
+              (signature (emacsvox-eat--highlight-signature (caddar runs))))
+    (while (and (< start end) runs
+                (<= (caar runs) start) (< start (cadar runs))
+                (equal signature (emacsvox-eat--highlight-signature (caddar runs))))
+      (setq start (cadar runs) runs (cdr runs)))
+    (and (>= start end) signature)))
+
 (defun emacsvox-eat--inverse-range-p (screen start end)
   "Whether adjacent inverse runs cover START through END exclusive in SCREEN.
 Restoring part of a caption can split the highlighting into several runs."

@@ -238,6 +238,19 @@
     (should (equal (plist-get (emacsvox-eat--mixer-describe louder nil) :rows)
                    '("Master, 61 percent, muted")))))
 
+(ert-deftest emacsvox-eat-highlight-spans-foreground-changes ()
+  "Count a marked file as one selection across differently coloured columns."
+  (let* ((mark '(:traits (background-color foreground-color)
+                 :face (:attributes ((:background . "focus") (:foreground . "mark")))))
+         (plain '(:traits (background-color) :face (:attributes ((:background . "focus")))))
+         (start (list '(0 4 (:traits (inverse-like))) (list 4 14 mark))))
+    (should (equal (emacsvox-eat--range-highlight
+                    (append start (list (list 14 20 plain))) 5 20)
+                   '(:background "focus")))
+    (dolist (end (list (list 15 20 plain) '(14 20 (:traits (inverse-like)))
+                       (list 14 20 (plist-put (copy-sequence plain) :traits '(concealed background-color)))))
+      (should-not (emacsvox-eat--range-highlight (append start (list end)) 5 20)))))
+
 (defun emacsvox-eat-reader-test--process-list (header process &optional tree)
   "Show HEADER and a highlighted PROCESS in list or TREE view."
   (let* ((rows (list header process "     24   1.0  0.1 other"

@@ -93,16 +93,6 @@ Retain only the first visible program name for automatic feedback."
     (list :pid pid :cpu cpu :memory memory :name name :row row :command-index index
           :selection-id (list pid name))))
 
-(defun emacsvox-eat--htop-highlight-p (runs start end)
-  "Whether a single visible highlight covers START through END in RUNS."
-  (let ((signature (emacsvox-eat--highlight-signature (caddar runs))))
-    (when signature
-      (while (and (< start end) runs
-                  (<= (caar runs) start) (< start (cadar runs))
-                  (equal signature (emacsvox-eat--highlight-signature (caddar runs))))
-        (setq start (cadar runs) runs (cdr runs)))
-      (>= start end))))
-
 (defun emacsvox-eat--htop-selection (screen first bottom columns tree)
   "Find one highlighted process in SCREEN from FIRST up to BOTTOM.
 Visit the ordered style runs once in list or TREE view. Reject ambiguous
@@ -115,7 +105,7 @@ selections even if only one of the rows has complete COLUMNS."
              for start = (aref starts row)
              do (while (and runs (<= (cadar runs) start)) (setq runs (cdr runs)))
              when (and (string-match-p (rx string-start (* blank) digit) line)
-                       (emacsvox-eat--htop-highlight-p runs start (+ start (length (string-trim-right line)))))
+                       (emacsvox-eat--range-highlight runs start (+ start (length (string-trim-right line)))))
              do (when found (cl-return nil))
              (setq found (emacsvox-eat--htop-process line row columns tree))
              (unless found (cl-return nil))
