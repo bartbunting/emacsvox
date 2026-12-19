@@ -510,7 +510,8 @@ Interactive prefix arg speaks buffer info."
         (or
          (bound-and-true-p outline-minor-mode) (bound-and-true-p folding-mode))
       (emacsvox-icon 'ellipses))
-    (when (and visual-line-mode (not global-visual-line-mode)) (sox-chime 2 2))
+    (when (and visual-line-mode (not global-visual-line-mode))
+      (emacsvox-icon 'visual-line-local))
     (when emacsvox-mail-alert (emacsvox-mail-alert-user))
     (when (and mode-line-process
                (> (length (format-mode-line mode-line-process)) 0))
@@ -543,7 +544,8 @@ Interactive prefix arg speaks buffer info."
              (when (or (eq major-mode 'shell-mode)
                        (eq major-mode 'comint-mode))
                (abbreviate-file-name default-directory))))
-        (when (> window-count 1) (emacsvox--sox-multiwindow))
+        (when-let* ((cue (emacsvox-speak--window-cue)))
+          (emacsvox-icon cue))
         (setq window-count ;;; int->string
               (when (> window-count 1) (number-to-string window-count)))
         (cond
@@ -884,16 +886,18 @@ When you check an empty header, report the buffer name and time."
                          (emacsvox-speak--formatted-header)))
                ;; Capture header protection before recording the item sound.
                (destination (or emacsvox-speak--prepared-destination
-                                (emacsvox-speak--destination-header header))))
-          (when (cdr (window-list)) (emacsvox--sox-multiwindow))
+                                (emacsvox-speak--destination-header header)))
+               (cue (emacsvox-speak--window-cue)))
           (if emacsvox-speak--destination-started
-              (tts-speak (emacsvox-speak--with-window-position destination))
+              (progn
+                (when cue (emacsvox-icon cue))
+                (tts-speak (emacsvox-speak--with-window-position destination)))
             (emacsvox-speak--notify-header
              (if (and (called-interactively-p 'any)
                       (string-blank-p (emacsvox-aural--feedback-copy header)))
                  (emacsvox-speak--brief-buffer-status)
                header)
-             (delq nil (list emacsvox-speak--header-leading-icon 'item)))))
+             (delq nil (list cue emacsvox-speak--header-leading-icon 'item)))))
       (emacsvox-speak--notify-header
        (emacsvox-speak--brief-buffer-status)
        (when emacsvox-speak--header-leading-icon

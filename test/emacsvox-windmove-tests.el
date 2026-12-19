@@ -55,7 +55,6 @@
       (let ((windmove-wrap-around t) speech)
         (cl-letf (((symbol-function 'tts-stop) #'ignore)
                   ((symbol-function 'emacsvox-icon) #'ignore)
-                  ((symbol-function 'sox-gen-cmd) #'ignore)
                   ((symbol-function 'tts-speak) (lambda (text &rest _) (push text speech))))
           (call-interactively #'windmove-right)
           (call-interactively #'windmove-right)

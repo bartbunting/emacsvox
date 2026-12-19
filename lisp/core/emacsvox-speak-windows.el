@@ -37,7 +37,6 @@
 (require 'tts-speak)
 (require 'emacsvox-aural-source)
 (require 'emacsvox-aural-submission)
-(require 'sox-gen)
 
 (defvar emacsvox-speak-messages)
 (defvar emacsvox-last-message)
@@ -72,8 +71,8 @@ share a position, distinguish them in the frame's normal window order."
                       (length windows))
             name))))))
 
-(defun emacsvox--sox-multiwindow ()
-  "Cue the selected window's position in a split frame."
+(defun emacsvox-speak--window-cue ()
+  "Return the position cue for the selected window, or nil."
   ;; The root excludes the minibuffer and includes the space taken by
   ;; fringes and scroll bars.  Either child can get the odd row or column.
   (pcase-let* ((`(,x0 ,y0 ,x1 ,y1) (window-edges (frame-root-window)))
@@ -83,32 +82,17 @@ share a position, distinguish them in the frame's normal window order."
                (half-width (<= (abs (- (* 2 (- r x)) (- x1 x0))) 1))
                (half-height (<= (abs (- (* 2 (- b y)) (- y1 y0))) 1)))
     (cond
-     ((and top bottom left right) "")
+     ((or (window-minibuffer-p) (and top bottom left right)) nil)
      ((and top bottom left)
-      (if half-width (sox-multiwindow nil 2 "pluck") (sox-multiwindow))
-      'left-half)
+      (if half-width 'window-left-half 'window-left))
      ((and top bottom right)
-      (if half-width (sox-multiwindow t 2 "pluck") (sox-multiwindow 'swap))
-      'right-half)
-     ((and left right top)
-      (sox-multiwindow nil 2)
-      'top-half)
-     ((and left right bottom)
-      (sox-multiwindow nil 1.3)
-      'bottom-half)
-     ((and half-width half-height top left)
-      (sox-multiwindow nil 2.5)
-      'top-left)
-     ((and half-width half-height top right)
-      (sox-multiwindow t 2.5)
-      'top-right)
-     ((and half-width half-height bottom left)
-      (sox-multiwindow nil 0.9)
-      'bottom-left)
-     ((and half-width half-height bottom right)
-      (sox-multiwindow 'swap 0.9)
-      'bottom-right)
-     (t ""))))
+      (if half-width 'window-right-half 'window-right))
+     ((and left right top) 'window-top)
+     ((and left right bottom) 'window-bottom)
+     ((and half-width half-height top left) 'window-top-left)
+     ((and half-width half-height top right) 'window-top-right)
+     ((and half-width half-height bottom left) 'window-bottom-left)
+     ((and half-width half-height bottom right) 'window-bottom-right))))
 
 ;;;   Using emacs's windows usefully:
 
@@ -278,10 +262,12 @@ displayed buffers."
                         (propertize (format "%d %d" bottom right) 'personality 'voice-bolden))))
             emacsvox-aural-facts-property (emacsvox-aural--buffer-entry-facts buffer)
             emacsvox-aural-object-property (list 'window index))))
-         (emacsvox-aural-submission-module 'core)
-         (emacsvox-aural-submission-occasion 'inspection))
-    (emacsvox--sox-multiwindow)
-    (tts-speak (concat description (string-join entries " ")))))
+         (cue (emacsvox-speak--window-cue)))
+    (emacsvox-aural-submit
+     (concat description (string-join entries " "))
+     :module 'core :occasion 'inspection :lane 'main
+     :interruption-policy (if tts-stop-immediately 'lane 'none)
+     :compatibility-actions (when cue (list (emacsvox-aural-compatibility-icon cue))))))
 
 (defun emacsvox-speak--window-labels ()
   "Pair each safe label with a window, in a stable order for repeats."

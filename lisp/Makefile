@@ -665,7 +665,7 @@ core/emacsvox-speak-presentation.elc: speech/tts-speak.elc
 core/emacsvox-speak-completion.elc: speech/tts-speak.elc
 core/emacsvox-speak-messages.elc: speech/tts-speak.elc
 core/emacsvox-speak-time.elc: speech/tts-speak.elc core/emacsvox-speak-messages.elc aural/sox-gen.elc
-core/emacsvox-speak-windows.elc: speech/tts-speak.elc aural/emacsvox-aural-source.elc aural/sox-gen.elc
+core/emacsvox-speak-windows.elc: speech/tts-speak.elc aural/emacsvox-aural-source.elc aural/emacsvox-aural-submission.elc
 core/emacsvox-speak-status.elc: speech/tts-speak.elc core/emacsvox-speak-time.elc core/emacsvox-speak-windows.elc
 core/emacsvox-speak-navigation.elc: speech/tts-speak.elc aural/emacsvox-aural-source.elc core/emacsvox-speak-status.elc
 core/emacsvox-speak-filters.elc: speech/tts-speak.elc

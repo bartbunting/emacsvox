@@ -228,8 +228,7 @@
          events)
     (unwind-protect
         (save-window-excursion
-          (cl-letf (((symbol-function 'emacsvox--sox-multiwindow) #'ignore)
-                    ((symbol-function 'tts-voice-reset-code) (lambda () ""))
+          (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
                     ((symbol-function 'process-send-string)
                      (lambda (p text)
                        (when (eq p tts-speaker-process)
