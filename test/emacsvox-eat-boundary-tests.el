@@ -139,8 +139,11 @@ Use the declared argument lists so this also covers unloaded profiles."
             (error "Missing explanation in %s for %s" kind reason)))))
     callbacks))
 
-(defun emacsvox-eat-boundary--reader-references (forms)
-  "Expose the quoted dispatch table in FORMS to the dependency check."
+(defun emacsvox-eat-boundary--reader-references (forms owners routes)
+  "Expose the quoted dispatch table in FORMS to the dependency check.
+Use definition OWNERS to record which library coordinates each reader
+in ROUTES. A control owns its observer and a selective reader its launch.
+Profiles split detection, editing and presentation across libraries."
   (let ((definitions (make-hash-table :test #'eq)) table)
     (dolist (item forms)
       (pcase (cadr item)
@@ -148,6 +151,10 @@ Use the declared argument lists so this also covers unloaded profiles."
         ('defconst (when (eq (caddr item) 'emacsvox-eat--readers) (setq table item)))))
     (let ((readers (cadr (cadddr table))))
       (should (consp readers))
+      (dolist (reader readers)
+        (when-let* ((entry (or (plist-get (cdr reader) :observe)
+                               (plist-get (cdr reader) :launch))))
+          (puthash (gethash entry owners) (car table) routes)))
       (mapcar (lambda (name) (list (car table) 'function name))
               (emacsvox-eat-boundary--callbacks readers definitions)))))
 
@@ -167,16 +174,17 @@ Use the declared argument lists so this also covers unloaded profiles."
     (should-error (emacsvox-eat-boundary--callbacks (list reader) functions))))
 
 (ert-deftest emacsvox-eat-dependencies-are-acyclic ()
-  "Include calls, function references and deferred loads in the dependency graph."
+  "Reject cycles and direct calls that bypass reader coordination."
   (let ((forms (emacsvox-eat-boundary--forms))
         (owners (make-hash-table :test #'eq))
+        (routes (make-hash-table :test #'eq))
         (edges (make-hash-table :test #'eq))
         (done (make-hash-table :test #'eq)))
     (dolist (item forms)
       (puthash (car item) nil edges)
       (when (memq (cadr item) '(defun defmacro defsubst cl-defun))
         (puthash (caddr item) (car item) owners)))
-    (dolist (item (append (emacsvox-eat-boundary--reader-references forms) forms))
+    (dolist (item (append (emacsvox-eat-boundary--reader-references forms owners routes) forms))
       (let ((library (car item)))
         (emacsvox-eat-boundary--walk
          (cdr item)
@@ -188,6 +196,9 @@ Use the declared argument lists so this also covers unloaded profiles."
                     ('function (gethash (cadr form) owners))
                     (_ (gethash (car form) owners)))))
              (when (and target (not (eq target library)) (not (eq (gethash target edges 'absent) 'absent)))
+               (when-let* ((coordinator (gethash target routes))
+                           ((not (eq library coordinator))))
+                 (ert-fail (list library 'bypasses coordinator 'to-call target)))
                (cl-pushnew target (gethash library edges))))))))
     (should (memq 'emacsvox-eat-core (gethash 'emacsvox-eat edges)))
     (cl-labels ((visit (library path)

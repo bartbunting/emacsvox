@@ -395,7 +395,7 @@ Release the input field when a child takes over or the caller exits."
        (not (eq emacsvox-eat-verbosity 'terse))))
 
 (defun emacsvox-eat--selection-token (current previous area)
-  "Return (IDENTITY . STARemacsvox-eat-test--TIME) for uninterrupted focus in AREA.
+  "Return (IDENTITY . START-TIME) for uninterrupted focus in AREA.
 PREVIOUS must already match the reader and size of CURRENT. Reuse
 the same object only across complete observations. Returning to a
 selection after a gap or switch starts a new sequence."
