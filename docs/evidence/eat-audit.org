@@ -539,8 +539,10 @@ versions. The time limit for real typing is unchanged.
 
 * Upstream limitations
 
-These results concern the stable EAT 0.9.4 package. A different test
-dependency does not change an existing installation.
+These results describe the original EAT 0.9.4 package. The optional
+[[*Checking the local EAT fixes][local fixes]] address U-01, U-04 through U-07, U-09 and U-10. Separate
+combining marks and small scrollback limits remain limitations. The
+[[*U-08. Medium. Empty Return in line mode. Workaround in 39a1edbc4.][empty Return workaround]] is independent of the package fixes.
 
 ** U-01. High. EAT 0.9.4 can stall at a wide character.
 
@@ -551,7 +553,8 @@ original test packages exceeded a three-second limit in the failing case.
 The writer cannot fit the character, so it advances neither input nor
 cursor. It waits for the cursor to pass the edge before wrapping.
 This also happened on Emacs 30.2 and 31.1. Avoid reproducing it in a
-working session. An upstream fix has been proposed.
+working session. The [[file:eat-wide-character.patch][wide character fix]] wraps before the character
+when possible and skips it when it cannot fit.
 
 ** U-02. Medium. Zero-width accents are discarded by EAT.
 
@@ -577,7 +580,8 @@ official copies stopped processing the update before the word reached
 speech. EAT tried to replace an ASCII character in a string with a
 larger character. Emacs 31.1 also rejected the operation in EAT alone.
 Emacs 30.2 and the combined fork rendered the text. In graphical Emacs
-the fork passed the entire line to speech.
+the fork passed the entire line to speech. The [[file:eat-dec-graphics.patch][graphics fix]] builds a
+new string for the converted characters.
 
 ** U-05. High. Shrinking a window can move the application cursor.
 
@@ -586,7 +590,8 @@ cursor in “first”, current-row review suddenly read “second” and the
 next character appeared there. EAT only restored the cursor if it
 deleted lower lines. Both official copies failed in EAT alone and in
 a graphical terminal. The combined fork kept the cursor on “first”
-and wrote the next character there.
+and wrote the next character there. The [[file:eat-resize.patch][resize fix]] restores the
+cursor even when EAT keeps every line.
 
 ** U-06. High. Reverse video can defeat concealment.
 
@@ -596,7 +601,9 @@ include it. With no explicit background, EAT swaps the default colours
 without hiding the characters. In graphical Emacs 30.2, 31.0.90 and
 31.1, both packages alone rendered the same colours and properties as
 an ordinary highlight. Suppressing all such text would hide selections.
-The guide warns about this in =bfaaf8cec=.
+The [[file:eat-conceal.patch][colour fix]] resolves concealment first. Tests check both orders of
+the two attributes, independent resets and explicit colours. Visible
+selections must remain available for speech and review.
 
 ** U-07. High. A split cursor change can discard output.
 
@@ -608,13 +615,13 @@ either direction worked. Both packages failed in EAT alone and in
 graphical terminals on all three Emacs versions. Check the result
 before retrying a command. The guide warns about this in =b1d28fb2b=.
 
-[[https://codeberg.org/teapotonmars/emacs-eat/commit/88d371030699c9b3a0f7a3501db442bbc1fa43dd][The parser correction from teapotonmars]] restored the confirmation.
+[[https://codeberg.org/teapotonmars/emacs-eat/commit/88d371030699c9b3a0f7a3501db442bbc1fa43dd][Emma Liddell's parser correction]] restored the confirmation. The
+[[file:eat-split-csi.patch][local patch]] keeps that change to =eat.el=.
 A temporary copy of the combined package with that change passed 64
 EAT tests from source and byte-code, all 344 Emacsvox EAT batch tests
 available at that point, two graphical tests and the border, resize
 and wide character checks on Emacs 31.0.90. The trial left both
-the installed package and the test pin unchanged. Prioritise this
-fix upstream.
+the installed package and the test pin unchanged.
 
 ** U-09. High. Editing lines in a lower pane can damage the display.
 
@@ -641,7 +648,7 @@ insert and delete. On Emacs 31.0.90 the original 0.9.4 package and
 the pinned revision passed 80 of 200 display comparisons. Both
 passed all 200 after the change.
 
-The [[*Checking both EAT patches][verification steps]] also cover deletion through the bottom
+The [[*Checking the local EAT fixes][verification steps]] also cover deletion through the bottom
 margin, which needs a second correction.
 
 ** U-10. High. Deleting through the bottom margin can add a row or fail.
@@ -676,7 +683,134 @@ on EAT 0.9.4. Zhao's first change reduced that to six. With both
 changes all 48 passed. The [[file:../../test/eat-scroll-region.el][standalone tests]] also check the cursor
 and the background of replacement cells.
 
-** Checking both EAT patches
+** Checking the local EAT fixes
+
+The [[file:../../etc/eat-patches.json][patch list]] records the SHA-256 digest of NonGNU ELPA's original
+=eat.el= and the result after each change. Start with a trusted EAT
+0.9.4 package. The [[file:../../utils/emacsvox-eat-patches.py][tool]] recognises the original and each intermediate
+version, including the earlier two scrolling fixes.
+It leaves unknown versions and local edits alone. The [[file:../../test/integration-dependencies.json][test dependency]]
+stays separate. The same version string can identify different code.
+
+The first two changes are the scrolling corrections described above.
+The next three come from Pablo Stafforini's changes for [[https://codeberg.org/benthamite/emacs-eat/commit/2c76bb39d8459d644e50b9dcecf7bfadaf03853a][DEC graphics]],
+[[https://codeberg.org/benthamite/emacs-eat/commit/841b92e7a328a9c0d1d076b17afc763ad2412598][wide characters]] and [[https://codeberg.org/benthamite/emacs-eat/commit/c10a9b8d6c2e0b6cf98b98d1232ce8d00bd13cc8][resizing]]. Liddell's parser correction and the
+local colour fix complete the series. Each patch changes EAT itself.
+The speech readers continue to work from the rendered display.
+
+*** Check, apply and restore
+
+Use the Emacsvox checkout with Python 3, GNU =patch=, Emacs 30.2 or
+later and the installed Compat package. The Make targets use the Emacs
+selected in =local.mk=. The tool looks up EAT and Compat in the
+launcher's ELPA directory, normally =~/.emacs.d/elpa=. Set
+=EMACSVOX_PACKAGE_DIRECTORY= to choose another package root.
+
+1. Run =make eat-patches-check=. Check the reported path before making
+   changes. A nonzero result can mean the installation needs attention
+   or the source is unknown. The check never applies a patch.
+2. For recognised source, run =make eat-patches-apply=. The tool applies
+   each missing patch to a private copy with no fuzz, checks the digest
+   after each step and tests both source and byte-code in fresh Emacs
+   processes. It saves and verifies the previous files before replacing
+   them. If the installed byte-code fails its test, the tool restores
+   the previous files. A repeat run verifies a matching installation
+   without rewriting it.
+3. Start a fresh Emacs. The change affects every profile sharing this
+   package. To undo it, use the printed backup directory in
+   ~make eat-patches-restore EAT_BACKUP="directory"~ and start a fresh
+   Emacs again. Restore checks the package path, saved files and
+   current contents. It refuses to overwrite a subsequent change.
+
+Backups are under =$XDG_STATE_HOME/emacsvox/eat=, normally
+=~/.local/state/emacsvox/eat=. Each holds a manifest and the previous
+source, byte-code and installation record where those files existed.
+The record =.emacsvox-eat.json= lives alongside the versioned package
+directory so it can survive a package upgrade. It records the Emacs
+version and the two file digests. Run =make eat-patches-test= to check
+the updater and recovery paths in a disposable package tree.
+
+*** Check an upgrade
+
+The [[file:../../lisp/terminal/emacsvox-eat-installation.el][installation check]] runs once per Emacs session when both EAT and
+its speech integration are loaded. It uses the location of the loaded
+EAT library. Without a record in that package root it stays quiet.
+A missing or changed file or an unreadable record produces one message
+and one notification, even when ordinary message speech is off. No
+terminal input, subprocess, patching or per-buffer check is involved.
+
+Run =make eat-patches-check= again. For an unfamiliar release or fork,
+use =make eat-patches-probe= to exercise the source without installing
+anything. To select the files explicitly, run the following from the
+checkout with the paths to Emacs and the two source directories.
+
+#+begin_src sh
+python3 utils/emacsvox-eat-patches.py probe --emacs "$EMACS" \
+  --eat-dir "$EAT_DIR" --compat-dir "$COMPAT_DIR"
+#+end_src
+
+Use trusted code. The probe loads it in a fresh Emacs with an external
+20-second timeout because the wide character failure can block quitting.
+It runs the [[file:../../test/eat-display.el][display and parser tests]] and the [[file:../../test/eat-scroll-region.el][scrolling tests]] with
+Emacsvox unloaded. The wide character test runs last. If it stalls, the
+report names it and shows which earlier checks passed or failed. An
+empty suite or a skipped check prevents installation.
+
+A pass covers these examples only. To stop tracking a package after
+verifying a replacement, move the record out of that ELPA directory.
+Retain the backup separately.
+
+Before supporting another release, test an untouched copy, compare the
+failures with the original evidence and drop any redundant patches.
+Review the remaining changes against the new source, preserve their
+attribution and update the package name and digests in the patch list.
+Recheck each intermediate result, both Emacs versions, the upstream
+tests and the Emacsvox integration. Keep the pinned tests independent.
+
+*** Results with all seven fixes
+
+On 2026-12-19, the two scrolling fixes alone still left four failing
+display tests on Emacs 31.0.90. The fifth, the wide character case,
+exceeded three seconds. After the additional fixes, all eight tests
+passed. The following totals include the upstream suite, the applicable
+upstream regression cases and the eight standalone tests. Each result
+held for both source and byte-code on Emacs 30.2 and 31.0.90. All three
+comparisons used disposable copies. The combined revision already had
+the graphics, wide character and resize changes.
+
+| EAT source with fixes       | Passed |
+|-----------------------------+--------|
+| NonGNU ELPA 0.9.4           |  69/69 |
+| Upstream =c8d54d649=        |  69/69 |
+| Combined =c10a9b8d6=        |  74/74 |
+
+In a graphical WSL launcher, the word “saved” survived both a border
+and a split cursor instruction. Shrinking the display retained the
+cursor row and the wide character wrapped. A highlighted selection
+remained readable on either side of concealed text. The concealed
+characters stayed out of speech, explicit review and retained screens.
+
+With patched 0.9.4, 777 Emacsvox EAT batch tests and three graphical
+tests passed from source and byte-code on both Emacs versions. The
+unchanged test dependency on 31.0.90 passed the separate integration
+suite of 1,391 batch tests and 36 graphical tests in both runs. It
+still failed five of the eight standalone tests, covering concealment,
+split cursor instructions and all three scrolling cases. Keep both
+sets of checks when evaluating an upgrade.
+
+The WSL launcher repeated all 237 [[file:terminal-modularisation.org::*Following two file panels][Midnight Commander checks]] in lower
+tmux and GNU Screen panes. Omnivox completed synthesis and playback
+on a null device for all 123 numbered speech requests. The two
+unnumbered requests were sounds. Listening remains a separate check.
+
+In fresh graphical sessions a simulated replacement produced one
+message and one spoken notification in either load order. A second
+terminal stayed quiet. The unchanged installation and a package root
+without a record produced no warning. The updater's 12 checks passed
+on both Emacs versions. The restored source and byte-code matched
+the earlier two-patch installation byte for byte.
+
+*** Reproduce the earlier scrolling comparison
 
 Use a disposable source copy. Set =EAT_DIR= to the directory
 containing =eat.el= and =COMPAT_DIR= to the directory containing
@@ -699,9 +833,7 @@ check_eat_region
 
 To reproduce the failures, run =check_eat_region= before the first
 patch and again between the two. After the first patch, only
-=eat-scroll-test-delete-through-bottom= should fail on 0.9.4. A
-package upgrade can replace local changes. Test the new version
-before reapplying either patch.
+=eat-scroll-test-delete-through-bottom= should fail on 0.9.4.
 
 With both patches, 0.9.4, upstream master and the pinned combined
 revision passed all 248 cases on Emacs 30.2 and 31.0.90. The following
@@ -716,7 +848,7 @@ The only failure, =eat-test-character-sets=, also occurred on
 unchanged upstream master. The comparison used a copy of the
 pinned dependency.
 
-With patched 0.9.4 installed, the WSL launcher passed the 248
+With just the two scrolling fixes installed, the WSL launcher passed the 248
 display checks and 237 [[file:terminal-modularisation.org::*Following two file panels][Midnight Commander checks]] in lower tmux
 and GNU Screen panes. All 123 numbered speech requests completed
 playback on a null audio device. This verified the speech path
@@ -1038,9 +1170,9 @@ echo in its own buffer and checks the first eight rows and exact
 omission count. If the earlier error recurs, record input, redraws
 and changes of focus in a disposable terminal.
 
-Only the tests use the combined package by default. Existing stable
-installations retain the limitations listed above. The local SSH test
-leaves host-specific prompts and terminal configuration for a separate
+Only the tests use the combined package by default. The [[*Checking the local EAT fixes][local fixes]]
+for stable installations are optional. The local SSH test leaves
+host-specific prompts and terminal configuration for a separate
 listening session.
 
 * Follow-up on Enter inside tmux
