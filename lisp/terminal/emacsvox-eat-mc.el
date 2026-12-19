@@ -130,8 +130,8 @@ The colour of marked text follows the current skin."
               (point (emacsvox-eat--column-index text (max 0 (- column 2)))))
     (list :field (substring text 0 (max point (length (string-trim-right text)))) :point point)))
 
-(defun emacsvox-eat--mc-panel (screen top bottom)
-  "Find the current file panel in SCREEN between TOP and BOTTOM."
+(defun emacsvox-eat--mc-panel (screen top bottom starts)
+  "Use row STARTS to find the current panel in SCREEN between TOP and BOTTOM."
   (when-let* ((command (emacsvox-eat--mc-command screen bottom))
               (rows (plist-get screen :rows))
               (panels (emacsvox-eat--mc-columns (nth (+ top 2) rows)))
@@ -139,8 +139,6 @@ The colour of marked text follows the current skin."
                             for line in (nthcdr (+ top 3) rows)
                             when (string-match-p (rx string-start (any "├|+") (+ (any "─-"))) line)
                             return i))
-              (starts (emacsvox-eat--row-start-offsets (plist-get screen :text)))
-              ((< end (length starts)))
               (runs (plist-get screen :styles))
               (picked (emacsvox-eat--mc-selection rows panels starts runs (+ top 3) end))
               (panel (car picked))
@@ -206,7 +204,11 @@ The colour of marked text follows the current skin."
     (append (list :kind 'mc :exit-row (1- bottom))
             (or (and (/= (or (plist-get screen :cursor-row) -1) (- bottom 2))
                      (emacsvox-eat--mc-dialogue screen top bottom))
-                (emacsvox-eat--mc-panel screen top bottom) '(:incomplete t)))))
+                (when-let* ((starts (emacsvox-eat--row-start-offsets (plist-get screen :text)))
+                            ((<= bottom (length starts))))
+                  (or (emacsvox-eat--mc-menu screen top bottom starts)
+                      (emacsvox-eat--mc-panel screen top bottom starts)))
+                '(:incomplete t)))))
 
 (defun emacsvox-eat--mc-key (activity event action direction)
   "Classify EVENT, ACTION and DIRECTION for the visible control in ACTIVITY."
@@ -224,12 +226,14 @@ The colour of marked text follows the current skin."
   "Return a confirmed result for OPERATION from BEFORE to AFTER."
   (pcase (plist-get after :role)
     ('panel (emacsvox-eat--mc-panel-result before after operation))
+    ('menu (emacsvox-eat--mc-menu-result before after operation))
     ('dialogue (emacsvox-eat--mc-dialogue-result before after operation))))
 
 (defun emacsvox-eat--mc-describe (activity _screen)
   "Describe the selected item in ACTIVITY for explicit review."
   (pcase (plist-get activity :role)
     ('panel (list :text (emacsvox-eat--mc-file-description activity t t)))
+    ('menu (list :text (emacsvox-eat--mc-menu-result nil activity 'review)))
     ('dialogue (list :text (emacsvox-eat--mc-dialogue-result nil activity 'review)))))
 
 (provide 'emacsvox-eat-mc)

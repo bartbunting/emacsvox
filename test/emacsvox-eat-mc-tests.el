@@ -161,5 +161,32 @@
                    '(:speech "Create a new Directory\nEnter directory name: alphax")
                    '(:key 127) "\b \b" '(:wait 110) '(:speech deletion ?x))))))
 
+(defun emacsvox-eat-test--mc-menu (selection)
+  "Draw the File menu with SELECTION highlighted above the active panel."
+  (let ((rows (emacsvox-eat-test--mc-panels 'parent)))
+    (setcar rows "  Left    \e[37;40m File \e[37;44m    Command     Options     Right")
+    (concat
+     (emacsvox-eat-test--mc-draw rows)
+     (when selection
+       (concat "\e[2;10H┌────────────────┐"
+               "\e[3;10H│" (if (memq selection '(first both)) "\e[37;40m" "\e[37;46m")
+               " View      F3   \e[m│"
+               "\e[4;10H│" (if (memq selection '(second both)) "\e[37;40m" "\e[37;46m")
+               " Copy      F5   \e[m│"
+               "\e[5;10H└────────────────┘\e[11;3H")))))
+
+(ert-deftest emacsvox-eat-mc-menu ()
+  "Follow the highlight while the cursor stays in the command field."
+  (emacsvox-eat-test--replay
+   80 12
+   (append (emacsvox-eat-test--mc-start)
+           (list '(:key f9) (emacsvox-eat-test--mc-menu nil) '(:wait 110) '(:speech "File menu")
+                 '(:key down) (emacsvox-eat-test--mc-menu 'first) '(:wait 110) '(:speech "View, F3")
+                 '(:key down) (emacsvox-eat-test--mc-menu 'both) '(:wait 110) '(:speech)
+                 (emacsvox-eat-test--mc-menu 'second) '(:wait 110) '(:speech "Copy, F5")
+                 #'emacsvox-eat-speak-active-area '(:speech "File menu, Copy, F5")
+                 '(:key f10) (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-panels 'parent))
+                 '(:wait 110) '(:speech "Left panel, ~/one, Parent directory, modified May 10 11:04")))))
+
 (provide 'emacsvox-eat-mc-tests)
 ;;; emacsvox-eat-mc-tests.el ends here
