@@ -2192,23 +2192,15 @@ the status above the shell."
   "Return a test reader for a known PRIMARY and CONTINUATION prompt pair.
 The fixture supplies the caller.  It need not guess the running program."
   (cl-labels
-      ((plan (screen returning)
-         (let ((direct (if returning (plist-get (plist-get screen :activity) :direct)
-                         (not (plist-get screen :alternate-screen)))))
-           (list :operation (if returning 'return 'submit) :track t :origin screen
-                 :timeout 'completion
-                 :before (list :kind 'sample-repl :direct direct
-                               :area (emacsvox-eat--application-area screen direct)))))
-       (launch (screen _input)
+      ((launch (screen _input)
          (when-let* ((row (plist-get screen :cursor-row))
                      (line (nth row (plist-get screen :rows)))
                      ((or (string-prefix-p primary line) (string-prefix-p continuation line))))
-           (plan screen nil)))
-       (interpret (screen event _action _direction count)
-         (when (and (= count 1) (eq event ?q)
-                    (eq (plist-get (plist-get screen :activity) :kind) 'pager))
-           (plan screen t)))
-       (resolve (action screen now)
+           (let ((direct (not (plist-get screen :alternate-screen))))
+             (list :operation 'submit :track t :origin screen :timeout 'completion
+                   :before (list :kind 'sample-repl :direct direct
+                                 :area (emacsvox-eat--application-area screen direct))))))
+       (resolve (action screen _now)
          (let* ((before (plist-get action :before))
                 (origin (plist-get action :origin))
                 (start (plist-get origin :cursor-row))
@@ -2218,13 +2210,11 @@ The fixture supplies the caller.  It need not guess the running program."
                 (line (and end (nth end rows))))
            (when (emacsvox-eat--same-area-p (plist-get before :area)
                                (emacsvox-eat--application-area screen (plist-get before :direct)))
-             (or (and (not returning) (emacsvox-eat--pager-result action origin screen now))
-                 (when (and (emacsvox-eat--visible-cursor-p screen)
-                            (or (equal line primary) (equal line continuation))
-                            (= (string-width line) (plist-get screen :cursor-column))
-                            (or returning
-                                (and (< start end)
-                                     (equal (nth start rows) (nth start (plist-get origin :rows))))))
+             (when (or returning (equal (nth start rows) (nth start (plist-get origin :rows))))
+               (if (and (emacsvox-eat--visible-cursor-p screen)
+                        (or (equal line primary) (equal line continuation))
+                        (= (string-width line) (plist-get screen :cursor-column))
+                        (or returning (< start end)))
                    (let ((results (list (if (equal line primary)
                                             (list 'prompt 'ready line)
                                           '(selection continuation "Continuation")))))
@@ -2232,9 +2222,9 @@ The fixture supplies the caller.  It need not guess the running program."
                        (push (list 'output 'collected-output
                                    (emacsvox-eat--list-slice rows (1+ start) end))
                              results))
-                     (list :outcome 'results :results results)))
-                 '(:outcome waiting))))))
-    (list 'sample-repl :selective t :launch #'launch :interpret #'interpret :resolve #'resolve)))
+                     (list :outcome 'results :results results))
+                 '(:outcome waiting)))))))
+    (list 'sample-repl :selective t :launch #'launch :resolve #'resolve)))
 
 (ert-deftest emacsvox-eat-sample-repl-replies ()
   "Distinguish Python and psql continuations, reply text and ready prompts."
@@ -2412,6 +2402,53 @@ The fixture supplies the caller.  It need not guess the running program."
            '(:key ?y) "y" '(:wait 110) '(:speech ?y)
            '(:key 13) "\r\nanswer\r\nlab=> " '(:wait 150)
            '(:speech "answer" "psql, lab") '(:sent "\rx\r \rqy\r"))
+     (if status 6 5))))
+
+(ert-deftest emacsvox-eat-interpreter-pager-return-in-another-window ()
+  "A similar prompt in another window cannot answer the pager's quit key."
+  (dolist (delay '(0 30 120 1500))
+    (dolist (other '("host$ " "lab=> "))
+      (ert-info ((format "Switch to %S after %d ms" other delay))
+        (emacsvox-eat-test--interpreter
+         "[0] 0:work*" "psql"
+         (list "\r\nlab=> " '(:wait 120) '(:speech "psql, lab")
+               '(:key ?x) "x" '(:wait 120) '(:speech ?x) '(:key 13)
+               "\e[Hone\e[K\r\ntwo\e[K\r\nthree\r\nfour\r\n:"
+               '(:wait 140) '(:speech "one\ntwo\nthree\nfour")
+               '(:key ?q) (list :wait delay) '(:speech)
+               (concat "\e[2J\e[H" other "\e[6;1H[0] 0:work- 1:test*\e[1;7H")
+               '(:wait 360) '(:speech "Window 1, test")
+               (lambda ()
+                 (should-not (plist-get emacsvox-eat--screen-snapshot :reader-field))
+                 (should-not (plist-get emacsvox-eat--screen-snapshot :activity)))
+               '(:wait 4000) '(:speech) '(:sent "\rx\rq"))
+         6)))))
+
+(ert-deftest emacsvox-eat-interpreter-pager-early-key ()
+  "An early page turn keeps the caller without retaining the query or page."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (emacsvox-eat-test--interpreter
+     status "psql"
+     (list "\r\nlab=> " '(:wait 120) '(:speech "psql, lab")
+           '(:key up) "select example" '(:wait 120) '(:speech "select example")
+           '(:key 13) (concat (unless status "\r\n\e[?1049h")
+                              "\e[Hone\e[K\r\ntwo\e[K\r\nthree\r\nfour\r\n:")
+           '(:wait 5) '(:key 32) "\e[Hfive\r\nsix\r\nseven\r\neight\r\n(END)"
+           '(:wait 150) '(:speech "five\nsix\nseven\neight")
+           (lambda ()
+             (let* ((activity (plist-get emacsvox-eat--screen-snapshot :activity))
+                    (caller (plist-get activity :return-to)))
+               (should-not (plist-get emacsvox-eat--screen-snapshot :reader-field))
+               (should (eq (plist-get caller :kind) 'repl))
+               (should-not (string-match-p (rx (or "example" "three" "seven"))
+                                           (prin1-to-string caller)))))
+           '(:key ?q) (if status
+                          (concat "\e[Hhost$ psql\r\nlab=> select example\r\nlab=> \e[K"
+                                  "\e[4;1H\e[K\e[5;1H\e[K\e[3;7H")
+                        "\e[?1049llab=> ")
+           '(:wait 200) (if status '(:speech "psql, lab")
+                          '(:speech "Terminal application screen exited" "psql, lab"))
+           '(:sent "\r\e[A\r q"))
      (if status 6 5))))
 
 (ert-deftest emacsvox-eat-interpreter-launch-fallback ()

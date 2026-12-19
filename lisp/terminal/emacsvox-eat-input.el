@@ -544,12 +544,7 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
           (plist-get emacsvox-eat--screen-snapshot :alternate-screen))
          reply-key plan)
     (emacsvox-eat--check-origin)
-    ;; A second key can supersede a settled view before its first announcement.
-    (when-let* ((alternate-screen-p) ((emacsvox-eat--tracked-action))
-                ((not (plist-get emacsvox-eat--screen-snapshot :activity)))
-                ((emacsvox-eat--automatic-eligible-p))
-                (activity (plist-get (emacsvox-eat--tracked-result emacsvox-eat--screen-snapshot) :activity)))
-      (emacsvox-eat--refine-view :activity activity))
+    (emacsvox-eat--accept-pending-activity emacsvox-eat--screen-snapshot)
     (setq reply-key (and (not emacsvox-eat--mux-prefix)
                          (emacsvox-eat--reply-key-p emacsvox-eat--screen-snapshot event count)
                          (emacsvox-eat--automatic-eligible-p)))

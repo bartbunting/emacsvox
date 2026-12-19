@@ -78,9 +78,10 @@
      (:covered-rows old new activity operation)
      :reason :view-operations :field-feedback :prompt-only)
     (selective
-     (:launch :interpret :resolve)
+     (:launch :resolve)
      (:launch screen input) (:after-echo origin screen)
      (:track old new action now timeout)
+     (:receive action origin screen now)
      (:interpret screen event action direction count) (:resolve action screen now)
      (:recover screen) (:recover-field screen) :selective :expiry-reasons :reply-keys)
     (profile

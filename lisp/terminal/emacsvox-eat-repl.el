@@ -31,7 +31,6 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-pager)
 (require 'emacsvox-eat-prompt)
 (require 'emacsvox-eat-shell)
 (eval-when-compile (require 'cl-lib))
@@ -259,19 +258,10 @@ explain a new prompt at the scrolling edge."
        ((or (eq operation 'submit) (plist-get context :question))
         (emacsvox-eat--repl-question context old new row))))))
 
-(defun emacsvox-eat--repl-resolve (action screen now)
-  "Return the response to ACTION in SCREEN at NOW, including a nested pager."
-  (or (when-let* ((answer (plist-get (plist-get screen :reader-field) :answer)))
-        (list :outcome 'results :with-reply t :results (list answer)))
-      ;; Inside a multiplexer an ordinary question can end in a colon
-      ;; on the last row.  A page must replace the submitted command.
-      (when-let* (((eq (plist-get action :operation) 'submit))
-                  (origin (plist-get action :origin))
-                  (page (emacsvox-eat--pager-result action origin screen now))
-                  (area (plist-get (plist-get page :activity) :area))
-                  ((or (plist-get area :direct)
-                       (not (emacsvox-eat--alternate-command-row origin screen area)))))
-        page)))
+(defun emacsvox-eat--repl-resolve (_action screen _now)
+  "Return a confirmed answer to the current submission in SCREEN."
+  (when-let* ((answer (plist-get (plist-get screen :reader-field) :answer)))
+    (list :outcome 'results :with-reply t :results (list answer))))
 
 (provide 'emacsvox-eat-repl)
 ;;; emacsvox-eat-repl.el ends here

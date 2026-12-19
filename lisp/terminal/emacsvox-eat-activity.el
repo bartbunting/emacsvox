@@ -76,6 +76,7 @@
           :explanations ((continuation . "Interpreter needs another line")))
     (pager :selective t :launch emacsvox-eat--pager-open :track emacsvox-eat--pager-observe
            :interpret emacsvox-eat--pager-key :resolve emacsvox-eat--pager-resolve
+           :receive emacsvox-eat--pager-result
            :describe emacsvox-eat--pager-describe :recover emacsvox-eat--pager-recover
            :expiry-reasons (page-incomplete scroll-unconfirmed)
            :explanations ((pager-page . "Page selected for speech")
@@ -121,6 +122,8 @@ Selective readers propose plans with :launch or :interpret.  Their
 :track returns display changes and :resolve returns nil to yield, or
 an :outcome of waiting, quiet or results.  Only results carry ordered
 triples of type, reason and value.  Quiet suppresses fallback speech.
+An unclaimed submission can open another reader via :receive.  Its
+:interpret can return the symbol return to resume the confirmed caller.
 Profiles use their own :interpret and :resolve via `emacsvox-eat--profile-call'.
 All readers can supply :describe for review without a live terminal.")
 
@@ -241,14 +244,62 @@ Do not carry the reply across repeated keys, a prompt or another control."
                         (plist-get screen :reader-field)))))
     (memq event (emacsvox-eat--reader-property (plist-get action :before) :reply-keys))))
 
+(defun emacsvox-eat--return-plan (screen)
+  "Request confirmation of the caller when leaving the activity on SCREEN."
+  (when-let* ((activity (plist-get screen :activity))
+              (caller (plist-get activity :return-to))
+              ((emacsvox-eat--same-area-p (plist-get caller :area) (plist-get activity :area))))
+    (list :before caller :origin screen :operation 'return :track t :timeout 'completion)))
+
 (defun emacsvox-eat--navigation-plan (screen event action direction count)
   "Check EVENT with ACTION, DIRECTION and COUNT against readers of SCREEN."
-  (when-let* ((plan (emacsvox-eat--reader-first :interpret screen event action direction count))
+  (when-let* ((intent (emacsvox-eat--reader-first :interpret screen event action direction count))
+              (plan (if (eq intent 'return) (emacsvox-eat--return-plan screen) intent))
               (before (plist-get plan :before))
               ((or (plist-get before :direct)
                    (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output
                                                     (plist-get before :area)))))
     plan))
+
+(defun emacsvox-eat--with-caller (activity caller)
+  "Keep CALLER with a confirmed ACTIVITY in the same area.
+Only the caller's input context survives.  Never retain the submission
+or a previous screen in the new activity."
+  (if (and caller activity
+           (equal (plist-get (plist-get caller :area) :window)
+                  (plist-get (plist-get activity :area) :window))
+           (emacsvox-eat--same-area-p (plist-get caller :area) (plist-get activity :area)))
+      (plist-put (copy-sequence activity) :return-to caller)
+    activity))
+
+(defun emacsvox-eat--action-caller (action)
+  "Return the resumable input context for a display confirmed by ACTION.
+On submission, :before is the field descriptor.  On further navigation
+the original caller survives only with the confirmed display."
+  (pcase (plist-get action :operation)
+    ('submit (plist-get action :before))
+    ('open (plist-get action :return-to))
+    (_ (let ((activity (plist-get (plist-get action :origin) :activity)))
+         (plist-get activity :return-to)))))
+
+(defun emacsvox-eat--receive-submission (action screen now)
+  "Offer an unclaimed submission to a replacement display on SCREEN at NOW.
+A prompt on the last row can look like a document.  In a multiplexer
+the new display must have replaced the command that started ACTION."
+  (when-let* (((eq (plist-get action :operation) 'submit))
+              (origin (plist-get action :origin))
+              (result (emacsvox-eat--reader-first :receive action origin screen now))
+              (area (plist-get (plist-get result :activity) :area))
+              ((or (plist-get area :direct)
+                   (not (emacsvox-eat--alternate-command-row origin screen area)))))
+    result))
+
+(defun emacsvox-eat--shell-return (caller screen)
+  "Confirm CALLER's exact visible shell prompt on SCREEN."
+  (when-let* (((emacsvox-eat--same-area-p (plist-get caller :area) (emacsvox-eat--application-area screen)))
+              (prompt (emacsvox-eat--alternate-prompt screen))
+              ((equal prompt (plist-get caller :prompt))))
+    (list :outcome 'results :results (list (list 'prompt 'ready prompt)))))
 
 (defun emacsvox-eat--tracked-result (screen)
   "Check SCREEN against the original action, even before a second key."
@@ -256,8 +307,32 @@ Do not carry the reply across repeated keys, a prompt or another control."
               (now (float-time))
               ((or (eq (plist-get action :timeout) 'reply)
                    (< now (plist-get action :deadline))))
-              (method (emacsvox-eat--reader-property (plist-get action :before) :resolve)))
-    (funcall method action screen now)))
+              (before (plist-get action :before))
+              (result (if (eq (plist-get before :kind) 'shell)
+                          (emacsvox-eat--shell-return before screen)
+                        (or (when-let* ((method (emacsvox-eat--reader-property before :resolve)))
+                              (funcall method action screen now))
+                            (emacsvox-eat--receive-submission action screen now)))))
+    (if-let* ((activity (plist-get result :activity))
+              (caller (emacsvox-eat--action-caller action)))
+        (plist-put (copy-sequence result) :activity (emacsvox-eat--with-caller activity caller))
+      result)))
+
+(defun emacsvox-eat--accept-reader-view (screen result)
+  "Apply a confirmed RESULT to SCREEN and return the current view.
+Release the input field when a child takes over or the caller exits."
+  (let ((activity (plist-get result :activity))
+        (field (plist-get screen :reader-field)))
+    (when (and field (or activity (plist-get field :exit)))
+      (setq screen (emacsvox-eat--refine-view :reader-field nil)))
+    (if activity (emacsvox-eat--refine-view :activity activity) screen)))
+
+(defun emacsvox-eat--accept-pending-activity (screen)
+  "Keep a confirmed display when the next key precedes speech on SCREEN."
+  (when-let* (((plist-get screen :alternate-screen)) ((emacsvox-eat--tracked-action))
+              ((not (plist-get screen :activity))) ((emacsvox-eat--automatic-eligible-p))
+              (result (emacsvox-eat--tracked-result screen)) ((plist-get result :activity)))
+    (emacsvox-eat--accept-reader-view screen result)))
 
 (defun emacsvox-eat--track-activity (old new)
   "Check every redraw from OLD to NEW against the active reader and its key."
@@ -276,7 +351,13 @@ Do not carry the reply across repeated keys, a prompt or another control."
     (when (plist-get change :cancel) (emacsvox-eat--cancel-activity-action))
     (when-let* ((evidence (plist-get change :evidence)))
       (emacsvox-eat--record-action-evidence action evidence))
-    (dolist (key '(:activity :reader-hint :reader-field))
+    (when-let* ((activity (plist-get change :activity)))
+      (let* ((previous (plist-get old :activity))
+             (caller (and (eq (plist-get previous :kind) (plist-get activity :kind))
+                          (equal (plist-get old :size) (plist-get new :size))
+                          (plist-get previous :return-to))))
+        (setq new (plist-put new :activity (emacsvox-eat--with-caller activity caller)))))
+    (dolist (key '(:reader-hint :reader-field))
       (when-let* ((value (plist-get change key)))
         (setq new (plist-put new key value))))
     (when-let* (((not context))
@@ -322,7 +403,14 @@ ECHO-PENDING means the terminal may still be drawing that input."
                 (emacsvox-eat--reader-first :launch screen input))))
     (cond
      (prompt (emacsvox-eat--expect-shell-reply screen prompt))
-     (plan (emacsvox-eat--start-reader-plan plan))
+     (plan
+      ;; On the main screen EAT identifies the shell prompt itself.
+      (when-let* ((alternate) ((eq (plist-get plan :operation) 'open))
+                  (input) (caller (emacsvox-eat--alternate-prompt screen input)))
+        (setq plan (plist-put plan :return-to
+                              (list :kind 'shell :area (emacsvox-eat--application-area screen)
+                                    :prompt caller))))
+      (emacsvox-eat--start-reader-plan plan))
      (t
       (unless (or emacsvox-eat--submitted-paste emacsvox-eat--paste-echo)
         (emacsvox-eat--remember-caller screen echo-pending))
