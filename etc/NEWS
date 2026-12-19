@@ -107,6 +107,11 @@ you are away, you hear a newly drawn choice without the earlier question.
 When EAT inserts a bracketed paste in a line-mode draft, you hear
 “Pasted into terminal draft” once without hearing the clipboard text.
 
+If you use the optional fixes for EAT 0.9.4 from the Emacsvox source
+checkout, you hear a warning when EAT first loads after its files
+change. Run ~make eat-patches-check~ in the checkout to check the
+installation. Upgrades never trigger automatic patching.
+
 ** Agent Shell now requires version 1.0.4 or newer
 
 Update Agent Shell before enabling its Emacsvox integration. Question choices

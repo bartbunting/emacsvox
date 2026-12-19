@@ -738,9 +738,10 @@ in its copy, which stays in memory until you close it with ~q~. Copying
 from the original terminal buffer can still reveal the text.
 
 Some programs combine concealment with reverse video, which swaps
-the text and background colours. With the default background, EAT
-0.9.4 can display that text as an ordinary highlight. Emacsvox can
-then read it aloud.
+the text and background colours. With the default background, the
+original EAT 0.9.4 can display that text as an ordinary highlight.
+Emacsvox can then read it aloud. The [[info:emacsvox#EAT Full-screen Applications][optional EAT fixes]] keep those
+characters concealed while leaving visible selections readable.
 
 Ordinary foreground output can contain sensitive information and be spoken.
 Spoken prompts can reveal host names, paths and database names at
@@ -1434,8 +1435,8 @@ recognition. Use [[info:emacsvox#EAT Passwords And Privacy][protected password i
 still include a value that the program prints.
 
 Emacsvox needs a recognisable box, buttons and a cursor or highlight
-to follow. On Emacs 31 with EAT 0.9.4, if =dialog= stops drawing the
-box, try putting ~NCURSES_NO_UTF8_ACS=1~ before the command.
+to follow. On Emacs 31 with the original EAT 0.9.4, if =dialog= stops
+drawing the box, try putting ~NCURSES_NO_UTF8_ACS=1~ before the command.
 
 *** Review a change before staging it in Git
 :PROPERTIES:
@@ -1486,8 +1487,8 @@ press ~C-q F10~ in semi-character mode or ~F10~ in character mode.
 
 Emacsvox reads the English labels and displayed values. It sends no
 extra commands to the device. Other controls and changing meters stay
-quiet. On Emacs 31 with EAT 0.9.4, if the display breaks while drawing
-the border, try ~NCURSES_NO_UTF8_ACS=1 alsamixer~.
+quiet. On Emacs 31 with the original EAT 0.9.4, if the display breaks
+while drawing the border, try ~NCURSES_NO_UTF8_ACS=1 alsamixer~.
 
 *** Review a full-screen application
 :PROPERTIES:
@@ -1524,13 +1525,17 @@ columns with the space in the pane. A program drawing for the full
 terminal can break up a box across several rows. In GNU Screen, try
 creating the split after the shell has started.
 
-With EAT 0.9.4 from NonGNU ELPA, some display problems also affect what
-you can hear and review.
+Remote programs also need compatible terminal information. Missing terminfo
+on the remote host can break cursor addressing and screen layout. If the
+terminal display itself is wrong, consult the [[info:eat#Top][Eat User Manual]].
 
-- Scrolling in a lower pane can remove rows from EAT's display. If
-  the pane boundary disappears or line reading stops, try ~C-b r~ in
-  =tmux= or ~C-a l~ in GNU Screen to redraw the display. The problem
-  can return on the next scroll.
+The original EAT 0.9.4 from NonGNU ELPA has several display problems
+that affect what you can hear and review.
+
+- Scrolling in a lower pane or deleting lines through the bottom of
+  a pane can disrupt the display. If the pane boundary disappears or
+  line reading stops, try ~C-b r~ in =tmux= or ~C-a l~ in GNU Screen to
+  redraw the display. The problem can return on the next scroll.
 - If you shrink a window while an application fills only part of the
   alternate screen, EAT can move the cursor to the last row of text.
   Check the cursor row with ~C-e q l~ before continuing.
@@ -1543,12 +1548,43 @@ you can hear and review.
   whether the command succeeded before you repeat it.
 - If a double-width character arrives when only one column remains on
   the row, Emacs can stop responding.
-- EAT can drop accents sent as separate marks. For example, you may
-  hear or copy a plain e where you expected é.
 
-Remote programs also need compatible terminal information. Missing terminfo
-on the remote host can break cursor addressing and screen layout. If the
-terminal display itself is wrong, consult the [[info:eat#Top][Eat User Manual]].
+*** Check local EAT fixes
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+#+cindex: EAT patch warning
+#+cindex: upgrading EAT
+
+If you run Emacsvox from a source checkout, you can apply local fixes
+for the display problems above and for [[info:emacsvox#EAT Passwords And Privacy][concealment with reverse video]].
+They affect every Emacs session that uses the same EAT package.
+Even with the fixes, EAT can drop accents sent as separate marks.
+You may hear or copy a plain e where you expected é. Keep enough
+[[info:emacsvox#EAT Input Modes][scrollback]] for the visible screen.
+
+From the top of the checkout, run ~make eat-patches-check~ in a shell.
+Check the package directory it reports. If you keep Emacs packages
+elsewhere, set =EMACSVOX_PACKAGE_DIRECTORY= to your ELPA directory.
+For a recognised copy of EAT 0.9.4 that needs updating, run
+~make eat-patches-apply~. It tests a copy, saves the previous files and
+reports the backup directory. Start a fresh Emacs to use the fixes.
+
+To undo the installation, run ~make eat-patches-restore EAT_BACKUP="directory"~
+with the directory it reported, then start a fresh Emacs. Restore
+refuses to overwrite a later change.
+
+An upgrade can replace the fixes. After you apply them, Emacsvox
+checks the files when EAT first loads in each session. If they
+differ, you hear “EAT no longer matches its patch record” and the
+check command. You can also find the warning in =*Messages*=. Opening
+another terminal in that session does not repeat it.
+
+Run ~make eat-patches-check~ again. Emacsvox never reapplies fixes
+automatically. A different version may already include them. To test
+a version you trust without changing the package, run
+~make eat-patches-probe~.
 
 ** Vim in EAT
 :PROPERTIES:

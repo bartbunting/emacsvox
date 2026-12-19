@@ -5276,6 +5276,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * EAT automatic speech:                  EAT Automatic Feedback.
                                                               (line   6)
 * EAT input modes:                       EAT Input Modes.     (line   6)
+* EAT patch warning:                     EAT Full-screen Applications.
+                                                              (line 633)
 * EAT review commands:                   EAT Screen Review.   (line   6)
 * EAT shell integration:                 EAT Shell Integration.
                                                               (line   6)
@@ -5715,6 +5717,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * unexpected feedback:                   Finding Settings Tasks.
                                                               (line   6)
 * unwanted sound:                        Finding Voice Tasks. (line   6)
+* upgrading EAT:                         EAT Full-screen Applications.
+                                                              (line 633)
 * uppercase keys:                        Emacs Key Notation.  (line   6)
 * Vim command results:                   Vim search and command results.
                                                               (line   6)
