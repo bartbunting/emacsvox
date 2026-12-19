@@ -148,6 +148,20 @@ could belong to another pane."
            prompt (seq-take (plist-get screen :rows) row) sending)
       prompt)))
 
+(defun emacsvox-eat--restored-shell-prompt (screen area footer)
+  "Find a simple ready prompt in AREA of SCREEN after a control exits.
+Require the same prompt on a command immediately above the cursor
+or a visible shell prompt replacing the old control's FOOTER row."
+  (when-let* ((prompt (emacsvox-eat--alternate-prompt screen))
+              ((string-match-p (concat emacsvox-eat--shell-history-prefix (rx string-end)) prompt))
+              (row (plist-get screen :cursor-row))
+              ((or (= row footer)
+                   (when-let* (((< (plist-get area :top) row))
+                               (line (nth (1- row) (plist-get screen :rows))))
+                     (and (string-prefix-p prompt line)
+                          (not (string-blank-p (substring line (length prompt)))))))))
+    prompt))
+
 (defun emacsvox-eat--shell-input-start (screen)
   "Return the character offset after the shell prompt in SCREEN's cursor row.
 Unlike a submitted command the cursor can be in the middle of the row."

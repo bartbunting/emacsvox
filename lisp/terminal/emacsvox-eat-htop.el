@@ -121,7 +121,7 @@ if only one of the rows has complete COLUMNS."
       (cl-loop for line in (nthcdr top rows) for row from top below (1- bottom)
                for columns = (emacsvox-eat--htop-columns line)
                when columns
-               return (append '(:kind htop)
+               return (append (list :kind 'htop :exit-row bottom)
                               (or (emacsvox-eat--htop-selection screen (1+ row) bottom columns)
                                   '(:incomplete t)))))))
 

@@ -124,7 +124,9 @@
 For controls, :observe returns a context with :kind, :key an operation
 and :result a confirmed selection.  A missing selection keeps waiting.
 An optional :selection-id in a complete context identifies the same
-selection across refreshes that can arrive while sending a move.
+selection across refreshes while moving or leaving a control.
+An optional :exit-row marks a control footer that a shell prompt can
+replace on cancellation. Only the prompt can be recovered this way.
 Selective readers propose plans with :launch or :interpret.  Their
 :track returns display changes and :resolve returns nil to yield, or
 an :outcome of waiting, quiet or results.  Only results carry ordered
@@ -424,7 +426,7 @@ Keep the normal redraw delay while still on the starting item."
     (when operation
       (emacsvox-eat--stage-input
        #'emacsvox-eat--begin-activity-action (list activity operation action count)
-       (when-let* (((eq operation 'move))
+       (when-let* (((memq operation '(move cancel)))
                    (token (plist-get activity :selection-token)))
          (lambda ()
            (and (not emacsvox-eat--interaction-interrupted)
@@ -600,8 +602,19 @@ continues to own its display when automatic feedback is disabled."
               ((< (float-time) (plist-get action :deadline)))
               (before (plist-get action :before))
               ((emacsvox-eat--activity-output-p before))
-              ((emacsvox-eat--same-window-p (plist-get before :area) (emacsvox-eat--application-area screen)))
-              (result (emacsvox-eat--activity-return before screen op)))
+              (area (emacsvox-eat--application-area screen))
+              ((emacsvox-eat--same-window-p (plist-get before :area) area))
+              (result
+               (if (plist-get before :parent)
+                   (emacsvox-eat--activity-return before screen op)
+                 ;; Re-entering a pane loses the original caller. Recover
+                 ;; only a prompt in that same identified pane, never output.
+                 (when-let* (((eq op 'cancel)) ((not (plist-get before :incomplete)))
+                             (footer (plist-get before :exit-row))
+                             ((equal area (plist-get before :area)))
+                             ((emacsvox-eat--alternate-feedback-p 'automatic area))
+                             (prompt (emacsvox-eat--restored-shell-prompt screen area footer)))
+                   (list :prompt prompt)))))
     (emacsvox-eat--cancel-activity-action)
     result))
 

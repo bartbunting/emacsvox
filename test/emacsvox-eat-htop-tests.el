@@ -88,9 +88,10 @@
           #'emacsvox-eat-speak-active-area
           '(:speech "worker data, PID 26, CPU 2.4 percent, memory 1.2 percent")))))
 
-(defun emacsvox-eat-test--htop-interleave (frames fail)
-  "Render FRAMES during delivery of Down. If FAIL is set, reject the key."
-  (let ((send (eat-term-parameter eat-terminal 'input-function)))
+(defun emacsvox-eat-test--htop-interleave (frames fail &optional key)
+  "Render FRAMES while sending KEY or Down. If FAIL is set, reject the key."
+  (let ((send (eat-term-parameter eat-terminal 'input-function))
+        (key (or key 'down)))
     (unwind-protect
         (progn
           (eat-term-set-parameter
@@ -99,8 +100,8 @@
              (dolist (frame frames)
                (emacsvox-eat-test--process-chunks (list frame)))
              (if fail (error "Failed send") (funcall send terminal bytes))))
-          (if fail (should-error (eat-self-input 1 'down))
-            (eat-self-input 1 'down)))
+          (if fail (should-error (eat-self-input 1 key))
+            (eat-self-input 1 key)))
       (eat-term-set-parameter eat-terminal 'input-function send))))
 
 (ert-deftest emacsvox-eat-htop-refresh-during-delivery ()
@@ -187,6 +188,56 @@
                   (emacsvox-eat-test--htop-row 26 "1.0" "worker data" t))
           '(:wait 100) '(:speech "run, PID 17, CPU 2.3 percent, memory 1.2 percent")
           '(:sent "\r\e[B\e[A")))))
+
+(ert-deftest emacsvox-eat-htop-exit-after-reentry ()
+  "Recognise a restored prompt after re-entry without retaining an old caller."
+  (dolist (case '(command footer unmatched elsewhere unconfirmed silent))
+    (ert-info ((format "Restored display %s" case))
+      (let ((status (if (eq case 'footer) (format "\e[7m%-80s\e[m" "  0 work")
+                      "[0] 0:work*")))
+        (emacsvox-eat-test--replay
+         80 7
+         (list (concat "\e[?1049h\e[7;1H" status "\e[Hhost$ ")
+               '(:wait 110) '(:speech)
+               (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 17 "0.0" "/bin/run arg") "")
+               '(:wait 150)
+               '(:speech "run, PID 17, CPU 0.0 percent, memory 1.2 percent")
+               (lambda ()
+                 (should-not (plist-get (plist-get emacsvox-eat--screen-snapshot :activity) :parent))
+                 (when (eq case 'silent) (setq-local emacsvox-eat-prompt-feedback 'silent)))
+               '(:key ?q)
+               (pcase case
+                 ('footer "\e[?25h\e[6;1H\e[Khost$ ")
+                 ('unconfirmed "\e[?25h\e[6;1H\e[KAnswer> ")
+                 ('elsewhere "\e[?25h\e[2;1H\e[Khost$ ")
+                 ('unmatched "\e[?25h\e[H\e[Kother$ job\e[2;1H\e[Khost$ ")
+                 (_ "\e[?25h\e[H\e[Khost$ job PRIVATE\e[2;1H\e[Khost$ "))
+               '(:wait 150) (if (memq case '(command footer)) '(:speech "host$ ") '(:speech))
+               '(:wait 1000) '(:speech) '(:sent "q")))))))
+
+(ert-deftest emacsvox-eat-htop-refresh-during-quit ()
+  "Do not lose a delivered quit when htop refreshes the same process."
+  (dolist (changed '(nil t))
+    (emacsvox-eat-test--replay
+     80 7
+     (append
+      (emacsvox-eat-test--htop-start "[0] 0:work*")
+      (list (lambda ()
+              (emacsvox-eat-test--htop-interleave
+               (list (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row (if changed 26 17) "2.0" "/bin/run arg") ""))
+               nil ?q))
+            "\e[?25h\e[6;1H\e[Khost$ " '(:wait 110)
+            (if changed '(:speech) '(:speech "host$ "))
+            '(:wait 1000) '(:speech) '(:sent "\rq"))))))
+
+(ert-deftest emacsvox-eat-htop-exit-respects-known-caller ()
+  "A known caller must match even when another prompt replaces the footer."
+  (emacsvox-eat-test--replay
+   80 7
+   (append
+    (emacsvox-eat-test--htop-start "[0] 0:work*")
+    (list '(:key ?q) "\e[?25h\e[6;1H\e[Kother$ "
+          '(:wait 1000) '(:speech) '(:sent "\rq")))))
 
 (provide 'emacsvox-eat-htop-tests)
 ;;; emacsvox-eat-htop-tests.el ends here
