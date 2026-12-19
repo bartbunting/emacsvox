@@ -111,6 +111,17 @@
      (current-buffer) emacsvox-eat--generation
      emacsvox-eat--update-serial)))
 
+(defun emacsvox-eat-test--process-chunks (chunks)
+  "Render CHUNKS as one queued update in the current test terminal."
+  ;; In a live process the next filter call or the sentinel cancels
+  ;; the prompt annotation timer.  Synthetic updates bypass both.
+  (let ((eat--shell-prompt-annotation-correction-timer nil))
+    (setq eat--pending-output-chunks (reverse chunks))
+    (unwind-protect
+        (eat--process-output-queue (current-buffer))
+      (when (timerp eat--shell-prompt-annotation-correction-timer)
+        (cancel-timer eat--shell-prompt-annotation-correction-timer)))))
+
 (defun emacsvox-eat-test--deliver-screen (terminal output &optional event)
   "Deliver OUTPUT through TERMINAL and synchronously observe it.
 When EVENT is non-nil, record it through EAT's real input-advice path first."
@@ -478,8 +489,7 @@ Leave any EARLIER output pending when the paste arrives."
                          (lambda (text &rest _) (push text speech)))
                         ((symbol-function 'tts-stop) #'ignore))
                 (when earlier
-                  (setq eat--pending-output-chunks (list earlier))
-                  (eat--process-output-queue (current-buffer)))
+                  (emacsvox-eat-test--process-chunks (list earlier)))
                 (if keyboard
                     (call-interactively #'eat-yank)
                   (funcall-interactively #'eat-xterm-paste (list 'xterm-paste paste)))
@@ -500,8 +510,7 @@ Leave any EARLIER output pending when the paste arrives."
                         (emacsvox-eat-test--deliver-queued-output chunk)))
                     (emacsvox-eat--check-foreground))
                    ((consp event)
-                    (setq eat--pending-output-chunks (reverse event))
-                    (eat--process-output-queue (current-buffer))
+                    (emacsvox-eat-test--process-chunks event)
                     (emacsvox-eat-test--finish-screen-burst))
                    (t (eat-self-input 1 event))))
                 (nreverse speech)))
@@ -2109,8 +2118,7 @@ expectation.  Functions can change the environment between updates."
                 (ert-info ((format "Replay step %S" step))
                   (pcase step
                     ((pred stringp)
-                     (setq eat--pending-output-chunks (list step))
-                     (eat--process-output-queue (current-buffer)))
+                     (emacsvox-eat-test--process-chunks (list step)))
                     (`(:key ,key) (eat-self-input 1 key))
                     (`(:wait ,ms)
                      (let ((end (+ now (/ ms 1000.0))))
@@ -15189,8 +15197,7 @@ A nil element in CHUNKS finishes the current burst before later output."
                   (emacsvox-eat--output-input-boundary)
                   ;; EAT queues the newest chunk first. It marks the terminal
                   ;; field only after processing every chunk in a batch.
-                  (setq eat--pending-output-chunks (reverse chunks))
-                  (eat--process-output-queue (current-buffer))
+                  (emacsvox-eat-test--process-chunks chunks)
                   (emacsvox-eat-test--finish-screen-burst)
                   (ert-info ((format "Prompt %S, chunks %S" prompt chunks))
                     (should (equal spoken '("ok\nREADY> ")))))
@@ -15579,8 +15586,7 @@ A nil element in CHUNKS finishes the current burst before later output."
 
 (defun emacsvox-eat-test--deliver-queued-output (output)
   "Render OUTPUT through EAT's real window synchronization and update hooks."
-  (setq eat--pending-output-chunks (list output))
-  (eat--process-output-queue (current-buffer))
+  (emacsvox-eat-test--process-chunks (list output))
   (emacsvox-eat-test--finish-screen-burst))
 
 (defun emacsvox-eat-test--switch-in-place (other)
@@ -15594,9 +15600,8 @@ A nil element in CHUNKS finishes the current burst before later output."
       (eat-semi-char-mode)
       (eat-term-set-parameter eat-terminal 'input-function #'ignore)
       (redisplay t)
-      (setq speech nil
-            eat--pending-output-chunks '("\r\nold output\r\n"))
-      (eat--process-output-queue terminal)
+      (setq speech nil)
+      (emacsvox-eat-test--process-chunks '("\r\nold output\r\n"))
       (should emacsvox-eat--pending-automatic-p)
       (cancel-timer emacsvox-eat--quiescence-timer)
       (switch-to-buffer other)
@@ -15716,8 +15721,7 @@ A nil element in CHUNKS finishes the current burst before later output."
             (switch-to-buffer buffer)
             (goto-char (point-max))
             (setq spoken nil)
-            (setq eat--pending-output-chunks '("pending\r\n"))
-            (eat--process-output-queue buffer)
+            (emacsvox-eat-test--process-chunks '("pending\r\n"))
             (should emacsvox-eat--pending-automatic-p)
             ;; Keep quiescence pending until the external focus event arrives.
             (cancel-timer emacsvox-eat--quiescence-timer)
