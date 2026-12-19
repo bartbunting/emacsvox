@@ -24,6 +24,8 @@
        (lisp (expand-file-name "lisp/" root)))
   (add-to-list 'load-path lisp)
   (add-to-list 'load-path (expand-file-name "test/" root))
+  (require 'emacsvox-test-audio)
+  (emacsvox-test--silence-audio root)
   (load (expand-file-name "emacsvox-preamble.el" lisp) nil nil)
   (dolist (module '(emacsvox-text-tree-tests
                     emacsvox-tts-tests

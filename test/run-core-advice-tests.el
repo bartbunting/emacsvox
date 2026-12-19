@@ -38,7 +38,8 @@
   (setq load-prefer-newer (not compiled))
   (dolist (directory '("lisp" "test" "utils"))
     (add-to-list 'load-path (expand-file-name directory root)))
-  (setenv "TTS_PROGRAM" (expand-file-name "servers/log-null" root))
+  (require 'emacsvox-test-audio)
+  (emacsvox-test--silence-audio root)
   (require 'emacsvox-preamble)
   (cl-labels
       ((registrations ()

@@ -11,26 +11,18 @@
 (when (version< emacs-version "30.2")
   (error "Emacsvox tests require Emacs 30.2 or later"))
 
-(setq load-prefer-newer t
-      ring-bell-function #'ignore)
-;; Batch `ding' writes a terminal BEL without consulting ring-bell-function.
-(fset 'ding #'ignore)
-;; Recorded cues go to the silent server.  Generated tones launch SoX
-;; directly, so disable that player before loading any integrations.
-(setq-default emacsvox-play-program nil
-              sox-gen-p nil)
+(setq load-prefer-newer t)
 
 (let* ((test-directory
         (file-name-directory (or load-file-name buffer-file-name)))
        (root-directory (expand-file-name "../" test-directory))
        (lisp-directory (expand-file-name "lisp/" root-directory))
        (utils-directory (expand-file-name "utils/" root-directory)))
-  ;; Set this before loading code that initializes tts-program.  Tests must
-  ;; not inherit a live speech backend from the invoking profile.
-  (setenv "TTS_PROGRAM" (expand-file-name "servers/log-null" root-directory))
   (add-to-list 'load-path test-directory)
   (add-to-list 'load-path lisp-directory)
   (add-to-list 'load-path utils-directory)
+  (require 'emacsvox-test-audio)
+  (emacsvox-test--silence-audio root-directory)
   ;; Load source explicitly so tests never exercise a stale .elc file.
   (load (expand-file-name "emacsvox-preamble.el" lisp-directory)
         nil nil)
