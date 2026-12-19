@@ -85,23 +85,28 @@ These adapter decisions establish neither successful transport nor playback."
       text)
      (string-match-p "\\`[[:space:]]*--.+--[[:space:]]*\\'" text))))
 
+(defun emacsvox-eat--changed-cursor-row (diff snapshot)
+  "Return the last changed main-screen row when it contains the cursor.
+Exclude user input and screen changes.  The row may be new, so it
+cannot establish a spoken status on its own."
+  (when-let* (((plist-get diff :text-changed))
+              ((not (or (plist-get diff :user-input) (plist-get diff :size-changed)
+                        (plist-get diff :alternate-screen-changed)
+                        (plist-get snapshot :alternate-screen))))
+              (change (plist-get diff :row-change))
+              (rows (plist-get change :new-rows))
+              (cursor (plist-get snapshot :cursor-row))
+              ((= (1+ cursor) (+ (plist-get change :start) (length rows)))))
+    (car (last rows))))
+
 (defun emacsvox-eat--status-row (diff snapshot)
   "Return a conservative automatic main-screen status from DIFF at SNAPSHOT."
-  (when (and (plist-get diff :text-changed)
-             (not (plist-get diff :user-input))
-             (not (plist-get diff :size-changed))
-             (not (plist-get diff :alternate-screen-changed))
-             (not (plist-get snapshot :alternate-screen)))
-    (when-let* ((change (plist-get diff :row-change))
-                (cursor-row (plist-get snapshot :cursor-row))
-                (old-rows (plist-get change :old-rows))
-                (new-rows (plist-get change :new-rows))
-                ((= (length old-rows) 1))
-                ((= (length new-rows) 1))
-                ((= (plist-get change :start) cursor-row))
-                (row (car new-rows))
-                ((emacsvox-eat--status-text-p row)))
-      row)))
+  (when-let* ((change (plist-get diff :row-change))
+              ((length= (plist-get change :old-rows) 1))
+              ((length= (plist-get change :new-rows) 1))
+              (row (emacsvox-eat--changed-cursor-row diff snapshot))
+              ((emacsvox-eat--status-text-p row)))
+    row))
 
 (defun emacsvox-eat--application-status-row (diff snapshot)
   "Return a styled bottom-row application status retained for review.

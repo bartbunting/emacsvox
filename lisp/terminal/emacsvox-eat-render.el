@@ -939,7 +939,8 @@ so a different reply remains available for normal presentation."
            (cons begin (point))))))
 
 (defun emacsvox-eat--percentage-bounds (end)
-  "Locate an already recognised percentage at the output frontier ending at END.
+  "Locate a settled percentage at the output frontier ending at END.
+The first percentage can be appended along with the command's newline.
 A carriage return can precede the next write or follow the status.
 Only the same visible row can authorise a replacement.  Never treat
 a percentage as evidence of a graphical bar elsewhere on screen."
@@ -948,7 +949,7 @@ a percentage as evidence of a graphical bar elsewhere on screen."
               ((not (or emacsvox-eat--output-skip-row-p emacsvox-eat--paste-echo emacsvox-eat--submitted-paste
                         emacsvox-eat--interrupted-row emacsvox-eat--prompt-ranges)))
               ((string-empty-p emacsvox-eat--output-partial))
-              (status (emacsvox-eat--status-row emacsvox-eat--last-screen-diff emacsvox-eat--last-changed-screen))
+              (status (emacsvox-eat--changed-cursor-row emacsvox-eat--last-screen-diff emacsvox-eat--last-changed-screen))
               ((emacsvox-eat--percentage-status-p status)))
     (save-excursion
       (goto-char end)
@@ -1072,6 +1073,11 @@ The collector must still confirm a meter within this burst."
   (let ((tail emacsvox-eat--progress-tail))
     (if (and tail (<= (cdr tail) end))
         (prog1 (if (and (<= begin (car tail) (cdr tail))
+                        ;; An unchanged first percentage is ordinary
+                        ;; output until a newline completes it.  Only
+                        ;; drop a bar or an already recognised status.
+                        (or (< begin (car tail)) emacsvox-eat--collected-meter-width
+                            (emacsvox-eat--status-row emacsvox-eat--last-screen-diff emacsvox-eat--last-changed-screen))
                         (save-excursion
                           (goto-char (cdr tail))
                           (skip-chars-forward " \t" end)

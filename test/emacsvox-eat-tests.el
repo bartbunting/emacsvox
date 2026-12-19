@@ -15049,6 +15049,31 @@ A nil element in CHUNKS finishes the current burst before later output."
                     (append '("\r\nPreparing\r\n" nil) chunks))
                    '("Preparing" "100%" "ok")))))
 
+(ert-deftest emacsvox-eat-running-output-first-percentage ()
+  "A command can append its first percentage and then reuse that row."
+  (pcase-dolist (`(,first ,replacement ,expected)
+                 '(("\r\n12%\r" "Done" ("Done"))
+                   ("\r\n12%\r" "" ("12%"))
+                   ("\r\n12%\r" "\r\nDone" ("12%\nDone"))
+                   ("\r\n12%" "\rDone" ("12%" "Done"))
+                   ("\r\n100%\r" "OK" ("OK"))
+                   ("\r\nPreparing\r\n15%\r" "\e[KDone" ("Preparing" "Done"))
+                   ("\r\n1\r\n2\r\n3\r\n4\r\n5\r\n12%\r" "Done" ("1\n2\n3\n4\n5" "Done"))))
+    (dotimes (split (1+ (length replacement)))
+      (ert-info ((format "First row %S, split at %d" first split))
+        (should (equal (emacsvox-eat-test--rendered-burst
+                        (list first nil (substring replacement 0 split)
+                              (concat (substring replacement split) "\r\n")))
+                       expected)))))
+  (should (equal (emacsvox-eat-test--rendered-burst
+                  '("\r\n12%\r" nil "Continue? "))
+                 '("Continue? ")))
+  (should-not (emacsvox-eat-test--rendered-burst
+               '("\r\n\e[8m12%\e[0m\r" nil "Done\r\n")))
+  (dolist (start '("\r\n12%\r" "\r\n\e[8m12%\e[0m\r"))
+    (should-not (emacsvox-eat-test--rendered-burst
+                 (list start nil "\e[2J\e[Hchanged\r\nmore\r\n")))))
+
 (ert-deftest emacsvox-eat-running-output-percentage-boundary ()
   "Only a confirmed numeric status can establish the replacement row."
   (dolist (row '("Save 50%" "Save 50%? " "100% completed"))
