@@ -1,5 +1,5 @@
 #+title: Modular terminal speech and review
-#+date: 2026-12-19
+#+date: 2026-12-20
 #+startup: content
 
 * Implementation status
@@ -21,6 +21,7 @@ when a program reuses the same row. The [[file:../lisp/terminal/emacsvox-eat-rep
 tracks a selection across changes in row order and measurements.
 The [[file:../lisp/terminal/emacsvox-eat-mc.el][Midnight Commander reader]] follows files, menus, questions and
 the internal text viewer without changing the application profile.
+[[file:evidence/terminal-modularisation.org::*A second terminal editor][GNU nano]] and Vim now share editor feedback and text comparisons.
 The [[file:evidence/terminal-modularisation.org::*Separating lifecycle decisions][lifecycle checks]] now run without a terminal or speech server.
 Listening is still open.
 
@@ -54,8 +55,19 @@ Choose an existing family in the [[file:../lisp/terminal/emacsvox-eat-activity.e
   caller in =:return-to= while the child stays in the same area.
   The reader must confirm the restored field. The [[file:../test/emacsvox-eat-interpreter-tests.el][interpreter replays]]
   exercise this with two prompt pairs.
-- A *profile* interprets its own command language. [[file:../lisp/terminal/emacsvox-eat-vim-display.el][Vim detection]]
-  can run before its command interpreter and presentation load.
+- A *profile* interprets its own editing commands. [[file:../lisp/terminal/emacsvox-eat-vim-display.el][Vim detection]] and
+  [[file:../lisp/terminal/emacsvox-eat-nano-display.el][Nano detection]] can run before the command interpreter or presentation
+  loads. Use =:entry= for an opening question and =:opening= for a
+  description when there is no question. The adapter checks =:input-keys=
+  before forwarding extra physical keys. An explicit binding takes priority.
+
+For an editor, start with the [[file:../lisp/terminal/emacsvox-eat-editor-text.el][text comparisons]] and the
+[[file:../test/emacsvox-eat-nano-tests.el][Nano replays]]. The [[file:../lisp/terminal/emacsvox-eat-editor.el][editor driver]] passes the time to =:interpret= and
+=:resolve=. Report a pending input deadline through =:evidence=. Use
+=:quiet-plan= and =:quiet-result= together only when a command can
+give meaningful feedback without a repaint. A Vim yank can make such
+a request. Nano waits for visible evidence. Both return ordered
+results to the same presenter for character, line and edit feedback.
 
 Keep program-specific clues in the reader. If a change affects how
 long a selection or caller survives, start with the [[file:../test/emacsvox-eat-lifecycle-tests.el][lifecycle tests]].
@@ -136,7 +148,8 @@ it gives a decision one owner or removes a dependency in both directions.
   and applies the result once. Lifecycle compares the supplied views
   and times to decide which facts can survive a change. It can use
   screen, layout and prompt helpers. Keep the clock, terminal, reader
-  table and speech calls outside it. Keep Vim's deferred loading.
+  table and speech calls outside it. Keep editor interpreters unloaded
+  until their profiles are active.
 - Readers depend on display and comparison helpers. They must be
   testable without installing advice, loading the terminal package
   or starting speech. If two readers need the same operation, such
@@ -207,7 +220,7 @@ distinct, as in the [[file:eat-interaction-design.org::*Keep three lifetimes sep
 - The process has an identity and generation, preferences and pause
   state. Reset or replacement invalidates earlier callbacks.
 - The active view has a location, profile, current activity and, when
-  known, a caller to return to. A manual Terminal or Vim choice ends
+  known, a caller to return to. A manual profile choice ends
   on leaving that pane or quitting the application. Re-evaluate
   Automatic in the destination, including a second Vim pane.
 - An action has an owner, an identity, a starting view and an operation.
@@ -272,7 +285,7 @@ end its wait and handle the replacement on the same update.
 
 Apply foreground eligibility, verbosity, editing, output and prompt
 preferences to each result. Keep editing and output independently
-Automatic, On or Off. Direct applications and Vim retain their
+Automatic, On or Off. Direct applications and editor profiles retain their
 [[file:eat-interaction-design.org::*When to reconsider the two switches][existing exceptions]]. Only explicit On for output permits the
 empty Return workaround in line mode. Its separate prompt and draft
 checks remain in the input adapter.
@@ -280,7 +293,7 @@ checks remain in the input adapter.
 Use the existing character reader, typing preferences, line and edit
 cues and aural submissions. An opening page provides orientation.
 Later pages replace obsolete navigation. On a switch, give the visible
-window number, title and pane position when known. Add “Vim” or “Shell”
+window number, title and pane position when known. Add “Vim”, “Nano” or “Shell”
 only when the profile changes and the title leaves it unclear.
 When only the key delivery is confirmed, say “Refresh requested” for
 a refresh. Keep the selected result and its cue together.
@@ -362,7 +375,7 @@ completion and how long a result can be associated with input. A timer
 only establishes when to check. Preserve the ordinary 60 ms quiet
 interval and 250 ms burst limit, early collection in small panes and
 the separate waits for multiplexer replies. Keep the existing 750 ms
-navigation, two-second launch or completion and three-second Vim
+navigation, two-second launch or completion and three-second editor
 association limits where they apply. Measure before changing them.
 
 - *New input* supersedes incompatible pending work. A failed send
@@ -581,6 +594,10 @@ remain in that category. Names below omit =emacsvox-eat--=. The
 - *Interaction* owns =profile-suspended= (formerly =vim-suspended=),
   =mux-request= and =mux-prefix=. Action owns =interaction-interrupted=
   and pending reader actions. Session owns =secure-input-active-p=.
+- *Editor* asks Clock to arm or cancel the active profile's expiry and
+  optional quiet check. Each profile holds its own input evidence.
+  Nano owns =nano-input=, the comparison screen, keys and deadline.
+  Vim keeps its modes, command sequence, selection and ruler evidence.
 - *Editing* owns =recent-navigation-intent=, =pending-navigation-intent=,
   =recent-input=, =input-start-row=, =input-row-offset=,
   =input-row-anchor= and =alternate-multiline-input-p=.

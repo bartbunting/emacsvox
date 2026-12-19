@@ -1,5 +1,5 @@
 #+title: Predictable speech in EAT
-#+date: 2026-12-19
+#+date: 2026-12-20
 #+startup: content
 
 * Interaction design and current scope
@@ -10,22 +10,22 @@ The Terminal profile follows shells, interactive Python and psql,
 controls and Git staging questions.
 Each uses the active area in a recognised window, including split
 and nested layouts.
-Automatic switches between the Vim and Terminal profiles as the
+Automatic follows the Terminal, Vim and Nano profiles as the
 active area changes.
 Editing and output have independent
 [[*When to reconsider the two switches][automatic settings and overrides]].
 
-Down in a pager should read the line that came into view. Down in Vim
-should read the line under the cursor. Down in a menu should read the
+Down in a pager should read the line that came into view. Down in an
+editor should read the line under the cursor. Down in a menu should read the
 selected choice, even if the cursor never moves. Down on a volume
 control should read the new level. In a process list it should read
 the newly selected process, even if the list keeps refreshing.
 
-The profile interprets the interaction. Both profiles share display
+The profile interprets the interaction. All profiles share display
 bounds, safety checks, review and the usual ways of speaking results.
 Use the [[file:manual/chapters/eat.org::*Speech Access To EAT][EAT guide]] for the controls. The [[file:evidence/eat-audit.org::*Active areas and application results][application checks]] distinguish
-automated evidence from listening still to do. The remaining examples
-under [[*Which applications to try next][candidate applications]] describe future comparisons.
+automated evidence from listening still to do. The [[*Editing in GNU nano][Nano example]]
+shows which editing behaviour transfers from Vim.
 
 The [[file:terminal-modularisation-plan.org][terminal modularisation plan]] and [[file:evidence/terminal-modularisation.org][implementation report]] describe
 how the readers share timing, speech and review. The terminal libraries
@@ -370,7 +370,7 @@ also needs a shell field, finder query or visible dialogue field.
 Output covers pane, region and window announcements, shell replies, pages,
 control results and Git staging questions. On permits other layouts
 subject to the same checks on the result. Off suppresses that category
-in the multiplexer. Direct application results and Vim editing remain
+in the multiplexer. Direct application results and editor feedback remain
 independent. The focused settings menu can restore Automatic.
 
 Only explicit On for output permits the empty Return workaround in line
@@ -398,8 +398,8 @@ interface private while testing these choices.
 
 The [[file:../lisp/terminal/emacsvox-eat-activity.el][reader table]] connects the [[file:../lisp/terminal/emacsvox-eat-repl.el][interpreter]], [[file:../lisp/terminal/emacsvox-eat-pager.el][pager]], [[file:../lisp/terminal/emacsvox-eat-finder.el][finder]], [[file:../lisp/terminal/emacsvox-eat-mixer.el][mixer]],
 [[file:../lisp/terminal/emacsvox-eat-htop.el][process list]], [[file:../lisp/terminal/emacsvox-eat-mc.el][file manager]], [[file:../lisp/terminal/emacsvox-eat-dialogue.el][dialogue]] and [[file:../lisp/terminal/emacsvox-eat-patch.el][Git staging]] readers to the
-same input and review operations. The Vim profile keeps its own mode
-and command history.
+same input and review operations. Vim and Nano share the
+[[file:../lisp/terminal/emacsvox-eat-editor.el][editor driver]]. Each interprets its own keys and prompts.
 
 The opening command can still produce a shell error. A query in
 =psql= can open a pager. Once the page is confirmed, a page turn
@@ -765,7 +765,7 @@ it ran. Never infer a shell result from the expiry of a timer.
   and selection evidence on a confirmed switch. Check the destination
   afresh, even if both panes contain editors. A switch from a zoomed pane
   can also restore the split. Compare the two unzoomed positions.
-- Give the usual position and title first. Add “Vim” or “Shell” to
+- Give the usual position and title first. Add “Vim”, “Nano” or “Shell” to
   the same announcement when the reader changes and the destination
   is clear. Avoid repeating a title that already names the reader.
   Movement between two Vim panes needs only the position and title.
@@ -890,12 +890,34 @@ All four views share one caller. A change of terminal pane ends
 pending feedback. The [[file:evidence/terminal-modularisation.org::*Following two file panels][two-panel checks]] cover returning to the file
 manager and then quitting to the shell.
 
-* Which applications to try next
+* Editing in GNU nano
 
-Try [[https://www.nano-editor.org/dist/latest/nano.html][GNU nano]] to check which editing feedback a second editor can
-reuse. Follow a search or save prompt and resume at the file cursor.
-Keep the shortcut legend out of ordinary movement speech. Add a
-dedicated reader only where shared behaviour falls short.
+Recognise [[https://www.nano-editor.org/dist/latest/nano.html][GNU nano]] from the visible title, its styling and the shortcut
+rows. A version string on its own can be ordinary shell output. A
+small pane may omit the version. With the shortcuts hidden, require
+the styled program title before selecting Nano automatically.
+
+When a document opens, say “Nano”, the visible file or buffer name
+and the current line. An opening question takes priority. A pane
+switch keeps the usual position and window name. Read the word
+reached with Control-Left or Control-Right. Omit the line number
+margin, status and shortcut rows during ordinary motion. Keep the
+visible document available through [[file:manual/chapters/eat.org::*Edit with GNU nano][active review]] and the
+shortcut legend through frozen review.
+
+The [[file:../lisp/terminal/emacsvox-eat-nano.el][Nano interpreter]] follows the field while editing a search or file
+name. Read the label and existing value when the field opens. Later
+typing uses the same echo preferences as document text. A search
+can return to the line just read. A second match on that line needs
+its column. When asking about replacements, give the available
+answers with the first question. Read each new highlighted match
+without repeating the answers. Leave the location out if several
+highlights could identify it.
+
+After a write request, wait for a visible message before reporting
+success. Leaving a question can restore the document or the calling
+shell. Clear pending input when the application or pane changes.
+See the [[file:evidence/terminal-modularisation.org::*A second terminal editor][comparison with Vim]] for shared behaviour and checks.
 
 * Review a result or recover from a wrong guess
 

@@ -62,9 +62,10 @@ separately from output in [[file:evidence/eat-tmux-commands.org::*Listening chec
 [[file:evidence/eat-screen-commands.org::*Listening checks][GNU Screen prompts, lists and help]].
 Compare the three [[file:manual/chapters/eat.org::*Read output and follow progress][running output choices]] on ~C-e S r~ in ordinary EAT
 and in a split. Check timing, progress bars and the final prompt.
-Check [[file:manual/chapters/eat.org::*Vim in EAT][Automatic, Terminal and Vim]] with ~C-e q a~. Listen for the reader
-change between a shell and Vim and check that leaving the pane releases
-a manual choice. Try active review, explanations and pause in the
+Check the four [[file:manual/chapters/eat.org::*Check the application profile][profile choices]] with ~C-e q a~. Listen for changes
+between a shell, Vim and [[file:manual/chapters/eat.org::*Edit with GNU nano][Nano]]. Check the word arrows and save
+question in Nano. Verify that leaving a pane releases a manual
+choice. Try active review, explanations and pause in the
 [[file:evidence/eat-audit.org::*Listening acceptance still open][listening steps]].
 
 ** Review the later voice-menu organisation and tutorial

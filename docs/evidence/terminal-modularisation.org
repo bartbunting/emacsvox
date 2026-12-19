@@ -1,5 +1,5 @@
 #+title: Terminal speech after the EAT library move
-#+date: 2026-12-19
+#+date: 2026-12-20
 #+startup: content
 
 The six steps in the [[file:../terminal-modularisation-plan.org][terminal modularisation plan]] are implemented.
@@ -653,6 +653,91 @@ five boundary checks passed. The compatibility suite passed 569 and
 skipped 50. The 15 file manager replays passed again on both builds
 after adding the checks for quoted function keys.
 
+** A second terminal editor
+
+The [[file:../manual/chapters/eat.org::*Edit with GNU nano][GNU nano exercise]] tests whether a second editor can use the
+same input, feedback and review path as Vim. The comparison covers
+=a136d29d0= through =c1e9fb23d=. It counts maintained
+=emacsvox-eat*.el= files, including comments and headers.
+
+| Measure | Before | After |
+|---------+--------+-------|
+| EAT libraries | 42 | 45 |
+| Buffer-local variables and options | 132 | 133 |
+| Names assigned in several libraries | 0 | 0 |
+| Lines in the two Vim libraries | 1,884 | 1,797 |
+| Lines in the two Nano libraries | 0 | 525 |
+| Lines in shared editor libraries | 246 | 427 |
+
+The [[file:../../lisp/terminal/emacsvox-eat-editor-text.el][text comparisons]] distinguish cell columns from string offsets,
+remove a verified number margin and compare insertion, indentation,
+deletion, joins, splits and scrolling. The [[file:../../lisp/terminal/emacsvox-eat-editor.el][editor driver]] shares the
+existing timers and presents results in order through the usual
+speech and edit preferences. Both editors can follow a single
+highlight during replacement. The [[file:../../test/emacsvox-eat-boundary-tests.el][boundary tests]] check deferred
+loading, callback arguments, dependency cycles and ownership of state.
+
+The [[file:../../lisp/terminal/emacsvox-eat-nano-display.el][display reader]] identifies the title, document and footer. The
+[[file:../../lisp/terminal/emacsvox-eat-nano.el][command interpreter]] holds one buffer-local value for input awaiting
+a visible result. It needs no new timer, shell query or multiplexer
+command. The input adapter checks the profile's extra key list.
+Vim takes physical Escape and the word arrows. Nano takes the word
+arrows. The menu assigns stable numbers explicitly. Adding a profile
+with manual selection requires updating that menu as well as
+registering the reader.
+
+** Checks after adding Nano
+
+The [[file:../../test/emacsvox-eat-nano-tests.el][terminal replays]] cover typing preferences, a scroll during Return,
+search, repeated matches, write prompts, cancellation, help and
+switches between Vim, Nano and a shell. The [[file:../../test/emacsvox-eat-reader-tests.el][display tests]] cover
+short titles, wide cells, delayed text, a highlighted number and
+ambiguous matches.
+
+With one word per line and line numbers off, Control-Left and
+Control-Right could scroll without moving the cursor on screen.
+Checking the movement of two neighbouring rows restored the 18
+missing words. All 235 checks passed with line numbers on and off
+in ordinary EAT, tmux and GNU Screen.
+
+In GNU Screen, the first shell command after leaving Nano could
+stay silent. Scrolling sometimes erased spaces from a blank row
+or the end of a line left by the editor. The [[file:../../lisp/terminal/emacsvox-eat-shell.el][shell reader]] retries
+alignment without trailing spaces when an exact comparison fails.
+At least one nonblank row of history must survive this comparison.
+If all surviving text has lost padding, the submitted command must
+match exactly and the same prompt must have returned in the same
+recognised pane. The command and retained display are unchanged.
+
+With GNU nano 8.7.1 and Vim 9.1 open in neighbouring panes, the
+compiled WSL launcher checks passed in both multiplexers. The 95
+semi-character checks used stacked panes and the 93 character
+checks used side-by-side panes. They checked the first movement
+after a switch, release of a manual choice, return to a search
+field and the first shell reply and history movement after closing
+the editors.
+
+The manual exercise passed 98 checks in each input mode. Linux
+Omnivox 1.19.2 with eSpeak NG completed all 145 speech requests
+across the two runs on a silent output device. These runs verify
+delivery through synthesis. Listening on Windows is still open.
+
+On Emacs 31.0.90 the installed EAT 0.9.4 passed 805 batch and
+three graphical tests. The compiled integrations with the pinned
+package passed 1,414 batch and 36 graphical tests. All 314
+graphical menu tests and 102 graphical speech tests passed. The
+full unit suite passed 6,077 and skipped 554. The three graphical
+cases were the only EAT skips. The Windows launcher timeout test
+passed separately with Windows interop enabled.
+
+One earlier graphical run timed out waiting for “Web” after Down
+in a sample sign-in menu. An unchanged rerun, five focused repeats
+and the final run passed. The cause remains open.
+
+On Emacs 30.2 a separate build with the pinned package passed
+805 batch and three graphical EAT tests from source and again from
+byte-code. The compatibility suite passed 572 and skipped 50.
+
 * Other terminals
 
 With EAT and its speech code unloaded, two temporary graphical
@@ -806,6 +891,8 @@ No live EAT processing changed in this correction.
 - Listen for the panel change, current control and exposed viewer
   line in [[*Following two file panels][Midnight Commander]]. Try a file with a long name in a
   short pane and check the selection after cancelling Copy.
+- Listen to [[*A second terminal editor][Nano]] on a search, a save question and the first word
+  movement after returning to a pane. Compare the title and current
+  line on launch with the shorter pane announcement.
 - Vterm and Term remain experiments. Supporting another terminal
   requires its own input, privacy, focus, review and delivery tests.
-  The [[file:../eat-interaction-design.org::*Which applications to try next][application candidates]] remain separate.
