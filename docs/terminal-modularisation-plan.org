@@ -17,17 +17,55 @@ the result of each step and the [[file:evidence/terminal-modularisation.org::*Wh
 
 After the migration, ordinary EAT gained support for the [[file:evidence/terminal-modularisation.org::*Output after a changing percentage][first line after a percentage]]
 when a program reuses the same row. The [[file:../lisp/terminal/emacsvox-eat-repl.el][interpreter reader]] follows
-[[file:evidence/terminal-modularisation.org::*Interactive Python and psql][interactive Python and psql]] in all three layouts. Listening is still open.
+[[file:evidence/terminal-modularisation.org::*Interactive Python and psql][interactive Python and psql]] in all three layouts. The [[file:../lisp/terminal/emacsvox-eat-htop.el][htop reader]]
+tracks a selection across changes in row order and measurements.
+Listening is still open.
 
 Continue to require [[file:../lisp/terminal/emacsvox-eat.el][emacsvox-eat]]. The libraries now live in
 =lisp/terminal/= under [[file:adr/0032-terminal-source-directory.org][ADR 0032]]. To change what counts as a page,
-start with the [[file:../lisp/terminal/emacsvox-eat-pager.el][pager reader]] and its [[file:../test/emacsvox-eat-reader-tests.el][display tests]]. To add a new kind
-of interaction, try the existing results in the [[file:../lisp/terminal/emacsvox-eat-activity.el][private reader table]].
-The [[file:../test/emacsvox-eat-tests.el][EAT replays]] include a test reader for two different prompt pairs.
+start with the [[file:../lisp/terminal/emacsvox-eat-pager.el][pager reader]] and its [[file:../test/emacsvox-eat-reader-tests.el][display tests]]. For a new interaction,
+see [[*Adding a reader][adding a reader]].
 
 The design below records the starting point, intended boundaries and
 migration checks. The [[*State ownership inventory][state inventory]] lists the resulting owners.
 The comparison with Vterm and Emacs Term remains an experiment.
+
+* Adding a reader
+
+Start with a small, synthetic display and a key. Specify what confirms
+success, what leaves the action pending and what should stay quiet.
+Choose an existing family in the [[file:../lisp/terminal/emacsvox-eat-activity.el][private reader table]].
+
+- A *control* follows a selection. The [[file:../lisp/terminal/emacsvox-eat-htop.el][process list]] uses =:observe=
+  to identify a highlighted row, =:key= to classify navigation and
+  =:result= to compare the old and new selections. Use =:selection-id=
+  when the same item can refresh during a key. Exclude changing
+  measurements and row positions from that identity.
+- A *selective reader* claims individual actions. The [[file:../lisp/terminal/emacsvox-eat-pager.el][pager]] can open
+  after a launch or receive a query result through =:receive=. Its
+  =:interpret= can request a return. The coordinator keeps the caller
+  in =:return-to= and checks that its field comes back in the same
+  area. The [[file:../test/emacsvox-eat-interpreter-tests.el][interpreter replays]] exercise this with two prompt pairs.
+- A *profile* interprets its own command language. [[file:../lisp/terminal/emacsvox-eat-vim-display.el][Vim detection]]
+  can run before its command interpreter and presentation load.
+
+Use =:describe= for ~C-e q b~. Supply the same visible selection in a
+retained view and a frozen copy. An optional =:summary= can omit
+private details when speech logging is active. The review command
+chooses between the readings when you request it. Keep the reason for
+~C-e q e~ independent of the displayed text.
+
+Register the callbacks in the table, add the library and prerequisites
+to the [[file:../lisp/Makefile][Lisp build]] and load it in the [[file:../test/emacsvox-eat-test-support.el][test support library]]. The
+[[file:../test/emacsvox-eat-boundary-tests.el][boundary tests]] check required properties, callback arguments, reasons
+and dependency direction. Route calls to control and selective reader
+libraries through the table. Put shared comparisons in a helper.
+
+Add [[file:../test/emacsvox-eat-reader-tests.el][standalone display tests]] and replays to the relevant [[file:../test/emacsvox-eat-tests.el][EAT suite]].
+The [[file:../test/emacsvox-eat-htop-tests.el][process replays]] cover failed delivery, redraws during input,
+changes of selection, disappearance and a return to the pane. Check
+the actual terminal input as well as the speech. Finish with the
+[[*Verification and completion][integration and graphical checks]].
 
 * Starting point
 
@@ -519,10 +557,11 @@ remain in that category. Names below omit =emacsvox-eat--=. The
   =submitted-menu=. Keep live markers here for as long as needed.
 - *Shell* owns =alternate-submission= for replies. A page turn
   has a separate action and cannot consume a pending shell reply.
-- *Activity* attaches the reader's field to the active view. The
-  [[file:../lisp/terminal/emacsvox-eat-repl.el][interpreter reader]] supplies the prompt boundary and caller. The
-  pager can keep the caller for checking a return. Neither reader
-  needs a separate buffer-local variable or timer.
+- *Activity* attaches the reader's field to the active view, keeps
+  the caller for a return and records when continuous selection
+  began. If a pane switch discarded the caller, a control can mark
+  its footer with =:exit-row=. On cancellation only a confirmed shell
+  prompt in that area can be recovered. Output stays out of this check.
 - *Retained feedback* owns =last-decision=, =last-likely-focus=,
   =last-status-text=, =last-metadata-change= and =last-bell-at=.
   Review reads a consistent snapshot.

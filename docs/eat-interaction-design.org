@@ -6,7 +6,7 @@
 
 The goal is equivalent speech in ordinary EAT, tmux and GNU Screen.
 The Terminal profile follows shells, interactive Python and psql,
-=less=, =fzf=, =alsamixer=, dialogue controls and Git staging questions.
+=less=, =fzf=, =htop=, =alsamixer=, dialogue controls and Git staging questions.
 Each uses the active area in a recognised window, including split
 and nested layouts.
 Automatic switches between the Vim and Terminal profiles as the
@@ -17,7 +17,8 @@ Editing and output have independent
 Down in a pager should read the line that came into view. Down in Vim
 should read the line under the cursor. Down in a menu should read the
 selected choice, even if the cursor never moves. Down on a volume
-control should read the new level.
+control should read the new level. In a process list it should read
+the newly selected process, even if the list keeps refreshing.
 
 The profile interprets the interaction. Both profiles share display
 bounds, safety checks, review and the usual ways of speaking results.
@@ -394,11 +395,16 @@ recognise a complete result and what ends the interaction. Turning a page
 completes one action. The pager remains active for the next. Keep the
 interface private while testing these choices.
 
-The [[file:../lisp/terminal/emacsvox-eat-activity.el][reader table]] connects the [[file:../lisp/terminal/emacsvox-eat-repl.el][interpreter]], [[file:../lisp/terminal/emacsvox-eat-pager.el][pager]], [[file:../lisp/terminal/emacsvox-eat-finder.el][finder]], [[file:../lisp/terminal/emacsvox-eat-mixer.el][mixer]], [[file:../lisp/terminal/emacsvox-eat-dialogue.el][dialogue]] and [[file:../lisp/terminal/emacsvox-eat-patch.el][Git staging]]
-readers to the same input and review operations. The opening command
-can still produce a shell error. Once the page is confirmed, a page
-turn has its own action and cannot finish a shell reply. The Vim
-profile keeps its own mode and command history.
+The [[file:../lisp/terminal/emacsvox-eat-activity.el][reader table]] connects the [[file:../lisp/terminal/emacsvox-eat-repl.el][interpreter]], [[file:../lisp/terminal/emacsvox-eat-pager.el][pager]], [[file:../lisp/terminal/emacsvox-eat-finder.el][finder]], [[file:../lisp/terminal/emacsvox-eat-mixer.el][mixer]],
+[[file:../lisp/terminal/emacsvox-eat-htop.el][process list]], [[file:../lisp/terminal/emacsvox-eat-dialogue.el][dialogue]] and [[file:../lisp/terminal/emacsvox-eat-patch.el][Git staging]] readers to the same input and review
+operations. The Vim profile keeps its own mode and command history.
+
+The opening command can still produce a shell error. A query in
+=psql= can open a pager. Once the page is confirmed, a page turn
+has its own action and cannot finish a shell reply. The coordinator
+keeps the calling field and checks for its return in the same area.
+This works even if you press the next key before the first page is
+spoken. See [[file:terminal-modularisation-plan.org::*Adding a reader][adding a reader]] for the private interfaces and checks.
 
 The [[file:../lisp/terminal/emacsvox-eat-scheduler.el][scheduler]] collects changes. The [[file:../lisp/terminal/emacsvox-eat-clock.el][timer checks]] reject a callback
 if its timer has been replaced or the frame or its speech endpoint
@@ -822,14 +828,33 @@ command or redirect speech. Muting the device carrying speech can silence
 the confirmation. Use synthetic displays for mute tests and a separate
 speech device for live listening.
 
+* Follow a process in htop
+
+Use the [[https://man7.org/linux/man-pages/man1/htop.1.html][htop]] headings, function keys, hidden cursor and a single
+highlight to identify the process. Read the visible name, PID, CPU
+and memory percentages on entry and on a confirmed move to another
+PID. Follow the process through a sort. Changes to a figure or the
+loss of a process without a key stay quiet. Use only the rendered
+display so the same reader works over SSH.
+
+A refresh can arrive while EAT is sending an arrow. Keep the action
+only if the key was delivered and the same selection remained visible
+in the same area. After a move, changing figures must not postpone
+speech once the new selection is stable.
+
+~C-e q b~ adds the visible command and arguments for a confirmed
+process. At review time check =emacsvox-aural-diagnostic-log-file=
+and the inherited =OMNIVOX_LOG_SYNTHESIS_TEXT= flag. If either
+enables logging, use the summary and tell the listener when details
+were omitted. Apply this check even if logging started after frozen
+review opened. An independent server can log speech without Emacs
+knowing. General row and screen review can still include arguments.
+
 * Which applications to try next
 
 These are candidates for comparison. Add a dedicated adapter only
 where shared behaviour falls short.
 
-- [[https://man7.org/linux/man-pages/man1/htop.1.html][htop]]. Follow the selected process as rows reorder. Keep routine
-  figures quiet during navigation and available for inspection. Test
-  disappearance of the selected process as well as movement.
 - [[https://source.midnight-commander.org/man/mc.html][Midnight Commander]]. Announce the active file panel and selected entry.
   Follow a file operation into a dialogue and back. Inside a multiplexer,
   distinguish a switch between file panels from a change of terminal.
@@ -843,7 +868,7 @@ The [[file:manual/chapters/eat.org::*Explicit Review Commands][review commands]]
 changed the display.
 
 - ~C-e q b~ reads the active area. Prefer the document, active editor
-  window, finder field and match, selected control or current hunk.
+  window, finder field and match, selected process, control or hunk.
   If the bounds are uncertain, offer row or frozen review. Reading
   the whole terminal remains an explicit choice.
 - ~C-e q w~ describes visible panes and regions in the retained or
