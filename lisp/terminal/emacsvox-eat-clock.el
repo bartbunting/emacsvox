@@ -53,10 +53,10 @@
 (defvar-local emacsvox-eat--activity-timer nil
   "Timer that limits recognition of the active reader's reply.")
 
-(defvar-local emacsvox-eat--vim-expiry nil
+(defvar-local emacsvox-eat--editor-expiry nil
   "Timer that releases delivered keys after a quiet editor.")
 
-(defvar-local emacsvox-eat--vim-quiet-timer nil
+(defvar-local emacsvox-eat--editor-quiet-timer nil
   "Timer for feedback about a confirmed editor action with no redraw.")
 
 (defun emacsvox-eat--speech-origin ()

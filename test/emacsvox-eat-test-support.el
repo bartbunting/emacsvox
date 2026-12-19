@@ -54,6 +54,7 @@
                   "terminal/emacsvox-eat-decision.el"
                   "terminal/emacsvox-eat-scheduler.el"
                   "terminal/emacsvox-eat-core.el"
+                  "terminal/emacsvox-eat-editor-text.el"
                   "terminal/emacsvox-eat-vim-display.el"
                   "terminal/emacsvox-eat-vim.el"
                   "terminal/emacsvox-eat-editor.el"
@@ -558,7 +559,7 @@ Override the Item header with ITEM for a partial redraw."
                (send "\e[?1049h\e[2J\e[Halpha one\e[2;1Hbeta two\e[3;1Hgamma\e[4;1H1,1 Top\e[H")
                (emacsvox-eat--set-application-profile 'vim)
                ,@body))
-         (emacsvox-eat--vim-reset)
+         (emacsvox-eat--profile-call :reset)
          (emacsvox-eat--cancel-quiescence)
          (eat-term-delete eat-terminal)))))
 

@@ -85,10 +85,11 @@
      (:interpret screen event action direction count) (:resolve action screen now)
      (:recover screen) (:recover-field screen) :selective :expiry-reasons :reply-keys)
     (profile
-     (:name :detect :interpret :resolve :present :cancel :reset)
+     (:name :detect :evidence :interpret :resolve :present :cancel :reset)
      (:detect screen) (:visible screen) (:entry screen)
      (:return screen prompt now caller override) (:evidence now)
-     (:interpret event count screen) (:resolve before after diff automatic)
+     (:interpret event count screen now) (:resolve before after diff automatic now bell)
+     (:quiet-plan) (:quiet-result keys result screen now)
      (:present result screen diff) (:cancel) (:reset)
      (:cursor screen) (:blank location inspection)
      (:selection screen) (:selection-row line) :profile :name :motions))
@@ -113,6 +114,8 @@ Use the declared argument lists so this also covers unloaded profiles."
              keys)
         (dolist (key (cadr contract))
           (unless (plist-get options key) (error "Reader %s needs %s" kind key)))
+        (when (xor (plist-get options :quiet-plan) (plist-get options :quiet-result))
+          (error "Reader %s needs both quiet callbacks" kind))
         (cl-loop for (key value) on options by #'cddr
                  for signature = (assq key allowed)
                  do

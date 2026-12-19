@@ -31,7 +31,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-presentation)
-(require 'emacsvox-eat-vim)
+(require 'emacsvox-eat-editor-text)
 (require 'emacsvox-speak-presentation)
 (eval-when-compile (require 'cl-lib))
 (autoload 'emacsvox-speak--percentage-description "emacsvox-speak-status")
@@ -128,14 +128,13 @@ INSPECTION marks an explicit review rather than cursor movement."
       (emacsvox-aural-submit-actions :facts facts :module 'eat :occasion 'navigation :lane 'main
                                      :delivery-policy 'replaceable :replacement-key key))))
 
-(defun emacsvox-eat--editor-present-boundary (percent screen)
-  "Read the destination line and give the usual PERCENT position notification."
-  (let ((point (emacsvox-eat--vim-point screen))
-        (emacsvox-aural-submission-module 'eat))
+(defun emacsvox-eat--editor-present-boundary (percent point)
+  "Read the line at POINT and give the usual PERCENT position notification."
+  (let ((emacsvox-aural-submission-module 'eat))
     (emacsvox-icon 'large-movement)
     (if (string-blank-p (plist-get point :line)) (emacsvox-eat--editor-blank-row)
       (emacsvox-eat--editor-say
-       (emacsvox-eat--vim-navigation-line point) 'navigation))
+       (emacsvox-eat--editor-navigation-line point) 'navigation))
     (tts-notify (emacsvox-speak--percentage-description percent))))
 
 (defun emacsvox-eat--editor-present-row (content screen diff after file-row row-mode)
@@ -162,7 +161,7 @@ FILE-ROW identifies the reached line.  ROW-MODE can accompany a motion."
       ('output
        (unless (eq emacsvox-eat-verbosity 'terse)
          (emacsvox-eat--submit value (emacsvox-eat--facts 'command-output 'command-output-received) 'continuous)))
-      ('file-boundary (emacsvox-eat--editor-present-boundary value screen))
+      ('file-boundary (emacsvox-eat--editor-present-boundary value (car details)))
       ('echo (emacsvox-eat--editor-present-echo value (car details)))
       ('blank-location (emacsvox-eat--editor-blank-row value))
       ('row (apply #'emacsvox-eat--editor-present-row value screen diff details))
@@ -182,65 +181,70 @@ FILE-ROW identifies the reached line.  ROW-MODE can accompany a motion."
 
 (defun emacsvox-eat--cancel-editor-checks ()
   "Release both checks for a pending editor command."
-  (emacsvox-eat--disarm 'emacsvox-eat--vim-expiry)
-  (emacsvox-eat--disarm 'emacsvox-eat--vim-quiet-timer))
+  (emacsvox-eat--disarm 'emacsvox-eat--editor-expiry)
+  (emacsvox-eat--disarm 'emacsvox-eat--editor-quiet-timer))
 
-(defun emacsvox-eat--vim-forget-input ()
-  "End feedback for the previous editor command."
-  (emacsvox-eat--cancel-editor-checks)
-  (emacsvox-eat--vim-clear-input))
+(defun emacsvox-eat--editor-deadline (reader now)
+  "Return the deadline for pending input in READER at NOW, if any."
+  (plist-get (funcall (plist-get reader :evidence) now) :deadline))
 
-(defun emacsvox-eat--vim-reset ()
-  "Release the editor's pending work and all evidence about its document."
-  (emacsvox-eat--cancel-editor-checks)
-  (emacsvox-eat--vim-clear-state))
+(defun emacsvox-eat--editor-expire (reader)
+  "Release pending input if READER's deadline has passed without a redraw.
+A later key can extend the original timer.  Only rearm it when it fires."
+  (let* ((now (float-time)) (deadline (emacsvox-eat--editor-deadline reader now)))
+    (if (and deadline (> deadline now))
+        (emacsvox-eat--arm 'emacsvox-eat--editor-expiry (- deadline now) nil
+                           #'emacsvox-eat--editor-expire reader)
+      (emacsvox-eat--cancel-editor-checks)
+      (funcall (plist-get reader :cancel)))))
 
-(defun emacsvox-eat--vim-expire (buffer)
-  "Release pending input in BUFFER even if the peer never redraws."
-  (when (buffer-live-p buffer)
-    (with-current-buffer buffer
-      (let ((remaining (- emacsvox-eat--vim-deadline (float-time))))
-        (if (<= remaining 0) (emacsvox-eat--vim-forget-input)
-          (emacsvox-eat--arm 'emacsvox-eat--vim-expiry remaining nil #'emacsvox-eat--vim-expire buffer))))))
+(defun emacsvox-eat--editor-quiet-response (reader keys result)
+  "Ask READER whether delivered KEYS prove RESULT without a redraw."
+  (when (and (not emacsvox-eat--secure-input-active-p)
+             (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p))
+    (when-let* ((screen emacsvox-eat--screen-snapshot)
+                (now (float-time))
+                (answer (funcall (plist-get reader :quiet-result) keys result screen now)))
+      (emacsvox-eat--disarm 'emacsvox-eat--editor-quiet-timer)
+      (unless (emacsvox-eat--editor-deadline reader now)
+        (emacsvox-eat--disarm 'emacsvox-eat--editor-expiry))
+      (funcall (plist-get reader :present) answer screen nil))))
 
-(defun emacsvox-eat--vim-record-key (event count screen)
-  "Associate delivered EVENT with COUNT and SCREEN until the reader deadline."
-  (let ((now (float-time)))
-    (emacsvox-eat--disarm 'emacsvox-eat--vim-quiet-timer)
-    (emacsvox-eat--vim-interpret event count screen now)
-    (cond
-     ((not emacsvox-eat--vim-keys) (emacsvox-eat--disarm 'emacsvox-eat--vim-expiry))
-     ((not emacsvox-eat--vim-expiry)
-      (emacsvox-eat--arm 'emacsvox-eat--vim-expiry (- emacsvox-eat--vim-deadline now) nil
-            #'emacsvox-eat--vim-expire (current-buffer)))))
-  (emacsvox-eat--vim-after-send))
+(defun emacsvox-eat--editor-after-send (reader)
+  "Schedule a check if READER can confirm this command without a redraw."
+  (when-let* ((plan-fn (plist-get reader :quiet-plan))
+              (plan (funcall plan-fn))
+              (profile emacsvox-eat-application-profile))
+    (emacsvox-eat--arm
+     'emacsvox-eat--editor-quiet-timer (plist-get plan :delay)
+     (lambda ()
+       (emacsvox-eat--cancel-editor-checks)
+       (funcall (plist-get reader :cancel)))
+     (lambda ()
+       (when (eq profile emacsvox-eat-application-profile)
+         (emacsvox-eat--editor-quiet-response reader (plist-get plan :keys) (plist-get plan :result)))))))
 
-(defun emacsvox-eat--vim-quiet-response (buffer keys result)
-  "Check whether delivered KEYS in BUFFER prove the proposed RESULT."
-  (when (buffer-live-p buffer)
-    (with-current-buffer buffer
-      (when (and (eq emacsvox-eat-application-profile 'vim)
-                 (not emacsvox-eat--secure-input-active-p) (emacsvox-eat--foreground-p)
-                 (emacsvox-eat--following-live-p))
-        (when-let* ((screen emacsvox-eat--screen-snapshot)
-                    (answer (emacsvox-eat--vim-quiet-result keys result screen (float-time))))
-          (emacsvox-eat--disarm 'emacsvox-eat--vim-quiet-timer)
-          (unless emacsvox-eat--vim-keys (emacsvox-eat--disarm 'emacsvox-eat--vim-expiry))
-          (emacsvox-eat--present-editor-results answer screen nil))))))
-
-(defun emacsvox-eat--vim-after-send ()
-  "Schedule one response if the delivered editor command can leave no redraw."
-  (when-let* ((plan (emacsvox-eat--vim-quiet-plan)))
-    (emacsvox-eat--arm 'emacsvox-eat--vim-quiet-timer (plist-get plan :delay) #'emacsvox-eat--vim-forget-input
-          #'emacsvox-eat--vim-quiet-response (current-buffer) (plist-get plan :keys)
-          (plist-get plan :result))))
-
-(defun emacsvox-eat--vim-settled (baseline screen diff automatic)
-  "Resolve a settled DIFF from BASELINE to SCREEN using AUTOMATIC eligibility."
-  (let ((result (emacsvox-eat--vim-resolve baseline screen diff automatic
-                              (float-time) emacsvox-eat--last-bell-at)))
-    (unless emacsvox-eat--vim-keys (emacsvox-eat--cancel-editor-checks))
-    result))
+(defun emacsvox-eat--editor-call (reader operation args)
+  "Run READER's OPERATION on ARGS with the current time and bell evidence.
+Only the adapter manages timers.  Readers own the input and its deadline."
+  (let ((method (plist-get reader operation)) (now (float-time)))
+    (pcase operation
+      (:interpret
+       (emacsvox-eat--disarm 'emacsvox-eat--editor-quiet-timer)
+       (apply method (append args (list now)))
+       (let ((deadline (emacsvox-eat--editor-deadline reader now)))
+         (cond
+          ((not deadline) (emacsvox-eat--disarm 'emacsvox-eat--editor-expiry))
+          ((not emacsvox-eat--editor-expiry)
+           (emacsvox-eat--arm 'emacsvox-eat--editor-expiry (- deadline now) nil
+                              #'emacsvox-eat--editor-expire reader))))
+       (emacsvox-eat--editor-after-send reader))
+      (:resolve
+       (prog1 (apply method (append args (list now emacsvox-eat--last-bell-at)))
+         (unless (emacsvox-eat--editor-deadline reader now) (emacsvox-eat--cancel-editor-checks))))
+      ((or :cancel :reset)
+       (emacsvox-eat--cancel-editor-checks)
+       (funcall method)))))
 
 (provide 'emacsvox-eat-editor)
 ;;; emacsvox-eat-editor.el ends here

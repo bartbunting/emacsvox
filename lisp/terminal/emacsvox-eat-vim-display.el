@@ -31,6 +31,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-focus)
+(require 'emacsvox-eat-editor-text)
 (eval-when-compile (require 'cl-lib))
 
 (defconst emacsvox-eat--vim-ruler
@@ -119,7 +120,7 @@
                     (emacsvox-eat--vim-point view)))))
     (string-join
      (delq nil (list (when ruler (format "Line %d, column %d" (car ruler) (cdr ruler)))
-                     (when point (emacsvox-eat--vim-row-text (plist-get point :line)))
+                     (when point (emacsvox-eat--editor-row-text (plist-get point :line)))
                      question))
      ". ")))
 
@@ -417,11 +418,6 @@ one.  A mode label or a line of example text can appear in any document."
               (setq right (min (or right col) col)))))
         (when (or left right) (cons (or left 0) (or right (car (plist-get screen :size)))))))))
 
-(defun emacsvox-eat--vim-line (screen row window)
-  "Return the visible portion of ROW in WINDOW on SCREEN."
-  (when-let* ((line (and (natnump row) (nth row (plist-get screen :rows)))))
-    (if window (truncate-string-to-width line (cdr window) (car window)) line)))
-
 (defun emacsvox-eat--vim-review-rows (screen)
   "Return visible rows in the active Vim window or question on SCREEN.
 Stop at styled status rows and changes of vertical split.  Only inspect
@@ -451,7 +447,7 @@ other rows on an explicit review request."
           (while (and (> first top) (not (boundary (1- first)))) (cl-decf first))
           (while (and (< (1+ last) bottom) (not (boundary (1+ last)))) (cl-incf last))
           (cl-loop for n from first to last
-                   for line = (string-trim-right (emacsvox-eat--vim-line screen n window))
+                   for line = (string-trim-right (emacsvox-eat--editor-line screen n window))
                    ;; Vim pads the view below the end of the file with styled tildes.
                    until (and (> n row) (equal line "~")
                               (let ((at (+ (emacsvox-eat--snapshot-row-start screen n)
@@ -493,19 +489,12 @@ Use the file column in STATUS or the styling Vim gives its number cells."
 STATUS supplies an already parsed ruler when available."
   (let* ((row (plist-get screen :cursor-row)) (col (plist-get screen :cursor-column))
          (window (emacsvox-eat--vim-window screen))
-         (line (emacsvox-eat--vim-line screen row window))
+         (line (emacsvox-eat--editor-line screen row window))
          (left (or (car window) 0))
          (column (and col (- col left))))
     (when (and line column (>= column 0))
-      (let* ((margin (emacsvox-eat--vim-number-margin screen row window line column status))
-             (bounds (if margin (cons (+ left margin) (or (cdr window) (car (plist-get screen :size)))) window)))
-        (when margin (setq line (substring line margin) column (- column margin)))
-        (list :row row :column column :window window :text-window bounds :line line
-              :index (length (truncate-string-to-width line column)))))))
-
-(defun emacsvox-eat--vim-row-text (line)
-  "Return a bounded spoken form of a Vim LINE, including an empty row."
-  (or (emacsvox-eat--bounded-output (list (string-trim-right line))) "blank"))
+      (emacsvox-eat--editor-point
+       screen window line (emacsvox-eat--vim-number-margin screen row window line column status)))))
 
 (defun emacsvox-eat--vim-describe (_context screen)
   "Describe the active editor area of SCREEN for explicit review."
@@ -583,12 +572,6 @@ STATUS is the parsed Vim footer or nil.  ANCHOR can identify a single cell."
                                                               (cdr bounds) (car bounds))
                      do (push (if (string-suffix-p "line" mode) (string-trim-right selected) selected) result))
             (nreverse result)))))))
-
-(defun emacsvox-eat--vim-navigation-line (point)
-  "Return a bounded row at POINT with the file indentation in columns."
-  (let* ((text (emacsvox-eat--vim-row-text (plist-get point :line)))
-         (first (string-match "[^ ]" text)))
-    (if (and first (> first 0)) (propertize text 'emacsvox-eat--editor-part first) text)))
 
 (provide 'emacsvox-eat-vim-display)
 ;;; emacsvox-eat-vim-display.el ends here

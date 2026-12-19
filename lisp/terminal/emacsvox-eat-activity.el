@@ -61,10 +61,13 @@
 (autoload 'emacsvox-eat--vim-visible-p "emacsvox-eat-vim-display")
 (autoload 'emacsvox-eat--vim-selected-rows "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--vim-selection-row-text "emacsvox-eat-vim-display")
-(autoload 'emacsvox-eat--vim-reset "emacsvox-eat-editor")
-(autoload 'emacsvox-eat--vim-forget-input "emacsvox-eat-editor")
-(autoload 'emacsvox-eat--vim-record-key "emacsvox-eat-editor")
-(autoload 'emacsvox-eat--vim-settled "emacsvox-eat-editor")
+(autoload 'emacsvox-eat--vim-interpret "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-resolve "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-clear-input "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-clear-state "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-quiet-plan "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--vim-quiet-result "emacsvox-eat-vim")
+(autoload 'emacsvox-eat--editor-call "emacsvox-eat-editor")
 (autoload 'emacsvox-eat--present-editor-results "emacsvox-eat-editor")
 (autoload 'emacsvox-eat--editor-blank-row "emacsvox-eat-editor")
 (autoload 'emacsvox-eat--vim-describe "emacsvox-eat-vim-display")
@@ -124,8 +127,10 @@
          :detect emacsvox-eat--vim-display-p :visible emacsvox-eat--vim-visible-p
          :entry emacsvox-eat--vim-entry-prompt :return emacsvox-eat--vim-shell-return-p
          :evidence emacsvox-eat--vim-evidence :motions (?h ?j ?k ?l ?w ?b ?e)
-         :interpret emacsvox-eat--vim-record-key :resolve emacsvox-eat--vim-settled :present emacsvox-eat--present-editor-results
-         :cancel emacsvox-eat--vim-forget-input :reset emacsvox-eat--vim-reset
+         :interpret emacsvox-eat--vim-interpret :resolve emacsvox-eat--vim-resolve
+         :quiet-plan emacsvox-eat--vim-quiet-plan :quiet-result emacsvox-eat--vim-quiet-result
+         :present emacsvox-eat--present-editor-results
+         :cancel emacsvox-eat--vim-clear-input :reset emacsvox-eat--vim-clear-state
          :describe emacsvox-eat--vim-describe :cursor emacsvox-eat--vim-cursor-line :blank emacsvox-eat--editor-blank-row
          :selection emacsvox-eat--vim-selected-rows :selection-row emacsvox-eat--vim-selection-row-text))
   "Ordered private readers.  The first matching reader claims the evidence.
@@ -146,7 +151,9 @@ an :outcome of waiting, quiet or results.  Only results carry ordered
 triples of type, reason and value.  Quiet suppresses fallback speech.
 An unclaimed submission can open another reader via :receive.  Its
 :interpret can return the symbol return to resume the confirmed caller.
-Profiles use their own :interpret and :resolve via `emacsvox-eat--profile-call'.
+Profiles receive time through `emacsvox-eat--profile-call'. Their :evidence
+includes :deadline while awaiting a redraw. An optional :quiet-plan can
+request one :quiet-result check for an action without a visible change.
 All readers can supply :describe for review without a live terminal.")
 
 (defun emacsvox-eat--profile-reader (&optional profile)
@@ -156,8 +163,11 @@ All readers can supply :describe for review without a live terminal.")
 
 (defun emacsvox-eat--profile-call (operation &rest args)
   "Call the active profile's OPERATION with ARGS if it supplies one."
-  (when-let* ((method (plist-get (emacsvox-eat--profile-reader) operation)))
-    (apply method args)))
+  (when-let* ((reader (emacsvox-eat--profile-reader))
+              (method (plist-get reader operation)))
+    (if (memq operation '(:interpret :resolve :cancel :reset))
+        (emacsvox-eat--editor-call reader operation args)
+      (apply method args))))
 
 (defun emacsvox-eat--profile-evidence ()
   "Return time-sensitive evidence about this profile's pending interaction."

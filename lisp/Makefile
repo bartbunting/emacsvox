@@ -310,6 +310,7 @@ terminal/emacsvox-eat-deletion.elc \
 terminal/emacsvox-eat-tmux.elc \
 terminal/emacsvox-eat-gnu-screen.elc \
 terminal/emacsvox-eat-mux.elc \
+terminal/emacsvox-eat-editor-text.elc \
 terminal/emacsvox-eat-vim-display.elc \
 terminal/emacsvox-eat-vim.elc \
 terminal/emacsvox-eat-editor.elc \
@@ -547,8 +548,9 @@ terminal/emacsvox-eat-interaction.elc: terminal/emacsvox-eat-mux.elc terminal/em
 terminal/emacsvox-eat-decision.elc: terminal/emacsvox-eat-interaction.elc
 terminal/emacsvox-eat-scheduler.elc: terminal/emacsvox-eat-decision.elc
 terminal/emacsvox-eat-clock.elc: terminal/emacsvox-eat-session.elc
-terminal/emacsvox-eat-vim-display.elc: terminal/emacsvox-eat-focus.elc
-terminal/emacsvox-eat-editor.elc: terminal/emacsvox-eat-vim.elc terminal/emacsvox-eat-presentation.elc
+terminal/emacsvox-eat-editor-text.elc: terminal/emacsvox-eat-output.elc
+terminal/emacsvox-eat-vim-display.elc: terminal/emacsvox-eat-focus.elc terminal/emacsvox-eat-editor-text.elc
+terminal/emacsvox-eat-editor.elc: terminal/emacsvox-eat-editor-text.elc terminal/emacsvox-eat-presentation.elc
 terminal/emacsvox-eat-repl.elc: terminal/emacsvox-eat-prompt.elc terminal/emacsvox-eat-shell.elc
 terminal/emacsvox-eat-layout.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-lifecycle.elc: terminal/emacsvox-eat-layout.elc terminal/emacsvox-eat-prompt.elc
