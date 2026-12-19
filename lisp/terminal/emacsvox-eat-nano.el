@@ -138,7 +138,10 @@ REPEAT allows a successful search to reach the last line spoken."
                (and (eq key 22) (not (plist-get from :modern))))
            (or moved (not (equal line (plist-get before :line)))))
       (emacsvox-eat--nano-row to))
-     ((and moved (memq key '(C-left C-right)))
+     ((and (memq key '(C-left C-right))
+           (or moved (emacsvox-eat--editor-row-motion-p
+                      old new row target (plist-get after :text-window)
+                      (if (eq key 'C-right) 'down 'up))))
       (emacsvox-eat--nano-word line index))
      ((and moved (memq key '(left right home end 1 2 5 6)))
       (if (/= row target) (emacsvox-eat--nano-row to)

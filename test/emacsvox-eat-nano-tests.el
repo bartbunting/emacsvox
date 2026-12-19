@@ -43,6 +43,20 @@
        (:key down) (:wait 3200) "\e[3;7H" (:wait 100) (:speech))
      status)))
 
+(ert-deftest emacsvox-eat-nano-word-at-scrolling-edge ()
+  "Read a word reached by scrolling in place, ignoring an unrelated redraw."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (emacsvox-eat-test--nano
+     '("\e[2;1Hone\e[K\e[3;1Htwo\e[K\e[4;1Hthree\e[5;1Hfour\e[K\e[5;1H"
+       (:wait 100) (:speech)
+       (:key C-right) "\e[2;1Htwo\e[3;1Hthree\e[4;1Hfour\e[K\e[5;1Hfive more\e[5;1H"
+       (:wait 100) (:speech "five")
+       (:key prior) "\e[2;1H" (:wait 100) (:speech "two")
+       (:key C-left) "\e[2;1Hone\e[3;1Htwo\e[K\e[4;1Hthree\e[5;1Hfour\e[K\e[2;1H"
+       (:wait 100) (:speech "one")
+       (:key C-left) "\e[2;1Hother\e[2;1H" (:wait 100) (:speech))
+     status)))
+
 (ert-deftest emacsvox-eat-nano-edit-preferences ()
   "Use the configured echo and standard character and edit announcements."
   (let ((emacsvox-line-echo nil) (emacsvox-character-echo t) (emacsvox-word-echo nil))
