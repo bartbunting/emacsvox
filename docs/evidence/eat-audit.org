@@ -616,6 +616,52 @@ and wide character checks on Emacs 31.0.90. The trial left both
 the installed package and the test pin unchanged. Prioritise this
 fix upstream.
 
+** U-09. High. Editing lines in a lower pane can damage the display.
+
+Reproduced on 2026-12-19. In a 47-row terminal, tmux set the
+scrolling region to rows 26 through 45, put the cursor at row 26
+and requested one line deletion. Its own pane capture showed the
+expected new line in Midnight Commander's viewer. EAT kept only
+42 rows. The pane boundary disappeared and speech lost its target.
+Refreshing the terminal restored the view until the next scroll.
+
+In =eat--t-insert-line= and =eat--t-delete-line=, the cursor row and
+the bottom margin both use screen coordinates. The number of rows
+available is the bottom margin minus the cursor row plus one.
+Subtracting the top margin again gave a limit of minus five. The
+[[https://codeberg.org/akib/emacs-eat/issues/111#issuecomment-1325230][GNU Screen example in issue 111]] sets margins 27 and 31 and inserts
+two lines at row 27. The same calculation gives the reported minus
+21. [[https://codeberg.org/akib/emacs-eat/issues/141][Issue 141]] reports a similar error in Midnight Commander.
+
+The [[file:eat-scroll-region.patch][patch]] changes the two bounds in EAT. No speech reader changes
+terminal output or requests a redraw. The [[file:../../test/eat-scroll-region.el][standalone ERT test]] checks
+the entire display and cursor with Emacsvox unloaded. It varies
+the region, cursor, count and background across 100 cases each for
+insert and delete. On Emacs 31.0.90 the original 0.9.4 package and
+the pinned revision passed 80 of 200 display comparisons. Both
+passed all 200 after the change.
+
+To compare versions, set =EAT_DIR= to a source copy of EAT and
+=COMPAT_DIR= to Compat. From the Emacsvox root, run the check before
+and after applying the patch to the copy. Load the source explicitly
+so an existing byte-compiled file cannot mask the change.
+
+#+begin_src sh
+check_eat_region() {
+  emacs -Q --batch -L "$COMPAT_DIR" -L "$EAT_DIR" \
+    -l "$EAT_DIR/eat.el" -l test/eat-scroll-region.el \
+    -f ert-run-tests-batch-and-exit
+}
+check_eat_region
+patch --forward --fuzz=0 -d "$EAT_DIR" -p1 < docs/evidence/eat-scroll-region.patch
+check_eat_region
+#+end_src
+
+The original and patched upstream master both passed all 57 EAT
+tests on Emacs 30.2. Both had the same failure in
+=eat-test-character-sets= on Emacs 31.0.90. The patched combined
+revision passed all 64 of its tests on both versions.
+
 ** Upstream and fork comparison
 
 On 2026-12-16 [[https://elpa.nongnu.org/nongnu/eat.html][NonGNU ELPA]] listed 0.9.4 at =c91451f2d= as stable.
@@ -641,6 +687,25 @@ Stebalien and fuzy each passed 330 Emacsvox batch tests with the
 stable shell scripts and terminal descriptions. These comparisons
 tested the Lisp only. The combined fork also had separate checks
 using its complete package.
+
+For [[*U-09. High. Editing lines in a lower pane can damage the display.][lower-pane scrolling]], the 2026-12-19 check covered the default
+branch tips of all 47 Codeberg forks listed by the original project,
+selected development branches and 14 GitHub copies. The original
+master, the combined test revision and the current fuzy and Stebalien
+defaults still had the faulty calculation. Three branches had the
+correct bound in both functions.
+
+- [[https://codeberg.org/teapotonmars/emacs-eat/commit/92212eef10676846313196104caeb18cb3522cb1][Emma Liddell's change]] includes a short regression test with a
+  footer below the scrolling region.
+- [[https://github.com/lucasec/emacs-eat/commit/73e68fb5f13e7dd67d86d8253e27442b59b2d26f][Lucas Christian's change]] describes a Neovim failure. Its tests
+  cover insertion and deletion, including excessive counts. The
+  Codeberg and GitHub development branches had identical =eat.el=.
+- [[https://github.com/blahgeek/emacs-eat/tree/lite][The lite branch]] also has the corrected bound. Its feature set
+  differs from the package used for the integration tests.
+
+Use issue 111 to share the reproducer and link the related viewer
+report. The combined branch can take the focused fix and test
+without adopting the other changes in these forks.
 
 * Decisions
 

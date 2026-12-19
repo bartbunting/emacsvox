@@ -1,0 +1,31 @@
+Subject: Keep line insertions and deletions inside the scrolling region
+
+The cursor and bottom margin are screen rows.  Subtract the cursor
+row directly from the bottom margin and include the cursor row itself.
+Subtracting the top margin as well can produce a negative line count.
+
+* eat.el (eat--t-insert-line, eat--t-delete-line): Limit the count
+to the rows from the cursor through the bottom margin.
+
+Original eat.el copyright (C) 2022, 2023 Akib Azmain Turja.
+SPDX-License-Identifier: GPL-3.0-or-later
+
+diff --git a/eat.el b/eat.el
+--- a/eat.el
++++ b/eat.el
+@@ -2365,6 +2365,5 @@
+     ;; N should be positive and shouldn't exceed the number of lines
+     ;; below cursor position and inside current scroll region.
+-    (setq n (min (- (1+ (- scroll-end scroll-begin))
+-                    (1- (eat--t-cur-y cursor)))
++    (setq n (min (1+ (- scroll-end (eat--t-cur-y cursor)))
+                  (max (or n 1) 1)))
+     ;; Make sure we are in the scroll region and N is positive, return
+@@ -2419,6 +2418,5 @@
+     ;; lines below cursor position and inside current scroll
+     ;; region.
+-    (setq n (min (- (1+ (- scroll-end scroll-begin))
+-                    (1- (eat--t-cur-y cursor)))
++    (setq n (min (1+ (- scroll-end (eat--t-cur-y cursor)))
+                  (max (or n 1) 1)))
+     ;; Make sure we are in the scroll region and N is positive, return

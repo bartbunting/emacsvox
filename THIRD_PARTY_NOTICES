@@ -39,6 +39,11 @@ character-pronunciation work by Lukas Loehrer.
 Other directories
 -----------------
 
+docs/evidence/eat-scroll-region.patch contains context from eat.el,
+copyright (C) 2022, 2023 Akib Azmain Turja. The patch uses the same
+GNU General Public License version 3 or later as EAT. See
+LICENSES/GPL-3.0-or-later.txt.
+
 etc/WINDOWS-THIRD-PARTY-NOTICES.txt preserves upstream licence and attribution
 texts for the bundled Windows runtime libraries, their source dependencies,
 and Inno Setup.  Those texts retain their original terms; the Emacsvox
