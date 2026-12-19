@@ -54,9 +54,16 @@ Editing and output follow recognised tmux and GNU Screen windows
 automatically. Choose each separately with ~C-e S t~ and ~C-e S o~.
 Only explicit On for output enables the empty Return workaround in
 line mode. Hear pages and single lines in =less=, matches in =fzf=
-and selected controls in =alsamixer=. Automatic follows Vim and
+and selected controls in =alsamixer=. Automatic follows Vim, GNU nano and
 the shell as you switch panes. Use ~C-e q a~ to choose a profile
 if Emacsvox cannot identify the program.
+
+When you open a file in GNU nano, you hear “Nano”, the file name
+and the current line. Use ~C-Left~ and ~C-Right~ to hear the word
+you reach. Follow search matches, replacement questions and save
+prompts. Press ~C-e q b~ to check the visible document or question.
+Use ~C-e q a 4~ to choose Nano manually and ~C-e q a 3~ to restore
+Automatic. The first three profile keys are unchanged.
 
 In =htop=, moving through the process list reads the program name,
 PID, CPU and memory percentages. Refreshes stay quiet. Press ~C-e q b~

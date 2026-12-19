@@ -204,6 +204,7 @@ use [[*Terms used in this manual][Terms used in this manual]].
   separate from Emacs completion and inspect retained candidates when needed.
 - [[info:emacsvox#EAT Screen Review][Review terminal output without sending input]]: use EAT's frozen review for
   a retained screen. [[info:emacsvox#Reviewing The Term Screen][Term review]] follows a different, live-buffer model.
+- [[info:emacsvox#Nano in EAT][Edit with GNU nano in a terminal]] and check the file name before saving.
 - [[info:emacsvox#Vim in EAT][Edit a file with Vim in a terminal]], locally or over SSH.
 - [[info:emacsvox#EAT Passwords And Privacy][Enter a terminal password safely]]: use EAT's protected input operation and
   understand why ordinary no-echo input is not the same boundary.

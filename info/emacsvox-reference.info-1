@@ -562,6 +562,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-eat-dialogue:: Read focused controls in EAT dialogues.
 * emacsvox-eat-editing:: Track terminal edits and navigation.
 * emacsvox-eat-editor:: Present ordered editor results.
+* emacsvox-eat-editor-text:: Compare visible editor text.
 * emacsvox-eat-feedback:: Retain terminal results for review.
 * emacsvox-eat-finder:: Read the current EAT finder selection.
 * emacsvox-eat-focus:: EAT focus inference and navigation feedback.
@@ -576,6 +577,8 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-eat-mc-dialogue:: Read Midnight Commander controls in EAT.
 * emacsvox-eat-mixer:: Read the selected EAT mixer control.
 * emacsvox-eat-mux:: Resolve nested terminal controls.
+* emacsvox-eat-nano:: Interpret GNU nano input and visible results.
+* emacsvox-eat-nano-display:: Recognise visible GNU nano screens.
 * emacsvox-eat-output:: Terminal output limits and speech text.
 * emacsvox-eat-pager:: Recognise pager documents and movement.
 * emacsvox-eat-patch:: Read Git staging decisions in EAT.

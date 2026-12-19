@@ -475,7 +475,7 @@ a page still being drawn. The live display can change as you read.
 
 #+attr_texinfo: :indic kbd :compact t
 - C-e q l :: Speak the cursor row from the latest retained screen.
-- C-e q b :: Read the active area, such as a page or the current Vim window.
+- C-e q b :: Read the active area, such as a page, editor window or question.
 - C-e q w :: Describe visible panes or regions and say which is selected.
 - C-e q e :: Explain the profile, layout, activity and last speech decision.
 - C-e q d :: Describe the last change Emacsvox recognised.
@@ -484,10 +484,10 @@ a page still being drawn. The live display can change as you read.
 - C-e q s :: Speak a bounded copy of the retained visible screen.
 - C-e q r :: Open a read-only frozen copy for line-by-line review.
 - C-e q x :: Read the visible Vim selection.
-- C-e q t :: Repeat the last retained status, including a Vim message or prompt.
+- C-e q t :: Repeat the last retained status, including an editor message or prompt.
 - C-e q p :: Speak the last identified shell prompt.
 - C-e q i :: Speak the retained, sanitised title or working-directory change.
-- C-e q a :: Check the active speech profile or choose Automatic, Terminal or Vim.
+- C-e q a :: Check the speech profile or choose Automatic, Terminal, Vim or Nano.
 - C-e q v :: Cycle terse, normal, and verbose automatic feedback for this terminal.
 - C-e q m :: Toggle content-free background monitoring for this terminal.
 - C-e q z :: Pause or resume automatic terminal interpretation.
@@ -851,14 +851,37 @@ it as described under [[info:emacsvox#EAT Passwords And Privacy][Passwords and s
 #+cindex: alternate screen, EAT
 
 A shell, pager and editor can use the same alternate screen in turn.
-Each EAT process starts with Automatic selected under ~C-e q a~.
-Emacsvox uses the Terminal profile for shells, interpreters, pages,
-lists and controls. When it recognises [[*Vim in EAT][Vim]] in the active area, it
-switches to the Vim profile for commands and editing.
-
 Use semi-character or character mode so the program receives your keys.
 For pages, selected controls and Git staging questions, leave foreground
 speech on and choose normal or verbose detail.
+
+*** Check the application profile
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+#+findex: emacsvox-eat-select-application-profile
+#+kindex: C-e q a (EAT)
+
+Each EAT process starts on Automatic. Emacsvox uses the Terminal
+profile for shells, interpreters, pages, lists and controls. When
+it recognises [[*Edit with GNU nano][GNU nano]] or [[*Vim in EAT][Vim]] in the active area, it switches to
+that editor's profile. You can move between editors and shells in
+different panes without choosing a profile each time.
+
+Press ~C-e q a~ to hear the current choice and, on Automatic, the
+profile in use. Browse with the arrows and press ~RET~ to apply a
+choice or ~q~ to cancel. You can also press a number.
+
+- ~1~ chooses Terminal. Use this if editor feedback continues at a shell.
+- ~2~ chooses Vim, useful if a custom display hides the ruler.
+- ~3~ restores Automatic immediately.
+- ~4~ chooses Nano, useful if a narrow title hides the program name.
+
+A manual choice lasts until you leave the pane or Emacsvox recognises
+that the application has ended. On your return, Automatic checks the
+display again. A custom display may need another manual choice.
+Press ~C-e q e~ to check the profile and layout without changing them.
 
 *** Hear a shell inside tmux or GNU Screen
 :PROPERTIES:
@@ -1199,7 +1222,7 @@ for shell editing, finder queries, dialogue fields and edits in
 =tmux= and GNU Screen prompts. Use ~C-e S o~ for shell replies, pages,
 controls, questions and the initial reading of a multiplexer prompt.
 With foreground speech on, Automatic and On also announce changes of
-pane, region or window at any verbosity in both application profiles.
+pane, region or window at any verbosity in every application profile.
 In either list press a number, then ~q~ to close the menu.
 
 - ~1~ selects Automatic. Emacsvox follows recognised =tmux= and GNU
@@ -1212,8 +1235,8 @@ In either list press a number, then ~q~ to close the menu.
 - ~3~ selects Off. For example, ~C-e S o 3~ leaves editing available
   and silences automatic output inside the multiplexer.
 
-These choices leave the main shell, direct application results and Vim
-feedback unchanged. With a hidden status line, Emacsvox can miss a
+These choices leave the main shell, direct application results and
+editor feedback unchanged. With a hidden status line, Emacsvox can miss a
 window switch. If the active area is uncertain, use frozen review.
 
 You can also run ~M-x emacsvox-eat-toggle-alternate-screen-editing RET~
@@ -1586,6 +1609,73 @@ automatically. A different version may already include them. To test
 a version you trust without changing the package, run
 ~make eat-patches-probe~.
 
+** Edit with GNU nano
+:PROPERTIES:
+:TEXINFO_NODE_NAME: Nano in EAT
+:DESCRIPTION: Move through text, find a match and check a save question in GNU nano.
+:END:
+
+#+cindex: GNU nano, EAT
+#+cindex: nano, editing in a terminal
+#+cindex: search and replace, nano
+
+In semi-character or character mode, run =nano= at the shell prompt.
+With foreground speech on, listen for “Nano”, the file or buffer
+name and the current line. With no file you hear “Nano. New Buffer.
+blank”. You can start typing straight away.
+
+Try these steps in the empty practice buffer. They use the standard
+English display and key bindings.
+
+1. Type =red one red=, press ~RET~ and type =red two=. Typing follows
+   your [[info:emacsvox#Controlling Echo][echo settings]]. Press Up to hear the first line.
+2. Press Home to reach the start, then ~C-Right~ to hear “one”.
+   Press ~C-Left~ to hear “red”. Left and Right read characters.
+   Up, Down, Page Up and Page Down read the line you reach. A blank
+   line gives your usual empty-line cue.
+3. Press ~C-w~ and listen for the search prompt. Type =red= and
+   press ~RET~ to hear the matching line. Use ~M-w~ for the next
+   match and ~M-q~ for the previous one. When you reach another
+   match on the same line you also hear its column.
+4. Press ~C-o~ to hear the write prompt. Use ~C-e q b~ to check it
+   again. Cancel with ~C-c C-c~ in semi-character mode or ~C-c~ in
+   character mode. Listen for “Cancelled”.
+5. To leave, press ~C-q C-x~ in semi-character mode or ~C-x~ in
+   character mode. At “Save modified buffer?” listen for the answer
+   keys. Press ~n~ to discard just this practice text.
+
+To move a line, press ~C-k~ to cut it. Move to the destination
+and press ~C-q C-u~ in semi-character mode or ~C-u~ in character
+mode to paste it. If you have marked text, ~C-k~ cuts the selection.
+
+To save your work, press ~C-o~ and check the proposed file name.
+Enter a name if needed and press ~RET~. If nano asks about replacing
+a file, check the question before you answer. Listen for the number
+of lines written or an error. Press ~C-e q t~ to repeat the last
+status.
+
+To replace matches one by one, press ~C-q C-\~ in semi-character
+mode or ~C-\~ in character mode. The last key is Control with
+backslash. Enter the search text and the replacement, pressing ~RET~
+after each. When one highlight identifies the match, you hear its
+row, column and text before the question and available answers.
+With line numbers visible you hear the file line number instead
+of the screen row. Press ~n~ to skip or ~y~ to replace. Listen for
+the next match or the final count.
+
+Press ~C-e q b~ to read the visible document, help page or current
+question. The shortcut rows stay out of movement speech. To inspect
+them, use ~C-e q r~ and press ~q~ to return. To open nano's own help,
+press ~C-q C-g~ in semi-character mode or ~C-g~ in character mode.
+Close help with the same keys you use to leave the editor.
+
+Emacsvox follows the display in EAT, including inside a recognised
+=tmux= pane or GNU Screen region. When a small pane or a custom
+layout hides the title and shortcuts, try enlarging the pane.
+If Automatic misses nano, press ~C-e q a 4~. A manual choice still
+needs a recognisable document or prompt. Press ~C-e q a 3~ to
+restore [[info:emacsvox#EAT Full-screen Applications][automatic profile selection]].
+
 ** Vim in EAT
 :PROPERTIES:
 :TEXINFO_NODE_NAME: Vim in EAT
@@ -1593,8 +1683,6 @@ a version you trust without changing the package, run
 :END:
 
 #+cindex: Vim in a terminal
-#+findex: emacsvox-eat-select-application-profile
-#+kindex: C-e q a (EAT)
 
 Start EAT with ~M-x eat RET~. Use its default semi-character mode or
 switch to character mode. At the shell prompt, run =vim= without a
@@ -1605,19 +1693,9 @@ the editor. It looks for Vim's line and column indicator, called the
 ruler, near the right edge of the active area. It can also recognise
 a swap-file question before the ruler appears.
 
-Press ~C-e q a~ to check which profile is in use. The menu opens on
-your current choice. Browse with the arrows and press ~RET~ to apply
-a choice, or ~q~ to cancel. You can also press a number.
-
-- ~1~ chooses Terminal for shell and application feedback.
-- ~2~ chooses Vim. Use this if a custom display hides the ruler and
-  you don't hear Vim movements.
-- ~3~ restores Automatic immediately.
-
-A manual choice lasts until you leave this pane or Emacsvox recognises
-that the application has ended. When you come back, Automatic checks
-the display again. If you use a custom Vim display, you may need to
-select Vim again.
+If you don't hear Vim movements, press ~C-e q a 2~ to select Vim.
+See [[info:emacsvox#EAT Full-screen Applications][checking the application profile]] for the other choices and when
+Automatic takes over again.
 
 Vim starts in Normal mode, where letters are commands. Press ~i~ to enter
 Insert mode. Type =one=, press ~RET~ and type =two=. Emacsvox echoes the
@@ -1828,8 +1906,8 @@ Up now recalls a shell command. Press ~C-b o~ again. You hear
 Use ~C-e q b~ to read the visible text of the active Vim window.
 
 The same rule applies to numbered windows and GNU Screen regions.
-When the profile changes, Emacsvox adds “Vim” or “Shell” unless the
-window name already tells you. On leaving Vim for a recognised
+When the profile changes, Emacsvox adds “Vim”, “Nano” or “Shell”
+unless the window name already tells you. On leaving Vim for a recognised
 interpreter, you hear “Python” or “psql”. A window name alone cannot
 identify the program. Zooming a pane or cancelling a window chooser
 keeps the current choice. When you move to another pane, Emacsvox

@@ -161,6 +161,7 @@ EAT Shell Integration
 EAT Passwords And Privacy
 EAT Clipboard Trust
 EAT Full-screen Applications
+Nano in EAT
 Vim in EAT
 Vim navigation
 Vim editing and selection

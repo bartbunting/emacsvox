@@ -10004,6 +10004,7 @@ The menu keys apply only while the menu is open.
 * Enter passwords and protect sensitive content: EAT Passwords And Privacy.  Use protected password input and understand retained terminal data.
 * Control terminal access to the clipboard: EAT Clipboard Trust.  Review OSC 52 trust and the two terminal selection-control options.
 * Inspect full-screen applications and diagnose silence: EAT Full-screen Applications.  Use retained review and distinguish terminal rendering from speech.
+* Edit with GNU nano: Nano in EAT.  Move through text, find a match and check a save question in GNU nano.
 * Vim in EAT::                   Hear Vim start, check the active profile and try an edit in an unnamed buffer.
 * Use EAT in Eshell: EAT In Eshell.  Understand embedded terminals and visual-command window return.
 @end menu
@@ -10437,7 +10438,7 @@ a page still being drawn. The live display can change as you read.
 @item C-e q l
 Speak the cursor row from the latest retained screen.
 @item C-e q b
-Read the active area@comma{} such as a page or the current Vim window.
+Read the active area@comma{} such as a page@comma{} editor window or question.
 @item C-e q w
 Describe visible panes or regions and say which is selected.
 @item C-e q e
@@ -10455,13 +10456,13 @@ Open a read-only frozen copy for line-by-line review.
 @item C-e q x
 Read the visible Vim selection.
 @item C-e q t
-Repeat the last retained status@comma{} including a Vim message or prompt.
+Repeat the last retained status@comma{} including an editor message or prompt.
 @item C-e q p
 Speak the last identified shell prompt.
 @item C-e q i
 Speak the retained@comma{} sanitised title or working-directory change.
 @item C-e q a
-Check the active speech profile or choose Automatic@comma{} Terminal or Vim.
+Check the speech profile or choose Automatic@comma{} Terminal@comma{} Vim or Nano.
 @item C-e q v
 Cycle terse@comma{} normal@comma{} and verbose automatic feedback for this terminal.
 @item C-e q m
@@ -10815,14 +10816,40 @@ it as described under @ref{EAT Passwords And Privacy,Passwords and sensitive con
 @cindex alternate screen, EAT
 
 A shell@comma{} pager and editor can use the same alternate screen in turn.
-Each EAT process starts with Automatic selected under @kbd{C-e q a}.
-Emacsvox uses the Terminal profile for shells@comma{} interpreters@comma{} pages@comma{}
-lists and controls. When it recognises @ref{Vim in EAT, , Vim} in the active area@comma{} it
-switches to the Vim profile for commands and editing.
-
 Use semi-character or character mode so the program receives your keys.
 For pages@comma{} selected controls and Git staging questions@comma{} leave foreground
 speech on and choose normal or verbose detail.
+
+@subsection Check the application profile
+
+@findex emacsvox-eat-select-application-profile
+@kindex C-e q a (EAT)
+
+Each EAT process starts on Automatic. Emacsvox uses the Terminal
+profile for shells@comma{} interpreters@comma{} pages@comma{} lists and controls. When
+it recognises @ref{Nano in EAT, , GNU nano} or @ref{Vim in EAT, , Vim} in the active area@comma{} it switches to
+that editor's profile. You can move between editors and shells in
+different panes without choosing a profile each time.
+
+Press @kbd{C-e q a} to hear the current choice and@comma{} on Automatic@comma{} the
+profile in use. Browse with the arrows and press @kbd{@key{RET}} to apply a
+choice or @kbd{q} to cancel. You can also press a number.
+
+@itemize
+@item
+@kbd{1} chooses Terminal. Use this if editor feedback continues at a shell.
+@item
+@kbd{2} chooses Vim@comma{} useful if a custom display hides the ruler.
+@item
+@kbd{3} restores Automatic immediately.
+@item
+@kbd{4} chooses Nano@comma{} useful if a narrow title hides the program name.
+@end itemize
+
+A manual choice lasts until you leave the pane or Emacsvox recognises
+that the application has ended. On your return@comma{} Automatic checks the
+display again. A custom display may need another manual choice.
+Press @kbd{C-e q e} to check the profile and layout without changing them.
 
 @subsection Hear a shell inside tmux or GNU Screen
 
@@ -11179,7 +11206,7 @@ for shell editing@comma{} finder queries@comma{} dialogue fields and edits in
 @code{tmux} and GNU Screen prompts. Use @kbd{C-e S o} for shell replies@comma{} pages@comma{}
 controls@comma{} questions and the initial reading of a multiplexer prompt.
 With foreground speech on@comma{} Automatic and On also announce changes of
-pane@comma{} region or window at any verbosity in both application profiles.
+pane@comma{} region or window at any verbosity in every application profile.
 In either list press a number@comma{} then @kbd{q} to close the menu.
 
 @itemize
@@ -11197,8 +11224,8 @@ silent. Choosing On for output also affects empty lines in line mode.
 and silences automatic output inside the multiplexer.
 @end itemize
 
-These choices leave the main shell@comma{} direct application results and Vim
-feedback unchanged. With a hidden status line@comma{} Emacsvox can miss a
+These choices leave the main shell@comma{} direct application results and
+editor feedback unchanged. With a hidden status line@comma{} Emacsvox can miss a
 window switch. If the active area is uncertain@comma{} use frozen review.
 
 You can also run @kbd{M-x emacsvox-eat-toggle-alternate-screen-editing @key{RET}}
@@ -11560,12 +11587,81 @@ automatically. A different version may already include them. To test
 a version you trust without changing the package@comma{} run
 @kbd{make eat-patches-probe}.
 
+@node Nano in EAT
+@section Edit with GNU nano
+
+@cindex GNU nano, EAT
+@cindex nano, editing in a terminal
+@cindex search and replace, nano
+
+In semi-character or character mode@comma{} run @code{nano} at the shell prompt.
+With foreground speech on@comma{} listen for “Nano”@comma{} the file or buffer
+name and the current line. With no file you hear “Nano. New Buffer.
+blank”. You can start typing straight away.
+
+Try these steps in the empty practice buffer. They use the standard
+English display and key bindings.
+
+@enumerate
+@item
+Type @code{red one red}@comma{} press @kbd{@key{RET}} and type @code{red two}. Typing follows
+your @ref{Controlling Echo,echo settings,,emacsvox,}. Press Up to hear the first line.
+@item
+Press Home to reach the start@comma{} then @kbd{C-Right} to hear “one”.
+Press @kbd{C-Left} to hear “red”. Left and Right read characters.
+Up@comma{} Down@comma{} Page Up and Page Down read the line you reach. A blank
+line gives your usual empty-line cue.
+@item
+Press @kbd{C-w} and listen for the search prompt. Type @code{red} and
+press @kbd{@key{RET}} to hear the matching line. Use @kbd{M-w} for the next
+match and @kbd{M-q} for the previous one. When you reach another
+match on the same line you also hear its column.
+@item
+Press @kbd{C-o} to hear the write prompt. Use @kbd{C-e q b} to check it
+again. Cancel with @kbd{C-c C-c} in semi-character mode or @kbd{C-c} in
+character mode. Listen for “Cancelled”.
+@item
+To leave@comma{} press @kbd{C-q C-x} in semi-character mode or @kbd{C-x} in
+character mode. At “Save modified buffer?” listen for the answer
+keys. Press @kbd{n} to discard just this practice text.
+@end enumerate
+
+To move a line@comma{} press @kbd{C-k} to cut it. Move to the destination
+and press @kbd{C-q C-u} in semi-character mode or @kbd{C-u} in character
+mode to paste it. If you have marked text@comma{} @kbd{C-k} cuts the selection.
+
+To save your work@comma{} press @kbd{C-o} and check the proposed file name.
+Enter a name if needed and press @kbd{@key{RET}}. If nano asks about replacing
+a file@comma{} check the question before you answer. Listen for the number
+of lines written or an error. Press @kbd{C-e q t} to repeat the last
+status.
+
+To replace matches one by one@comma{} press @kbd{C-q C-\} in semi-character
+mode or @kbd{C-\} in character mode. The last key is Control with
+backslash. Enter the search text and the replacement@comma{} pressing @kbd{@key{RET}}
+after each. When one highlight identifies the match@comma{} you hear its
+row@comma{} column and text before the question and available answers.
+With line numbers visible you hear the file line number instead
+of the screen row. Press @kbd{n} to skip or @kbd{y} to replace. Listen for
+the next match or the final count.
+
+Press @kbd{C-e q b} to read the visible document@comma{} help page or current
+question. The shortcut rows stay out of movement speech. To inspect
+them@comma{} use @kbd{C-e q r} and press @kbd{q} to return. To open nano's own help@comma{}
+press @kbd{C-q C-g} in semi-character mode or @kbd{C-g} in character mode.
+Close help with the same keys you use to leave the editor.
+
+Emacsvox follows the display in EAT@comma{} including inside a recognised
+@code{tmux} pane or GNU Screen region. When a small pane or a custom
+layout hides the title and shortcuts@comma{} try enlarging the pane.
+If Automatic misses nano@comma{} press @kbd{C-e q a 4}. A manual choice still
+needs a recognisable document or prompt. Press @kbd{C-e q a 3} to
+restore @ref{EAT Full-screen Applications,automatic profile selection,,emacsvox,}.
+
 @node Vim in EAT
 @section Vim in EAT
 
 @cindex Vim in a terminal
-@findex emacsvox-eat-select-application-profile
-@kindex C-e q a (EAT)
 
 Start EAT with @kbd{M-x eat @key{RET}}. Use its default semi-character mode or
 switch to character mode. At the shell prompt@comma{} run @code{vim} without a
@@ -11576,24 +11672,9 @@ the editor. It looks for Vim's line and column indicator@comma{} called the
 ruler@comma{} near the right edge of the active area. It can also recognise
 a swap-file question before the ruler appears.
 
-Press @kbd{C-e q a} to check which profile is in use. The menu opens on
-your current choice. Browse with the arrows and press @kbd{@key{RET}} to apply
-a choice@comma{} or @kbd{q} to cancel. You can also press a number.
-
-@itemize
-@item
-@kbd{1} chooses Terminal for shell and application feedback.
-@item
-@kbd{2} chooses Vim. Use this if a custom display hides the ruler and
-you don't hear Vim movements.
-@item
-@kbd{3} restores Automatic immediately.
-@end itemize
-
-A manual choice lasts until you leave this pane or Emacsvox recognises
-that the application has ended. When you come back@comma{} Automatic checks
-the display again. If you use a custom Vim display@comma{} you may need to
-select Vim again.
+If you don't hear Vim movements@comma{} press @kbd{C-e q a 2} to select Vim.
+See @ref{EAT Full-screen Applications,checking the application profile,,emacsvox,} for the other choices and when
+Automatic takes over again.
 
 Vim starts in Normal mode@comma{} where letters are commands. Press @kbd{i} to enter
 Insert mode. Type @code{one}@comma{} press @kbd{@key{RET}} and type @code{two}. Emacsvox echoes the
@@ -11795,8 +11876,8 @@ Up now recalls a shell command. Press @kbd{C-b o} again. You hear
 Use @kbd{C-e q b} to read the visible text of the active Vim window.
 
 The same rule applies to numbered windows and GNU Screen regions.
-When the profile changes@comma{} Emacsvox adds “Vim” or “Shell” unless the
-window name already tells you. On leaving Vim for a recognised
+When the profile changes@comma{} Emacsvox adds “Vim”@comma{} “Nano” or “Shell”
+unless the window name already tells you. On leaving Vim for a recognised
 interpreter@comma{} you hear “Python” or “psql”. A window name alone cannot
 identify the program. Zooming a pane or cancelling a window chooser
 keeps the current choice. When you move to another pane@comma{} Emacsvox
@@ -14059,6 +14140,8 @@ separate from Emacs completion and inspect retained candidates when needed.
 @item
 @ref{EAT Screen Review,Review terminal output without sending input,,emacsvox,}: use EAT's frozen review for
 a retained screen. @ref{Reviewing The Term Screen,Term review,,emacsvox,} follows a different@comma{} live-buffer model.
+@item
+@ref{Nano in EAT,Edit with GNU nano in a terminal,,emacsvox,} and check the file name before saving.
 @item
 @ref{Vim in EAT,Edit a file with Vim in a terminal,,emacsvox,}@comma{} locally or over SSH@.
 @item

@@ -4401,6 +4401,7 @@ menu keys apply only while the menu is open.
 * Enter passwords and protect sensitive content: EAT Passwords And Privacy.  Use protected password input and understand retained terminal data.
 * Control terminal access to the clipboard: EAT Clipboard Trust.  Review OSC 52 trust and the two terminal selection-control options.
 * Inspect full-screen applications and diagnose silence: EAT Full-screen Applications.  Use retained review and distinguish terminal rendering from speech.
+* Edit with GNU nano: Nano in EAT.  Move through text, find a match and check a save question in GNU nano.
 * Vim in EAT::                   Hear Vim start, check the active profile and try an edit in an unnamed buffer.
 * Use EAT in Eshell: EAT In Eshell.  Understand embedded terminals and visual-command window return.
 
@@ -4793,7 +4794,7 @@ drawn.  The live display can change as you read.
 ‘C-e q l’
      Speak the cursor row from the latest retained screen.
 ‘C-e q b’
-     Read the active area, such as a page or the current Vim window.
+     Read the active area, such as a page, editor window or question.
 ‘C-e q w’
      Describe visible panes or regions and say which is selected.
 ‘C-e q e’
@@ -4811,14 +4812,15 @@ drawn.  The live display can change as you read.
 ‘C-e q x’
      Read the visible Vim selection.
 ‘C-e q t’
-     Repeat the last retained status, including a Vim message or prompt.
+     Repeat the last retained status, including an editor message or
+     prompt.
 ‘C-e q p’
      Speak the last identified shell prompt.
 ‘C-e q i’
      Speak the retained, sanitised title or working-directory change.
 ‘C-e q a’
-     Check the active speech profile or choose Automatic, Terminal or
-     Vim.
+     Check the speech profile or choose Automatic, Terminal, Vim or
+     Nano.
 ‘C-e q v’
      Cycle terse, normal, and verbose automatic feedback for this
      terminal.
@@ -5154,22 +5156,42 @@ as described under *note Passwords and sensitive content: (emacsvox)EAT
 Passwords And Privacy.
 
 
-File: emacsvox.info,  Node: EAT Full-screen Applications,  Next: Vim in EAT,  Prev: EAT Clipboard Trust,  Up: EAT Terminal Access
+File: emacsvox.info,  Node: EAT Full-screen Applications,  Next: Nano in EAT,  Prev: EAT Clipboard Trust,  Up: EAT Terminal Access
 
 12.9 Full-screen Applications And Limitations
 =============================================
 
 A shell, pager and editor can use the same alternate screen in turn.
-Each EAT process starts with Automatic selected under ‘C-e q a’.
-Emacsvox uses the Terminal profile for shells, interpreters, pages,
-lists and controls.  When it recognises *note Vim: Vim in EAT. in the
-active area, it switches to the Vim profile for commands and editing.
+Use semi-character or character mode so the program receives your keys.
+For pages, selected controls and Git staging questions, leave foreground
+speech on and choose normal or verbose detail.
 
-   Use semi-character or character mode so the program receives your
-keys.  For pages, selected controls and Git staging questions, leave
-foreground speech on and choose normal or verbose detail.
+12.9.1 Check the application profile
+------------------------------------
 
-12.9.1 Hear a shell inside tmux or GNU Screen
+Each EAT process starts on Automatic.  Emacsvox uses the Terminal
+profile for shells, interpreters, pages, lists and controls.  When it
+recognises *note GNU nano: Nano in EAT. or *note Vim: Vim in EAT. in the
+active area, it switches to that editor's profile.  You can move between
+editors and shells in different panes without choosing a profile each
+time.
+
+   Press ‘C-e q a’ to hear the current choice and, on Automatic, the
+profile in use.  Browse with the arrows and press ‘<RET>’ to apply a
+choice or ‘q’ to cancel.  You can also press a number.
+
+   • ‘1’ chooses Terminal.  Use this if editor feedback continues at a
+     shell.
+   • ‘2’ chooses Vim, useful if a custom display hides the ruler.
+   • ‘3’ restores Automatic immediately.
+   • ‘4’ chooses Nano, useful if a narrow title hides the program name.
+
+   A manual choice lasts until you leave the pane or Emacsvox recognises
+that the application has ended.  On your return, Automatic checks the
+display again.  A custom display may need another manual choice.  Press
+‘C-e q e’ to check the profile and layout without changing them.
+
+12.9.2 Hear a shell inside tmux or GNU Screen
 ---------------------------------------------
 
 With ‘tmux’ or GNU Screen, you can work in several shells in one
@@ -5310,7 +5332,7 @@ could be mistaken for output.
 or ‘C-e q b’ to hear the active area.  To check the row above the
 prompt, press ‘C-e q r’ and then ‘p’.  Press ‘q’ to return.
 
-12.9.2 Use tmux prompts, choosers and help
+12.9.3 Use tmux prompts, choosers and help
 ------------------------------------------
 
 Start in semi-character or character mode with foreground speech on and
@@ -5393,7 +5415,7 @@ visible preview line when it matches that name.  Use ‘q’ to leave.
 Pressing ‘<RET>’ pastes the choice.  ‘C-b ]’ pastes the most recent
 buffer directly.  Pasting can run commands in the shell.
 
-12.9.3 Use GNU Screen prompts, lists and help
+12.9.4 Use GNU Screen prompts, lists and help
 ---------------------------------------------
 
 Use semi-character or character mode with a numbered caption, foreground
@@ -5466,7 +5488,7 @@ acknowledgement, EAT sent the keys and Emacsvox could not confirm the
 result.  Screen can repeat a message without changing the display.
 Check the result with ‘C-e q b’ or ‘C-e q r’ before repeating a command.
 
-12.9.4 Choose editing and output independently
+12.9.5 Choose editing and output independently
 ----------------------------------------------
 
 Each EAT process starts with Automatic for both choices.  Use ‘C-e S t’
@@ -5474,7 +5496,7 @@ for shell editing, finder queries, dialogue fields and edits in ‘tmux’
 and GNU Screen prompts.  Use ‘C-e S o’ for shell replies, pages,
 controls, questions and the initial reading of a multiplexer prompt.
 With foreground speech on, Automatic and On also announce changes of
-pane, region or window at any verbosity in both application profiles.
+pane, region or window at any verbosity in every application profile.
 In either list press a number, then ‘q’ to close the menu.
 
    • ‘1’ selects Automatic.  Emacsvox follows recognised ‘tmux’ and GNU
@@ -5489,8 +5511,8 @@ In either list press a number, then ‘q’ to close the menu.
      and silences automatic output inside the multiplexer.
 
    These choices leave the main shell, direct application results and
-Vim feedback unchanged.  With a hidden status line, Emacsvox can miss a
-window switch.  If the active area is uncertain, use frozen review.
+editor feedback unchanged.  With a hidden status line, Emacsvox can miss
+a window switch.  If the active area is uncertain, use frozen review.
 
    You can also run ‘M-x emacsvox-eat-toggle-alternate-screen-editing
 <RET>’ or ‘M-x emacsvox-eat-toggle-alternate-screen-output <RET>’.  Each
@@ -5498,7 +5520,7 @@ command sets On or Off from the current layout.  A positive prefix
 selects On and a zero or negative prefix selects Off.  Use the menu to
 restore Automatic.
 
-12.9.5 Send an empty line in line mode
+12.9.6 Send an empty line in line mode
 --------------------------------------
 
 A status bar can leave the cursor in read-only text.  Automatic leaves
@@ -5518,7 +5540,7 @@ check that there is no draft, press ‘M->’ to move to the end of the
 buffer and then press ‘<RET>’.  To work directly with the shell, switch
 to semi-character mode with ‘C-c C-j’ when the draft is empty.
 
-12.9.6 Read a file with less
+12.9.7 Read a file with less
 ----------------------------
 
 From the shell, open a text file longer than the screen, for example
@@ -5552,7 +5574,7 @@ to inspect the screen.
 for the prompt to return before pressing the next key.  If the first
 rows of the page still match, Emacsvox can resume following it.
 
-12.9.7 Filter a list with fzf
+12.9.8 Filter a list with fzf
 -----------------------------
 
 The fuzzy finder ‘fzf’ narrows a list as you type.  If it is installed,
@@ -5572,7 +5594,7 @@ move stays out of selection speech.  Use frozen review to read it.  Full
 and part-height lists need a recognisable query, count and selection.
 Custom prompts, colours or layouts can prevent recognition.
 
-12.9.8 Follow a process in htop
+12.9.9 Follow a process in htop
 -------------------------------
 
 If ‘htop’ is installed, run it in semi-character or character mode.
@@ -5601,8 +5623,8 @@ what Emacsvox recognised.  Use ‘C-e q r’ to browse a fixed copy of the
 screen.  Press ‘q’ to return to the live list.  Press ‘q’ there to quit
 ‘htop’.
 
-12.9.9 Browse files in Midnight Commander
------------------------------------------
+12.9.10 Browse files in Midnight Commander
+------------------------------------------
 
 If Midnight Commander is installed, run ‘mc’ in semi-character or
 character mode.  With the usual English display and two panels side by
@@ -5650,7 +5672,7 @@ selection.  If the pane is too narrow or a choice is off screen, try
 enlarging the pane.  Use ‘C-e q r’ to inspect the visible rows and ‘q’
 to return.  From the file panels, ‘F10’ quits Midnight Commander.
 
-12.9.10 Choose an item in whiptail or dialog
+12.9.11 Choose an item in whiptail or dialog
 --------------------------------------------
 
 Installers often ask you to choose from a list or confirm a change.  You
@@ -5682,7 +5704,7 @@ value that the program prints.
 to follow.  On Emacs 31 with the original EAT 0.9.4, if ‘dialog’ stops
 drawing the box, try putting ‘NCURSES_NO_UTF8_ACS=1’ before the command.
 
-12.9.11 Review a change before staging it in Git
+12.9.12 Review a change before staging it in Git
 ------------------------------------------------
 
 Run ‘git add -p’ in a practice repository with unstaged edits to a
@@ -5704,7 +5726,7 @@ question repeats.  Press ‘q <RET>’ to skip the rest.  If you use Git’s
 single-key setting, omit ‘<RET>’.  Only choose ‘y’ when you want to
 stage the change.  Emacsvox leaves every answer to you.
 
-12.9.12 Check a control in alsamixer
+12.9.13 Check a control in alsamixer
 ------------------------------------
 
 Changing or muting the device carrying speech can silence your feedback.
@@ -5725,7 +5747,7 @@ extra commands to the device.  Other controls and changing meters stay
 quiet.  On Emacs 31 with the original EAT 0.9.4, if the display breaks
 while drawing the border, try ‘NCURSES_NO_UTF8_ACS=1 alsamixer’.
 
-12.9.13 Review a full-screen application
+12.9.14 Review a full-screen application
 ----------------------------------------
 
 Commands such as ‘man’ and ‘git log’ can open a pager or print their
@@ -5783,7 +5805,7 @@ that affect what you can hear and review.
    • If a double-width character arrives when only one column remains on
      the row, Emacs can stop responding.
 
-12.9.14 Check local EAT fixes
+12.9.15 Check local EAT fixes
 -----------------------------
 
 If you run Emacsvox from a source checkout, you can apply local fixes
