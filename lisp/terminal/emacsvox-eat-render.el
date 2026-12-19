@@ -41,6 +41,7 @@
 (require 'emacsvox-eat-shell)
 (require 'emacsvox-eat-marked-prompt)
 (require 'emacsvox-eat-paste)
+(require 'emacsvox-eat-progress)
 (eval-when-compile (require 'cl-lib))
 (defvar eat-terminal)
 
@@ -56,9 +57,6 @@
 
 (defvar-local emacsvox-eat--output-frontier nil
   "Owned marker at the first unfinished rendered output row.")
-
-(defvar-local emacsvox-eat--progress-tail nil
-  "Marker pair around cells left by a progress bar or a percentage.")
 
 (defvar-local emacsvox-eat--interrupted-row nil
   "Marker at the first cell of a row partly drawn before speech resumed.")
@@ -79,12 +77,6 @@ The value `protected' also excludes delayed echo from screen observation.")
 (defvar-local emacsvox-eat--collected-output nil
   "Bounded redacted rows awaiting presentation, newest first.
 Each row holds text or (TEXT . CUT) while a possible meter is unconfirmed.")
-
-(defvar-local emacsvox-eat--collected-meter-width nil
-  "Width of a visible progress bar in the pending burst.")
-
-(defvar-local emacsvox-eat--needs-meter-p nil
-  "Whether following this redraw depends on confirming a progress bar.")
 
 (defvar-local emacsvox-eat--collected-output-lines 0
   "Number of completed output rows observed in the pending burst.")
@@ -140,22 +132,14 @@ Each row holds text or (TEXT . CUT) while a possible meter is unconfirmed.")
   "Discard the pending bounded output collection."
   (emacsvox-eat--clear-unfinished-output)
   (emacsvox-eat--clear-submitted-paste)
+  (emacsvox-eat--clear-meter-evidence)
   (setq emacsvox-eat--collected-output nil
-        emacsvox-eat--collected-meter-width nil
-        emacsvox-eat--needs-meter-p nil
         emacsvox-eat--latest-output-row nil
         emacsvox-eat--collected-output-lines 0
         emacsvox-eat--collected-output-characters 0
         emacsvox-eat--collected-output-truncated-p nil
         emacsvox-eat--output-continuity-lost-p nil
         emacsvox-eat--output-observed-p nil))
-
-(defun emacsvox-eat--forget-progress-tail ()
-  "Release any markers tracking the remaining cells of a meter."
-  (when emacsvox-eat--progress-tail
-    (set-marker (car emacsvox-eat--progress-tail) nil)
-    (set-marker (cdr emacsvox-eat--progress-tail) nil)
-    (setq emacsvox-eat--progress-tail nil)))
 
 (defun emacsvox-eat--clear-output-frontier (&optional keep-paste)
   "Discard rendered-output continuity and its pending collection.
@@ -296,54 +280,12 @@ INSERT means more input may extend the last pasted row."
                         emacsvox-eat--collected-output-truncated-p
                         (copy-marker end)))))))))
 
-(defun emacsvox-eat--meter-fill-start (begin end text)
-  "Find a possible meter remnant in redacted TEXT from BEGIN to END.
-Require a distinct style run containing only fill and a closing
-edge.  Ignore wrapped, shortened and joined lines."
-  (when-let* (((= (length text) (- end begin)))
-              ((string-match-p (rx (or "]" "|") (* blank) string-end) text))
-              (cut (previous-single-property-change end 'face nil begin))
-              ((> cut begin))
-              (index (- cut begin))
-              ((not (memq (aref text (1- index)) '(?\[ ?|))))
-              ((string-match-p (concat "\\`" emacsvox-eat--progress-fill "[[:blank:]]*\\'")
-                               (substring text index))))
-    index))
-
-(defun emacsvox-eat--meter-edge-p (text)
-  "Whether TEXT reaches the observed meter's right edge, excluding padding."
-  (eql (length (string-trim-right text)) emacsvox-eat--collected-meter-width))
-
-(defun emacsvox-eat--moving-fill-width (text cut)
-  "Check for a moving fill boundary after CUT in TEXT and an earlier row.
-An entire meter can appear and disappear in one update.  Require two
-distinct style runs with a change inside their overlapping fill, then
-at least three unchanged cells and the same closing edge."
-  (when-let* ((previous (seq-find #'consp emacsvox-eat--collected-output))
-              (old (string-trim-right (car previous)))
-              (new (string-trim-right text))
-              (width (length new))
-              ((= width (length old)))
-              (start (max cut (cdr previous)))
-              (change (cl-mismatch old new :start1 start :start2 start :from-end t))
-              ((and (<= (+ change 5) width)
-                    (= (aref old change) (aref old (1+ change))))))
-    width))
-
-(defun emacsvox-eat--finish-output-row (row)
-  "Read ROW through its last new cell if a meter confirmed the right edge."
-  (if (consp row)
-      (if (emacsvox-eat--meter-edge-p (car row)) (substring (car row) 0 (cdr row)) (car row))
-    row))
-
 (defun emacsvox-eat--retain-output-row (text truncated &optional cut)
   "Count redacted TEXT, respecting TRUNCATED and a potential meter CUT.
 The meter may finish rendering in a later chunk of the same burst."
-  (when (and cut (not truncated))
-    (unless emacsvox-eat--collected-meter-width
-      (setq emacsvox-eat--collected-meter-width (emacsvox-eat--moving-fill-width text cut)))
-    (when (emacsvox-eat--meter-edge-p text)
-      (setq text (substring text 0 cut) cut nil)))
+  (when (and cut (not truncated)
+             (emacsvox-eat--confirmed-meter-cut-p text cut emacsvox-eat--collected-output))
+    (setq text (substring text 0 cut) cut nil))
   (when (and (eq emacsvox-eat-running-output 'latest) (not (string-blank-p text)))
     (setq emacsvox-eat--latest-output-row
           (cond (truncated (concat text " … output truncated"))
@@ -546,165 +488,42 @@ An unfinished row or a marked prompt keeps its explanation in Latest mode."
               (emacsvox-eat--forget-submitted-menu)
               t))))))))
 
-(defun emacsvox-eat--meter-bounds (end)
-  "Return the bounds of a visible progress bar on this row up to END."
-  (let ((begin (pos-bol)) (stop (min end (pos-eol))))
-    (and (< begin stop)
-         (save-excursion (goto-char begin) (search-forward "%" stop t))
-         (emacsvox-eat--progress-bar-p (car (emacsvox-eat--display-content begin stop nil)))
-         (save-excursion
-           (goto-char stop)
-           (skip-chars-backward " \t" begin)
-           (cons begin (point))))))
+(defun emacsvox-eat--observe-output-progress (cursor display row-end end tail)
+  "Check TAIL between DISPLAY and END before the next write at CURSOR.
+An ordinary status can explain a change at ROW-END.  It cannot
+authorise a redraw above that row."
+  (let* ((frontier emacsvox-eat--output-frontier)
+         (ordinary (and frontier
+                        (not (or emacsvox-eat--output-skip-row-p emacsvox-eat--paste-echo
+                                 emacsvox-eat--submitted-paste emacsvox-eat--interrupted-row))))
+         (rows (and ordinary (emacsvox-eat--meter-rows display end frontier)))
+         (status (and ordinary (not (consp tail)) (not emacsvox-eat--prompt-ranges)
+                      (string-empty-p emacsvox-eat--output-partial)
+                      (eql row-end (plist-get emacsvox-eat--last-changed-screen :display-end))
+                      (emacsvox-eat--changed-cursor-row
+                       emacsvox-eat--last-screen-diff emacsvox-eat--last-changed-screen)))
+         (position (and (or status (consp tail)) (emacsvox-eat--rendered-cursor-end cursor)))
+         (progress (emacsvox-eat--progress-start position row-end tail frontier status)))
+    (when-let* ((above (plist-get progress :above)) ((not emacsvox-eat--output-skip-row-p)))
+      (set-marker frontier above))
+    (when (or rows progress) (list :rows rows :start (plist-get progress :start)))))
 
-(defun emacsvox-eat--percentage-bounds (end)
-  "Locate a settled percentage at the output frontier ending at END.
-The first percentage can be appended along with the command's newline.
-A carriage return can precede the next write or follow the status.
-Only the same visible row can authorise a replacement.  Never treat
-a percentage as evidence of a graphical bar elsewhere on screen."
-  (when-let* ((emacsvox-eat--output-frontier)
-              ((eql end (plist-get emacsvox-eat--last-changed-screen :display-end)))
-              ((not (or emacsvox-eat--output-skip-row-p emacsvox-eat--paste-echo emacsvox-eat--submitted-paste
-                        emacsvox-eat--interrupted-row emacsvox-eat--prompt-ranges)))
-              ((string-empty-p emacsvox-eat--output-partial))
-              (status (emacsvox-eat--changed-cursor-row emacsvox-eat--last-screen-diff emacsvox-eat--last-changed-screen))
-              ((emacsvox-eat--percentage-status-p status)))
-    (save-excursion
-      (goto-char end)
-      (let ((begin (pos-bol)))
-        (and (or (= begin emacsvox-eat--output-frontier) (= end emacsvox-eat--output-frontier))
-             (= (- end begin) (length status))
-             (equal status (car (emacsvox-eat--display-content begin end nil)))
-             (cons begin end))))))
-
-(defun emacsvox-eat--output-tail (cursor end)
-  "Check the rendered tail from the cursor row's end CURSOR to END.
-Return t for padding, the bounds of a single progress bar at the
-frontier or below, or nil for an unrelated redraw."
-  (save-excursion
-    (goto-char cursor)
-    (skip-chars-forward " \t\n" end)
-    (if (= (point) end)
-        (progn
-          (goto-char cursor)
-          (or (and emacsvox-eat--output-frontier
-                   (= (pos-bol) emacsvox-eat--output-frontier)
-                   (not emacsvox-eat--output-skip-row-p)
-                   (emacsvox-eat--meter-bounds end))
-              t))
-      (when-let* ((bar (emacsvox-eat--meter-bounds end)))
-        (goto-char (cdr bar))
-        (skip-chars-forward " \t\n" end)
-        (and (= (point) end) bar)))))
-
-(defun emacsvox-eat--meter-width (before cursor end)
-  "Width of the meter seen BEFORE rendering or now between CURSOR and END."
-  (when-let* ((bar (if (consp before) before
-                     (when (< cursor end)
-                       (save-excursion
-                         (goto-char end)
-                         (skip-chars-backward " \t\n" cursor)
-                         (when (> (point) cursor) (emacsvox-eat--meter-bounds end)))))))
-    (- (cdr bar) (car bar))))
-
-(defun emacsvox-eat--track-progress-tail (bounds cursor)
-  "Track a meter at BOUNDS through writes at CURSOR in several chunks.
-The first marker follows inserted text.  The second stays at the
-old right edge, so a replacement can itself end in dots or hashes."
-  ;; If the program reserved the last row after reaching it, its
-  ;; next output starts on the empty row immediately above the meter.
-  (when (and emacsvox-eat--output-frontier
-             (= (1+ cursor) (car bounds) emacsvox-eat--output-frontier)
-             (not emacsvox-eat--output-skip-row-p)
-             (save-excursion (goto-char cursor) (and (bolp) (eolp))))
-    (set-marker emacsvox-eat--output-frontier cursor))
-  (unless (and emacsvox-eat--progress-tail
-               (= (cdr emacsvox-eat--progress-tail) (cdr bounds))
-               (<= (car bounds) (car emacsvox-eat--progress-tail))
-               (< (car emacsvox-eat--progress-tail) (cdr bounds)))
-    (emacsvox-eat--forget-progress-tail)
-    ;; A chunk can already have overwritten the first few cells.
-    (let ((cut (if (< (car bounds) cursor (cdr bounds)) cursor (car bounds))))
-      (setq emacsvox-eat--progress-tail
-            (cons (copy-marker cut t) (copy-marker (cdr bounds)))))))
-
-(defun emacsvox-eat--progress-start (terminal end tail)
-  "Track progress in TERMINAL at the cursor row ending at END.
-TAIL is either a visible bar or permission to check the current
-status.  Keep the original markers across partial replacements."
-  (when-let* ((bounds (if (consp tail) tail (emacsvox-eat--percentage-bounds end))))
-    (emacsvox-eat--track-progress-tail
-     bounds (emacsvox-eat--rendered-cursor-end (eat-term-display-cursor terminal))))
-  (when (and emacsvox-eat--progress-tail (= end (cdr emacsvox-eat--progress-tail)))
-    (save-excursion
-      (goto-char end)
-      (let ((begin (pos-bol)))
-        (and (or (= begin emacsvox-eat--output-frontier) (= end emacsvox-eat--output-frontier))
-             (<= begin (car emacsvox-eat--progress-tail) end)
-             begin)))))
-
-(defun emacsvox-eat--resume-progress-row (begin anchor)
-  "Follow a write at BEGIN even when it extended the right edge ANCHOR.
-A write at the first cell advances the left marker.  A plain append
-leaves it in place and starts at the ordinary output boundary."
-  (when (and begin emacsvox-eat--progress-tail
-             (<= begin anchor)
-             (= anchor (cdr emacsvox-eat--progress-tail))
-             (or (= begin anchor) (< begin (car emacsvox-eat--progress-tail)))
-             (or (= begin emacsvox-eat--output-frontier) (= anchor emacsvox-eat--output-frontier))
-             (save-excursion (goto-char begin) (bolp)))
-    (set-marker emacsvox-eat--output-frontier begin)))
-
-(defun emacsvox-eat--meter-rows (display end)
-  "Remember possible meter rows in DISPLAY before rendering up to END.
-The program can start on the unfinished row, reserve it and write
-above it, or clear the final bar and reuse that row for output."
-  (when (and emacsvox-eat--output-frontier
-             (not (or emacsvox-eat--output-skip-row-p emacsvox-eat--paste-echo
-                      emacsvox-eat--submitted-paste emacsvox-eat--interrupted-row))
-             (< display emacsvox-eat--output-frontier))
-    (save-excursion
-      (goto-char (1- emacsvox-eat--output-frontier))
-      (when (eq (char-after) ?\n)
-        (cons (1+ (point))
-              (cond ((bolp) (point))
-                    ((= end emacsvox-eat--output-frontier)
-                     (car (emacsvox-eat--meter-bounds end)))))))))
-
-(defun emacsvox-eat--resume-meter-row (terminal rows)
-  "Try the surviving boundary in ROWS after TERMINAL redraws its tail.
-The collector must still confirm a meter within this burst."
-  (when rows
-    (let ((above (cdr rows)))
-      (or (= (car rows) emacsvox-eat--output-frontier)
-          (and above (<= (eat-term-beginning terminal) above)
-               (save-excursion
-                 (goto-char above)
-                 (and (bolp)
-                      (or (= above emacsvox-eat--output-frontier)
-                          (and (< (1+ above) emacsvox-eat--output-frontier)
-                               (= (1+ (pos-eol)) emacsvox-eat--output-frontier)
-                               (set-marker emacsvox-eat--output-frontier above))))))))))
-
-(defun emacsvox-eat--completed-row-end (begin end)
-  "Exclude untouched meter cells at the end of a completed row BEGIN to END."
-  (let ((tail emacsvox-eat--progress-tail))
-    (if (and tail (<= (cdr tail) end))
-        (prog1 (if (and (<= begin (car tail) (cdr tail))
-                        ;; An unchanged first percentage is ordinary
-                        ;; output until a newline completes it.  Only
-                        ;; drop a bar or an already recognised status.
-                        (or (< begin (car tail)) emacsvox-eat--collected-meter-width
-                            (emacsvox-eat--status-row emacsvox-eat--last-screen-diff emacsvox-eat--last-changed-screen))
-                        (save-excursion
-                          (goto-char (cdr tail))
-                          (skip-chars-forward " \t" end)
-                          (= (point) end)))
-                   (marker-position (car tail))
-                 end)
-          (emacsvox-eat--forget-progress-tail))
-      end)))
+(defun emacsvox-eat--resume-output (terminal cursor anchor tail progress)
+  "Confirm a continuous write in TERMINAL after CURSOR moved with ANCHOR.
+Check the previous TAIL and PROGRESS evidence before moving the
+output boundary.  A tentative meter must be confirmed before speech."
+  (let ((frontier emacsvox-eat--output-frontier)
+        (rows (plist-get progress :rows)))
+    (or (when-let* ((start (emacsvox-eat--resume-progress-row
+                            (plist-get progress :start) anchor frontier)))
+          (set-marker frontier start))
+        (and (= anchor cursor) (or (not rows) (= (car rows) frontier)))
+        (and (consp tail) (= (car tail) anchor frontier))
+        (emacsvox-eat--padded-paste-p cursor anchor frontier)
+        ;; The cursor can move into a blank row one chunk before writing.
+        (when-let* ((rows) (start (emacsvox-eat--resume-meter-row
+                                   (eat-term-beginning terminal) rows frontier)))
+          (set-marker frontier start)))))
 
 (defun emacsvox-eat--collect-completed-rows (terminal width before collect)
   "Follow output in TERMINAL at WIDTH from the tail seen BEFORE rendering.
@@ -712,9 +531,9 @@ When COLLECT is nil, advance only through input echo."
   (save-excursion
     (goto-char emacsvox-eat--output-frontier)
     (let* ((limit (eat-term-display-cursor terminal))
-           (meter-width (and collect (emacsvox-eat--meter-width
-                                      before limit (eat-term-end terminal)))))
-      (when meter-width (setq emacsvox-eat--collected-meter-width meter-width))
+           (status (and emacsvox-eat--progress-tail
+                        (emacsvox-eat--status-row emacsvox-eat--last-screen-diff emacsvox-eat--last-changed-screen))))
+      (when collect (emacsvox-eat--observe-meter-width before limit (eat-term-end terminal)))
       (when-let* ((paste (emacsvox-eat--match-paste-echo limit width)))
         (set-marker emacsvox-eat--output-frontier (plist-get paste :through))
         (when (plist-get paste :complete)
@@ -729,7 +548,7 @@ When COLLECT is nil, advance only through input echo."
                   (<= (point) limit)
                   (search-forward "\n" limit t))
         (let* ((begin emacsvox-eat--output-frontier)
-               (end (emacsvox-eat--completed-row-end begin (1- (point))))
+               (end (emacsvox-eat--completed-row-end begin (1- (point)) status))
                (wrapped (emacsvox-eat--output-wrap-p (1- (point)) width)))
           (if emacsvox-eat--output-skip-row-p
               (unless wrapped
@@ -754,7 +573,7 @@ When COLLECT is nil, advance only through input echo."
 
 (defun emacsvox-eat--check-rendered-output ()
   "Confirm a provisional redraw before speech, after all its chunks arrive."
-  (when (and emacsvox-eat--needs-meter-p (not emacsvox-eat--collected-meter-width))
+  (when (emacsvox-eat--unconfirmed-meter-p)
     ;; The next newline must not turn this redraw into fresh output.
     (when (and emacsvox-eat--output-frontier emacsvox-eat--unfinished-output)
       (set-marker emacsvox-eat--output-frontier (nth 2 emacsvox-eat--unfinished-output)))
@@ -773,6 +592,7 @@ Screen replacements cannot establish a new output boundary."
       (widen)
       (emacsvox-eat--remember-exit-position)
       (let* ((end (+ 0 (eat-term-end terminal)))
+             (display-cursor (eat-term-display-cursor terminal))
              ;; A shell can move up to remove paste highlighting in pieces.
              ;; Keep testing the original tail marker while it survives.
              (cursor (if (emacsvox-eat--submitted-paste-at-p end emacsvox-eat--output-frontier)
@@ -780,7 +600,7 @@ Screen replacements cannot establish a new output boundary."
                        ;; A carriage return can move back into the old prompt
                        ;; field before EAT marks the newly appended characters.
                        (save-excursion
-                         (goto-char (eat-term-display-cursor terminal))
+                         (goto-char display-cursor)
                          (min end (pos-eol)))))
              (anchor (copy-marker cursor))
              (display (eat-term-display-beginning terminal))
@@ -791,12 +611,10 @@ Screen replacements cannot establish a new output boundary."
              ;; background. Verify its boundary without collecting output.
              (eligible (and (or collect (emacsvox-eat--paste-input-p))
                             (not alternate)
-                            (emacsvox-eat--output-tail cursor end)))
-             ;; A carriage return can erase a meter before printing a
-             ;; finished line.  A plain status can protect its own row
-             ;; without validating a redraw above it.
-             (rows (and collect eligible (emacsvox-eat--meter-rows display end)))
-             (progress (and collect eligible (emacsvox-eat--progress-start terminal cursor eligible)))
+                            (emacsvox-eat--output-tail
+                             cursor end (unless emacsvox-eat--output-skip-row-p emacsvox-eat--output-frontier))))
+             (progress (and collect eligible
+                            (emacsvox-eat--observe-output-progress display-cursor display cursor end eligible)))
              (generation emacsvox-eat--generation))
         (unless emacsvox-eat--output-frontier
           (setq emacsvox-eat--output-frontier (copy-marker cursor))
@@ -841,18 +659,7 @@ Screen replacements cannot establish a new output boundary."
                                  (eat-term-end terminal))
                              (or (emacsvox-eat--resume-after-menu terminal)
                                  (and (not emacsvox-eat--output-continuity-lost-p)
-                                      ;; The cursor can move up into a blank row
-                                      ;; one chunk before writing the first line.
-                                      (or (emacsvox-eat--resume-progress-row progress anchor)
-                                          (and (= anchor cursor)
-                                               (or (not rows)
-                                                   (= (car rows) emacsvox-eat--output-frontier)))
-                                          (and (consp eligible)
-                                               (= (car eligible) anchor emacsvox-eat--output-frontier))
-                                          (emacsvox-eat--padded-paste-p
-                                           cursor anchor emacsvox-eat--output-frontier)
-                                          (and (emacsvox-eat--resume-meter-row terminal rows)
-                                               (setq emacsvox-eat--needs-meter-p t))))))
+                                      (emacsvox-eat--resume-output terminal cursor anchor eligible progress))))
                         (emacsvox-eat--collect-completed-rows terminal (car size) eligible collect)
                       (emacsvox-eat--discard-rendered-output
                        (if eligible 'continuity-unproven 'collection-ineligible))

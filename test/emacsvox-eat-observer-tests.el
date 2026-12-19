@@ -12,6 +12,7 @@
 (require 'ert)
 (require 'emacsvox-eat-marked-prompt)
 (require 'emacsvox-eat-paste)
+(require 'emacsvox-eat-progress)
 
 (ert-deftest emacsvox-eat-observer-prompt-repaint-and-new-cycle ()
   "Distinguish a new result from repainting the same prompt at the same cell."
@@ -84,6 +85,45 @@
       (emacsvox-eat--paste-input nil)
       (should-not emacsvox-eat--paste-echo)
       (should-not emacsvox-eat--paste-ended-at))))
+
+(ert-deftest emacsvox-eat-observer-percentage-replacement ()
+  "Recognise a change at the original row without altering the collector marker."
+  (with-temp-buffer
+    (insert "earlier\nProgress: [ 12%]")
+    (let* ((begin (pos-bol))
+           (end (point-max))
+           (frontier (copy-marker end))
+           (anchor (copy-marker end)))
+      (should-not (emacsvox-eat--progress-start begin end t frontier "13%"))
+      (should-not (emacsvox-eat--progress-start begin end t 1 "Progress: [ 12%]"))
+      (let ((seen (emacsvox-eat--progress-start begin end t frontier "Progress: [ 12%]")))
+        (goto-char begin)
+        (delete-char 4)
+        (insert "done")
+        (should (= begin (emacsvox-eat--resume-progress-row (plist-get seen :start) anchor frontier)))
+        (should (= frontier end))
+        (should (= (+ begin 4) (emacsvox-eat--completed-row-end begin end nil)))
+        (should-not emacsvox-eat--progress-tail)))))
+
+(ert-deftest emacsvox-eat-observer-reserved-meter-row ()
+  "Propose an empty row above a meter and verify its edge before trimming."
+  (with-temp-buffer
+    (insert "\n12% [###...]")
+    (let* ((frontier (copy-marker 2))
+           (end (point-max))
+           (rows (emacsvox-eat--meter-rows 1 end frontier))
+           (tail (emacsvox-eat--output-tail 1 end frontier))
+           (seen (emacsvox-eat--progress-start 1 1 tail frontier nil)))
+      (should (= 1 (plist-get seen :above)))
+      (should (= 2 frontier))
+      (should (= 2 (emacsvox-eat--resume-meter-row 1 rows frontier)))
+      (should (emacsvox-eat--unconfirmed-meter-p))
+      (should (equal "line[###...]" (emacsvox-eat--finish-output-row '("line[###...]" . 4))))
+      (emacsvox-eat--observe-meter-width tail 1 end)
+      (should-not (emacsvox-eat--unconfirmed-meter-p))
+      (should (equal "line" (emacsvox-eat--finish-output-row '("line[###...]" . 4))))
+      (emacsvox-eat--clear-meter-evidence)
+      (should (equal "line[###...]" (emacsvox-eat--finish-output-row '("line[###...]" . 4)))))))
 
 (provide 'emacsvox-eat-observer-tests)
 ;;; emacsvox-eat-observer-tests.el ends here

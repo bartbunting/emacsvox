@@ -44,7 +44,7 @@
     ((or 'setq 'setq-local 'setf 'cl-psetf)
      (cl-loop for (place _) on (cdr form) by #'cddr collect place))
     ((or 'push 'cl-pushnew) (list (nth 2 form)))
-    ((or 'pop 'cl-incf 'cl-decf) (list (cadr form)))))
+    ((or 'pop 'cl-incf 'cl-decf 'set-marker) (list (cadr form)))))
 
 (ert-deftest emacsvox-eat-state-has-one-writer ()
   "Report buffer state assigned by functions in multiple terminal libraries."
@@ -179,6 +179,7 @@ Profiles split detection, editing and presentation across libraries."
 (ert-deftest emacsvox-eat-dependencies-are-acyclic ()
   "Reject cycles and direct calls that bypass reader coordination."
   (let ((forms (emacsvox-eat-boundary--forms))
+        (observers '(emacsvox-eat-marked-prompt emacsvox-eat-paste emacsvox-eat-progress))
         (owners (make-hash-table :test #'eq))
         (routes (make-hash-table :test #'eq))
         (edges (make-hash-table :test #'eq))
@@ -197,12 +198,15 @@ Profiles split detection, editing and presentation across libraries."
         (emacsvox-eat-boundary--walk
          (cdr item)
          (lambda (form)
-           (when (and (memq library '(emacsvox-eat-lifecycle emacsvox-eat-mux
-                                      emacsvox-eat-tmux emacsvox-eat-gnu-screen
-                                      emacsvox-eat-marked-prompt emacsvox-eat-paste))
+           (when (and (or (memq library observers)
+                          (memq library '(emacsvox-eat-lifecycle emacsvox-eat-mux
+                                          emacsvox-eat-tmux emacsvox-eat-gnu-screen)))
                       (or (memq (car form) '(run-at-time run-with-timer run-with-idle-timer))
                           (and (memq (car form) '(current-time float-time)) (null (cdr form)))))
              (ert-fail (list library 'uses-live-clock (car form))))
+           (when (and (memq library observers) (symbolp (car form))
+                      (string-prefix-p "eat-term-" (symbol-name (car form))))
+             (ert-fail (list library 'calls-live-terminal (car form))))
            (let ((target
                   (pcase (car form)
                     ('require (and (eq (car-safe (cadr form)) 'quote) (cadr (cadr form))))
@@ -215,6 +219,13 @@ Profiles split detection, editing and presentation across libraries."
                  (ert-fail (list library 'bypasses coordinator 'to-call target)))
                (cl-pushnew target (gethash library edges))))))))
     (should (memq 'emacsvox-eat-core (gethash 'emacsvox-eat edges)))
+    ;; Each observer accepts buffer positions and returns evidence.
+    ;; Only the collector can coordinate two observations of the same row.
+    (dolist (observer observers)
+      (should (memq observer (gethash 'emacsvox-eat-render edges)))
+      (dolist (target (gethash observer edges))
+        (unless (memq target '(emacsvox-eat-capture emacsvox-eat-output emacsvox-eat-screen))
+          (ert-fail (list observer 'depends-on target)))))
     ;; Lifecycle may interpret the view but cannot use the adapter, start
     ;; a timer or consult the coordinator, even through a declared function.
     (dolist (target (gethash 'emacsvox-eat-lifecycle edges))
