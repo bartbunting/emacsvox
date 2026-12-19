@@ -59,6 +59,7 @@
                   "terminal/emacsvox-eat-editor.el"
                   "terminal/emacsvox-eat-input.el"
                   "terminal/emacsvox-eat-review.el"
+                  "terminal/emacsvox-eat-installation.el"
                   "terminal/emacsvox-eat.el"))
     (load (expand-file-name
            (if (equal (getenv "EMACSVOX_EAT_TEST_LOAD") "compiled")

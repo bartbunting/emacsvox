@@ -319,6 +319,7 @@ terminal/emacsvox-eat-scheduler.elc \
 terminal/emacsvox-eat-core.elc \
 terminal/emacsvox-eat-input.elc \
 terminal/emacsvox-eat-review.elc \
+terminal/emacsvox-eat-installation.elc \
 terminal/emacsvox-eat.elc \
 integrations/emacsvox-embark.elc \
 integrations/emacsvox-ebuku.elc \
@@ -577,6 +578,7 @@ terminal/emacsvox-eat-core.elc: terminal/emacsvox-eat-scheduler.elc terminal/ema
 terminal/emacsvox-eat-input.elc: terminal/emacsvox-eat-core.elc
 terminal/emacsvox-eat-review.elc: terminal/emacsvox-eat-core.elc
 terminal/emacsvox-eat.elc: \
+terminal/emacsvox-eat-installation.elc \
 terminal/emacsvox-eat-core.elc terminal/emacsvox-eat-input.elc terminal/emacsvox-eat-review.elc
 
 aural/emacsvox-aural-spatial.elc: aural/emacsvox-aural.elc

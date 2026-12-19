@@ -30,7 +30,8 @@
 ;; Public entry point for Emacsvox speech access to EAT terminals.
 ;;
 ;; Require `emacsvox-eat' for the adapter and its hooks.  The private
-;; libraries share the emacsvox-eat- prefix.
+;; libraries share the emacsvox-eat- prefix.  Installation checks a
+;; local patch record once when EAT loads.
 ;;
 ;; Core coordinates observation and process changes.  Session identifies
 ;; the process, frame and speech endpoint.  Capture reads EAT and redacts
@@ -59,13 +60,15 @@
 (require 'emacsvox-eat-core)
 (require 'emacsvox-eat-input)
 (require 'emacsvox-eat-review)
+(require 'emacsvox-eat-installation)
 
 (advice-add 'emacsvox-speak--line-condition :around #'emacsvox-eat--line-condition)
 (advice-add 'emacsvox-aural--password-at-p :after-until #'emacsvox-eat--concealed-character-p)
 (advice-add 'emacsvox-aural-source-substring :around #'emacsvox-eat--protect-source)
 
 (with-eval-after-load 'eat
-  (emacsvox-eat--install-advice))
+  (emacsvox-eat--install-advice)
+  (emacsvox-eat--check-installation))
 
 (add-hook 'eat-update-hook #'emacsvox-eat-update-hook)
 (add-hook 'eat-exec-hook #'emacsvox-eat--process-started)
