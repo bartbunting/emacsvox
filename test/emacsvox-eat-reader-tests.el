@@ -264,6 +264,11 @@
                    '(:name "a静|b" :type "file" :bytes "123" :modified "Apr 22 10:15")))
     (should (equal "file" (plist-get (emacsvox-eat--mc-entry (concat wide data) (cadr panels)) :name)))
     (should-not (emacsvox-eat--mc-entry (concat wide "| cropped") (cadr panels)))
+    (let ((entry '(:name "go~home_~g_tildes" :type "file")))
+      (should (equal "go~home_with_long_tildes"
+                     (emacsvox-eat--mc-long-name entry (car panels) " go~home_with_long_tildes   ")))
+      (should-not (emacsvox-eat--mc-long-name entry (car panels) "/go~home_with_long_tildes"))
+      (should-not (emacsvox-eat--mc-long-name entry (car panels) " go~home_with_long_suffix")))
     (should-not (emacsvox-eat--mc-columns (concat head data)))))
 
 (ert-deftest emacsvox-eat-reader-file-question ()

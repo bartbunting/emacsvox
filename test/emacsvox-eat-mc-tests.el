@@ -72,6 +72,34 @@
                      '(:speech "Right panel, ~/two, alias, link, 4 bytes, modified May 10 11:04, points to memo")
                      '(:sent "\r\e[B\t\e[B")))))))
 
+(ert-deftest emacsvox-eat-mc-abbreviated-names ()
+  "Use the longer visible name, then distinguish identical abbreviations by row."
+  (cl-labels ((show (row detail)
+                (let ((rows (emacsvox-eat-test--mc-panels nil)))
+                  (dolist (i '(4 5))
+                    (setf (nth i rows)
+                          (concat (emacsvox-eat-test--mc-row " Budget ~est.ods" "12" (= row i) nil)
+                                  (emacsvox-eat-test--mc-row " other" "8" nil nil))))
+                  (setf (nth 7 rows) (format "│%-37s││%-37s│" detail " other"))
+                  (emacsvox-eat-test--mc-draw rows))))
+    (let ((clipped " Budget estimates 2~details x est.ods")
+          (data ", file, 12 bytes, modified May 10 11:04"))
+      (emacsvox-eat-test--replay
+       80 12
+       (append (emacsvox-eat-test--mc-start)
+               (list '(:key down) (show 4 " Budget estimates 2024 est.ods")
+                     '(:wait 110) (list :speech (concat "Budget estimates 2024 est.ods" data))
+                     '(:key down) (show 5 " Budget estimates 2025 est.ods")
+                     '(:wait 110) (list :speech (concat "Budget estimates 2025 est.ods" data))
+                     #'emacsvox-eat-speak-active-area
+                     (list :speech (concat "Left panel, ~/one, Budget estimates 2025 est.ods" data))
+                     '(:key up) (show 4 clipped)
+                     '(:wait 110) (list :speech (concat (substring clipped 1) ", panel row 2" data))
+                     '(:key down) (show 5 clipped)
+                     '(:wait 110) (list :speech (concat (substring clipped 1) ", panel row 3" data))
+                     '(:key up) (show 4 " Different file from a stale redraw")
+                     '(:wait 110) (list :speech (concat "Budget ~est.ods, panel row 2" data))))))))
+
 (ert-deftest emacsvox-eat-mc-subshell ()
   "Recognise panel switches with a subshell prompt, including unknown prompts."
   (let ((emacsvox-character-echo t)

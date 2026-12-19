@@ -103,8 +103,26 @@ second highlight or an unreadable selected row as ambiguous."
                  (when found (cl-return nil))
                  (let ((entry (emacsvox-eat--mc-entry line panel)))
                    (unless entry (cl-return nil))
-                   (setq found (list panel entry (emacsvox-eat--mc-foreground runs start))))))
+                   (setq found (list panel entry (emacsvox-eat--mc-foreground runs start) row)))))
              finally return found)))
+
+(defun emacsvox-eat--mc-long-name (entry panel detail)
+  "Find a longer version of ENTRY's name in the DETAIL line of PANEL.
+The type and the text on both sides of a shortening tilde must match.
+A name can also contain literal tildes."
+  (when-let* ((name (plist-get entry :name))
+              ((string-search "~" name))
+              (width (- (nth 1 panel) (car panel) 2))
+              ((>= (string-width name) (1- width)))
+              ((and detail (> (length detail) 1)))
+              ((equal (plist-get entry :type) (alist-get (aref detail 0) emacsvox-eat--mc-types)))
+              (long (string-trim-right (substring detail 1)))
+              ((> (string-width long) width)))
+    (cl-loop for i from 1 below (1- (length name))
+             when (and (= (aref name i) ?~)
+                       (string-prefix-p (substring name 0 i) long)
+                       (string-suffix-p (substring name (1+ i)) long))
+             return long)))
 
 (defun emacsvox-eat--mc-marks (summary panel runs offset foreground)
   "Check the marked count and FOREGROUND against PANEL's SUMMARY at OFFSET.
@@ -136,21 +154,33 @@ The colour of marked text follows the current skin."
   "Use row STARTS to find the current panel in SCREEN between TOP and BOTTOM."
   (when-let* ((rows (plist-get screen :rows))
               (panels (emacsvox-eat--mc-columns (nth (+ top 2) rows)))
-              (end (cl-loop for i from (+ top 3) below (- bottom 2)
-                            for line in (nthcdr (+ top 3) rows)
+              (first (+ top 3))
+              (end (cl-loop for i from first below (- bottom 2)
+                            for line in (nthcdr first rows)
                             when (string-match-p (rx string-start (any "├|+") (+ (any "─-"))) line)
                             return i))
               (runs (plist-get screen :styles))
-              (picked (emacsvox-eat--mc-selection rows panels starts runs (+ top 3) end))
+              (picked (emacsvox-eat--mc-selection rows panels starts runs first end))
               (panel (car picked))
+              (row (nth 3 picked))
               (side (if (zerop (car panel)) "Left" "Right"))
               (dir (emacsvox-eat--mc-directory (nth (1+ top) rows) panel))
               (entry (nth 1 picked)))
     (let* ((marks (emacsvox-eat--mc-marks (nth end rows) panel runs (aref starts end) (nth 2 picked)))
            (detail (emacsvox-eat--column-slice (nth (1+ end) rows) (1+ (car panel)) (nth 3 panel)))
-           (target (and detail (string-prefix-p "-> " detail) (string-trim-right (substring detail 3)))))
-      (append (list :role 'panel :side side :directory dir :target target
-                    :selection-id (list side dir (plist-get entry :name) (plist-get marks :marked)))
+           (target (and detail (string-prefix-p "-> " detail) (string-trim-right (substring detail 3))))
+           (short (plist-get entry :name))
+           (name (or (emacsvox-eat--mc-long-name entry panel detail) short))
+           ;; Even the detail line can abbreviate two names identically.
+           (position
+            (and (string-match-p ".~." name)
+                 (cl-loop for line in (nthcdr first rows) for i from first below end
+                          thereis (and (/= i row)
+                                       (equal short (plist-get (emacsvox-eat--mc-entry line panel) :name))))
+                 (1+ (- row first)))))
+      (setf (plist-get entry :name) name)
+      (append (list :role 'panel :side side :directory dir :target target :panel-row position
+                    :selection-id (list side dir name position (plist-get marks :marked)))
               ;; A subshell can supply its own prompt. Only command
               ;; editing needs a confirmed start for the field.
               entry marks (emacsvox-eat--mc-command screen bottom)))))
@@ -168,6 +198,7 @@ The colour of marked text follows the current skin."
            (list (and orient (concat (plist-get entry :side) " panel"))
                  (and orient (plist-get entry :directory))
                  (if parent "Parent directory" name)
+                 (when-let* ((row (plist-get entry :panel-row))) (format "panel row %d" row))
                  (unless parent (plist-get entry :type))
                  (and (plist-get entry :marked) "marked")
                  (unless (member size '("" "UP--DIR" "SUB-DIR"))
