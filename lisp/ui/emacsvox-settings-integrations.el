@@ -33,6 +33,7 @@
 (declare-function emacsvox-agent-shell--cancel-background-pending-speech "emacsvox-agent-shell" ())
 (declare-function emacsvox-eat--control-buffer "emacsvox-eat-core" ())
 (declare-function emacsvox-eat--terminal-buffer-p "emacsvox-eat-core" ())
+(declare-function emacsvox-eat--profile-reader "emacsvox-eat-activity" (&optional profile))
 (declare-function emacsvox-eat--set-application-profile "emacsvox-eat-core" (choice))
 (declare-function emacsvox-eat--set-alternate-policy "emacsvox-eat-core" (kind value))
 (defvar emacsvox-eat--generation)
@@ -256,10 +257,13 @@ A nil group denotes a focused menu with buffer-only controls.")
                 ('groups "short groups") ('latest "latest line") ('all "all lines in order")
                 ((and 'automatic (guard (eq variable 'emacsvox-eat--profile-choice)))
                  (concat "Automatic, using " (emacsvox-settings-integrations--eat-reader source)))
+                ((guard (eq variable 'emacsvox-eat--profile-choice))
+                 (emacsvox-settings-integrations--eat-reader source))
                 (_ value))))))
 (defun emacsvox-settings-integrations--eat-reader (source)
   "Name the reader currently handling input in SOURCE."
-  (if (eq (buffer-local-value 'emacsvox-eat-application-profile source) 'vim) "Vim" "Terminal"))
+  (with-current-buffer source
+    (or (plist-get (emacsvox-eat--profile-reader) :name) "Terminal")))
 (defun emacsvox-settings-integrations--eat-call (command)
   "Run the existing local EAT COMMAND in the captured terminal."
   (with-current-buffer (emacsvox-settings-integrations--eat-source)
@@ -293,7 +297,7 @@ Automatic follows recognised tmux and GNU Screen windows in the
 Terminal profile.  On also permits other layouts and an empty Return
 in line mode at a recognised prompt.  Apps can imitate a shell.
 With foreground speech on, both choices announce tmux pane and GNU
-Screen region changes in either profile.  Switching windows includes
+Screen region changes in every profile.  Switching windows includes
 the number and visible name, which can contain private text.
 Direct applications, including whiptail and dialog, still use foreground
 speech at normal or verbose detail.  Each process starts on Automatic.
@@ -305,7 +309,8 @@ Save defaults omits this choice."
              emacsvox-settings-integrations--eat-profile
              (terminal "Terminal, use shell and application feedback until you leave the pane or application")
              (vim "Vim, hear modes, movements, edits and command results until you leave the pane or Vim")
-             (automatic "Automatic, follow Vim and the shell in the active pane"))
+             (automatic "Automatic, follow the shell, Vim or Nano in the active pane")
+             (nano "Nano, hear movement, edits, search and save prompts until you leave the pane or Nano"))
     (editing emacsvox-eat--alternate-screen-editing "Editing on alternate screens"
              emacsvox-settings-integrations--eat-editing
              (automatic "Automatic, follow recognised tmux and Screen fields")
@@ -366,7 +371,8 @@ Save defaults omits this choice."
        (cl-find
         (nth index '(emacsvox-settings-integrations--eat-choice-first
                      emacsvox-settings-integrations--eat-choice-second
-                     emacsvox-settings-integrations--eat-choice-third))
+                     emacsvox-settings-integrations--eat-choice-third
+                     emacsvox-settings-integrations--eat-choice-fourth))
         transient--suffixes :key (lambda (item) (oref item command)))))
     (emacsvox-transient--speak-button)))
 (defun emacsvox-settings-integrations--eat-profile ()
@@ -428,6 +434,9 @@ on alternate screens to hear these prompts."
 (defun emacsvox-settings-integrations--eat-choice-third ()
   "Apply this choice." (interactive)
   (emacsvox-settings-integrations--eat-choice-apply 2))
+(defun emacsvox-settings-integrations--eat-choice-fourth ()
+  "Apply this choice." (interactive)
+  (emacsvox-settings-integrations--eat-choice-apply 3))
 (transient-define-prefix emacsvox-settings-integrations--eat-choice ()
   "Choose an option; Enter applies it and q cancels."
   [:description (lambda () (nth 2 (emacsvox-settings-integrations--eat-choice-spec)))
@@ -438,6 +447,10 @@ on alternate screens to hear these prompts."
    ("3" (lambda () (emacsvox-settings-integrations--eat-choice-label 2))
     emacsvox-settings-integrations--eat-choice-third
     :if (lambda () (nth 6 (emacsvox-settings-integrations--eat-choice-spec)))
+    :transient transient--do-replace)
+   ("4" (lambda () (emacsvox-settings-integrations--eat-choice-label 3))
+    emacsvox-settings-integrations--eat-choice-fourth
+    :if (lambda () (nth 7 (emacsvox-settings-integrations--eat-choice-spec)))
     :transient transient--do-replace)]
   ["Finish"
    ("q" "Cancel" emacsvox-settings-integrations--eat-choice-back :transient transient--do-replace)

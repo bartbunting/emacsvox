@@ -1159,7 +1159,15 @@
         (execute-kbd-macro (kbd "<up> RET"))
         (should (eq emacsvox-eat-application-profile 'terminal))
         (should (eq emacsvox-eat--profile-choice 'terminal))
-        (dolist (choice '(("2" vim) ("1" terminal) ("3" automatic)))
+        (execute-kbd-macro (kbd "C-e q a 3 C-e q a <down>"))
+        (should (string-match-p "Nano.*search and save prompts" (car spoken)))
+        (should (eq emacsvox-eat--profile-choice 'automatic))
+        (execute-kbd-macro (kbd "RET"))
+        (should (eq emacsvox-eat-application-profile 'nano))
+        (execute-kbd-macro (kbd "C-e q a"))
+        (should (string-match-p "Nano.*selected" (car spoken)))
+        (execute-kbd-macro (kbd "q"))
+        (dolist (choice '(("2" vim) ("1" terminal) ("4" nano) ("3" automatic)))
           (execute-kbd-macro (kbd (concat "C-e q a " (car choice))))
           (should (eq (current-buffer) source))
           (should (eq emacsvox-eat--profile-choice (cadr choice))))
@@ -1398,10 +1406,10 @@
         (when (buffer-live-p terminal) (kill-buffer terminal))))))
 
 (ert-deftest emacsvox-settings-integrations-eat-profile-search ()
-  "Find the EAT profile by name or by Vim without switching profiles."
+  "Find the EAT profile by name or by editor without switching profiles."
   (skip-unless (require 'eat nil t))
   (require 'emacsvox-eat)
-  (dolist (query '("vim" "EAT application profile" "EAT automatic profile"))
+  (dolist (query '("vim" "nano" "EAT application profile" "EAT automatic profile"))
     (ert-info (query)
       (emacsvox-test--with-settings
         (with-current-buffer source (eat-mode))
