@@ -154,7 +154,7 @@ number of characters seen from the group so far.")
        (not emacsvox-eat--interpretation-paused)
        (not emacsvox-eat--secure-input-active-p)
        (not (eq emacsvox-eat--output-skip-row-p 'protected))
-       (not (plist-get emacsvox-eat--paste-echo :start))
+       (not (emacsvox-eat--matching-paste-p))
        (emacsvox-eat--selected-buffer-p)
        (ignore-errors
          (and (eat-term-live-p eat-terminal)
@@ -297,8 +297,13 @@ Do nothing when an input start is already known for the current prompt."
 
 (defun emacsvox-eat--observe-paste (terminal text)
   "Record a paste of TEXT for echo exclusion in TERMINAL."
-  (when (eq (emacsvox-eat--remember-paste-echo terminal text) 'alternate)
-    (setq emacsvox-eat--alternate-multiline-input-p t)))
+  (when (and (stringp text) (string-match-p "[\r\n]" text)
+             (not emacsvox-eat--secure-input-active-p)
+             (not (eq emacsvox-eat--output-skip-row-p 'protected)))
+    (if (eat-term-in-alternative-display-p terminal)
+        (setq emacsvox-eat--alternate-multiline-input-p t)
+      (emacsvox-eat--remember-paste-echo
+       text (emacsvox-eat--rendered-cursor-end (eat-term-display-cursor terminal))))))
 
 (defun emacsvox-eat--navigation-intent-current-p (intent)
   "Return non-nil when content-free navigation INTENT is still current."

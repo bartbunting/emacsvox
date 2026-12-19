@@ -478,7 +478,7 @@ With ECHO-PENDING keep the redacted view until the command can be checked."
   "Wait for a first result from ACTIVITY after possible screen ENTRY.
 PREVIOUS-ID can suppress a repeated reading when review closes."
   (when (and (not (or emacsvox-eat--interaction-interrupted
-                      emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at))
+                      (emacsvox-eat--paste-input-p)))
              (emacsvox-eat--activity-output-p activity))
     (emacsvox-eat--begin-activity-action activity 'open :entry entry :previous-selection previous-id)))
 

@@ -199,7 +199,7 @@ Profiles split detection, editing and presentation across libraries."
          (lambda (form)
            (when (and (memq library '(emacsvox-eat-lifecycle emacsvox-eat-mux
                                       emacsvox-eat-tmux emacsvox-eat-gnu-screen
-                                      emacsvox-eat-marked-prompt))
+                                      emacsvox-eat-marked-prompt emacsvox-eat-paste))
                       (or (memq (car form) '(run-at-time run-with-timer run-with-idle-timer))
                           (and (memq (car form) '(current-time float-time)) (null (cdr form)))))
              (ert-fail (list library 'uses-live-clock (car form))))

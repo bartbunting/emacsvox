@@ -106,7 +106,7 @@ orientation cue until confirmation, cancellation or the original timeout."
        ((emacsvox-eat--finish-completion snapshot))
        ;; A question or status can include text drawn while away. Use only
        ;; the collected continuation until the program replaces that row.
-       ((when-let* (((not (or emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at)))
+       ((when-let* (((not (emacsvox-eat--paste-input-p)))
                     (question (or (emacsvox-eat--question-menu-feedback
                                    diff snapshot (emacsvox-eat--earlier-rows snapshot))
                                   (and (not emacsvox-eat--interrupted-row)

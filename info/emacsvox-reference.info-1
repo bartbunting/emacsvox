@@ -582,6 +582,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-eat-nano-display:: Recognise visible GNU nano screens.
 * emacsvox-eat-output:: Terminal output limits and speech text.
 * emacsvox-eat-pager:: Recognise pager documents and movement.
+* emacsvox-eat-paste:: Recognise multiline input in rendered EAT cells.
 * emacsvox-eat-patch:: Read Git staging decisions in EAT.
 * emacsvox-eat-presentation:: EAT status and output presentation.
 * emacsvox-eat-prompt:: Recognise visible terminal prompts.
@@ -8796,24 +8797,3 @@ File: emacsvox-reference.info,  Node: emacsvox-denote,  Next: emacsvox-desktop, 
 DENOTE == Protesilaos Stavrou's note-taking package.  Speech-enable
 denote for creating, linking, and managing notes using a strict
 file-naming scheme with org/markdown/text.
-
-
-File: emacsvox-reference.info,  Node: emacsvox-desktop,  Next: emacsvox-devdocs,  Prev: emacsvox-denote,  Up: Emacsvox Commands And Options
-
-2.121 emacsvox-desktop
-======================
-
-advice desktop package
-
-2.121.1 Emacsvox-Desktop Commands
----------------------------------
-
-2.121.1.1 emacsvox-desktop-preserve
-...................................
-
- -- Command: emacsvox-desktop-preserve (buffer)
-     ‘C-e x k’
-
-     Preserve: Dont kill this buffer when clearing desktop.
-
-     (fn BUFFER)

@@ -564,7 +564,7 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
      ;; A delayed paste can look like a completion list or a history row.
      ;; Send the key without interpreting a screen still showing input.
      ((or (eq emacsvox-eat--output-skip-row-p 'protected)
-          (plist-get emacsvox-eat--paste-echo :start))
+          (emacsvox-eat--matching-paste-p))
       (when (and (eq action 'submit) (> (or count 1) 0))
         (emacsvox-eat--interrupt-for-submit)))
      ((plist-get emacsvox-eat--screen-snapshot :mux-control)

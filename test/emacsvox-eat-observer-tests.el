@@ -11,6 +11,7 @@
 
 (require 'ert)
 (require 'emacsvox-eat-marked-prompt)
+(require 'emacsvox-eat-paste)
 
 (ert-deftest emacsvox-eat-observer-prompt-repaint-and-new-cycle ()
   "Distinguish a new result from repainting the same prompt at the same cell."
@@ -47,6 +48,42 @@
       (should (equal "ready" emacsvox-eat--last-prompt))
       (should-not emacsvox-eat--pending-prompt)
       (should-not (emacsvox-eat--output-pieces (point-min) (point-max))))))
+
+(ert-deftest emacsvox-eat-observer-partial-paste-and-reply ()
+  "Exclude just the pasted rows when the last chunk also carries a reply."
+  (with-temp-buffer
+    (insert "host$ ")
+    (emacsvox-eat--remember-paste-echo "private first\nprivate second\n" (point))
+    (let ((start (plist-get emacsvox-eat--paste-echo :start))
+          (through (plist-get emacsvox-eat--paste-echo :through)))
+      (insert "private first\npriv")
+      (should-not (emacsvox-eat--match-paste-echo (point-marker) 80))
+      (should-not (string-search "private" (prin1-to-string emacsvox-eat--paste-echo)))
+      (insert "ate second\nreply")
+      (let ((result (emacsvox-eat--match-paste-echo (point-marker) 80)))
+        (should (plist-get result :complete))
+        (should-not (plist-get result :occupied))
+        (should (equal "reply" (buffer-substring (plist-get result :through) (point-max)))))
+      (should-not (marker-buffer start))
+      (should-not (marker-buffer through))
+      (should-not emacsvox-eat--paste-echo)
+      (should-not emacsvox-eat--paste-ended-at))))
+
+(ert-deftest emacsvox-eat-observer-replaced-paste ()
+  "A replacement screen can recover only a complete matching paste."
+  (dolist (match '(nil t))
+    (with-temp-buffer
+      (emacsvox-eat--remember-paste-echo "one\ntwo" (point))
+      (emacsvox-eat--reset-paste 'keep-digest)
+      (should-not (plist-get emacsvox-eat--paste-echo :start))
+      (insert "host$ one\n" (if match "two" "too"))
+      (let ((result (emacsvox-eat--submit-paste (point-min) (point-min) (point-max) nil)))
+        (if match
+            (should (equal result (list :through (point-max) :occupied t)))
+          (should-not result)))
+      (emacsvox-eat--paste-input nil)
+      (should-not emacsvox-eat--paste-echo)
+      (should-not emacsvox-eat--paste-ended-at))))
 
 (provide 'emacsvox-eat-observer-tests)
 ;;; emacsvox-eat-observer-tests.el ends here

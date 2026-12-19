@@ -284,7 +284,7 @@ result even when the last key left the visible cells unchanged."
               ;; Paste and delayed echoes can resemble status updates
               ;; even after the individual key request is gone.
               emacsvox-eat--output-skip-row-p
-              emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at
+              (emacsvox-eat--paste-input-p)
               emacsvox-eat--recent-input
               profile-input
               navigation

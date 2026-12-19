@@ -34,6 +34,7 @@
                   "terminal/emacsvox-eat-focus.el"
                   "terminal/emacsvox-eat-feedback.el"
                   "terminal/emacsvox-eat-marked-prompt.el"
+                  "terminal/emacsvox-eat-paste.el"
                   "terminal/emacsvox-eat-render.el"
                   "terminal/emacsvox-eat-finder.el"
                   "terminal/emacsvox-eat-mixer.el"
