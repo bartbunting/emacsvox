@@ -39,10 +39,12 @@ character-pronunciation work by Lukas Loehrer.
 Other directories
 -----------------
 
-docs/evidence/eat-scroll-region.patch contains context from eat.el,
-copyright (C) 2022, 2023 Akib Azmain Turja. The patch uses the same
-GNU General Public License version 3 or later as EAT. See
-LICENSES/GPL-3.0-or-later.txt.
+docs/evidence/eat-scroll-region.patch and
+docs/evidence/eat-delete-to-margin.patch contain code from eat.el,
+copyright (C) 2022, 2023 Akib Azmain Turja. The second patch combines
+two changes by Yikai Zhao from the lite branch of blahgeek/emacs-eat.
+Both patches use the same GNU General Public License version 3 or later
+as EAT. See LICENSES/GPL-3.0-or-later.txt.
 
 etc/WINDOWS-THIRD-PARTY-NOTICES.txt preserves upstream licence and attribution
 texts for the bundled Windows runtime libraries, their source dependencies,
