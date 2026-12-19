@@ -80,7 +80,7 @@ interior line so the cursor can distinguish neighbouring controls."
 (defun emacsvox-eat--mc-input (line point label)
   "Read the visible field in LINE at POINT with the preceding LABEL."
   (when (and label (string-suffix-p ":" label) (>= point 1) (string-prefix-p " " line))
-    (let* ((text (string-remove-suffix "[^]" (string-trim-right (substring line 1))))
+    (let* ((text (string-trim-right (string-remove-suffix "[^] " (substring line 1))))
            (pos (1- point))
            (value (if (> pos (length text)) (substring line 1 point) text)))
       (list :heading label :field value :point pos :replace-field t
@@ -136,7 +136,7 @@ interior line so the cursor can distinguish neighbouring controls."
                    '(:incomplete t))))))
 
 (defun emacsvox-eat--mc-dialogue-result (before after operation)
-  "Read the question on entry, then follow focus from BEFORE to AFTER for OPERATION."
+  "Read the question or focus change from BEFORE to AFTER for OPERATION."
   (cond
    ((or (memq operation '(open review))
         (not (eq (plist-get before :role) 'dialogue))
@@ -194,7 +194,7 @@ Elsewhere look for a highlight inside the padding of a list row."
         (emacsvox-eat--mc-menu-choice (concat title " menu") item)))))
 
 (defun emacsvox-eat--mc-menu-result (before after operation)
-  "Read the current menu on entry, then the item reached in AFTER from BEFORE by OPERATION."
+  "Read the menu or item reached from BEFORE to AFTER by OPERATION."
   (let ((title (plist-get after :title)) (item (plist-get after :item)))
     (cond
      ((or (memq operation '(open review)) (not (eq (plist-get before :role) 'menu))

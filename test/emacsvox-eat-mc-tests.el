@@ -284,6 +284,8 @@
                                           " (*) Normal" " ( ) Regular expression" nil
                                           " [< OK >] [ Cancel ]") 1 1 page)
                    '(:wait 110) '(:speech "Search\nEnter search string: blank")
+                   "\e[4;21Habc\e[4;56H[^]\e[4;24H" '(:wait 110) '(:speech)
+                   #'emacsvox-eat-speak-active-area '(:speech "Search\nEnter search string: abc")
                    '(:key 9) "\e[6;22H" '(:wait 110) '(:speech "Normal, selected")
                    '(:key down) "\e[7;22H" '(:wait 110) '(:speech "Regular expression, unselected")
                    '(:key 32) "*\b" '(:wait 110) '(:speech "Regular expression, selected")
