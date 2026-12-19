@@ -178,6 +178,18 @@ test-deps: check-emacs
 test-deps-test: check-emacs
 	EMACS="$(EMACS)" python3 -m unittest discover -s test -p 'test_integration_dependencies.py' -v
 
+# These targets use the local ELPA package. Keep the test pin independent.
+.PHONY: eat-patches-check eat-patches-apply eat-patches-probe eat-patches-restore eat-patches-test
+eat-patches-check eat-patches-apply eat-patches-probe: check-emacs
+	python3 utils/emacsvox-eat-patches.py $(patsubst eat-patches-%,%,$@) --emacs "$(EMACS)"
+
+eat-patches-restore: check-emacs
+	@test -n "$(EAT_BACKUP)" || { echo "Set EAT_BACKUP to the saved directory."; exit 1; }
+	python3 utils/emacsvox-eat-patches.py restore --emacs "$(EMACS)" --backup "$(EAT_BACKUP)"
+
+eat-patches-test: check-emacs
+	EMACS="$(EMACS)" python3 -m unittest discover -s test -p 'test_eat_patches.py' -v
+
 integration-test: check-emacs
 	EMACSVOX_TEST_DEPS_DIR="$(TEST_DEPS_DIR)" \
 	$(EMACS) -Q --batch -l test/run-integration-tests.el

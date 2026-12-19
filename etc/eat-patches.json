@@ -1,0 +1,34 @@
+{
+  "package": "eat-0.9.4",
+  "original": "fb0f24efb7e675e2b8beed2b48b913aa02e98fab2924c1f503ec17d4617882b6",
+  "patches": [
+    {
+      "file": "eat-scroll-region.patch",
+      "result": "d55c864d56df6464b920c7d4cc21650b145dc4bb6ae0cd014f64ba4307ed1bda"
+    },
+    {
+      "file": "eat-delete-to-margin.patch",
+      "result": "5afe93b051d952938e413945030671d1ad1e672e785a3ec6e3451d8fbc74ad8c"
+    },
+    {
+      "file": "eat-dec-graphics.patch",
+      "result": "bdb680dcfcd30662167d5d0421dcfc358b01b748076bf4ef80bca91f574fba36"
+    },
+    {
+      "file": "eat-wide-character.patch",
+      "result": "6fb85a463b879d4c7260ef9f3e560fe77d80655ffef1e3246e58e633647c73b5"
+    },
+    {
+      "file": "eat-resize.patch",
+      "result": "075a413cad5606542bc598b62abee8f8aa8ec7b9bd86b209c667fb9d79b173b4"
+    },
+    {
+      "file": "eat-split-csi.patch",
+      "result": "6775e4e3297b6cef6336f6723ee37a6b642ed3905e18483077fa8c575aac5b5c"
+    },
+    {
+      "file": "eat-conceal.patch",
+      "result": "683e75778abf66633185ecaa41b4e3f37398643c9f92d1f9cac0dd23e9d07bc3"
+    }
+  ]
+}
