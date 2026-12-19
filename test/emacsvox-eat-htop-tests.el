@@ -262,6 +262,36 @@
                     (when (equal prompt "host$ ") (list prompt)))
             '(:sent "\r\e[B\e[Aq"))))))
 
+(ert-deftest emacsvox-eat-htop-resize-rechecks-window-and-selection ()
+  "A caption can vanish while review closes. Avoid reopening the same item."
+  (dolist (tool '(tmux screen))
+    (dolist (change '(same window process partial-same partial-process))
+      (ert-info ((format "Resizing %s, change %s" tool change))
+        (let* ((start (if (eq tool 'tmux) "[0] 0:work*" "  0 work"))
+               (status (if (eq change 'window)
+                           (if (eq tool 'tmux) "[0] 1:work*" "  1 work")
+                         start))
+               (caption (if (eq tool 'tmux) status (concat "\e[7m" (format "%-80s" status) "\e[m")))
+               (pid (if (memq change '(process partial-process)) 32 17)))
+          (emacsvox-eat-test--replay
+           80 7
+           (append
+            (emacsvox-eat-test--htop-start start)
+            (list (lambda () (emacsvox-eat-test--alternate-resize 9 80)))
+            (when (memq change '(partial-same partial-process))
+              (list (concat "\e[2J\e[9;1H" caption (emacsvox-eat-test--htop "" "" 8))
+                    '(:wait 90) '(:speech)))
+            (list (concat "\e[2J\e[9;1H" caption
+                          (emacsvox-eat-test--htop
+                           (emacsvox-eat-test--htop-row pid "2.0" "/bin/run arg") "" 8))
+                  '(:wait 120)
+                  (if (memq change '(same partial-same)) '(:speech)
+                    (list :speech (format "run, PID %d, CPU 2.0 percent, memory 1.2 percent" pid)))
+                  '(:key down)
+                  (emacsvox-eat-test--htop (emacsvox-eat-test--htop-row 26 "3.0" "worker data") "" 8)
+                  '(:wait 120) '(:speech "worker, PID 26, CPU 3.0 percent, memory 1.2 percent")
+                  '(:sent "\r\e[B")))))))))
+
 (ert-deftest emacsvox-eat-htop-resize-recovery-expires ()
   "Input and a late repaint invalidate the association with a direct control."
   (dolist (interrupt '((:key ?x) (:wait 1500)))
