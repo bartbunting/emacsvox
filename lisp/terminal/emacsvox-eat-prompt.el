@@ -126,7 +126,7 @@ SENDING means the caller may send input based on the result.
 Require an unobstructed row.  A divider or text beyond the cursor
 could belong to another pane."
   (when-let* (((emacsvox-eat--visible-cursor-p screen))
-              ((not (plist-get screen :cursor-past-margin)))
+              ((not (or (plist-get screen :reader-field) (plist-get screen :cursor-past-margin))))
               (row (plist-get screen :cursor-row))
               (input (if (and command (not sending))
                          (emacsvox-eat--shell-command-line screen row)
@@ -158,12 +158,15 @@ Unlike a submitted command the cursor can be in the middle of the row."
               (line (nth row (plist-get screen :rows)))
               (column (plist-get screen :cursor-column))
               (start (or (car (plist-get screen :shell-start)) 0))
-              ((string-match (rx (any "$#%>❯") blank) line start))
-              (end (match-end 0))
+              (end (if-let* ((field (plist-get (plist-get screen :reader-field) :prefix)))
+                       (and (string-prefix-p field line) (length field))
+                     (and (string-match (rx (any "$#%>❯") blank) line start)
+                          (match-end 0))))
               ((>= column (string-width (substring line 0 end))))
               (prompt (substring line start end)))
     (and (not (string-match-p "[│┃║|]" prompt))
-         (emacsvox-eat--alternate-prompt-consistent-p prompt (seq-take (plist-get screen :rows) row))
+         (or (plist-get screen :reader-field)
+             (emacsvox-eat--alternate-prompt-consistent-p prompt (seq-take (plist-get screen :rows) row)))
          end)))
 
 (defun emacsvox-eat--shell-editing-row-p (screen)

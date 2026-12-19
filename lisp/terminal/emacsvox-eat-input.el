@@ -377,6 +377,7 @@ prompt or a recognisable shell prompt and corroborating tmux status."
        (eq emacsvox-eat-application-profile 'terminal)
        (bound-and-true-p eat--line-mode)
        (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
+       (not (plist-get emacsvox-eat--screen-snapshot :reader-field))
        (not emacsvox-eat--secure-input-active-p)
        (not (eq emacsvox-eat--output-skip-row-p 'protected))
        (not emacsvox-eat--alternate-multiline-input-p)
@@ -541,7 +542,7 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
          (action (emacsvox-eat--raw-input-action event))
          (alternate-screen-p
           (plist-get emacsvox-eat--screen-snapshot :alternate-screen))
-         plan)
+         reply-key plan)
     (emacsvox-eat--check-origin)
     ;; A second key can supersede a settled view before its first announcement.
     (when-let* ((alternate-screen-p) ((emacsvox-eat--tracked-action))
@@ -549,16 +550,20 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
                 ((emacsvox-eat--automatic-eligible-p))
                 (activity (plist-get (emacsvox-eat--tracked-result emacsvox-eat--screen-snapshot) :activity)))
       (emacsvox-eat--refine-view :activity activity))
-    (unless (emacsvox-eat--capturing-activity emacsvox-eat--screen-snapshot)
-      (emacsvox-eat--cancel-activity-action))
+    (setq reply-key (and (not emacsvox-eat--mux-prefix)
+                         (emacsvox-eat--reply-key-p emacsvox-eat--screen-snapshot event count)
+                         (emacsvox-eat--automatic-eligible-p)))
     (emacsvox-eat--take-mux-request)
-    (emacsvox-eat--output-input-boundary
-     (eq action 'submit)
-     (and (not action) (not direction) (not tab-p) (characterp event) (>= event 32)))
+    (unless reply-key
+      (unless (emacsvox-eat--capturing-activity emacsvox-eat--screen-snapshot)
+        (emacsvox-eat--cancel-activity-action))
+      (emacsvox-eat--output-input-boundary
+       (eq action 'submit)
+       (and (not action) (not direction) (not tab-p) (characterp event) (>= event 32))))
     (unless (memq action emacsvox-eat--deletion-actions)
       (emacsvox-eat--resolve-deletion-as-cue))
     (cond
-     (emacsvox-eat--interpretation-paused)
+     ((or emacsvox-eat--interpretation-paused reply-key))
      ;; A delayed paste can look like a completion list or a history row.
      ;; Send the key without interpreting a screen still showing input.
      ((or (eq emacsvox-eat--output-skip-row-p 'protected)
@@ -593,7 +598,7 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
       (emacsvox-eat--remember-input-row-offset)
       (emacsvox-eat--capture-completion
        (eat-term-display-cursor eat-terminal)))
-     ((and alternate-screen-p
+     ((and (or alternate-screen-p (plist-get emacsvox-eat--screen-snapshot :reader-field))
            ;; A pending field echo still owns its submission.
            (not (and emacsvox-eat--recent-input
                      (<= (float-time) (caddr emacsvox-eat--recent-input))))

@@ -13,6 +13,7 @@
 (require 'emacsvox-eat-patch)
 (require 'emacsvox-eat-question)
 (require 'emacsvox-eat-prompt)
+(require 'emacsvox-eat-repl)
 (require 'emacsvox-eat-vim)
 
 (defun emacsvox-eat-reader-test--view (rows &optional row column)
@@ -22,6 +23,49 @@
           :rows rows :text (string-join rows "\n")
           :cursor-row row :cursor-column (or column (string-width (nth row rows)))
           :cursor-type :block)))
+
+(ert-deftest emacsvox-eat-interpreter-simple-commands ()
+  "Only a simple interactive invocation suggests an interpreter."
+  (dolist (input '("python" "/usr/bin/python3" "python3.14 -q" "python3 -IS"))
+    (should (eq (emacsvox-eat--repl-command input) 'python)))
+  (dolist (input '("psql" "psql -X lab" "psql -U reader -d lab" "psql -h /tmp -p 5432"))
+    (should (eq (emacsvox-eat--repl-command input) 'psql)))
+  (dolist (input '(nil "echo python3" "python3 demo.py" "python3 -c pass"
+                       "python3 -m http.server" "python3 --version" "python3; echo"
+                       "cat | psql" "psql -c quit" "psql -f script" "psql > result"))
+    (should-not (emacsvox-eat--repl-command input))))
+
+(ert-deftest emacsvox-eat-interpreter-recovery-needs-a-caller ()
+  "A prompt-shaped row is insufficient evidence for an editable field."
+  (dolist (rows '((">>> " "[0] 0:work*")
+                  ("host$ echo python3" ">>> " "[0] 0:work*")
+                  ("host$ python3" "host$ echo output" ">>> " "[0] 0:work*")
+                  ("host$ python3" "lab=> " "[0] 0:work*")
+                  ("host$ python3" ">>> " "other")))
+    (let ((screen (emacsvox-eat-reader-test--view rows (- (length rows) 2))))
+      (should-not (emacsvox-eat--repl-recover screen))))
+  (let* ((screen (emacsvox-eat-reader-test--view
+                  '("host$ python3" ">>> command" "answer" ">>> " "[0] 0:work*") 3))
+         (original (copy-tree screen))
+         (field (emacsvox-eat--repl-recover screen))
+         (start (emacsvox-eat--snapshot-row-start screen 3)))
+    (should (eq (plist-get field :language) 'python))
+    (should-not (plist-get field :answer))
+    (should-not (string-match-p "command" (prin1-to-string field)))
+    (should (equal screen original))
+    (dolist (change (list '(:cursor-type :invisible) '(:cursor-type :unknown)
+                          '(:cursor-column 2) '(:mux-control t)
+                          (list :styles '((6 13 (:traits (concealed)))))
+                          (list :styles (list (list start (+ start 2) '(:traits (concealed)))))))
+      (should-not (emacsvox-eat--repl-recover
+                   (plist-put (copy-sequence screen) (car change) (cadr change)))))))
+
+(ert-deftest emacsvox-eat-interpreter-edits-cannot-authorise-return ()
+  "Reader fields supply editing boundaries without permission to send Return."
+  (let* ((screen (emacsvox-eat-reader-test--view '(">>> " "[0] 0:work*") 0))
+         (field (plist-put screen :reader-field '(:kind repl :prefix ">>> "))))
+    (should (= 4 (emacsvox-eat--shell-input-start field)))
+    (should-not (emacsvox-eat--alternate-prompt field nil 'sending))))
 
 (ert-deftest emacsvox-eat-vim-display-needs-cursor-and-ruler ()
   "A confirmed editor and its active review depend only on the visible cells."

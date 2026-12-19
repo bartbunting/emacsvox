@@ -83,12 +83,14 @@ feedback, verbosity, and background monitoring remain independent."
 (make-variable-buffer-local 'emacsvox-eat-autospeak)
 
 (defcustom emacsvox-eat-prompt-feedback 'text
-  "Automatic feedback for ready shell prompts in this EAT terminal.
+  "Automatic feedback for recognised ready prompts in this EAT terminal.
 Read the prompt (`text', the default), play a ready cue (`earcon') or
 stay silent (`silent').  This works at any verbosity with foreground
-speech on.  It covers shell integration, the same prompt after clear
-and matching prompts when alternate-screen output is enabled.
-Other main-screen prompts and questions count as ordinary output."
+speech on.  It covers shell integration, the same prompt after clear,
+and recognised Python and psql prompts.  Read prompt names the
+interpreter and includes the visible database name for psql.
+Inside a multiplexer, matching prompts need alternate-screen output.
+Requests for more input have their own feedback."
   :type '(choice (const :tag "Ready cue" earcon)
                  (const :tag "Read prompt" text)
                  (const :tag "Silent" silent))

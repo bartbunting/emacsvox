@@ -706,7 +706,11 @@ An unfinished row or a marked prompt keeps its explanation in Latest mode."
          (question (and emacsvox-eat--unfinished-output (not emacsvox-eat--interrupted-row)
                         (emacsvox-eat--question-at-cursor screen)
                         (car emacsvox-eat--unfinished-output)))
-         (_ (emacsvox-eat--collect-unfinished-output question))
+         (field (plist-get screen :reader-field))
+         (answered (and (plist-get field :answer) emacsvox-eat--unfinished-output
+                        (equal (string-trim-right (plist-get field :prefix))
+                               (string-trim-right (car emacsvox-eat--unfinished-output)))))
+         (_ (emacsvox-eat--collect-unfinished-output (or question answered)))
          (prompt emacsvox-eat--pending-prompt)
          (text (or latest (emacsvox-eat--collected-output-text question))))
     (setq emacsvox-eat--pending-prompt nil)

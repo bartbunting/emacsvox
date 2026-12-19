@@ -67,15 +67,18 @@ whose first action is still unknown.  Resume with the next key."
 
 (defun emacsvox-eat--schedule-activity (plan delay expired)
   "Start PLAN for DELAY seconds and call EXPIRED on timeout.
+A nil DELAY follows a command reply until completion or interruption.
 Reserve the changing fields before associating the timer with the action.
 All updates must preserve its identity and original deadline."
   (let ((action (append (list :entry nil :partial nil
-                              :deadline (+ (float-time) delay))
+                              :deadline (and delay (+ (float-time) delay)))
                         plan)))
     (emacsvox-eat--cancel-activity-action)
     (setq emacsvox-eat--activity-action action)
-    (emacsvox-eat--arm 'emacsvox-eat--activity-timer delay #'emacsvox-eat--cancel-activity-action
-          #'emacsvox-eat--expire-activity-action (current-buffer) emacsvox-eat--generation action expired)
+    (when delay
+      (emacsvox-eat--arm 'emacsvox-eat--activity-timer delay #'emacsvox-eat--cancel-activity-action
+                         #'emacsvox-eat--expire-activity-action
+                         (current-buffer) emacsvox-eat--generation action expired))
     action))
 
 (defvar emacsvox-eat--preparing-input nil

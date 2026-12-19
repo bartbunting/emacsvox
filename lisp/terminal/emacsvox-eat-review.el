@@ -395,6 +395,7 @@ session names and application text."
            (profile (if emacsvox-eat--profile-suspended "Waiting for editor evidence" (plist-get profile :label)))
            ((emacsvox-eat--activity-label activity))
            ((plist-get screen :reply-question) "Question")
+           ((plist-get (plist-get screen :reader-field) :label))
            ((and area (or (emacsvox-eat--alternate-prompt screen)
                           (emacsvox-eat--shell-editing-row-p screen))) "Shell")
            ((eq emacsvox-eat--last-decision 'question) "Question")

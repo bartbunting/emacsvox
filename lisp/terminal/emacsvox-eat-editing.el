@@ -280,7 +280,9 @@ Do nothing when an input start is already known for the current prompt."
                                     command))
                     (emacsvox-eat--alternate-prompt screen)))
               (emacsvox-eat--alternate-prompt screen command))))
-      (emacsvox-eat--when-delivered #'emacsvox-eat--commit-submission screen prompt input)))
+      (emacsvox-eat--when-delivered
+       #'emacsvox-eat--commit-submission screen prompt input
+       (and emacsvox-eat--recent-input (<= (float-time) (caddr emacsvox-eat--recent-input))))))
   (setq emacsvox-eat--alternate-multiline-input-p nil))
 
 (defun emacsvox-eat--check-line-draft ()

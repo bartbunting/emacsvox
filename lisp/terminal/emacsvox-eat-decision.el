@@ -93,7 +93,12 @@ orientation cue until confirmation, cancellation or the original timeout."
           t))
        ((or (plist-get snapshot :activity) (plist-get snapshot :activity-exit)
             (plist-get diff :reader))
-        (emacsvox-eat--retain-screen-change diff snapshot))
+        (emacsvox-eat--retain-screen-change diff snapshot)
+        (when-let* ((emacsvox-eat-autospeak) (emacsvox-eat--automatic-feedback-allowed-p)
+                    ((not (eq emacsvox-eat-verbosity 'terse)))
+                    ((plist-get (plist-get diff :reader) :with-reply))
+                    (text (plist-get diff :collected-output)))
+          (emacsvox-eat--present-command-output text nil)))
        ((when-let* ((deletion (plist-get diff :deletion)))
           (emacsvox-eat--present-observed-deletion deletion snapshot))
         (emacsvox-eat--diagnose-output 'presentation-selected 'deletion)
@@ -195,19 +200,22 @@ An activity can own a launch but yield an ordinary reply on the same redraw."
   (when (and emacsvox-eat--automatic-feedback-allowed-p emacsvox-eat-autospeak)
     (let* ((result (emacsvox-eat--resolve-activity snapshot))
            (activity (plist-get result :activity))
-           (reply (unless (eq (plist-get result :outcome) 'results)
+           (with-reply (plist-get result :with-reply))
+           (reply (when (or with-reply (not (eq (plist-get result :outcome) 'results)))
                     (emacsvox-eat--settled-reply (emacsvox-eat--uncovered-view snapshot)))))
-      (cond
-       (reply
+      (when reply
         (setq prompt (or prompt (car reply)))
         (when-let* ((output (emacsvox-eat--command-output
-                             (cdr reply) (not prompt) (car (plist-get snapshot :size)))))
+                             (cdr reply) (not (or prompt with-reply))
+                             (car (plist-get snapshot :size)))))
           (setq diff (plist-put diff :collected-output output))
-          (unless prompt (setq diff (plist-put diff :running-output t)))))
-       (result
+          (unless (or prompt with-reply) (setq diff (plist-put diff :running-output t)))))
+      (when (and result (or with-reply (not reply)))
         (when activity
           (setq snapshot (emacsvox-eat--refine-view :activity activity)))
-        (setq diff (plist-put diff :reader result))))))
+        (when (plist-get (plist-get snapshot :reader-field) :exit)
+          (setq snapshot (emacsvox-eat--refine-view :reader-field nil)))
+        (setq diff (plist-put diff :reader result)))))
   (emacsvox-eat--screen-quiesced diff snapshot)
   (when (and prompt emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p)
     (emacsvox-eat--present-ready-prompt prompt)))

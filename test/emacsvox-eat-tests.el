@@ -17,10 +17,10 @@
                   "terminal/emacsvox-eat-capture.el"
                   "terminal/emacsvox-eat-clock.el"
                   "terminal/emacsvox-eat-action.el"
-                  "terminal/emacsvox-eat-pager.el"
                   "terminal/emacsvox-eat-output.el"
                   "terminal/emacsvox-eat-question.el"
                   "terminal/emacsvox-eat-prompt.el"
+                  "terminal/emacsvox-eat-pager.el"
                   "terminal/emacsvox-eat-shell.el"
                   "terminal/emacsvox-eat-focus.el"
                   "terminal/emacsvox-eat-feedback.el"
@@ -30,6 +30,7 @@
                   "terminal/emacsvox-eat-dialogue.el"
                   "terminal/emacsvox-eat-patch.el"
                   "terminal/emacsvox-eat-presentation.el"
+                  "terminal/emacsvox-eat-repl.el"
                   "terminal/emacsvox-eat-activity.el"
                   "terminal/emacsvox-eat-editing.el"
                   "terminal/emacsvox-eat-completion.el"
@@ -2268,6 +2269,270 @@ The fixture supplies the caller.  It need not guess the running program."
                              '(:speech "Terminal application screen exited" "db=> "))
              '(:sent "\r q"))))))
 
+(defun emacsvox-eat-test--interpreter (status command steps &optional height)
+  "Submit COMMAND with optional STATUS and replay STEPS at HEIGHT."
+  (let ((height (or height 16)))
+    (emacsvox-eat-test--replay
+     40 height
+     (append
+      (list (concat (when status
+                      (concat (format "\e[?1049h\e[%d;1H" height)
+                              (emacsvox-eat-test--status-row status) "\e[H"))
+                    "host$ " command)
+            '(:wait 100) (if status '(:speech) (list :speech (concat "host$ " command)))
+            '(:key 13))
+      steps))))
+
+(ert-deftest emacsvox-eat-interpreter-replies ()
+  "Recognise the interpreter, answer and caller even with a visible shell above."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (pcase-dolist (`(,command ,primary ,more ,name ,failure)
+                   '(("python3" ">>> " "... " "Python" "NameError: missing")
+                     ("psql -X" "lab=> " "lab-> " "psql, lab" "ERROR:  syntax")
+                     ("psql lab" "lab=# " "lab(# " "psql, lab" "ERROR:  syntax")))
+      (ert-info ((format "%s in %s" command status))
+        (let ((echo (concat primary "example")))
+          (emacsvox-eat-test--interpreter
+           status command
+           (list (concat "\r\nWelcome\r\n" primary) '(:wait 120) (list :speech "Welcome" name)
+                 '(:key ?x) "x" '(:wait 100) '(:speech ?x)
+                 '(:key 13) (concat "\r\n" more) '(:wait 150) '(:speech "Continuation")
+                 '(:key 13) (concat "\r\n" primary) '(:wait 150) (list :speech name)
+                 '(:key ?y) "y" '(:wait 100) '(:speech ?y)
+                 '(:key 13) (concat "\r\n" failure "\r\n" primary)
+                 '(:wait 140) (list :speech failure name)
+                 (lambda () (setq-local emacsvox-eat-prompt-feedback 'earcon))
+                 '(:key ?z) "z" '(:wait 100) '(:speech ?z)
+                 '(:key 13) (concat "\r\n" echo "\r\n" primary)
+                 '(:wait 140) (list :speech echo 'ready)
+                 (lambda () (setq-local emacsvox-eat-prompt-feedback 'silent))
+                 '(:key 13) (concat "\r\nanswer\r\n" primary) '(:wait 140) '(:speech "answer")
+                 (lambda () (setq-local emacsvox-eat-prompt-feedback 'text))
+                 '(:key 13) "\r\nhost$ " '(:wait 140) '(:speech "host$ ")
+                 '(:sent "\rx\r\ry\rz\r\r\r"))))))))
+
+(ert-deftest emacsvox-eat-interpreter-delayed-output ()
+  "Completed rows can arrive in several bursts before a new prompt."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (emacsvox-eat-test--interpreter
+     status "python3 -q"
+     '("\r\n>>> " (:wait 120) (:speech "Python")
+       (:key ?x) "x" (:wait 100) (:speech ?x) (:key 13)
+       "\r\nfirst\r\n" (:wait 400) (:speech "first")
+       "second\r\n" (:wait 400) (:speech "second")
+       (:wait 5000) ">>> " (:wait 300) (:speech "Python")
+       (:sent "\rx\r")))))
+
+(ert-deftest emacsvox-eat-interpreter-question ()
+  "Leave a field to question feedback, then resume the interpreter."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (emacsvox-eat-test--interpreter
+     status "python3 -q"
+     (list "\r\n>>> " '(:wait 120) '(:speech "Python")
+           '(:key ?x) "x" '(:wait 100) '(:speech ?x) '(:key 13)
+           "\r\nName: " '(:wait 400) (list :speech (if status "Name:" "Name: "))
+           '(:key 13) "\r\nhello\r\n>>> " '(:wait 200)
+           '(:speech "hello" "Python") '(:sent "\rx\r\r")))))
+
+(ert-deftest emacsvox-eat-interpreter-connect ()
+  "Learn a new database name only after a visible connection command."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (emacsvox-eat-test--interpreter
+     status "psql -X"
+     '("\r\nlab=> " (:wait 120) (:speech "psql, lab")
+       (:key up) "\\connect other" (:wait 110) (:speech "\\connect other")
+       (:key 13) "\r\nconnected\r\nother=> " (:wait 150)
+       (:speech "connected" "psql, other")
+       (:key 13) "\r\nother=*> " (:wait 150) (:speech "psql, other")
+       (:key 13) "\r\nother-*> " (:wait 150) (:speech "Continuation")
+       (:key 13) "\r\nERROR:  query\r\nother=!> " (:wait 150)
+       (:speech "ERROR:  query" "psql, other") (:sent "\r\e[A\r\r\r\r")))))
+
+(ert-deftest emacsvox-eat-interpreter-window-return ()
+  "A new window cannot inherit the old field. Recover it from visible history."
+  (emacsvox-eat-test--replay
+   40 8
+   '("\e[?1049h\e[8;1H[0] 0:work*\e[Hhost$ python3" (:wait 120) (:speech)
+     (:key 13) "\r\n>>> " (:wait 120) (:speech "Python")
+     (:key ?x) "x" (:wait 110) (:speech ?x)
+     (:key 13) "\r\none\r\n>>> " (:wait 150) (:speech "one" "Python")
+     "\e[2J\e[Hhost$ \e[8;1H[0] 0:work- 1:test*\e[1;7H" (:wait 310)
+     (:speech "Window 1, test")
+     "\e[2J\e[Hhost$ python3\r\n>>> x\r\none\r\n>>> \e[8;1H[0] 0:work* 1:test-\e[4;5H"
+     (:wait 320) (:speech "Window 0, work") (:key up) "x" (:wait 150) (:speech "x")
+     (:key 13) "\r\none\r\n>>> " (:wait 150) (:speech "one" "Python")
+     (:sent "\rx\r\e[A\r"))))
+
+(ert-deftest emacsvox-eat-interpreter-pager ()
+  "Read query pages, then recognise the database and the next reply."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (emacsvox-eat-test--interpreter
+     status "psql"
+     (list "\r\nlab=> " '(:wait 120) '(:speech "psql, lab")
+           '(:key ?x) "x" '(:wait 120) '(:speech ?x) '(:key 13)
+           (concat (unless status "\r\n\e[?1049h")
+                   "\e[Hone\e[K\r\ntwo\e[K\r\nthree\r\nfour\r\n:")
+           '(:wait 140) '(:speech "one\ntwo\nthree\nfour")
+           #'emacsvox-eat-speak-active-area '(:speech "one\ntwo\nthree\nfour")
+           '(:key 32) "\e[Hfive\r\nsix\r\nseven\r\neight\r\n:"
+           '(:wait 110) '(:speech "five\nsix\nseven\neight")
+           '(:key 13) "\e[Hsix\e[K\r\nseven\r\neight\r\nnine\e[K\r\n(END)"
+           '(:wait 110) '(:speech "nine")
+           #'emacsvox-eat-speak-active-area '(:speech "six\nseven\neight\nnine")
+           '(:key ?q) (if status
+                          (concat "\e[Hhost$ psql\r\nlab=> x\r\nlab=> \e[K"
+                                  "\e[4;1H\e[K\e[5;1H\e[K\e[3;7H")
+                        "\e[?1049llab=> ")
+           '(:wait 200) (if status '(:speech "psql, lab")
+                          '(:speech "Terminal application screen exited" "psql, lab"))
+           '(:key ?y) "y" '(:wait 110) '(:speech ?y)
+           '(:key 13) "\r\nanswer\r\nlab=> " '(:wait 150)
+           '(:speech "answer" "psql, lab") '(:sent "\rx\r \rqy\r"))
+     (if status 6 5))))
+
+(ert-deftest emacsvox-eat-interpreter-launch-fallback ()
+  "Keep the shell reply on a failed launch.  A script can print a prompt."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (emacsvox-eat-test--interpreter
+     status "python3"
+     '("\r\nlaunch failed\r\nhost$ " (:wait 200) (:speech "launch failed" "host$ ")
+       (:sent "\r")))
+    (emacsvox-eat-test--interpreter
+     status "python3 calc.py"
+     (list "\r\n>>> \r\nhost$ " '(:wait 220)
+           (if status '(:speech ">>> " "host$ ") '(:speech ">>> \nhost$ ")) '(:sent "\r")))))
+
+(ert-deftest emacsvox-eat-interpreter-safe-interruption ()
+  "No pending reply can claim later pages after Stop, a failed key or mute."
+  (dolist (status '("[0] 0:work*" "0 work"))
+    (dolist (event '(stop failure mute))
+      (ert-info ((format "%s in %s" event status))
+        (emacsvox-eat-test--interpreter
+         status "python3"
+         (append '("\r\n>>> " (:wait 120) (:speech "Python")
+                   (:key ?x) "x" (:wait 120) (:speech ?x))
+                 (pcase event
+                   ('stop (list '(:key 13)
+                                (lambda () (let ((this-command 'tts-stop))
+                                             (emacsvox-eat--before-command)))))
+                   ('failure (list (lambda ()
+                                     (eat-term-set-parameter
+                                      eat-terminal 'input-function (lambda (&rest _) (error "Failed send")))
+                                     (should-error (eat-self-input 1 13)))))
+                   ('mute (list '(:key 13) (lambda () (emacsvox-eat--set-alternate-policy 'output nil)))))
+                 (list "\r\nprivate result\r\n>>> " '(:wait 150)
+                       '(:speech) (lambda () (emacsvox-eat--set-alternate-policy 'output 'automatic))
+                       '(:wait 3500) '(:speech) (list :sent (if (eq event 'failure) "\rx" "\rx\r")))))))))
+
+(ert-deftest emacsvox-eat-interpreter-hidden-field ()
+  "Redact hidden output.  A concealed prompt cannot confirm an interpreter."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (emacsvox-eat-test--interpreter
+     status "python3"
+     '("\r\n>>> " (:wait 120) (:speech "Python")
+       (:key ?x) "x" (:wait 120) (:speech ?x)
+       (:key 13) "\r\nvisible \e[8mSECRET\e[0m end\r\n>>> "
+       (:wait 200) (:speech "visible        end" "Python") (:sent "\rx\r")))
+    (emacsvox-eat-test--interpreter
+     status "python3"
+     (list "\r\n\e[8m>>> \e[0m" '(:wait 350) '(:speech)
+           (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :reader-field)))
+           '(:sent "\r")))))
+
+(ert-deftest emacsvox-eat-interpreter-late-echo ()
+  "An echo arriving after Return can confirm a simple launch in the same area."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (pcase-dolist (`(,prefix ,suffix ,prompt ,label)
+                   '(("" "python3 -q" ">>> " "Python")
+                     ("ps" "ql -X" "lab=> " "psql, lab")))
+      (let ((start (concat "host$ " prefix)))
+        (emacsvox-eat-test--replay
+         40 8
+         (append (list (concat (when status
+                                 (concat "\e[?1049h\e[8;1H"
+                                         (emacsvox-eat-test--status-row status) "\e[H"))
+                               start)
+                       '(:wait 100) (if status '(:speech) (list :speech start)))
+                 (mapcar (lambda (key) (list :key key)) suffix)
+                 (list '(:key 13) (concat suffix "\r\n" prompt)
+                       '(:wait 200) (list :speech label)
+                       '(:key ?x) '(:key 13) (concat "x\r\nanswer\r\n" prompt)
+                       '(:wait 200) (list :speech "answer" label)
+                       (list :sent (concat suffix "\rx\r")))))))))
+
+(ert-deftest emacsvox-eat-interpreter-late-echo-keeps-the-deadline ()
+  "A late command echo cannot restart the two-second identification timer."
+  (emacsvox-eat-test--replay
+   40 6
+   (list "\e[?1049h\e[6;1H[0] 0:work*\e[Hhost$ pytho" '(:wait 100) '(:speech)
+         '(:key ?n) '(:key 13) '(:wait 1500) "n\r\n"
+         '(:wait 700) ">>> " '(:wait 120) '(:speech)
+         (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :reader-field)))
+         '(:sent "n\r"))))
+
+(ert-deftest emacsvox-eat-interpreter-late-script-name ()
+  "The full command echo can disprove an apparent interactive launch."
+  (emacsvox-eat-test--interpreter
+   "[0] 0:work*" "python3"
+   (list " script.py\r\n>>> " '(:wait 150) '(:speech)
+         (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :reader-field)))
+         "\r\nhost$ " '(:wait 150) '(:speech ">>> " "host$ ") '(:sent "\r"))))
+
+(ert-deftest emacsvox-eat-interpreter-cancel-and-exit ()
+  "Read the prompt after an interrupt and the shell after an empty EOF."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (pcase-dolist (`(,command ,primary ,more ,name)
+                   '(("python3" ">>> " "... " "Python")
+                     ("psql" "lab=> " "lab-> " "psql, lab")))
+      (emacsvox-eat-test--interpreter
+       status command
+       (list (concat "\r\n" primary) '(:wait 120) (list :speech name)
+             '(:key ?x) "x" '(:wait 100) '(:speech ?x)
+             '(:key 13) (concat "\r\n" more) '(:wait 150) '(:speech "Continuation")
+             '(:key 3) (concat "\r\ncancelled\r\n" primary)
+             '(:wait 160) (list :speech "cancelled" name)
+             '(:key ?y) "y" '(:wait 100) '(:speech ?y)
+             '(:key 13) (concat "\r\nanswer\r\n" primary)
+             '(:wait 150) (list :speech "answer" name)
+             '(:key 4) "\r\nhost$ " '(:wait 250) '(:speech "host$ ")
+             '(:sent "\rx\r\C-cy\r\C-d"))))))
+
+(ert-deftest emacsvox-eat-interpreter-interrupt-running-output ()
+  "Control-C can end a running reply without replaying its earlier output."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (emacsvox-eat-test--interpreter
+     status "python3"
+     '("\r\n>>> " (:wait 120) (:speech "Python")
+       (:key ?x) "x" (:wait 110) (:speech ?x) (:key 13)
+       "\r\nworking\r\n" (:wait 350) (:speech "working")
+       (:key 3) "KeyboardInterrupt\r\n>>> " (:wait 220)
+       (:speech "KeyboardInterrupt" "Python")
+       (:key ?y) "y" (:wait 100) (:speech ?y) (:key 13)
+       "\r\nanswer\r\n>>> " (:wait 150) (:speech "answer" "Python")
+       (:sent "\rx\r\C-cy\r")))))
+
+(ert-deftest emacsvox-eat-interpreter-control-d-with-input ()
+  "Keep ordinary deletion feedback when Control-D removes a character."
+  (emacsvox-eat-test--interpreter
+   "[0] 0:work*" "python3"
+   (list "\r\n>>> " '(:wait 120) '(:speech "Python")
+         '(:key ?x) "x" '(:wait 100) '(:speech ?x)
+         '(:key left) "\e[D" '(:wait 140) '(:speech "x")
+         '(:key 4) "\e[K" '(:wait 150) '(:speech deletion ?x)
+         (lambda () (should-not emacsvox-eat--activity-action))
+         '(:sent "\rx\e[D\C-d"))))
+
+(ert-deftest emacsvox-eat-interpreter-nonpager ()
+  "A colon on the last line after a submitted expression is not a page."
+  (emacsvox-eat-test--interpreter
+   "[0] 0:work*" "python3"
+   (list "\r\n>>> " '(:wait 120) '(:speech "Python")
+         '(:key ?x) "x" '(:wait 120) '(:speech ?x)
+         '(:key 13) "\r\nwaiting\r\n:" '(:wait 300) '(:speech "waiting")
+         (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :activity)))
+         '(:sent "\rx\r"))
+   5))
+
 (ert-deftest emacsvox-eat-failed-keys-do-not-claim-a-redraw ()
   "Ignore a matching later repaint if the terminal failed to send the key."
   (let ((emacsvox-character-echo t) (emacsvox-word-echo nil))
@@ -3011,6 +3276,22 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
                  (if top "\e[2;1H" "\e[H") "one\e[K\r\ntwo\r\nthree\r\nfour\r\n:")
          '(:wait 100)
          '(:speech "one\ntwo\nthree\nfour"))))
+
+(ert-deftest emacsvox-eat-pager-return-to-confirmed-shell ()
+  "A pager can restore a matching shell without leaving the alternate screen."
+  (dolist (status '("[0] 0:work*" "0 work"))
+    (dolist (prompt '("host$ " "other$ "))
+      (emacsvox-eat-test--replay
+       40 6
+       (append
+        (emacsvox-eat-test--pager-start status)
+        (list '(:key ?q)
+              (concat "\e[Hhost$ less notes.org\r\n" prompt "\e[K"
+                      "\e[3;1H\e[K\e[4;1H\e[K\e[5;1H\e[K"
+                      (format "\e[2;%dH" (1+ (length prompt))))
+              '(:wait 200)
+              (if (equal prompt "host$ ") '(:speech "host$ ") '(:speech))
+              '(:sent "\rq")))))))
 
 (ert-deftest emacsvox-eat-pager-replay-slow-open ()
   "Wait for the whole opening page, even across the screen transition."
@@ -5883,6 +6164,22 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
             (list '(:key ?\r) (concat (unless status "\r\n\e[?1049h") "\e[2J" caption box)
                   '(:wait 110)))))
 
+(ert-deftest emacsvox-eat-interpreter-dialogue ()
+  "An application can open a menu while a submitted expression is running."
+  (dolist (status '(nil "[0] 0:work*" "0 work"))
+    (emacsvox-eat-test--interpreter
+     status "python3"
+     (list "\r\n>>> " '(:wait 120) '(:speech "Python")
+           '(:key ?x) "x" '(:wait 120) '(:speech ?x) '(:key 13)
+           (concat (unless status "\r\n\e[?1049h")
+                   (emacsvox-eat-test--dialogue
+                    '(" Pick stops" "" "  [*] 1  Beach" "  [ ] 2  Station" ""
+                      "    <Ok>    <Cancel>" "") 4 8 t))
+           '(:wait 120) '(:speech "Trip\nPick stops\n1 Beach, checked")
+           '(:key down) "\e[5;8H" '(:wait 120) '(:speech "2 Station, unchecked")
+           '(:sent "\rx\r\e[B"))
+     12)))
+
 (ert-deftest emacsvox-eat-dialogue-menu-and-checkbox ()
   "Follow whiptail's hidden cursor and name each changed state once."
   (dolist (status '(nil "[0] 0:bash*" "0 shell"))
@@ -6881,7 +7178,7 @@ The next deliberate page turn must still work."
   (dolist (case '(off automatic review draft hidden foreign command protected prefix
                       programmatic uncertain question continuation repeated
                       banner-question first-question other-content
-                      repeated-question repeated-price after-ssh))
+                      repeated-question repeated-price after-ssh interpreter))
     (let (sent)
       (emacsvox-eat-test--alternate-output
        (concat "\e[6;1H[demo] 0:bash*\e[Hhost$ echo earlier\r\nearlier\r\n"
@@ -6895,6 +7192,7 @@ The next deliberate page turn must still work."
                  ('repeated "> next\r\n> ")
                  ('repeated-question "Amount> 12\r\nAmount> ")
                  ('repeated-price "Price$ 12\r\nPrice$ ")
+                 ('interpreter "\e[H\e[Klab=> select 1;\r\n\e[K1\r\n\e[Klab=> ")
                  ('after-ssh "host$ ssh demo\r\nremote$ echo ok\r\nremote$ ")
                  ('first-question "\e[H\e[KAmount> \e[2;1H\e[K\e[1;9H")
                  ('other-content "\e[H\e[Khost# \e[1;7H")
@@ -6908,6 +7206,7 @@ The next deliberate page turn must still work."
          (pcase case
            ('off (setq emacsvox-eat--alternate-screen-output nil))
            ('automatic (setq emacsvox-eat--alternate-screen-output 'automatic))
+           ('interpreter (emacsvox-eat--refine-view :reader-field '(:kind repl :prefix "lab=> ")))
            ('review (goto-char (point-min)))
            ('draft (save-excursion (goto-char (point-max)) (insert "draft")))
            ('protected (setq emacsvox-eat--output-skip-row-p 'protected)))
@@ -11317,6 +11616,28 @@ With QUOTE, use the semi-character quoted input command."
              '(:key ?j) "\e[4;23H2,1\e[2;1H" '(:wait 100) '(:speech "beta")
              prefix '(:key ?n) shell '(:wait 100) '(:speech "Window 1, shell")
              (lambda () (should (eq emacsvox-eat-application-profile 'terminal))))))))
+
+(ert-deftest emacsvox-eat-interpreter-from-editor ()
+  "Announce the recognised field after Vim.  Keep database names out of review."
+  (dolist (tmux '(t nil))
+    (pcase-dolist (`(,command ,prompt ,label) '(("python3" ">>> " "Python") ("psql" "lab=> " "psql")))
+      (let* ((editor (concat "\e[?1049h\e[Halpha\r\nbeta\e[4;23H1,1           All\e[5;1H"
+                             (emacsvox-eat-test--status-row (if tmux "[s] 0:notes*" "0 notes")) "\e[H"))
+             (session (concat "\e[2J\e[Hhost$ " command "\r\n" prompt "\e[5;1H"
+                              (emacsvox-eat-test--status-row (if tmux "[s] 1:work*" "1 work"))
+                              (format "\e[2;%dH" (1+ (string-width prompt))))))
+        (emacsvox-eat-test--replay
+         40 5
+         (list editor '(:wait 100) '(:speech)
+               (list :key (if tmux ?\C-b ?\C-a)) '(:key ?n) session '(:wait 120)
+               (list :speech (concat "Window 1, work, " label))
+               (lambda ()
+                 (let ((why (emacsvox-eat--explain-view)))
+                   (should (string-match-p (concat "\\. " label "\\.") why))
+                   (should-not (string-match-p "lab" why))))
+               '(:key up) "old" '(:wait 110) '(:speech "old")
+               '(:key 13) (concat "\r\none\r\n" prompt) '(:wait 150)
+               (list :speech "one" (if (equal label "Python") label "psql, lab"))))))))
 
 (ert-deftest emacsvox-eat-automatic-vim-override-expires-on-shell-return ()
   "Even a forced Terminal reader should follow the next launch after a quit."

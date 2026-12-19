@@ -388,8 +388,10 @@ this choice."
   (emacsvox-settings-integrations--eat-choose 'running))
 (defun emacsvox-settings-integrations--eat-prompt ()
   "Choose a cue, text or silence for ready prompts in this terminal.
-With foreground speech on, this applies to shell integration and
-confirmed prompt returns, including after clear."
+With foreground speech on, this covers shell integration, the prompt
+after clear and recognised Python and psql prompts.  Read prompt can
+speak the database name.  Inside tmux and GNU Screen, enable output
+on alternate screens to hear these prompts."
   (interactive)
   (emacsvox-settings-integrations--eat-choose 'prompt))
 (defun emacsvox-settings-integrations--eat-choice-back ()

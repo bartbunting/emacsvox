@@ -375,6 +375,7 @@ Keep titles intact.  Avoid repeating a title that already names the reader."
          (label (when (and previous (not (eq previous emacsvox-eat-application-profile))
                            (memq (car change) '(tmux-position screen-position)))
                   (cond ((plist-get (emacsvox-eat--profile-reader) :name))
+                        ((plist-get (plist-get screen :reader-field) :label))
                         ((or (emacsvox-eat--alternate-prompt screen)
                              (emacsvox-eat--shell-editing-row-p screen)) "Shell")))))
     (if (and label (not (member (downcase label) (split-string (downcase text) ", "))))
