@@ -191,10 +191,13 @@ The colour of marked text follows the current skin."
       (concat (and mark (concat mark (plist-get before :name) ". "))
               (emacsvox-eat--mc-file-description after entering)))))
 
-(defun emacsvox-eat--mc-file-screen-p (header footer)
-  "Check both the menu HEADER and function key FOOTER of the file manager."
-  (and (string-match-p (rx string-start (* blank) "1Help" (* blank) "2Menu"
-                           (* blank) "3View" (* blank) "4Edit" (* blank) "5Copy") footer)
+(defun emacsvox-eat--mc-file-screen-p (header footer overlay)
+  "Check the menu HEADER and key FOOTER, allowing an OVERLAY over known panels."
+  (and (or (string-match-p (rx string-start (* blank) "1Help" (* blank) "2Menu"
+                               (* blank) "3View" (* blank) "4Edit" (* blank) "5Copy") footer)
+           ;; In a short pane a list can cover the middle keys.
+           (and overlay (string-match-p (rx string-start (* blank) "1Help" (* nonl)
+                                            "10Quit" (* blank) string-end) footer)))
        (string-match-p (rx string-start (* blank) "Left" (+ blank) "File" (+ blank)
                            "Command" (+ blank) "Options" (+ blank) "Right" (* blank) string-end)
                        header)))
@@ -224,7 +227,7 @@ The colour of marked text follows the current skin."
             (list :outcome 'results :results (list (list 'line 'file-viewer-line line))))
         (list :outcome 'results :results (list (list 'rows 'file-viewer-page (plist-get after :page))))))))
 
-(defun emacsvox-eat--mc-display (screen area _evidence)
+(defun emacsvox-eat--mc-display (screen area evidence)
   "Identify Midnight Commander from the visible contents of AREA in SCREEN."
   (when-let* (((plist-get screen :alternate-screen))
               ((not (memq (caar (plist-get area :layout)) '(uncertain multiplexer))))
@@ -232,9 +235,12 @@ The colour of marked text follows the current skin."
               (top (plist-get area :top)) (bottom (plist-get area :bottom))
               ((<= (+ top 7) bottom (length rows)))
               (header (nth top rows)) (footer (nth (1- bottom) rows))
-              (view (cond ((emacsvox-eat--mc-file-screen-p header footer) 'files)
-                          ((emacsvox-eat--mc-viewer-p header footer) 'viewer)))
-              (cursor (plist-get screen :cursor-row)))
+              (cursor (plist-get screen :cursor-row))
+              (view (cond ((emacsvox-eat--mc-viewer-p header footer) 'viewer)
+                          ((emacsvox-eat--mc-file-screen-p
+                            header footer
+                            (and (/= cursor (- bottom 2))
+                                 (eq (plist-get (plist-get evidence :previous) :kind) 'mc))) 'files))))
     (append (list :kind 'mc :exit-row (1- bottom))
             (or (cond
                  ((eq view 'viewer)
@@ -259,7 +265,7 @@ The colour of marked text follows the current skin."
    ((and (eq event 'insert) (eq (plist-get activity :role) 'panel)) 'mark)
    ((and (memq direction '(left right)) (not (string-empty-p (or (plist-get activity :field) ""))))
     direction)
-   ((or direction (memq event '(tab 9 backtab home end prior next f2 f3 f5 f6 f7 f8 f9 escape 27 7))
+   ((or direction (memq event '(tab 9 backtab home end prior next f1 f2 f3 f4 f5 f6 f7 f8 f9 escape 27 7))
         (eq action 'submit)) 'move)
    ((plist-get activity :field) 'edit)
    ((characterp event) 'move)))

@@ -45,8 +45,9 @@ interior line so the cursor can distinguish neighbouring controls."
              unless (and line (= (string-width line) (1+ (- right left)))) return nil
              when (string-match-p (rx string-start (any "└+") (+ (any "─-")) (any "┘+") string-end) line)
              return (nreverse lines)
+             ;; A scrolling list puts its thumb and arrows in the right border.
              unless (and (memq (aref line 0) '(?│ ?├ ?|))
-                         (memq (aref line (1- (length line))) '(?│ ?┤ ?|))) return nil
+                         (memq (aref line (1- (length line))) '(?│ ?┤ ?| ?* ?^ ?v))) return nil
              do (push (substring line 1 -1) lines))))
 
 (defconst emacsvox-eat--mc-flag
@@ -101,11 +102,10 @@ interior line so the cursor can distinguish neighbouring controls."
 (defun emacsvox-eat--mc-focus (title lines row column)
   "Read TITLE and the control at relative ROW and COLUMN inside LINES."
   (when-let* ((line (nth row lines))
-              (point (emacsvox-eat--column-index line column))
-              (label (and (> row 0) (string-trim (nth (1- row) lines)))))
+              (point (emacsvox-eat--column-index line column)))
     (when-let* ((control (if-let* ((item (or (emacsvox-eat--mc-option line point) (emacsvox-eat--mc-button line point))))
                              (list :item item)
-                           (emacsvox-eat--mc-input line point label))))
+                           (and (> row 0) (emacsvox-eat--mc-input line point (string-trim (nth (1- row) lines)))))))
       (let* ((field (plist-get control :heading))
              (question (emacsvox-eat--mc-question title lines (if field (1- row) row))))
         (append (list :role 'dialogue :title title :question question
@@ -125,9 +125,14 @@ interior line so the cursor can distinguish neighbouring controls."
                          (title (match-string 1 line))
                          (left (string-width (substring line 0 (match-beginning 0))))
                          (right (1- (string-width (substring line 0 (match-end 0)))))
-                         ((< left x right))
-                         (lines (emacsvox-eat--mc-box (emacsvox-eat--list-slice rows (1+ i) bottom) left right)))
-               (or (emacsvox-eat--mc-focus title lines (- y i 1) (- x left 1))
+                         ((or (< left x right) (string-suffix-p " menu" title)))
+                         (lines (emacsvox-eat--mc-box (emacsvox-eat--list-slice rows (1+ i) bottom) left right))
+                         ((< (- y i 1) (length lines))))
+               (or (if (string-suffix-p " menu" title)
+                       (when-let* ((starts (emacsvox-eat--row-start-offsets (plist-get screen :text)))
+                                   (item (emacsvox-eat--mc-menu-item screen (1+ i) left lines starts)))
+                         (emacsvox-eat--mc-menu-choice title item))
+                     (emacsvox-eat--mc-focus title lines (- y i 1) (- x left 1)))
                    '(:incomplete t))))))
 
 (defun emacsvox-eat--mc-dialogue-result (before after operation)
@@ -152,19 +157,27 @@ Skip the initial letter. Its shortcut can have a different colour."
           (push (list (match-string 0 bar) style) found))))
     (and (length= found 1) (car found))))
 
-(defun emacsvox-eat--mc-menu-item (rows first left right starts runs style)
-  "Find one item matching STYLE inside a menu in ROWS.
-FIRST is the row below the top border. LEFT and RIGHT are the border
-columns. Use STARTS and RUNS from the same screen as ROWS."
-  (let ((lines (emacsvox-eat--mc-box rows left right)) found)
-    (cl-loop for line in lines for row in rows for y from first
+(defun emacsvox-eat--mc-menu-item (screen first left lines starts &optional style)
+  "Find one highlighted item in LINES at FIRST row and LEFT border.
+Use row STARTS from SCREEN. A pull-down shares STYLE with its heading.
+Elsewhere look for a highlight inside the padding of a list row."
+  (let ((runs (plist-get screen :styles)) found)
+    (cl-loop for line in lines for row in (nthcdr first (plist-get screen :rows))
+             for y from first below (length starts)
              for start = (+ (aref starts y) (emacsvox-eat--column-index row (1+ left)))
              for end = (+ start (length line))
-             when (and (equal style (emacsvox-eat--range-highlight runs start (1+ start)))
-                       (equal style (emacsvox-eat--range-highlight runs (1- end) end))
-                       (not (string-blank-p line)))
+             for edge = (emacsvox-eat--range-highlight runs start (1+ start))
+             when (and (not (string-blank-p line))
+                       (if style
+                           (and (equal style edge) (equal style (emacsvox-eat--range-highlight runs (1- end) end)))
+                         (when-let* ((inner (emacsvox-eat--range-highlight runs (1+ start) (1- end))))
+                           (not (equal inner edge)))))
              do (push (string-join (split-string (string-trim line) (rx (>= 2 blank))) ", ") found))
     (and (length= found 1) (car found))))
+
+(defun emacsvox-eat--mc-menu-choice (title item)
+  "Identify the selected ITEM under TITLE, including a closed menu heading."
+  (list :role 'menu :title title :item item :selection-id (list 'menu title item)))
 
 (defun emacsvox-eat--mc-menu (screen top bottom starts)
   "Use row STARTS to find a menu between TOP and BOTTOM of panel SCREEN."
@@ -173,13 +186,12 @@ columns. Use STARTS and RUNS from the same screen as ROWS."
               (heading (emacsvox-eat--mc-menu-heading (nth top rows) (aref starts top) runs)))
     (let* ((title (car heading)) (line (nth (1+ top) rows))
            (open (string-match (rx (any "┌+") (+ (any "─-")) (any "┐+")) line))
-           (item (and open
-                      (emacsvox-eat--mc-menu-item (emacsvox-eat--list-slice rows (+ top 2) bottom)
-                                    (+ top 2) (string-width (substring line 0 open))
-                                    (1- (string-width (substring line 0 (match-end 0))))
-                                    starts runs (cadr heading)))))
+           (item (when-let* ((left (and open (string-width (substring line 0 open))))
+                             (right (1- (string-width (substring line 0 (match-end 0)))))
+                             (lines (emacsvox-eat--mc-box (emacsvox-eat--list-slice rows (+ top 2) bottom) left right)))
+                   (emacsvox-eat--mc-menu-item screen (+ top 2) left lines starts (cadr heading)))))
       (if (and open (not item)) '(:incomplete t)
-        (list :role 'menu :title title :item item :selection-id (list 'menu title item))))))
+        (emacsvox-eat--mc-menu-choice (concat title " menu") item)))))
 
 (defun emacsvox-eat--mc-menu-result (before after operation)
   "Read the current menu on entry, then the item reached in AFTER from BEFORE by OPERATION."
@@ -187,8 +199,8 @@ columns. Use STARTS and RUNS from the same screen as ROWS."
     (cond
      ((or (memq operation '(open review)) (not (eq (plist-get before :role) 'menu))
           (not (equal title (plist-get before :title))))
-      (concat title " menu" (and item (concat ", " item))))
-     ((not (equal item (plist-get before :item))) (or item (concat title " menu"))))))
+      (concat title (and item (concat ", " item))))
+     ((not (equal item (plist-get before :item))) (or item title)))))
 
 (provide 'emacsvox-eat-mc-dialogue)
 ;;; emacsvox-eat-mc-dialogue.el ends here

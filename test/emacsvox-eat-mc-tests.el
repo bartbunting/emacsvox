@@ -221,6 +221,25 @@
                  '(:key f10) (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-panels 'parent))
                  '(:wait 110) '(:speech "Left panel, ~/one, Parent directory, modified May 10 11:04")))))
 
+(ert-deftest emacsvox-eat-mc-user-menu ()
+  "Follow a list highlight away from the parked cursor in the User menu."
+  (let* ((lines '(" a       Alphabet" " b       Books" " c       Calendar"))
+         (menu (emacsvox-eat-test--mc-box "User menu" lines 2 39)))
+    (emacsvox-eat-test--replay
+     80 12
+     (append (emacsvox-eat-test--mc-start)
+             (list '(:key f2) menu
+                   (format "\e[3;21H\e[30;46m%-38s\e[m\e[5;59H" "a       Alphabet")
+                   '(:wait 110) '(:speech "User menu, a, Alphabet")
+                   '(:key down) menu
+                   ;; In a short pane the box can obscure part of the key bar.
+                   (format "\e[4;21H\e[30;46m%-38s\e[m" "b       Books")
+                   "\e[3;60H*\e[5;60Hv\e[12;1H\e[2K 1Help   2Me           10Quit\e[5;61H"
+                   '(:wait 110) '(:speech "b, Books")
+                   #'emacsvox-eat-speak-active-area '(:speech "User menu, b, Books")
+                   '(:key 7) (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-panels 'parent))
+                   '(:wait 110) '(:speech "Left panel, ~/one, Parent directory, modified May 10 11:04"))))))
+
 (defun emacsvox-eat-test--mc-page (body &optional empty)
   "Pad BODY to ten file rows and add the viewer controls, optionally for an EMPTY file."
   (append (list (concat "/tmp/example     " (if empty "0/0    100%" "100/200    50%")))
