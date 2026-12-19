@@ -100,11 +100,11 @@
                    '(:key f5) (emacsvox-eat-test--mc-draw rows 8 33) '(:wait 110) '(:speech)
                    '(:wait 3000) '(:speech))))))
 
-(defun emacsvox-eat-test--mc-box (title lines row column)
-  "Draw TITLE and LINES over a file with focus at interior ROW and COLUMN."
+(defun emacsvox-eat-test--mc-box (title lines row column &optional background)
+  "Draw TITLE and LINES over BACKGROUND with focus at interior ROW and COLUMN."
   (let ((n (- 38 (string-width title))) (y 2))
     (concat
-     (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-panels 'left))
+     (emacsvox-eat-test--mc-draw (or background (emacsvox-eat-test--mc-panels 'left)))
      (format "\e[2;19H┌%s %s %s┐" (make-string (/ n 2) ?─) title (make-string (- n (/ n 2)) ?─))
      (mapconcat (lambda (line)
                   (concat (format "\e[%d;19H" (cl-incf y))
@@ -187,6 +187,59 @@
                  #'emacsvox-eat-speak-active-area '(:speech "File menu, Copy, F5")
                  '(:key f10) (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-panels 'parent))
                  '(:wait 110) '(:speech "Left panel, ~/one, Parent directory, modified May 10 11:04")))))
+
+(defun emacsvox-eat-test--mc-page (body &optional empty)
+  "Pad BODY to ten file rows and add the viewer controls, optionally for an EMPTY file."
+  (append (list (concat "/tmp/example     " (if empty "0/0    100%" "100/200    50%")))
+          body (make-list (- 10 (length body)) "")
+          '(" 1Help   2UnWrap 3Quit   4Hex   5Goto   6       7Search 8Raw    9Format10Quit")))
+
+(ert-deftest emacsvox-eat-mc-viewer ()
+  "Read every file row, follow single-line motion and omit the surrounding controls."
+  (let* ((page '("one" "two" "three" "four" "five" "six" "seven" "eight" "nine" "ten"))
+         (first (emacsvox-eat-test--mc-page page))
+         (next (emacsvox-eat-test--mc-page (append (cdr page) '("eleven"))))
+         (end (emacsvox-eat-test--mc-page '("rest" "" "last"))))
+    (dolist (status '(nil "[0] 0:work*" "  0 work"))
+      (emacsvox-eat-test--replay
+       80 (if status 13 12)
+       (append (emacsvox-eat-test--mc-start status)
+               (list '(:key down) (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-panels 'left))
+                     '(:wait 110) '(:speech "alpha, file, 125 bytes, modified May 10 11:04")
+                     '(:key f3) (emacsvox-eat-test--mc-draw first 11 79) '(:wait 110)
+                     '(:speech "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten")
+                     '(:key down) (emacsvox-eat-test--mc-draw next 0 79) '(:wait 110) '(:speech "eleven")
+                     '(:key up) (emacsvox-eat-test--mc-draw first 0 79) '(:wait 110) '(:speech "one")
+                     '(:key 13) (emacsvox-eat-test--mc-draw next 0 79) '(:wait 110) '(:speech "eleven")
+                     '(:key next) (emacsvox-eat-test--mc-draw end 0 79) '(:wait 110) '(:speech "rest\n\nlast")
+                     '(:key prior) (emacsvox-eat-test--mc-draw first 0 79) '(:wait 110)
+                     '(:speech "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten")
+                     '(:key 32) (emacsvox-eat-test--mc-draw end 0 79) '(:wait 110) '(:speech "rest\n\nlast")
+                     '(:key 32) (emacsvox-eat-test--mc-draw end 0 79) '(:wait 110) '(:speech)
+                     #'emacsvox-eat-speak-active-area '(:speech "rest\n\nlast")
+                     '(:key f3) (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-panels 'left))
+                     '(:wait 110) '(:speech "Left panel, ~/one, alpha, file, 125 bytes, modified May 10 11:04")))))))
+
+(ert-deftest emacsvox-eat-mc-viewer-search ()
+  "Keep the viewer behind the question silent until the question closes."
+  (let ((page (emacsvox-eat-test--mc-page '("First" "Second"))))
+    (emacsvox-eat-test--replay
+     80 12
+     (append (emacsvox-eat-test--mc-start)
+             (list '(:key f3) (emacsvox-eat-test--mc-draw page 11 79) '(:wait 110) '(:speech "First\nSecond")
+                   '(:key f7)
+                   (emacsvox-eat-test--mc-box "Search" '(" Enter search string:" "" nil
+                                          " (*) Normal" " ( ) Regular expression" nil
+                                          " [< OK >] [ Cancel ]") 1 1 page)
+                   '(:wait 110) '(:speech "Search\nEnter search string: blank")
+                   '(:key 9) "\e[6;22H" '(:wait 110) '(:speech "Normal, selected")
+                   '(:key down) "\e[7;22H" '(:wait 110) '(:speech "Regular expression, unselected")
+                   '(:key 32) "*\b" '(:wait 110) '(:speech "Regular expression, selected")
+                   '(:key 7) (emacsvox-eat-test--mc-draw page 0 79) '(:wait 110) '(:speech "First\nSecond")
+                   '(:key f3) (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-panels 'parent))
+                   '(:wait 110) '(:speech "Left panel, ~/one, Parent directory, modified May 10 11:04")
+                   '(:key f3) (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-page nil t) 11 79)
+                   '(:wait 110) '(:speech "Empty file"))))))
 
 (provide 'emacsvox-eat-mc-tests)
 ;;; emacsvox-eat-mc-tests.el ends here

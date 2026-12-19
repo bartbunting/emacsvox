@@ -104,7 +104,9 @@
     (mc :label "Midnight Commander" :reason file-selection :prompt-only t :field-feedback t
         :observe emacsvox-eat--mc-display :key emacsvox-eat--mc-key
         :result emacsvox-eat--mc-result :describe emacsvox-eat--mc-describe
-        :explanations ((file-selection . "Midnight Commander selection confirmed")))
+        :explanations ((file-selection . "Midnight Commander selection confirmed")
+                       (file-viewer-page . "File viewer page selected for speech")
+                       (file-viewer-line . "New file viewer line selected for speech")))
     (dialogue :label "Dialogue" :reason dialogue-control
               :observe emacsvox-eat--dialogue-display :key emacsvox-eat--dialogue-operation
               :result emacsvox-eat--dialogue-result :describe emacsvox-eat--dialogue-describe
@@ -128,7 +130,8 @@
          :selection emacsvox-eat--vim-selected-rows :selection-row emacsvox-eat--vim-selection-row-text))
   "Ordered private readers.  The first matching reader claims the evidence.
 For controls, :observe returns a context with :kind, :key an operation
-and :result a confirmed selection.  A missing selection keeps waiting.
+and :result a confirmed selection or an explicit :outcome as below.
+A missing selection keeps waiting.
 An optional :selection-id in a complete context identifies the same
 selection across refreshes while moving or leaving a control.
 An optional :exit-row marks a control footer that a shell prompt can
@@ -531,8 +534,9 @@ continues to own its display when automatic feedback is disabled."
      ((not (emacsvox-eat--activity-output-p activity)) '(:outcome quiet))
      ((emacsvox-eat--selection-outcome action activity))
      ((when-let* ((value (funcall method before activity (plist-get action :operation))))
-        (list :outcome 'results
-              :results (list (list 'selection (emacsvox-eat--reader-property activity :reason) value)))))
+        (if (and (consp value) (plist-get value :outcome)) value
+          (list :outcome 'results
+                :results (list (list 'selection (emacsvox-eat--reader-property activity :reason) value))))))
      (t '(:outcome waiting)))))
 
 (defun emacsvox-eat--resolve-activity (screen)

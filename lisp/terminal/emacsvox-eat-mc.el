@@ -188,6 +188,39 @@ The colour of marked text follows the current skin."
       (concat (and mark (concat mark (plist-get before :name) ". "))
               (emacsvox-eat--mc-file-description after entering)))))
 
+(defun emacsvox-eat--mc-file-screen-p (header footer)
+  "Check both the menu HEADER and function key FOOTER of the file manager."
+  (and (string-match-p (rx string-start (* blank) "1Help" (* blank) "2Menu"
+                           (* blank) "3View" (* blank) "4Edit" (* blank) "5Copy") footer)
+       (string-match-p (rx string-start (* blank) "Left" (+ blank) "File" (+ blank)
+                           "Command" (+ blank) "Options" (+ blank) "Right" (* blank) string-end)
+                       header)))
+
+(defun emacsvox-eat--mc-viewer-p (header footer)
+  "Identify the internal text viewer by its HEADER and FOOTER."
+  (and (string-match-p (rx string-start (* blank) "1Help" (* blank) "2" (? "Un") "Wrap"
+                           (* blank) "3Quit" (* blank) "4Hex" (* blank) "5Goto"
+                           (* nonl) "7Search" (* nonl) "10Quit" (* blank) string-end) footer)
+       (string-match-p (rx (+ blank) (+ digit) "/" (+ digit) (+ blank)
+                           (repeat 1 3 digit) "%" (* blank) string-end) header)))
+
+(defun emacsvox-eat--mc-viewer (rows top bottom)
+  "Keep the file rows between TOP and BOTTOM, excluding the viewer status and keys."
+  (let* ((body (mapcar #'string-trim-right (emacsvox-eat--list-slice rows (1+ top) (1- bottom))))
+         (page (reverse (seq-drop-while #'string-blank-p (reverse body))))
+         (empty (string-match-p (rx (+ blank) "0/0" (+ blank) "100%") (nth top rows))))
+    (list :role 'viewer :body body :page (or page (list (if empty "Empty file" "Blank page")))
+          :selection-id (list 'viewer (secure-hash 'sha256 (string-join body "\n"))))))
+
+(defun emacsvox-eat--mc-viewer-result (before after operation)
+  "Report a page or a confirmed single line from BEFORE to AFTER for OPERATION."
+  (let ((old (plist-get before :body)) (new (plist-get after :body)))
+    (when (or (eq operation 'open) (not (equal old new)))
+      (if (and old (memq operation '(up down)))
+          (when-let* ((line (emacsvox-eat--exposed-row old new operation)))
+            (list :outcome 'results :results (list (list 'line 'file-viewer-line line))))
+        (list :outcome 'results :results (list (list 'rows 'file-viewer-page (plist-get after :page))))))))
+
 (defun emacsvox-eat--mc-display (screen area _evidence)
   "Identify Midnight Commander from the visible contents of AREA in SCREEN."
   (when-let* (((plist-get screen :alternate-screen))
@@ -195,29 +228,35 @@ The colour of marked text follows the current skin."
               (rows (plist-get screen :rows))
               (top (plist-get area :top)) (bottom (plist-get area :bottom))
               ((<= (+ top 7) bottom (length rows)))
-              ((string-match-p (rx string-start (* blank) "Left" (+ blank) "File" (+ blank)
-                                   "Command" (+ blank) "Options" (+ blank) "Right" (* blank) string-end)
-                               (nth top rows)))
-              ((string-match-p (rx string-start (* blank) "1Help" (* blank) "2Menu"
-                                   (* blank) "3View" (* blank) "4Edit" (* blank) "5Copy")
-                               (nth (1- bottom) rows))))
+              (header (nth top rows)) (footer (nth (1- bottom) rows))
+              (view (cond ((emacsvox-eat--mc-file-screen-p header footer) 'files)
+                          ((emacsvox-eat--mc-viewer-p header footer) 'viewer)))
+              (cursor (plist-get screen :cursor-row)))
     (append (list :kind 'mc :exit-row (1- bottom))
-            (or (and (/= (or (plist-get screen :cursor-row) -1) (- bottom 2))
-                     (emacsvox-eat--mc-dialogue screen top bottom))
-                (when-let* ((starts (emacsvox-eat--row-start-offsets (plist-get screen :text)))
-                            ((<= bottom (length starts))))
-                  (or (emacsvox-eat--mc-menu screen top bottom starts)
-                      (emacsvox-eat--mc-panel screen top bottom starts)))
+            (or (cond
+                 ((eq view 'viewer)
+                  (if (or (= cursor top) (= cursor (1- bottom)))
+                      (emacsvox-eat--mc-viewer rows top bottom)
+                    (emacsvox-eat--mc-dialogue screen top bottom)))
+                 ((/= cursor (- bottom 2)) (emacsvox-eat--mc-dialogue screen top bottom))
+                 (t (when-let* ((starts (emacsvox-eat--row-start-offsets (plist-get screen :text)))
+                                ((<= bottom (length starts))))
+                      (or (emacsvox-eat--mc-menu screen top bottom starts)
+                          (emacsvox-eat--mc-panel screen top bottom starts)))))
                 '(:incomplete t)))))
 
 (defun emacsvox-eat--mc-key (activity event action direction)
   "Classify EVENT, ACTION and DIRECTION for the visible control in ACTIVITY."
   (cond
    ((eq event 'f10) 'cancel)
+   ;; Page keys share the direction of the arrows. Only these events
+   ;; ask for a one-line scroll in the text viewer.
+   ((and (eq (plist-get activity :role) 'viewer) (eq action 'submit)) 'down)
+   ((and (eq (plist-get activity :role) 'viewer) (memq event '(up down 16 14))) direction)
    ((and (eq event 'insert) (eq (plist-get activity :role) 'panel)) 'mark)
    ((and (memq direction '(left right)) (not (string-empty-p (or (plist-get activity :field) ""))))
     direction)
-   ((or direction (memq event '(tab 9 backtab home end prior next f3 f5 f6 f7 f8 f9 escape 27 7))
+   ((or direction (memq event '(tab 9 backtab home end prior next f2 f3 f5 f6 f7 f8 f9 escape 27 7))
         (eq action 'submit)) 'move)
    ((plist-get activity :field) 'edit)
    ((characterp event) 'move)))
@@ -226,6 +265,7 @@ The colour of marked text follows the current skin."
   "Return a confirmed result for OPERATION from BEFORE to AFTER."
   (pcase (plist-get after :role)
     ('panel (emacsvox-eat--mc-panel-result before after operation))
+    ('viewer (emacsvox-eat--mc-viewer-result before after operation))
     ('menu (emacsvox-eat--mc-menu-result before after operation))
     ('dialogue (emacsvox-eat--mc-dialogue-result before after operation))))
 
@@ -233,6 +273,7 @@ The colour of marked text follows the current skin."
   "Describe the selected item in ACTIVITY for explicit review."
   (pcase (plist-get activity :role)
     ('panel (list :text (emacsvox-eat--mc-file-description activity t t)))
+    ('viewer (list :rows (plist-get activity :page)))
     ('menu (list :text (emacsvox-eat--mc-menu-result nil activity 'review)))
     ('dialogue (list :text (emacsvox-eat--mc-dialogue-result nil activity 'review)))))
 
