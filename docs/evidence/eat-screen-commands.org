@@ -130,6 +130,11 @@ across the two input modes. Screen waits briefly after Escape for more
 keys. Clearing the search field can leave a full row of spaces. Neither
 should prevent the next movement from speaking.
 
+In a [[file:terminal-modularisation.org::*Graphical applications][separate input check]] with Screen 4.09.01, mouse reporting
+changed how Escape reached the application. Screen held a lone Escape
+until the next key. The checks used =fzf --no-mouse= and ~Alt-q~ in
+=alsamixer=. EAT sends no extra key to force an exit.
+
 A three-region split left a full-height neighbour beside two stacked
 regions. Focus moved through both empty regions and back to the numbered
 window. With 23 columns available, ~C-a k~ produced a width warning.

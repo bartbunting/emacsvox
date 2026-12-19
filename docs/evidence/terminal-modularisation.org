@@ -1,0 +1,393 @@
+#+title: Terminal speech after the EAT library move
+#+date: 2026-12-19
+#+startup: content
+
+The six steps in the [[file:../terminal-modularisation-plan.org][terminal modularisation plan]] are implemented.
+The public entry point is still =emacsvox-eat=. The [[file:../../lisp/terminal/emacsvox-eat.el][entry library]]
+explains where to start when changing input, a reader or speech. No
+additional terminal, interpreter or system package is required.
+See [[*What remains][what remains]] for listening and the limits of the experiments.
+
+* Completed steps
+
+1. *Establish the baseline and move the files.* At =f11a0f17e= the
+   existing 1,271 integration and 35 graphical tests passed from source
+   and byte-code. New tests cover interrupted work and a library
+   moving between directories. The directory registry now includes
+   =terminal= under [[file:../adr/0032-terminal-source-directory.org][ADR 0032]].
+   Commit =39088366b= moved all 17 libraries unchanged. All 1,273
+   integration and 35 graphical tests then passed in both runs.
+2. *Extract the pager.* The [[file:../../lisp/terminal/emacsvox-eat-pager.el][pager]] compares the starting rows with
+   each redraw and supplies the same document for active review. A
+   launch can return a shell error. A page turn leaves any pending
+   shell reply alone. Tests cover partial pages at 10 and 120 ms with
+   the prompt present and erased, one-line movement, search, short
+   files, clipping, resizing, cancellation and changes of pane.
+3. *Check a second reader and share scheduling.* The [[file:../../lisp/terminal/emacsvox-eat-finder.el][finder]] handles
+   field edits, motion, preview repaints and returning to the caller.
+   The [[file:../../lisp/terminal/emacsvox-eat-action.el][action]] holds the original view and deadline. The [[file:../../lisp/terminal/emacsvox-eat-clock.el][clock]] owns
+   all seven timer slots. Replacing a timer invalidates its callback
+   even if two requests have the same screen serial. A delayed result
+   stays with the frame and speech endpoint that initiated it.
+4. *Separate shell output and the other readers.* The [[file:../../lisp/terminal/emacsvox-eat-render.el][EAT collector]]
+   follows text before scrollback is trimmed. The [[file:../../lisp/terminal/emacsvox-eat-shell.el][shell reader]] follows
+   replies in a visible pane. Prompt recognition, questions, running
+   output and speech policy are separate. The mixer, dialogue and Git
+   readers each own their display evidence and active review.
+5. *Finish layout and profile boundaries.* EAT publishes the outer
+   display and active view together. A tmux or GNU Screen control
+   gets the key before the underlying program. Frozen review keeps
+   the view, bounds and decision it opened with. Vim detection loads
+   separately from the command interpreter. Tests cover the first
+   movement after Escape, temporary controls, switches between programs
+   and between two editors, selection, search and returning to the shell.
+6. *Test extension without adding applications.* A [[file:../../test/emacsvox-eat-tests.el][test reader]] handles
+   Python and psql prompt pairs in ordinary EAT, tmux and GNU Screen.
+   It distinguishes continuation, error, ordinary prompt-like text
+   and a confirmed ready prompt. A query can open a pager and return.
+   Results use the same output and ready preferences. The fixture
+   supplies the interpreter identity. The [[*Other terminals][second experiment]] compares
+   tmux displays with EAT unloaded.
+
+* How the boundaries changed
+
+| Source inspection | Before | After |
+|-------------------+--------+-------|
+| EAT libraries | 17 | 36 |
+| Lines including headers and comments | 15,437 | 16,911 |
+| Buffer-local variables and options | 128 | 132 |
+| Names assigned in several libraries | 39 | 0 |
+| Distinct sibling functions called by core | 113 | 78 |
+| Libraries supplying those functions | 12 | 17 |
+
+Core calls fewer functions across more files. Following a reply can
+still mean opening several libraries. The [[file:../terminal-modularisation-plan.org::*State ownership inventory][ownership list]] identifies
+which one may change each field. The [[file:../../test/emacsvox-eat-boundary-tests.el][boundary tests]] check direct
+assignments, dependency cycles and deferred loading. They cannot
+prove ownership of indirect mutations. Replays check cancellation
+and stale callbacks at runtime.
+
+Reader operations live in the [[file:../../lisp/terminal/emacsvox-eat-activity.el][private table]]. A change to what counts
+as a page belongs in the pager and its tests. Start a new interaction
+with a positive example, a false match and an interrupted redraw in
+the [[file:../../test/emacsvox-eat-reader-tests.el][standalone tests]]. Then verify actual input, speech, silence, cues
+and review in the EAT replays. The interpreter experiment exposed a
+missing handoff for ordered output and prompt results. One change to
+presentation lets readers return both. Input, timing and review stay
+independent of the interpreter.
+
+* Build and integration checks
+
+The baseline and final checkout used Emacs 31.0.90. The pinned
+terminal loaded from ~$TEST_DEPS_DIR/eat/eat.el~ at revision
+=c10a9b8d6=. The installed library loaded from
+~$HOME/.emacs.d/elpa/eat-0.9.4/eat.elc~ with Compat 31.1.0.0.
+The EAT adapter itself loaded from the tested checkout in every run.
+
+| Check | Source | Compiled |
+|-------+--------+----------|
+| Pinned integration suite | 1,309 | 1,309 |
+| Pinned graphical suite | 36 | 36 |
+| Installed EAT batch cases | 695 | 695 |
+| Installed EAT graphical cases | 3 | 3 |
+
+Counts overlap. The EAT suite includes 17 standalone reader checks.
+Run ~make integration-test~ and ~make graphical-integration-test~,
+then repeat with ~EMACSVOX_EAT_TEST_LOAD=compiled~ after building.
+The [[file:../terminal-modularisation-plan.org::*Verification and completion][verification checklist]] covers the other gates.
+
+One earlier source run timed out waiting for the graphical terminal
+peer to redraw. The original timeout stayed in place. Five isolated
+runs, two full graphical repeats and the final runs passed. The cause
+remains unknown. A future failure will identify the synthetic command
+and input mode.
+
+The move required a full byte-code rebuild. Preflight and the Lisp
+header check passed. A fresh startup without EAT loaded the compiled
+observer from =lisp/terminal/=. After EAT loaded, all 47 advice
+functions and seven hooks were present exactly once. Recognition alone
+loaded the Vim display reader without starting its interpreter.
+
+** Shared checks and startup
+
+In batch, ~make unit-test~ passed 5,962 tests and skipped 553.
+The three graphical EAT tests were among the skips. They passed in
+the graphical runs above. The suite needed a local Emacs socket,
+WSL access to PowerShell and a writable log directory. The first run
+lacked those facilities and had three failures outside EAT. A full
+repeat with isolated logs and those facilities had no failures.
+The compiled menu checks passed 314 cases. The frame tests passed with
+private workers, including recovery and shared Agent Shell events.
+They used the Linux Omnivox executable with null audio.
+
+A separate Emacs 30.2 checkout rebuilt the byte-code with a private
+copy of Transient. The compatibility suite passed 569 tests and
+skipped 50. The 17 reader and three boundary tests also passed
+separately. On Emacs 30.2 the pinned EAT package passed all 695
+batch and three graphical EAT cases from source and again from
+byte-code.
+
+The WSL desktop shortcut resolves to the default checkout through
+the WSL launcher. Starting the launcher with a temporary profile,
+a silent server and the installed EAT package selected that checkout's
+compiled observer. Running Emacs processes were left alone.
+
+** Packaging and native Windows
+
+The source archive, Debian package, Windows bundle, installer,
+source and preview fixtures passed 50 tests. They covered the
+terminal sources at the registered location, source-only distribution
+and startup from an extracted Debian installation.
+
+A separate Windows x64 run used Emacs 31.1. It unpacked a Git archive
+into a temporary path containing spaces, ran the installer checks,
+built and verified all 418 modules and loaded the compiled observer
+in a new process with EAT and Vim still unloaded. Both the directory
+migration and junction tests passed. The migration fixture also
+compiled with warnings treated as errors on Windows and both Linux
+builds. The installer tests used temporary paths. No desktop
+installation or shortcut changed.
+
+* Graphical applications
+
+Fresh graphical Emacs processes ran real programs in private shells
+with synthetic files. The tests captured EAT's submissions and
+character feedback. They never replayed a real session. The pinned
+EAT used semi-character mode and the installed EAT used character
+mode. Both loaded the compiled adapter.
+
+To repeat the display checks, start a clean Bash in a fresh graphical
+frame and use a temporary tmux server with a fixed window name. Use a
+private Screen session with ~caption always "%n %t"~. Both used their
+default prefixes. Set up a short directory name that completes
+uniquely, a numbered document longer than three pages and a short file
+for Vim with its ruler enabled. There were 155 checks per EAT package.
+All passed. These checks used EAT's input functions. Keyboard
+translation by the desktop needs a separate check.
+
+The Linux checks used Bash 5.3, GNU Screen 4.09.01, less 668,
+Vim 9.1, fzf 0.67.0, alsamixer 1.2.15.2, whiptail 0.52.25,
+dialog 1.3 and Git 2.53. The tmux executable reported 3.6.
+The Ubuntu package version was =3.6a-2ubuntu0.1=.
+
+- In ordinary EAT, tmux and GNU Screen, check the prompt after
+  =clear=, completion of =cd sr= to =src/= and the response to
+  =echo hello=. In =less= check the opening page, active review,
+  Space, Return, Down and Up. In Vim check the first motion and
+  return to the shell.
+- Open =fzf= with a preview. Change the selection, narrow to one
+  result and remove the last match. Use =alsamixer= with a simulated
+  ALSA card to check volume, mute and changing channels without
+  adjusting real audio hardware. Check two checklists with
+  =whiptail= and =dialog=. Follow the last one with =git add -p=
+  on a synthetic change. Compare the hunk with active review and
+  quit without staging it.
+- In tmux split with ~C-b "~, move with ~C-b o~ and use Up and
+  Down immediately in the shell. Move between two Vim panes. Change
+  numbered windows in tmux and Screen and use the first key in each
+  destination. Check the title, position and profile where applicable.
+
+Two transitions needed corrections. A dismissed dialogue could leave
+its border next to the prompt and behind a Git change. The reader now
+checks the old box, launch and hunk before excluding stale labels.
+The comparison uses the complete redacted rows to align a scroll
+and the uncovered rows for speech. Changing an old label invalidates
+an overlapping reply.
+
+Spaces filling a row after the cursor could also hide completion,
+the first reply and the prompt after =clear=. The command comparison
+now ignores confirmed padding while preserving typed spaces, concealed
+cells and unrelated text. Padding no longer counts against the
+1,000-character limit. At 153 columns, eight single digits used to
+lose the last digit and give a truncation notice.
+All eight and the prompt were submitted at nine heights from 31
+to 84 rows, including a redraw that scrolled the command.
+
+Screen 4.09.01 held a single Escape when the application enabled
+mouse reporting. A separate pseudo-terminal test without Emacs sent
+Escape, waited over 900 ms and then sent another key. The child
+received both together. With mouse reporting off, Escape arrived
+separately. For the Screen checks use =fzf --no-mouse= and ~Alt-q~
+to exit the mixer. No extra input or configuration change is needed
+in Emacsvox. The mixer and direct =dialog= checks used
+~NCURSES_NO_UTF8_ACS=1~ to obtain readable borders.
+
+** Following speech through Omnivox
+
+A second run used the pinned EAT package with the compiled adapter.
+Two private Linux Omnivox 1.19.2 processes used eSpeak and null
+audio. The main worker took the terminal speech. No speech was sent
+to a physical device. The graphical checks above examined the speech
+requests. This run followed those requests through the server.
+
+All 84 requests reached synthesis, produced audio frames, entered
+the mixer and completed. They included startup and cleanup notices.
+The run covered the prompt after =clear=, a reply followed by a
+prompt, Tab completion, delayed output, two pages and one line in
+=less=, Vim movement, history after a split and profile changes on
+pane and window switches. The count covers what reached the speech
+service. A missing line cannot appear in that count.
+
+The check matched each Emacs session and worker PID to its private
+launcher log. For each submission and dispatch it checked protocol
+admission, positive frame counts, mixer observation and completion
+on both sides. All data came from temporary shells and sample files.
+
+** Output after a changing percentage
+
+The baseline and final builds submitted the same text in the same
+order in a separate comparison. Each used fresh workers with the same
+settings. All 37 requests in each run completed.
+
+A script printed two lines half a second apart, then displayed 12,
+78 and 100 percent on one row using carriage returns. It erased that
+row, wrote a third line there and printed a final line before the
+shell prompt. The package names were synthetic.
+
+- With a graphical bar such as =Progress: [ 12%] [#........]=, all
+  three layouts spoke the four lines and the prompt once. They skipped
+  the changing bar.
+- With just =Progress: [ 12%]=, tmux and Screen also read all four
+  lines. Ordinary EAT reported the first and final percentages,
+  missed the third line and resumed at the fourth. The collector
+  recorded =continuity-unproven=. That line never reached speech.
+- Replays varied the erase operation. Both spaces and an erase to
+  the end of the row gave the same distinction. With a newline before
+  the third line it was read, though the final percentage could repeat.
+
+The [[file:../../lisp/terminal/emacsvox-eat-render.el][main-screen collector]] requires evidence that the old row was a bar.
+A number followed by a percent sign can also be ordinary output or
+part of a field. Treating it as a bar unconditionally would hide
+legitimate text and weaken the check against reading a redraw.
+
+* Other terminals
+
+With EAT and its speech code unloaded, two temporary graphical
+adapters supplied 33 tmux actions to the same compiled reader. The
+[[file:eat-tmux-commands.org::*Reusing the reader in other terminals][original comparison]] explains how they obtained rows, styles, cursor,
+input and screen type. Both runs used a private tmux server, one
+window named work, two synthetic paste buffers and the same sequence
+of actions.
+
+- Vterm 20260914.1641 with libvterm 0.3.3 matched all 33 results.
+- Emacs Term in Emacs 31.0.90 matched 20 results. The remaining
+  13 covered the window chooser, paste buffer chooser and two menus.
+  The cursor appeared visible even when tmux hid it. The reader now
+  reports four requests and leaves the other nine steps quiet. Two
+  false zooms, two false exits from zoom and a false split disappeared.
+- Deliberately withholding cursor visibility on /every/ Term frame
+  retained eight confirmed results. A missing cursor also prevented
+  recognition of questions, renaming, help and copy mode. Supplying a
+  made-up cursor state would make this comparison misleading.
+
+To repeat the comparison, begin with a single pane in window 0.
+Disable automatic renaming and put a few lines on the screen for copy
+mode. Use the following keys. Each ~C-b~ goes to tmux.
+
+1. ~C-b "~, ~C-b o~, ~C-b x~, ~n~, ~C-b $~, ~C-c~, ~C-b ,~, ~C-c~.
+2. ~C-b ?~, Down, ~q~, ~C-b w~, Up, ~q~, ~C-b =~, Down, ~q~.
+3. ~C-b <~, Down twice, Escape, ~C-b >~, Down, Escape.
+4. ~C-b [~, Up, ~q~, ~C-b z~ twice, ~C-b c~, ~C-b p~, ~C-b n~, ~C-b 0~.
+
+For each display, supply the delivered action, previous layout and
+current views to =emacsvox-eat--mux-view=. Compare the resulting
+control, text and intended cue from =emacsvox-eat--mux-feedback=.
+The experiment bypasses the terminal's own bindings, timers and
+speech. No live Vterm or Term behaviour changed.
+
+* Timing
+
+The baseline was =f11a0f17e=. The EAT implementation was =5ac610729=.
+Both used freshly compiled Emacsvox and the same pinned EAT on
+the same machine. These are local measurements of Emacs work.
+
+** Time from a key to a speech request
+
+A fresh graphical Emacs sent 26 copies of =x= and then 26 Left
+keys to Bash in each layout. It allowed 156 ms between events and
+checked for exactly one expected response to each key. The timer
+started at =eat-self-input= and stopped on entry to the character
+reader or aural submission. No audio played.
+
+The runs used the baseline, new code, new code and baseline in that
+order. All 624 events produced the expected response. Dropping the
+first two samples from each series leaves 48 per cell. The table
+shows median milliseconds with the 95th percentile in parentheses.
+
+| Layout | Typing before | Typing after | Left before | Left after |
+|--------+---------------+--------------+-------------+------------|
+| Ordinary EAT | 9.6 (10.5) | 9.8 (10.4) | 69.9 (70.6) | 69.7 (70.4) |
+| tmux | 9.9 (10.6) | 9.9 (11.1) | 70.1 (70.6) | 70.4 (71.2) |
+| GNU Screen | 9.7 (10.3) | 10.0 (11.0) | 70.1 (71.0) | 70.1 (71.1) |
+
+The median changed by at most 0.3 ms. Left waits for the 60 ms
+quiet interval. Typing can speak as soon as EAT confirms the edit.
+
+** Display and replay cost
+
+The table gives milliseconds for a whole trial. Elapsed time and
+CPU time came from separate series on one CPU. Each series used
+six fresh processes per build in alternating pairs. Each
+process measured five trials per case with garbage collection before
+each trial. The CPU series included a warmup before those trials.
+Each value is the median of the six process medians.
+
+Capture and comparison used the same 80 by 24 display with 1,288
+visible characters. Fill the scrollback with 55 letters per line.
+Call =emacsvox-eat--screen-diff= on the original snapshot and each
+new =emacsvox-eat--capture-screen= result.
+
+For input, use =emacsvox-eat-test--replay= with a 160 by 6 display.
+Type =x= at an empty prompt or start after 101 copies of =a= and
+press Left. Check each response. For status, use a 40 by 6 display,
+change a counter on the tmux status line and return the cursor to
+the prompt. Check for silence. Advance the replay clock by 80 ms per
+step without waiting in real time.
+
+| Trial | Elapsed before | Elapsed after | CPU before | CPU after |
+|-------+----------------+---------------+------------+-----------|
+| 200 comparisons with 1,000 lines | 26.94 | 28.39 | 31.73 | 27.30 |
+| 200 comparisons with 50,000 lines | 30.73 | 28.30 | 29.75 | 27.62 |
+| 100 typed keys in ordinary EAT | 45.47 | 44.55 | 45.83 | 44.66 |
+| 100 Left keys in ordinary EAT | 51.88 | 48.91 | 47.54 | 49.99 |
+| 100 typed keys in tmux | 60.12 | 54.14 | 52.61 | 58.50 |
+| 100 Left keys in tmux | 59.73 | 56.73 | 56.50 | 59.81 |
+| 100 quiet status changes | 49.97 | 52.23 | 49.60 | 52.17 |
+
+The runs varied. Elapsed time for typing in tmux
+fell by 6 ms while CPU time in the second set rose by about 6 ms
+for 100 keys. The timings give no reliable typing speedup. Both sets
+showed about 2 to 3 ms more work for 100 status changes. The CPU
+increase for one change was about 0.03 ms.
+
+Counting calls during the status trial showed 101 captures and 100
+screen comparisons in both builds, including the initial display.
+The new code also checked the frame's speech endpoint 301 times.
+It checks on observation, when arming a timer and again on delivery.
+This protects speech when the same buffer moves to another frame.
+The measurements include this cost and the replay itself. There was
+no increase proportional to the size of scrollback.
+
+Both comparisons loaded the same replay helpers from =81d1e8faf=.
+An initial replay bypassed EAT's process filter and sentinel. The
+100-redraw case left 101 prompt annotation timers queued on each
+build. Profiling found time spent searching this growing queue.
+The test helper now cancels its timer after each synthetic update.
+Neither build left a prompt timer behind in the repeated check.
+No live EAT processing changed in this correction.
+
+* What remains
+
+- Listen in a fresh profile. Start with the [[file:eat-audit.org::*Listening acceptance still open][EAT listening list]],
+  then the [[file:eat-tmux-commands.org::*Listening checks][tmux]] and [[file:eat-screen-commands.org::*Listening checks][Screen]] checks. Listen for clipped speech or repeated
+  prompts after a long command, the timing of page turns and the first
+  movement after changing panes. The automated checks do not tell us
+  how the speech sounds at a given rate or whether a cue masks a word.
+- The [[file:../developer/backlog.org::*Follow completed output that overwrites a percentage][percentage follow-up]] needs a safe way to recognise completed
+  output after a plain status has been overwritten in ordinary EAT.
+- A custom status line, a hidden caption or an ambiguous cell can
+  still prevent recognition. Use ~C-e q w~ for layout, ~C-e q e~ for
+  the last decision and ~C-e q r~ for frozen review.
+- The interpreter and terminal comparisons are experiments. Supporting
+  another terminal requires its own input, privacy, focus, review
+  and delivery tests. The [[file:../eat-interaction-design.org::*Which applications to try next][application candidates]] remain separate.

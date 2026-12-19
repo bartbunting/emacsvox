@@ -193,6 +193,11 @@ key bindings, scheduling and speech delivery.
   the cursor still appeared visible. Opening a chooser could look like
   zoom and closing a menu could look like a split.
 
+The [[file:terminal-modularisation.org::*Other terminals][repeat comparison]] kept all 33 Vterm results and the same
+20 confirmed Term results. With incomplete chooser evidence, the
+reader now withholds the item and avoids false zoom and split
+announcements.
+
 The display interpretation can be shared. Before enabling another
 terminal, check reliable screen boundaries, missing cursor information,
 wide and concealed cells, successful key delivery, focus, scrollback

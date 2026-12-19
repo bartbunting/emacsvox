@@ -56,13 +56,20 @@ and test alongside VoiceOver. Verify actual state, focus entry and loss,
 modifier presses and releases, helper cleanup, and tone delivery on both systems.
 The [[file:../manual/chapters/aural-presentation.org::*Hear Caps Lock state while typing][Caps Lock guide]] describes the current X11 behaviour and settings.
 
+** TODO Follow completed output that overwrites a percentage
+
+In ordinary EAT a program can erase a numeric status and write a
+completed line over it. The [[file:../evidence/terminal-modularisation.org::*Output after a changing percentage][percentage comparison]] shows where the
+collector loses the first completed line. Check for a reliable
+boundary after a confirmed status update. Keep ordinary percentages
+audible. Test split writes, repeated status text, questions, paste
+echoes and concealed input. Preserve silence on an unrelated redraw.
+
 ** TODO Consider targeted cancellation of EAT speech already sent to Omnivox
 
-Deferred by the maintainer on 2026-10-05. The chosen foreground autospeak
-contract is Emacsvox-only: losing focus or switching autospeak off suppresses
-new automatic feedback and discards locally pending work. Speech already sent
-to Omnivox may finish. This contract governs foreground feedback in
-[[file:../../lisp/terminal/emacsvox-eat-core.el][the EAT integration]].
+Deferred on 2026-10-05. When the terminal loses focus or you turn off
+automatic speech, the [[file:../../lisp/terminal/emacsvox-eat-scheduler.el][EAT scheduler]] discards pending local feedback.
+Speech already sent to Omnivox may finish.
 
 A possible future extension would cancel queued or active speech belonging to
 that terminal without interrupting manual reading, another terminal, or the

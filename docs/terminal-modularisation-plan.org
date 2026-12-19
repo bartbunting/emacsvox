@@ -2,23 +2,34 @@
 #+date: 2026-12-19
 #+startup: content
 
-* Recommendation
+* Implementation status
 
-Start with =less=. Give one reader responsibility for recognising a
-page, interpreting Space and Return, and identifying the document for
-review. Let the interaction code decide when to check, when to cancel
-and whether the result still belongs to the current pane. Test the
-same division with the =fzf= finder before converting other readers.
+All six [[*Migration order][migration steps]] are complete. The [[file:evidence/terminal-modularisation.org::*Completed steps][implementation report]] gives
+the result of each step and the [[file:evidence/terminal-modularisation.org::*What remains][remaining checks]]. The
+[[file:eat-interaction-design.org][EAT interaction design]] describes what you should hear.
 
-Group this work under =lisp/terminal/= as specified in
-[[file:adr/0032-terminal-source-directory.org][ADR 0032]]. Keep the move in its own commit.
+1. Moved the EAT libraries and tested upgrades.
+2. Put page recognition, movement and review in the pager reader.
+3. Used the finder to test shared timing and cancellation.
+4. Separated shell output, questions, mixer, dialogues and Git staging.
+5. Gave layout, multiplexer controls and Vim distinct responsibilities.
+6. Tested new interactions and other terminals without enabling them.
 
-The [[file:eat-interaction-design.org][EAT interaction design]] describes the behaviour
-to preserve. The first measure of success is whether a change to what
-counts as a page needs edits only to the pager reader and its tests.
-The [[*Migration order][migration order]] gives a stopping point after each step.
+Listening is still open. A [[file:evidence/terminal-modularisation.org::*Output after a changing percentage][pre-existing gap]] can hide the first
+completed line that overwrites a plain percentage in ordinary EAT.
 
-* Where the responsibilities overlap today
+Continue to require [[file:../lisp/terminal/emacsvox-eat.el][emacsvox-eat]]. The libraries now live in
+=lisp/terminal/= under [[file:adr/0032-terminal-source-directory.org][ADR 0032]]. To change what counts as a page,
+start with the [[file:../lisp/terminal/emacsvox-eat-pager.el][pager reader]] and its [[file:../test/emacsvox-eat-reader-tests.el][display tests]]. To add a new kind
+of interaction, try the existing results in the [[file:../lisp/terminal/emacsvox-eat-activity.el][private reader table]].
+The [[file:../test/emacsvox-eat-tests.el][EAT replays]] include a test reader for two different prompt pairs.
+
+The design below records the starting point, intended boundaries and
+migration checks. The [[*State ownership inventory][state inventory]] lists the resulting owners.
+Python and psql remain examples in tests. The comparison with Vterm
+and Emacs Term did not enable new terminal integrations.
+
+* Starting point
 
 At =3df0d7ed3= the 17 EAT libraries contain 15,437 lines. The
 [[file:../lisp/terminal/emacsvox-eat.el][entry library]] already separates installation from most behaviour.
@@ -42,7 +53,7 @@ A source inspection found assignments in multiple libraries for 39 of
 functions in 12 other EAT libraries. These counts identify places to
 inspect. A reset and a normal update can legitimately need the same
 operation. The problem is having to remember which fields to clear in
-each caller. See the [[*State ownership inventory][state inventory]] for the proposed owners.
+each caller. See the [[*State ownership inventory][state inventory]] for the resulting owners.
 
 * Which libraries can depend on each other
 
@@ -60,11 +71,9 @@ it gives a decision one owner or removes a dependency in both directions.
   testable without installing advice, loading the terminal package
   or starting speech. If two readers need the same operation, such
   as comparing rows, extract it below both.
-- Remove two-way dependencies as each feature moves. For example,
-  =emacsvox-eat-focus= calls presentation to speak a selection.
-  Presentation loads focus to find highlighted regions. Keep highlight
-  detection with the display helpers and pass the selection to
-  presentation as a result.
+- Keep dependencies one way. For example, presentation can use
+  =emacsvox-eat-focus= to find highlighted regions. Focus returns
+  evidence without calling presentation to speak the selection.
 
 Check the actual calls as well as =require= and Make prerequisites.
 A forward declaration can hide a dependency from both inventories.
@@ -248,7 +257,7 @@ A late update can improve review but cannot revive the key. If a second
 key arrives before the settling check, resolve any already confirmed
 view for the next key without speaking the superseded result.
 
-** Changes to the current implementation
+** Extracting the pager
 
 Start by extracting the document and prompt checks from
 =emacsvox-eat-output= into a private =emacsvox-eat-pager= library.
@@ -339,6 +348,9 @@ of how much to say. Preserve the [[file:evidence/eat-audit.org::*Running command
   evidence stronger than punctuation.
 
 * Migration order
+
+These are the acceptance criteria for the six steps. See the
+[[file:evidence/terminal-modularisation.org::*Completed steps][results for each step]] for what changed and how to repeat the checks.
 
 ** 1. Establish the baseline
 
@@ -484,28 +496,27 @@ terminal support in separate proposals.
 
 * State ownership inventory
 
-The following groups cover the 39 variables found above. Names omit
-=emacsvox-eat--=. Each proposed owner provides the operations to start,
-update and clear its own state. Callers report events such as a bell or
-loss of focus. They do not reset another owner's fields. Keep small
-records with different lifetimes separate.
+The baseline had 39 names assigned in more than one library. None
+remain in that category. Names below omit =emacsvox-eat--=. The
+[[file:../test/emacsvox-eat-boundary-tests.el][boundary tests]] check assignments and dependency direction.
 
-- *View storage* owns =outer-screen= and =screen-snapshot=. Publish
-  both together after layout and control resolution.
+- *Capture* publishes =outer-screen= and =screen-snapshot= together
+  after layout and control resolution.
 - *Scheduler* owns =pending-window-origin=, =pending-screen-baseline=,
-  =pending-screen-diff=, =quiescence-started-at=, =pending-automatic-p=,
-  =pending-follow-live-p= and =interaction-interrupted=. It also owns
-  the timer handles and validates their identities.
-- *Interaction coordinator* owns =vim-suspended=, =mux-request=,
-  =mux-prefix=, =recent-navigation-intent=, =pending-navigation-intent=
-  and =recent-input=. Keep reader-specific details in private contexts.
-- *EAT input* owns =secure-input-active-p=, =input-start-row=,
-  =input-row-offset=, =input-row-anchor= and =alternate-multiline-input-p=.
+  =pending-screen-diff=, =quiescence-started-at=, =pending-automatic-p=
+  and =pending-follow-live-p=. Clock owns the seven timer slots and
+  validates each callback against its slot and origin.
+- *Interaction* owns =profile-suspended= (formerly =vim-suspended=),
+  =mux-request= and =mux-prefix=. Action owns =interaction-interrupted=
+  and pending reader actions. Session owns =secure-input-active-p=.
+- *Editing* owns =recent-navigation-intent=, =pending-navigation-intent=,
+  =recent-input=, =input-start-row=, =input-row-offset=,
+  =input-row-anchor= and =alternate-multiline-input-p=.
 - *Rendered output collection* owns =output-skip-row-p=, =paste-echo=,
   =paste-ended-at=, =pending-prompt=, =prompt-eligible-p= and
   =submitted-menu=. Keep live markers here for as long as needed.
-- *Shell replies* own the reply portion of =alternate-submission=.
-  The coordinator takes the pending action and its pager context.
+- *Shell* owns =alternate-submission= for replies. A page turn
+  has a separate action and cannot consume a pending shell reply.
 - *Retained feedback* owns =last-decision=, =last-likely-focus=,
   =last-status-text=, =last-metadata-change= and =last-bell-at=.
   Review reads a consistent snapshot.
