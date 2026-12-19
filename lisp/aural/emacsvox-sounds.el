@@ -619,14 +619,10 @@ This is a private function and  might go away."
 
 ;;;;   Play an icon
 
-;; Should never be called if local player not available
-;; ems--play-args is set when emacsvox-play-program is selected.
-
-(defun emacsvox-play-icon(icon)
-  "Produce auditory icon ICON using a local player.
-Linux: Pipewire and Pulse: pactl.
-without Pipewire/Pulse: play from sox."
-  
+(defun emacsvox-play-icon (icon)
+  "Play ICON through the configured Emacsvox audio route.
+When `emacsvox-play-program' is nil, the speech server plays the cue.
+You can select a local player with that option."
   (emacsvox-aural-present-legacy-icon icon))
 
 (provide  'emacsvox-sounds)
