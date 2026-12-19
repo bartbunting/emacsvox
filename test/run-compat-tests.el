@@ -12,12 +12,16 @@
 (require 'ert)
 (when (version< emacs-version "30.2")
   (error "Emacsvox compatibility tests require Emacs 30.2 or newer"))
-(setq load-prefer-newer t)
+(setq load-prefer-newer t
+      ring-bell-function #'ignore)
+;; Batch `ding' writes a terminal BEL without consulting ring-bell-function.
+(fset 'ding #'ignore)
 (let* ((root (expand-file-name "../" (file-name-directory load-file-name)))
        (lisp (expand-file-name "lisp/" root)))
-  ;; Route uncaptured speech and cues to the silent server before startup.
+  ;; Generated tones bypass the silent server and start SoX directly.
   (setenv "TTS_PROGRAM" (expand-file-name "servers/log-null" root))
-  (setq-default emacsvox-play-program nil)
+  (setq-default emacsvox-play-program nil
+                sox-gen-p nil)
   (add-to-list 'load-path lisp)
   (add-to-list 'load-path (expand-file-name "test/" root))
   (add-to-list 'load-path (expand-file-name "utils/" root))

@@ -579,6 +579,16 @@
     (should (member "pluck" (cadr commands)))
     (should (equal (last (cadr commands) 3) '("swap" "speed" "2")))))
 
+(ert-deftest emacsvox-sounds-disabled-generator-keeps-local-player-idle ()
+  "Window and browser tones stay silent even with a player installed."
+  (require 'sox-gen)
+  (let ((sox-gen-p nil)
+        (sox-play "/synthetic/player"))
+    (cl-letf (((symbol-function 'start-process)
+               (lambda (&rest _) (ert-fail "Unexpected local playback"))))
+      (sox-multiwindow nil 1.3)
+      (sox-sin 0.5 "%-2:%-1"))))
+
 (ert-deftest emacsvox-sounds-generated-tones-require-a-player ()
   "A missing player cannot play a cue and must not allocate a terminal."
   (require 'sox-gen)

@@ -15,8 +15,10 @@
       ring-bell-function #'ignore)
 ;; Batch `ding' writes a terminal BEL without consulting ring-bell-function.
 (fset 'ding #'ignore)
-;; Keep cue dispatch active, but send unmocked playback to the silent server.
-(setq-default emacsvox-play-program nil)
+;; Recorded cues go to the silent server.  Generated tones launch SoX
+;; directly, so disable that player before loading any integrations.
+(setq-default emacsvox-play-program nil
+              sox-gen-p nil)
 
 (let* ((test-directory
         (file-name-directory (or load-file-name buffer-file-name)))
