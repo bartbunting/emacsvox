@@ -10356,8 +10356,8 @@ When Emacsvox recognises the return to the shell after @kbd{C-b d} in
 @code{tmux} or @kbd{C-a d} in GNU Screen@comma{} you hear “tmux detached” or
 “Screen detached”. The programs in that session can still be running.
 
-When you start @code{less}@comma{} @code{fzf}@comma{} @code{htop}@comma{} @code{whiptail}@comma{} @code{dialog} or
-@code{alsamixer} directly@comma{} the first page@comma{} match or selection can tell
+When you start @code{less}@comma{} @code{fzf}@comma{} @code{htop}@comma{} Midnight Commander (@code{mc})@comma{}
+@code{whiptail}@comma{} @code{dialog} or @code{alsamixer} directly@comma{} the first result can tell
 you where you are. At normal or verbose detail you hear that result
 without a separate entry announcement. If Emacsvox cannot confirm
 the opening display@comma{} you can still hear the screen change after a
@@ -11322,6 +11322,54 @@ to check what Emacsvox recognised. Use @kbd{C-e q r} to browse a fixed
 copy of the screen. Press @kbd{q} to return to the live list. Press @kbd{q}
 there to quit @code{htop}.
 
+@subsection Browse files in Midnight Commander
+
+@cindex Midnight Commander, EAT
+@cindex mc, EAT
+@cindex file panels, EAT
+
+If Midnight Commander is installed@comma{} run @code{mc} in semi-character or
+character mode. With the usual English display and two panels side by
+side@comma{} you hear the active panel@comma{} directory and selected entry.
+
+Use Up and Down to hear each name@comma{} file type@comma{} size and modification
+date or time as displayed. “Parent directory” takes you up one level
+when you press @kbd{@key{RET}}. Press @kbd{@key{TAB}} to switch panels. You hear the
+panel and directory again@comma{} even if both panels show the same file.
+
+Midnight Commander can shorten long names to fit the list. Emacsvox
+uses the longer name from the detail line when it matches the entry.
+If you hear a panel row number@comma{} several visible entries share a
+shortened name. Count from the first entry below the headings.
+Enlarge the pane to check the name before a file operation.
+
+Press Insert to mark or unmark a file. When the marked count changes@comma{}
+you hear which file changed before the entry you reached. Press
+@kbd{C-e q b} to check the selection. You also hear the link target@comma{}
+marked total and command you are typing when these are visible.
+
+To read a text file@comma{} select it and press @kbd{F3}. In the internal viewer
+you hear the first page. Press Down or @kbd{@key{RET}} for the new bottom line@comma{}
+Up for the new top line and @kbd{@key{SPC}} for the next page. Press @kbd{C-e q b}
+to repeat the page or @kbd{F3} to return to the file panel.
+
+Press @kbd{F9} for the menu bar. Press Down to open a menu and hear the
+selected item. Use the arrows to hear each choice and its key when
+shown. Press @kbd{F10} to return to the panel. @kbd{F2} opens the User menu.
+
+In a dialogue you hear the question and the focused field or button.
+For example@comma{} @kbd{F5} opens Copy. Check the destination with @kbd{C-e q b}
+and use @kbd{@key{TAB}} to hear the next control. To cancel@comma{} press @kbd{C-q C-g}
+in semi-character mode or @kbd{C-g} in character mode. Listen for the
+panel and file name again. Check the focused button before pressing
+@kbd{@key{RET}}@comma{} especially if @kbd{F8} has opened a deletion question.
+
+Emacsvox needs the panel headings@comma{} function keys and a clear
+selection. If the pane is too narrow or a choice is off screen@comma{}
+try enlarging the pane. Use @kbd{C-e q r} to inspect the visible rows
+and @kbd{q} to return. From the file panels@comma{} @kbd{F10} quits Midnight
+Commander.
+
 @subsection Choose an item in whiptail or dialog
 
 @cindex whiptail, EAT
@@ -11445,6 +11493,11 @@ With EAT 0.9.4 from NonGNU ELPA@comma{} some display problems also affect what
 you can hear and review.
 
 @itemize
+@item
+Scrolling in a lower pane can remove rows from EAT's display. If
+the pane boundary disappears or line reading stops@comma{} try @kbd{C-b r} in
+@code{tmux} or @kbd{C-a l} in GNU Screen to redraw the display. The problem
+can return on the next scroll.
 @item
 If you shrink a window while an application fills only part of the
 alternate screen@comma{} EAT can move the cursor to the last row of text.

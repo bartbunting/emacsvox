@@ -4731,11 +4731,12 @@ Emacsvox recognises the return to the shell after ‘C-b d’ in ‘tmux’ or
 ‘C-a d’ in GNU Screen, you hear “tmux detached” or “Screen detached”.
 The programs in that session can still be running.
 
-   When you start ‘less’, ‘fzf’, ‘htop’, ‘whiptail’, ‘dialog’ or
-‘alsamixer’ directly, the first page, match or selection can tell you
-where you are.  At normal or verbose detail you hear that result without
-a separate entry announcement.  If Emacsvox cannot confirm the opening
-display, you can still hear the screen change after a short wait.
+   When you start ‘less’, ‘fzf’, ‘htop’, Midnight Commander (‘mc’),
+‘whiptail’, ‘dialog’ or ‘alsamixer’ directly, the first result can tell
+you where you are.  At normal or verbose detail you hear that result
+without a separate entry announcement.  If Emacsvox cannot confirm the
+opening display, you can still hear the screen change after a short
+wait.
 
    Emacsvox can announce the row reached by an arrow key or a change in
 selection.  A highlighted row alone can mean several things.  Use *note
@@ -5598,8 +5599,52 @@ what Emacsvox recognised.  Use ‘C-e q r’ to browse a fixed copy of the
 screen.  Press ‘q’ to return to the live list.  Press ‘q’ there to quit
 ‘htop’.
 
-12.9.9 Choose an item in whiptail or dialog
--------------------------------------------
+12.9.9 Browse files in Midnight Commander
+-----------------------------------------
+
+If Midnight Commander is installed, run ‘mc’ in semi-character or
+character mode.  With the usual English display and two panels side by
+side, you hear the active panel, directory and selected entry.
+
+   Use Up and Down to hear each name, file type, size and modification
+date or time as displayed.  “Parent directory” takes you up one level
+when you press ‘<RET>’.  Press ‘<TAB>’ to switch panels.  You hear the
+panel and directory again, even if both panels show the same file.
+
+   Midnight Commander can shorten long names to fit the list.  Emacsvox
+uses the longer name from the detail line when it matches the entry.  If
+you hear a panel row number, several visible entries share a shortened
+name.  Count from the first entry below the headings.  Enlarge the pane
+to check the name before a file operation.
+
+   Press Insert to mark or unmark a file.  When the marked count
+changes, you hear which file changed before the entry you reached.
+Press ‘C-e q b’ to check the selection.  You also hear the link target,
+marked total and command you are typing when these are visible.
+
+   To read a text file, select it and press ‘F3’.  In the internal
+viewer you hear the first page.  Press Down or ‘<RET>’ for the new
+bottom line, Up for the new top line and ‘<SPC>’ for the next page.
+Press ‘C-e q b’ to repeat the page or ‘F3’ to return to the file panel.
+
+   Press ‘F9’ for the menu bar.  Press Down to open a menu and hear the
+selected item.  Use the arrows to hear each choice and its key when
+shown.  Press ‘F10’ to return to the panel.  ‘F2’ opens the User menu.
+
+   In a dialogue you hear the question and the focused field or button.
+For example, ‘F5’ opens Copy.  Check the destination with ‘C-e q b’ and
+use ‘<TAB>’ to hear the next control.  To cancel, press ‘C-q C-g’ in
+semi-character mode or ‘C-g’ in character mode.  Listen for the panel
+and file name again.  Check the focused button before pressing ‘<RET>’,
+especially if ‘F8’ has opened a deletion question.
+
+   Emacsvox needs the panel headings, function keys and a clear
+selection.  If the pane is too narrow or a choice is off screen, try
+enlarging the pane.  Use ‘C-e q r’ to inspect the visible rows and ‘q’
+to return.  From the file panels, ‘F10’ quits Midnight Commander.
+
+12.9.10 Choose an item in whiptail or dialog
+--------------------------------------------
 
 Installers often ask you to choose from a list or confirm a change.  You
 can practise with this checklist if ‘whiptail’ is installed.
@@ -5630,7 +5675,7 @@ value that the program prints.
 to follow.  On Emacs 31 with EAT 0.9.4, if ‘dialog’ stops drawing the
 box, try putting ‘NCURSES_NO_UTF8_ACS=1’ before the command.
 
-12.9.10 Review a change before staging it in Git
+12.9.11 Review a change before staging it in Git
 ------------------------------------------------
 
 Run ‘git add -p’ in a practice repository with unstaged edits to a
@@ -5652,7 +5697,7 @@ question repeats.  Press ‘q <RET>’ to skip the rest.  If you use Git’s
 single-key setting, omit ‘<RET>’.  Only choose ‘y’ when you want to
 stage the change.  Emacsvox leaves every answer to you.
 
-12.9.11 Check a control in alsamixer
+12.9.12 Check a control in alsamixer
 ------------------------------------
 
 Changing or muting the device carrying speech can silence your feedback.
@@ -5672,7 +5717,7 @@ extra commands to the device.  Other controls and changing meters stay
 quiet.  On Emacs 31 with EAT 0.9.4, if the display breaks while drawing
 the border, try ‘NCURSES_NO_UTF8_ACS=1 alsamixer’.
 
-12.9.12 Review a full-screen application
+12.9.13 Review a full-screen application
 ----------------------------------------
 
 Commands such as ‘man’ and ‘git log’ can open a pager or print their
@@ -5708,6 +5753,10 @@ split after the shell has started.
    With EAT 0.9.4 from NonGNU ELPA, some display problems also affect
 what you can hear and review.
 
+   • Scrolling in a lower pane can remove rows from EAT's display.  If
+     the pane boundary disappears or line reading stops, try ‘C-b r’ in
+     ‘tmux’ or ‘C-a l’ in GNU Screen to redraw the display.  The problem
+     can return on the next scroll.
    • If you shrink a window while an application fills only part of the
      alternate screen, EAT can move the cursor to the last row of text.
      Check the cursor row with ‘C-e q l’ before continuing.
