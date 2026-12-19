@@ -1,7 +1,7 @@
 @c Auto-generated, do not hand-edit.
 @c Generator Emacs: GNU Emacs 31.0.90
 @c Manifest: lisp/Makefile OBJECTS via documentation-modules.
-@c Modules: 399 loaded; 0 intentionally omitted.
+@c Modules: 418 loaded; 0 intentionally omitted.
 @c Loaded: aural/emacsvox-aural-compatibility-voice.elc aural/emacsvox-aural-compiler.elc aural/emacsvox-aural-concrete.elc aural/emacsvox-aural-description.elc aural/emacsvox-aural-explanation.elc
 @c Loaded: aural/emacsvox-aural-history.elc aural/emacsvox-aural-inspection.elc aural/emacsvox-aural-planner.elc aural/emacsvox-aural-preview.elc aural/emacsvox-aural-profile-service.elc
 @c Loaded: aural/emacsvox-aural-provider-markdown.elc aural/emacsvox-aural-provider-notmuch.elc aural/emacsvox-aural-provider-org-srs.elc aural/emacsvox-aural-provider-org.elc aural/emacsvox-aural-provider-workflows.elc
@@ -67,21 +67,25 @@
 @c Loaded: speech/omnivox-parameters.elc speech/omnivox-preferences.elc speech/omnivox-preview.elc speech/omnivox-punctuation-profiles.elc speech/omnivox-remote.elc
 @c Loaded: speech/omnivox-voices.elc speech/outloud-voices.elc speech/pip.elc speech/plain-voices.elc speech/swiftmac-voices.elc
 @c Loaded: speech/tts-lifecycle.elc speech/tts-queue-state.elc speech/tts-speak.elc speech/tts-voice-api.elc speech/voice-setup.elc
-@c Loaded: terminal/emacsvox-eat-activity.elc terminal/emacsvox-eat-core.elc terminal/emacsvox-eat-dialogue.elc terminal/emacsvox-eat-finder.elc terminal/emacsvox-eat-focus.elc
-@c Loaded: terminal/emacsvox-eat-gnu-screen.elc terminal/emacsvox-eat-input.elc terminal/emacsvox-eat-layout.elc terminal/emacsvox-eat-mixer.elc terminal/emacsvox-eat-output.elc
-@c Loaded: terminal/emacsvox-eat-patch.elc terminal/emacsvox-eat-presentation.elc terminal/emacsvox-eat-review.elc terminal/emacsvox-eat-screen.elc terminal/emacsvox-eat-tmux.elc
-@c Loaded: terminal/emacsvox-eat-vim.elc terminal/emacsvox-eat.elc ui/emacsvox-aural-change-feedback.elc ui/emacsvox-aural-doctor.elc ui/emacsvox-aural-editor.elc
-@c Loaded: ui/emacsvox-aural-feature-fragments.elc ui/emacsvox-aural-feedback-details.elc ui/emacsvox-aural-home.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-overrides.elc
-@c Loaded: ui/emacsvox-aural-profiles.elc ui/emacsvox-aural-recent-feedback.elc ui/emacsvox-aural-semantics.elc ui/emacsvox-aural-sound-packs.elc ui/emacsvox-aural-ui.elc
-@c Loaded: ui/emacsvox-aural-voice-bulk.elc ui/emacsvox-aural-voice-context.elc ui/emacsvox-aural-voice-editor.elc ui/emacsvox-aural-voice-engine-controls.elc ui/emacsvox-aural-voice-menu.elc
-@c Loaded: ui/emacsvox-aural-voice-palettes.elc ui/emacsvox-aural-voice-workbench-apply.elc ui/emacsvox-aural-voice-workbench-library.elc ui/emacsvox-aural-voice-workbench-preview.elc ui/emacsvox-aural-voice-workbench-routing.elc
-@c Loaded: ui/emacsvox-aural-voice-workbench-views.elc ui/emacsvox-aural-voice-workbench.elc ui/emacsvox-capitalization.elc ui/emacsvox-caps-lock-settings.elc ui/emacsvox-indentation.elc
-@c Loaded: ui/emacsvox-interaction.elc ui/emacsvox-line-cues.elc ui/emacsvox-mail-quote-settings.elc ui/emacsvox-muggles-ui.elc ui/emacsvox-omnivox-components.elc
-@c Loaded: ui/emacsvox-output-settings.elc ui/emacsvox-reading-settings.elc ui/emacsvox-settings-changes.elc ui/emacsvox-settings-integrations.elc ui/emacsvox-settings-workflows.elc
-@c Loaded: ui/emacsvox-settings.elc ui/emacsvox-sound-library.elc ui/emacsvox-spelling.elc ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc
-@c Loaded: ui/emacsvox-tree-settings.elc ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc
-@c Loaded: ui/omnivox-espeak-variants.elc ui/omnivox-library.elc ui/omnivox-output-devices.elc ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc
-@c Loaded: voices/emacsvox-aural-voice-drafts.elc voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc voices/voice-defs.elc
+@c Loaded: terminal/emacsvox-eat-action.elc terminal/emacsvox-eat-activity.elc terminal/emacsvox-eat-capture.elc terminal/emacsvox-eat-clock.elc terminal/emacsvox-eat-completion.elc
+@c Loaded: terminal/emacsvox-eat-core.elc terminal/emacsvox-eat-decision.elc terminal/emacsvox-eat-deletion.elc terminal/emacsvox-eat-dialogue.elc terminal/emacsvox-eat-editing.elc
+@c Loaded: terminal/emacsvox-eat-editor.elc terminal/emacsvox-eat-feedback.elc terminal/emacsvox-eat-finder.elc terminal/emacsvox-eat-focus.elc terminal/emacsvox-eat-gnu-screen.elc
+@c Loaded: terminal/emacsvox-eat-input.elc terminal/emacsvox-eat-interaction.elc terminal/emacsvox-eat-layout.elc terminal/emacsvox-eat-mixer.elc terminal/emacsvox-eat-mux.elc
+@c Loaded: terminal/emacsvox-eat-output.elc terminal/emacsvox-eat-pager.elc terminal/emacsvox-eat-patch.elc terminal/emacsvox-eat-presentation.elc terminal/emacsvox-eat-prompt.elc
+@c Loaded: terminal/emacsvox-eat-question.elc terminal/emacsvox-eat-render.elc terminal/emacsvox-eat-review.elc terminal/emacsvox-eat-scheduler.elc terminal/emacsvox-eat-screen.elc
+@c Loaded: terminal/emacsvox-eat-session.elc terminal/emacsvox-eat-shell.elc terminal/emacsvox-eat-tmux.elc terminal/emacsvox-eat-vim-display.elc terminal/emacsvox-eat-vim.elc
+@c Loaded: terminal/emacsvox-eat.elc ui/emacsvox-aural-change-feedback.elc ui/emacsvox-aural-doctor.elc ui/emacsvox-aural-editor.elc ui/emacsvox-aural-feature-fragments.elc
+@c Loaded: ui/emacsvox-aural-feedback-details.elc ui/emacsvox-aural-home.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-overrides.elc ui/emacsvox-aural-profiles.elc
+@c Loaded: ui/emacsvox-aural-recent-feedback.elc ui/emacsvox-aural-semantics.elc ui/emacsvox-aural-sound-packs.elc ui/emacsvox-aural-ui.elc ui/emacsvox-aural-voice-bulk.elc
+@c Loaded: ui/emacsvox-aural-voice-context.elc ui/emacsvox-aural-voice-editor.elc ui/emacsvox-aural-voice-engine-controls.elc ui/emacsvox-aural-voice-menu.elc ui/emacsvox-aural-voice-palettes.elc
+@c Loaded: ui/emacsvox-aural-voice-workbench-apply.elc ui/emacsvox-aural-voice-workbench-library.elc ui/emacsvox-aural-voice-workbench-preview.elc ui/emacsvox-aural-voice-workbench-routing.elc ui/emacsvox-aural-voice-workbench-views.elc
+@c Loaded: ui/emacsvox-aural-voice-workbench.elc ui/emacsvox-capitalization.elc ui/emacsvox-caps-lock-settings.elc ui/emacsvox-indentation.elc ui/emacsvox-interaction.elc
+@c Loaded: ui/emacsvox-line-cues.elc ui/emacsvox-mail-quote-settings.elc ui/emacsvox-muggles-ui.elc ui/emacsvox-omnivox-components.elc ui/emacsvox-output-settings.elc
+@c Loaded: ui/emacsvox-reading-settings.elc ui/emacsvox-settings-changes.elc ui/emacsvox-settings-integrations.elc ui/emacsvox-settings-workflows.elc ui/emacsvox-settings.elc
+@c Loaded: ui/emacsvox-sound-library.elc ui/emacsvox-spelling.elc ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc ui/emacsvox-tree-settings.elc
+@c Loaded: ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc ui/omnivox-espeak-variants.elc
+@c Loaded: ui/omnivox-library.elc ui/omnivox-output-devices.elc ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc voices/emacsvox-aural-voice-drafts.elc
+@c Loaded: voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc voices/voice-defs.elc
 @c Omitted: none.
 @node Emacsvox Commands And Options
 
@@ -219,22 +223,41 @@ This chapter documents a total of 1792 commands and 279 options.
 * emacsvox-dired:: Speech enable Dired Mode.
 * emacsvox-dumb-jump:: DUMB-JUMP.
 * emacsvox-eat:: Speech-enable EAT.
+* emacsvox-eat-action:: Pending terminal actions.
 * emacsvox-eat-activity:: Track actions across EAT application redraws.
+* emacsvox-eat-capture:: Capture and retain EAT displays.
+* emacsvox-eat-clock:: Schedule checks for one terminal and frame.
+* emacsvox-eat-completion:: Track terminal completions.
 * emacsvox-eat-core:: EAT lifecycle and observation coordination.
+* emacsvox-eat-decision:: Choose feedback for settled terminal changes.
+* emacsvox-eat-deletion:: Verify terminal deletions.
 * emacsvox-eat-dialogue:: Read focused controls in EAT dialogues.
+* emacsvox-eat-editing:: Track terminal edits and navigation.
+* emacsvox-eat-editor:: Present ordered editor results.
+* emacsvox-eat-feedback:: Retain terminal results for review.
 * emacsvox-eat-finder:: Read the current EAT finder selection.
 * emacsvox-eat-focus:: EAT focus inference and navigation feedback.
 * emacsvox-eat-gnu-screen:: Follow GNU Screen controls in EAT.
 * emacsvox-eat-input:: EAT interactive input feedback.
+* emacsvox-eat-interaction:: Coordinate terminal interactions.
 * emacsvox-eat-layout:: Locate the active EAT terminal pane.
 * emacsvox-eat-mixer:: Read the selected EAT mixer control.
-* emacsvox-eat-output:: EAT rendered output collection.
+* emacsvox-eat-mux:: Resolve nested terminal controls.
+* emacsvox-eat-output:: Terminal output limits and speech text.
+* emacsvox-eat-pager:: Recognise pager documents and movement.
 * emacsvox-eat-patch:: Read Git staging decisions in EAT.
 * emacsvox-eat-presentation:: EAT status and output presentation.
+* emacsvox-eat-prompt:: Recognise visible terminal prompts.
+* emacsvox-eat-question:: Terminal questions and answer boundaries.
+* emacsvox-eat-render:: EAT rendered output and prompt markers.
 * emacsvox-eat-review:: Frozen EAT screen review.
+* emacsvox-eat-scheduler:: Bound foreground and background update bursts.
 * emacsvox-eat-screen:: EAT screen snapshots and differences.
+* emacsvox-eat-session:: Terminal scope and foreground checks.
+* emacsvox-eat-shell:: Shell prompts and visible replies.
 * emacsvox-eat-tmux:: Follow tmux controls in EAT.
-* emacsvox-eat-vim:: Speak Vim's rendered EAT display.
+* emacsvox-eat-vim:: Interpret Vim commands and display changes.
+* emacsvox-eat-vim-display:: Read visible Vim windows and status.
 * emacsvox-ebuku:: Speech-enable EBUKU.
 * emacsvox-ediff:: Speech enable  ediff.
 * emacsvox-eglot:: Speech-enable EGLOT.
@@ -9959,24 +9982,34 @@ This module speech-enables dumb-jump
 @section emacsvox-eat
 
 Public entry point for Emacsvox speech access to EAT terminals.
-The implementation is split by responsibility:
-- `emacsvox-eat-screen' owns screen snapshots and differences.
-- `emacsvox-eat-layout' identifies active terminal regions and nested displays.
-- `emacsvox-eat-tmux' follows tmux controls above the active pane.
-- `emacsvox-eat-gnu-screen' follows GNU Screen controls in the active region.
-- `emacsvox-eat-focus' owns focus inference and navigation feedback.
-- `emacsvox-eat-output' owns prompt boundaries and output collection.
-- `emacsvox-eat-activity' coordinates actions across application redraws.
-- `emacsvox-eat-finder' identifies the query and current fzf choice.
-- `emacsvox-eat-mixer' reads visible alsamixer controls.
-- `emacsvox-eat-dialogue' reads focused whiptail and dialog controls.
-- `emacsvox-eat-patch' links Git staging questions to changed lines.
-- `emacsvox-eat-presentation' owns status, metadata, bells, and output cues.
-- `emacsvox-eat-core' owns observation, lifecycle, and presentation timing.
-- `emacsvox-eat-input' owns input, deletion, navigation, and completion.
-- `emacsvox-eat-review' owns frozen screen review and inspection.
+Require `emacsvox-eat' for the adapter and its hooks.  The private
+libraries share the emacsvox-eat- prefix.
 
-Keep requiring `emacsvox-eat'; the internal features are load-order details.
+Core coordinates observation and process changes.  Session identifies
+the process, frame and speech endpoint.  Capture reads EAT and redacts
+the display.  Screen, layout and focus compare those views.  Mux asks
+the tmux and GNU Screen readers which control owns the active area.
+
+Input handles key delivery, including physical Escape.  Editing,
+completion and deletion verify its effects.  Interaction tracks
+multiplexer input and profile changes.  Activity registers the readers
+in `emacsvox-eat--readers'.  Action owns the pending operation.
+
+Render collects marked prompts and ordinary output.  Shell compares
+visible replies.  Both use the prompt, question and output helpers.
+The pager, finder, mixer, dialogue and patch readers supply results
+and review content.  Vim display detection can load before the command
+interpreter and its editor feedback.
+
+Clock owns the timers.  Scheduler collects redraws.  Decision selects
+a response and presentation applies speech preferences.  Feedback
+retains the result for live and frozen review.
+
+@node emacsvox-eat-action
+@section emacsvox-eat-action
+
+Keep one deadline per application action.  A callback has to match
+both the terminal generation and the current action in its buffer.
 
 @node emacsvox-eat-activity
 @section emacsvox-eat-activity
@@ -9985,10 +10018,28 @@ Keep the recognised display across keys, but retain an action only
 until a matching result, cancellation or its original deadline.
 Application readers return data. They never send keys or speak.
 
+@node emacsvox-eat-capture
+@section emacsvox-eat-capture
+
+Read terminal accessors and rendered buffer properties here.  Layout
+and application readers only need redacted displays.
+
+@node emacsvox-eat-clock
+@section emacsvox-eat-clock
+
+Use one timer per kind of pending work.  Only the active timer may
+finish that work.  Keep a delayed response with its original frame.
+
+@node emacsvox-eat-completion
+@section emacsvox-eat-completion
+
+Use the prompt that owned Tab to distinguish an inline extension from
+a list.  Keep the deadline and repeated candidate list in the same place.
+
 @node emacsvox-eat-core
 @section emacsvox-eat-core
 
-Lifecycle, foreground policy, timers, and observation coordination for EAT.
+Install EAT observers and coordinate process, display and profile changes.
 Load `emacsvox-eat' rather than requiring this module directly.
 
 @subsection Emacsvox-Eat-Core Commands
@@ -10196,6 +10247,18 @@ normal
 
 @end defvar
 
+@node emacsvox-eat-decision
+@section emacsvox-eat-decision
+
+Resolve each settled change once.  A control or profile can claim an
+update before ordinary editing, screen output and the ready prompt.
+
+@node emacsvox-eat-deletion
+@section emacsvox-eat-deletion
+
+Associate a delivered edit with the removal visible at the cursor.
+If the edit cannot be confirmed, keep any feedback content-free.
+
 @node emacsvox-eat-dialogue
 @section emacsvox-eat-dialogue
 
@@ -10204,6 +10267,24 @@ Dialog keeps the cursor on a button and highlights a separate row.
 Require a closed frame around the cursor and use redacted screen
 cells. Omit field values on entry and during active-area review.
 Visible fields still support typing, movement and deletion feedback.
+
+@node emacsvox-eat-editing
+@section emacsvox-eat-editing
+
+Track keyboard echo and live input rows across redraws, including
+wrapped lines.  Release markers and key evidence at their own boundaries.
+
+@node emacsvox-eat-editor
+@section emacsvox-eat-editor
+
+Resolve editor observations into standard character, edit, movement and
+line feedback.  Connect the reader's deadlines to the terminal clock.
+
+@node emacsvox-eat-feedback
+@section emacsvox-eat-feedback
+
+Keep the latest redacted change and its interpretation even when speech
+is muted.  Diagnostic records contain fixed reasons and numeric identities.
 
 @node emacsvox-eat-finder
 @section emacsvox-eat-finder
@@ -10231,6 +10312,13 @@ Commands arrive through EAT.  Never send input or query a server.
 Input, navigation, deletion, paste, mode, and completion feedback for EAT.
 Load `emacsvox-eat' rather than requiring this module directly.
 
+@node emacsvox-eat-interaction
+@section emacsvox-eat-interaction
+
+Keep one owner for delivered multiplexer input and profile changes.
+Let the display readers propose controls before deciding which application
+can interpret a change or the next key.
+
 @node emacsvox-eat-layout
 @section emacsvox-eat-layout
 
@@ -10244,11 +10332,23 @@ Follow the selected control in a rendered mixer. Meter activity,
 neighbouring channels and the terminal cursor do not identify focus.
 Never query or change a sound device from the speech integration.
 
+@node emacsvox-eat-mux
+@section emacsvox-eat-mux
+
+Use the same display readers for inner and outer controls.  Return a
+proposed active view and the matching outer geometry in one result.
+
 @node emacsvox-eat-output
 @section emacsvox-eat-output
 
-EAT rendered output collection.
-Load `emacsvox-eat' rather than requiring this module directly.
+Apply the same progress filter, group limits and omission notices to
+rendered output and replies inferred from visible rows.
+
+@node emacsvox-eat-pager
+@section emacsvox-eat-pager
+
+Compare redacted views with the display at the key press.  The caller
+supplies the clock and owns the pending action and its deadline.
 
 @node emacsvox-eat-patch
 @section emacsvox-eat-patch
@@ -10262,6 +10362,25 @@ answer. A local echo alone does not advance the interaction.
 
 EAT status and output presentation.
 Load `emacsvox-eat' rather than requiring this module directly.
+
+@node emacsvox-eat-prompt
+@section emacsvox-eat-prompt
+
+Identify the caller and the visible part of an input row.  Inspect only
+redacted views.  Keep command delivery stricter than speech recognition.
+
+@node emacsvox-eat-question
+@section emacsvox-eat-question
+
+Use redacted rows and the cursor to recognise a request for input.
+The explanation and question each have their own reading limit.
+
+@node emacsvox-eat-render
+@section emacsvox-eat-render
+
+Observe rendered cells before redisplay trims scrollback.  Follow
+soft wraps, marked prompts, paste echoes and unfinished rows in EAT.
+Only redacted, bounded results leave the collector.
 
 @node emacsvox-eat-review
 @section emacsvox-eat-review
@@ -10646,11 +10765,29 @@ Speak a bounded frozen copy of the latest retained visible EAT screen.
 @end format
 @end deffn
 
+@node emacsvox-eat-scheduler
+@section emacsvox-eat-scheduler
+
+Track changes from the first eligible display to the final redraw.
+Release the burst before delivering its results.  Keep unread output
+counts independent of requests about the selected display.
+
 @node emacsvox-eat-screen
 @section emacsvox-eat-screen
 
-EAT screen snapshots and differences.
-Load `emacsvox-eat' rather than requiring this module directly.
+Compare redacted terminal views without inspecting live buffers.
+
+@node emacsvox-eat-session
+@section emacsvox-eat-session
+
+Keep process identity and foreground checks available to input and
+output without loading the integration or installing hooks.
+
+@node emacsvox-eat-shell
+@section emacsvox-eat-shell
+
+Track the command, new complete rows and the prompt within one active
+view.  The coordinator supplies evidence about input and eligibility.
 
 @node emacsvox-eat-tmux
 @section emacsvox-eat-tmux
@@ -10665,6 +10802,12 @@ a key, query a server, or interpret the covered pane as a response.
 
 Interpret delivered keys against EAT's public, concealed-redacted screen.
 The editor may run on another host or inside a terminal multiplexer.
+
+@node emacsvox-eat-vim-display
+@section emacsvox-eat-vim-display
+
+Identify the active window, editor mode, prompt and selection in a
+redacted display.  Explicit review uses the same bounds as movement.
 
 @node emacsvox-ebuku
 @section emacsvox-ebuku
