@@ -824,9 +824,10 @@ are available are cued by an auditory icon on the header line."
 (defvar-local emacsvox-eww--opening-page nil
   "Page awaiting a navigation announcement after retrieval.")
 
-(defun emacsvox-eww--announce-page ()
-  "Announce the destination of an EWW navigation command."
-  (let ((emacsvox-speak--header-leading-icon 'open-object))
+(defun emacsvox-eww--announce-page (&optional untitled)
+  "Announce the destination, including the page tone when UNTITLED."
+  (let ((emacsvox-speak--header-leading-icon
+         (if untitled '(eww-page open-object) 'open-object)))
     (emacsvox-aural-call-with-submission
      #'emacsvox-speak-header-line
      :facts '(:events (focus-entered)) :module 'eww :occasion 'navigation
@@ -911,7 +912,7 @@ speech rate and any explicit punctuation override."
       (unwind-protect
           (prog1 (apply original arguments)
             (setq completed t)
-            (sox-sin 0.5 "%-2:%-1" "fade h .1 .5 .4 gain -8 "))
+            (emacsvox-icon 'eww-page))
         (when (and page (not completed) (eq page emacsvox-eww--reload-page))
           (setq emacsvox-eww--reload-page nil)))))))
 
@@ -951,12 +952,13 @@ speech rate and any explicit punctuation override."
                      (and (eq (current-buffer) (window-buffer))
                           (memq ems--interactive-fn-name emacsvox-eww--related-commands)
                           (ems-interactive-p ems--interactive-fn-name))))
-        (alt (dom-alternate-links (emacsvox-eww-current-dom))))
+        (alt (dom-alternate-links (emacsvox-eww-current-dom)))
+        untitled)
     (setq emacsvox-eww--reload-page nil
           emacsvox-eww--opening-page nil)
-    (when (= 0 (length title))
-      (setq title "U")
-      (sox-sin .5 "%-2:%-1""fade h .1 .5 .4 gain -8 "))
+    (when (zerop (length title))
+      ;; The reload command already supplies this tone.
+      (setq title "U" untitled (not reload)))
     (when emacsvox-eww-rename-buffer
       (setq emacsvox-eww--automatic-name (rename-buffer title 'unique)
             eww-data (plist-put eww-data :emacsvox-buffer-title title)))
@@ -967,10 +969,14 @@ speech rate and any explicit punctuation override."
       (emacsvox-eww-post-render-actions))
     (cond
      (emacsvox-eww-post-hook
+      (when untitled (emacsvox-icon 'eww-page))
       (when opening (emacsvox-icon 'open-object))
       (emacsvox-eww-run-post-process-hook))
-     (opening (emacsvox-eww--announce-page))
-     ((not reload) (emacsvox-speak-header-line)))))
+     (opening (emacsvox-eww--announce-page untitled))
+     ((not reload)
+      (let ((emacsvox-speak--header-leading-icon
+             (if untitled 'eww-page emacsvox-speak--header-leading-icon)))
+        (emacsvox-speak-header-line))))))
 
 (add-hook 'eww-after-render-hook 'emacsvox-eww-after-render-hook)
 

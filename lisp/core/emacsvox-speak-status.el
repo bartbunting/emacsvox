@@ -848,7 +848,7 @@ Check literal fields here.  Read dynamic titles only during review."
 (setq emacsvox-aural--prepare-source-name-function #'emacsvox-speak--prepare-source-name)
 
 (defvar emacsvox-speak--header-leading-icon nil
-  "Optional command sound to play before the header's item sound.")
+  "Optional cue or list of cues to play before the header's item sound.")
 
 (defun emacsvox-speak--notify-header (header icons)
   "Keep ICONS with HEADER on a shared speaker.
@@ -897,11 +897,12 @@ When you check an empty header, report the buffer name and time."
                       (string-blank-p (emacsvox-aural--feedback-copy header)))
                  (emacsvox-speak--brief-buffer-status)
                header)
-             (delq nil (list cue emacsvox-speak--header-leading-icon 'item)))))
+             (append (when cue (list cue))
+                     (ensure-list emacsvox-speak--header-leading-icon)
+                     '(item)))))
       (emacsvox-speak--notify-header
        (emacsvox-speak--brief-buffer-status)
-       (when emacsvox-speak--header-leading-icon
-         (list emacsvox-speak--header-leading-icon))))))
+       (ensure-list emacsvox-speak--header-leading-icon)))))
 
 (defun emacsvox-toggle-header-line ()
   "Toggle Emacsvox's default header line."

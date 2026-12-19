@@ -906,9 +906,8 @@
         events)
     (cl-letf (((symbol-function 'eww-current-url)
                (lambda () "https://example.test/"))
-              ((symbol-function 'sox-sin)
-               (lambda (&rest arguments)
-                 (push (cons 'sox arguments) events))))
+              ((symbol-function 'emacsvox-icon)
+               (lambda (icon) (push icon events))))
       (should
        (eq
         (emacsvox--advice-eww-reload-around
@@ -919,11 +918,7 @@
          t 'encode)
         'reloaded)))
     (should (= calls 1))
-    (should
-     (equal
-      (nreverse events)
-      '((original t encode)
-        (sox 0.5 "%-2:%-1" "fade h .1 .5 .4 gain -8 "))))))
+    (should (equal (nreverse events) '((original t encode) eww-page)))))
 
 (ert-deftest emacsvox-eww-reload-preserves-explicit-punctuation ()
   "Feed reload carries an explicit punctuation override to its new buffer."
@@ -998,6 +993,44 @@
       (when emacsvox--tracked-reading-session
         (emacsvox--tracked-reading-cancel t))
       (delete-process speaker))))
+
+(ert-deftest emacsvox-eww-page-cue-follows-the-rendered-page ()
+  "Cue each reload or untitled page once, keeping the tone with its header."
+  (dolist (case '(untitled opening post-hook reload failed titled icons-off))
+    (ert-info ((symbol-name case))
+      (with-temp-buffer
+        (let ((eww-mode-hook nil)) (eww-mode))
+        (let* ((eww-data (list :url "https://example.test/news"
+                               :title (and (eq case 'titled) "News")))
+               (emacsvox-eww-rename-buffer nil)
+               (emacsvox-eww-post-hook (when (eq case 'post-hook) (list #'ignore)))
+               (emacsvox-eww--opening-page (and (eq case 'opening) eww-data))
+               (header-line-format "Page header")
+               (wire
+                (car
+                 (emacsvox-test--eww-output
+                  (lambda ()
+                    (let ((emacsvox-use-icons (not (eq case 'icons-off))))
+                      (pcase case
+                        ('failed
+                         (should-error
+                          (emacsvox--advice-eww-reload-around
+                           (lambda () (error "Reload failed"))))
+                         (should-not emacsvox-eww--reload-page))
+                        ('reload
+                         (emacsvox--advice-eww-reload-around #'ignore)
+                         (emacsvox-eww-after-render-hook))
+                        (_ (emacsvox-eww-after-render-hook))))))))
+               (cue (string-search "eww-page.ogg" wire)))
+          (should (= (cl-count-if (lambda (line) (string-search "eww-page.ogg" line))
+                                  (split-string wire "\n"))
+                     (if (memq case '(titled failed icons-off)) 0 1)))
+          (when (memq case '(untitled opening))
+            (should (< (string-search "s\n" wire) cue (string-search "Page header" wire)))
+            (should-not (string-search "s\n" wire cue)))
+          (when (eq case 'opening)
+            (should (< cue (string-search "open-object" wire) (string-search "item.ogg" wire))))
+          (when (eq case 'icons-off) (should (string-search "Page header" wire))))))))
 
 (ert-deftest emacsvox-eww-reading-settings-read-prose-from-point ()
   "The prose preset starts reading at point on either kind of speech server."
@@ -2744,13 +2777,12 @@ With MULTI, supply a universal prefix.  Return speech and plans."
           (with-temp-file page
             (insert "<html><head><title>News</title></head><body>"
                     "<p id='story'>Story</p></body></html>"))
-          (cl-letf (((symbol-function 'sox-sin) #'ignore))
-            (emacsvox-test--eww-output
-             (lambda ()
-               (eww-open-file plain)
-               (goto-char (point-min))
-               (forward-line)
-               (eww-open-file page))))
+          (emacsvox-test--eww-output
+           (lambda ()
+             (eww-open-file plain)
+             (goto-char (point-min))
+             (forward-line)
+             (eww-open-file page)))
           (should (equal (emacsvox-test--eww-filter-choices 'eww-view-dom-having-id)
                          '("story")))
           (let ((wire (car (emacsvox-test--eww-output
@@ -2825,8 +2857,7 @@ With MULTI, supply a universal prefix.  Return speech and plans."
             (when (eq kind 'failed)
               (plist-put eww-data :dom nil))
             (let ((current-prefix-arg (unless (eq kind 'pending) '(4))))
-              (cl-letf (((symbol-function 'sox-sin) #'ignore)
-                        ((symbol-function 'eww-retrieve)
+              (cl-letf (((symbol-function 'eww-retrieve)
                          (lambda (_url function args)
                            (setq callback function arguments args))))
                 (if (eq kind 'failed)
