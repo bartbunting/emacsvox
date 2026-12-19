@@ -189,6 +189,10 @@ Profiles split detection, editing and presentation across libraries."
         (emacsvox-eat-boundary--walk
          (cdr item)
          (lambda (form)
+           (when (and (eq library 'emacsvox-eat-lifecycle)
+                      (or (memq (car form) '(run-at-time run-with-timer run-with-idle-timer))
+                          (and (memq (car form) '(current-time float-time)) (null (cdr form)))))
+             (ert-fail (list library 'uses-live-clock (car form))))
            (let ((target
                   (pcase (car form)
                     ('require (and (eq (car-safe (cadr form)) 'quote) (cadr (cadr form))))
@@ -201,6 +205,11 @@ Profiles split detection, editing and presentation across libraries."
                  (ert-fail (list library 'bypasses coordinator 'to-call target)))
                (cl-pushnew target (gethash library edges))))))))
     (should (memq 'emacsvox-eat-core (gethash 'emacsvox-eat edges)))
+    ;; Lifecycle may interpret the view but cannot use the adapter, start
+    ;; a timer or consult the coordinator, even through a declared function.
+    (dolist (target (gethash 'emacsvox-eat-lifecycle edges))
+      (unless (memq target '(emacsvox-eat-screen emacsvox-eat-layout emacsvox-eat-prompt))
+        (ert-fail (list 'emacsvox-eat-lifecycle 'depends-on target))))
     (cl-labels ((visit (library path)
                   (when (memq library path)
                     (ert-fail (cons 'dependency-cycle (reverse (cons library path)))))
@@ -209,6 +218,30 @@ Profiles split detection, editing and presentation across libraries."
                       (visit target (cons library path)))
                     (puthash library t done))))
       (maphash (lambda (library _) (visit library nil)) edges))))
+
+(ert-deftest emacsvox-eat-standalone-lifecycle ()
+  "Exercise transitions with no terminal, speech server or live clock."
+  (let* ((directory emacsvox-eat-boundary--directory)
+         (suite (expand-file-name "../../test/emacsvox-eat-lifecycle-tests.el" directory))
+         (process-environment (copy-sequence process-environment)))
+    (setenv "EMACSLOADPATH" nil)
+    (setenv "TTS_PROGRAM" (expand-file-name "../../servers/log-null" directory))
+    (with-temp-buffer
+      (let ((status
+             (call-process
+              (expand-file-name invocation-name invocation-directory) nil t nil
+              "-Q" "--batch" "-L" directory "--eval" "(setq load-prefer-newer t)"
+              "-l" suite "--eval"
+              (prin1-to-string
+               '(let ((stats (ert-run-tests-batch "^emacsvox-eat-lifecycle-")))
+                  (dolist (feature '(eat emacsvox emacsvox-eat-activity emacsvox-eat-clock
+                                         emacsvox-aural tts-speak))
+                    (when (featurep feature) (error "Unexpected dependency %s" feature)))
+                  (unless (and (> (ert-stats-total stats) 0)
+                               (= (ert-stats-total stats) (ert-stats-completed-expected stats))
+                               (zerop (ert-stats-skipped stats)))
+                    (error "Standalone lifecycle tests failed")))))))
+        (unless (eq status 0) (ert-fail (buffer-string)))))))
 
 (ert-deftest emacsvox-eat-profile-loading-is-deferred ()
   "Recognition alone can leave the command interpreter and presentation unloaded."
