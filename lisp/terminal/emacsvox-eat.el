@@ -46,9 +46,9 @@
 ;; Render collects marked prompts and ordinary output.  Shell compares
 ;; visible replies.  Both use the prompt, question and output helpers.
 ;; Repl identifies interactive Python and psql fields from visible input.
-;; The pager, finder, mixer, htop, dialogue and patch readers supply results
-;; and review content.  Vim display detection can load before the command
-;; interpreter and its editor feedback.
+;; The pager, finder, mixer, htop, Midnight Commander, dialogue and patch
+;; readers supply results and review content.  Vim display detection can
+;; load before the command interpreter and its editor feedback.
 ;;
 ;; Clock owns the timers.  Scheduler collects redraws.  Decision selects
 ;; a response and presentation applies speech preferences.  Feedback
