@@ -186,7 +186,9 @@
            (load-path original))
       (make-directory old)
       (make-directory new)
-      (with-temp-file source (insert "(provide 'ev-terminal-fixture)\n"))
+      (with-temp-file source
+        (insert ";;; Fixture -*- lexical-binding: t; -*-\n"
+                "(provide 'ev-terminal-fixture)\n"))
       (with-temp-file obsolete (insert "; orphan\n"))
       (should-error (emacsvox-paths--register directory))
       (should (eq load-path original))
