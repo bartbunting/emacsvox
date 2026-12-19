@@ -42,6 +42,11 @@ and selected controls in =alsamixer=. Automatic follows Vim and
 the shell as you switch panes. Use ~C-e q a~ to choose a profile
 if Emacsvox cannot identify the program.
 
+In =htop=, moving through the process list reads the program name,
+PID, CPU and memory percentages. Refreshes stay quiet. Press ~C-e q b~
+to check the latest figures. You also hear the visible command arguments
+unless Emacsvox detects logging of spoken text.
+
 In =tmux=, press ~C-b "~ to hear “Split, bottom pane” or ~C-b %~
 to hear “Split, right pane”. Use ~C-b o~ to hear the pane you reach
 and the window name, or “Only one pane” when there is nowhere to move.

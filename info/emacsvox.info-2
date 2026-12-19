@@ -4731,11 +4731,11 @@ Emacsvox recognises the return to the shell after ‘C-b d’ in ‘tmux’ or
 ‘C-a d’ in GNU Screen, you hear “tmux detached” or “Screen detached”.
 The programs in that session can still be running.
 
-   When you start ‘less’, ‘fzf’, ‘whiptail’, ‘dialog’ or ‘alsamixer’
-directly, the first page, match or control can tell you where you are.
-At normal or verbose detail you hear that result without a separate
-entry announcement.  If Emacsvox cannot confirm the opening display, you
-can still hear the screen change after a short wait.
+   When you start ‘less’, ‘fzf’, ‘htop’, ‘whiptail’, ‘dialog’ or
+‘alsamixer’ directly, the first page, match or selection can tell you
+where you are.  At normal or verbose detail you hear that result without
+a separate entry announcement.  If Emacsvox cannot confirm the opening
+display, you can still hear the screen change after a short wait.
 
    Emacsvox can announce the row reached by an arrow key or a change in
 selection.  A highlighted row alone can mean several things.  Use *note
@@ -5569,7 +5569,37 @@ move stays out of selection speech.  Use frozen review to read it.  Full
 and part-height lists need a recognisable query, count and selection.
 Custom prompts, colours or layouts can prevent recognition.
 
-12.9.8 Choose an item in whiptail or dialog
+12.9.8 Follow a process in htop
+-------------------------------
+
+If ‘htop’ is installed, run it in semi-character or character mode.
+With the usual English display, you hear the selected program name,
+process ID (PID), CPU percentage and memory percentage.  For example,
+you might hear “worker, PID 217, CPU 2.4 percent, memory 1.2 percent”.
+Press Up or Down to move to another process.  Home, End, Page Up and
+Page Down also read the process you reach when the selection changes.
+
+   The list can move as CPU use changes.  Refreshes stay quiet, even if
+the selected process disappears.  Press ‘C-e q b’ to check which process
+is now selected and hear its latest figures.  Emacsvox takes the program
+name from the first visible word of the command, skipping the lines
+connecting processes in tree view.
+
+   ‘C-e q b’ also reads the visible command and arguments.  If you hear
+“Command details omitted while logging”, Emacsvox has left those details
+out of the reading.  In both live and frozen review it checks for
+Omnivox text logging and *note speech diagnostic logging:
+(emacsvox)Reporting Speech Problems.  A separate speech server can have
+different logging settings.  Reading a whole row or screen can still put
+arguments in a speech log.
+
+   Emacsvox needs the ‘PID’, ‘CPU%’, ‘MEM%’ and ‘Command’ headings, the
+function keys at the bottom and one highlighted process.  A narrow pane
+or custom columns can prevent recognition.  Press ‘C-e q e’ to check
+what Emacsvox recognised.  Use ‘C-e q r’ for a fixed copy.  Press ‘q’ to
+leave the copy and ‘q’ in the process list to quit ‘htop’.
+
+12.9.9 Choose an item in whiptail or dialog
 -------------------------------------------
 
 Installers often ask you to choose from a list or confirm a change.  You
@@ -5601,8 +5631,8 @@ value that the program prints.
 to follow.  On Emacs 31 with EAT 0.9.4, if ‘dialog’ stops drawing the
 box, try putting ‘NCURSES_NO_UTF8_ACS=1’ before the command.
 
-12.9.9 Review a change before staging it in Git
------------------------------------------------
+12.9.10 Review a change before staging it in Git
+------------------------------------------------
 
 Run ‘git add -p’ in a practice repository with unstaged edits to a
 tracked file.  Git presents one group of changes, called a hunk, at a
@@ -5623,7 +5653,7 @@ question repeats.  Press ‘q <RET>’ to skip the rest.  If you use Git’s
 single-key setting, omit ‘<RET>’.  Only choose ‘y’ when you want to
 stage the change.  Emacsvox leaves every answer to you.
 
-12.9.10 Check a control in alsamixer
+12.9.11 Check a control in alsamixer
 ------------------------------------
 
 Changing or muting the device carrying speech can silence your feedback.
@@ -5643,7 +5673,7 @@ extra commands to the device.  Other controls and changing meters stay
 quiet.  On Emacs 31 with EAT 0.9.4, if the display breaks while drawing
 the border, try ‘NCURSES_NO_UTF8_ACS=1 alsamixer’.
 
-12.9.11 Review a full-screen application
+12.9.12 Review a full-screen application
 ----------------------------------------
 
 Commands such as ‘man’ and ‘git log’ can open a pager or print their

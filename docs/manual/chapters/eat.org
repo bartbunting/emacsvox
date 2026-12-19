@@ -388,11 +388,12 @@ When Emacsvox recognises the return to the shell after ~C-b d~ in
 =tmux= or ~C-a d~ in GNU Screen, you hear “tmux detached” or
 “Screen detached”. The programs in that session can still be running.
 
-When you start =less=, =fzf=, =whiptail=, =dialog= or =alsamixer=
-directly, the first page, match or control can tell you where you are.
-At normal or verbose detail you hear that result without a separate
-entry announcement. If Emacsvox cannot confirm the opening display,
-you can still hear the screen change after a short wait.
+When you start =less=, =fzf=, =htop=, =whiptail=, =dialog= or
+=alsamixer= directly, the first page, match or selection can tell
+you where you are. At normal or verbose detail you hear that result
+without a separate entry announcement. If Emacsvox cannot confirm
+the opening display, you can still hear the screen change after a
+short wait.
 
 Emacsvox can announce the row reached by an arrow key or a change in
 selection. A highlighted row alone can mean several things. Use
@@ -1307,6 +1308,40 @@ print the accepted item as output. A preview that changes as you move
 stays out of selection speech. Use frozen review to read it. Full and
 part-height lists need a recognisable query, count and selection.
 Custom prompts, colours or layouts can prevent recognition.
+
+*** Follow a process in htop
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+#+cindex: htop, EAT
+#+cindex: process list, EAT
+
+If =htop= is installed, run it in semi-character or character mode.
+With the usual English display, you hear the selected program name,
+process ID (PID), CPU percentage and memory percentage. For example,
+you might hear “worker, PID 217, CPU 2.4 percent, memory 1.2 percent”.
+Press Up or Down to move to another process. Home, End, Page Up and
+Page Down also read the process you reach when the selection changes.
+
+The list can move as CPU use changes. Refreshes stay quiet, even
+if the selected process disappears. Press ~C-e q b~ to check which
+process is now selected and hear its latest figures. Emacsvox takes
+the program name from the first visible word of the command, skipping
+the lines connecting processes in tree view.
+
+~C-e q b~ also reads the visible command and arguments. If you hear
+“Command details omitted while logging”, Emacsvox has left those
+details out of the reading. In both live and frozen review it checks
+for Omnivox text logging and [[info:emacsvox#Reporting Speech Problems][speech diagnostic logging]].
+A separate speech server can have different logging settings.
+Reading a whole row or screen can still put arguments in a speech log.
+
+Emacsvox needs the =PID=, =CPU%=, =MEM%= and =Command= headings,
+the function keys at the bottom and one highlighted process. A
+narrow pane or custom columns can prevent recognition. Press ~C-e q e~
+to check what Emacsvox recognised. Use ~C-e q r~ for a fixed copy.
+Press ~q~ to leave the copy and ~q~ in the process list to quit =htop=.
 
 *** Choose an item in whiptail or dialog
 :PROPERTIES:
