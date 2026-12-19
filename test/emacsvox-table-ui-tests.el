@@ -172,6 +172,18 @@
         (should (eq (plist-get (cdar spoken) :occasion) 'navigation)))
       (should (equal text (buffer-string))))))
 
+(ert-deftest emacsvox-table-ui-blank-column-and-cell ()
+  "Read a blank heading and value as one word with the blank-cell cue."
+  (emacsvox-table-ui-test--with-view [["Name" ""] ["Alice" ""]]
+    (emacsvox-table-goto-cell emacsvox-table 1 1)
+    (setq spoken nil)
+    (call-interactively #'emacsvox-table-speak-column-header-and-element)
+    (should (equal (mapcar #'car spoken) '("blank")))
+    (should (eq (plist-get (cdar spoken) :lane) 'main))
+    (should (equal (mapcar #'emacsvox-aural-compatibility-action-value
+                           (plist-get (cdar spoken) :compatibility-actions))
+                   '(table-blank)))))
+
 (ert-deftest emacsvox-table-ui-character-motion-keeps-model-current ()
   "Character movement across delimiters and embedded newlines tracks the cell."
   (emacsvox-table-ui-test--with-view [["Name" "Note"] ["Alice" "First\nSecond"]]

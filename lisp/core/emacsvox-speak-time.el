@@ -36,10 +36,9 @@
 (require 'cl-lib)
 (require 'tts-speak)
 (require 'emacsvox-speak-messages)
-(require 'sox-gen)
+(require 'emacsvox-aural-submission)
 
 (defvar ido-case-fold)
-(defvar emacsvox-use-icons)
 (defvar emacsvox-last-message)
 (declare-function emacsvox-shell-command "emacsvox-speak" (command))
 (declare-function emacsvox-speak-line "emacsvox-speak" (&optional arg))
@@ -204,10 +203,12 @@ See documentation for command run-at-time for details on time-spec."
                      (read-from-minibuffer "Message: ")))
   (run-at-time
    time nil
-   #'(lambda (m)
-       (tts-notify m)
-       (when emacsvox-use-icons (emacsvox-icon 'alarm))
-       (sox-tones))
+   (lambda (text)
+     (emacsvox-aural-submit-notification
+      text :module 'core :delivery-policy 'ordered
+      :compatibility-actions
+      (list (emacsvox-aural-compatibility-icon 'alarm 'after)
+            (emacsvox-aural-compatibility-icon 'reminder-chime 'after))))
    message)
   (message "Set alarm for %s" time)
   (emacsvox-icon 'button))

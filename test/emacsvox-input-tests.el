@@ -59,7 +59,6 @@
                (lambda (text) (push text speech)))
               ((symbol-function 'emacsvox-icon) #'ignore)
               ((symbol-function 'ems--log-message) #'ignore)
-              ((symbol-function 'sox-tones) #'ignore)
               ((symbol-function 'tts-speak-list) #'ignore))
       (dolist (target (append '(read-event read-key) emacsvox-test--input-before-targets))
         (let ((unread-command-events (list ?x)))

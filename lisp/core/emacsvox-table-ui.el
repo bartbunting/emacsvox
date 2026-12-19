@@ -356,8 +356,7 @@ cell, not to an additional logical row."
                            emacsvox-table)))))
     (cond
      ((zerop (length content))
-      (tts-speak-list "blank")
-      (sox-sin 0.1 400))
+      (emacsvox-table-ui--submit "blank" 'inspection 'cell 'table-blank))
      (t (message content)))))
 
 (defun emacsvox-table-speak-both-headers-and-element ()
