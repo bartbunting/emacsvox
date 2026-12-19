@@ -6,7 +6,8 @@
 
 The goal is equivalent speech in ordinary EAT, tmux and GNU Screen.
 The Terminal profile follows shells, interactive Python and psql,
-=less=, =fzf=, =htop=, =alsamixer=, dialogue controls and Git staging questions.
+=less=, =fzf=, =htop=, Midnight Commander, =alsamixer=, dialogue
+controls and Git staging questions.
 Each uses the active area in a recognised window, including split
 and nested layouts.
 Automatic switches between the Vim and Terminal profiles as the
@@ -396,8 +397,9 @@ completes one action. The pager remains active for the next. Keep the
 interface private while testing these choices.
 
 The [[file:../lisp/terminal/emacsvox-eat-activity.el][reader table]] connects the [[file:../lisp/terminal/emacsvox-eat-repl.el][interpreter]], [[file:../lisp/terminal/emacsvox-eat-pager.el][pager]], [[file:../lisp/terminal/emacsvox-eat-finder.el][finder]], [[file:../lisp/terminal/emacsvox-eat-mixer.el][mixer]],
-[[file:../lisp/terminal/emacsvox-eat-htop.el][process list]], [[file:../lisp/terminal/emacsvox-eat-dialogue.el][dialogue]] and [[file:../lisp/terminal/emacsvox-eat-patch.el][Git staging]] readers to the same input and review
-operations. The Vim profile keeps its own mode and command history.
+[[file:../lisp/terminal/emacsvox-eat-htop.el][process list]], [[file:../lisp/terminal/emacsvox-eat-mc.el][file manager]], [[file:../lisp/terminal/emacsvox-eat-dialogue.el][dialogue]] and [[file:../lisp/terminal/emacsvox-eat-patch.el][Git staging]] readers to the
+same input and review operations. The Vim profile keeps its own mode
+and command history.
 
 The opening command can still produce a shell error. A query in
 =psql= can open a pager. Once the page is confirmed, a page turn
@@ -852,19 +854,48 @@ control redraws after the resize, resume navigation on the next key.
 Discard the old movement and row positions. On exit, confirm the exact
 prompt on the main screen before reading it.
 
+* Follow files in Midnight Commander
+
+The [[https://source.midnight-commander.org/man/mc.html][Midnight Commander]] reader follows the selected entry in the
+active panel. The terminal cursor usually stays on the command
+line. Look for one highlighted entry under the English name, size
+and modification headings. On entry, a panel switch or a directory
+change, identify the panel and visible path. Include both in the
+selection so you hear a change even when both panels select =alpha=.
+
+Keep EAT's function key bindings. In semi-character mode test
+~C-q F3~ and in character mode test ~F3~. Simulating the terminal
+event directly skips this distinction.
+
+Prefer a longer name in the detail line when the file type and
+both ends of the abbreviation match. If the detail line still leaves
+several names alike, use the visible row within the panel to tell
+them apart. A link target cannot supply a missing filename.
+
+Read the name, type, mark, size and modification date or time on
+movement. When Insert changes the marked count and advances, name
+the file just marked or unmarked before the new selection. ~C-e q b~
+adds the visible link target, marked total and command field.
+Use only what the terminal displays. A path can be remote.
+
+Check for [[file:../lisp/terminal/emacsvox-eat-mc-dialogue.el][a dialogue or menu]] before reading a file behind it. Read
+the question and focused control together, then follow focus. A
+pull-down in a short pane can cover the function keys. Read a
+visible choice only when its highlight matches the menu heading.
+In the internal text viewer, read the first page, the new page
+after a page turn or the exposed line after a one-row scroll.
+Returning to the panels restores the panel, directory and entry.
+
+All four views share one caller. A change of terminal pane ends
+pending feedback. The [[file:evidence/terminal-modularisation.org::*Following two file panels][two-panel checks]] cover returning to the file
+manager and then quitting to the shell.
+
 * Which applications to try next
 
-These are candidates for comparison. Add a dedicated adapter only
-where shared behaviour falls short.
-
-- [[https://source.midnight-commander.org/man/mc.html][Midnight Commander]]. Announce the active file panel and selected entry.
-  Follow a file operation into a dialogue and back. Inside a multiplexer,
-  distinguish a switch between file panels from a change of terminal.
-  The [[file:evidence/terminal-modularisation.org::*Following two file panels][two-panel experiment]] tested this distinction with a temporary
-  reader. Automatic navigation for this application is still a proposal.
-- [[https://www.nano-editor.org/dist/latest/nano.html][GNU nano]]. Reuse editing feedback in a second editor. Follow a search
-  or save prompt and resume at the file cursor. The shortcut legend
-  should stay out of ordinary movement speech.
+Try [[https://www.nano-editor.org/dist/latest/nano.html][GNU nano]] to check which editing feedback a second editor can
+reuse. Follow a search or save prompt and resume at the file cursor.
+Keep the shortcut legend out of ordinary movement speech. Add a
+dedicated reader only where shared behaviour falls short.
 
 * Review a result or recover from a wrong guess
 
@@ -872,7 +903,7 @@ The [[file:manual/chapters/eat.org::*Explicit Review Commands][review commands]]
 changed the display.
 
 - ~C-e q b~ reads the active area. Prefer the document, active editor
-  window, finder field and match, selected process, control or hunk.
+  window, finder field and match, selected process, file, control or hunk.
   If the bounds are uncertain, offer row or frozen review. Reading
   the whole terminal remains an explicit choice.
 - ~C-e q w~ describes visible panes and regions in the retained or

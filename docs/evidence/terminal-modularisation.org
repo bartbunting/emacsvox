@@ -141,16 +141,21 @@ still decides when to deliver feedback.
   row has scrolled away, the prompt alone cannot confirm a reply.
   A reader can verify a candidate against the accepted choice.
 
-The [[file:../terminal-modularisation-plan.org::*State ownership inventory][source inspection]] compares =ce5c127d3= with =3a78f8aae=.
+The [[file:../terminal-modularisation-plan.org::*State ownership inventory][source inspection]] compares the baseline =ce5c127d3=, the
+lifecycle extraction at =3a78f8aae= and the [[*Following two file panels][file manager]]
+at =474d97a98=. The call counts cover direct calls in function
+bodies. The boundary tests also check the table of callbacks.
 
-| Measure | Before | After |
-|---------+--------+-------|
-| Lines in activity | 707 | 549 |
-| Lines in all EAT libraries, including headers | 17,756 | 17,873 |
-| Distinct sibling functions called by activity | 29 | 32 |
-| Distinct sibling functions called by core | 78 | 78 |
-| Buffer-local variables and options | 132 | 132 |
-| Names assigned in several libraries | 0 | 0 |
+| Measure                                        | Baseline | Lifecycle | File manager |
+|------------------------------------------------+----------+-----------+--------------|
+| EAT libraries                                  |       38 |        39 |           41 |
+| Lines in activity                              |      707 |       549 |          562 |
+| Lines in all EAT libraries, including headers   |   17,756 |    17,873 |       18,446 |
+| Distinct sibling functions called by activity   |       29 |        32 |           32 |
+| Distinct sibling functions called by core       |       78 |        78 |           78 |
+| Distinct sibling functions called by scheduler  |       39 |        39 |           39 |
+| Buffer-local variables and options              |      132 |       132 |          132 |
+| Names assigned in several libraries             |        0 |         0 |            0 |
 
 The extra library makes the decisions independently testable. It
 also adds a dependency for activity. Lifecycle calls nine functions
@@ -179,6 +184,13 @@ shell, 0.77 to 0.80 for a tmux shell and 1.90 to 2.04 for a selected
 process. The extra lists used 16 more cons cells per shell update and
 24 per process update. These timings exclude terminal input, speech
 and garbage collection.
+
+Repeating the comparison against the final file manager build gave
+paired median increases of 0.11 to 1.19 microseconds for the shell,
+0.75 to 1.28 for tmux and 2.65 to 4.08 for the process list. The
+allocation counts stayed at the lifecycle values. These measurements
+cover the cost of checking other displays with the reader registered.
+They do not measure the time to read a file panel.
 
 * Build and integration checks
 
@@ -540,6 +552,107 @@ three graphical EAT cases with the pinned package, both from
 source and byte-code. The standalone reader and boundary tests
 also passed. The compatibility suite passed 569 and skipped 50.
 
+** Following two file panels
+
+Two directories in Midnight Commander 4.8.33 each contained a file
+named =alpha=. The cursor stayed on the command line while the
+highlight moved. The Copy dialogue left a highlight visible behind
+it. A test reader for these directories passed 107 checks across
+ordinary EAT, tmux and GNU Screen, including horizontal splits.
+The [[file:../../test/emacsvox-eat-lifecycle-tests.el][panel and dialogue test]] retains the transitions. The file panels,
+dialogue, menu and viewer belong to one application. The shell
+remains its caller.
+
+The [[file:../../lisp/terminal/emacsvox-eat-mc.el][file reader]] now uses visible headings, borders and a single
+highlight. The [[file:../../lisp/terminal/emacsvox-eat-mc-dialogue.el][dialogue reader]] checks the question and focused
+control before the selection behind them. Both use the screen
+library. One entry in the [[file:../../lisp/terminal/emacsvox-eat-activity.el][reader table]] connects these views to
+automatic speech and active review. The [[file:../terminal-modularisation-plan.org::*Adding a reader][control contract]] gained
+three optional behaviours.
+
+- A result can describe a line or page. The text viewer uses the
+  same comparison and speech cues as the pager.
+- An input field can allow a key to replace its initial value.
+  The field identity and resulting text must confirm the edit.
+- After leaving and revisiting a pane, a visible launch can confirm
+  a return to the same shell prompt. Only the prompt is eligible.
+  A different intervening command invalidates that evidence.
+
+Scheduling, delivery and review use the same operations for all
+controls. The [[file:../../test/emacsvox-eat-mc-tests.el][replays]] exercise the same keys with complete,
+ambiguous and partial displays. To repeat the graphical checks, use
+a disposable pair of directories with an identical text filename in
+each. Include a subdirectory, a link, two long names with the same
+beginning and ending, and enough numbered lines to fill three pages.
+In semi-character mode press ~C-q~ before each function key below.
+For example, ~C-q F5~ sends F5. In character mode press F5 directly.
+
+1. Start =mc= with the two directories in semi-character or character
+   mode. Check the panel and path. Move to the file and press
+   ~C-e q b~. Check the file type, size and modification time.
+2. Press F5. Check the question and destination. Move to a checkbox
+   with Tab and toggle it twice. Cancel with ~C-q C-g~ in
+   semi-character mode or ~C-g~ in character mode. Check that the
+   file is still selected. Cancel the directory and deletion
+   questions too. The deletion question can start on Yes.
+3. Press F3 on the text file, then Down, Return and Up. Compare the
+   line numbers with the new page after Space. Try Page Up, Page
+   Down and Home. Open Search with F7. Cancel the search, check the
+   restored page and press F3 to return to the panels.
+4. Open the menu bar with F9. Press Down twice, then Right. In a
+   short pane the File menu can cover part of the function keys and
+   extend beyond the bottom of the pane. Check the visible item with
+   ~C-e q b~ and move down. Close the menu with F10. Also try the
+   User menu on F2.
+5. Check a mark and its removal with Insert. Check the target of a
+   link with ~C-e q b~. The detail line can distinguish files with
+   identical abbreviated names. If that line is also shortened,
+   listen for the panel row. Switch panels with Tab and move to the
+   same filename.
+6. Change terminal panes and return. Pane position takes precedence
+   over the list. The next arrow should read the selection. Quit
+   with F10 and check the shell prompt.
+
+Scrolling in a lower pane exposed an [[file:eat-audit.org::*U-09. High. Editing lines in a lower pane can damage the display.][EAT display problem]] even with
+Emacsvox unloaded. The lower-pane viewer checks used the separate
+EAT correction. The pinned test dependency remains unchanged.
+
+** Checks after adding Midnight Commander
+
+With the WSL launcher and the corrected EAT 0.9.4, 345 checks passed
+in semi-character mode across ordinary EAT, tmux and GNU Screen.
+The final run left time for speech to finish when closing each
+terminal. All 173 numbered main speech requests reached synthesis
+and completed playback in Linux Omnivox with eSpeak NG and a null
+audio device. The listening example with two sample directories
+passed 60 checks and all 30 numbered requests completed. Neither
+run tested the Windows audio device.
+
+In tmux and GNU Screen, 235 checks passed in lower panes using
+character mode. Another 235 passed in side-by-side panes using
+semi-character mode. A further 79 checks covered abbreviated
+filenames in ordinary EAT and the two multiplexers.
+
+On Emacs 31.0.90 the pinned integration suite passed 1,390 tests
+and the graphical suite passed 36, each from source and byte-code.
+Both runs with the installed package passed 776 batch and three
+graphical EAT tests. The full unit suite passed 6,045 and skipped
+553. The three graphical cases were the only EAT skips. All
+314 compiled menu tests and 102 graphical speech tests passed
+separately.
+
+An earlier scrolling check sometimes included the synthetic command
+in the result. The same test reproduced the extra echo at
+=ce5c127d3= with the original EAT package. Focused repeats and the
+final runs passed. The cause remains open.
+
+On Emacs 30.2 a separate build with the pinned package passed the
+same 776 batch and three graphical EAT tests from source and
+byte-code. The 27 standalone reader checks, 13 lifecycle checks and
+five boundary checks passed. The compatibility suite passed 569 and
+skipped 50. The 15 file manager replays passed again on both builds
+after adding the checks for quoted function keys.
+
 * Other terminals
 
 With EAT and its speech code unloaded, two temporary graphical
@@ -575,41 +688,15 @@ control, text and intended cue from =emacsvox-eat--mux-feedback=.
 The experiment bypasses the terminal's own bindings, timers and
 speech. No live Vterm or Term behaviour changed.
 
-** Following two file panels
+** Comparing file panels in other terminals
 
-A temporary reader for Midnight Commander 4.8.33 tested the
-[[*Separating lifecycle decisions][same decisions]] with two selections on screen. Both directories
-contained a file named =alpha=. The cursor stayed on the command
-line while the highlight moved. The reader used the panel and
-filename together as the selection identity. The Copy dialogue
-left a highlight visible behind it, so the reader checked for the
-dialogue and viewer first. These views belonged to one application.
-The shell remained its caller.
-
-The reader supplied =:observe=, =:key=, =:result= and =:describe=
-through the existing table. No changes to the coordinator, timer,
-speech or review code were needed. The [[file:../../test/emacsvox-eat-lifecycle-tests.el][panel and dialogue test]]
-retains the transitions. The temporary reader recognised only the
-test directories, English labels and a few rows. It is absent from
-the installed readers.
-
-In a muted graphical WSL profile, all 107 checks passed across
-ordinary EAT, tmux and GNU Screen, including a second run with a
-horizontal split in each multiplexer. The checks covered speech
-requests, active review and which control owned input.
-
-1. Start =mc -u left right= with =alpha= first after the parent
-   directory in each panel. Press Down, Tab and Down.
-2. Open Copy with F5 and cancel with ~C-g~. Open and close the
-   viewer with F3. Each return restored “right alpha”.
-3. Press Tab. “Left alpha” confirmed the panel change despite the
-   identical name. Use ~C-e q b~ to check the active item.
-4. In a split terminal, change panes and return. Pane position
-   took precedence over the file list. The next arrow read the
-   new selection. F10 released the display.
-
-Two temporary adapters repeated the single-pane sequence through
-tmux with EAT and speech unloaded. Vterm matched all 11 observations.
+Two temporary adapters repeated the [[*Following two file panels][initial file panel experiment]]
+through tmux with EAT and speech unloaded. Using =mc -u left right=
+with =alpha= immediately below the parent directory, the experiment
+checked Down, Tab and Down, opening and cancelling Copy, entering
+and leaving the viewer, switching panels and quitting. The test
+reader knew only the two directories and a few English labels.
+Vterm matched all 11 observations.
 Emacs Term matched only the first. Checking the tmux pane confirmed
 that the application display also failed to advance as expected.
 Starting a fresh private tmux server without the inherited =TERMCAP=
@@ -716,6 +803,9 @@ No live EAT processing changed in this correction.
 - Listen to [[file:../eat-interaction-design.org::*Follow a process in htop][htop]] across a refresh and after changing panes. Custom
   columns or a clipped command can prevent recognition. Use harmless
   arguments when checking explicit review with text logging enabled.
+- Listen for the panel change, current control and exposed viewer
+  line in [[*Following two file panels][Midnight Commander]]. Try a file with a long name in a
+  short pane and check the selection after cancelling Copy.
 - Vterm and Term remain experiments. Supporting another terminal
   requires its own input, privacy, focus, review and delivery tests.
   The [[file:../eat-interaction-design.org::*Which applications to try next][application candidates]] remain separate.
