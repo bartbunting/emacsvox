@@ -178,16 +178,32 @@ on each side.  A highlighted space in a file is insufficient."
             (push x columns))))
       (nreverse columns))))
 
-(defun emacsvox-eat--screen-column-caption (screen line start left right)
+(defun emacsvox-eat--wider-table-row-p (text caption)
+  "Whether TEXT has a wider number field than CAPTION and decimal columns.
+Screen uses one caption format for the regions.  Allow longer window
+numbers and numbers in titles.  A wider field followed by a series
+of measurements is evidence for an inverse table row instead."
+  (let ((field (rx string-start (* blank) (+ digit) blank)))
+    (and caption (string-match field caption)
+         (let ((width (match-end 0)))
+           (and (string-match field text) (> (match-end 0) width)
+                (string-match-p
+                 (rx (= 2 (seq (+ blank) (? "-") (+ digit) (any ".,") (+ digit)))
+                     (+ blank) (not blank))
+                 text (1- (match-end 0))))))))
+
+(defun emacsvox-eat--screen-column-caption (screen line start left right caption)
   "Test for a caption from LEFT to RIGHT within a confirmed Screen column.
-LINE starts at START in SCREEN. Require the entire width to be inverse."
+LINE starts at START in SCREEN. Compare the number field with CAPTION
+and require the entire width to be inverse."
   (when-let* ((a (emacsvox-eat--column-index line left))
               (b (emacsvox-eat--column-index line right))
               ((< a b))
               (text (substring line a b)))
     (and (or (emacsvox-eat--caption-window text) (emacsvox-eat--empty-caption-p text))
          (= (string-width text) (- right left))
-         (emacsvox-eat--inverse-range-p screen (+ start a) (+ start b)))))
+         (emacsvox-eat--inverse-range-p screen (+ start a) (+ start b))
+         (not (emacsvox-eat--wider-table-row-p text caption)))))
 
 (defun emacsvox-eat--pane-layer (screen area &optional row column)
   "Identify the rectangle at ROW and COLUMN inside AREA of SCREEN.
@@ -205,11 +221,13 @@ region. Return `uncertain' for a shared caption with no reliable cut."
     (let* ((id (plist-get area :window))
            (gnu (eq (car id) 'screen))
            (above (and gnu (= top 1)))
+           (reference (and gnu (nth (if above (1- top) bottom) rows)))
            (starts (and gnu (emacsvox-eat--row-start-offsets (plist-get screen :text))))
            (left 0) (right width) divided)
       (cl-loop for line in (nthcdr top rows) for y from top below bottom
                when (if gnu
-                        (emacsvox-eat--screen-column-caption screen line (aref starts y) 0 width)
+                        (emacsvox-eat--screen-column-caption
+                         screen line (aref starts y) 0 width reference)
                       (emacsvox-eat--tmux-horizontal-border-p line width))
                do (setq divided t)
                (if (< y row) (setq top (1+ y)) (setq bottom y) (cl-return)))
@@ -225,7 +243,8 @@ region. Return `uncertain' for a shared caption with no reliable cut."
           ;; caption stops at the vertical border, unlike a whole row.
           (when (and gnu columns)
             (cl-loop for line in lines for y from top
-                     when (emacsvox-eat--screen-column-caption screen line (aref starts y) left right)
+                     when (emacsvox-eat--screen-column-caption
+                           screen line (aref starts y) left right caption)
                      do (if (< y row) (setq top (1+ y)) (setq bottom y) (cl-return)))
             (setq caption (nth (if above (1- top) bottom) rows)))
           (cond
