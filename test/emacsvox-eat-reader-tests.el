@@ -238,10 +238,10 @@
     (should (equal (plist-get (emacsvox-eat--mixer-describe louder nil) :rows)
                    '("Master, 61 percent, muted")))))
 
-(defun emacsvox-eat-reader-test--process-list (header process)
-  "Show HEADER and a highlighted PROCESS above the function keys."
+(defun emacsvox-eat-reader-test--process-list (header process &optional tree)
+  "Show HEADER and a highlighted PROCESS in list or TREE view."
   (let* ((rows (list header process "     24   1.0  0.1 other"
-                     "F1Help  F2Setup F3SearchF4FilterF5Tree"))
+                     (concat "F1Help  F2Setup F3SearchF4FilterF5" (if tree "List" "Tree"))))
          (view (emacsvox-eat-reader-test--view rows))
          (start (1+ (length header)))
          (end (+ start (length process)))
@@ -266,6 +266,27 @@
         (should (equal (plist-get description :summary)
                        (concat "app, PID 123, CPU 124.5 percent, memory 0.4 percent. "
                                "Command details omitted while logging")))))))
+
+(ert-deftest emacsvox-eat-htop-reader-tree-command ()
+  "Skip visible branches in tree view and leave a clipped name unconfirmed."
+  (dolist (prefix '("" "│  │     ├─ " "   └─ " "│  ├+ " "|  |     `- " "   `+ "))
+    (let* ((screen (emacsvox-eat-reader-test--process-list
+                    "    PID  CPU% MEM% Command"
+                    (concat "    123 124.5  0.4 " prefix "/bin/app data") t))
+           (process (emacsvox-eat--htop-display screen (emacsvox-eat--application-area screen) nil)))
+      (should (equal (plist-get process :name) "app"))
+      (should (equal (plist-get (emacsvox-eat--htop-describe process screen) :rows)
+                     '("/bin/app data, PID 123, CPU 124.5 percent, memory 0.4 percent")))))
+  (dolist (prefix '("│  │" "   └" "│  ├─" "   `- " "|  |    "))
+    (let* ((screen (emacsvox-eat-reader-test--process-list
+                    "    PID  CPU% MEM% Command" (concat "    123 124.5  0.4 " prefix) t))
+           (process (emacsvox-eat--htop-display screen (emacsvox-eat--application-area screen) nil)))
+      (should (plist-get process :incomplete))
+      (should-not (emacsvox-eat--htop-describe process screen))))
+  (let* ((screen (emacsvox-eat-reader-test--process-list
+                  "    PID  CPU% MEM% Command" "    123 124.5  0.4 ├─ argument"))
+         (process (emacsvox-eat--htop-display screen (emacsvox-eat--application-area screen) nil)))
+    (should (equal (plist-get process :name) "├─"))))
 
 (ert-deftest emacsvox-eat-htop-reader-requires-a-single-visible-selection ()
   "Reject ambiguous, concealed, incomplete and unhighlighted rows."

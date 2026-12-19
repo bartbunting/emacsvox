@@ -58,15 +58,31 @@ occupy the space before the next heading."
                              prefix)))
     (match-string 1 prefix)))
 
-(defun emacsvox-eat--htop-process (line row columns)
+(defun emacsvox-eat--htop-command-index (line column tree)
+  "Find the program in LINE at COLUMN, past any TREE connectors.
+When the pane cuts through a branch there is no visible program yet."
+  (when-let* ((start (emacsvox-eat--column-index line column)))
+    (if (not tree) start
+      (let ((field (substring line start)))
+        (cond
+         ((string-match (rx string-start (* (any " │|"))
+                            (or (seq (any "├└┌") (any "─+"))
+                                (seq "`" (any "-+")))
+                            (+ blank))
+                        field)
+          (+ start (match-end 0)))
+         ((string-match-p (rx string-start (* blank) (any "│|├└┌`")) field) nil)
+         (t start))))))
+
+(defun emacsvox-eat--htop-process (line row columns tree)
   "Read a highlighted LINE at ROW using COLUMNS from its heading.
-Keep the command position for review. Retain only the first visible
-program name for automatic feedback."
+Keep the command position after any TREE connectors for review.
+Retain only the first visible program name for automatic feedback."
   (when-let* ((pid (emacsvox-eat--htop-number line (nth 0 columns)))
               ((string-match-p (rx string-start (+ digit) string-end) pid))
               (cpu (emacsvox-eat--htop-number line (nth 1 columns)))
               (memory (emacsvox-eat--htop-number line (nth 2 columns)))
-              (index (emacsvox-eat--column-index line (nth 3 columns)))
+              (index (emacsvox-eat--htop-command-index line (nth 3 columns) tree))
               (command (substring line index))
               ((string-match (rx string-start (* blank) (group (+ (not blank)))) command))
               (word (match-string 1 command))
@@ -87,10 +103,10 @@ program name for automatic feedback."
         (setq start (cadar runs) runs (cdr runs)))
       (>= start end))))
 
-(defun emacsvox-eat--htop-selection (screen first bottom columns)
+(defun emacsvox-eat--htop-selection (screen first bottom columns tree)
   "Find one highlighted process in SCREEN from FIRST up to BOTTOM.
-Visit the ordered style runs once. Reject ambiguous selections even
-if only one of the rows has complete COLUMNS."
+Visit the ordered style runs once in list or TREE view. Reject ambiguous
+selections even if only one of the rows has complete COLUMNS."
   (let ((starts (emacsvox-eat--row-start-offsets (plist-get screen :text)))
         (runs (plist-get screen :styles))
         found)
@@ -101,7 +117,7 @@ if only one of the rows has complete COLUMNS."
              when (and (string-match-p (rx string-start (* blank) digit) line)
                        (emacsvox-eat--htop-highlight-p runs start (+ start (length (string-trim-right line)))))
              do (when found (cl-return nil))
-             (setq found (emacsvox-eat--htop-process line row columns))
+             (setq found (emacsvox-eat--htop-process line row columns tree))
              (unless found (cl-return nil))
              finally return found)))
 
@@ -117,12 +133,13 @@ if only one of the rows has complete COLUMNS."
               ((string-match-p (rx string-start "F1Help" (* blank) "F2Setup" (* blank)
                                    "F3Search" (* blank) "F4Filter")
                                footer)))
-    (let ((case-fold-search nil))
+    (let ((case-fold-search nil)
+          (tree (string-match-p "F5List" footer)))
       (cl-loop for line in (nthcdr top rows) for row from top below (1- bottom)
                for columns = (emacsvox-eat--htop-columns line)
                when columns
                return (append (list :kind 'htop :exit-row bottom)
-                              (or (emacsvox-eat--htop-selection screen (1+ row) bottom columns)
+                              (or (emacsvox-eat--htop-selection screen (1+ row) bottom columns tree)
                                   '(:incomplete t)))))))
 
 (defun emacsvox-eat--htop-key (_activity event _action direction)
