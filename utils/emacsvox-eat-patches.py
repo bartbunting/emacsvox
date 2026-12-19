@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SERIES = ROOT / "etc/eat-patches.json"
 PATCHES = ROOT / "docs/evidence"
 TESTS = ("eat-display.el", "eat-scroll-region.el")
+PROBE_TIMEOUT = 20
 RECORD = ".emacsvox-eat.json"
 FILES = ("eat.el", "eat.elc", RECORD)
 
@@ -38,6 +39,23 @@ DISCOVER = r"""
                 (package-desc-dir desc))))
     (princ (json-serialize (vector emacs-version (or (directory 'eat) "")
                                   (or (directory 'compat) ""))))))
+"""
+
+# Keep the results of the other checks if an unpatched EAT stops responding.
+# Messages go to stderr immediately, including the name of a stalled test.
+PROBE = r"""
+(let ((ordinary (ert-select-tests '(not (tag eat-may-stall)) t))
+      (guarded (ert-select-tests '(tag eat-may-stall) t))
+      failed)
+  (unless (or ordinary guarded) (error "No EAT tests loaded"))
+  (dolist (test (append ordinary guarded))
+    (when (memq test guarded)
+      (message "Running %s" (ert-test-name test)))
+    (if (ert-test-passed-p (ert-run-test test))
+        (message "Passed %s" (ert-test-name test))
+      (message "FAILED %s" (ert-test-name test))
+      (setq failed t)))
+  (when failed (kill-emacs 1)))
 """
 
 
@@ -96,8 +114,8 @@ def probe(emacs, compat, library):
     tests = [arg for name in TESTS for arg in ("-l", str(ROOT / "test" / name))]
     print(f"Checking {library}", flush=True)
     run([emacs, "-Q", "--batch", "-L", str(compat), "-L", str(library.parent),
-         "-l", str(library), *tests, "-f", "ert-run-tests-batch-and-exit"],
-        timeout=20)
+         "-l", str(library), *tests, "--eval", PROBE],
+        timeout=PROBE_TIMEOUT)
 
 
 def file_in(package, name):

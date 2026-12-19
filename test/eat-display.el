@@ -81,6 +81,7 @@ A string is a separate output chunk.  A pair of dimensions resizes EAT."
 
 (ert-deftest eat-display-test-wide-margin ()
   "A double-width glyph wraps or yields to the next character without hanging."
+  :tags '(eat-may-stall)
   ;; EAT pads a wide glyph with an invisible space.
   (dolist (chunks '(("1234567漢Z") ("1234567" "漢" "Z")))
     (let ((result (apply #'eat-display-test--run 8 5 chunks)))

@@ -190,9 +190,29 @@ class EatPatches(unittest.TestCase):
             TOOL.install(self.eat, old, old)
         self.assertEqual(self.source.read_bytes(), b"another edit")
 
-    def test_hung_process_is_bounded(self):
-        with self.assertRaisesRegex(TOOL.PatchError, "timed out"):
-            TOOL.run([sys.executable, "-c", "import time; time.sleep(8)"], timeout=0.1)
+    def test_stall_reports_the_case_after_the_other_results(self):
+        self.test_file.write_text(
+            "(require 'ert)\n"
+            "(ert-deftest a-stall () :tags '(eat-may-stall) (sleep-for 15))\n"
+            "(ert-deftest b-failure () (should nil))\n"
+            "(ert-deftest c-success () (should t))\n")
+        before = TOOL.snapshot(self.eat)
+        with mock.patch.object(TOOL, "PROBE_TIMEOUT", 2):
+            output = self.invoke("probe", success=False)
+        self.assertIn("timed out", output)
+        self.assertIn("FAILED b-failure", output)
+        self.assertIn("Passed c-success", output)
+        self.assertTrue(output.rstrip().endswith("Running a-stall"), output)
+        self.assertEqual(TOOL.snapshot(self.eat), before)
+
+    def test_skipped_or_missing_checks_cannot_approve_an_installation(self):
+        before = TOOL.snapshot(self.eat)
+        self.test_file.write_text(
+            "(require 'ert)\n(ert-deftest skipped-test () (ert-skip \"unavailable\"))\n")
+        self.assertIn("FAILED skipped-test", self.invoke("apply", success=False))
+        self.test_file.write_text("(require 'ert)\n")
+        self.assertIn("No EAT tests loaded", self.invoke("apply", success=False))
+        self.assertEqual(TOOL.snapshot(self.eat), before)
 
 
 if __name__ == "__main__":
