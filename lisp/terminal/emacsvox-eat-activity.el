@@ -361,28 +361,11 @@ Release the input field when a child takes over or the caller exits."
            (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output (plist-get activity :area)))
        (not (eq emacsvox-eat-verbosity 'terse))))
 
-(defun emacsvox-eat--selection-token (current previous area)
-  "Return (IDENTITY . START-TIME) for uninterrupted focus in AREA.
-PREVIOUS must already match the reader and size of CURRENT. Reuse
-the same object only across complete observations. Returning to a
-selection after a gap or switch starts a new sequence."
-  (when-let* ((id (plist-get current :selection-id))
-              ((not (plist-get current :incomplete))))
-    (or (and (equal area (plist-get previous :area))
-             (equal id (plist-get previous :selection-id))
-             (plist-get previous :selection-token))
-        (cons id (float-time)))))
-
 (defun emacsvox-eat--selection-since (screen)
-  "Return the start of a stable selection awaiting feedback in SCREEN.
-Changing measurements can update the result without postponing it.
-Keep the normal redraw delay while still on the starting item."
-  (when-let* ((action emacsvox-eat--activity-action)
-              (token (plist-get (emacsvox-eat--capturing-activity screen) :selection-token)))
-    (when (pcase (plist-get action :operation)
-            ('open t)
-            ('move (not (equal (car token) (plist-get (plist-get action :before) :selection-id)))))
-      (cdr token))))
+  "Return the start of a stable selection awaiting feedback in SCREEN."
+  (when emacsvox-eat--activity-action
+    (emacsvox-eat--stable-selection-since
+     emacsvox-eat--activity-action (emacsvox-eat--capturing-activity screen))))
 
 (defun emacsvox-eat--activity-key (activity event action direction count)
   "Classify COUNT copies of EVENT with ACTION and DIRECTION in ACTIVITY."
@@ -503,115 +486,67 @@ OPERATION may also confirm an accepted value when the command scrolled away."
           (funcall method old new activity operation))
         (plist-get old :covered-rows))))
 
-(defun emacsvox-eat--resizing-control (old new area prior)
-  "Remember PRIOR briefly while NEW redraws AREA at a new size.
-EAT can truncate a footer or caption in OLD before the repaint.
-A direct control can recover its shell prompt. A numbered window
-can only confirm that the same selection was already announced.
-The next key clears any unused hint."
-  (when (and (plist-get old :alternate-screen) (plist-get new :alternate-screen)
-             (equal (plist-get old :generation) (plist-get new :generation))
-             (not (or (plist-get area :layout) (plist-get old :layout)
-                      (plist-get new :mux-control) (plist-get new :activity)
-                      (plist-get new :reader-hint) (plist-get new :reader-field))))
-    (let* ((hint (plist-get old :reader-hint))
-           (source (plist-get prior :area))
-           (window (or (plist-get source :window) (plist-get hint :window)))
-           (visible (plist-get area :window)))
-      (cond
-       ((and visible (not (equal visible window))) nil)
-       ((and (not (equal (plist-get old :size) (plist-get new :size)))
-             (or (plist-get prior :direct)
-                 (and (plist-get prior :selection-id)
-                      (emacsvox-eat--alternate-feedback-p 'automatic source))))
-        (list :kind (plist-get prior :kind) :direct (plist-get prior :direct)
-              :window window :selection-id (plist-get prior :selection-id)
-              :parent (when-let* (((plist-get prior :direct))
-                                  (prompt (plist-get (plist-get prior :parent) :prompt)))
-                        (list :prompt prompt))
-              :deadline (+ (float-time) emacsvox-eat--navigation-timeout)))
-       ((and (emacsvox-eat--reader-property hint :observe)
-             (plist-get hint :deadline) (< (float-time) (plist-get hint :deadline))) hint)))))
+(defun emacsvox-eat--open-control (activity entry previous-id)
+  "Wait for a first result from ACTIVITY after possible screen ENTRY.
+PREVIOUS-ID can suppress a repeated reading when review closes."
+  (when (and (not (or emacsvox-eat--interaction-interrupted
+                      emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at))
+             (emacsvox-eat--activity-output-p activity))
+    (emacsvox-eat--begin-activity-action activity 'open :entry entry :previous-selection previous-id)))
 
-(defun emacsvox-eat--open-control (activity entry recovered)
-  "Wait for a confirmed first result in ACTIVITY after a possible screen ENTRY.
-When RECOVERED from a resize, only a changed selection warrants speech.
-The first repaint can show the headings before the selected row."
-  (let ((previous (plist-get recovered :selection-id)))
-    (when (and (or (not recovered) previous)
-               (not (or emacsvox-eat--interaction-interrupted emacsvox-eat--paste-echo emacsvox-eat--paste-ended-at))
-               (emacsvox-eat--activity-output-p activity))
-      (emacsvox-eat--begin-activity-action activity 'open :entry entry :previous-selection previous))))
+(defun emacsvox-eat--apply-control-transition (screen change)
+  "Apply CHANGE once and return SCREEN with its recognised control."
+  (let ((activity (plist-get change :activity))
+        (entry (plist-get emacsvox-eat--activity-action :entry)))
+    (when activity (emacsvox-eat--cancel-submission))
+    (when (plist-get change :cancel) (emacsvox-eat--cancel-activity-action))
+    (when (plist-get change :open)
+      (emacsvox-eat--open-control activity entry (plist-get change :previous-selection)))
+    (when-let* ((hint (plist-get change :hint)))
+      (setq screen (plist-put screen :reader-hint hint)))
+    (cond
+     (activity
+      (when (plist-get screen :reader-field)
+        (setq screen (plist-put screen :reader-field nil)))
+      (plist-put screen :activity activity))
+     ((plist-get change :exit) (plist-put screen :activity-exit t))
+     (t screen))))
 
 (defun emacsvox-eat--observe-activity (old new eligible)
   "Return NEW with the recognised activity after OLD.
 ELIGIBLE permits starting an opening announcement. The application
 continues to own its display when automatic feedback is disabled."
-  ;; The calling row and cursor offsets are relative to the previous
-  ;; size. No action, including a pending return, can outlive a resize.
-  (when (and emacsvox-eat--activity-action (not (equal (plist-get old :size) (plist-get new :size))))
-    (emacsvox-eat--interrupt-activity-action))
-  (let* ((prior (emacsvox-eat--capturing-activity old))
-         (operation (plist-get emacsvox-eat--activity-action :operation))
-         (entry (plist-get emacsvox-eat--activity-action :entry))
-         (origin (plist-get emacsvox-eat--activity-action :before))
-         (area (emacsvox-eat--application-area new))
-         (previous (and prior (emacsvox-eat--same-area-p (plist-get prior :area) area)
-                        (equal (plist-get old :size) (plist-get new :size)) prior))
-         (resumed (and (or prior (plist-get old :shell-start))
-                       (emacsvox-eat--resumed-field old new prior operation)))
-         (box (emacsvox-eat--activity-box old new prior operation))
-         (remains (emacsvox-eat--covered-rows old new box area))
-         ;; A command can open a dialogue before it prints its reply.
-         (current (unless (or resumed (plist-get new :activity)
-                              (and (emacsvox-eat--tracked-action)
-                                   (not (plist-get emacsvox-eat--activity-action :follow-reply))))
-                    (emacsvox-eat--reader-first
-                     :observe new area
-                     (list :old old :previous previous :operation operation
-                           :parent (and (eq operation 'launch) (plist-get origin :parent))
-                           :box box :remains remains
-                           :rendered (unless (plist-get new :alternate-screen)
-                                       (emacsvox-eat--rendered-rows))))))
-         (continuing (and prior current (eq (plist-get prior :kind) (plist-get current :kind))))
-         (same (and continuing previous))
-         (hint (and (not previous) (or prior (plist-get old :reader-hint))
-                    (emacsvox-eat--resizing-control old new area prior)))
-         (recovered (and current hint (eq (plist-get current :kind) (plist-get hint :kind))
-                         (equal (plist-get hint :window) (plist-get area :window)) hint)))
-    (when (and hint (not current)) (setq new (plist-put new :reader-hint hint)))
-    (when resumed (setq new (plist-put new :shell-start resumed)))
-    (when-let* ((limits (if current (plist-get current :covered-rows) remains))
-                (width (car (plist-get new :size)))
-                ((seq-some (lambda (cut) (< cut width)) (cdr limits))))
-      (setq new (plist-put new :covered-rows limits)))
-    (cond
-     (current
-      (let* ((caller (cond (same prior)
-                           (recovered)
-                           ((and (eq operation 'launch)
-                                 (emacsvox-eat--same-window-p (plist-get origin :area) area))
-                            origin)))
-             (direct (and (not (or (plist-get area :window) (plist-get area :layout)))
-                          (or (plist-get caller :direct)
-                              (and continuing (plist-get prior :direct))
-                              (and old (not (plist-get old :alternate-screen))))))
-             (parent (plist-get caller :parent))
-             (token (and eligible (emacsvox-eat--selection-token current same area)))
-             (activity (append current (when token (list :selection-token token))
-                               (list :area area :direct direct :parent parent))))
-        (emacsvox-eat--cancel-submission)
-        (unless same
-          (emacsvox-eat--cancel-activity-action)
-          (when (and eligible (not prior))
-            (emacsvox-eat--open-control activity entry recovered)))
-        (when (plist-get new :reader-field)
-          (setq new (plist-put new :reader-field nil)))
-        (plist-put new :activity activity)))
-     ((or prior (memq operation '(accept cancel)))
-      (unless (memq operation '(accept cancel)) (emacsvox-eat--cancel-activity-action))
-      (plist-put new :activity-exit t))
-     (t new))))
+  (let* ((now (float-time))
+         (history (emacsvox-eat--control-history
+                   old new (emacsvox-eat--capturing-activity old)
+                   emacsvox-eat--activity-action now emacsvox-eat--navigation-timeout))
+         (area (plist-get history :area))
+         (prior (plist-get history :prior))
+         (operation (plist-get history :operation)))
+    (when (plist-get history :interrupt) (emacsvox-eat--interrupt-activity-action))
+    (let* ((resumed (and (or prior (plist-get old :shell-start))
+                         (emacsvox-eat--resumed-field old new prior operation)))
+           (box (emacsvox-eat--activity-box old new prior operation))
+           (remains (emacsvox-eat--covered-rows old new box area))
+           ;; A command can open a dialogue before it prints its reply.
+           (current (unless (or resumed (plist-get new :activity)
+                                (and (emacsvox-eat--tracked-action)
+                                     (not (plist-get emacsvox-eat--activity-action :follow-reply))))
+                      (emacsvox-eat--reader-first
+                       :observe new area
+                       (list :old old :previous (plist-get history :previous) :operation operation
+                             :parent (plist-get (plist-get history :launch) :parent)
+                             :box box :remains remains
+                             :rendered (unless (plist-get new :alternate-screen)
+                                         (emacsvox-eat--rendered-rows)))))))
+      (when resumed (setq new (plist-put new :shell-start resumed)))
+      (when-let* ((limits (if current (plist-get current :covered-rows) remains))
+                  (width (car (plist-get new :size)))
+                  ((seq-some (lambda (cut) (< cut width)) (cdr limits))))
+        (setq new (plist-put new :covered-rows limits)))
+      (if-let* ((change (emacsvox-eat--control-transition history current (and eligible now))))
+          (emacsvox-eat--apply-control-transition new change)
+        new))))
 
 (defun emacsvox-eat--finish-activity-return (screen)
   "Check the original action and caller at speech time, after SCREEN settles."
@@ -644,11 +579,7 @@ continues to own its display when automatic feedback is disabled."
               (method (emacsvox-eat--reader-property activity :result)))
     (cond
      ((not (emacsvox-eat--activity-output-p activity)) '(:outcome quiet))
-     ((or (plist-get activity :incomplete) (plist-get action :partial))
-      '(:outcome waiting))
-     ((and (plist-get action :previous-selection)
-           (equal (plist-get action :previous-selection) (plist-get activity :selection-id)))
-      '(:outcome quiet))
+     ((emacsvox-eat--selection-outcome action activity))
      ((when-let* ((value (funcall method before activity (plist-get action :operation))))
         (list :outcome 'results
               :results (list (list 'selection (emacsvox-eat--reader-property activity :reason) value)))))
