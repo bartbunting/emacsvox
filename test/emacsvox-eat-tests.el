@@ -15247,16 +15247,17 @@ A nil element in CHUNKS finishes the current burst before later output."
                              (eat-line-send-input))
                     (dolist (char (string-to-list command)) (eat-self-input 1 char))
                     (eat-self-input 1 13))
-                  (should (emacsvox-eat-test--wait-until
-                           process
-                           (lambda ()
-                             (and (> emacsvox-eat--update-serial serial)
-                                  (if (member command '("menu" "token"))
-                                      (string-match-p "> Token" (emacsvox-eat-test--screen-text))
-                                    (string-match-p
-                                     "READY> [\n ]*\\'" (emacsvox-eat-test--screen-text))))) 6))
-                  (should (emacsvox-eat-test--wait-until
-                           process (lambda () (null emacsvox-eat--quiescence-timer)))))
+                  (ert-info ((format "%s waiting for %S" mode command))
+                    (should (emacsvox-eat-test--wait-until
+                             process
+                             (lambda ()
+                               (and (> emacsvox-eat--update-serial serial)
+                                    (if (member command '("menu" "token"))
+                                        (string-match-p "> Token" (emacsvox-eat-test--screen-text))
+                                      (string-match-p
+                                       "READY> [\n ]*\\'" (emacsvox-eat-test--screen-text))))) 6))
+                    (should (emacsvox-eat-test--wait-until
+                             process (lambda () (null emacsvox-eat--quiescence-timer))))))
                 (let ((text (string-join (reverse spoken) "\n")))
                   (cond
                    ((member command '("redraw" "pad")) (should (string-empty-p text)))
