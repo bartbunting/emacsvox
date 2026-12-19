@@ -300,7 +300,7 @@ Automatic notices still follow the message preference and duplicate filter."
         (emacsvox-aural-submit
          text :module (or emacsvox-aural-module 'core) :occasion 'inspection
          :delivery-policy 'replaceable :replacement-key 'speaker
-         :interruption-policy 'lane)))
+         :interruption-policy (or emacsvox-aural-submission-interruption-policy 'lane))))
     text))
 
 (defun emacsvox-speak-which-function ()
@@ -518,8 +518,14 @@ Interactive prefix arg speaks buffer info."
       (emacsvox-icon 'process-active))
     (cond
      ((and header-line-format (not (called-interactively-p 'interactive)))
-      (emacsvox-speak-header-line))
-     (buffer-info (emacsvox-speak-buffer-info))
+      ;; Only a separate notification speaker still needs a stop.
+      (let ((tts-stop-immediately
+             (and tts-stop-immediately
+                  (not (eq tts-speaker-process (tts-notify-process))))))
+        (emacsvox-speak-header-line)))
+     (buffer-info
+      (let ((emacsvox-aural-submission-interruption-policy 'none))
+        (emacsvox-speak-buffer-info)))
      (t                                 ; main branch
       ;; Speech has already stopped before the destination and status cues.
       (let ((tts-stop-immediately nil)

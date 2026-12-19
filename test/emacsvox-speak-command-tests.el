@@ -2666,6 +2666,45 @@
       (delete-process main)
       (delete-process other))))
 
+(ert-deftest emacsvox-speak-status-visual-line-cue-survives-inspection ()
+  "An automatic header or buffer size must not cancel the Visual Line chime."
+  (let* ((main (make-pipe-process :name "mode-line" :noquery t))
+         (other (make-pipe-process :name "mode-line-other" :noquery t))
+         (tts-speaker-process main) (tts-program "log-null") (tts-quiet nil)
+         (tts-stop-immediately t) (emacsvox-play-program nil)
+         (emacsvox-speak-messages nil) (emacsvox-last-message nil)
+         (emacsvox-aural--pending-deliveries (make-hash-table :test #'equal))
+         (emacsvox-notifications-buffer (generate-new-buffer " *mode-line notices*")))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (setq-local visual-line-mode t emacsvox-use-icons t)
+            (dolist (case '(header info separate))
+              (let ((global-visual-line-mode nil)
+                    (tts-notify-process (if (eq case 'separate) other main))
+                    (header-line-format (unless (eq case 'info) "Review title"))
+                    writes)
+                (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                          ((symbol-function 'process-send-string)
+                           (lambda (process text)
+                             (dolist (line (split-string text "\n"))
+                               (cond
+                                ((equal line "s") (push (if (eq process main) 'stop 'other-stop) writes))
+                                ((string-search "visual-line-local.ogg" line) (push 'chime writes))
+                                ((or (string-search "Review title" line)
+                                     (string-search "Buffer has" line)) (push 'speech writes)))))))
+                  (emacsvox-speak-mode-line (eq case 'info))
+                  (emacsvox-aural-flush-pending-deliveries main)
+                  (emacsvox-aural-flush-pending-deliveries other))
+                (should (equal (nreverse writes)
+                               (if (eq case 'separate) '(stop chime other-stop speech)
+                                 '(stop chime speech))))))))
+      (kill-buffer emacsvox-notifications-buffer)
+      (delete-process main)
+      (delete-process other))))
+
 (ert-deftest emacsvox-speak-windows-graphical-opposite-stereo-halves ()
   "The mode line plays the selected side's recording before speech."
   (skip-unless (display-graphic-p))
