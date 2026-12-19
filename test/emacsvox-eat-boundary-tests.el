@@ -198,7 +198,8 @@ Profiles split detection, editing and presentation across libraries."
          (cdr item)
          (lambda (form)
            (when (and (memq library '(emacsvox-eat-lifecycle emacsvox-eat-mux
-                                      emacsvox-eat-tmux emacsvox-eat-gnu-screen))
+                                      emacsvox-eat-tmux emacsvox-eat-gnu-screen
+                                      emacsvox-eat-marked-prompt))
                       (or (memq (car form) '(run-at-time run-with-timer run-with-idle-timer))
                           (and (memq (car form) '(current-time float-time)) (null (cdr form)))))
              (ert-fail (list library 'uses-live-clock (car form))))
@@ -228,10 +229,10 @@ Profiles split detection, editing and presentation across libraries."
                     (puthash library t done))))
       (maphash (lambda (library _) (visit library nil)) edges))))
 
-(ert-deftest emacsvox-eat-standalone-lifecycle ()
-  "Exercise transitions with no terminal, speech server or live clock."
+(defun emacsvox-eat-boundary--standalone (name)
+  "Run the NAME suite in a fresh Emacs without a terminal or speech."
   (let* ((directory emacsvox-eat-boundary--directory)
-         (suite (expand-file-name "../../test/emacsvox-eat-lifecycle-tests.el" directory))
+         (suite (expand-file-name (format "../../test/emacsvox-eat-%s-tests.el" name) directory))
          (process-environment (copy-sequence process-environment)))
     (setenv "EMACSLOADPATH" nil)
     (setenv "TTS_PROGRAM" (expand-file-name "../../servers/log-null" directory))
@@ -242,15 +243,23 @@ Profiles split detection, editing and presentation across libraries."
               "-Q" "--batch" "-L" directory "--eval" "(setq load-prefer-newer t)"
               "-l" suite "--eval"
               (prin1-to-string
-               '(let ((stats (ert-run-tests-batch "^emacsvox-eat-lifecycle-")))
-                  (dolist (feature '(eat emacsvox emacsvox-eat-activity emacsvox-eat-clock
+               `(let ((stats (ert-run-tests-batch ,(format "^emacsvox-eat-%s-" name))))
+                  (dolist (feature '(eat emacsvox emacsvox-eat-activity emacsvox-eat-clock emacsvox-eat-render
                                          emacsvox-aural tts-speak))
                     (when (featurep feature) (error "Unexpected dependency %s" feature)))
                   (unless (and (> (ert-stats-total stats) 0)
                                (= (ert-stats-total stats) (ert-stats-completed-expected stats))
                                (zerop (ert-stats-skipped stats)))
-                    (error "Standalone lifecycle tests failed")))))))
+                    (error "Standalone terminal tests failed")))))))
         (unless (eq status 0) (ert-fail (buffer-string)))))))
+
+(ert-deftest emacsvox-eat-standalone-lifecycle ()
+  "Exercise transitions with no terminal, speech server or live clock."
+  (emacsvox-eat-boundary--standalone "lifecycle"))
+
+(ert-deftest emacsvox-eat-standalone-observers ()
+  "Track rendered cells without the collector or a running terminal."
+  (emacsvox-eat-boundary--standalone "observer"))
 
 (ert-deftest emacsvox-eat-profile-loading-is-deferred ()
   "Recognition alone can leave the command interpreter and presentation unloaded."

@@ -573,6 +573,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-eat-interaction:: Coordinate terminal interactions.
 * emacsvox-eat-layout:: Locate the active EAT terminal pane.
 * emacsvox-eat-lifecycle:: Follow applications across EAT redraws.
+* emacsvox-eat-marked-prompt:: Track shell prompt marks in EAT.
 * emacsvox-eat-mc:: Read Midnight Commander in EAT.
 * emacsvox-eat-mc-dialogue:: Read Midnight Commander controls in EAT.
 * emacsvox-eat-mixer:: Read the selected EAT mixer control.
