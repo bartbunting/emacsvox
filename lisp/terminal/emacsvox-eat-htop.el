@@ -151,8 +151,12 @@ Following a PID across a sort or an update never counts as a move."
   "Read the visible command in SCREEN on explicit review of ACTIVITY."
   (when-let* ((index (plist-get activity :command-index))
               (line (nth (plist-get activity :row) (plist-get screen :rows)))
-              (command (string-trim (substring line index))))
-    (list :rows (list (emacsvox-eat--htop-summary activity command)))))
+              (command (string-trim (substring line index)))
+              (name (plist-get activity :name)))
+    (list :rows (list (emacsvox-eat--htop-summary activity command))
+          :summary (unless (equal name command)
+                     (concat (emacsvox-eat--htop-summary activity name)
+                             ". Command details omitted while logging")))))
 
 (provide 'emacsvox-eat-htop)
 ;;; emacsvox-eat-htop.el ends here

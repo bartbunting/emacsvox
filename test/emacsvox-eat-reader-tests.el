@@ -260,8 +260,12 @@
       (should (equal (emacsvox-eat--htop-result nil activity 'open)
                      "app, PID 123, CPU 124.5 percent, memory 0.4 percent"))
       (should-not (string-search "payload" (prin1-to-string activity)))
-      (should (equal (plist-get (emacsvox-eat--htop-describe activity screen) :rows)
-                     '("/bin/app payload, PID 123, CPU 124.5 percent, memory 0.4 percent"))))))
+      (let ((description (emacsvox-eat--htop-describe activity screen)))
+        (should (equal (plist-get description :rows)
+                       '("/bin/app payload, PID 123, CPU 124.5 percent, memory 0.4 percent")))
+        (should (equal (plist-get description :summary)
+                       (concat "app, PID 123, CPU 124.5 percent, memory 0.4 percent. "
+                               "Command details omitted while logging")))))))
 
 (ert-deftest emacsvox-eat-htop-reader-requires-a-single-visible-selection ()
   "Reject ambiguous, concealed, incomplete and unhighlighted rows."
