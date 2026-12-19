@@ -200,7 +200,8 @@ An activity can own a launch but yield an ordinary reply on the same redraw."
       (cond
        (reply
         (setq prompt (or prompt (car reply)))
-        (when-let* ((output (emacsvox-eat--command-output (cdr reply) (not prompt))))
+        (when-let* ((output (emacsvox-eat--command-output
+                             (cdr reply) (not prompt) (car (plist-get snapshot :size)))))
           (setq diff (plist-put diff :collected-output output))
           (unless prompt (setq diff (plist-put diff :running-output t)))))
        (result

@@ -2339,6 +2339,28 @@ The fixture supplies the caller.  It need not guess the running program."
            (concat "\e[Hthree\r\nfour\r\n" padding "\r本$ echo hi\r\nhi\e[K\r\n本$ \e[K")
            '(:wait 100) '(:speech "hi" "本$ ") '(:sent "\r")))))
 
+(ert-deftest emacsvox-eat-shell-padded-output-budget ()
+  "Display padding must not force a truncation notice for eight short lines."
+  (let* ((lines '("  1" "2" "3" "4" "5" "6" "7" "8"))
+         (padded (mapcar (lambda (line) (format "%-153s" line)) lines))
+         (response (mapconcat (lambda (s) (concat "\r\n" s)) padded "")))
+    (dolist (running '(nil t))
+      (emacsvox-eat-test--replay
+       153 12
+       (append
+        (list "\e[?1049h\e[12;1H[0] 0:work*\e[Hhost$ seq 8"
+              '(:wait 110) '(:speech) '(:key ?\r))
+        (if running
+            (list (concat response "\r\n") '(:wait 300)
+                  (list :speech (string-join lines "\n"))
+                  "host$ " '(:wait 100) '(:speech "host$ "))
+          (list (concat response "\r\nhost$ ") '(:wait 110)
+                (list :speech (string-join lines "\n") "host$ ")))
+        (list (lambda ()
+                (should (equal (seq-subseq (plist-get emacsvox-eat--screen-snapshot :rows) 1 9)
+                               padded)))
+              '(:sent "\r")))))))
+
 (ert-deftest emacsvox-eat-shell-padded-command-boundary ()
   "Keep real input, a concealed tail and cells after the cursor significant."
   (dolist (extra '(" " " x\e[1;12H" "\e[8mx\e[0m\e[1;12H" " │\e[1;12H"))

@@ -144,17 +144,25 @@ Explicit character inspection continues to name the original characters."
       'separator
     (funcall original line)))
 
-(defun emacsvox-eat--command-output (rows &optional running)
+(defun emacsvox-eat--command-output (rows &optional running width)
   "Prepare ordinary output ROWS, sampling only while RUNNING.
-Apply the same burst limits as the rendered main-screen collector."
+When WIDTH is known, exclude right padding on full-width display
+rows from the speech budget.  Keep the original rows for review."
   (let* ((lines (seq-remove #'emacsvox-eat--progress-bar-p rows))
          (latest (and running (eq emacsvox-eat-running-output 'latest)))
          (emacsvox-eat--maximum-output-lines
           (emacsvox-eat--burst-limit emacsvox-eat--maximum-output-lines))
          (emacsvox-eat--maximum-output-characters
           (emacsvox-eat--burst-limit emacsvox-eat--maximum-output-characters)))
-    (emacsvox-eat--bounded-output
-     (if latest (last (seq-remove #'string-blank-p lines)) lines))))
+    (when latest (setq lines (last (seq-remove #'string-blank-p lines))))
+    (when width
+      (setq lines
+            (mapcar (lambda (row)
+                      (if (and (string-suffix-p " " row) (= (string-width row) width))
+                          (string-trim-right row " +")
+                        row))
+                    lines)))
+    (emacsvox-eat--bounded-output lines)))
 
 (defun emacsvox-eat--bounded-output (rows)
   "Return a bounded spoken representation of terminal output ROWS."
