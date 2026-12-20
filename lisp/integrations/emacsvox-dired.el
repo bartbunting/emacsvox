@@ -719,26 +719,43 @@ Use OPERATION, ICON and FALLBACK for the usual direction of the change."
 
 (defvar emacsvox--message-presenter)
 
+(defvar emacsvox-dired--failure-observer nil
+  "Function to receive the current operation's error or skip summary.")
+
+(defun emacsvox-dired--note-failure (summary _files)
+  "Remember SUMMARY even if Dired displays a single log entry instead."
+  (when emacsvox-dired--failure-observer
+    (funcall emacsvox-dired--failure-observer summary)))
+
+(advice-add 'dired-log-summary :before #'emacsvox-dired--note-failure)
+
 (defun emacsvox-dired--run-operation (original arguments fallback)
-  "Return the result of ORIGINAL with ARGUMENTS and its final report.
+  "Return the result, final report and any failure of ORIGINAL with ARGUMENTS.
 Capture Dired's own reports even if the same text was already on display.
 Use FALLBACK when there is no fresh report."
   (let* ((prior (current-message))
          (source (current-buffer))
          (outer (bound-and-true-p emacsvox--message-presenter))
          (emacsvox-speak-messages nil)
-         report
+         report failure
+         (emacsvox-dired--failure-observer
+          (lambda (summary)
+            (when (eq source (current-buffer)) (setq failure summary))))
          (emacsvox--message-presenter
           (lambda (args value)
             (if (and (eq source (current-buffer)) (stringp value)
                      (member (car args)
                              '("(No changes to be performed)" "(No changes need to be saved)"
-                               "Changes aborted" "%sdone" "%s--type ? for details"
+                               "(No deletions performed)" "(No deletions requested)"
+                               "Changes aborted" "OK, canceled" "%sdone" "%s--type ? for details"
                                "%s--type ? for details (%s)")))
                 (setq report value)
               (and outer (funcall outer args value)))))
          (result (apply original arguments)))
-    (cons result (or (emacsvox-dired--new-current-message prior) report fallback))))
+    (let ((text (emacsvox-dired--new-current-message prior)))
+      (list result
+            (or (and text (not (string-blank-p text)) text) failure report fallback)
+            failure))))
 
 (defun emacsvox-dired--operation-around
     (orig-fun arguments target operation icon fallback)
@@ -757,11 +774,12 @@ spoken when Dired did not produce a new result message."
     (emacsvox-dired--bulk-marks orig-fun arguments operation icon fallback))
    (t
     (pcase-let* ((context (emacsvox-aural-capture-context 'dired 'state-change))
-                 (`(,result . ,text)
+                 (`(,result ,text ,failure)
                   (emacsvox-dired--run-operation orig-fun arguments fallback))
                  (unchanged (and (eq operation 'wdired-commit)
                                  (equal text "(No changes to be performed)")))
-                 (failed (emacsvox-dired--failed-result-message-p text))
+                 (failed (or failure (equal text "(No deletions performed)")
+                             (emacsvox-dired--failed-result-message-p text)))
                  (emacsvox-aural-submission-context context))
       (emacsvox-dired--submit-message
        text
