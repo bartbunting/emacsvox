@@ -402,6 +402,46 @@ and abandons pending display work when another key is waiting."
         (should (equal (emacsvox-test--icomplete-words result)
                        (if (car (last folded)) "Choose:apple" "Choose:applele")))))))
 
+(ert-deftest emacsvox-icomplete-graphical-file-prompt ()
+  "Read the directory on entry and on a change even if dot stays selected."
+  (let* ((root (make-temp-file "fido" t))
+         (dir (file-name-as-directory (expand-file-name "ApricotGarden" root)))
+         (sub (expand-file-name "Kiwi" dir))
+         (file (expand-file-name "Plum.txt" dir))
+         (reader (lambda () (read-file-name "File: " dir))))
+    (unwind-protect
+        (progn
+          (make-directory sub t)
+          (write-region "Plum" nil file nil 'quiet)
+          (dolist (insert-default-directory '(t nil))
+            (let* ((result (emacsvox-test--icomplete "P C-M-i RET" reader))
+                   (words (emacsvox-test--icomplete-words result)))
+              (should (equal (expand-file-name (car result) dir) file))
+              (should (= 2 (length (split-string words "ApricotGarden"))))
+              (should (string-suffix-p "ApricotGarden/Plum.txtPlum.txt" words))))
+          (let* ((insert-default-directory t)
+                 (result (emacsvox-test--icomplete "K RET DEL M-j" reader))
+                 (words (emacsvox-test--icomplete-words result)))
+            (should (equal (car result) dir))
+            (should (string-match-p
+                     "ApricotGarden/Kiwi/.*ApricotGarden/Kiwi/.*ApricotGarden/\\'"
+                     words))
+            (should-not (string-search "./" words))
+            (should (= 3 (cl-count-if
+                          (lambda (plan)
+                            (eq 'directory (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                      :field-kind)))
+                          (nth 2 result)))))
+          (let* ((insert-default-directory t)
+                 (result (emacsvox-test--icomplete
+                          "RET" (lambda () (read-file-name "File: " dir file nil "Plu")))))
+            (should (equal (car result) file))
+            (should (string-suffix-p "ApricotGarden/Plu,defaultPlum.txt"
+                                     (emacsvox-test--icomplete-words result)))))
+      (when (file-exists-p file) (delete-file file))
+      (dolist (path (list sub dir root))
+        (when (file-directory-p path) (delete-directory path))))))
+
 (ert-deftest emacsvox-icomplete-graphical-directory-question ()
   "Protect the marked directory in the question and keep the file identifiable."
   (let* ((root (make-temp-file "fido" t))

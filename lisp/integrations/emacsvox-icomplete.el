@@ -59,10 +59,11 @@
       (emacsvox--protect-buffer-name (emacsvox--protect-default-choice name)))
      (t (emacsvox--protect-default-choice name)))))
 
-(defun emacsvox-icomplete--no-match ()
-  "Report an empty completion list."
+(defun emacsvox-icomplete--no-match (&optional directory)
+  "Report an empty completion list after any change to DIRECTORY."
   (emacsvox-aural-submit
-   "No match" :module (if fido-mode 'fido 'icomplete) :occasion 'state-change
+   (if directory (concat directory " No match") "No match")
+   :module (if fido-mode 'fido 'icomplete) :occasion 'state-change
    :facts '(:role candidate :completion-index -1 :events (operation-failed))
    :delivery-policy (unless tts-stop-immediately 'ordered)
    :interruption-policy (if tts-stop-immediately 'lane 'none)))
@@ -83,12 +84,48 @@
        (not (bound-and-true-p vertico--input))
        (not (emacsvox-aural--password-input-start))))
 
+(defvar-local emacsvox-icomplete--last-directory nil
+  "Last directory presented in a Fido file prompt.")
+
+(defun emacsvox-icomplete--directory ()
+  "Return the current Fido file directory with the input's presentation."
+  (when (and fido-mode minibuffer-completing-file-name)
+    (if-let* ((dir (file-name-directory (minibuffer-contents-no-properties)))
+              (start (minibuffer-prompt-end)))
+        (emacsvox-aural-source-substring start (+ start (length dir)))
+      default-directory)))
+
+(declare-function emacsvox-pronounce-remove-local-entry "emacsvox-pronounce")
+(declare-function emacsvox--file-default-offset "emacsvox-advice-input")
+
+(defun emacsvox-icomplete--file-prompt (text directory)
+  "Read DIRECTORY once in TEXT, even when Emacs omits it from the input."
+  (emacsvox-pronounce-remove-local-entry default-directory)
+  (setq emacsvox-icomplete--last-directory (emacsvox-aural--feedback-copy directory))
+  (let ((end (- (minibuffer-prompt-end) (point-min))))
+    ;; An absolute default can repeat the directory in the editable field.
+    (when-let* ((default (and (stringp minibuffer-default) minibuffer-default))
+                ((string-suffix-p default text))
+                ((> (length text) (- (point-max) (point-min))))
+                (offset (emacsvox--file-default-offset default))
+                ((or (equal directory default-directory)
+                     (equal directory (substring default 0 offset)))))
+      (let ((pos (- (length text) (length default))))
+        (setq text (concat (substring text 0 pos) (substring text (+ pos offset))))))
+    (if (file-name-directory (minibuffer-contents-no-properties))
+        text
+      (concat (substring text 0 end) directory (substring text end)))))
+
 (defun emacsvox-icomplete--prepare-prompt ()
   "Save the prompt for a selection shown immediately on entry.
 The first post-command hook reads the prompt even if Icomplete
 skips computing its list because another key is waiting."
   (when (and (emacsvox-icomplete--active-p) icomplete-show-matches-on-no-input)
-    (setq emacsvox-icomplete--prompt (emacsvox--minibuffer-prompt-text))))
+    (let ((text (emacsvox--minibuffer-prompt-text)))
+      (setq emacsvox-icomplete--prompt
+            (if-let* ((dir (emacsvox-icomplete--directory)))
+                (emacsvox-icomplete--file-prompt text dir)
+              text)))))
 
 (defun emacsvox-icomplete--index ()
   "Return the selected position in the displayed list.
@@ -119,6 +156,8 @@ Horizontal lists can show just a suffix."
   (let ((default (or (car-safe minibuffer-default) minibuffer-default)))
     (cond
      ((and (or (equal choice default)
+               (and emacsvox-icomplete--last-directory
+                    (stringp default) (equal choice (file-name-nondirectory default)))
                (equal choice (minibuffer-contents-no-properties)))
            (string-search choice prompt))
       prompt)
@@ -135,19 +174,27 @@ REVIEW checks the choice after completion left the input alone."
          (choice (and name (emacsvox-icomplete--selected name display)))
          (key (or (emacsvox-aural--feedback-copy choice) 'empty))
          (previous emacsvox-icomplete--last)
+         (directory (emacsvox-icomplete--directory))
+         (dot (and directory (equal name "./")))
+         (path (emacsvox-aural--feedback-copy directory))
+         (changed (and directory (not (equal path emacsvox-icomplete--last-directory))))
          (index (emacsvox-icomplete--index)))
-    (setq emacsvox-icomplete--last key)
+    (setq emacsvox-icomplete--last key emacsvox-icomplete--last-directory path)
     (cond
      ((not choice)
-      (when (or moved review (and edited (not (eq previous 'empty))))
-        (emacsvox-icomplete--no-match)))
-     ((or prompt moved review
+      (when (or moved review changed (and edited (not (eq previous 'empty))))
+        (emacsvox-icomplete--no-match (and changed directory))))
+     ((or prompt moved review changed
           (and edited (or (not (equal key previous))
                           (and (zerop index) (not (consp (cdr all)))))))
       (emacsvox-aural-submit
-       (if prompt (emacsvox-icomplete--opening prompt choice) choice)
+       (cond (dot (or prompt directory))
+             (prompt (emacsvox-icomplete--opening prompt choice))
+             (changed (concat directory " " choice))
+             (t choice))
        :module (if fido-mode 'fido 'icomplete) :occasion 'navigation
-       :facts (emacsvox-icomplete--facts 'focus-entered index)
+       :facts (if dot '(:role field :field-kind directory :events (focus-entered))
+                (emacsvox-icomplete--facts 'focus-entered index))
        :compatibility-actions (when moved (list (emacsvox-aural-compatibility-icon 'item)))
        :delivery-policy (when (or prompt (not tts-stop-immediately)) 'ordered)
        :interruption-policy (if (or prompt (not tts-stop-immediately)) 'none 'lane))))))
@@ -166,6 +213,8 @@ INDEX is supplied when explicitly inserting a selected candidate."
         ;; Tab can invalidate the cache.  Follow the resulting display.
         (setq emacsvox-icomplete--review num-input-keys)
       (emacsvox-advice-completion--protect-buffer-input t)
+      (setq emacsvox-icomplete--last-directory
+            (emacsvox-aural--feedback-copy (emacsvox-icomplete--directory)))
       (let* ((text (emacsvox-aural-source-substring (minibuffer-prompt-end) (point-max)))
              (start (and minibuffer-completing-file-name
                          (string-match "[^/]+/?\\'" text))))
