@@ -2127,7 +2127,7 @@ that mask even after Tab replaced the fold with visible text.
 Explicit field masks still protect the choices. A fold now affects
 only the text it covers. In Ivy that can include the displayed
 rows. In Vertico the suggestions can remain visible while a fold
-covers the entire answer.
+covers the entire answer. (=8ad65862f=)
 
 ** Corfu and private fields
 
@@ -2560,6 +2560,7 @@ filename into a permanent speech mask. Copy feedback and kill review
 still describe that fold. After =C-y=, the filename follows the
 destination’s visibility. Explicit secrets remain protected. Tests
 cover multiple files, full paths and a filter that changes the case.
+(=7841ac5fe=)
 
 ** Reporting a filename copy
 
@@ -5727,6 +5728,16 @@ interrupted check gives the resume keys only when a position
 remains available. The result is available to rules and Recent
 Feedback. Checks compared 129 commands on Emacs 30 and 31 and
 compiled Emacs 31, including typed replacements. (=2e275e355=)
+
+** Folds during spelling correction
+
+Flyspell and Ispell could replace a folded misspelling with a
+visible word and leave the word out of the confirmation. They now
+check the result. A fold that still covers the word keeps it
+silent. When you keep a spelling with Space, Ispell reads the
+visible letters. An explicit secret or mute still protects the
+word across corrections. Tests use Hunspell and check the queued
+speech and spelling result.
 
 ** Spelling cues during movement and checks
 
