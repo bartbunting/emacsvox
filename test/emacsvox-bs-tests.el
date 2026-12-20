@@ -26,7 +26,6 @@
     bs-view
     bs-select
     bs-select-other-window
-    bs-tmp-select-other-window
     bs-select-other-frame
     bs-select-in-one-window
     bs-bury-buffer
@@ -38,13 +37,15 @@
     bs-delete
     bs-delete-backward
     bs-up
-    bs-down
-    bs-cycle-next
-    bs-cycle-previous)
+    bs-down)
   "Current Emacs 31 BS targets using direct after advice.")
 
 (ert-deftest emacsvox-bs-advice-is-directly-registered ()
   "BS advice is attached directly to current Emacs 31 targets."
+  (dolist (cmd '(bs-cycle-next bs-cycle-previous))
+    (should (advice-member-p #'emacsvox-bs--cycle cmd)))
+  (should (advice-member-p #'emacsvox--advice-bs-tmp-select-other-window-filter-return
+                           'bs-tmp-select-other-window))
   (dolist (target emacsvox-test--bs-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -191,23 +192,66 @@
       (nreverse events)
       '((buffer-line mark-object))))))
 
-(ert-deftest emacsvox-bs-cycle-silences-message-speech ()
-  "BS cycling speaks the mode line with message speech disabled."
-  (let ((ems--interactive-fn-name 'bs-cycle-next)
-        (emacsvox-speak-messages t)
-        events)
-    (cl-letf
-        (((symbol-function 'emacsvox-bs--submit-current-buffer)
-          (lambda (icon)
-            (push
-             (list icon emacsvox-speak-messages)
-             events))))
-      (emacsvox--advice-bs-cycle-previous-after)
-      (emacsvox--advice-bs-cycle-next-after))
-    (should
-     (equal
-      (nreverse events)
-      '((select-object nil))))))
+(ert-deftest emacsvox-bs-graphical-cycle-names-only-the-destination ()
+  "BS still displays other names while speech reports just the chosen one."
+  (skip-unless (display-graphic-p))
+  (let* ((first (generate-new-buffer "Test Oranges.md"))
+         (last (generate-new-buffer "Test Apples.el"))
+         (bs--cycle-list (list first last))
+         (last-command 'bs-cycle-next)
+         (emacsvox-speak-messages t))
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer first)
+          (setq-local header-line-format (list (propertize "Oranges" 'secret t)))
+          (dolist (cmd '(bs-cycle-next bs-cycle-previous))
+            (let* ((out (emacsvox-test--command-output cmd))
+                   (forward (eq cmd 'bs-cycle-next)))
+              (should (eq (current-buffer) (if forward last first)))
+              (should (string-search (if forward "Oranges" "Apples") (current-message)))
+              (should (string-search (if forward "Apples" "hidden password") (car out)))
+              (should (= 1 (length (nth 1 out))))
+              (dolist (s (list (car out) (nth 2 out) (nth 3 out)))
+                (should-not (string-search "Oranges" s))
+                (should-not (string-search "buffers:" s))))))
+      (kill-buffer first)
+      (kill-buffer last))))
+
+(ert-deftest emacsvox-bs-graphical-preview-reports-the-returned-window ()
+  "A preview describes the other window or reports a suppressed display."
+  (skip-unless (display-graphic-p))
+  (let* ((target (generate-new-buffer "Test Apples.md"))
+         (bs--buffer-coming-from target)
+         (emacsvox-speak-messages t)
+         bs-current-list menu)
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (with-current-buffer target (setq buffer-read-only t))
+          (bs-show-in-buffer (list target))
+          (setq menu (current-buffer))
+          (dolist (blocked '(t nil))
+            (let* ((display-buffer-overriding-action
+                    (when blocked '(display-buffer-no-window (allow-no-window . t))))
+                   (out (emacsvox-test--command-output 'bs-tmp-select-other-window))
+                   (plans (nth 1 out))
+                   (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+              (should (eq (current-buffer) menu))
+              (should (eq blocked (null (get-buffer-window target))))
+              (should-not (string-search "*buffer-selection*" (car out)))
+              (should (= 1 (length plans)))
+              (should (eq 'bs (plist-get (emacsvox-aural-concrete-plan-context (car plans))
+                                        :module)))
+              (if blocked
+                  (progn
+                    (should (string-search "No window opened" (car out)))
+                    (should-not (string-search "/open-object." (car out)))
+                    (should (equal '(operation-failed) (plist-get facts :events))))
+                (should (string-search "Apples" (car out)))
+                (should (string-search "/open-object." (car out)))
+                (should (equal '(read-only) (plist-get facts :states)))))))
+      (when (buffer-live-p menu) (kill-buffer menu))
+      (kill-buffer target))))
 
 (ert-deftest emacsvox-bs-graphical-target-name-and-mode ()
   "Row navigation, line review and selection describe the same buffer."

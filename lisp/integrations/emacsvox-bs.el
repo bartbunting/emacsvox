@@ -201,13 +201,19 @@ Optional ICON precedes the row in the same native transaction."
 (advice-add 'bs-select-other-window :after
             #'emacsvox--advice-bs-select-other-window-after)
 
-(defun emacsvox--advice-bs-tmp-select-other-window-after (&rest _)
-  "Present the buffer temporarily selected in another window."
-  (when (ems-interactive-p 'bs-tmp-select-other-window)
-    (emacsvox-bs--submit-current-buffer 'open-object)))
+(declare-function emacsvox--present-displayed-window "emacsvox-advice-windows")
 
-(advice-add 'bs-tmp-select-other-window :after
-            #'emacsvox--advice-bs-tmp-select-other-window-after)
+(defun emacsvox--advice-bs-tmp-select-other-window-filter-return (window)
+  "Describe the preview in WINDOW while leaving focus in BS."
+  (when (ems-interactive-p 'bs-tmp-select-other-window)
+    (if (window-live-p window)
+        (with-current-buffer (window-buffer window)
+          (emacsvox-bs--submit-current-buffer 'open-object))
+      (emacsvox--present-displayed-window window 'bs)))
+  window)
+
+(advice-add 'bs-tmp-select-other-window :filter-return
+            #'emacsvox--advice-bs-tmp-select-other-window-filter-return)
 
 (defun emacsvox--advice-bs-select-other-frame-after (&rest _)
   "Present the buffer selected in another frame."
@@ -297,21 +303,23 @@ Optional ICON precedes the row in the same native transaction."
 
 (advice-add 'bs-down :after #'emacsvox--advice-bs-down-after)
 
-(defun emacsvox--advice-bs-cycle-next-after (&rest _)
-  "Present the buffer selected by cycling forward."
-  (when (ems-interactive-p 'bs-cycle-next)
-    (let ((emacsvox-speak-messages nil))
-      (emacsvox-bs--submit-current-buffer 'select-object))))
+(defvar emacsvox--message-presenter)
 
-(advice-add 'bs-cycle-next :after #'emacsvox--advice-bs-cycle-next-after)
+(defun emacsvox-bs--cycle (original &rest args)
+  "Keep the list of other buffers on screen and read ORIGINAL's destination."
+  (if (not (or (ems-interactive-p 'bs-cycle-next)
+               (ems-interactive-p 'bs-cycle-previous)))
+      (apply original args)
+    (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args text)
+              (or (member (car args) '("Next buffers: %s" "Previous buffers: %s"))
+                  (and outer (funcall outer args text))))))
+      (prog1 (apply original args)
+        (emacsvox-bs--submit-current-buffer 'select-object)))))
 
-(defun emacsvox--advice-bs-cycle-previous-after (&rest _)
-  "Present the buffer selected by cycling backward."
-  (when (ems-interactive-p 'bs-cycle-previous)
-    (let ((emacsvox-speak-messages nil))
-      (emacsvox-bs--submit-current-buffer 'select-object))))
-
-(advice-add 'bs-cycle-previous :after #'emacsvox--advice-bs-cycle-previous-after)
+(advice-add 'bs-cycle-next :around #'emacsvox-bs--cycle)
+(advice-add 'bs-cycle-previous :around #'emacsvox-bs--cycle)
 
 (provide 'emacsvox-bs)
 
