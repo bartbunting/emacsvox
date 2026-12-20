@@ -1387,6 +1387,49 @@ Return the reader's result and the speech and stop events in order."
                     (should (string-search "SamplePhrase" (apply #'concat packets)))))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-input-rectangle-keeps-masks-on-the-inserted-words ()
+  "A private word in a rectangle must leave its neighbours readable."
+  (require 'rect)
+  (require 'emacsvox-test-speech)
+  (let ((kill-ring nil) (kill-ring-yank-pointer nil) (last-command nil)
+        (interprogram-cut-function nil) (interprogram-paste-function nil)
+        (select-active-regions nil) (transient-mark-mode t)
+        (emacsvox-speak-messages nil))
+    (with-temp-buffer
+      (insert "aLimeb\ncPeard\nePlumf")
+      (put-text-property 9 13 'secret t)
+      (goto-char 2)
+      (push-mark 20 t t)
+      (rectangle-mark-mode 1)
+      (emacsvox-test--command-output (key-binding (kbd "M-w")))
+      (should (equal (car kill-ring) "Lime\nPear\nPlum")))
+    (dolist (style '(ordinary plain transformed))
+      (with-temp-buffer
+        (insert "WestEast\nWestEast\nWestEast")
+        (goto-char 5)
+        (buffer-enable-undo)
+        (when (eq style 'plain) (setq-local yank-excluded-properties t))
+        (when (eq style 'transformed)
+          ;; A filter can rewrite just the middle row.
+          (setq-local yank-transform-functions
+                      (list (lambda (text)
+                              (if (equal text "Pear") "Pear slice" text)))))
+        (let ((paste (emacsvox-test--command-output (key-binding (kbd "C-y")))))
+          (should (equal (buffer-string)
+                         (if (eq style 'transformed)
+                             "WestLimeEast\nWestPear sliceEast\nWestPlumEast"
+                           "WestLimeEast\nWestPearEast\nWestPlumEast")))
+          (should-not (string-search "Pear" (prin1-to-string paste)))
+          (goto-char (point-min))
+          (let ((review (emacsvox-test--command-output 'emacsvox-speak-buffer)))
+            (should (string-search "WestLimeEast" (car review)))
+            (should (string-search "WestPlumEast" (car review)))
+            (should (string-search (if (eq style 'transformed)
+                                       "West hidden text East"
+                                     "West hidden password East")
+                                   (car review)))
+            (should-not (string-match-p "Pear\\|slice" (prin1-to-string review)))))))))
+
 (ert-deftest emacsvox-input-yank-distinguishes-current-folds-and-secrets ()
   "Check visibility after insertion with an active, inactive or new fold."
   (require 'emacsvox-test-speech)

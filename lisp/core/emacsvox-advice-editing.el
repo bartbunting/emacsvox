@@ -836,6 +836,32 @@ same value for a new reason.  Leave the original string intact."
                     emacsvox-aural--source-visibility-captured-property) copy))
     (or copy text)))
 
+(defvar emacsvox--yank-rows nil
+  "During a rectangle insertion, the target buffer followed by its rows.
+Each entry has the form (STRING START END), most recent first.")
+
+(defun emacsvox--protect-insertion (string mask start end)
+  "Keep MASK on the part of STRING pasted between START and END."
+  (when (and (< start end)
+             (text-property-not-all 0 (length mask) 'emacsvox-aural--masked-password nil mask))
+    ;; A transform can move or expand the protected characters.
+    (if (equal string (buffer-substring-no-properties start end))
+        (emacsvox--restore-inserted-masks start mask)
+      (emacsvox--protect-yanked-range start end 'hidden t))))
+
+(defun emacsvox--protect-rectangle (string mask rows)
+  "Apply MASK from STRING to the inserted ROWS in document order.
+The old text between rows belongs to the destination.  A transform
+that changed the rectangle can only affect the inserted pieces."
+  (let ((matches (equal string (mapconcat #'car rows "\n")))
+        (offset 0))
+    (pcase-dolist (`(,row ,start ,end) rows)
+      (let ((limit (+ offset (length row))))
+        (if matches
+            (emacsvox--protect-insertion row (substring mask offset limit) start end)
+          (emacsvox--protect-yanked-range start end 'hidden t))
+        (setq offset (1+ limit))))))
+
 (defun emacsvox--advice-insert-for-yank-around (original string)
   "Keep protected parts of STRING private if ORIGINAL strips their properties."
   (let* ((buffer (current-buffer)) (start (point))
@@ -847,17 +873,29 @@ same value for a new reason.  Leave the original string intact."
                         (memq 'eww-form yank-excluded-properties)
                         (memq 'emacsvox-aural--password-source yank-excluded-properties)
                         (text-property-not-all 0 (length string) 'yank-handler nil string))
-                    (emacsvox-aural--mask-passwords string))))
+                    (emacsvox-aural--mask-passwords string)))
+         (parent emacsvox--yank-rows)
+         ;; Emacs hands each row back to `insert-for-yank'.  Record the
+         ;; actual bounds after padding, tab expansion and transforms.
+         (emacsvox--yank-rows
+          (and mask (or parent (not (eq string mask)))
+               (eq (car-safe (get-text-property 0 'yank-handler string))
+                   'rectangle--insert-for-yank)
+               (not (next-single-property-change 0 'yank-handler string))
+               (list buffer))))
     (prog1 (funcall original (if (stringp string) (emacsvox--text-for-insertion string) string))
+      (when (and (eq (car parent) buffer) (eq (current-buffer) buffer) (<= start (point)))
+        (setcdr parent (append (or (cdr emacsvox--yank-rows)
+                                  (list (list string start (point))))
+                              (cdr parent))))
       (when (and mask (eq buffer (current-buffer)) (<= (point-min) start) (< start (point)))
         ;; Emacs can strip all properties after the insertion hook ran.
         (when (bound-and-true-p emacsvox--secret-overlays)
           (emacsvox--refresh-overlay-secrets start (point)))
         (unless (eq string mask)
-          ;; A transform can move or expand the protected characters.
-          (if (not (equal string (buffer-substring-no-properties start (point))))
-              (emacsvox--protect-yanked-range start (point) 'hidden t)
-            (emacsvox--restore-inserted-masks start mask)))))))
+          (if (cdr emacsvox--yank-rows)
+              (emacsvox--protect-rectangle string mask (nreverse (cdr emacsvox--yank-rows)))
+            (emacsvox--protect-insertion string mask start (point))))))))
 
 (defun emacsvox--advice-read-from-kill-ring-around (original prompt)
   "Keep protection on the result of ORIGINAL without importing formatting."
