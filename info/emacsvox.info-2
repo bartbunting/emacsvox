@@ -878,12 +878,13 @@ File: emacsvox.info,  Node: Integration Speech Settings,  Prev: Output Volumes, 
 
 ‘C-e S’ opens focused settings directly where available.  Alternatively
 use ‘C-e H j’ or ‘C-e H . j’.  In that integration menu, ‘s’ invokes a
-local Agent Shell speech-level chooser or EAT/comint autospeak control,
-‘c’ opens the source integration's settings, and ‘a’ chooses among
-loaded integrations.  Settings search uses the same rule: installed
-packages appear only after you load them, for example by opening their
-application.  Discovery does not load packages to reveal their settings.
-Cancelling returns to the same entry.
+local Agent Shell speech-level chooser or toggles automatic speech in
+EAT, Ghostel or Shell/comint.  Press ‘c’ for the source integration's
+settings or ‘a’ to choose among loaded integrations.  Settings search
+uses the same rule: installed packages appear only after you load them,
+for example by opening their application.  Discovery does not load
+packages to reveal their settings.  Cancelling returns to the same
+entry.
 
    The selected integration determines where a change applies and what
 its Save action retains.  For example, a terminal-local setting is not
@@ -891,7 +892,7 @@ automatically saved as the default for future terminals.  The summaries
 below identify those boundaries; the application chapters give the
 complete workflows.
 
-  1. Shell/comint and EAT
+  1. Shell/comint, EAT and Ghostel
 
      Shell/comint's settings belong to the captured buffer for its
      lifetime and have no Save action.  Background reading needs
@@ -901,8 +902,9 @@ complete workflows.
      another buffer explains the required context and leaves its
      controls unavailable.
 
-     EAT changes also belong to the captured terminal, including when
-     opened from frozen review.  Press ‘w’ to save defaults for
+     In EAT and *note Ghostel: (emacsvox)Ghostel Terminal Access.,
+     changes apply to the captured terminal, even from frozen review.
+     Press ‘w’ to save defaults for both packages together.  This saves
      foreground speech, monitoring, prompt feedback, verbosity and
      running output.  Terminals with local overrides keep them.
      Background monitoring works independently of foreground speech and
@@ -1558,11 +1560,12 @@ Answering Emacs Prompts.
 
    For a longer session in one application, go directly to *note Notmuch
 Mail: Notmuch Mail., *note Agent Shell: Agent Shell., *note EAT: EAT
-Terminal Access., or *note Term: Running Terminal Based Applications.
-Each guide explains what you hear as you work and how to recover your
-place.  For other integrations, look up the module in the *note Emacsvox
-Reference Manual: (emacsvox-reference)Emacsvox Commands And Options. and
-use the application's own help for its editing commands.
+Terminal Access., *note Ghostel: (emacsvox)Ghostel Terminal Access. or
+*note Term: Running Terminal Based Applications.  Each guide explains
+what you hear as you work and how to recover your place.  For other
+integrations, look up the module in the *note Emacsvox Reference Manual:
+(emacsvox-reference)Emacsvox Commands And Options. and use the
+application's own help for its editing commands.
 
    Earlier surveys of W3, Dismal, and scanner/OCR setup remain in the
 *note Historical Application Survey: (emacsvox-heritage)Emacs Packages.
@@ -2744,11 +2747,11 @@ File: emacsvox.info,  Node: Desktop Applications,  Prev: Personal Information Ma
 ----------------------------
 
 Use ‘M-x shell’ for ordinary line-oriented shell commands.  For a full
-terminal, follow *note EAT Terminal Access: EAT Terminal Access., or use
-built-in *note Term: Running Terminal Based Applications. when no
-additional package is wanted.  Their input, review, and asynchronous
-feedback models differ; choose the appropriate chapter rather than
-transferring terminal keys from one application to another.
+terminal, *note EAT: EAT Terminal Access. and *note Ghostel:
+(emacsvox)Ghostel Terminal Access. share speech settings and screen
+review.  Follow the guide for the terminal you use to check which keys
+reach the program.  Emacs also includes *note Term: Running Terminal
+Based Applications., with its own input and review commands.
 
    In Shell/comint, ‘C-e S’ opens focused speech settings.  ‘s’ toggles
 automatic output speech and ‘b’ toggles background monitoring.
@@ -4369,7 +4372,7 @@ Integration Maintenance: Integration Maintenance. for its public event,
 renderer, and compatibility contracts.
 
 
-File: emacsvox.info,  Node: EAT Terminal Access,  Next: Running Terminal Based Applications,  Prev: Agent Shell,  Up: Top
+File: emacsvox.info,  Node: EAT Terminal Access,  Next: Ghostel Terminal Access,  Prev: Agent Shell,  Up: Top
 
 12 Speech Access To EAT
 ***********************
@@ -4387,8 +4390,10 @@ inspect the program's internal state or supply its completion choices.
    Use ‘C-e q l’ to check the row at the terminal cursor.  Press ‘C-e q
 w’ to hear how the terminal is divided and ‘C-e q b’ to read the active
 pane, page or control.  For a fixed copy of the whole screen, press ‘C-e
-q r’ and then ‘q’ to return.  Use ‘C-e S’ for EAT speech settings.  The
-menu keys apply only while the menu is open.
+q r’ and then ‘q’ to return.  Press ‘C-e S’ for terminal speech
+settings.  *note Ghostel: (emacsvox)Ghostel Terminal Access. shares
+these review commands and settings.  Its own input modes and keys differ
+from EAT's.
 
 * Menu:
 
@@ -4941,8 +4946,10 @@ background content.
 12.5.1 Adjust and save focused terminal settings
 ------------------------------------------------
 
-Use ‘C-e S’ or ‘C-e H j c’ from EAT or its frozen review.  ‘C-e H j a’
-opens the integration chooser, and ‘C-e H /’ finds individual controls.
+Use ‘C-e S’ or ‘C-e H j c’ from EAT, *note Ghostel: (emacsvox)Ghostel
+Terminal Access. or a frozen review of either terminal.  The menu names
+both packages.  Its keys apply only while the menu is open.  ‘C-e H j a’
+opens the integration chooser and ‘C-e H /’ finds individual controls.
 
    • ‘s’ toggles automatic foreground speech.
    • ‘b’ toggles background cues and unread counts independently.
@@ -4973,19 +4980,22 @@ affect its source terminal.
 
    Press ‘c’ for *note Line and boundary cues: (emacsvox)Sounds And
 Space., including the cues for parts of a Vim word that are off screen.
-These settings apply across Emacsvox.  Press ‘q’ to return to the EAT
-menu.
+These settings apply across Emacsvox.  Press ‘q’ to return to the
+terminal menu.
 
-   Use ‘w’ to save defaults for foreground speech, monitoring, prompt
-feedback, verbosity and running output through Customize.  Terminals
-with local overrides keep them.  Others inherit the new defaults.  Save
-defaults leaves out the application profile and both alternate-screen
-choices.  ‘A’ opens advanced EAT settings and ‘q’ there returns to the
-focused menu.
+   Press ‘w’ to save the current terminal's foreground speech,
+monitoring, prompt feedback, verbosity and running output as defaults
+for both EAT and Ghostel.  Customize saves these five values together.
+Terminals with local overrides keep them.  Others inherit the new
+defaults.  The application profile and both alternate-screen choices
+stay local.  Press ‘A’ for advanced settings.  The shared options in
+Customize have names beginning with ‘emacsvox-eat-’.  Press ‘q’ there to
+return.
 
-   In the EAT menu, ‘q’ returns to the originating menu entry.  If you
-opened it with ‘C-e S’, ‘q’ closes the menu and announces the restored
-buffer and mode with a close cue.  ‘C-q’ closes all open settings menus.
+   In the terminal menu, ‘q’ returns to the originating menu entry.  If
+you opened it with ‘C-e S’, ‘q’ closes the menu and announces the
+restored buffer and mode with a close cue.  ‘C-q’ closes all open
+settings menus.
 
 
 File: emacsvox.info,  Node: EAT Shell Integration,  Next: EAT Passwords And Privacy,  Prev: EAT Feedback Preferences,  Up: EAT Terminal Access

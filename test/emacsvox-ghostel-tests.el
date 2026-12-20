@@ -91,6 +91,14 @@
       (goto-char 11)
       (should (emacsvox-eat--following-live-p)))))
 
+(ert-deftest emacsvox-ghostel-rendered-face-traits ()
+  "Interpret Ghostel's named faces only in the terminal that supplied them."
+  (let ((face '(:faces (ghostel-italic ghostel-bold) :attributes ((:inverse-video . t)))))
+    (emacsvox-ghostel-test--terminal
+      (should (equal '(bold italic inverse-like) (emacsvox-eat--style-traits face nil nil))))
+    (with-temp-buffer
+      (should (equal '(inverse-like) (emacsvox-eat--style-traits face nil nil))))))
+
 (ert-deftest emacsvox-ghostel-marked-prompt ()
   "Say a fresh identical prompt after clear once, excluding pending input."
   (emacsvox-ghostel-test--terminal
@@ -99,6 +107,7 @@
       (emacsvox-ghostel-test--paint prompt)
       (emacsvox-ghostel-test--paint prompt)
       (should (equal '("lab$ ") emacsvox-ghostel-test--speech))
+      (emacsvox-ghostel--started (current-buffer))
       (emacsvox-ghostel--finished (current-buffer) 0)
       (setq emacsvox-ghostel-test--mark (list 'second))
       (emacsvox-ghostel-test--paint (concat prompt (propertize "next" 'ghostel-input t)))
@@ -125,6 +134,7 @@
       (emacsvox-ghostel-test--paint (concat prompt (propertize "g" 'ghostel-input t)))
       (should (equal '("lab$ ") emacsvox-ghostel-test--speech))
       (setq ghostel--term-rows 4 emacsvox-ghostel-test--mark (list 'clear))
+      (emacsvox-ghostel--started (current-buffer))
       (emacsvox-ghostel--finished (current-buffer) 0)
       (emacsvox-ghostel-test--paint prompt)
       (should (equal '("lab$ " "lab$ ") emacsvox-ghostel-test--speech)))))
@@ -133,6 +143,7 @@
   "Exclude all marked command rows and speak completed lines before the prompt."
   (emacsvox-ghostel-test--terminal
     (setq emacsvox-ghostel-test--mark (list 'result))
+    (emacsvox-ghostel--started (current-buffer))
     (emacsvox-ghostel--finished (current-buffer) 1)
     (emacsvox-ghostel-test--paint
      (concat (propertize "lab$ " 'ghostel-prompt t)
@@ -141,6 +152,29 @@
     (should (equal '("line one\nline two" "Shell command failed" "lab$ ")
                    emacsvox-ghostel-test--speech))
     (should (eq 'failure (plist-get emacsvox-eat--screen-snapshot :prompt-status)))))
+
+(ert-deftest emacsvox-ghostel-command-status-needs-a-start ()
+  "Read a new prompt after cancellation or empty Return without a false result."
+  (emacsvox-ghostel-test--terminal
+    (let ((prompt (propertize "lab$ " 'ghostel-prompt t)))
+      (setq emacsvox-ghostel-test--mark (list 'first))
+      (emacsvox-ghostel-test--paint prompt)
+      (dolist (case '((cancel 130) (command 130 "Shell command failed")
+                      (empty 130) (empty 0) (command 0 "Shell command succeeded")
+                      (replaced 1)))
+        (setq emacsvox-eat-verbosity 'verbose
+              emacsvox-ghostel-test--speech nil
+              emacsvox-ghostel-test--mark (list (car case)))
+        (when (memq (car case) '(command replaced))
+          (emacsvox-ghostel--started (current-buffer)))
+        ;; A replacement shell can start a prompt without ending the command.
+        (when (eq (car case) 'replaced)
+          (setq ghostel--pending-redraw t)
+          (emacsvox-ghostel--marked "A" nil)
+          (setq ghostel--pending-redraw nil))
+        (emacsvox-ghostel--finished (current-buffer) (cadr case))
+        (emacsvox-ghostel-test--paint prompt)
+        (should (equal (append (cddr case) '("lab$ ")) emacsvox-ghostel-test--speech))))))
 
 (ert-deftest emacsvox-ghostel-trimmed-draft ()
   "Read a completed line while the cursor is on an empty draft below it."
@@ -265,6 +299,7 @@
     (let ((generation emacsvox-eat--generation))
       (emacsvox-eat--invalidate-all-buffer-state)
       (should (= generation emacsvox-eat--generation))
+      (emacsvox-ghostel--started (current-buffer))
       (emacsvox-ghostel--finished (current-buffer) 1)
       (emacsvox-ghostel--end-bridge)
       (should (eq (current-buffer) (emacsvox-ghostel--bridge (current-buffer))))

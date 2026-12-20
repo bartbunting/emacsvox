@@ -2095,9 +2095,9 @@ Their ~E~ opens the shared tone editor for volume, waveform, sweep and envelope.
 Boundary/warning and large movement instead choose replacement earcons.
 Changing those named earcons affects every use, including warnings elsewhere.
 
-Under /Vim words in EAT/, choose ~[~ for a hidden start or ~]~ for a hidden
-end. The start cue precedes the visible part of the word and the end cue
-follows it. Use ~t~ to edit the spoken label, ~e~ to choose an earcon, or
+Under /Vim words in EAT and Ghostel/, choose ~[~ for a hidden start or ~]~
+for a hidden end. The start cue precedes the visible part of the word.
+The end cue follows it. Use ~t~ to edit the label, ~e~ to choose an earcon, or
 ~E~ to design a tone. With ~n~ you hear just the visible part of the word.
 
 Each cue retains a global draft. ~SPC~ auditions it, ~s~ stops, ~n~ silences
@@ -3116,8 +3116,9 @@ other speech backends. Zero volume does not disable notification recording.
 
 ~C-e S~ opens focused settings directly where available. Alternatively use
 ~C-e H j~ or ~C-e H . j~. In that integration menu, ~s~ invokes a local Agent
-Shell speech-level chooser or EAT/comint autospeak control, ~c~ opens the
-source integration's settings, and ~a~ chooses among loaded integrations.
+Shell speech-level chooser or toggles automatic speech in EAT, Ghostel
+or Shell/comint. Press ~c~ for the source integration's settings or ~a~
+to choose among loaded integrations.
 Settings search uses the same rule: installed packages appear only after you
 load them, for example by opening their application. Discovery does not load
 packages to reveal their settings. Cancelling returns to the same entry.
@@ -3127,7 +3128,7 @@ Save action retains. For example, a terminal-local setting is not automatically
 saved as the default for future terminals. The summaries below identify those
 boundaries; the application chapters give the complete workflows.
 
-**** Shell/comint and EAT
+**** Shell/comint, EAT and Ghostel
 :PROPERTIES:
 :TEXINFO_NODE: no
 :END:
@@ -3139,11 +3140,12 @@ and =monitoring=.
 Choosing Shell/comint from another buffer explains the required context and
 leaves its controls unavailable.
 
-EAT changes also belong to the captured terminal, including when opened from
-frozen review. Press ~w~ to save defaults for foreground speech, monitoring,
-prompt feedback, verbosity and running output. Terminals with local
-overrides keep them. Background monitoring works independently of
-foreground speech and never reads background content. Follow
+In EAT and [[info:emacsvox#Ghostel Terminal Access][Ghostel]], changes apply to the captured terminal, even from
+frozen review. Press ~w~ to save defaults for both packages together.
+This saves foreground speech, monitoring, prompt feedback, verbosity
+and running output. Terminals with local overrides keep them.
+Background monitoring works independently of foreground speech
+and never reads background content. Follow
 [[info:emacsvox#EAT Feedback Preferences][Adjust and save terminal feedback]] for the controls and their conditions.
 
 **** Agent Shell, Org, and EWW

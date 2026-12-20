@@ -202,8 +202,9 @@ use [[*Terms used in this manual][Terms used in this manual]].
 - [[notmuch-reply-tree][Hear who replied to whom in a mail thread]] and fold a branch in Notmuch Tree.
 - [[info:emacsvox#EAT Terminal Completion][Hear a terminal's completion candidates]]: keep terminal-side completion
   separate from Emacs completion and inspect retained candidates when needed.
-- [[info:emacsvox#EAT Screen Review][Review terminal output without sending input]]: use EAT's frozen review for
-  a retained screen. [[info:emacsvox#Reviewing The Term Screen][Term review]] follows a different, live-buffer model.
+- [[info:emacsvox#Ghostel Terminal Access][Start a Ghostel terminal]] and send a literal Control-e to the shell.
+- [[info:emacsvox#EAT Screen Review][Review terminal output without sending input]] in a frozen copy of an
+  EAT or Ghostel screen. [[info:emacsvox#Reviewing The Term Screen][Term review]] uses the live buffer.
 - [[info:emacsvox#Nano in EAT][Edit with GNU nano in a terminal]] and check the file name before saving.
 - [[info:emacsvox#Vim in EAT][Edit a file with Vim in a terminal]], locally or over SSH.
 - [[info:emacsvox#EAT Passwords And Privacy][Enter a terminal password safely]]: use EAT's protected input operation and

@@ -117,7 +117,8 @@
          (default-background (face-background 'default nil t))
          traits)
     (dolist (named-face faces)
-      (pcase named-face
+      (pcase (or (alist-get named-face (plist-get emacsvox-terminal--adapter :face-aliases))
+                 named-face)
         ((or 'bold 'eat-term-bold) (push 'bold traits))
         ('eat-term-faint (push 'faint traits))
         ((or 'italic 'eat-term-italic) (push 'italic traits))

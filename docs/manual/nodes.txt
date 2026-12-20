@@ -168,6 +168,7 @@ Vim editing and selection
 Vim search and command results
 Vim over SSH or inside tmux
 EAT In Eshell
+Ghostel Terminal Access
 Running Terminal Based Applications
 Starting Term
 Term Input Modes

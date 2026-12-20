@@ -49,7 +49,9 @@
 buffer position or nil, :following tests whether
 the selected window tracks it and :alternate tests the active grid.
 :capture returns a complete view and :wrap checks a newline and optional
-width.  A nil width asks only for a recorded soft break.")
+width.  A nil width asks only for a recorded soft break.
+:face-aliases maps renderer face names to standard faces for trait
+detection.  Captured styles keep their original names.")
 
 (defun emacsvox-terminal--name ()
   "Return the selected emulator's name for explicit review."

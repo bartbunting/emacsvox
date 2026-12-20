@@ -33,6 +33,7 @@ Current workflows:
 * Notmuch Mail: Notmuch Mail.
 * Agent Shell: Agent Shell.
 * EAT Terminal Access: EAT Terminal Access.
+* Ghostel Terminal Access: Ghostel Terminal Access.
 * Term Terminal Access: Running Terminal Based Applications.
 
 Exact generated reference:

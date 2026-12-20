@@ -68,6 +68,12 @@ question in Nano. Verify that leaving a pane releases a manual
 choice. Try active review, explanations and pause in the
 [[file:evidence/eat-audit.org::*Listening acceptance still open][listening steps]].
 
+** Shared EAT and Ghostel settings
+
+Follow the [[file:evidence/ghostel.org::*Listening checklist][Ghostel listening checklist]] in a fresh profile. Check that
+~C-e S~ names both terminals and ~w~ makes the scope of saving clear,
+including when opened from a frozen review.
+
 ** Review the later voice-menu organisation and tutorial
 
 Status: deferred beyond the October merge, distinct from the accepted original
@@ -182,10 +188,10 @@ checks cover the change; listening acceptance remains separate and deferred.
 * Discovery gaps and design decisions
 
 The current [[file:../lisp/ui/emacsvox-settings-integrations.el][integration catalogue]] covers Shell/comint, Agent Shell, EAT,
-Org, Markdown, Info, Notmuch, Vertico and EWW. Vertico opens its Customize
-group from the loaded integrations list. Before adding controls, identify an
-existing command and its owner, scope and persistence. An advanced link may
-provide the access needed.
+Ghostel, Org, Markdown, Info, Notmuch, Vertico and EWW. Vertico opens
+its Customize group from the loaded integrations list. Before adding
+controls, identify an existing command and its owner, scope and persistence.
+An advanced link may provide the access needed.
 
 - Gnus and ERC: review discovery for punctuation, large articles, notices,
   room monitoring and participant controls. Vterm and eterm also need a

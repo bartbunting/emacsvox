@@ -62,6 +62,14 @@
           (emacsvox-ghostel-test--render
            (concat "clear\r\n\e]133;C\a\e[2J\e[H\e]133;D;0\a" prompt))
           (should (equal speech '("Lab$ ")))
+          (setq speech nil)
+          (emacsvox-ghostel-test--render
+           (concat "false\r\n\e]133;C\a\e]133;D;1\a" prompt))
+          (should (equal (reverse speech) '("Shell command failed" "Lab$ ")))
+          ;; Bash repeats the status on empty Return, without a start mark.
+          (setq speech nil)
+          (emacsvox-ghostel-test--render (concat "\r\n\e]133;D;1\a" prompt))
+          (should (equal speech '("Lab$ ")))
           (emacsvox-ghostel-test--render "\e[?1049h\e[2J\e[H\e[?25lTitle\r\nRow")
           (should (plist-get emacsvox-eat--screen-snapshot :alternate-screen))
           (should (eq :invisible (plist-get emacsvox-eat--screen-snapshot :cursor-type)))
@@ -85,6 +93,28 @@
           (should (equal (reverse speech) '("line\nline" "Lab$ ")))
           (ghostel-end-terminal)
           (should-not (or (featurep 'eat) (featurep 'emacsvox-eat))))))))
+
+(ert-deftest emacsvox-ghostel-native-finder ()
+  "Recognize a styled query and follow the selected result in a native grid."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((emacsvox-eat-autospeak t) (emacsvox-eat-verbosity 'normal) speech)
+        (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                   (lambda (text &rest _) (push text speech))))
+          (ghostel-make-terminal (current-buffer) :size '(40 . 7) :send #'ignore)
+          (emacsvox-ghostel-test--render "host$ pick")
+          (execute-kbd-macro (kbd "RET"))
+          (setq speech nil)
+          (emacsvox-ghostel-test--render
+           (concat "\r\n\e[?1049h\e[3;1H▌ beta\r\n▌ \e[7malpha\e[m"
+                   "\r\n  2/2 ────────────\r\n\e[1m>\e[m "))
+          (should (equal speech '("alpha, 2 matches")))
+          (execute-kbd-macro (kbd "<up>"))
+          (emacsvox-ghostel-test--render
+           "\e[3;1H▌ \e[7mbeta\e[m\r\n▌ alpha\e[6;3H")
+          (should (equal (reverse speech) '("alpha, 2 matches" "beta")))
+          (ghostel-end-terminal))))))
 
 (provide 'emacsvox-ghostel-native)
 ;;; emacsvox-ghostel-native.el ends here
