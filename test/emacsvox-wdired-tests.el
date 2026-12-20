@@ -21,18 +21,18 @@
 
 (defconst emacsvox-test--wdired-after-advice
   '((wdired-next-line emacsvox--advice-wdired-next-line-after)
-    (wdired-previous-line emacsvox--advice-wdired-previous-line-after)
-    (wdired-upcase-word emacsvox--advice-wdired-upcase-word-after)
-    (wdired-capitalize-word emacsvox--advice-wdired-capitalize-word-after)
-    (wdired-downcase-word emacsvox--advice-wdired-downcase-word-after)
-    (wdired-set-bit emacsvox--advice-wdired-set-bit-after)
-    (wdired-toggle-bit emacsvox--advice-wdired-toggle-bit-after)
-    (wdired-mouse-toggle-bit
-     emacsvox--advice-wdired-mouse-toggle-bit-after))
+    (wdired-previous-line emacsvox--advice-wdired-previous-line-after))
   "Native after-advice registrations in the Wdired integration.")
 
 (defconst emacsvox-test--wdired-around-advice
-  '((wdired-abort-changes
+  '((wdired-upcase-word emacsvox--advice-wdired-upcase-word-around)
+    (wdired-capitalize-word emacsvox--advice-wdired-capitalize-word-around)
+    (wdired-downcase-word emacsvox--advice-wdired-downcase-word-around)
+    (wdired-set-bit emacsvox--advice-wdired-set-bit-around)
+    (wdired-toggle-bit emacsvox--advice-wdired-toggle-bit-around)
+    (wdired-mouse-toggle-bit
+     emacsvox--advice-wdired-mouse-toggle-bit-around)
+    (wdired-abort-changes
      emacsvox--advice-wdired-abort-changes-around)
     (wdired-finish-edit
      emacsvox--advice-wdired-finish-edit-around)
@@ -69,27 +69,80 @@
       '((select-object navigation focus-entered))))))
 
 (ert-deftest emacsvox-wdired-edit-feedback-is-target-aware-and-semantic ()
-  "Only the matching edit command submits its edit kind and current entry."
-  (let ((ems--interactive-fn-name 'wdired-capitalize-word)
-        submission)
-    (cl-letf
-        (((symbol-function 'emacsvox-dired-entry-facts)
-          (lambda (&rest _)
-            '(:role filesystem-entry :entry-kind file
-              :events (object-changed))))
-         ((symbol-function 'emacsvox-dired--submit-text)
-          (lambda (&rest arguments)
-            (setq submission arguments))))
-      (emacsvox--advice-wdired-upcase-word-after)
-      (emacsvox--advice-wdired-capitalize-word-after))
-    (should
-     (equal
-      submission
-      '("Capitalized file name"
-        (:role filesystem-entry :entry-kind file
-         :events (object-changed)
-         :filesystem-edit-kind filename-capitalize)
-        edit nil)))))
+  "Give one edit result only when a case command changes a filename."
+  (let* ((directory (make-temp-file "emacsvox-wdired-" t))
+         (file (expand-file-name "Apple" directory))
+         buffer)
+    (unwind-protect
+        (save-window-excursion
+          (write-region "fruit" nil file nil 'silent)
+          (switch-to-buffer (setq buffer (dired-noselect directory)))
+          (should (dired-goto-file file))
+          (wdired-change-to-wdired-mode)
+          (dolist (step '((wdired-upcase-word 0 "Apple")
+                          (wdired-capitalize-word 1 "Apple")
+                          (wdired-upcase-word 1 "APPLE" filename-upcase)
+                          (wdired-upcase-word 1 "APPLE")
+                          (wdired-downcase-word -1 "apple" filename-downcase)
+                          (wdired-capitalize-word 1 "Apple" filename-capitalize)))
+            (if (< (cadr step) 0) (end-of-line) (dired-move-to-filename))
+            (pcase-let* ((`(,cmd ,arg ,expected . ,rest) step)
+                         (kind (car rest))
+                         (`(,wire ,plans . ,_)
+                          (emacsvox-test--command-output cmd arg)))
+              (should (equal expected (dired-get-filename 'no-dir)))
+              (if kind
+                  (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
+                    (should (= 1 (length plans)))
+                    (should (equal (plist-get facts :events) '(object-changed)))
+                    (should (eq (plist-get facts :filesystem-edit-kind) kind))
+                    (should (string-search "file name" wire)))
+                (should-not plans)
+                (should-not (string-match-p "^[qalpt] " wire)))))
+          (wdired-abort-changes))
+      (when (buffer-live-p buffer)
+        (with-current-buffer buffer (set-buffer-modified-p nil))
+        (kill-buffer buffer))
+      (delete-directory directory t))))
+
+(ert-deftest emacsvox-wdired-permission-feedback-requires-a-changed-bit ()
+  "Advancing past an invalid or unchanged bit is not a permission edit."
+  (let* ((directory (make-temp-file "emacsvox-wdired-" t))
+         (file (expand-file-name "Apple" directory))
+         (wdired-allow-to-change-permissions t)
+         buffer)
+    (unwind-protect
+        (save-window-excursion
+          (write-region "fruit" nil file nil 'silent)
+          (set-file-modes file #o600)
+          (switch-to-buffer (setq buffer (dired-noselect directory "-al")))
+          (should (dired-goto-file file))
+          (wdired-change-to-wdired-mode)
+          (skip-unless wdired--perm-beg)
+          (let ((bit (+ (line-beginning-position) wdired--perm-beg)))
+            (dolist (event '(?r ?w ?- ?- ?\s))
+              (goto-char bit)
+              (let* ((old (char-after))
+                     (last-command-event event)
+                     (command (if (eq event ?\s) 'wdired-toggle-bit 'wdired-set-bit))
+                     (out (emacsvox-test--command-output command))
+                     (plans (cadr out)))
+                (should (= (point) (1+ bit)))
+                (should (eq (char-after bit) (if (eq event ?-) ?- ?r)))
+                (if (eq old (char-after bit))
+                    (progn
+                      (should-not plans)
+                      (should-not (string-search "/button." (car out))))
+                  (should (= (length plans) 1))
+                  (should (string-search "/button." (car out)))
+                  (should (eq (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                         :filesystem-edit-kind)
+                              (if (eq event ?\s) 'permission-toggled 'permission-set)))))))
+          (wdired-abort-changes))
+      (when (buffer-live-p buffer)
+        (with-current-buffer buffer (set-buffer-modified-p nil))
+        (kill-buffer buffer))
+      (delete-directory directory t))))
 
 (ert-deftest emacsvox-wdired-operation-result-runs-once-and-is-semantic ()
   "Committing Wdired changes submits one native operation result."
