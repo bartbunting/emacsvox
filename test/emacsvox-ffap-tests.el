@@ -30,9 +30,7 @@
   "Migrated FFAP advice uses native advice directly."
   (dolist (target emacsvox-test--ffap-targets)
     (let ((function
-           (if (eq target 'ffap-read-only)
-               #'emacsvox--advice-ffap-read-only-around
-             (intern (format "emacsvox--advice-%s-after" target)))))
+           (intern (format "emacsvox--advice-%s-around" target))))
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
@@ -42,7 +40,7 @@
     (cl-letf (((symbol-function 'emacsvox-ffap--visit-window)
                (lambda (&rest _) (ert-fail "Unexpected report"))))
       (should (eq (current-buffer)
-                  (emacsvox--advice-ffap-other-frame-after (current-buffer))))
+                  (emacsvox--advice-ffap-other-frame-around #'current-buffer)))
       (should (eq ems--interactive-fn-name 'ffap-other-window)))))
 
 (require 'ffap)
@@ -81,6 +79,36 @@
               (should (equal (pop calls) url))
               (should (eq source (window-buffer)))
               (should-not (string-search "/open-object." (car out))))))))))
+
+(ert-deftest emacsvox-ffap-handlers-can-select-without-returning-a-buffer ()
+  "Read the buffer selected by a custom file or URL handler."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((source (current-buffer))
+             (target (generate-new-buffer "KiwiNotes"))
+             (file (make-temp-file "ffap-fruit"))
+             (url "https://example.invalid/")
+             (ffap-file-finder (lambda (_) (switch-to-buffer target) nil))
+             (ffap-url-fetcher (lambda (_) (switch-to-buffer target) 'browser)))
+        (unwind-protect
+            (progn
+              (insert "Fruit " file "\nSee " url)
+              (dolist (command '(ffap ffap-next ffap-next-url))
+                (switch-to-buffer source)
+                (goto-char 1)
+                (cl-letf (((symbol-function 'ffap-prompter)
+                           (lambda (&rest _)
+                             (if (eq command 'ffap-next-url) url file))))
+                  (let* ((out (emacsvox-test--command-output command))
+                         (wire (car out))
+                         (cue (string-search "/open-object." wire)))
+                    (should (eq (window-buffer) target))
+                    (should cue)
+                    (should (string-search "KiwiNotes" wire cue))
+                    (should-not (string-search "/open-object." wire (1+ cue)))))))
+          (kill-buffer target)
+          (delete-file file))))))
 
 (ert-deftest emacsvox-ffap-opens-the-selected-file-once ()
   "An ordinary visit must not interrupt its opening sound."
