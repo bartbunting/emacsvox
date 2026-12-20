@@ -7129,6 +7129,30 @@ is the default inherited by a newly created TTS scratch buffer."
     (should (equal id (emacsvox-sounds-ensure-sample "two.ogg" id)))
     (should (equal (gethash id emacsvox-sounds-owned-samples) "two.ogg"))))
 
+(ert-deftest emacsvox-aural-transport-pulse-forgets-a-lost-sample ()
+  "Retry on a later request after the player loses a cached sample."
+  (let* ((failure (executable-find "false"))
+         (success (executable-find "true"))
+         (emacsvox-sounds-owned-samples (make-hash-table :test #'equal))
+         (resource "one.ogg")
+         (id "owned-one"))
+    (skip-unless (and success failure))
+    (let ((emacsvox-pactl success))
+      (emacsvox-sounds-ensure-sample resource id))
+    (let* ((emacsvox-pactl failure)
+           (emacsvox-play-program failure)
+           (player (emacsvox-sounds-play-concrete-cue resource id)))
+      (while (accept-process-output player 1))
+      (should (eq (process-status player) 'exit))
+      (should-not (zerop (process-exit-status player)))
+      (should-not (gethash id emacsvox-sounds-owned-samples)))
+    (let* ((emacsvox-pactl success)
+           (emacsvox-play-program success)
+           (player (emacsvox-sounds-play-concrete-cue resource id)))
+      (while (accept-process-output player 1))
+      (should (zerop (process-exit-status player)))
+      (should (equal (gethash id emacsvox-sounds-owned-samples) resource)))))
+
 (ert-deftest emacsvox-aural-transport-pulse-failure-keeps-commands-running ()
   "An unavailable local cue neither stops a command nor reports success."
   (emacsvox-test--with-transport-scheme

@@ -221,8 +221,9 @@ Keys are sample identifiers and values are their concrete resource paths.")
               "upload-sample" resource sample-id)))
         (unless (and (integerp status) (zerop status))
           (signal 'emacsvox-sounds--sample-error (list sample-id resource)))
-        (puthash
-         sample-id resource emacsvox-sounds-owned-samples))))
+        ;; Identify this upload even if a later one uses the same path.
+        (puthash sample-id (copy-sequence resource)
+                 emacsvox-sounds-owned-samples))))
   sample-id)
 
 (defun emacsvox-sounds-release-samples (&optional keep)
@@ -571,6 +572,23 @@ near channel and attenuates the far channel without changing total ordering."
      (format "1v%.6f" left)
      (format "2v%.6f" right))))
 
+(defun emacsvox-sounds--play-sample (resource sample-id)
+  "Request playback of RESOURCE and forget a lost SAMPLE-ID."
+  (emacsvox-sounds-ensure-sample resource sample-id)
+  (let* ((owned emacsvox-sounds-owned-samples)
+         (upload (gethash sample-id owned)))
+    (make-process
+     :name "Play" :buffer nil
+     :command (list emacsvox-pactl "play-sample" sample-id)
+     :sentinel
+     (lambda (player _event)
+       ;; A server restart loses samples. Reload on the next request
+       ;; without replaying a stale cue or dropping a newer upload.
+       (when (and (memq (process-status player) '(exit signal failed))
+                  (not (zerop (process-exit-status player)))
+                  (eq upload (gethash sample-id owned)))
+         (remhash sample-id owned))))))
+
 (defun emacsvox-sounds-play-concrete-cue
     (resource sample-id &optional balance)
   "Play concrete cue RESOURCE, using SAMPLE-ID for Pulse/PipeWire.
@@ -586,9 +604,7 @@ Apply normalized stereo BALANCE when the selected local player supports it."
      ((and
        emacsvox-pactl
        (string= emacsvox-play-program emacsvox-pactl))
-      (emacsvox-sounds-ensure-sample resource sample-id)
-      (start-process
-       "Play" nil emacsvox-pactl "play-sample" sample-id))
+      (emacsvox-sounds--play-sample resource sample-id))
      (t
       (apply
        #'start-process
