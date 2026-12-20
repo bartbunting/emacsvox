@@ -9,6 +9,19 @@
 
 (emacsvox-terminal-test--define-suite emacsvox-eat-shared #'emacsvox-eat-test--replay)
 
+(ert-deftest emacsvox-eat-shared-process-exits ()
+  "Check the real EAT sentinel, including reuse of the same buffer."
+  (skip-unless (and (executable-find "sh") (executable-find "stty")))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (eat-mode)
+      (setq-local eat-enable-shell-prompt-annotation nil eat-enable-auto-line-mode nil)
+      (emacsvox-terminal-test--check-exits
+       (lambda (script)
+         (eat-exec (current-buffer) "EAT-final" (executable-find "sh") nil (list "-c" script))
+         (get-buffer-process (current-buffer)))))))
+
 (ert-deftest emacsvox-eat-adapter-independent-of-eat-process ()
   "A second adapter can report a wrapped prompt and send a key once."
   (save-window-excursion
@@ -932,7 +945,7 @@
   (with-temp-buffer
     (let ((emacsvox-eat--generation 7)
           (emacsvox-eat--secure-input-active-p t)
-          (emacsvox-eat--visual-command-origin-p t)
+          (emacsvox-terminal--process-subject "Previous command")
           (emacsvox-eat--completion-snapshot '(12 . "stale"))
           (emacsvox-eat--completion-timer
            (run-at-time 60 nil #'ignore))
@@ -980,7 +993,7 @@
       (should (= emacsvox-eat--generation 8))
       (should (eq emacsvox-eat--active-process process-a))
       (should-not emacsvox-eat--secure-input-active-p)
-      (should-not emacsvox-eat--visual-command-origin-p)
+      (should-not emacsvox-terminal--process-subject)
       (should-not emacsvox-eat--completion-snapshot)
       (should-not emacsvox-eat--completion-timer)
       (should-not emacsvox-eat--deletion-intent)

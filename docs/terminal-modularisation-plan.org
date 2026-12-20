@@ -53,6 +53,18 @@ Keep ownership separate from input availability. An EAT buffer still
 supports review after its process exits. An embedded terminal returns
 control to Eshell.
 
+Use =emacsvox-terminal--begin-process= to start a generation. Supply
+the process and a function that records an empty display. For a
+pre-spawn hook, pass =:pending= and call =emacsvox-terminal--confirm-process=
+when the child is known. A process-free display uses nil. Only the
+confirmed process can finish the generation.
+
+Call =emacsvox-terminal--finish-process= after painting the final output.
+It drains eligible text and task results before cancelling timers and
+announcing the exit. For an event pipe, supply the child's status and
+code. A closed pipe alone cannot prove success. Use
+=emacsvox-terminal--cancel-process= to detach silently on teardown.
+
 The [[file:../lisp/terminal/emacsvox-eat-display.el][EAT]] and [[file:../lisp/terminal/emacsvox-ghostel-display.el][Ghostel]] display adapters report the cursor position, whether
 the selected window follows it, the active grid and which lines wrap.
 Interpret package face names here. Pass rows and their attributes to

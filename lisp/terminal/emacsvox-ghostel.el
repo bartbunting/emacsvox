@@ -60,9 +60,8 @@
 (defvar emacsvox-ghostel--bindings nil
   "Speech prefix ahead of Ghostel's character mode map.")
 
-(defun emacsvox-ghostel--start ()
+(defun emacsvox-ghostel--seed-display ()
   "Establish an empty baseline for a new terminal in this buffer."
-  (emacsvox-eat--advance-generation)
   (emacsvox-ghostel--reset-display)
   (emacsvox-terminal--anchor (point-min))
   (emacsvox-eat--publish-views
@@ -71,27 +70,45 @@
     (cons ghostel--term-cols ghostel--term-rows) :unknown nil nil nil)
    nil))
 
+(defun emacsvox-ghostel--start ()
+  "Seed the terminal before spawn, deferring feedback until it succeeds."
+  (emacsvox-terminal--begin-process :pending #'emacsvox-ghostel--seed-display))
+
 (defun emacsvox-ghostel--bridge (buffer)
   "Begin a new session for the process-free terminal in BUFFER."
   (with-current-buffer buffer
-    (when emacsvox-ghostel--active (emacsvox-ghostel--start)))
+    (when emacsvox-ghostel--active
+      (emacsvox-terminal--begin-process nil #'emacsvox-ghostel--seed-display)))
   buffer)
 
 (defun emacsvox-ghostel--end-bridge ()
   "Cancel pending feedback when a bridged terminal becomes read-only."
-  (when emacsvox-ghostel--active (emacsvox-eat--advance-generation)))
+  (when emacsvox-ghostel--active (emacsvox-terminal--cancel-process)))
 
-(defun emacsvox-ghostel--exit (buffer _event)
-  "Finish visible output and cancel pending input in BUFFER."
+(defun emacsvox-ghostel--pipe-result (event)
+  "Decode the child result in EVENT when the native event pipe closes.
+The pipe always closes normally.  A native signal and a numeric exit
+of 128 plus that signal are indistinguishable."
+  (save-match-data
+    (let ((case-fold-search nil))
+      (cond
+       ((member event '("finished\n" "finished")) '(exit . 0))
+       ((and (stringp event)
+             (string-match (rx bos "exited abnormally with code "
+                               (group (in "1-9") (* (in "0-9"))) (? "\n") eos) event))
+        (cons 'exit (string-to-number (match-string 1 event))))
+       (t '(unknown))))))
+
+(defun emacsvox-ghostel--exit (buffer event)
+  "Finish the child in BUFFER using its status or the native pipe EVENT."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
-      (emacsvox-eat--flush-quiescence-before-exit)
-      (emacsvox-eat--advance-generation)
-      (when (and emacsvox-eat-autospeak (emacsvox-eat--foreground-p))
-        (emacsvox-eat--submit
-         "Terminal process exited"
-         (emacsvox-eat--facts 'command-interaction 'operation-completed)
-         'state-change 'close-object)))))
+      (when-let* ((process (bound-and-true-p ghostel--process))
+                  ((and emacsvox-ghostel--active (not (process-live-p process)))))
+        (emacsvox-terminal--confirm-process process)
+        (emacsvox-terminal--finish-process
+         process (when (eq (process-type process) 'pipe)
+                   (emacsvox-ghostel--pipe-result event)))))))
 
 (defun emacsvox-ghostel--protected-p ()
   "Whether Ghostel is handling a password or still on its input row."
@@ -166,6 +183,7 @@ the display and desktop backend intact while the reader owns speech."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
       (when (and emacsvox-ghostel--active (not ghostel--pending-redraw))
+        (emacsvox-terminal--confirm-process (bound-and-true-p ghostel--process))
         (save-excursion
           (save-restriction
             (widen)

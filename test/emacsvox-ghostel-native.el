@@ -5,8 +5,8 @@
 
 ;;; Commentary:
 ;; Run this standalone test in a fresh batch Emacs with the Emacsvox
-;; preamble, Ghostel and its native module on the load path.  It starts
-;; no shell and captures submissions before they reach the speech server.
+;; preamble, Ghostel and its native module on the load path.  Only the
+;; exit checks start processes.  Capture speech before it reaches audio.
 
 ;;; Code:
 
@@ -18,7 +18,9 @@
   (require 'emacsvox-terminal-scenarios))
 (defvar ghostel-module-auto-install)
 (let ((ghostel-module-auto-install nil))
-  (require 'ghostel))
+  (require 'ghostel)
+  (unless (fboundp 'ghostel--new)
+    (error "The native Ghostel tests require an installed, compatible module")))
 
 (defun emacsvox-ghostel-test--paint-grid (text)
   "Write TEXT to the native grid and request an ordinary paint."
@@ -119,6 +121,23 @@
           (should-not (or (featurep 'eat) (featurep 'emacsvox-eat))))))))
 
 (emacsvox-terminal-test--define-suite emacsvox-ghostel-native #'emacsvox-ghostel-test--replay)
+
+(ert-deftest emacsvox-ghostel-native-process-exits ()
+  "Check the child status on both the Emacs PTY and Ghostel's event pipe."
+  (skip-unless (and (executable-find "sh") (executable-find "stty")))
+  (dolist (native '(nil t))
+    (ert-info ((format "Native PTY %S" native))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (let ((ghostel-kill-buffer-on-exit nil)
+                (ghostel-use-native-pty native))
+            (emacsvox-terminal-test--check-exits
+             (lambda (script)
+               (let ((proc (ghostel-exec (current-buffer) (executable-find "sh")
+                                         (list "-c" script))))
+                 (should (eq (process-type proc) (if native 'pipe 'real)))
+                 proc)))))))))
 
 (defun emacsvox-ghostel-test--wait-for-report ()
   "Let Ghostel's paint and the report callback finish, even across a GC."

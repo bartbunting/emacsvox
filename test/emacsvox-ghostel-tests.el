@@ -495,12 +495,44 @@
             (should (eq (emacsvox-aural-submission-lane submission) 'main))
             (should (eq (emacsvox-aural-submission-delivery-policy submission) (caddr case)))))))))
 
+(defun emacsvox-ghostel-test--event-pipe ()
+  "Attach an event pipe whose lifetime the test controls."
+  (setq-local ghostel--process
+              (make-pipe-process :name "ghostel-test" :noquery t)))
+
+(ert-deftest emacsvox-ghostel-process-exit-ownership ()
+  "Ignore old and duplicate events, even if the next buffer has a pending result."
+  (emacsvox-ghostel-test--terminal
+    (let ((first (emacsvox-ghostel-test--event-pipe)))
+      (delete-process first)
+      (emacsvox-ghostel--exit (current-buffer) "unrecognised private text")
+      (should (equal emacsvox-ghostel-test--speech '("Terminal process ended")))
+      (let ((generation emacsvox-eat--generation))
+        (emacsvox-ghostel--exit (current-buffer) "finished\n")
+        (should (= generation emacsvox-eat--generation)))
+      (emacsvox-ghostel--start)
+      (let ((second (emacsvox-ghostel-test--event-pipe)))
+        (unwind-protect
+            (progn
+              (emacsvox-ghostel-test--paint "")
+              (emacsvox-ghostel-test--report 'done)
+              (emacsvox-ghostel--exit (current-buffer) "finished\n")
+              (should emacsvox-terminal--program-timer)
+              (should (eq emacsvox-eat--active-process second))
+              (should (equal emacsvox-ghostel-test--speech
+                             '("Terminal process ended" "Terminal process restarted"))))
+          (delete-process second))
+        (emacsvox-ghostel--exit (current-buffer) "exited abnormally with code 9\n")
+        (should (equal (last emacsvox-ghostel-test--speech 2)
+                       '("Task completed" "Terminal process exited with status 9")))))))
+
 (ert-deftest emacsvox-ghostel-program-exit ()
   "Drain explicit results only, even when the last packet has no visible text."
   (dolist (case '((done "Task completed") (error "Task failed")
                   (cancelled "Task cancelled") (working) (blocked)))
     (emacsvox-ghostel-test--terminal
       (emacsvox-ghostel-test--report (car case) :progress 58)
+      (delete-process (emacsvox-ghostel-test--event-pipe))
       (emacsvox-ghostel--exit (current-buffer) "finished")
       (should (equal emacsvox-ghostel-test--speech
                      (append (cdr case) '("Terminal process exited"))))

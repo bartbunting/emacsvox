@@ -168,14 +168,14 @@ when the terminal is selected again."
 
 ;;;  Lifecycle state:
 
-(defvar-local emacsvox-eat--visual-command-origin-p nil
-  "Non-nil when this process generation was launched by Eshell as visual.")
+(defvar-local emacsvox-terminal--process-subject nil
+  "Optional description of the command which owns this terminal process.")
+
+(defvar-local emacsvox-terminal--pending-start nil
+  "Start feedback to consider once the adapter has a process identity.")
 
 (defvar-local emacsvox-eat--eshell-output-owned-p nil
   "Non-nil until Eshell publishes the prompt after an EAT-owned command.")
-
-(defvar-local emacsvox-eat--last-exited-process nil
-  "Most recent EAT process whose exit was observed in this buffer.")
 
 (defun emacsvox-eat--install-prompt-observer ()
   "Wrap the terminal's public parsed-UI callback once when one exists."
@@ -412,19 +412,72 @@ A process RESET also releases content-free records such as bell timing."
   (emacsvox-eat--reset-feedback (if reset 'process 'protected)))
 
 (defun emacsvox-eat--clear-transient-state ()
-  "Clear asynchronous EAT interaction state in the current buffer."
+  "Clear asynchronous terminal interaction state in the current buffer."
   (emacsvox-eat--clear-sensitive-screen-state nil 'reset)
   (setq emacsvox-eat--interpretation-paused nil
         emacsvox-eat--alternate-screen-editing 'automatic
-        emacsvox-eat--alternate-screen-output 'automatic
-        emacsvox-eat--visual-command-origin-p nil)
+        emacsvox-eat--alternate-screen-output 'automatic)
   (emacsvox-eat--begin-interaction))
 
 (defun emacsvox-eat--advance-generation ()
-  "Invalidate asynchronous state and advance the current EAT generation."
+  "Invalidate asynchronous state without losing the running process."
   (emacsvox-eat--clear-transient-state)
   (setq emacsvox-eat--generation (1+ emacsvox-eat--generation))
   emacsvox-eat--generation)
+
+(defun emacsvox-terminal--cancel-process ()
+  "Detach the process and cancel its callbacks without announcing an exit."
+  (setq emacsvox-eat--active-process nil
+        emacsvox-terminal--pending-start nil
+        emacsvox-terminal--process-subject nil)
+  (emacsvox-eat--advance-generation))
+
+(defun emacsvox-terminal--confirm-process (process)
+  "Accept PROCESS once, when a spawn has succeeded."
+  (when (and emacsvox-terminal--pending-start process)
+    (let ((start emacsvox-terminal--pending-start))
+      (setq emacsvox-eat--active-process process emacsvox-terminal--pending-start nil)
+      (when (and (not (eq start 'quiet)) emacsvox-eat-autospeak
+                 (emacsvox-eat--foreground-p))
+        (emacsvox-eat--submit
+         (if (eq start 'restart) "Terminal process restarted"
+           (concat emacsvox-terminal--process-subject " started"))
+         (emacsvox-eat--facts 'command-interaction 'operation-started)
+         'state-change 'open-object)))))
+
+(defun emacsvox-terminal--begin-process (process baseline &optional quiet subject)
+  "Begin a session, then call BASELINE to seed the first display.
+PROCESS is a process, :pending before spawn or nil for a process-free
+display.  A pre-spawn adapter calls `emacsvox-terminal--confirm-process' on
+the first evidence of the child.  QUIET suppresses start feedback.
+SUBJECT identifies a command with its own opening announcement."
+  (let ((restart (> emacsvox-eat--generation 0)))
+    (emacsvox-terminal--cancel-process)
+    (when process
+      (setq emacsvox-terminal--process-subject subject
+            emacsvox-terminal--pending-start
+            (cond (quiet 'quiet) (subject 'start) (restart 'restart) (t 'quiet))))
+    (funcall baseline)
+    (unless (eq process :pending) (emacsvox-terminal--confirm-process process))))
+
+(defun emacsvox-terminal--finish-process (process &optional result)
+  "Drain the final display and close the generation owned by PROCESS.
+RESULT supplies (STATUS . CODE) when an event pipe represents the child.
+An ordinary Emacs child supplies its own status and signal number."
+  (when (and process (eq process emacsvox-eat--active-process))
+    (let ((subject emacsvox-terminal--process-subject)
+          (generation emacsvox-eat--generation))
+      ;; Detach before submitting speech.  A duplicate exit cannot drain
+      ;; twice and a new session opened during delivery keeps its timers.
+      (setq emacsvox-eat--active-process nil)
+      (unwind-protect
+          (emacsvox-eat--flush-quiescence-before-exit)
+        (when (= generation emacsvox-eat--generation)
+          (emacsvox-terminal--cancel-process)
+          (when (and emacsvox-eat-autospeak (emacsvox-eat--foreground-p))
+            (let ((outcome (or result (emacsvox-terminal--process-result process))))
+              (emacsvox-terminal--present-process-exit
+               (or subject "Terminal process") (car outcome) (cdr outcome)))))))))
 
 (defun emacsvox-terminal--bell ()
   "Record the terminal bell after the emulator handles it.
@@ -478,87 +531,21 @@ The terminal's original bell callback has already run."
   (and (boundp 'eshell-parent-buffer)
        (buffer-live-p eshell-parent-buffer)))
 
+(defun emacsvox-eat--seed-display ()
+  "Observe the empty display EAT creates before the exec hook."
+  (emacsvox-eat--install-bell-observer)
+  (let ((views (emacsvox-eat--layout-views (emacsvox-eat--capture-screen))))
+    (emacsvox-eat--publish-views (plist-get views :active) (plist-get views :outer))))
+
 (defun emacsvox-eat--process-started (process &optional quiet-start-p)
-  "Start a new EAT generation for PROCESS."
-  (let ((restart-p (> emacsvox-eat--generation 0))
-        (visual-command-p (emacsvox-eat--eshell-visual-command-p)))
-    (emacsvox-eat--advance-generation)
-    (setq emacsvox-eat--active-process process
-          emacsvox-eat--visual-command-origin-p visual-command-p
-          emacsvox-eat--last-exited-process nil)
-    (emacsvox-eat--install-bell-observer)
-    ;; EAT creates and redisplays the terminal before its exec hook.  Retain
-    ;; that empty public screen so even a command's first output is diffable.
-    (let ((views (emacsvox-eat--layout-views (emacsvox-eat--capture-screen))))
-      (emacsvox-eat--publish-views (plist-get views :active) (plist-get views :outer)))
-    ;; Initial creation already has the `eat' opening announcement.  A later
-    ;; exec in the same terminal needs its own lifecycle boundary.
-    (when (and (not quiet-start-p) emacsvox-eat-autospeak
-               (emacsvox-eat--foreground-p))
-      (cond
-       (visual-command-p
-        (emacsvox-eat--submit
-         "Eshell visual command started"
-         (emacsvox-eat--facts 'command-interaction 'operation-started)
-         'state-change 'open-object))
-       (restart-p
-        (emacsvox-eat--submit
-         "Terminal process restarted"
-         (emacsvox-eat--facts 'command-interaction 'operation-started)
-         'state-change 'open-object))))))
+  "Attach EAT PROCESS, with QUIET-START-P for an embedded or existing child."
+  (emacsvox-terminal--begin-process
+   process #'emacsvox-eat--seed-display quiet-start-p
+   (and (emacsvox-eat--eshell-visual-command-p) "Eshell visual command")))
 
 (defun emacsvox-eat--process-exited (process)
-  "End the EAT generation belonging to PROCESS.
-Ignore a stale or duplicate exit after another process has become active."
-  (when
-      (and
-       (not (eq process emacsvox-eat--last-exited-process))
-       (or
-        (null emacsvox-eat--active-process)
-        (eq process emacsvox-eat--active-process)))
-    (let ((visual-command-p emacsvox-eat--visual-command-origin-p))
-      ;; EAT drains and redisplays final process output before deleting the
-      ;; terminal and running this hook.  Finish a burst observed at the live
-      ;; cursor before generation invalidation cancels it.
-      (emacsvox-eat--flush-quiescence-before-exit)
-      (emacsvox-eat--advance-generation)
-      (setq emacsvox-eat--active-process nil
-            emacsvox-eat--last-exited-process process)
-      (when (and emacsvox-eat-autospeak (emacsvox-eat--foreground-p))
-        (let* ((status (process-status process))
-               (exit-status
-                (and
-                 (memq status '(exit signal))
-                 (process-exit-status process)))
-               (normal-p
-                (or
-                 (eq status 'closed)
-                 (and
-                  (eq status 'exit)
-                  (integerp exit-status)
-                  (zerop exit-status))))
-               (subject
-                (if visual-command-p
-                    "Eshell visual command"
-                  "Terminal process"))
-               (content
-                (cond
-                 (normal-p (concat subject " exited"))
-                 ((eq status 'signal)
-                  (if (integerp exit-status)
-                      (format "%s ended by signal %d" subject exit-status)
-                    (concat subject " ended by signal")))
-                 ((integerp exit-status)
-                  (format "%s exited with status %d" subject exit-status))
-                 (t (concat subject " ended")))))
-          (emacsvox-eat--submit
-           content
-           (emacsvox-eat--facts
-            'command-interaction 'command-process-exited 'process-exit
-            (when (integerp exit-status)
-              (list :command-exit-status exit-status)))
-           'notification
-           (if normal-p 'close-object 'warn-user)))))))
+  "Finish PROCESS after EAT drains its last queued output."
+  (emacsvox-terminal--finish-process process))
 
 (defun emacsvox-eat--eshell-process-started ()
   "Initialize observation for EAT's terminal embedded in Eshell."
@@ -572,13 +559,13 @@ Ignore a stale or duplicate exit after another process has become active."
     ;; EAT normally associates the process with the Eshell buffer before this
     ;; hook.  If that invariant changes, invalidate stale content and let the
     ;; first update establish a baseline without inventing process identity.
-    (emacsvox-eat--advance-generation)))
+    (emacsvox-terminal--cancel-process)))
 
 (defun emacsvox-eat--eshell-process-exited ()
   "Finish observation for EAT's terminal embedded in Eshell."
   (if emacsvox-eat--active-process
       (emacsvox-eat--process-exited emacsvox-eat--active-process)
-    (emacsvox-eat--advance-generation)))
+    (emacsvox-terminal--cancel-process)))
 
 (defun emacsvox-eat--eshell-prompt-ready ()
   "Release EAT's output ownership after Eshell publishes its next prompt."
@@ -643,18 +630,15 @@ use the same protected text, including when inspecting scrollback."
   (unless (local-variable-p 'emacsvox-eat--generation)
     (setq-local emacsvox-eat--generation 0
                 emacsvox-eat--active-process
-                (get-buffer-process (current-buffer))
-                emacsvox-eat--last-exited-process nil))
+                (get-buffer-process (current-buffer))))
   (add-hook 'window-selection-change-functions
             #'emacsvox-eat--window-selection-changed nil t)
   (add-hook 'window-buffer-change-functions
             #'emacsvox-eat--window-selection-changed nil t)
   (add-hook 'pre-command-hook #'emacsvox-eat--before-command nil t)
   (add-hook 'post-command-hook #'emacsvox-eat--check-foreground nil t)
-  (add-hook 'kill-buffer-hook #'emacsvox-eat--kill-review-buffer nil t)
-  (add-hook 'change-major-mode-hook #'emacsvox-eat--kill-review-buffer nil t)
-  (add-hook 'kill-buffer-hook #'emacsvox-eat--clear-transient-state nil t)
-  (add-hook 'change-major-mode-hook #'emacsvox-eat--clear-transient-state nil t))
+  (add-hook 'kill-buffer-hook #'emacsvox-terminal--cancel-process nil t)
+  (add-hook 'change-major-mode-hook #'emacsvox-terminal--cancel-process nil t))
 
 (defun emacsvox-eat--setup-buffer-state ()
   "Install session tracking and EAT's bell and prefix bindings."

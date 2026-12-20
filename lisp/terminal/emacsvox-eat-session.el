@@ -99,7 +99,12 @@ renderer face for speech.  Captured styles keep their original names.")
   "Monotonic serial number for observed EAT screen updates.")
 
 (defvar-local emacsvox-eat--active-process nil
-  "Process associated with the current EAT generation.")
+  "Confirmed child or event pipe associated with the current terminal.")
+
+(defun emacsvox-terminal--process-result (process)
+  "Return the status and exit or signal number for an Emacs child PROCESS."
+  (let ((status (process-status process)))
+    (cons status (when (memq status '(exit signal)) (process-exit-status process)))))
 
 (defvar-local emacsvox-eat--exit-follow-window nil
   "Window following the cursor before final output, or `review' if none.")

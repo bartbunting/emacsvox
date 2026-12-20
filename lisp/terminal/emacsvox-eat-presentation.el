@@ -98,6 +98,24 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
      (when icon
        (list (emacsvox-aural-compatibility-icon icon)))))))
 
+(defun emacsvox-terminal--present-process-exit (subject status code)
+  "Present SUBJECT's exit using confirmed STATUS and optional numeric CODE."
+  (let* ((normal (or (eq status 'closed) (and (eq status 'exit) (eql code 0))))
+         (text (cond
+                (normal (concat subject " exited"))
+                ((eq status 'signal)
+                 (if (integerp code) (format "%s ended by signal %d" subject code)
+                   (concat subject " ended by signal")))
+                ((and (eq status 'exit) (integerp code))
+                 (format "%s exited with status %d" subject code))
+                (t (concat subject " ended")))))
+    (emacsvox-eat--submit
+     text
+     (emacsvox-eat--facts
+      'command-interaction 'command-process-exited 'process-exit
+      (when (integerp code) (list :command-exit-status code)))
+     'notification (if normal 'close-object 'warn-user))))
+
 (defconst emacsvox-eat--maximum-deletion-characters 32
   "Maximum characters spoken from one observed deletion burst.")
 

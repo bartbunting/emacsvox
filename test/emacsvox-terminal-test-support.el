@@ -12,6 +12,41 @@
 (require 'cl-lib)
 (require 'ert)
 
+(defun emacsvox-terminal-test--check-exits (launch)
+  "Run short commands with LAUNCH in one selected terminal.
+Check speech order, cues and exit metadata, including a final partial row."
+  (let ((emacsvox-eat-autospeak t)
+        (emacsvox-eat-verbosity 'normal)
+        events)
+    (cl-letf (((symbol-function 'emacsvox-eat--submit)
+               (lambda (text facts occasion &optional icon &rest _)
+                 (push (list text occasion icon
+                             (plist-get facts :command-exit-status))
+                       events))))
+      (dolist (code '(7 0 143))
+        (ert-info ((format "Child exit %d" code))
+          (setq events nil)
+          (let ((proc (funcall launch (format "printf 'final %d'; exit %d" code code)))
+                (deadline (+ (float-time) 5)))
+            (unwind-protect
+                (progn
+                  (while (and (process-live-p proc) (< (float-time) deadline))
+                    (accept-process-output nil .02))
+                  (should-not (process-live-p proc))
+                  (should-not emacsvox-eat--quiescence-timer)
+                  (should
+                   (equal (reverse events)
+                          (append
+                           (unless (= code 7)
+                             '(("Terminal process restarted" state-change open-object nil)))
+                           (list (list (format "final %d" code) 'continuous nil nil)
+                                 (list (if (zerop code) "Terminal process exited"
+                                         (format "Terminal process exited with status %d" code))
+                                       'notification (if (zerop code) 'close-object 'warn-user)
+                                       code)))))
+                  (should-not emacsvox-eat--active-process))
+              (when (process-live-p proc) (delete-process proc)))))))))
+
 (defun emacsvox-terminal-test--check-outcome (result)
   "Check a terminal reader RESULT before presentation can discard it."
   (when result

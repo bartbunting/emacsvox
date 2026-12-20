@@ -399,13 +399,21 @@ directories. Run this from the repository root with current byte-code.
   -f ert-run-tests-batch-and-exit
 #+end_src
 
-All 15 native tests passed on Emacs 30.2 and 31.0.90 with Ghostel
-0.69.0. They use the process-free terminal and disable module
-installation. Alongside the [[*Replaying application screens][shared scenarios]], they check key
+The display tests use the process-free terminal and require an
+installed module. Alongside the [[*Replaying application screens][shared scenarios]], they check key
 encoding, literal Control-e, shell marks, synchronised output, a
 hidden cursor, review, resize, line mode and buffer reuse. They also
 cover a simultaneous question and report, both status protocols,
 child tasks and acknowledgement of results.
+
+The [[file:../../test/emacsvox-terminal-test-support.el][process test]] runs three short commands in the same buffer. EAT
+and both Ghostel backends submitted the final line before reporting
+exit codes 7, 0 and 143. Only zero gave the normal closing cue. The
+native pipe closes normally in all three cases. The exit event carries
+the child's code. In a separate termination test, the Emacs child
+reported signal 15. The native event reported 143, which can also
+mean an ordinary exit with that code. Speech preserves that distinction.
+
 Repeat the keyboard checks when changing the redraw or input path.
 
 * Integration opportunities
