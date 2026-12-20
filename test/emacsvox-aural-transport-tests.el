@@ -7123,10 +7123,46 @@ is the default inherited by a newly created TTS scratch buffer."
       (should (equal (gethash id emacsvox-sounds-owned-samples) "one.ogg")))
     (let ((emacsvox-pactl failure))
       (should (equal id (emacsvox-sounds-ensure-sample "one.ogg" id)))
-      (should-error (emacsvox-sounds-ensure-sample "two.ogg" id))
+      (should-error (emacsvox-sounds-ensure-sample "two.ogg" id)
+                    :type 'emacsvox-sounds--sample-error)
       (should-not (gethash id emacsvox-sounds-owned-samples)))
     (should (equal id (emacsvox-sounds-ensure-sample "two.ogg" id)))
     (should (equal (gethash id emacsvox-sounds-owned-samples) "two.ogg"))))
+
+(ert-deftest emacsvox-aural-transport-pulse-failure-keeps-commands-running ()
+  "An unavailable local cue neither stops a command nor reports success."
+  (emacsvox-test--with-transport-scheme
+    (let* ((failure (executable-find "false"))
+           (success (executable-find "true"))
+           (missing (make-temp-name
+                     (expand-file-name "no-player-" temporary-file-directory)))
+           (emacsvox-use-icons t)
+           (emacsvox-sounds-owned-samples (make-hash-table :test #'equal))
+           (emacsvox-aural-diagnostic-log-file
+            (and success failure (make-temp-file "cue-log-")))
+           (emacsvox-aural-plan-presented-hook
+            (list (lambda (_) (ert-fail "Announced a failed cue")))))
+      (skip-unless (and success failure))
+      (unwind-protect
+          (progn
+            (dolist (player (list failure missing))
+              (let ((emacsvox-pactl player)
+                    (emacsvox-play-program player))
+                (emacsvox-icon 'time)
+                (should-not emacsvox-aural-presentation-history)
+                (should (zerop (hash-table-count emacsvox-sounds-owned-samples)))))
+            (with-temp-buffer
+              (insert-file-contents emacsvox-aural-diagnostic-log-file)
+              (should (= 2 (how-many ":event cue-playback-error")))
+              (should-not (search-forward missing nil t)))
+            ;; Reattempt the same cue after recovery.
+            (let ((emacsvox-pactl success)
+                  (emacsvox-play-program success)
+                  (emacsvox-aural-plan-presented-hook nil))
+              (emacsvox-icon 'time)
+              (should (= 1 (length emacsvox-aural-presentation-history)))
+              (should (= 1 (hash-table-count emacsvox-sounds-owned-samples)))))
+        (delete-file emacsvox-aural-diagnostic-log-file)))))
 
 (ert-deftest emacsvox-aural-transport-owns-and-releases-pulse-samples ()
   "Only successful Emacsvox uploads are cached and later unloaded."

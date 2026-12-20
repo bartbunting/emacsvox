@@ -195,6 +195,9 @@ icon-name, as string."
 
 Keys are sample identifiers and values are their concrete resource paths.")
 
+(define-error 'emacsvox-sounds--sample-error
+  "Could not upload Pulse/PipeWire sample")
+
 (defun emacsvox-sounds-ensure-sample (resource sample-id)
   "Ensure RESOURCE is uploaded to Pulse/PipeWire as SAMPLE-ID."
   (unless emacsvox-pactl
@@ -212,9 +215,7 @@ Keys are sample identifiers and values are their concrete resource paths.")
               emacsvox-pactl nil nil nil
               "upload-sample" resource sample-id)))
         (unless (and (integerp status) (zerop status))
-          (error
-           "Could not upload Pulse/PipeWire sample %s from %s"
-           sample-id resource))
+          (signal 'emacsvox-sounds--sample-error (list sample-id resource)))
         (puthash
          sample-id resource emacsvox-sounds-owned-samples))))
   sample-id)
