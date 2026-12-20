@@ -261,13 +261,14 @@
         (dolist (result (list accepted review))
           (should-not (string-search "ap" (car result))))))))
 
-(defun emacsvox-test--company-keys (keys choices)
+(defun emacsvox-test--company-keys (keys choices &optional quiet)
   "Open Company on the text before point and execute KEYS against CHOICES.
-Capture speech after each key, including the real post-command update."
+With QUIET, disable message speech.  Capture the real post-command update."
   (let ((company-frontends '(company-pseudo-tooltip-frontend emacsvox-company-frontend))
         (company-idle-delay nil) (company-selection-default 0)
-        (emacsvox-speak-messages t) (emacsvox-last-message nil))
+        (emacsvox-speak-messages (not quiet)) (emacsvox-last-message nil))
     (use-local-map (make-sparse-keymap))
+    (local-set-key [f8] #'company-select-next)
     (local-set-key [f9] (lambda () (interactive) (company-begin-with choices (1- (point)))))
     (local-set-key [f6] #'emacsvox-speak-line)
     (company-mode 1)
@@ -320,6 +321,34 @@ Capture speech after each key, including the real post-command update."
           (should (string-search "/close-object." (car accepted)))
           (should (string-search "hidden password" (car accepted)))
           (should-not (string-search "ricot" (prin1-to-string accepted))))))))
+
+(ert-deftest emacsvox-company-repeats-only-deliberate-navigation ()
+  "An unchanged row is still worth reading when you try to move."
+  (save-window-excursion
+    (let ((company-selection-wrap-around nil))
+      (dolist (quiet '(nil t))
+        (dolist (single '(nil t))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "ap")
+            (let* ((words (if single '("apple") '("apple" "apricot")))
+                   (keys (if single '("<f8>" "<f8>" "<f6>")
+                           '("<down>" "<down>" "C-p" "C-p" "<f6>")))
+                   (steps (cdr (emacsvox-test--company-keys keys words quiet))))
+              (should (equal (buffer-string) "ap"))
+              (cl-mapc
+               (lambda (step index)
+                 (if quiet
+                     (should-not (nth 1 step))
+                   (should (equal 1 (length (nth 1 step))))
+                   (should (string-search (nth index words) (car step)))
+                   (let ((facts (emacsvox-aural-concrete-plan-facts (car (nth 1 step)))))
+                     (should (equal '(focus-entered) (plist-get facts :events)))
+                     (should (eq index (plist-get facts :completion-index))))))
+               (butlast steps) (if single '(0 0) '(1 1 0 0)))
+              (let ((review (car (last steps))))
+                (should (string-search "ap" (car review)))
+                (should-not (string-match-p "apple\\|apricot" (car review)))))))))))
 
 (ert-deftest emacsvox-company-common-keeps-the-typed-prefix ()
   "Preserve explicit masks and voices when Tab replaces the original input."

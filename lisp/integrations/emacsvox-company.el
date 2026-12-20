@@ -152,7 +152,13 @@
        (when company-candidates
          (let* ((candidate (ems-company-current))
                 (selection (and candidate (cons company-selection candidate))))
-           (unless (equal selection emacsvox-company--last-selection)
+           (when (or (not (equal selection emacsvox-company--last-selection))
+                     (and candidate emacsvox-speak-messages
+                          (memq this-command
+                                '(company-select-next company-select-previous
+                                  company-select-next-or-abort company-select-previous-or-abort
+                                  company-select-first company-select-last
+                                  company-next-page company-previous-page))))
              (when (eq emacsvox-company--last-selection 'closed)
                (emacsvox-icon 'open-object))
              (setq emacsvox-company--last-selection selection)
