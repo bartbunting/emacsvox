@@ -160,8 +160,7 @@
   (define-key tar-mode-map "c" 'emacsvox-tar-speak-file-date)
   )
 
-(cl-eval-when (load)
-  (emacsvox-tar-setup-keys))
+(emacsvox-tar-setup-keys)
 
 (provide 'emacsvox-tar)
 

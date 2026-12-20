@@ -217,8 +217,7 @@ first initializing it if necessary."
               'emacsvox-arc-speak-file-permissions)
   )
 
-(cl-eval-when (load)
-  (emacsvox-arc-setup-keys))
+(emacsvox-arc-setup-keys)
 
 (provide 'emacsvox-arc)
 

@@ -16,6 +16,20 @@
   ;; Exercise source even when a compiled integration module exists.
   (load module nil nil))
 
+(ert-deftest emacsvox-arc-inspection-keys-work-on-load ()
+  "Check the inspection keys in a listing when the integration loads."
+  (let ((archive-mode-map (copy-keymap archive-mode-map))
+        (module (symbol-file 'emacsvox-arc-speak-file-size)))
+    (with-temp-buffer
+      (use-local-map archive-mode-map)
+      (dolist (key '("z" "/" "c" "."))
+        (define-key archive-mode-map key nil))
+      (load module nil t t)
+      (should (eq (key-binding "z") #'emacsvox-arc-speak-file-size))
+      (should (eq (key-binding "/") #'emacsvox-arc-speak-file-permissions))
+      (should (eq (key-binding "c") #'emacsvox-arc-speak-file-modification-time))
+      (should (eq (key-binding ".") #'emacsvox-arc-speak-file-name)))))
+
 (defconst emacsvox-test--arc-after-targets
   '(archive-mark
     archive-next-line

@@ -16,6 +16,19 @@
   ;; Exercise source even when a compiled integration module exists.
   (load module nil nil))
 
+(ert-deftest emacsvox-tar-inspection-keys-work-on-load ()
+  "Check the inspection keys in a listing when the integration loads."
+  (let ((tar-mode-map (copy-keymap tar-mode-map))
+        (module (symbol-file 'emacsvox-tar-speak-file-size)))
+    (with-temp-buffer
+      (use-local-map tar-mode-map)
+      (dolist (key '("z" "/" "c"))
+        (define-key tar-mode-map key nil))
+      (load module nil t t)
+      (should (eq (key-binding "z") #'emacsvox-tar-speak-file-size))
+      (should (eq (key-binding "/") #'emacsvox-tar-speak-file-permissions))
+      (should (eq (key-binding "c") #'emacsvox-tar-speak-file-date)))))
+
 (defconst emacsvox-test--tar-after-targets
   '(tar-next-line
     tar-previous-line
