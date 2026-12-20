@@ -121,5 +121,46 @@
              (lambda (text) (setq spoken (funcall speaker text))) 1)
             (should (equal spoken "HIDDEN after"))))))))
 
+(ert-deftest emacsvox-speak-filters-ignore-malformed-ranges ()
+  "Bad ranges must not break subsequent speech or replace a saved filter."
+  (require 'emacsvox-test-speech)
+  (let ((emacsvox-speak-filter-table (make-hash-table)))
+    (with-temp-buffer
+      (insert "Red Apple")
+      (goto-char 5)
+      (dolist (bad '(((hello 3)) ((0 . 4)) ((0 3.5)) ((0 4) . 3)
+                     ((0 0)) ((-1 3)) ((4 3)) ((0 3) (5))))
+        (ert-info ((format "%S" bad))
+          (emacsvox-speak-line-set-column-filter '((0 2)))
+          (emacsvox-speak-line-set-column-filter bad)
+          (should (string-search
+                   "Red Apple" (car (emacsvox-test--command-output #'emacsvox-speak-line))))
+          (should-not emacsvox-speak-line-column-filter)
+          (should (equal (gethash major-mode emacsvox-speak-filter-table) '((0 2))))
+          ;; Earlier sessions could save a malformed range.
+          (puthash major-mode bad emacsvox-speak-filter-table)
+          (should (equal (emacsvox-speak-lookup-persistent-filter major-mode) '((0 4)))))))))
+
+(ert-deftest emacsvox-speak-filters-offer-characters-before-point ()
+  "Accepting the suggested range skips the same characters at any display width."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (prefix '("A\tB\t" "口口" ""))
+      (let ((emacsvox-speak-filter-table (make-hash-table))
+            (emacsvox-speak-filters-loaded-p t))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (text-mode)
+          (insert prefix "Orange Pear")
+          (goto-char (1+ (length prefix)))
+          (let ((unread-command-events '(13 7)))
+            (emacsvox-test--command-output #'emacsvox-speak-line-set-column-filter))
+          (let ((wire (car (emacsvox-test--command-output #'emacsvox-speak-line))))
+            (should (string-search "q {Orange Pear " wire))
+            (should (equal emacsvox-speak-line-column-filter
+                           (unless (string-empty-p prefix)
+                             (list (list 0 (length prefix))))))))))))
+
 (provide 'emacsvox-speak-filters-tests)
 ;;; emacsvox-speak-filters-tests.el ends here
