@@ -317,14 +317,26 @@ not delimit this text."
 
 ;;;  State Hooks:
 
+(defvar evil-next-state)
+(defvar evil-previous-state)
+(defvar evil-state)
+
+(defun emacsvox-evil--announce-state (state cue words)
+  "Present CUE together with WORDS for a change to STATE."
+  (emacsvox-aural-submit-notification
+   (propertize words emacsvox-aural-object-property (list 'evil 'state state))
+   :module 'evil :occasion 'state-change :facts '(:events (state-changed))
+   :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon cue))))
+
 (defun emacsvox-evil-state-change-hook ()
   "State change feedback."
   ;; Evil temporarily changes state while running commands such as Help.
   (when (and (not (bound-and-true-p evil-no-display))
              evil-previous-state evil-next-state
              (not (eq evil-previous-state evil-next-state)))
-    (emacsvox-icon 'select-object)
-    (tts-notify
+    (emacsvox-evil--announce-state
+     evil-next-state 'select-object
      (format "Changing state from %s to %s"
              evil-previous-state evil-next-state))))
 
@@ -337,13 +349,17 @@ not delimit this text."
  do
  (add-hook hook #'emacsvox-evil-state-change-hook))
 
-(defun emacsvox--advice-evil-exit-emacs-state-after (&rest _)
-  "Report leaving Evil's Emacs state."
-  (when (ems-interactive-p 'evil-exit-emacs-state)
-    (emacsvox-icon 'open-object) (tts-notify "Leaving Emacs state.")))
+(defun emacsvox--advice-evil-exit-emacs-state-around (original &rest args)
+  "Confirm leaving Emacs state only if ORIGINAL with ARGS actually leaves it."
+  (let ((leaving (and (ems-interactive-p 'evil-exit-emacs-state)
+                      (eq evil-state 'emacs)
+                      (not (bound-and-true-p evil-no-display)))))
+    (prog1 (apply original args)
+      (when (and leaving evil-state (not (eq evil-state 'emacs)))
+        (emacsvox-evil--announce-state evil-state 'open-object "Leaving Emacs state.")))))
 
-(push '(evil-exit-emacs-state :after
-        emacsvox--advice-evil-exit-emacs-state-after)
+(push '(evil-exit-emacs-state :around
+        emacsvox--advice-evil-exit-emacs-state-around)
       emacsvox-evil--advice)
 
 (defun emacsvox-evil--install-advice ()
