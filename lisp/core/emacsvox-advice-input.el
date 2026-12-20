@@ -408,7 +408,7 @@ Pass ARGS and the original prompt through without changing the display."
   "Keep masks from VALUE and its COPIES on each copy or on CHOICE.
 Mark CHOICE alone when supplied.  PARTIAL marks a shared prefix
 whose protection can be replaced when the choice is known.
-With SECRETS-ONLY, leave ordinary folds to the expansion announcement."
+With SECRETS-ONLY, leave ordinary folds to the destination buffer."
   (let ((size (length value)) (property 'emacsvox-aural--masked-password)
         (protect (if secrets-only #'emacsvox-aural--mask-passwords
                    #'emacsvox--logged-message-mask)))

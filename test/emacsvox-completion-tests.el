@@ -12,6 +12,7 @@
 (require 'hippie-exp)
 (require 'pcomplete)
 (require 'emacsvox-advice)
+(require 'emacsvox-test-speech)
 
 (defconst emacsvox-test--completion-after-targets
   '(next-history-element previous-history-element
@@ -514,8 +515,8 @@
                         (should (string-match-p "End" text))
                         (should-not (string-match-p "Private" text))))))))))))))
 
-(ert-deftest emacsvox-expansion-folds-apply-to-the-announcement-only ()
-  "Automatic expansion respects source folds.  Review uses destination visibility."
+(ert-deftest emacsvox-expansion-uses-the-visible-result ()
+  "Automatic expansion and review follow folds that remain at the destination."
   (dolist (cmd '(dabbrev-expand dabbrev-completion hippie-expand))
     (dolist (where '(input match mixed))
       (ert-info ((format "%s %s" cmd where))
@@ -538,11 +539,46 @@
               (call-interactively cmd))
             (should (equal (downcase (buffer-substring-no-properties start (point)))
                            "xymangozedend"))
-            (should (equal (mapcar #'downcase output) '("xyzedend")))
-            (should (equal (downcase (emacsvox-aural--feedback-copy
-                                      (emacsvox-aural-source-substring start (point))))
-                           (if (invisible-p (+ start 2))
-                               "xyzedend" "xymangozedend")))))))))
+            (let ((expected (if (invisible-p (+ start 2))
+                                "xyzedend" "xymangozedend")))
+              (should (equal (mapcar #'downcase output) (list expected)))
+              (should (equal (downcase (emacsvox-aural--feedback-copy
+                                        (emacsvox-aural-source-substring start (point))))
+                             expected)))))))))
+
+(ert-deftest emacsvox-dabbrev-queues-the-visible-word-next-to-a-fold ()
+  "A collapsed source or the next hidden newline cannot silence the new word."
+  (dolist (where '(source neighbour private still-folded))
+    (ert-info ((format "%s" where))
+      (with-temp-buffer
+        (let ((dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
+              (emacsvox-speak-messages nil) last-command)
+          (insert "pineapple\npin")
+          (save-excursion (insert "\nbody"))
+          (when (memq where '(source private))
+            (overlay-put (make-overlay 1 10) 'invisible t))
+          (when (eq where 'private)
+            (overlay-put (make-overlay 4 7) 'secret ?*))
+          (unless (eq where 'source)
+            (overlay-put (make-overlay (if (eq where 'still-folded) 11 (point))
+                                       (point-max)) 'invisible t))
+          (pcase-let ((`(,wire ,plans ,history ,diagnostics)
+                       (emacsvox-test--command-output 'dabbrev-expand)))
+            (should (equal (buffer-substring-no-properties 11 (point)) "pineapple"))
+            (if (eq where 'still-folded)
+                (should-not plans)
+              (should (= (length plans) 1))
+              (should (eq 'dabbrev (plist-get (emacsvox-aural-concrete-plan-context
+                                               (car plans)) :module)))
+              (should (memq 'completion-input-updated
+                            (plist-get (emacsvox-aural-concrete-plan-facts
+                                        (car plans)) :events)))
+              (let ((expected (if (eq where 'private) "pin hidden password ple" "pineapple")))
+                (should (string-search (concat "q {" expected " ") wire))
+                (should (string-search expected history))))
+            (when (memq where '(still-folded private))
+              (dolist (text (list wire history diagnostics))
+                (should-not (string-search "pineapple" text))))))))))
 
 (ert-deftest emacsvox-expansion-protection-follows-case-changes-in-length ()
   "A lengthening letter before a private suffix must not expose its end."
@@ -603,7 +639,8 @@
                                (concat prefix "OnePrivateEnd")))
                 (should (= (length spoken) 1))
                 (should (string-match-p "One.*End" (car spoken)))
-                (should-not (string-search "Private" (car spoken)))
+                (should (eq (and (string-search "Private" (car spoken)) t)
+                            (eq property 'invisible)))
                 (should (equal (emacsvox-aural--feedback-copy
                                 (emacsvox-aural-source-substring start (point)))
                                (concat prefix (if (eq property 'secret)
@@ -760,9 +797,9 @@
               (should (equal (buffer-substring-no-properties start (point)) example))
               (should (= 1 (length spoken)))
               (should (string-match-p "xyMango.*End" (car spoken)))
-              (should-not (string-search "Private" (car spoken)))
               (let ((review (emacsvox-aural--feedback-copy
                              (emacsvox-aural-source-substring start (point)))))
+                (should (equal (car spoken) review))
                 (if (eq kind 'invisible)
                     (should (equal review example))
                   (should (string-search "hidden password" review))
@@ -905,7 +942,7 @@ Return the inserted text and both queued utterances."
                          (list "xyREDcatZed" spoken (concat "Try (" spoken ")")))))))))
 
 (ert-deftest emacsvox-completion-in-region-reviews-visible-letters-after-a-fold ()
-  "Use source folds on completion and actual visibility on later review."
+  "Read the visible insertion even when a folded choice supplied the letters."
   (let* ((folded (concat "xy" (propertize "RED" 'invisible t) "catZed"))
          (copied (with-temp-buffer
                    (insert "xyREDcatZed")
@@ -933,18 +970,16 @@ Return the inserted text and both queued utterances."
                             ('dynamic
                              (lambda (s p a) (complete-with-action a (list two one) s p)))))))
               (should (equal "xyREDcatZed" result))
-              (should (string-prefix-p "xy" spoken))
-              (should-not (string-search "RED" spoken))
-              (should (string-suffix-p "catZed" spoken))
+              (should (equal result spoken))
               (should (equal "Try (xyREDcatZed)" review)))))))))
 
 (ert-deftest emacsvox-completion-in-region-distinguishes-folds-and-private-letters ()
-  "Keep adjacent secrets private and honor the source's visible text."
+  "Read the inserted letters and keep adjacent secrets private."
   (let ((folded (propertize "RED" 'invisible t))
         (private (propertize "cat" 'secret t)))
     (should (equal (emacsvox-completion-test--expand
                     'completion-at-point "xy" (list (concat "xy" folded private "Zed")))
-                   '("xyREDcatZed" "xy hidden password Zed" "Try (xyRED hidden password Zed)")))
+                   '("xyREDcatZed" "xyRED hidden password Zed" "Try (xyRED hidden password Zed)")))
     (let ((visible (with-temp-buffer
                      (setq-local buffer-invisibility-spec nil)
                      (insert "xy" folded "catZed")
@@ -1446,12 +1481,19 @@ Return the inserted text and both queued utterances."
                           (search-backward "OtherSample")
                           (setq replay (emacsvox-aural--feedback-copy (ems--this-line)))))
                       (should (eq (not (string-search input replay)) (and private t))))
-                    (if private
-                        (should-not (string-search "Sample"
-                                                   (prin1-to-string
-                                                    (list packets emacsvox-last-message
-                                                          emacsvox-aural-presentation-history))))
-                      (should (string-search "Sample" (apply #'concat (nreverse packets)))))))))))
+                    (let ((wire (apply #'concat (reverse packets)))
+                          (record (prin1-to-string
+                                   (list packets emacsvox-last-message
+                                         emacsvox-aural-presentation-history))))
+                      (cond
+                       ((and (eq private 'invisible) (equal input "Mango"))
+                        ;; The overlay stops at the end of the original prefix.
+                        (should (invisible-p 1))
+                        (should-not (invisible-p 6))
+                        (should (string-search "Sample" wire))
+                        (should-not (string-search "Mango" record)))
+                       (private (should-not (string-search "Sample" record)))
+                       (t (should (string-search "Sample" wire)))))))))))
       (delete-process tts-speaker-process))))
 
 (ert-deftest emacsvox-pcomplete-reports-only-an-actual-insertion ()

@@ -1,12 +1,13 @@
 #+title: Remaining work in the second speech audit
-#+date: 2026-12-18
+#+date: 2026-12-20
 #+startup: overview
 
 * How to use this list
 
 Resume at the [[file:speech-audit-2.org::*Flashcard checks to finish][Org SRS checks]]. Next check how temporary folds
 and voices behave when copying text, then return to Orgalist.
-The [[file:speech-audit-2.org::*Restart checkpoint for 18 December 2026][restart checkpoint]] records completed work and listening checks
+Use the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]] for reading and editing. The
+[[file:speech-audit-2.org::*Restart checkpoint for 20 December 2026][restart checkpoint]] records completed work and listening checks
 for Org, Markdown, Notmuch, shell interaction and Flyspell.
 If a lower priority check reveals a risk to data or privacy, move it
 to the top. Run focused tests with each fix.

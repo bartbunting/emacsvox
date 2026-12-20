@@ -1,5 +1,5 @@
 #+title: Second speech output audit
-#+date: 2026-12-18
+#+date: 2026-12-20
 #+startup: overview
 
 * Scope and evidence
@@ -28,20 +28,17 @@ Use a fresh Emacs with source or verified byte-code. Check the final
 point, selection or edit against the presentation facts, delivery and
 replay. Use only synthetic data for speech captures.
 
-** Restart checkpoint for 18 December 2026
+** Restart checkpoint for 20 December 2026
 
-Use =git worktree list= to locate =fix/speech-audit-2=. Check
-=git status --short= and compare its tip with local master. If
-master contains the audit branch, start further work from the
-merged tree. Read =AGENTS.md= and run =make check-emacs=. Run
+Use =git worktree list= to locate =fix/speech-audit-2=. The
+[[*How to interpret hidden content][visibility review]] continues on that branch from local master
+at =16d388ac6=. Check =git status --short= and compare its tip
+with local master. Read =AGENTS.md= and run =make check-emacs=. Run
 =make bytecode-check= before starting a fresh profile and
 =make bytecode-rebuild= after a branch change.
 
 Use isolated Emacs processes for tests. Leave running sessions,
 personal settings and unrelated changes alone. Keep commits local.
-The six unstaged Agent Shell and EAT files at the previous checkpoint
-matched =6341340ae= byte for byte. Their local copies were restored
-to the audit branch versions. Master has the newer implementations.
 Leave EAT, VTerm and Term to the terminal audit.
 
 1. Start with [[*Flashcard checks to finish][Org SRS]]. Then check [[*Temporary folds and voices on copied text][copied text]] before
@@ -149,12 +146,35 @@ and the header on leaving nested settings.
 
 ** How to interpret hidden content
 
-A password mask protects the value even when copied. A fold controls
-normal reading. An explicit inspection may need the underlying content,
-as with Dired’s abbreviated names or a copied Org subtree. The tests
-check the interaction and the origin of the hidden span. Replaying
-deliberately requested public content can include it in Recent Feedback
-and enabled diagnostic logs.
+For ordinary reading, use what Emacs currently shows in the requested
+range. A paragraph outside the window is still readable. A folded
+paragraph is hidden until opened. An =invisible= property only hides
+text when it takes effect in that buffer. A fold beginning at the
+newline after a heading leaves the heading readable.
+
+After an edit, read the result at its destination. If ~M-/~ copies a
+word from a collapsed Agent Shell response into a visible draft, read
+the word in full. Check each part of the inserted range for folds that
+still apply. The original fold stays where it was. When announcing a
+deletion, use the last presentation of the text before it disappeared.
+
+Password fields and explicit secret marks protect the value across
+edits. Keep protected values out of speech, Recent Feedback and
+diagnostics. A voice set to silence controls speech independently of
+folding. Respect that choice where it applies. Never infer secrecy
+from a word’s spelling, a face or an ordinary fold.
+
+An explicit command can request more detail. Examples include
+inspecting an abbreviated Dired name, reading a folded quotation and
+checking a copied Org subtree. Keep independent folds and masks in
+effect. Public text you ask to hear can appear in Recent Feedback
+and enabled diagnostics.
+
+To check a change, compare the visible result with an immediate
+line review, the speech plan, queued words and recorded feedback.
+Test a folded source, a fold still active at the destination, a fold
+just beyond the range and a marked secret within otherwise visible
+text. Use a real window when the mode changes the display.
 
 ** Limits and acceptance
 
@@ -833,12 +853,17 @@ its own range. (=239acafa2=)
 
 ** Reviewing an expanded word after a fold changes
 
-An automatic completion could expose folded letters or leave public
-letters sounding hidden on later review. The immediate announcement
-uses the visibility of the typed text and the candidate. Subsequent
-review follows the destination buffer. Tests covered single and
-shared completions, case changes, active folds and secret spans.
-(=03b3a1d2c=)
+The earlier fixes (=03b3a1d2c= and =91778b4c8=) carried old folds
+from the typed text and candidate into the first announcement.
+This could turn “pineapple” into “piple” or silence it completely.
+In a folded Org heading, a hidden newline just after the insertion
+could suppress the entire result before it reached speech.
+
+Word expansion, completion at point and symbol completion now follow
+the [[*How to interpret hidden content][visibility of the result]]. This also applies to Hippie Expand,
+shared prefixes and words copied after Space. Unchanged prompts,
+candidate previews and errors can quote the original text and still
+need their own checks.
 
 ** Replacing a private choice in Ido
 
@@ -2146,10 +2171,8 @@ replacement, including a final letter beyond point after a change in
 length. Movement, another edit or newer feedback cancels the pending
 announcement.  (=8d2cdb11f=)
 
-When an edit removed an ordinary fold, the automatic announcement could
-read the folded letters. It now respects folds in the typed text and
-in the matching word. Later review follows visibility at the destination.
-Explicit secrets remain masked in both cases.  (=91778b4c8=)
+For the revised treatment of folds, see
+[[*Reviewing an expanded word after a fold changes][Reviewing an expanded word after a fold changes]].
 
 ** Expanding more than one word
 

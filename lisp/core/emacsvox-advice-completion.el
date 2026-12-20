@@ -54,60 +54,22 @@
 (defvar emacsvox-advice-completion--word-masks nil
   "Case variants with speech protection for the current expansion search.")
 
-(defun emacsvox-advice-completion--protected-forms (word &optional folds)
+(defun emacsvox-advice-completion--protected-forms (word)
   "Keep marked letters on the case variants Dabbrev can use for WORD.
-When FOLDS is set, copy source visibility for immediate speech only.
 Changing case can strip properties or turn one letter into two.  Convert
 the text up to each boundary to find the new position of the mark."
-  (let ((runs (object-intervals (if folds word (emacsvox-aural--mask-passwords word))))
-        (from-prop (if folds emacsvox-aural-source-invisible-property
-                     'emacsvox-aural--masked-password))
-        (to-prop (if folds emacsvox-aural-source-invisible-property
-                   'emacsvox-aural--password-source))
+  (let ((runs (object-intervals (emacsvox-aural--mask-passwords word)))
         (plain (substring-no-properties word))
         forms)
     (dolist (convert '(downcase upcase capitalize))
       (let ((form (funcall convert plain)))
         (pcase-dolist (`(,from ,to ,props) runs)
-          (when-let* ((kind (plist-get props from-prop)))
+          (when-let* ((kind (plist-get props 'emacsvox-aural--masked-password)))
             (put-text-property (length (funcall convert (substring plain 0 from)))
                                (length (funcall convert (substring plain 0 to)))
-                               to-prop kind form)))
+                               'emacsvox-aural--password-source kind form)))
         (push form forms)))
     forms))
-
-(defvar emacsvox-advice-completion--folds nil
-  "Destination buffer and folded words seen during one expansion.")
-
-(defun emacsvox-advice-completion--note-folds (word)
-  "Keep folded parts of WORD for the automatic response only."
-  (when (and emacsvox-advice-completion--folds (stringp word)
-             (text-property-not-all 0 (length word)
-                                    emacsvox-aural-source-invisible-property nil word))
-    (push word (cdr emacsvox-advice-completion--folds))))
-
-(defun emacsvox-advice-completion--expanded-text (beg end)
-  "Read BEG through END with source folds on the speech copy alone."
-  (let ((text (emacsvox-aural-source-substring beg end))
-        (hidden emacsvox-aural-source-invisible-property))
-    (when (and (cdr emacsvox-advice-completion--folds)
-               (eq (car emacsvox-advice-completion--folds) (current-buffer)))
-      (let ((actual (buffer-substring-no-properties beg end)))
-        (dolist (word (cdr emacsvox-advice-completion--folds))
-          ;; The input can be shorter than the result.  A shared
-          ;; completion can be shorter than the source word.
-          (when-let* ((matches (lambda (s) (or (string-prefix-p s actual t)
-                                               (string-prefix-p actual s t))))
-                      (form (if (funcall matches word) word
-                              (cl-find-if
-                               matches (emacsvox-advice-completion--protected-forms word t))))
-                      (limit (min (length form) (length text)))
-                      (pos 0))
-            (while (setq pos (text-property-not-all pos limit hidden nil form))
-              (let ((next (next-single-property-change pos hidden form limit)))
-                (put-text-property pos next hidden t text)
-                (setq pos next)))))))
-    text))
 
 (defun emacsvox-advice-completion--observe-choices (original action items input predicate)
   "Keep the list ORIGINAL uses to complete INPUT with PREDICATE.
@@ -148,11 +110,12 @@ for this replacement so the provider never needs a second call."
   "Call ORIGINAL with ARGUMENTS and report an actual PComplete edit.
 PComplete can return nil after inserting a partial match or a directory."
   (let* ((source (current-buffer))
-         (protected (emacsvox-aural--protected-input-p))
+         (protected (emacsvox-aural--masked-input-p))
          (tick (buffer-chars-modified-tick))
          (start (save-excursion (skip-syntax-backward "^ >") (point)))
          (before (unless protected (buffer-substring-no-properties start (point))))
-         (result (let ((emacsvox--private-completion-source (and protected source)))
+         (result (let ((emacsvox--private-completion-source
+                        (and (emacsvox-aural--protected-input-p) source)))
                    (apply original arguments))))
     (when (and (ems-interactive-p 'pcomplete) (eq source (current-buffer))
                (/= tick (buffer-chars-modified-tick))
@@ -191,16 +154,25 @@ PComplete can return nil after inserting a partial match or a directory."
 PROTECTED describes the original input.  When CHANGED, give the normal
 masked edit feedback if the replacement is in a password field."
   (or (and changed (emacsvox-speak--password-edit (1- (point)) (point)))
-      protected (emacsvox-aural--protected-input-p)))
+      protected
+      (if changed (emacsvox-aural--masked-input-p)
+        (emacsvox-aural--protected-input-p))))
+
+(defun emacsvox-advice-completion--folded-p (text)
+  "Return non-nil when the whole result TEXT is still folded."
+  (and (not (string-empty-p text))
+       (not (text-property-any 0 (length text)
+                               emacsvox-aural-source-invisible-property nil text))))
 
 (defun emacsvox-advice-completion--report-expansion (text module event &optional icon)
   "Present expansion TEXT from MODULE with EVENT and compatibility ICON."
-  (emacsvox-aural-submit
-   text :module module :occasion 'state-change
-   :facts (append (when (eq event 'completion-input-updated) '(:role candidate))
-                  (list :events (list event)))
-   :compatibility-actions
-   (when icon (list (emacsvox-aural-compatibility-icon icon)))))
+  (unless (emacsvox-advice-completion--folded-p text)
+    (emacsvox-aural-submit
+     text :module module :occasion 'state-change
+     :facts (append (when (eq event 'completion-input-updated) '(:role candidate))
+                    (list :events (list event)))
+     :compatibility-actions
+     (when icon (list (emacsvox-aural-compatibility-icon icon))))))
 
 (declare-function emacsvox--extract-kill "emacsvox-advice-editing")
 
@@ -209,11 +181,8 @@ masked edit feedback if the replacement is in a password field."
 Dabbrev has already found the start, including any skipped punctuation.
 Use the same speech-only properties as a copy, leaving the letters intact."
   (save-match-data
-    (let ((copy (emacsvox--extract-kill
-                 (lambda (&rest _) word) (- (point) (length word)) (point))))
-      ;; The completion table can replace the typed prefix when case differs.
-      (emacsvox-advice-completion--note-folds copy)
-      copy)))
+    (emacsvox--extract-kill
+     (lambda (&rest _) word) (- (point) (length word)) (point))))
 
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 (declare-function emacsvox--restore-inserted-masks "emacsvox-advice-editing")
@@ -235,7 +204,6 @@ when the original letters still line up with the replacement."
 
 (defun emacsvox-advice-completion--keep-source (word copy)
   "Retain the speech protection of COPY on the expansion WORD."
-  (emacsvox-advice-completion--note-folds copy)
   (let ((size (length word)) (hidden emacsvox-aural-source-invisible-property))
     (if (or (eq copy word)
             (not (text-property-not-all 0 size 'emacsvox-aural--password-source nil copy)))
@@ -311,9 +279,7 @@ before replacing the space, including any intervening punctuation."
     (prog1 (apply original old abbrev word args)
       ;; After an expanding case conversion point can be inside the word.
       (let ((end (- (point-max) tail)))
-        (emacsvox-advice-completion--note-folds abbrev)
         (emacsvox-advice-completion--protect-prefix abbrev start end)
-        (when following (emacsvox-advice-completion--note-folds following))
         (emacsvox-advice-completion--protect-prefix (or following word) start end)
         (when (eq (car emacsvox-advice-completion--dabbrev-edit) (current-buffer))
           (setq emacsvox-advice-completion--dabbrev-edit
@@ -338,10 +304,9 @@ before replacing the space, including any intervening punctuation."
 (defun emacsvox-advice-completion--kill-span (text start)
   "Keep speech protection from the matched kill at START on TEXT.
 Hippie Expand deliberately strips formatting.  Copy only the marks
-that protect later reading and keep folds for this announcement."
+that protect the value.  The destination determines visibility."
   (let* ((source (substring (car he-expand-list) start (+ start (length text))))
          (mask (emacsvox-aural--mask-passwords source)))
-    (emacsvox-advice-completion--note-folds source)
     (unless (eq mask source)
       (pcase-dolist (`(,from ,to ,props) (object-intervals mask))
         (when-let* ((kind (plist-get props 'emacsvox-aural--masked-password)))
@@ -381,8 +346,7 @@ that protect later reading and keep folds for this announcement."
 Dabbrev can remember a different case or length from what it inserted."
   (if (not (eq target ems--interactive-fn-name))
       (apply original arguments)
-    (let ((emacsvox-advice-completion--dabbrev-edit (list (current-buffer)))
-          (emacsvox-advice-completion--folds (list (current-buffer))))
+    (let ((emacsvox-advice-completion--dabbrev-edit (list (current-buffer))))
       (prog1 (apply original arguments)
         ;; Completion at point can instead own the response.
         (when-let* (((ems-interactive-p target))
@@ -396,10 +360,9 @@ MODULE identifies a caller delegating to expansion METHOD."
   (if (not (ems-interactive-p target))
       (apply original arguments)
     (let* ((source (current-buffer))
-           (protected (emacsvox-aural--protected-input-p))
+           (protected (emacsvox-aural--masked-input-p))
            (start (save-excursion (skip-syntax-backward "^ >") (point)))
            (tick (buffer-chars-modified-tick))
-           (emacsvox-advice-completion--folds (list source))
            (emacsvox-advice-completion--dabbrev-edit
             (and (eq method 'dabbrev-expand) (list source)))
            (result (ems-with-messages-silenced (apply original arguments)))
@@ -419,14 +382,13 @@ MODULE identifies a caller delegating to expansion METHOD."
                (beg (or (and bounds he-string-beg) (car edit) start))
                (end (or (cdr edit) (point)))
                (text (when (and changed (<= (point-min) beg (1- end)) (<= end (point-max)))
-                       (when bounds
-                         (emacsvox-advice-completion--note-folds he-search-string))
-                       (emacsvox-advice-completion--expanded-text beg end))))
+                       (emacsvox-aural-source-substring beg end))))
           (cond
            ((and (cdr emacsvox-advice-completion--dabbrev-edit) (not edit)) nil)
            ((not text)
             (emacsvox-advice-completion--report-expansion
              (if undo "No expansion to undo" "No expansion found") module 'operation-failed))
+           ((emacsvox-advice-completion--folded-p text) nil)
            (undo
             (emacsvox-advice-completion--report-expansion
              (concat "Expansion undone, " text) module 'operation-completed))
@@ -446,18 +408,18 @@ MODULE identifies a caller delegating to expansion METHOD."
 SYMBOL preserves the symbol commands' programmatic feedback.  Observe
 the range passed to Emacs without requesting completions a second time."
   (let* ((source (current-buffer))
-         (protected (emacsvox-aural--protected-input-p))
+         (protected (emacsvox-aural--masked-input-p))
          (tick (buffer-chars-modified-tick))
          ;; A completion function can also perform its own edit directly.
          (start (save-excursion
                   (skip-syntax-backward (if symbol "^ >" "^->_"))
                   (point)))
          (complete completion-in-region-function)
-         (emacsvox-advice-completion--folds (list source))
          before end)
     (unwind-protect
         (let ((result
-               (let ((emacsvox--private-completion-source (and protected source))
+               (let ((emacsvox--private-completion-source
+                      (and (emacsvox-aural--protected-input-p) source))
                      (completion-in-region-function
                       (lambda (beg finish table &optional predicate)
                         (when (and (eq source (current-buffer)) (not end))
@@ -484,7 +446,7 @@ the range passed to Emacs without requesting completions a second time."
                  ((and changed (< start finish))
                   (tts-with-punctuations (if symbol 'all tts-punctuation-mode)
                     (emacsvox-advice-completion--report-expansion
-                     (emacsvox-advice-completion--expanded-text start finish)
+                     (emacsvox-aural-source-substring start finish)
                      (if (eq target 'dabbrev-completion) 'dabbrev 'completion)
                      'completion-input-updated (unless symbol 'complete))))
                  ((and (window-live-p minibuffer-scroll-window)
@@ -599,24 +561,11 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
            (text-property-not-all 0 size 'invisible nil text)
            (text-property-not-all 0 size emacsvox-aural-source-invisible-property nil text))))
 
-(defun emacsvox-advice-completion--choice-folds (word)
-  "Keep folds in WORD only for immediate feedback on a buffer expansion.
-Return non-nil when the destination will provide its own visibility later."
-  (when (and (eq (car emacsvox-advice-completion--folds) (current-buffer))
-             (not (minibufferp)))
-    ;; A provider may give us a raw string without a visibility snapshot.
-    (when (text-property-not-all 0 (length word) 'invisible nil word)
-      (setq word (copy-sequence word))
-      (pcase-dolist (`(,from ,to ,_) (object-intervals word))
-        (when (emacsvox-aural--string-invisible-p word from)
-          (put-text-property from to emacsvox-aural-source-invisible-property t word))))
-    (emacsvox-advice-completion--note-folds word)
-    t))
-
 (defun emacsvox-advice-completion--protect-choice (word start &optional partial)
   "Keep private spans in WORD at START, provisionally for a PARTIAL choice."
-  (emacsvox--protect-default-copies
-   word (list start) nil partial (emacsvox-advice-completion--choice-folds word)))
+  ;; A prompt can preview a folded copy.  In a document, only the
+  ;; visibility of the inserted text applies, including shared prefixes.
+  (emacsvox--protect-default-copies word (list start) nil partial (not (minibufferp))))
 
 (defun emacsvox-advice-completion--restore-choice (text start)
   "Restore protected spans of TEXT in a matching completion at START."
@@ -676,8 +625,7 @@ ORIGINAL replaces BEG through END with TEXT and strips its properties."
       (when input
         ;; The field's overlay governs its own lifetime at the destination.
         (remove-list-of-text-properties 0 (length input) '(emacsvox--overlay-secret) input)
-        (emacsvox-advice-completion--clear-prefix 0 (length input) input)
-        (emacsvox-advice-completion--choice-folds input))
+        (emacsvox-advice-completion--clear-prefix 0 (length input) input))
       (prog1 (funcall original beg end text)
         (emacsvox-advice-completion--protect-prefix input beg (point))
         (emacsvox-advice-completion--restore-choice text beg)
@@ -867,10 +815,10 @@ ARGUMENTS are passed to ORIGINAL unchanged."
       (when (and (eq window (selected-window))
                  (eq displayed (window-buffer window))
                  (eq bounds (emacsvox-advice-completion--dabbrev-bounds))
-                 (not (emacsvox-aural--protected-input-p)))
+                 (not (emacsvox-aural--masked-input-p)))
         (tts-with-punctuations 'all
           (emacsvox-advice-completion--report-expansion
-           (emacsvox-advice-completion--expanded-text (car bounds) (cdr bounds))
+           (emacsvox-aural-source-substring (car bounds) (cdr bounds))
            'dabbrev 'completion-input-updated))))))
 
 (defun emacsvox-advice-completion--candidate ()

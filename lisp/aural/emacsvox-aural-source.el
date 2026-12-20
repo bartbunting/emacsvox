@@ -217,12 +217,11 @@ the display, which may happen after the command has spoken."
                            (get-text-property position 'eww-form))))
              (equal (plist-get form :type) "password")))))
 
-(defun emacsvox-aural--protected-input-p (&optional separate-choices)
-  "Return non-nil when feedback could quote masked or hidden input.
+(defun emacsvox-aural--masked-input-p (&optional separate-choices)
+  "Return non-nil for a protected field or mark on either side of point.
 For SEPARATE-CHOICES each candidate has its own masks.  Ignore a
 provisional mask on their common prefix when checking the field.
-Completion and error strings can lose source properties.  Inspect both
-sides of point because a completion can start or end at a field boundary."
+Use this for edits whose actual range supplies its own visibility."
   (or (emacsvox-aural--password-input-start)
       (cl-some (lambda (pos)
                  (and (<= (point-min) pos) (< pos (point-max))
@@ -231,9 +230,17 @@ sides of point because a completion can start or end at a field boundary."
                                  (not (and separate-choices
                                            (memq mask '(buffer-prefix completion-prefix
                                                         hidden-prefix))))))
-                          (get-char-property pos 'secret)
-                          (invisible-p pos))))
+                          (get-char-property pos 'secret))))
                (list (point) (1- (point))))))
+
+(defun emacsvox-aural--protected-input-p (&optional separate-choices)
+  "Return non-nil when feedback could quote masked or hidden input.
+Completion and error strings can lose source properties.  Inspect both
+sides of point for folds as well as the masks checked by
+`emacsvox-aural--masked-input-p' with SEPARATE-CHOICES."
+  (or (emacsvox-aural--masked-input-p separate-choices)
+      (and (< (point) (point-max)) (invisible-p (point)))
+      (and (> (point) (point-min)) (invisible-p (1- (point))))))
 
 (defun emacsvox-aural--string-invisible-p (text position)
   "Check visibility in TEXT at POSITION, preferring a captured source value."
