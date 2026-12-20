@@ -292,5 +292,91 @@
                                          (:role candidate :events (completion-input-updated))))))
               (should-not (string-search "Mango" (prin1-to-string speech))))))))))
 
+(defun emacsvox-evil-test--paste (keys &optional exclude-all)
+  "Paste with KEYS into a draft and check every copy by reading the line.
+EXCLUDE-ALL asks the ordinary paste handler to strip text properties."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (text-mode)
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (insert "Top Oranges " (propertize "Plums" 'personality 'inaudible)
+              " " (propertize "Gold" 'personality 'voice-animate) "\nApple Pie\n")
+      (if exclude-all (overlay-put (make-overlay 5 12) 'secret t)
+        (put-text-property 5 12 'secret t))
+      (goto-char 1)
+      (let ((interprogram-cut-function nil) (interprogram-paste-function nil)
+            (select-enable-clipboard nil) (select-enable-primary nil)
+            (select-active-regions nil) (yank-excluded-properties
+                                         (if exclude-all t yank-excluded-properties))
+            (voice-lock-mode t) (emacsvox-speak-messages nil)
+            (kill-ring nil) (kill-ring-yank-pointer nil) (register-alist nil))
+        (emacsvox-test--command-output
+         (lambda () (interactive)
+           (execute-kbd-macro (kbd "y $"))
+           (when (string-prefix-p "\"" keys)
+             (evil-set-register ?a (car kill-ring))
+             (kill-new "Other"))
+           (goto-char 1)
+           (forward-line 1)
+           (forward-char 2)
+           (execute-kbd-macro (kbd keys))))
+        (let* ((word "Top Oranges Plums Gold")
+               (part (if (string-prefix-p "2" keys) (concat word word) word)))
+          (should (equal (buffer-substring-no-properties (pos-bol) (pos-eol))
+                         (cond ((string-prefix-p "v" keys) (concat "Ap" part "e Pie"))
+                               ((string-suffix-p "P" keys) (concat "Ap" part "ple Pie"))
+                               (t (concat "App" part "le Pie")))))
+          (let ((review (emacsvox-test--command-output 'emacsvox-speak-line)))
+            (should-not (string-search "Oranges" (prin1-to-string review)))
+            (should-not (string-search "Plums" (car review)))
+            (should (string-search "Top" (car review)))
+            (should (string-search "Pie" (car review)))
+            (should (= (length (split-string (car review) "hidden password"))
+                       (if (string-prefix-p "2" keys) 3 2)))))
+        (goto-char (pos-bol))
+        (while (search-forward "Gold" (pos-eol) t)
+          (should (eq (get-text-property (1- (point)) 'personality) 'voice-animate))
+          (should-not (get-text-property (point) 'personality)))))))
+
+(ert-deftest emacsvox-evil-character-paste-keeps-speech-marks ()
+  "Retain marks across the normal, repeated, Visual and register paste paths."
+  (dolist (keys '("p" "P" "2 p" "v l p" "\" a p"))
+    (ert-info (keys)
+      (emacsvox-evil-test--paste keys)
+      (emacsvox-evil-test--paste keys t))))
+
+(ert-deftest emacsvox-evil-paste-imports-clipboard-once ()
+  "A paste uses the clipboard value Evil read, even when it matches an older kill."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (let* ((calls 0)
+             (kill-ring (list "Oranges"))
+             (kill-ring-yank-pointer kill-ring)
+             (interprogram-cut-function nil)
+             (select-active-regions nil)
+             (interprogram-paste-function
+              (lambda ()
+                (cl-incf calls)
+                (propertize "Oranges" 'secret t))))
+        (emacsvox-test--command-output 'evil-paste-before 2)
+        (should (= calls 1))
+        (should (equal (buffer-string) "OrangesOranges"))
+        (should-not (string-search
+                     "Oranges" (prin1-to-string
+                                (emacsvox-test--command-output 'emacsvox-speak-line))))
+        (let ((interprogram-paste-function nil)
+              (kill-ring-yank-pointer (list "Oranges")))
+          (setq kill-ring kill-ring-yank-pointer)
+          (goto-char (point-max))
+          (emacsvox-test--command-output 'evil-paste-before)
+          (should-not (get-text-property (1- (point-max)) 'emacsvox-aural--password-source)))))))
+
 (provide 'emacsvox-evil-tests)
 ;;; emacsvox-evil-tests.el ends here

@@ -176,6 +176,44 @@
         ',target original args (when (eq (nth 2 args) 'block) "\n")))))
  (push (list target :around advice-function) emacsvox-evil--advice))
 
+;;;  Pasting:
+
+(defun emacsvox-evil--paste-around (original count &optional register handler)
+  "Keep explicit speech marks on the copies ORIGINAL pastes with COUNT.
+Read REGISTER or the kill ring only when Evil does.  An expression
+register or a clipboard import can have side effects.  Visual paste
+delegates to the same commands after deleting its selection."
+  (if (eq (bound-and-true-p evil-state) 'visual)
+      (funcall original count register handler)
+    (let* ((buffer (current-buffer))
+           (reader (if register 'evil-get-register 'current-kill))
+           (read-value (symbol-function reader))
+           (paste (symbol-function 'insert-for-yank))
+           source mask)
+      ;; Evil removes all properties from its local copy before a
+      ;; character paste.  Keep its editing and transform functions intact.
+      (cl-letf (((symbol-function reader)
+                 (lambda (&rest args)
+                   (let ((value (apply read-value args)))
+                     (when (and (not source) (eq buffer (current-buffer)) (stringp value))
+                       (setq source value mask (emacsvox-aural--mask-passwords value)))
+                     value)))
+                ((symbol-function 'insert-for-yank)
+                 (lambda (text)
+                   (if (or (not source) (not (eq buffer (current-buffer)))
+                           (not (equal source text))
+                           (text-property-not-all 0 (length text) 'yank-handler nil text))
+                       (funcall paste text)
+                     (let ((start (point)))
+                       (prog1 (funcall paste text)
+                         (when (and (eq buffer (current-buffer)) (< start (point)))
+                           (emacsvox--protect-insertion source mask start (point))
+                           (emacsvox--restore-inserted-voices start (point) source))))))))
+        (funcall original count register handler)))))
+
+(dolist (target '(evil-paste-before evil-paste-after))
+  (push (list target :around #'emacsvox-evil--paste-around) emacsvox-evil--advice))
+
 ;;;  Searching:
 (defun emacsvox-evil--search-feedback ()
   "Speak an Evil search match with point highlighted."
