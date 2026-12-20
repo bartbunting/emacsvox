@@ -45,9 +45,10 @@ Leave EAT, VTerm and Term to the terminal audit.
 The [[*Visibility review checks][visibility review checks]] cover the changes through =a65749b25=.
 The [[*Limits and acceptance][listening checks]] remain open.
 
-1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Check Evil,
-   reading preferences, search results and dictionaries. Continue
-   with documents, communication and development tools. Follow up
+1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Check search
+   results and dictionaries. Continue with documents, communication
+   and development tools. Review [[*Character ranges and indentation][filter saves]] and [[*Evil paste][Evil paste]].
+   Follow up
    [[*Reviewing recorded voices][Recent Feedback and recording]], [[*Editing repeated matches][editing repeated matches]],
    [[*Templates, typing and keyboard macros][templates and macros]], [[*File choosers and Ebuku][file choosers]], [[*Browse Kill Ring][Browse Kill Ring]],
    [[*Partly protected fields][widget Help]] and [[*Customize commands][Customize]]. Check the pending decisions for
@@ -2262,12 +2263,51 @@ cursor movement. Standalone motion now uses the shared character reader
 and its masking rules. An operator can finish without an unrelated
 character announcement.  (=24ce43606=)
 
+Leaving Emacs state can be requested from Normal state. Announce
+only an actual change. Deliver the sound and state together on the
+notification connection. A line jump or half-page scroll also keeps
+its cue with the destination. Check the blank last line, word moves
+and a Markdown task in reading mode. (=ea61ba71f=, =37bccf770=)
+
+** Evil paste
+
+Character paste could strip masks and voices. Line and block paste
+could apply the mask to neighbouring text. Keep each protected span
+on the inserted text, even after filtering properties. Test both
+directions, counts, visual replacement and named registers. All 20
+Evil tests passed graphically in Emacs 30 and 31 and with compiled
+Emacsvox on 31. (=07283c1e8=, =4779f7c8c=)
+
+Decide whether to add paste confirmation and how to order the
+marker name and line after =m a=. Check page movement and search.
+
 ** Evil deletion
 
 A failed deletion could sound successful, and a block edit could
 describe the wrong range. Feedback now follows the text removed,
 including counted commands, visual selections and block rows.
 (=3a0eaa089=)
+
+** Character ranges and indentation
+
+The default for =C-e |= now counts characters before point. A tab
+used to skip too much, sometimes leaving a short line unfiltered.
+Check wide characters and malformed saved ranges. When you exclude a
+whole protected field, its description is also skipped. Indentation
+now precedes the first visible word or mask, with the column and
+tone matching Emacs. (=4c989127c=, =436a4e256=, =42bac3433=)
+
+A manual filter save overwrote unsaved edits and killed the buffer
+visiting the store in both Emacs versions. Resolve how to handle
+edits before changing the shared save helper. Check EWW marks,
+smart tabs and feeds with disposable files too.
+
+** Screen row identity
+
+Continuation cues can be off, unsupported or limited to entry.
+The screen row still carries its position for rules and review.
+Check Down twice and explicit row review. All 179 reading tests
+passed graphically on both Emacs versions. (=2d619b1f2=)
 
 ** Killing a visual line
 

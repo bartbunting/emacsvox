@@ -231,7 +231,8 @@ at both ends.
 Recheck changes in =advice=, =advice-editing=, =speak=,
 =speak-navigation=, =hide=, =evil=.
 
-Check =speak-filters=, =speak-presentation= and =reading-lines=.
+Recheck [[file:speech-audit-2.org::*Character ranges and indentation][column filters and indentation]], [[file:speech-audit-2.org::*Screen row identity][screen row position]] and [[file:speech-audit-2.org::*Evil paste][Evil paste]].
+Check the filter save path and the remaining Evil commands.
 Follow up [[file:speech-audit-2.org::*Editing repeated matches][Multiple Cursors, Iedit and FilterText]], [[file:speech-audit-2.org::*Browse Kill Ring][both kill ring choosers]],
 [[file:speech-audit-2.org::*Templates, typing and keyboard macros][keyboard macros, Tempo, Typo and Yasnippet]].
 
