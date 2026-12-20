@@ -916,7 +916,7 @@ use independent first, middle and last cues in the same speech transaction."
           (or
            emacsvox-aural-submission-context
            (emacsvox-aural-capture-context
-            (or emacsvox-aural-submission-module emacsvox-aural-module (and block 'core))
+            (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
             (or emacsvox-aural-submission-occasion 'navigation))))
          (module
           (or
@@ -968,7 +968,7 @@ use independent first, middle and last cues in the same speech transaction."
          condition compatibility-actions))
        ((not (string-empty-p line))
         (emacsvox-aural-submit
-         (emacsvox-speak--line-object line block)
+         (emacsvox-speak--line-object line (or block (list 'screen-row start end)))
          :facts facts
          :context context
          :module module

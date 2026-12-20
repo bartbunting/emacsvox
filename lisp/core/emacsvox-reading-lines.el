@@ -200,9 +200,13 @@ all cues in the same native submission as the row text."
          (rule (and announce (not (eq type 'complete))
                     (emacsvox-reading-lines--rule type values))))
     (setq emacsvox-reading-lines--last-visit identity)
-    (if (not rule) (list context facts)
-      (list (plist-put (copy-tree context) :buffer-rules
-                       (append (plist-get context :buffer-rules) (list rule)))
+    ;; The row has a position even when the worker cannot play a cue,
+    ;; or the reader has already announced entry into the source line.
+    (list (if rule
+              (plist-put (copy-tree context) :buffer-rules
+                         (append (plist-get context :buffer-rules) (list rule)))
+            context)
+          (if (eq type 'complete) facts
             (plist-put (copy-tree facts) :wrapped-row type)))))
 
 (provide 'emacsvox-reading-lines)
