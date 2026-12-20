@@ -36,6 +36,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-source)
 
 ;;;  Map Faces:
 
@@ -64,12 +65,75 @@
   "Current Iedit targets and their native advice functions.")
 (setq emacsvox-iedit--advice nil)
 
-(defun emacsvox--advice-iedit-mode-after (&rest _)
-  "speak." 
-  (when (ems-interactive-p 'iedit-mode)
-    (emacsvox-icon (if iedit-mode 'on 'off))))
+(declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
+(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
+(declare-function iedit-find-current-occurrence-overlay "iedit-lib")
+(declare-function iedit-region-active "iedit-lib")
+(defvar iedit-initial-string-local)
+(defvar iedit-last-occurrence-local)
+(defvar iedit-last-initial-string-global)
+(defvar iedit-occurrences-overlays)
+(defvar iedit-mode)
 
-(push '(iedit-mode :after emacsvox--advice-iedit-mode-after)
+(defvar emacsvox-iedit--selection nil
+  "Bounds of the selection supplying the initial literal match.")
+
+(defun emacsvox-iedit--copy (text start end)
+  "Keep explicit masks and voices when Iedit copies TEXT from START to END."
+  (if (and (stringp text) (<= (point-min) start end (point-max))
+           (equal text (buffer-substring-no-properties start end)))
+      (emacsvox--text-for-insertion
+       (emacsvox-advice-completion--typed-text text start end))
+    text))
+
+(defun emacsvox-iedit--current (text)
+  "Recover properties from the occurrence Iedit used for TEXT."
+  (if-let* ((text)
+            (match (or (iedit-find-current-occurrence-overlay)
+                       (car iedit-occurrences-overlays)))
+            (start (overlay-start match)))
+      (emacsvox-iedit--copy text start (overlay-end match))
+    text))
+
+(defun emacsvox-iedit--quote (original text)
+  "Keep speech properties when ORIGINAL quotes literal TEXT for a search."
+  (when (and emacsvox-iedit--selection (eq text iedit-initial-string-local))
+    (setq text (emacsvox-iedit--copy text (car emacsvox-iedit--selection)
+                                     (cdr emacsvox-iedit--selection))
+          iedit-initial-string-local text))
+  (let* ((regexp (funcall original text))
+         (quoted (regexp-quote text)))
+    ;; Quoting a special character strips all properties.  Iedit may
+    ;; also add word boundaries.  Map each span to its escaped length.
+    (when-let* (((not (equal quoted text)))
+                (offset (string-search quoted regexp)))
+      (pcase-dolist (`(,from ,to ,props)
+                     (object-intervals (emacsvox-aural--mask-passwords text)))
+        (let ((end (+ offset (length (regexp-quote (substring text from to))))))
+          (when-let* ((mask (plist-get props 'emacsvox-aural--masked-password)))
+            (put-text-property offset end 'emacsvox-aural--password-source mask regexp))
+          (when-let* ((voice (plist-get props 'personality)))
+            (put-text-property offset end 'personality voice regexp))
+          (setq offset end))))
+    regexp))
+
+(defun emacsvox--advice-iedit-mode-around (original &optional arg)
+  "Keep the selection bounds until ORIGINAL starts Iedit with ARG."
+  (let ((emacsvox-iedit--selection
+         (and (not iedit-mode) (iedit-region-active)
+              (not (pcase (prefix-numeric-value arg)
+                     (4 iedit-last-occurrence-local)
+                     (16 iedit-last-initial-string-global)))
+              (cons (region-beginning) (region-end)))))
+    (prog1 (funcall original arg)
+      (when (ems-interactive-p 'iedit-mode)
+        (emacsvox-icon (if iedit-mode 'on 'off))))))
+
+(push '(iedit-mode :around emacsvox--advice-iedit-mode-around)
+      emacsvox-iedit--advice)
+(push '(iedit-current-occurrence-string :filter-return emacsvox-iedit--current)
+      emacsvox-iedit--advice)
+(push '(iedit-regexp-quote :around emacsvox-iedit--quote)
       emacsvox-iedit--advice)
 
 (defun emacsvox--advice-iedit-done-after (&rest _)
