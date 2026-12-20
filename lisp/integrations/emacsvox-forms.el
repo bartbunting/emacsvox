@@ -59,18 +59,25 @@ speak the first field")
 (make-variable-buffer-local
  emacsvox-forms-current-record-summarizer)
 
+(defun emacsvox-forms--no-records ()
+  "Report an empty view without naming a record or field."
+  (emacsvox-aural-submit
+   "No records" :module 'forms :occasion 'navigation
+   :facts '(:role field :states (empty) :events (operation-failed))))
+
 (defun emacsvox-forms-summarize-current-record ()
   "Summarize current record"
   (interactive)
-  
-  (funcall emacsvox-forms-current-record-summarizer))
+  (if (zerop forms--total-records) (emacsvox-forms--no-records)
+    (funcall emacsvox-forms-current-record-summarizer)))
 
 (defun emacsvox-forms-summarize-current-position ()
   "Summarize current position in list of records"
   (interactive)
-  (tts-speak
-   (format "Record %s of %s from %s"
-           forms--current-record forms--total-records forms-file)))
+  (if (zerop forms--total-records) (emacsvox-forms--no-records)
+    (tts-speak
+     (format "Record %s of %s from %s"
+             forms--current-record forms--total-records forms-file))))
 
 (defvar emacsvox-forms-rw-voice 'paul
   "Personality for read-write fields. ")
@@ -135,25 +142,26 @@ rendered for computed labels so that review cannot run the code again."
                        (string-trim (emacsvox-forms--text
                                      label-start start emacsvox-forms-ro-voice))))
            (value (emacsvox-forms--text start end emacsvox-forms-rw-voice))
-           (text (if (or (not label) (string-empty-p label)) value
-                   (concat label " " value)))
+           (empty (string-blank-p value))
+           (spoken (if empty "blank" value))
+           (text (if (or (not label) (string-empty-p label)) spoken
+                   (concat label " " spoken)))
            (args (list :module 'forms :occasion (if icon 'navigation 'inspection)
                        :facts (append '(:role field)
-                                      (when (string-blank-p value) '(:states (empty)))
+                                      (when empty '(:states (empty)))
                                       (when icon '(:events (focus-entered))))
                        :compatibility-actions
                        (when icon (list (emacsvox-aural-compatibility-icon icon))))))
-      (if (string-blank-p text)
-          (apply #'emacsvox-aural-submit-actions args)
-        (apply #'emacsvox-aural-submit
-               (propertize text emacsvox-aural-object-property
-                           (list 'forms 'record forms--current-record 'field (1+ i)))
-               args)))))
+      (apply #'emacsvox-aural-submit
+             (propertize text emacsvox-aural-object-property
+                         (list 'forms 'record forms--current-record 'field (1+ i)))
+             args))))
 
 (defun emacsvox-forms-speak-field ()
   "Read the current field name and value from anywhere in the field."
   (interactive)
-  (emacsvox-forms--read-field))
+  (if (zerop forms--total-records) (emacsvox-forms--no-records)
+    (emacsvox-forms--read-field)))
 
 ;;;  Advise interactive  commands
 (cl-loop
@@ -170,6 +178,46 @@ rendered for computed labels so that review cannot run the code again."
          (emacsvox-speak-line)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
+
+(defvar emacsvox-forms--deleting nil
+  "Form in which an interactive deletion is in progress.")
+
+(defun emacsvox-forms--empty-form ()
+  "Leave a fresh insertion position after removing the only record."
+  (let ((inhibit-read-only t))
+    (erase-buffer)
+    (insert "No records\n"
+            (substitute-command-keys "Use \\[forms-insert-record] to create new records.\n"))
+    (goto-char (point-min))
+    (setq forms--current-record 1
+          forms-fields nil forms--the-record-list nil
+          buffer-read-only t)
+    (fillarray forms--markers nil)
+    (fillarray forms--dyntexts nil)
+    (set-buffer-modified-p nil)))
+
+(defun emacsvox-forms--jump (original number &optional relative)
+  "Report a failed step to NUMBER or let ORIGINAL handle the jump.
+Forms checks the range here, including after recounting the records."
+  (cond
+   ;; Emacs 30 and 31 ask for record zero after deleting the final row.
+   ((and (eq emacsvox-forms--deleting (current-buffer))
+         (zerop forms--total-records) (zerop number))
+    (emacsvox-forms--empty-form))
+   ((and (or (zerop forms--total-records)
+             (and relative (not (<= 1 number forms--total-records))))
+         (memq ems--interactive-fn-name
+               '(forms-next-record forms-prev-record forms-first-record
+                 forms-last-record forms-jump-record))
+         (ems-interactive-p ems--interactive-fn-name))
+    (if (zerop forms--total-records)
+        (emacsvox-forms--no-records)
+      (emacsvox-aural-submit
+       (if (< number 1) "First record" "Last record")
+       :module 'forms :occasion 'navigation :facts '(:events (operation-failed)))))
+   (t (funcall original number relative))))
+
+(advice-add 'forms-jump-record :around #'emacsvox-forms--jump)
 
 (cl-loop
  for target in '(forms-next-record forms-prev-record
@@ -198,18 +246,18 @@ rendered for computed labels so that review cannot run the code again."
  'forms-exit :after #'emacsvox--advice-forms-exit-after
  '((name . emacsvox)))
 
-(cl-loop
- for target in '(forms-next-field forms-prev-field)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactive Forms field movement."
-       (when (ems-interactive-p ',target)
-         (emacsvox-forms--read-field 'large-movement)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-forms--move-field (original &rest args)
+  "Read the field reached by ORIGINAL when the form has a record."
+  (cond
+   ((not (and (memq ems--interactive-fn-name '(forms-next-field forms-prev-field))
+              (ems-interactive-p ems--interactive-fn-name)))
+    (apply original args))
+   ((zerop forms--total-records) (emacsvox-forms--no-records))
+   (t (prog1 (apply original args)
+        (emacsvox-forms--read-field 'large-movement)))))
+
+(dolist (command '(forms-next-field forms-prev-field))
+  (advice-add command :around #'emacsvox-forms--move-field))
 
 (defun emacsvox-forms--confirm (icon)
   "Present ICON for a completed Forms operation."
@@ -219,12 +267,15 @@ rendered for computed labels so that review cannot run the code again."
 
 (defun emacsvox--advice-forms-delete-record-around (original &rest args)
   "Confirm a record removed by ORIGINAL with ARGS."
-  (if (not (ems-interactive-p 'forms-delete-record))
-      (apply original args)
-    (let ((before forms--total-records))
+  (cond
+   ((not (ems-interactive-p 'forms-delete-record)) (apply original args))
+   ((zerop forms--total-records) (emacsvox-forms--no-records))
+   (t
+    (let ((before forms--total-records)
+          (emacsvox-forms--deleting (current-buffer)))
       (prog1 (apply original args)
         (when (< forms--total-records before)
-          (emacsvox-forms--confirm 'delete-object))))))
+          (emacsvox-forms--confirm 'delete-object)))))))
 
 (advice-add
  'forms-delete-record :around #'emacsvox--advice-forms-delete-record-around
