@@ -9,6 +9,7 @@
 (require 'cl-lib)
 (require 'ert)
 (require 'emacsvox-advice)
+(require 'register)
 
 (defconst emacsvox-test--register-direct-advice
   '((copy-to-register :after
@@ -98,37 +99,106 @@
       '((icon mark-object)
         (message "Stored current frame configuration"))))))
 
-(ert-deftest emacsvox-view-register-speaks-output-buffer ()
-  "Viewing a register speaks its output before the opening cue."
-  (let* ((existing-output (get-buffer "*Output*"))
-         (output (or existing-output (get-buffer-create "*Output*")))
-         (ems--interactive-fn-name 'view-register)
-         events)
-    (unwind-protect
-        (with-current-buffer output
-          (let ((inhibit-read-only t)
-                (original-text (buffer-string)))
-            (unwind-protect
-                (progn
-                  (erase-buffer)
-                  (insert "register contents")
-                  (cl-letf (((symbol-function 'tts-speak)
-                             (lambda (text)
-                               (push
-                                (list 'speak text (current-buffer))
-                                events)))
-                            ((symbol-function 'emacsvox-icon)
-                             (lambda (icon)
-                               (push (list 'icon icon) events))))
-                    (emacsvox--advice-view-register-after)))
-              (erase-buffer)
-              (insert original-text))))
-      (unless existing-output
-        (kill-buffer output)))
-    (should
-     (equal
-      (nreverse events)
-      `((speak "register contents" ,output) (icon open-object))))))
+(defmacro emacsvox-test--with-register-output (&rest body)
+  "Keep the register list and the output buffer private during BODY."
+  (declare (indent 0))
+  `(let ((previous (get-buffer "*Output*"))
+         (register-alist nil)
+         (register-preview-delay nil)
+         (register--read-with-preview-function #'register-read-with-preview-traditional)
+         (emacsvox-speak-messages nil))
+     (save-window-excursion
+       (when previous
+         (with-current-buffer previous (rename-buffer " *saved register output*" t)))
+       (unwind-protect (progn ,@body)
+         (when-let* ((output (get-buffer "*Output*"))) (kill-buffer output))
+         (when previous (with-current-buffer previous (rename-buffer "*Output*")))))))
+
+(defun emacsvox-test--register-command (command key)
+  "Run COMMAND with KEY as the answer to its register prompt."
+  (require 'emacsvox-test-speech)
+  (let ((unread-command-events (list key)))
+    (emacsvox-test--command-output command)))
+
+(ert-deftest emacsvox-register-description-follows-the-displayed-copy ()
+  "An ordinary fold stays in the source.  Speech masks survive printing."
+  (require 'emacsvox-speak)
+  (emacsvox-test--with-register-output
+    (with-temp-buffer
+      (insert "Fruit Lime Mango Pie")
+      (overlay-put (make-overlay 7 11) 'invisible t)
+      (overlay-put (make-overlay 12 17) 'secret ?*)
+      (set-mark (point-min))
+      (activate-mark)
+      (emacsvox-test--register-command 'copy-to-register ?a)
+      (should (invisible-p 7)))
+    (let ((saved (copy-sequence (get-register ?a))))
+      (should (equal saved "Fruit Lime Mango Pie"))
+      (dolist (yank-excluded-properties (list yank-excluded-properties t))
+        (let ((out (emacsvox-test--register-command 'view-register ?a)))
+          (should (string-search "Fruit Lime" (car out)))
+          (should (string-search "Pie" (car out)))
+          (should-not (string-search "Mango" (prin1-to-string out)))
+          (with-current-buffer "*Output*"
+            (goto-char (point-min))
+            (search-forward "Fruit Lime")
+            (let ((review (emacsvox-test--command-output 'emacsvox-speak-line)))
+              (should (string-search "hidden password" (car review)))
+              (should-not (string-search "Mango" (prin1-to-string review)))))))
+      (should (equal-including-properties (get-register ?a) saved))
+      (with-temp-buffer
+        (let ((out (emacsvox-test--register-command 'insert-register ?a)))
+          (should (equal (buffer-string) saved))
+          (should-not (string-search "Mango" (prin1-to-string out))))))))
+
+(ert-deftest emacsvox-register-description-covers-rectangles-and-short-previews ()
+  "Read the printed excerpt of text and rectangular registers with their marks."
+  (require 'emacsvox-test-speech)
+  (require 'emacsvox-speak)
+  (emacsvox-test--with-register-output
+    (let ((text (concat "  " (propertize "Red" 'personality 'inaudible) " "
+                        (propertize "Pear" 'secret t) " Fresh from the orchard")))
+      (set-register ?t text)
+      (set-register ?r (list text "Other row" text))
+      (set-register ?n 117)
+      (set-register ?p (concat (propertize "Plum" 'personality 'voice-animate)
+                               "\n" (propertize "Plum" 'secret t)))
+      (let ((sample (register-describe-oneline ?p)))
+        (should (string-search "Plum" (emacsvox-aural--feedback-copy sample)))
+        (should (eq 'voice-animate
+                    (get-text-property (string-search "Plum" sample) 'personality sample))))
+      (dolist (key '(?t ?r))
+        (let ((sample (register-describe-oneline key)))
+          (should (string-search "Fresh" sample))
+          (should-not (string-search "Pear" (emacsvox-aural--feedback-copy sample)))
+          (should (eq 'inaudible
+                      (get-text-property (string-search "Red" sample) 'personality sample)))))
+      (list-registers)
+      (with-current-buffer "*Output*"
+        (let ((visible (emacsvox-aural--feedback-copy (buffer-string))))
+          (should (string-search "117" visible))
+          (should (string-search "Fresh" visible))
+          (should-not (string-search "Pear" visible))))
+      (let ((out (emacsvox-test--register-command 'view-register ?r)))
+        (should (string-search "Other row" (car out)))
+        (should-not (string-search "Pear" (prin1-to-string out)))
+        (should-not (string-search "Red" (car out)))))))
+
+(ert-deftest emacsvox-view-register-never-replays-stale-output ()
+  "An empty register has no output buffer to read or announce as open."
+  (emacsvox-test--with-register-output
+    (should-not (cadr (emacsvox-test--register-command 'view-register ?b)))
+    (set-register ?a "Grapes")
+    (let ((out (emacsvox-test--register-command 'view-register ?a)))
+      (should (string-search "Grapes" (car out)))
+      (should (string-search "/open-object." (car out)))
+      (should (= 1 (length (cadr out))))
+      (let ((context (emacsvox-aural-concrete-plan-context (caadr out))))
+        (should (eq 'register (plist-get context :module)))
+        (should (eq 'inspection (plist-get context :occasion)))))
+    (let ((out (emacsvox-test--register-command 'view-register ?b)))
+      (should-not (string-search "Grapes" (prin1-to-string out)))
+      (should-not (string-search "/open-object." (car out))))))
 
 (ert-deftest emacsvox-register-movement-enables-show-point ()
   "Register insertion and jumping speak with point highlighting enabled."

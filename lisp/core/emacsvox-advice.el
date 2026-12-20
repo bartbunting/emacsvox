@@ -2284,12 +2284,68 @@ can prevent COMMAND from exposing the whole buffer."
  'copy-to-register :after #'emacsvox--advice-copy-to-register-after
  '((name . emacsvox)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (view-register)
-    "Speak the displayed contents of a register."
-  (with-current-buffer "*Output*"
-    (tts-speak (buffer-string))
-    (emacsvox-icon 'open-object)))
+(defun emacsvox--register-printed-rows (value verbose result)
+  "Return the parts of VALUE printed by Emacs, starting with the last.
+For a short text preview, RESULT is the excerpt returned by `princ'.
+Use its position in VALUE because Emacs can remove all text properties
+before printing.  A VERBOSE description includes every row."
+  (cond
+   ((not (stringp value)) (if verbose (reverse value) (list (car value))))
+   (verbose (list value))
+   ((stringp result)
+    (when-let* ((start (string-search result value)))
+      (list (substring value start (+ start (length result))))))))
+
+(defun emacsvox--restore-register-rows (rows start)
+  "Restore speech marks on printed ROWS between START and point.
+Match from the end, so identical text in Emacs’s introduction stays
+untouched.  A rectangle can contain the same row several times."
+  (save-excursion
+    (save-match-data
+      (let ((case-fold-search nil) (search-spaces-regexp nil))
+        (dolist (row rows)
+          (when (and (stringp row) (not (string-empty-p row))
+                     (search-backward row start t))
+            (emacsvox--restore-inserted-masks (point) (emacsvox-aural--mask-passwords row))
+            (emacsvox--restore-inserted-voices (point) (+ (point) (length row)) row)))))))
+
+(defun emacsvox--advice-register-val-describe-around (original value verbose)
+  "Keep masks and deliberate voices when ORIGINAL prints VALUE in a buffer.
+Both the VERBOSE view and the previews print plain text.  Restore only
+the speech properties of matching text, leaving folds with the source."
+  (if (not (and (buffer-live-p standard-output)
+                (or (stringp value) (and (consp value) (stringp (car value))))))
+      (funcall original value verbose)
+    (let* ((output standard-output)
+           (start (with-current-buffer output (point)))
+           (result (funcall original value verbose)))
+      (when (buffer-live-p output)
+        (with-current-buffer output
+          (emacsvox--restore-register-rows
+           (emacsvox--register-printed-rows value verbose result) start)))
+      result)))
+
+(with-eval-after-load 'register
+  (advice-add 'register-val-describe :around
+              #'emacsvox--advice-register-val-describe-around '((name . emacsvox))))
+
+(defun emacsvox--advice-view-register-after (register)
+  "Read the displayed description of REGISTER with its opening sound."
+  ;; An empty register leaves any previous output buffer untouched.
+  (when (and (ems-interactive-p 'view-register)
+             (get-register register) (get-buffer "*Output*"))
+    (with-current-buffer "*Output*"
+      (if (or tts-quiet (= (point-min) (point-max)))
+          (emacsvox-icon 'open-object)
+        (emacsvox-aural-submit
+         (emacsvox-aural-source-substring (point-min) (point-max))
+         :module 'register :occasion 'inspection :facts '(:events (operation-completed))
+         :interruption-policy (if tts-stop-immediately 'lane 'none)
+         :compatibility-actions
+         (list (emacsvox-aural-compatibility-icon 'open-object 'after)))))))
+
+(advice-add 'view-register :after #'emacsvox--advice-view-register-after
+            '((name . emacsvox)))
 
 (emacsvox-advice--define-interactive-after-advice
     (jump-to-register)
