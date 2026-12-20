@@ -147,8 +147,8 @@ deliberate review of folded text from a password mask.
 Recheck changes in =advice-input=, =advice-messages=,
 =speak-messages=, =widget=, =aural-history=, =aural-recent-feedback=.
 
-Check =aural-feedback-details= and =aural-recording=. Follow up
-the [[file:speech-audit-2.org::*Forms records and fields][Forms filter]], [[file:speech-audit-2.org::*EasyPG choices][EasyPG lists]], [[file:speech-audit-2.org::*Partly protected fields][widget Help]] and [[file:speech-audit-2.org::*Customize commands][Customize]], including
+Recheck [[file:speech-audit-2.org::*Reviewing recorded voices][recorded voices and status]] in =aural-feedback-details=
+and =aural-recording=. Follow up the [[file:speech-audit-2.org::*Forms records and fields][Forms filter]], [[file:speech-audit-2.org::*EasyPG choices][EasyPG lists]], [[file:speech-audit-2.org::*Partly protected fields][widget Help]] and [[file:speech-audit-2.org::*Customize commands][Customize]], including
 the two explicitly sensitive settings.
 
 ** Completion and choice
@@ -231,9 +231,9 @@ at both ends.
 Recheck changes in =advice=, =advice-editing=, =speak=,
 =speak-navigation=, =hide=, =evil=.
 
-Also check =speak-filters=, =speak-presentation=, =reading-lines=,
-=filtertext=, =iedit=, =multiple-cursors=, =browse-kill-ring=,
-=muggle-yank=, =kmacro=, =tempo=, =typo=, =yasnippet=.
+Check =speak-filters=, =speak-presentation= and =reading-lines=.
+Follow up [[file:speech-audit-2.org::*Editing repeated matches][Multiple Cursors, Iedit and FilterText]], [[file:speech-audit-2.org::*Browse Kill Ring][both kill ring choosers]],
+[[file:speech-audit-2.org::*Templates, typing and keyboard macros][keyboard macros, Tempo, Typo and Yasnippet]].
 
 ** Search, spelling and dictionaries
 

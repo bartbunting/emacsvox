@@ -45,19 +45,18 @@ Leave EAT, VTerm and Term to the terminal audit.
 The [[*Visibility review checks][visibility review checks]] cover the changes through =a65749b25=.
 The [[*Limits and acceptance][listening checks]] remain open.
 
-1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Start with
-   [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][files, buffers and bookmarks]]. Revisit [[*File choosers and Ebuku][file choosers]]
-   and [[*Browse Kill Ring][Browse Kill Ring]]. Follow up [[*Partly protected fields][widget Help]] and [[*Customize commands][Customize]].
-   Continue with Recent Feedback, recording and explicit input
-   feedback. Check the pending decisions for
+1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Check Evil,
+   reading preferences, search results and dictionaries. Continue
+   with documents, communication and development tools. Follow up
+   [[*Reviewing recorded voices][Recent Feedback and recording]], [[*Editing repeated matches][editing repeated matches]],
+   [[*Templates, typing and keyboard macros][templates and macros]], [[*File choosers and Ebuku][file choosers]], [[*Browse Kill Ring][Browse Kill Ring]],
+   [[*Partly protected fields][widget Help]] and [[*Customize commands][Customize]]. Check the pending decisions for
    [[*Forms records and fields][Forms filters]] and [[*EasyPG choices][EasyPG lists]] with disposable examples.
    Check [[*Archive members][Archive copy failures]] before replacing an existing file.
    Revisit the open choices for [[*Bookmark windows and prompts][bookmarks]], [[*Dired names and file operations][Dired]], [[*Editing a Dired listing][Wdired]],
    [[*Ibuffer names and copies][Ibuffer]] and [[*BS and Buffer Menu][BS and Buffer Menu]].
    In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], revisit [[*Embark results][Embark actions]], [[*Popup menus][Popup]],
-   [[*Marginalia annotations][Marginalia]], [[*Helm decisions to revisit][Helm marks and actions]] and [[*Reading Consult choices and destinations][Consult previews]]. Continue
-   with everyday speech, documents and communication, then
-   development tools, navigation and settings.
+   [[*Marginalia annotations][Marginalia]], [[*Helm decisions to revisit][Helm marks and actions]] and [[*Reading Consult choices and destinations][Consult previews]].
    Compare actual commands with speech plans, voices, sounds, queues
    and replay. Confirm new announcements, voices, tones, icons and
    rule fields before adding them.
@@ -688,6 +687,35 @@ ordinary text. Opening the option can put the value in speech,
 Recent Feedback and diagnostics. Test only with dummy values.
 Help and the Emacsvox settings screen already report whether
 these options are configured.
+
+** Reviewing recorded voices
+
+Line reading in Recent Feedback, Details and Change Feedback could
+speak a muted word or lose emphasis. Check the recorded voices on
+both ordinary line reading and explicit replay. A deliberate mute
+still applies to a whole entry. A rule that suppresses an announcement
+still allows inspection. The timing test now uses a private speech
+connection throughout the choice. (=f6bad3155=, =f71b9f5c8=)
+
+In a narrowed notification log, incoming text could appear in the
+middle. A cleanup timer could also act on a closed buffer. Append
+to the full log, follow new entries only from the end and keep
+your place in retained text. Test one and two connections. The
+wider speech and recording run passed 795 tests in each graphical
+Emacs. (=8e1fd7460=)
+
+Messages drops text properties. Keep explicit voices, mutes and
+masks on the corresponding log entry, including repeated notices.
+Read words displayed in the log even if they were folded elsewhere.
+Test identical public and protected entries. (=bdde63a7a=)
+
+Check recording status on repeated requests and with messages off.
+Compare starting a command from =M-x= with a direct binding when
+recording the next command. Decide what Shift Tab and local cycling
+should announce in Details. In Agent Shell five Right presses at
+the end of input each stopped speech before the boundary message.
+At the end of the transcript they gave one message. Check the
+audible result before changing repetition.
 
 ** Reading beside a protected value
 
@@ -1353,8 +1381,69 @@ sound or repeated entry on failure. Successful moves identify the
 entry reached. All six graphical checks passed on Emacs 30 and 31
 and compiled Emacs 31. (=fdd0924fd=)
 
+The Ido yank menu exposed protected text even when a different
+entry was chosen. Both plain choosers lost explicit voices and
+muting. Keep those marks while leaving source folds, formatting
+and paste handlers behind. Test each chooser before loading general
+advice and check that marks stop at the end of the paste. Seven
+tests per chooser passed on Emacs 30 and 31 and compiled Emacs 31.
+(=89eefad7f=, =d0b7e8737=)
+
 Decide whether to read the full entry or just the displayed line on
 movement, name the boundaries and read the pasted text after =y= and =i=.
+In Ido, =C-j= on empty input can delete the previous paste. Check
+the desired action and the size limit on long pastes.
+
+** Editing repeated matches
+
+Multiple Cursors computes its count with a function. Reading it
+as a variable raised an error after the edit. Check the counts
+after additions, removals, skips, zero and negative prefixes. Check
+the result and cue in the same plan. A skip at the edge may remove
+a cursor before signalling an error. Decide whether to include that
+count and how to handle word and symbol shortcuts. (=58db4d91c=)
+
+Iedit dropped speech marks while quoting the selected text and
+copying it for reuse. Check a literal plus sign, case changes,
+searching invisible text, copying on exit and an identical public
+occurrence. Decide how to read regexp boundaries, failed moves,
+exit and edits that leave the matches unchanged. (=4341cc516=)
+
+FilterText could overwrite an unrelated draft with the same name.
+Check the source and the result buffer before reuse. Keep masks
+and explicit voices through revert. Read visible words even when
+the original was folded. A matching result with unsaved edits
+can still be replaced. Use disposable buffers until that choice
+is settled. Also check the position after revert.
+(=07ac9f110=, =2be1e584e=)
+
+** Templates, typing and keyboard macros
+
+Yasnippet could play two selection sounds for one field or one
+when expansion fell back to ordinary editing. Check expansion,
+field position, exit and fallback on the installed keys. Revisit
+direct invocation of =yas-expand-from-trigger-key=. The separate
+Info menu test now activates only the package needed for the menu.
+(=87ae8dded=, =09a47ca35=)
+
+Zero repetitions could echo a character that was never inserted.
+Check delegation to self insertion, Typo's literal keys and direct
+substitutions. Echo a choice once. On a protected character the
+cycling hint must keep both the name and the repeat key out of
+speech, log review and the kill ring. (=2fc0d8239=, =0290ff1ab=)
+
+The keyboard macro repeat command could announce playback while
+ending a recording. An unavailable macro could sound as if it ran.
+Check the recording state, counter and inserted text, including a
+prefix that selects the second macro. Six tests passed in batch and
+graphical Emacs 30 and 31, and with compiled Emacsvox on 31.
+Decide how to distinguish appending and ignoring an empty recording.
+(=b01e32ebd=)
+
+Tempo's old string hook no longer runs in Emacs 30 or 31. Inserting
+a template moved to the first mark silently. At a boundary or with
+no marks, moving could read an unrelated line. Decide what to read
+on insertion and when no mark is reached.
 
 ** Choosing an earlier kill
 
