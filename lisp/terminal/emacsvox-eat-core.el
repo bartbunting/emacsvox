@@ -167,6 +167,7 @@ when the terminal is selected again."
 An application can still be drawing its first screen.  Do not promote
 that late change to an unsolicited announcement.  Independent streaming
 output remains eligible."
+  (emacsvox-terminal--cancel-program)
   (emacsvox-eat--take-mux-request 'discard-prefix)
   (when (or emacsvox-eat--alternate-submission emacsvox-eat--activity-action
             (plist-get (emacsvox-eat--profile-evidence) :input) emacsvox-eat--completion-snapshot emacsvox-eat--deletion-intent
@@ -366,6 +367,7 @@ Other commands can interrupt speech internally while sending a key."
   "Forget display content, remaining in PROTECTED input when requested.
 A process RESET also releases content-free records such as bell timing."
   (emacsvox-eat--discard-automatic-feedback)
+  (emacsvox-terminal--clear-program)
   (emacsvox-eat--release-origin)
   (emacsvox-eat--clear-prompt-state)
   (emacsvox-eat--forget-input-echo)

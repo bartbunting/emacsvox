@@ -154,11 +154,16 @@ TERMINAL-EXITING-P selects the last recorded live position."
         (emacsvox-eat--settle-update (emacsvox-eat--take-update terminal-exiting-p))))))
 
 (defun emacsvox-eat--flush-quiescence-before-exit ()
-  "Finish eligible foreground output before EAT deletes its process state."
+  "Finish eligible output and explicit results before losing process state."
   (when emacsvox-eat--quiescence-timer
     (emacsvox-eat--call-at-origin
      (or emacsvox-eat--feedback-origin (emacsvox-eat--speech-origin)) #'emacsvox-eat--cancel-quiescence
-     #'emacsvox-eat--finish-quiescence (current-buffer) emacsvox-eat--generation emacsvox-eat--update-serial 'terminal-exiting)))
+     #'emacsvox-eat--finish-quiescence (current-buffer) emacsvox-eat--generation emacsvox-eat--update-serial 'terminal-exiting))
+  (when (and emacsvox-terminal--program-timer
+             (memq (plist-get emacsvox-terminal--program :state) '(done error)))
+    (emacsvox-eat--call-at-origin
+     emacsvox-eat--feedback-origin #'emacsvox-terminal--cancel-program
+     #'emacsvox-terminal--finish-program)))
 
 (defun emacsvox-eat--schedule-quiescence ()
   "Restart the timer for the current selected EAT update burst."
@@ -196,6 +201,7 @@ Ordered output has already been sent.  Never stop a shared speech process."
             emacsvox-eat--collected-output emacsvox-eat--unfinished-output)
     (emacsvox-eat--diagnose-output 'discarded 'automatic-feedback-boundary))
   (emacsvox-eat--take-mux-request 'discard-prefix)
+  (emacsvox-terminal--cancel-program)
   (emacsvox-eat--take-profile-origin)
   (setq emacsvox-eat--pending-automatic-p nil
         emacsvox-eat--pending-window-origin nil)
@@ -228,6 +234,7 @@ baseline.  The same buffer may still be selected in the other frame."
 
 (defun emacsvox-eat--cancel-output-actions ()
   "End requests that depend on the current output preference."
+  (emacsvox-terminal--cancel-program)
   (emacsvox-eat--cancel-activity-action)
   (emacsvox-eat--cancel-submission)
   (setq emacsvox-eat--pending-window-origin nil))
@@ -365,6 +372,50 @@ result even when the last key left the visible cells unchanged."
         (if (emacsvox-eat--selected-buffer-p)
             (emacsvox-eat--present-unread-output-count)
           (emacsvox-eat--cue-background-output))))))
+
+(defun emacsvox-terminal--program-eligible-p (&optional collecting)
+  "Check focus, output policy and input protection for a live report.
+While COLLECTING, a program may report before the first cursor is
+painted.  Require a real live position when the timer fires."
+  (and (or (emacsvox-eat--automatic-eligible-p)
+           (and collecting emacsvox-eat-autospeak (emacsvox-eat--foreground-p)
+                (not (emacsvox-terminal--cursor))))
+       (not (or emacsvox-eat--secure-input-active-p (emacsvox-eat--paste-input-p)))
+       (or emacsvox-eat--alternate-screen-output (not (emacsvox-terminal--alternate-p)))))
+
+(defun emacsvox-terminal--finish-program ()
+  "Speak only the most recent eligible report at the original destination."
+  (emacsvox-terminal--cancel-program)
+  (when (emacsvox-terminal--program-eligible-p)
+    (emacsvox-terminal--present-program)))
+
+(defun emacsvox-terminal--program-update (id report &optional quiet)
+  "Observe the parsed REPORT for task ID independently of terminal repaints.
+QUIET updates a restored session without announcing earlier activity."
+  (let ((change (emacsvox-terminal--record-program id report)))
+    (cond
+     ((or quiet emacsvox-eat--interpretation-paused)
+      (emacsvox-terminal--cancel-program))
+     ((not change) nil)
+     ((not (emacsvox-eat--selected-buffer-p))
+      (emacsvox-terminal--cancel-program)
+      (when (and emacsvox-eat-monitor-background-output (eq change 'attention))
+        (emacsvox-eat--schedule-background-output-burst)))
+     ((not (emacsvox-terminal--program-eligible-p 'collecting))
+      (emacsvox-terminal--cancel-program))
+     ((and (eq change 'progress) (not (emacsvox-terminal--progress-due-p)))
+      (emacsvox-terminal--cancel-program))
+     ;; Don't move the deadline on every tick.  A change of task,
+     ;; state or reason has already cancelled the old timer.
+     ((not emacsvox-terminal--program-timer)
+      (let ((delay (if (eq change 'progress)
+                       (max emacsvox-eat--quiescence-delay
+                            (- emacsvox-eat--status-minimum-interval
+                               (- (float-time) emacsvox-eat--last-status-spoken-at)))
+                     emacsvox-eat--quiescence-delay)))
+        (emacsvox-eat--arm 'emacsvox-terminal--program-timer delay
+                            #'emacsvox-terminal--cancel-program
+                            #'emacsvox-terminal--finish-program))))))
 
 (provide 'emacsvox-eat-scheduler)
 ;;; emacsvox-eat-scheduler.el ends here

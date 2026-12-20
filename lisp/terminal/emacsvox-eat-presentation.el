@@ -34,6 +34,7 @@
 
 (require 'emacsvox-eat-render)
 (require 'emacsvox-eat-focus)
+(require 'emacsvox-eat-program)
 (eval-when-compile (require 'cl-lib))
 
 ;; The entry point supplies user preferences.
@@ -293,7 +294,8 @@ Output and prompts use the same delivery and preferences as shell replies."
   "Retain and, when due, present terminal status TEXT."
   (let ((now (float-time)))
     (emacsvox-eat--retain-status text)
-    (when (and (not (emacsvox-eat--progress-bar-p text))
+    (when (and (not (emacsvox-terminal--reported-percentage-p text))
+               (not (emacsvox-eat--progress-bar-p text))
                (or (emacsvox-eat--final-status-p text)
                    (>= (- now emacsvox-eat--last-status-spoken-at)
                        emacsvox-eat--status-minimum-interval)))
@@ -305,6 +307,35 @@ Output and prompts use the same delivery and preferences as shell replies."
          'continuous nil 'replaceable
          (emacsvox-eat--terminal-delivery-key 'status))))))
 
+(defun emacsvox-terminal--present-program ()
+  "Present one program report with its cue on the terminal's speech stream."
+  (let* ((state (plist-get emacsvox-terminal--program :state))
+         (final (memq state '(done error))))
+    (when (or (memq state '(blocked error))
+              (and (not (eq emacsvox-eat-verbosity 'terse))
+                   (or (eq state 'done) (emacsvox-terminal--progress-due-p))))
+      (when (eq state 'working)
+        (setq emacsvox-eat--last-status-spoken-at (float-time)))
+      (emacsvox-terminal--program-presented)
+      (emacsvox-eat--diagnose-output
+       'presentation-selected (pcase state
+                                ('working 'program-progress)
+                                ('blocked 'program-wait)
+                                (_ 'program-result)))
+      (emacsvox-eat--submit
+       (emacsvox-terminal--program-label)
+       (pcase state
+         ('working (emacsvox-eat--facts 'command-output 'command-output-received))
+         ('blocked (emacsvox-eat--facts 'command-interaction 'state-changed))
+         ('done (emacsvox-eat--facts 'command-interaction 'operation-completed))
+         ('error (emacsvox-eat--facts 'command-interaction 'operation-failed)))
+       (if final 'state-change 'continuous)
+       (pcase state ('blocked 'ask-short-question) ('done 'task-done) ('error 'warn-user))
+       ;; Final results must survive the retirement of this terminal's
+       ;; replaceable updates when the process exits straight away.
+       (if final 'ordered 'replaceable)
+       (unless final (emacsvox-eat--terminal-delivery-key 'status))))))
+
 (defun emacsvox-eat--present-prompt-status (diff)
   "Present the conservative automatic shell prompt status represented by DIFF.
 Failures are always announced.  A success is announced only at verbose
@@ -313,6 +344,13 @@ terminal verbosity after observed command activity."
     (let ((old (plist-get diff :old-prompt-status))
           (new (plist-get diff :new-prompt-status)))
       (cond
+       ;; One command can send a final report and its shell exit code
+       ;; in the same read.  Keep one result, before the ready prompt.
+       ((and (or emacsvox-terminal--program-timer emacsvox-terminal--program-announced)
+             (emacsvox-terminal--program-result-p new))
+        (when emacsvox-terminal--program-timer
+          (emacsvox-terminal--cancel-program)
+          (emacsvox-terminal--present-program)))
        ((eq new 'failure)
         (emacsvox-eat--submit
          "Shell command failed"
@@ -419,8 +457,13 @@ SNAPSHOT supplies the final state when DIFF was not produced by the observer."
 
 (defun emacsvox-eat--present-command-output (content running)
   "Present ordinary CONTENT, throttling only sampled RUNNING updates."
+  (when (plist-get emacsvox-terminal--program :progress)
+    (setq content (string-join (seq-remove #'emacsvox-terminal--reported-percentage-p
+                                           (split-string content "\n"))
+                               "\n")))
   (let ((facts (emacsvox-eat--facts 'command-output 'command-output-received)))
     (cond
+     ((string-empty-p content) nil)
      ((and running (eq emacsvox-eat-running-output 'latest))
       (let ((now (float-time)))
         (if (and (eql (car emacsvox-eat--last-running-update) emacsvox-eat--output-series)

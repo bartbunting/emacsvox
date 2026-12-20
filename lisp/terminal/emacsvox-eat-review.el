@@ -145,13 +145,18 @@ This explicit command works regardless of autospeak or prompt preference."
        'navigation)
     (emacsvox-eat--submit-review "No identified terminal prompt is available")))
 
+(defun emacsvox-eat--review-status ()
+  "Describe the current task or the last status on the live display."
+  (or (emacsvox-terminal--program-review) emacsvox-eat--last-status-text))
+
 (defun emacsvox-eat-speak-retained-status ()
-  "Speak the latest retained or explicitly frozen terminal status row."
+  "Read the current program report or the last retained terminal status.
+In Ghostel this includes any message the program sent with its report.
+In frozen review read the status captured with that screen."
   (interactive)
-  (if-let* ((status
-             (emacsvox-eat--review-state-value
-              'emacsvox-eat--last-status-text
-              'emacsvox-eat-review--status))
+  (if-let* ((status (if (derived-mode-p 'emacsvox-eat-review-mode)
+                        emacsvox-eat-review--status
+                      (emacsvox-eat--ensure-review-context #'emacsvox-eat--review-status)))
             (content (emacsvox-eat--bounded-review-output (list status))))
       (emacsvox-eat--submit-review
        (concat "Retained terminal status: " content) 'output-navigation)
@@ -288,6 +293,9 @@ use row or frozen screen review.  In frozen review read the captured area."
     ('deletion "Deletion feedback selected")
     ('question "Question or choice selected for speech")
     ('status "Status selected for speech")
+    ('program-progress "The program reported progress")
+    ('program-wait "The program needs attention")
+    ('program-result "The program reported its result")
     ('screen-transition "Screen change selected for speech")
     ((app emacsvox-eat--mux-explanation (and explanation (pred stringp))) explanation)
     ((or 'collected-output 'screen-output) "Output selected for speech")
@@ -348,6 +356,7 @@ session names and application text."
            ;; foreground output, verbosity and the alternate output choice.
            ((memq emacsvox-eat--last-decision
                   '(typing input-movement deletion completion focus scroll
+                    program-progress program-wait program-result
                     editing-window-unconfirmed alternate-editing-off))
             (emacsvox-eat--decision-description emacsvox-eat--last-decision))
            ((not emacsvox-eat-autospeak) "Foreground output is off")
@@ -1051,9 +1060,7 @@ The command never captures mutable live terminal-buffer text."
             (emacsvox-eat-review--copy-data
              emacsvox-eat--last-completion-output))
            (focus (emacsvox-eat--freeze-focus emacsvox-eat--screen-snapshot emacsvox-eat--last-likely-focus))
-           (status
-            (emacsvox-eat-review--copy-data
-             emacsvox-eat--last-status-text))
+           (status (emacsvox-eat-review--copy-data (emacsvox-eat--review-status)))
            (selection (emacsvox-eat--profile-selection))
            (metadata
             (emacsvox-eat-review--copy-data

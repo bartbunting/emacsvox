@@ -32,6 +32,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-render)
+(require 'emacsvox-eat-program)
 (declare-function ghostel-cursor-point "ghostel" ())
 (declare-function ghostel-alt-screen-p "ghostel" ())
 (declare-function ghostel-last-prompt "ghostel-shell" ())
@@ -47,6 +48,8 @@
 (defvar ghostel--line-input-start)
 (defvar ghostel--line-input-end)
 (defvar ghostel-title)
+(defvar ghostel-status--title)
+(defvar ghostel--osc-title)
 
 (defvar-local emacsvox-ghostel--prompt nil
   "Last opaque Ghostel shell mark observed in this session.")
@@ -63,7 +66,9 @@
 
 (defun emacsvox-ghostel--started (buffer)
   "Associate the next shell result with the command in BUFFER."
-  (with-current-buffer buffer (setq emacsvox-ghostel--status 'running)))
+  (with-current-buffer buffer
+    (emacsvox-terminal--clear-program)
+    (setq emacsvox-ghostel--status 'running)))
 
 (defun emacsvox-ghostel--finished (buffer status)
   "Record STATUS when the shell reported a command start in BUFFER.
@@ -73,7 +78,10 @@ interrupt when cancelling a draft.  Neither starts a command."
     (setq emacsvox-ghostel--status
           (and (eq emacsvox-ghostel--status 'running) (integerp status)
                (if (zerop status) 'success 'failure)))
-    (when emacsvox-ghostel--status (emacsvox-terminal--command-result))))
+    (when emacsvox-ghostel--status
+      (unless (emacsvox-terminal--program-result-p emacsvox-ghostel--status)
+        (emacsvox-terminal--clear-program))
+      (emacsvox-terminal--command-result))))
 
 (defun emacsvox-ghostel--prompt-started ()
   "Forget an unfinished command if a new shell has replaced the old one."
@@ -118,7 +126,8 @@ interrupt when cancelling a draft.  Neither starts a command."
        begin end cursor (cons (cdr position) (car position))
        (cons ghostel--term-cols ghostel--term-rows)
        (if ghostel--cursor-style :block :invisible)
-       alternate ghostel-title (unless alternate emacsvox-ghostel--status)))))
+       alternate (if (bound-and-true-p ghostel-status--title) ghostel--osc-title ghostel-title)
+       (unless alternate emacsvox-ghostel--status)))))
 
 (defconst emacsvox-ghostel--adapter
   '(:name "Ghostel" :cursor emacsvox-ghostel--cursor :following emacsvox-ghostel--following-p
