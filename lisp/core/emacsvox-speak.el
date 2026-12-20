@@ -1637,22 +1637,35 @@ configure which media players get silenced or paused/resumed."
 
 ;;; Utility: Persist variable to a file:
 (defun emacsvox--persist-variable (var file)
-  "Persist variable  `var' to file `FILE'.
-Arranges for `VAR' to be restored when `file' is loaded."
+  "Save VAR so loading FILE restores its value.
+Keep visiting buffers open.  Return `unsaved-edits' if the file has
+unsaved changes, so a caller can decline a pending update too."
   (interactive)
   (when (and (not noninteractive) (boundp var))
-    (let ((buffer (find-file-noselect file))
-          (print-length nil)
-          (print-level nil))
-      (with-current-buffer buffer
-        (erase-buffer)
-        (insert ";;; Auto-generated. -*- lexical-binding: t; -*-\n\n")
-        (insert (format "(setq %s \n" var))
-        (if (listp (symbol-value var)) (insert "'"))
-        (pp (symbol-value var) (current-buffer))
-        (insert (format ") ;;; set %s\n\n" var))
-        (save-buffer)
-        (kill-buffer)))))
+    (let* ((value (symbol-value var))
+           (editor (find-buffer-visiting file))
+           (buffer (or editor (find-file-noselect file))))
+      (if (buffer-modified-p buffer)
+          (progn
+            (message "Save skipped. %s has unsaved edits" (file-name-nondirectory file))
+            'unsaved-edits)
+        (with-temp-buffer
+          (let ((print-length nil) (print-level nil)
+                (contents (current-buffer)))
+            (insert ";;; Auto-generated. -*- lexical-binding: t; -*-\n\n")
+            (insert (format "(setq %s \n" var))
+            (when (listp value) (insert "'"))
+            (pp value contents)
+            (insert (format ") ;;; set %s\n\n" var))
+            (with-current-buffer buffer
+              (save-restriction
+                (widen)
+                (atomic-change-group
+                  (replace-buffer-contents contents)
+                  (save-buffer))))))
+        (unless (or editor (buffer-modified-p buffer))
+          (kill-buffer buffer))
+        t))))
 
 ;;; Battery:
 (require 'battery "battery" 'no-error)

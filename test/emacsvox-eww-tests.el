@@ -3104,5 +3104,28 @@ With MULTI, supply a universal prefix.  Return speech and plans."
                (emacsvox-test--eww-output (lambda () (call-interactively #'eww-forward-url)))
                "Second"))))))))
 
+(ert-deftest emacsvox-eww-marks-save-keeps-unsaved-edits-and-working-marks ()
+  "Periodic saves skip unsaved edits.  Explicit changes report the conflict."
+  (ert-with-temp-directory directory
+    (let* ((noninteractive nil)
+           (emacsvox-eww-marks-file (expand-file-name "eww-marks" directory))
+           (emacsvox-eww-marks (make-hash-table :test #'equal))
+           (mark (make-emacsvox-eww-mark :type 'epub :book "book.epub"
+                                         :point 12 :name "Place"))
+           (editor (find-file-noselect emacsvox-eww-marks-file)))
+      (unwind-protect
+          (progn
+            (puthash "Place" mark emacsvox-eww-marks)
+            (with-current-buffer editor (insert ";; Manual edits\n"))
+            (emacsvox-eww-marks-save)
+            (should-error (emacsvox-eww-delete-mark "Place") :type 'user-error)
+            (should (eq (gethash "Place" emacsvox-eww-marks) mark))
+            (should-not (file-exists-p emacsvox-eww-marks-file))
+            (with-current-buffer editor
+              (should (buffer-modified-p))
+              (should (equal (buffer-string) ";; Manual edits\n"))))
+        (when (buffer-live-p editor)
+          (with-current-buffer editor (set-buffer-modified-p nil) (kill-buffer)))))))
+
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

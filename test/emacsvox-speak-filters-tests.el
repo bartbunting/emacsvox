@@ -9,6 +9,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'ert-x)
 (require 'emacsvox-speak)
 
 (ert-deftest emacsvox-speak-filters-preserve-text-and-other-properties ()
@@ -178,6 +179,64 @@
         (should (= (if (or (not ranges) (equal ranges '((6 8)))) 1 0)
                    (1- (length (split-string wire "hidden password")))))
         (should (get-text-property 5 'secret))))))
+
+(ert-deftest emacsvox-speak-filters-preserve-open-settings ()
+  "The exit hook and manual save both respect edits in an open file."
+  (require 'emacsvox-test-speech)
+  (ert-with-temp-directory directory
+    (let* ((emacsvox-speak-filter-persistent-store
+            (expand-file-name ".filters" directory))
+           (emacsvox-speak-filter-table (make-hash-table))
+           (noninteractive nil)
+           (emacsvox-speak-filters-loaded-p nil)
+           (kill-emacs-hook nil)
+           (emacsvox-speak-messages t)
+           (emacsvox-last-message nil)
+           (file emacsvox-speak-filter-persistent-store)
+           (initial ";; Before\n;; After\n"))
+      (with-temp-file file (insert initial))
+      (emacsvox-speak-load-filter-settings)
+      (emacsvox-speak-set-persistent-filter "text-mode" '((0 6)))
+      (let ((editor (find-file-noselect file)))
+        (unwind-protect
+            (progn
+              (with-current-buffer editor
+                (goto-char (point-min))
+                (insert ";; Manual change\n"))
+              (let ((out (emacsvox-test--command-output
+                          'emacsvox-speak-persist-filter-settings)))
+                (when (display-graphic-p)
+                  (should (string-search "has unsaved edits" (car out)))
+                  (should-not (string-search "Manual change" (car out)))))
+              (run-hooks 'kill-emacs-hook)
+              (should (buffer-live-p editor))
+              (with-temp-buffer
+                (insert-file-contents file)
+                (should (equal (buffer-string) initial)))
+              (with-current-buffer editor
+                (should (buffer-modified-p))
+                (should (equal (buffer-string) (concat ";; Manual change\n" initial)))
+                (save-buffer)
+                (narrow-to-region 1 (pos-eol)))
+              (emacsvox-speak-persist-filter-settings)
+              (should (buffer-live-p editor))
+              (with-current-buffer editor
+                (should-not (buffer-modified-p))
+                (widen)
+                (should-not (string-search ";; After" (buffer-string)))
+                (should (equal (buffer-string)
+                               (with-temp-buffer
+                                 (insert-file-contents file)
+                                 (buffer-string)))))
+              (setq emacsvox-speak-filter-table (make-hash-table)
+                    emacsvox-speak-filters-loaded-p nil)
+              (emacsvox-speak-load-filter-settings)
+              (should (equal (gethash 'text-mode emacsvox-speak-filter-table)
+                             '((0 6)))))
+          (when (buffer-live-p editor)
+            (with-current-buffer editor
+              (set-buffer-modified-p nil)
+              (kill-buffer))))))))
 
 (provide 'emacsvox-speak-filters-tests)
 ;;; emacsvox-speak-filters-tests.el ends here

@@ -2476,7 +2476,9 @@ Keep the working set intact if writing the file fails."
      ((gethash name updated) (remhash name updated))
      (t (user-error "No such EWW mark")))
     (let ((emacsvox-eww-marks updated))
-      (ems-with-messages-silenced (emacsvox-eww-marks-save)))
+      (when (eq (ems-with-messages-silenced (emacsvox-eww-marks-save))
+                'unsaved-edits)
+        (user-error "EWW marks file has unsaved edits")))
     (setq emacsvox-eww-marks updated)))
 
 (defun emacsvox-eww-add-mark (name)
