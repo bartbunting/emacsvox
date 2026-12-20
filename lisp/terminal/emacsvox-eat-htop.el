@@ -94,7 +94,8 @@ the first field when neither the command nor the PID is visible."
                (or (not memory-end) memory)
                (or (not command) name))
       (list :pid pid :cpu cpu :memory memory :name name :row row :command-index index
-            :selection-id (list pid name)))))
+            ;; A resize can clip the command without changing the process.
+            :selection-id (if pid (cons 'pid pid) (cons 'field name))))))
 
 (defun emacsvox-eat--process-summary (process name)
   "Report NAME and the visible measurements of PROCESS."

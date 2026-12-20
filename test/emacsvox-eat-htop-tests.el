@@ -155,18 +155,23 @@
            '(:speech "runner, PID 26, CPU 9.8 percent, memory 1.5 percent")))))
 
 (ert-deftest emacsvox-eat-top-main-screen-resize ()
-  "Keep the original prompt across a temporary resize during review."
-  (let ((table (emacsvox-eat-test--top (emacsvox-eat-test--top-row 17 "0.2" "worker") "")))
+  "Keep the same PID and prompt when a resize hides the command column."
+  (let* ((first (emacsvox-eat-test--top-row 17 "0.2" "worker"))
+         (table (emacsvox-eat-test--top first ""))
+         (short (emacsvox-eat-test--top (substring first 0 71) "" nil
+                                        (substring emacsvox-eat-test--top-header 0 71))))
     (dolist (prompt '("host$ " "other$ "))
       (emacsvox-eat-test--replay
        96 14
        (list "host$ top" '(:wait 100) '(:speech "host$ top") '(:key 13)
              table '(:wait 120)
              '(:speech "Top, 30 tasks, 1 running. worker, PID 17, CPU 0.2 percent, memory 1.5 percent")
-             (lambda () (emacsvox-eat-test--alternate-resize 10 96))
-             table '(:wait 120) '(:speech)
+             (lambda () (emacsvox-eat-test--alternate-resize 10 74))
+             short '(:wait 120) '(:speech)
              (lambda () (emacsvox-eat-test--alternate-resize 14 96))
              table '(:wait 120) '(:speech)
+             '(:key down) (emacsvox-eat-test--top (emacsvox-eat-test--top-row 17 "1.2" "worker") "")
+             '(:wait 120) '(:speech "worker, PID 17, CPU 1.2 percent, memory 1.5 percent")
              '(:key ?q) (concat "\e[?25h\e[14;1H\e[K" prompt) '(:wait 150)
              (if (equal prompt "host$ ") '(:speech "host$ ") '(:speech)))))))
 
