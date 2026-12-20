@@ -2069,10 +2069,8 @@ the visible spaces and tabs. Each tab counts as one character.
 Press @kbd{C-e C-M-@key{SPC}} to check your position in the gap. If a fold
 hides the middle of three spaces@comma{} the last one is “Space 2 of 2”.
 On the folded space itself@comma{} Emacsvox reports “Hidden text”.
-
-The position check uses message speech. If messages are silent
-or you repeat the same check@comma{} @kbd{C-e a} reads the latest message
-and copies it to the kill ring. This can change your next paste.
+Both commands answer each time you press them@comma{} even with message
+speech off. Neither changes your next paste.
 
 For a larger unit@comma{} @kbd{C-e [} reads the paragraph and
 @kbd{M-x emacsvox-speak-sentence @key{RET}} reads the sentence around point.
@@ -2421,9 +2419,14 @@ With a passage selected@comma{} press @kbd{C-x r s r} to copy it to register
 @code{r}. To cut it instead@comma{} press @kbd{C-u C-x r s r}. You hear the action@comma{}
 the character or line count and the register name. A cut also uses
 your deletion tone. Both commands leave the kill ring alone.
+
 At the destination@comma{} press @kbd{C-x r i r} to insert the text. Point
 ends after the insertion. Use @kbd{C-u C-x r i r} to leave point at
-the start instead.
+the start instead. In either case@comma{} you hear just the inserted
+text@comma{} with the @ref{Copying Text Between Buffers, , usual paste limit}. For a rectangle@comma{} Emacsvox reads
+the new pieces in row order and counts only those pieces towards
+the limit. If the register holds a string with no characters@comma{}
+you hear “Nothing pasted” without the paste sound.
 
 Emacs can display the full text of a register@comma{} including a word
 marked as secret. Emacsvox masks that word in speech and Recent
