@@ -33,6 +33,7 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 
 (require 'bibtex)
 
@@ -64,6 +65,73 @@
 (emacsvox-bibtex--define-after-advice bibtex-find-text
   (emacsvox-icon 'button)
   (emacsvox-speak-line))
+
+;;;  Field and entry history
+
+(defun emacsvox-bibtex--marked-text (text start end)
+  "Keep deliberate speech marks when TEXT copies START through END.
+BibTeX removes all properties.  Leave ordinary folds, buttons and
+fontification to the document that receives the copy."
+  (when (equal text (buffer-substring-no-properties start end))
+    (let ((mask (emacsvox-aural-source-substring start end))
+          (source (buffer-substring start end)))
+      (when (or (text-property-not-all 0 (length mask)
+                                       'emacsvox-aural--masked-password nil mask)
+                (text-property-not-all 0 (length source) 'personality nil source))
+        (with-temp-buffer
+          (insert text)
+          (emacsvox--restore-inserted-masks (point-min) mask)
+          (emacsvox--restore-inserted-voices (point-min) (point-max) source)
+          (setq text (buffer-string))))))
+  text)
+
+(defun emacsvox-bibtex--copy-field (original &rest args)
+  "Use ORIGINAL's own field bounds, including on repeated field transfers."
+  (let ((source (current-buffer))
+        (get-name (symbol-function 'bibtex-name-in-field))
+        (get-text (symbol-function 'bibtex-text-in-field-bounds)))
+    (cl-letf (((symbol-function 'bibtex-name-in-field)
+               (lambda (bounds &optional strip)
+                 (let ((name (funcall get-name bounds strip)))
+                   (if (or strip (not (eq source (current-buffer)))) name
+                     (emacsvox-bibtex--marked-text
+                      name (bibtex-start-of-name-in-field bounds)
+                      (bibtex-end-of-name-in-field bounds))))))
+              ((symbol-function 'bibtex-text-in-field-bounds)
+               (lambda (bounds &optional expand)
+                 (let ((text (funcall get-text bounds expand)))
+                   (if (or expand (not (eq source (current-buffer)))) text
+                     (emacsvox-bibtex--marked-text
+                      text (bibtex-start-of-text-in-field bounds)
+                      (bibtex-end-of-text-in-field bounds)))))))
+      (apply original args))))
+
+(advice-add 'bibtex-kill-field :around #'emacsvox-bibtex--copy-field)
+(advice-add 'bibtex-pop :around #'emacsvox-bibtex--copy-field)
+
+(defun emacsvox-bibtex--copy-entry (original &optional copy-only)
+  "Keep speech marks in the entry ORIGINAL puts on the BibTeX ring."
+  (let* ((ring bibtex-entry-kill-ring)
+         ;; BibTeX pushes the entry before deleting it.  A copy leaves
+         ;; the source in place, so we can check it after the command.
+         (remember
+          (lambda (start end)
+            (when (and bibtex-entry-kill-ring (not (eq ring bibtex-entry-kill-ring))
+                       (<= end (point-max)))
+              (setcar bibtex-entry-kill-ring
+                      (emacsvox-bibtex--marked-text
+                       (car bibtex-entry-kill-ring) start end)))))
+         (before-change-functions
+          (if copy-only before-change-functions
+            (cons remember before-change-functions))))
+    (prog1 (funcall original copy-only)
+      (when copy-only
+        (save-excursion
+          (save-match-data
+            (let ((start (bibtex-beginning-of-entry)))
+              (funcall remember start (+ start (length (car bibtex-entry-kill-ring)))))))))))
+
+(advice-add 'bibtex-kill-entry :around #'emacsvox-bibtex--copy-entry)
 
 ;;;  Advice record editing commands
 

@@ -122,5 +122,69 @@
       (nreverse events)
       '((icon open-object) line)))))
 
+(defun emacsvox-bibtex-test--records ()
+  "Insert two entries with one private word and one fold."
+  (bibtex-mode)
+  (setq-local voice-lock-mode t emacsvox-speak-messages nil
+              bibtex-field-kill-ring nil bibtex-entry-kill-ring nil
+              bibtex-field-kill-ring-yank-pointer nil
+              bibtex-entry-kill-ring-yank-pointer nil
+              bibtex-last-kill-command nil)
+  (insert "@Misc{orchard,\n  title = {"
+          (propertize "Apple" 'personality 'voice-animate)
+          " Pear " (propertize "Jam" 'personality 'inaudible)
+          "},\n  year = {2026}\n}\n\n"
+          "@Misc{market,\n  title = {Orange},\n  year = {2025}\n}\n")
+  (goto-char (point-min))
+  (search-forward "Apple")
+  (overlay-put (make-overlay (- (point) 5) (point)) 'invisible t)
+  (overlay-put (make-overlay (1+ (point)) (+ 5 (point))) 'secret t))
+
+(defun emacsvox-bibtex-test--review-copy ()
+  "The visible destination keeps the deliberate marks on each word."
+  (goto-char (point-max))
+  (search-backward "Apple Pear Jam")
+  (should-not (invisible-p (point)))
+  (let ((out (emacsvox-test--command-output 'emacsvox-speak-line)))
+    (should (string-search "Apple" (car out)))
+    (should (string-search "hidden password" (car out)))
+    (should-not (string-search "Jam" (car out)))
+    (dolist (part (cons (car out) (cddr out)))
+      (should-not (string-search "Pear" part)))
+    (should (eq 'voice-animate (get-text-property (point) 'personality)))))
+
+(ert-deftest emacsvox-bibtex-yank-keeps-only-deliberate-marks ()
+  "Check both BibTeX rings and both ways of copying without deleting."
+  (require 'emacsvox-test-speech)
+  (dolist (args '((bibtex-kill-field) (bibtex-kill-field (4))
+                  (bibtex-kill-entry) (bibtex-kill-entry (4))
+                  (bibtex-copy-field-as-kill) (bibtex-copy-entry-as-kill)))
+    (with-temp-buffer
+      (emacsvox-bibtex-test--records)
+      (let ((kill-ring '("OtherClipboard")))
+        (apply #'emacsvox-test--command-output args)
+        (goto-char (point-min))
+        (search-forward "Orange")
+        (emacsvox-test--command-output 'bibtex-yank)
+        (should (equal kill-ring '("OtherClipboard")))
+        (emacsvox-bibtex-test--review-copy)))))
+
+(ert-deftest emacsvox-bibtex-pop-keeps-the-source-fields-marks ()
+  "Copy the title directly from another entry in each direction."
+  (require 'emacsvox-test-speech)
+  (dolist (command '(bibtex-pop-previous bibtex-pop-next))
+    (with-temp-buffer
+      (emacsvox-bibtex-test--records)
+      (when (eq command 'bibtex-pop-next)
+        (goto-char (point-min))
+        (insert "@Misc{other,\n  title = {Orange}\n}\n\n")
+        (goto-char (point-min)))
+      (search-forward "Orange")
+      (emacsvox-test--command-output command)
+      (should (save-excursion (beginning-of-line) (search-forward "Apple" (pos-eol) t)))
+      (save-restriction
+        (narrow-to-region (pos-bol) (pos-eol))
+        (emacsvox-bibtex-test--review-copy)))))
+
 (provide 'emacsvox-bibtex-tests)
 ;;; emacsvox-bibtex-tests.el ends here
