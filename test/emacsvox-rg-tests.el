@@ -144,5 +144,60 @@ Use GROUPED filenames, JSON output and extra FLAGS.  Mute messages if QUIET."
               (should-not (cadr (emacsvox-test--command-output save))))))
       (when (buffer-live-p result) (kill-buffer result)))))
 
+(defun emacsvox-test--rg-file-step (command)
+  "Check the line and cue at the destination of COMMAND and return its identity."
+  (let* ((before (pos-bol))
+         (out (emacsvox-test--command-output command))
+         (wire (car out))
+         (plan (caadr out)))
+    (should-not (= before (pos-bol)))
+    (let ((row (thing-at-point 'line t)))
+      (should (string-match (rx (group (or "Red" "Gold" "Yellow")) " Pears") row))
+      (should (string-search (match-string 1 row) wire)))
+    (should (string-search "Pears" wire))
+    (should (string-search "/select-object." wire))
+    (should-not (string-match-p "^s$" wire (string-search "/select-object." wire)))
+    (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module) 'rg))
+    (should (memq 'focus-entered
+                  (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
+    (should (emacsvox-aural-concrete-plan-object-id plan))))
+
+(defun emacsvox-test--rg-file-boundary (command)
+  "Check that COMMAND does not confirm a file when it cannot advance."
+  (if (not rg-group-result)
+      (should-error (emacsvox-test--command-output command) :type 'user-error)
+    (let* ((before (pos-bol))
+           (wire (car (emacsvox-test--command-output command))))
+      (should (= before (pos-bol)))
+      (should-not (string-search "/select-object." wire))
+      (should-not (string-search "Pears" wire))
+      (should-not (string-search "default-directory" wire)))))
+
+(ert-deftest emacsvox-rg-file-keys-confirm-only-a-new-destination ()
+  "Follow grouped and ungrouped results and check the actual file steps."
+  (dolist (grouped '(t nil))
+    (emacsvox-test--rg-search
+     "Pears"
+     (lambda (_)
+       (let* ((next (key-binding (kbd "M-N")))
+              (prev (key-binding (kbd "M-P")))
+              (first (emacsvox-test--rg-file-step next))
+              (first-row (pos-bol))
+              (last (emacsvox-test--rg-file-step next)))
+         (should-not (equal first last))
+         (emacsvox-test--rg-file-boundary next)
+         ;; Ungrouped results can go back to the last match in the file.
+         (let ((back (emacsvox-test--rg-file-step prev)))
+           (should (eq (= first-row (pos-bol)) (equal first back)))
+           (should-not (equal last back)))
+         (emacsvox-test--rg-file-boundary prev)))
+     grouped t))
+  (emacsvox-test--rg-search
+   "Zucchini"
+   (lambda (_)
+     (dolist (cmd '(rg-next-file rg-prev-file))
+       (emacsvox-test--rg-file-boundary cmd)))
+   t t))
+
 (provide 'emacsvox-rg-tests)
 ;;; emacsvox-rg-tests.el ends here

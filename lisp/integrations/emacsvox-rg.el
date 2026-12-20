@@ -38,6 +38,7 @@
 (require 'emacsvox-aural-submission)
 (require 'rg "rg" 'no-error)
 
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (defvar rg-cur-search)
 (defvar rg-hit-count)
 (declare-function rg-search-full-command "rg-result")
@@ -64,22 +65,6 @@
 
 ;;;  Interactive Commands:
 
-(defvar emacsvox-rg--advice nil
-  "Current rg targets and their native advice functions.")
-(setq emacsvox-rg--advice nil)
-
-(defun emacsvox-rg--register-after-group (targets feedback)
-  "Define and register after advice for TARGETS using FEEDBACK."
-  (dolist (target targets)
-    (let ((advice-function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (eval
-       `(defun ,advice-function (&rest _)
-          ,(format "Provide speech feedback after `%s'." target)
-          (when (ems-interactive-p ',target)
-            (,feedback))))
-      (push (list target :after advice-function) emacsvox-rg--advice))))
-
 ;; The compilation sentinel owns the result, including searches rerun
 ;; from the results buffer.  The initiating command only starts a process.
 (defun emacsvox-rg--empty-search-p ()
@@ -91,14 +76,19 @@ A command edited at the confirmation prompt can use other exit codes."
        (eq (bound-and-true-p rg-hit-count) 0)
        (not (rg-search-full-command rg-cur-search))))
 
-(defun emacsvox-rg--file-feedback ()
-  "Speak the selected rg file."
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-line))
-
-(emacsvox-rg--register-after-group
- '(rg-next-file rg-prev-file)
- #'emacsvox-rg--file-feedback)
+(defun emacsvox-rg--file-around (original &rest args)
+  "Report the result reached by ORIGINAL with ARGS.
+Grouped searches can return normally without leaving the current row."
+  (if (not (or (ems-interactive-p 'rg-next-file) (ems-interactive-p 'rg-prev-file)))
+      (apply original args)
+    (let ((start (pos-bol)))
+      (prog1 (apply original args)
+        (unless (= start (pos-bol))
+          (let ((emacsvox-aural-submission-module 'rg)
+                (emacsvox-aural-submission-facts '(:events (focus-entered))))
+            (emacsvox-speak--present-physical-line
+             nil (list (emacsvox-aural-compatibility-icon 'select-object))
+             (list 'rg-match (pos-bol)))))))))
 
 (defun emacsvox-rg--save-around (original &rest args)
   "Confirm the results buffer that ORIGINAL renames with ARGS."
@@ -126,8 +116,12 @@ A command edited at the confirmation prompt can use other exit codes."
              :delivery-policy 'replaceable :replacement-key 'speaker
              :interruption-policy 'lane)))))))
 
-(dolist (target '(rg-save-search-as-name rg-save-search))
-  (push (list target :around #'emacsvox-rg--save-around) emacsvox-rg--advice))
+(defconst emacsvox-rg--advice
+  '((rg-next-file :around emacsvox-rg--file-around)
+    (rg-prev-file :around emacsvox-rg--file-around)
+    (rg-save-search-as-name :around emacsvox-rg--save-around)
+    (rg-save-search :around emacsvox-rg--save-around))
+  "Current rg targets and their native advice functions.")
 
 (defun emacsvox-rg--install-advice ()
   "Install native advice after rg loads."
