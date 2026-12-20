@@ -2041,6 +2041,8 @@ Use MODULE when the command identifies the source of the paste."
 
 ;;;  advice non-incremental searchers
 
+(add-hook 'minibuffer-setup-hook #'emacsvox-search--prepare-query)
+
 (advice-add 'funcall-interactively :around #'emacsvox-search--interactive-around
             '((name . emacsvox-search)))
 

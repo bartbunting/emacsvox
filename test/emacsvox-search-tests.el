@@ -2211,5 +2211,48 @@ KIND marks one word of the replacement.  RECALLED uses a saved pair."
                 ('voice-animate
                  (should (eq (get-text-property (+ (point) 2) 'personality) kind)))))))))))
 
+(ert-deftest emacsvox-nonincremental-graphical-pasted-query ()
+  "A search prompt must retain explicit protection for both hits and misses."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "A blue pearl here.\nB blue pearl there.")
+      (setq-local voice-lock-mode t emacsvox-speak-messages t)
+      (dolist (command '(search-forward re-search-backward word-search-forward
+                         nonincremental-search-forward nonincremental-re-search-forward))
+        (dolist (kind '(protected miss public))
+          (ert-info ((format "%s %s" command kind))
+            (goto-char (if (eq command 're-search-backward) (point-max) 1))
+            (let* ((kill-ring
+                    (list (concat "blue "
+                                  (pcase kind
+                                    ('protected (propertize "pearl" 'secret t))
+                                    ('miss (propertize "pearlx" 'secret t))
+                                    ('public (propertize "pearl" 'face 'bold))))))
+                   (kill-ring-yank-pointer kill-ring)
+                   (interprogram-cut-function nil) (interprogram-paste-function nil)
+                   (minibuffer-history nil) (search-ring nil) (regexp-search-ring nil)
+                   (unread-command-events (listify-key-sequence (kbd "C-y RET")))
+                   (out (emacsvox-test--command-output
+                         (lambda ()
+                           (interactive)
+                           (let ((this-command command))
+                             (condition-case err (call-interactively command)
+                               (search-failed (emacsvox-error-handler err nil command)))))))
+                   (wire (car out)))
+              (should-not unread-command-events)
+              (if (eq kind 'public)
+                  (progn
+                    (should (string-search "pearl" wire))
+                    (should-not (text-properties-at 5 (car minibuffer-history))))
+                (should (emacsvox-search--masked-p (car minibuffer-history)))
+                (dolist (s (list wire (nth 2 out) (nth 3 out)))
+                  (should-not (string-search "pearl" (downcase s))))
+                (if (eq kind 'miss)
+                    (should (string-search "Search failed" wire))
+                  (should (string-search "Hidden match" wire))
+                  (should (= (point) (if (eq command 're-search-backward) 22 13))))))))))))
+
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here

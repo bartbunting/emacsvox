@@ -85,6 +85,19 @@
     nonincremental-repeat-search-forward nonincremental-repeat-search-backward)
   "Commands that locate one nonincremental search result.")
 
+(defun emacsvox-search--retain-protected-query ()
+  "Keep properties in this prompt only while the query is protected."
+  (setq-local minibuffer-allow-text-properties
+              (emacsvox-search--masked-p (minibuffer-contents))))
+
+(defun emacsvox-search--prepare-query ()
+  "Protect pasted input to nonincremental search commands.
+Emacs reads their string arguments directly, bypassing Lisp readers.
+Keep ordinary search history plain unless properties were already enabled."
+  (when (and (memq this-command emacsvox-search--commands)
+             (not minibuffer-allow-text-properties))
+    (add-hook 'post-command-hook #'emacsvox-search--retain-protected-query nil t)))
+
 (defun emacsvox-search--command-query (command input)
   "Return the query used by COMMAND, including history for empty menu INPUT."
   (if (and (string-prefix-p "nonincremental-" (symbol-name command))
