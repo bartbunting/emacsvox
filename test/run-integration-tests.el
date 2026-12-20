@@ -28,6 +28,7 @@
     emacsvox-agent-shell-graphical-shared-speaker-focus
     emacsvox-agent-shell-graphical-pending-shared-speech
     emacsvox-agent-shell-streamed-output-graphical-reading
+    emacsvox-agent-shell-live-input-graphical-expansion-from-fold
     emacsvox-agent-shell-live-input-graphical-visual-speech
     emacsvox-agent-shell-live-input-graphical-wrapped-speech
     emacsvox-agent-shell-live-input-graphical-kill-owns-one-edit
