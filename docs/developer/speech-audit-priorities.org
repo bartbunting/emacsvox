@@ -242,9 +242,11 @@ Compare visible matches, the selected correction and inserted text.
 Try no match, failed replacement, a changed query, a repeat and a
 cancelled suggestion. Recheck Query Replace after a speech restart.
 
-Recheck changes in =advice-search=.
+The match voice remained Bolden after two speech restarts on both
+Emacs versions. Listen with a speech engine. Review the follow-ups
+for [[file:speech-audit-2.org::*Ispell completion and message checks][spelling checks]] and [[file:speech-audit-2.org::*Occur listings][Occur listings]].
 
-Check =ispell=. Follow up [[file:speech-audit-2.org::*RE Builder][RE Builder]], [[file:speech-audit-2.org::*Ripgrep results][rg]], [[file:speech-audit-2.org::*Folding a file in Deadgrep][Deadgrep]],
+Follow up [[file:speech-audit-2.org::*RE Builder][RE Builder]], [[file:speech-audit-2.org::*Ripgrep results][rg]], [[file:speech-audit-2.org::*Folding a file in Deadgrep][Deadgrep]],
 [[file:speech-audit-2.org::*Dictionary lookups][Dictionary]] and [[file:speech-audit-2.org::*SDCV lookups][SDCV]].
 
 * 3. Other documents and communication

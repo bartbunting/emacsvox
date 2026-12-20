@@ -46,8 +46,9 @@ The [[*Visibility review checks][visibility review checks]] cover the changes th
 The [[*Limits and acceptance][listening checks]] remain open.
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Check Query
-   Replace and Ispell. Continue with documents, communication and
-   development tools. Review [[*Character ranges and indentation][filter saves]] and [[*Evil paste][Evil paste]].
+   Replace and Ispell decisions under [[*Pasting a replacement][replacement prompts]] and
+   [[*Ispell completion and message checks][spelling checks]]. Continue with structured documents,
+   communication and development tools. Review [[*Character ranges and indentation][filter saves]] and [[*Evil paste][Evil paste]].
    Follow up
    [[*Reviewing recorded voices][Recent Feedback and recording]], [[*Editing repeated matches][editing repeated matches]],
    [[*Templates, typing and keyboard macros][templates and macros]], [[*File choosers and Ebuku][file choosers]], [[*Browse Kill Ring][Browse Kill Ring]],
@@ -4504,6 +4505,10 @@ The match voice changed from Animate to Bolden after a speech restart.
 The defaults now agree on Bolden. A fresh graphical startup and two
 restarts produced the same voice.  (=4e641428d=)
 
+The recheck used fresh graphical Emacs 30 and 31 with log-null.
+Both sent Bolden for the match at startup and after two speech
+restarts. Listen separately with the intended speech engine.
+
 ** Protected incremental search
 
 A pasted query could become audible during a failed extension, undo or
@@ -4579,6 +4584,24 @@ The destination mode still controls ordinary highlighting and
 folds. Checks on both Emacs versions covered 42 voice cases and
 122 cases with protected text. (=008284c14=)
 
+** Pasting a replacement
+
+Pasting a marked word at the second prompt or recalling a pair with
+=M-p= could expose it on later review. A mute or an explicit voice
+could disappear. Replace and Query Replace now carry the speech marks
+with the matching template while leaving source formatting behind.
+Try a partial mark, a case change and a regular expression.
+(=e24d805d8=)
+
+The keys =e= and =E= use another prompt. So does =\?= in a replacement.
+Check the resulting text and read the line after leaving the prompt.
+The same protections now apply there. (=1c7488c05=)
+
+Map Query Replace has a separate prompt for several replacements.
+It can rotate past a protected value, then read it on the next
+cycle. The pattern and replacement list now retain their individual
+marks. (=10fad1432=)
+
 ** Undo inside Query Replace
 
 Emacs saves the original letters without their text properties.
@@ -4652,6 +4675,15 @@ The listing now follows its own visibility. If you keep an active
 fold in the listing, speech skips just that part. Visiting the match
 uses the original buffer’s display. (=902a691d6=)
 
+A term pasted into the Occur prompt could lose its protection before
+Emacs built the list. Verify the query, matching lines, diagnostic
+records and the case with no results. (=10fad1432=)
+
+Decide how much of a literal match to read when just part of the
+query is marked. In a search for “blue pearl” with “pearl” marked,
+a whole line can still say “hidden text”. Test complex regular
+expressions separately.
+
 ** Collecting matching text
 
 An Occur collection can reorder or repeat parts of a match. A secret
@@ -4702,6 +4734,12 @@ when there is one.  (=9105072a4=)
 A direct search or a history repeat could quote a private term before
 the search began. Protection now starts when the interactive command
 collects its argument and continues through the result.  (=8b75f4d00=)
+
+The built-in interactive reader could drop marks before a direct
+search began. The prompt now retains properties while input needs
+protection. Try both directions and the menu commands. Check the
+actual error handler on a miss and verify that public history
+stays plain. (=a9c3481ad=)
 
 ** Nonincremental highlighting
 
@@ -6872,6 +6910,27 @@ interrupted check gives the resume keys only when a position
 remains available. The result is available to rules and Recent
 Feedback. Checks compared 129 commands on Emacs 30 and 31 and
 compiled Emacs 31, including typed replacements. (=2e275e355=)
+
+** Ispell completion and message checks
+
+=M-x ispell-complete-word= exposed a protected spelling in the
+no-match notice. Accepting a word could lose its mask and voice.
+Try the beginning or the middle of a word. Check the notice, =C-e a=,
+the kill ring and later review. Public letters remain readable when a
+fold no longer applies. (=db30b220b=)
+
+The completion prompt marked a correct prefix as an error. A shortened
+list called the choices corrections. Check the word, the numbered keys
+and the spoken choices. The input has index -1. Choices have distinct
+identities and positions, starting at zero. The same prompt in a real
+spelling check still identifies the error. (=6347e768a=)
+
+Decide whether to confirm the accepted completion and give =M-x ispell=
+the same final feedback as the buffer and region commands. With messages
+off, that entry point can leave the choices as the last thing spoken.
+Check =ispell-message= separately. In a draft, =x= can leave one
+region and continue to another. =X= aborts sending. Use a disposable
+draft and call the spelling command directly. No delivery is needed.
 
 ** Folds during spelling correction
 
