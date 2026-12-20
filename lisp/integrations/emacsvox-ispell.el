@@ -161,6 +161,10 @@ highest-ranked corrections and announces the total."
 (declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 (declare-function emacsvox--correction-voice "emacsvox-advice-editing")
 (declare-function emacsvox--apply-correction-voice "emacsvox-advice-editing")
+(declare-function emacsvox--restore-inserted-masks "emacsvox-advice-editing")
+(declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
+(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
+(declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
 
 (defun emacsvox-ispell--protect-insertion (start end _old)
   "Restore the voice and speech mask on a correction from START to END."
@@ -171,8 +175,20 @@ highest-ranked corrections and announces the total."
     (when (and (= at start)
                (equal (plist-get emacsvox-ispell--correction :replacement)
                       (buffer-substring-no-properties start end)))
-      (when (plist-get emacsvox-ispell--correction :word)
-        (emacsvox--protect-yanked-range start end 'hidden t))
+      (let* ((fragment (plist-get emacsvox-ispell--correction :fragment))
+             (case-fold-search t)
+             (position (and fragment
+                            (string-match-p (regexp-quote fragment)
+                                            (buffer-substring-no-properties start end)))))
+        ;; A completion can retain the typed letters inside a longer word.
+        ;; Keep surrounding public letters available for review.
+        (cond
+         (position
+          (let ((pos (+ start position)))
+            (emacsvox--restore-inserted-masks pos (emacsvox-aural--mask-passwords fragment))
+            (emacsvox--restore-inserted-voices pos (+ pos (length fragment)) fragment)))
+         ((plist-get emacsvox-ispell--correction :word)
+          (emacsvox--protect-yanked-range start end 'hidden t))))
       (emacsvox--apply-correction-voice
        start end (plist-get emacsvox-ispell--correction :voice)))))
 
@@ -181,12 +197,34 @@ highest-ranked corrections and announces the total."
 Word checking inserts before deleting.  Region checking deletes first.
 Watch for the actual insertion so the spell checker, abbreviations and
 other occurrences in a query replacement keep their original strings."
-  (if (not (memq target '(ispell-word ispell-region)))
+  (if (not (memq target '(ispell-word ispell-region ispell-complete-word)))
       (apply original arguments)
-    (let ((emacsvox-ispell--correction (list :buffer (current-buffer)))
+    (let ((emacsvox-ispell--correction
+           (list :buffer (current-buffer) :completion (eq target 'ispell-complete-word)))
           (after-change-functions (cons #'emacsvox-ispell--protect-insertion
                                         after-change-functions)))
       (apply original arguments))))
+
+(defun emacsvox-ispell--completion-word (result)
+  "Keep explicit speech marks on the word in a completion lookup RESULT.
+Ispell prints this word directly when no candidate matches."
+  (if (and (plist-get emacsvox-ispell--correction :completion)
+           (eq (current-buffer) (plist-get emacsvox-ispell--correction :buffer)))
+      (pcase-let ((`(,word ,start ,end) result))
+        (list (emacsvox--text-for-insertion
+               (emacsvox-advice-completion--typed-text word start end))
+              start end))
+    result))
+
+(advice-add 'ispell-get-word :filter-return
+            #'emacsvox-ispell--completion-word '((name . emacsvox)))
+
+(defun emacsvox--advice-ispell-complete-word-around (original &rest arguments)
+  "Keep speech marks through ORIGINAL's lookup and edit with ARGUMENTS."
+  (emacsvox-ispell--call 'ispell-complete-word original arguments))
+
+(advice-add 'ispell-complete-word :around
+            #'emacsvox--advice-ispell-complete-word-around '((name . emacsvox)))
 
 (defvar emacsvox--private-completion-source)
 
@@ -238,10 +276,12 @@ the word.  Pass REFRESH through to ORIGINAL on colour displays."
          (raw (cond (index (nth index choices))
                     ((eq value initial) word)
                     (t value))))
-    (when (and (or private voice) (stringp raw)
+    (when (and (or private voice (plist-get emacsvox-ispell--correction :completion))
+               (stringp raw)
                (eq (plist-get emacsvox-ispell--correction :buffer) (current-buffer)))
       (setq emacsvox-ispell--correction
             (list :buffer (current-buffer) :word (and private word)
+                  :fragment (and (plist-get emacsvox-ispell--correction :completion) word)
                   :replacement raw :voice voice
                   :start (if (markerp start) (marker-position start) start))))
     (cond ((not private) result)

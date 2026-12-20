@@ -22,6 +22,8 @@
     (ispell-comments-and-strings (&optional start end))
     (ispell-comment-or-string-at-point nil)
     (ispell-continue nil)
+    (ispell-complete-word (&optional interior-frag))
+    (ispell-get-word (following &optional extra-otherchars))
     (ispell-help nil)
     (ispell-buffer nil)
     (ispell-buffer-with-debug (&optional append))
@@ -32,6 +34,8 @@
 (defconst emacsvox-test--ispell-simple-advice
   '((ispell-command-loop
      :around emacsvox--advice-ispell-command-loop-around)
+    (ispell-complete-word :around emacsvox--advice-ispell-complete-word-around)
+    (ispell-get-word :filter-return emacsvox-ispell--completion-word)
     (ispell-help :before emacsvox--advice-ispell-help-before))
   "Directly migrated simple Ispell advice.")
 
@@ -626,6 +630,88 @@ If supplied, call CHECK in the source buffer after the command."
    (advice-member-p
     #'emacsvox--advice-ispell-word-around
     'ispell-word)))
+
+(defun emacsvox-test--ispell-complete (word command kind key check)
+  "Look up WORD with COMMAND.  Apply KIND, press KEY and run CHECK on speech."
+  (unless (and (executable-find "grep") (executable-find "hunspell")
+               (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+    (ert-skip "Needs grep and Hunspell with en_AU"))
+  (require 'emacsvox-test-speech)
+  (let* ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+         (ispell-process nil) (ispell-quit nil) (ispell-look-command nil)
+         (ispell-pdict-modified-p nil) (ispell-save-corrections-as-abbrevs nil)
+         (ispell-complete-word-dict
+          (make-temp-file "fruit-words" nil ".txt" "peach\npear\npearl\npears\n"))
+         (emacsvox-last-message nil))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (setq-local voice-lock-mode t emacsvox-speak-messages t)
+            (insert "Some " word " here.")
+            (goto-char (+ 6 (length word)))
+            (pcase kind
+              ('secret (put-text-property 6 (point) 'secret t))
+              ('overlay (overlay-put (make-overlay 6 (point)) 'secret t))
+              ('partial (put-text-property 7 9 'secret t))
+              ('fold (put-text-property 6 (point) 'invisible t))
+              ((or 'inaudible 'voice-animate) (put-text-property 6 (point) 'personality kind)))
+            (ispell-set-spellchecker-params)
+            (ispell-accept-buffer-local-defs)
+            (let* ((unread-command-events (delq nil (list key ?x 7)))
+                   (result (emacsvox-test--command-output command)))
+              (funcall check result (emacsvox-test--command-output #'emacsvox-speak-line)))))
+      (when (process-live-p ispell-process) (delete-process ispell-process))
+      (delete-file ispell-complete-word-dict))))
+
+(ert-deftest emacsvox-ispell-completion-keeps-marked-letters ()
+  "Keep the query private in the failure notice and on later line review."
+  (pcase-dolist (`(,word ,kind ,key ,value ,command)
+                 '(("peazz" secret nil "peazz" ispell-complete-word)
+                   ("eazz" overlay nil "eazz" ispell-complete-word-interior-frag)
+                   ("pear" secret ?1 "pearl" ispell-complete-word)
+                   ("earl" overlay ?0 "pearl" ispell-complete-word-interior-frag)))
+    (ert-info ((format "%s %s" command word))
+      (emacsvox-test--ispell-complete
+       word command kind key
+       (lambda (out review)
+         (should (equal (buffer-string) (format "Some %s here." value)))
+         (when (and (not key) (display-graphic-p))
+           (should (string-search "No match" (car out)))
+           (let* ((kill-ring nil) (kill-ring-yank-pointer nil)
+                  (interprogram-cut-function nil)
+                  (repeat (emacsvox-test--command-output #'emacsvox-speak-message-again)))
+             (should (string-search "No match" (car repeat)))
+             (should (string-search "hidden" (car repeat)))
+             (should-not (string-search word (car repeat)))
+             (should (string-search "hidden" (car kill-ring)))
+             (should-not (string-search word (car kill-ring)))))
+         (dolist (o (list out review))
+           (dolist (part (list (car o) (nth 2 o) (nth 3 o)))
+             (should-not (string-search word (downcase part)))))
+         (should (string-search "Some" (car review)))
+         (should (string-search "hidden" (car review)))
+         (should (string-search "here" (car review))))))))
+
+(ert-deftest emacsvox-ispell-completion-leaves-visible-letters-readable ()
+  "Check the visible result after completion, including partial masks and voices."
+  (dolist (kind '(plain fold partial voice-animate inaudible))
+    (ert-info ((symbol-name kind))
+      (emacsvox-test--ispell-complete
+       "pea" 'ispell-complete-word kind ?2
+       (lambda (_ review)
+         (should (equal (buffer-string) "Some pearl here."))
+         (let ((wire (car review)))
+           (pcase kind
+             ('partial
+              (should (string-search "hidden" wire))
+              (should (string-search "rl" wire))
+              (should-not (string-search "pea" wire)))
+             ('inaudible (should-not (string-search "pearl" wire)))
+             (_ (should (string-search "pearl" wire))))
+           (when (memq kind '(voice-animate inaudible))
+             (should-not (text-property-not-all 6 11 'personality kind))
+             (should-not (get-text-property 11 'personality)))))))))
 
 (provide 'emacsvox-ispell-tests)
 ;;; emacsvox-ispell-tests.el ends here
