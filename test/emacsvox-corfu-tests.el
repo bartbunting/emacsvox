@@ -781,8 +781,8 @@
         (should-not
          (string-search "Mango" (prin1-to-string emacsvox-aural-presentation-history)))))))
 
-(defun emacsvox-test--corfu-keys (keys input choices &optional preselect)
-  "Run KEYS against a real popup for INPUT and CHOICES with PRESELECT.
+(defun emacsvox-test--corfu-keys (keys input choices &optional preselect preview)
+  "Run KEYS in a popup for INPUT and CHOICES with PRESELECT and PREVIEW.
 Return a capture for each command.  Leave the final text for review."
   (unless (display-graphic-p) (ert-skip "Needs a graphical Corfu popup"))
   (let* ((completion-styles '(basic))
@@ -792,7 +792,7 @@ Return a capture for each command.  Leave the final text for review."
           (list (lambda () (list (point-min) (point) choices))))
          (corfu-auto nil) (corfu-on-exact-match nil)
          (corfu-preselect (or preselect 'first))
-         (corfu-cycle nil) (corfu-preview-current nil))
+         (corfu-cycle nil) (corfu-preview-current preview))
     (insert input)
     (use-local-map (make-sparse-keymap))
     (local-set-key [f9] #'completion-at-point)
@@ -805,6 +805,62 @@ Return a capture for each command.  Leave the final text for review."
          (cons "<f9>" keys))
       (when completion-in-region-mode (corfu-quit))
       (corfu-mode -1))))
+
+(ert-deftest emacsvox-corfu-graphical-expansion-and-acceptance ()
+  "Meta Tab can expand shared letters or accept a previewed choice."
+  (save-window-excursion
+    (dolist (preview '(nil insert))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let* ((steps (emacsvox-test--corfu-keys
+                       '("<down>" "M-TAB") "ap" '("apple" "apricot") 'first preview))
+               (out (car (last steps)))
+               (facts (emacsvox-aural-concrete-plan-facts (car (nth 1 out)))))
+          (should (= 1 (length (nth 1 out))))
+          (if preview
+              (progn
+                (should (equal (buffer-string) "apricot"))
+                (should (string-search "apricot" (car out)))
+                (should (equal '(accepted) (plist-get facts :events)))
+                (should (eq 1 (plist-get facts :completion-index))))
+            (should (equal (buffer-string) "ap"))
+            (should (string-search "No common expansion" (car out)))
+            (should (string-search "2 completions" (car out)))
+            (should-not (string-search "apricot" (car out)))
+            (should (equal '(operation-completed) (plist-get facts :events))))))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let* ((steps (emacsvox-test--corfu-keys
+                       '("DEL" "M-TAB" "M-TAB") "a" '("apple" "apply") 'first preview))
+               (expanded (nth 2 steps)) (unchanged (nth 3 steps)))
+          (should (equal (buffer-string) "appl"))
+          (should (string-search "appl" (car expanded)))
+          (should-not (string-search "apple" (car expanded)))
+          (should (string-search "No common expansion" (car unchanged)))
+          (cl-loop for out in (list expanded unchanged)
+                   for event in '(completion-input-updated operation-completed)
+                   do (should (= 1 (length (nth 1 out))))
+                   (should (string-search "2 completions" (car out)))
+                   (should (equal (list event)
+                                  (plist-get (emacsvox-aural-concrete-plan-facts (car (nth 1 out)))
+                                             :events)))))))))
+
+(ert-deftest emacsvox-corfu-graphical-empty-popup ()
+  "An empty popup gives the same warning on each explicit completion."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((corfu-quit-no-match nil)
+             (steps (emacsvox-test--corfu-keys
+                     '("z" "<down>" "TAB" "M-TAB" "TAB") "ap" '("apple" "apricot"))))
+        (should (equal (buffer-string) "apz"))
+        (dolist (out (cdr steps))
+          (should (string-search "No completions" (car out)))
+          (should (string-search "/warn-user." (car out)))
+          (should (= 1 (length (nth 1 out))))
+          (should (equal '(operation-failed)
+                         (plist-get (emacsvox-aural-concrete-plan-facts (car (nth 1 out)))
+                                    :events))))))))
 
 (ert-deftest emacsvox-corfu-graphical-choice-voice ()
   "Keep the choice's own voice or mute when accepting it and on review."

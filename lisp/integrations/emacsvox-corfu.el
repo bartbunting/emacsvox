@@ -47,6 +47,7 @@
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'corfu nil 'noerror)
+(declare-function corfu--preview-current-p "corfu" ())
 (declare-function emacsvox-speak--highlight-text "emacsvox-speak" (text start end voice))
 (declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 
@@ -231,6 +232,17 @@ INDEX snapshots a selection that Corfu may clear while completing."
       'large-movement
     'select-object))
 
+(defun emacsvox-corfu--no-completions ()
+  "Announce an empty popup once and remember it for the next update."
+  (emacsvox-corfu--submit
+   (emacsvox-corfu--voice "No completions" 'voice-annotate)
+   '(:role candidate :events (operation-failed))
+   'navigation 'warn-user)
+  (setq emacsvox-corfu--prev-candidate "No completions"
+        emacsvox-corfu--prev-index -1
+        emacsvox-corfu--prev-total 0
+        emacsvox-corfu--session-active-p t))
+
 (defun emacsvox-corfu--speak-candidate (&optional icon force snapshot)
   "Speak the current Corfu selection.
 
@@ -386,7 +398,14 @@ CHANGED-P is non-nil when common-prefix expansion changed the input."
   "Call ORIG-FUN with ARGS for TARGET and present its completion result."
   (let* ((interactive-p (and (ems-interactive-p target)
                              (not (emacsvox-corfu--protected-p))))
-         (selected (and interactive-p (emacsvox-corfu--choice)))
+         ;; Meta Tab expands the common prefix unless Corfu is
+         ;; previewing a candidate.  A highlighted row alone says
+         ;; nothing about which letters the command will insert.
+         (selected (and interactive-p
+                        (or (eq target 'corfu-complete)
+                            (and (fboundp 'corfu--preview-current-p)
+                                 (corfu--preview-current-p)))
+                        (emacsvox-corfu--choice)))
          (selected-index (and selected corfu--index))
          (markers (and interactive-p (emacsvox-corfu--completion-markers)))
          (before (and markers (emacsvox-corfu--marker-text markers)))
@@ -399,31 +418,27 @@ CHANGED-P is non-nil when common-prefix expansion changed the input."
                    (changed-p (and after (not (equal before after))))
                    (finished-p
                     (not (bound-and-true-p completion-in-region-mode))))
-              (if selected
+              (cond
+               ((and selected (or changed-p finished-p))
                 (emacsvox-corfu--submit
                  (emacsvox-corfu--format-choice selected after)
                  (emacsvox-corfu--candidate-facts
                   (if finished-p 'accepted 'completion-input-updated)
                   selected-index)
                  'state-change
-                 (if finished-p 'complete 'item))
+                 (if finished-p 'complete 'item)))
+               (finished-p
                 (emacsvox-corfu--submit
-                 (if finished-p
-                     (emacsvox-corfu--voice
-                      (or after before "Completion accepted")
-                      'voice-bolden)
-                   (emacsvox-corfu--expansion-text
-                    (or after before "") changed-p))
-                 (list
-                  :role 'candidate
-                  :events
-                  (list
-                   (cond
-                    (finished-p 'accepted)
-                    (changed-p 'completion-input-updated)
-                    (t 'operation-completed))))
-                 'state-change
-                 (if finished-p 'complete 'item)))))
+                 (emacsvox-corfu--voice (or after before "Completion accepted") 'voice-bolden)
+                 '(:role candidate :events (accepted)) 'state-change 'complete))
+               ((and (not changed-p) (zerop (emacsvox-corfu--total)))
+                (emacsvox-corfu--no-completions))
+               (t
+                (emacsvox-corfu--submit
+                 (emacsvox-corfu--expansion-text (or after before "") changed-p)
+                 (list :role 'candidate
+                       :events (list (if changed-p 'completion-input-updated 'operation-completed)))
+                 'state-change 'item)))))
           (setq emacsvox-corfu--prev-total (emacsvox-corfu--total))
           result)
       (emacsvox-corfu--clear-markers markers))))
@@ -524,18 +539,7 @@ candidate count.  Consuming the interactive marker prevents generic
         (setq emacsvox-corfu--prev-total
               (emacsvox-corfu--total)))
     (unless (equal emacsvox-corfu--prev-candidate "No completions")
-      (let ((text
-             (emacsvox-corfu--voice
-              "No completions" 'voice-annotate)))
-        (emacsvox-corfu--submit
-         text
-         '(:role candidate :events (operation-failed))
-         'navigation
-         'warn-user)
-        (setq emacsvox-corfu--prev-candidate "No completions"
-              emacsvox-corfu--prev-index -1
-              emacsvox-corfu--prev-total 0
-              emacsvox-corfu--session-active-p t)))))
+      (emacsvox-corfu--no-completions))))
 
 (defconst emacsvox-corfu--advice
   (append
