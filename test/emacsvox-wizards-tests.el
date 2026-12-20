@@ -225,21 +225,26 @@
          (tts-program "log-null") (tts-quiet nil)
          (emacsvox-play-program nil) (emacsvox-speak-messages nil)
          (emacs-lisp-mode-hook (list (lambda () (setq-local emacsvox-use-icons t))))
-         events)
+         events spoken)
     (unwind-protect
         (save-window-excursion
           (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
                     ((symbol-function 'process-send-string)
                      (lambda (p text)
                        (when (eq p tts-speaker-process)
-                         (cond
-                          ((equal text "s\n") (push 'stop events))
-                          ((string-search "open-object" text) (push 'open events))
-                          ((string-search "emacsvox:Eval" text) (push 'name events)))))))
+                         ;; A capital cue can separate the two parts of the name.
+                         (dolist (line (split-string text "\n" t))
+                           (cond
+                            ((equal line "s") (push 'stop events))
+                            ((string-search "open-object" line) (push 'open events))
+                            ((string-match "^q {\\(.*\\) }$" line)
+                             (unless spoken (push 'speech events))
+                             (push (match-string 1 line) spoken))))))))
             (funcall-interactively (key-binding (kbd "ESC M-:")) '(list 4 5))
             (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
             (should (string-search "(4 5)" (buffer-string)))
-            (should (equal (nreverse events) '(stop open name)))))
+            (should (equal (nreverse events) '(stop open speech)))
+            (should (string-search "*emacsvox:Eval*" (apply #'concat (nreverse spoken))))))
       (delete-process tts-speaker-process)
       (when-let* ((buffer (get-buffer "*emacsvox:Eval*"))) (kill-buffer buffer)))))
 

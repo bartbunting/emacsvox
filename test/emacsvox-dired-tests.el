@@ -2031,6 +2031,8 @@
   (let* ((dir (make-temp-file "dired-tab" t))
          (file (expand-file-name "Project-First-Chapter.txt" dir))
          (dired-listing-switches "-al") (dired-filename-display-length 10)
+         ;; Compare the literal permission bits even for a private file.
+         (tts-cleanup-repeats nil)
          (tts-speaker-process (make-pipe-process :name "dired-fields" :noquery t))
          (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
          (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
@@ -2770,6 +2772,8 @@
   (let* ((root (make-temp-file "dired-backtab" t))
          (first (expand-file-name "Alpha" root))
          (second (expand-file-name "Beta" root))
+         ;; Repeated dashes in permissions would otherwise become a count.
+         (tts-cleanup-repeats nil)
          (tts-speaker-process (make-pipe-process :name "dired-backtab" :noquery t))
          (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
          (emacsvox-speak-messages nil) (emacsvox-play-program nil)
