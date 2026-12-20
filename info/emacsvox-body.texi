@@ -5539,9 +5539,9 @@ Their @kbd{E} opens the shared tone editor for volume@comma{} waveform@comma{} s
 Boundary/warning and large movement instead choose replacement earcons.
 Changing those named earcons affects every use@comma{} including warnings elsewhere.
 
-Under @emph{Vim words in EAT}@comma{} choose @kbd{[} for a hidden start or @kbd{]} for a hidden
-end. The start cue precedes the visible part of the word and the end cue
-follows it. Use @kbd{t} to edit the spoken label@comma{} @kbd{e} to choose an earcon@comma{} or
+Under @emph{Vim words in EAT and Ghostel}@comma{} choose @kbd{[} for a hidden start or @kbd{]}
+for a hidden end. The start cue precedes the visible part of the word.
+The end cue follows it. Use @kbd{t} to edit the label@comma{} @kbd{e} to choose an earcon@comma{} or
 @kbd{E} to design a tone. With @kbd{n} you hear just the visible part of the word.
 
 Each cue retains a global draft. @kbd{@key{SPC}} auditions it@comma{} @kbd{s} stops@comma{} @kbd{n} silences
@@ -6565,8 +6565,9 @@ other speech backends. Zero volume does not disable notification recording.
 
 @kbd{C-e S} opens focused settings directly where available. Alternatively use
 @kbd{C-e H j} or @kbd{C-e H . j}. In that integration menu@comma{} @kbd{s} invokes a local Agent
-Shell speech-level chooser or EAT/comint autospeak control@comma{} @kbd{c} opens the
-source integration's settings@comma{} and @kbd{a} chooses among loaded integrations.
+Shell speech-level chooser or toggles automatic speech in EAT@comma{} Ghostel
+or Shell/comint. Press @kbd{c} for the source integration's settings or @kbd{a}
+to choose among loaded integrations.
 Settings search uses the same rule: installed packages appear only after you
 load them@comma{} for example by opening their application. Discovery does not load
 packages to reveal their settings. Cancelling returns to the same entry.
@@ -6578,7 +6579,7 @@ boundaries; the application chapters give the complete workflows.
 
 @enumerate
 @item
-@anchor{Shell/comint and EAT}Shell/comint and EAT
+@anchor{Shell/comint EAT and Ghostel}Shell/comint@comma{} EAT and Ghostel
 
 
 Shell/comint's settings belong to the captured buffer for its lifetime and
@@ -6588,11 +6589,12 @@ and @code{monitoring}.
 Choosing Shell/comint from another buffer explains the required context and
 leaves its controls unavailable.
 
-EAT changes also belong to the captured terminal@comma{} including when opened from
-frozen review. Press @kbd{w} to save defaults for foreground speech@comma{} monitoring@comma{}
-prompt feedback@comma{} verbosity and running output. Terminals with local
-overrides keep them. Background monitoring works independently of
-foreground speech and never reads background content. Follow
+In EAT and @ref{Ghostel Terminal Access,Ghostel,,emacsvox,}@comma{} changes apply to the captured terminal@comma{} even from
+frozen review. Press @kbd{w} to save defaults for both packages together.
+This saves foreground speech@comma{} monitoring@comma{} prompt feedback@comma{} verbosity
+and running output. Terminals with local overrides keep them.
+Background monitoring works independently of foreground speech
+and never reads background content. Follow
 @ref{EAT Feedback Preferences,Adjust and save terminal feedback,,emacsvox,} for the controls and their conditions.
 
 @item
@@ -7231,7 +7233,7 @@ Start here to @ref{Working With Files, , work with files}@comma{} @ref{Document 
 question while reading@comma{} see @ref{Answering Emacs Prompts, , Answer a prompt and return to your work}.
 
 For a longer session in one application@comma{} go directly to @ref{Notmuch Mail, , Notmuch Mail}@comma{}
-@ref{Agent Shell, , Agent Shell}@comma{} @ref{EAT Terminal Access, , EAT}@comma{} or @ref{Running Terminal Based Applications, , Term}. Each guide explains what you hear
+@ref{Agent Shell, , Agent Shell}@comma{} @ref{EAT Terminal Access, , EAT}@comma{} @ref{Ghostel Terminal Access,Ghostel,,emacsvox,} or @ref{Running Terminal Based Applications, , Term}. Each guide explains what you hear
 as you work and how to recover your place. For other integrations@comma{} look up
 the module in the @ref{Emacsvox Commands And Options,Emacsvox Reference Manual,,emacsvox-reference,} and use the application's
 own help for its editing commands.
@@ -8397,11 +8399,11 @@ shared reader retains its own title and speaking preferences.
 
 @subsection Terminal Applications
 
-Use @kbd{M-x shell} for ordinary line-oriented shell commands. For a full terminal@comma{}
-follow @ref{EAT Terminal Access, , EAT Terminal Access}@comma{} or use built-in
-@ref{Running Terminal Based Applications, , Term} when no additional package is wanted. Their input@comma{} review@comma{} and
-asynchronous feedback models differ; choose the appropriate chapter rather
-than transferring terminal keys from one application to another.
+Use @kbd{M-x shell} for ordinary line-oriented shell commands. For a full
+terminal@comma{} @ref{EAT Terminal Access, , EAT} and @ref{Ghostel Terminal Access,Ghostel,,emacsvox,} share speech settings and screen review.
+Follow the guide for the terminal you use to check which keys reach
+the program. Emacs also includes @ref{Running Terminal Based Applications, , Term}@comma{} with its own input and review
+commands.
 
 In Shell/comint@comma{} @kbd{C-e S} opens focused speech settings. @kbd{s} toggles automatic
 output speech and @kbd{b} toggles background monitoring. Background reading needs
@@ -9991,8 +9993,9 @@ inspect the program's internal state or supply its completion choices.
 Use @kbd{C-e q l} to check the row at the terminal cursor. Press @kbd{C-e q w}
 to hear how the terminal is divided and @kbd{C-e q b} to read the active
 pane@comma{} page or control. For a fixed copy of the whole screen@comma{} press
-@kbd{C-e q r} and then @kbd{q} to return. Use @kbd{C-e S} for EAT speech settings.
-The menu keys apply only while the menu is open.
+@kbd{C-e q r} and then @kbd{q} to return. Press @kbd{C-e S} for terminal speech
+settings. @ref{Ghostel Terminal Access,Ghostel,,emacsvox,} shares these review commands and settings.
+Its own input modes and keys differ from EAT's.
 
 @menu
 * Choose an input mode: EAT Input Modes.  Decide which keys reach Emacs and which reach the terminal program.
@@ -10586,8 +10589,10 @@ foreground autospeak nor reads background content.
 
 @subsection Adjust and save focused terminal settings
 
-Use @kbd{C-e S} or @kbd{C-e H j c} from EAT or its frozen review. @kbd{C-e H j a} opens
-the integration chooser@comma{} and @kbd{C-e H /} finds individual controls.
+Use @kbd{C-e S} or @kbd{C-e H j c} from EAT@comma{} @ref{Ghostel Terminal Access,Ghostel,,emacsvox,} or a frozen review of
+either terminal. The menu names both packages. Its keys apply only
+while the menu is open. @kbd{C-e H j a} opens the integration chooser and
+@kbd{C-e H /} finds individual controls.
 
 @itemize
 @item
@@ -10625,16 +10630,17 @@ terminal.
 
 Press @kbd{c} for @ref{Sounds And Space,Line and boundary cues,,emacsvox,}@comma{} including the cues for parts of a
 Vim word that are off screen. These settings apply across Emacsvox.
-Press @kbd{q} to return to the EAT menu.
+Press @kbd{q} to return to the terminal menu.
 
-Use @kbd{w} to save defaults for foreground speech@comma{} monitoring@comma{} prompt
-feedback@comma{} verbosity and running output through Customize. Terminals
+Press @kbd{w} to save the current terminal's foreground speech@comma{} monitoring@comma{}
+prompt feedback@comma{} verbosity and running output as defaults for both
+EAT and Ghostel. Customize saves these five values together. Terminals
 with local overrides keep them. Others inherit the new defaults.
-Save defaults leaves out the application profile and both
-alternate-screen choices. @kbd{A} opens advanced EAT settings and @kbd{q}
-there returns to the focused menu.
+The application profile and both alternate-screen choices stay local.
+Press @kbd{A} for advanced settings. The shared options in Customize have
+names beginning with @code{emacsvox-eat-}. Press @kbd{q} there to return.
 
-In the EAT menu@comma{} @kbd{q} returns to the originating menu entry. If you
+In the terminal menu@comma{} @kbd{q} returns to the originating menu entry. If you
 opened it with @kbd{C-e S}@comma{} @kbd{q} closes the menu and announces the restored
 buffer and mode with a close cue. @kbd{C-q} closes all open settings menus.
 
@@ -11923,6 +11929,121 @@ process-exit feedback@comma{} and identifies the exit as an Eshell visual comman
 EAT and Eshell still own window return. In particular@comma{}
 @code{eshell-destroy-buffer-when-process-dies} determines whether a successful
 visual-command buffer is killed and Eshell restored; Emacsvox does not change it.
+
+@node Ghostel Terminal Access
+@chapter Speech access to Ghostel
+
+@cindex Ghostel terminal emulator
+@cindex terminal accessibility, Ghostel
+@findex ghostel
+@kindex C-e q (Ghostel review)
+@kindex C-e S (Ghostel settings)
+
+Ghostel runs a terminal in an Emacs buffer. Choose it when you want
+a native terminal renderer with the same screen review@comma{} application
+profiles and speech settings as @ref{EAT Terminal Access,EAT,,emacsvox,}. You can use either package
+on its own or keep both open.
+
+@section Start a terminal and check speech
+
+Install @code{ghostel} from MELPA and run @kbd{M-x ghostel @key{RET}}. Emacsvox
+enables speech when Ghostel loads. Ghostel also needs a native module
+for your system. If it is missing@comma{} Ghostel normally offers to download
+a prebuilt module with @kbd{d}@comma{} compile one with Zig using @kbd{c}@comma{} or skip
+installation with @kbd{s}. If you skip@comma{} install the module before starting
+a terminal. See the @uref{https://dakra.github.io/ghostel/, Ghostel manual} for supported systems and setup.
+
+With the default speech settings@comma{} try the following in a local Bash
+shell.
+
+@enumerate
+@item
+Type @code{echo hello} and press @kbd{@key{RET}}. Listen for the reply and then
+your shell prompt.
+@item
+Type @code{clear} and press @kbd{@key{RET}}. You should hear the prompt again.
+Press @kbd{C-e q p} to repeat the last prompt marked by the shell.
+@item
+Press Up to hear the previous command and Down to return to
+empty input. Press @kbd{C-e q l} to check the terminal cursor row.
+@end enumerate
+
+Ghostel can mark prompts@comma{} input and command results in Bash@comma{} Zsh@comma{}
+Fish and Nushell. Emacsvox uses those marks to separate your command
+from its reply. It announces a failure when the shell reports both
+the start of a command and a failed result. In a remote shell or
+inside a multiplexer those marks may be missing. Speech then depends
+on what Emacsvox can recognise on the screen.
+
+@section Send keys or edit a draft
+
+@kindex C-q C-e (Ghostel)
+@kindex C-c C-j (Ghostel)
+
+Ghostel starts in semi-character mode by default. Most keys@comma{}
+including @kbd{@key{TAB}} and the arrows@comma{} go to the terminal. Emacsvox keeps
+@kbd{C-e} as the speech prefix. Press @kbd{C-q C-e} to send a literal Control-e
+to the shell. Use @kbd{C-c C-c} to interrupt a running command.
+
+Press @kbd{C-c M-d} for character mode when an application needs more
+keys. The speech prefix still works. Press @kbd{M-@key{RET}} to return to
+semi-character mode.
+
+Press @kbd{C-c C-l} to compose a line with Emacs editing commands.
+@kbd{@key{TAB}} now completes in Emacs. @kbd{M-p} and @kbd{M-n} recall entries from
+Ghostel's line history and read the draft you reach. @kbd{@key{RET}} submits
+the line.
+
+Press @kbd{C-c C-j} to return to semi-character mode. Ghostel passes the
+draft to the terminal without adding Return. You can keep editing a
+single line at the shell prompt. Newlines already in a draft can run
+commands. To discard a draft at an idle Bash prompt@comma{} press @kbd{C-c C-c}
+in line mode before switching back. This sends Control-c to the shell.
+
+To visit a previous or next marked prompt@comma{} use @kbd{C-c M-p} or
+@kbd{C-c M-n} in semi-character mode. Ghostel enters read-only navigation
+and Emacsvox reads the row you reach. Press @kbd{C-c C-j} to type at the
+live prompt again. Automatic speech follows the live cursor or draft
+while the terminal has focus.
+
+@section Review output and work in a pane
+
+Try @code{less /etc/services} in a semi-character terminal on GNU/Linux.
+When Emacsvox recognises the pager@comma{} it reads the visible page.
+Press @kbd{@key{RET}} for one more line@comma{} @kbd{@key{SPC}} for the next page or @kbd{q} to quit.
+Press @kbd{C-e q b} to hear the active page@comma{} pane or question again.
+
+In tmux@comma{} split with @kbd{C-b "} (double quote) and move to the next pane
+with @kbd{C-b o}. Listen for the position and window name. Press @kbd{C-e q w}
+to check the layout and the selected pane. Recognition depends on
+visible borders and status information. GNU Screen needs a visible
+caption for reliable window identification. See
+@ref{EAT Full-screen Applications,full-screen applications,,emacsvox,} for the shared
+multiplexer controls and the Automatic@comma{} Terminal@comma{} Vim and Nano
+profiles on @kbd{C-e q a}.
+
+If speech misses something@comma{} press @kbd{C-e q e} to hear the last decision.
+Use @kbd{C-e q r} to read a frozen copy of the screen and @kbd{q} to return.
+For older output@comma{} press @kbd{C-c C-t} in semi-character mode to enter
+Ghostel's own copy mode and browse scrollback. Press @kbd{C-c C-j} to
+resume. Ghostel can combine several updates into one redraw or defer
+drawing a hidden buffer. Automatic speech can miss text that has
+already scrolled away. See @ref{EAT Screen Review,terminal screen review,,emacsvox,} for more commands.
+
+@section Adjust speech and protect sensitive text
+
+Press @kbd{C-e S} to open the EAT and Ghostel settings for this terminal.
+For example@comma{} press @kbd{p} to choose prompt feedback or @kbd{r} to choose
+how to hear output while a command runs. Use @kbd{w} only if you want to
+@ref{EAT Feedback Preferences,save the five shared defaults,,emacsvox,} for both packages. To pause automatic
+interpretation temporarily@comma{} press @kbd{C-e q z}. Press it again to resume.
+
+When Ghostel detects a password request@comma{} its default handler asks for
+the password in the Emacs minibuffer. Check where input will go before
+typing. Some programs send text to the terminal and ask the renderer
+to conceal it. Ghostel 0.69.0 can display that text as ordinary
+characters. Emacsvox can then speak it@comma{} and speech logs that record
+text can retain it. Use a protected password prompt for secrets.
 
 @node Running Terminal Based Applications
 @chapter Term Terminal Access
@@ -14138,8 +14259,10 @@ completion feedback. Explicit full-detail reading bypasses automatic bounds.
 @ref{EAT Terminal Completion,Hear a terminal's completion candidates,,emacsvox,}: keep terminal-side completion
 separate from Emacs completion and inspect retained candidates when needed.
 @item
-@ref{EAT Screen Review,Review terminal output without sending input,,emacsvox,}: use EAT's frozen review for
-a retained screen. @ref{Reviewing The Term Screen,Term review,,emacsvox,} follows a different@comma{} live-buffer model.
+@ref{Ghostel Terminal Access,Start a Ghostel terminal,,emacsvox,} and send a literal Control-e to the shell.
+@item
+@ref{EAT Screen Review,Review terminal output without sending input,,emacsvox,} in a frozen copy of an
+EAT or Ghostel screen. @ref{Reviewing The Term Screen,Term review,,emacsvox,} uses the live buffer.
 @item
 @ref{Nano in EAT,Edit with GNU nano in a terminal,,emacsvox,} and check the file name before saving.
 @item

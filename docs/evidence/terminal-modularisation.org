@@ -801,6 +801,10 @@ two results and prompt without repeating the commands.
 
 * Other terminals
 
+The [[file:ghostel.org][Ghostel evaluation]] covers the first additional terminal to use
+the shared readers in ordinary Emacsvox sessions. The earlier
+comparisons below used temporary adapters.
+
 ** Comparing displays
 
 With EAT and its speech code unloaded, two temporary graphical

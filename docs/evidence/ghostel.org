@@ -1,0 +1,286 @@
+#+title: Ghostel with Emacsvox
+#+date: 20 December 2026
+
+* Recommendation
+
+Use Ghostel as an optional terminal, especially for large bursts of
+output. The first reply to a short command reached the speech layer
+about 24 milliseconds sooner than in EAT. A 1 MiB burst made a
+larger difference. The next prompt reached the speech layer in about
+0.14 seconds in Ghostel and 1.90 seconds in EAT.
+
+Keep EAT available. It needs no native module, and the patched EAT
+build recognises concealed text that Ghostel 0.69.0 exposed as ordinary
+text. For applications that rely on terminal concealment, this difference
+matters more than throughput.
+
+The [[file:../manual/chapters/ghostel.org][Ghostel guide]] covers installation, keys, spoken feedback and
+recovery. Emacsvox enables speech when Ghostel loads. Ghostel handles
+installation of its native module on first use.
+
+* What was measured
+
+These are local measurements on x86-64 Linux under WSL2 with Emacs
+31.0.90. The Ghostel package was MELPA 20261219.2159 at
+[[https://github.com/dakra/ghostel/tree/3bfc0ccba4e882d72e82bd319484700f1bdffddd][3bfc0ccba4e8]]. The native module came from the
+[[https://github.com/dakra/ghostel/releases/tag/v0.69.0][0.69.0 release]]. Its SHA-256 matched the release asset metadata.
+The comparison used the installed EAT 0.9.4 with the [[file:eat-audit.org][local display fixes]].
+The [[https://github.com/dakra/ghostel/blob/3bfc0ccba4e882d72e82bd319484700f1bdffddd/README.org#performance][upstream measurements]] use different hardware and Emacs.
+
+** From Return to a visible result and speech
+
+An Xvfb session ran each emulator in a fresh Emacs with a 94-column,
+23-row terminal, an interactive Bash shell, prompt integration and
+semi-character input. Ghostel used its default native pseudo-terminal.
+The speech runs used compiled Emacsvox, Omnivox and eSpeak with audio
+routed to a null device. No test required a desktop sound device.
+
+The table gives medians in milliseconds from sending Return. Display
+time includes checking the prompt and asking Emacs to redisplay. Reply
+and prompt times end at the first corresponding submission by the
+terminal reader. Omnivox synthesis, audio queues and listening time
+come later.
+
+| Measurement                               | Ghostel |    EAT |
+|-------------------------------------------+---------+--------|
+| Short reply displayed, speech off         |     3.0 |   31.7 |
+| Short reply displayed, speech on          |     4.0 |   30.2 |
+| Short reply submitted                     |    63.3 |   87.6 |
+| Prompt after short reply submitted        |    69.2 |  104.7 |
+| Burst finished on screen, speech off      |    44.8 |  519.3 |
+| Burst finished on screen, speech on       |    73.9 | 1838.6 |
+| Prompt after burst submitted              |   136.8 | 1897.8 |
+
+The short command printed =alpha= once. The burst used =cat= to
+print 16,384 lines of 63 ASCII letters and a newline, followed by a
+separate =DONE.= line. Each trial checked the expected last row above
+the prompt. There were 30 short commands and six bursts per terminal
+after warm-up. Every timed speech trial produced both a reply and a
+prompt submission.
+
+The table uses the speech figures from a run with EAT first, after
+the line-mode corrections. For short replies, the times to speech
+submission overlapped. They ranged from 62 to 94 milliseconds in
+Ghostel and 84 to 107 in EAT. After a burst, the prompt reached the
+speech layer in 106 to 176 milliseconds in Ghostel and 1,701 to
+2,150 in EAT. In an earlier run with Ghostel first, the median times
+after a burst were 162 milliseconds for Ghostel and 1,761 for EAT.
+
+These figures describe one installation. EAT batches redraws and
+the speech reader waits briefly for a stable result. Those waits
+account for part of the time people experience on short commands.
+Large bursts also exercise how much work the emulator and reader do
+for intermediate redraws. Ghostel can combine many changes into a
+single paint. A quick return to the prompt says little about how many
+individual lines survived for review. For a complete record, redirect
+the output to a file.
+
+** Common process path
+
+The [[https://github.com/dakra/ghostel/blob/3bfc0ccba4e882d72e82bd319484700f1bdffddd/bench/ghostel-bench.el][upstream benchmark]] provided a separate comparison without speech.
+Both backends read a 1 MiB file from =cat= through an Emacs
+process pipe in an 80-column, 24-row batch terminal. This removes
+Ghostel's usual local native process advantage. The median rates from
+three runs with alternating order were as follows.
+
+| Input               | Ghostel, MiB/s | EAT, MiB/s |
+|---------------------+----------------+------------|
+| Plain ASCII         |           67.8 |        4.3 |
+| URLs and file paths |           59.1 |        3.1 |
+
+The two cases were =plain= and =urls= in =ghostel-bench--run-one-e2e=.
+The harness warmed up and ran at least three iterations for at least
+0.45 seconds per sample. Ghostel link detection was enabled. The
+harness passes 1,000 times 1,024 bytes of scrollback to Ghostel and
+leaves EAT's limit at its default. The graphical comparison also kept
+the packages' own scrollback settings. Neither comparison controls
+memory consumption.
+
+* How the integration works
+
+The [[file:../../lisp/terminal/emacsvox-ghostel.el][Ghostel adapter]] and its [[file:../../lisp/terminal/emacsvox-ghostel-display.el][display reader]] translate terminal events and
+rendered cells into the same observations that EAT supplies. The
+shared libraries keep their =emacsvox-eat-= names, the existing
+presentation rules and one owner for each piece of session state.
+Ghostel can use them without loading the EAT package or installing
+EAT's mode hooks. Only the adapter knows how Ghostel sends keys or
+represents a redraw. The [[file:terminal-modularisation.org][terminal modularisation notes]] cover the
+earlier work on the application readers.
+
+- The terminal sends each key once. The reader relates the key to
+  the visible result. This supports history, completion and movement
+  in a pane without a second implementation of tmux, GNU Screen or
+  editor commands.
+- The adapter maps Ghostel's named bold and italic faces to familiar
+  text attributes. The captured screen keeps the original names.
+  For example, the finder uses a bold query prompt to distinguish
+  an fzf list from a shell prompt next to a progress counter.
+- Shell marks distinguish prompts and input from output. Command
+  results require a matching start. Bash can repeat the last exit
+  status on empty Return or report an interrupt when cancelling a
+  draft. Neither should announce a command failure. A new mark can
+  announce an identical prompt after =clear=. A resize can repaint
+  an existing prompt without any command. With an Emacs-managed
+  process, a mark can arrive just after its cells are painted.
+- Ghostel can replace the whole buffer in line mode. The adapter
+  checks the saved position against a fingerprint of the preceding
+  characters before resuming. Two identical lines printed in
+  succession are both eligible. An empty draft still has a live row
+  even when Ghostel trims the rows below it.
+- Automatic feedback follows focus and the live cursor. Deferred
+  paints stay pending. Review uses the captured screen. Hidden
+  buffers can defer rendering, so background counts describe
+  observed changes and can miss activity.
+- The five defaults under ~C-e S w~ cover both packages. A local
+  override survives a save elsewhere. Profile and alternate-screen
+  choices stay local. No new configuration file is required.
+
+* Evidence and limits
+
+A fresh graphical Emacs started Emacsvox and then Ghostel from the
+installed package. Another session loaded both terminals. The tests
+checked menu discovery, changes in the source buffer from frozen
+review, and the effect of saving to a disposable Custom file.
+A new Emacs loaded all five changed defaults in both terminal modes.
+In a separate first-use test with no module, the ordinary Emacsvox
+question reader spoke Ghostel's download, compile and skip choices.
+Choosing skip left the module absent.
+
+A keyboard replay matched EAT's speech and cue choices for 40 tmux
+actions and 21 GNU Screen actions. These included pane and window
+changes, confirmations, help, menus, copy mode and layout review.
+All 63 submissions in those two runs, including the opening
+announcements, reached Omnivox, produced speech frames and completed
+on the null output. This checks delivery. Listening remains open.
+
+The shell checks covered =clear=, empty Return, history, inline
+completion, command failure, accented and wide characters, bracketed
+paste and a question waiting for a reply. Four lines arriving a
+quarter of a second apart reached speech before the final prompt.
+Switching from line mode to semi-character mode handed a one-line
+draft back to Bash for further editing. After cancellation, Emacsvox
+read the fresh prompt. A command that exited with the same status,
+130, produced a failure warning.
+
+A direct pager and a pager in a split spoke the first page, one
+new row on Return and the next page on Space. Other checks covered
+Python, a checklist dialogue, Nano and Vim movement, and a change
+between Vim and a shell in different tmux panes. A check with
+=ghostel-use-native-pty= disabled exercised the Emacs process path
+locally. No remote host was involved.
+
+** Replaying application screens
+
+Four existing EAT scenarios also ran through Ghostel's native
+renderer. The tests supplied synthetic screen updates and keys
+without installing or running the applications. The 17 cases
+covered the following interactions.
+
+- The [[file:../../test/emacsvox-eat-control-tests.el][finder and mixer scenarios]] check filtering and selecting an fzf
+  match, excluding preview changes, moving between channels, adjusting
+  volume and toggling mute. They exercise separate left and right
+  levels without accessing an audio device.
+- The [[file:../../test/emacsvox-eat-htop-tests.el][htop scenario]] checks the process name, PID, CPU and memory on
+  movement and the visible arguments on explicit review.
+- The [[file:../../test/emacsvox-eat-mc-tests.el][Midnight Commander scenario]] changes panels with the same filename
+  selected, then checks the details of a link and its target.
+
+For this comparison, a temporary runner replaced the terminal in
+=emacsvox-eat-test--replay= with =ghostel-make-terminal=. It started
+both readers without a previous screen, fed the same UTF-8 updates
+through =ghostel-write-output= and used Ghostel's event encoder.
+The speech expectations and outgoing key bytes matched. Normal
+startup also has a shell screen, so entering a multiplexer can add
+the initial screen announcement covered by the live checks above.
+
+** Privacy
+
+A synthetic test with Emacsvox absent showed ordinary visible
+characters between SGR 8 and SGR 28, the request to conceal text
+and its cancellation. There was no concealment attribute for the
+reader to honour. Those characters can be spoken, copied or
+included in full-text speech logs. This is separate from a program
+disabling terminal echo for a password. A local program disabled
+echo before reading a disposable value. With Ghostel's default password
+handler, Emacsvox spoke the minibuffer prompt and resumed with the
+first reply below the question. The dummy value was absent from the
+captured submissions and speech diagnostic log. A custom password
+source also worked. These checks cannot establish how an arbitrary
+remote program handles its input.
+
+** Checks for a Ghostel upgrade
+
+Run the [[file:../../test/emacsvox-ghostel-tests.el][ordinary adapter tests]] with the unit suite. They use neither
+terminal package. For the [[file:../../test/emacsvox-ghostel-native.el][native tests]], set =EMACS= to the selected
+Emacs executable and =GHOSTEL= and =COMPAT= to the installed package
+directories. Run this from the repository root with current byte-code.
+
+#+begin_src sh
+"$EMACS" -Q --batch -L lisp -L "$GHOSTEL" -L "$COMPAT" \
+  -l lisp/emacsvox-preamble.el -l test/emacsvox-ghostel-native.el \
+  -f ert-run-tests-batch-and-exit
+#+end_src
+
+Both native tests passed on Emacs 30.2 and 31.0.90. They use Ghostel's
+process-free terminal and disable module installation. The first
+checks key encoding, literal Control-e, shell marks, synchronised
+output, a hidden cursor, review, resize, line mode and buffer reuse.
+The second checks the first finder result and movement with Up.
+Repeat the keyboard checks when changing the redraw or input path.
+
+* Integration opportunities
+
+The most useful next step is structured progress and attention
+feedback. In a separate terminal without Emacsvox, synthetic OSC 9
+progress reached =ghostel-program-status-functions= at 46 percent.
+OSC 7501 then reported 5 and 70 percent, a blocked question, done
+and clear. A normal OSC 777 notice reached a test listener. Once
+structured reporting was active, the duplicate notice and a competing
+progress update stayed out. No desktop notifications were sent.
+
+Feed those state changes through the existing running-output and
+background policies. Prefer the reported percentage when it agrees
+with the active task. Coalesce small changes, give a short cue when
+the task needs attention and let the person ask for detail. Keep
+application-supplied titles and messages out of automatic background
+speech. The ordinary screen reader remains essential for programs
+that send no status records.
+
+In a keyboard check, the separate =consult-ghostel= package
+(20261216.1620) listed two real terminals through Vertico. Selecting the
+second moved both review and subsequent shell feedback to that buffer.
+The [[https://dakra.github.io/ghostel/][Ghostel manual]] also describes project selection, history and
+attention lists. Keeping Consult optional lets it follow the normal
+completion settings. Emacsvox leaves its global mode and keys alone.
+
+Ghostel's foreground process hook can suggest an application when
+a local terminal is visible. The process name can be truncated, an
+interpreter can mask its script and a multiplexer owns the outer
+terminal. Retain screen recognition for the active pane. For builds,
+compare =ghostel-compile= with ordinary compilation-mode at the
+handover from a live terminal to a list of diagnostics. Check for
+duplicate announcements before considering wider use.
+
+The largest maintenance risk is the private redraw and key handling
+code. The [[https://github.com/dakra/ghostel/blob/3bfc0ccba4e882d72e82bd319484700f1bdffddd/lisp/ghostel.el][tested Ghostel source]] exposes many public hooks, but the
+reader still relies on =ghostel--redraw-now= and related details.
+Useful upstream additions would be a hook after a successful paint,
+a public view of the rendered grid and cursor visibility, a semantic
+key event after delivery and a way to recognise concealed cells.
+A public paint hook should also report when fresh shell marks refer
+to an already painted frame.
+
+* Listening checklist
+
+1. In a fresh Emacsvox profile, start ~M-x ghostel RET~. Run
+   =echo hello=, then =clear=. Listen for one reply, then a prompt,
+   and one more prompt after =clear=. Use Up and Down to check
+   history without submitting anything.
+2. Run =less /etc/services=. Press ~RET~, ~SPC~, then ~q~.
+   Listen for the one new line and the new page without the footer.
+3. In a disposable tmux session, split with ~C-b "~. Switch with
+   ~C-b o~ and check ~C-e q w~. Open Vim in one pane and listen for
+   the change between Shell and Vim when switching panes.
+4. Open ~C-e S~, check the shared menu name and leave with ~q~.
+   Check the same controls in EAT. Use Save only to change the
+   defaults for both packages.

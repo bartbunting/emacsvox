@@ -28,6 +28,7 @@ manuals remain Texinfo.
 #+include: "chapters/notmuch.org"
 #+include: "chapters/agent-shell.org"
 #+include: "chapters/eat.org"
+#+include: "chapters/ghostel.org"
 #+include: "chapters/term.org"
 #+include: "chapters/speech-backends.org"
 #+include: "chapters/keyboard.org"

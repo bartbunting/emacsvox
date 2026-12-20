@@ -638,6 +638,8 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-forms:: Speech enable  forms mode.
 * emacsvox-frame-speech:: Speech workers for an Emacs frame.
 * emacsvox-geiser:: Speech-enable GEISER.
+* emacsvox-ghostel:: Speech access to Ghostel terminals.
+* emacsvox-ghostel-display:: Observe rendered Ghostel screens.
 * emacsvox-gnuplot:: speech-enable gnuplot.
 * emacsvox-gnus:: Speech enable Gnus.
 * emacsvox-go-mode:: Speech-enable GO-MODE.
@@ -8526,9 +8528,8 @@ comint == command interaction.  Advice comint and friends to speak.
  -- Command: emacsvox-toggle-inaudible-or-comint-autospeak
      ‘C-e C-q’
 
-     Toggle foreground autospeak in EAT, or autospeak in comint and vterm.
-     Otherwise call voice-setup-toggle-silence-personality which
-     toggles personality under point.
+     Toggle foreground speech in EAT and Ghostel or autospeak in Comint and Vterm.
+     Elsewhere toggle the silence personality at point.
 
 2.110.1.4 emacsvox-zoxide
 .........................

@@ -22,8 +22,9 @@ inspect the program's internal state or supply its completion choices.
 Use ~C-e q l~ to check the row at the terminal cursor. Press ~C-e q w~
 to hear how the terminal is divided and ~C-e q b~ to read the active
 pane, page or control. For a fixed copy of the whole screen, press
-~C-e q r~ and then ~q~ to return. Use ~C-e S~ for EAT speech settings.
-The menu keys apply only while the menu is open.
+~C-e q r~ and then ~q~ to return. Press ~C-e S~ for terminal speech
+settings. [[info:emacsvox#Ghostel Terminal Access][Ghostel]] shares these review commands and settings.
+Its own input modes and keys differ from EAT's.
 
 ** Input Modes And Completion Responsibilities
 :PROPERTIES:
@@ -612,8 +613,10 @@ foreground autospeak nor reads background content.
 :TEXINFO_NODE: no
 :END:
 
-Use ~C-e S~ or ~C-e H j c~ from EAT or its frozen review. ~C-e H j a~ opens
-the integration chooser, and ~C-e H /~ finds individual controls.
+Use ~C-e S~ or ~C-e H j c~ from EAT, [[info:emacsvox#Ghostel Terminal Access][Ghostel]] or a frozen review of
+either terminal. The menu names both packages. Its keys apply only
+while the menu is open. ~C-e H j a~ opens the integration chooser and
+~C-e H /~ finds individual controls.
 
 - ~s~ toggles automatic foreground speech.
 - ~b~ toggles background cues and unread counts independently.
@@ -641,16 +644,17 @@ terminal.
 
 Press ~c~ for [[info:emacsvox#Sounds And Space][Line and boundary cues]], including the cues for parts of a
 Vim word that are off screen. These settings apply across Emacsvox.
-Press ~q~ to return to the EAT menu.
+Press ~q~ to return to the terminal menu.
 
-Use ~w~ to save defaults for foreground speech, monitoring, prompt
-feedback, verbosity and running output through Customize. Terminals
+Press ~w~ to save the current terminal's foreground speech, monitoring,
+prompt feedback, verbosity and running output as defaults for both
+EAT and Ghostel. Customize saves these five values together. Terminals
 with local overrides keep them. Others inherit the new defaults.
-Save defaults leaves out the application profile and both
-alternate-screen choices. ~A~ opens advanced EAT settings and ~q~
-there returns to the focused menu.
+The application profile and both alternate-screen choices stay local.
+Press ~A~ for advanced settings. The shared options in Customize have
+names beginning with =emacsvox-eat-=. Press ~q~ there to return.
 
-In the EAT menu, ~q~ returns to the originating menu entry. If you
+In the terminal menu, ~q~ returns to the originating menu entry. If you
 opened it with ~C-e S~, ~q~ closes the menu and announces the restored
 buffer and mode with a close cue. ~C-q~ closes all open settings menus.
 

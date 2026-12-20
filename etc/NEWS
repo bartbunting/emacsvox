@@ -30,6 +30,22 @@ and binaural tones. If your speech server cannot play icons, use
 ~M-x customize-option RET~ and enter ~emacsvox-play-program~ to choose
 a local player.
 
+** Use Ghostel with the terminal speech and review keys
+
+With Ghostel installed, run ~M-x ghostel RET~. Ghostel offers to
+download or build its native module if needed. Emacsvox enables
+speech when Ghostel loads. Press ~C-e q b~ to hear the active area
+or ~C-e q w~ to check a split. In semi-character mode, ~C-q C-e~
+sends a literal Control-e to the terminal.
+
+In EAT and Ghostel, ~C-e S~ changes speech for the current terminal.
+Press ~w~ to save foreground speech, background monitoring, prompt
+feedback, detail and running output as defaults for both packages.
+Local overrides remain in effect.
+
+Ghostel 0.69.0 can display text that a program asks the terminal to
+conceal. Emacsvox can then speak it and speech logs can record it.
+
 ** Follow a shell and full-screen applications in EAT
 
 Emacsvox now reads recognised shell prompts by default, including
@@ -48,7 +64,7 @@ in EAT, including inside recognised tmux and GNU Screen windows.
 Redrawn progress bars stay quiet. You hear a completed line that
 replaces a percentage on the same row. Press ~C-e S r~ to choose
 occasional updates from the latest line or all observed lines in
-order. Press ~w~ in the EAT menu to save your choice.
+order. Press ~w~ in the shared terminal menu to save all five defaults.
 
 Editing and output follow recognised tmux and GNU Screen windows
 automatically. Choose each separately with ~C-e S t~ and ~C-e S o~.
