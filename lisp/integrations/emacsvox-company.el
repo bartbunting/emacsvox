@@ -58,6 +58,7 @@
 (declare-function emacsvox-advice-completion--abbreviation "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--protect-prefix "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--restore-typed-voices "emacsvox-advice-completion")
+(declare-function emacsvox-advice-completion--restore-input "emacsvox-advice-completion")
 (declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
 (declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak"
@@ -153,6 +154,33 @@
              (if candidate (emacsvox-company-speak-this)
                (emacsvox-company--cancel-preview)))))))))
 
+(defvar emacsvox-company--common-input nil
+  "Original input when Company is about to replace a shared prefix.")
+
+(defun emacsvox--advice-company--expand-common-before (prefix _suffix &optional refetch)
+  "Remember PREFIX after Company starts completion and before it edits.
+Ignore separate REFETCH calls for the individual backends of a group."
+  (when (and (eq emacsvox-company--common-input 'pending)
+             (not refetch) (stringp prefix)
+             (<= (length prefix) (- (point) (point-min))))
+    (let ((start (- (point) (length prefix))))
+      (setq emacsvox-company--common-input
+            (list (current-buffer) start
+                  (emacsvox-advice-completion--abbreviation
+                   (buffer-substring-no-properties start (point))))))))
+
+(defun emacsvox--advice-company-complete-common-around (original)
+  "Restore the typed prefix when ORIGINAL expands it without finishing."
+  (let ((emacsvox-company--common-input 'pending)
+        (tick (buffer-chars-modified-tick)))
+    (prog1 (funcall original)
+      (pcase emacsvox-company--common-input
+        (`(,buffer ,start ,input)
+         (when (and (eq buffer (current-buffer))
+                    (/= tick (buffer-chars-modified-tick))
+                    (<= (point-min) start (point)))
+           (emacsvox-advice-completion--restore-input input start (point))))))))
+
 (defvar emacsvox-company--accepted-index nil
   "Index of the candidate being inserted during this completion.")
 
@@ -241,7 +269,9 @@
       result)))
 
 (defconst emacsvox-company--advice
-  '((company-finish :around emacsvox--advice-company-finish-around)
+  '((company-complete-common :around emacsvox--advice-company-complete-common-around)
+    (company--expand-common :before emacsvox--advice-company--expand-common-before)
+    (company-finish :around emacsvox--advice-company-finish-around)
     (company-show-doc-buffer :around
      emacsvox--advice-company-show-doc-buffer-around))
   "Current Company targets and their native advice functions.")

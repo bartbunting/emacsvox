@@ -261,6 +261,54 @@
         (dolist (result (list accepted review))
           (should-not (string-search "ap" (car result))))))))
 
+(defun emacsvox-test--company-keys (keys choices)
+  "Open Company on the text before point and execute KEYS against CHOICES.
+Capture speech after each key, including the real post-command update."
+  (let ((company-frontends '(company-pseudo-tooltip-frontend emacsvox-company-frontend))
+        (company-idle-delay nil) (company-selection-default 0)
+        (emacsvox-speak-messages t) (emacsvox-last-message nil))
+    (use-local-map (make-sparse-keymap))
+    (local-set-key [f9] (lambda () (interactive) (company-begin-with choices (1- (point)))))
+    (local-set-key [f6] #'emacsvox-speak-line)
+    (company-mode 1)
+    (unwind-protect
+        (mapcar (lambda (key)
+                  (emacsvox-test--command-output
+                   (lambda () (interactive) (execute-kbd-macro (kbd key)))))
+                (cons "<f9>" keys))
+      (when company-candidates (company-abort))
+      (company-mode -1))))
+
+(ert-deftest emacsvox-company-common-keeps-the-typed-prefix ()
+  "Preserve explicit masks and voices when Tab replaces the original input."
+  (save-window-excursion
+    (dolist (kind '(secret overlay inaudible voice-animate))
+      (ert-info ((symbol-name kind))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (setq-local voice-lock-mode t)
+          (insert "Mango")
+          (pcase kind
+            ('secret (put-text-property 1 6 'secret t))
+            ('overlay (overlay-put (make-overlay 1 6) 'secret t))
+            (_ (put-text-property 1 6 'personality kind)))
+          (let* ((steps (emacsvox-test--company-keys
+                         '("TAB" "<f6>" "<down>" "RET" "<f6>")
+                         '("MangoFruitJam" "MangoFruitPie")))
+                 (reviews (list (nth 2 steps) (car (last steps)))))
+            (should (equal "MangoFruitPie" (buffer-string)))
+            (dolist (out reviews)
+              (should (string-search "Fruit" (car out))))
+            (if (memq kind '(secret overlay))
+                (progn
+                  (should-not (string-search "Mango" (prin1-to-string steps)))
+                  (dolist (out reviews)
+                    (should (string-search "hidden password" (car out)))))
+              (should (eq (get-text-property 1 'personality) kind))
+              (when (eq kind 'inaudible)
+                (dolist (out reviews)
+                  (should-not (string-search "Mango" (car out))))))))))))
+
 (ert-deftest emacsvox-company-graphical-visibility-of-the-inserted-word ()
   "Check selection, insertion and line review against the actual Company edit."
   (skip-unless (display-graphic-p))
