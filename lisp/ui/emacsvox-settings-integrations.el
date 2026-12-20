@@ -36,6 +36,7 @@
 (declare-function emacsvox-eat--profile-reader "emacsvox-eat-activity" (&optional profile))
 (declare-function emacsvox-eat--set-application-profile "emacsvox-eat-core" (choice))
 (declare-function emacsvox-eat--set-alternate-policy "emacsvox-eat-core" (kind value))
+(declare-function emacsvox-eat--set-progress-policy "emacsvox-eat-core" (kind value))
 (defvar emacsvox-eat--generation)
 (defvar emacsvox-eat--profile-scope)
 (declare-function emacsvox-eww-shr-outline-toggle "emacsvox-eww" ())
@@ -233,7 +234,8 @@ A nil group denotes a focused menu with buffer-only controls.")
 
 (defconst emacsvox-settings-integrations--eat-options
   '(emacsvox-eat-autospeak emacsvox-eat-monitor-background-output
-    emacsvox-eat-prompt-feedback emacsvox-eat-verbosity emacsvox-eat-running-output)
+    emacsvox-eat-prompt-feedback emacsvox-eat-verbosity emacsvox-eat-running-output
+    emacsvox-eat-progress-feedback emacsvox-eat-progress-interval)
   "Options saved for EAT and Ghostel by the terminal menu's Save action.")
 (defun emacsvox-settings-integrations--eat-source ()
   "Return the source terminal of the captured buffer or frozen review."
@@ -256,6 +258,7 @@ A nil group denotes a focused menu with buffer-only controls.")
                 ('t "on") ('nil "off") ('earcon "ready cue")
                 ('text "read prompt")
                 ('groups "short groups") ('latest "latest line") ('all "all lines in order")
+                ((pred integerp) (format "%d seconds" value))
                 ((and 'automatic (guard (eq variable 'emacsvox-eat--profile-choice)))
                  (concat "Automatic, using " (emacsvox-settings-integrations--eat-reader source)))
                 ((guard (eq variable 'emacsvox-eat--profile-choice))
@@ -330,6 +333,18 @@ Save defaults omits this choice."
              (groups "Short groups, read up to eight new lines at a time")
              (latest "Latest line, give occasional updates without a backlog")
              (all "All lines in order, speech can fall behind"))
+    (progress emacsvox-eat-progress-feedback "Progress feedback"
+              emacsvox-settings-integrations--eat-progress
+              (off "Off, use C-e q t to check progress")
+              (milestones "Milestones, read advances of ten points and the final step to 100")
+              (periodic "Periodic, read changes at the interval you choose")
+              (detailed "Detailed, read changes up to twice a second"))
+    (interval emacsvox-eat-progress-interval "Periodic interval"
+              emacsvox-settings-integrations--eat-interval
+              (2 "2 seconds, frequent updates in Periodic mode")
+              (5 "5 seconds, the default in Periodic mode")
+              (10 "10 seconds, fewer updates in Periodic mode")
+              (30 "30 seconds, occasional updates in Periodic mode"))
     (detail emacsvox-eat-verbosity "Automatic feedback detail"
             emacsvox-settings-integrations--eat-detail
             (terse "Terse: retain routine output for review")
@@ -387,12 +402,27 @@ Save defaults omits this choice."
 (defun emacsvox-settings-integrations--eat-running ()
   "Choose how to read new lines while a command runs in this terminal.
 Use foreground speech at normal or verbose detail.  Recognised tmux
-and GNU Screen windows also need alternate-screen output.  Progress
-bars stay quiet.  Even All lines has a safety limit on large bursts.
-Prompts and questions keep their own feedback.  Save defaults includes
-this choice."
+and GNU Screen windows also need alternate-screen output.  Even All
+lines has a safety limit on large bursts.  Progress feedback controls
+percentages separately.  Save defaults includes this choice."
   (interactive)
   (emacsvox-settings-integrations--eat-choose 'running))
+(defun emacsvox-settings-integrations--eat-progress ()
+  "Choose how often to hear percentages in this terminal.
+Use foreground speech at normal or verbose detail.  In tmux and GNU
+Screen you also need alternate-screen output.  Milestones waits at
+least 1.5 seconds between updates.  Periodic uses the interval under i.
+Off leaves C-e q t, questions and results available.  Save defaults
+includes this choice and the interval."
+  (interactive)
+  (emacsvox-settings-integrations--eat-choose 'progress))
+(defun emacsvox-settings-integrations--eat-interval ()
+  "Choose the minimum time between updates in Periodic mode.
+This interval affects only this terminal until you save defaults.
+The first positive reading can speak immediately.  Later updates
+give the latest changed percentage.  Choose Periodic under g to use it."
+  (interactive)
+  (emacsvox-settings-integrations--eat-choose 'interval))
 (defun emacsvox-settings-integrations--eat-prompt ()
   "Choose a cue, text or silence for ready prompts in this terminal.
 With foreground speech on, this covers shell integration, the prompt
@@ -422,6 +452,7 @@ on alternate screens to hear these prompts."
              (user-error "The active pane or application has changed. Open the profile menu again"))
            (setq prompt (emacsvox-eat--set-application-profile value)))
           ((or 'editing 'output) (emacsvox-eat--set-alternate-policy (car spec) value))
+          ((or 'progress 'interval) (emacsvox-eat--set-progress-policy (car spec) value))
           (_ (set (make-local-variable (nth 1 spec)) value)))))
     (setq label (emacsvox-settings-integrations--eat-label (nth 1 spec) (nth 2 spec)))
     (emacsvox-settings-integrations--return (nth 3 spec))
@@ -461,17 +492,18 @@ on alternate screens to hear these prompts."
                    :scope (emacsvox-aural-menu--context)))
 
 (defun emacsvox-settings-integrations--eat-save ()
-  "Save five defaults for EAT and Ghostel.
-New terminals inherit speech, monitoring, prompts, detail and running
-output.  Existing terminals keep their local overrides.  The application
-profile and both alternate-screen choices stay local."
+  "Save speech defaults for EAT and Ghostel.
+New terminals inherit speech, monitoring, prompts, detail, running
+output, progress feedback and the periodic interval.  Existing terminals
+keep their local overrides.  The profile and alternate-screen choices
+stay local."
   (interactive)
   (let* ((source (emacsvox-settings-integrations--eat-source))
          (values (mapcar (lambda (option) (cons option (buffer-local-value option source)))
                          emacsvox-settings-integrations--eat-options)))
     (dolist (entry values) (customize-save-variable (car entry) (cdr entry))))
   (emacsvox-transient--submit-text
-   "Saved five defaults for EAT and Ghostel. Local overrides stay in effect"
+   "Saved speech defaults for EAT and Ghostel. Local overrides stay in effect"
    (emacsvox-transient--menu-facts 'eat-defaults 'command-menu-value-changed)
    'state-change 'save-object))
 (defun emacsvox-settings-integrations--eat-custom ()
@@ -509,6 +541,14 @@ profile and both alternate-screen choices stay local."
                     'emacsvox-eat-running-output "Running output"))
     emacsvox-settings-integrations--eat-running
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
+   ("g" (lambda () (emacsvox-settings-integrations--eat-label
+                    'emacsvox-eat-progress-feedback "Progress feedback"))
+    emacsvox-settings-integrations--eat-progress
+    :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
+   ("i" (lambda () (emacsvox-settings-integrations--eat-label
+                    'emacsvox-eat-progress-interval "Periodic interval"))
+    emacsvox-settings-integrations--eat-interval
+    :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
    ("a" (lambda () (emacsvox-settings-integrations--eat-label
                     'emacsvox-eat--profile-choice "Application profile"))
     emacsvox-settings-integrations--eat-profile
@@ -524,7 +564,7 @@ profile and both alternate-screen choices stay local."
   ["Defaults and advanced settings"
    ("c" "Line and boundary cues, including Vim words (global)" emacsvox-aural-menu-line-cues
     :transient transient--do-stack)
-   ("w" "Save five defaults for EAT and Ghostel" emacsvox-settings-integrations--eat-save
+   ("w" "Save speech defaults for EAT and Ghostel" emacsvox-settings-integrations--eat-save
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient t)
    ("A" "Advanced EAT and Ghostel settings (Customize)" emacsvox-settings-integrations--eat-custom
     :transient transient--do-suspend)]

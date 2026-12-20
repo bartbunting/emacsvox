@@ -1262,6 +1262,27 @@
         (should (eq (buffer-local-value 'emacsvox-eat-running-output source) 'all))
         (execute-kbd-macro (kbd "r 1"))
         (should (eq (buffer-local-value 'emacsvox-eat-running-output source) 'groups))
+        (execute-kbd-macro (kbd "g"))
+        (should (string-match-p "Milestones.*selected" (car spoken)))
+        (execute-kbd-macro (kbd "<down>"))
+        (should (string-match-p "Periodic" (car spoken)))
+        (should (eq (buffer-local-value 'emacsvox-eat-progress-feedback source) 'milestones))
+        (execute-kbd-macro (kbd "RET"))
+        (should (equal (car spoken) "Progress feedback: periodic"))
+        (execute-kbd-macro (kbd "i"))
+        (should (string-match-p "5 seconds.*selected" (car spoken)))
+        (execute-kbd-macro (kbd "<down>"))
+        (should (equal (buffer-local-value 'emacsvox-eat-progress-interval source) 5))
+        (execute-kbd-macro (kbd "RET"))
+        (should (equal (car spoken) "Periodic interval: 10 seconds"))
+        (should (eq (buffer-local-value 'emacsvox-eat-progress-feedback source) 'periodic))
+        (execute-kbd-macro (kbd "g 4"))
+        (should (eq (buffer-local-value 'emacsvox-eat-progress-feedback source) 'detailed))
+        (execute-kbd-macro (kbd "g 1"))
+        (should (eq (buffer-local-value 'emacsvox-eat-progress-feedback source) 'off))
+        (should (equal (buffer-local-value 'emacsvox-eat-progress-interval source) 10))
+        (execute-kbd-macro (kbd "g 2"))
+        (should (eq (buffer-local-value 'emacsvox-eat-progress-feedback source) 'milestones))
         (execute-kbd-macro (kbd "t"))
         (should (string-match-p "Automatic.*selected" (car spoken)))
         (execute-kbd-macro (kbd "<down>"))
@@ -1319,7 +1340,7 @@
                                   emacsvox-aural-submission-interruption-policy)
                             submissions))
                     nil)))
-         (dolist (key '("s" "b" "p 2" "d 3" "r 2" "t 2" "o 2"))
+         (dolist (key '("s" "b" "p 2" "d 3" "r 2" "g 3" "i 4" "t 2" "o 2"))
            (setq submissions nil)
            (execute-kbd-macro (kbd key))
            (should (= (length submissions) 1))
@@ -1352,13 +1373,18 @@
         (execute-kbd-macro (kbd "p 1"))
         (should (eq 'earcon (buffer-local-value 'emacsvox-eat-prompt-feedback source)))
         (should (eq default (default-value 'emacsvox-eat-prompt-feedback)))
+        (execute-kbd-macro (kbd "g 3 i 1"))
+        (should (eq 'periodic (buffer-local-value 'emacsvox-eat-progress-feedback source)))
+        (should (= 2 (buffer-local-value 'emacsvox-eat-progress-interval source)))
         (should-not (file-exists-p custom-file))
         (cl-letf (((symbol-function 'customize-save-variable)
                    (lambda (option value &rest _) (push (cons option value) saved))))
           (execute-kbd-macro (kbd "w")))
         (should (equal emacsvox-settings-integrations--eat-options
                        (mapcar #'car (reverse saved))))
-        (should (eq 'earcon (alist-get 'emacsvox-eat-prompt-feedback saved)))))))
+        (should (eq 'earcon (alist-get 'emacsvox-eat-prompt-feedback saved)))
+        (should (eq 'periodic (alist-get 'emacsvox-eat-progress-feedback saved)))
+        (should (= 2 (alist-get 'emacsvox-eat-progress-interval saved)))))))
 
 (ert-deftest emacsvox-settings-integrations-eat-save-is-explicit ()
   "Only Save persists the terminal's defaults, retaining other local overrides."
@@ -1377,26 +1403,30 @@
                           emacsvox-eat-monitor-background-output t
                           emacsvox-eat-prompt-feedback 'earcon
                           emacsvox-eat-verbosity 'verbose
-                          emacsvox-eat-running-output 'latest))
+                          emacsvox-eat-running-output 'latest
+                          emacsvox-eat-progress-feedback 'periodic
+                          emacsvox-eat-progress-interval 30))
             (with-current-buffer other
               (eat-mode)
               (setq-local emacsvox-eat-autospeak t
                           emacsvox-eat-monitor-background-output nil
                           emacsvox-eat-prompt-feedback 'silent
                           emacsvox-eat-verbosity 'terse
-                          emacsvox-eat-running-output 'all))
+                          emacsvox-eat-running-output 'all
+                          emacsvox-eat-progress-feedback 'off
+                          emacsvox-eat-progress-interval 2))
             (execute-kbd-macro (kbd "j a E A T SPC a n d SPC G h o s t e l SPC t e r m i n a l s RET"))
             (should (eq (oref transient--prefix command) 'emacsvox-settings-integrations--eat))
             (should-not (file-exists-p custom-file))
             (execute-kbd-macro (kbd "w"))
-            (should (equal (mapcar #'default-value options) '(nil t earcon verbose latest)))
+            (should (equal (mapcar #'default-value options) '(nil t earcon verbose latest periodic 30)))
             (should (equal (mapcar (lambda (option) (buffer-local-value option other)) options)
-                           '(t nil silent terse all)))
+                           '(t nil silent terse all off 2)))
             (should (file-exists-p custom-file))
             ;; Reload the saved defaults after replacing them, as on startup.
             (dolist (entry defaults) (set-default (car entry) (cdr entry)))
             (load custom-file nil t)
-            (should (equal (mapcar #'default-value options) '(nil t earcon verbose latest)))
+            (should (equal (mapcar #'default-value options) '(nil t earcon verbose latest periodic 30)))
             (execute-kbd-macro (kbd "q"))
             (with-selected-window transient--window
               (should (equal (oref (button-get (button-at (point)) 'button-data) key) "a"))))
@@ -1512,12 +1542,28 @@
   (require 'emacsvox-eat)
   (emacsvox-test--with-settings
     (with-current-buffer source (eat-mode))
-    (execute-kbd-macro (vconcat (kbd "/") "terminal progress" (kbd "RET")))
+    (execute-kbd-macro (vconcat (kbd "/") "short groups" (kbd "RET")))
     (should (eq (emacsvox-test--menu-focused-command)
                 'emacsvox-settings-integrations--eat-running))
     (execute-kbd-macro (kbd "RET <down> q"))
     (should (eq (buffer-local-value 'emacsvox-eat-running-output source) 'groups))
     (should-not (file-exists-p custom-file))))
+
+(ert-deftest emacsvox-settings-integrations-eat-progress-search ()
+  "Find the two progress settings by effect without applying a choice."
+  (skip-unless (require 'eat nil t))
+  (require 'emacsvox-eat)
+  (dolist (query '(("terminal progress" emacsvox-settings-integrations--eat-progress)
+                   ("progress bars" emacsvox-settings-integrations--eat-progress)
+                   ("progress interval" emacsvox-settings-integrations--eat-interval)))
+    (emacsvox-test--with-settings
+      (with-current-buffer source (eat-mode))
+      (execute-kbd-macro (vconcat (kbd "/") (car query) (kbd "RET")))
+      (should (eq (emacsvox-test--menu-focused-command) (cadr query)))
+      (execute-kbd-macro (kbd "RET <down> q"))
+      (should (eq (buffer-local-value 'emacsvox-eat-progress-feedback source) 'milestones))
+      (should (= (buffer-local-value 'emacsvox-eat-progress-interval source) 5))
+      (should-not (file-exists-p custom-file)))))
 
 (ert-deftest emacsvox-settings-integrations-eat-output-search ()
   "Finding output feedback focuses the switch without enabling or saving it."

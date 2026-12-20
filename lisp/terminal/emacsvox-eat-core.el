@@ -728,6 +728,19 @@ remain available.  This also works from the terminal's frozen review buffer."
      'state-change 'button)
     enabled))
 
+(defun emacsvox-eat--set-progress-policy (kind value)
+  "Set progress KIND to VALUE in the current terminal.
+Drop a pending percentage if its timing changed.  A question or
+result still needs to be heard."
+  (let ((option (pcase-exhaustive kind
+                  ('progress 'emacsvox-eat-progress-feedback)
+                  ('interval 'emacsvox-eat-progress-interval))))
+    (unless (equal value (symbol-value option))
+      (when (and (eq (plist-get emacsvox-terminal--program :state) 'working)
+                 (or (eq kind 'progress) (eq emacsvox-eat-progress-feedback 'periodic)))
+        (emacsvox-terminal--cancel-program))
+      (set (make-local-variable option) value))))
+
 (defun emacsvox-eat--set-alternate-policy (kind value)
   "Set this process's KIND of alternate feedback to VALUE.
 Use `automatic', t or nil for automatic, on or off."

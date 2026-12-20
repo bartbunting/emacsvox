@@ -374,6 +374,39 @@
                      (if (eq mode 'off) '("Permission requested")
                        '("40 percent" "Permission requested")))))))
 
+(ert-deftest emacsvox-ghostel-program-change-preferences ()
+  "Cancel only percentages affected by a settings change."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel-test--report 'working :progress 10)
+    (emacsvox-ghostel-test--settle-report)
+    (emacsvox-ghostel-test--report 'working :progress 20)
+    (should emacsvox-terminal--program-timer)
+    (emacsvox-eat--set-progress-policy 'interval 30)
+    (should emacsvox-terminal--program-timer)
+    (emacsvox-eat--set-progress-policy 'progress 'periodic)
+    (should-not emacsvox-terminal--program-timer)
+    (emacsvox-ghostel-test--report 'working :progress 28)
+    (should emacsvox-terminal--program-timer)
+    (emacsvox-eat--set-progress-policy 'interval 2)
+    (should-not emacsvox-terminal--program-timer)
+    (should (equal (emacsvox-eat--review-status) "28 percent"))
+    (emacsvox-ghostel-test--report 'blocked :kind 'permission)
+    (emacsvox-eat--set-progress-policy 'progress 'off)
+    (emacsvox-ghostel-test--settle-report)
+    (should (equal emacsvox-ghostel-test--speech '("10 percent" "Permission requested")))))
+
+(ert-deftest emacsvox-ghostel-program-periodic-first-reading ()
+  "Do not delay the first percentage of the next command."
+  (emacsvox-ghostel-test--terminal
+    (setq-local emacsvox-eat-progress-feedback 'periodic emacsvox-eat-progress-interval 30)
+    (emacsvox-ghostel-test--report 'working :progress 17)
+    (emacsvox-ghostel-test--settle-report)
+    (emacsvox-ghostel--started (current-buffer))
+    (emacsvox-ghostel-test--report 'working :progress 18)
+    (should (< (- (float-time (timer--time emacsvox-terminal--program-timer)) (float-time)) 0.5))
+    (emacsvox-ghostel-test--settle-report)
+    (should (equal emacsvox-ghostel-test--speech '("17 percent" "18 percent")))))
+
 (ert-deftest emacsvox-ghostel-program-milestones ()
   "Avoid repeating estimates, and allow a final step smaller than ten points."
   (emacsvox-ghostel-test--terminal

@@ -96,6 +96,8 @@
     ("EAT and Ghostel prompt feedback" emacsvox-settings-integrations emacsvox-settings-integrations--eat "p")
     ("EAT and Ghostel automatic feedback detail" emacsvox-settings-integrations emacsvox-settings-integrations--eat "d")
     ("EAT and Ghostel running output" emacsvox-settings-integrations emacsvox-settings-integrations--eat "r")
+    ("EAT and Ghostel progress feedback" emacsvox-settings-integrations emacsvox-settings-integrations--eat "g")
+    ("EAT and Ghostel periodic interval" emacsvox-settings-integrations emacsvox-settings-integrations--eat "i")
     ("EAT and Ghostel application profile" emacsvox-settings-integrations emacsvox-settings-integrations--eat "a")
     ("EAT and Ghostel editing on alternate screens (tmux)" emacsvox-settings-integrations emacsvox-settings-integrations--eat "t")
     ("EAT and Ghostel output on alternate screens" emacsvox-settings-integrations emacsvox-settings-integrations--eat "o")
@@ -217,7 +219,11 @@
      "EAT Vim profile" "EAT Nano profile" "EAT Terminal profile" "EAT automatic profile"
      "Ghostel Vim profile" "Ghostel Nano profile" "Ghostel Terminal profile" "Ghostel automatic profile")
     ("EAT and Ghostel running output" "EAT running output" "Ghostel running output"
-     "terminal progress" "short groups" "latest line" "all lines in order")
+     "terminal running output" "short groups" "latest line" "all lines in order")
+    ("EAT and Ghostel progress feedback" "EAT progress feedback" "Ghostel progress feedback"
+     "terminal progress" "progress bars" "terminal percentages" "progress milestones")
+    ("EAT and Ghostel periodic interval" "EAT periodic interval" "Ghostel periodic interval"
+     "periodic progress" "progress interval")
     ("EAT and Ghostel editing on alternate screens (tmux)" "EAT editing on alternate screens (tmux)" "Ghostel editing on alternate screens (tmux)"
      "GNU Screen editing" "tmux editing" "dialogue field editing")
     ("EAT and Ghostel output on alternate screens" "EAT output on alternate screens" "Ghostel output on alternate screens"
