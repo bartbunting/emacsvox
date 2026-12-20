@@ -40,6 +40,7 @@
 (defvar corfu--preselect)
 (defvar corfu--total)
 (defvar emacsvox-advice-completion--provider)
+(defvar emacsvox-advice-completion--voice-state)
 (defvar emacsvox--completion-choice)
 
 ;;   Required modules:
@@ -67,6 +68,9 @@
 (voice-setup-add-map emacsvox-corfu--face-map)
 
 ;;;  State tracking:
+
+(defvar-local emacsvox-corfu--voices nil
+  "Provisional voices for the current expansion or cycle.")
 
 (defvar-local emacsvox-corfu--prev-candidate nil
   "Previously spoken candidate.")
@@ -516,13 +520,14 @@ Corfu reuses the same END marker in the transient repeat command."
           emacsvox-corfu--initial 'cycling))
   (funcall original total choices beg end))
 
-(defun emacsvox-corfu--cycle-replacement (original beg end text)
-  "Keep the previous choice's mask out of TEXT replacing BEG to END."
-  (if (and emacsvox-corfu--cycle (eq end (cadr emacsvox-corfu--cycle)))
-      (let ((emacsvox-advice-completion--provider nil)
-            (emacsvox--completion-choice 'cycling))
-        (funcall original beg end text))
-    (funcall original beg end text)))
+(defun emacsvox-corfu--replacement (original beg end text)
+  "Keep the previous choice's masks and voices out of TEXT replacing BEG to END."
+  (let ((emacsvox-advice-completion--voice-state emacsvox-corfu--voices))
+    (if (and emacsvox-corfu--cycle (eq end (cadr emacsvox-corfu--cycle)))
+        (let ((emacsvox-advice-completion--provider nil)
+              (emacsvox--completion-choice 'cycling))
+          (funcall original beg end text))
+      (funcall original beg end text))))
 
 (defun emacsvox-corfu--cycle-message (original &rest args)
   "Combine Corfu's cycle position in ARGS with the text it just inserted."
@@ -552,7 +557,8 @@ candidate count.  Consuming the interactive marker prevents generic
          (markers (and interactive-p
                        (list (copy-marker beg) (copy-marker end t))))
          (before (emacsvox-corfu--marker-text markers)))
-    (setq emacsvox-corfu--cycle nil)
+    (setq emacsvox-corfu--cycle nil
+          emacsvox-corfu--voices (list (current-buffer)))
     (unwind-protect
         (let* ((emacsvox-advice-completion--provider (list (current-buffer) table))
                (result (funcall original beg end table pred)))
@@ -617,7 +623,7 @@ candidate count.  Consuming the interactive marker prevents generic
      (corfu-complete :around emacsvox--advice-corfu-complete-around)
      (corfu-expand :around emacsvox--advice-corfu-expand-around)
      (corfu--cycle-candidates :around emacsvox-corfu--start-cycle)
-     (corfu--replace :around emacsvox-corfu--cycle-replacement)
+     (corfu--replace :around emacsvox-corfu--replacement)
      (corfu--message :around emacsvox-corfu--cycle-message)
      (corfu--insert :around emacsvox-corfu--insert-choice)
      (corfu--in-region-1 :around emacsvox--advice-corfu--in-region-1-around)

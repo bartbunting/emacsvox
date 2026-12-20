@@ -982,6 +982,65 @@ Return a capture for each command.  Leave the final text for review."
           (should (equal '(accepted)
                          (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))))))
 
+(ert-deftest emacsvox-corfu-graphical-shared-voices ()
+  "Use the shared voices only until you accept a particular candidate."
+  (save-window-excursion
+    (pcase-dolist (`(,first ,second ,expected)
+                   '((nil inaudible inaudible) (inaudible nil inaudible)
+                     (voice-animate nil nil) (nil voice-animate nil)
+                     (voice-animate voice-lighten nil)
+                     (voice-animate voice-animate animate)))
+      (ert-info ((format "First %s, second %s" first second))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (let* ((voice-lock-mode t)
+                 (words (list (copy-sequence "redPearJam") (copy-sequence "redPearPie")))
+                 (pick (if (and first (not second)) 1 0))
+                 (keys (if (zerop pick) '("<f6>" "RET") '("<f6>" "<down>" "RET")))
+                 (table (if first words (lambda (s p a) (complete-with-action a words s p)))))
+            (when first (put-text-property 3 7 'personality first (car words)))
+            (when second (put-text-property 3 7 'personality second (cadr words)))
+            (let* ((steps (emacsvox-test--corfu-keys keys "red" table))
+                   (view (nth 1 steps))
+                   (record (car (read (nth 2 view))))
+                   (run (cl-find "Pear" (emacsvox-aural-presentation-record-runs record)
+                                 :key #'cadr :test #'equal)))
+              (should (equal (buffer-string) (nth pick words)))
+              (should (eq (get-text-property 4 'personality)
+                          (get-text-property 3 'personality (nth pick words))))
+              (if expected
+                  (progn
+                    (should run)
+                    (should (eq expected (emacsvox-aural-concrete-content-voice-request
+                                          (emacsvox-aural-concrete-plan-content (car run))))))
+                (should (string-search "redPear" (car view))))
+              (if (eq expected 'inaudible)
+                  (should-not (string-search "Pear" (car view)))
+                (should (string-search "Pear" (car view))))
+              (should (string-search "Pear" (car (car (last steps)))))
+              (should (string-search "Pear" (car (emacsvox-test--command-output
+                                                 #'emacsvox-speak-line)))))))))))
+
+(ert-deftest emacsvox-corfu-graphical-cycle-voices ()
+  "Replace the last choice's mute and restore the original typing voice."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((voice-lock-mode t)
+             (input (propertize "red" 'personality 'voice-animate))
+             (other (concat (propertize "redPear" 'personality 'inaudible) "Pie"))
+             (steps (emacsvox-test--corfu-keys
+                     '("<f9>" "<f9>" "<f6>") input (list "redPearJam" other) 'first nil 3)))
+        (should (equal "redPearJam" (buffer-string)))
+        (should (eq (get-text-property 1 'personality) 'voice-animate))
+        (should-not (get-text-property 4 'personality))
+        (dolist (step (list (car steps) (nth 2 steps) (nth 3 steps)))
+          (should (string-search "red" (car step)))
+          (should (string-search "Pear" (car step))))
+        (should (string-search "Pie" (car (nth 1 steps))))
+        (should-not (string-search "red" (car (nth 1 steps))))
+        (should-not (string-search "Pear" (car (nth 1 steps))))))))
+
 (ert-deftest emacsvox-corfu-graphical-shared-prefix-keeps-every-mask ()
   "Protect shared letters until Corfu inserts the specific choice."
   (save-window-excursion

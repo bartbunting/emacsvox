@@ -613,6 +613,14 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
   ;; A choice can be visible in the prompt even if the source was folded.
   (emacsvox--protect-default-copies word (list start) nil partial))
 
+(defun emacsvox-advice-completion--observed (table text)
+  "Return the choices actually supplied by TABLE when completing TEXT."
+  (let ((provider emacsvox-advice-completion--provider))
+    (and (eq (car provider) (current-buffer))
+         (eq (cadr provider) table)
+         (equal (nth 2 provider) text)
+         (nth 3 provider))))
+
 (defun emacsvox-advice-completion--restore-choice (text start)
   "Restore protected spans of TEXT in a matching completion at START."
   (when (and (stringp text) (not (string-empty-p text))
@@ -620,10 +628,7 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
              (equal text (buffer-substring-no-properties start (+ start (length text)))))
     (let* ((provider emacsvox-advice-completion--provider)
            (table (emacsvox-advice-completion--table))
-           (observed (and (eq (car provider) (current-buffer))
-                          (eq (cadr provider) table)
-                          (equal (nth 2 provider) text)
-                          (nth 3 provider)))
+           (observed (emacsvox-advice-completion--observed table text))
            (items (or observed table))
            (static (and (consp items) (not (functionp items))))
            (exact (and static (emacsvox--completion-table-item text items)))
@@ -687,8 +692,82 @@ The completion may already have supplied a mute on part of the prefix."
     (emacsvox-advice-completion--protect-prefix input start end)
     (emacsvox-advice-completion--restore-typed-voices input start end)))
 
+(defvar emacsvox-advice-completion--voice-state nil
+  "Buffer and provisional voice changes for a series of replacements.")
+
+(defun emacsvox-advice-completion--clear-voices (start end &optional input)
+  "Recover typed voices between START and END in the buffer or its copy INPUT."
+  (when (eq (car emacsvox-advice-completion--voice-state) (current-buffer))
+    (let ((base (if input start 0)))
+      (with-silent-modifications
+        (pcase-dolist (`(,beg ,limit ,applied ,original)
+                       (cdr emacsvox-advice-completion--voice-state))
+          ;; Only undo our own voice if it still covers the same letters.
+          (let ((from (- (max start beg) base)) (to (- (min end limit) base)))
+            (when (and (< from to)
+                       (not (text-property-not-all from to 'personality applied input)))
+              (if original (put-text-property from to 'personality original input)
+                (remove-list-of-text-properties from to '(personality) input)))))))))
+
+(defun emacsvox-advice-completion--remember-voices (input start end)
+  "Record which voices at START through END differ from the original INPUT.
+Store positions and voice names only.  Markers follow edits in the popup."
+  (when (eq (car emacsvox-advice-completion--voice-state) (current-buffer))
+    (let ((pos start) (size (length input)) changes)
+      (while (setq pos (text-property-not-all pos end 'personality nil))
+        (let* ((voice (get-text-property pos 'personality))
+               (i (- pos start))
+               (old (and (< i size) (get-text-property i 'personality input)))
+               (next (min (next-single-property-change pos 'personality nil end)
+                          (if (< i size)
+                              (+ start (next-single-property-change i 'personality input size))
+                            end))))
+          (unless (equal voice old)
+            (push (list (copy-marker pos t) (copy-marker next) voice old) changes))
+          (setq pos next)))
+      (setcdr emacsvox-advice-completion--voice-state changes))))
+
+(defun emacsvox-advice-completion--shared-voices (text items)
+  "Return a copy of TEXT with shared voices from ITEMS, or nil for plain choices.
+A mute on any matching word takes precedence.  Keep other voices
+only where all the words agree.  Leave the original choices intact."
+  (let ((size (length text)) seen voices)
+    (while (consp items)
+      (let* ((item (pop items)) (word (if (consp item) (car item) item)))
+        (when (and (stringp word) (string-prefix-p text word completion-ignore-case))
+          ;; Avoid copying plain results in large completion tables.
+          (when (or voices (text-property-not-all 0 size 'personality nil word))
+            (when (text-property-not-all 0 size 'emacsvox--overlay-personality nil word)
+              (setq word (emacsvox--text-for-insertion (substring word 0 size))))
+            (unless voices (setq voices (make-vector size nil)))
+            (dotimes (i size)
+              (let ((voice (get-text-property i 'personality word)) (old (aref voices i)))
+                (cond
+                 ((or (not seen) (emacsvox-aural-voice-inaudible-p voice))
+                  (aset voices i voice))
+                 ((and (not (equal old voice)) (not (emacsvox-aural-voice-inaudible-p old)))
+                  (aset voices i nil))))))
+          (setq seen t))))
+    (when voices
+      (let ((result (copy-sequence text)))
+        (remove-list-of-text-properties 0 size '(personality emacsvox--overlay-personality) result)
+        (dotimes (i size)
+          (when-let* ((voice (aref voices i)))
+            (put-text-property i (1+ i) 'personality voice result)))
+        result))))
+
+(defun emacsvox-advice-completion--voice-source (text)
+  "Return the appropriate voice source for TEXT in this series of edits."
+  (or (and (eq (car emacsvox-advice-completion--voice-state) (current-buffer))
+           (let* ((table (emacsvox-advice-completion--table))
+                  (items (or (emacsvox-advice-completion--observed table text) table)))
+             (and (consp items) (not (functionp items))
+                  (not (emacsvox--completion-table-item text items))
+                  (emacsvox-advice-completion--shared-voices text items))))
+      text))
+
 (defun emacsvox-advice-completion--protect-replacement (original beg end text)
-  "Keep private parts of a completion masked after insertion.
+  "Keep explicit masks and voices on the completion after insertion.
 ORIGINAL replaces BEG through END with TEXT and strips its properties."
   (if-let* (((minibufferp))
             ((fboundp 'emacsvox--completion-field-mask))
@@ -702,12 +781,16 @@ ORIGINAL replaces BEG through END with TEXT and strips its properties."
           (when (< start (point))
             (emacsvox--protect-yanked-range start (point) mask))))
     (let ((input (and (not (minibufferp)) (< beg end) (buffer-substring beg end))))
+      (when input (emacsvox-advice-completion--clear-voices beg end input))
       (prog1 (funcall original beg end text)
         ;; Completion removes the choice's properties.  Keep its explicit
         ;; voices in the document, then restore those on reused input.
         (unless (minibufferp)
-          (emacsvox-advice-completion--restore-voices text beg (point)))
-        (when input (emacsvox-advice-completion--restore-input input beg (point)))
+          (emacsvox-advice-completion--clear-voices beg (point))
+          (emacsvox-advice-completion--restore-voices
+           (emacsvox-advice-completion--voice-source text) beg (point))
+          (when input (emacsvox-advice-completion--restore-input input beg (point)))
+          (emacsvox-advice-completion--remember-voices input beg (point)))
         (emacsvox-advice-completion--restore-choice text beg)
         (when (and (minibufferp) (bound-and-true-p emacsvox--protected-completion-default))
           (emacsvox--protect-default-input (not (eq emacsvox--completion-choice 'pending))))))))
