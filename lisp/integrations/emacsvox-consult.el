@@ -94,12 +94,38 @@
   consult-register-load
   consult-register-store
   consult-theme
-  consult-yank-from-kill-ring
-  consult-yank-pop
-  consult-yank-replace
   )
 
 (add-hook 'consult-after-jump-hook #'emacsvox-speak-line)
+
+(defconst emacsvox-consult--yank-targets
+  '(consult-yank-from-kill-ring consult-yank-pop consult-yank-replace)
+  "Consult commands that insert a kill ring choice.")
+
+(defvar emacsvox--yank-rows)
+(declare-function emacsvox--present-yank "emacsvox-advice" (rows &optional module))
+
+(defun emacsvox-consult--yank-around (original &rest args)
+  "Report the insertion made by ORIGINAL with ARGS, including a replacement."
+  ;; With no recent paste, Consult calls its chooser interactively.
+  (if-let* (((not (bound-and-true-p emacsvox--yank-rows)))
+            (command (cl-find-if #'ems-interactive-p emacsvox-consult--yank-targets)))
+      (let ((emacsvox--yank-rows (list (current-buffer)))
+            (start (and (eq command 'consult-yank-replace)
+                        (eq last-command 'yank)
+                        (mark t) (< (mark t) (point)) (mark t))))
+        (prog1 (apply original args)
+          (when-let* (((eq (car emacsvox--yank-rows) (current-buffer)))
+                      (rows (nreverse (cdr emacsvox--yank-rows))))
+            ;; Consult 20261004.957 sets mark at the old end after deleting
+            ;; the paste.  A further yank-pop would delete the next words.
+            ;; Only correct that displaced mark for a verified replacement.
+            (when (and start (= start (nth 1 (car rows)))
+                       (= (point) (nth 2 (car (last rows))))
+                       (mark t) (> (mark t) (point)))
+              (set-marker (mark-marker) start (current-buffer)))
+            (emacsvox--present-yank rows 'consult))))
+    (apply original args)))
 
 (defconst emacsvox-consult--selection-targets
   '(consult-bookmark consult-compile-error)
@@ -145,6 +171,10 @@
 
 (defun emacsvox-consult--install-advice ()
   "Install advice for functions present in current Consult."
+  (dolist (target emacsvox-consult--yank-targets)
+    (when (and (fboundp target)
+               (not (advice-member-p #'emacsvox-consult--yank-around target)))
+      (advice-add target :around #'emacsvox-consult--yank-around '((name . emacsvox)))))
   (dolist (target emacsvox-consult--advice-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))

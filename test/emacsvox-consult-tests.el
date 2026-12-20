@@ -5,6 +5,7 @@
 (require 'package)
 (package-initialize)
 (require 'consult)
+(require 'emacsvox-test-speech)
 (require 'consult-compile)
 (load (expand-file-name "../lisp/integrations/emacsvox-consult.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
@@ -29,6 +30,89 @@
       (emacsvox--advice-consult-buffer-other-frame-after)
       (emacsvox--advice-consult-buffer-other-window-after))
     (should (equal (nreverse events) '(open-object mode-line)))))
+
+(defun emacsvox-test--consult-command (command keys &optional prefix)
+  "Run COMMAND with KEYS for its prompt and optional PREFIX."
+  (let ((unread-command-events (append (kbd keys) '(7 7)))
+        (completion-styles '(basic)) (consult-preview-key nil)
+        (minibuffer-message-timeout 0) (emacsvox-speak-messages nil))
+    (emacsvox-test--command-output command prefix)))
+
+(defun emacsvox-test--consult-result (out)
+  "Check OUT for a single Consult result after any prompt feedback."
+  (let ((results
+         (cl-remove-if-not
+          (lambda (plan)
+            (eq 'consult (plist-get (emacsvox-aural-concrete-plan-context plan) :module)))
+          (cadr out))))
+    (should (= 1 (length results)))
+    (car results)))
+
+(ert-deftest emacsvox-consult-graphical-paste-reads-only-the-insertion ()
+  "Confirm each kill ring choice once.  Never speak the surrounding text."
+  (skip-unless (display-graphic-p))
+  (dolist (command '(consult-yank-from-kill-ring consult-yank-pop consult-yank-replace))
+    (dolist (kind '(short large private))
+      (ert-info ((format "%s %s" command kind))
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "WestEast")
+            (goto-char 5)
+            (let* ((last-command 'ignore)
+                   (interprogram-paste-function nil)
+                   (kill-ring (list "Yellow"
+                                    (concat "Green " (if (eq kind 'private)
+                                                         (propertize "Pear" 'secret t)
+                                                       "Pear"))))
+                   (kill-ring-yank-pointer kill-ring)
+                   (ems--large-text-size (if (eq kind 'large) 10 11))
+                   (out (emacsvox-test--consult-command command "G r e e n RET"))
+                   (wire (car out)))
+              (should (equal "WestGreen PearEast" (buffer-string)))
+              (should (= 2 (length (split-string wire "/yank-object\\."))))
+              (let ((result (emacsvox-test--consult-result out)))
+                (should (eq 'edit (plist-get (emacsvox-aural-concrete-plan-context result)
+                                              :occasion)))
+                (should (equal '(object-changed)
+                               (plist-get (emacsvox-aural-concrete-plan-facts result) :events))))
+              (should (string-search (pcase kind
+                                       ('private "Green hidden password")
+                                       ('large "Pasted 10 characters")
+                                       (_ "Green Pear"))
+                                     wire))
+              (dolist (text (cons wire (cddr out)))
+                (should-not (string-match-p "West\\|East\\|Yellow" text))
+                (unless (eq kind 'short)
+                  (should-not (string-search "Pear" text)))))))))))
+
+(ert-deftest emacsvox-consult-graphical-replacement-keeps-the-next-yank-in-bounds ()
+  "After replacing a paste, another yank must leave adjacent text intact."
+  (skip-unless (display-graphic-p))
+  (dolist (prefix '(nil (4)))
+    (dolist (command '(consult-yank-replace consult-yank-pop))
+      (ert-info ((format "%s %S" command prefix))
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "WestEastward")
+            (goto-char 5)
+            (let* ((interprogram-paste-function nil)
+                   (kill-ring (list "Yellow" "Green" "Blue"))
+                   (kill-ring-yank-pointer kill-ring)
+                   (last-command 'ignore))
+              (emacsvox-test--command-output 'yank prefix)
+              (setq last-command 'yank)
+              (let ((out (emacsvox-test--consult-command command "G r e e n RET")))
+                (should (equal (buffer-string) "WestGreenEastward"))
+                (should (= 5 (if prefix (point) (mark))))
+                (should (= 10 (if prefix (mark) (point))))
+                (should (string-search "Green" (car out)))
+                (should-not (string-search "East" (car out)))
+                (emacsvox-test--consult-result out))
+              (setq last-command 'yank)
+              (emacsvox-test--command-output 'yank-pop 2)
+              (should (string-match-p "\\`West\\(Blue\\|Yellow\\)Eastward\\'" (buffer-string))))))))))
 
 (ert-deftest emacsvox-consult-graphical-async-indicator-voices ()
   "Resolve the glyph that Consult actually displays in the minibuffer."
