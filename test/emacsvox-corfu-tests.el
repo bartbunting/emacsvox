@@ -37,7 +37,9 @@
 (ert-deftest emacsvox-corfu-opening-announces-first-candidate-and-count ()
   "Opening Corfu announces the first choice and total without selecting it."
   (with-temp-buffer
+    (insert "ema")
     (let ((corfu-mode t)
+          (completion-in-region--data (list (point-min-marker) (point-max-marker)))
           (corfu--candidates '("emacs/" "emacsvox/"))
           (corfu--index -1)
           (corfu--total 2)
@@ -51,9 +53,9 @@
                    (facts (plist-get arguments :facts))
                    (actions
                     (plist-get arguments :compatibility-actions)))
-        (should (equal content "emacs/, 2 completions"))
-        (should
-         (eq (get-text-property 0 'personality content) 'voice-bolden))
+        (should (equal content "Input ema, 2 completions, emacs/"))
+        (should (eq (get-text-property (string-search "emacs/" content) 'personality content)
+                    'voice-bolden))
         (should
          (eq
           (get-text-property
@@ -547,7 +549,7 @@
                         (should (= corfu--total 2))
                         (should (= corfu--index -1))
                         (should
-                         (equal speech '("src/, 2 completions")))
+                         (equal speech '("Input src/, 2 completions, JAWS/")))
                         (corfu--post-command)
                         (should (= (length speech) 1))
                         (call-interactively #'corfu-next)
@@ -640,7 +642,7 @@
                     (progn
                       (should completion-in-region-mode)
                       (corfu--update)
-                      (should (equal speech '("tap, 2 completions"))))
+                      (should (equal speech '("Input t, 2 completions, tap"))))
                   (should-not completion-in-region-mode)
                   (should (equal (buffer-string) "top"))
                   (should (equal speech '("top")))))
@@ -806,6 +808,36 @@ Return a capture for each command.  Leave the final text for review."
          (cons "<f9>" keys))
       (when completion-in-region-mode (corfu-quit))
       (corfu-mode -1))))
+
+(ert-deftest emacsvox-corfu-graphical-unselected-input ()
+  "Distinguish an opening suggestion from the input retained on Return."
+  (save-window-excursion
+    (dolist (input '("a" "ap"))
+      (dolist (preview '(nil insert))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (let* ((steps (emacsvox-test--corfu-keys
+                         '("<down>" "<up>" "RET") input '("apple" "apricot") 'prompt preview))
+                 (opening (car steps)) (first (nth 1 steps)) (back (nth 2 steps))
+                 (closed (nth 3 steps)))
+            (should (equal (buffer-string) "ap"))
+            (dolist (step (list opening back))
+              (should (= 1 (length (nth 1 step))))
+              (let ((facts (emacsvox-aural-concrete-plan-facts (car (nth 1 step)))))
+                (should-not (plist-get facts :states))
+                (should (equal -1 (plist-get facts :completion-index))))
+              (should (string-search "Input" (car step)))
+              (should (string-search "ap" (car step)))
+              (should (string-search "2 completions" (car step))))
+            (should (< (string-search "2 completions" (car opening))
+                       (string-search "apple" (car opening))))
+            (should (string-search "apple" (car first)))
+            (should (string-search "1 of 2" (car first)))
+            (should-not (string-search "apple" (car back)))
+            (should (string-search "/close-object." (car closed)))
+            (should (equal '(completion-session-closed)
+                           (plist-get (emacsvox-aural-concrete-plan-facts (car (nth 1 closed)))
+                                      :events)))))))))
 
 (ert-deftest emacsvox-corfu-graphical-expansion-and-acceptance ()
   "Meta Tab can expand shared letters or accept a previewed choice."

@@ -146,9 +146,10 @@ INDEX defaults to the current candidate.  Use just the total for COUNT-ONLY-P."
                   (format "%d completion%s" total (if (= total 1) "" "s"))
                 (format "%d of %d" (1+ index) total)))))))
 
-(defun emacsvox-corfu--format-choice (choice &optional inserted)
+(defun emacsvox-corfu--format-choice (choice &optional inserted omit-position)
   "Read CHOICE using the matching part of INSERTED when available.
-A file completion can also include the directory before the candidate."
+A file completion can also include the directory before the candidate.
+Use OMIT-POSITION for a suggestion while the input has focus."
   (when choice
     (pcase-let* ((`(,candidate ,prefix ,suffix ,position) choice)
                  (value (cond
@@ -165,8 +166,9 @@ A file completion can also include the directory before the candidate."
                               (emacsvox-corfu--voice value 'voice-bolden)
                               (emacsvox-corfu--voice
                                (and suffix (string-trim suffix)) 'voice-annotate))))
-      (concat (mapconcat #'identity (delq nil parts) " ") ", "
-              (emacsvox-corfu--voice position 'voice-annotate)))))
+      (concat (mapconcat #'identity (delq nil parts) " ")
+              (unless omit-position
+                (concat ", " (emacsvox-corfu--voice position 'voice-annotate)))))))
 
 (defun emacsvox-corfu--candidate-with-annotation (&optional index count-only-p)
   "Format the current candidate or INDEX, with just the total for COUNT-ONLY-P."
@@ -205,8 +207,9 @@ INDEX snapshots a selection that Corfu may clear while completing."
         ((eq event t) 'accepted)
         (event event)
         (t 'focus-entered))))
-     (when (and (integerp index) (>= index 0))
-       (list :states '(selected) :completion-index index)))))
+     (cond
+      ((natnump index) (list :states '(selected) :completion-index index))
+      ((eq index -1) '(:completion-index -1))))))
 
 (defun emacsvox-corfu--submit (text facts occasion icon)
   "Submit voiced TEXT with FACTS, OCCASION, and compatibility ICON."
@@ -255,19 +258,33 @@ audible.  SNAPSHOT, when non-nil, is the already formatted candidate text."
       (emacsvox-corfu--reset-state)
     (emacsvox-corfu--present-candidate icon force snapshot)))
 
+(defun emacsvox-corfu--focus-text ()
+  "Read the selected row or the actual input retained by Return."
+  (or (emacsvox-corfu--candidate-with-annotation)
+      (let* ((data (bound-and-true-p completion-in-region--data))
+             (beg (car data)) (end (cadr data))
+             (input (when (and (emacsvox-aural--completion-range-p beg end) (< beg end))
+                      (emacsvox-aural-source-substring beg end))))
+        (concat (emacsvox-corfu--voice "Input" 'voice-annotate)
+                (when input (concat " " (emacsvox-corfu--voice input 'voice-bolden)))
+                (emacsvox-corfu--count-text ", ")))))
+
+(defun emacsvox-corfu--opening-text (text)
+  "Add the first suggestion to TEXT once, without calling it selected."
+  (if-let* (((eq corfu--index -1))
+            (first (emacsvox-corfu--format-choice (emacsvox-corfu--choice 0) nil t)))
+      (concat text ", " first)
+    text))
+
 (defun emacsvox-corfu--present-candidate (icon force snapshot)
   "Present SNAPSHOT with ICON when the selection changed or FORCE is set."
   (let* ((index (if (boundp 'corfu--index) corfu--index -1))
-         (text
-          (or snapshot
-              (emacsvox-corfu--candidate-with-annotation)
-              (emacsvox-corfu--candidate-with-annotation 0 t)
-              (emacsvox-corfu--count-text "Completion prompt, "))))
+         (text (or snapshot (emacsvox-corfu--focus-text))))
     (when (or force
               (not (and (equal text emacsvox-corfu--prev-candidate)
                         (= index emacsvox-corfu--prev-index))))
       (emacsvox-corfu--submit
-       text
+       (if (eq icon 'open-object) (emacsvox-corfu--opening-text text) text)
        (emacsvox-corfu--candidate-facts)
        'navigation
        (or icon (emacsvox-corfu--navigation-icon)))
@@ -526,17 +543,15 @@ candidate count.  Consuming the interactive marker prevents generic
              (total-changed-p
               (/= (emacsvox-corfu--total)
                   emacsvox-corfu--prev-total))
-             (snapshot
-              (or (emacsvox-corfu--candidate-with-annotation)
-                  (emacsvox-corfu--candidate-with-annotation 0 t)
-                  (emacsvox-corfu--count-text "Completion prompt, "))))
+             (snapshot (emacsvox-corfu--focus-text)))
         (setq emacsvox-corfu--session-active-p t)
         (cond
          (emacsvox-corfu--pending-expansion
           (emacsvox-corfu--submit
-           (emacsvox-corfu--expansion-text
-            emacsvox-corfu--pending-expansion t)
-           '(:role candidate :events (completion-input-updated))
+           (if (eq corfu--index -1)
+               (if opening-p (emacsvox-corfu--opening-text snapshot) snapshot)
+             (emacsvox-corfu--expansion-text emacsvox-corfu--pending-expansion t))
+           (emacsvox-corfu--candidate-facts 'completion-input-updated -1)
            'state-change 'complete)
           ;; Remember the popup snapshot too, so another unchanged update
           ;; cannot replace the expansion with its first candidate.
