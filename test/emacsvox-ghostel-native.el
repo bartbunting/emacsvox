@@ -118,51 +118,7 @@
           (ghostel-end-terminal)
           (should-not (or (featurep 'eat) (featurep 'emacsvox-eat))))))))
 
-(ert-deftest emacsvox-ghostel-native-finder ()
-  "Recognize a styled query and follow the selected result in a native grid."
-  (save-window-excursion
-    (with-temp-buffer
-      (switch-to-buffer (current-buffer))
-      (let ((emacsvox-eat-autospeak t) (emacsvox-eat-verbosity 'normal) speech)
-        (cl-letf (((symbol-function 'emacsvox-eat--submit)
-                   (lambda (text &rest _) (push text speech))))
-          (ghostel-make-terminal (current-buffer) :size '(40 . 7) :send #'ignore)
-          (emacsvox-ghostel-test--render "host$ pick")
-          (execute-kbd-macro (kbd "RET"))
-          (setq speech nil)
-          (emacsvox-ghostel-test--render
-           (concat "\r\n\e[?1049h\e[3;1H▌ beta\r\n▌ \e[7malpha\e[m"
-                   "\r\n  2/2 ────────────\r\n\e[1m>\e[m "))
-          (should (equal speech '("alpha, 2 matches")))
-          (execute-kbd-macro (kbd "<up>"))
-          (emacsvox-ghostel-test--render
-           "\e[3;1H▌ \e[7mbeta\e[m\r\n▌ alpha\e[6;3H")
-          (should (equal (reverse speech) '("alpha, 2 matches" "beta")))
-          (ghostel-end-terminal))))))
-
-(ert-deftest emacsvox-ghostel-native-top ()
-  "Follow horizontal and vertical movement on a native grid."
-  (emacsvox-terminal-test--top #'emacsvox-ghostel-test--replay))
-
-(ert-deftest emacsvox-ghostel-native-visible-progress ()
-  "Follow progress, review and a question on a native grid."
-  (emacsvox-terminal-test--progress #'emacsvox-ghostel-test--replay))
-
-(ert-deftest emacsvox-ghostel-native-clear ()
-  "Wait for a single prompt after clearing a native grid."
-  (emacsvox-terminal-test--clear #'emacsvox-ghostel-test--replay))
-
-(ert-deftest emacsvox-ghostel-native-paste ()
-  "Keep a multiline paste distinct from its reply on a native grid."
-  (emacsvox-terminal-test--paste #'emacsvox-ghostel-test--replay))
-
-(ert-deftest emacsvox-ghostel-native-top-in-a-pane ()
-  "Follow a clipped process table next to a native grid divider."
-  (emacsvox-terminal-test--top-in-a-pane #'emacsvox-ghostel-test--replay))
-
-(ert-deftest emacsvox-ghostel-native-wrapped-output ()
-  "Follow a wrapped reply on the native grid."
-  (emacsvox-terminal-test--wrapped-output #'emacsvox-ghostel-test--replay))
+(emacsvox-terminal-test--define-suite emacsvox-ghostel-native #'emacsvox-ghostel-test--replay)
 
 (defun emacsvox-ghostel-test--wait-for-report ()
   "Let Ghostel's paint and the report callback finish, even across a GC."

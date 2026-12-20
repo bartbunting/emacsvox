@@ -30,7 +30,8 @@ STEPS receives the visible status row, or nil for the ordinary grid."
         (let ((status (pcase layout
                         ('tmux "[0] 0:shell*")
                         ('screen (concat "\e[7m" (format "%-48s" "0 shell") "\e[m")))))
-          (funcall replay 48 8
+          ;; Keep seven application rows in every layout.
+          (funcall replay 48 (if status 8 7)
                    (append
                     (emacsvox-terminal-test--enter layout)
                     (list (concat (when status (concat "\e[?1049h\e[8;1H" status "\e[H"))
@@ -74,7 +75,7 @@ STEPS receives the visible status row, or nil for the ordinary grid."
            '(:wait 120) '(:speech "First column, PID")
            '(:sent "\e[B\e[C\e[A\e[D")))))
 
-(defun emacsvox-terminal-test--progress (replay)
+(defun emacsvox-terminal-test--visible-progress (replay)
   "Use REPLAY to check milestones, review and an intervening question."
   (emacsvox-terminal-test--command
    replay "build"
@@ -167,6 +168,63 @@ has a verified boundary for automatic speech after a multiline paste."
              (if status (list :speech (concat full "\ntail\nend") "host$ ")
                (list :speech (concat full "tail\nend\nhost$ ")))
              '(:sent ""))))))
+
+(defun emacsvox-terminal-test--editing (replay)
+  "Use REPLAY to check Tab completion and shell history in both directions."
+  (emacsvox-terminal-test--shell
+   replay
+   (lambda (_status)
+     '((:key ?c) (:key ?d) (:key ?\s) (:key ?s) (:key ?r)
+       "cd sr" (:wait 100) (:speech "cd sr")
+       (:key ?\t) "c/" (:wait 100) (:speech "src/")
+       (:key up) "\rhost$ echo previous\e[K" (:wait 100) (:speech "echo previous")
+       (:key down) "\rhost$ cd src/\e[K" (:wait 100) (:speech "cd src/")
+       (:sent "cd sr\t\e[A\e[B")))))
+
+(defun emacsvox-terminal-test--pager (replay)
+  "Use REPLAY to read the opening page, one new line and the next page."
+  (emacsvox-terminal-test--command
+   replay "less notes"
+   (lambda (status)
+     (list (concat (unless status "\r\n\e[?1049h")
+                   "\e[Hone\e[K\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\n:")
+           '(:wait 100) '(:speech "one\ntwo\nthree\nfour\nfive\nsix")
+           '(:key ?\r) "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\nsix\e[K\r\nseven\e[K\r\n:"
+           '(:wait 100) '(:speech "seven")
+           '(:key ?\s) "\e[Ha\e[K\r\nb\e[K\r\nc\e[K\r\nd\e[K\r\ne\e[K\r\nf\e[K\r\n:"
+           '(:wait 100) '(:speech "a\nb\nc\nd\ne\nf") '(:sent "\r ")))))
+
+(defun emacsvox-terminal-test--finder (replay)
+  "Use REPLAY to recognise a styled query and follow the selected result."
+  (emacsvox-terminal-test--command
+   replay "pick"
+   (lambda (status)
+     (list (concat (if status "\e[H\e[K" "\r\n\e[?1049h")
+                   "\e[3;1H▌ beta\r\n▌ \e[7malpha\e[m"
+                   "\r\n  2/2 ────────────\r\n\e[1m>\e[m ")
+           '(:wait 120) '(:speech "alpha, 2 matches")
+           '(:key up) "\e[3;1H▌ \e[7mbeta\e[m\r\n▌ alpha\e[6;3H"
+           '(:wait 120) '(:speech "beta") '(:sent "\e[A")))))
+
+(defmacro emacsvox-terminal-test--define-suite (prefix replay)
+  "Register each shared scenario as an ERT test under PREFIX using REPLAY."
+  (cons
+   'progn
+   (mapcar
+    (lambda (scenario)
+      (let* ((suffix (string-remove-prefix "emacsvox-terminal-test--" (symbol-name scenario)))
+             (name (intern (format "%s-%s" prefix suffix))))
+        `(ert-deftest ,name ()
+           (,scenario ,replay))))
+    '(emacsvox-terminal-test--clear
+      emacsvox-terminal-test--editing
+      emacsvox-terminal-test--finder
+      emacsvox-terminal-test--pager
+      emacsvox-terminal-test--paste
+      emacsvox-terminal-test--top
+      emacsvox-terminal-test--top-in-a-pane
+      emacsvox-terminal-test--visible-progress
+      emacsvox-terminal-test--wrapped-output))))
 
 (provide 'emacsvox-terminal-scenarios)
 ;;; emacsvox-terminal-scenarios.el ends here

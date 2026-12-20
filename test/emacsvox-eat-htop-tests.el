@@ -5,7 +5,6 @@
 ;;; Code:
 
 (require 'emacsvox-eat-test-support)
-(require 'emacsvox-terminal-scenarios)
 
 (defconst emacsvox-eat-test--top-header
   "    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND")
@@ -108,10 +107,6 @@
            '(:key up) (emacsvox-eat-test--top (substring first 8 54) "" nil middle)
            '(:wait 120) '(:speech "User user, CPU 12.3 percent")
            '(:key left) start '(:wait 120) '(:speech "First column, PID")))))
-
-(ert-deftest emacsvox-eat-top-tmux-cursor-after-last-cell ()
-  "Follow a clipped process table next to a tmux or Screen divider."
-  (emacsvox-terminal-test--top-in-a-pane #'emacsvox-eat-test--replay))
 
 (ert-deftest emacsvox-eat-top-only-the-first-row ()
   "Wait for a complete first row and never substitute the process below it."
