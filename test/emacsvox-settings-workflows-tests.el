@@ -1325,6 +1325,41 @@
            (should (= (length submissions) 1))
            (should (equal (cdar submissions) '(main replaceable speaker lane)))))))))
 
+(ert-deftest emacsvox-settings-integrations-ghostel-only ()
+  "Reach the shared terminal controls from Ghostel with EAT unavailable."
+  (require 'emacsvox-ghostel)
+  (emacsvox-test--with-settings
+    (execute-kbd-macro (kbd "C-q"))
+    (with-current-buffer source
+      (setq-local major-mode 'ghostel-mode ghostel--term nil
+                  emacsvox-eat-prompt-feedback 'text)
+      (emacsvox-ghostel--setup))
+    (let ((default (default-value 'emacsvox-eat-prompt-feedback))
+          (available (symbol-function 'featurep))
+          (load-feature (symbol-function 'require)) saved)
+      (cl-letf (((symbol-function 'featurep)
+                 (lambda (feature &optional subfeature)
+                   (pcase feature
+                     ('ghostel t)
+                     ((or 'eat 'emacsvox-eat) nil)
+                     (_ (funcall available feature subfeature)))))
+                ((symbol-function 'require)
+                 (lambda (feature &rest args)
+                   (should-not (memq feature '(eat emacsvox-eat)))
+                   (apply load-feature feature args))))
+        (execute-kbd-macro (kbd "C-e S"))
+        (should (eq (oref transient--prefix command) 'emacsvox-settings-integrations--eat))
+        (execute-kbd-macro (kbd "p 1"))
+        (should (eq 'earcon (buffer-local-value 'emacsvox-eat-prompt-feedback source)))
+        (should (eq default (default-value 'emacsvox-eat-prompt-feedback)))
+        (should-not (file-exists-p custom-file))
+        (cl-letf (((symbol-function 'customize-save-variable)
+                   (lambda (option value &rest _) (push (cons option value) saved))))
+          (execute-kbd-macro (kbd "w")))
+        (should (equal emacsvox-settings-integrations--eat-options
+                       (mapcar #'car (reverse saved))))
+        (should (eq 'earcon (alist-get 'emacsvox-eat-prompt-feedback saved)))))))
+
 (ert-deftest emacsvox-settings-integrations-eat-save-is-explicit ()
   "Only Save persists the terminal's defaults, retaining other local overrides."
   (skip-unless (require 'eat nil t))
@@ -1350,7 +1385,7 @@
                           emacsvox-eat-prompt-feedback 'silent
                           emacsvox-eat-verbosity 'terse
                           emacsvox-eat-running-output 'all))
-            (execute-kbd-macro (kbd "j a E A T SPC t e r m i n a l s RET"))
+            (execute-kbd-macro (kbd "j a E A T SPC a n d SPC G h o s t e l SPC t e r m i n a l s RET"))
             (should (eq (oref transient--prefix command) 'emacsvox-settings-integrations--eat))
             (should-not (file-exists-p custom-file))
             (execute-kbd-macro (kbd "w"))
@@ -1409,7 +1444,8 @@
   "Find the EAT profile by name or by editor without switching profiles."
   (skip-unless (require 'eat nil t))
   (require 'emacsvox-eat)
-  (dolist (query '("vim" "nano" "EAT application profile" "EAT automatic profile"))
+  (dolist (query '("vim" "nano" "EAT application profile" "EAT automatic profile"
+                   "Ghostel Vim profile" "Ghostel application profile"))
     (ert-info (query)
       (emacsvox-test--with-settings
         (with-current-buffer source (eat-mode))
@@ -1530,15 +1566,15 @@
     (should-not (file-exists-p custom-file))))
 
 (ert-deftest emacsvox-settings-integrations-eat-unavailable ()
-  "Outside EAT, local controls and Save explain the required terminal context."
+  "Outside supported terminals, local controls and Save explain the required terminal context."
   (skip-unless (require 'eat nil t))
   (require 'emacsvox-eat)
   (emacsvox-test--with-settings
-    (execute-kbd-macro (kbd "j a E A T SPC t e r m i n a l s RET"))
+    (execute-kbd-macro (kbd "j a E A T SPC a n d SPC G h o s t e l SPC t e r m i n a l s RET"))
     (should-not (emacsvox-settings-integrations--eat-p))
     (let ((text (emacsvox-transient--choice-text
                  (transient-suffix-object 'emacsvox-settings-integrations--eat-autospeak))))
-      (should (string-match-p "open from a live EAT terminal or its review" text))
+      (should (string-match-p "Open from an EAT or Ghostel terminal or its review" text))
       (should (string-match-p "Unavailable" text)))
     (should-error (emacsvox-settings-integrations--eat-autospeak) :type 'user-error)
     (should-error (emacsvox-settings-integrations--eat-save) :type 'user-error)

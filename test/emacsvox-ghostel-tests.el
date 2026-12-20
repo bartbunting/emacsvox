@@ -1,0 +1,276 @@
+;;; emacsvox-ghostel-tests.el --- Speech from painted terminal rows  -*- lexical-binding: t; -*-
+;; Copyright (C) 2026 Emacsvox contributors
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;;; Commentary:
+;; Exercise the adapter without either terminal package or a native module.
+;; Replace entire rows as the renderer does, including any anchored markers.
+
+;;; Code:
+
+(require 'ert)
+(require 'cl-lib)
+(require 'emacsvox-ghostel)
+
+(defvar emacsvox-ghostel-test--cursor)
+(defvar emacsvox-ghostel-test--begin)
+(defvar emacsvox-ghostel-test--alternate)
+(defvar emacsvox-ghostel-test--mark)
+(defvar emacsvox-ghostel-test--speech)
+
+(defmacro emacsvox-ghostel-test--terminal (&rest body)
+  "Run BODY with a selected terminal, retaining submissions in order."
+  (declare (indent 0) (debug t))
+  `(save-window-excursion
+     (with-temp-buffer
+       (switch-to-buffer (current-buffer))
+       (let ((emacsvox-ghostel-test--cursor 1)
+             (emacsvox-ghostel-test--begin 1)
+             emacsvox-ghostel-test--alternate emacsvox-ghostel-test--mark
+             emacsvox-ghostel-test--speech)
+         (setq-local major-mode 'ghostel-mode
+                     ghostel--term t ghostel--term-cols 40 ghostel--term-rows 4
+                     ghostel--cursor-pos '(0 . 0) ghostel--cursor-style 'box
+                     ghostel--input-mode 'semi-char ghostel--pending-redraw nil
+                     ghostel--password-mode-p nil ghostel-password-prompt-functions '(ignore)
+                     ghostel-title "Lab" emacsvox-eat-autospeak t
+                     emacsvox-eat-prompt-feedback 'text emacsvox-eat-verbosity 'normal)
+         (cl-letf (((symbol-function 'ghostel-cursor-point)
+                    (lambda () emacsvox-ghostel-test--cursor))
+                   ((symbol-function 'ghostel--viewport-start)
+                    (lambda () emacsvox-ghostel-test--begin))
+                   ((symbol-function 'ghostel-alt-screen-p)
+                    (lambda () emacsvox-ghostel-test--alternate))
+                   ((symbol-function 'ghostel-last-prompt)
+                    (lambda () emacsvox-ghostel-test--mark))
+                   ((symbol-function 'ghostel--prompt-start)
+                    (lambda (pos) (previous-single-property-change pos 'ghostel-prompt nil 1)))
+                   ((symbol-function 'ghostel--prompt-end)
+                    (lambda (pos) (next-single-property-change pos 'ghostel-prompt nil (point-max))))
+                   ((symbol-function 'emacsvox-eat--submit)
+                    (lambda (text &rest _)
+                      (setq emacsvox-ghostel-test--speech
+                            (append emacsvox-ghostel-test--speech (list text))))))
+           (emacsvox-ghostel--setup)
+           (emacsvox-ghostel--start)
+           ,@body)))))
+
+(defun emacsvox-ghostel-test--paint (text &optional column)
+  "Replace the grid with TEXT and set the live cursor at the final COLUMN."
+  (erase-buffer)
+  (insert text)
+  ;; The rendered grid includes a terminator after the last cell.
+  (save-excursion (insert "\n"))
+  (when column (goto-char (+ (pos-bol) column)))
+  (setq emacsvox-ghostel-test--cursor (point)
+        ghostel--cursor-pos (cons (current-column)
+                                  (count-lines emacsvox-ghostel-test--begin (pos-bol))))
+  (emacsvox-ghostel--after-redraw (current-buffer))
+  (when (timerp emacsvox-eat--quiescence-timer)
+    (cancel-timer emacsvox-eat--quiescence-timer))
+  (emacsvox-eat--finish-quiescence
+   (current-buffer) emacsvox-eat--generation emacsvox-eat--update-serial))
+
+(ert-deftest emacsvox-ghostel-rendered-viewport ()
+  "Review the grid, preserving wraps, real coordinates and hidden cursor state."
+  (emacsvox-ghostel-test--terminal
+    (insert "old\nabc" (propertize "\n" 'ghostel-wrap t) "def\n")
+    (setq emacsvox-ghostel-test--begin 5 emacsvox-ghostel-test--cursor 11
+          ghostel--cursor-pos '(2 . 1) ghostel--cursor-style nil
+          emacsvox-ghostel-test--alternate t)
+    (goto-char 1)
+    (let ((view (emacsvox-eat--capture-screen)))
+      (should (equal '("abc" "def") (plist-get view :rows)))
+      (should (string= "abcdef" (car (emacsvox-eat--visible-output 5 12 12))))
+      (should (eq :invisible (plist-get view :cursor-type)))
+      (should (= 1 (plist-get view :cursor-row)))
+      (should (= 2 (plist-get view :cursor-column)))
+      (should (plist-get view :alternate-screen))
+      (should-not (emacsvox-eat--following-live-p))
+      (should (= 1 (point)))
+      (goto-char 11)
+      (should (emacsvox-eat--following-live-p)))))
+
+(ert-deftest emacsvox-ghostel-marked-prompt ()
+  "Say a fresh identical prompt after clear once, excluding pending input."
+  (emacsvox-ghostel-test--terminal
+    (let ((prompt (propertize "lab$ " 'ghostel-prompt t)))
+      (setq emacsvox-ghostel-test--mark (list 'first))
+      (emacsvox-ghostel-test--paint prompt)
+      (emacsvox-ghostel-test--paint prompt)
+      (should (equal '("lab$ ") emacsvox-ghostel-test--speech))
+      (emacsvox-ghostel--finished (current-buffer) 0)
+      (setq emacsvox-ghostel-test--mark (list 'second))
+      (emacsvox-ghostel-test--paint (concat prompt (propertize "next" 'ghostel-input t)))
+      (should (equal '("lab$ " "lab$ ") emacsvox-ghostel-test--speech)))))
+
+(ert-deftest emacsvox-ghostel-resize-and-clear ()
+  "Ignore the empty resize frame and identical repaint, then speak clear."
+  (emacsvox-ghostel-test--terminal
+    (let ((prompt (propertize "lab$ " 'ghostel-prompt t)))
+      (setq emacsvox-ghostel-test--mark (list 'first))
+      (emacsvox-ghostel-test--paint prompt)
+      (setq ghostel--term-rows 5)
+      (emacsvox-ghostel-test--paint "     ")
+      (should (equal "lab$ " (car (plist-get emacsvox-eat--screen-snapshot :rows))))
+      (setq emacsvox-ghostel-test--mark (list 'resize))
+      (emacsvox-ghostel-test--paint prompt)
+      (should (equal '("lab$ ") emacsvox-ghostel-test--speech))
+      ;; A key can land between the erased row and its replacement.
+      (setq ghostel--term-rows 6)
+      (emacsvox-ghostel-test--paint "     ")
+      (let ((last-command-event ?g))
+        (emacsvox-ghostel--input #'ignore))
+      (setq emacsvox-ghostel-test--mark (list 'resize-with-key))
+      (emacsvox-ghostel-test--paint (concat prompt (propertize "g" 'ghostel-input t)))
+      (should (equal '("lab$ ") emacsvox-ghostel-test--speech))
+      (setq ghostel--term-rows 4 emacsvox-ghostel-test--mark (list 'clear))
+      (emacsvox-ghostel--finished (current-buffer) 0)
+      (emacsvox-ghostel-test--paint prompt)
+      (should (equal '("lab$ " "lab$ ") emacsvox-ghostel-test--speech)))))
+
+(ert-deftest emacsvox-ghostel-command-and-result ()
+  "Exclude all marked command rows and speak completed lines before the prompt."
+  (emacsvox-ghostel-test--terminal
+    (setq emacsvox-ghostel-test--mark (list 'result))
+    (emacsvox-ghostel--finished (current-buffer) 1)
+    (emacsvox-ghostel-test--paint
+     (concat (propertize "lab$ " 'ghostel-prompt t)
+             (propertize "first\nsecond" 'ghostel-input t)
+             "\nline one\nline two\n" (propertize "lab$ " 'ghostel-prompt t)))
+    (should (equal '("line one\nline two" "Shell command failed" "lab$ ")
+                   emacsvox-ghostel-test--speech))
+    (should (eq 'failure (plist-get emacsvox-eat--screen-snapshot :prompt-status)))))
+
+(ert-deftest emacsvox-ghostel-trimmed-draft ()
+  "Read a completed line while the cursor is on an empty draft below it."
+  (emacsvox-ghostel-test--terminal
+    (insert "history\nvisible\n")
+    (setq ghostel--input-mode 'line
+          ghostel--cursor-pos '(0 . 1)
+          emacsvox-ghostel-test--cursor (point))
+    (let ((view (emacsvox-eat--capture-screen)))
+      (should (equal "visible\n" (plist-get view :text)))
+      (should (= (length "visible\n") (plist-get view :cursor-offset))))))
+
+(ert-deftest emacsvox-ghostel-full-redraw ()
+  "Keep completed rows across a full repaint and read real repetitions."
+  (emacsvox-ghostel-test--terminal
+    (let* ((prompt (propertize "lab$ " 'ghostel-prompt t))
+           (run (concat prompt (propertize "greet" 'ghostel-input t) "\nalpha\n")))
+      (setq-local ghostel--input-mode 'line
+                  ghostel--line-input-start 1 ghostel--line-input-end 200)
+      (emacsvox-ghostel-test--paint run)
+      (setq emacsvox-ghostel-test--mark (list 'first))
+      (emacsvox-ghostel-test--paint (concat run prompt))
+      (emacsvox-ghostel-test--paint (concat run prompt))
+      (emacsvox-ghostel-test--paint (concat run run))
+      (emacsvox-ghostel-test--paint (concat run run "alpha\n"))
+      (setq emacsvox-ghostel-test--mark (list 'second))
+      (emacsvox-ghostel-test--paint (concat run run "alpha\n" prompt))
+      (setq ghostel--input-mode 'semi-char)
+      (emacsvox-ghostel-test--paint (concat run run "alpha\n" prompt))
+      (should (equal '("alpha" "lab$ " "alpha" "alpha" "lab$ ")
+                     emacsvox-ghostel-test--speech))
+      ;; A replacement with different preceding rows resets the boundary.
+      (emacsvox-ghostel-test--paint (concat (make-string 70 ?z) "\n"))
+      (should (equal (make-string 70 ?z) (car (last emacsvox-ghostel-test--speech)))))))
+
+(ert-deftest emacsvox-ghostel-deferred-frame ()
+  "Wait for the complete text when the emulator is holding a repaint."
+  (emacsvox-ghostel-test--terminal
+    (setq ghostel--pending-redraw t)
+    (emacsvox-ghostel-test--paint "incomplete")
+    (should-not emacsvox-ghostel-test--speech)
+    (setq ghostel--pending-redraw nil)
+    (emacsvox-ghostel-test--paint "complete\n")
+    (should (equal '("complete") emacsvox-ghostel-test--speech))))
+
+(ert-deftest emacsvox-ghostel-password-boundary ()
+  "Leave questions to Ghostel and resume with the program's first result."
+  (emacsvox-ghostel-test--terminal
+    (setq ghostel--password-mode-p t)
+    (emacsvox-ghostel-test--paint "Password: ")
+    (let ((sent 0) (last-command-event ?x))
+      (emacsvox-ghostel--input (lambda () (cl-incf sent)))
+      (should (= 1 sent))
+      (should-not emacsvox-ghostel-test--speech))
+    (setq ghostel--password-mode-p nil)
+    (emacsvox-ghostel-test--paint "Password: \nWelcome\n")
+    (should (equal '("Welcome") emacsvox-ghostel-test--speech))))
+
+(ert-deftest emacsvox-ghostel-password-minibuffer ()
+  "Restore the protected row on return from the password minibuffer."
+  (emacsvox-ghostel-test--terminal
+    (setq ghostel--password-mode-p t)
+    (emacsvox-ghostel-test--paint "Password: ")
+    (emacsvox-eat--discard-automatic-feedback)
+    (should-not emacsvox-eat--output-frontier)
+    (setq-local ghostel--password-mode-p nil
+                ghostel--password-handled-cursor ghostel--cursor-pos)
+    (save-window-excursion
+      (let ((source (current-buffer)))
+        (switch-to-buffer "*scratch*")
+        (with-current-buffer source
+          (emacsvox-ghostel--after-password)
+          (should-not emacsvox-eat--output-frontier))))
+    (emacsvox-ghostel--after-password)
+    (setq emacsvox-ghostel-test--mark (list 'new))
+    (emacsvox-ghostel-test--paint
+     (concat "Password: \nWelcome\n" (propertize "lab$ " 'ghostel-prompt t)))
+    (should (equal '("Welcome" "lab$ ") emacsvox-ghostel-test--speech))))
+
+(ert-deftest emacsvox-ghostel-repainted-paste ()
+  "Two whole-row rewrites must not turn a paste into automatic output."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel-test--paint "lab$ ")
+    (setq emacsvox-ghostel-test--speech nil)
+    (let ((this-command 'ghostel-yank) (text "first\nsecond"))
+      (should (equal text (emacsvox-ghostel--paste #'identity text)))
+      (emacsvox-ghostel-test--paint (concat "lab$ " text))
+      (should (equal '("Pasted terminal input") emacsvox-ghostel-test--speech))
+      (let ((last-command-event ?\r))
+        (emacsvox-ghostel--input #'ignore))
+      (emacsvox-ghostel-test--paint (concat "lab$ " text "\nanswer\n"))
+      (should (equal '("Pasted terminal input" "answer") emacsvox-ghostel-test--speech)))))
+
+(ert-deftest emacsvox-ghostel-key-ownership ()
+  "Deliver one event and leave keys in copy mode to the emulator."
+  (emacsvox-ghostel-test--terminal
+    (let ((last-command-event 'up) (sent 0))
+      (should (= 1 (emacsvox-ghostel--input (lambda () (cl-incf sent)))))
+      (should (eq 'up (plist-get emacsvox-eat--recent-navigation-intent :direction)))
+      (setq ghostel--input-mode 'copy last-command-event 'down)
+      (should (= 2 (emacsvox-ghostel--input (lambda () (cl-incf sent)))))
+      (should (eq 'up (plist-get emacsvox-eat--recent-navigation-intent :direction))))))
+
+(ert-deftest emacsvox-ghostel-review-names-its-source ()
+  "Both live and frozen layout review identify the source emulator."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel-test--paint "visible")
+    (emacsvox-eat-describe-layout)
+    (should (equal "Ghostel main screen." (car (last emacsvox-ghostel-test--speech))))
+    (let ((review (emacsvox-eat-review-screen)))
+      (unwind-protect
+          (with-current-buffer review
+            (should (string-prefix-p "*Ghostel Review" (buffer-name)))
+            (should (equal "Ghostel-Review" mode-name))
+            (emacsvox-eat-describe-layout)
+            (should (equal "Ghostel main screen." (car (last emacsvox-ghostel-test--speech)))))
+        (when (buffer-live-p review) (kill-buffer review))))))
+
+(ert-deftest emacsvox-ghostel-independent-sessions ()
+  "An EAT reload preserves Ghostel, and a new bridge drops old results."
+  (emacsvox-ghostel-test--terminal
+    (let ((generation emacsvox-eat--generation))
+      (emacsvox-eat--invalidate-all-buffer-state)
+      (should (= generation emacsvox-eat--generation))
+      (emacsvox-ghostel--finished (current-buffer) 1)
+      (emacsvox-ghostel--end-bridge)
+      (should (eq (current-buffer) (emacsvox-ghostel--bridge (current-buffer))))
+      (should (< generation emacsvox-eat--generation))
+      (should-not (plist-get (emacsvox-eat--capture-screen) :prompt-status))
+      (should-not emacsvox-ghostel-test--speech))))
+
+(provide 'emacsvox-ghostel-tests)
+;;; emacsvox-ghostel-tests.el ends here

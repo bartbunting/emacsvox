@@ -73,26 +73,27 @@ settings.  Changes retain the scope shown by each control."
 (defconst emacsvox-settings-integrations--catalogue
   '((comint "Shell/comint" comint emacsvox-comint nil)
     (agent "Agent Shell" agent-shell emacsvox-agent-shell emacsvox-agent-shell)
-    (eat "EAT terminals" eat emacsvox-eat emacsvox-eat)
+    (eat "EAT and Ghostel terminals" (eat ghostel) emacsvox-eat-core emacsvox-eat)
     (org "Org tables" org emacsvox-org emacsvox-org)
     (markdown "Markdown reading" markdown-mode emacsvox-markdown emacsvox)
     (info "Info reading" info emacsvox-info emacsvox-info)
     (notmuch "Notmuch mail" notmuch emacsvox-notmuch emacsvox-notmuch)
     (vertico "Vertico completion" vertico emacsvox-vertico emacsvox-vertico)
     (eww "EWW browser" eww emacsvox-eww emacsvox-eww))
-  "Integration ID, label, package library, speech feature, and Custom group.
+  "Integration ID, label, package or packages, speech feature and Custom group.
+For a shared menu, loading any listed package makes the entry available.
 A nil group denotes a focused menu with buffer-only controls.")
 (defun emacsvox-settings-integrations--loaded-p (kind)
   "Whether KIND's underlying package has already been loaded."
   (when-let* ((entry (assq kind emacsvox-settings-integrations--catalogue)))
-    (featurep (nth 2 entry))))
+    (seq-some #'featurep (ensure-list (nth 2 entry)))))
 (defun emacsvox-settings-integrations--kind ()
   "Identify the integration belonging to the captured buffer."
   (with-current-buffer (emacsvox-aural-menu--source (emacsvox-aural-menu--context))
     (let ((kind
            (cond ((derived-mode-p 'agent-shell-mode 'agent-shell-viewport-view-mode
                            'agent-shell-viewport-edit-mode) 'agent)
-          ((or (derived-mode-p 'eat-mode 'emacsvox-eat-review-mode)
+          ((or (derived-mode-p 'eat-mode 'ghostel-mode 'emacsvox-eat-review-mode)
                (and (bound-and-true-p eat-terminal)
                     (fboundp 'emacsvox-eat--terminal-buffer-p)
                     (emacsvox-eat--terminal-buffer-p))) 'eat)
@@ -233,21 +234,21 @@ A nil group denotes a focused menu with buffer-only controls.")
 (defconst emacsvox-settings-integrations--eat-options
   '(emacsvox-eat-autospeak emacsvox-eat-monitor-background-output
     emacsvox-eat-prompt-feedback emacsvox-eat-verbosity emacsvox-eat-running-output)
-  "Terminal options saved only by the EAT menu's explicit Save action.")
+  "Options saved for EAT and Ghostel by the terminal menu's Save action.")
 (defun emacsvox-settings-integrations--eat-source ()
-  "Return the terminal owned by the captured EAT buffer or frozen review."
-  (require 'emacsvox-eat)
+  "Return the source terminal of the captured buffer or frozen review."
+  (require 'emacsvox-eat-core)
   (with-current-buffer (emacsvox-aural-menu--source (emacsvox-aural-menu--context))
     (emacsvox-eat--control-buffer)))
 (defun emacsvox-settings-integrations--eat-p ()
-  "Whether the captured source still owns an EAT terminal."
+  "Whether the captured source still owns an EAT or Ghostel terminal."
   (and (eq (emacsvox-settings-integrations--kind) 'eat)
        (condition-case nil (emacsvox-settings-integrations--eat-source)
          (user-error nil))))
 (defun emacsvox-settings-integrations--eat-label (variable label)
   "Describe terminal VARIABLE with LABEL, including its current value."
   (if (not (emacsvox-settings-integrations--eat-p))
-      (concat label ": open from a live EAT terminal or its review")
+      (concat label ". Open from an EAT or Ghostel terminal or its review")
     (let* ((source (emacsvox-settings-integrations--eat-source))
            (value (buffer-local-value variable source)))
       (format "%s: %s" label
@@ -265,7 +266,7 @@ A nil group denotes a focused menu with buffer-only controls.")
   (with-current-buffer source
     (or (plist-get (emacsvox-eat--profile-reader) :name) "Terminal")))
 (defun emacsvox-settings-integrations--eat-call (command)
-  "Run the existing local EAT COMMAND in the captured terminal."
+  "Run the local COMMAND in the captured terminal."
   (with-current-buffer (emacsvox-settings-integrations--eat-source)
     (let ((current-prefix-arg nil)
           (emacsvox-aural-submission-lane 'main)
@@ -334,9 +335,9 @@ Save defaults omits this choice."
             (terse "Terse: retain routine output for review")
             (normal "Normal: bounded output and status")
             (verbose "Verbose: also title and directory changes")))
-  "EAT choice menus: kind, option, label, return command and value labels.")
+  "Terminal choice menus with kind, option, label, return command and value labels.")
 (defun emacsvox-settings-integrations--eat-choice-spec ()
-  "Return the active EAT choice specification."
+  "Return the active terminal choice specification."
   (assq (plist-get (emacsvox-aural-menu--context) :eat-choice)
         emacsvox-settings-integrations--eat-choices))
 (defun emacsvox-settings-integrations--eat-choice-label (index)
@@ -460,33 +461,34 @@ on alternate screens to hear these prompts."
                    :scope (emacsvox-aural-menu--context)))
 
 (defun emacsvox-settings-integrations--eat-save ()
-  "Save foreground speech, monitoring, prompts, detail and running output.
-Terminals with local overrides keep them.  This leaves the application
-profile and both alternate-screen choices unchanged."
+  "Save five defaults for EAT and Ghostel.
+New terminals inherit speech, monitoring, prompts, detail and running
+output.  Existing terminals keep their local overrides.  The application
+profile and both alternate-screen choices stay local."
   (interactive)
   (let* ((source (emacsvox-settings-integrations--eat-source))
          (values (mapcar (lambda (option) (cons option (buffer-local-value option source)))
                          emacsvox-settings-integrations--eat-options)))
     (dolist (entry values) (customize-save-variable (car entry) (cdr entry))))
   (emacsvox-transient--submit-text
-   "Saved five EAT defaults. Terminals without local overrides inherit them"
+   "Saved five defaults for EAT and Ghostel. Local overrides stay in effect"
    (emacsvox-transient--menu-facts 'eat-defaults 'command-menu-value-changed)
    'state-change 'save-object))
 (defun emacsvox-settings-integrations--eat-custom ()
-  "Open advanced EAT Customize options, returning to this menu."
+  "Open shared EAT and Ghostel options in Customize and return here."
   (interactive)
-  (require 'emacsvox-eat)
+  (require 'emacsvox-eat-core)
   (emacsvox-settings--custom 'emacsvox-eat 'emacsvox-settings-integrations--eat-custom))
 (defun emacsvox-settings-integrations--eat-back ()
-  "Return from EAT settings to the originating menu entry."
+  "Return from terminal settings to the originating menu entry."
   (interactive)
   (emacsvox-settings-integrations--return
    (or (plist-get (emacsvox-aural-menu--context) :integration-return)
        'emacsvox-settings-search)))
 
 (transient-define-prefix emacsvox-settings-integrations--eat ()
-  "Control the captured EAT terminal, saving defaults only on request."
-  ["EAT: captured terminal, local changes"
+  "Control the captured EAT or Ghostel terminal and save defaults on request."
+  ["EAT and Ghostel, captured terminal, local changes"
    ("s" (lambda () (emacsvox-settings-integrations--eat-label
                     'emacsvox-eat-autospeak "Automatic foreground speech"))
     emacsvox-settings-integrations--eat-autospeak
@@ -522,9 +524,9 @@ profile and both alternate-screen choices unchanged."
   ["Defaults and advanced settings"
    ("c" "Line and boundary cues, including Vim words (global)" emacsvox-aural-menu-line-cues
     :transient transient--do-stack)
-   ("w" "Save speech, monitoring, prompt, detail and running output defaults" emacsvox-settings-integrations--eat-save
+   ("w" "Save five defaults for EAT and Ghostel" emacsvox-settings-integrations--eat-save
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient t)
-   ("A" "Advanced EAT settings (Customize)" emacsvox-settings-integrations--eat-custom
+   ("A" "Advanced EAT and Ghostel settings (Customize)" emacsvox-settings-integrations--eat-custom
     :transient transient--do-suspend)]
   ["Finish"
    ("q" "Back" emacsvox-settings-integrations--eat-back :transient transient--do-replace)

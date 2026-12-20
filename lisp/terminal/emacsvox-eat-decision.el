@@ -210,6 +210,13 @@ An activity can own a launch but yield an ordinary reply on the same redraw."
           (setq diff (plist-put diff :collected-output output))
           (unless (or prompt with-reply) (setq diff (plist-put diff :running-output t)))))
       (when (and result (or with-reply (not reply)))
+        ;; Shell marks and an interpreter's return can confirm the same
+        ;; prompt on one redraw.  The reader already owns that result.
+        (when (and prompt
+                   (cl-some (lambda (item)
+                              (and (eq (car item) 'prompt) (equal (nth 2 item) prompt)))
+                            (plist-get result :results)))
+          (setq prompt nil))
         (setq snapshot (emacsvox-eat--accept-reader-view snapshot result)
               diff (plist-put diff :reader result)))))
   (emacsvox-eat--screen-quiesced diff snapshot)

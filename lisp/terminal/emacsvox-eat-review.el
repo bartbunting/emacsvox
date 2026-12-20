@@ -27,7 +27,7 @@
 ;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
-;; Frozen, read-only review and explicit inspection for EAT screen state.
+;; Frozen, read-only review and explicit inspection for EAT and Ghostel.
 ;; Load `emacsvox-eat' rather than requiring this module directly.
 
 ;;; Code:
@@ -39,11 +39,14 @@
 
 ;;;  Snapshot Review:
 
+(defvar-local emacsvox-eat-review--terminal-name nil
+  "Name of the terminal at the time the review was opened.")
+
 (defvar-local emacsvox-eat-review--source-buffer nil
-  "Live EAT buffer from which this frozen review was explicitly copied.")
+  "Live terminal buffer from which this frozen review was explicitly copied.")
 
 (defvar-local emacsvox-eat-review--snapshot nil
-  "Immutable concealed-redacted EAT screen copied for this review buffer.")
+  "Immutable terminal screen copied for this review buffer.")
 
 (defvar-local emacsvox-eat-review--active-area nil
   "Bounded active area speech copied when this review was opened.")
@@ -103,7 +106,7 @@
   "Check for a reviewable terminal and give inspection priority.
 When supplied, call INSPECT before cancelling pending results."
   (unless (emacsvox-eat--terminal-buffer-p)
-    (user-error "This is not an EAT terminal buffer"))
+    (user-error "Open an EAT or Ghostel terminal first"))
   (when emacsvox-eat--secure-input-active-p
     (user-error "Terminal review is unavailable during secure input"))
   (prog1 (when inspect (funcall inspect))
@@ -128,10 +131,10 @@ When supplied, call INSPECT before cancelling pending results."
    ((emacsvox-eat--terminal-buffer-p)
     (emacsvox-eat--ensure-review-context)
     (symbol-value terminal-variable))
-   (t (user-error "This is not an EAT terminal or frozen review buffer"))))
+   (t (user-error "Open an EAT or Ghostel terminal or a frozen review"))))
 
 (defun emacsvox-eat-speak-prompt ()
-  "Read the most recently identified EAT shell prompt.
+  "Read the most recently identified shell prompt.
 This explicit command works regardless of autospeak or prompt preference."
   (interactive)
   (emacsvox-eat--ensure-review-context)
@@ -162,7 +165,7 @@ This explicit command works regardless of autospeak or prompt preference."
     (mapcar (or (plist-get (emacsvox-eat--profile-reader) :selection-row) #'identity) rows)))
 
 (defun emacsvox-eat-speak-vim-selection ()
-  "Read the visible Vim selection in this EAT terminal or frozen review."
+  "Read the visible Vim selection in this terminal or frozen review."
   (interactive)
   (let* ((rows (if (derived-mode-p 'emacsvox-eat-review-mode) emacsvox-eat-review--selection
                  (emacsvox-eat--ensure-review-context)
@@ -257,7 +260,7 @@ An unresolved split must never widen the request to a whole terminal."
         uncertain)))))
 
 (defun emacsvox-eat-speak-active-area ()
-  "Read the current EAT pane, document, editor window or selected control.
+  "Read the current terminal pane, document, editor window or selected control.
 Exclude recognised status bars and previews.  If the bounds are uncertain,
 use row or frozen screen review.  In frozen review read the captured area."
   (interactive)
@@ -316,7 +319,7 @@ session names and application text."
          (place
           (cond
            ((null screen) "No retained screen")
-           (direct "Direct EAT")
+           (direct (concat "Direct " (emacsvox-terminal--name)))
            (locations (mapconcat #'emacsvox-eat--location-description (reverse locations) " inside "))
            (control (concat (emacsvox-eat--mux-name (plist-get control :tool)) " controls"))
            ((eq (caar layout) 'multiplexer) "Multiplexer controls")
@@ -375,7 +378,7 @@ session names and application text."
                  ". ")))
 
 (defun emacsvox-eat-explain-speech ()
-  "Explain this EAT profile, active layout, interaction and last decision.
+  "Explain this terminal profile, active layout, interaction and last decision.
 Include recognised window numbers and positions.  Omit window names
 and application text.  A result selected for speech can still be
 interrupted before playback.  In frozen review use the captured decision."
@@ -387,7 +390,7 @@ interrupted before playback.  In frozen review use the captured decision."
    'output-navigation))
 
 (defun emacsvox-eat-describe-layout (&optional details)
-  "Describe visible tmux panes or GNU Screen regions in EAT.
+  "Describe visible tmux panes or GNU Screen regions in EAT or Ghostel.
 Identify the selected region, visible window numbers and names, and
 tmux zoom.  With prefix argument DETAILS, include one-based terminal
 rows and columns.  In frozen review describe the captured screen."
@@ -397,7 +400,9 @@ rows and columns.  In frozen review describe the captured screen."
                   (emacsvox-eat--ensure-review-context)
                   (or emacsvox-eat--outer-screen emacsvox-eat--screen-snapshot))))
     (emacsvox-eat--submit-review
-     (emacsvox-eat--bounded-review-output (list (emacsvox-eat--layout-description screen details)))
+     (emacsvox-eat--bounded-review-output
+      (list (emacsvox-eat--layout-description
+             screen details (or emacsvox-eat-review--terminal-name (emacsvox-terminal--name)))))
      'output-navigation)))
 
 (defun emacsvox-eat-speak-current-row ()
@@ -572,7 +577,7 @@ rows and columns.  In frozen review describe the captured screen."
      "No terminal completion output is retained" 'completion)))
 
 (defun emacsvox-eat-speak-visible-screen ()
-  "Speak a bounded frozen copy of the latest retained visible EAT screen."
+  "Speak a bounded frozen copy of the latest retained terminal screen."
   (interactive)
   (emacsvox-eat--ensure-review-context)
   (if-let* ((snapshot (or emacsvox-eat--outer-screen emacsvox-eat--screen-snapshot)))
@@ -734,7 +739,7 @@ When REPLACEABLE-P is non-nil, interrupt an older row announcement from this
 review because only the newly reached row remains useful."
   (interactive)
   (unless (derived-mode-p 'emacsvox-eat-review-mode)
-    (user-error "This is not a frozen EAT review buffer"))
+    (user-error "Open a frozen terminal review first"))
   (if-let* ((description
              (emacsvox-eat-review--current-line-description replaceable-p)))
       (let ((content (concat (or introduction "") description))
@@ -778,7 +783,7 @@ review because only the newly reached row remains useful."
   "Render the frozen terminal screen and move to its captured cursor row."
   (interactive)
   (unless (derived-mode-p 'emacsvox-eat-review-mode)
-    (user-error "This is not a frozen EAT review buffer"))
+    (user-error "Open a frozen terminal review first"))
   (emacsvox-eat-review--render 'screen)
   (emacsvox-eat-review--goto-row
    (or (plist-get emacsvox-eat-review--snapshot :cursor-row) 0))
@@ -804,7 +809,7 @@ review because only the newly reached row remains useful."
   "Render and speak the frozen terminal candidate or help-row presentation."
   (interactive)
   (unless (derived-mode-p 'emacsvox-eat-review-mode)
-    (user-error "This is not a frozen EAT review buffer"))
+    (user-error "Open a frozen terminal review first"))
   (if (emacsvox-eat-review--rows 'completion)
       (progn
         (emacsvox-eat-review--render 'completion)
@@ -819,7 +824,7 @@ review because only the newly reached row remains useful."
   "Return to the frozen screen's captured terminal cursor row."
   (interactive)
   (unless (derived-mode-p 'emacsvox-eat-review-mode)
-    (user-error "This is not a frozen EAT review buffer"))
+    (user-error "Open a frozen terminal review first"))
   (if-let* ((row (plist-get emacsvox-eat-review--snapshot :cursor-row))
             ((integerp row)))
       (progn
@@ -834,7 +839,7 @@ review because only the newly reached row remains useful."
   "Move to the frozen conservative focus row and speak it."
   (interactive)
   (unless (derived-mode-p 'emacsvox-eat-review-mode)
-    (user-error "This is not a frozen EAT review buffer"))
+    (user-error "Open a frozen terminal review first"))
   (if-let* ((focus emacsvox-eat-review--focus)
             (row (plist-get focus :row-start))
             ((integerp row))
@@ -889,7 +894,7 @@ review because only the newly reached row remains useful."
 (defun emacsvox-eat-review--move-styled-region (direction)
   "Move to and speak a frozen selection-like region in DIRECTION."
   (unless (derived-mode-p 'emacsvox-eat-review-mode)
-    (user-error "This is not a frozen EAT review buffer"))
+    (user-error "Open a frozen terminal review first"))
   (unless (eq emacsvox-eat-review--view 'screen)
     (emacsvox-eat-review--render 'screen))
   (let* ((regions (emacsvox-eat-review--styled-regions))
@@ -933,7 +938,7 @@ review because only the newly reached row remains useful."
   "Speak a bounded overview of the current immutable review view."
   (interactive)
   (unless (derived-mode-p 'emacsvox-eat-review-mode)
-    (user-error "This is not a frozen EAT review buffer"))
+    (user-error "Open a frozen terminal review first"))
   (if-let* ((content
              (emacsvox-eat--bounded-review-output
               (emacsvox-eat-review--rows))))
@@ -950,10 +955,10 @@ review because only the newly reached row remains useful."
      "This frozen review view is blank" 'output-navigation)))
 
 (defun emacsvox-eat-review-quit ()
-  "Kill the content-bearing frozen EAT review and restore its prior window."
+  "Kill the content-bearing frozen terminal review and restore its prior window."
   (interactive)
   (unless (derived-mode-p 'emacsvox-eat-review-mode)
-    (user-error "This is not a frozen EAT review buffer"))
+    (user-error "Open a frozen terminal review first"))
   (emacsvox-eat--submit
    "Frozen screen review closed"
    (emacsvox-eat--facts 'command-interaction 'operation-completed)
@@ -990,10 +995,10 @@ review because only the newly reached row remains useful."
            ("q" . emacsvox-eat-review-quit)))
       (define-key map (kbd (car binding)) (cdr binding)))
     map)
-  "Keymap for immutable EAT screen review buffers.")
+  "Keymap for immutable terminal screen review buffers.")
 
 (define-derived-mode emacsvox-eat-review-mode special-mode "EAT-Review"
-  "Review a frozen concealed-redacted EAT screen without touching its terminal.
+  "Review a frozen screen without sending input to EAT or Ghostel.
 
 The buffer is an explicit immutable copy.  n and p move by terminal row; SPC,
 RET, or period speaks the current row; C returns to the captured cursor; h
@@ -1021,7 +1026,7 @@ without sending terminal input; and q kills the content-bearing review buffer."
     copy))
 
 (defun emacsvox-eat-review-screen ()
-  "Open a read-only review copied from retained EAT screen state.
+  "Open a read-only review copied from the retained terminal screen.
 The command never captures mutable live terminal-buffer text."
   (interactive)
   (let ((context (emacsvox-eat--ensure-review-context
@@ -1036,6 +1041,7 @@ The command never captures mutable live terminal-buffer text."
          "No terminal screen snapshot is available" 'output-navigation)
         nil)
     (let* ((source (current-buffer))
+           (name (emacsvox-terminal--name))
            (control (plist-get emacsvox-eat--screen-snapshot :mux-control))
            (placement (emacsvox-eat--mux-review-placement control))
            (snapshot
@@ -1058,6 +1064,8 @@ The command never captures mutable live terminal-buffer text."
       (with-current-buffer buffer
         (emacsvox-eat-review-mode)
         (setq-local emacsvox-eat-review--source-buffer source
+                    emacsvox-eat-review--terminal-name name
+                    mode-name (concat name "-Review")
                     emacsvox-eat-review--snapshot snapshot
                     emacsvox-eat-review--active-area active
                     emacsvox-eat-review--explanation explanation
@@ -1082,7 +1090,7 @@ The command never captures mutable live terminal-buffer text."
       buffer)))
 
 (defun emacsvox-eat-select-application-profile ()
-  "Choose Automatic, Terminal, Vim or Nano speech for this EAT buffer.
+  "Choose Automatic, Terminal, Vim or Nano speech for this terminal.
 Automatic follows the active pane.  The editor profiles read movement,
 edits and visible prompts in local or remote sessions.  A manual choice
 lasts until you leave the pane or application.  Browse with the arrows

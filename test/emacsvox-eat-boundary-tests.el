@@ -17,10 +17,10 @@
   (expand-file-name "../lisp/terminal/" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defun emacsvox-eat-boundary--forms ()
-  "Read top-level EAT forms paired with the name of their library."
+  "Read terminal reader and adapter forms paired with their library."
   (let (forms)
     (dolist (file (directory-files emacsvox-eat-boundary--directory t
-                                   "\\`emacsvox-eat\\(?:-[^.]+\\)?\\.el\\'"))
+                                   "\\`emacsvox-\\(?:eat\\|ghostel\\)\\(?:-[^.]+\\)?\\.el\\'"))
       (let ((library (intern (file-name-base file))))
         (with-temp-buffer
           (insert-file-contents file)

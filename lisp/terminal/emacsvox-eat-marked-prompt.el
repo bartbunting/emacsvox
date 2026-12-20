@@ -114,6 +114,21 @@ An unfinished prompt has a nil end marker.")
         emacsvox-eat--prompt-eligible-p eligible)
   'start)
 
+(defun emacsvox-terminal--prompt-text (begin end)
+  "Return bounded speech for a marked prompt between BEGIN and END."
+  (let ((visible (emacsvox-eat--visible-output begin end emacsvox-eat--maximum-output-characters)))
+    (emacsvox-eat--bounded-output
+     (split-string (concat (car visible) (when (cdr visible) " … prompt truncated")) "\n"))))
+
+(defun emacsvox-terminal--command-result ()
+  "Mark the next view as a new command result, even for identical cells."
+  (cl-incf emacsvox-eat--prompt-result-serial))
+
+(defun emacsvox-terminal--remember-prompt (text eligible)
+  "Retain the latest marked prompt TEXT and queue it when ELIGIBLE."
+  (setq emacsvox-eat--last-prompt text)
+  (when eligible (setq emacsvox-eat--pending-prompt (or text ""))))
+
 (defun emacsvox-eat--end-marked-prompt (eligible)
   "Close an open prompt at point and queue it if both ends were ELIGIBLE.
 Return the end event even for a duplicate.  The collector still
@@ -122,20 +137,17 @@ needs the boundary to exclude input echo."
               ((null (cdr range))) (begin (car range)) ((<= begin (point))))
     (when emacsvox-eat--prompt-result-pending-p
       (setq emacsvox-eat--prompt-result-pending-p nil)
-      (cl-incf emacsvox-eat--prompt-result-serial))
+      (emacsvox-terminal--command-result))
     (setcdr range (point-marker))
-    (let* ((visible (emacsvox-eat--visible-output begin (point) emacsvox-eat--maximum-output-characters))
-           (text (emacsvox-eat--bounded-output
-                  (split-string (concat (car visible) (when (cdr visible) " … prompt truncated")) "\n")))
+    (let* ((text (emacsvox-terminal--prompt-text begin (point)))
            (repeated (and emacsvox-eat--prompt-identity
                           (= begin (car emacsvox-eat--prompt-identity))
                           (equal text (cdr emacsvox-eat--prompt-identity)))))
       (when emacsvox-eat--prompt-identity
         (set-marker (car emacsvox-eat--prompt-identity) nil))
-      (setq emacsvox-eat--last-prompt text
-            emacsvox-eat--prompt-identity (cons (copy-marker begin) text))
-      (when (and (not repeated) emacsvox-eat--prompt-eligible-p eligible)
-        (setq emacsvox-eat--pending-prompt (or text ""))))
+      (setq emacsvox-eat--prompt-identity (cons (copy-marker begin) text))
+      (emacsvox-terminal--remember-prompt
+       text (and (not repeated) emacsvox-eat--prompt-eligible-p eligible)))
     'end))
 
 (defun emacsvox-eat--observe-prompt-command (command frontier eligible)

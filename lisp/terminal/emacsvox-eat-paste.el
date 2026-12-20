@@ -124,8 +124,9 @@ geometrically to bound the total work even for a long first line."
             step (max (* 2 step) (/ first 4))))
     (nreverse checks)))
 
-(defun emacsvox-eat--remember-paste-echo (text start)
-  "Fingerprint multiline TEXT delivered at START without retaining its content."
+(defun emacsvox-eat--remember-paste-echo (text start &optional repaint)
+  "Fingerprint multiline TEXT delivered at START without retaining its content.
+For a whole-row REPAINT retain the offset of START within its input row."
   (if-let* ((original (plist-get emacsvox-eat--paste-echo :start)))
       ;; The cursor still belongs to an earlier paste.  Count subsequent
       ;; input rows without retaining the clipboard text.
@@ -138,6 +139,7 @@ geometrically to bound the total work even for a long first line."
            (first (1+ (string-search "\n" input))))
       (setq emacsvox-eat--paste-echo
             (list :start (copy-marker start)
+                  :offset (and repaint (save-excursion (goto-char start) (- start (pos-bol))))
                   :through (copy-marker start) :seen 0
                   :size (length input) :digest (secure-hash 'sha256 input)
                   :following 0 :first first
@@ -210,6 +212,13 @@ so a different reply remains available for normal presentation."
   (when-let* ((paste emacsvox-eat--paste-echo))
     (let ((from (plist-get paste :through))
           (end (emacsvox-eat--rendered-cursor-end limit)))
+      ;; Replacing a row moves markers back to its beginning.  Restore the
+      ;; expected start before asking the fingerprint to verify the echo.
+      (when-let* ((offset (plist-get paste :offset))
+                  ((zerop (plist-get paste :seen)))
+                  ((save-excursion (goto-char from) (and (bolp) (<= (+ from offset) end)))))
+        (set-marker from (+ from offset))
+        (set-marker (plist-get paste :start) from))
       (cond
        ((not (and from (<= (point-min) from end))) (emacsvox-eat--forget-paste-echo))
        ;; A matched first paste can be followed by more input in a later burst.
@@ -282,6 +291,17 @@ row belongs to input.  A verified redraw can change that answer."
     (setq emacsvox-eat--submitted-paste
           (list :start display :end end :digest (emacsvox-eat--paste-screen-digest display end)))
     (list :through end :occupied occupied)))
+
+(defun emacsvox-terminal--repainted-paste-end (frontier limit)
+  "Recover a submitted paste boundary if a repaint moved FRONTIER back.
+Verify the previously visible rows before skipping anything up to LIMIT."
+  (when-let* ((paste emacsvox-eat--submitted-paste)
+              (end (plist-get paste :end))
+              (start (plist-get paste :start))
+              ((and (< frontier end) (<= (point-min) start end limit)))
+              ((equal (plist-get paste :digest)
+                      (emacsvox-eat--paste-screen-digest start end))))
+    end))
 
 (defun emacsvox-eat--paste-input (insert)
   "Finish a submission or mark the current paste as edited after INSERT."
