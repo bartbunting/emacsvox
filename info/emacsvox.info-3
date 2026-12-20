@@ -421,7 +421,44 @@ Emacsvox reads the row you reach.  Press ‘C-c C-j’ to type at the live
 prompt again.  Automatic speech follows the live cursor or draft while
 the terminal has focus.
 
-13.3 Review output and work in a pane
+13.3 Follow progress and requests for input
+===========================================
+
+Some programs report progress directly to Ghostel, even when the screen
+stays the same.  For example, a long ‘cargo build’ can report
+percentages.  Press ‘C-e q t’ to hear the latest report.  “Working”
+means the program gave no percentage.  If there is no report, this key
+reads the last status Emacsvox retained from the terminal.
+
+   With foreground speech on at normal or verbose detail, you hear a
+percentage after an advance of at least ten percentage points.  Emacsvox
+speaks at most one update every second and a half, using the latest
+figure.  A final step to 100 percent can be smaller.  An explicit result
+gives “Task completed” or “Task failed”.  A progress bar can disappear
+when you cancel a command, so clearing the bar alone stays silent.
+
+   When a program needs you, listen for a short cue and the reason, such
+as “Permission requested”.  At terse detail you still hear requests and
+failures.  If you hear “Progress paused”, press ‘C-e q l’ to check the
+cursor row for instructions.
+
+   Press ‘C-e q t’ to hear the program's message before you respond.
+This key sends nothing to the program.  In *note frozen review:
+(emacsvox)EAT Screen Review., press ‘t’ to hear the report captured when
+you opened the copy.  If speech logging includes text, it can record the
+message you review.
+
+   Press ‘C-e q m’ to toggle *note background monitoring: (emacsvox)EAT
+Feedback Preferences.  When it is on, a request or result can give a cue
+while you work in another buffer.  When you return, you hear the unread
+count.  Press ‘C-e q t’ for details.  Percentage reports alone give no
+background cue.
+
+   Many programs only print text.  A multiplexer such as tmux or GNU
+Screen can also filter out reports.  Emacsvox still follows visible
+output and reads questions it recognises on the screen.
+
+13.4 Review output and work in a pane
 =====================================
 
 Try ‘less /etc/services’ in a semi-character terminal on GNU/Linux.
@@ -453,7 +490,7 @@ drawing a hidden buffer.  Automatic speech can miss text that has
 already scrolled away.  See *note terminal screen review: (emacsvox)EAT
 Screen Review. for more commands.
 
-13.4 Adjust speech and protect sensitive text
+13.5 Adjust speech and protect sensitive text
 =============================================
 
 Press ‘C-e S’ to open the EAT and Ghostel settings for this terminal.
@@ -5702,6 +5739,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * profile, meaning:                      Presentation Resource Terms.
                                                               (line   6)
 * programming:                           Editing Code.        (line   6)
+* progress, Ghostel:                     Ghostel Terminal Access.
+                                                              (line  71)
 * prompts, answering:                    Answering Emacs Prompts.
                                                               (line   6)
 * proofreading, spoken text:             Reading Without Moving Point.
@@ -5746,6 +5785,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * reporting a problem:                   Finding Problem Tasks.
                                                               (line   6)
+* requests for input, Ghostel:           Ghostel Terminal Access.
+                                                              (line  71)
 * resume reading:                        Finding Reading Tasks.
                                                               (line   6)
 * retained draft, meaning:               Speech And Settings Terms.

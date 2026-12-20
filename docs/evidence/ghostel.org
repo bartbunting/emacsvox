@@ -169,6 +169,40 @@ between Vim and a shell in different tmux panes. A check with
 =ghostel-use-native-pty= disabled exercised the Emacs process path
 locally. No remote host was involved.
 
+** Progress and requests for input
+
+The adapter listens to =ghostel-program-status-functions=. Ghostel
+parses OSC 9;4 progress and OSC 7501 program status. A test listener
+received an ordinary OSC 777 notification. Once OSC 7501 reporting
+began, Ghostel suppressed a duplicate notice and competing OSC 9;4
+progress. The adapter keeps a child task's question available while
+its parent reports progress. The [[file:../../lisp/terminal/emacsvox-eat-program.el][shared reader]] retains one report
+for ~C-e q t~ and frozen review. Automatic feedback uses a percentage
+or a fixed description of the state. Visible questions still reach
+the screen reader.
+
+An offline build with Cargo 1.97.1 in a local Ghostel terminal
+reported 0, 33 and 66 percent, then cleared its indicator. Emacsvox
+submitted the compile line, “33 percent” and the finish line. The
+indicator cleared before the next percentage was due. With
+~NO_COLOR=1~ the same build sent no reports. Synthetic OSC 9;4 and
+OSC 7501 reports arrived directly. Neither reached Ghostel through
+the default layouts tested with tmux 3.6 and GNU Screen 4.09.01.
+
+A separate Bash check in graphical Emacs sent 16, 19, 38 and 65
+percent in quick succession. The first and last reached speech
+about 1.5 seconds apart. A permission request, its message on
+explicit review, completion and failure all reached Omnivox and
+finished on the null audio device. An unselected monitored buffer
+gave no spoken content. Returning announced one unread burst and
+~C-e q t~ read the request. Ghostel's own desktop notification
+backend remains independent of speech.
+
+When Ghostel has focus, it can acknowledge a result before the next
+paint. The reader keeps that result through the matching shell
+return and speaks it once. An immediate process exit preserves a
+pending result and discards outstanding percentages or questions.
+
 ** Following process lists
 
 The same [[file:../../lisp/terminal/emacsvox-eat-htop.el][process table code]] read Linux =top= from procps 4.0.4 and
@@ -254,31 +288,15 @@ directories. Run this from the repository root with current byte-code.
   -f ert-run-tests-batch-and-exit
 #+end_src
 
-All three native tests passed on Emacs 30.2 and 31.0.90. They use Ghostel's
-process-free terminal and disable module installation. The first
-checks key encoding, literal Control-e, shell marks, synchronised
-output, a hidden cursor, review, resize, line mode and buffer reuse.
-The second checks the first finder result and movement with Up.
-The third follows =top= through the opening, an idle refresh and Down.
+All six native tests passed on Emacs 30.2 and 31.0.90 with Ghostel
+0.69.0. They use Ghostel's process-free terminal and disable module
+installation. They check key encoding, literal Control-e,
+shell marks, synchronised output, a hidden cursor, review, resize,
+line mode and buffer reuse. They also cover finder movement, =top=,
+both status protocols, child tasks and acknowledgement of results.
 Repeat the keyboard checks when changing the redraw or input path.
 
 * Integration opportunities
-
-The most useful next step is structured progress and attention
-feedback. In a separate terminal without Emacsvox, synthetic OSC 9
-progress reached =ghostel-program-status-functions= at 46 percent.
-OSC 7501 then reported 5 and 70 percent, a blocked question, done
-and clear. A normal OSC 777 notice reached a test listener. Once
-structured reporting was active, the duplicate notice and a competing
-progress update stayed out. No desktop notifications were sent.
-
-Feed those state changes through the existing running-output and
-background policies. Prefer the reported percentage when it agrees
-with the active task. Coalesce small changes, give a short cue when
-the task needs attention and let the person ask for detail. Keep
-application-supplied titles and messages out of automatic background
-speech. The ordinary screen reader remains essential for programs
-that send no status records.
 
 In a keyboard check, the separate =consult-ghostel= package
 (20261216.1620) listed two real terminals through Vertico. Selecting the
@@ -321,3 +339,16 @@ to an already painted frame.
 5. Open ~C-e S~, check the shared menu name and leave with ~q~.
    Check the same controls in EAT. Use Save only to change the
    defaults for both packages.
+6. Try the following in Bash directly in Ghostel at normal detail.
+   It simulates a permission request. It publishes nothing.
+
+   #+begin_src sh
+   (printf '\033]9;4;1;40\033\\' && sleep 2 &&
+    printf '\033]7501;state=blocked:kind=permission:app=Demo:msg=UHVibGlzaD8=\033\\' &&
+    read -r && printf '\033]7501;state=done\033\\')
+   #+end_src
+
+   Listen for “40 percent”, then a cue and “Permission requested”.
+   Press ~C-e q t~ to hear “Demo. Permission requested. Publish?”.
+   Press ~RET~ to finish. Listen for “Task completed” once and then
+   the shell prompt.

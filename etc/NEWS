@@ -38,6 +38,12 @@ speech when Ghostel loads. Press ~C-e q b~ to hear the active area
 or ~C-e q w~ to check a split. In semi-character mode, ~C-q C-e~
 sends a literal Control-e to the terminal.
 
+When a program reports progress to Ghostel, you can hear significant
+percentage changes, requests for input, completion and failure.
+When you hear “Permission requested”, press ~C-e q t~ to hear the
+program's message. Background monitoring can give a cue without
+reading that message aloud.
+
 In EAT and Ghostel, ~C-e S~ changes speech for the current terminal.
 Press ~w~ to save foreground speech, background monitoring, prompt
 feedback, detail and running output as defaults for both packages.
