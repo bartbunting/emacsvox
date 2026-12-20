@@ -52,19 +52,76 @@
 
 ;;;  Advice navigation commands
 
-(dolist
-    (target
-     '(bibtex-next-field
-       bibtex-beginning-of-entry
-       bibtex-end-of-entry))
-  (eval
-   `(emacsvox-bibtex--define-after-advice ,target
-      (emacsvox-icon 'large-movement)
-      (emacsvox-speak-line))))
+(defvar emacsvox-last-message)
+(defvar emacsvox--message-presenter)
 
-(emacsvox-bibtex--define-after-advice bibtex-find-text
-  (emacsvox-icon 'button)
-  (emacsvox-speak-line))
+(defun emacsvox-bibtex--line (cue occasion facts &optional hint)
+  "Read the line and any field HINT with CUE, OCCASION and FACTS."
+  (require 'emacsvox-aural-provider-workflows)
+  (let ((emacsvox-aural-submission-module 'bibtex)
+        (emacsvox-aural-submission-occasion occasion)
+        (emacsvox-aural-submission-facts facts)
+        (field (when (eq (plist-get facts :role) 'field)
+                 (save-match-data (bibtex-find-text-internal t nil t)))))
+    (emacsvox-speak--present-physical-line
+     nil (when cue (list (emacsvox-aural-compatibility-icon cue)))
+     (if field (list 'bibtex 'field (nth 1 field) (nth 2 field))
+       (list 'bibtex (pos-bol) (pos-eol)))
+     hint)))
+
+(defun emacsvox-bibtex--with-help (original args finish)
+  "Read the field Help from ORIGINAL with ARGS as part of FINISH.
+Capture only the Help which passed the normal message filters.
+Leave the displayed text, the log and unrelated messages alone."
+  (let ((help (symbol-function 'bibtex-print-help-message)) hint)
+    (cl-letf (((symbol-function 'bibtex-print-help-message)
+               (lambda (&rest values)
+                 (cl-letf (((symbol-function 'emacsvox--announce-message)
+                            (lambda (text &optional _echo)
+                              (setq hint text
+                                    emacsvox-last-message
+                                    (emacsvox-aural--replay-copy text)))))
+                   (apply help values)))))
+      (prog1 (apply #'funcall-interactively original args)
+        (funcall finish hint)))))
+
+(defconst emacsvox-bibtex--moves
+  '(bibtex-next-field bibtex-find-text
+    bibtex-beginning-of-entry bibtex-end-of-entry))
+
+(defun emacsvox-bibtex--move (original &rest args)
+  "Announce the destination of ORIGINAL with ARGS once."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command emacsvox-bibtex--moves)
+                  (ems-interactive-p command)))
+        (apply original args)
+      (let* ((start (point))
+             (field (memq command '(bibtex-next-field bibtex-find-text)))
+             (outer (bound-and-true-p emacsvox--message-presenter))
+             missed
+             (emacsvox--message-presenter
+              (lambda (arguments text)
+                (when (and (eq command 'bibtex-end-of-entry)
+                           (equal arguments '("Not on a known BibTeX entry.")))
+                  (setq missed t)
+                  (when (and emacsvox-speak-messages (not inhibit-message))
+                    (setq emacsvox-last-message nil)))
+                (and outer (funcall outer arguments text)))))
+        (emacsvox-bibtex--with-help
+         original args
+         (lambda (hint)
+           (unless missed
+             (let ((moved (/= start (point))))
+               (emacsvox-bibtex--line
+                (when moved
+                  (if (eq command 'bibtex-find-text) 'button 'large-movement))
+                (if moved 'navigation 'inspection)
+                (append (when field '(:role field :field-kind bibtex))
+                        (when moved '(:events (boundary-entered))))
+                hint)))))))))
+
+(dolist (command emacsvox-bibtex--moves)
+  (advice-add command :around #'emacsvox-bibtex--move))
 
 ;;;  Field and entry history
 

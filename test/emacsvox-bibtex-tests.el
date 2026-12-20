@@ -17,11 +17,7 @@
   (load module nil nil))
 
 (defconst emacsvox-test--bibtex-after-targets
-  '(bibtex-next-field
-    bibtex-find-text
-    bibtex-beginning-of-entry
-    bibtex-end-of-entry
-    bibtex-remove-OPT-or-ALT
+  '(bibtex-remove-OPT-or-ALT
     bibtex-empty-field
     bibtex-kill-field
     bibtex-clean-entry
@@ -72,20 +68,62 @@
      (fboundp
       (intern (format "emacsvox--advice-%s-after" target))))))
 
-(ert-deftest emacsvox-bibtex-movement-feedback-is-target-aware ()
-  "Only the matching BibTeX movement command produces feedback."
-  (let ((ems--interactive-fn-name 'bibtex-end-of-entry)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda (&rest _) (push 'line events))))
-      (emacsvox--advice-bibtex-next-field-after)
-      (emacsvox--advice-bibtex-end-of-entry-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon large-movement) line)))))
+(ert-deftest emacsvox-bibtex-moves-read-the-field-and-its-help-once ()
+  "The field destination and any Help share one reading, including on Tab."
+  (require 'emacsvox-test-speech)
+  (dolist (messages '(nil t))
+    (dolist (prefix '(nil (4)))
+      (with-temp-buffer
+        (emacsvox-bibtex-test--records)
+        (let ((bibtex-help-message t) (emacsvox-speak-messages messages)
+              (emacsvox-last-message nil))
+          (let* ((out (emacsvox-test--command-output 'bibtex-next-field prefix))
+                 (plan (car (nth 1 out)))
+                 (context (emacsvox-aural-concrete-plan-context plan))
+                 (facts (emacsvox-aural-concrete-plan-facts plan)))
+            (should (if prefix (looking-at "2026") (looking-back "2026" (pos-bol))))
+            (should (string-search "2026" (car out)))
+            (should (string-search "/large-movement." (car out)))
+            (should (= 1 (length (nth 1 out))))
+            (should (eq (plist-get context :module) 'bibtex))
+            (should (eq (plist-get facts :role) 'field))
+            (should (emacsvox-aural-concrete-plan-object-id plan))
+            (if (and messages (display-graphic-p))
+                (should (string-search "Year of publication" (car out)))
+              (should-not (string-search "Year of publication" (car out))))
+            (let ((tab (emacsvox-test--command-output 'bibtex-find-text
+                                                      (unless prefix '(4)))))
+              (should (string-search "/button." (car tab)))
+              (should (equal (emacsvox-aural-concrete-plan-object-id plan)
+                             (emacsvox-aural-concrete-plan-object-id
+                              (car (nth 1 tab)))))))
+          (let ((end (emacsvox-test--command-output 'bibtex-end-of-entry)))
+            (should (string-search "/large-movement." (car end)))
+            (should-not
+             (string-search "/large-movement."
+                            (car (emacsvox-test--command-output 'bibtex-end-of-entry)))))
+          (should (string-search "market"
+                                 (car (progn (search-forward "Orange")
+                                             (emacsvox-test--command-output
+                                              'bibtex-beginning-of-entry))))))))))
+
+(ert-deftest emacsvox-bibtex-failed-move-keeps-the-native-explanation ()
+  "Do not cancel the echo area with a movement sound and an unrelated line."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (bibtex-mode)
+    (insert "Preface\n\n@Misc{orchard,\n  title = {Apple}\n}\n")
+    (goto-char 3)
+    (dolist (messages '(t t nil))
+      (let* ((emacsvox-speak-messages messages)
+             (out (emacsvox-test--command-output 'bibtex-end-of-entry)))
+        (should (= (point) 3))
+        (should-not (string-search "Preface" (car out)))
+        (should-not (string-search "/large-movement." (car out)))
+        (if messages
+            (should (string-search "Not on a known BibTeX entry" (car out)))
+          (should-not (nth 1 out)))))))
 
 (ert-deftest emacsvox-bibtex-editing-feedback-is-target-aware ()
   "BibTeX field deletion and cleanup retain distinct feedback."
