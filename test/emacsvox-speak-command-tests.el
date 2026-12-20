@@ -2625,6 +2625,22 @@
         (setq-local header-line-format "Basket")
         (should (equal (emacsvox-aural--feedback-buffer-name) (buffer-name)))))))
 
+(ert-deftest emacsvox-speak-status-title-in-special-buffer ()
+  "The stars wrapping a special buffer are outside its title fields."
+  (dolist (case '(("*rg Peaches*" "*rg hidden password*")
+                  ("*rg Peaches*<2>" "*rg hidden password*<2>")
+                  ("*Peaches results*" "*hidden password results*")
+                  ("*Peaches*" "*hidden password*")
+                  ("*rg Peachesfruit*" "*rg Peachesfruit*")
+                  ("*rg Peaches*fruit*" "*rg Peaches*fruit*")
+                  ("rg Peaches*" "rg Peaches*")))
+    (with-temp-buffer
+      (rename-buffer (car case))
+      (setq-local header-line-format (propertize "Peaches" 'secret t))
+      (should (equal (emacsvox-aural--feedback-buffer-name) (cadr case)))
+      (setq-local header-line-format "Peaches")
+      (should (equal (emacsvox-aural--feedback-buffer-name) (car case))))))
+
 (ert-deftest emacsvox-speak-status-graphical-title-phrase ()
   "Protect a complete phrase until it appears unmarked in the same buffer."
   (skip-unless (display-graphic-p))
