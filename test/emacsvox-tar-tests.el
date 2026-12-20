@@ -36,9 +36,7 @@
     tar-flag-deleted
     tar-unflag
     tar-unflag-backwards
-    tar-extract
-    tar-extract-other-window
-    tar-view)
+    tar-extract)
   "Current Emacs 31 Tar mode targets using direct after advice.")
 
 (ert-deftest emacsvox-tar-advice-is-directly-registered ()
@@ -76,22 +74,6 @@
      (equal
       (nreverse events)
       '((icon yank-object) line)))))
-
-(ert-deftest emacsvox-tar-open-feedback-is-target-aware ()
-  "Only the matching Tar open command cues and speaks."
-  (let ((ems--interactive-fn-name 'tar-view)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'mode-line events))))
-      (emacsvox--advice-tar-extract-after)
-      (emacsvox--advice-tar-extract-other-window-after)
-      (emacsvox--advice-tar-view-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) mode-line)))))
 
 (ert-deftest emacsvox-tar-permissions-keep-special-bits-in-their-slots ()
   "Announce setuid, setgid and sticky bits with and without execute bits."
@@ -143,6 +125,36 @@
           (should (memq 'focus-entered (plist-get facts :events)))
           (should (eq (nth 2 step) (plist-get facts :entry-kind)))
           (should (equal (nth 3 step) (plist-get facts :states))))))))
+
+(ert-deftest emacsvox-tar-open-cue-precedes-the-destination-without-a-stop ()
+  "Switch to a member in each supported way and inspect the actual queue."
+  (skip-unless (display-graphic-p))
+  (let ((emacsvox-speak-messages nil)
+        (name "Orchard.txt")
+        (file (make-temp-file "emacsvox-tar-" nil ".tar"))
+        (archive (generate-new-buffer " *emacsvox-tar-test*"))
+        opened)
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer archive)
+          (emacsvox-test--tar-listing name)
+          (setq buffer-file-name file)
+          (set-buffer-modified-p nil)
+          (dolist (key '("RET" "o" "v"))
+            (switch-to-buffer archive)
+            (delete-other-windows)
+            (let* ((wire (car (emacsvox-test--command-output (key-binding (kbd key)))))
+                   (open (string-search "/open-object." wire)))
+              (setq opened (window-buffer))
+              (should-not (eq opened archive))
+              (should (eq archive tar-superior-buffer))
+              (should open)
+              (should (string-search name wire open))
+              (should-not (string-search "/open-object." wire (1+ open)))
+              (should-not (string-search "\ns\n" wire open)))))
+      (dolist (buffer (list opened archive))
+        (when (buffer-live-p buffer) (kill-buffer buffer)))
+      (delete-file file))))
 
 (provide 'emacsvox-tar-tests)
 ;;; emacsvox-tar-tests.el ends here

@@ -105,29 +105,17 @@
 (advice-add 'tar-unflag-backwards :after
             #'emacsvox--advice-tar-unflag-backwards-after)
 
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+
 (defun emacsvox--advice-tar-extract-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'tar-extract)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
+  "Read the selected Tar member after stopping the previous speech."
+  (when (or (ems-interactive-p 'tar-extract)
+            (ems-interactive-p 'tar-extract-other-window)
+            (ems-interactive-p 'tar-view))
+    (let ((emacsvox-aural-submission-module 'tar))
+      (emacsvox-speak--destination 'open-object 'all))))
 
-(advice-add 'tar-extract :after
-            #'emacsvox--advice-tar-extract-after)
-
-(defun emacsvox--advice-tar-extract-other-window-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'tar-extract-other-window)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
-
-(advice-add 'tar-extract-other-window :after
-            #'emacsvox--advice-tar-extract-other-window-after)
-
-(defun emacsvox--advice-tar-view-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'tar-view)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
-
-(advice-add 'tar-view :after
-            #'emacsvox--advice-tar-view-after)
+(advice-add 'tar-extract :after #'emacsvox--advice-tar-extract-after)
 
 ;;;  additional interactive commands
 
