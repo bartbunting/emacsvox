@@ -70,6 +70,55 @@
    (marginalia-modified voice-bolden)
    (marginalia-installed voice-brighten)))
 
+(defvar marginalia-field-width)
+
+(defun emacsvox-marginalia--quoted (value end)
+  "Quote VALUE up to END with Marginalia's escapes for control characters."
+  (let ((print-escape-newlines t) (print-escape-control-characters t))
+    (replace-regexp-in-string
+     "[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]"
+     (lambda (str) (format "\\x%x" (aref str 0)))
+     (prin1-to-string (substring-no-properties value 0 end)) t t)))
+
+(defun emacsvox-marginalia--string-value (value label)
+  "Keep explicit speech marks on the part of VALUE printed in LABEL.
+Marginalia clips the string before quoting it.  Count printed
+characters so escapes and repeated words keep their own marks."
+  (let* ((end (min (length value) marginalia-field-width))
+         (source (emacsvox-aural--mask-passwords (substring value 0 end)))
+         (mask 'emacsvox-aural--masked-password)
+         (private (text-property-not-all 0 end mask nil source)))
+    (cond
+     ((not (or private (text-property-not-all 0 end 'personality nil source))) label)
+     ((not (equal label (emacsvox-marginalia--quoted value end)))
+      (if private (propertize label 'emacsvox-aural--password-source t) label))
+     (t
+      (let ((copy (copy-sequence label)) (from 1))
+        (pcase-dolist (`(,_ ,to ,props) (object-intervals source))
+          (let ((at (1- (length (emacsvox-marginalia--quoted value to)))))
+            (when-let* ((kind (plist-get props mask)))
+              (put-text-property from at 'emacsvox-aural--password-source kind copy))
+            (when-let* ((voice (plist-get props 'personality)))
+              (put-text-property from at 'personality voice copy))
+            (setq from at)))
+        copy)))))
+
+(defun emacsvox-marginalia--variable-value (original symbol)
+  "Protect the value of SYMBOL in speech, keeping ORIGINAL's visible text."
+  (let ((label (funcall original symbol)))
+    (if (or (not (stringp label)) (string-empty-p label)
+            (eq (get-text-property 0 'face label) 'marginalia-null)
+            (not (boundp symbol)))
+        label
+      (let ((value (symbol-value symbol)))
+        (cond
+         ((and (get symbol 'emacsvox-sensitive) value (not (equal value "")))
+          (propertize label 'emacsvox-aural--password-source t))
+         ((and (stringp value) (eq (get-text-property 0 'face label) 'marginalia-string)
+               (or (text-properties-at 0 value) (next-property-change 0 value)))
+          (emacsvox-marginalia--string-value value label))
+         (t label))))))
+
 ;;;  Advice Interactive Commands:
 
 (defun emacsvox--advice-marginalia-mode-after (&rest _)
@@ -86,7 +135,8 @@
     (tts-speak "Cycled marginalia annotator.")))
 
 (defconst emacsvox-marginalia--advice
-  '((marginalia-mode :after emacsvox--advice-marginalia-mode-after)
+  '((marginalia--variable-value :around emacsvox-marginalia--variable-value)
+    (marginalia-mode :after emacsvox--advice-marginalia-mode-after)
     (marginalia-cycle :after emacsvox--advice-marginalia-cycle-after))
   "Current Marginalia targets and their native advice functions.")
 

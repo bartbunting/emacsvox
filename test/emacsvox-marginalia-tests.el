@@ -6,6 +6,7 @@
 (require 'package)
 (package-initialize)
 (require 'marginalia)
+(require 'emacsvox-test-speech)
 (load (expand-file-name "../lisp/integrations/emacsvox-marginalia.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
@@ -31,6 +32,109 @@
      (equal (nreverse events)
             '((icon select-object)
               (speak "Cycled marginalia annotator."))))))
+
+(defvar emacsvox-google-kg-key)
+(defvar emacsvox-test--marginalia-label nil "An ordinary variable.")
+
+(defun emacsvox-test--marginalia-row (variable)
+  "Review VARIABLE in a live completions window, then accept it."
+  (let* ((was-enabled marginalia-mode)
+         (name (symbol-name variable))
+         (choices '("emacsvox-google-kg-key" "emacsvox-test--marginalia-label"))
+         (completion-auto-select nil)
+         (completion-show-help nil)
+         (completions-format 'one-column)
+         (minibuffer-completion-auto-choose nil)
+         (unread-command-events '(?? f9 13 7))
+         line output selected)
+    (unwind-protect
+        (save-window-excursion
+          (unless was-enabled (marginalia-mode 1))
+          (minibuffer-with-setup-hook
+              (lambda ()
+                (use-local-map (copy-keymap (current-local-map)))
+                (local-set-key
+                 [f9]
+                 (lambda ()
+                   (interactive)
+                   (with-selected-window (get-buffer-window "*Completions*")
+                     (goto-char (point-min))
+                     (search-forward name)
+                     (setq line (buffer-substring-no-properties (pos-bol) (pos-eol))
+                           output (let ((voice-lock-mode t))
+                                    (emacsvox-test--command-output 'emacsvox-speak-line))))
+                   (delete-minibuffer-contents)
+                   (insert name))))
+            (setq selected
+                  (completing-read
+                   "Variable: "
+                   (lambda (str pred action)
+                     (if (eq action 'metadata) '(metadata (category . variable))
+                       (complete-with-action action choices str pred)))
+                   nil t))))
+      (unless was-enabled (marginalia-mode -1)))
+    (should (equal selected name))
+    (cons line output)))
+
+(ert-deftest emacsvox-marginalia-graphical-variable-rows-protect-explicit-secrets ()
+  "Confirm the visible value, actual speech, history and diagnostics."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-google)
+  (let ((emacsvox-google-kg-key "Oranges")
+        (emacsvox-test--marginalia-label (concat "Red " (propertize "Oranges" 'secret t) " Pie")))
+    (dolist (sym '(emacsvox-google-kg-key emacsvox-test--marginalia-label))
+      (ert-info ((symbol-name sym))
+        (pcase-let ((`(,line . ,out) (emacsvox-test--marginalia-row sym)))
+          (should (string-search "Oranges" line))
+          (should (string-search "hidden password" (car out)))
+          (when (eq sym 'emacsvox-test--marginalia-label)
+            (should (string-search "Red" (car out)))
+            (should (string-search "Pie" (car out))))
+          (dolist (part out)
+            (should-not (string-search "Oranges" (format "%S" part)))))))
+    (should (equal emacsvox-google-kg-key "Oranges"))))
+
+(ert-deftest emacsvox-marginalia-graphical-visible-values-stay-readable ()
+  "Ordinary folds in the source do not hide a word displayed in the list."
+  (skip-unless (display-graphic-p))
+  (let ((emacsvox-test--marginalia-label (concat "Red " (propertize "Pear" 'invisible t) " Pie")))
+    (pcase-let ((`(,line ,wire . ,_) (emacsvox-test--marginalia-row
+                                   'emacsvox-test--marginalia-label)))
+      (should (string-search "Red Pear Pie" line))
+      (should (string-search "Pear" wire)))))
+
+(ert-deftest emacsvox-marginalia-graphical-quoted-strings-keep-voice-and-position ()
+  "A quote changes offsets.  Two identical words can have different marks."
+  (skip-unless (display-graphic-p))
+  (let* ((emacsvox-test--marginalia-label
+          (concat "A\" " (propertize "Pear" 'secret t) " Pear "
+                  (propertize "Pip" 'personality 'inaudible)))
+         (out (emacsvox-test--marginalia-row 'emacsvox-test--marginalia-label))
+         (wire (cadr out)))
+    (should (string-search "Pear Pear Pip" (car out)))
+    (should (string-search "hidden password" wire))
+    (should (string-search "Pear" wire (string-search "hidden password" wire)))
+    (should (= 2 (length (split-string wire "Pear"))))
+    (should-not (string-search "Pip" wire))))
+
+(ert-deftest emacsvox-marginalia-respects-native-censoring-and-print-limits ()
+  "Keep an existing mask and avoid hiding public words before a cutoff."
+  (let* ((emacsvox-test--marginalia-label
+          (concat "Red fruit" (propertize " Pie" 'secret t)))
+         (marginalia-field-width 9)
+         (sym 'emacsvox-test--marginalia-label)
+         (label (marginalia--variable-value sym)))
+    (should (equal (emacsvox-aural--feedback-copy label) "\"Red fruit\""))
+    (let* ((marginalia-censor-variables (list sym))
+           (label (marginalia--variable-value sym)))
+      (should (equal label "*****"))
+      (should (equal label (emacsvox-aural--feedback-copy label)))))
+  (let* ((emacsvox-test--marginalia-label
+          (concat "Red\u200e " (propertize "Pear" 'personality 'inaudible)
+                  " " (propertize "Jam" 'secret t)))
+         (label (marginalia--variable-value 'emacsvox-test--marginalia-label)))
+    (should (eq 'inaudible (get-text-property (string-search "Pear" label) 'personality label)))
+    (should (string-suffix-p "Pear hidden password\"" (emacsvox-aural--feedback-copy label)))))
 
 (provide 'emacsvox-marginalia-tests)
 ;;; emacsvox-marginalia-tests.el ends here
