@@ -925,7 +925,7 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
    plans ""))
 
 (ert-deftest emacsvox-vertico-graphical-file-default ()
-  "Keep the suggested file masked while navigating to it and another file."
+  "Speak the file selected in either order and keep the suggested name masked."
   (skip-unless (display-graphic-p))
   (let* ((folder (file-name-as-directory (make-temp-file "vertico-file" t)))
          (default-directory folder)
@@ -937,23 +937,31 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
         (progn
           (write-region "first" nil path nil 'silent)
           (write-region "second" nil other nil 'silent)
-          (dolist (keys '("C-n RET" "C-n C-n RET"))
-            (ert-info (keys)
-              (pcase-let ((`(,value ,spoken ,plans)
-                           (emacsvox-test--vertico-read
-                            keys
-                            (lambda ()
-                              (let ((vertico-preselect 'directory))
-                                (read-file-name
-                                 (format-prompt "Save" (propertize name 'secret t))
-                                 default-directory path)))
-                            nil t)))
-                (should (equal value (if (equal keys "C-n RET") path other)))
+          ;; Package startup can enable sorting by length.  Exercise both
+          ;; positions without assuming a particular directory order.
+          (pcase-dolist (`(,less ,keys ,private)
+                         '((string< "C-n RET" t) (string< "C-n C-n RET" nil)
+                           (string> "C-n RET" nil) (string> "C-n C-n RET" t)))
+            (ert-info ((format "%s with %s" keys less))
+              (pcase-let* ((expected (if private "hidden password" "Other.txt"))
+                           (`(,value ,spoken ,plans)
+                            (emacsvox-test--vertico-read
+                             keys
+                             (lambda ()
+                               (let ((vertico-preselect 'directory)
+                                     (vertico-sort-override-function
+                                      (lambda (files) (sort files less))))
+                                 (read-file-name
+                                  (format-prompt "Save" (propertize name 'secret t))
+                                  default-directory path)))
+                             nil t)))
+                (should (equal (expand-file-name value) (if private path other)))
                 (should (string-search "hidden password" spoken))
+                (should (string-suffix-p expected spoken))
+                (should (string-suffix-p
+                         expected (emacsvox-test--vertico-event-text plans 'focus-entered)))
                 (should-not (string-search name spoken))
-                (should-not (string-search name (prin1-to-string plans)))
-                (when (equal value other)
-                  (should (string-search "Other.txt" spoken)))))))
+                (should-not (string-search name (prin1-to-string plans)))))))
       (delete-file path)
       (delete-file other)
       (delete-directory folder))))
