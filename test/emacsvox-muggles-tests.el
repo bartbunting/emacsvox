@@ -955,6 +955,48 @@
               (should-not (get-text-property 27 'face))))
           (should (get-text-property 26 'invisible item)))))))
 
+(ert-deftest emacsvox-muggles-graphical-yank-ido-empty-and-long-choices ()
+  "Test empty and free input, replacement and the ordinary paste limit."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (require 'emacsvox-ido)
+  (save-window-excursion
+    (dolist (replace '(nil t))
+      (dolist (keys '("C-j" "Z z z C-j" "RET"))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (buffer-enable-undo)
+          (insert "Old Tail")
+          (push-mark 1 t)
+          (goto-char 4)
+          (let* ((kill-ring (list "Market\nGarden" "Green"))
+                 (kill-ring-yank-pointer kill-ring)
+                 (interprogram-paste-function nil)
+                 (interprogram-cut-function nil)
+                 (last-command (and replace 'yank))
+                 (ems--large-text-size 10)
+                 (unread-command-events (append (kbd keys) '(7)))
+                 (before (list (buffer-string) (point) (mark) buffer-undo-list))
+                 (out (emacsvox-test--command-output 'emacsvox-muggles-ido-yank))
+                 (wire (car out)))
+            (if (equal keys "C-j")
+                (progn
+                  (should (equal before (list (buffer-string) (point) (mark) buffer-undo-list)))
+                  (should (string-search "Nothing pasted" wire))
+                  (should-not (string-search "/yank-object." wire)))
+              (let ((paste (if (equal keys "RET") "Market\nGarden" "Zzz")))
+                (should (equal (buffer-string) (concat (unless replace "Old") paste " Tail")))
+                (should (= (mark) 1))
+                (should (= (point) (+ (if replace 1 4) (length paste))))
+                (should (string-search "/yank-object." wire))
+                (let ((confirmation (substring wire (string-search "/yank-object." wire))))
+                  (should-not (string-match-p "Tail\\|Old" confirmation))
+                  (if (equal keys "RET")
+                      (progn
+                        (should (string-search "Pasted 13 characters" confirmation))
+                        (should-not (string-search "Garden" confirmation)))
+                    (should (string-search "Zzz" confirmation))))))))))))
+
 (ert-deftest emacsvox-muggles-yank-ido-before-general-advice ()
   "Opening the chooser first must preserve masks and voices on insertion."
   (emacsvox-optional-module-test-load

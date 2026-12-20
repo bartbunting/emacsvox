@@ -34,6 +34,8 @@
 (require 'ido)
 (require 'emacsvox-advice-editing)
 
+(declare-function emacsvox--present-yank "emacsvox-advice" (rows &optional module))
+
 (defun emacsvox-muggles-ido-yank ()
   "Choose kill-ring text with Ido, replacing the last yank when appropriate.
 Cancelling the choice leaves the buffer unchanged."
@@ -43,13 +45,18 @@ Cancelling the choice leaves the buffer unchanged."
          (end (and replace (region-end)))
          (text (ido-completing-read
                 "Yank what? " (mapcar #'emacsvox--plain-yank-choice kill-ring)))
-         (origin (if replace start (point))))
-    (atomic-change-group
-      (when replace (delete-region start end))
-      (insert text))
+         (chosen (and text (not (string-empty-p text))))
+         (origin (if (and chosen replace) start (point))))
+    (when chosen
+      (atomic-change-group
+        (when replace (delete-region start end))
+        (insert text)))
     (when (called-interactively-p 'interactive)
-      (emacsvox-icon 'yank-object)
-      (emacsvox-speak-region origin (point)))))
+      ;; Ido inserts directly.  Use the actual bounds for speech without
+      ;; replacing an unrelated mark or making a new selection.
+      (save-mark-and-excursion
+        (set-marker (mark-marker) origin)
+        (emacsvox--present-yank nil 'muggle-yank)))))
 
 (declare-function browse-kill-ring "browse-kill-ring" ())
 (defun emacsvox-muggle-yank--list ()
