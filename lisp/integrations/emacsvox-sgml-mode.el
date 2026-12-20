@@ -34,6 +34,7 @@
 (require 'emacsvox-preamble)
 (require 'sgml-mode)
 (require 'emacsvox-aural-submission)
+(require 'emacsvox-aural-provider-workflows)
 
 ;;;  advice interactive commands 
 
@@ -57,17 +58,28 @@
 (emacsvox-sgml--define-navigation-advice
     (sgml-skip-tag-forward sgml-skip-tag-backward))
 
-(defun emacsvox--advice-sgml-slash-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'sgml-slash)
-    (emacsvox-speak-this-char (preceding-char))))
+(defun emacsvox--advice-sgml-slash-around (original &rest args)
+  "Echo a slash only if ORIGINAL inserted text for ARGS.
+With automatic closing, SGML can remove the opening angle bracket
+and leave point on the preceding word when there is no tag to close."
+  (if (not (ems-interactive-p 'sgml-slash))
+      (apply original args)
+    (let ((start (point-marker)))
+      (unwind-protect
+          (prog1 (apply original args)
+            (when (< start (point))
+              (emacsvox-speak-this-char (preceding-char))))
+        (set-marker start nil)))))
 
-(advice-add 'sgml-slash :after #'emacsvox--advice-sgml-slash-after)
+(advice-add 'sgml-slash :around #'emacsvox--advice-sgml-slash-around)
 
-(defun emacsvox--advice-sgml-delete-tag-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'sgml-delete-tag)
-    (emacsvox-icon 'delete-object)))
+(defun emacsvox--advice-sgml-delete-tag-after (count)
+  "Confirm an interactive deletion when COUNT included a tag."
+  (when (and (ems-interactive-p 'sgml-delete-tag) (> count 0))
+    (emacsvox-aural-submit-actions
+     :module 'sgml-mode :occasion 'edit
+     :facts '(:role code-construct :code-edit-kind sgml-delete-tag :events (object-changed))
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'delete-object)))))
 
 (advice-add 'sgml-delete-tag :after
             #'emacsvox--advice-sgml-delete-tag-after)
