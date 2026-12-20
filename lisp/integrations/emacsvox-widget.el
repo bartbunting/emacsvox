@@ -680,13 +680,21 @@ widget before summarizing."
 
 (defun emacsvox--advice-widget-convert-text-around
     (original type from to &rest arguments)
-  "Protect value of personality if set originally"
+  "Preserve each explicit voice in the text converted by ORIGINAL."
   (let ((inhibit-read-only t)
-        (personality (get-text-property from 'personality)))
-    (let ((result (apply original type from to arguments)))
-      (when personality
-        (put-text-property from to 'personality personality))
-      result)))
+        (pos from)
+        voices)
+    (while (< pos to)
+      (let ((next (next-single-property-change pos 'personality nil to))
+            (voice (get-text-property pos 'personality)))
+        (when voice (push (list pos next voice) voices))
+        (setq pos next)))
+    (prog1 (apply original type from to arguments)
+      (dolist (span voices)
+        (pcase-let ((`(,start ,end ,voice) span))
+          (when (text-property-not-all start end 'personality voice)
+            (with-silent-modifications
+              (put-text-property start end 'personality voice))))))))
 
 (advice-add
  'widget-convert-text :around

@@ -390,6 +390,30 @@
         (get-text-property 2 'personality)
         'original-personality)))))
 
+(ert-deftest emacsvox-widget-button-conversion-preserves-distinct-voices ()
+  "Turning text into a button must not change its words or dirty the buffer."
+  (with-temp-buffer
+    (setq-local voice-lock-mode t)
+    (insert (propertize "Blue" 'personality 'voice-animate)
+            " " (propertize "Oranges" 'personality 'inaudible)
+            " " (propertize "Jam" 'personality 'voice-lighten))
+    (goto-char (point-min))
+    (set-buffer-modified-p nil)
+    (let ((button (widget-convert-button 'push-button (point-min) (point-max)
+                                         :tag "Choose")))
+      (widget-setup)
+      (should (eq button (widget-at)))
+      (let ((wire (car (emacsvox-test--command-output 'emacsvox-speak-line))))
+        (should (string-search "Blue" wire))
+        (should (string-search "Jam" wire))
+        (should-not (string-search "Oranges" wire)))
+      (should (equal '(voice-animate inaudible voice-lighten)
+                     (mapcar (lambda (pos) (get-text-property pos 'personality))
+                             '(1 6 14))))
+      (should (eq (tts-get-voice-for-face 'widget-button)
+                  (get-text-property 5 'personality)))
+      (should-not (buffer-modified-p)))))
+
 (ert-deftest emacsvox-widget-masked-field-and-parent-hide-values ()
   "Keep masked values out of navigation, messages and aggregate summaries."
   (with-temp-buffer
