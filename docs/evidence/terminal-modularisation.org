@@ -738,7 +738,70 @@ On Emacs 30.2 a separate build with the pinned package passed
 805 batch and three graphical EAT tests from source and again from
 byte-code. The compatibility suite passed 572 and skipped 50.
 
+* Multiplexer decisions and output collection
+
+This comparison covers =286435380= through =1b219e70e=. It counts
+maintained EAT libraries, including headers and comments. The total
+grew by 310 lines. The collector now handles fewer decisions.
+
+| Measure | Before | After |
+|---------+--------+-------|
+| EAT libraries | 45 | 48 |
+| Lines in those libraries | 19,236 | 19,546 |
+| Buffer-local variables and options | 133 | 133 |
+| Names assigned in several libraries | 0 | 0 |
+| Direct references to distinct functions in the tmux and Screen readers | 13 | 0 |
+| Lines in the main screen collector | 1,280 | 698 |
+| Buffer-local variables in that collector | 29 | 16 |
+
+The [[file:../../lisp/terminal/emacsvox-eat-mux.el][multiplexer reader]] routes a delivered prefix, checks its window
+path and asks the appropriate reader to interpret the next key.
+Interaction owns the pending request. The reader can report when to
+wait or what a completed redraw means. It has no timer of its own.
+Interaction, decision and review previously referred to 13 distinct
+functions in the two program libraries. The [[file:../../test/emacsvox-eat-boundary-tests.el][boundary tests]] check
+calls and function references, including the one previously used to
+format a GNU Screen help row in review.
+
+The [[file:../../lisp/terminal/emacsvox-eat-render.el][collector]] still decides which output is new. Three libraries took
+over 13 buffer-local variables. Seven track marked prompts, three
+track paste echoes and three track progress rows. The [[file:../../test/emacsvox-eat-observer-tests.el][buffer tests]]
+repaint a prompt at the same position, cancel a partial paste, replace
+the display and overwrite a percentage. Each library can report what
+it found without moving the collector's marker. The ownership check
+now includes direct calls to =set-marker=. It cannot detect every
+change through an alias.
+
+The [[file:../../lisp/terminal/emacsvox-eat-layout.el][layout library]] describes the selected pane and the whole layout
+from display data. The [[file:../../lisp/terminal/emacsvox-eat-output.el][output library]] applies the limits for explicit
+review. The [[file:../../test/emacsvox-eat-reader-tests.el][standalone examples]] distinguish blank, covered and uncertain
+panes. A known pane excludes adjacent content and the status bar.
+Loading these readers leaves the EAT commands and keymap unloaded.
+The [[*Vterm with its own keys and speech][Vterm trial]] used this separation for active and layout review.
+
+On Emacs 31.0.90, the installed EAT 0.9.4 passed 817 batch checks.
+Tests with the pinned EAT passed 1,425 integration and 36 graphical
+checks, including the three EAT cases skipped in batch. Source and
+byte-code gave the same results. All 314 graphical menu tests and
+102 graphical speech tests passed. The full unit suite passed
+6,092 and skipped 554.
+
+On Emacs 30.2 a separate build passed the 817 batch, three graphical
+and six Vterm advice tests from source and byte-code. The Vterm
+advice tests use a placeholder for the optional native module. The
+compatibility suite passed 572 and skipped 50.
+
+A fresh graphical Emacs loaded the compiled integration with the
+installed EAT 0.9.4. In semi-character and character modes, =clear=
+and empty Return each read the Bash prompt once. Plain percentage
+changes remained audible. Three repaints of a filled progress bar
+stayed quiet. Both lines after the bar reached speech before the
+prompt. In semi-character mode, submitting a two-line paste read the
+two results and prompt without repeating the commands.
+
 * Other terminals
+
+** Comparing displays
 
 With EAT and its speech code unloaded, two temporary graphical
 adapters supplied 33 tmux actions to the same compiled reader. The
@@ -770,8 +833,118 @@ mode. Use the following keys. Each ~C-b~ goes to tmux.
 For each display, supply the delivered action, previous layout and
 current views to =emacsvox-eat--mux-view=. Compare the resulting
 control, text and intended cue from =emacsvox-eat--mux-feedback=.
-The experiment bypasses the terminal's own bindings, timers and
-speech. No live Vterm or Term behaviour changed.
+This first comparison bypassed the terminal's own bindings, timers
+and speech. It left both integrations unchanged.
+
+** Vterm with its own keys and speech
+
+A temporary adapter ran in graphical Emacs 31.0.90. The tests used
+Vterm 20260914.1641, revision =6d715a93fa0e=, with a native module
+built against libvterm 0.3.3 in a private directory. Each session
+used 94 columns, 23 rows, a private home and private sockets. The EAT
+package, entry point, core, clock, interactive review and presentation
+libraries stayed unloaded. The trials left the installed Vterm
+package and normal key bindings unchanged.
+
+The [[file:../../lisp/integrations/emacsvox-vterm.el][Vterm integration]] initially failed six times during startup and
+navigation in the chooser and help. Its diagnostic expected a character
+even when the event was nil, Up or Down. Commit =35f6192d8= limits
+optional debugging to cursor coordinates. Line feedback works before the
+first input snapshot and when a redraw invalidates the old range.
+The same sequence had no redraw failures with debugging off or on.
+The [[file:../../test/emacsvox-vterm-tests.el][Vterm tests]] cover both settings, shell output and deletion.
+
+*** Input, display and review
+
+The trial observed keys after =vterm--flush-output= sent them. It
+ignored terminal replies. Return in the GNU Screen chooser and help
+was initially silent. In this version =vterm-send-return= writes to
+the process directly. Observing a successful Return separately
+accounted for both missing results. No key was sent twice.
+
+After =vterm--redraw=, the adapter read the terminal rows at the end
+of the buffer, excluding scrollback and the final newline. It used
+cursor visibility, cell coordinates and the styles of rendered text.
+A wide character occupied two columns. The adapter kept the last
+layout and delivered request for =emacsvox-eat--mux-view= and
+=emacsvox-eat--mux-feedback=. The trial allowed 67 ms of quiet after
+a redraw, or 155 ms for a command with no redraw. These timings only
+describe the test.
+
+Loading EAT's interactive review library also populates its prefix
+map. The final runs instead used the layout, output and multiplexer
+libraries directly. Temporary bindings in a private Vterm map used
+~C-e q b~ to review the active pane or control and ~C-e q w~ for
+layout. Vterm kept ~C-c C-t~ for its own copy mode.
+
+*** Results with speech
+
+With the normal redraw speech and the test reader both active, 30
+of the 33 tmux actions produced more than one speech submission in
+each of two runs. For example, the shell prompt could interrupt
+“Split, bottom pane”. The trial then gave the experimental reader
+sole responsibility for the alternate display. A production adapter
+would also have to preserve ordinary output and editing inside a pane.
+
+Two fresh sessions per program produced the same results.
+
+- *tmux 3.6.* All 33 [[*Comparing displays][actions]] spoke once. Five explicit
+  reviews covered a pane, a question, a buffer and two layouts. Cycling
+  a single pane, requesting refresh and moving after native review
+  brought the total to 41. Four further checks confirmed silence
+  on a buffer switch, loss of keyboard focus, native copy mode and
+  process exit. The review cursor stayed put during a pane change.
+- *GNU Screen 4.09.01.* With =caption always= and windows 0 and 1
+  named shell and logs, 21 actions spoke once. They covered numbered
+  and relative switches, a kill question and cancellation, choosing
+  a window, asking for the bindings on the first help page, moving
+  to the second page, closing help, splitting, focusing an empty
+  region, displaying a window there, reviewing both regions and
+  returning to a single region.
+
+All 124 requests in those four runs reached Linux Omnivox 1.19.2
+with eSpeak NG. Submission and dispatch identifiers matched admission,
+synthesis with audio frames, mixing and completed playback on the
+null device. Both runs of each program agreed on the text and cue
+for every action. Listening is still open.
+
+The comparison repeated 40 tmux actions and all 21 GNU Screen actions
+in EAT's semi-character and character modes. Speech and cues matched
+Vterm in all 122 comparisons. Each EAT action had one speech submission.
+The initial terminal screen announcement was counted separately.
+Sending a single ASCII Escape in a character-mode macro left a menu open.
+EAT uses that event as a Meta prefix. The completed comparison sent
+one literal Escape with ~ESC ESC~ in character mode and ~C-q ESC~
+in semi-character mode.
+
+*** Concealed cells
+
+In a synthetic display, the cell reader recognised matching foreground
+and background colours. With the terminal conceal attribute (SGR 8),
+the native module exposed ordinary text and colours instead. Reading
+the buffer alone cannot distinguish those cells. This also affects
+what ordinary Vterm can display.
+
+To check another build, run this command directly in Vterm with
+synthetic text. Inspect the result line separately from the command.
+
+#+begin_src sh
+printf 'left<\033[8mSAMPLE\033[28m>right\n'
+#+end_src
+
+Check whether the six letters appear between the brackets. A reader
+also needs to distinguish those cells from ordinary text when
+extracting the line from the Emacs buffer.
+
+A separate trial split the conceal sequence across two writes while
+a refresh request was pending. Observing the sequence at
+=vterm--write-input= let the adapter discard the request and the
+retained view before speech. The synthetic value appeared in neither
+speech log. Native review still read a visible line on request. This
+worked twice for that sequence. It does not establish complete
+coverage of terminal controls, redraws or recovery. The guard and
+multiplexer reader remain experimental. Only the separate redraw
+fix applies in normal Vterm.
 
 ** Comparing file panels in other terminals
 
@@ -894,5 +1067,7 @@ No live EAT processing changed in this correction.
 - Listen to [[*A second terminal editor][Nano]] on a search, a save question and the first word
   movement after returning to a pane. Compare the title and current
   line on launch with the shorter pane announcement.
-- Vterm and Term remain experiments. Supporting another terminal
-  requires its own input, privacy, focus, review and delivery tests.
+- The [[*Vterm with its own keys and speech][Vterm trial]] still needs reliable concealment information and
+  a way to hand speech back to the shell or application in a pane.
+  Emacs Term still needs evidence of cursor visibility in choosers.
+  Neither experiment enables multiplexer commands in those terminals.

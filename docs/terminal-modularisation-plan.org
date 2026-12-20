@@ -23,6 +23,9 @@ The [[file:../lisp/terminal/emacsvox-eat-mc.el][Midnight Commander reader]] foll
 the internal text viewer without changing the application profile.
 [[file:evidence/terminal-modularisation.org::*A second terminal editor][GNU nano]] and Vim now share editor feedback and text comparisons.
 The [[file:evidence/terminal-modularisation.org::*Separating lifecycle decisions][lifecycle checks]] now run without a terminal or speech server.
+The [[file:evidence/terminal-modularisation.org::*Multiplexer decisions and output collection][multiplexer and output checks]] cover command routing, review and
+how marked prompts, paste echoes and progress rows affect speech.
+The [[file:evidence/terminal-modularisation.org::*Vterm with its own keys and speech][Vterm trial]] uses real keys and speech.
 Listening is still open.
 
 Continue to require [[file:../lisp/terminal/emacsvox-eat.el][emacsvox-eat]]. The libraries now live in
@@ -194,12 +197,15 @@ for translating a local row back to the terminal. Compare identities
 at every update. A switch away and back can happen before speech runs.
 Titles help name a destination but can change while the pane stays put.
 
-Let the tmux and GNU Screen readers interpret prefixes, forwarded keys,
-prompts, menus, copy modes and notices at the level that received the
-key. A control can cover the application temporarily. Save enough
-geometry to check what is exposed when the control closes. Require
-fresh evidence before resuming the application. A chooser covering a
-split must not turn into a zoom announcement.
+Route delivered keys through the [[file:../lisp/terminal/emacsvox-eat-mux.el][multiplexer reader]]. It identifies
+the level that received the prefix and asks the tmux or GNU Screen
+reader about forwarded keys, prompts, menus, copy modes and notices.
+Keep the pending request and its deadline in the interaction library.
+Only one path should submit feedback for a given action. A control
+can cover the application temporarily. Save enough geometry to
+check what is exposed when the control closes. Require fresh evidence
+before resuming the application. A chooser covering a split must
+not turn into a zoom announcement.
 
 In ordinary work a shell, pager or editor sees the same active view
 whether direct or nested. Exclude confirmed borders, captions and other
@@ -311,6 +317,11 @@ Capture these with the redacted display for ~C-e q r~. Frozen review
 must remain stable after the application changes. Never send the key
 again or rerun live recognition to reconstruct a frozen result.
 
+The [[file:../lisp/terminal/emacsvox-eat-layout.el][layout library]] can describe a full layout or return the visible
+rows of a known pane. A blank pane has an empty row list. Covered or
+uncertain panes have no description. The [[file:../lisp/terminal/emacsvox-eat-output.el][output library]] applies the
+review limits. An adapter can use both without installing EAT commands.
+
 Retain fixed reasons for waiting, suppression, cancellation and
 selection. Keep commands, filenames, titles, screen text and pasted
 content out of =eat-output-decision= records. Preserve the existing
@@ -409,6 +420,12 @@ last confirmed group in the same active area. Reject a repaint when
 continuity is lost. A single screen difference cannot replace the
 main-screen collector.
 
+The [[file:../lisp/terminal/emacsvox-eat-render.el][collector]] owns the position up to which it has processed output.
+The [[file:../lisp/terminal/emacsvox-eat-marked-prompt.el][prompt]], [[file:../lisp/terminal/emacsvox-eat-paste.el][paste]] and [[file:../lisp/terminal/emacsvox-eat-progress.el][progress]] libraries examine the rendered buffer and report
+the ranges they recognise. Only the collector can advance or revisit
+its position. Test the [[file:../test/emacsvox-eat-observer-tests.el][observations]] on buffer edits, then replay them
+together to check which rows reach speech.
+
 Both sources should report completed lines, any unfinished field,
 known prompt boundaries, evidence of a replaced progress bar and
 omissions. Keep marker tracking in EAT. Separate the rules for progress
@@ -506,8 +523,11 @@ bypassed key bindings, timers and speech. When cursor evidence is
 missing, leave the chooser for review and guard against a false zoom
 announcement. Only extract a shared =emacsvox-terminal-*=
 helper when two adapters can use it without loading each other.
-Enabling another terminal needs separate checks with its own bindings,
-speech, privacy and review active. These experiments add no dependency.
+The [[file:evidence/terminal-modularisation.org::*Vterm with its own keys and speech][second Vterm trial]] used real input, speech and review. It found
+two routes for delivering keys, competing redraw speech and missing
+concealment information. Keep that adapter experimental until a
+display can be trusted and each action has one source of feedback.
+These experiments add no dependency.
 
 * Moving the libraries
 
@@ -601,9 +621,14 @@ remain in that category. Names below omit =emacsvox-eat--=. The
 - *Editing* owns =recent-navigation-intent=, =pending-navigation-intent=,
   =recent-input=, =input-start-row=, =input-row-offset=,
   =input-row-anchor= and =alternate-multiline-input-p=.
-- *Rendered output collection* owns =output-skip-row-p=, =paste-echo=,
-  =paste-ended-at=, =pending-prompt=, =prompt-eligible-p= and
-  =submitted-menu=. Keep live markers here for as long as needed.
+- *Rendered output collection* owns =output-frontier=, =output-skip-row-p=,
+  =submitted-menu= and the unfinished and completed output.
+- *Marked prompt tracking* owns =prompt-ranges=, =pending-prompt=,
+  =prompt-eligible-p= and the last prompt identity. *Paste* owns
+  =paste-echo=, =paste-ended-at= and =submitted-paste=. Each library
+  releases its own markers when the evidence expires.
+- *Progress* owns =progress-tail=, =collected-meter-width= and
+  =needs-meter-p=. It can suggest where to resume after a repaint.
 - *Shell* owns =alternate-submission= for replies. A page turn
   has a separate action and cannot consume a pending shell reply.
 - *Activity* attaches the reader's field to the active view, applies
