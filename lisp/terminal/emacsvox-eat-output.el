@@ -41,6 +41,12 @@
 (defconst emacsvox-eat--maximum-output-characters 1000
   "Maximum terminal content characters before a bounded truncation notice.")
 
+(defconst emacsvox-eat--maximum-review-lines 40
+  "Maximum retained terminal rows spoken by one explicit review command.")
+
+(defconst emacsvox-eat--maximum-review-characters 4000
+  "Maximum retained terminal characters spoken by one review command.")
+
 (defun emacsvox-eat--burst-limit (limit)
   "Return the collection LIMIT for one burst of ordinary output.
 In ordered mode, allow up to 32 times the normal volume.  A fast
@@ -191,6 +197,32 @@ rows from the speech budget.  Keep the original rows for review."
       (setq text (substring text 0 emacsvox-eat--maximum-output-characters)))
     (setq text (emacsvox-eat--with-output-notices
                 text characters-truncated (- total-lines shown-count)))
+    (unless (string-empty-p (string-trim text)) text)))
+
+(defun emacsvox-eat--bounded-review-output (rows)
+  "Return a bounded explicit-review representation of retained ROWS."
+  (let* ((total-lines (length rows))
+         (shown-count (min total-lines emacsvox-eat--maximum-review-lines))
+         (shown-rows
+          (mapcar
+           (lambda (row)
+             (emacsvox-eat--speech-row
+              (emacsvox-eat--sanitize-output-row row)))
+           (emacsvox-eat--list-slice rows 0 shown-count)))
+         (text (string-join shown-rows "\n"))
+         (characters-truncated
+          (> (length text) emacsvox-eat--maximum-review-characters)))
+    (when characters-truncated
+      (setq text
+            (concat
+             (substring text 0 emacsvox-eat--maximum-review-characters)
+             " … review truncated")))
+    (when (> total-lines shown-count)
+      (setq text
+            (concat
+             text "\n"
+             (format "%d additional retained rows not spoken"
+                     (- total-lines shown-count)))))
     (unless (string-empty-p (string-trim text)) text)))
 
 (defun emacsvox-eat--render-description (description render)

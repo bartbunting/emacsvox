@@ -77,6 +77,7 @@
               (prin1-to-string
                '(dolist (feature '(eat emacsvox-eat emacsvox-eat-capture emacsvox-eat-presentation
                                        emacsvox-eat-clock emacsvox-eat-editor emacsvox-eat-input
+                                       emacsvox-eat-core emacsvox-eat-review emacsvox-keymap
                                        emacsvox-preamble emacsvox-aural-schemes tts-speak))
                   (when (featurep feature) (error "Display readers loaded %s" feature))))
               "-f" "ert-run-tests-batch-and-exit")))

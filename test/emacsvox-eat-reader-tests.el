@@ -5,6 +5,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'emacsvox-eat-output)
 (require 'emacsvox-eat-pager)
 (require 'emacsvox-eat-mux)
 (require 'emacsvox-eat-finder)
@@ -523,6 +524,35 @@
     (should (= (plist-get hint :deadline) 12.2))
     (should-not (plist-get hint :label))
     (should-not (emacsvox-eat--mux-opening-hint hint 'screen-request))))
+
+(ert-deftest emacsvox-eat-reader-reviews-selected-pane-and-layout ()
+  "Describe the layout and read only the selected pane without a keymap."
+  (let* ((raw (emacsvox-eat-reader-test--view
+               (list "other pane" "" (make-string 40 ?─) "first" "second" ""
+                     "[lab] 0:work*") 4 0))
+         (raw (plist-put raw :cursor-offset (string-search "second" (plist-get raw :text))))
+         (view (emacsvox-eat--active-screen raw))
+         (description (emacsvox-eat--pane-description view)))
+    (should (equal (emacsvox-eat--layout-description raw nil)
+                   "tmux window 0, work. 2 panes. Top pane. Bottom pane, selected."))
+    (should (equal (emacsvox-eat--render-description
+                    description #'emacsvox-eat--bounded-review-output)
+                   "first\nsecond"))
+    (should-not (emacsvox-eat--pane-description raw))
+    (should (equal (emacsvox-eat--layout-description
+                    (plist-put (copy-sequence raw) :alternate-screen nil) nil "Terminal")
+                   "Terminal main screen."))))
+
+(ert-deftest emacsvox-eat-reader-keeps-blank-and-unidentified-areas-distinct ()
+  "Only a known, empty pane can be described as blank."
+  (let ((raw (emacsvox-eat-reader-test--view '("" "" "[lab] 0:work*") 0 0)))
+    (should (equal (emacsvox-eat--pane-description raw) '(:rows nil)))
+    (should-not (emacsvox-eat--pane-description
+                 (plist-put (copy-sequence raw) :mux-control '(:tool tmux :kind confirm))))
+    (should-not (emacsvox-eat--pane-description
+                 (emacsvox-eat-reader-test--view '("unconfirmed" "" ""))))
+    (should-not (emacsvox-eat--pane-description
+                 (plist-put raw :layout '((uncertain)))))))
 
 (ert-deftest emacsvox-eat-mux-review-of-an-inner-page ()
   "Place review at the first visible row without adding surrounding text."

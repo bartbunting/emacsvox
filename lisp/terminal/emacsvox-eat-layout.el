@@ -735,6 +735,64 @@ enclosing pane.  Compare the path again before extracting any text."
                           (emacsvox-eat--visible-regions screen area id window bounds))))
     (list id window bounds nil nil regions)))
 
+(defun emacsvox-eat--layout-description (screen details &optional terminal)
+  "Describe visible windows in retained SCREEN with optional DETAILS.
+Only the selected path can expose a nested multiplexer.
+TERMINAL names the main screen or a direct application and defaults to EAT."
+  (let* ((size (plist-get screen :size))
+         (control (plist-get screen :mux-control))
+         (parents (plist-get control :parents))
+         (local (and parents (emacsvox-eat--mux-inside screen parents)))
+         (direct (plist-get (plist-get screen :activity) :direct))
+         (view (and size (not direct) (or (not control) local)
+                    (emacsvox-eat--active-screen screen (and local t))))
+         (locations (and view (emacsvox-eat--window-locations view screen 'layout)))
+         (blank (and (eq (plist-get control :kind) 'blank)
+                     (or (not parents) local)
+                     (emacsvox-eat--blank-location (or local screen) (or (plist-get control :local) control))))
+         (covered (when (and control (not blank))
+                    (concat (emacsvox-eat--mux-name (plist-get control :tool)) " controls cover the layout."))))
+    (when parents (setq locations (seq-take locations (length parents))))
+    (when blank (setq locations (append locations (list blank))))
+    (cond
+     ((not size) "No terminal screen snapshot is available")
+     ((or locations covered)
+      (let ((row 0) (column 0))
+        (string-join
+         (append (mapcar
+                  (lambda (location)
+                    (prog1 (emacsvox-eat--layout-window location details row column)
+                      (cl-incf row (car (nth 2 location)))
+                      (cl-incf column (cadr (nth 2 location)))))
+                  locations)
+                 (when covered (list covered)))
+         " Inside, ")))
+     (t
+      (concat (cond ((not (plist-get screen :alternate-screen)) (concat (or terminal "EAT") " main screen"))
+                    (direct (concat "Direct " (or terminal "EAT") " application"))
+                    ((eq (caar (plist-get view :layout)) 'multiplexer) "Multiplexer controls")
+                    ((plist-get view :layout) "Layout uncertain")
+                    (t "Unidentified alternate screen"))
+              (when details (emacsvox-eat--layout-coordinates (list 0 0 (cdr size) (car size)) 0 0))
+              ".")))))
+
+(defun emacsvox-eat--pane-description (screen &optional area)
+  "Describe the visible rows in SCREEN or its known application AREA.
+Return nil for a covered or uncertain pane.  A blank pane has no rows."
+  (let ((layout (plist-get screen :layout)))
+    (when (and (plist-get screen :size)
+               (not (plist-get screen :mux-control))
+               (not (memq (caar layout) '(uncertain multiplexer))))
+      (let* ((area (or area (emacsvox-eat--application-area screen)))
+             (rows (plist-get screen :rows))
+             (body (emacsvox-eat--list-slice
+                    rows (plist-get area :top) (min (length rows) (plist-get area :bottom)))))
+        (when (and body
+                   (or (not (plist-get screen :alternate-screen))
+                       (and (or (plist-get area :window) layout)
+                            (not (emacsvox-eat--divided-area-p screen area body)))))
+          (list :rows (reverse (seq-drop-while #'string-blank-p (reverse body)))))))))
+
 (defun emacsvox-eat--location-description (location)
   "Describe LOCATION for review without the session or window title."
   (pcase-let ((`(,id ,window ,bounds . ,_) location))

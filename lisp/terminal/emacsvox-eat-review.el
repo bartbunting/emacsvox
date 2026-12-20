@@ -39,12 +39,6 @@
 
 ;;;  Snapshot Review:
 
-(defconst emacsvox-eat--maximum-review-lines 40
-  "Maximum retained terminal rows spoken by one explicit review command.")
-
-(defconst emacsvox-eat--maximum-review-characters 4000
-  "Maximum retained terminal characters spoken by one review command.")
-
 (defvar-local emacsvox-eat-review--source-buffer nil
   "Live EAT buffer from which this frozen review was explicitly copied.")
 
@@ -212,32 +206,6 @@ This explicit command works regardless of autospeak or prompt preference."
       (emacsvox-eat--submit-review
        "No terminal metadata change is retained" 'output-navigation))))
 
-(defun emacsvox-eat--bounded-review-output (rows)
-  "Return a bounded explicit-review representation of retained ROWS."
-  (let* ((total-lines (length rows))
-         (shown-count (min total-lines emacsvox-eat--maximum-review-lines))
-         (shown-rows
-          (mapcar
-           (lambda (row)
-             (emacsvox-eat--speech-row
-              (emacsvox-eat--sanitize-output-row row)))
-           (emacsvox-eat--list-slice rows 0 shown-count)))
-         (text (string-join shown-rows "\n"))
-         (characters-truncated
-          (> (length text) emacsvox-eat--maximum-review-characters)))
-    (when characters-truncated
-      (setq text
-            (concat
-             (substring text 0 emacsvox-eat--maximum-review-characters)
-             " … review truncated")))
-    (when (> total-lines shown-count)
-      (setq text
-            (concat
-             text "\n"
-             (format "%d additional retained rows not spoken"
-                     (- total-lines shown-count)))))
-    (unless (string-empty-p (string-trim text)) text)))
-
 (defun emacsvox-eat--review-question (screen area)
   "Review a pending question in the active AREA of SCREEN.
 For explicit review we can start at the latest visible shell command
@@ -264,7 +232,6 @@ alone never triggers automatic speech or authorises input."
   "Describe the active part of the retained redacted terminal display.
 An unresolved split must never widen the request to a whole terminal."
   (let* ((screen emacsvox-eat--screen-snapshot)
-         (rows (plist-get screen :rows))
          (layout (plist-get screen :layout))
          (size (plist-get screen :size))
          (activity (emacsvox-eat--reader-context screen))
@@ -278,27 +245,16 @@ An unresolved split must never widen the request to a whole terminal."
      ((or (null size) (memq (caar layout) '(uncertain multiplexer)) emacsvox-eat--profile-suspended
           (plist-get activity :incomplete) (plist-get screen :activity-exit)) uncertain)
      ((emacsvox-eat--tracked-action) uncertain)
-     ((emacsvox-eat--reader-property activity :describe)
-      (if-let* ((description (funcall (emacsvox-eat--reader-property activity :describe)
-                                      activity screen)))
-          (or (emacsvox-eat--render-description description #'emacsvox-eat--bounded-review-output)
-              "Active area is blank")
-        uncertain))
      ((and (not activity)
            (emacsvox-eat--review-question screen area)))
      (t
-      (let ((body
-             (when (or (not (plist-get screen :alternate-screen))
-                       (plist-get area :window) layout)
-               (let ((lines (emacsvox-eat--list-slice rows (plist-get area :top)
-                                          (min (length rows) (plist-get area :bottom)))))
-                 (unless (and (plist-get screen :alternate-screen)
-                              (emacsvox-eat--divided-area-p screen area lines))
-                   lines)))))
-        (if (null body) uncertain
-          (or (emacsvox-eat--bounded-review-output
-               (reverse (seq-drop-while #'string-blank-p (reverse body))))
-              "Active area is blank")))))))
+      (if-let* ((description
+                 (if-let* ((describe (emacsvox-eat--reader-property activity :describe)))
+                     (funcall describe activity screen)
+                   (emacsvox-eat--pane-description screen area))))
+          (or (emacsvox-eat--render-description description #'emacsvox-eat--bounded-review-output)
+              "Active area is blank")
+        uncertain)))))
 
 (defun emacsvox-eat-speak-active-area ()
   "Read the current EAT pane, document, editor window or selected control.
@@ -429,46 +385,6 @@ interrupted before playback.  In frozen review use the captured decision."
        (or emacsvox-eat-review--explanation "No terminal decision was captured")
      (emacsvox-eat--ensure-review-context #'emacsvox-eat--explain-view))
    'output-navigation))
-
-(defun emacsvox-eat--layout-description (screen details)
-  "Describe visible windows in retained SCREEN with optional DETAILS.
-Only the selected path can expose a nested multiplexer."
-  (let* ((size (plist-get screen :size))
-         (control (plist-get screen :mux-control))
-         (parents (plist-get control :parents))
-         (local (and parents (emacsvox-eat--mux-inside screen parents)))
-         (direct (plist-get (plist-get screen :activity) :direct))
-         (view (and size (not direct) (or (not control) local)
-                    (emacsvox-eat--active-screen screen (and local t))))
-         (locations (and view (emacsvox-eat--window-locations view screen 'layout)))
-         (blank (and (eq (plist-get control :kind) 'blank)
-                     (or (not parents) local)
-                     (emacsvox-eat--blank-location (or local screen) (or (plist-get control :local) control))))
-         (covered (when (and control (not blank))
-                    (concat (emacsvox-eat--mux-name (plist-get control :tool)) " controls cover the layout."))))
-    (when parents (setq locations (seq-take locations (length parents))))
-    (when blank (setq locations (append locations (list blank))))
-    (cond
-     ((not size) "No terminal screen snapshot is available")
-     ((or locations covered)
-      (let ((row 0) (column 0))
-        (string-join
-         (append (mapcar
-                  (lambda (location)
-                    (prog1 (emacsvox-eat--layout-window location details row column)
-                      (cl-incf row (car (nth 2 location)))
-                      (cl-incf column (cadr (nth 2 location)))))
-                  locations)
-                 (when covered (list covered)))
-         " Inside, ")))
-     (t
-      (concat (cond ((not (plist-get screen :alternate-screen)) "EAT main screen")
-                    (direct "Direct EAT application")
-                    ((eq (caar (plist-get view :layout)) 'multiplexer) "Multiplexer controls")
-                    ((plist-get view :layout) "Layout uncertain")
-                    (t "Unidentified alternate screen"))
-              (when details (emacsvox-eat--layout-coordinates (list 0 0 (cdr size) (car size)) 0 0))
-              ".")))))
 
 (defun emacsvox-eat-describe-layout (&optional details)
   "Describe visible tmux panes or GNU Screen regions in EAT.
