@@ -252,6 +252,7 @@ without aborting other registrations or automatically retrying partial loads."
     ("hideshow" emacsvox-hideshow)
     ("hydra" emacsvox-hydra)
     ("ibuffer" emacsvox-ibuffer)
+    ("icomplete" emacsvox-icomplete)
     ("ido" emacsvox-ido)
     ("iedit" emacsvox-iedit)
     ("info" emacsvox-info)

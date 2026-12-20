@@ -26,6 +26,7 @@
         (setenv "EMACSVOX_SPEAK_TEST_LOAD" "compiled")
         (cl-letf (((symbol-function 'ert-run-tests-batch-and-exit)
                    (lambda (&rest _)
+                     (require 'emacsvox-icomplete-tests)
                      ;; The runner uses log-null.  Keep standalone cues on
                      ;; the wire so tests can check their order and speaker.
                      (cl-letf (((symbol-value 'emacsvox-play-program) nil))
@@ -37,6 +38,7 @@
                                   "^emacsvox-speak-navigation-graphical-"
                                   "^emacsvox-speak-help-graphical-"
                                   "^emacsvox-choice-graphical-"
+                                  "^emacsvox-icomplete-graphical-"
                                   (member emacsvox-reading-unit-prompt-is-spoken-once-on-main)))))
                        (kill-emacs
                         (if (and (> (ert-stats-total stats) 0)
