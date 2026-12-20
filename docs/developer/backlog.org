@@ -119,6 +119,21 @@ reading that preserves application actions and ordinary selected-cell defaults.
 EWW, table.el and SES remain deferred and are outside the current implementation
 request.
 
+** TODO Browse Wireshark captures with speech
+
+Start with saved PCAP and PCAPNG files. Use Wireshark's [[https://www.wireshark.org/docs/man-pages/sharkd.html][sharkd]] over
+standard input to supply packet summaries, display filters, protocol
+trees and bytes to a standalone Emacs viewer. Compare [[https://github.com/apconole/pcap-mode][pcap-mode]] and
+[[https://www.wireshark.org/docs/man-pages/tshark.html][TShark]] before choosing how to support systems without sharkd.
+
+Keep Emacsvox speech separate. Reuse [[file:../../lisp/integrations/emacsvox-tabulated-list.el][table navigation]] for the packet
+list. Read a short summary on movement, preserve the frame number
+across filtering and return to the same packet after inspecting a
+field. Keep all visible details available on request. Verify with
+synthetic captures, including WSL Emacs using Windows Wireshark.
+Follow with conversations, stream review and expert information.
+Consider live capture and configurable summaries and cues separately.
+
 ** TODO Verify streaming macOS system voices with Emacsvox
 
 Near-term priority requested on 2026-09-17 alongside WSL speech responsiveness,
