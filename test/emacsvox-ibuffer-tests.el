@@ -600,5 +600,97 @@
         (when (get-buffer list-name) (kill-buffer list-name))
         (delete-file path)))))
 
+(ert-deftest emacsvox-ibuffer-graphical-copy-protects-marked-buffer-names ()
+  "Review the announcement, message, kill entry and paste of an Ibuffer name."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer "Sample Oranges.md" t)
+      (setq-local header-line-format (list (propertize "Oranges" 'secret t)))
+      (let ((target (current-buffer))
+            (list-name (generate-new-buffer-name "*Test Ibuffer*"))
+            (kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (select-active-regions nil)
+            (save-interprogram-paste-before-kill nil))
+        (unwind-protect
+            (progn
+              (ibuffer nil list-name '((name . "^Sample ")) nil nil nil '((mark " " name)))
+              (emacsvox-test--ibuffer-row target)
+              (setq-local emacsvox-speak-messages t)
+              (dolist (mode '(first append upcase refuse))
+                (let* ((last-command (when (eq mode 'append) 'kill-region))
+                       (kill-transform-function
+                        (pcase mode ('upcase #'upcase) ('refuse #'ignore)))
+                       (emacsvox-last-message nil)
+                       (clipboard nil)
+                       (interprogram-cut-function (lambda (s) (push s clipboard)))
+                       (case-fold-search t)
+                       (expected (pcase mode
+                                   ('append (concat "Old " (buffer-name target)))
+                                   ('upcase (upcase (buffer-name target)))
+                                   ('refuse "Old ")
+                                   (_ (buffer-name target))))
+                       (out
+                        (progn
+                          (setq kill-ring (list "Old ") kill-ring-yank-pointer kill-ring)
+                          (emacsvox-test--command-output 'ibuffer-copy-buffername-as-kill))))
+                  (should (equal (car kill-ring) expected))
+                  (should (equal clipboard (unless (eq mode 'refuse) (list expected))))
+                  (dolist (part (list (car out) (nth 2 out) (nth 3 out)))
+                    (should-not (string-match-p "Oranges" part)))
+                  (unless (eq mode 'refuse)
+                    (with-current-buffer (messages-buffer)
+                      (save-excursion
+                        (goto-char (point-max))
+                        (let ((case-fold-search nil)) (search-backward (buffer-name target)))
+                        (should (string-search
+                                 "hidden password"
+                                 (emacsvox-aural--feedback-copy
+                                  (buffer-substring (pos-bol) (pos-eol)))))))
+                    (with-temp-buffer
+                      (let ((paste (emacsvox-test--command-output 'yank)))
+                        (should (equal (buffer-string) expected))
+                        (should (string-search "hidden password" (car paste)))
+                        (unless (eq mode 'upcase) (should (string-search "Sample" (car paste))))
+                        (dolist (part (list (car paste) (nth 2 paste) (nth 3 paste)))
+                          (should-not (string-match-p "Oranges" part)))))))))
+          (when (get-buffer list-name) (kill-buffer list-name)))))))
+
+(ert-deftest emacsvox-ibuffer-graphical-copy-count-and-marks-retain-public-names ()
+  "Keep a neighbouring public name readable with a prefix or a mark."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let ((list-name (generate-new-buffer-name "*Test Ibuffer*"))
+          (private (generate-new-buffer "Copy Test Oranges.md"))
+          (public (generate-new-buffer "Copy Test Pears.md"))
+          (kill-ring nil) (kill-ring-yank-pointer nil)
+          (interprogram-cut-function nil) (interprogram-paste-function nil)
+          (last-command nil) (select-active-regions nil))
+      (unwind-protect
+          (progn
+            (with-current-buffer private
+              (setq-local header-line-format (list (propertize "Oranges" 'secret t))))
+            (let ((ibuffer-default-sorting-mode 'alphabetic))
+              (ibuffer nil list-name '((name . "^Copy Test ")) nil nil nil '((mark " " name))))
+            (emacsvox-test--ibuffer-row private)
+            (ibuffer-set-mark ibuffer-marked-char)
+            (emacsvox-test--ibuffer-row public)
+            (ibuffer-set-mark ibuffer-marked-char)
+            (dolist (arg '(nil -1 2))
+              (emacsvox-test--ibuffer-row (if (equal arg 2) private public))
+              (emacsvox-test--command-output 'ibuffer-copy-buffername-as-kill arg)
+              (let ((copy (emacsvox-aural--feedback-copy (car kill-ring))))
+                (should (equal (car kill-ring)
+                               (if (equal arg -1) (buffer-name private)
+                                 (concat (buffer-name private) " " (buffer-name public)))))
+                (should (string-search "hidden password.md" copy))
+                (should-not (string-search "Oranges" copy))
+                (unless (equal arg -1)
+                  (should (string-search (buffer-name public) copy))))))
+        (when (get-buffer list-name) (kill-buffer list-name))
+        (kill-buffer private)
+        (kill-buffer public)))))
+
 (provide 'emacsvox-ibuffer-tests)
 ;;; emacsvox-ibuffer-tests.el ends here

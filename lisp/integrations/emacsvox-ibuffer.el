@@ -502,6 +502,45 @@ may also modify a buffer again immediately after the write."
  #'emacsvox--advice-ibuffer-jump-to-buffer-after
  '((name . emacsvox)))
 
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--announce-new-message "emacsvox-advice-messages")
+(declare-function emacsvox--protect-logged-message "emacsvox-advice-messages")
+
+(defun emacsvox-ibuffer--copy-targets (arg)
+  "Return the buffers Ibuffer uses for a copy with prefix ARG."
+  (if (and (integerp arg) (not (zerop arg)))
+      (ibuffer--near-buffers arg)
+    (or (ibuffer-get-marked-buffers) (list (ibuffer-current-buffer)))))
+
+(defun emacsvox--advice-ibuffer-copy-buffername-as-kill-around (original &rest arguments)
+  "Preserve title masks when ORIGINAL copies buffer names with ARGUMENTS."
+  (if (not (and (derived-mode-p 'ibuffer-mode) (fboundp 'emacsvox--observe-copy)))
+      (apply original arguments)
+    (let* ((targets (emacsvox-ibuffer--copy-targets (car arguments)))
+           (names (mapconcat (lambda (buf) (emacsvox--protect-buffer-name (buffer-name buf)))
+                             targets " "))
+           (prefix (and (eq last-command 'kill-region) (car kill-ring)))
+           (source (if prefix (concat prefix names) names))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args text)
+              (or (and (equal (car args) "%s") (equal text names))
+                  (and outer (funcall outer args text)))))
+           (copy (emacsvox--observe-copy original arguments source 'declined))
+           (result (car copy))
+           (saved (cdr copy)))
+      (when (and message-log-max (equal result names))
+        (emacsvox--protect-logged-message names))
+      (when (and emacsvox-speak-messages (not inhibit-message)
+                 (stringp saved) (equal result names))
+        (emacsvox--announce-new-message
+         (if (and prefix (string-prefix-p prefix saved))
+             (substring saved (length prefix)) saved)))
+      result)))
+
+(advice-add 'ibuffer-copy-buffername-as-kill :around
+            #'emacsvox--advice-ibuffer-copy-buffername-as-kill-around '((name . emacsvox)))
+
 (defun emacsvox--advice-ibuffer-copy-filename-as-kill-after (&rest _)
   "Report how many filenames were copied interactively."
   (when (ems-interactive-p 'ibuffer-copy-filename-as-kill)
