@@ -34,33 +34,36 @@
       (emacsvox--advice-sgml-skip-tag-backward-after))
     (should (equal (nreverse events) '(large-movement line)))))
 
-(ert-deftest emacsvox-sgml-name-char-runs-once ()
-  (with-temp-buffer
-    (let ((ems--interactive-fn-name 'sgml-name-char) (calls 0) events)
-      (cl-letf (((symbol-function 'message) #'ignore)
-                ((symbol-function 'emacsvox-speak-region)
-                 (lambda (start end)
-                   (push (buffer-substring start end) events))))
-        (should
-         (eq 'result
-             (emacsvox--advice-sgml-name-char-around
-              (lambda (&optional char)
-                (setq calls (1+ calls))
-                (insert (or char "x"))
-                'result)
-              "n"))))
-      (should (= calls 1))
-      (should (equal events '("n"))))))
+(ert-deftest emacsvox-sgml-name-char-asks-once ()
+  "The native prompt and inserted entity remain audible with messages off."
+  (require 'emacsvox-test-speech)
+  (dolist (mode '(html-mode sgml-mode))
+    (dolist (enabled '(t nil))
+      (with-temp-buffer
+        (funcall mode)
+        (insert "Orange ")
+        (let* ((emacsvox-speak-messages enabled) (inhibit-message nil)
+               (emacsvox-last-message nil) (unread-command-events (list ?&))
+               (out (emacsvox-test--command-output (key-binding (kbd "C-c C-n"))))
+               (wire (car out))
+               (plan (car (last (cadr out))))
+               (context (emacsvox-aural-concrete-plan-context plan)))
+          (should (equal "Orange &amp;" (buffer-string)))
+          (should-not (string-search "Type the char" wire))
+          (should (< (string-search "Enter char" wire) (string-search "&amp;" wire)))
+          (should-not (string-search "Orange" wire))
+          (should (eq 'sgml-mode (plist-get context :module)))
+          (should (eq 'edit (plist-get context :occasion)))
+          (should (memq 'object-changed
+                        (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))))))
 
 (ert-deftest emacsvox-sgml-programmatic-name-char-runs-once-quietly ()
-  (let ((calls 0) events)
-    (cl-letf (((symbol-function 'emacsvox-speak-region)
-               (lambda (&rest args) (push args events))))
-      (should
-       (eq 'result
-           (emacsvox--advice-sgml-name-char-around
-            (lambda (&rest _) (setq calls (1+ calls)) 'result)))))
-    (should (= calls 1))
-    (should-not events)))
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (sgml-mode)
+    (let ((out (emacsvox-test--command-output
+                (lambda () (interactive) (sgml-name-char ?&)))))
+      (should (equal "&amp;" (buffer-string)))
+      (should-not (cadr out)))))
 
 (provide 'emacsvox-sgml-mode-tests)

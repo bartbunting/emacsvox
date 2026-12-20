@@ -33,6 +33,7 @@
 ;;;  requires
 (require 'emacsvox-preamble)
 (require 'sgml-mode)
+(require 'emacsvox-aural-submission)
 
 ;;;  advice interactive commands 
 
@@ -71,15 +72,16 @@
 (advice-add 'sgml-delete-tag :after
             #'emacsvox--advice-sgml-delete-tag-after)
 
-(defun emacsvox--advice-sgml-name-char-around (orig-fun &rest args)
-  "Speak the character you typed"
-  (if (ems-interactive-p 'sgml-name-char)
-      (let ((start (point)))
-        (message "Type the char: ")
-        (let ((result (apply orig-fun args)))
-          (emacsvox-speak-region start (point))
-          result))
-    (apply orig-fun args)))
+(defun emacsvox--advice-sgml-name-char-around (original &rest args)
+  "Let the character reader prompt once and report what ORIGINAL inserts for ARGS."
+  (if (not (ems-interactive-p 'sgml-name-char))
+      (apply original args)
+    (let ((start (point)))
+      (prog1 (apply original args)
+        (when (< start (point))
+          (emacsvox-aural-submit
+           (emacsvox-aural-source-substring start (point))
+           :module 'sgml-mode :occasion 'edit :facts '(:events (object-changed))))))))
 
 (advice-add 'sgml-name-char :around
             #'emacsvox--advice-sgml-name-char-around)
