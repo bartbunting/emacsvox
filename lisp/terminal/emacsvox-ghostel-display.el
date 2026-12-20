@@ -123,7 +123,8 @@ interrupt when cancelling a draft.  Neither starts a command."
 (defconst emacsvox-ghostel--adapter
   '(:name "Ghostel" :cursor emacsvox-ghostel--cursor :following emacsvox-ghostel--following-p
     :alternate ghostel-alt-screen-p :capture emacsvox-ghostel--capture
-    :wrap emacsvox-ghostel--wrap-p)
+    :wrap emacsvox-ghostel--wrap-p
+    :face-aliases ((ghostel-bold . bold) (ghostel-italic . italic)))
   "Operations for the shared terminal readers.")
 
 (defun emacsvox-ghostel--prompt-bounds (cursor)

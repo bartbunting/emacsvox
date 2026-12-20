@@ -91,6 +91,14 @@
       (goto-char 11)
       (should (emacsvox-eat--following-live-p)))))
 
+(ert-deftest emacsvox-ghostel-rendered-face-traits ()
+  "Interpret Ghostel's named faces only in the terminal that supplied them."
+  (let ((face '(:faces (ghostel-italic ghostel-bold) :attributes ((:inverse-video . t)))))
+    (emacsvox-ghostel-test--terminal
+      (should (equal '(bold italic inverse-like) (emacsvox-eat--style-traits face nil nil))))
+    (with-temp-buffer
+      (should (equal '(inverse-like) (emacsvox-eat--style-traits face nil nil))))))
+
 (ert-deftest emacsvox-ghostel-marked-prompt ()
   "Say a fresh identical prompt after clear once, excluding pending input."
   (emacsvox-ghostel-test--terminal
