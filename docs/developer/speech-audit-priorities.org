@@ -4,27 +4,46 @@
 
 * How to use this list
 
-Resume at the [[file:speech-audit-2.org::*Flashcard checks to finish][Org SRS checks]], then return to Orgalist.
-Use the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]] for reading and editing. The
-[[file:speech-audit-2.org::*Restart checkpoint for 20 December 2026][restart checkpoint]] records completed work and listening checks
-for Org, Markdown, Notmuch, shell interaction and Flyspell.
-If a lower priority check reveals a risk to data or privacy, move it
-to the top. Run focused tests with each fix.
+Start with the [[file:speech-audit-2.org::*Restart checkpoint for 20 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
+Work through these three groups first, in order.
 
-This inventory covers all 403 tracked Lisp files at =86fe9a59b=.
-It includes 232 files in the integrations directory. Each file has
-one main area here. Some commands use several of them. Short names
-omit the directory, the usual =emacsvox-= prefix and the =.el= suffix.
+- [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Start with [[*Completion and choice][Icomplete and Fido]]. Compare
+  the visible choice with what ~TAB~ inserts and ~RET~ accepts. Check
+  rapid repeats, interruptions and replay. Then cover files, prompts,
+  editing, search, presentation rules, voices and sounds.
+- [[*3. Other documents and communication][Group 3, documents and communication]]. Check tables and structured
+  text, mail, chat, web pages, feeds and reading tools.
+- [[*4. Development, navigation and settings][Group 4, development, navigation and settings]]. Check diagnostics,
+  source jumps, language tools, version control, packages, Help,
+  preferences and startup.
+
+Then return to [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][group 1]], especially the [[file:speech-audit-2.org::*Flashcard checks to finish][Org SRS]] and [[file:speech-audit-2.org::*Orgalist checks to finish][Orgalist]] checks.
+Follow with [[*5. Specialist tools][specialist tools]] and [[*6. Final verification and listening][final verification]]. Move any risk
+to data or privacy to the top. Run focused tests with each fix.
+
+/Estimated progress on 20 December 2026/
+
+The audit is about 60% complete. Allow a range of 50–70% for planning.
+The five areas in group 1 are further along, roughly 75–85% complete.
+These estimates give more weight to common commands and shared
+speech behaviour. Many smaller integrations still need command tests.
+Listening and a final manual review also remain. Reassess after
+group 2.
+
+At =a65749b25= the 27 areas below account for 392 of the 445 tracked
+Lisp files. The [[*Terminal integrations][terminal audit]] covers the other 53. Each file has one
+main area here. Some commands use several of them. Short names omit
+the directory, the usual =emacsvox-= prefix and the =.el= suffix.
 The two Tetris files keep their distinct names.
 
-“Recheck changes” marks the 86 Lisp files that differed from
-=2c27b7204= at that revision, including 44 integrations. The other
-317 files include support code, unchanged integrations and code
-exercised indirectly.
-A file count cannot tell you how many commands have passed. See the
-[[file:speech-audit-2.org][audit record]] for reproduced failures, fixes and test results.
-The checks below describe work to do, including gaps in otherwise
-tested areas. They do not imply a known defect in every module.
+The audit changed 118 of these 392 files across 25 areas. A single
+fix can touch several files. A check can also pass without an edit.
+Use the [[file:speech-audit-2.org][audit record]] for evidence about specific commands. The checks
+below include gaps in otherwise tested areas.
+
+“Recheck changes” refers to the earlier comparison of =86fe9a59b=
+with =2c27b7204=. At that point 86 Lisp files differed, including
+44 integrations.
 
 * 1. Org, Markdown, Notmuch, shell interaction and Flyspell
 
@@ -388,9 +407,9 @@ The [[file:../evidence/eat-audit.org][EAT audit]] and the work on Term and VTerm
 Keep changes to these integrations separate from Shell, Comint
 and Eshell. Recheck shared behaviour after integration.
 
-Separate files include =eat-core=, =eat-focus=, =eat-input=,
-=eat-output=, =eat-presentation=, =eat-review=, =eat-screen=,
-=eat-vim=, =eat=, =eterm=, =vterm=.
+At =a65749b25= this covers all 51 Lisp files in =lisp/terminal/=,
+including EAT and Ghostel, plus =eterm= and =vterm= in
+=lisp/integrations/=.
 
 * 6. Final verification and listening
 
@@ -398,8 +417,8 @@ Separate files include =eat-core=, =eat-focus=, =eat-input=,
    fixes land. In particular compare rapid typing and held arrows,
    repeated completion, long readings, the start and end of cues and
    voice changes. A queued event does not prove it was audible.
-2. Reconcile the manual with bounded reading, completion settings,
-   Shell, EWW, books and other changed commands. Regenerate the public
+2. Reconcile the manual with the Vertico sole match setting, Shell,
+   EWW, EPUB, Markdown, Notmuch and spelling. Regenerate the public
    reference and manuals. Check the links and the documentation gate.
 3. Run the core, unit, pinned integration, graphical, speech, voice
    and trace tests. Record unavailable dependencies and skipped cases
