@@ -76,11 +76,24 @@ sounds, rules, and reusable voice settings in detail.
 
 As you type, echo settings determine whether you hear each character,
 each completed word or a whole line. Emacsvox also speaks prompts and
-errors. During completion you may hear the selected candidate and the
-text Emacs inserts. If Company selects a candidate when it opens the
-list, you hear that candidate when message speech is enabled. As you
-type to narrow the list, Emacsvox avoids repeating the same selection
-if it stays in the same row.
+errors.
+
+During completion you may hear the selected candidate and the text
+Emacs inserts. You can hear a choice in the list even when a fold
+hides the letters you typed in the document. If Company selects a
+candidate when it opens the list, you hear that candidate when message
+speech is on. As you narrow the Company list, Emacsvox avoids repeating
+the same selection if it stays in the same row.
+
+#+kindex: M-/
+#+findex: dabbrev-expand
+
+Type the start of a word and press ~M-/~ (=dabbrev-expand=) to complete
+it from text in your buffers. For example, if =pin= expands to
+=pineapple= in your draft, you hear the whole word even if Emacs found
+it in a collapsed Agent Shell reply. Press ~M-/~ again to try another
+match. Speech follows the result in your draft. If a fold there hides
+part of the word, you hear only the visible part.
 
 Use these commands to request more information or change what you hear.
 
@@ -114,6 +127,19 @@ Choose the amount of text you need to hear. Use a line or paragraph for a
 local check, a selected region for exact editing boundaries, or ~C-e i~ for
 longer reading with a tracked position. Ordinary movement speaks what you
 reach; explicit inspection does not require that movement first.
+
+#+cindex: folded text, reading
+
+You can read text beyond the edge of the window. A fold works
+differently. For example, if you collapse an Org section, ordinary
+line and region reading skip its body. You can still hear the heading.
+Open the section to hear the body too. Folding leaves the text in the
+document, so a selection can include more than you hear.
+
+A voice you set to silence can mute a visible word. Emacsvox also
+masks passwords and text explicitly marked as secret, even after you
+open a fold. Ordinary words you hear can appear in Recent Feedback
+and, if you enable speech diagnostics, in the log.
 
 The default keys are collected here. The sections below explain
 which preserve point, how to stop and start again, and the limits of large
@@ -321,20 +347,19 @@ preserves its endpoints and active selection. Speech follows pronunciation
 and presentation settings, so silence is not proof that the selected source
 contains no punctuation or whitespace. Inspect the boundaries before editing.
 
-Whole-buffer reading with ~C-e b~, or the untracked rest-of-buffer form
-~C-u C-e b~, is useful for short text. Neither supplies the interruption
-position tracking described next. With the current default size limit,
-buffer or region requests of 40,000 characters or more fall back to
-windowful reading rather than reading the entire request. That helper removes
-other windows and reads a screenful from point. Use smaller passages to retain
-your window arrangement, or tracked reading when the backend supports it.
-The limit is recorded in =ems--large-text-size=.
+Press ~C-e b~ to read the accessible buffer. In Info, this means the
+current node. You can also restrict a document by
+[[info:emacs#Narrowing][narrowing]] it. Use ~C-u C-e b~ to read from point to the end, or
+~C-u -1 C-e b~ to read from the beginning up to point. For tables,
+messages and other special views, try the application's own reader.
 
-These commands read the buffer's accessible text. In Info, that is the current
-node, not the entire manual; narrowing can also restrict a document. Folding,
-pronunciation and mode-specific presentation affect what you hear. Use the
-application's structural reader for tables, messages or other special views,
-and [[info:emacs#Narrowing][Narrowing]] in the GNU Emacs Manual for restricted editing views.
+By default, if you request 40,000 characters or more, Emacsvox reads
+up to one windowful within that range. With ~C-e b~, reading starts
+at the beginning of the screen row containing point. With a prefix,
+it starts at the beginning of the requested range. With ~C-e r~, it
+starts at the beginning of the selection even if point is at the end.
+Point, mark and your window arrangement stay in place. For longer
+reading that tracks where you stop, use ~C-e i~ as described next.
 
 *** Read from point, stop, and start again
 :PROPERTIES:
@@ -378,7 +403,7 @@ away.
 
 If your server lacks tracking support, read paragraphs or short regions.
 You can also use ~C-u C-e b~ to read from point without tracking. For
-large requests, check the [[info:emacsvox#Reading Without Moving Point][size limit and effect on other windows]].
+large requests, check the [[info:emacsvox#Reading Without Moving Point][size limit and starting position]].
 
 For movement to another starting point, see [[info:emacs#Moving Point][Moving point]] in the
 GNU Emacs Manual. The speech commands themselves belong to Emacsvox; their
@@ -523,12 +548,21 @@ selection before pasting. A copied newline moves subsequent text to another
 line; a copied blank line can preserve paragraph separation. Inspect the
 surrounding text as well as the pasted passage before saving.
 
-During the transfer, ~C-e m~ and ~C-e l~ are useful checks. Avoid ~C-e f~
-for filename inspection and ~C-e a~ for message repetition at this point:
-those commands also put their result in the kill ring and can change the
-next paste. ~M-x emacsvox-speak-current-kill RET~ inspects the current entry
-without inserting it. Another application's clipboard copy can also change
-what ~C-y~ inserts.
+#+kindex: C-e k
+#+findex: emacsvox-speak-current-kill
+
+Before pasting, press ~C-e k~ (=emacsvox-speak-current-kill=) to hear
+the current entry without inserting it. If you copied a folded Org
+section, this check reads the heading and body without opening the
+section in your document. When you paste with ~C-y~, speech follows
+the text at the destination. You hear the body if it is visible there.
+For a paste of 40,000 characters or more, you normally hear a character
+count. If the passage includes hidden text, you hear a notice instead.
+
+Use ~C-e m~ and ~C-e l~ to check the destination. Save ~C-e f~ and
+~C-e a~ for later. Both put their result in the kill ring and can
+change the next paste. Copying text in another application can also
+change what ~C-y~ inserts.
 
 If the text goes to the wrong place, stop and use
 [[*Recover a text edit before saving][Recover a text edit before saving]] rather than pasting more copies.
@@ -1092,9 +1126,14 @@ buffer/modes, or position.
 
   =emacsvox-speak-message-again=
 
-  Repeat the last Emacs message and copy it to the kill ring. During a
-  multiple-choice question, repeat and copy its full explanation and choices
-  instead. This can change what the next yank inserts. See
+  Read and copy the last line in =*Messages*=. Press ~C-u C-e a~ to
+  repeat and copy the last message as Emacsvox announced it. For
+  example, a word hidden in the echo area may be visible in the log.
+  In that case, only ~C-e a~ includes the word.
+
+  During a multiple-choice question, either command reads and copies
+  the full explanation and choices. The copy goes into the kill ring
+  and can change what the next yank inserts. See
   [[info:emacsvox#Answering Emacs Prompts][Reviewing and answering prompts]].
 - C-e m ::
 

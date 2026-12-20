@@ -55,10 +55,10 @@ for a table, terminal or other specialised view.
 - Read a checked selection (~C-e r~) :: Read between point and mark. A short
   region read preserves its endpoints and activation; it does not establish a
   new selection for you. See [[info:emacsvox#Selecting Text With Speech][Selecting and checking text]].
-- Read the buffer (~C-e b~) :: Read its accessible contents without tracked
-  interruption position. Requests of 40,000 characters or more fall back to
-  windowful reading at the current default limit, removing other windows.
-  The same limit applies to region reading. See
+- Read the buffer (~C-e b~) :: Read its accessible contents without tracking
+  where speech stops. By default, requests of 40,000 characters or more
+  read up to one windowful from the current screen row. For a large
+  selection, ~C-e r~ starts at its beginning. Both keep the window layout. See
   [[info:emacsvox#Reading Without Moving Point][Buffer-reading limits and alternatives]].
 
 Page reading and the complete reading-key list remain under
@@ -86,6 +86,9 @@ defines Emacs's names for copying, cutting and pasting.
   [[info:emacsvox#Selecting Text With Speech][Adjusting a checked selection]].
 - Copy (~M-w~) :: Copy the checked region to the kill ring without removing
   the source text. See [[info:emacsvox#Copying Text Between Buffers][Copying into another buffer]].
+- Check the current copy (~C-e k~) :: Hear the text ready to paste, including
+  the body of a copied Org section that was folded. See
+  [[info:emacsvox#Copying Text Between Buffers][Checking a copy before pasting]].
 - Cut (~C-w~) :: Remove the checked region and retain it in the kill ring.
   This edits the buffer, not the saved file. See
   [[info:emacsvox#Moving Text Safely][Moving text and verifying both locations]].
@@ -183,8 +186,9 @@ editing command, check that you have returned to the intended document.
   in Info to look up a subject and ~l~ to retrace a link. See
   [[info:emacsvox#Finding Help In Info][Manual lookup and return navigation]].
 
-~C-e f~ speaks a filename or default directory, and ~C-e a~ repeats a message.
-Both also put text in the kill ring and can affect the next paste. See
+~C-e f~ speaks a filename or default directory. ~C-e a~ reads the last
+line in =*Messages*= and ~C-u C-e a~ repeats the last message as announced.
+All three put text in the kill ring and can affect the next paste. See
 [[info:emacsvox#Status Information][Status commands and their side effects]].
 
 ** Speech and settings

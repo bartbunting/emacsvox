@@ -21668,7 +21668,8 @@ Speak the kill that C-y would insert with the same prefix COUNT.
 With no prefix or a plain C-u, read the current kill.
 A numeric prefix selects that entry without rotating the kill ring.
 This inspection reads copied Org sections even if they were folded.
-Automatic paste feedback keeps them brief.  Passwords stay masked.
+Paste feedback follows visibility at the destination.
+Passwords stay masked.
 
 (fn &optional COUNT)
 @end format
@@ -30633,7 +30634,6 @@ Stop  speech on notification stream.
 @item C-e d =
 @kindex C-e d =
 @end table
-
 @findex tts-rate-adjust
 
 @format

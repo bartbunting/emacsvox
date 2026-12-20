@@ -1281,7 +1281,8 @@ offset. Default  is to speak the previous word. "
 
 (defun emacsvox-speak--copy-content (text &optional source)
   "Describe folds in TEXT without announcing Org markup around visible text.
-For a paste, SOURCE is the original copy, before Emacs removed properties."
+For automatic copy feedback, SOURCE supplies the original markup.
+With no SOURCE, read the body of a copied Org section on request."
   (let ((inspect (null source))
         (source (or source text))
         (hidden emacsvox-aural-source-invisible-property)
@@ -1291,8 +1292,8 @@ For a paste, SOURCE is the original copy, before Emacs removed properties."
       (setq end (next-single-property-change start hidden text limit))
       (cond
        ((and inspect (eq (get-text-property start hidden text) 'org-fold))
-        ;; Open the copied prose for this inspection only.  The chooser
-        ;; and automatic paste feedback continue to respect the source fold.
+        ;; Open the copied prose for this inspection only.  Leave the
+        ;; kill ring and the original document unchanged.
         (let ((body (substring text start end)))
           (remove-list-of-text-properties 0 (length body) (list hidden) body)
           (push body parts)))
@@ -1308,7 +1309,8 @@ For a paste, SOURCE is the original copy, before Emacs removed properties."
 With no prefix or a plain \\[universal-argument], read the current kill.
 A numeric prefix selects that entry without rotating the kill ring.
 This inspection reads copied Org sections even if they were folded.
-Automatic paste feedback keeps them brief.  Passwords stay masked."
+Paste feedback follows visibility at the destination.
+Passwords stay masked."
   (interactive "P")
   (let* ((number (if (listp count) 1 (prefix-numeric-value count)))
          (context (propertize (format "kill %d " number) 'personality 'voice-annotate))

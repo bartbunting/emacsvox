@@ -103,9 +103,9 @@ window arrangement with ~C-e C-w~ before using ~C-x o~ to move between
 windows.
 
 In Help, press ~C-e l~ for the current line or ~C-e [~ for the paragraph.
-To start again, press ~C-e h~ (=emacsvox-speak-help=). This selects Help
-and reads from the beginning. For a long entry, the usual
-[[info:emacsvox#Reading Without Moving Point][buffer-reading limit]] applies and the window layout can change.
+To start again, press ~C-e h~ (=emacsvox-speak-help=). Emacs may change
+the window layout to display Help. Emacsvox reads from the beginning,
+up to the usual [[info:emacsvox#Reading Without Moving Point][buffer-reading limit]].
 See [[info:emacsvox#Reading][Reading and navigating]] for other ways to read the entry.
 
 Press ~q~ in Help and check the buffer name again. Return to your

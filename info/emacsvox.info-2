@@ -14,6 +14,58 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: Spatial Presentation Controls,  Next: Personal Sound Packs,  Prev: Changing Tones,  Up: Sounds And Space
+
+8.10.6 Adjust Spatial Presentation
+----------------------------------
+
+Open ‘C-e H D s’ to inspect reported speech/cue capabilities, then
+return to the menu.  ‘C-e H o n’ opens _Notifications and spatial
+output_.  Enable presentation, speech, and cues independently.  Output
+follows capabilities or can be declared mono.  Separation ranges from
+zero (centred) to one (full); direction can be normal, reversed, or
+centred for some/all requests.
+
+   ‘o’ opens the Output list and ‘m’ opens Direction mapping.  Each
+focuses and marks the current choice.  Arrows browse without applying;
+‘<RET>’ applies and returns to the same parent control, ready to reopen.
+‘q’ or ‘C-g’ cancels.  If direction mapping uses a custom function, its
+selected entry lets you keep it; choosing a built-in mapping replaces
+it.  Use Customize to edit the function.
+
+   These spatial controls apply immediately and are global.
+Shift-left/right adjusts selected separation by 0.1; ‘<RET>’ enters an
+exact value.  ‘<SPC>’ requests left then right cue previews; mono or
+limited capabilities may centre them.  ‘x’ stops.  ‘S’ saves spatial and
+routing defaults without restarting speech, separately from
+output-volume saving.
+
+   For a gentler layout, note the current settings, select maximum
+separation, and enter ‘0.3’.  Repeat feedback that requests spatial
+placement.  Stereo headphones help compare it.  If everything stays
+centred, Explain the source to check its placement request and inspect
+backend capability.  A sample without a placement request cannot
+demonstrate separation.
+
+   For comparison, select mono and repeat the action; content remains
+audible.  Restore the original values afterward.  Save deliberately with
+‘S’ or capture spatial choices in a Presentation Profile.  A voice's Pan
+effect and notification-device routing are separate from presentation
+placement.
+
+   For a mapping beyond the built-in choices, use ‘M-x customize-option
+<RET> emacsvox-aural-spatial-remapping <RET>’ and select _Custom
+remapping function_.  The Lisp function receives a balance from ‘-1.0’
+(fully left) through ‘0.0’ (centre) to ‘1.0’ (fully right), and returns
+a balance in the same range.  For example, ‘(lambda (balance) (* 0.5
+balance))’ brings each requested position halfway towards the centre.
+Maximum separation then limits the result; spatial enablement and output
+capability still apply.  Use Customize's Apply or Save actions
+deliberately.  To return to built-in behaviour, choose _Normal_ in
+Direction mapping and save if you also want to replace a saved custom
+function.
+
+
 File: emacsvox.info,  Node: Personal Sound Packs,  Prev: Spatial Presentation Controls,  Up: Sounds And Space
 
 8.10.7 Inspect And Maintain A Personal Sound Pack
