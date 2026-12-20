@@ -178,11 +178,53 @@ each marked word before copying anything to an echo area message."
       (concat (emacsvox-widget-label widget) (emacsvox-widget--field-value widget)))
      ((and help (fboundp help)) (funcall help widget)))))
 
+(defun emacsvox-widget--present (widget &optional icon)
+  "Present WIDGET with ICON and any cues from its summary in one request."
+  (let* ((move (memq icon '(item large-movement)))
+         (field (and widget (widget-field-buffer widget)))
+         (type (and widget (widget-type widget)))
+         (from (and widget (widget-get widget :from)))
+         (icons (when icon (list icon)))
+         (text (when widget
+                 (ems-with-messages-silenced
+                   (cl-letf (((symbol-function 'emacsvox-icon)
+                              (lambda (cue) (push cue icons))))
+                     (emacsvox-widget--summary widget)))))
+         (facts
+          (append
+           (cond
+            (field
+             (append '(:role field)
+                     (when (and (not (widget-get widget :secret))
+                                (= (widget-field-start widget)
+                                   (widget-field-text-end widget)))
+                       '(:states (empty)))))
+            ((or (eq icon 'button) (and widget (widget-get widget :button-overlay)))
+             '(:role button)))
+           (when (eq type 'visibility)
+             (if (widget-value widget) '(:visibility expanded)
+               '(:visibility folded :states (folded))))
+           (cond
+            (move '(:events (focus-entered)))
+            ((eq icon 'button) '(:events (operation-completed))))))
+         (args (list :module 'widget :facts facts
+                     :occasion (if move 'navigation 'inspection)
+                     :interruption-policy (if tts-stop-immediately 'lane 'none)
+                     :compatibility-actions
+                     (mapcar #'emacsvox-aural-compatibility-icon (nreverse icons)))))
+    (cond
+     ((and text (not (string-blank-p text)))
+      (apply #'emacsvox-aural-submit
+             (if (and (markerp from) (marker-position from))
+                 (propertize text emacsvox-aural-object-property
+                             (list 'widget type (marker-position from)))
+               text)
+             args))
+     (icons (apply #'emacsvox-aural-submit-actions args)))))
+
 (defun emacsvox-widget-summarize (widget)
   "Summarize specified widget."
-  (ems-with-messages-silenced
-   (when-let* ((text (and widget (emacsvox-widget--summary widget))))
-     (tts-speak text))))
+  (emacsvox-widget--present widget))
 
 ;;;  advice activators 
 
@@ -566,8 +608,8 @@ each marked word before copying anything to an echo area message."
 (defun emacsvox--advice-widget-forward-after (&rest _)
   "speak"
   (when (ems-interactive-p 'widget-forward)
-    (emacsvox-icon 'item)
-    (emacsvox-widget-summarize (widget-at (point)))))
+    (when-let* ((widget (widget-at (point))))
+      (emacsvox-widget--present widget 'item))))
 
 (advice-add
  'widget-forward :after #'emacsvox--advice-widget-forward-after
@@ -576,8 +618,8 @@ each marked word before copying anything to an echo area message."
 (defun emacsvox--advice-widget-backward-after (&rest _)
   "speak"
   (when (ems-interactive-p 'widget-backward)
-    (emacsvox-icon 'item)
-    (emacsvox-widget-summarize (widget-at (point)))))
+    (when-let* ((widget (widget-at (point))))
+      (emacsvox-widget--present widget 'item))))
 
 (advice-add
  'widget-backward :after #'emacsvox--advice-widget-backward-after
@@ -626,12 +668,10 @@ Destination-specific feedback owns activation that changes buffers."
         (cond
          ((not (eq old-buffer (current-buffer))))
          ((= old-position (point))
-          (emacsvox-icon 'button)
-          (when (<= (point-min) pos (point-max))
-            (emacsvox-widget-summarize (widget-at pos))))
+          (emacsvox-widget--present
+           (and (<= (point-min) pos (point-max)) (widget-at pos)) 'button))
          ((widget-at (point))
-          (emacsvox-icon 'large-movement)
-          (emacsvox-widget-summarize (widget-at (point))))
+          (emacsvox-widget--present (widget-at (point)) 'large-movement))
          (t
           (let ((emacsvox-aural-submission-module 'widget))
             (emacsvox-speak--present-physical-line
