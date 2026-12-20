@@ -21,7 +21,8 @@
   '((funcall-interactively :around emacsvox-search--interactive-around)
     (query-replace-read-from :around emacsvox-replace--read-template)
     (query-replace-read-to :around emacsvox-replace--read-template)
-    (query-replace-compile-replacement :filter-args emacsvox-replace--mark-template)
+    (query-replace-compile-replacement :before emacsvox-replace--mark-template)
+    (read-string :around emacsvox-replace--read-edit)
     (perform-replace :around emacsvox--advice-perform-replace-around)
     (replace-match-maybe-edit :around emacsvox-replace--copy-around)
     (replace-highlight :after emacsvox--advice-replace-highlight-after)
@@ -2116,6 +2117,17 @@ KIND marks one word of the replacement.  RECALLED uses a saved pair."
   (dolist (keys '("RET y n" "M-p RET y n"))
     (ert-info (keys)
       (emacsvox-test--replace-template 'query-replace 'secret keys t))))
+
+(ert-deftest emacsvox-query-replace-graphical-edited-template ()
+  "Preserve words pasted during a pending replacement, including exact case."
+  (pcase-dolist
+      (`(,command ,keys)
+       '((query-replace "g o l d RET t i n RET e C-a C-d C-d C-d C-y RET n")
+         (query-replace-regexp "g o l d RET t i n RET E C-a C-d C-d C-d C-y RET n")
+         (query-replace-regexp "g o l d RET \\ ? RET y C-y RET n")))
+    (dolist (kind '(secret inaudible voice-animate))
+      (ert-info ((format "%s %s" kind keys))
+        (emacsvox-test--replace-template command kind keys)))))
 
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here

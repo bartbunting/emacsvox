@@ -165,14 +165,24 @@ Pass ARGUMENTS to the usual reader.  Ignore nested prompts."
                 minibuffer-exit-hook)))
     (apply original arguments)))
 
-(defun emacsvox-replace--mark-template (args)
-  "Restore the speech marks on a matching replacement in ARGS.
+(defun emacsvox-replace--mark-template (text &rest _)
+  "Restore the speech marks on matching replacement TEXT.
 Emacs compiles the same string it just saved in replacement history.
 Keep it readable on recall without carrying display or editing properties."
-  (when (and emacsvox-replace--template (equal (car args) emacsvox-replace--template))
+  (when (and emacsvox-replace--template (equal text emacsvox-replace--template))
     (pcase-dolist (`(,start ,end ,props) (object-intervals emacsvox-replace--template))
-      (when props (add-text-properties start end props (car args)))))
-  args)
+      (when props (add-text-properties start end props text))))
+  text)
+
+(defun emacsvox-replace--read-edit (original &rest arguments)
+  "Keep speech marks on a template edited during replacement.
+Pass other prompts and ARGUMENTS straight through to ORIGINAL."
+  ;; Both edit keys and an embedded prompt bypass the initial reader.
+  (if (and emacsvox-replace--prompt-state (stringp (car arguments))
+           (string-prefix-p "Edit replacement string" (car arguments)))
+      (emacsvox-replace--read-template
+       (lambda () (emacsvox-replace--mark-template (apply original arguments))))
+    (apply original arguments)))
 
 (defun emacsvox-replace--annotated-match-p (data)
   "Return non-nil if DATA can contain masks or explicit voices."
