@@ -164,5 +164,32 @@
                                (car (emacsvox-test--command-output 'emacsvox-speak-line))))
         (emacsvox-auctex-test--edit out 'LaTeX-close-environment)))))
 
+(ert-deftest emacsvox-auctex-word-command-uses-a-numeric-prefix ()
+  "Control u means four and a bare minus means one word back."
+  (with-temp-buffer
+    (insert "Apple Pear Plum Melon Orange")
+    (goto-char 1)
+    (let ((current-prefix-arg '(4)))
+      (call-interactively 'emacsvox-auctex-end-of-word))
+    (should (looking-at " Orange"))
+    (let ((current-prefix-arg '-))
+      (call-interactively 'emacsvox-auctex-end-of-word))
+    (should (looking-at "Melon"))))
+
+(ert-deftest emacsvox-auctex-lacheck-receives-one-visited-file ()
+  "A space in a filename must not give the checker a second file."
+  (with-temp-buffer
+    (let ((file (expand-file-name "Fruit Catalogue.tex"))
+          commands)
+      (cl-letf (((symbol-function 'compile)
+                 (lambda (command &rest _)
+                   (push (split-string-shell-command command) commands))))
+        (let ((buffer-file-name file))
+          (call-interactively 'emacsvox-auctex-lacheck-buffer-file))
+        (should (equal commands (list (list "lacheck" file))))
+        (should-error (call-interactively 'emacsvox-auctex-lacheck-buffer-file)
+                      :type 'user-error)
+        (should (= 1 (length commands)))))))
+
 (provide 'emacsvox-auctex-tests)
 ;;; emacsvox-auctex-tests.el ends here

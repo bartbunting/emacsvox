@@ -282,10 +282,8 @@
 
 (defun emacsvox-auctex-end-of-word (arg)
   "move to end of word"
-  (interactive "P")
-  (if arg
-      (forward-word arg)
-    (forward-word 1)))
+  (interactive "p")
+  (forward-word (or arg 1)))
 
 (defun emacsvox-auctex-comma-at-end-of-word ()
   "Move to the end of current word and add a comma."
@@ -296,8 +294,9 @@
 (defun emacsvox-auctex-lacheck-buffer-file ()
   "Run Lacheck on current buffer."
   (interactive)
-  (compile (format "lacheck %s"
-                   (buffer-file-name (current-buffer)))))
+  (unless buffer-file-name
+    (user-error "Buffer is not visiting a file"))
+  (compile (concat "lacheck " (shell-quote-argument buffer-file-name))))
 
 (defun emacsvox-auctex-tex-tie-current-word (n)
   "Tie the next n  words."
