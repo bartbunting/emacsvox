@@ -73,20 +73,48 @@ The heading sometimes omits the count or reports only the limit."
       (setq pos (next-single-property-change pos 'buku-index nil (point-max))))
     count))
 
+(defun emacsvox-ebuku--component-bounds (component)
+  "Return the displayed bounds of the selected title or URL COMPONENT."
+  (when (and (memq component '(title url)) (get-text-property (point) 'buku-index))
+    (save-excursion
+      ;; Both the title and URL carry the index.  Include the first
+      ;; character when looking back from the start of the bookmark.
+      (goto-char (previous-single-property-change
+                  (1+ (point)) 'buku-index nil (point-min)))
+      (when (eq component 'url) (forward-line))
+      (let* ((end (line-end-position))
+             (start (next-single-property-change (point) 'data nil end)))
+        (when (< start end) (cons start end))))))
+
 (defun emacsvox-ebuku--title ()
   "Return the displayed title of the bookmark at point with its voices."
-  (save-excursion
-    ;; Both the title and URL carry the index.  Include the first
-    ;; character when looking back from the start of the bookmark.
-    (goto-char (previous-single-property-change
-                (1+ (point)) 'buku-index nil (point-min)))
-    (let* ((end (line-end-position))
-           (start (next-single-property-change (point) 'data nil end)))
-      (when (< start end)
-        (let ((text (emacsvox-aural-source-substring start end)))
-          ;; Ebuku stores the whole title on every character.
-          (remove-list-of-text-properties 0 (length text) '(data) text)
-          (emacsvox-aural--describe-passwords text))))))
+  (when-let* ((bounds (emacsvox-ebuku--component-bounds 'title))
+              (text (emacsvox-aural-source-substring (car bounds) (cdr bounds))))
+    ;; Ebuku stores the whole title on every character.
+    (remove-list-of-text-properties 0 (length text) '(data) text)
+    (emacsvox-aural--describe-passwords text)))
+
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--plain-copy-source "emacsvox-advice-editing")
+
+(defun emacsvox--advice-ebuku--copy-component-around (original component)
+  "Keep speech masks when ORIGINAL copies COMPONENT from plain bookmark data."
+  (let* ((bounds (emacsvox-ebuku--component-bounds component))
+         (source (and bounds (emacsvox--plain-copy-source (car bounds) (cdr bounds))))
+         (notify (symbol-function 'message))
+         confirmation
+         ;; Ebuku confirms the unfiltered value even if Emacs refused it.
+         ;; Let other messages, including filter warnings, pass through.
+         (outcome
+          (cl-letf (((symbol-function 'message)
+                     (lambda (format-string &rest args)
+                       (if (equal format-string "Copied: %s")
+                           (setq confirmation (apply #'format-message format-string args))
+                         (apply notify format-string args)))))
+            (emacsvox--observe-copy original (list component) source 'declined))))
+    (when (and confirmation (stringp (cdr outcome)))
+      (message "Copied: %s" (cdr outcome)))
+    (car outcome)))
 
 (defun emacsvox-ebuku--present (&optional count)
   "Read the selected bookmark and include COUNT after a search."
@@ -150,6 +178,7 @@ The heading sometimes omits the count or reports only the limit."
 
 (defconst emacsvox-ebuku--advice
   '((ebuku--search-helper :around emacsvox--advice-ebuku--search-helper-around)
+    (ebuku--copy-component :around emacsvox--advice-ebuku--copy-component-around)
     (ebuku-next-bookmark :around emacsvox--advice-ebuku-next-bookmark-around)
     (ebuku-previous-bookmark :around emacsvox--advice-ebuku-previous-bookmark-around)
     (ebuku-show-all :after emacsvox--advice-ebuku-show-all-after)

@@ -136,5 +136,42 @@
     (should-not (string-search "/select-object."
                                (car (emacsvox-test--command-output (key-binding "p")))))))
 
+(ert-deftest emacsvox-ebuku-copy-keeps-protection-and-observes-the-filter ()
+  "Check a title, URL and index without consulting an external clipboard."
+  (emacsvox-test--with-ebuku
+    (search-forward "Blue Pear")
+    (overlay-put (make-overlay (- (point) 4) (point)) 'secret t)
+    (save-excursion
+      (search-forward "example")
+      (overlay-put (make-overlay (- (point) 7) (point)) 'secret t))
+    (dolist (case '(("T" "Blue Pear Jam" "Pear") ("C" "https://example.invalid/12" "example")
+                    ("I" "12" nil)))
+      (dolist (decline '(nil t))
+        (pcase-let* ((`(,key ,value ,word) case)
+                     (emacsvox-speak-messages t)
+                     (emacsvox-last-message nil)
+                     (kill-ring (list "Older")) (kill-ring-yank-pointer kill-ring)
+                     (save-interprogram-paste-before-kill nil)
+                     (writes nil)
+                     (interprogram-cut-function (lambda (saved) (push saved writes)))
+                     (interprogram-paste-function (lambda () (ert-fail "Unexpected import")))
+                     (kill-transform-function (and decline #'ignore))
+                     (`(,wire ,_ ,history ,diagnostics)
+                      (emacsvox-test--isolated-copy-output (key-binding key))))
+          (should (equal writes (unless decline (list value))))
+          (should (equal kill-ring (append writes '("Older"))))
+          (when word
+            (dolist (result (list wire history diagnostics))
+              (should-not (string-search word result))))
+          (if decline
+              (should-not (string-search "Copied" wire))
+            (when word
+              (should (string-search "hidden password"
+                                     (emacsvox-aural--feedback-copy (car kill-ring))))
+              (when (display-graphic-p) (should (string-search "hidden password" wire))))
+            (when (and (display-graphic-p) (equal key "T"))
+              (should (string-search "Blue" wire))
+              (should (string-search "Jam" wire)))))))))
+
 (provide 'emacsvox-ebuku-tests)
 ;;; emacsvox-ebuku-tests.el ends here
