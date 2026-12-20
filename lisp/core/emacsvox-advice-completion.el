@@ -591,7 +591,9 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
   "Remove provisional choice masks between START and END in STRING or the buffer."
   (let ((property 'emacsvox-aural--password-source))
     (with-silent-modifications
-      (dolist (kind '(completion-prefix hidden-prefix))
+      (dolist (kind (if (eq emacsvox--completion-choice 'cycling)
+                        '(completion-prefix hidden-prefix completion-default)
+                      '(completion-prefix hidden-prefix)))
         (let ((pos start))
           (while (setq pos (text-property-any pos end property kind string))
             (remove-list-of-text-properties
@@ -628,7 +630,7 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
            (partial (and static (not exact)))
            (size (length text))
            (source (or exact text)))
-      (when (or exact (eq emacsvox--completion-choice 'pending))
+      (when (or exact (memq emacsvox--completion-choice '(pending cycling)))
         (emacsvox-advice-completion--clear-prefix start (+ start size)))
       (when (emacsvox-advice-completion--may-have-mask-p source size)
         (emacsvox-advice-completion--protect-choice source start partial))

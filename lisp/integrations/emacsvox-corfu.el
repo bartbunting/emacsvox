@@ -502,6 +502,44 @@ CHANGED-P is non-nil when common-prefix expansion changed the input."
         (emacsvox--completion-choice 'pending))
     (apply original arguments)))
 
+(defvar emacsvox-corfu--initial nil
+  "Whether a public completion is starting or has entered a cycle.")
+
+(defvar-local emacsvox-corfu--cycle nil
+  "Start and end markers for Corfu's current interactive cycle.")
+
+(defun emacsvox-corfu--start-cycle (original total choices beg end)
+  "Follow ORIGINAL cycling TOTAL CHOICES between BEG and END.
+Corfu reuses the same END marker in the transient repeat command."
+  (when (eq emacsvox-corfu--initial 'public)
+    (setq emacsvox-corfu--cycle (list (copy-marker beg) end)
+          emacsvox-corfu--initial 'cycling))
+  (funcall original total choices beg end))
+
+(defun emacsvox-corfu--cycle-replacement (original beg end text)
+  "Keep the previous choice's mask out of TEXT replacing BEG to END."
+  (if (and emacsvox-corfu--cycle (eq end (cadr emacsvox-corfu--cycle)))
+      (let ((emacsvox-advice-completion--provider nil)
+            (emacsvox--completion-choice 'cycling))
+        (funcall original beg end text))
+    (funcall original beg end text)))
+
+(defun emacsvox-corfu--cycle-message (original &rest args)
+  "Combine Corfu's cycle position in ARGS with the text it just inserted."
+  (if (not (and emacsvox-corfu--cycle
+                (pcase args
+                  (`("Cycling %d/%d..." ,(pred natnump) ,(pred natnump)) t))))
+      (apply original args)
+    (prog1 (let (emacsvox-speak-messages) (apply original args))
+      (when (emacsvox-corfu--readable-result-p emacsvox-corfu--cycle)
+        (emacsvox-corfu--submit
+         (concat (emacsvox-corfu--voice
+                  (emacsvox-corfu--marker-text emacsvox-corfu--cycle) 'voice-bolden)
+                 (emacsvox-corfu--voice
+                  (apply #'format ", %d of %d" (cdr args)) 'voice-annotate))
+         (emacsvox-corfu--candidate-facts 'completion-input-updated (1- (cadr args)))
+         'state-change 'item)))))
+
 (defun emacsvox--advice-corfu--in-region-1-around
     (original beg end table pred)
   "Let Corfu own speech for an initial interactive completion.
@@ -510,13 +548,15 @@ candidate count.  Consuming the interactive marker prevents generic
 `completion-at-point' feedback from being cut off by that update."
   (let* ((interactive-p (and (ems-interactive-p 'completion-at-point)
                              (not (emacsvox-aural--masked-completion-p beg end t))))
+         (emacsvox-corfu--initial (and interactive-p 'public))
          (markers (and interactive-p
                        (list (copy-marker beg) (copy-marker end t))))
          (before (emacsvox-corfu--marker-text markers)))
+    (setq emacsvox-corfu--cycle nil)
     (unwind-protect
         (let* ((emacsvox-advice-completion--provider (list (current-buffer) table))
                (result (funcall original beg end table pred)))
-          (when (and interactive-p result
+          (when (and interactive-p result (not (eq emacsvox-corfu--initial 'cycling))
                      (emacsvox-corfu--readable-result-p markers))
             (let ((after (emacsvox-corfu--marker-text markers)))
               (if (bound-and-true-p completion-in-region-mode)
@@ -576,6 +616,9 @@ candidate count.  Consuming the interactive marker prevents generic
       emacsvox--advice-corfu-insert-separator-after)
      (corfu-complete :around emacsvox--advice-corfu-complete-around)
      (corfu-expand :around emacsvox--advice-corfu-expand-around)
+     (corfu--cycle-candidates :around emacsvox-corfu--start-cycle)
+     (corfu--replace :around emacsvox-corfu--cycle-replacement)
+     (corfu--message :around emacsvox-corfu--cycle-message)
      (corfu--insert :around emacsvox-corfu--insert-choice)
      (corfu--in-region-1 :around emacsvox--advice-corfu--in-region-1-around)
      (corfu--update :after emacsvox--advice-corfu--update-after))

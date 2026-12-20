@@ -783,13 +783,13 @@
         (should-not
          (string-search "Mango" (prin1-to-string emacsvox-aural-presentation-history)))))))
 
-(defun emacsvox-test--corfu-keys (keys input choices &optional preselect preview)
-  "Run KEYS in a popup for INPUT and CHOICES with PRESELECT and PREVIEW.
+(defun emacsvox-test--corfu-keys (keys input choices &optional preselect preview threshold)
+  "Run KEYS for INPUT and CHOICES with PRESELECT, PREVIEW and cycle THRESHOLD.
 Return a capture for each command.  Leave the final text for review."
   (unless (display-graphic-p) (ert-skip "Needs a graphical Corfu popup"))
   (let* ((completion-styles '(basic))
          (completion-category-overrides nil)
-         (completion-cycle-threshold nil)
+         (completion-cycle-threshold threshold)
          (completion-at-point-functions
           (list (lambda () (list (point-min) (point) choices))))
          (corfu-auto nil) (corfu-on-exact-match nil)
@@ -838,6 +838,44 @@ Return a capture for each command.  Leave the final text for review."
             (should (equal '(completion-session-closed)
                            (plist-get (emacsvox-aural-concrete-plan-facts (car (nth 1 closed)))
                                       :events)))))))))
+
+(ert-deftest emacsvox-corfu-graphical-cycle-announces-each-insertion ()
+  "The original command and both transient repeats are steps in one cycle."
+  (save-window-excursion
+    (dolist (kind '(ordinary marked muted private))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (setq-local voice-lock-mode t)
+        (let* ((input (if (eq kind 'private) (propertize "ap" 'secret t) "ap"))
+               (other (pcase kind
+                        ('marked (concat "ap" (propertize "ricot" 'secret t)))
+                        ('muted (concat "ap" (propertize "ricot" 'personality 'inaudible)))
+                        (_ "apricot")))
+               (steps (emacsvox-test--corfu-keys
+                       '("<f9>" "<f9>" "<f6>") input (list "apple" other) 'first nil 3)))
+          (should (equal (buffer-string) "apple"))
+          (cl-loop for step in steps for index in '(0 1 0) do
+                   (if (eq kind 'private)
+                       (should-not (nth 1 step))
+                     (should (= (length (nth 1 step)) 1))
+                     (let* ((plan (car (nth 1 step)))
+                            (facts (emacsvox-aural-concrete-plan-facts plan))
+                            (wire (car step)))
+                       (should (eq 'corfu (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                                     :module)))
+                       (should (equal '(completion-input-updated) (plist-get facts :events)))
+                       (should (eq index (plist-get facts :completion-index)))
+                       (should (string-search "/item." wire))
+                       (should (string-search (format "%d of 2" (1+ index)) wire))
+                       (cond
+                        ((zerop index) (should (string-search "apple" wire)))
+                        ((eq kind 'marked)
+                         (should (string-search "hidden password" wire))
+                         (should-not (string-search "ricot" (prin1-to-string step))))
+                        ((eq kind 'muted) (should-not (string-search "ricot" wire)))
+                        (t (should (string-search "apricot" wire)))))))
+          (unless (eq kind 'private)
+            (should (string-search "apple" (car (car (last steps)))))))))))
 
 (ert-deftest emacsvox-corfu-graphical-expansion-and-acceptance ()
   "Meta Tab can expand shared letters or accept a previewed choice."
