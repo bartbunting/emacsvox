@@ -2098,6 +2098,14 @@ expansion or acceptance. It now keeps private candidates out of feedback
 throughout the interaction while continuing to present ordinary
 completions.  (=a34a8efc7=)
 
+A hidden newline after an Org heading could silence the choices.
+Expanding a shared prefix could move point past a secret and allow
+the choice to be spoken. Corfu now checks the full input and uses
+the visible part of the actual insertion when you press Tab or
+Return. The annotation and position come from the same choice.
+For a prefix that stays folded or muted, you hear the visible
+suffix.
+
 ** Company and private fields
 
 A private Company candidate or its metadata could appear in speech or a
@@ -2111,7 +2119,7 @@ start of a longer prefix. Company now checks the complete prefix.
 If insertion removes a fold, you hear the visible result. Company
 reinserts plain text, so Emacsvox restores masks and explicit voices
 on the letters kept from the prefix and the choice. Line review
-then agrees with the insertion.
+then agrees with the insertion. (=7d31fae11=)
 
 ** Company documentation
 
