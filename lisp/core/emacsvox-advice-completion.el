@@ -878,9 +878,15 @@ Icomplete and Fido also use this command to insert the current choice."
   "Report a change from BEFORE, inline STATUS or a list of matches.
 AT-END means completion started at the end of the input.  RESULT is
 the original command's return value."
-  (let ((after (minibuffer-contents-no-properties)))
+  (let* ((after (minibuffer-contents-no-properties))
+         (changed (and result (not (string-empty-p after)) (not (equal before after)))))
     (cond
-     ((and result (not (string-empty-p after)) (not (equal before after)))
+     ;; Read an actual insertion with its own masks.  A mask at the end
+     ;; of the choice does not make the whole prompt a password field.
+     ((if changed (emacsvox-aural--masked-input-p 'confirmed)
+        (emacsvox-speak-completion--protected-field-p))
+      nil)
+     (changed
       (emacsvox-advice-completion--protect-buffer-input t)
       ;; Preserve suffix feedback on simple extensions.  With a changed
       ;; prefix or text after point, the old cursor can split the result.
@@ -922,10 +928,9 @@ ARGUMENTS are passed to ORIGINAL unchanged."
         ;; A repeated Tab scrolls or enters the existing list.  Switching
         ;; to it announces the selection in the destination buffer.
         (when (and (eq source (current-buffer)) (not protected))
-          (unless (or (and (eq target 'minibuffer-complete)
-                           (fboundp 'emacsvox-icomplete--completed)
-                           (emacsvox-icomplete--completed before))
-                      (emacsvox-speak-completion--protected-field-p))
+          (unless (and (eq target 'minibuffer-complete)
+                       (fboundp 'emacsvox-icomplete--completed)
+                       (emacsvox-icomplete--completed before))
             (emacsvox-advice-completion--minibuffer-result before at-end result (cdr status))))
         result)
     (apply original arguments)))

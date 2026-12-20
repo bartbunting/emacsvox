@@ -1413,6 +1413,26 @@ Return the inserted text and both queued utterances."
           (should (= 1 (cl-count "Pick: " reports :key #'car :test #'string-prefix-p)))
           (should (= 1 (cl-count 'completion reports :key #'cadr))))))))
 
+(ert-deftest emacsvox-completion-graphical-minibuffer-marked-ending ()
+  "Read the inserted public prefix even if the choice ends with a secret."
+  (skip-unless (display-graphic-p))
+  (dolist (provider '(nil t))
+    (let* ((items (list (concat "Blue " (propertize "Oranges" 'secret t)) "Apple"))
+           (table (if provider
+                      (lambda (input pred action) (complete-with-action action items input pred))
+                    items))
+           (completion-styles '(basic)) (completion-cycle-threshold nil)
+           (unread-command-events '(9 13 7 7))
+           answer
+           (out (emacsvox-test--command-output
+                 (lambda ()
+                   (interactive)
+                   (setq answer (completing-read "Pick: " table nil t "B"))))))
+      (should (equal answer "Blue Oranges"))
+      (should (string-search "lue hidden password" (car out)))
+      (dolist (item out)
+        (should-not (string-search "Oranges" (format "%S" item)))))))
+
 (ert-deftest emacsvox-completion-graphical-minibuffer-choice-voices ()
   "Tab keeps deliberate speech on the completed part of a prompt."
   (skip-unless (display-graphic-p))
