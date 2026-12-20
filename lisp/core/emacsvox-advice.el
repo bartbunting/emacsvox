@@ -1963,12 +1963,6 @@ can prevent COMMAND from exposing the whole buffer."
 
 ;;;  yanking and popping
 
-(defun emacsvox--yank-invisible-p (start end)
-  "Check the whole insertion from START to END before speech masks replace text."
-  (while (and (< start end) (invisible-p start))
-    (setq start (next-char-property-change start end)))
-  (= start end))
-
 (defun emacsvox--yank-text (start end)
   "Describe the paste from START to END without reading outside it."
   (let ((size (- end start)))
@@ -1980,7 +1974,7 @@ can prevent COMMAND from exposing the whole buffer."
       (if (emacsvox--selection-private-p start end)
           "Pasted text includes hidden content"
         (format "Pasted %d characters" size)))
-     ((emacsvox--yank-invisible-p start end) "Pasted hidden text")
+     ((emacsvox--insertion-invisible-p start end) "Pasted hidden text")
      (t
       (let ((text (emacsvox-speak-region-content start end)))
         (cond

@@ -875,6 +875,12 @@ Restore the underlying properties on a copy.  Keep the kill ring intact."
         (emacsvox--overlay-nonsticky start pos '(emacsvox-aural--password-source) result))
       result)))
 
+(defun emacsvox--insertion-invisible-p (start end)
+  "Check the whole insertion from START to END before speech masks replace text."
+  (while (and (< start end) (invisible-p start))
+    (setq start (next-char-property-change start end)))
+  (= start end))
+
 (defun emacsvox--password-yank-p (start end)
   "Check whether START through END was pasted into a password field.
 EWW may attach the field to the inserted characters after the command.
@@ -1094,14 +1100,16 @@ and mark, which can leave point on either boundary."
   (if (not (ems-interactive-p 'expand-abbrev))
       (apply original arguments)
     (let ((start (save-excursion (backward-word 1) (point-marker)))
-          (protected (emacsvox-aural--protected-input-p))
+          (protected (emacsvox-aural--masked-input-p))
           (tick (buffer-chars-modified-tick)))
       (unwind-protect
           (let ((result (apply original arguments)))
             (when (and (eq (marker-buffer start) (current-buffer))
                        (not (and result (emacsvox-speak--password-edit
                                          (1- (point)) (point))))
-                       (not protected) (not (emacsvox-aural--protected-input-p)))
+                       (not protected)
+                       (not (if result (emacsvox-aural--masked-input-p)
+                              (emacsvox-aural--protected-input-p))))
               (cond
                ((not result)
                 (emacsvox-aural-submit
@@ -1113,7 +1121,8 @@ and mark, which can leave point on either boundary."
                                     (integer-or-marker-p last-abbrev-location))
                                last-abbrev-location
                              start)))
-                  (when (<= (point-min) beg (1- (point)))
+                  (when (and (<= (point-min) beg (1- (point)))
+                             (not (emacsvox--insertion-invisible-p beg (point))))
                     (emacsvox-aural-submit
                      (emacsvox-aural-source-substring beg (point))
                      :module 'abbrev :occasion 'edit))))))

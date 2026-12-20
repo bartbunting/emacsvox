@@ -1334,6 +1334,35 @@
                                           (:events (operation-failed)))))))
           (_ (should-not speech)))))))
 
+(ert-deftest emacsvox-expand-abbrev-at-a-folded-heading ()
+  "Read an expanded heading up to the start of its collapsed body."
+  (require 'abbrev)
+  (require 'org)
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let ((org-mode-hook nil)) (org-mode))
+    (let ((local-abbrev-table (make-abbrev-table))
+          (global-abbrev-table (make-abbrev-table))
+          (abbrev-suggest nil)
+          last-abbrev last-abbrev-text last-abbrev-location)
+      (define-abbrev local-abbrev-table "ny" "New York")
+      (insert "* City ny\nBodyWords\n* Next\n")
+      (goto-char 1)
+      (org-fold-hide-subtree)
+      (end-of-line)
+      (should (invisible-p (point)))
+      (pcase-let ((`(,wire ,plans ,history ,log)
+                   (emacsvox-test--command-output 'expand-abbrev)))
+        (should (equal (buffer-substring-no-properties 1 (point)) "* City New York"))
+        (should-not (invisible-p (1- (point))))
+        (should (invisible-p (point)))
+        (should (length= plans 1))
+        (should (eq 'abbrev (plist-get (emacsvox-aural-concrete-plan-context
+                                        (car plans)) :module)))
+        (dolist (text (list wire history log))
+          (should (string-search "New York" text))
+          (should-not (string-search "BodyWords" text)))))))
+
 (ert-deftest emacsvox-core-space-deletion-only-cues-an-actual-edit ()
   "A prefix can restrict deletion to the empty space before point."
   (dolist (case '((delete-horizontal-space "a   b" 2 (4) "a   b")

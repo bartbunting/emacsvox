@@ -1380,6 +1380,7 @@ silent. With Tab the mask could persist after the paste. Recall and
 completion now read the visible words in the prompt. If a fold still
 applies there, it affects that reading alone. Explicit secret marks
 stay in effect when you accept the entry.
+(=13512f5ca=)
 
 ** Folded copies on paste
 
@@ -2122,6 +2123,11 @@ accepted candidate gets one confirmation.  (=0b8ae6352=)
 A multiword abbreviation could announce only the last part of its
 expansion. Feedback now follows the whole insertion and respects the
 visibility of the field.  (=fb4863d1e=)
+
+A hidden newline just after a visible abbreviation could suppress the
+entire expansion. In a collapsed Org heading, expanding “ny” now reads
+“New York”. The body stays folded. A replacement entirely within a
+fold stays quiet. Password fields retain their own edit feedback.
 
 ** Hippie Expand
 
