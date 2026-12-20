@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'bookmark)
 
 (let ((module
@@ -114,6 +115,79 @@
      (equal
       (nreverse events)
       '((icon task-done) line)))))
+
+(defun emacsvox-test--bookmark-menu (function)
+  "Run FUNCTION in a two-entry bookmark list and pass it the target buffer."
+  (let* ((path (make-temp-file "Orchard" nil ".txt" "Welcome\nTasty pears\nMore fruit\n"))
+         (target (find-file-noselect path))
+         (bookmark-default-file (concat path ".marks"))
+         (bookmark-save-flag nil) (bookmark-use-annotations nil)
+         (bookmark-automatically-show-annotations nil) (bookmark-fringe-mark nil)
+         (bookmark-alist nil) (bookmark-alist-modification-count 0)
+         (bookmark-sort-flag t)
+         (emacsvox-speak-messages t))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (switch-to-buffer target)
+          (forward-line)
+          (bookmark-set "Market")
+          (bookmark-set-annotation "Market" "Apricot notes\nMore notes\n")
+          (forward-line)
+          (bookmark-set "Shop")
+          (goto-char (point-min))
+          (emacsvox-test--command-output 'bookmark-bmenu-list)
+          (should (derived-mode-p 'bookmark-bmenu-mode))
+          (goto-char (point-min))
+          (should (equal "Market" (bookmark-bmenu-bookmark)))
+          (funcall function target))
+      (dolist (buffer (list target (get-buffer "*Bookmark List*")
+                            (get-buffer "*Bookmark Annotation*")))
+        (when (buffer-live-p buffer) (kill-buffer buffer)))
+      (delete-file path))))
+
+(ert-deftest emacsvox-bookmark-graphical-annotation-reads-only-the-requested-note ()
+  "Follow the displayed note, even when the next window contains a draft."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--bookmark-menu
+   (lambda (_)
+     (let ((origin (selected-window)) (draft (generate-new-buffer "Draft")))
+       (unwind-protect
+           (progn
+             (with-current-buffer draft (insert "Private draft"))
+             (forward-line)
+             (should (equal "Shop" (bookmark-bmenu-bookmark)))
+             (emacsvox-test--command-output (key-binding "a"))
+             (should (one-window-p))
+             (let* ((second (split-window-right))
+                    (third (split-window second nil 'below))
+                    (display-buffer-alist
+                     '(("\\*Bookmark Annotation\\*" (display-buffer-reuse-window)))))
+               (set-window-buffer second draft)
+               (set-window-buffer third (get-buffer-create "*Bookmark Annotation*"))
+               (dolist (active '(t nil t))
+                 (goto-char (point-min))
+                 (unless active (forward-line))
+                 (let* ((out (emacsvox-test--command-output (key-binding "a")))
+                        (wire (car out)))
+                   (should (eq origin (selected-window)))
+                   (should (eq (window-buffer second) draft))
+                   (should (eq (window-buffer third) (get-buffer "*Bookmark Annotation*")))
+                   (dolist (s (list wire (nth 2 out) (nth 3 out)))
+                     (should-not (string-search "Private draft" s))
+                     (unless active (should-not (string-search "Apricot" s))))
+                   (if active
+                       (progn
+                         (should (string-search "Apricot notes" wire))
+                         (should (string-search "More notes" wire))
+                         (should (string-search "/open-object." wire))
+                         (should (equal '(bookmark)
+                                        (mapcar (lambda (p)
+                                                  (plist-get (emacsvox-aural-concrete-plan-context p)
+                                                             :module))
+                                                (nth 1 out)))))
+                     (should-not (string-search "/open-object." wire)))))))
+         (kill-buffer draft))))))
 
 (provide 'emacsvox-bookmark-tests)
 ;;; emacsvox-bookmark-tests.el ends here

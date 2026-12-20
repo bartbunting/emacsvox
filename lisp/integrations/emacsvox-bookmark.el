@@ -108,9 +108,19 @@
   (emacsvox-icon 'task-done)
   (emacsvox-speak-line))
 
+(defvar emacsvox-aural-module)
+(defvar emacsvox-speak--passage-icon)
+(declare-function emacsvox-speak-current-window "emacsvox-speak-windows")
+
 (emacsvox-bookmark--define-after-advice bookmark-bmenu-show-annotation
-  (emacsvox-icon 'open-object)
-  (emacsvox-speak-other-window))
+  ;; With no note, Emacs leaves any earlier annotation on display.
+  (when-let* ((note (bookmark-get-annotation (bookmark-bmenu-bookmark)))
+              ((not (string-empty-p note)))
+              (window (get-buffer-window "*Bookmark Annotation*" t)))
+    (with-selected-window window
+      (let ((emacsvox-aural-module 'bookmark)
+            (emacsvox-speak--passage-icon 'open-object))
+        (emacsvox-speak-current-window)))))
 
 (emacsvox-bookmark--define-after-advice bookmark-bmenu-show-all-annotations
   (emacsvox-icon 'open-object)
