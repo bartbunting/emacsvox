@@ -46,10 +46,10 @@ The [[*Visibility review checks][visibility review checks]] cover the changes th
 The [[*Limits and acceptance][listening checks]] remain open.
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Start with
-   [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]]. Check Helm positions, marks and action feedback,
-   and revisit [[*Reading Consult choices and destinations][Consult previews]]. Continue with files and everyday
-   speech, documents and communication, then development tools,
-   navigation and settings.
+   [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]]. Check [[*Popup menus][Popup]], Marginalia and Embark. Revisit
+   [[*Helm decisions to revisit][Helm marks and actions]] and [[*Reading Consult choices and destinations][Consult previews]]. Continue with files and
+   everyday speech, documents and communication, then development
+   tools, navigation and settings.
    Compare actual commands with speech plans, voices, sounds, queues
    and replay. Confirm new announcements, voices, tones, icons and
    rule fields before adding them.
@@ -1688,6 +1688,56 @@ set to ~any~, ~M-x consult-mark~ followed by Tab and Return can read
 the preview line, the numbered choice and the destination line.
 Check ordinary completion and Vertico separately. Keep explicit
 preview available when deciding which automatic reading to omit.
+
+** Helm selection and copying
+
+Helm can highlight the first row before selecting a different one.
+With Plum preselected, speech said Pear and Return took Plum. It also
+counted headings and separators, read one line of a multiline choice
+and called a sole result “0 of 0”. Read the selected label after the
+prompt. Count candidates across the displayed sources. Record the
+selected state, focus event, position and object for that choice.
+Refresh and counted moves read only the final selection.
+(=c59a6bdbd=, =150b30536=)
+
+~C-c C-y~ and ~C-c C-k~ could strip a secret mark or explicit voice
+before copying. ~C-c C-i~ did the same when inserting or copying
+several marked choices. Keep each matching label’s own speech marks,
+including when a filter removes the marked row from view. A distinct
+underlying value keeps its own marks. Protect buffer names before Helm
+adds details or shortens them. A public name stays readable.
+(=5250818aa=, =859a6536a=, =ee233adcb=)
+
+In Helm Help each arrow repeated the key hint over the new line.
+Leaving Help also changed message speech. Retain the first hint when
+messages are on. Leave the setting alone. (=bd6e70c8d=)
+
+All ten Helm tests passed in graphical Emacs 30.2 and 31.0.90 with
+Helm 20261218.1959 and helm-core 20261218.639, and with Emacs 31
+byte-code. With Down twice 35 milliseconds apart, only the final row
+reached the test connection. Listen again with slower keys, a filter,
+Help and a multiline choice.
+
+*** Helm decisions to revisit
+
+- Decide whether to name each source and count within it. The current
+  count spans all sources. Check a source that adds matches in batches.
+- ~C-SPC~ can mark Pear then select Apple. A command can use either
+  the marks or the selection. Decide which mark changes, totals and
+  sounds to give and what to read on opening Help.
+- With no selection, ~C-c C-y~ can replace the pattern with “nil” and
+  ~C-c C-k~ can copy “nil” and quit. Decide whether to prevent both.
+  Check the wording for an empty list and for explicit movement.
+- A successful action can read the mode line over its own result.
+  Check destination feedback separately from insertion and copying.
+  Include declined copies and the text after ~C-c C-y~.
+
+** Popup menus
+
+A label such as “100%” caused a formatting error. A symbol or number
+could also abort the menu, even with message speech off. Use Popup’s
+display text literally. Check the returned value and the queued words.
+(=08a125af8=)
 
 ** Combobulate positions
 
