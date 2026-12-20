@@ -198,6 +198,13 @@ Keys are sample identifiers and values are their concrete resource paths.")
 (define-error 'emacsvox-sounds--sample-error
   "Could not upload Pulse/PipeWire sample")
 
+(defun emacsvox-sounds--release-sample (sample-id)
+  "Forget owned SAMPLE-ID and finish its removal before reusing the name."
+  (remhash sample-id emacsvox-sounds-owned-samples)
+  (when emacsvox-pactl
+    (ignore-error file-error
+      (call-process emacsvox-pactl nil nil nil "remove-sample" sample-id))))
+
 (defun emacsvox-sounds-ensure-sample (resource sample-id)
   "Ensure RESOURCE is uploaded to Pulse/PipeWire as SAMPLE-ID."
   (unless emacsvox-pactl
@@ -206,9 +213,7 @@ Keys are sample identifiers and values are their concrete resource paths.")
          (gethash sample-id emacsvox-sounds-owned-samples)))
     (unless (equal existing resource)
       (when existing
-        (remhash sample-id emacsvox-sounds-owned-samples)
-        (call-process
-         emacsvox-pactl nil nil nil "unload-sample" sample-id))
+        (emacsvox-sounds--release-sample sample-id))
       ;; Playback needs the sample and only a completed upload has a status.
       (let ((status
              (call-process
@@ -229,10 +234,7 @@ Keys are sample identifiers and values are their concrete resource paths.")
          (push sample-id remove)))
      emacsvox-sounds-owned-samples)
     (dolist (sample-id remove)
-      (when emacsvox-pactl
-        (call-process
-         emacsvox-pactl nil 0 nil "unload-sample" sample-id))
-      (remhash sample-id emacsvox-sounds-owned-samples)))
+      (emacsvox-sounds--release-sample sample-id)))
   t)
 
 (add-hook 'kill-emacs-hook #'emacsvox-sounds-release-samples)

@@ -7177,6 +7177,7 @@ is the default inherited by a newly created TTS scratch buffer."
       (emacsvox-sounds-ensure-sample "/sounds/one.ogg" "owned-one")
       (emacsvox-sounds-ensure-sample "/sounds/one.ogg" "owned-one")
       (emacsvox-sounds-ensure-sample "/sounds/two.ogg" "owned-two")
+      (emacsvox-sounds-ensure-sample "/sounds/new.ogg" "owned-one")
       (emacsvox-sounds-release-samples '("owned-two"))
       (should-not
        (gethash "owned-one" emacsvox-sounds-owned-samples))
@@ -7189,7 +7190,18 @@ is the default inherited by a newly created TTS scratch buffer."
         (nreverse calls)
         '(("upload-sample" "/sounds/one.ogg" "owned-one")
           ("upload-sample" "/sounds/two.ogg" "owned-two")
-          ("unload-sample" "owned-one")))))))
+          ("remove-sample" "owned-one")
+          ("upload-sample" "/sounds/new.ogg" "owned-one")
+          ("remove-sample" "owned-one")))))))
+
+(ert-deftest emacsvox-aural-transport-pulse-cleanup-after-player-removal ()
+  "Shutdown and theme changes can finish if the player disappears."
+  (let ((emacsvox-pactl
+         (make-temp-name (expand-file-name "no-player-" temporary-file-directory)))
+        (emacsvox-sounds-owned-samples (make-hash-table :test #'equal)))
+    (puthash "owned-one" "one.ogg" emacsvox-sounds-owned-samples)
+    (emacsvox-sounds-release-samples)
+    (should (zerop (hash-table-count emacsvox-sounds-owned-samples)))))
 
 (ert-deftest emacsvox-aural-transport-presents-mixed-face-heading-once ()
   "Formatting runs retain voices without repeating semantic heading feedback."
