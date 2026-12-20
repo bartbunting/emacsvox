@@ -135,13 +135,32 @@ offsets no longer apply, protect the converted expression as a unit."
 
 ;;;  Speech-enable interactive commands.
 
-(defun emacsvox--advice-re-builder-after (&rest _)
-  "Speak status information."
-  (when (ems-interactive-p 're-builder)
-    (emacsvox-icon 'open-object) (emacsvox-speak-line)))
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-re-builder--opening nil)
 
-(advice-add 're-builder :after
-            #'emacsvox--advice-re-builder-after)
+(defun emacsvox-re-builder--count-p (arguments)
+  "Recognise the count message from `reb-update-overlays' in ARGUMENTS."
+  (equal (car arguments) "%s %smatch%s%s"))
+
+(defun emacsvox--advice-re-builder-around (original)
+  "Read the editor that ORIGINAL opens, ignoring intermediate match counts."
+  (if (or (not (or (ems-interactive-p 're-builder) (ems-interactive-p 'regexp-builder)))
+          (and (equal (buffer-name) reb-buffer) (reb-mode-buffer-p)))
+      (funcall original)
+    (let* ((emacsvox-re-builder--opening t)
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (emacsvox-re-builder--count-p args) (and outer (funcall outer args result))))))
+      (prog1 (funcall original)
+        (when (and (equal (buffer-name) reb-buffer) (reb-mode-buffer-p))
+          (let ((emacsvox-aural-submission-module 're-builder)
+                (emacsvox-aural-submission-facts '(:events (focus-entered))))
+            (emacsvox-speak--present-physical-line
+             nil (list (emacsvox-aural-compatibility-icon 'open-object))
+             '(re-builder pattern))))))))
+
+(advice-add 're-builder :around #'emacsvox--advice-re-builder-around)
 
 (defun emacsvox--advice-reb-quit-after (&rest _)
   "speak."
@@ -227,17 +246,31 @@ updates also show a match, without requesting a pause."
 (advice-add 'reb-quit-subexp-mode :after
             #'emacsvox--advice-reb-quit-subexp-mode-after)
 
-(defun emacsvox--advice-reb-auto-update-after (&rest _)
-  "Speak after update is done."
-  (when (buffer-live-p reb-target-buffer)
-    (with-current-buffer reb-target-buffer
-      (with-silent-modifications
-        (mapc #'(lambda (o) (overlay-put o 'auditory-icon 'item))
-              reb-overlays))))
-  (emacsvox-speak-message-again))
+(defun emacsvox--advice-reb-auto-update-around (original &rest arguments)
+  "Speak only the count produced by ORIGINAL for this edit in ARGUMENTS.
+An incomplete expression can produce no message at all.  The last line
+of Messages can belong to another command or include a repeat counter."
+  (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+         count
+         (emacsvox--message-presenter
+          (lambda (args result)
+            (if (emacsvox-re-builder--count-p args)
+                (setq count result)
+              (and outer (funcall outer args result))))))
+    (prog1 (apply original arguments)
+      (when (buffer-live-p reb-target-buffer)
+        (with-current-buffer reb-target-buffer
+          (dolist (overlay reb-overlays)
+            (overlay-put overlay 'auditory-icon 'item))))
+      (when (and count (not emacsvox-re-builder--opening)
+                 (string-empty-p reb-valid-string))
+        (emacsvox-aural-submit
+         (propertize count emacsvox-aural-object-property '(re-builder matches))
+         :module 're-builder :occasion 'state-change :facts '(:events (state-changed))
+         :delivery-policy 'replaceable :replacement-key 'speaker
+         :interruption-policy (if tts-stop-immediately 'lane 'none))))))
 
-(advice-add 'reb-auto-update :after
-            #'emacsvox--advice-reb-auto-update-after)
+(advice-add 'reb-auto-update :around #'emacsvox--advice-reb-auto-update-around)
 
 (provide 'emacsvox-re-builder)
 

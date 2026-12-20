@@ -17,18 +17,18 @@
   (load module nil nil))
 
 (defconst emacsvox-test--re-builder-after-targets
-  '(re-builder
-    reb-quit
+  '(reb-quit
     reb-toggle-case
     reb-copy
     reb-enter-subexp-mode
-    reb-quit-subexp-mode
-    reb-auto-update)
+    reb-quit-subexp-mode)
   "Current Emacs 31 Re Builder targets using direct after advice.")
 
 (ert-deftest emacsvox-re-builder-advice-is-directly-registered ()
   "Re Builder advice is attached directly to current Emacs 31 targets."
   (should (advice-member-p #'emacsvox-re-builder--show-around 'reb-show-subexp))
+  (should (advice-member-p #'emacsvox--advice-re-builder-around 're-builder))
+  (should (advice-member-p #'emacsvox--advice-reb-auto-update-around 'reb-auto-update))
   (dolist (target emacsvox-test--re-builder-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -104,24 +104,49 @@
           (should (equal events '(off))))
       (kill-buffer target))))
 
-(ert-deftest emacsvox-re-builder-auto-update-remains-unconditional ()
-  "Automatic updates mark overlays and repeat their status message."
-  (let ((target (generate-new-buffer " *emacsvox-re-builder-update*"))
-        events
-        overlay)
-    (unwind-protect
-        (progn
-          (with-current-buffer target
-            (insert "match")
-            (setq overlay (make-overlay (point-min) (point-max)))
-            (setq-local reb-overlays (list overlay)))
-          (let ((reb-target-buffer target))
-            (cl-letf (((symbol-function 'emacsvox-speak-message-again)
-                       (lambda () (push 'message events))))
-              (emacsvox--advice-reb-auto-update-after)))
-          (should (eq (overlay-get overlay 'auditory-icon) 'item))
-          (should (equal events '(message))))
-      (kill-buffer target))))
+(ert-deftest emacsvox-re-builder-reports-only-the-current-update ()
+  "Read the fresh count once even if Messages logs a repetition count."
+  (skip-unless (display-graphic-p))
+  (dolist (speak '(nil t))
+    (emacsvox-test--with-re-builder
+     'read
+     (lambda ()
+       (setq-local emacsvox-speak-messages speak)
+       (let ((out (emacsvox-test--command-output
+                   (lambda () (interactive) (execute-kbd-macro (kbd "P e a r s"))))))
+         (should (string-search "2 matches" (car out)))
+         (should-not (string-search "times" (car out)))
+         (should (= 1 (length (nth 1 out))))
+         (should (eq 're-builder (plist-get (emacsvox-aural-concrete-plan-context
+                                             (car (nth 1 out))) :module)))
+         (with-current-buffer reb-target-buffer
+           (should (= 2 (length reb-overlays)))
+           (dolist (overlay reb-overlays)
+             (should (eq (overlay-get overlay 'auditory-icon) 'item)))))
+       (let ((emacsvox-speak-messages nil)) (message "Unrelated old note"))
+       (let ((out (emacsvox-test--command-output
+                   (lambda () (interactive) (execute-kbd-macro (kbd "["))))))
+         (should-not (string-empty-p reb-valid-string))
+         (should-not (string-search "Unrelated" (prin1-to-string out)))
+         (should-not (string-search "2 matches" (car out))))))))
+
+(ert-deftest emacsvox-re-builder-open-reflects-the-window ()
+  "Play Open once for a new editor and keep the pattern after its cue."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-re-builder
+   'read
+   (lambda ()
+     (emacsvox-test--command-output (lambda () (interactive) (insert "Green")))
+     (emacsvox-test--command-output #'reb-quit)
+     (let* ((out (emacsvox-test--command-output #'re-builder))
+            (wire (car out))
+            (cue (string-search "/open-object." wire)))
+       (should cue)
+       (should (string-search "Green" wire))
+       (should-not (string-match-p "^s$" (substring wire cue)))
+       (should-not (string-search "matches" wire)))
+     (let ((out (emacsvox-test--command-output #'re-builder)))
+       (should-not (string-search "/open-object." (car out)))))))
 
 (defun emacsvox-test--with-re-builder (syntax run)
   "Open a disposable RE Builder in SYNTAX and call RUN inside it."
