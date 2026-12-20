@@ -2268,21 +2268,29 @@ can prevent COMMAND from exposing the whole buffer."
       (message "Stored current frame configuration")
     (emacsvox-speak-line)))
 
-(defun emacsvox--advice-copy-to-register-after
-    (register start end &rest _)
-  "Acknowledge an interactive copy from START to END into REGISTER."
-  (when (ems-interactive-p 'copy-to-register)
-    (let ((lines (count-lines start end))
-          (characters (abs (- start end))))
-      (if (> lines 1)
-          (tts-notify
-           (format "Copied %s lines to register %c" lines register))
-        (tts-notify
-         (format "Copied %s characters to register %c"
-                 characters register))))))
+(defun emacsvox--advice-copy-to-register-around (original register start end &rest options)
+  "Report the selection ORIGINAL stores in REGISTER with OPTIONS.
+Count START to END before a cut can remove the selected lines."
+  (if (not (ems-interactive-p 'copy-to-register))
+      (apply original register start end options)
+    (let* ((lines (count-lines start end))
+           (count (if (> lines 1) lines (abs (- end start))))
+           (size (buffer-size)))
+      (prog1 (apply original register start end options)
+        ;; A mode can extract the region without deleting it.
+        (when (get-register register)
+          (let ((cut (and (car options) (< (buffer-size) size))))
+            (emacsvox-aural-submit-notification
+             (format "%s %d %s%s to register %s"
+                     (if cut "Cut" "Copied") count
+                     (if (> lines 1) "line" "character") (if (= count 1) "" "s")
+                     (ems-canonicalize-key-description (single-key-description register)))
+             :module 'register :occasion (if cut 'edit 'state-change)
+             :facts (if cut '(:events (object-changed) :edit-operation deletion)
+                      '(:events (operation-completed))))))))))
 
 (advice-add
- 'copy-to-register :after #'emacsvox--advice-copy-to-register-after
+ 'copy-to-register :around #'emacsvox--advice-copy-to-register-around
  '((name . emacsvox)))
 
 (defun emacsvox--register-printed-rows (value verbose result)
@@ -2330,12 +2338,10 @@ the speech properties of matching text, leaving folds with the source."
   (advice-add 'register-val-describe :around
               #'emacsvox--advice-register-val-describe-around '((name . emacsvox))))
 
-(defun emacsvox--advice-view-register-after (register)
-  "Read the displayed description of REGISTER with its opening sound."
-  ;; An empty register leaves any previous output buffer untouched.
-  (when (and (ems-interactive-p 'view-register)
-             (get-register register) (get-buffer "*Output*"))
-    (with-current-buffer "*Output*"
+(defun emacsvox--read-register-output ()
+  "Read the printed register description with its opening sound."
+  (when-let* ((output (get-buffer "*Output*")))
+    (with-current-buffer output
       (if (or tts-quiet (= (point-min) (point-max)))
           (emacsvox-icon 'open-object)
         (emacsvox-aural-submit
@@ -2345,7 +2351,20 @@ the speech properties of matching text, leaving folds with the source."
          :compatibility-actions
          (list (emacsvox-aural-compatibility-icon 'open-object 'after)))))))
 
-(advice-add 'view-register :after #'emacsvox--advice-view-register-after
+(defun emacsvox--advice-view-register-around (original register)
+  "Read the description ORIGINAL displays, or identify an empty REGISTER."
+  (cond
+   ((not (ems-interactive-p 'view-register)) (funcall original register))
+   ((not (get-register register))
+    ;; Keep Emacs's message and leave any previous output buffer alone.
+    (prog1 (let ((emacsvox-speak-messages nil)) (funcall original register))
+      (emacsvox-aural-submit-notification
+       (format "Register %s is empty"
+               (ems-canonicalize-key-description (single-key-description register)))
+       :module 'register :occasion 'inspection :facts '(:events (operation-failed)))))
+   (t (prog1 (funcall original register) (emacsvox--read-register-output)))))
+
+(advice-add 'view-register :around #'emacsvox--advice-view-register-around
             '((name . emacsvox)))
 
 (emacsvox-advice--define-interactive-after-advice
