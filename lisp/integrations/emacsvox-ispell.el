@@ -95,8 +95,16 @@ highest-ranked corrections and announces the total."
             start (next-char-property-change start end)))
     private))
 
-(defun emacsvox-ispell--line (start end)
-  "Highlight the spelling at START to END in the speech copy only."
+(defvar emacsvox-ispell--correction nil
+  "Source buffer and pending edit during a spelling check.")
+
+(defun emacsvox-ispell--candidate (index)
+  "Return speech properties for Ispell choice INDEX or the input at -1."
+  (list emacsvox-aural-object-property (list 'ispell-completion index)
+        emacsvox-aural-facts-property (list :role 'candidate :completion-index index)))
+
+(defun emacsvox-ispell--line (start end &optional completion)
+  "Highlight START to END in the speech copy for a check or COMPLETION."
   (save-excursion
     (goto-char start)
     (let* ((begin (line-beginning-position))
@@ -107,8 +115,10 @@ highest-ranked corrections and announces the total."
         (emacsvox-speak--highlight-text line from to 'voice-bolden)
         (add-text-properties
          from to
-         (list emacsvox-aural-object-property 'ispell-word
-               emacsvox-aural-facts-property '(:events (spelling-error-located)))
+         (if completion
+             (emacsvox-ispell--candidate -1)
+           (list emacsvox-aural-object-property 'ispell-word
+                 emacsvox-aural-facts-property '(:events (spelling-error-located))))
          line))
       line)))
 
@@ -121,7 +131,7 @@ highest-ranked corrections and announces the total."
 
 (defun emacsvox--advice-ispell-command-loop-before
     (choices _guess _word start end)
-  "Speak the misspelled text and correction CHOICES from START to END."
+  "Speak the text from START to END with its correction or completion CHOICES."
   ;; Keep the established voices for the target and choice keys.  A
   ;; Flyspell overlay on this line need not announce the error again.
   (let* ((voice-lock-mode t)
@@ -131,31 +141,34 @@ highest-ranked corrections and announces the total."
          (total (length choices))
          (limit (min total (max 0 emacsvox-ispell-max-choices)))
          (keys (emacsvox-ispell--choice-keys limit))
-         (line (emacsvox-ispell--line start end))
+         (completion (plist-get emacsvox-ispell--correction :completion))
+         (line (emacsvox-ispell--line start end completion))
          (prompt
           (with-temp-buffer
             (insert line "\n")
             (if (zerop total)
                 (insert "No suggested corrections.\n")
               (when (> total limit)
-                (insert (format "%d corrections available; speaking the first %d.\n"
-                                total limit)))
+                (insert (format "%d %s available; speaking the first %d.\n"
+                                total (if completion "completions" "corrections") limit)))
               (insert "Choose by key.\n")
               (cl-loop for choice in choices
-                       for key in keys do
+                       for key in keys
+                       for index from 0
+                       for from = (point) do
                        (insert (propertize (single-key-description key)
                                            'personality 'voice-smoothen)
                                " " (if private
                                        (emacsvox-ispell--protected-copy choice)
-                                     choice)
-                               "\n")))
+                                     choice))
+                       (when completion
+                         (add-text-properties from (point) (emacsvox-ispell--candidate index)))
+                       (insert "\n")))
             (insert "Space keeps the spelling.")
             (buffer-string))))
     (tts-with-punctuations 'all
-      (emacsvox-aural-submit prompt :module 'ispell :occasion 'notification))))
-
-(defvar emacsvox-ispell--correction nil
-  "Source buffer and pending edit during a spelling check.")
+      (emacsvox-aural-submit prompt :module 'ispell
+                             :occasion (if completion 'navigation 'notification)))))
 
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 (declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")

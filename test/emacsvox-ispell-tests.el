@@ -713,5 +713,31 @@ If supplied, call CHECK in the source buffer after the command."
              (should-not (text-property-not-all 6 11 'personality kind))
              (should-not (get-text-property 11 'personality)))))))))
 
+(ert-deftest emacsvox-ispell-completion-identifies-the-visible-choices ()
+  "Completing a word does not establish a spelling error."
+  (let ((emacsvox-ispell-max-choices 2))
+    (emacsvox-test--ispell-complete
+     "pea" 'ispell-complete-word 'plain ?1
+     (lambda (out _review)
+       (should (equal (buffer-string) "Some pear here."))
+       (let ((wire (car out)) items)
+         (should (string-search "peach" wire))
+         (should (string-search "pear" wire))
+         (should-not (string-search "pearl" wire))
+         (should-not (string-search "corrections available" wire))
+         (should (string-search "completions available" wire))
+         (dolist (plan (nth 1 out))
+           (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+             (should-not (memq 'spelling-error-located (plist-get facts :events)))
+             (when (eq (plist-get facts :role) 'candidate)
+               (should (eq 'ispell (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                              :module)))
+               (should-not (memq 'selected (plist-get facts :states)))
+               (cl-pushnew (cons (plist-get facts :completion-index)
+                                 (emacsvox-aural-concrete-plan-object-id plan))
+                           items :test #'equal))))
+         (should (equal (sort (mapcar #'car items) #'<) '(-1 0 1)))
+         (should (= 3 (length (delete-dups (delq nil (mapcar #'cdr items)))))))))))
+
 (provide 'emacsvox-ispell-tests)
 ;;; emacsvox-ispell-tests.el ends here
