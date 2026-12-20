@@ -78,12 +78,16 @@ bounds when a separate field holds the cursor.  It omits the cursor."
                       (len (max trim (or offset 0))))
                  (when offset
                    (unless (<= 0 offset (length raw)) (throw 'invalid nil))
-                   ;; tmux can put the cursor just beyond a full highlighted
-                   ;; prompt, on the divider.  Never include the divider.
+                   ;; After painting the last cell, tmux can leave a hidden
+                   ;; cursor on the divider. A visible cursor there still
+                   ;; needs a full highlighted prompt. Exclude the divider.
                    (when (= column right)
                      (unless (and (eq (car layer) 'tmux) (= row (1- bottom))
                                   (= offset (length raw)) (= (string-width raw) (- right left))
-                                  (emacsvox-eat--inverse-range-p screen (+ begin a) (+ begin b)))
+                                  (or (emacsvox-eat--inverse-range-p screen (+ begin a) (+ begin b))
+                                      (and (eq (plist-get screen :cursor-type) :invisible)
+                                           (emacsvox-eat--identified-window-p (cadr layer))
+                                           (< right (car (plist-get screen :size))))))
                        (throw 'invalid nil)))
                    (setq cursor (+ pos offset)))
                  (push (substring raw 0 len) lines)

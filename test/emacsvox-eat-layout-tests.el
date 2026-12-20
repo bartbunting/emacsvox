@@ -406,6 +406,18 @@ Keep the new page and never announce the superseded opening page."
                       "\e[6;1H" (emacsvox-eat-test--status-row status) "\e[5;2H")
               '(:wait 100) '(:speech) '(:sent "\r  ")))))))
 
+(ert-deftest emacsvox-eat-panes-hidden-cursor-on-divider ()
+  "A hidden cursor needs a numbered window and the last row of the pane."
+  (dolist (position '("\e[4;21H" "\e[6;1H\e[2K[0] 12:34 20-Dec-26\e[5;21H"))
+    (emacsvox-eat-test--replay
+     41 6
+     (list (concat "\e[?1049h\e[?25l"
+                   (emacsvox-eat-test--pane 'tmux-v '("first" "second" "" "other" "last") "private")
+                   position)
+           '(:wait 120) '(:speech)
+           #'emacsvox-eat-speak-active-area
+           '(:speech "Active area uncertain. Use row or frozen screen review")))))
+
 (ert-deftest emacsvox-eat-panes-ambiguous-inner-display ()
   "A broken inner border never widens reviewable text into automatic speech."
   (emacsvox-eat-test--replay
