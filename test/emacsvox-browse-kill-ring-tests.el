@@ -86,5 +86,42 @@
           (should (eq (nth 1 kill-ring) text))
           (should (get-text-property 0 'invisible text)))))))
 
+(ert-deftest emacsvox-browse-kill-ring-return-reads-only-the-paste ()
+  "A paste can span lines and finish with point outside the insertion."
+  (dolist (action '(save-and-restore bury-buffer kill-and-delete-window))
+    (dolist (limit '(9 10))
+      (ert-info ((format "%s %d" action limit))
+        (emacsvox-test--with-kill-ring-browser (list "Blue\nPear")
+          (let ((browse-kill-ring-quit-action action)
+                (ems--large-text-size limit)
+                (destination (current-buffer))
+                (yank-transform-functions (list #'upcase)))
+            (insert "WestEast")
+            (goto-char 5)
+            (set-marker (mark-marker) 2)
+            (browse-kill-ring)
+            (pcase-let* ((`(,wire ,plans ,history ,diagnostics)
+                          (emacsvox-test--command-output (key-binding (kbd "RET"))))
+                         (paste (cl-find-if
+                                 (lambda (plan)
+                                   (memq 'object-changed
+                                         (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                    :events)))
+                                 plans)))
+              (with-current-buffer destination
+                (should (equal (buffer-string) "WestBLUE\nPEAREast"))
+                (should (= 2 (mark t))))
+              (should (string-search "/yank-object." wire))
+              (should (string-search "/close-object." wire))
+              (dolist (result (list wire history diagnostics))
+                (should-not (string-match-p "West\\|East" result)))
+              (if (= limit 9)
+                  (should (string-search "Pasted 9 characters" wire))
+                (should (string-search "BLUE" wire))
+                (should (string-search "PEAR" wire)))
+              (should paste)
+              (should (eq 'browse-kill-ring
+                          (plist-get (emacsvox-aural-concrete-plan-context paste) :module))))))))))
+
 (provide 'emacsvox-browse-kill-ring-tests)
 ;;; emacsvox-browse-kill-ring-tests.el ends here

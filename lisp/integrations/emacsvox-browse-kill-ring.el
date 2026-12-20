@@ -75,11 +75,31 @@ Two equal entries may have different masks.  Leave the kill ring alone."
   (when (ems-interactive-p 'browse-kill-ring-insert)
     (emacsvox-icon 'yank-object)))
 
-(defun emacsvox--advice-browse-kill-ring-insert-and-quit-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'browse-kill-ring-insert-and-quit)
-    (emacsvox-icon 'yank-object) (emacsvox-speak-line)
-    (emacsvox-icon 'close-object)))
+(defvar browse-kill-ring-original-buffer)
+(defvar emacsvox--yank-rows)
+(defvar emacsvox-aural-submission-module)
+(declare-function emacsvox--present-yank "emacsvox-advice" (rows &optional module))
+
+(defun emacsvox--advice-browse-kill-ring-insert-and-quit-around (original &rest args)
+  "Report only what ORIGINAL inserted with ARGS in the destination."
+  (if (not (ems-interactive-p 'browse-kill-ring-insert-and-quit))
+      (apply original args)
+    (let ((emacsvox--yank-rows (list browse-kill-ring-original-buffer))
+          (browser (current-buffer)))
+      (prog1 (apply original args)
+        (let ((emacsvox-aural-submission-module 'browse-kill-ring))
+          (when-let* ((destination (car emacsvox--yank-rows))
+                      ((buffer-live-p destination))
+                      (rows (nreverse (cdr emacsvox--yank-rows))))
+            ;; This command leaves mark alone.  Burying the list can
+            ;; also leave point at the beginning of the paste.
+            (with-current-buffer destination
+              (save-mark-and-excursion
+                (set-marker (mark-marker) (nth 1 (car rows)))
+                (goto-char (nth 2 (car (last rows))))
+                (emacsvox--present-yank rows 'browse-kill-ring))))
+          (unless (eq browser (current-buffer))
+            (emacsvox-icon 'close-object)))))))
 
 (defun emacsvox--advice-browse-kill-ring-delete-after (&rest _)
   "speak."
@@ -143,7 +163,7 @@ Two equal entries may have different masks.  Leave the kill ring alone."
     (browse-kill-ring-insert
      emacsvox--advice-browse-kill-ring-insert-after)
     (browse-kill-ring-insert-and-quit
-     emacsvox--advice-browse-kill-ring-insert-and-quit-after)
+     emacsvox--advice-browse-kill-ring-insert-and-quit-around :around)
     (browse-kill-ring-delete
      emacsvox--advice-browse-kill-ring-delete-after)
     (browse-kill-ring-forward
