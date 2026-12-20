@@ -638,6 +638,22 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
                        start (+ start size) 'emacsvox-aural--password-source nil)
                 (setq items nil)))))))))
 
+(defun emacsvox-advice-completion--restore-typed-voices (input start end)
+  "Restore voices on INPUT reused at START through END without lifting a mute.
+The completion may already have supplied a mute on part of the prefix."
+  (let ((limit (+ start (length input))) (pos start) (source input))
+    (when (and (<= (point-min) start limit end (point-max))
+               (text-property-not-all 0 (length input) 'personality nil input))
+      (while (setq pos (text-property-not-all pos limit 'personality nil))
+        (let ((next (next-single-property-change pos 'personality nil limit)))
+          (when (emacsvox-aural-voice-inaudible-p
+                 (emacsvox-aural-source-text-property pos 'personality))
+            (when (eq source input) (setq source (copy-sequence input)))
+            (remove-list-of-text-properties
+             (- pos start) (- next start) '(personality) source))
+          (setq pos next)))
+      (emacsvox--restore-inserted-voices start limit source))))
+
 (defun emacsvox-advice-completion--restore-input (input start end)
   "Restore masks and voices on INPUT after completion replaces START through END."
   (let ((size (length input)) (overlay 'emacsvox--overlay-secret))
@@ -655,7 +671,7 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
     ;; A provisional mask belongs to the previous shared choice.
     (emacsvox-advice-completion--clear-prefix 0 size input)
     (emacsvox-advice-completion--protect-prefix input start end)
-    (emacsvox-advice-completion--restore-voices input start end)))
+    (emacsvox-advice-completion--restore-typed-voices input start end)))
 
 (defun emacsvox-advice-completion--protect-replacement (original beg end text)
   "Keep private parts of a completion masked after insertion.

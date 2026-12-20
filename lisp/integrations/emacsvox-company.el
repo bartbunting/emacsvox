@@ -57,6 +57,7 @@
 (declare-function company-fetch-metadata "company" nil)
 (declare-function emacsvox-advice-completion--abbreviation "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--protect-prefix "emacsvox-advice-completion")
+(declare-function emacsvox-advice-completion--restore-typed-voices "emacsvox-advice-completion")
 (declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
 (declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak"
@@ -192,7 +193,7 @@
           (when prefix
             (emacsvox-advice-completion--protect-prefix prefix start (point))
             (when (string-prefix-p prefix candidate t)
-              (emacsvox--restore-inserted-voices start (+ start (length prefix)) prefix)))
+              (emacsvox-advice-completion--restore-typed-voices prefix start (point))))
           (unless (or private (emacsvox--insertion-invisible-p start (point)))
             (emacsvox-company--present-acceptance
              (emacsvox-aural-source-substring start (point)))))

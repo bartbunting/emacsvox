@@ -839,6 +839,30 @@
                   (should-not (string-search "Mango" text)))
               (should (equal text example)))))))))
 
+(ert-deftest emacsvox-completion-keeps-muting-from-either-source ()
+  "A different explicit voice must not override a mute on reused letters."
+  (dolist (muted '(prefix choice))
+    (with-temp-buffer
+      (setq-local voice-lock-mode t)
+      (insert (propertize "tea" 'personality 'voice-lighten))
+      (let* ((word (propertize "teapot" 'personality 'voice-animate))
+             (completion-at-point-functions
+              (list (lambda () (list 1 (point) (list word))))))
+        (if (eq muted 'prefix)
+            (put-text-property 2 3 'personality 'inaudible)
+          (put-text-property 1 2 'personality '(voice-animate inaudible) word))
+        (let ((out (emacsvox-test--command-output #'completion-at-point))
+              (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+          (should (equal (buffer-string) "teapot"))
+          (should (eq (get-text-property 1 'personality) 'voice-lighten))
+          (should (emacsvox-aural-voice-inaudible-p (get-text-property 2 'personality)))
+          (should (eq (get-text-property 3 'personality) 'voice-lighten))
+          (should (eq (get-text-property 4 'personality) 'voice-animate))
+          (dolist (wire (list (car out) (car review)))
+            (should (string-search "pot" wire))
+            (should-not (string-search "tea" wire))
+            (should-not (string-search "q {e " wire))))))))
+
 (ert-deftest emacsvox-completion-restores-the-completed-words-voice ()
   "Check insertion and review after completion strips text properties."
   (dolist (voice '(inaudible voice-animate))

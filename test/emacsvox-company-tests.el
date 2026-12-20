@@ -245,6 +245,22 @@
            (string-search "Mango" (prin1-to-string
                                    (list events messages emacsvox-last-message)))))))))
 
+(ert-deftest emacsvox-company-acceptance-keeps-the-choices-mute-on-reused-input ()
+  "Keep a muted choice silent even where it overlaps a voiced prefix."
+  (with-temp-buffer
+    (setq-local voice-lock-mode t)
+    (insert (propertize "ap" 'personality 'voice-animate))
+    (let ((company-frontends '(emacsvox-company-frontend))
+          (company-idle-delay nil) (company-selection-default 0))
+      (company-mode 1)
+      (company-begin-with (list (propertize "apple" 'personality 'inaudible) "apricot") 2)
+      (let ((accepted (emacsvox-test--command-output #'company-complete-selection))
+            (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+        (should (equal (buffer-string) "apple"))
+        (should-not (text-property-not-all 1 6 'personality 'inaudible))
+        (dolist (result (list accepted review))
+          (should-not (string-search "ap" (car result))))))))
+
 (ert-deftest emacsvox-company-graphical-visibility-of-the-inserted-word ()
   "Check selection, insertion and line review against the actual Company edit."
   (skip-unless (display-graphic-p))
