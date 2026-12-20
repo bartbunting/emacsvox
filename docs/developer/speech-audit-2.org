@@ -2105,6 +2105,14 @@ message. Company now respects the field’s protection while selecting and
 accepting the candidate, including when messages are replayed.
 (=4bd654f1f=)
 
+Checking only the characters beside point hid every suggestion at
+the end of a folded Org heading. It could also miss a secret at the
+start of a longer prefix. Company now checks the complete prefix.
+If insertion removes a fold, you hear the visible result. Company
+reinserts plain text, so Emacsvox restores masks and explicit voices
+on the letters kept from the prefix and the choice. Line review
+then agrees with the insertion.
+
 ** Company documentation
 
 Asking the backend twice could produce one document on screen and
@@ -3365,6 +3373,7 @@ This applies to yanking a word or a kill, recalling the query, starting
 Query Replace and listing matches with Occur. The match itself follows
 the display of its own line. A replacement preview still respects a
 fold on the text you are about to change.
+(=5d6d5a97e=)
 
 ** Selecting an older search term
 

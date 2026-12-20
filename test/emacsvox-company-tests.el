@@ -6,6 +6,7 @@
 (require 'package)
 (package-initialize)
 (require 'company)
+(require 'emacsvox-test-speech)
 
 (load
  (expand-file-name
@@ -240,6 +241,62 @@
           (should-not
            (string-search "Mango" (prin1-to-string
                                    (list events messages emacsvox-last-message)))))))))
+
+(ert-deftest emacsvox-company-graphical-visibility-of-the-inserted-word ()
+  "Check selection, insertion and line review against the actual Company edit."
+  (skip-unless (display-graphic-p))
+  (require 'org)
+  (save-window-excursion
+    (dolist (kind '(heading prefix field secret choice muted))
+      (ert-info ((symbol-name kind))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (org-mode)
+          (insert "* Fruit Mango\nBody prose\n* Next\n")
+          (goto-char 1)
+          (when (eq kind 'heading) (org-fold-hide-subtree))
+          (end-of-line)
+          (let* ((start (- (point) 5))
+                 (words (list "MangoSample" (copy-sequence "MangoSimple")))
+                 (company-frontends '(emacsvox-company-frontend))
+                 (company-idle-delay nil) (company-selection-default 0)
+                 (emacsvox-speak-messages t) (emacsvox-last-message nil))
+            (pcase kind
+              ('prefix (overlay-put (make-overlay start (point)) 'invisible t))
+              ('field (overlay-put (make-overlay 1 (point-max)) 'invisible t))
+              ('secret (overlay-put (make-overlay start (+ 3 start)) 'secret t))
+              ('choice (put-text-property 5 11 'secret t (cadr words)))
+              ('muted (put-text-property start (point) 'personality 'inaudible)))
+            (company-mode 1)
+            (let* ((preview
+                    (emacsvox-test--command-output
+                     (lambda ()
+                       (interactive)
+                       (company-begin-with words 5)
+                       (company-call-frontends 'post-command)
+                       (company-select-next)
+                       (company-call-frontends 'post-command))))
+                   (message emacsvox-last-message)
+                   (accepted (emacsvox-test--command-output #'company-complete-selection))
+                   (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+              (should (equal (buffer-substring-no-properties start (point)) "MangoSimple"))
+              (when (memq kind '(field prefix secret))
+                (should-not (string-search "Mango" (format "%S" (list preview message)))))
+              (pcase kind
+                ('heading
+                 (should (invisible-p (point)))
+                 (should (string-search "MangoSimple" (car preview))))
+                ('prefix (should-not (invisible-p start)))
+                ('choice (should-not (string-search "Simple" (format "%S" preview)))))
+              (dolist (out (list accepted review))
+                (pcase kind
+                  ((or 'heading 'prefix) (should (string-search "MangoSimple" (car out))))
+                  ((or 'secret 'field) (should-not (string-search "Man" (format "%S" out))))
+                  ('choice (should-not (string-search "Simple" (format "%S" out))))
+                  ('muted (should-not (string-search "Mango" (car out)))
+                          (should (string-search "Simple" (car out))))))
+              (when (eq kind 'secret)
+                (should (string-search "goSimple" (car review)))))))))))
 
 (ert-deftest emacsvox-company-does-not-deliver-obsolete-previews ()
   "Accept, change or cancel a choice before its navigation timer fires."

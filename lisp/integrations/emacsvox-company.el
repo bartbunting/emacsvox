@@ -43,6 +43,7 @@
 ;;; Forward variable declarations:
 
 (defvar company-candidates)
+(defvar company-prefix)
 (defvar company-selection)
 (defvar emacsvox-last-message)
 
@@ -54,6 +55,10 @@
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-speak-messages)
 (declare-function company-fetch-metadata "company" nil)
+(declare-function emacsvox-advice-completion--abbreviation "emacsvox-advice-completion")
+(declare-function emacsvox-advice-completion--protect-prefix "emacsvox-advice-completion")
+(declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
+(declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak"
                   (&optional arg compatibility-actions))
 
@@ -85,6 +90,15 @@
   "Return the selected Company candidate, if any."
   (when company-selection (nth company-selection company-candidates)))
 
+(defun emacsvox-company--prefix-start ()
+  "Return the start of the live Company prefix when available."
+  (when (and (stringp company-prefix) (<= (length company-prefix) (- (point) (point-min))))
+    (- (point) (length company-prefix))))
+
+(defun emacsvox-company--protected-p ()
+  "Check the input before presenting a choice or its documentation."
+  (emacsvox-aural--protected-completion-p (emacsvox-company--prefix-start) (point)))
+
 (defun emacsvox-company--candidate-facts (event index)
   "Describe a Company candidate at INDEX for EVENT."
   (append (list :role 'candidate :events (list event))
@@ -93,7 +107,7 @@
 
 (defun emacsvox-company-speak-this ()
   "Echo the Company selection and speak it when message speech is enabled."
-  (when-let* (((not (emacsvox-aural--protected-input-p)))
+  (when-let* (((not (emacsvox-company--protected-p)))
               (candidate (ems-company-current)))
     (let* ((metadata (company-fetch-metadata))
            (text (if (and metadata (not (string-empty-p metadata)))
@@ -124,7 +138,7 @@
      (emacsvox-company--cancel-preview)
      (setq emacsvox-company--last-selection 'closed))
     (post-command
-     (if (emacsvox-aural--protected-input-p)
+     (if (emacsvox-company--protected-p)
          (progn
            (emacsvox-company--cancel-preview)
            (setq emacsvox-company--last-selection 'closed))
@@ -144,21 +158,46 @@
 (defvar emacsvox-company--private-completion nil
   "Non-nil when Company started inserting in a protected field.")
 
+(defvar emacsvox-company--input nil
+  "Typed prefix before Company deletes and reinserts it.")
+
 (defun emacsvox--advice-company-finish-around (original candidate)
   "Remember CANDIDATE's index while ORIGINAL clears the list and runs hooks."
-  (let ((emacsvox-company--private-completion (emacsvox-aural--protected-input-p))
-        (emacsvox-company--accepted-index
-         (if (eq candidate (ems-company-current))
-             company-selection
-           ;; A numbered choice can differ from the highlighted row.
-           (cl-position candidate company-candidates :test #'eq))))
+  (let* ((start (emacsvox-company--prefix-start))
+         (emacsvox-company--private-completion
+          (emacsvox-aural--protected-completion-p start (point) t))
+         (emacsvox-company--input
+          (when (and start (< start (point)))
+            (emacsvox-advice-completion--abbreviation (buffer-substring start (point)))))
+         (emacsvox-company--accepted-index
+          (if (eq candidate (ems-company-current))
+              company-selection
+            ;; A numbered choice can differ from the highlighted row.
+            (cl-position candidate company-candidates :test #'eq))))
     (funcall original candidate)))
 
 (defun emacsvox-company--finished (candidate)
   "Confirm insertion of CANDIDATE after Company accepts it."
-  (unless (or emacsvox-company--private-completion
-              (emacsvox-aural--protected-input-p))
-    (emacsvox-company--present-acceptance candidate)))
+  (let* ((start (- (point) (length candidate)))
+         (prefix emacsvox-company--input)
+         (private (or emacsvox-company--private-completion
+                      (emacsvox-aural--masked-input-p))))
+    ;; Company inserts plain text.  Its finished hook runs before the backend
+    ;; can change the result, including when a numbered choice was accepted.
+    (if (and (<= (point-min) start) (< start (point))
+             (string-equal-ignore-case candidate (buffer-substring-no-properties start (point))))
+        (progn
+          (emacsvox-advice-completion--protect-prefix candidate start (point))
+          (emacsvox--restore-inserted-voices start (point) candidate)
+          (when prefix
+            (emacsvox-advice-completion--protect-prefix prefix start (point))
+            (when (string-prefix-p prefix candidate t)
+              (emacsvox--restore-inserted-voices start (+ start (length prefix)) prefix)))
+          (unless (or private (emacsvox--insertion-invisible-p start (point)))
+            (emacsvox-company--present-acceptance
+             (emacsvox-aural-source-substring start (point)))))
+      (unless (or private (emacsvox-aural--protected-input-p))
+        (emacsvox-company--present-acceptance candidate)))))
 
 (defun emacsvox-company--present-acceptance (candidate)
   "Present the accepted CANDIDATE or the line updated by a numbered choice."
@@ -182,7 +221,7 @@
 
 (defun emacsvox--advice-company-show-doc-buffer-around (original &rest args)
   "Read the documentation displayed by ORIGINAL with ARGS."
-  (if (or (not company-candidates) (emacsvox-aural--protected-input-p))
+  (if (or (not company-candidates) (emacsvox-company--protected-p))
       (apply original args)
     (let* ((index (or company-selection 0))
            doc
