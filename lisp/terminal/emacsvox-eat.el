@@ -47,7 +47,7 @@
 ;; Render collects marked prompts and ordinary output.  Shell compares
 ;; visible replies.  Both use the prompt, question and output helpers.
 ;; Repl identifies interactive Python and psql fields from visible input.
-;; The pager, finder, mixer, htop, Midnight Commander, dialogue and patch
+;; The pager, finder, mixer, process, Midnight Commander, dialogue and patch
 ;; readers supply results and review content.  Vim and Nano each load
 ;; their display detector before the command interpreter.  They share
 ;; text comparisons, input deadlines and editor feedback.

@@ -6,6 +6,110 @@
 
 (require 'emacsvox-eat-test-support)
 
+(defun emacsvox-eat-test--top (first second &optional tasks)
+  "Draw a procps top table with FIRST and SECOND below the TASKS summary."
+  (concat "\e[?25l\e[Htop - 10:24:52 up 2 days, 1 user, load average: 0.10, 0.11, 0.12\e[K\r\n"
+          (or tasks "Tasks:  30 total,   1 running,  29 sleeping,   0 stopped,   0 zombie")
+          "\e[K\r\n%Cpu(s):  0.3 us,  0.0 sy, 99.7 id\e[K\r\n"
+          "MiB Mem :  1234.5 total\e[K\r\nMiB Swap:  1234.5 total\e[K\r\n\e[K\r\n"
+          "\e[7m    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\e[m\e[K"
+          "\r\n" first "\e[K\r\n" second "\e[K\e[10;1H"))
+
+(defun emacsvox-eat-test--top-row (pid cpu command)
+  "Format a top row showing PID, CPU and COMMAND."
+  (format "%7d user      20   0   17652   8720   7456 S %5s   1.5   0:00.00 %s" pid cpu command))
+
+(ert-deftest emacsvox-eat-top-first-visible-process ()
+  "Scroll the main grid or a numbered window, ignoring unprompted reorders."
+  (dolist (status '(nil "[0] 0:work*" "  0 work"))
+    (ert-info ((format "Status %S" status))
+      (let ((worker (emacsvox-eat-test--top-row 17 "0.2" "/bin/worker --flag"))
+            (runner (emacsvox-eat-test--top-row 26 "9.8" "runner file"))
+            (other (emacsvox-eat-test--top-row 48 "2.1" "other")))
+        (emacsvox-eat-test--replay
+         96 (if status 11 10)
+         (list (concat (when status
+                         (concat "\e[?1049h\e[11;1H"
+                                 (if (string-prefix-p "[" status) status
+                                   (concat "\e[7m" (format "%-96s" status) "\e[m"))
+                                 "\e[H"))
+                       "host$ top")
+               '(:wait 100) (if status '(:speech) '(:speech "host$ top"))
+               '(:key 13) (emacsvox-eat-test--top worker (concat "\e[1m" runner "\e[m"))
+               '(:wait 120)
+               '(:speech "Top, 30 tasks, 1 running. worker, PID 17, CPU 0.2 percent, memory 1.5 percent")
+               (emacsvox-eat-test--top runner worker) '(:wait 500) '(:speech)
+               '(:key down) (emacsvox-eat-test--top worker other)
+               '(:wait 120) '(:speech "worker, PID 17, CPU 0.2 percent, memory 1.5 percent")
+               #'emacsvox-eat-speak-active-area
+               '(:speech "/bin/worker --flag, PID 17, CPU 0.2 percent, memory 1.5 percent")
+               '(:key up) (emacsvox-eat-test--top runner worker)
+               '(:wait 120) '(:speech "runner, PID 26, CPU 9.8 percent, memory 1.5 percent")
+               '(:key ?q) "\e[?25h\e[10;1H\e[Khost$ "
+               '(:wait 150) '(:speech "host$ ") '(:sent "\r\e[B\e[Aq")))))))
+
+(ert-deftest emacsvox-eat-top-only-the-first-row ()
+  "Wait for a complete first row and never substitute the process below it."
+  (let ((first (emacsvox-eat-test--top-row 21 "12.3" "first"))
+        (second (emacsvox-eat-test--top-row 22 "2.0" "second")))
+    (emacsvox-eat-test--replay
+     96 10
+     (list "host$ top" '(:wait 100) '(:speech "host$ top") '(:key 13)
+           (emacsvox-eat-test--top "     21" second) '(:wait 120) '(:speech)
+           (emacsvox-eat-test--top first second) '(:wait 120)
+           '(:speech "Top, 30 tasks, 1 running. first, PID 21, CPU 12.3 percent, memory 1.5 percent")
+           '(:key next) (emacsvox-eat-test--top second "")
+           '(:wait 120) '(:speech "second, PID 22, CPU 2.0 percent, memory 1.5 percent")
+           '(:key home) (emacsvox-eat-test--top first second)
+           '(:wait 120) '(:speech "first, PID 21, CPU 12.3 percent, memory 1.5 percent")
+           ;; Sorting on every key can return the same PID after a scroll.
+           '(:key down) (emacsvox-eat-test--top (emacsvox-eat-test--top-row 21 "2.7" "first") "")
+           '(:wait 140) '(:speech "first, PID 21, CPU 2.7 percent, memory 1.5 percent")
+           (emacsvox-eat-test--top second first) '(:wait 160) '(:speech)))))
+
+(ert-deftest emacsvox-eat-top-empty-filter ()
+  "Read zero counts once and ignore stale processes during a repaint."
+  (let* ((row (emacsvox-eat-test--top-row 22 "2.0" "old"))
+         (empty (emacsvox-eat-test--top "" "" "Tasks:   0 total,   0 running,   0 sleeping")))
+    (emacsvox-eat-test--replay
+     96 10
+     (list "host$ top" '(:wait 100) '(:speech "host$ top") '(:key 13)
+           empty '(:wait 120) '(:speech "Top, 0 tasks, 0 running")
+           (emacsvox-eat-test--top row "" "Tasks:   0 total,   0 running,   0 sleeping")
+           '(:wait 150) '(:speech)
+           #'emacsvox-eat-speak-active-area '(:speech "Top, 0 tasks, 0 running")
+           empty '(:wait 500) '(:speech)))))
+
+(ert-deftest emacsvox-eat-top-pending-refresh-before-scroll ()
+  "Never settle Down with a refresh that arrived before the key."
+  (let ((first (emacsvox-eat-test--top-row 17 "0.2" "worker"))
+        (second (emacsvox-eat-test--top-row 26 "9.8" "runner")))
+    (emacsvox-eat-test--replay
+     96 10
+     (list "host$ top" '(:wait 100) '(:speech "host$ top") '(:key 13)
+           (emacsvox-eat-test--top first second) '(:wait 120)
+           '(:speech "Top, 30 tasks, 1 running. worker, PID 17, CPU 0.2 percent, memory 1.5 percent")
+           (emacsvox-eat-test--top (emacsvox-eat-test--top-row 17 "2.1" "worker") second)
+           '(:wait 50) '(:key down) '(:wait 30) '(:speech)
+           (emacsvox-eat-test--top second "") '(:wait 120)
+           '(:speech "runner, PID 26, CPU 9.8 percent, memory 1.5 percent")))))
+
+(ert-deftest emacsvox-eat-top-main-screen-resize ()
+  "Keep the original prompt across a temporary resize during review."
+  (let ((table (emacsvox-eat-test--top (emacsvox-eat-test--top-row 17 "0.2" "worker") "")))
+    (dolist (prompt '("host$ " "other$ "))
+      (emacsvox-eat-test--replay
+       96 14
+       (list "host$ top" '(:wait 100) '(:speech "host$ top") '(:key 13)
+             table '(:wait 120)
+             '(:speech "Top, 30 tasks, 1 running. worker, PID 17, CPU 0.2 percent, memory 1.5 percent")
+             (lambda () (emacsvox-eat-test--alternate-resize 10 96))
+             table '(:wait 120) '(:speech)
+             (lambda () (emacsvox-eat-test--alternate-resize 14 96))
+             table '(:wait 120) '(:speech)
+             '(:key ?q) (concat "\e[?25h\e[14;1H\e[K" prompt) '(:wait 150)
+             (if (equal prompt "host$ ") '(:speech "host$ ") '(:speech)))))))
+
 (defun emacsvox-eat-test--htop-row (pid cpu command &optional plain)
   "Draw PID with CPU usage and COMMAND, highlighted unless PLAIN."
   (let ((line (format "%7d user        20   0 17652  8072  6808 S %5s  1.2  0:00.00 %s"

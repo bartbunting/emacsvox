@@ -112,8 +112,12 @@
            :explanations ((mixer-control . "Control selected for speech")))
     (htop :label "htop" :reason process-selection :prompt-only t
           :observe emacsvox-eat--htop-display :key emacsvox-eat--htop-key
-          :result emacsvox-eat--htop-result :describe emacsvox-eat--htop-describe
+          :result emacsvox-eat--htop-result :describe emacsvox-eat--process-describe
           :explanations ((process-selection . "Selected process confirmed")))
+    (top :label "top" :reason process-table :prompt-only t
+         :observe emacsvox-eat--top-display :key emacsvox-eat--top-key
+         :result emacsvox-eat--top-result :describe emacsvox-eat--process-describe
+         :explanations ((process-table . "Process table confirmed")))
     (mc :label "Midnight Commander" :reason file-selection :prompt-only t :field-feedback t
         :observe emacsvox-eat--mc-display :key emacsvox-eat--mc-key
         :result emacsvox-eat--mc-result :describe emacsvox-eat--mc-describe
