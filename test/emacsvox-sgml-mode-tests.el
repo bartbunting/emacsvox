@@ -97,4 +97,35 @@
           (should (eq 'sgml-delete-tag
                       (plist-get (emacsvox-aural-concrete-plan-facts plan) :code-edit-kind))))))))
 
+(ert-deftest emacsvox-sgml-copies-the-enclosing-tags-speech-marks ()
+  "Leave the first name public and protect only the generated inner copy."
+  (require 'emacsvox-test-speech)
+  (dolist (mode '(sgml-mode html-mode))
+    (dolist (command '(sgml-close-tag sgml-slash))
+      (with-temp-buffer
+        (funcall mode)
+        (setq-local voice-lock-mode t sgml-quick-keys 'close)
+        (insert "<leafpearjam><" (propertize "leaf" 'personality 'voice-animate)
+                "pear" (propertize "jam" 'personality 'inaudible)
+                " title=\"fruit\">Orange")
+        (save-excursion
+          (search-backward "pear")
+          (overlay-put (make-overlay (point) (+ 4 (point))) 'secret t))
+        (when (eq command 'sgml-slash) (insert "<"))
+        (let* ((last-command-event ?/)
+               (out (emacsvox-test--command-output command))
+               (end (1- (point)))
+               (review (emacsvox-test--command-output
+                        (lambda () (interactive)
+                          (emacsvox-speak-region (- end 11) end)))))
+          (should (string-suffix-p "Orange</leafpearjam>" (buffer-string)))
+          (should (eq (get-text-property (- end 11) 'personality) 'voice-animate))
+          (should (string-search "leaf" (car review)))
+          (should (string-search "hidden password" (car review)))
+          (dolist (result (list review out))
+            (should-not (string-search "jam" (car result)))
+            (dolist (part (list (car result) (nth 2 result) (nth 3 result)))
+              (should-not (string-search "pear" part))))
+          (should-not (get-text-property 6 'emacsvox-aural--password-source)))))))
+
 (provide 'emacsvox-sgml-mode-tests)

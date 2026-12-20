@@ -34,6 +34,7 @@
 (require 'emacsvox-preamble)
 (require 'sgml-mode)
 (require 'emacsvox-aural-submission)
+(require 'emacsvox-advice-editing)
 (require 'emacsvox-aural-provider-workflows)
 
 ;;;  advice interactive commands 
@@ -57,6 +58,31 @@
 
 (emacsvox-sgml--define-navigation-advice
     (sgml-skip-tag-forward sgml-skip-tag-backward))
+
+(defun emacsvox-sgml--close-tag (original)
+  "Keep speech marks on the matching name inserted by ORIGINAL.
+Both the explicit command and automatic slash can close an element.
+Leave comments, empty tags and commands with no insertion alone."
+  (let ((tick (buffer-chars-modified-tick)))
+    (prog1 (funcall original)
+      (when (and (/= tick (buffer-chars-modified-tick)) (eq (char-before) ?>))
+        (save-match-data
+          (save-excursion
+            (when-let* ((end (1- (point)))
+                        (close (search-backward "</" (pos-bol) t))
+                        (tag (car (last (sgml-get-context))))
+                        (name (sgml-tag-name tag))
+                        (from (1+ (sgml-tag-start tag)))
+                        (to (+ from (length name)))
+                        ((and (<= to close)
+                              (equal name (buffer-substring-no-properties from to))
+                              (equal name (buffer-substring-no-properties (+ close 2) end)))))
+              (emacsvox--restore-inserted-masks
+               (+ close 2) (emacsvox-aural-source-substring from to))
+              (emacsvox--restore-inserted-voices
+               (+ close 2) end (buffer-substring from to)))))))))
+
+(advice-add 'sgml-close-tag :around #'emacsvox-sgml--close-tag)
 
 (defun emacsvox--advice-sgml-slash-around (original &rest args)
   "Echo a slash only if ORIGINAL inserted text for ARGS.
