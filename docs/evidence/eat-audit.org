@@ -1141,8 +1141,10 @@ in semi-character mode with automatic speech on.
     multiplexer. Run =echo first && sleep 3 && echo last=. Listen
     for “first” during the pause and the prompt once at the end.
     Compare ~C-e S r~ choices with =seq 1 12 && sleep 3= in a pane
-    tall enough to show all twelve lines. Check that progress bars
-    stay quiet and a question after long output remains audible.
+    tall enough to show all twelve lines. Listen for progress
+    milestones without the characters that fill the bar. Check
+    that a question replacing the bar remains audible with
+    progress off.
 14. Try [[file:../manual/chapters/eat.org::*Work at a Python or psql prompt][Python or psql]]. Check “Continuation”, an error followed by the
     ready prompt and the first command after interrupting a reply.
     For a long query, check the first page and the prompt after ~q~.

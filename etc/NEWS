@@ -44,9 +44,16 @@ When you hear “Permission requested”, press ~C-e q t~ to hear the
 program's message. Background monitoring can give a cue without
 reading that message aloud.
 
-In EAT and Ghostel, ~C-e S~ changes speech for the current terminal.
-Press ~w~ to save foreground speech, background monitoring, prompt
-feedback, detail and running output as defaults for both packages.
+In EAT and Ghostel, you hear percentages from visible progress bars
+and short status lines, including in recognised tmux and GNU Screen
+windows. Press ~C-e S g~ to choose Off, Milestones, Periodic or
+Detailed. Milestones is the default. Press ~C-e S i~ to set the
+interval for Periodic. Use ~C-e q t~ for the latest reading or
+question, even with progress off.
+
+~C-e S~ changes speech for the current terminal. Press ~w~ to save
+foreground speech, background monitoring, prompt feedback, detail,
+running output and both progress settings for EAT and Ghostel.
 Local overrides remain in effect.
 
 Ghostel 0.69.0 can display text that a program asks the terminal to
@@ -67,10 +74,9 @@ return to the database prompt.
 
 By default, you hear new lines in short groups while a command runs
 in EAT, including inside recognised tmux and GNU Screen windows.
-Redrawn progress bars stay quiet. You hear a completed line that
-replaces a percentage on the same row. Press ~C-e S r~ to choose
-occasional updates from the latest line or all observed lines in
-order. Press ~w~ in the shared terminal menu to save all five defaults.
+You hear a completed line or question that replaces a percentage.
+Press ~C-e S r~ to choose occasional updates from the latest line
+or all observed lines in order.
 
 Editing and output follow recognised tmux and GNU Screen windows
 automatically. Choose each separately with ~C-e S t~ and ~C-e S o~.
@@ -88,10 +94,12 @@ Use ~C-e q a 4~ to choose Nano manually and ~C-e q a 3~ to restore
 Automatic. The first three profile keys are unchanged.
 
 In EAT and Ghostel, Linux =top= opens with the total and running task
-counts and the first visible process. Scroll to hear the process at
-the top of the list. In =htop= you hear the highlighted process.
-Both read the program name, PID, CPU and memory percentages and stay
-quiet during automatic refreshes. Press ~C-e q b~ for the visible
+counts and the first visible process. Right and Left scroll sideways
+and announce the first column. Down and Up keep reading the process
+at the top of the list when the PID scrolls out of view.
+In =htop= you hear the highlighted process. Both read the visible
+name, PID, CPU and memory percentages and stay quiet during
+automatic refreshes. Press ~C-e q b~ for the visible
 command and arguments along with the figures. Speech text logs can
 include the arguments you read.
 

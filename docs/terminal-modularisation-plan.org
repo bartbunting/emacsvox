@@ -25,6 +25,9 @@ the internal text viewer without changing the application profile.
 The [[file:evidence/terminal-modularisation.org::*Separating lifecycle decisions][lifecycle checks]] now run without a terminal or speech server.
 The [[file:evidence/terminal-modularisation.org::*Multiplexer decisions and output collection][multiplexer and output checks]] cover command routing, review and
 how marked prompts, paste echoes and progress rows affect speech.
+[[file:evidence/ghostel.org::*How the integration works][Ghostel]] now uses the same readers as EAT. The [[*Shell replies and progress][shared progress reader]]
+combines visible percentages and questions with direct program
+reports and shell results.
 The [[file:evidence/terminal-modularisation.org::*Vterm with its own keys and speech][Vterm trial]] uses real keys and speech.
 Listening is still open.
 
@@ -436,7 +439,14 @@ of how much to say. Preserve the [[file:evidence/eat-audit.org::*Running command
   characters per burst. Latest line samples at most once every 1.5
   seconds. With All lines in order, collect up to 256 lines and
   32,000 characters per burst. Bound collection at the source and
-  retain omission notices. Keep progress bars quiet and reviewable.
+  retain omission notices.
+- Use a separate [[file:manual/chapters/eat.org::*Read output and follow progress][progress preference]] for percentages, including
+  those on recognised bars. Collectors supply visible rows. Only
+  the adapter needs to interpret a terminal's program reports.
+  The [[file:../lisp/terminal/emacsvox-eat-program.el][shared reader]] resolves the active task and decides when the
+  next reading is due. The scheduler owns the timer and rechecks
+  focus when it fires. Presentation applies the current verbosity
+  and progress settings before submitting speech.
 - Reserve room for a question and include its unspoken explanation,
   even on a progress row. Test the full SSH host-key warning,
   fingerprint and question without matching the program name.
@@ -630,10 +640,12 @@ remain in that category. Names below omit =emacsvox-eat--=. The
 - *Progress* owns =progress-tail=, =collected-meter-width= and
   =needs-meter-p=. It can suggest where to resume after a repaint.
 - *Program status* owns =emacsvox-terminal--program= and
-  =emacsvox-terminal--program-announced=. An adapter selects a task
-  and supplies its report to the [[file:../lisp/terminal/emacsvox-eat-program.el][shared reader]]. The scheduler can
-  use the report without waiting for visible output. Review includes
-  the program's message.
+  =emacsvox-terminal--program-announced=. Keep one current task for
+  the active display. A program's numeric report takes precedence
+  over a visible percentage. A matching question can supply the
+  spoken words. Review includes the program's own message. Retire
+  a reading when its row disappears and keep explicit results
+  through the matching shell return.
 - *Shell* owns =alternate-submission= for replies. A page turn
   has a separate action and cannot consume a pending shell reply.
 - *Activity* attaches the reader's field to the active view, applies

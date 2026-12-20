@@ -131,7 +131,7 @@ earlier work on the application readers.
   paints stay pending. Review uses the captured screen. Hidden
   buffers can defer rendering, so background counts describe
   observed changes and can miss activity.
-- The five defaults under ~C-e S w~ cover both packages. A local
+- The seven defaults under ~C-e S w~ cover both packages. A local
   override survives a save elsewhere. Profile and alternate-screen
   choices stay local. No new configuration file is required.
 
@@ -141,7 +141,8 @@ A fresh graphical Emacs started Emacsvox and then Ghostel from the
 installed package. Another session loaded both terminals. The tests
 checked menu discovery, changes in the source buffer from frozen
 review, and the effect of saving to a disposable Custom file.
-A new Emacs loaded all five changed defaults in both terminal modes.
+A new Emacs loaded all seven changed defaults in both terminal modes,
+including Detailed progress and a 30-second interval for Periodic.
 In a separate first-use test with no module, the ordinary Emacsvox
 question reader spoke Ghostel's download, compile and skip choices.
 Choosing skip left the module absent.
@@ -176,10 +177,11 @@ parses OSC 9;4 progress and OSC 7501 program status. A test listener
 received an ordinary OSC 777 notification. Once OSC 7501 reporting
 began, Ghostel suppressed a duplicate notice and competing OSC 9;4
 progress. The adapter keeps a child task's question available while
-its parent reports progress. The [[file:../../lisp/terminal/emacsvox-eat-program.el][shared reader]] retains one report
-for ~C-e q t~ and frozen review. Automatic feedback uses a percentage
-or a fixed description of the state. Visible questions still reach
-the screen reader.
+its parent reports progress. The [[file:../../lisp/terminal/emacsvox-eat-program.el][shared reader]] combines that report
+with visible progress, questions and the shell's result. It keeps
+one task for the active display. A visible question can replace a
+generic request for input. The program's message remains available
+through ~C-e q t~ and frozen review.
 
 An offline build with Cargo 1.97.1 in a local Ghostel terminal
 reported 0, 33 and 66 percent, then cleared its indicator. Emacsvox
@@ -188,6 +190,27 @@ indicator cleared before the next percentage was due. With
 ~NO_COLOR=1~ the same build sent no reports. Synthetic OSC 9;4 and
 OSC 7501 reports arrived directly. Neither reached Ghostel through
 the default layouts tested with tmux 3.6 and GNU Screen 4.09.01.
+
+Visible progress worked directly and in each of those multiplexers
+in both terminals. In six fresh graphical sessions, a Bash command
+printed 12 percent, then 15 percent. Milestones spoke 12. Pressing
+~C-e q t~ gave 15 without interrupting later updates. A graphical bar
+at 55 percent reached speech. A question replaced 80 percent before
+it was due. The question reached speech once and the pending reading
+stayed silent.
+
+In all six sessions a second command left “10%” above “Done” as the
+prompt returned. With progress off, speech gave “Done” and the prompt
+once. With Milestones it also gave the percentage once. The
+[[file:../../test/emacsvox-eat-shell-tests.el][shell replays]] cover both settings.
+
+In direct Ghostel, a program reported “Working” and printed
+“Downloading 15%”. Speech gave “Downloading, 15 percent”. The next
+write both reported and displayed 45 percent. Speech gave it once.
+A permission report and a visible “Publish?” produced one question
+cue and the visible question. Pressing ~C-e q t~ also gave the
+program name, the reason for waiting and the report's message.
+The explicit result and the returned prompt each reached speech once.
 
 A separate Bash check in graphical Emacs sent 16, 19, 38 and 65
 percent in quick succession. The first and last reached speech
@@ -220,14 +243,44 @@ sequence for two Down keys and one Up. Opening frozen review briefly
 resized the list. Closing review and quitting still produced the
 original prompt.
 
+In the same six sessions used for visible progress, Right scrolled
+the PID off screen. Speech identified User as the first column.
+Down read the next named job with its CPU and memory figures. Up
+returned to the original job. Left restored PID and another Down
+included the visible ID. All 36 process and column announcements and
+24 progress, review and question announcements reached Omnivox,
+produced speech frames and completed on the null output.
+
+The first movement after reducing and restoring the height reached
+speech in both terminals. Horizontal and vertical arrows also gave
+feedback at ten widths per terminal, from 35 to 81 columns in EAT
+and 36 to 82 in Ghostel. When neither name nor PID fitted, speech
+used the first visible field and any CPU and memory figures.
+Hiding or revealing the command column by resizing stayed quiet
+when the same PID remained first.
+
+In side-by-side splits, tmux left the hidden cursor on the divider
+after filling the last row of the left pane. Both terminals kept
+reading the process list there. Switching to the shell on the right
+and back with ~C-b o~ gave the pane positions and window names.
+Down then read the next PID. GNU Screen also read the list in its
+left region. The arrow and progress checks in these four splits
+reached Omnivox and completed on the null output.
+
+For longer replays, avoid filtering with =top -p= on this build.
+With 20 test PIDs, the open file count for =top= in Ghostel grew
+to the limit of 1,024. The clock disappeared and the list emptied
+even though the jobs were still running. Repeating the same keys
+without the PID filter kept the count at eight.
+
 The [[file:../../test/emacsvox-eat-htop-tests.el][process replays]] also cover a refresh that arrived before Down
 but settled afterwards. Speech waits for a newer observation. The
 character mode checks used ~c~ in =top= to display the command line.
 ~C-e q b~ then read the same visible arguments in live and frozen
 review. A filter matching no processes produced the zero counts.
-Batch output from =top -b= remained ordinary shell output. All 52
-process and count readings across these compiled =top= runs reached
-Omnivox, produced speech frames and completed on the null device.
+Batch output from =top -b= remained ordinary shell output. The
+original 52 process and count readings reached Omnivox, produced
+speech frames and completed on the null device.
 
 In a separate check, Up in line mode moved point in Emacs. After
 ~C-c C-j~, the first Down scrolled =top= in both terminals. EAT
@@ -288,12 +341,13 @@ directories. Run this from the repository root with current byte-code.
   -f ert-run-tests-batch-and-exit
 #+end_src
 
-All six native tests passed on Emacs 30.2 and 31.0.90 with Ghostel
+All eight native tests passed on Emacs 30.2 and 31.0.90 with Ghostel
 0.69.0. They use Ghostel's process-free terminal and disable module
 installation. They check key encoding, literal Control-e,
 shell marks, synchronised output, a hidden cursor, review, resize,
 line mode and buffer reuse. They also cover finder movement, =top=,
-both status protocols, child tasks and acknowledgement of results.
+visible progress in three layouts, a simultaneous question and
+report, both status protocols, child tasks and acknowledgement of results.
 Repeat the keyboard checks when changing the redraw or input path.
 
 * Integration opportunities
@@ -331,7 +385,8 @@ to an already painted frame.
 2. Run =less /etc/services=. Press ~RET~, ~SPC~, then ~q~.
    Listen for the one new line and the new page without the footer.
 3. Run =top= and listen for the counts and first process. Wait
-   through a refresh, then press Down and Up. Check the first
+   through a refresh. Press Right for “First column, User”. Try
+   Down and Up, then Left for “First column, PID”. Check the first
    visible process with ~C-e q b~ and quit with ~q~.
 4. In a disposable tmux session, split with ~C-b "~. Switch with
    ~C-b o~ and check ~C-e q w~. Open Vim in one pane and listen for
@@ -339,7 +394,16 @@ to an already painted frame.
 5. Open ~C-e S~, check the shared menu name and leave with ~q~.
    Check the same controls in EAT. Use Save only to change the
    defaults for both packages.
-6. Try the following in Bash directly in Ghostel at normal detail.
+6. At normal detail with Milestones selected, try this in Bash,
+   directly and inside tmux or GNU Screen.
+
+   #+begin_src sh
+   printf '10%%' && sleep 2 && printf '\r45%%' && sleep 2 && echo
+   #+end_src
+
+   Listen for “10 percent”, “45 percent” and the prompt. Try
+   ~C-e q t~ during a pause to hear the latest reading.
+7. Try the following in Bash directly in Ghostel at normal detail.
    It simulates a permission request. It publishes nothing.
 
    #+begin_src sh

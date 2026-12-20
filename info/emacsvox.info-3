@@ -424,29 +424,30 @@ the terminal has focus.
 13.3 Follow progress and requests for input
 ===========================================
 
-Some programs report progress directly to Ghostel, even when the screen
-stays the same.  For example, a long ‘cargo build’ can report
-percentages.  Press ‘C-e q t’ to hear the latest report.  “Working”
-means the program gave no percentage.  If there is no report, this key
-reads the last status Emacsvox retained from the terminal.
+Ghostel and EAT share the same *note progress feedback: (emacsvox)EAT
+Automatic Feedback.  Both can read percentages from a changing line or a
+progress bar.  With foreground speech on at normal or verbose detail,
+you hear milestones by default.  Press ‘C-e S g’ to change how often you
+hear updates.
 
-   With foreground speech on at normal or verbose detail, you hear a
-percentage after an advance of at least ten percentage points.  Emacsvox
-speaks at most one update every second and a half, using the latest
-figure.  A final step to 100 percent can be smaller.  An explicit result
-gives “Task completed” or “Task failed”.  A progress bar can disappear
-when you cancel a command, so clearing the bar alone stays silent.
+   Some programs also report directly to Ghostel, even when the screen
+stays the same.  For example, a long ‘cargo build’ can report
+percentages.  When a program both prints and reports a percentage,
+Emacsvox reads it once.  An explicit result gives “Task completed” or
+“Task failed”.  Clearing the progress bar alone stays silent.
 
    When a program needs you, listen for a short cue and the reason, such
-as “Permission requested”.  At terse detail you still hear requests and
-failures.  If you hear “Progress paused”, press ‘C-e q l’ to check the
-cursor row for instructions.
+as “Permission requested”.  If the question appears on screen at the
+same time, you can hear the question directly.  At terse detail you
+still hear requests and failures.  If you hear “Progress paused”, press
+‘C-e q l’ to check the cursor row for instructions.
 
-   Press ‘C-e q t’ to hear the program's message before you respond.
-This key sends nothing to the program.  In *note frozen review:
-(emacsvox)EAT Screen Review., press ‘t’ to hear the report captured when
-you opened the copy.  If speech logging includes text, it can record the
-message you review.
+   Press ‘C-e q t’ for the latest percentage, question or status,
+including the program's own message.  “Working” means there is no
+percentage yet.  This key sends nothing to the program.  In *note frozen
+review: (emacsvox)EAT Screen Review., press ‘t’ to hear the report
+captured when you opened the copy.  If speech logging includes text, it
+can record the message you review.
 
    Press ‘C-e q m’ to toggle *note background monitoring: (emacsvox)EAT
 Feedback Preferences.  When it is on, a request or result can give a cue
@@ -454,9 +455,11 @@ while you work in another buffer.  When you return, you hear the unread
 count.  Press ‘C-e q t’ for details.  Percentage reports alone give no
 background cue.
 
-   Many programs only print text.  A multiplexer such as tmux or GNU
-Screen can also filter out reports.  Emacsvox still follows visible
-output and reads questions it recognises on the screen.
+   Inside tmux or GNU Screen, the multiplexer can filter out direct
+reports.  Leave alternate-screen output on Automatic in a recognised
+window.  You can still hear visible percentages and questions in the
+active pane.  A program that sends only a filtered report can stay
+quiet.
 
 13.4 Review output and work in a pane
 =====================================
@@ -468,9 +471,11 @@ Press ‘C-e q b’ to hear the active page, pane or question again.
 
    Run ‘top’ on GNU/Linux to hear the task counts and first visible
 process.  Press Down to scroll by one row and hear the process now at
-the top.  In ‘htop’ the arrows move a highlight, and you hear the
-selected process.  Both programs stay quiet during automatic refreshes.
-Press ‘C-e q b’ for the visible command and figures or ‘q’ to quit.
+the top.  Right and Left scroll sideways and announce the first visible
+column.  Up and Down keep reading the visible fields.  In ‘htop’, Up and
+Down move a highlight and you hear the selected process.  Both programs
+stay quiet during automatic refreshes.  Press ‘C-e q b’ for the visible
+command and figures or ‘q’ to quit.
 
    In tmux, split with ‘C-b "’ (double quote) and move to the next pane
 with ‘C-b o’.  Listen for the position and window name.  Press ‘C-e q w’
@@ -496,9 +501,9 @@ Screen Review. for more commands.
 Press ‘C-e S’ to open the EAT and Ghostel settings for this terminal.
 For example, press ‘p’ to choose prompt feedback or ‘r’ to choose how to
 hear output while a command runs.  Use ‘w’ only if you want to *note
-save the five shared defaults: (emacsvox)EAT Feedback Preferences. for
-both packages.  To pause automatic interpretation temporarily, press
-‘C-e q z’.  Press it again to resume.
+save the shared defaults: (emacsvox)EAT Feedback Preferences. for both
+packages.  To pause automatic interpretation temporarily, press ‘C-e q
+z’.  Press it again to resume.
 
    When Ghostel detects a password request, its default handler asks for
 the password in the Emacs minibuffer.  Check where input will go before
@@ -5364,7 +5369,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * Agent Shell, hearing a conversation on two devices: Agent Shell Speech And Privacy.
                                                               (line  36)
 * alsamixer, EAT:                        EAT Full-screen Applications.
-                                                              (line 582)
+                                                              (line 594)
 * alternate screen, EAT:                 EAT Full-screen Applications.
                                                               (line   6)
 * application feedback, unexpected:      Feedback Differs Between Buffers.
@@ -5386,7 +5391,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * audio formatting:                      Context-Sensitive Interaction.
                                                               (line  15)
 * audio mixer, EAT:                      EAT Full-screen Applications.
-                                                              (line 582)
+                                                              (line 594)
 * auditory icon, meaning:                Presentation Resource Terms.
                                                               (line   6)
 * Aural Doctor:                          Presentation Troubleshooting.
@@ -5422,7 +5427,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * character speech rate:                 Reading Scope And Punctuation.
                                                               (line  43)
 * checklists, EAT:                       EAT Full-screen Applications.
-                                                              (line 528)
+                                                              (line 540)
 * clipboard security, EAT:               EAT Clipboard Trust. (line   6)
 * clipboard, exchanging text:            Copying Through The Clipboard.
                                                               (line   6)
@@ -5448,7 +5453,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * Context-Sensitive Interaction:         Context-Sensitive Interaction.
                                                               (line   6)
 * continuation prompts, EAT:             EAT Automatic Feedback.
-                                                              (line 144)
+                                                              (line 161)
 * continuous reading:                    Reading From Point.  (line   6)
 * Control, key notation:                 Emacs Key Notation.  (line   6)
 * copy and paste:                        Finding Editing Tasks.
@@ -5475,7 +5480,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * diagrams, following a flowchart:       Browsing Structure.  (line  53)
 * dialog, EAT:                           EAT Full-screen Applications.
-                                                              (line 528)
+                                                              (line 540)
 * did my change succeed:                 Unconfirmed Speech Changes.
                                                               (line   6)
 * directories, browsing:                 Working With Files.  (line   6)
@@ -5494,7 +5499,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * EAT input modes:                       EAT Input Modes.     (line   6)
 * EAT patch warning:                     EAT Full-screen Applications.
-                                                              (line 661)
+                                                              (line 673)
 * EAT review commands:                   EAT Screen Review.   (line   6)
 * EAT shell integration:                 EAT Shell Integration.
                                                               (line   6)
@@ -5522,7 +5527,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * file modification time:                Browsing Files With Dired.
                                                               (line   6)
 * file panels, EAT:                      EAT Full-screen Applications.
-                                                              (line 479)
+                                                              (line 491)
 * file size, hearing:                    Browsing Files With Dired.
                                                               (line   6)
 * filenames, entering:                   Filenames And Example Commands.
@@ -5553,7 +5558,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * Ghostel terminal emulator:             Ghostel Terminal Access.
                                                               (line   6)
 * git add -p, EAT:                       EAT Full-screen Applications.
-                                                              (line 560)
+                                                              (line 572)
 * glossary:                              Emacsvox Terminology.
                                                               (line   6)
 * GNU nano, EAT:                         Nano in EAT.         (line   6)
@@ -5618,7 +5623,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * mark, meaning:                         Editing Terms.       (line   6)
 * mc, EAT:                               EAT Full-screen Applications.
-                                                              (line 479)
+                                                              (line 491)
 * menu items, reading by word or character: Returning From Settings.
                                                               (line  89)
 * Mermaid flowcharts:                    Browsing Structure.  (line  53)
@@ -5627,7 +5632,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * messaging:                             Messaging.           (line   6)
 * Meta, key notation:                    Emacs Key Notation.  (line   6)
 * Midnight Commander, EAT:               EAT Full-screen Applications.
-                                                              (line 479)
+                                                              (line 491)
 * MIME parts, Notmuch:                   Notmuch Messages And Attachments.
                                                               (line   6)
 * minibuffer:                            Answering Emacs Prompts.
@@ -5741,14 +5746,16 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * programming:                           Editing Code.        (line   6)
 * progress, Ghostel:                     Ghostel Terminal Access.
                                                               (line  71)
+* progress, terminal:                    EAT Automatic Feedback.
+                                                              (line  45)
 * prompts, answering:                    Answering Emacs Prompts.
                                                               (line   6)
 * proofreading, spoken text:             Reading Without Moving Point.
                                                               (line   6)
 * psql, database prompts in EAT:         EAT Automatic Feedback.
-                                                              (line 144)
+                                                              (line 161)
 * Python, interactive prompts in EAT:    EAT Automatic Feedback.
-                                                              (line 144)
+                                                              (line 161)
 * quiet speech, settings menu:           Reading Scope And Punctuation.
                                                               (line  43)
 * quotation levels, mail:                Sounds And Space.    (line  96)
@@ -5868,7 +5875,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line  65)
 * SSH, EAT:                              EAT Input Modes.     (line   6)
 * staging changes, EAT:                  EAT Full-screen Applications.
-                                                              (line 560)
+                                                              (line 572)
 * starting Notmuch:                      Starting Notmuch.    (line   6)
 * startup palette:                       Saving And Startup.  (line   6)
 * startup selection:                     Speech And Settings Terms.
@@ -5953,7 +5960,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * unwanted sound:                        Finding Voice Tasks. (line   6)
 * upgrading EAT:                         EAT Full-screen Applications.
-                                                              (line 661)
+                                                              (line 673)
 * uppercase keys:                        Emacs Key Notation.  (line   6)
 * Vim command results:                   Vim search and command results.
                                                               (line   6)
@@ -5996,7 +6003,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * which voice setting to change:         Choosing A Presentation Change.
                                                               (line   6)
 * whiptail, EAT:                         EAT Full-screen Applications.
-                                                              (line 528)
+                                                              (line 540)
 * why did it paste a filename:           Finding Problem Tasks.
                                                               (line   6)
 * widgets, Notmuch Hello:                Notmuch Hello And Searches.

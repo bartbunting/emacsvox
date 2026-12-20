@@ -141,8 +141,11 @@ slower redraw.
   must never sound like a ready shell.
 - *Running output.* Read completed lines in short groups while the
   program works. Offer occasional updates from the newest line or
-  ordered delivery for longer output. Keep questions audible and skip
-  redraws of graphical progress bars in all three modes.
+  ordered delivery for longer output. Keep questions audible.
+- *Progress.* In EAT and Ghostel, read percentage milestones from
+  a changing row or a program report. Leave graphical fill for
+  review. Offer periodic updates, more detail or silence separately
+  from the choice of running output.
 - *Document reading.* Opening a pager or advancing a page reads the visible
   document once, excluding the pager prompt, confirmed filler and any
   multiplexer status lines. At the navigation prompt, Enter or Down
@@ -179,6 +182,12 @@ cut through a wide cell, an ambiguous shared caption or more than eight
 layers. A recognised outer status line can remain in the view. Use
 =emacsvox-eat--application-area= to exclude it from the application.
 Vim's own splits and status lines belong inside these bounds.
+
+In a numbered tmux window, a hidden cursor can land on the vertical
+divider just after the last cell of the pane on its left. Keep that
+pane when its full last row ends at the cursor. A visible cursor in
+the same place needs a highlighted prompt filling that row. Exclude
+the divider and everything to its right in both cases.
 
 A confirmed switch ends the old interaction even if both windows show
 identical prompts. Compare window numbers and bounds from the outside
@@ -610,6 +619,27 @@ question. A matching shell prompt closes the reply and is presented
 once after any remaining lines. Keep these rules independent of program
 names and package-manager messages.
 
+** Percentages and program reports
+
+Look for a changing percentage at the cursor or a single progress
+bar below it. Exclude input echo, cells marked as concealed by the
+terminal, neighbouring panes and status lines. Inside tmux or GNU
+Screen, require a matching submission in the active area. A program
+report can be filtered before it reaches the terminal, so visible
+progress needs to work on its own.
+
+Use a program's numeric report when it has one. A report that says
+only “Working” can take its figure from the display. Keep one timer
+for the latest change. An unanswered question takes priority over
+the next percentage. When the question also explains a program
+alert, read the visible words once and retain the report details
+for ~C-e q t~. Reading the status leaves future updates enabled.
+
+A new command, pane or application can invalidate earlier readings.
+Reaching 100 percent or erasing a progress bar cannot establish
+success. An explicit result can arrive before the shell prompt.
+If the shell confirms the same outcome, announce it only once.
+
 ** Questions in shell output
 
 The main screen already reads unfinished output. Inside a multiplexer,
@@ -871,6 +901,14 @@ first row as the table sorts. Read that row once after a delivered
 scroll key and a fresh observation. A repaint already waiting to be
 spoken when the key arrived cannot confirm the result. Refreshes
 alone stay quiet.
+
+Right and Left scroll the table horizontally. Report the new
+leading column when it changes. A hidden PID is normal after
+Right. Continue reading the process name and any visible figures
+after a vertical scroll. When the command column is too far to
+the right, use the visible PID and figures. If both the name and
+PID are out of view, read the leading field and any visible CPU
+and memory figures. Never carry a field across rows to fill a gap.
 
 * Follow files in Midnight Commander
 

@@ -10202,9 +10202,9 @@ may finish. When you return or turn speech back on@comma{} Emacsvox starts
 with fresh output. This also applies to an embedded EAT terminal in
 Eshell. Ordinary Eshell output keeps its own speech behaviour.
 
-If a program adds “20%” to a line it started while you were away@comma{} you
-hear “20%”. If it replaces the line with “Progress 20%”@comma{} you can hear
-the whole update. Press @kbd{C-e q l} to read the cursor row for context.
+If a program adds text to a line it started while you were away@comma{} you
+hear only the addition. If it replaces the line with “Progress 20%”@comma{}
+your progress setting applies. Press @kbd{C-e q l} for the full cursor row.
 
 If a menu starts on the main screen while you are away@comma{} Emacsvox
 leaves the earlier question silent. You hear the selected choice if
@@ -10214,13 +10214,19 @@ different choice or press @kbd{C-e q s} to read the screen for context.
 @subsection Read output and follow progress
 
 @kindex C-e S r (EAT)
+@cindex progress, terminal
+@kindex C-e S g (terminal progress)
+@kindex C-e S i (periodic interval)
+@kindex C-e q t (terminal status)
 @vindex emacsvox-eat-running-output
+@vindex emacsvox-eat-progress-feedback
+@vindex emacsvox-eat-progress-interval
 
 With foreground speech on at normal or verbose detail@comma{} you hear new
 lines as a command runs. Try @code{echo first && sleep 3 && echo last}.
 You should hear “first” during the pause and “last” before the prompt.
-The same setting applies in ordinary EAT and in recognised @code{tmux} and
-GNU Screen windows with @ref{EAT Full-screen Applications,alternate-screen output,,emacsvox,} enabled.
+The same settings apply in EAT and @ref{Ghostel Terminal Access,Ghostel,,emacsvox,}@comma{} including recognised
+@code{tmux} and GNU Screen windows with @ref{EAT Full-screen Applications,alternate-screen output,,emacsvox,} enabled.
 
 Press @kbd{C-e S r} to choose Running output for this terminal.
 
@@ -10239,10 +10245,6 @@ Emacsvox collects up to 256 lines and 32@comma{}000 characters per burst
 and reports omissions.
 @end itemize
 
-These choices set @code{emacsvox-eat-running-output}. Press @kbd{w} in the EAT
-menu to @ref{EAT Feedback Preferences,save your defaults,,emacsvox,}. Questions and recognised prompts
-keep their own feedback.
-
 On the main screen@comma{} Emacsvox joins wrapped output and can follow
 repeated lines even after they scroll off screen. You need no extra
 scrollback. Emacsvox skips wrapped input and empty placeholders when
@@ -10250,12 +10252,38 @@ reading output. You can hear a request for input before the program
 prints a newline. In a multiplexer@comma{} Emacsvox needs enough of the
 previous display to recognise the next group of lines.
 
-Automatic speech skips redrawn progress bars. You can still hear
-messages such as “Unpacking” and “Setting up” while a bar changes.
-A percentage on its own can be spoken as a status update. If the
-program erases it and writes a completed line or a question on the
-same row@comma{} you hear the replacement. Emacsvox limits how often it
-speaks changing status text. Use @ref{EAT Screen Review,screen review,,emacsvox,} to check the display.
+While a package manager redraws a progress bar@comma{} you can hear the
+percentage as well as lines such as “Unpacking” and “Setting up”.
+Emacsvox reads the number from a recognised bar or a short status
+line such as “Downloading 40%”. It skips the characters that fill
+the bar. Press @kbd{C-e q t} to check the latest reading without sending
+a key to the program. You still hear later updates.
+
+Press @kbd{C-e S g} to choose Progress feedback independently of Running
+output. For either setting@comma{} you can choose a different value in
+each terminal.
+
+@itemize
+@item
+Press @kbd{1} for Off to check progress only on request.
+@item
+Press @kbd{2} for Milestones@comma{} the default. You hear the first reading
+of at least ten percent@comma{} then advances of ten percentage points
+or more. Updates are at least a second and a half apart. The
+final step to 100 percent can be smaller.
+@item
+Press @kbd{3} for Periodic. You hear the first positive reading@comma{} then
+the latest change at the interval you choose. The default is
+five seconds. Use @kbd{C-e S i} to choose 2@comma{} 5@comma{} 10 or 30 seconds.
+@item
+Press @kbd{4} for Detailed to hear changes up to twice a second.
+@end itemize
+
+If a question replaces a progress bar@comma{} you hear the question even
+with progress off. A percentage can disappear before the next update
+is due. Even at 100 percent@comma{} wait for the command's result to learn
+whether it succeeded. See @ref{EAT Shell Integration,shell integration and command status,,emacsvox,}.
+Press @kbd{w} in the terminal menu to @ref{EAT Feedback Preferences,save your choices,,emacsvox,}.
 
 When reading a row@comma{} speech omits runs of three or more horizontal box-drawing
 strokes separated from surrounding text by spaces@comma{} while retaining figures
@@ -10552,7 +10580,8 @@ Open a read-only frozen copy for line-by-line review.
 @item C-e q x
 Read the visible Vim selection.
 @item C-e q t
-Repeat the last retained status@comma{} including an editor message or prompt.
+Check progress@comma{} a waiting question or the last retained
+status@comma{} such as an editor message or prompt.
 @item C-e q p
 Speak the last identified shell prompt.
 @item C-e q i
@@ -10703,6 +10732,12 @@ Automatic prompt feedback needs foreground speech.
 @kbd{r} chooses @ref{EAT Automatic Feedback,running output,,emacsvox,} in short groups@comma{} as occasional updates
 from the latest line or with all observed lines in order.
 @item
+@kbd{g} chooses @ref{EAT Automatic Feedback,progress feedback,,emacsvox,} for percentages. Choose Off@comma{}
+Milestones@comma{} Periodic or Detailed.
+@item
+@kbd{i} sets the interval used by Periodic. It leaves the current
+progress choice in effect.
+@item
 @kbd{a} opens the same application profile choices as @kbd{C-e q a}.
 @item
 @kbd{t} chooses when to follow typing@comma{} movement@comma{} deletion@comma{} shell history
@@ -10726,9 +10761,9 @@ Vim word that are off screen. These settings apply across Emacsvox.
 Press @kbd{q} to return to the terminal menu.
 
 Press @kbd{w} to save the current terminal's foreground speech@comma{} monitoring@comma{}
-prompt feedback@comma{} verbosity and running output as defaults for both
-EAT and Ghostel. Customize saves these five values together. Terminals
-with local overrides keep them. Others inherit the new defaults.
+prompt feedback@comma{} verbosity@comma{} running output@comma{} progress feedback and
+periodic interval as defaults for both EAT and Ghostel. Terminals
+with local overrides keep them. Others inherit the saved defaults.
 The application profile and both alternate-screen choices stay local.
 Press @kbd{A} for advanced settings. The shared options in Customize have
 names beginning with @code{emacsvox-eat-}. Press @kbd{q} there to return.
@@ -11437,8 +11472,15 @@ The same process can come first again as @code{top} sorts the list. In
 line mode the arrows move in Emacs. Press @kbd{C-c C-j} to send them to
 @code{top} again.
 
+Right and Left scroll the table sideways. With the usual columns@comma{}
+press Right once to hear “First column@comma{} User”. The process ID is
+now off screen. Up and Down still read the first process@comma{} using
+the fields you can see. Press Left to hear “First column@comma{} PID”.
+If you scroll past the command text@comma{} press Left until the names
+return.
+
 If you run @code{htop}@comma{} you hear the highlighted process on entry. Use
-the same keys to change the selection. Each time you reach another
+Up and Down to change the selection. Each time you reach another
 process@comma{} you hear its program name@comma{} process ID (PID)@comma{} CPU percentage
 and memory percentage. Emacsvox takes the name from the first visible
 word of the command@comma{} skipping the lines connecting processes in tree
@@ -11451,10 +11493,16 @@ the first process in @code{top} or the selected process in @code{htop}. In
 @ref{Reporting Speech Problems,speech text logging,,emacsvox,}@comma{} the log can include any arguments you read.
 Check for private details before sharing a log.
 
-Emacsvox uses the summary and the @code{PID}@comma{} @code{%CPU}@comma{} @code{%MEM} and @code{COMMAND}
-headings in @code{top}. In @code{htop} it needs @code{PID}@comma{} @code{CPU%}@comma{} @code{MEM%} and
-@code{Command}@comma{} the function keys at the bottom and one highlighted
-process. A narrow pane or custom columns can prevent recognition.
+Emacsvox recognises @code{top} by its summary and table headings. If
+the window is too narrow for @code{COMMAND}@comma{} you may hear just the PID
+and figures. If both the ID and name are off screen@comma{} you hear the
+first visible field@comma{} such as the user name@comma{} and any visible CPU
+and memory figures. Press @kbd{C-e q b} to read the visible row.
+Press Right until the command comes into view.
+
+In @code{htop} Emacsvox needs @code{PID}@comma{} @code{CPU%}@comma{} @code{MEM%} and @code{Command}@comma{} the
+function keys at the bottom and one highlighted process. A narrow
+pane or custom columns can prevent recognition.
 Press @kbd{C-e q e} to check what Emacsvox recognised.
 
 Use @kbd{C-e q r} to browse a fixed copy of the screen. In that copy@comma{}
@@ -12117,26 +12165,25 @@ while the terminal has focus.
 @cindex requests for input, Ghostel
 @kindex C-e q t (Ghostel)
 
-Some programs report progress directly to Ghostel@comma{} even when the
-screen stays the same. For example@comma{} a long @code{cargo build} can report
-percentages. Press @kbd{C-e q t} to hear the latest report. “Working”
-means the program gave no percentage. If there is no report@comma{} this
-key reads the last status Emacsvox retained from the terminal.
+Ghostel and EAT share the same @ref{EAT Automatic Feedback,progress feedback,,emacsvox,}. Both can read
+percentages from a changing line or a progress bar. With foreground
+speech on at normal or verbose detail@comma{} you hear milestones by default.
+Press @kbd{C-e S g} to change how often you hear updates.
 
-With foreground speech on at normal or verbose detail@comma{} you hear a
-percentage after an advance of at least ten percentage points.
-Emacsvox speaks at most one update every second and a half@comma{} using
-the latest figure. A final step to 100 percent can be smaller.
-An explicit result gives “Task completed” or “Task failed”.
-A progress bar can disappear when you cancel a command@comma{} so clearing
-the bar alone stays silent.
+Some programs also report directly to Ghostel@comma{} even when the screen
+stays the same. For example@comma{} a long @code{cargo build} can report
+percentages. When a program both prints and reports a percentage@comma{}
+Emacsvox reads it once. An explicit result gives “Task completed”
+or “Task failed”. Clearing the progress bar alone stays silent.
 
 When a program needs you@comma{} listen for a short cue and the reason@comma{}
-such as “Permission requested”. At terse detail you still hear
-requests and failures. If you hear “Progress paused”@comma{} press @kbd{C-e q l}
-to check the cursor row for instructions.
+such as “Permission requested”. If the question appears on screen
+at the same time@comma{} you can hear the question directly. At terse
+detail you still hear requests and failures. If you hear “Progress
+paused”@comma{} press @kbd{C-e q l} to check the cursor row for instructions.
 
-Press @kbd{C-e q t} to hear the program's message before you respond.
+Press @kbd{C-e q t} for the latest percentage@comma{} question or status@comma{} including
+the program's own message. “Working” means there is no percentage yet.
 This key sends nothing to the program. In @ref{EAT Screen Review,frozen review,,emacsvox,}@comma{} press @kbd{t}
 to hear the report captured when you opened the copy. If speech
 logging includes text@comma{} it can record the message you review.
@@ -12146,9 +12193,10 @@ a request or result can give a cue while you work in another buffer.
 When you return@comma{} you hear the unread count. Press @kbd{C-e q t} for details.
 Percentage reports alone give no background cue.
 
-Many programs only print text. A multiplexer such as tmux or GNU
-Screen can also filter out reports. Emacsvox still follows visible
-output and reads questions it recognises on the screen.
+Inside tmux or GNU Screen@comma{} the multiplexer can filter out direct
+reports. Leave alternate-screen output on Automatic in a recognised
+window. You can still hear visible percentages and questions in the
+active pane. A program that sends only a filtered report can stay quiet.
 
 @section Review output and work in a pane
 
@@ -12159,8 +12207,10 @@ Press @kbd{C-e q b} to hear the active page@comma{} pane or question again.
 
 Run @code{top} on GNU/Linux to hear the task counts and first visible
 process. Press Down to scroll by one row and hear the process now at
-the top. In @code{htop} the arrows move a highlight@comma{} and you hear the
-selected process. Both programs stay quiet during automatic refreshes.
+the top. Right and Left scroll sideways and announce the first visible
+column. Up and Down keep reading the visible fields. In @code{htop}@comma{}
+Up and Down move a highlight and you hear the selected process.
+Both programs stay quiet during automatic refreshes.
 Press @kbd{C-e q b} for the visible command and figures or @kbd{q} to quit.
 
 In tmux@comma{} split with @kbd{C-b "} (double quote) and move to the next pane
@@ -12185,7 +12235,7 @@ already scrolled away. See @ref{EAT Screen Review,terminal screen review,,emacsv
 Press @kbd{C-e S} to open the EAT and Ghostel settings for this terminal.
 For example@comma{} press @kbd{p} to choose prompt feedback or @kbd{r} to choose
 how to hear output while a command runs. Use @kbd{w} only if you want to
-@ref{EAT Feedback Preferences,save the five shared defaults,,emacsvox,} for both packages. To pause automatic
+@ref{EAT Feedback Preferences,save the shared defaults,,emacsvox,} for both packages. To pause automatic
 interpretation temporarily@comma{} press @kbd{C-e q z}. Press it again to resume.
 
 When Ghostel detects a password request@comma{} its default handler asks for
