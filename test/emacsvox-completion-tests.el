@@ -1845,12 +1845,13 @@ INITIAL inserts the default as editable input."
          (value (pcase kind ('value marked) ((or 'item 'hidden-item) nil) (_ name)))
          (choice (pcase kind
                    ((or 'item 'item-default) marked)
-                   ('hidden-item (concat (propertize "Private" 'invisible t) "Text"))
+                   ((or 'hidden-item 'hidden-default)
+                    (concat (propertize "Private" 'invisible t) "Text"))
                    (_ name)))
          (prompt (format-prompt "Pick" (and value (if (eq kind 'prompt) marked name))))
          (minibuffer-history (list name))
          (unread-command-events (append (kbd keys) '(7 7)))
-         result reviewed packets)
+         result reviewed packets input-visible)
     (unwind-protect
         (save-window-excursion
           (cl-letf (((symbol-function 'process-send-string) #'ignore)
@@ -1861,7 +1862,10 @@ INITIAL inserts the default as editable input."
                       (lambda ()
                         (add-hook 'minibuffer-exit-hook
                                   (lambda ()
-                                    (setq reviewed (emacsvox-aural--feedback-copy
+                                    (setq input-visible
+                                          (and (< (minibuffer-prompt-end) (point-max))
+                                               (not (invisible-p (minibuffer-prompt-end))))
+                                          reviewed (emacsvox-aural--feedback-copy
                                                     (emacsvox-aural-source-substring
                                                      (point-min) (point-max)))))
                                   nil t))
@@ -1874,9 +1878,14 @@ INITIAL inserts the default as editable input."
                                            (with-current-buffer emacsvox-notifications-buffer
                                              (buffer-string))))))
             (should (string-search "Text" spoken))
-            (if (eq kind 'plain)
-                (should (string-search name spoken))
-              (should-not (string-search "rivate" trace)))
+            (pcase kind
+              ('plain (should (string-search name spoken)))
+              ((or 'hidden-item 'hidden-default)
+               ;; Emacs inserted a plain copy in the editable field.
+               (should input-visible)
+               (should (string-search name reviewed))
+               (should (string-search name spoken)))
+              (_ (should-not (string-search "rivate" trace))))
             (list result spoken)))
       (delete-process tts-speaker-process)
       (kill-buffer emacsvox-notifications-buffer))))
@@ -1906,6 +1915,8 @@ INITIAL inserts the default as editable input."
          (item "M-p C-e l RET")
          (item "? M-<down> M-<down> C-u M-RET C-e l RET")
          (hidden-item "P TAB C-e l RET")
+         (hidden-default "P TAB C-e l RET")
+         (hidden-default "M-p C-e l RET")
          (item-default "P TAB C-e l RET")))
     (ert-info ((format "%s %s" kind keys))
       (should (equal (car (emacsvox-completion-test--default #'completing-read kind keys))

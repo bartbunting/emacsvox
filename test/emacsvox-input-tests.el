@@ -993,7 +993,7 @@ Return the reader's result and the speech and stop events in order."
                       (call-interactively #'emacsvox-speak-line)
                       (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
                     (should emacsvox-aural-presentation-history)
-                    (if property
+                    (if (and property (not (eq property 'invisible)))
                         (progn
                           (should (string-match-p "hidden" (apply #'concat packets)))
                           (should-not (string-match-p
@@ -1269,53 +1269,60 @@ Return the reader's result and the speech and stop events in order."
                 (delete-file emacsvox-aural-diagnostic-log-file)))))
       (delete-process tts-speaker-process))))
 
-(ert-deftest emacsvox-input-graphical-folded-kill-chooser-protects-review ()
-  "Keep the source fold private when recalling or completing an earlier kill."
+(ert-deftest emacsvox-input-graphical-kill-chooser-follows-the-visible-result ()
+  "Compare a recalled or completed entry with the selected text after insertion."
   (skip-unless (display-graphic-p))
   (require 'org)
-  (let* ((tts-speaker-process (make-pipe-process :name "private-kill" :noquery t))
-         (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
-         (emacsvox-use-icons nil) (emacsvox-speak-messages t)
-         (completion-styles '(basic)) (completion-auto-select nil)
-         (interprogram-cut-function nil) (interprogram-paste-function nil)
-         (select-active-regions nil) (select-enable-clipboard nil) (select-enable-primary nil)
-         (emacsvox-aural-presentation-history-limit 40))
-    (unwind-protect
-        (save-window-excursion
-          (dolist (keys '("M-p RET" "V i s TAB RET"))
-            (let ((kill-ring nil) (kill-ring-yank-pointer nil) (last-command nil)
-                  (unread-command-events nil)
-                  (source "Visible SamplePhrase end")
-                  (emacsvox-aural-presentation-history nil)
-                  (emacsvox-aural-diagnostic-log-file (make-temp-file "fold-choice"))
-                  packets diagnostics)
-              (unwind-protect
-                  (ert-info (keys)
-                    (with-temp-buffer
-                      (let ((org-mode-hook nil)) (org-mode))
-                      (insert source)
-                      (setq-local buffer-invisibility-spec '(fold))
-                      (overlay-put (make-overlay 9 21) 'invisible 'fold)
-                      (copy-region-as-kill 1 (point-max)))
-                    (with-temp-buffer
-                      (switch-to-buffer (current-buffer))
-                      (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
-                                ((symbol-function 'tts--protocol-queue-text)
-                                 (lambda (text &rest _) (push text packets))))
-                        (minibuffer-with-setup-hook
-                            (lambda () (setq unread-command-events (append (kbd keys) nil)))
-                          (should (equal (read-from-kill-ring "Choose: ") source)))
-                        (emacsvox-aural-flush-pending-deliveries tts-speaker-process)))
-                    (setq diagnostics (with-temp-buffer
-                                        (insert-file-contents emacsvox-aural-diagnostic-log-file)
-                                        (buffer-string)))
-                    (should (string-search "ible" (apply #'concat packets)))
-                    (should (string-search "end" (apply #'concat packets)))
-                    (should emacsvox-aural-presentation-history)
-                    (dolist (output (list packets diagnostics emacsvox-aural-presentation-history))
-                      (should-not (string-search "SamplePhrase" (format "%S" output)))))
-                (delete-file emacsvox-aural-diagnostic-log-file)))))
-      (delete-process tts-speaker-process))))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (command '(previous-history-element minibuffer-complete))
+      (dolist (kind '(overlay property secret))
+        (ert-info ((format "%s %s" command kind))
+          (let ((kill-ring nil) (kill-ring-yank-pointer nil) (last-command nil)
+                (completion-styles '(basic)) (completion-auto-select nil)
+                (interprogram-cut-function nil) (interprogram-paste-function nil)
+                (select-active-regions nil) (select-enable-clipboard nil)
+                (select-enable-primary nil) (unread-command-events nil)
+                (emacsvox-speak-messages t)
+                (source "Visible SamplePhrase end") visible outputs)
+            (with-temp-buffer
+              (let ((org-mode-hook nil)) (org-mode))
+              (insert source)
+              (setq-local buffer-invisibility-spec '(fold))
+              (pcase kind
+                ('overlay (overlay-put (make-overlay 9 21) 'invisible 'fold))
+                ('property (put-text-property 9 21 'invisible 'fold))
+                ('secret (overlay-put (make-overlay 9 21) 'secret ?*)))
+              (copy-region-as-kill 1 (point-max)))
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (let ((output
+                     (minibuffer-with-setup-hook
+                         (lambda ()
+                           (when (eq command 'minibuffer-complete) (insert "Vis"))
+                           (push (emacsvox-test--command-output command) outputs)
+                           (redisplay t)
+                           (setq visible (not (invisible-p (+ 8 (minibuffer-prompt-end)))))
+                           (push (emacsvox-test--command-output 'emacsvox-speak-line) outputs)
+                           (setq unread-command-events (append (kbd "RET") nil)))
+                       (emacsvox-test--command-output 'yank-from-kill-ring))))
+                (should (eq visible (not (eq kind 'property))))
+                (should (= 2 (length outputs)))
+                (dolist (out outputs)
+                  (should (string-search "end" (car out)))
+                  ;; A legacy delivery may log only the outcome.
+                  (if (eq kind 'overlay)
+                      (should (string-search "SamplePhrase" (car out)))
+                    (dolist (text (cons (car out) (cddr out)))
+                      (should-not (string-search "SamplePhrase" text)))))
+                (should (equal (buffer-string) source))
+                (should-not (invisible-p 9))
+                (dolist (out (list output (emacsvox-test--command-output 'emacsvox-speak-line)))
+                  (if (eq kind 'secret)
+                      (dolist (text (cons (car out) (cddr out)))
+                        (should-not (string-search "SamplePhrase" text)))
+                    (should (string-search "SamplePhrase" (car out)))
+                    (should (string-search "SamplePhrase" (nth 2 out)))))))))))))
 
 (ert-deftest emacsvox-input-graphical-paste-follows-the-destination ()
   "Read a visible paste of a collapsed subtree just as on later review."
@@ -1942,10 +1949,12 @@ Return the reader's result and the speech and stop events in order."
          (queue (symbol-function 'tts--protocol-queue-text))
          (tts-program "log-null") (tts-quiet nil) (emacsvox-use-icons nil)
          (emacsvox-speak-messages nil) (emacsvox-aural-presentation-history-limit 40)
-         (plain "SampleValue") (private (propertize plain 'secret t)))
+         (plain "SampleValue") (private (propertize plain 'secret t))
+         (folded (propertize plain 'invisible t)))
     (unwind-protect
         (dolist (case '(shown marked-prompt marked-default marked-input plain-input
-                        separate hidden short compact initial number))
+                        separate folded-value folded-prompt folded-input
+                        short compact initial number))
           (ert-info ((symbol-name case))
             (let* ((minibuffer-default-prompt-format
                     (if (eq case 'compact) " [%s]" " (default %s)"))
@@ -1953,13 +1962,15 @@ Return the reader's result and the speech and stop events in order."
                    (emacsvox-aural-presentation-history nil)
                    (default (pcase case
                               ((or 'marked-default 'plain-input) private)
-                              ('hidden (propertize plain 'invisible t))
+                              ((or 'folded-value 'folded-input) folded)
                               ('short "a") (_ plain)))
                    (initial (pcase case ('marked-input private)
-                              ((or 'plain-input 'initial) plain)))
+                              ((or 'plain-input 'initial 'folded-input) plain)))
                    (prompt (pcase case
                              ('short "Mark: ")
-                             ((or 'initial 'marked-input 'plain-input 'separate) "Choose: ")
+                             ('folded-prompt (format-prompt "Choose" folded))
+                             ((or 'initial 'marked-input 'plain-input 'folded-input 'separate)
+                              "Choose: ")
                              (_ (format-prompt "Choose" (if (eq case 'marked-prompt)
                                                             private plain)))))
                    (unread-command-events (list ?\r ?\C-g))
@@ -1976,12 +1987,12 @@ Return the reader's result and the speech and stop events in order."
                 (pcase case
                   ('short (should (equal wire "Mark: a")))
                   ('number (should (= 2 (length (split-string wire "22")))))
-                  ((or 'shown 'initial 'separate 'compact)
+                  ((or 'shown 'initial 'separate 'compact 'folded-value 'folded-input)
                    (should (= 2 (length (split-string wire plain)))))
                   (_ (should-not (string-search plain wire))
                      (should-not (string-search
                                   plain (format "%S" emacsvox-aural-presentation-history)))
-                     (unless (eq case 'hidden)
+                     (unless (eq case 'folded-prompt)
                        (should (= 2 (length (split-string wire "hidden password")))))))))))
       (delete-process tts-speaker-process))))
 

@@ -647,7 +647,10 @@ prompt. Its own entry retains the marks used for speech.
 Emacs can put the default in a prompt or in the editable text.
 Emacsvox read it again and could expose a masked copy. It now
 recognises the formatted field and matching initial input, keeps
-protection from each copy and reads the value once.  (=f64fca689=)
+protection from each copy and reads the value once. (=f64fca689=)
+Only password and secret marks need to follow equivalent copies.
+A fold on an offered value could silence a visible default or
+editable answer. Check visibility separately for each displayed copy.
 
 ** Suggested buffer names
 
@@ -826,7 +829,9 @@ A list entry could carry its own protection, even when the prompt
 and default were plain. Inserting it or recalling it with =M-p=
 dropped the marks. Speech now uses the original entry to restore
 those marks without asking the completion provider to run again.
-(=47241986a=)
+(=47241986a=) A temporary fold on a choice belongs to that view.
+Standard completion and Ido both read the full answer when Emacs
+inserts a visible copy.
 
 ** Shared letters in standard completion
 
@@ -1048,8 +1053,8 @@ when it edits the same string or appends to an earlier cut. The text
 and the filter’s decision to accept or decline it stay intact. If
 offsets change, the existing fallback protects the whole result.
 The 144 comparisons included explicit review, paste and reading the
-pasted line. Ordinary folds follow current visibility on that last
-reading. (=1bf5f79c8=)
+pasted line. Both paste and later review now use the destination’s
+current visibility. (=1bf5f79c8=, =286a6d3df=)
 
 ** Off-screen copy samples
 
@@ -1369,10 +1374,12 @@ distinguishes collapsed structure from separate masks.  (=764f5cfb5=)
 
 ** Folded copies in a chooser
 
-The chooser could read a collapsed subtree while offering clipboard
-history. The preview and completion paths now preserve the fold for that
-review so the copied entry sounds consistent throughout selection.
-(=cd7d17c84=)
+The earlier rule (=cd7d17c84=) treated a fold on the original copy
+as a mask in the chooser. With ~M-p~ the words could be visible and
+silent. With Tab the mask could persist after the paste. Recall and
+completion now read the visible words in the prompt. If a fold still
+applies there, it affects that reading alone. Explicit secret marks
+stay in effect when you accept the entry.
 
 ** Folded copies on paste
 
@@ -1382,6 +1389,7 @@ after a filter changed its length. The first reading now follows the
 destination, just like a later line review. This includes prompts,
 rotation and Lispy. A paste filter can set new folds and voices.
 Long pastes still get a count when safe. Password masks still apply.
+(=286a6d3df=)
 
 ** Org formatting marks
 

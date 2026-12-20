@@ -161,7 +161,7 @@ code point, nearby display text and even masked widget properties."
     (emacsvox--character-report-around 'describe-char original arguments)))
 
 (declare-function emacsvox--protect-default-copies "emacsvox-advice-input"
-                  (value copies &optional choice partial))
+                  (value copies &optional choice partial keep-folds))
 
 (defun emacsvox--help-property-value (property value)
   "Return VALUE fit for display when Help describes PROPERTY."
@@ -206,7 +206,7 @@ code point, nearby display text and even masked widget properties."
                   (when (and (eq source (current-buffer))
                              (or (integer-or-marker-p button) (overlayp button)))
                     (emacsvox--protect-default-copies
-                     text (list (button-start button)) text))
+                     text (list (button-start button)) text nil t))
                   (emacsvox-aural--describe-passwords text)))))
     (emacsvox--character-report-around 'describe-text-properties original arguments)))
 

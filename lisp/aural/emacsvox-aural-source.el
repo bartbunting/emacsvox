@@ -193,11 +193,6 @@ Treat unknown state as hidden."
    ((and (bound-and-true-p read-passwd-mode) (emacsvox--password-hidden-p))
     (minibuffer-prompt-end))))
 
-(defun emacsvox-aural--hidden-copy-p (position)
-  "Return non-nil for a source fold being reviewed in a prompt or candidate."
-  (and (get-text-property position emacsvox-aural-source-invisible-property)
-       (or (minibufferp) (derived-mode-p 'completion-list-mode))))
-
 (defun emacsvox-aural--password-at-p (position &optional insertion-end)
   "Return whether the character at POSITION belongs to a masked password.
 For newly inserted text, check the field at INSERTION-END or just before
@@ -207,7 +202,6 @@ the display, which may happen after the command has spoken."
        (< position (point-max))
        (or (get-text-property position 'emacsvox-aural--password-source)
            (get-text-property position 'emacsvox--overlay-secret)
-           (emacsvox-aural--hidden-copy-p position)
            (when-let* ((start (emacsvox-aural--password-input-start)))
              (>= position start))
            (let ((form (or (and insertion-end
@@ -655,12 +649,8 @@ without changing BUFFER."
                     frozen-snapshot))
                  (when invisible
                    (list 'invisible (copy-tree invisible)))
-                 ;; A chooser can display text without its source overlay.
                  ;; Wid-edit can store the original character in `secret'.
-                 (cond (secret
-                        '(emacsvox-aural--password-source t))
-                       ((emacsvox-aural--hidden-copy-p position)
-                        '(emacsvox-aural--password-source hidden)))
+                 (when secret '(emacsvox-aural--password-source t))
                  (list emacsvox-aural--source-visibility-captured-property t
                        emacsvox-aural-source-invisible-property
                        (and effectively-invisible t))

@@ -557,15 +557,12 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
            (text-property-not-all 0 size 'emacsvox--overlay-secret nil text)
            (text-property-not-all 0 size 'emacsvox-aural--password-source nil text)
            (text-property-not-all 0 size 'emacsvox-aural--masked-password nil text)
-           (text-property-not-all 0 size 'eww-form nil text)
-           (text-property-not-all 0 size 'invisible nil text)
-           (text-property-not-all 0 size emacsvox-aural-source-invisible-property nil text))))
+           (text-property-not-all 0 size 'eww-form nil text))))
 
 (defun emacsvox-advice-completion--protect-choice (word start &optional partial)
   "Keep private spans in WORD at START, provisionally for a PARTIAL choice."
-  ;; A prompt can preview a folded copy.  In a document, only the
-  ;; visibility of the inserted text applies, including shared prefixes.
-  (emacsvox--protect-default-copies word (list start) nil partial (not (minibufferp))))
+  ;; A choice can be visible in the prompt even if the source was folded.
+  (emacsvox--protect-default-copies word (list start) nil partial))
 
 (defun emacsvox-advice-completion--restore-choice (text start)
   "Restore protected spans of TEXT in a matching completion at START."

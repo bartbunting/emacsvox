@@ -404,14 +404,15 @@ Pass ARGS and the original prompt through without changing the display."
       (push (minibuffer-prompt-end) copies))
     copies))
 
-(defun emacsvox--protect-default-copies (value copies &optional choice partial secrets-only)
+(defun emacsvox--protect-default-copies (value copies &optional choice partial keep-folds)
   "Keep masks from VALUE and its COPIES on each copy or on CHOICE.
 Mark CHOICE alone when supplied.  PARTIAL marks a shared prefix
 whose protection can be replaced when the choice is known.
-With SECRETS-ONLY, leave ordinary folds to the destination buffer."
+Each copy has its own visibility.  Use KEEP-FOLDS when describing the
+original object, as in Help for a button label."
   (let ((size (length value)) (property 'emacsvox-aural--masked-password)
-        (protect (if secrets-only #'emacsvox-aural--mask-passwords
-                   #'emacsvox--logged-message-mask)))
+        (protect (if keep-folds #'emacsvox--logged-message-mask
+                   #'emacsvox-aural--mask-passwords)))
     (dolist (source (cons nil copies))
       (let ((mask (funcall protect (if source
                                       (emacsvox-aural-source-substring source (+ source size))
