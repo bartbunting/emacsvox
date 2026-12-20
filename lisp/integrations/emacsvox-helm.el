@@ -106,13 +106,40 @@
 (defvar helm-selection-overlay)
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
 (declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
+(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+
+(defun emacsvox-helm--buffer-label (args)
+  "Keep title protection on the name in ARGS before Helm decorates or clips it."
+  (if (fboundp 'emacsvox--protect-buffer-name)
+      (cons (emacsvox--protect-buffer-name (car args)) (cdr args))
+    args))
+
+(defvar emacsvox-helm--copying nil)
+
+(defun emacsvox-helm--copy-around (original &rest args)
+  "Protect the selection ORIGINAL copies with ARGS during an interactive command."
+  (let ((emacsvox-helm--copying
+         (memq ems--interactive-fn-name '(helm-yank-selection helm-kill-selection-and-quit))))
+    (prog1 (apply original args)
+      (when (ems-interactive-p 'helm-yank-selection)
+        (emacsvox-icon 'yank-object)
+        (emacsvox-speak-line)))))
 
 (defun emacsvox-helm--selection-for-copy (value)
-  "Keep speech marks when Helm copies the displayed choice as plain VALUE.
-A prefix can request a distinct underlying value with its own marks."
-  (if-let* (((memq ems--interactive-fn-name
-                   '(helm-yank-selection helm-kill-selection-and-quit)))
-            ((stringp value))
+  "Keep speech marks when Helm formats VALUE as text for the kill ring."
+  (if (not emacsvox-helm--copying) value
+    ;; Only the first selection is formatted for copying.  Helm can ask
+    ;; for the buffer object again when it closes the prompt.
+    (setq emacsvox-helm--copying nil)
+    (if (and (buffer-live-p value) (fboundp 'emacsvox--protect-buffer-name))
+        (let* ((name (buffer-name value))
+               (copy (emacsvox--protect-buffer-name name)))
+          (if (eq name copy) value copy))
+      (emacsvox-helm--marked-label value))))
+
+(defun emacsvox-helm--marked-label (value)
+  "Restore the marks on a matching label.  A distinct VALUE keeps its own marks."
+  (if-let* (((stringp value))
             (overlay (bound-and-true-p helm-selection-overlay))
             (buffer (overlay-buffer overlay))
             (start (overlay-start overlay))
@@ -126,11 +153,6 @@ A prefix can request a distinct underlying value with its own marks."
           value))
     value))
 
-(defun emacsvox--advice-helm-yank-selection-after (&rest _)
-  "Speak minibuffer after yanking."
-  (when (ems-interactive-p 'helm-yank-selection)
-    (emacsvox-icon 'yank-object) (emacsvox-speak-line)))
-
 (defconst emacsvox-helm--advice
   '((helm-mode :after emacsvox--advice-helm-mode-after)
     (helm-google-suggest :before
@@ -138,8 +160,9 @@ A prefix can request a distinct underlying value with its own marks."
     (helm-recenter-top-bottom-other-window :after
      emacsvox--advice-helm-recenter-top-bottom-other-window-after)
     (helm-get-selection :filter-return emacsvox-helm--selection-for-copy)
-    (helm-yank-selection :after
-     emacsvox--advice-helm-yank-selection-after))
+    (helm-buffer--show-details :filter-args emacsvox-helm--buffer-label)
+    (helm-yank-selection :around emacsvox-helm--copy-around)
+    (helm-kill-selection-and-quit :around emacsvox-helm--copy-around))
   "Current Helm targets and their native advice functions.")
 
 (defun emacsvox-helm--install-advice ()
@@ -150,7 +173,7 @@ A prefix can request a distinct underlying value with its own marks."
                  (not (advice-member-p function target)))
         (advice-add target where function '((name . emacsvox)))))))
 
-(dolist (feature '(helm-core helm-mode helm-net))
+(dolist (feature '(helm-core helm-mode helm-net helm-buffers))
   (eval-after-load feature #'emacsvox-helm--install-advice))
 
 ;;;  Support helm-help

@@ -8,6 +8,7 @@
 (require 'helm-core)
 (require 'helm-mode)
 (require 'helm-net)
+(require 'helm-buffers)
 (require 'emacsvox-test-speech)
 
 (load
@@ -23,7 +24,8 @@
        '((helm-mode (&optional arg))
          (helm-google-suggest nil)
          (helm-recenter-top-bottom-other-window (&optional arg))
-         (helm-yank-selection (arg))))
+         (helm-yank-selection (arg))
+         (helm-kill-selection-and-quit (arg))))
     (pcase-let ((`(,target ,arguments) entry))
       (should (equal (help-function-arglist target t) arguments)))))
 
@@ -32,18 +34,6 @@
   (dolist (entry emacsvox-helm--advice)
     (pcase-let ((`(,target ,where ,function) entry))
       (should (advice-member-p function target)))))
-
-(ert-deftest emacsvox-helm-yank-feedback-is-target-aware ()
-  "Only interactive Helm yanking announces the result."
-  (let ((ems--interactive-fn-name 'helm-yank-selection)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-helm-mode-after)
-      (emacsvox--advice-helm-yank-selection-after))
-    (should (equal (nreverse events) '(yank-object line)))))
 
 (defvar emacsvox-test--helm-sources nil)
 (defvar emacsvox-test--helm-accepted nil)
@@ -99,6 +89,8 @@
             (let* ((source (emacsvox-test--helm-source "Garden" (list choice)))
                    (out (emacsvox-test--helm-run (list source) keys)))
               (should (equal expected (car kill-ring)))
+              (when (string-search "C-y" keys)
+                (should (string-search "/yank-object." (car out))))
               (dolist (part out)
                 (should-not (string-search "Oranges" (format "%S" part)))))
             (let ((out (emacsvox-test--command-output 'yank)))
@@ -112,6 +104,48 @@
               (when (eq expected label)
                 (should (eq (get-text-property (1- (point-max)) 'personality)
                             'voice-animate))))))))))
+
+(ert-deftest emacsvox-helm-graphical-buffer-choices-keep-name-and-protection ()
+  "Browse, copy and visit a buffer with a partially protected title."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let ((source (current-buffer)))
+      (with-temp-buffer
+        (rename-buffer "Report Oranges.md")
+        (let* ((target (current-buffer))
+               (helm-source-buffers-list
+                (helm-make-source "Buffers" 'helm-source-buffers
+                  :buffer-list (lambda () (list (buffer-name target)))))
+               (helm-kill-real-or-display-selection 'display)
+               (interprogram-paste-function nil) (interprogram-cut-function nil)
+               (select-enable-primary nil) (select-enable-clipboard nil)
+               (kill-ring nil) (kill-ring-yank-pointer nil))
+          (dolist (private '(nil t))
+            (with-current-buffer target
+              (setq-local header-line-format
+                          (concat (propertize "Oranges" 'secret private) " Notes")))
+            (dolist (helm-buffer-details-flag '(nil t))
+              (dolist (keys (if private '("C-c C-y C-g" "C-u C-c C-y C-g" "C-u C-c C-k" "RET")
+                              '("RET")))
+                (ert-info ((format "Details %s, private %s, keys %s"
+                                   helm-buffer-details-flag private keys))
+                  (switch-to-buffer source)
+                  (let* ((unread-command-events (append (kbd keys) '(7 7)))
+                         (out (emacsvox-test--command-output 'helm-buffers-list)))
+                    (if (equal keys "RET")
+                        (should (eq target (window-buffer)))
+                      (should (string-prefix-p "Report Oranges.md" (car kill-ring)))
+                      (with-temp-buffer
+                        (switch-to-buffer (current-buffer))
+                        (let ((paste (emacsvox-test--command-output 'yank)))
+                          (should (string-search "Report hidden password.md" (car paste)))
+                          (should-not (string-search "Oranges" (car paste))))))
+                    (if private
+                        (progn
+                          (should (string-search "Report hidden password.md" (car out)))
+                          (dolist (text (cons (car out) (cddr out)))
+                            (should-not (string-search "Oranges" text))))
+                      (should (string-search "Report Oranges.md" (car out))))))))))))))
 
 (provide 'emacsvox-helm-tests)
 ;;; emacsvox-helm-tests.el ends here
