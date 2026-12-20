@@ -1730,6 +1730,7 @@ Return the inserted text and both queued utterances."
   (require 'emacsvox-keymap)
   (let* ((home (generate-new-buffer "Test input origin"))
          (book (generate-new-buffer "ZebraPrivate: Writer"))
+         (minibuffer-local-completion-map (copy-keymap minibuffer-local-completion-map))
          (left (generate-new-buffer "YarrowSecret: Reader"))
          (right (generate-new-buffer "YarrowSecret: Worker"))
          (tts-speaker-process (make-pipe-process :name "read-buffer" :noquery t))
@@ -1747,7 +1748,8 @@ Return the inserted text and both queued utterances."
               (setq-local header-line-format
                           (list (list :propertize (car (split-string (buffer-name) ":"))
                                       'secret t)))))
-          (dolist (case '(tab history partial))
+          (define-key minibuffer-local-completion-map [f7] #'minibuffer-force-complete)
+          (dolist (case '(tab force history partial))
             (ert-info ((symbol-name case))
               (let* ((buffer-name-history (list (buffer-name book)))
                      (emacsvox-aural-presentation-history nil)
@@ -1755,6 +1757,7 @@ Return the inserted text and both queued utterances."
                      (unread-command-events
                       (append (kbd (pcase case
                                      ('tab "Z e b TAB C-e l RET")
+                                     ('force "Z e b <f7> C-e l RET")
                                      ('partial "Y a r TAB C-e l RET")
                                      (_ "M-p C-e l RET"))) '(7)))
                      packets result)
@@ -1767,7 +1770,8 @@ Return the inserted text and both queued utterances."
                                         "ZebraPrivate: Writer")))
                 (let ((wire (apply #'concat (nreverse packets))))
                   (should-not (string-match-p "raPrivate\\|rowSecret" wire))
-                  (should (= 3 (length (split-string wire "hidden password"))))
+                  (should (= (if (eq case 'force) 2 3)
+                             (length (split-string wire "hidden password"))))
                   (unless (eq case 'partial) (should (string-search "Writer" wire))))
                 (should emacsvox-aural-presentation-history)
                 (should-not (string-match-p "raPrivate\\|rowSecret"

@@ -728,6 +728,11 @@ several names.  Keep protection from every matching title."
                  (+ start from) (+ start to)
                  (if (or match (eq kind 'hidden)) kind 'buffer-prefix))))))))))
 
+(defun emacsvox--advice-minibuffer-force-complete-after (&rest _)
+  "Keep a completed buffer name protected on subsequent review.
+Icomplete and Fido also use this command to insert the current choice."
+  (emacsvox-advice-completion--protect-buffer-input))
+
 (defun emacsvox-advice-completion--minibuffer-result (before at-end result status)
   "Report a change from BEFORE, inline STATUS or a list of matches.
 AT-END means completion started at the end of the input.  RESULT is

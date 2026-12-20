@@ -1006,6 +1006,9 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 (advice-add 'complete-with-action :around
             #'emacsvox-advice-completion--observe-choices)
 
+(advice-add 'minibuffer-force-complete :after
+            #'emacsvox--advice-minibuffer-force-complete-after '((name . emacsvox)))
+
 ;; Tab and explicit choice both replace the field before the prompt can close.
 (advice-add 'completion--replace :around
             #'emacsvox-advice-completion--protect-replacement)
