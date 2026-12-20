@@ -41,12 +41,66 @@
 (eval-when-compile (require 'cl-lib))
 (require 'let-alist)
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
+(require 'emacsvox-advice-input)
 
 ;;;  Interactive Commands:
 
 (defvar emacsvox-sdcv--advice nil
   "Current SDCV targets and their native advice functions.")
-(setq emacsvox-sdcv--advice nil)
+(setq emacsvox-sdcv--advice
+      '((sdcv-region-or-word :filter-return emacsvox-sdcv--query)
+        (sdcv-filter :filter-return emacsvox-sdcv--result)
+        (sdcv-search-detail :around emacsvox-sdcv--search)))
+
+(defvar sdcv-buffer-name)
+(defvar sdcv-current-translate-object)
+
+(defun emacsvox-sdcv--query (word)
+  "Keep explicit masks and voices on the selected WORD for this lookup."
+  (save-match-data
+    (let ((bounds (if mark-active (cons (region-beginning) (region-end))
+                    (bounds-of-thing-at-point 'word))))
+      (if (and bounds (equal word (buffer-substring-no-properties (car bounds) (cdr bounds))))
+          (let ((copy (emacsvox--plain-yank-choice
+                       (buffer-substring (car bounds) (cdr bounds)))))
+            (emacsvox--protect-default-copies word (list (car bounds)) copy)
+            copy)
+        word))))
+
+(defun emacsvox-sdcv--result (text)
+  "Carry the lookup's speech properties to whole copies in result TEXT."
+  (let ((word sdcv-current-translate-object))
+    (when (and (stringp word) (object-intervals word) (not (string-empty-p word)))
+      (save-match-data
+        (let ((value (emacsvox--plain-yank-choice word))
+              (case-fold-search t)
+              (pattern (concat (when (string-match-p "\\`\\w" word) "\\<")
+                               (regexp-quote (substring-no-properties word))
+                               (when (string-match-p "\\w\\'" word) "\\>")))
+              (start 0))
+          (setq text (copy-sequence text))
+          (while (string-match pattern text start)
+            (pcase-dolist (`(,from ,to ,props) (object-intervals value))
+              (add-text-properties (+ (match-beginning 0) from)
+                                   (+ (match-beginning 0) to) props text))
+            (setq start (match-end 0)))))))
+  text)
+
+(defun emacsvox-sdcv--search (original &optional word)
+  "Keep ORIGINAL's full lookup tied to WORD if a popup follows it."
+  (let* ((before (get-buffer-process sdcv-buffer-name))
+         (result (funcall original word))
+         (query (or word sdcv-current-translate-object)))
+    (when-let* ((process (get-buffer-process sdcv-buffer-name))
+                ((not (eq process before)))
+                (finish (process-sentinel process)))
+      (set-process-sentinel
+       process
+       (lambda (proc event)
+         (let ((sdcv-current-translate-object query))
+           (funcall finish proc event)))))
+    result))
 
 (defun emacsvox-sdcv--register-after-group (targets feedback)
   "Define and register after advice for TARGETS using FEEDBACK."
