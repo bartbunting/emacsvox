@@ -5,6 +5,8 @@
 (require 'package)
 (package-initialize)
 (require 'rg)
+(require 'emacsvox-test-speech)
+(require 'emacsvox-compile)
 (load (expand-file-name "../lisp/integrations/emacsvox-rg.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
@@ -15,6 +17,97 @@
     (pcase-let ((`(,target ,where ,function) entry))
       (should (fboundp target))
       (should (advice-member-p function target)))))
+
+(defun emacsvox-test--rg-search (word action &optional grouped json flags quiet)
+  "Search two files for WORD and call ACTION with the output in the results.
+Use GROUPED filenames, JSON output and extra FLAGS.  Mute messages if QUIET."
+  (unless (executable-find "rg") (ert-skip "Requires ripgrep"))
+  (let* ((directory (file-name-as-directory (make-temp-file "rg-test-" t)))
+         (rg-buffer-name (file-name-nondirectory (directory-file-name directory)))
+         (rg-history nil) (rg-show-header nil)
+         (rg-use-json-output json) (rg-group-result grouped)
+         (rg-command-line-flags flags)
+         (compilation-ask-about-save nil)
+         (compilation-finish-functions nil)
+         (old-directory (default-value 'compilation-directory))
+         (next-error-last-buffer nil)
+         process result
+         (compilation-start-hook
+          (list (lambda (proc)
+                  (setq process proc result (process-buffer proc))
+                  (with-current-buffer result
+                    (setq-local emacsvox-speak-messages (not quiet)))))))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (setq default-directory directory
+                  buffer-file-name (expand-file-name "first.txt" directory))
+            (with-temp-file buffer-file-name (insert "Red Pears\nGold Pears\n"))
+            (with-temp-file (expand-file-name "second.txt" directory)
+              (insert "Yellow Pears\n"))
+            (insert word)
+            (set-buffer-modified-p nil)
+            (goto-char (point-min))
+            (let ((output
+                   (emacsvox-test--command-output
+                    (lambda ()
+                      (interactive)
+                      (call-interactively #'rg-dwim)
+                      (should (processp process))
+                      (with-timeout (8 (ert-fail "rg did not finish"))
+                        (while (memq process compilation-in-progress)
+                          (accept-process-output nil 0.05))))
+                    '(4))))
+              (pop-to-buffer result)
+              (font-lock-ensure)
+              (funcall action output))))
+      (when (and process (process-live-p process)) (delete-process process))
+      (when (buffer-live-p result) (kill-buffer result))
+      (setq-default compilation-directory old-directory)
+      (delete-directory directory t))))
+
+(ert-deftest emacsvox-rg-reports-the-search-only-on-exit ()
+  "One search has one result, even for empty JSON or a failed command."
+  (dolist (case '(("Pears" t nil 3 "3 matches found" operation-completed)
+                  ("Zucchini" t nil 0 "no matches found" operation-completed)
+                  ("Zucchini" nil nil 0 "no matches found" operation-completed)
+                  ("Pears" t ("--no-such-test-flag") 0 "code 2" operation-failed)
+                  ("Pears" t nil 3 nil operation-completed)))
+    (pcase-let ((`(,word ,json ,flags ,count ,text ,event) case))
+      (ert-info ((format "rg case %S" case))
+        (emacsvox-test--rg-search
+         word
+         (lambda (out)
+           (should (= rg-hit-count count))
+           (should (length= (cadr out) 1))
+           (let* ((plan (caadr out))
+                  (facts (emacsvox-aural-concrete-plan-facts plan))
+                  (context (emacsvox-aural-concrete-plan-context plan)))
+             (should (eq (plist-get context :module) 'rg))
+             (should-not (plist-get facts :code-operation-kind))
+             (should (equal (plist-get facts :events) (list event))))
+           (should (string-search (if flags "/warn-user." "/task-done.") (car out)))
+           (if text
+               (should (string-search text (car out)))
+             (should-not (string-match-p "^q " (car out)))))
+         t json flags (not text))))))
+
+(ert-deftest emacsvox-rg-respects-custom-search-commands ()
+  "Exit code one need not mean no matches after editing the command."
+  (with-temp-buffer
+    (rg-mode)
+    (rg-process-setup)
+    (setq-local rg-cur-search (rg-search-create :full-command "exit 1")
+                compilation--start-time (float-time)
+                emacsvox-speak-messages t)
+    (let ((inhibit-read-only t)) (insert "Command failed\n"))
+    (let* ((compilation-finish-functions nil)
+           (out (emacsvox-test--command-output
+                 (lambda () (interactive)
+                   (compilation-handle-exit 'exit 1 "exited with code 1\n")))))
+      (should (string-search "code 1" (car out)))
+      (should (string-search "/warn-user." (car out))))))
 
 (provide 'emacsvox-rg-tests)
 ;;; emacsvox-rg-tests.el ends here

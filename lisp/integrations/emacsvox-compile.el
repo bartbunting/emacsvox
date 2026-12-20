@@ -38,6 +38,7 @@
 (require 'emacsvox-aural-submission)
 
 (declare-function compilation-buffer-p "compile")
+(declare-function emacsvox-rg--empty-search-p "emacsvox-rg")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (defvar compilation-exit-message-function)
 (defvar emacsvox--message-presenter)
@@ -145,8 +146,8 @@ DOCSTRING and BODY define the feedback function for each command."
                        (string-match-p ems--message-filter copy)))
         copy))))
 
-(defun emacsvox-compile--report (text event &optional grep)
-  "Present TEXT and its EVENT for a compilation or GREP search."
+(defun emacsvox-compile--report (text event &optional search)
+  "Present TEXT and its EVENT for a compilation or the SEARCH module."
   ;; A delivery error in a process hook must not interrupt process setup
   ;; or prevent the remaining finish hooks from running.
   (condition-case err
@@ -156,9 +157,9 @@ DOCSTRING and BODY define the feedback function for each command."
                      ('operation-completed 'task-done)
                      ('activity-ended 'close-object)
                      (_ 'warn-user)))
-             (facts (append (unless grep '(:role code-operation :code-operation-kind compile))
+             (facts (append (unless search '(:role code-operation :code-operation-kind compile))
                             (list :events (list event))))
-             (args (list :module (if grep 'grep 'compile) :facts facts
+             (args (list :module (or search 'compile) :facts facts
                          :compatibility-actions
                          (list (emacsvox-aural-compatibility-icon icon)))))
         (if (eq event 'operation-started)
@@ -186,12 +187,18 @@ DOCSTRING and BODY define the feedback function for each command."
   "Present the result formatted by ORIGINAL once, using STATUS and CODE."
   (let* ((buffer (current-buffer))
          (prefix (format "%s " mode-name))
-         (grep (derived-mode-p 'grep-mode))
+         (search (cond ((derived-mode-p 'rg-mode) 'rg)
+                       ((derived-mode-p 'grep-mode) 'grep)))
+         ;; Ripgrep emits a JSON summary even with no matches.  This
+         ;; changes the buffer and defeats rg's usual empty-output test.
+         (empty-rg (and (eq search 'rg) (eq status 'exit) (= code 1)
+                        (fboundp 'emacsvox-rg--empty-search-p)
+                        (emacsvox-rg--empty-search-p)))
          (event (cond
                  ((eq status 'signal) 'activity-ended)
                  ((and (eq status 'exit)
-                       (or (zerop code)
-                           (and grep (= code 1) (not (buffer-modified-p))
+                       (or (zerop code) empty-rg
+                           (and (eq search 'grep) (= code 1) (not (buffer-modified-p))
                                 (eq compilation-exit-message-function 'grep-exit-message))))
                   'operation-completed)
                  (t 'operation-failed)))
@@ -202,7 +209,9 @@ DOCSTRING and BODY define the feedback function for each command."
             (when (and (eq buffer (current-buffer)) (equal (car args) "%s")
                        (stringp text) (string-prefix-p prefix text))
               (setq emacsvox--message-presenter nil)
-              (emacsvox-compile--report text event grep)
+              (emacsvox-compile--report
+               (if empty-rg (concat prefix "finished with no matches found") text)
+               event search)
               t))))
     (funcall original status code message)))
 

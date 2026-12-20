@@ -37,6 +37,11 @@
 (require 'emacsvox-preamble)
 (require 'rg "rg" 'no-error)
 
+(defvar rg-cur-search)
+(defvar rg-hit-count)
+(declare-function rg-search-full-command "rg-result")
+(declare-function rg-search-p "rg-result")
+
 ;;;  Map Faces:
 
 (voice-setup-add-map 
@@ -74,14 +79,16 @@
             (,feedback))))
       (push (list target :after advice-function) emacsvox-rg--advice))))
 
-(defun emacsvox-rg--task-feedback ()
-  "Announce completion of an rg search task."
-  (emacsvox-icon 'task-done))
-
-(emacsvox-rg--register-after-group
- '(rg rg-dwim rg-project rg-rerun-change-dir rg-rerun-change-regexp
-   rg-rerun-change-files rg-rerun-toggle-ignore rg-rerun-toggle-case)
- #'emacsvox-rg--task-feedback)
+;; The compilation sentinel owns the result, including searches rerun
+;; from the results buffer.  The initiating command only starts a process.
+(defun emacsvox-rg--empty-search-p ()
+  "Return non-nil for a generated search without hits.
+A command edited at the confirmation prompt can use other exit codes."
+  (and (bound-and-true-p rg-cur-search)
+       (fboundp 'rg-search-p) (rg-search-p rg-cur-search)
+       (fboundp 'rg-search-full-command)
+       (eq (bound-and-true-p rg-hit-count) 0)
+       (not (rg-search-full-command rg-cur-search))))
 
 (defun emacsvox-rg--file-feedback ()
   "Speak the selected rg file."
