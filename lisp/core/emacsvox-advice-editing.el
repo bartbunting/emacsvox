@@ -806,15 +806,33 @@ A temporary spelling highlight can cover the original voice."
       (put-text-property start end 'personality voice)
       (emacsvox--overlay-nonsticky start end '(personality)))))
 
-(defvar emacsvox--yank-review nil
-  "Destination buffer and folded source for one paste announcement.")
-
-(defun emacsvox--advice-yank-review-around (original &rest args)
-  "Keep the actual paste source through the outer command's feedback."
-  (let ((emacsvox--yank-review (or emacsvox--yank-review (list (current-buffer)))))
-    (apply original args)))
-
 (declare-function emacsvox--refresh-overlay-secrets "emacsvox-advice")
+
+(defun emacsvox--yank-source (text)
+  "Leave temporary folds and voices behind before a paste filter sees TEXT.
+A filter can set the same property to the same value for a new reason.
+Restore the underlying properties on a copy.  Keep the kill ring intact."
+  (let ((size (length text)) copy)
+    (pcase-dolist (`(,marker . ,property)
+                   '((emacsvox--overlay-invisible . invisible)
+                     (emacsvox--overlay-personality . personality)))
+      (let ((pos 0) from)
+        (while (setq from (text-property-not-all pos size marker nil text))
+          (unless copy (setq copy (copy-sequence text)))
+          (setq pos (min (next-single-property-change from marker text size)
+                         (next-single-property-change from property text size)))
+          (let ((record (get-text-property from marker text)))
+            (when (and (consp record) (equal (car record) (get-text-property from property text)))
+              (put-text-property from pos property (cdr record) copy)))
+          (remove-list-of-text-properties from pos (list marker) copy))))
+    (when (or (text-property-not-all 0 size emacsvox-aural-source-invisible-property nil text)
+              (text-property-not-all
+               0 size emacsvox-aural--source-visibility-captured-property nil text))
+      (unless copy (setq copy (copy-sequence text)))
+      (remove-list-of-text-properties
+       0 size (list emacsvox-aural-source-invisible-property
+                    emacsvox-aural--source-visibility-captured-property) copy))
+    (or copy text)))
 
 (defun emacsvox--advice-insert-for-yank-around (original string)
   "Keep protected parts of STRING private if ORIGINAL strips their properties."
@@ -828,11 +846,7 @@ A temporary spelling highlight can cover the original voice."
                         (memq 'emacsvox-aural--password-source yank-excluded-properties)
                         (text-property-not-all 0 (length string) 'yank-handler nil string))
                     (emacsvox-aural--mask-passwords string))))
-    (when (and (eq (car-safe emacsvox--yank-review) buffer) (stringp string)
-               (text-property-not-all 0 (length string)
-                                      emacsvox-aural-source-invisible-property nil string))
-      (setcdr emacsvox--yank-review (copy-sequence string)))
-    (prog1 (funcall original string)
+    (prog1 (funcall original (if (stringp string) (emacsvox--yank-source string) string))
       (when (and mask (eq buffer (current-buffer)) (<= (point-min) start) (< start (point)))
         ;; Emacs can strip all properties after the insertion hook ran.
         (when (bound-and-true-p emacsvox--secret-overlays)
@@ -894,19 +908,6 @@ An isolated password at the start of a copy only masks its own span."
      :compatibility-actions
      (when accepted (list (emacsvox-aural-compatibility-icon 'mark-object)))
      :delivery-policy 'replaceable :replacement-key 'speaker :interruption-policy 'lane)))
-
-(defun emacsvox--folded-yank-text (source start end)
-  "Respect both SOURCE folds and destination visibility between START and END."
-  (let ((text (and (equal source (buffer-substring-no-properties start end))
-                   (emacsvox-speak-region-content start end)))
-        (hidden emacsvox-aural-source-invisible-property)
-        (pos 0) (limit (length source)) from)
-    (if (not (and text (= limit (length text))))
-        "Pasted text includes hidden content"
-      (while (setq from (text-property-not-all pos limit hidden nil source))
-        (setq pos (next-single-property-change from hidden source limit))
-        (put-text-property from pos hidden t text))
-      (emacsvox-speak--copy-content text source))))
 
 (defun emacsvox--advice-kill-region-around
     (original beginning end &rest arguments)

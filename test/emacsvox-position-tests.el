@@ -163,7 +163,7 @@
         (save-window-excursion
           (delete-other-windows)
           (let ((other (split-window-below)))
-            (dolist (kind '(ordinary protected))
+            (dolist (kind '(ordinary protected formerly-folded))
               (with-temp-buffer
                 (switch-to-buffer (current-buffer))
                 (insert "opening\nunrelated trailing row\n")
@@ -175,6 +175,8 @@
                        packets)
                   (when (eq kind 'protected)
                     (put-text-property 5 10 'secret t item))
+                  (when (eq kind 'formerly-folded)
+                    (put-text-property 5 10 emacsvox-aural-source-invisible-property t item))
                   (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
                             ((symbol-function 'tts--protocol-queue-text)
                              (lambda (text &rest _) (push text packets))))

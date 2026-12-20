@@ -1194,7 +1194,7 @@ Return the reader's result and the speech and stop events in order."
                        (wire (car output)))
                   (when (eq review 'yank) (should (equal (buffer-string) (car kill-ring))))
                   (if (or (eq kind 'public)
-                          (and (eq kind 'fold) (eq review 'emacsvox-speak-line)))
+                          (and (eq kind 'fold) (memq review '(yank emacsvox-speak-line))))
                       (should (string-search "SamplePhrase" wire))
                     (unless (eq kind 'changed)
                       (should (string-search "First" wire))
@@ -1317,8 +1317,8 @@ Return the reader's result and the speech and stop events in order."
                 (delete-file emacsvox-aural-diagnostic-log-file)))))
       (delete-process tts-speaker-process))))
 
-(ert-deftest emacsvox-input-graphical-paste-reports-folds-before-destination-review ()
-  "Omit folded text on automatic paste and respect the destination on later reading."
+(ert-deftest emacsvox-input-graphical-paste-follows-the-destination ()
+  "Read a visible paste of a collapsed subtree just as on later review."
   (skip-unless (display-graphic-p))
   (require 'org)
   (let* ((tts-speaker-process (make-pipe-process :name "fold-paste" :noquery t))
@@ -1362,12 +1362,16 @@ Return the reader's result and the speech and stop events in order."
                     (should (equal (buffer-string) (concat (when (eq kind 'transform) "new ") source)))
                     (should (= (point) (if current-prefix-arg 1 (point-max))))
                     (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
-                    (should (string-search "hidden" (apply #'concat packets)))
-                    (unless (eq kind 'transform)
-                      (should (string-search "Visible" (apply #'concat packets)))
-                      (should (string-search "Next" (apply #'concat packets))))
-                    (should-not (string-search "SamplePhrase"
-                                               (format "%S" (list packets emacsvox-aural-presentation-history))))
+                    (should-not (invisible-p (save-excursion
+                                               (goto-char 1) (forward-line 1) (point))))
+                    ;; A chooser may have spoken earlier.  Check the paste itself.
+                    (let ((spoken (apply #'concat (reverse packets))))
+                      (should (string-match-p
+                               "Visible[[:space:]]+SamplePhrase[[:space:]]+\\* Next[[:space:]]*\\'"
+                               spoken))
+                      (when (eq kind 'transform) (should (string-search "new " spoken))))
+                    (should (string-search "SamplePhrase"
+                                           (format "%S" emacsvox-aural-presentation-history)))
                     (setq packets nil)
                     (goto-char 1)
                     (forward-line 1)
@@ -1375,6 +1379,73 @@ Return the reader's result and the speech and stop events in order."
                     (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
                     (should (string-search "SamplePhrase" (apply #'concat packets)))))))))
       (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-input-yank-distinguishes-current-folds-and-secrets ()
+  "Check visibility after insertion with an active, inactive or new fold."
+  (require 'emacsvox-test-speech)
+  (dolist (kind '(active inactive new all))
+    (ert-info ((symbol-name kind))
+      (let ((kill-ring nil) (kill-ring-yank-pointer nil) (last-command nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (select-active-regions nil) (global-mark-ring nil))
+        (with-temp-buffer
+          (insert "Pears Apples PrivateValue")
+          (setq-local buffer-invisibility-spec '(fold))
+          (if (memq kind '(new all))
+              (overlay-put (make-overlay 1 6) 'invisible 'fold)
+            (put-text-property 1 6 'invisible 'fold))
+          (overlay-put (make-overlay 14 (point-max)) 'secret t)
+          (copy-region-as-kill 1 (point-max)))
+        (with-temp-buffer
+          (setq-local buffer-invisibility-spec (unless (eq kind 'inactive) '(fold))
+                      yank-excluded-properties nil)
+          (when (memq kind '(new all))
+            (setq-local yank-transform-functions
+                        (list (lambda (text)
+                                (let ((value (copy-sequence text)))
+                                  (put-text-property (if (eq kind 'all) 0 6)
+                                                     (if (eq kind 'all) (length text) 12)
+                                                     'invisible 'fold value)
+                                  value)))))
+          (let* ((output (emacsvox-test--command-output 'yank)) (wire (car output)))
+            (should (equal (buffer-string) "Pears Apples PrivateValue"))
+            (should (eq (not (invisible-p 1)) (and (memq kind '(inactive new)) t)))
+            (should (eq (not (invisible-p 7)) (and (memq kind '(active inactive)) t)))
+            (when (eq kind 'all) (should (string-search "Pasted hidden text" wire)))
+            (dolist (text (cons wire (cddr output)))
+              (should-not (string-search "PrivateValue" text))
+              (should (eq (not (string-search "Pears" text)) (and (invisible-p 1) t)))
+              (should (eq (not (string-search "Apples" text)) (and (invisible-p 7) t))))))))))
+
+(ert-deftest emacsvox-input-graphical-paste-into-a-prompt ()
+  "A plain prompt reads visible words immediately and on review, keeping masks."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (let ((kill-ring nil) (kill-ring-yank-pointer nil) (last-command nil)
+        (interprogram-paste-function nil) (interprogram-cut-function nil)
+        (select-active-regions nil) (unread-command-events nil)
+        (source "Pears Apples PrivateValue") visible outputs)
+    (with-temp-buffer
+      (insert source)
+      (overlay-put (make-overlay 1 6) 'invisible t)
+      (overlay-put (make-overlay 14 (point-max)) 'secret t)
+      (copy-region-as-kill 1 (point-max)))
+    (should
+     (equal source
+            (minibuffer-with-setup-hook
+                (lambda ()
+                  (push (emacsvox-test--command-output 'yank) outputs)
+                  (redisplay t)
+                  (setq visible (not (invisible-p (minibuffer-prompt-end))))
+                  (push (emacsvox-test--command-output 'emacsvox-speak-line) outputs)
+                  (setq unread-command-events (append (kbd "RET") nil)))
+              (read-string "Check: "))))
+    (should visible)
+    (should (= 2 (length outputs)))
+    (dolist (out outputs)
+      (dolist (text (cons (car out) (cddr out)))
+        (should (string-search "Pears" text))
+        (should-not (string-search "PrivateValue" text))))))
 
 (ert-deftest emacsvox-read-passwd-folded-paste-keeps-single-prompt-echo ()
   "The password reader owns the whole paste even with a folded prefix."
@@ -1538,7 +1609,7 @@ Return the reader's result and the speech and stop events in order."
       (delete-process tts-speaker-process))))
 
 (ert-deftest emacsvox-input-graphical-org-copy-distinguishes-markup-from-folded-content ()
-  "Review and paste visible labels with their formatting hidden by Org."
+  "Review the descriptive link, then read the URL in a visible plain text paste."
   (skip-unless (display-graphic-p))
   (require 'org)
   (let* ((tts-speaker-process (make-pipe-process :name "org-copy" :noquery t))
@@ -1577,8 +1648,13 @@ Return the reader's result and the speech and stop events in order."
                     (call-interactively this-command)
                     (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
                     (let ((spoken (apply #'concat (reverse packets))))
-                      (should (string-match-p "An Important example end" spoken))
-                      (should-not (string-match-p "hidden\\|Target" spoken)))))
+                      (should-not (string-search "hidden" spoken))
+                      (if (eq this-command 'yank)
+                          (progn
+                            (should-not (invisible-p 19))
+                            (should (string-search "Target" spoken)))
+                        (should (string-match-p "An Important example end" spoken))
+                        (should-not (string-search "Target" spoken))))))
                 (should (equal source (car kill-ring)))
                 (should (equal source (buffer-string)))))))
       (delete-process tts-speaker-process))))
@@ -1586,7 +1662,7 @@ Return the reader's result and the speech and stop events in order."
 (defvar org-fold-core-style)
 
 (ert-deftest emacsvox-input-graphical-review-opens-only-org-folds-on-a-copy ()
-  "Read a collapsed paragraph on request.  Preserve independent masks and paste brevity."
+  "Open just Org folds on review.  After paste, follow the visible text and masks."
   (skip-unless (display-graphic-p))
   (require 'org)
   (let* ((tts-speaker-process (make-pipe-process :name "review-org" :noquery t))
@@ -1641,11 +1717,12 @@ Return the reader's result and the speech and stop events in order."
                             (should (string-search "Heading" spoken))
                             (should (string-search "Tail" spoken))
                             (should (string-search "hidden" spoken))
+                            (should-not (string-search "SecretValue" spoken))
                             (if (eq this-command 'yank)
-                                (should-not (string-search "Paragraph" spoken))
-                              (should (string-search "Paragraph strong label" spoken)))
-                            (should-not (string-match-p
-                                         "Target\\|SecretValue\\|OtherMask\\|LowerMask" spoken)))))
+                                (dolist (word '("Paragraph" "Target" "OtherMask" "LowerMask"))
+                                  (should (string-search word spoken)))
+                              (should (string-search "Paragraph strong label" spoken))
+                              (should-not (string-match-p "Target\\|OtherMask\\|LowerMask" spoken))))))
                       (should (equal-including-properties (car kill-ring) original))
                       (should (equal (buffer-string) source)))
                     (let ((diagnostics (with-temp-buffer
@@ -1653,7 +1730,7 @@ Return the reader's result and the speech and stop events in order."
                                          (buffer-string))))
                       (should-not
                        (string-match-p
-                        "SecretValue\\|OtherMask\\|LowerMask"
+                        "SecretValue"
                         (format "%S" (list diagnostics packets emacsvox-aural-presentation-history))))))
                 (delete-file emacsvox-aural-diagnostic-log-file)))))
       (delete-process tts-speaker-process))))

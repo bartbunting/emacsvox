@@ -300,9 +300,8 @@ Only buffers that have mirrored overlays already have the change hook."
                  (not (memq #'emacsvox--refresh-copied-overlays after-change-functions)))
         (emacsvox--refresh-copied-overlays start (point) 0)))))
 
-(dolist (command '(insert-for-yank insert-buffer-substring))
-  (advice-add command :around #'emacsvox--advice-insert-copy-around
-              '((name . emacsvox-copy-overlays))))
+(advice-add 'insert-buffer-substring :around #'emacsvox--advice-insert-copy-around
+            '((name . emacsvox-copy-overlays)))
 
 (defun emacsvox--advice-remove-overlays-around (original &rest arguments)
   "Clear only properties mirrored from the overlays ORIGINAL removes.
@@ -1964,28 +1963,27 @@ can prevent COMMAND from exposing the whole buffer."
 
 ;;;  yanking and popping
 
-(dolist (command '(yank yank-pop yank-from-kill-ring yank-in-context))
-  (advice-add command :around #'emacsvox--advice-yank-review-around
-              '((name . emacsvox-yank-review) (depth . -10))))
+(defun emacsvox--yank-invisible-p (start end)
+  "Check the whole insertion from START to END before speech masks replace text."
+  (while (and (< start end) (invisible-p start))
+    (setq start (next-char-property-change start end)))
+  (= start end))
 
 (defun emacsvox--yank-text (start end)
   "Describe the paste from START to END without reading outside it."
   (let ((size (- end start)))
     (cond
      ((emacsvox--password-yank-p start end) "dot")
-     ((cdr emacsvox--yank-review)
-      (emacsvox--folded-yank-text (cdr emacsvox--yank-review) start end))
      ;; Explicit region reading can switch to a windowful for a large
      ;; region.  A paste must leave the window layout and point alone.
      ((>= size ems--large-text-size)
       (if (emacsvox--selection-private-p start end)
           "Pasted text includes hidden content"
         (format "Pasted %d characters" size)))
+     ((emacsvox--yank-invisible-p start end) "Pasted hidden text")
      (t
       (let ((text (emacsvox-speak-region-content start end)))
         (cond
-         ((not (text-property-not-all 0 size emacsvox-aural-source-invisible-property t text))
-          "Pasted hidden text")
          ((not (string-blank-p text)) text)
          ((emacsvox--selection-private-p start end) "Pasted text includes hidden content")
          ((string-match-p "\\` +\\'" text)

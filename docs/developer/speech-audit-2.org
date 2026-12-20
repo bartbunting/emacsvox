@@ -1351,7 +1351,7 @@ buffers. A secret mark continues to protect the words it covers.
 The [[*How to interpret hidden content][visibility rule]] also applies to the immediate confirmation.
 Transposing a word out of a fold used to say “Moved hidden text”.
 You now hear the word if it is visible. A mute attached directly to
-the text still applies after the move.
+the text still applies after the move. (=7ed65a6a7=)
 
 ** Overlapping highlights
 
@@ -1376,25 +1376,29 @@ review so the copied entry sounds consistent throughout selection.
 
 ** Folded copies on paste
 
-Automatic paste feedback could expand a folded copy without warning. It
-now respects the source fold for the announcement. Subsequent reading
-follows the destination’s current folds, so opening the text makes it
-readable. Password masks continue to apply.  (=0e7023d61=)
+The earlier choice to keep the source fold on paste (=0e7023d61=)
+could make a visible paste say “hidden text” or lose the entire result
+after a filter changed its length. The first reading now follows the
+destination, just like a later line review. This includes prompts,
+rotation and Lispy. A paste filter can set new folds and voices.
+Long pastes still get a count when safe. Password masks still apply.
 
 ** Org formatting marks
 
 Copying an emphasised word could make speech say “hidden text” twice for
 the surrounding asterisks. A descriptive link had the same problem.
-Review and paste now read the visible words without announcing each
-formatting mark. The kill ring retains the markup.  (=324fe8b1d=)
+Review of the copy reads the visible words without announcing each
+formatting mark. The kill ring retains the markup. (=324fe8b1d=)
+If you paste into plain text and the link address becomes visible,
+you hear it too.
 
 ** Explicit review of Org sections
 
 Saying “hidden text” for an entire collapsed section left you unable to
 check what would be pasted. Explicit kill review now reads the folded
-Org prose. The chooser and automatic paste stay brief. Tests cover both
-folding methods, including passwords and independent masks beneath the
-fold.  (=8a4eb3921=)
+Org prose. Tests cover both folding methods, including passwords and
+independent folds beneath the section. (=8a4eb3921=) Pasting still
+uses the usual size limit and the destination’s own folds.
 
 ** Named voices for matches and markers
 

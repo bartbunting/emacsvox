@@ -402,8 +402,7 @@ are in deletion order, so collect the parts in the opposite order."
       (apply original arguments)
     ;; Lispy sets the mark only for an ordinary paste.  The markers also
     ;; converge at the insertion point when Lispy first removes a selection.
-    (let ((start (point-marker)) (end (copy-marker (point) t))
-          (emacsvox--yank-review (list (current-buffer))))
+    (let ((start (point-marker)) (end (copy-marker (point) t)))
       (unwind-protect
           (prog1 (apply original arguments)
             (when (and (eq (current-buffer) (marker-buffer start)) (< start end))
