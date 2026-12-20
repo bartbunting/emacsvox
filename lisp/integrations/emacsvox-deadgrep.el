@@ -35,6 +35,9 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
+
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
 ;;;  Map Faces:
 
@@ -48,13 +51,33 @@
 
 ;;;  Interactive Commands:
 
-(defun emacsvox--advice-deadgrep-toggle-file-results-after (&rest _)
-  "Report whether the current Deadgrep file results are visible."
-  (when (ems-interactive-p 'deadgrep-toggle-file-results)
-    (emacsvox-speak-line)
-    (emacsvox-icon
-     (if (get-text-property (1+ (line-end-position)) 'invisible) 'off
-       'on))))
+(defun emacsvox-deadgrep--present-heading (visible)
+  "Read the file heading with the new VISIBLE state of its matches."
+  (let ((facts (append '(:role heading :events (visibility-changed))
+                       (if visible '(:visibility expanded)
+                         '(:visibility folded :states (folded)))))
+        (actions (list (emacsvox-aural-compatibility-icon (if visible 'on 'off)))))
+    (if tts-quiet
+        (emacsvox-aural-submit-actions
+         :module 'deadgrep :occasion 'state-change :facts facts
+         :compatibility-actions actions)
+      (emacsvox-aural-call-with-submission
+       #'emacsvox-speak--present-physical-line
+       :module 'deadgrep :occasion 'state-change :facts facts
+       :delivery-policy 'replaceable :interruption-policy 'lane
+       :arguments (list nil actions (list 'deadgrep-heading (pos-bol)))))))
+
+(defun emacsvox--advice-deadgrep-toggle-file-results-around (original &rest args)
+  "Report a change only when ORIGINAL hides or shows the first result."
+  (if (not (ems-interactive-p 'deadgrep-toggle-file-results))
+      (apply original args)
+    (let* ((start (pos-bol 2))
+           (before (not (invisible-p start))))
+      (prog1 (apply original args)
+        (let ((visible (not (invisible-p start))))
+          (if (eq before visible)
+              (emacsvox-speak-line)
+            (emacsvox-deadgrep--present-heading visible)))))))
 
 (defun emacsvox--advice-deadgrep-after (&rest _)
   "Speak after opening a Deadgrep results buffer."
@@ -101,13 +124,17 @@
          (emacsvox-speak-line))))))
 
 (defconst emacsvox-deadgrep--advice-targets
-  (append '(deadgrep-toggle-file-results deadgrep)
+  (append '(deadgrep)
           emacsvox-deadgrep--visit-targets
           emacsvox-deadgrep--movement-targets)
   "Current Deadgrep targets that receive native after advice.")
 
 (defun emacsvox-deadgrep--install-advice ()
   "Install advice after the optional Deadgrep package loads."
+  (when (fboundp 'deadgrep-toggle-file-results)
+    (advice-add 'deadgrep-toggle-file-results :around
+                #'emacsvox--advice-deadgrep-toggle-file-results-around
+                '((name . emacsvox))))
   (dolist (target emacsvox-deadgrep--advice-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))

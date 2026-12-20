@@ -43,6 +43,7 @@
 (defvar which-key--pages-obj)
 (defvar which-key--automatic-display)
 (defvar which-key-inhibit)
+(defvar emacsvox--message-presenter)
 
 ;;;  Forward declarations:
 
@@ -210,8 +211,18 @@
   "Announce the page ORIGINAL displays, including a move by DELTA.
 Which-Key's Help dispatcher turns pages without an interactive paging command."
   (let ((before (emacsvox-which-key--number))
-        (emacsvox-which-key--echo nil))
-    (prog1 (funcall original delta)
+        (emacsvox-which-key--echo nil)
+        (outer (bound-and-true-p emacsvox--message-presenter)))
+    ;; Which-Key clears the truncation notice as soon as it creates the
+    ;; popup.  Caching it can silence the next deliberate toggle.
+    (prog1
+        (let ((emacsvox--message-presenter
+               (lambda (args text)
+                 (or (and (null message-log-max)
+                          (eq (current-buffer) which-key--buffer)
+                          (equal (car args) "Truncate long lines %s%s"))
+                     (and outer (funcall outer args text))))))
+          (funcall original delta))
       (when-let* ((page (emacsvox-which-key--number))
                   (bindings (if (eq which-key-popup-type 'minibuffer)
                                 emacsvox-which-key--echo

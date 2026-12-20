@@ -193,11 +193,6 @@ Treat unknown state as hidden."
    ((and (bound-and-true-p read-passwd-mode) (emacsvox--password-hidden-p))
     (minibuffer-prompt-end))))
 
-(defun emacsvox-aural--hidden-copy-p (position)
-  "Return non-nil for a source fold being reviewed in a prompt or candidate."
-  (and (get-text-property position emacsvox-aural-source-invisible-property)
-       (or (minibufferp) (derived-mode-p 'completion-list-mode))))
-
 (defun emacsvox-aural--password-at-p (position &optional insertion-end)
   "Return whether the character at POSITION belongs to a masked password.
 For newly inserted text, check the field at INSERTION-END or just before
@@ -207,7 +202,6 @@ the display, which may happen after the command has spoken."
        (< position (point-max))
        (or (get-text-property position 'emacsvox-aural--password-source)
            (get-text-property position 'emacsvox--overlay-secret)
-           (emacsvox-aural--hidden-copy-p position)
            (when-let* ((start (emacsvox-aural--password-input-start)))
              (>= position start))
            (let ((form (or (and insertion-end
@@ -217,12 +211,11 @@ the display, which may happen after the command has spoken."
                            (get-text-property position 'eww-form))))
              (equal (plist-get form :type) "password")))))
 
-(defun emacsvox-aural--protected-input-p (&optional separate-choices)
-  "Return non-nil when feedback could quote masked or hidden input.
+(defun emacsvox-aural--masked-input-p (&optional separate-choices)
+  "Return non-nil for a protected field or mark on either side of point.
 For SEPARATE-CHOICES each candidate has its own masks.  Ignore a
 provisional mask on their common prefix when checking the field.
-Completion and error strings can lose source properties.  Inspect both
-sides of point because a completion can start or end at a field boundary."
+Use this for edits whose actual range supplies its own visibility."
   (or (emacsvox-aural--password-input-start)
       (cl-some (lambda (pos)
                  (and (<= (point-min) pos) (< pos (point-max))
@@ -231,18 +224,52 @@ sides of point because a completion can start or end at a field boundary."
                                  (not (and separate-choices
                                            (memq mask '(buffer-prefix completion-prefix
                                                         hidden-prefix))))))
-                          (get-char-property pos 'secret)
-                          (invisible-p pos))))
+                          (get-char-property pos 'secret))))
                (list (point) (1- (point))))))
+
+(defun emacsvox-aural--protected-input-p (&optional separate-choices)
+  "Return non-nil when feedback could quote masked or hidden input.
+Completion and error strings can lose source properties.  Inspect both
+sides of point for folds as well as the masks checked by
+`emacsvox-aural--masked-input-p' with SEPARATE-CHOICES."
+  (or (emacsvox-aural--masked-input-p separate-choices)
+      (and (< (point) (point-max)) (invisible-p (point)))
+      (and (> (point) (point-min)) (invisible-p (1- (point))))))
+
+(defun emacsvox-aural--completion-range-p (start end)
+  "Check that START and END still delimit input in the current buffer.
+The previous completion can leave markers in another or a closed buffer."
+  (and (or (integerp start)
+           (and (markerp start) (eq (marker-buffer start) (current-buffer))))
+       (or (integerp end)
+           (and (markerp end) (eq (marker-buffer end) (current-buffer))))
+       (<= (point-min) start end (point-max))))
+
+(defun emacsvox-aural--masked-completion-p (start end)
+  "Check the input from START to END for passwords and explicit secrets.
+The candidate list has its own visibility.  If the bounds are unknown,
+check the field around point."
+  (or (emacsvox-aural--masked-input-p)
+      (when (emacsvox-aural--completion-range-p start end)
+        (catch 'masked
+          (while (< start end)
+            (when (or (get-char-property start 'secret)
+                      (emacsvox-aural--password-at-p start))
+              (throw 'masked t))
+            (setq start (next-char-property-change start end)))))))
+
+(defun emacsvox-aural--invisible-value-p (value)
+  "Check whether an `invisible' property VALUE hides text in this buffer.
+Wrap a number or marker so `invisible-p' treats it as a tag."
+  (and value (invisible-p (if (integer-or-marker-p value) (list value) value))))
 
 (defun emacsvox-aural--string-invisible-p (text position)
   "Check visibility in TEXT at POSITION, preferring a captured source value."
   (or (get-text-property position emacsvox-aural-source-invisible-property text)
       (and (not (get-text-property
                  position emacsvox-aural--source-visibility-captured-property text))
-           (when-let* ((value (get-text-property position 'invisible text)))
-             ;; An integer given to `invisible-p' denotes a buffer position.
-             (invisible-p (if (integer-or-marker-p value) (list value) value))))))
+           (emacsvox-aural--invisible-value-p
+            (get-text-property position 'invisible text)))))
 
 (defun emacsvox-aural--word-neighbour-p (text position step)
   "Does the next audible character in TEXT need a word separator?
@@ -648,12 +675,8 @@ without changing BUFFER."
                     frozen-snapshot))
                  (when invisible
                    (list 'invisible (copy-tree invisible)))
-                 ;; A chooser can display text without its source overlay.
                  ;; Wid-edit can store the original character in `secret'.
-                 (cond (secret
-                        '(emacsvox-aural--password-source t))
-                       ((emacsvox-aural--hidden-copy-p position)
-                        '(emacsvox-aural--password-source hidden)))
+                 (when secret '(emacsvox-aural--password-source t))
                  (list emacsvox-aural--source-visibility-captured-property t
                        emacsvox-aural-source-invisible-property
                        (and effectively-invisible t))

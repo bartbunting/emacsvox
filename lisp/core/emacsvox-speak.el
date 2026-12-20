@@ -273,23 +273,34 @@ Useful to do this before you listen to an entire buffer."
 (defun emacsvox-speak--spacing-description (&optional position)
   "Describe horizontal spacing in the current field or the POSITION in it.
 Return nil if the count could reveal protected text."
-  (unless (emacsvox-aural--protected-input-p)
+  ;; A fold just outside the run can cover the next newline.  That
+  ;; matters for inspecting the newline, but leaves the count intact.
+  (unless (or (emacsvox-aural--masked-input-p)
+              (and position (invisible-p (point))))
     (let* ((start (save-excursion
                     (skip-chars-backward " \t" (field-beginning))
                     (point)))
            (end (save-excursion
                   (skip-chars-forward " \t" (field-end))
                   (point)))
-           (run (emacsvox-aural-source-substring start end))
+           (source (emacsvox-aural-source-substring start end))
+           (run (unless (text-property-not-all
+                         0 (length source) 'emacsvox-aural--masked-password nil source)
+                  (emacsvox-aural--feedback-copy source)))
            (size (length run)))
-      (unless (or (text-property-not-all 0 size 'emacsvox-aural--masked-password nil run)
-                  (text-property-not-all 0 size emacsvox-aural-source-invisible-property nil run))
+      ;; Distinguish an empty run from one with no visible characters.
+      (when (or (> size 0) (and (= start end) (not (invisible-p (point)))))
         (if position
             (cond
              ((eq (char-after) ?\n) "Newline")
              ((>= (point) end) "Not on white space")
-             (t (format "%s %d of %d" (if (eq (char-after) ?\t) "Tab" "Space")
-                        (1+ (- (point) start)) size)))
+             (t
+              (let ((index (1+ (- (point) start))))
+                (when (< size (length source))
+                  (setq index (length (emacsvox-aural--feedback-copy
+                                       (substring source 0 index)))))
+                (format "%s %d of %d" (if (eq (char-after) ?\t) "Tab" "Space")
+                        index size))))
           (let* ((tabs (cl-count ?\t run))
                  (spaces (- size tabs)))
             (string-join
@@ -1281,7 +1292,8 @@ offset. Default  is to speak the previous word. "
 
 (defun emacsvox-speak--copy-content (text &optional source)
   "Describe folds in TEXT without announcing Org markup around visible text.
-For a paste, SOURCE is the original copy, before Emacs removed properties."
+For automatic copy feedback, SOURCE supplies the original markup.
+With no SOURCE, read the body of a copied Org section on request."
   (let ((inspect (null source))
         (source (or source text))
         (hidden emacsvox-aural-source-invisible-property)
@@ -1291,8 +1303,8 @@ For a paste, SOURCE is the original copy, before Emacs removed properties."
       (setq end (next-single-property-change start hidden text limit))
       (cond
        ((and inspect (eq (get-text-property start hidden text) 'org-fold))
-        ;; Open the copied prose for this inspection only.  The chooser
-        ;; and automatic paste feedback continue to respect the source fold.
+        ;; Open the copied prose for this inspection only.  Leave the
+        ;; kill ring and the original document unchanged.
         (let ((body (substring text start end)))
           (remove-list-of-text-properties 0 (length body) (list hidden) body)
           (push body parts)))
@@ -1308,7 +1320,8 @@ For a paste, SOURCE is the original copy, before Emacs removed properties."
 With no prefix or a plain \\[universal-argument], read the current kill.
 A numeric prefix selects that entry without rotating the kill ring.
 This inspection reads copied Org sections even if they were folded.
-Automatic paste feedback keeps them brief.  Passwords stay masked."
+Paste feedback follows visibility at the destination.
+Passwords stay masked."
   (interactive "P")
   (let* ((number (if (listp count) 1 (prefix-numeric-value count)))
          (context (propertize (format "kill %d " number) 'personality 'voice-annotate))
@@ -1509,7 +1522,9 @@ Argument O specifies overlay."
 (defun emacsvox-speak-spaces-at-point ()
   "Name the white space at point and its position within the run."
   (interactive)
-  (message "%s" (or (emacsvox-speak--spacing-description t) "Hidden text")))
+  (emacsvox-speak--status-report
+   (or (emacsvox-speak--spacing-description t) "Hidden text")
+   (called-interactively-p 'interactive) t))
 
 ;; Make all occurrences of string inaudible
 (defun emacsvox-make-string-inaudible (string)

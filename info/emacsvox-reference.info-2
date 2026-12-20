@@ -455,6 +455,30 @@ directly.
      nil
 
 
+ -- Variable: User Option emacsvox-eat-progress-feedback
+     How often to read progress in this EAT or Ghostel terminal.
+     With foreground speech at normal or verbose detail, ‘milestones’
+     reads advances of ten percentage points and a final step to 100.
+     Updates are at least 1.5 seconds apart.  ‘periodic’ reads changed
+     percentages at the interval in ‘emacsvox-eat-progress-interval’.
+     ‘detailed’ reads changes up to twice a second.  ‘off’ leaves progress
+     available for explicit review.  Questions and results are independent.
+
+     Default Value:
+
+     milestones
+
+
+ -- Variable: User Option emacsvox-eat-progress-interval
+     Minimum seconds between percentage updates in Periodic mode.
+     Only a new reading can trigger an update.  The first positive reading
+     does not have to wait for this interval.
+
+     Default Value:
+
+     5
+
+
  -- Variable: User Option emacsvox-eat-prompt-feedback
      Automatic feedback for recognised ready prompts in this terminal.
      Read the prompt (‘text’, the default), play a ready cue (‘earcon’) or
@@ -475,9 +499,10 @@ directly.
      With foreground speech at normal or verbose detail, ‘groups’ reads
      short groups of completed lines.  ‘latest’ gives occasional updates
      from the newest line.  ‘all’ queues observed lines in order and can
-     fall behind.  Large bursts have safety limits and progress bars stay
-     quiet.  In tmux and GNU Screen, output must also be enabled in a
-     recognised window.  Prompt feedback is independent.
+     fall behind.  Large bursts have safety limits.  To control percentage
+     updates use ‘emacsvox-eat-progress-feedback’.  In tmux and GNU
+     Screen, enable output in a recognised window as well.  Prompt
+     feedback is independent.
 
      Default Value:
 
@@ -781,10 +806,10 @@ File: emacsvox-reference.info,  Node: emacsvox-eat-program,  Next: emacsvox-eat-
 2.162 emacsvox-eat-program
 ==========================
 
-A program can report its state without changing any terminal cells.
-Keep one bounded report for inspection.  Only a state, a reason and a
-percentage can contribute to automatic feedback.  Terminal adapters
-identify the relevant task and translate their own protocol events.
+Interpret evidence from the running program, the visible command and its
+shell.  Keep one bounded record for the active display.  A report can
+arrive on either side of a redraw.  Only the displayed question can
+supply its wording for automatic speech.
 
 
 File: emacsvox-reference.info,  Node: emacsvox-eat-progress,  Next: emacsvox-eat-prompt,  Prev: emacsvox-eat-program,  Up: Emacsvox Commands And Options

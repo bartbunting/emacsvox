@@ -1818,11 +1818,33 @@ sounds@comma{} rules@comma{} and reusable voice settings in detail.
 
 As you type@comma{} echo settings determine whether you hear each character@comma{}
 each completed word or a whole line. Emacsvox also speaks prompts and
-errors. During completion you may hear the selected candidate and the
-text Emacs inserts. If Company selects a candidate when it opens the
-list@comma{} you hear that candidate when message speech is enabled. As you
-type to narrow the list@comma{} Emacsvox avoids repeating the same selection
-if it stays in the same row.
+errors.
+
+During completion you may hear the selected candidate and the text
+Emacs inserts. In a standard completion prompt@comma{} press @kbd{@key{SPC}} to complete
+one word. If the only new character is a visible space@comma{} you hear “space”.
+
+In Ido@comma{} @kbd{@key{SPC}} can insert a space within a name or try completion.
+When @kbd{@key{SPC}} or @kbd{@key{TAB}} completes part of the name@comma{} you hear the resulting
+input and the number of choices. For example@comma{} with @code{alpha} and @code{alpine}
+as choices@comma{} completing @code{al} gives “alp@comma{} 2 choices”. If Ido shows
+“No match”@comma{} either key repeats it.
+
+You can hear a choice in the list even when a fold hides the letters
+you typed in the document. If Company selects a candidate when it
+opens the list@comma{} you hear that candidate when message speech is on.
+As you narrow the Company list@comma{} Emacsvox avoids repeating the same
+selection if it stays in the same row.
+
+@kindex M-/
+@findex dabbrev-expand
+
+Type the start of a word and press @kbd{M-/} (@code{dabbrev-expand}) to complete
+it from text in your buffers. For example@comma{} if @code{pin} expands to
+@code{pineapple} in your draft@comma{} you hear the whole word even if Emacs found
+it in a collapsed Agent Shell reply. Press @kbd{M-/} again to try another
+match. Speech follows the result in your draft. If a fold there hides
+part of the word@comma{} you hear only the visible part.
 
 Use these commands to request more information or change what you hear.
 
@@ -1857,6 +1879,19 @@ Choose the amount of text you need to hear. Use a line or paragraph for a
 local check@comma{} a selected region for exact editing boundaries@comma{} or @kbd{C-e i} for
 longer reading with a tracked position. Ordinary movement speaks what you
 reach; explicit inspection does not require that movement first.
+
+@cindex folded text, reading
+
+You can read text beyond the edge of the window. A fold works
+differently. For example@comma{} if you collapse an Org section@comma{} ordinary
+line and region reading skip its body. You can still hear the heading.
+Open the section to hear the body too. Folding leaves the text in the
+document@comma{} so a selection can include more than you hear.
+
+A voice you set to silence can mute a visible word. Emacsvox also
+masks passwords and text explicitly marked as secret@comma{} even after you
+open a fold. Ordinary words you hear can appear in Recent Feedback
+and@comma{} if you enable speech diagnostics@comma{} in the log.
 
 The default keys are collected here. The sections below explain
 which preserve point@comma{} how to stop and start again@comma{} and the limits of large
@@ -2030,7 +2065,22 @@ helps you choose levels that leave the words clear.
 
 Use @kbd{C-e l} to check the line containing the next edit@comma{} @kbd{C-e w} to hear its
 word@comma{} and @kbd{C-e c} to inspect its character. Repeating @kbd{C-e w} at the same
-position spells the word. These are reading commands@comma{} not movement commands.
+position spells the word. These commands leave point in place.
+
+@cindex spaces and tabs, counting
+@kindex C-e v SPC
+@kindex C-e C-M-SPC
+@findex emacsvox-speak-spaces
+@findex emacsvox-speak-spaces-at-point
+
+Put point in a gap between words and press @kbd{C-e v @key{SPC}} to count
+the visible spaces and tabs. Each tab counts as one character.
+Press @kbd{C-e C-M-@key{SPC}} to check your position in the gap. If a fold
+hides the middle of three spaces@comma{} the last one is “Space 2 of 2”.
+On the folded space itself@comma{} Emacsvox reports “Hidden text”.
+Both commands answer each time you press them@comma{} even with message
+speech off. Neither changes your next paste.
+
 For a larger unit@comma{} @kbd{C-e [} reads the paragraph and
 @kbd{M-x emacsvox-speak-sentence @key{RET}} reads the sentence around point.
 
@@ -2052,20 +2102,19 @@ preserves its endpoints and active selection. Speech follows pronunciation
 and presentation settings@comma{} so silence is not proof that the selected source
 contains no punctuation or whitespace. Inspect the boundaries before editing.
 
-Whole-buffer reading with @kbd{C-e b}@comma{} or the untracked rest-of-buffer form
-@kbd{C-u C-e b}@comma{} is useful for short text. Neither supplies the interruption
-position tracking described next. With the current default size limit@comma{}
-buffer or region requests of 40@comma{}000 characters or more fall back to
-windowful reading rather than reading the entire request. That helper removes
-other windows and reads a screenful from point. Use smaller passages to retain
-your window arrangement@comma{} or tracked reading when the backend supports it.
-The limit is recorded in @code{ems--large-text-size}.
+Press @kbd{C-e b} to read the accessible buffer. In Info@comma{} this means the
+current node. You can also restrict a document by
+@ref{Narrowing,narrowing,,emacs,} it. Use @kbd{C-u C-e b} to read from point to the end@comma{} or
+@kbd{C-u -1 C-e b} to read from the beginning up to point. For tables@comma{}
+messages and other special views@comma{} try the application's own reader.
 
-These commands read the buffer's accessible text. In Info@comma{} that is the current
-node@comma{} not the entire manual; narrowing can also restrict a document. Folding@comma{}
-pronunciation and mode-specific presentation affect what you hear. Use the
-application's structural reader for tables@comma{} messages or other special views@comma{}
-and @ref{Narrowing,Narrowing,,emacs,} in the GNU Emacs Manual for restricted editing views.
+By default@comma{} if you request 40@comma{}000 characters or more@comma{} Emacsvox reads
+up to one windowful within that range. With @kbd{C-e b}@comma{} reading starts
+at the beginning of the screen row containing point. With a prefix@comma{}
+it starts at the beginning of the requested range. With @kbd{C-e r}@comma{} it
+starts at the beginning of the selection even if point is at the end.
+Point@comma{} mark and your window arrangement stay in place. For longer
+reading that tracks where you stop@comma{} use @kbd{C-e i} as described next.
 
 @node Reading From Point
 @subsection Read from point@comma{} stop@comma{} and start again
@@ -2112,7 +2161,7 @@ away.
 
 If your server lacks tracking support@comma{} read paragraphs or short regions.
 You can also use @kbd{C-u C-e b} to read from point without tracking. For
-large requests@comma{} check the @ref{Reading Without Moving Point,size limit and effect on other windows,,emacsvox,}.
+large requests@comma{} check the @ref{Reading Without Moving Point,size limit and starting position,,emacsvox,}.
 
 For movement to another starting point@comma{} see @ref{Moving Point,Moving point,,emacs,} in the
 GNU Emacs Manual. The speech commands themselves belong to Emacsvox; their
@@ -2174,7 +2223,7 @@ editing reference.
 * Select and check the text first: Selecting Text With Speech.  Set point and mark, hear the region, and check its newline boundary.
 * Copy a passage into another buffer: Copying Text Between Buffers.  Preserve the source and check what is inserted at the destination.
 * Move a paragraph without losing it: Moving Text Safely.  Cut a checked passage, place it elsewhere, and verify both locations.
-* Choose text copied earlier: Choosing Earlier Copied Text.  Retrieve a previous kill-ring entry without confusing insertion and replacement.
+* Choose text copied earlier: Choosing Earlier Copied Text.  Cycle through earlier copies or keep a passage in a named register.
 * Recover a text edit before saving: Recovering Text Edits.  Undo deliberately in the right buffer and distinguish recovery from saving.
 * Exchange text with another application: Copying Through The Clipboard.  Distinguish the Emacs kill ring from operating-system clipboard integration.
 @end menu
@@ -2265,12 +2314,21 @@ selection before pasting. A copied newline moves subsequent text to another
 line; a copied blank line can preserve paragraph separation. Inspect the
 surrounding text as well as the pasted passage before saving.
 
-During the transfer@comma{} @kbd{C-e m} and @kbd{C-e l} are useful checks. Avoid @kbd{C-e f}
-for filename inspection and @kbd{C-e a} for message repetition at this point:
-those commands also put their result in the kill ring and can change the
-next paste. @kbd{M-x emacsvox-speak-current-kill @key{RET}} inspects the current entry
-without inserting it. Another application's clipboard copy can also change
-what @kbd{C-y} inserts.
+@kindex C-e k
+@findex emacsvox-speak-current-kill
+
+Before pasting@comma{} press @kbd{C-e k} (@code{emacsvox-speak-current-kill}) to hear
+the current entry without inserting it. If you copied a folded Org
+section@comma{} this check reads the heading and body without opening the
+section in your document. When you paste with @kbd{C-y}@comma{} speech follows
+the text at the destination. You hear the body if it is visible there.
+For a paste of 40@comma{}000 characters or more@comma{} you normally hear a character
+count. If the passage includes hidden text@comma{} you hear a notice instead.
+
+Use @kbd{C-e m} and @kbd{C-e l} to check the destination. Save @kbd{C-e f} and
+@kbd{C-e a} for later. Both put their result in the kill ring and can
+change the next paste. Copying text in another application can also
+change what @kbd{C-y} inserts.
 
 If the text goes to the wrong place@comma{} stop and use
 @ref{Recovering Text Edits, , Recover a text edit before saving} rather than pasting more copies.
@@ -2327,31 +2385,63 @@ GNU Emacs Manual before using that faster editing pattern.
 @cindex kill ring, earlier entries
 @kindex M-y
 
-The kill ring keeps more than the latest passage. At the intended destination@comma{}
-@kbd{M-y} after a non-yank command opens a chooser for earlier entries. Use
-completion or prompt history to inspect candidates@comma{} then @kbd{@key{RET}} to insert the
-chosen text. @kbd{C-g} cancels before insertion. These entries may contain private
-text; use a harmless example when practising or sharing your screen or audio.
+The kill ring keeps more than the latest passage. Move to the
+destination and press @kbd{M-y} to choose an earlier entry. Use
+completion or prompt history to inspect the choices@comma{} then press
+@kbd{@key{RET}} to insert one or @kbd{C-g} to cancel. The list may contain private
+text. Use a harmless example when practising or sharing your screen
+or audio.
 
-Immediately after @kbd{C-y}@comma{} the same @kbd{M-y} instead replaces that insertion with
-an earlier entry. Further consecutive @kbd{M-y} commands cycle through earlier
-entries@comma{} and Emacsvox speaks each inserted candidate. Once you issue a separate
-reading or movement command@comma{} do not assume @kbd{M-y} will still replace the last
-paste: outside the yank sequence it opens the chooser for another insertion.
+Immediately after @kbd{C-y}@comma{} @kbd{M-y} replaces the text you just pasted with an
+earlier entry. Keep pressing @kbd{M-y} to cycle through the entries. You
+hear the new insertion. If you cycle quickly@comma{} a later choice can
+interrupt the previous one. For a rectangle@comma{} you hear the pieces
+you inserted in row order. The words already between them stay
+out of the announcement.
 
-To verify a candidate while cycling@comma{} listen to the automatic yank feedback.
-When you decide to keep it@comma{} inspect its surroundings normally. If you have
-already broken the sequence and want a different passage@comma{} undo the unwanted
-insertion@comma{} check the destination@comma{} and choose again. Repeated @kbd{C-y} inserts
-more copies; it is not an accept or preview command.
-
-More detail: @ref{Earlier Kills,Yanking earlier kills,,emacs,} in the GNU Emacs Manual. Kill-ring
-history is useful recovery information@comma{} not a permanent backup of your work.
+When you decide to keep an entry@comma{} inspect its surroundings normally.
+Reading or moving ends the sequence. Pressing @kbd{M-y} then opens the
+chooser for another insertion. To change your choice at this stage@comma{}
+undo the unwanted insertion@comma{} check the destination and choose again.
+Each press of @kbd{C-y} inserts another copy.
 
 If you enable Repeatable yank through @ref{managed-muggles, , managed Muggles}@comma{} @kbd{C-y} and @kbd{M-y}
-also enter its temporary repeat menu. Leave it with @kbd{C-g} before ordinary
-editing. Its additional cycling and chooser keys are described in that guide;
-Disable restores the standard bindings when the manager still owns them.
+also enter its temporary repeat menu. Leave it with @kbd{C-g} before
+ordinary editing. That guide describes the extra cycling and chooser
+keys. Disable restores the standard bindings when the manager still
+owns them. For the standard commands@comma{} see
+@ref{Earlier Kills,Yanking earlier kills,,emacs,} in the GNU Emacs Manual.
+
+@cindex registers, keeping a passage
+@kindex C-e v v
+@kindex C-x r s
+@kindex C-x r i
+
+To keep a passage handy while you copy other text@comma{} store it in a
+@emph{register}. Each register has a single character for its name.
+Check a register before using it@comma{} since storing a new value replaces
+the old one. For example@comma{} press @kbd{C-e v v r} to hear what register
+@code{r} contains. If it is empty@comma{} you hear “Register r is empty” each
+time you check@comma{} even with message speech off.
+
+With a passage selected@comma{} press @kbd{C-x r s r} to copy it to register
+@code{r}. To cut it instead@comma{} press @kbd{C-u C-x r s r}. You hear the action@comma{}
+the character or line count and the register name. A cut also uses
+your deletion tone. Both commands leave the kill ring alone.
+
+At the destination@comma{} press @kbd{C-x r i r} to insert the text. Point
+ends after the insertion. Use @kbd{C-u C-x r i r} to leave point at
+the start instead. In either case@comma{} you hear just the inserted
+text@comma{} with the @ref{Copying Text Between Buffers, , usual paste limit}. For a rectangle@comma{} Emacsvox reads
+the new pieces in row order and counts only those pieces towards
+the limit. If the register holds a string with no characters@comma{}
+you hear “Nothing pasted” without the paste sound.
+
+Emacs can display the full text of a register@comma{} including a word
+marked as secret. Emacsvox masks that word in speech and Recent
+Feedback. The original word is still there when you insert the
+text. Save important work in a file@comma{} since a register or the kill
+ring can be overwritten.
 
 @node Recovering Text Edits
 @subsection Recover a text edit before saving
@@ -2822,9 +2912,14 @@ buffer/modes@comma{} or position.
 
 @code{emacsvox-speak-message-again}
 
-Repeat the last Emacs message and copy it to the kill ring. During a
-multiple-choice question@comma{} repeat and copy its full explanation and choices
-instead. This can change what the next yank inserts. See
+Read and copy the last line in @code{*Messages*}. Press @kbd{C-u C-e a} to
+repeat and copy the last message as Emacsvox announced it. For
+example@comma{} a word hidden in the echo area may be visible in the log.
+In that case@comma{} only @kbd{C-e a} includes the word.
+
+During a multiple-choice question@comma{} either command reads and copies
+the full explanation and choices. The copy goes into the kill ring
+and can change what the next yank inserts. See
 @ref{Answering Emacs Prompts,Reviewing and answering prompts,,emacsvox,}.
 @item C-e m
 @findex emacsvox-speak-mode-line
@@ -2969,9 +3064,9 @@ window arrangement with @kbd{C-e C-w} before using @kbd{C-x o} to move between
 windows.
 
 In Help@comma{} press @kbd{C-e l} for the current line or @kbd{C-e [} for the paragraph.
-To start again@comma{} press @kbd{C-e h} (@code{emacsvox-speak-help}). This selects Help
-and reads from the beginning. For a long entry@comma{} the usual
-@ref{Reading Without Moving Point,buffer-reading limit,,emacsvox,} applies and the window layout can change.
+To start again@comma{} press @kbd{C-e h} (@code{emacsvox-speak-help}). Emacs may change
+the window layout to display Help. Emacsvox reads from the beginning@comma{}
+up to the usual @ref{Reading Without Moving Point,buffer-reading limit,,emacsvox,}.
 See @ref{Reading,Reading and navigating,,emacsvox,} for other ways to read the entry.
 
 Press @kbd{q} in Help and check the buffer name again. Return to your
@@ -3215,13 +3310,11 @@ If window selection becomes confusing@comma{} @kbd{C-x b} and a known buffer nam
 always a useful recovery route from ordinary work. It can replace the current
 view rather than restore the old layout; the buffer's text remains available.
 
-Some speech commands can change the layout. @kbd{C-e h} selects Help and reads
-from its beginning. It uses ordinary buffer reading@comma{} which falls back to a
-windowful-reading helper for a large request; that helper removes other windows.
-The same limit applies to whole-buffer and region reading. A lost split
-therefore does not necessarily mean the reference was closed. Reopen the
-desired view with @kbd{C-x 4 b}. For a short inspection that preserves the layout@comma{}
-use line or paragraph reading as described under
+If your reference is a Help page@comma{} @kbd{C-e h} selects Help and reads from
+its beginning. Emacs may change the layout to display Help. Once you
+have the windows you want@comma{} you can read a buffer or selection without
+losing the split. For a large request@comma{} you hear up to one windowful.
+For a short inspection@comma{} use line or paragraph reading as described in
 @ref{Reading Without Moving Point, , Read a short passage without moving point}.
 
 For the general display and selection commands@comma{} see @ref{Pop Up Window,Displaying in another window,,emacs,}
@@ -13799,10 +13892,10 @@ Read between point and mark. A short
 region read preserves its endpoints and activation; it does not establish a
 new selection for you. See @ref{Selecting Text With Speech,Selecting and checking text,,emacsvox,}.
 @item Read the buffer (@kbd{C-e b})
-Read its accessible contents without tracked
-interruption position. Requests of 40@comma{}000 characters or more fall back to
-windowful reading at the current default limit@comma{} removing other windows.
-The same limit applies to region reading. See
+Read its accessible contents without tracking
+where speech stops. By default@comma{} requests of 40@comma{}000 characters or more
+read up to one windowful from the current screen row. For a large
+selection@comma{} @kbd{C-e r} starts at its beginning. Both keep the window layout. See
 @ref{Reading Without Moving Point,Buffer-reading limits and alternatives,,emacsvox,}.
 @end table
 
@@ -13832,6 +13925,10 @@ text is unchanged until you move an endpoint. See
 @item Copy (@kbd{M-w})
 Copy the checked region to the kill ring without removing
 the source text. See @ref{Copying Text Between Buffers,Copying into another buffer,,emacsvox,}.
+@item Check the current copy (@kbd{C-e k})
+Hear the text ready to paste@comma{} including
+the body of a copied Org section that was folded. See
+@ref{Copying Text Between Buffers,Checking a copy before pasting,,emacsvox,}.
 @item Cut (@kbd{C-w})
 Remove the checked region and retain it in the kill ring.
 This edits the buffer@comma{} not the saved file. See
@@ -13948,8 +14045,9 @@ in Info to look up a subject and @kbd{l} to retrace a link. See
 @ref{Finding Help In Info,Manual lookup and return navigation,,emacsvox,}.
 @end table
 
-@kbd{C-e f} speaks a filename or default directory@comma{} and @kbd{C-e a} repeats a message.
-Both also put text in the kill ring and can affect the next paste. See
+@kbd{C-e f} speaks a filename or default directory. @kbd{C-e a} reads the last
+line in @code{*Messages*} and @kbd{C-u C-e a} repeats the last message as announced.
+All three put text in the kill ring and can affect the next paste. See
 @ref{Status Information,Status commands and their side effects,,emacsvox,}.
 
 @node Everyday Speech Commands

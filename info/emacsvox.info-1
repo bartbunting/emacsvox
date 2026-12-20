@@ -1984,11 +1984,31 @@ File: emacsvox.info,  Node: Working,  Next: Reading,  Prev: Overview,  Up: Basic
 
 As you type, echo settings determine whether you hear each character,
 each completed word or a whole line.  Emacsvox also speaks prompts and
-errors.  During completion you may hear the selected candidate and the
-text Emacs inserts.  If Company selects a candidate when it opens the
-list, you hear that candidate when message speech is enabled.  As you
-type to narrow the list, Emacsvox avoids repeating the same selection if
+errors.
+
+   During completion you may hear the selected candidate and the text
+Emacs inserts.  In a standard completion prompt, press ‘<SPC>’ to
+complete one word.  If the only new character is a visible space, you
+hear “space”.
+
+   In Ido, ‘<SPC>’ can insert a space within a name or try completion.
+When ‘<SPC>’ or ‘<TAB>’ completes part of the name, you hear the
+resulting input and the number of choices.  For example, with ‘alpha’
+and ‘alpine’ as choices, completing ‘al’ gives “alp, 2 choices”.  If Ido
+shows “No match”, either key repeats it.
+
+   You can hear a choice in the list even when a fold hides the letters
+you typed in the document.  If Company selects a candidate when it opens
+the list, you hear that candidate when message speech is on.  As you
+narrow the Company list, Emacsvox avoids repeating the same selection if
 it stays in the same row.
+
+   Type the start of a word and press ‘M-/’ (‘dabbrev-expand’) to
+complete it from text in your buffers.  For example, if ‘pin’ expands to
+‘pineapple’ in your draft, you hear the whole word even if Emacs found
+it in a collapsed Agent Shell reply.  Press ‘M-/’ again to try another
+match.  Speech follows the result in your draft.  If a fold there hides
+part of the word, you hear only the visible part.
 
    Use these commands to request more information or change what you
 hear.
@@ -2030,6 +2050,17 @@ a local check, a selected region for exact editing boundaries, or ‘C-e
 i’ for longer reading with a tracked position.  Ordinary movement speaks
 what you reach; explicit inspection does not require that movement
 first.
+
+   You can read text beyond the edge of the window.  A fold works
+differently.  For example, if you collapse an Org section, ordinary line
+and region reading skip its body.  You can still hear the heading.  Open
+the section to hear the body too.  Folding leaves the text in the
+document, so a selection can include more than you hear.
+
+   A voice you set to silence can mute a visible word.  Emacsvox also
+masks passwords and text explicitly marked as secret, even after you
+open a fold.  Ordinary words you hear can appear in Recent Feedback and,
+if you enable speech diagnostics, in the log.
 
    The default keys are collected here.  The sections below explain
 which preserve point, how to stop and start again, and the limits of
@@ -2166,9 +2197,18 @@ File: emacsvox.info,  Node: Reading Without Moving Point,  Next: Reading From Po
 
 Use ‘C-e l’ to check the line containing the next edit, ‘C-e w’ to hear
 its word, and ‘C-e c’ to inspect its character.  Repeating ‘C-e w’ at
-the same position spells the word.  These are reading commands, not
-movement commands.  For a larger unit, ‘C-e [’ reads the paragraph and
-‘M-x emacsvox-speak-sentence <RET>’ reads the sentence around point.
+the same position spells the word.  These commands leave point in place.
+
+   Put point in a gap between words and press ‘C-e v <SPC>’ to count the
+visible spaces and tabs.  Each tab counts as one character.  Press ‘C-e
+C-M-<SPC>’ to check your position in the gap.  If a fold hides the
+middle of three spaces, the last one is “Space 2 of 2”.  On the folded
+space itself, Emacsvox reports “Hidden text”.  Both commands answer each
+time you press them, even with message speech off.  Neither changes your
+next paste.
+
+   For a larger unit, ‘C-e [’ reads the paragraph and ‘M-x
+emacsvox-speak-sentence <RET>’ reads the sentence around point.
 
    A positive prefix changes line, sentence or paragraph reading to
 start at point.  For example, ‘C-u C-e l’ reads the rest of the line;
@@ -2191,22 +2231,19 @@ selection.  Speech follows pronunciation and presentation settings, so
 silence is not proof that the selected source contains no punctuation or
 whitespace.  Inspect the boundaries before editing.
 
-   Whole-buffer reading with ‘C-e b’, or the untracked rest-of-buffer
-form ‘C-u C-e b’, is useful for short text.  Neither supplies the
-interruption position tracking described next.  With the current default
-size limit, buffer or region requests of 40,000 characters or more fall
-back to windowful reading rather than reading the entire request.  That
-helper removes other windows and reads a screenful from point.  Use
-smaller passages to retain your window arrangement, or tracked reading
-when the backend supports it.  The limit is recorded in
-‘ems--large-text-size’.
+   Press ‘C-e b’ to read the accessible buffer.  In Info, this means the
+current node.  You can also restrict a document by *note narrowing:
+(emacs)Narrowing. it.  Use ‘C-u C-e b’ to read from point to the end, or
+‘C-u -1 C-e b’ to read from the beginning up to point.  For tables,
+messages and other special views, try the application's own reader.
 
-   These commands read the buffer's accessible text.  In Info, that is
-the current node, not the entire manual; narrowing can also restrict a
-document.  Folding, pronunciation and mode-specific presentation affect
-what you hear.  Use the application's structural reader for tables,
-messages or other special views, and *note Narrowing: (emacs)Narrowing.
-in the GNU Emacs Manual for restricted editing views.
+   By default, if you request 40,000 characters or more, Emacsvox reads
+up to one windowful within that range.  With ‘C-e b’, reading starts at
+the beginning of the screen row containing point.  With a prefix, it
+starts at the beginning of the requested range.  With ‘C-e r’, it starts
+at the beginning of the selection even if point is at the end.  Point,
+mark and your window arrangement stay in place.  For longer reading that
+tracks where you stop, use ‘C-e i’ as described next.
 
 
 File: emacsvox.info,  Node: Reading From Point,  Next: Delayed Phonetic Reading,  Prev: Reading Without Moving Point,  Up: Reading
@@ -2245,8 +2282,8 @@ straight away.
 
    If your server lacks tracking support, read paragraphs or short
 regions.  You can also use ‘C-u C-e b’ to read from point without
-tracking.  For large requests, check the *note size limit and effect on
-other windows: (emacsvox)Reading Without Moving Point.
+tracking.  For large requests, check the *note size limit and starting
+position: (emacsvox)Reading Without Moving Point.
 
    For movement to another starting point, see *note Moving point:
 (emacs)Moving Point. in the GNU Emacs Manual.  The speech commands
@@ -2311,7 +2348,7 @@ editing reference.
 * Select and check the text first: Selecting Text With Speech.  Set point and mark, hear the region, and check its newline boundary.
 * Copy a passage into another buffer: Copying Text Between Buffers.  Preserve the source and check what is inserted at the destination.
 * Move a paragraph without losing it: Moving Text Safely.  Cut a checked passage, place it elsewhere, and verify both locations.
-* Choose text copied earlier: Choosing Earlier Copied Text.  Retrieve a previous kill-ring entry without confusing insertion and replacement.
+* Choose text copied earlier: Choosing Earlier Copied Text.  Cycle through earlier copies or keep a passage in a named register.
 * Recover a text edit before saving: Recovering Text Edits.  Undo deliberately in the right buffer and distinguish recovery from saving.
 * Exchange text with another application: Copying Through The Clipboard.  Distinguish the Emacs kill ring from operating-system clipboard integration.
 
@@ -2397,12 +2434,18 @@ text to another line; a copied blank line can preserve paragraph
 separation.  Inspect the surrounding text as well as the pasted passage
 before saving.
 
-   During the transfer, ‘C-e m’ and ‘C-e l’ are useful checks.  Avoid
-‘C-e f’ for filename inspection and ‘C-e a’ for message repetition at
-this point: those commands also put their result in the kill ring and
-can change the next paste.  ‘M-x emacsvox-speak-current-kill <RET>’
-inspects the current entry without inserting it.  Another application's
-clipboard copy can also change what ‘C-y’ inserts.
+   Before pasting, press ‘C-e k’ (‘emacsvox-speak-current-kill’) to hear
+the current entry without inserting it.  If you copied a folded Org
+section, this check reads the heading and body without opening the
+section in your document.  When you paste with ‘C-y’, speech follows the
+text at the destination.  You hear the body if it is visible there.  For
+a paste of 40,000 characters or more, you normally hear a character
+count.  If the passage includes hidden text, you hear a notice instead.
+
+   Use ‘C-e m’ and ‘C-e l’ to check the destination.  Save ‘C-e f’ and
+‘C-e a’ for later.  Both put their result in the kill ring and can
+change the next paste.  Copying text in another application can also
+change what ‘C-y’ inserts.
 
    If the text goes to the wrong place, stop and use *note Recover a
 text edit before saving: Recovering Text Edits. rather than pasting more
@@ -2457,36 +2500,57 @@ File: emacsvox.info,  Node: Choosing Earlier Copied Text,  Next: Recovering Text
 5.6.4 Choose text copied earlier
 --------------------------------
 
-The kill ring keeps more than the latest passage.  At the intended
-destination, ‘M-y’ after a non-yank command opens a chooser for earlier
-entries.  Use completion or prompt history to inspect candidates, then
-‘<RET>’ to insert the chosen text.  ‘C-g’ cancels before insertion.
-These entries may contain private text; use a harmless example when
-practising or sharing your screen or audio.
+The kill ring keeps more than the latest passage.  Move to the
+destination and press ‘M-y’ to choose an earlier entry.  Use completion
+or prompt history to inspect the choices, then press ‘<RET>’ to insert
+one or ‘C-g’ to cancel.  The list may contain private text.  Use a
+harmless example when practising or sharing your screen or audio.
 
-   Immediately after ‘C-y’, the same ‘M-y’ instead replaces that
-insertion with an earlier entry.  Further consecutive ‘M-y’ commands
-cycle through earlier entries, and Emacsvox speaks each inserted
-candidate.  Once you issue a separate reading or movement command, do
-not assume ‘M-y’ will still replace the last paste: outside the yank
-sequence it opens the chooser for another insertion.
+   Immediately after ‘C-y’, ‘M-y’ replaces the text you just pasted with
+an earlier entry.  Keep pressing ‘M-y’ to cycle through the entries.
+You hear the new insertion.  If you cycle quickly, a later choice can
+interrupt the previous one.  For a rectangle, you hear the pieces you
+inserted in row order.  The words already between them stay out of the
+announcement.
 
-   To verify a candidate while cycling, listen to the automatic yank
-feedback.  When you decide to keep it, inspect its surroundings
-normally.  If you have already broken the sequence and want a different
-passage, undo the unwanted insertion, check the destination, and choose
-again.  Repeated ‘C-y’ inserts more copies; it is not an accept or
-preview command.
-
-   More detail: *note Yanking earlier kills: (emacs)Earlier Kills. in
-the GNU Emacs Manual.  Kill-ring history is useful recovery information,
-not a permanent backup of your work.
+   When you decide to keep an entry, inspect its surroundings normally.
+Reading or moving ends the sequence.  Pressing ‘M-y’ then opens the
+chooser for another insertion.  To change your choice at this stage,
+undo the unwanted insertion, check the destination and choose again.
+Each press of ‘C-y’ inserts another copy.
 
    If you enable Repeatable yank through *note managed Muggles:
 managed-muggles., ‘C-y’ and ‘M-y’ also enter its temporary repeat menu.
-Leave it with ‘C-g’ before ordinary editing.  Its additional cycling and
-chooser keys are described in that guide; Disable restores the standard
-bindings when the manager still owns them.
+Leave it with ‘C-g’ before ordinary editing.  That guide describes the
+extra cycling and chooser keys.  Disable restores the standard bindings
+when the manager still owns them.  For the standard commands, see *note
+Yanking earlier kills: (emacs)Earlier Kills. in the GNU Emacs Manual.
+
+   To keep a passage handy while you copy other text, store it in a
+_register_.  Each register has a single character for its name.  Check a
+register before using it, since storing a new value replaces the old
+one.  For example, press ‘C-e v v r’ to hear what register ‘r’ contains.
+If it is empty, you hear “Register r is empty” each time you check, even
+with message speech off.
+
+   With a passage selected, press ‘C-x r s r’ to copy it to register
+‘r’.  To cut it instead, press ‘C-u C-x r s r’.  You hear the action,
+the character or line count and the register name.  A cut also uses your
+deletion tone.  Both commands leave the kill ring alone.
+
+   At the destination, press ‘C-x r i r’ to insert the text.  Point ends
+after the insertion.  Use ‘C-u C-x r i r’ to leave point at the start
+instead.  In either case, you hear just the inserted text, with the
+*note usual paste limit: Copying Text Between Buffers.  For a rectangle,
+Emacsvox reads the new pieces in row order and counts only those pieces
+towards the limit.  If the register holds a string with no characters,
+you hear “Nothing pasted” without the paste sound.
+
+   Emacs can display the full text of a register, including a word
+marked as secret.  Emacsvox masks that word in speech and Recent
+Feedback.  The original word is still there when you insert the text.
+Save important work in a file, since a register or the kill ring can be
+overwritten.
 
 
 File: emacsvox.info,  Node: Recovering Text Edits,  Next: Copying Through The Clipboard,  Prev: Choosing Earlier Copied Text,  Up: Editing Text With Speech
@@ -2980,11 +3044,15 @@ current buffer/modes, or position.
 
      ‘emacsvox-speak-message-again’
 
-     Repeat the last Emacs message and copy it to the kill ring.  During
-     a multiple-choice question, repeat and copy its full explanation
-     and choices instead.  This can change what the next yank inserts.
-     See *note Reviewing and answering prompts: (emacsvox)Answering
-     Emacs Prompts.
+     Read and copy the last line in ‘*Messages*’.  Press ‘C-u C-e a’ to
+     repeat and copy the last message as Emacsvox announced it.  For
+     example, a word hidden in the echo area may be visible in the log.
+     In that case, only ‘C-e a’ includes the word.
+
+     During a multiple-choice question, either command reads and copies
+     the full explanation and choices.  The copy goes into the kill ring
+     and can change what the next yank inserts.  See *note Reviewing and
+     answering prompts: (emacsvox)Answering Emacs Prompts.
 ‘C-e m’
 
      ‘emacsvox-speak-mode-line’
@@ -3111,10 +3179,10 @@ window arrangement with ‘C-e C-w’ before using ‘C-x o’ to move between
 windows.
 
    In Help, press ‘C-e l’ for the current line or ‘C-e [’ for the
-paragraph.  To start again, press ‘C-e h’ (‘emacsvox-speak-help’).  This
-selects Help and reads from the beginning.  For a long entry, the usual
-*note buffer-reading limit: (emacsvox)Reading Without Moving Point.
-applies and the window layout can change.  See *note Reading and
+paragraph.  To start again, press ‘C-e h’ (‘emacsvox-speak-help’).
+Emacs may change the window layout to display Help.  Emacsvox reads from
+the beginning, up to the usual *note buffer-reading limit:
+(emacsvox)Reading Without Moving Point.  See *note Reading and
 navigating: (emacsvox)Reading. for other ways to read the entry.
 
    Press ‘q’ in Help and check the buffer name again.  Return to your
@@ -3356,15 +3424,13 @@ name is always a useful recovery route from ordinary work.  It can
 replace the current view rather than restore the old layout; the
 buffer's text remains available.
 
-   Some speech commands can change the layout.  ‘C-e h’ selects Help and
-reads from its beginning.  It uses ordinary buffer reading, which falls
-back to a windowful-reading helper for a large request; that helper
-removes other windows.  The same limit applies to whole-buffer and
-region reading.  A lost split therefore does not necessarily mean the
-reference was closed.  Reopen the desired view with ‘C-x 4 b’.  For a
-short inspection that preserves the layout, use line or paragraph
-reading as described under *note Read a short passage without moving
-point: Reading Without Moving Point.
+   If your reference is a Help page, ‘C-e h’ selects Help and reads from
+its beginning.  Emacs may change the layout to display Help.  Once you
+have the windows you want, you can read a buffer or selection without
+losing the split.  For a large request, you hear up to one windowful.
+For a short inspection, use line or paragraph reading as described in
+*note Read a short passage without moving point: Reading Without Moving
+Point.
 
    For the general display and selection commands, see *note Displaying
 in another window: (emacs)Pop Up Window. and *note Using other windows:
@@ -5929,85 +5995,3 @@ criteria/lifetime.  Adding and later removing use the same rule
 workflow.  For an existing cue, _Change sound timing_ offers playback
 before, alongside or after speech; see *note Make a guided feedback
 change: (emacsvox)Guided Feedback Changes.
-
-
-File: emacsvox.info,  Node: Changing Tones,  Next: Spatial Presentation Controls,  Prev: Changing One Sound,  Up: Sounds And Space
-
-8.10.5 Change A Blank-Line Tone
--------------------------------
-
-This changes a tone actually present in recorded feedback, not every
-visually blank line regardless of its presentation.
-
-  1. Navigate onto a blank line and open ‘C-e H f h’.  Select its
-     record, press ‘C’, and choose a part if necessary.
-  2. Press ‘c’, _Change a tone_, select the tone, and choose _Pitch and
-     duration_.  Try ‘500’ Hertz and ‘80’ milliseconds.  If it
-     originally lay between other components, choose _Before the other
-     feedback_ when asked about placement.  Review that movement in the
-     summary as well as pitch/duration.
-  3. Press ‘O’ for the original and ‘P’ for the preview.  Listen for the
-     new tone and check that the other feedback is unchanged.  You can
-     also choose a named tone in place of the numeric values.
-  4. Review criteria with ‘m’, choose session lifetime with ‘l’, then
-     ‘a’.  Visit another matching blank line to hear the live result.
-  5. Open ‘C-e H r o’ and disable the session rule with ‘t’ or remove it
-     with ‘d’.  The rule also expires when Emacs exits.
-
-   If the record contains a sampled cue, _Change a tone_ is unavailable.
-Explain it, then suppress that cue and add a tone with separate rules if
-appropriate; remove both to restore.  If no record exists, check the
-history limit and repeat the action.  The interface cannot infer a
-missing component from appearance.
-
-
-File: emacsvox.info,  Node: Spatial Presentation Controls,  Next: Personal Sound Packs,  Prev: Changing Tones,  Up: Sounds And Space
-
-8.10.6 Adjust Spatial Presentation
-----------------------------------
-
-Open ‘C-e H D s’ to inspect reported speech/cue capabilities, then
-return to the menu.  ‘C-e H o n’ opens _Notifications and spatial
-output_.  Enable presentation, speech, and cues independently.  Output
-follows capabilities or can be declared mono.  Separation ranges from
-zero (centred) to one (full); direction can be normal, reversed, or
-centred for some/all requests.
-
-   ‘o’ opens the Output list and ‘m’ opens Direction mapping.  Each
-focuses and marks the current choice.  Arrows browse without applying;
-‘<RET>’ applies and returns to the same parent control, ready to reopen.
-‘q’ or ‘C-g’ cancels.  If direction mapping uses a custom function, its
-selected entry lets you keep it; choosing a built-in mapping replaces
-it.  Use Customize to edit the function.
-
-   These spatial controls apply immediately and are global.
-Shift-left/right adjusts selected separation by 0.1; ‘<RET>’ enters an
-exact value.  ‘<SPC>’ requests left then right cue previews; mono or
-limited capabilities may centre them.  ‘x’ stops.  ‘S’ saves spatial and
-routing defaults without restarting speech, separately from
-output-volume saving.
-
-   For a gentler layout, note the current settings, select maximum
-separation, and enter ‘0.3’.  Repeat feedback that requests spatial
-placement.  Stereo headphones help compare it.  If everything stays
-centred, Explain the source to check its placement request and inspect
-backend capability.  A sample without a placement request cannot
-demonstrate separation.
-
-   For comparison, select mono and repeat the action; content remains
-audible.  Restore the original values afterward.  Save deliberately with
-‘S’ or capture spatial choices in a Presentation Profile.  A voice's Pan
-effect and notification-device routing are separate from presentation
-placement.
-
-   For a mapping beyond the built-in choices, use ‘M-x customize-option
-<RET> emacsvox-aural-spatial-remapping <RET>’ and select _Custom
-remapping function_.  The Lisp function receives a balance from ‘-1.0’
-(fully left) through ‘0.0’ (centre) to ‘1.0’ (fully right), and returns
-a balance in the same range.  For example, ‘(lambda (balance) (* 0.5
-balance))’ brings each requested position halfway towards the centre.
-Maximum separation then limits the result; spatial enablement and output
-capability still apply.  Use Customize's Apply or Save actions
-deliberately.  To return to built-in behaviour, choose _Normal_ in
-Direction mapping and save if you also want to replace a saved custom
-function.

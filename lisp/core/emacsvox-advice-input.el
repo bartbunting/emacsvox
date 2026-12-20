@@ -371,7 +371,7 @@ Pass ARGS and the original prompt through without changing the display."
 (declare-function emacsvox-vertico--owns-minibuffer-content-p
                   "emacsvox-vertico" nil)
 
-(declare-function emacsvox--logged-message-mask "emacsvox-advice-messages")
+(declare-function emacsvox--mask-source-folds "emacsvox-advice-messages")
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 
 (defun emacsvox--prompt-default-copies (value)
@@ -404,14 +404,15 @@ Pass ARGS and the original prompt through without changing the display."
       (push (minibuffer-prompt-end) copies))
     copies))
 
-(defun emacsvox--protect-default-copies (value copies &optional choice partial secrets-only)
+(defun emacsvox--protect-default-copies (value copies &optional choice partial keep-folds)
   "Keep masks from VALUE and its COPIES on each copy or on CHOICE.
 Mark CHOICE alone when supplied.  PARTIAL marks a shared prefix
 whose protection can be replaced when the choice is known.
-With SECRETS-ONLY, leave ordinary folds to the expansion announcement."
+Each copy has its own visibility.  Use KEEP-FOLDS when describing the
+original object, as in Help for a button label."
   (let ((size (length value)) (property 'emacsvox-aural--masked-password)
-        (protect (if secrets-only #'emacsvox-aural--mask-passwords
-                   #'emacsvox--logged-message-mask)))
+        (protect (if keep-folds #'emacsvox--mask-source-folds
+                   #'emacsvox-aural--mask-passwords)))
     (dolist (source (cons nil copies))
       (let ((mask (funcall protect (if source
                                       (emacsvox-aural-source-substring source (+ source size))
@@ -436,9 +437,9 @@ With SECRETS-ONLY, leave ordinary folds to the expansion announcement."
       (eq minibuffer-completion-table 'internal-complete-buffer)))
 
 (defun emacsvox--completion-field-mask (end &optional default)
-  "Return protection on editable input up to END, excluding candidate rows.
-Masks restored from DEFAULT protect that choice alone.  Independent field
-properties and overlays still protect the entire completion list."
+  "Return explicit field masks on input up to END, excluding candidate rows.
+Masks restored from DEFAULT protect that choice alone.  Each displayed
+choice and the completed input have their own visibility."
   (when (minibufferp)
     (let* ((start (minibuffer-prompt-end))
            (pos start)
@@ -451,7 +452,6 @@ properties and overlays still protect the entire completion list."
                                    (- pos start) 'emacsvox-aural--password-source default))))
           (setq kind
                 (cond
-                 ((invisible-p pos) 'hidden)
                  ((get-char-property pos 'secret) t)
                  ((and restored (or (eq source 'completion-default)
                                     (and (eq source 'hidden) (eq restored 'hidden)))) nil)

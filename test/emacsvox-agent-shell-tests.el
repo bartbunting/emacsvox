@@ -9241,6 +9241,48 @@ Return speech events plus the target character.  DIRECTION is `forward' or
           (should (= (point) (car input)))
           (should (equal-including-properties source (buffer-string))))))))
 
+(ert-deftest emacsvox-agent-shell-live-input-graphical-expansion-from-fold ()
+  "M-/ reads the visible word in a draft and leaves the response folded."
+  (skip-unless (display-graphic-p))
+  (require 'agent-shell-chat-mode)
+  (require 'dabbrev)
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((agent-shell-mode-hook '(emacsvox-agent-shell--buffer-setup))
+            (dabbrev-check-other-buffers nil) (dabbrev-check-all-buffers nil)
+            (emacsvox-speak-messages nil) (last-command nil))
+        (agent-shell-mode)
+        (insert "Output\n")
+        (agent-shell-ui-update-fragment
+         (agent-shell-ui-make-fragment-model
+          :namespace-id "fruit" :block-id "example" :label-left "Ran example"
+          :body "Try pineapple here.")
+         :expanded nil :navigation 'never)
+        (goto-char (point-max))
+        (let ((inhibit-read-only t)) (insert "\n\n"))
+        (let ((source (save-excursion (search-backward "pineapple")))
+              (start (car (emacsvox-agent-shell-test--insert-live-chat-input "pin"))))
+          (goto-char (point-max))
+          (redisplay t)
+          (should (invisible-p source))
+          (should (eq (key-binding (kbd "M-/")) 'dabbrev-expand))
+          (pcase-let ((`(,wire ,plans ,history ,_)
+                       (emacsvox-test--command-output
+                        (lambda () (interactive) (execute-kbd-macro (kbd "M-/"))))))
+            (redisplay t)
+            (should (equal (buffer-substring-no-properties start (point)) "pineapple"))
+            (should (invisible-p source))
+            (cl-loop for pos from start below (point) do
+                     (should (pos-visible-in-window-p pos))
+                     (should-not (invisible-p pos)))
+            (should (string-search "q {pineapple " wire))
+            (should (string-search "pineapple" history))
+            (should (= (length plans) 1))
+            (should (eq 'dabbrev (plist-get (emacsvox-aural-concrete-plan-context
+                                             (car plans)) :module)))))))))
+
 (ert-deftest emacsvox-agent-shell-live-input-graphical-visual-speech ()
   "Real prompt overlays speak current busy state without mocked row bounds."
   (skip-unless (display-graphic-p))

@@ -555,15 +555,22 @@ Changing the matching rules can make Ido close and reopen the prompt."
        :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
        :facts '(:role candidate :events (operation-failed) :completion-index -1)))))
 
-(emacsvox-ido--define-advice ido-complete :after
-  ;; The first match need not be the text Ido inserted.  Wait for
-  ;; `ido-exhibit' to recalculate the matches before reporting the edit.
-  (if (not ido-matches)
-      (setq emacsvox-ido--empty nil)
-    (when (emacsvox-ido--buffer-prompt-p)
-      (emacsvox-advice-completion--protect-buffer-input))
-    (setq emacsvox-ido--completed
-          (not (equal ido-text (minibuffer-contents-no-properties))))))
+(defun emacsvox--advice-ido-complete-after (&rest _)
+  "Report completion by Tab or Space when Ido refreshes the matches.
+`ido-complete-space' skips `ido-complete' when it inserts a literal space."
+  (when (or (ems-interactive-p 'ido-complete)
+            (ems-interactive-p 'ido-complete-space))
+    ;; The first match need not be the text Ido inserted.  Wait for
+    ;; `ido-exhibit' to recalculate the matches before reporting the edit.
+    (if (not ido-matches)
+        (setq emacsvox-ido--empty nil)
+      (when (emacsvox-ido--buffer-prompt-p)
+        (emacsvox-advice-completion--protect-buffer-input))
+      (setq emacsvox-ido--completed
+            (not (equal ido-text (minibuffer-contents-no-properties)))))))
+
+(advice-add 'ido-complete :after #'emacsvox--advice-ido-complete-after
+            '((name . emacsvox--advice-ido-complete-after)))
 
 (declare-function emacsvox--present-displayed-window "emacsvox-advice-windows")
 

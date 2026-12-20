@@ -96,7 +96,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1792 commands and 279 options.
+This chapter documents a total of 1792 commands and 281 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -10215,6 +10215,42 @@ nil
 
 @end defvar
 
+@defvar {User Option} emacsvox-eat-progress-feedback
+@verbatim
+How often to read progress in this EAT or Ghostel terminal.
+With foreground speech at normal or verbose detail, ‘milestones’
+reads advances of ten percentage points and a final step to 100.
+Updates are at least 1.5 seconds apart.  ‘periodic’ reads changed
+percentages at the interval in ‘emacsvox-eat-progress-interval’.
+‘detailed’ reads changes up to twice a second.  ‘off’ leaves progress
+available for explicit review.  Questions and results are independent.
+@end verbatim
+
+Default Value:
+@verbatim
+
+milestones
+
+@end verbatim
+
+@end defvar
+
+@defvar {User Option} emacsvox-eat-progress-interval
+@verbatim
+Minimum seconds between percentage updates in Periodic mode.
+Only a new reading can trigger an update.  The first positive reading
+does not have to wait for this interval.
+@end verbatim
+
+Default Value:
+@verbatim
+
+5
+
+@end verbatim
+
+@end defvar
+
 @defvar {User Option} emacsvox-eat-prompt-feedback
 @verbatim
 Automatic feedback for recognised ready prompts in this terminal.
@@ -10242,9 +10278,10 @@ How to read output while a command runs in this terminal.
 With foreground speech at normal or verbose detail, ‘groups’ reads
 short groups of completed lines.  ‘latest’ gives occasional updates
 from the newest line.  ‘all’ queues observed lines in order and can
-fall behind.  Large bursts have safety limits and progress bars stay
-quiet.  In tmux and GNU Screen, output must also be enabled in a
-recognised window.  Prompt feedback is independent.
+fall behind.  Large bursts have safety limits.  To control percentage
+updates use ‘emacsvox-eat-progress-feedback’.  In tmux and GNU
+Screen, enable output in a recognised window as well.  Prompt
+feedback is independent.
 @end verbatim
 
 Default Value:
@@ -10469,10 +10506,10 @@ Load `emacsvox-eat' rather than requiring this module directly.
 @node emacsvox-eat-program
 @section emacsvox-eat-program
 
-A program can report its state without changing any terminal cells.
-Keep one bounded report for inspection.  Only a state, a reason and
-a percentage can contribute to automatic feedback.  Terminal adapters
-identify the relevant task and translate their own protocol events.
+Interpret evidence from the running program, the visible command and
+its shell.  Keep one bounded record for the active display.  A report
+can arrive on either side of a redraw.  Only the displayed question
+can supply its wording for automatic speech.
 
 @node emacsvox-eat-progress
 @section emacsvox-eat-progress
@@ -17791,7 +17828,6 @@ Summarize incoming connections and select the first without following it.
 Follow the sole incoming connection, or choose and follow an incoming item.
 @end format
 @end deffn
-
 @subsubsection emacsvox-mermaid-members
 @deffn {Command} emacsvox-mermaid-members
 @findex emacsvox-mermaid-members
@@ -18990,6 +19026,7 @@ remains available as an optional image-acquisition route.
 @item C-e C-o
 @kindex C-e C-o
 @end table
+
 @findex emacsvox-ocr
 
 @format
@@ -21678,7 +21715,8 @@ Speak the kill that C-y would insert with the same prefix COUNT.
 With no prefix or a plain C-u, read the current kill.
 A numeric prefix selects that entry without rotating the kill ring.
 This inspection reads copied Org sections even if they were folded.
-Automatic paste feedback keeps them brief.  Passwords stay masked.
+Paste feedback follows visibility at the destination.
+Passwords stay masked.
 
 (fn &optional COUNT)
 @end format

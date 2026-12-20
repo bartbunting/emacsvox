@@ -827,7 +827,8 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
          (secret "TAB C-e l RET" "StartSampleField")
          (secret "M-RET" "StartSample")
          (secret "C-n RET" "StartSampleFrost")
-         (invisible "TAB C-e l RET" "StartSampleField")
+         (invisible "TAB RET" "StartSampleField")
+         (fold "TAB RET" "StartSampleField")
          (property "TAB C-e l RET" "StartSampleField")
          (prefix "TAB C-e l RET" "StartSampleField")
          (default "RET" "StartSample")
@@ -850,9 +851,11 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
                (pcase style
                  ((or 'secret 'invisible)
                   (overlay-put (make-overlay start (point-max) nil nil t) style t))
+                 ('fold (put-text-property start (point-max) 'invisible t))
                  ('property
                   (put-text-property start (point-max) 'emacsvox-aural--password-source t))
-                 ('prefix (overlay-put (make-overlay start (+ start 5)) 'secret t)))))))
+                 ('prefix (overlay-put (make-overlay start (+ start 5)) 'secret t))))
+             (memq style '(fold invisible)))))
         (should (equal expected value))
         (should (string-search "Pick" spoken))
         (should (cl-some
@@ -860,8 +863,16 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
                    (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
                        'vertico))
                  plans))
-        (if (eq style 'plain)
-            (should (string-search expected spoken))
+        (if (memq style '(plain fold invisible))
+            (progn
+              (should (string-search expected spoken))
+              ;; The list remains visible.  Only the advancing overlay
+              ;; covers the suffix that Tab inserts.
+              (when (memq style '(fold invisible))
+                (let ((suffix (string-search "Field" spoken
+                                             (+ (length expected)
+                                                (string-search expected spoken)))))
+                  (if (eq style 'invisible) (should-not suffix) (should suffix)))))
           (let ((case-fold-search nil))
             (dolist (trace (list spoken (prin1-to-string plans)))
               (should-not (string-match-p "Start\\|DeltaSample\\|Field\\|Frost" trace)))))))))
@@ -914,7 +925,7 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
    plans ""))
 
 (ert-deftest emacsvox-vertico-graphical-file-default ()
-  "Keep the suggested file masked while navigating to it and another file."
+  "Speak the file selected in either order and keep the suggested name masked."
   (skip-unless (display-graphic-p))
   (let* ((folder (file-name-as-directory (make-temp-file "vertico-file" t)))
          (default-directory folder)
@@ -926,23 +937,31 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
         (progn
           (write-region "first" nil path nil 'silent)
           (write-region "second" nil other nil 'silent)
-          (dolist (keys '("C-n RET" "C-n C-n RET"))
-            (ert-info (keys)
-              (pcase-let ((`(,value ,spoken ,plans)
-                           (emacsvox-test--vertico-read
-                            keys
-                            (lambda ()
-                              (let ((vertico-preselect 'directory))
-                                (read-file-name
-                                 (format-prompt "Save" (propertize name 'secret t))
-                                 default-directory path)))
-                            nil t)))
-                (should (equal value (if (equal keys "C-n RET") path other)))
+          ;; Package startup can enable sorting by length.  Exercise both
+          ;; positions without assuming a particular directory order.
+          (pcase-dolist (`(,less ,keys ,private)
+                         '((string< "C-n RET" t) (string< "C-n C-n RET" nil)
+                           (string> "C-n RET" nil) (string> "C-n C-n RET" t)))
+            (ert-info ((format "%s with %s" keys less))
+              (pcase-let* ((expected (if private "hidden password" "Other.txt"))
+                           (`(,value ,spoken ,plans)
+                            (emacsvox-test--vertico-read
+                             keys
+                             (lambda ()
+                               (let ((vertico-preselect 'directory)
+                                     (vertico-sort-override-function
+                                      (lambda (files) (sort files less))))
+                                 (read-file-name
+                                  (format-prompt "Save" (propertize name 'secret t))
+                                  default-directory path)))
+                             nil t)))
+                (should (equal (expand-file-name value) (if private path other)))
                 (should (string-search "hidden password" spoken))
+                (should (string-suffix-p expected spoken))
+                (should (string-suffix-p
+                         expected (emacsvox-test--vertico-event-text plans 'focus-entered)))
                 (should-not (string-search name spoken))
-                (should-not (string-search name (prin1-to-string plans)))
-                (when (equal value other)
-                  (should (string-search "Other.txt" spoken)))))))
+                (should-not (string-search name (prin1-to-string plans)))))))
       (delete-file path)
       (delete-file other)
       (delete-directory folder))))

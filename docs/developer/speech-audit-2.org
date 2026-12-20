@@ -1,5 +1,5 @@
 #+title: Second speech output audit
-#+date: 2026-12-18
+#+date: 2026-12-20
 #+startup: overview
 
 * Scope and evidence
@@ -28,37 +28,125 @@ Use a fresh Emacs with source or verified byte-code. Check the final
 point, selection or edit against the presentation facts, delivery and
 replay. Use only synthetic data for speech captures.
 
-** Restart checkpoint for 18 December 2026
+** Restart checkpoint for 20 December 2026
 
-Use =git worktree list= to locate =fix/speech-audit-2=. Check
-=git status --short= and compare its tip with local master. If
-master contains the audit branch, start further work from the
-merged tree. Read =AGENTS.md= and run =make check-emacs=. Run
+Use =git worktree list= to locate =fix/speech-audit-2=. The
+[[*How to interpret hidden content][visibility review]] started from =16d388ac6=. The merge at
+=c2e120397= includes local master through =f02a5eee3=. Check
+=git status --short= and compare the branch tip with master.
+Read =AGENTS.md= and run =make check-emacs=. Run
 =make bytecode-check= before starting a fresh profile and
 =make bytecode-rebuild= after a branch change.
 
 Use isolated Emacs processes for tests. Leave running sessions,
 personal settings and unrelated changes alone. Keep commits local.
-The six unstaged Agent Shell and EAT files at the previous checkpoint
-matched =6341340ae= byte for byte. Their local copies were restored
-to the audit branch versions. Master has the newer implementations.
 Leave EAT, VTerm and Term to the terminal audit.
 
-1. Start with [[*Flashcard checks to finish][Org SRS]]. Then check [[*Temporary folds and voices on copied text][copied text]] before
-   [[*Orgalist checks to finish][Orgalist]]. Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]],
-   [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the listening checks.
-   The [[file:speech-audit-priorities.org][priority list]] covers the remaining areas. Compare actual
-   commands with speech plans, voices, sounds, queues and replay.
-2. Continue the other integrations in priority order. Confirm
-   new announcements, voices, tones, icons and rule fields before
-   adding them. The flashcard and Orgalist choices below are settled.
-3. Reconcile the manual with bounded reading, the Vertico sole match
-   setting, Shell, EWW, EPUB, Markdown, Notmuch and spelling. Check the generated
+The [[*Visibility review checks][visibility review checks]] cover the changes through =a65749b25=.
+The [[*Limits and acceptance][listening checks]] remain open.
+
+1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Start with
+   [[file:speech-audit-priorities.org::*Completion and choice][Icomplete and Fido]] in everyday speech. Continue with documents
+   and communication, then development tools, navigation and settings.
+   Compare actual commands with speech plans, voices, sounds, queues
+   and replay. Confirm new announcements, voices, tones, icons and
+   rule fields before adding them.
+2. Return to [[*Flashcard checks to finish][Org SRS]] and [[*Orgalist checks to finish][Orgalist]]. The choices below are settled.
+   Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]], [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the
+   listening checks. Then work through the specialist tools.
+3. Reconcile the manual with the Vertico sole match setting, Shell,
+   EWW, EPUB, Markdown, Notmuch and spelling. Check the generated
    reference. Run the full unit, integration, graphical and documentation
    checks on the finished branch. Run the listening checks separately.
 
 Resume from the tracked tests and this record. Temporary test profiles,
 captures and scripts can disappear when the host restarts.
+
+** Visibility review checks
+
+The [[*How to interpret hidden content][reading rule]] applies to ordinary text, completion and editing.
+See Basic Usage for completion, paste, message review, spacing and
+registers. (=76ae2ed45=, =87da23a2b=, =afae451fa=, =a65749b25=)
+
+Test ~M-/~ with =pin= in an editable Agent Shell draft below a
+collapsed reply containing =pineapple=. Put =pinwheel= earlier in
+the buffer. A fresh graphical Emacs 31 sent “pineapple” on the first
+press and “pinwheel” on the second. The reply stayed folded. A fold
+over the result suppressed it. A secret mark on the middle of the
+word kept those letters out of speech and replay. These four checks
+passed with Agent Shell 1.0.5 from the pinned dependencies and the
+installed 1.0.10 package, version 20261219.1346.
+
+For ~C-e a~, hide a word in an echo area message and leave its copy
+visible in =*Messages*=. Then reverse the two views. Check the spoken
+words and the copy in the kill ring. ~C-e a~ followed the log and
+~C-u C-e a~ followed the original announcement in both cases. A marked
+secret stayed masked. The replay has a dispatch ID even when it has
+no submission ID.
+
+The native checks used Omnivox 1.19.2 with eSpeak on Linux. Both
+connections acknowledged voice registration. Compare the Emacs plan,
+decoded request, synthesis and completion by dispatch ID. Audio went
+to a null device. All eight register checks and eight spacing checks
+completed. A rule could change or remove the deletion tone on a
+register cut while keeping the count and register name.
+
+In a rapid ~C-y M-y M-y~ sequence, Emacs reported the first two
+requests as cancelled. Only the final rectangle reached synthesis.
+Explicit buffer review read the old and new text together, with the
+protected word still masked.
+
+With Gweb loaded, eight standard and Ido prompts produced 20
+requests. Both connections completed their requests. Listen for
+the [[*Space in a completion prompt][completion results]] with punctuation on and off. With all
+punctuation enabled, eSpeak pronounced the comma in “alp, 2 choices”.
+~TAB~ and ~SPC~ sent the same phrase. For an inserted space, both an
+explicit Animate voice and a face mapped to Animate reached the
+synthesizer. Muting either left the space silent. Use a text property
+for =personality= or a mapped face for an overlay. Setting
+=personality= on the overlay alone did not mute the space.
+
+The optional voice recovery test disabled the negotiation it waited
+for. It now runs real setup and checks the registration accepted on
+the current connection. (=aa9cdfa95=)
+
+Two Dired tests assumed literal permission bits even when speech
+shortened a run of dashes to a count. They now request literal
+fields for that comparison. The evaluation window test checks
+the whole spoken name across a capital letter tone and checks
+that speech follows the opening sound. (=e163e88ee=)
+
+Use the Emacs selected in =local.mk= with a disposable home.
+For =make unit-test=, include optional packages and put the pinned
+Agent Shell, ACP and Shell Maker directories first on =EMACSLOADPATH=.
+Use current byte-code and =EMACSVOX_EAT_TEST_LOAD= set to =compiled=.
+For native checks point =EMACSVOX_ENGINE_FRAMEWORK_TEST_SERVER=,
+=OMNIVOX_ENGINE_SETTINGS_TEST_PROGRAM= and =OMNIVOX_PUNCTUATION_TEST_PROGRAM=
+at the local Linux Omnivox executable. Set =OMNIVOX_AUDIO_OUTPUT=
+to =null=. Run graphical tests under Xvfb and compare test names
+across suites because many overlap.
+
+For the snapshot at =a65749b25=, the Emacs 31.0.90 batch run passed
+6,162 tests and skipped 564. Graphical and optional runs passed
+563 of those skips. Of the 6,726 distinct tests, only
+=emacsvox-paths-windows-junction-cannot-redirect-cleanup= still needs
+Windows Emacs. The frame test passed with independent workers, a
+reconnect and shared Agent Shell events.
+
+Emacs 30.2 and 31.0.90 each passed 1,206 core tests with 30 skips.
+Both passed all 1,435 pinned integration tests, 37 graphical
+integration tests from source and again from byte-code, 102
+graphical reading tests, 27 semantic traces and seven Calibre tests.
+Compiled speech plans matched on both versions. The compatibility
+suite passed 579 tests on Emacs 30 and 580 on Emacs 31. Of 626
+tests, 47 and 46 skipped respectively. The extra skip on Emacs 30
+compares the fallback reader with =dom-inner-text=, available from
+Emacs 31.
+
+The test =omnivox-library-native-owner-rejects-remote-and-unrelated-targets=
+can fail on its own on Linux if Emacs first compiles advice for
+=make-process= while simulating Windows. It passed in the full
+run and with advice support loaded before the simulation.
 
 ** Scope and earlier verification
 
@@ -67,8 +155,8 @@ on Emacs 30.2 and 31.0.90, including a compiled run on Emacs 31.
 Byte-code, advice, aural and staged privacy checks passed. Listening remains open.
 
 The three initial Ivy and Proced cases have fixes and regression tests.
-The inventory now covers 403 tracked Lisp files, including 232
-integrations. At =d61cac23d= the branch differs from =2c27b7204= in
+The inventory at =86fe9a59b= covered 403 Lisp files, including 232
+integrations. At =d61cac23d= the branch differed from =2c27b7204= in
 115 Lisp files, including 66 integrations, and 104 Lisp test files.
 These counts measure the size of the changes. Some checks found
 no defect. Many integrations still need command tests.
@@ -149,15 +237,65 @@ and the header on leaving nested settings.
 
 ** How to interpret hidden content
 
-A password mask protects the value even when copied. A fold controls
-normal reading. An explicit inspection may need the underlying content,
-as with Dired’s abbreviated names or a copied Org subtree. The tests
-check the interaction and the origin of the hidden span. Replaying
-deliberately requested public content can include it in Recent Feedback
-and enabled diagnostic logs.
+For ordinary reading, use what Emacs currently shows in the requested
+range. A paragraph outside the window is still readable. A folded
+paragraph is hidden until opened. An =invisible= property only hides
+text when it takes effect in that buffer. A fold beginning at the
+newline after a heading leaves the heading readable.
+
+After an edit, read the result at its destination. If ~M-/~ copies a
+word from a collapsed Agent Shell response into a visible draft, read
+the word in full. Check each part of the inserted range for folds that
+still apply. The original fold stays where it was. When announcing a
+deletion, use the last presentation of the text before it disappeared.
+
+Treat a list of choices and the text being edited as separate views.
+Read the choices you can see even when the original prefix is folded.
+After you accept a choice, check what the editor actually inserted.
+If only the suffix is visible, read the suffix. If the whole result
+is folded, leave it out of speech.
+
+Password fields and explicit secret marks protect the value across
+edits. Keep protected values out of speech, Recent Feedback and
+diagnostics. A voice set to silence controls speech independently of
+folding. Respect that choice where it applies. Never infer secrecy
+from a word’s spelling, a face or an ordinary fold.
+
+An explicit command can request more detail. Examples include
+inspecting an abbreviated Dired name, reading a folded quotation and
+checking a copied Org subtree. Keep independent folds and masks in
+effect. Public text you ask to hear can appear in Recent Feedback
+and enabled diagnostics.
+
+Check the actual view when a mode replaces the source with different
+text. For example, an Org SRS study blank can show a hint instead of
+the answer without setting =invisible=. The [[*Flashcard checks to finish][flashcard checks]] cover
+that separate case. Do not turn a study blank into a password.
+
+To check a change, compare the visible result with an immediate
+line review, the speech plan, queued words and recorded feedback.
+Test a folded source, a fold still active at the destination, a fold
+just beyond the range and a marked secret within otherwise visible
+text. Use a real window when the mode changes the display.
 
 ** Limits and acceptance
 
+- In an Agent Shell draft, complete a word from a collapsed response
+  with ~M-/~. Repeat ~M-/~ before any other command. Compare the
+  second word with ~C-e l~. Listen for the new word interrupting the
+  old one. Leave the source collapsed.
+- Compare ~C-e k~ on a copied Org subtree with ~C-y~ in a plain
+  text buffer. Compare ~C-e a~ on a visible Messages entry with
+  ~C-u C-e a~ on the original announcement. Check the timing of
+  the opening sound with ~C-e v v~ on a populated register.
+- Cut two lines with ~C-u C-x r s r~. Listen for the deletion
+  tone and count. Insert them between existing words with
+  ~C-x r i r~. Check that you hear only the inserted text.
+  For a rectangle, listen for the new pieces in row order.
+- In a run of three spaces, fold just the middle space. Check
+  the last space twice with ~C-e C-M-SPC~ and repeat on the
+  folded space. Try both settings for message speech. Listen
+  for “Space 2 of 2” on the last space and “Hidden text” in the fold.
 - On Emacs 30 and 31, counting marked files after a listed file
   disappears can fail in Dired itself. It also fails in =emacs -Q=.
 - Emacs 31 with uutils ls 0.10.0 and =-aisl= can locate the owner
@@ -547,6 +685,11 @@ sound, an automatic one uses Help and a page turn uses scroll. Each
 page keeps its identity across turns and review. Tests include the
 indirect call from =C-h= and a map with no bindings. (=a425ff52f=)
 
+Creating the popup briefly set line truncation. The discarded setup
+message could interrupt the page and silence a later deliberate change
+with the same wording. It now stays out of automatic speech and the
+message cache. The actual toggle still speaks. (=6c7b33e5a=)
+
 ** Aborting Which-Key
 
 The abort command hid its popup and quit before the close sound
@@ -627,7 +770,10 @@ prompt. Its own entry retains the marks used for speech.
 Emacs can put the default in a prompt or in the editable text.
 Emacsvox read it again and could expose a masked copy. It now
 recognises the formatted field and matching initial input, keeps
-protection from each copy and reads the value once.  (=f64fca689=)
+protection from each copy and reads the value once. (=f64fca689=)
+Only password and secret marks need to follow equivalent copies.
+A fold on an offered value could silence a visible default or
+editable answer. Check visibility separately for each displayed copy.
 
 ** Suggested buffer names
 
@@ -698,6 +844,12 @@ A formatted prompt could repeat its default in the first preview,
 while a distinct fallback could go unmentioned. The first announcement
 now reads a formatted default once and labels a separate default
 when the editable text is the current choice.  (=cfe0f0f05=)
+
+An earlier test assumed that the private file came first and
+that Emacs always expanded the home directory. The test now
+checks both orders, the actual choice and the queued words.
+The protected name must stay out of the plan and the speech
+in either order. (=24bdc80c3=)
 
 ** Replacing text with Tab in Vertico
 
@@ -806,7 +958,9 @@ A list entry could carry its own protection, even when the prompt
 and default were plain. Inserting it or recalling it with =M-p=
 dropped the marks. Speech now uses the original entry to restore
 those marks without asking the completion provider to run again.
-(=47241986a=)
+(=47241986a=) A temporary fold on a choice belongs to that view.
+Standard completion and Ido both read the full answer when Emacs
+inserts a visible copy.
 
 ** Shared letters in standard completion
 
@@ -831,14 +985,40 @@ Recent Feedback and diagnostics. Completion now keeps explicit
 protection across the replacement. A temporary overlay still follows
 its own range. (=239acafa2=)
 
+In Emacs 31, changing “Mango” to “MANGOZone” left the first letter
+under its secret overlay but exposed the second. Completion now
+checks the matching prefix for letters the overlay no longer covers.
+Removing an overlay still reveals the unchanged letters it covers.
+(=876480527=)
+
 ** Reviewing an expanded word after a fold changes
 
-An automatic completion could expose folded letters or leave public
-letters sounding hidden on later review. The immediate announcement
-uses the visibility of the typed text and the candidate. Subsequent
-review follows the destination buffer. Tests covered single and
-shared completions, case changes, active folds and secret spans.
-(=03b3a1d2c=)
+The earlier fixes (=03b3a1d2c= and =91778b4c8=) carried old folds
+from the typed text and candidate into the first announcement.
+This could turn “pineapple” into “piple” or silence it completely.
+In a folded Org heading, a hidden newline just after the insertion
+could suppress the entire result before it reached speech.
+
+Word expansion, completion at point and symbol completion now follow
+the [[*How to interpret hidden content][visibility of the result]]. This also applies to Hippie Expand,
+shared prefixes and words copied after Space. Unchanged prompts,
+candidate previews and errors can quote the original text and still
+need their own checks. (=7681455e1=)
+
+In a real Agent Shell buffer, ~M-/~ completed =pin= from a collapsed
+response. The old code queued no word even though Emacs displayed
+every letter of =pineapple=. The graphical test checks the actual
+binding, the visible draft, the folded response, one Dabbrev plan,
+queued text and Recent Feedback. (=14ce3062e=)
+
+** Voices on the letters you typed
+
+Replacing the typed prefix during completion could make deliberately
+muted letters audible. Dabbrev, Hippie Expand and standard completion
+now keep explicit voices on the matching letters, including when
+you cycle through words. The rest of the word uses the destination’s
+normal voices. Tests include a case change and Hippie Expand undo.
+(=f9cc15162=)
 
 ** Replacing a private choice in Ido
 
@@ -990,6 +1170,14 @@ log. The mask could then land on the wrong characters. Emacsvox now
 matches the retained part of the new entry and protects it at the
 correct offset.  (=3d30f1d1d=)
 
+An ordinary fold in the echo area could leave a permanent speech
+mask on visible words in Messages. Now ~C-e a~ reads and copies the
+last line as it appears in the log. With ~C-u C-e a~ you get the
+cached announcement, which still omits the folded words. Both forms
+keep explicit masks. Checks include a copied filename, the sample
+Emacs shows after copying a long region and a truncated log.
+(=152088bea=)
+
 ** Minibuffer overlays
 
 A field hidden by an overlay could be read on entry, recall or
@@ -1023,8 +1211,8 @@ when it edits the same string or appends to an earlier cut. The text
 and the filter’s decision to accept or decline it stay intact. If
 offsets change, the existing fallback protects the whole result.
 The 144 comparisons included explicit review, paste and reading the
-pasted line. Ordinary folds follow current visibility on that last
-reading. (=1bf5f79c8=)
+pasted line. Both paste and later review now use the destination’s
+current visibility. (=1bf5f79c8=, =286a6d3df=)
 
 ** Off-screen copy samples
 
@@ -1312,24 +1500,21 @@ Compare the result with [[*Cycling a Markdown section][Markdown]].
 
 ** Temporary folds and voices on copied text
 
-In a program buffer, fold a function with Hideshow, duplicate it
-and show everything. The copy can still sound folded. Duplicate
-a word flagged by Flyspell and switch off Flyspell. The copy can
-keep the spelling voice. Moving Orgalist items and pasting text
-can also retain a temporary voice without its original overlay.
+Duplicating a function folded with Hideshow could hide the new body
+even after Show All. A duplicate of a word flagged by Flyspell could
+retain its spelling voice. Moving an Orgalist item or copying text
+to a fresh buffer could also leave a temporary mute on the copy.
 
-A trial removed stale copies of overlay properties and preserved
-explicit voices and masks. The 183 graphical tests passed on each
-Emacs version, including one rerun with Notmuch. The immediate edit
-announcement still needs to skip words that were folded or muted
-before the move. Later review should follow the destination.
+Emacsvox mirrors some overlay properties onto the text for older
+readers. After an edit, it rechecks those copies against the overlays
+at the destination. The underlying voice and any independent folds
+remain. This includes undo, paste and direct transfers between
+buffers. A secret mark continues to protect the words it covers.
 
-The trial is outside Git. If available, inspect the local patch
-=../speech-audit-notes/overlay-trial.patch= from the audit checkout.
-It rechecks copied properties after a change and after insertion
-into a buffer with no previous overlays. Test the immediate reading
-before adopting it. Cover moves, duplication, paste and undo with
-a temporary fold, a muted overlay and an explicit voice underneath.
+The [[*How to interpret hidden content][visibility rule]] also applies to the immediate confirmation.
+Transposing a word out of a fold used to say “Moved hidden text”.
+You now hear the word if it is visible. A mute attached directly to
+the text still applies after the move. (=7ed65a6a7=)
 
 ** Overlapping highlights
 
@@ -1347,32 +1532,45 @@ distinguishes collapsed structure from separate masks.  (=764f5cfb5=)
 
 ** Folded copies in a chooser
 
-The chooser could read a collapsed subtree while offering clipboard
-history. The preview and completion paths now preserve the fold for that
-review so the copied entry sounds consistent throughout selection.
-(=cd7d17c84=)
+The earlier rule (=cd7d17c84=) treated a fold on the original copy
+as a mask in the chooser. With ~M-p~ the words could be visible and
+silent. With Tab the mask could persist after the paste. Recall and
+completion now read the visible words in the prompt. If a fold still
+applies there, it affects that reading alone. Explicit secret marks
+stay in effect when you accept the entry.
+(=13512f5ca=)
 
 ** Folded copies on paste
 
-Automatic paste feedback could expand a folded copy without warning. It
-now respects the source fold for the announcement. Subsequent reading
-follows the destination’s current folds, so opening the text makes it
-readable. Password masks continue to apply.  (=0e7023d61=)
+The earlier choice to keep the source fold on paste (=0e7023d61=)
+could make a visible paste say “hidden text” or lose the entire result
+after a filter changed its length. The first reading now follows the
+destination, just like a later line review. This includes prompts,
+rotation and Lispy. A paste filter can set new folds and voices.
+Long pastes still get a count when safe. Password masks still apply.
+(=286a6d3df=)
 
 ** Org formatting marks
 
 Copying an emphasised word could make speech say “hidden text” twice for
 the surrounding asterisks. A descriptive link had the same problem.
-Review and paste now read the visible words without announcing each
-formatting mark. The kill ring retains the markup.  (=324fe8b1d=)
+Review of the copy reads the visible words without announcing each
+formatting mark. The kill ring retains the markup. (=324fe8b1d=)
+If you paste into plain text and the link address becomes visible,
+you hear it too.
 
 ** Explicit review of Org sections
 
 Saying “hidden text” for an entire collapsed section left you unable to
 check what would be pasted. Explicit kill review now reads the folded
-Org prose. The chooser and automatic paste stay brief. Tests cover both
-folding methods, including passwords and independent masks beneath the
-fold.  (=8a4eb3921=)
+Org prose. Tests cover both folding methods, including passwords and
+independent folds beneath the section. (=8a4eb3921=) Pasting still
+uses the usual size limit and the destination’s own folds.
+
+An inactive visibility tag underneath an Org fold could still hide
+a word during review. Only active independent folds remain hidden.
+The check also handles numeric tags, which Emacs otherwise interprets
+as buffer positions. (=85c6f3ec1=)
 
 ** Named voices for matches and markers
 
@@ -1513,6 +1711,47 @@ A numeric prefix and a plain prefix could choose different entries for
 review and paste. Review now uses the same selection rules as yank,
 including zero and negative arguments. The next paste therefore matches
 what you heard.  (=72d4765ae=)
+
+** Viewing a text register
+
+~C-e v v~ used to read a word explicitly marked secret, even though
+inserting the register kept the mask. Emacs prints register descriptions
+as plain text. Emacsvox now restores the speech marks and explicit
+voices on the printed words. This covers text, rectangular selections,
+the register list and Emacs’s short previews. A fold in the source
+leaves a visible copy readable. The register, the displayed characters
+and the text available for insertion stay unchanged. An empty register
+no longer reads the previous output or signals a missing buffer.
+(=714469b87=)
+
+A plain text filter could also remove the mark before storing the
+text. Copying, appending and prepending now protect the affected words
+as they do for an ordinary copy. If a filter rewrites a marked
+passage so the positions cannot be matched, the speech mask covers
+the filtered passage. The filter still runs once. (=eba034ea4=)
+
+In plain Emacs 30 and 31, register descriptions showed the original
+characters even when marked secret. Keep that display. For an empty
+register, Emacs leaves the previous description in place. Now each
+explicit check speaks “Register q is empty” for register q, including
+when message speech is off. (=afebcfad2=)
+
+~C-u C-x r s r~ could cut two lines and report a copy of ten
+characters, or signal an error if nothing followed. The old advice
+counted the lines after deletion. The command now counts the selection
+first and checks whether the buffer shrank. A cut gives the configured
+deletion tone and “Cut 2 lines to register r”. A copy leaves the text
+in place. Both use the register module and leave the kill ring alone.
+(=afebcfad2=)
+
+After ~C-x r i r~ inserted two lines ending in a newline, speech
+could read just the old text after them. With a prefix the reading
+could include words before the insertion. Register insertion now
+uses the usual paste limit and reads only the inserted text. For a
+rectangle, it reads the [[*Large pastes and rotation][inserted pieces]] in row order. An empty
+string gives “Nothing pasted” without a paste sound. The tests
+check the text, point, mark and speech with and without a prefix.
+(=d1bd4ceec=)
 
 ** Changing the case of words
 
@@ -1666,6 +1905,25 @@ blank lines removed.  (=2d0e05c80=)
 Counting spaces could include the next line, part of a prompt or
 characters in a private field. Review now stays within the current field
 and protects counts that would reveal hidden input.  (=08929813b=)
+
+With an Org section collapsed, ~C-e v SPC~ said “Hidden text” for
+three visible spaces at the end of the heading. A folded label
+before a visible tab could hide its position too. The spacing
+commands now check the spaces and tabs in the run. A fold just
+outside it leaves the count intact. Inspecting the folded newline
+itself still gives “Hidden text”. (=6b482951f=)
+
+If a fold hides the middle of three spaces, the count is now two and
+the last space is number two. Inspecting the folded character still
+gives “Hidden text”. A fully folded run or an explicit secret mark
+anywhere in the run still protects the count. (=6dfe5e372=)
+
+~C-e C-M-SPC~ used automatic message speech. A repeated check
+could be silent, as could every check with messages off. The
+command now reports each position as an explicit inspection
+on the notification speaker. The key sound still follows the
+message setting. The displayed message and replay stay available.
+(=3a1c26e96=)
 
 ** Deletion beyond a buffer boundary
 
@@ -1895,6 +2153,24 @@ Rapid rotations could then queue several obsolete versions. Both small
 and large pastes now report one actual edit without changing the window
 layout.  (=171794fd9=)
 
+With rectangle mark mode, copy three words in a column with ~M-w~.
+Paste them between existing words using ~C-y~. A single marked
+secret in the middle row could make later reading hide public words
+in all three rows. The paste now restores masks one row at a time,
+including when a filter rewrites one of the words. (=6ea4cf923=)
+
+The same paste spoke the text between the new words. It counted
+30 characters for 12 letters in the test. ~C-y~ and ~M-y~ now use
+the inserted pieces for both speech and the size limit. Tests cover
+prefixes, padding, folds in the result, a zero-width selection and
+cycling back to the rectangle. (=d2ec3acb5=)
+
+When testing rotation, enable undo before typing the original lines
+and put an undo boundary before the paste. With no prior undo history,
+~M-y~ after a rectangular paste raised “No further undo information”
+in plain Emacs 30.2 and 31.0.90 too. Emacs can also pad short lines
+when inserting a zero-width rectangle. Leave those edits to Emacs.
+
 * Completion
 
 ** Auditioning a voice from the list
@@ -1926,6 +2202,13 @@ For “alpha” and “alpine”, typing “al” and pressing Tab inserted
 reads the completed input and the new choice count once. The
 presentation describes an edit with no accepted choice.
 (=34c382682=)
+
+~SPC~ can call the same command. It used to read the whole list
+when it completed just the first few letters. It also went quiet on
+repeated attempts without a match. When Ido tries completion, ~SPC~
+now follows ~TAB~. If it inserts a literal space in a name, it keeps
+the normal list. The test checks both paths, including typing
+=red=, a space and =b= to select =red berry=. (=5ba46a844=)
 
 ** Return in Ido
 
@@ -2056,6 +2339,23 @@ Reading the list could advance its selection and change what Return
 accepted. The preview now describes the displayed state without moving
 or selecting a candidate.  (=a5fc339f4=)
 
+The standard completion list could call a visible choice “hidden
+completion” because of a fold on the next line. It could also repeat
+a secret earlier in the input. Standard completion, Company and Corfu
+now check the input for explicit masks. A fold on that input leaves
+the visible choices readable. The insertion follows the destination
+as described in [[*How to interpret hidden content][the visibility rule]].  (=b0199c0ba=)
+
+** Choices in a folded minibuffer
+
+Folding the input could make standard completion, Ido, Ivy and
+Vertico treat visible suggestions as private. Some prompts kept
+that mask even after Tab replaced the fold with visible text.
+Explicit field masks still protect the choices. A fold now affects
+only the text it covers. In Ivy that can include the displayed
+rows. In Vertico the suggestions can remain visible while a fold
+covers the entire answer. (=8ad65862f=)
+
 ** Corfu and private fields
 
 Corfu could read a candidate from a protected field during navigation,
@@ -2063,12 +2363,28 @@ expansion or acceptance. It now keeps private candidates out of feedback
 throughout the interaction while continuing to present ordinary
 completions.  (=a34a8efc7=)
 
+A hidden newline after an Org heading could silence the choices.
+Expanding a shared prefix could move point past a secret and allow
+the choice to be spoken. Corfu now checks the full input and uses
+the visible part of the actual insertion when you press Tab or
+Return. The annotation and position come from the same choice.
+For a prefix that stays folded or muted, you hear the visible
+suffix. (=d02a85796=)
+
 ** Company and private fields
 
 A private Company candidate or its metadata could appear in speech or a
 message. Company now respects the field’s protection while selecting and
 accepting the candidate, including when messages are replayed.
 (=4bd654f1f=)
+
+Checking only the characters beside point hid every suggestion at
+the end of a folded Org heading. It could also miss a secret at the
+start of a longer prefix. Company now checks the complete prefix.
+If insertion removes a fold, you hear the visible result. Company
+reinserts plain text, so Emacsvox restores masks and explicit voices
+on the letters kept from the prefix and the choice. Line review
+then agrees with the insertion. (=7d31fae11=)
 
 ** Company documentation
 
@@ -2088,6 +2404,12 @@ accepted candidate gets one confirmation.  (=0b8ae6352=)
 A multiword abbreviation could announce only the last part of its
 expansion. Feedback now follows the whole insertion and respects the
 visibility of the field.  (=fb4863d1e=)
+
+A hidden newline just after a visible abbreviation could suppress the
+entire expansion. In a collapsed Org heading, expanding “ny” now reads
+“New York”. The body stays folded. A replacement entirely within a
+fold stays quiet. Password fields retain their own edit feedback.
+(=ca617bf93=)
 
 ** Hippie Expand
 
@@ -2146,10 +2468,8 @@ replacement, including a final letter beyond point after a change in
 length. Movement, another edit or newer feedback cancels the pending
 announcement.  (=8d2cdb11f=)
 
-When an edit removed an ordinary fold, the automatic announcement could
-read the folded letters. It now respects folds in the typed text and
-in the matching word. Later review follows visibility at the destination.
-Explicit secrets remain masked in both cases.  (=91778b4c8=)
+For the revised treatment of folds, see
+[[*Reviewing an expanded word after a fold changes][Reviewing an expanded word after a fold changes]].
 
 ** Expanding more than one word
 
@@ -2205,6 +2525,20 @@ it is displayed.  (=02ce4f5d1=)
 A Tab completion could omit a failure, repeat the entire prompt or
 report the wrong replacement. Speech now combines the actual edit with
 the final inline status once.  (=9c5a19a95=)
+
+** Space in a completion prompt
+
+Loading Gweb could change ordinary word completion. With =zz= in
+the prompt, ~SPC~ announced “No match” and immediately interrupted
+it with “zz”. Gweb now echoes the word only in its own search
+prompts. Test standard completion and [[*What Ido inserted][Ido]] both before and after
+loading Gweb. A local completion table is enough. (=8f51f87f8=)
+
+With =red apple= as a choice, pressing ~SPC~ after =red= can add
+just one space. The blank was silent. Completion now uses the
+character name and reports an input edit. A fold on the new space,
+an explicit mute or a secret mark prevents speech from naming it.
+An inactive visibility tag leaves it audible. (=66e67b524=)
 
 ** Column navigation
 
@@ -2262,6 +2596,13 @@ confirming an edit, including directory completion and cycling.
 Choices could be announced only after the list disappeared. The feedback
 now follows the display while you can still use the choices. Empty lists
 and protected arguments are checked separately.  (=4e86f9d14=)
+
+Marking the start of an argument as secret left the last letter
+public. PComplete then read the whole candidate. Its list now
+checks the parsed argument. PComplete and standard completion also
+check the typed text before a provider can quote it in an error.
+An ordinary fold over the prefix leaves visible candidates readable.
+(=74f3f74c1=)
 
 * Prompts and messages
 
@@ -2392,6 +2733,10 @@ the window. That made different files sound alike. Speech now reads
 through Dired’s own abbreviation while still respecting a separate mask
 on the same name.  (=796d79a2d=)
 
+Inactive tags under that abbreviation are now ignored. An independent
+active fold still hides the part it covers, including when its tag is
+a number. The full filename remains available to Dired. (=85c6f3ec1=)
+
 ** Directory headers
 
 A listing with no total line could include its first file when you asked
@@ -2461,6 +2806,13 @@ The copy now carries the masks for each selected row. If escaping or
 a copy filter changes their positions, speech protects the affected
 name or result. The clipboard still receives the actual characters.
 (=e07456514=)
+
+A later check found that =w= also turned a fold over part of a
+filename into a permanent speech mask. Copy feedback and kill review
+still describe that fold. After =C-y=, the filename follows the
+destination’s visibility. Explicit secrets remain protected. Tests
+cover multiple files, full paths and a filter that changes the case.
+(=7841ac5fe=)
 
 ** Reporting a filename copy
 
@@ -3233,11 +3585,14 @@ a graphical frame. (=4684a7878=)
 Alignment and column swaps rebuilt rows from plain text. A protected
 or muted word could then be read aloud. Emacsvox restores explicit
 speech marks to the same values and leaves unchanged overlays alone.
-If the edit removes a fold, only the announcement for that key skips
-the previously folded words. Later review follows the document.
-Checks compared 240 edits with protected and voiced text and 264
-edits with folds on each Emacs version, including Undo.
-(=f758911cb=, =c68a9f3fc=)
+The original checks included Undo. (=f758911cb=, =c68a9f3fc=)
+
+Keeping a removed fold for the first reading could leave a visible
+cell or title sounding hidden. Tab now uses the same display as
+immediate cell review. If Markdown alignment reveals “Pale Green”,
+you hear both words. An active fold still gets the configured cue
+and the folded state in Recent Feedback. A fold in an unrelated
+cell affects neither. (=d7c106b3b=)
 
 ** Markdown column boundaries and transposition
 
@@ -3315,6 +3670,15 @@ A pasted query could become audible during a failed extension, undo or
 history recall. Search feedback now retains protection through case
 conversion and regular expression quoting in both directions. Emacs
 still searches for the real string.  (=00295c5b1=)
+
+An ordinary fold could make Isearch say “Hidden match” for a visible
+result on another line. Search now carries passwords and secret marks
+across queries. It reads a visible query even when its source is folded.
+This applies to yanking a word or a kill, recalling the query, starting
+Query Replace and listing matches with Occur. The match itself follows
+the display of its own line. A replacement preview still respects a
+fold on the text you are about to change.
+(=5d6d5a97e=)
 
 ** Selecting an older search term
 
@@ -3414,18 +3778,35 @@ Stopping a replacement early could sound like successful completion.
 Emacsvox now uses the count after skips and undo and reserves the
 success cue for a finished operation.  (=888decac8=)
 
+** Folding a file in Deadgrep
+
+Tab could play the “on” sound while hiding the results or when nothing
+changed. At the end it could read past the buffer and signal an error.
+The command now compares the first result’s visibility before and
+after the keypress. A change sends the sound and filename together,
+with the same heading identity and the new visibility. Graphical
+checks used real ripgrep output, with and without overlay mirroring
+and with hiding disabled. (=b721672b0=)
+
 ** Occur listings
 
-Copied results and context lines could lose a source fold or password
-mask. Occur now carries that protection into the listing while keeping
-the characters Emacs needs for navigation.  (=55d4f964d=)
+Occur keeps password and secret marks on matches and context lines,
+including when it strips other properties. It retains the characters
+and targets Emacs needs for navigation. (=55d4f964d=)
+
+Treating a fold like a secret made a visible result say “hidden text”.
+The listing now follows its own visibility. If you keep an active
+fold in the listing, speech skips just that part. Visiting the match
+uses the original buffer’s display. (=902a691d6=)
 
 ** Collecting matching text
 
-An Occur collection can contain just a captured part of a match. Its
-source protection could be lost in the substitution. The collection now
-respects the protected span and preserves the actual substitution.
-(=c9ce20215=)
+An Occur collection can reorder or repeat parts of a match. A secret
+in that match still protects the substitution. (=c9ce20215=)
+An ordinary overlay used to hide a copied word even in the new
+buffer. The overlay now stays with the source. A fold that Emacs
+retains on the captured text leaves the surrounding words audible.
+(=902a691d6=)
 
 ** From Isearch to Occur
 
@@ -5461,6 +5842,16 @@ first few letters in speech. Before announcing a line or saving a
 prompt, Emacsvox checks the earlier part for new masks. It also checks
 the final line when the process exits without a newline.  (=19529c4a1=)
 
+** Opening a fold before the rest of a line arrives
+
+When Bash printed “Pine” and then “apple”, autospeak could say only
+“apple” even after you opened the fold over “Pine”. A late speech
+mask on the same letters could also be missed. Comint now checks
+both when the line is ready. Opening a fold restores the words if
+the same text remains there. An explicit mask still protects the
+pending words even if the filter has removed its overlay.
+(=33159165b=)
+
 ** Completions and input history
 
 Both lists failed on Emacs 30 because the reader called an Emacs 31
@@ -5599,6 +5990,16 @@ interrupted check gives the resume keys only when a position
 remains available. The result is available to rules and Recent
 Feedback. Checks compared 129 commands on Emacs 30 and 31 and
 compiled Emacs 31, including typed replacements. (=2e275e355=)
+
+** Folds during spelling correction
+
+Flyspell and Ispell could replace a folded misspelling with a
+visible word and leave the word out of the confirmation. They now
+check the result. A fold that still covers the word keeps it
+silent. When you keep a spelling with Space, Ispell reads the
+visible letters. An explicit secret or mute still protects the
+word across corrections. Tests use Hunspell and check the queued
+speech and spelling result. (=9fb7b7df2=)
 
 ** Spelling cues during movement and checks
 

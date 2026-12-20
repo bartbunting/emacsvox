@@ -265,6 +265,23 @@
         (should (memq 'focus-entered (plist-get facts :events))))
       (emacsvox-aural-concrete-plan-object-id plan))))
 
+(ert-deftest emacsvox-which-key-setup-keeps-the-next-truncation-announcement ()
+  "Only a deliberate change should speak and cache the truncation notice."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--with-which-key
+    (let* ((emacsvox-speak-messages t) (emacsvox-last-message nil)
+           (message-log-max nil)
+           (opened (emacsvox-test--command-output 'which-key-show-top-level)))
+      (should (which-key--popup-showing-p))
+      (should (buffer-local-value 'truncate-lines which-key--buffer))
+      (should-not (string-search "Truncate long lines" (prin1-to-string opened)))
+      (should (= 1 (length (nth 1 opened))))
+      (which-key--hide-popup)
+      (let ((changed (emacsvox-test--command-output 'toggle-truncate-lines 1)))
+        (should (string-search "Truncate long lines enabled" (car changed)))
+        (should (equal "Truncate long lines enabled" emacsvox-last-message))))))
+
 (ert-deftest emacsvox-which-key-turns-and-reviews-one-page-at-a-time ()
   "The page number and bindings must survive a direct or dispatched page turn."
   (skip-unless (display-graphic-p))

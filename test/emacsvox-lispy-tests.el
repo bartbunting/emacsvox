@@ -268,7 +268,7 @@
 
 (ert-deftest emacsvox-lispy-yank-reviews-the-actual-insertion ()
   "Exercise C-y inside quotes with no mark and with an unrelated mark."
-  (dolist (case '(unmarked stale escaped protected selection))
+  (dolist (case '(unmarked stale escaped protected selection formerly-folded))
     (ert-info ((symbol-name case))
       (with-temp-buffer
         (emacs-lisp-mode)
@@ -280,6 +280,8 @@
                (lispy-safe-paste nil) (lispy-safe-delete nil)
                (kill-ring (list (pcase case
                                   ('protected (propertize "PrivateValue" 'secret ?*))
+                                  ('formerly-folded
+                                   (propertize "Yard" emacsvox-aural-source-invisible-property t))
                                   ('escaped "A\"B")
                                   (_ "Yard"))))
                (kill-ring-yank-pointer kill-ring)

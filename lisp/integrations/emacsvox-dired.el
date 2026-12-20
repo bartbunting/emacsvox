@@ -106,35 +106,58 @@
       (let ((next (next-char-property-change pos end))
             (mirror (get-text-property pos 'emacsvox--overlay-invisible)))
         (when (and (eq (get-char-property pos 'invisible) 'dired-filename-hide)
-                   (not (invisible-p (get-text-property pos 'invisible)))
-                   (not (invisible-p (cdr-safe mirror)))
+                   (not (emacsvox-aural--invisible-value-p (get-text-property pos 'invisible)))
+                   (not (emacsvox-aural--invisible-value-p (cdr-safe mirror)))
                    (not (cl-some
-                         (lambda (overlay) (invisible-p (overlay-get overlay 'invisible)))
+                         (lambda (overlay)
+                           (emacsvox-aural--invisible-value-p (overlay-get overlay 'invisible)))
                          (overlays-at pos))))
           (put-text-property (- pos start) (- next start)
                              emacsvox-aural-source-invisible-property nil text))
         (setq pos next)))))
 
-(defun emacsvox-dired--masked-p (text)
-  "Return non-nil when TEXT contains a protected span."
-  (or (text-property-not-all 0 (length text) emacsvox-aural-source-invisible-property nil text)
-      (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
+(defun emacsvox-dired--private-p (text)
+  "Return non-nil for an explicit mask in TEXT."
+  (or (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
       (text-property-not-all 0 (length text) 'emacsvox-aural--password-source nil text)))
 
+(defun emacsvox-dired--masked-p (text)
+  "Return non-nil when TEXT contains a fold or a protected span."
+  (or (text-property-not-all 0 (length text) emacsvox-aural-source-invisible-property nil text)
+      (emacsvox-dired--private-p text)))
+
+(defun emacsvox-dired--changed-name (name source)
+  "Cover NAME when the original offsets in SOURCE no longer line up."
+  (if (emacsvox-dired--private-p source)
+      (propertize name 'emacsvox-aural--password-source 'hidden)
+    (propertize name emacsvox-aural-source-invisible-property t)))
+
 (defun emacsvox-dired--transfer-masks (name text)
-  "Copy the masks from TEXT to the corresponding suffix of NAME."
+  "Copy folds and masks from TEXT to the corresponding suffix of NAME."
   (let ((copy (copy-sequence name))
         (offset (- (length name) (length text)))
         (pos 0))
     (while (< pos (length text))
       (let ((next (next-property-change pos text (length text))))
-        (when (or (get-text-property pos emacsvox-aural-source-invisible-property text)
-                  (get-text-property pos 'emacsvox-aural--masked-password text)
-                  (get-text-property pos 'emacsvox-aural--password-source text))
+        (cond
+         ((or (get-text-property pos 'emacsvox-aural--masked-password text)
+              (get-text-property pos 'emacsvox-aural--password-source text))
           (put-text-property (+ pos offset) (+ next offset)
                              'emacsvox-aural--password-source 'hidden copy))
+         ((get-text-property pos emacsvox-aural-source-invisible-property text)
+          (put-text-property (+ pos offset) (+ next offset)
+                             emacsvox-aural-source-invisible-property t copy)))
         (setq pos next)))
     copy))
+
+(defun emacsvox-dired--describe-name (name)
+  "Keep the spoken placeholder for folds in NAME out of the kill ring."
+  (let ((hidden emacsvox-aural-source-invisible-property) (pos 0) start copy)
+    (while (setq start (text-property-not-all pos (length name) hidden nil name))
+      (unless copy (setq copy (copy-sequence name)))
+      (setq pos (next-single-property-change start hidden name (length name)))
+      (put-text-property start pos 'emacsvox-aural--password-source 'hidden copy))
+    (or copy name)))
 
 (defun emacsvox-dired--protect-decoded (decoded text start end)
   "Transfer masks in TEXT from START to END to a copy of DECODED.
@@ -142,7 +165,7 @@ Dired can add a directory prefix.  If unescaping changed the name,
 its original character offsets no longer identify the protected part."
   (if (string-suffix-p (buffer-substring-no-properties start end) decoded)
       (emacsvox-dired--transfer-masks decoded text)
-    (propertize decoded 'emacsvox-aural--password-source 'hidden)))
+    (emacsvox-dired--changed-name decoded text)))
 
 (defun emacsvox-dired--protected-filename (&optional target decoded)
   "Return a safe name when Dired's filename or link TARGET has hidden spans.
@@ -586,7 +609,7 @@ For compatibility, any other non-nil value also means failure."
       (cond
        ((equal quoted (concat "\"" name "\"")) (concat "\"" name "\""))
        ((emacsvox-dired--masked-p name)
-        (propertize quoted 'emacsvox-aural--password-source 'hidden))
+        (emacsvox-dired--changed-name quoted name))
        (t quoted)))))
 
 (defun emacsvox-dired--copy-row (local)
@@ -598,7 +621,7 @@ For compatibility, any other non-nil value also means failure."
                               (emacsvox-dired--copy-directory (dired-current-directory)))))
         (if (and (string-suffix-p path directory) (string-prefix-p path name))
             (concat (substring directory (- (length path))) (substring name (length path)))
-          (propertize name 'emacsvox-aural--password-source 'hidden))
+          (emacsvox-dired--changed-name name (concat directory name)))
       name)))
 
 (defun emacsvox-dired--copy-name-masks (prefix)
@@ -624,7 +647,7 @@ Only use the offsets when the text matches Dired's actual output."
   "Apply MASKS to TEXT, including when a kill filter has changed it."
   (if (string-suffix-p masks text)
       (emacsvox-dired--transfer-masks text masks)
-    (propertize text 'emacsvox-aural--password-source 'hidden)))
+    (emacsvox-dired--changed-name text masks)))
 
 (defun emacsvox-dired--copy-names (original arguments icon)
   "Report the names accepted by the kill ring, retaining their masks.
@@ -644,7 +667,7 @@ Pass ARGUMENTS to ORIGINAL and use ICON only for an accepted copy."
                      (cond ((or (null value) (null masks)) value)
                            ((equal value source)
                             (emacsvox-dired--protect-name-list value masks))
-                           (t (propertize value 'emacsvox-aural--password-source 'hidden))))))))
+                           (t (emacsvox-dired--changed-name value masks))))))))
       (setq result (apply original arguments)))
     (when (and masks message-log-max (stringp result))
       (emacsvox--protect-logged-message
@@ -655,7 +678,8 @@ Pass ARGUMENTS to ORIGINAL and use ICON only for an accepted copy."
                     accepted))
            (copied (and names (not (string-empty-p names)))))
       (setq emacsvox-last-message
-            (if copied (emacsvox-aural--feedback-copy names) "No file names copied"))
+            (if copied (emacsvox-aural--feedback-copy (emacsvox-dired--describe-name names))
+              "No file names copied"))
       (emacsvox-dired--submit-text
        emacsvox-last-message
        (if copied (emacsvox-dired-operation-facts 'copy-filenames)
@@ -905,7 +929,7 @@ Each specification has the form (TARGET OPERATION ICON FALLBACK)."
      'ask-short-question #'ignore)
     (when (eq (car args) 'dired-unmark-all-files-query)
       (when-let* ((name (emacsvox-dired--protected-filename nil (nth 2 args))))
-        (setq args (list (car args) (cadr args) name)))))
+        (setq args (list (car args) (cadr args) (emacsvox-dired--describe-name name))))))
   args)
 
 (advice-add 'dired-query :filter-args

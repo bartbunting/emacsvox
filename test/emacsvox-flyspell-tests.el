@@ -548,8 +548,8 @@ With PREVIOUS, invoke the wrapper from the end of the sentence."
                 (apply #'concat (nreverse packets))))
       (delete-process speaker))))
 
-(defun emacsvox-test--auto-correct (text position result &optional quiet-cue)
-  "Check the queued RESULT of correcting TEXT at POSITION, optionally with QUIET-CUE."
+(defun emacsvox-test--auto-correct (text position result &optional quiet-cue fold)
+  "Check RESULT after correcting TEXT at POSITION with optional QUIET-CUE and FOLD."
   (unless (and (executable-find "hunspell") (file-exists-p "/usr/share/hunspell/en_AU.dic"))
     (ert-skip "Needs Hunspell with en_AU"))
   (let ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
@@ -568,6 +568,10 @@ With PREVIOUS, invoke the wrapper from the end of the sentence."
             (insert text)
             (flyspell-mode 1)
             (goto-char position)
+            (pcase fold
+              ('removed (put-text-property 6 14 'invisible t))
+              ('partial (put-text-property 6 9 'invisible t))
+              ('retained (overlay-put (make-overlay 6 14 nil nil t) 'invisible t)))
             (let* ((this-command 'flyspell-auto-correct-word) (last-command nil)
                    (out (emacsvox-test--flyspell-output
                          (lambda () (call-interactively this-command))))
@@ -586,8 +590,12 @@ With PREVIOUS, invoke the wrapper from the end of the sentence."
                     (should (equal (buffer-string) (concat "Some " expected " text.")))
                     (should (= position (point))))
                 (should (equal text (buffer-string))))
-              (should (length= words 1))
-              (should (string-search expected (car words)))
+              (when fold
+                (should (eq (and (invisible-p 6) t) (eq fold 'retained))))
+              (if (eq fold 'retained)
+                  (should-not words)
+                (should (length= words 1))
+                (should (string-search expected (car words))))
               (should (eq (and (string-search "select-object" wire) t)
                           (and (eq result 'corrected) (not quiet-cue))))
               (should (length= plans 1))
@@ -609,6 +617,12 @@ With PREVIOUS, invoke the wrapper from the end of the sentence."
   "Pausing after correction must not announce a future suggestion or the list."
   (emacsvox-test--auto-correct "Some mispeled text." 9 'corrected)
   (emacsvox-test--auto-correct "Some mispeled text." 9 'corrected t))
+
+(ert-deftest emacsvox-flyspell-auto-correct-follows-the-replacement-visibility ()
+  "Speak the corrected word only where the result is visible."
+  (dolist (fold '(removed partial retained))
+    (ert-info ((symbol-name fold))
+      (emacsvox-test--auto-correct "Some mispeled text." 9 'corrected nil fold))))
 
 (ert-deftest emacsvox-flyspell-corrections-keep-explicit-voices-on-whole-words ()
   "Two corrections must not revive muted speech or copy the error highlight."

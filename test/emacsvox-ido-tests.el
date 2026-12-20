@@ -364,12 +364,13 @@ Call READER to use a custom prompt instead of the three sample choices."
   "Announce a newly empty list and each explicit retry exactly once."
   ;; Directory readers turn off the no-match message.
   (let ((ido-report-no-match nil))
-    (should-not (rassoc "No match" (nth 1 (emacsvox-ido-test--choose "z TAB C-g")))))
+    (should-not (rassoc "No match" (nth 1 (emacsvox-ido-test--choose "z TAB SPC C-g")))))
   (pcase-dolist
       (`(,keys ,answer ,count)
        '(("z z z C-g" cancelled 1)
          ("z DEL z C-g" cancelled 2)
          ("z z TAB TAB C-g" cancelled 3)
+         ("z z SPC SPC C-g" cancelled 3)
          ("z DEL b RET" "beta" 1)))
     (ert-info (keys)
       (pcase-let ((`(,actual ,packets ,plans ,_) (emacsvox-ido-test--choose keys)))
@@ -386,20 +387,23 @@ Call READER to use a custom prompt instead of the three sample choices."
             (should-not (memq 'selected (plist-get facts :states)))))))))
 
 (ert-deftest emacsvox-ido-graphical-tab-input ()
-  "Announce the actual completed input once, without accepting a candidate."
+  "Announce what Tab or Space completed once, without accepting a candidate."
   (pcase-dolist (`(,keys ,confirm ,answer ,feedback)
                  '(("a l TAB RET" nil "alpha" "alp, 2 choices")
+                   ("a l SPC RET" nil "alpha" "alp, 2 choices")
                    ("l TAB C-s RET" nil "alpine" "lp, 2 choices")
+                   ("b SPC RET" t "beta" "beta, 1 choice")
                    ("b TAB RET" t "beta" "beta, 1 choice")))
     (ert-info (keys)
-      (pcase-let ((`(,actual ,packets ,plans ,_)
-                   (emacsvox-ido-test--choose keys nil confirm)))
+      (pcase-let* ((`(,actual ,packets ,plans ,_)
+                    (emacsvox-ido-test--choose keys nil confirm))
+                   (command (if (string-search "SPC" keys) 'ido-complete-space 'ido-complete)))
         (should (equal actual answer))
         (should (equal (mapconcat #'cdr
-                                  (seq-filter (lambda (e) (eq (car e) 'ido-complete))
+                                  (seq-filter (lambda (e) (eq (car e) command))
                                               packets))
                        feedback))
-        (let ((changes (seq-filter (lambda (p) (eq (car p) 'ido-complete)) plans)))
+        (let ((changes (seq-filter (lambda (p) (eq (car p) command)) plans)))
           (should changes)
           (pcase-dolist (`(,_ ,_ ,context ,facts ,_) changes)
             (should (eq (plist-get context :module) 'ido))
@@ -409,6 +413,22 @@ Call READER to use a custom prompt instead of the three sample choices."
             (should (= (plist-get facts :completion-index) -1))
             (should-not (memq 'selected (plist-get facts :states)))))))))
 
+(ert-deftest emacsvox-ido-graphical-literal-space ()
+  "When Ido inserts a literal space, keep its ordinary list of choices."
+  (pcase-let* ((`(,answer ,packets ,plans ,_)
+                (emacsvox-ido-test--choose
+                 "r e d SPC b RET" nil nil
+                 (lambda () (ido-completing-read "Pick: " '("red apple" "red berry")))))
+               (feedback (mapconcat #'cdr
+                                    (seq-filter (lambda (e) (eq (car e) 'ido-complete-space))
+                                                packets))))
+    (should (equal answer "red berry"))
+    (should (string-search "red apple" feedback))
+    (should (string-search "red berry" feedback))
+    (dolist (plan plans)
+      (when (eq (car plan) 'ido-complete-space)
+        (should-not (memq 'completion-input-updated (plist-get (nth 3 plan) :events)))))))
+
 (ert-deftest emacsvox-ido-graphical-private-field ()
   "Protect Ido matches, completed input, review and the secondary list."
   (skip-unless (display-graphic-p))
@@ -417,7 +437,10 @@ Call READER to use a custom prompt instead of the three sample choices."
       (`(,kind ,keys ,expected)
        '((secret "C-s RET" "StartSampleFrost")
          (property "TAB C-e l RET" "StartSampleField")
+         (property "SPC C-e l RET" "StartSampleField")
          (invisible "TAB C-e b RET" "StartSampleField")
+         (invisible "SPC C-e b RET" "StartSampleField")
+         (covered "TAB C-e l RET" "StartSampleField")
          (suffix "C-a C-s RET" "StartSampleFrost")
          (secret "? RET" "StartSampleField")
          (suffix "<home> ? RET" "StartSampleField")
@@ -438,6 +461,8 @@ Call READER to use a custom prompt instead of the three sample choices."
                                 ('secret (overlay-put (make-overlay start (point-max)) 'secret t))
                                 ('suffix (overlay-put (make-overlay (+ start 5) (point-max)) 'secret t))
                                 ('invisible (put-text-property start (point-max) 'invisible t))
+                                ('covered (overlay-put (make-overlay start (point-max) nil nil t)
+                                                       'invisible t))
                                 ('property (put-text-property start (point-max)
                                                               'emacsvox-aural--password-source t))))
                             (add-hook 'minibuffer-exit-hook
@@ -461,8 +486,11 @@ Call READER to use a custom prompt instead of the three sample choices."
               (should (equal (car out) expected))
               (should reviewed)
               (when (string-search "?" keys) (should help))
-              (if (eq kind 'plain)
-                  (should (string-search "StartSampleFrost" trace))
+              (if (memq kind '(plain invisible))
+                  (let ((spoken (mapconcat #'cdr (cadr out) "")))
+                    (should (string-search "StartSampleFrost" spoken))
+                    (should (string-search "StartSampleF" reviewed))
+                    (should-not (string-search "hidden" spoken)))
                 (should-not (string-match-p "Sample\\|Field\\|Frost" trace))))
           (kill-buffer emacsvox-notifications-buffer))))))
 

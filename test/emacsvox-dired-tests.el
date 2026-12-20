@@ -8,8 +8,10 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'ert-x)
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-explanation)
+(require 'emacsvox-test-speech)
 
 (defconst emacsvox-test--dired-advice-targets
   '(dired ido-dired dired-jump dired-other-window dired-other-frame
@@ -1952,6 +1954,40 @@
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory directory t))))
 
+(ert-deftest emacsvox-dired-shortened-name-keeps-only-active-independent-folds ()
+  "Inspect a shortened filename with an independent numeric fold tag."
+  (require 'emacsvox-test-speech)
+  (ert-with-temp-directory directory
+    (let* ((file (expand-file-name "Project-Green-Chapter.txt" directory))
+           (dired-filename-display-length 10) (emacsvox-speak-messages nil))
+      (with-temp-file file (insert "Example"))
+      (dolist (kind '(text overlay))
+        (ert-info ((symbol-name kind))
+          (save-window-excursion
+            (let ((buffer (dired-noselect directory "-l")))
+              (unwind-protect
+                  (progn
+                    (switch-to-buffer buffer)
+                    (should (dired-goto-file file))
+                    (let* ((start (+ (point) 8)) (end (+ start 5))
+                           (overlay (make-overlay start end))
+                           (inhibit-read-only t))
+                      (overlay-put overlay 'priority -1)
+                      (add-to-invisibility-spec 1)
+                      (dolist (tag '(1 9000))
+                        (if (eq kind 'text)
+                            (put-text-property start end 'invisible tag)
+                          (overlay-put overlay 'invisible tag))
+                        (should (eq (get-char-property start 'invisible) 'dired-filename-hide))
+                        (let ((out (emacsvox-test--command-output 'dired-next-line 0)))
+                          (if (= tag 1)
+                              (progn
+                                (should (string-search "hidden text" (car out)))
+                                (should-not (string-search "Green" (prin1-to-string out))))
+                            (should (string-search (file-name-nondirectory file) (car out))))
+                          (should (equal file (dired-get-filename)))))))
+                (kill-buffer buffer)))))))))
+
 (ert-deftest emacsvox-dired-visual-truncation-preserves-the-name ()
   "Two long filenames shortened to the same display must remain distinguishable."
   (let* ((directory (make-temp-file "dired-long" t))
@@ -1995,6 +2031,8 @@
   (let* ((dir (make-temp-file "dired-tab" t))
          (file (expand-file-name "Project-First-Chapter.txt" dir))
          (dired-listing-switches "-al") (dired-filename-display-length 10)
+         ;; Compare the literal permission bits even for a private file.
+         (tts-cleanup-repeats nil)
          (tts-speaker-process (make-pipe-process :name "dired-fields" :noquery t))
          (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
          (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
@@ -2242,7 +2280,7 @@
       (delete-directory directory t))))
 
 (ert-deftest emacsvox-dired-graphical-copy-retains-file-masks ()
-  "Copy exact names, preserving audible parts in feedback, review and paste."
+  "Respect the listing during copy and the destination during paste."
   (skip-unless (display-graphic-p))
   (let* ((directory (make-temp-file "dired-copy" t))
          (alpha (expand-file-name "Alpha.txt" directory))
@@ -2265,6 +2303,7 @@
           (search-forward "PrivatePart")
           (let ((mask (make-overlay (match-beginning 0) (point))))
             (dolist (sample '((secret nil) (invisible 0) (secret (4)) (secret nil append)
+                              (invisible nil) (invisible 2 marked) (invisible nil transform)
                               (secret nil marked) (secret 0 marked) (secret 2 marked)
                               (secret nil transform) (secret nil ignore)))
               (ert-info ((format "Mask, prefix and operation %S" sample))
@@ -2304,12 +2343,6 @@
                       (should (string-search "ext" (format "%S" packets)))
                       (when marked (should (string-search "Alpha" (format "%S" packets)))))
                     (call-interactively #'emacsvox-speak-current-kill)
-                    (with-temp-buffer
-                      (let ((this-command 'yank) (last-command nil))
-                        (call-interactively this-command))
-                      (should (equal (buffer-string) expected)))
-                    (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
-                    (call-interactively #'emacsvox-speak-message-again)
                     (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
                   (should emacsvox-aural-presentation-history)
                   (let ((case-fold-search t))
@@ -2321,6 +2354,23 @@
                                          (with-temp-buffer
                                            (insert-file-contents emacsvox-aural-diagnostic-log-file)
                                            (buffer-string)))))))
+                  ;; The visible log and the folded listing are separate views.
+                  (let* ((kill-ring nil) (kill-ring-yank-pointer nil)
+                         (repeat (emacsvox-test--command-output #'emacsvox-speak-message-again))
+                         (case-fold-search t))
+                    (if (eq kind 'invisible)
+                        (should (string-match-p "privatepart" (car repeat)))
+                      (should-not (string-match-p "privatepart" (format "%S" repeat)))))
+                  (with-temp-buffer
+                    (let* ((last-command nil)
+                           (paste (emacsvox-test--command-output #'yank))
+                           (review (emacsvox-test--command-output #'emacsvox-speak-line))
+                           (case-fold-search t))
+                      (should (equal (buffer-string) expected))
+                      (dolist (output (list paste review))
+                        (if (eq kind 'invisible)
+                            (should (string-match-p "privatepart" (car output)))
+                          (should-not (string-match-p "privatepart" (format "%S" output)))))))
                   (when marked (dired-unmark-all-marks)))))))
       (delete-process tts-speaker-process)
       (delete-file emacsvox-aural-diagnostic-log-file)
@@ -2722,6 +2772,8 @@
   (let* ((root (make-temp-file "dired-backtab" t))
          (first (expand-file-name "Alpha" root))
          (second (expand-file-name "Beta" root))
+         ;; Repeated dashes in permissions would otherwise become a count.
+         (tts-cleanup-repeats nil)
          (tts-speaker-process (make-pipe-process :name "dired-backtab" :noquery t))
          (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
          (emacsvox-speak-messages nil) (emacsvox-play-program nil)

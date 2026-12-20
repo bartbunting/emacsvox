@@ -7,6 +7,7 @@
 (require 'corfu)
 (require 'shell)
 (require 'emacsvox-advice)
+(require 'emacsvox-test-speech)
 (load (expand-file-name "../lisp/integrations/emacsvox-corfu.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
@@ -353,7 +354,9 @@
 (ert-deftest emacsvox-corfu-empty-insert-closes-natively ()
   "RET without a selected candidate submits one native close action."
   (with-temp-buffer
-    (let ((corfu--candidates '("emacs/"))
+    (let ((completion-in-region--data
+           (with-temp-buffer (list (point-min-marker) (point-max-marker))))
+          (corfu--candidates '("emacs/"))
           (corfu--index -1)
           (corfu--total 1)
           (corfu--metadata nil)
@@ -778,17 +781,73 @@
         (should-not
          (string-search "Mango" (prin1-to-string emacsvox-aural-presentation-history)))))))
 
+(ert-deftest emacsvox-corfu-graphical-checks-the-whole-input ()
+  "Follow Corfu's input through common expansion, navigation and acceptance."
+  (skip-unless (display-graphic-p))
+  (require 'org)
+  (save-window-excursion
+    (dolist (command '(corfu-insert corfu-complete))
+      (dolist (kind '(heading secret prefix muted))
+        (ert-info ((format "%s %s" command kind))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (org-mode)
+            (insert "* Fruit Mango\nBody prose\n* Next\n")
+            (goto-char 1)
+            (when (eq kind 'heading) (org-fold-hide-subtree))
+            (end-of-line)
+            (let* ((start (- (point) 5))
+                   (completion-at-point-functions
+                    (list (lambda ()
+                            (list start (point) '("MangoSample" "MangoSimple")
+                                  :annotation-function (lambda (_word) "Garden")))))
+                   (corfu-preselect 'prompt) (corfu-preview-current nil) (corfu-auto nil)
+                   (corfu-on-exact-match nil) (corfu-cycle nil))
+              (pcase kind
+                ('prefix (overlay-put (make-overlay start (point)) 'invisible t))
+                ('secret (overlay-put (make-overlay start (+ 3 start)) 'secret t))
+                ('muted (put-text-property start (point) 'personality 'inaudible)))
+              (corfu-mode 1)
+              (unwind-protect
+                  (let* ((begin (emacsvox-test--command-output #'completion-at-point))
+                         (update (emacsvox-test--command-output
+                                  (lambda () (interactive) (corfu--update))))
+                         (preview (emacsvox-test--command-output #'corfu-next))
+                         (accepted (emacsvox-test--command-output command))
+                         (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+                    (should (equal (buffer-substring-no-properties start (point)) "MangoSample"))
+                    (pcase kind
+                      ('heading
+                       (should (invisible-p (point)))
+                       (should (string-search "MangoS" (car update)))
+                       (should (string-search "MangoSample" (car accepted))))
+                      ('secret
+                       (dolist (out (list begin update preview accepted review))
+                         (should-not (string-search "Mango" (format "%S" out))))
+                       (should (string-search "goSample" (car review))))
+                      ((or 'prefix 'muted)
+                       (dolist (out (list accepted review))
+                         (should-not (string-search "Mango" (car out)))
+                         (should (string-search "Sample" (car out))))))
+                    (unless (eq kind 'secret)
+                      (should (string-search "MangoSample" (car preview)))
+                      (should (string-search "Garden" (car accepted)))
+                      (should (string-search "1 of 2" (car accepted)))))
+                (when completion-in-region-mode (corfu-quit))
+                (corfu-mode -1)))))))))
+
 (ert-deftest emacsvox-corfu-suppresses-private-previews-and-acceptance ()
-  "An EWW password or hidden field can update without exposing candidates."
+  "Read visible choices from a fold and protect passwords and secrets."
   (require 'eww)
-  (dolist (kind '(password hidden plain))
+  (dolist (kind '(password secret hidden plain))
     (with-temp-buffer
       (eww-form-text
        `(input ((type . ,(if (eq kind 'password) "password" "text"))
                 (value . "Mango") (size . "20"))))
       (goto-char (+ (point-min) 5))
-      (when (eq kind 'hidden)
-        (overlay-put (make-overlay (point-min) (point-max)) 'invisible t))
+      (when (memq kind '(secret hidden))
+        (overlay-put (make-overlay (point-min) (point-max))
+                     (if (eq kind 'secret) 'secret 'invisible) t))
       (let ((completion-at-point-functions
              (list (lambda () (list (point-min) (point)
                                     '("MangoSample" "MangoSimple")))))
@@ -806,9 +865,13 @@
                 (should completion-in-region-mode)
                 (corfu--update)
                 (call-interactively #'corfu-next)
-                (unless (eq kind 'plain)
-                  (should-not (string-search
-                               "Mango" (or emacsvox-corfu--prev-candidate ""))))
+                (if (memq kind '(password secret))
+                    (progn
+                      (should-not presentations)
+                      (should-not (string-search
+                                   "Mango" (or emacsvox-corfu--prev-candidate ""))))
+                  (should (string-search "MangoSample" (car presentations)))
+                  (setq presentations nil))
                 (call-interactively #'corfu-insert)
                 (should (equal (buffer-substring-no-properties (point-min) (point))
                                "MangoSample"))

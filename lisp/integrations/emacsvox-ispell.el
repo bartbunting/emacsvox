@@ -158,6 +158,7 @@ highest-ranked corrections and announces the total."
   "Source buffer and pending edit during a spelling check.")
 
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+(declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 (declare-function emacsvox--correction-voice "emacsvox-advice-editing")
 (declare-function emacsvox--apply-correction-voice "emacsvox-advice-editing")
 
@@ -257,7 +258,7 @@ waits for a correction key, but its visual prompt remains available."
   ;; bounds through that check and read the result after the edit.
   (when (eq emacsvox-ispell--choice 'waiting)
     (setq emacsvox-ispell--choice
-          (list start (copy-marker end t) word (emacsvox-ispell--silent-p start end))))
+          (list start (copy-marker end t) word (emacsvox-ispell--silent-p start end t))))
   (emacsvox--advice-ispell-command-loop-before
    choices guess word start end)
   (let ((emacsvox-speak-messages nil))
@@ -312,13 +313,15 @@ waits for a correction key, but its visual prompt remains available."
   "Report the word Ispell left in the buffer or the saved ABBREV message."
   (pcase-let* ((`(,start ,end ,before ,muted) emacsvox-ispell--choice)
                (changed (not (equal before (buffer-substring-no-properties start end))))
-               (word (unless (or muted (emacsvox-ispell--silent-p start end))
+               (word (unless (or muted (emacsvox-ispell--silent-p start end t)
+                                 (emacsvox--insertion-invisible-p start end))
                        (emacsvox-aural--describe-passwords
                         (emacsvox-aural-source-substring start end)))))
     (setq emacsvox-ispell--outcome (if changed 'corrected 'kept))
     (cond
      ((not changed) (if word (concat "Kept " word) "Kept"))
-     ((and word abbrev) abbrev)
+     ;; The abbrev message contains an unformatted copy of the whole word.
+     ((and word abbrev (not (emacsvox-ispell--silent-p start end))) abbrev)
      (t word))))
 
 (defun emacsvox-ispell--end-text (source)
@@ -455,12 +458,13 @@ waits for a correction key, but its visual prompt remains available."
  'ispell-region :around #'emacsvox--advice-ispell-region-around
  '((name . emacsvox)))
 
-(defun emacsvox-ispell--silent-p (start end)
-  "Check for muted or folded text between START and END."
+(defun emacsvox-ispell--silent-p (start end &optional voice-only)
+  "Check for muted or folded text between START and END.
+With VOICE-ONLY, leave visibility to the reader of the resulting text."
   (let ((voices (emacsvox-aural-voice-lock-enabled-p)))
     (cl-loop for pos = start then (next-char-property-change pos end)
              while (< pos end)
-             thereis (or (invisible-p pos)
+             thereis (or (and (not voice-only) (invisible-p pos))
                          (and voices (emacsvox-aural-voice-inaudible-p
                                       (tts-get-style pos)))))))
 

@@ -445,6 +445,10 @@ If supplied, call CHECK in the source buffer after the command."
               (put-text-property 6 14 'personality kind))
             (when (eq kind 'muted)
               (put-text-property 6 15 'personality 'inaudible))
+            (pcase kind
+              ('removed (put-text-property 6 14 'invisible t))
+              ('partial (put-text-property 6 9 'invisible t))
+              ('retained (overlay-put (make-overlay 6 14 nil nil t) 'invisible t)))
             (goto-char 8)
             (when (and (eq command 'ispell-continue) (not (equal keys "")))
               (set-marker ispell-region-end (point-max)))
@@ -507,6 +511,10 @@ If supplied, call CHECK in the source buffer after the command."
                  '(("0" nil corrected "misspelled" "misspelled")
                    ("0" quiet corrected "misspelled" "misspelled")
                    ("0" inaudible corrected "misspelled" "")
+                   ("0" removed corrected "misspelled" "misspelled")
+                   ("0" partial corrected "misspelled" "misspelled")
+                   ("0" retained corrected "misspelled" "")
+                   ("SPC" partial kept "mispeled" "Kept peled")
                    ("SPC" nil kept "mispeled" "Kept mispeled")
                    ("SPC" quiet kept "mispeled" "Kept mispeled")))
     (ert-info ((format "%S %S" key kind))
@@ -514,6 +522,9 @@ If supplied, call CHECK in the source buffer after the command."
                    (emacsvox-test--ispell-result
                     'ispell-word key kind
                     (lambda ()
+                      (when (memq kind '(removed partial retained))
+                        (should (eq (and (invisible-p 6) t)
+                                    (or (eq kind 'retained) (eq result 'kept)))))
                       (should (equal (buffer-string) (concat "Some " word " text.")))))))
         (should (string-search "Space keeps the spelling" speech))
         (let ((parts (split-string speech "Space keeps the spelling[.]?")))

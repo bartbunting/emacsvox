@@ -324,6 +324,7 @@ Announce each misspelling at most once during an ordinary editing pass."
             #'emacsvox--advice-flyspell-region-around)
 
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+(declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 (declare-function emacsvox--correction-voice "emacsvox-advice-editing")
 (declare-function emacsvox--apply-correction-voice "emacsvox-advice-editing")
 
@@ -343,16 +344,15 @@ Announce each misspelling at most once during an ordinary editing pass."
                      (get-text-property position 'font-lock-face))))))))))
 
 (defun emacsvox-flyspell--word-protection (start end)
-  "Check START to END before Flyspell removes the original word.
-An explicit secret stays protected.  A fold or muted voice affects
-only automatic feedback about this replacement."
+  "Check START to END for protection and muting before replacement.
+Check folds on the resulting word once Flyspell has inserted it."
   (let (protection)
     (while (and (< start end) (not (eq protection 'secret)))
       (cond
        ((or (get-char-property start 'secret)
             (emacsvox-aural--password-at-p start))
         (setq protection 'secret))
-       ((or (invisible-p start) (emacsvox-flyspell--muted-p start))
+       ((emacsvox-flyspell--muted-p start)
         (setq protection 'muted)))
       (setq start (next-char-property-change start end)))
     protection))
@@ -363,7 +363,8 @@ only automatic feedback about this replacement."
     ;; Corrections can change every letter.  Partial source masks no
     ;; longer identify the corresponding positions in the replacement.
     (emacsvox--protect-yanked-range start end 'hidden t))
-  (if (eq protection 'muted) 'muted
+  (if (or (eq protection 'muted) (emacsvox--insertion-invisible-p start end))
+      'muted
     (emacsvox-aural--describe-passwords
      (emacsvox-aural-source-substring start end))))
 

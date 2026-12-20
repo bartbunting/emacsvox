@@ -10,6 +10,7 @@
 (require 'ert)
 (require 'menu-bar)
 (require 'emacsvox-advice)
+(require 'emacsvox-test-speech)
 
 (defconst emacsvox-test--isearch-query-targets
   '(isearch-yank-word isearch-yank-kill isearch-yank-line
@@ -529,7 +530,7 @@
                                   (buffer-string)))
                           (should (string-match-p "submission" diagnostics))
                           (should emacsvox-aural-presentation-history)
-                          (if kind
+                          (if (memq kind '(secret private-kill))
                               (progn
                                 (should (string-match-p "hidden" (apply #'concat packets)))
                                 (dolist (output (list packets emacsvox-last-message diagnostics
@@ -540,6 +541,51 @@
                       (when isearch-mode (isearch-done))
                       (delete-file emacsvox-aural-diagnostic-log-file))))))))
       (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-isearch-graphical-folded-source-visible-query ()
+  "Read the visible query and its destination after a yank from a fold."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (cmd '(isearch-yank-word isearch-yank-kill isearch-yank-from-kill-ring))
+      (ert-info ((symbol-name cmd))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "Folded Apples First\nPublic Apples Second\n")
+          (goto-char 8)
+          (if (eq cmd 'isearch-yank-kill)
+              (put-text-property 8 14 'invisible t)
+            (overlay-put (make-overlay 8 14) 'invisible t))
+          (setq-local emacsvox-speak-messages t)
+          (let* ((isearch-invisible nil) (isearch-lazy-highlight nil) (isearch-lazy-count nil)
+                 (search-upper-case nil) (case-fold-search t)
+                 (search-ring nil) (regexp-search-ring nil)
+                 (interprogram-cut-function nil) (interprogram-paste-function nil)
+                 (kill-ring nil) (kill-ring-yank-pointer nil)
+                 (unread-command-events nil) (last-command nil))
+            (copy-region-as-kill 8 14)
+            (let ((before (copy-sequence (car kill-ring))))
+              (unwind-protect
+                  (progn
+                    (isearch-mode t)
+                    (let ((out (if (eq cmd 'isearch-yank-from-kill-ring)
+                                   (minibuffer-with-setup-hook
+                                       (lambda () (setq unread-command-events
+                                                        (append (kbd "M-p RET") nil)))
+                                     (emacsvox-test--command-output cmd))
+                                 (emacsvox-test--command-output cmd))))
+                      (should isearch-success)
+                      (should (equal isearch-string "Apples"))
+                      (should (invisible-p 8))
+                      (should (= 2 (line-number-at-pos)))
+                      (should (string-search "Public" (car out)))
+                      (should (string-search "Second" (car out)))
+                      (should-not (string-search "Hidden match" (car out)))
+                      (when (eq cmd 'isearch-yank-kill)
+                        ;; The query follows the hit in its own voice.
+                        (should (string-search "Apples" (car out)
+                                               (string-search "Second" (car out)))))
+                      (should (equal-including-properties (car kill-ring) before))))
+                (when isearch-mode (isearch-done))))))))))
 
 (ert-deftest emacsvox-isearch-graphical-protects-kill-ring-selection ()
   "Select a private kill while Isearch is suspended, then recall the query."
@@ -1141,7 +1187,7 @@
                                    (buffer-string))))
                         (should (string-search "submission" log))
                         (should emacsvox-aural-presentation-history)
-                        (if kind
+                        (if (eq kind 'secret)
                             (progn
                               (dolist (output (list sent log emacsvox-aural-presentation-history))
                                 (should-not (string-match-p "samplephrase" (format "%S" output))))
@@ -1283,7 +1329,7 @@
                                    '(task-done)))))))))))))
 
 (ert-deftest emacsvox-occur-graphical-copies-protection-with-matches-and-context ()
-  "Keep the raw text and targets while protecting speech in the result buffer."
+  "Use the listing's own folds and keep masks, context and targets intact."
   (skip-unless (display-graphic-p))
   (require 'replace)
   (let* ((tts-speaker-process (make-pipe-process :name "occur-test" :noquery t))
@@ -1293,13 +1339,17 @@
          (list-matching-lines-jump-to-current-line nil))
     (unwind-protect
         (save-window-excursion
-          (dolist (kind '(secret invisible property password visible))
+          (dolist (kind '(secret invisible text-fold retained property password visible))
             (with-temp-buffer
               (switch-to-buffer (current-buffer))
               (insert "context redvalue\nentry bluevalue tail\nentry public\n")
               (setq-local buffer-invisibility-spec '(fold))
               (let ((source (current-buffer))
-                    (occur-excluded-properties (if (eq kind 'property) t occur-excluded-properties))
+                    (occur-excluded-properties
+                     (pcase kind
+                       ('property t)
+                       ('retained nil)
+                       (_ occur-excluded-properties)))
                     (result (generate-new-buffer-name "*Test Occur*"))
                     (emacsvox-aural-presentation-history nil)
                     (emacsvox-aural-diagnostic-log-file (make-temp-file "occur-log")) packets)
@@ -1309,6 +1359,7 @@
                     (pcase kind
                       ('secret (overlay-put (make-overlay start end) 'secret t))
                       ('invisible (overlay-put (make-overlay start end) 'invisible 'fold))
+                      ((or 'text-fold 'retained) (put-text-property start end 'invisible 'fold))
                       ('property (put-text-property start end 'secret t))
                       ('password (put-text-property start end 'eww-form '(:type "password")))
                       ('visible (overlay-put (make-overlay start end) 'invisible 'other)))))
@@ -1326,6 +1377,11 @@
                       (call-interactively #'occur-next)
                       (should (string-suffix-p "entry bluevalue tail"
                                                (buffer-substring (pos-bol) (pos-eol))))
+                      (should (eq (eq kind 'retained)
+                                  (save-excursion
+                                    (beginning-of-line)
+                                    (search-forward "bluevalue" (pos-eol))
+                                    (and (invisible-p (1- (point))) t))))
                       (should (eq (marker-buffer (occur-mode-find-occurrence)) source))
                       (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
                       (call-interactively #'occur-next)
@@ -1342,7 +1398,7 @@
                         (should emacsvox-aural-presentation-history)
                         (should (string-search "submission" log))
                         (dolist (word '("redvalue" "bluevalue"))
-                          (if (eq kind 'visible)
+                          (if (memq kind '(visible invisible text-fold))
                               (should (string-search word sent))
                             (dolist (output (list sent log emacsvox-aural-presentation-history))
                               (should-not (string-search word (format "%S" output))))))))
@@ -1351,19 +1407,21 @@
       (delete-process tts-speaker-process))))
 
 (ert-deftest emacsvox-occur-graphical-protects-collected-backreferences ()
-  "Speech must preserve protection when Occur extracts just a capture."
+  "Collect visible captures, skip retained folds and protect secret matches."
   (skip-unless (display-graphic-p))
   (require 'replace)
   (save-window-excursion
-    (dolist (kind '(secret invisible))
+    (dolist (kind '(secret invisible retained))
       (with-temp-buffer
         (switch-to-buffer (current-buffer))
         (insert "entry samplephrase\nentry public\n")
-        (overlay-put (make-overlay 7 19) kind t)
+        (if (eq kind 'retained)
+            (put-text-property 7 19 'invisible t)
+          (overlay-put (make-overlay 7 19) kind t))
         (let* ((pattern "entry \\(.*\\)") (collect "key \\1")
                (result (generate-new-buffer-name "*Test collection*"))
                (emacsvox-speak-messages nil) (emacsvox-use-icons nil)
-               (source (current-buffer)) before spoken)
+               (source (current-buffer)) before)
           (unwind-protect
               (progn
                 (goto-char 1)
@@ -1375,14 +1433,16 @@
                 (switch-to-buffer result)
                 (should (equal (buffer-string) "key samplephrase\nkey public\n"))
                 (goto-char 1)
-                (cl-letf (((symbol-function 'tts--speak)
-                           (lambda (text) (push (emacsvox-aural--feedback-copy text) spoken))))
-                  (emacsvox-speak-line)
-                  (forward-line 1)
-                  (emacsvox-speak-line))
-                (should (string-match-p "public" (car spoken)))
-                (should (string-match-p "hidden" (cadr spoken)))
-                (should-not (string-search "samplephrase" (format "%S" spoken)))
+                (should (eq (eq kind 'retained) (and (invisible-p 5) t)))
+                (let ((output (emacsvox-test--command-output #'emacsvox-speak-line)))
+                  (if (eq kind 'invisible)
+                      (should (string-search "samplephrase" (car output)))
+                    (should (string-search (if (eq kind 'secret) "hidden text" "key")
+                                           (car output)))
+                    (should-not (string-search "samplephrase" (format "%S" output)))))
+                (forward-line 1)
+                (should (string-search "public" (car (emacsvox-test--command-output
+                                                      #'emacsvox-speak-line))))
                 (with-current-buffer source
                   (goto-char 1)
                   (re-search-forward pattern)

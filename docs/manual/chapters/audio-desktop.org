@@ -155,13 +155,11 @@ If window selection becomes confusing, ~C-x b~ and a known buffer name is
 always a useful recovery route from ordinary work. It can replace the current
 view rather than restore the old layout; the buffer's text remains available.
 
-Some speech commands can change the layout. ~C-e h~ selects Help and reads
-from its beginning. It uses ordinary buffer reading, which falls back to a
-windowful-reading helper for a large request; that helper removes other windows.
-The same limit applies to whole-buffer and region reading. A lost split
-therefore does not necessarily mean the reference was closed. Reopen the
-desired view with ~C-x 4 b~. For a short inspection that preserves the layout,
-use line or paragraph reading as described under
+If your reference is a Help page, ~C-e h~ selects Help and reads from
+its beginning. Emacs may change the layout to display Help. Once you
+have the windows you want, you can read a buffer or selection without
+losing the split. For a large request, you hear up to one windowful.
+For a short inspection, use line or paragraph reading as described in
 [[*Read a short passage without moving point][Read a short passage without moving point]].
 
 For the general display and selection commands, see [[info:emacs#Pop Up Window][Displaying in another window]]

@@ -9,6 +9,7 @@
 (require 'cl-lib)
 (require 'ert)
 (require 'emacsvox-advice)
+(require 'emacsvox-test-speech)
 
 (defconst emacsvox-test--formatting-direct-advice
   '((center-line :after emacsvox--advice-center-line-after)
@@ -160,6 +161,105 @@
       (goto-char (car case))
       (should (equal (call-interactively #'emacsvox-speak-spaces-at-point)
                      (cadr case))))))
+
+(ert-deftest emacsvox-spacing-position-graphical-answers-each-request ()
+  "Read a visible or folded position once per keypress, even with messages off."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "A   B")
+      (overlay-put (make-overlay 3 4) 'invisible t)
+      (let ((command (key-binding (kbd "C-e C-M-SPC")))
+            (inhibit-message nil)
+            (emacsvox-last-message nil))
+        (dolist (emacsvox-speak-messages '(t nil))
+          (pcase-dolist (`(,pos ,expected) '((4 "Space 2 of 2") (3 "Hidden text")))
+            (goto-char pos)
+            (dotimes (_ 2)
+              (let* ((out (emacsvox-test--command-output command))
+                     (wire (car out))
+                     (plan (caadr out)))
+                (should (= pos (point)))
+                (should (equal expected (current-message)))
+                (should (equal expected emacsvox-last-message))
+                (should (= 2 (length (split-string wire expected))))
+                (should (eq emacsvox-speak-messages
+                            (and (string-search "/key." wire) t)))
+                (should (= 1 (length (cadr out))))
+                (should (eq 'inspection
+                            (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)))
+                (when (= pos 3)
+                  (should-not (string-search "Space 2" (prin1-to-string out))))))))))))
+
+(ert-deftest emacsvox-spacing-count-stops-before-a-folded-org-body ()
+  "Count and normalise spaces at a visible heading without opening its body."
+  (require 'org)
+  (with-temp-buffer
+    (let ((org-mode-hook nil) (last-command nil)
+          (emacsvox-last-message nil) (emacsvox-speak-messages nil))
+      (org-mode)
+      (insert "* Market   \nPineapple\n* Travel\n")
+      (goto-char (point-min))
+      (org-fold-hide-subtree)
+      (end-of-line)
+      (should (invisible-p (point)))
+      (should-not (invisible-p (1- (point))))
+      (let ((wire (car (emacsvox-test--command-output #'emacsvox-speak-spaces))))
+        (should (string-search "q {3 spaces " wire))
+        (should (equal emacsvox-last-message "3 spaces")))
+      (should (equal (call-interactively #'emacsvox-speak-spaces-at-point) "Hidden text"))
+      (backward-char 1)
+      (let ((wire (car (emacsvox-test--command-output #'just-one-space))))
+        (should (equal (buffer-substring-no-properties 1 (line-end-position)) "* Market "))
+        (should (invisible-p (line-end-position)))
+        (should (string-search "q {1 space " wire))
+        (should-not (string-search "Pineapple" wire))))))
+
+(ert-deftest emacsvox-spacing-position-ignores-a-fold-before-the-run ()
+  "A folded label before a visible tab leaves its position readable."
+  (with-temp-buffer
+    (insert "Market\t  Value")
+    (goto-char 7)
+    (overlay-put (make-overlay 1 (point)) 'invisible t)
+    (should (equal (call-interactively #'emacsvox-speak-spaces-at-point) "Tab 1 of 3"))
+    (let ((wire (car (emacsvox-test--command-output #'emacsvox-speak-spaces))))
+      (should (string-search "2 spaces and 1 tab" wire)))))
+
+(ert-deftest emacsvox-spacing-review-counts-only-visible-characters ()
+  "Count visible spaces and tabs, even on opposite sides of a fold."
+  (dolist (kind '(overlay property))
+    (with-temp-buffer
+      (insert "A \t  \t B")
+      (setq-local buffer-invisibility-spec '(fold))
+      (dolist (start '(3 5))
+        (if (eq kind 'overlay)
+            (overlay-put (make-overlay start (1+ start)) 'invisible 'fold)
+          (put-text-property start (1+ start) 'invisible 'fold)))
+      (let ((emacsvox-speak-messages nil) (emacsvox-last-message nil))
+        (pcase-dolist (`(,pos ,description)
+                       '((2 "Space 1 of 4") (3 "Hidden text") (4 "Space 2 of 4")
+                         (5 "Hidden text") (6 "Tab 3 of 4") (7 "Space 4 of 4")))
+          (goto-char pos)
+          (let ((out (emacsvox-test--command-output 'emacsvox-speak-spaces)))
+            (should (string-search "3 spaces and 1 tab" (car out)))
+            (should (equal emacsvox-last-message "3 spaces and 1 tab")))
+          (should (equal (call-interactively #'emacsvox-speak-spaces-at-point)
+                         description)))
+        (should (invisible-p 3))
+        (should (invisible-p 5))
+        (setq-local buffer-invisibility-spec nil)
+        (should (equal (call-interactively #'emacsvox-speak-spaces-at-point)
+                       "Space 6 of 6"))
+        (let ((out (emacsvox-test--command-output 'emacsvox-speak-spaces)))
+          (should (string-search "4 spaces and 2 tabs" (car out))))
+        ;; A password mask anywhere in the run still protects its length.
+        (overlay-put (make-overlay 3 4) 'secret t)
+        (let ((out (emacsvox-test--command-output 'emacsvox-speak-spaces)))
+          (should (string-search "Hidden text" (car out))))
+        (should (equal (call-interactively #'emacsvox-speak-spaces-at-point)
+                       "Hidden text"))))))
 
 (ert-deftest emacsvox-spacing-review-conceals-protected-spacing ()
   "Space counts must not expose a password or folded range in replay."

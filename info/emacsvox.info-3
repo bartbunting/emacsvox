@@ -2228,11 +2228,12 @@ Read a checked selection (‘C-e r’)
      you.  See *note Selecting and checking text: (emacsvox)Selecting
      Text With Speech.
 Read the buffer (‘C-e b’)
-     Read its accessible contents without tracked interruption position.
-     Requests of 40,000 characters or more fall back to windowful
-     reading at the current default limit, removing other windows.  The
-     same limit applies to region reading.  See *note Buffer-reading
-     limits and alternatives: (emacsvox)Reading Without Moving Point.
+     Read its accessible contents without tracking where speech stops.
+     By default, requests of 40,000 characters or more read up to one
+     windowful from the current screen row.  For a large selection, ‘C-e
+     r’ starts at its beginning.  Both keep the window layout.  See
+     *note Buffer-reading limits and alternatives: (emacsvox)Reading
+     Without Moving Point.
 
    Page reading and the complete reading-key list remain under *note
 Reading and navigating: (emacsvox)Reading.  Page reading changes the
@@ -2261,6 +2262,10 @@ Inspect the other end (‘C-x C-x’)
 Copy (‘M-w’)
      Copy the checked region to the kill ring without removing the
      source text.  See *note Copying into another buffer:
+     (emacsvox)Copying Text Between Buffers.
+Check the current copy (‘C-e k’)
+     Hear the text ready to paste, including the body of a copied Org
+     section that was folded.  See *note Checking a copy before pasting:
      (emacsvox)Copying Text Between Buffers.
 Cut (‘C-w’)
      Remove the checked region and retain it in the kill ring.  This
@@ -2383,8 +2388,9 @@ Open the manual (‘C-e C-i’)
      subject and ‘l’ to retrace a link.  See *note Manual lookup and
      return navigation: (emacsvox)Finding Help In Info.
 
-   ‘C-e f’ speaks a filename or default directory, and ‘C-e a’ repeats a
-message.  Both also put text in the kill ring and can affect the next
+   ‘C-e f’ speaks a filename or default directory.  ‘C-e a’ reads the
+last line in ‘*Messages*’ and ‘C-u C-e a’ repeats the last message as
+announced.  All three put text in the kill ring and can affect the next
 paste.  See *note Status commands and their side effects:
 (emacsvox)Status Information.
 
@@ -5530,6 +5536,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line  56)
 * Flyspell, numbered corrections:        Reviewing An Org Document.
                                                               (line  65)
+* folded text, reading:                  Reading.             (line  12)
 * forgot my settings:                    Settings Lost After Restart.
                                                               (line   6)
 * Forms mode:                            Desktop Applications.
@@ -5769,6 +5776,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * region, meaning:                       Editing Terms.       (line   6)
 * region, selecting and hearing:         Selecting Text With Speech.
                                                               (line   6)
+* registers, keeping a passage:          Choosing Earlier Copied Text.
+                                                              (line  32)
 * remote terminal trust:                 EAT Clipboard Trust. (line   6)
 * repeated characters, cleanup:          Reading Scope And Punctuation.
                                                               (line  74)
@@ -5834,6 +5843,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * something is wrong:                    Finding Problem Tasks.
                                                               (line   6)
 * sound packs:                           Sounds And Space.    (line   6)
+* spaces and tabs, counting:             Reading Without Moving Point.
+                                                              (line  10)
 * spatial presentation:                  Sounds And Space.    (line   6)
 * speech access, terminal:               EAT Terminal Access. (line   6)
 * speech chunking:                       Reading Scope And Punctuation.
@@ -5952,7 +5963,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * Vim selections:                        Vim editing and selection.
                                                               (line   6)
-* visual lines, reading:                 Reading.             (line  70)
+* visual lines, reading:                 Reading.             (line  81)
 * voice adjustments:                     Editing Named Voices.
                                                               (line   6)
 * voice aliases:                         Voices And Routing.  (line   6)
@@ -5996,7 +6007,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * windows, working through speech:       Working With Windows.
                                                               (line   6)
 * word echo:                             Controlling Echo.    (line   6)
-* wrapped lines, continuation feedback:  Reading.             (line  70)
+* wrapped lines, continuation feedback:  Reading.             (line  81)
 * write a note:                          Finding Application Tasks.
                                                               (line   6)
 * wrong voice:                           Saved Voice Change Not Audible.

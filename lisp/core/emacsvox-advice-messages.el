@@ -185,8 +185,8 @@ the operation owns the announcement.")
       (emacsvox--announce-new-message (car arguments)))
     displayed))
 
-(defun emacsvox--logged-message-mask (text)
-  "Identify protected runs in TEXT before leaving the source buffer."
+(defun emacsvox--mask-source-folds (text)
+  "Mark protected and folded runs when describing TEXT in its original view."
   (let ((mask (emacsvox-aural--mask-passwords text)))
     (when (or (text-property-not-all 0 (length mask) 'invisible nil mask)
               (text-property-not-all
@@ -221,10 +221,12 @@ Emacs can truncate the leading lines of TEXT or append a repetition count."
           offset)))))
 
 (defun emacsvox--protect-logged-message (text)
-  "Restore markings for hidden text that Emacs strips when logging TEXT.
+  "Restore explicit masks that Emacs strips when logging TEXT.
 Match only the new entry, allowing for a repetition count at the end.
-Keep the characters and omit all form data from the markings."
-  (let* ((mask (emacsvox--logged-message-mask text))
+Keep the characters and omit all form data from the markings.
+Messages has its own visibility.  The cached announcement keeps the
+original view of the echo area."
+  (let* ((mask (emacsvox-aural--mask-passwords text))
          (limit (length text))
          (property 'emacsvox-aural--masked-password))
     (when (text-property-not-all 0 limit property nil mask)

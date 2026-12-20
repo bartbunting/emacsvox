@@ -1036,23 +1036,14 @@ Leave highlighting, folding and button actions to the destination."
 (defvar emacsvox-markdown--table-operation nil
   "Last table operation within the current interactive Markdown command.")
 
-(defvar emacsvox-markdown--table-folds nil
-  "Source ranges folded before the current command realigned its table.")
-
 (defvar emacsvox-markdown--keeping-table-properties nil
   "Non-nil when a column move also runs alignment.")
 
 (defun emacsvox-markdown--marked-range-p (start end)
-  "Check START to END for speech marks or folds affecting this command."
-  (or (and emacsvox-markdown--table-operation
-           (text-property-not-all start end 'invisible nil))
-      (seq-some (lambda (property) (text-property-not-all start end property nil))
+  "Check START to END for explicit voices and masks that must survive an edit."
+  (or (seq-some (lambda (property) (text-property-not-all start end property nil))
                 '(personality secret emacsvox-aural--password-source emacsvox--overlay-secret))
-      (seq-some (lambda (overlay)
-                  (or (overlay-get overlay 'secret)
-                      (and emacsvox-markdown--table-operation
-                           (overlay-get overlay 'invisible))))
-                (overlays-in start end))))
+      (seq-some (lambda (overlay) (overlay-get overlay 'secret)) (overlays-in start end))))
 
 (defun emacsvox-markdown--literal-pipe-p ()
   "Does Markdown treat the pipe at point as part of the current value?"
@@ -1102,18 +1093,6 @@ SWAP is the first column exchanged, counting from one, or
           (forward-line 1))
         (if transpose (seq-sort-by #'car #'< cells) (nreverse cells))))))
 
-(defun emacsvox-markdown--remember-cell-folds (start source)
-  "Keep effective folds in SOURCE for this reading of the cell at START.
-Use markers so a subsequent row insertion cannot transfer a fold to
-a new cell.  Leave the edited buffer and future readings alone."
-  (let ((text (cdr source))
-        (property emacsvox-aural-source-invisible-property)
-        (offset 0) from)
-    (while (setq from (text-property-not-all offset (length text) property nil text))
-      (setq offset (next-single-property-change from property text (length text)))
-      (push (cons (copy-marker (+ start from) t) (copy-marker (+ start offset)))
-            emacsvox-markdown--table-folds))))
-
 (defun emacsvox-markdown--restore-cells (start cells)
   "Return explicit voices and masks to matching CELLS below START."
   (save-excursion
@@ -1128,10 +1107,7 @@ a new cell.  Leave the edited buffer and future readings alone."
         (when-let* ((span (nth (1- col) spans))
                     ((/= origin (car span)))
                     ((= (length (car source)) (- (cdr span) (car span)))))
-          (emacsvox-markdown--restore-label (car span) source)
-          (when (and emacsvox-markdown--table-operation
-                     (equal (car source) (buffer-substring-no-properties (car span) (cdr span))))
-            (emacsvox-markdown--remember-cell-folds (car span) source)))))))
+          (emacsvox-markdown--restore-label (car span) source))))))
 
 (defun emacsvox-markdown--keep-table-properties (original args &optional swap)
   "Run ORIGINAL with ARGS, retaining speech marks through alignment or SWAP.
@@ -1585,7 +1561,6 @@ Wait for the outer command to finish positioning point before speaking."
     (if-let* ((target (emacsvox-markdown--cycle-target command)))
         (emacsvox-markdown--cycle-view target run)
       (let ((emacsvox-markdown--table-operation (or operation 'pending))
-            (emacsvox-markdown--table-folds nil)
             (tick (buffer-chars-modified-tick)))
         (prog1 (funcall run)
           (let ((result emacsvox-markdown--table-operation))
@@ -1980,8 +1955,7 @@ Return nil for an ordinary newline outside a cell."
       (when separator (setq facts (plist-put facts :role 'markdown-separator)))
       (emacsvox-table-reader--submit-source
        (cond (separator "Table separator")
-             (cell (emacsvox-table-reader--format
-                    (cl-list* :source-folds emacsvox-markdown--table-folds cell) 'cell t))
+             (cell (emacsvox-table-reader--format cell 'cell t))
              (t ""))
        'markdown facts (if action 'edit 'navigation) nil)
       t)))

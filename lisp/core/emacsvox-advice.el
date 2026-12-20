@@ -147,6 +147,7 @@ changes if the mirror has been replaced in the meantime."
                      source)))
     (cond
      ((and value (not (equal value original)))
+      (add-hook 'after-change-functions #'emacsvox--refresh-copied-overlays nil t)
       (add-text-properties
        start end (list property value marker (cons value original)))
       (emacsvox--overlay-nonsticky start end (list property marker)))
@@ -258,6 +259,49 @@ can be a password character and must never be copied."
               for face = (or (overlay-get overlay 'face)
                              (overlay-get overlay 'font-lock-face))
               thereis (and face (emacsvox--overlay-voice overlay face))))))
+
+(defun emacsvox--refresh-copied-overlay-runs (start end marker property refresh)
+  "Recheck runs of MARKER copied into START through END.
+Call REFRESH for PROPERTY where it still carries the mirrored value.
+An explicit change to the source property takes precedence."
+  (while (and (< start end)
+              (setq start (text-property-not-all start end marker nil)))
+    (let* ((record (get-text-property start marker))
+           (next (min (next-single-property-change start marker nil end)
+                      (next-single-property-change start property nil end))))
+      (if (and (consp record) (equal (car record) (get-text-property start property)))
+          (save-match-data
+            (if (and (eq property 'invisible) (derived-mode-p 'org-mode))
+                ;; Org manages visibility.  Undo the mirror alone.
+                (emacsvox--refresh-overlay-property
+                 (current-buffer) start next property marker #'ignore)
+              (funcall refresh (current-buffer) start next)))
+        (with-silent-modifications
+          (remove-list-of-text-properties start next (list marker))))
+      (setq start next))))
+
+(defun emacsvox--refresh-copied-overlays (start end _old)
+  "Keep temporary folds and highlights with their overlays after edits.
+Duplicating or transposing text can leave the original overlays
+behind.  Restore just the copies of their temporary properties
+between START and END.  Secret masks travel with their text."
+  (when (and ems--voiceify-overlays (< start end))
+    (emacsvox--refresh-copied-overlay-runs
+     start end 'emacsvox--overlay-invisible 'invisible #'ems--mirror-overlay-invisibility)
+    (emacsvox--refresh-copied-overlay-runs
+     start end 'emacsvox--overlay-personality 'personality #'emacsvox--mirror-overlay-voice)))
+
+(defun emacsvox--advice-insert-copy-around (original &rest arguments)
+  "Check text ORIGINAL inserts with ARGUMENTS in a fresh destination.
+Only buffers that have mirrored overlays already have the change hook."
+  (let ((buffer (current-buffer)) (start (point)))
+    (prog1 (apply original arguments)
+      (when (and (eq buffer (current-buffer)) (<= (point-min) start) (< start (point))
+                 (not (memq #'emacsvox--refresh-copied-overlays after-change-functions)))
+        (emacsvox--refresh-copied-overlays start (point) 0)))))
+
+(advice-add 'insert-buffer-substring :around #'emacsvox--advice-insert-copy-around
+            '((name . emacsvox-copy-overlays)))
 
 (defun emacsvox--advice-remove-overlays-around (original &rest arguments)
   "Clear only properties mirrored from the overlays ORIGINAL removes.
@@ -1267,7 +1311,8 @@ Pass ARGUMENTS through to the composer."
  'delete-region :around #'emacsvox--advice-delete-region-around
  '((name . emacsvox)))
 
-(dolist (cmd '(kill-region copy-region-as-kill))
+(dolist (cmd '(kill-region copy-region-as-kill
+               copy-to-register append-to-register prepend-to-register))
   (advice-add cmd :around #'emacsvox--advice-protect-kill-around
               '((name . emacsvox-kill-protection))))
 
@@ -1919,28 +1964,21 @@ can prevent COMMAND from exposing the whole buffer."
 
 ;;;  yanking and popping
 
-(dolist (command '(yank yank-pop yank-from-kill-ring yank-in-context))
-  (advice-add command :around #'emacsvox--advice-yank-review-around
-              '((name . emacsvox-yank-review) (depth . -10))))
-
 (defun emacsvox--yank-text (start end)
   "Describe the paste from START to END without reading outside it."
   (let ((size (- end start)))
     (cond
      ((emacsvox--password-yank-p start end) "dot")
-     ((cdr emacsvox--yank-review)
-      (emacsvox--folded-yank-text (cdr emacsvox--yank-review) start end))
      ;; Explicit region reading can switch to a windowful for a large
      ;; region.  A paste must leave the window layout and point alone.
      ((>= size ems--large-text-size)
       (if (emacsvox--selection-private-p start end)
           "Pasted text includes hidden content"
         (format "Pasted %d characters" size)))
+     ((emacsvox--insertion-invisible-p start end) "Pasted hidden text")
      (t
       (let ((text (emacsvox-speak-region-content start end)))
         (cond
-         ((not (text-property-not-all 0 size emacsvox-aural-source-invisible-property t text))
-          "Pasted hidden text")
          ((not (string-blank-p text)) text)
          ((emacsvox--selection-private-p start end) "Pasted text includes hidden content")
          ((string-match-p "\\` +\\'" text)
@@ -1950,24 +1988,57 @@ can prevent COMMAND from exposing the whole buffer."
          ((equal text "\n") "Pasted a line break")
          (t (format "Pasted %d whitespace characters" size))))))))
 
-(emacsvox-advice--define-interactive-after-advice
-    (yank yank-pop yank-from-kill-ring yank-in-context)
-    "Speak the text inserted by an interactive yank command."
-  (let* ((other (or (mark t) (point)))
+(defun emacsvox--rectangle-yank-text (rows)
+  "Describe only the pieces in ROWS, in the order Emacs inserted them.
+Apply the paste limit to the combined size, excluding padding."
+  (let ((size (cl-loop for (_ start end) in rows sum (- end start))))
+    (if (>= size ems--large-text-size)
+        (if (cl-some (lambda (row) (apply #'emacsvox--selection-private-p (cdr row))) rows)
+            "Pasted text includes hidden content"
+          (format "Pasted %d characters" size))
+      (let ((parts
+             (cl-loop for (_ start end) in rows
+                      unless (emacsvox--insertion-invisible-p start end)
+                      collect (emacsvox--yank-text start end))))
+        (if parts (string-join parts "\n") "Pasted hidden text")))))
+
+(defun emacsvox--present-yank (rows &optional module)
+  "Read the paste between point and mark or its separate ROWS.
+Use MODULE when the command identifies the source of the paste."
+  (let* ((emacsvox-aural-module (or module emacsvox-aural-module))
+         (other (or (mark t) (point)))
          (start (min other (point))) (end (max other (point))))
     (cond
-     ((= start end) (emacsvox--speak-region-result "Nothing pasted"))
+     ;; A zero-width rectangle can move point to another line.
+     ((or (= start end) (and (cdr rows) (cl-loop for (_ a b) in rows always (= a b))))
+      (emacsvox--speak-region-result "Nothing pasted"))
      ;; The password reader supplies its own edit echo.
      ((emacsvox-aural--password-input-start) (emacsvox-icon 'yank-object))
      (t
       (emacsvox-aural-submit
-       (emacsvox--yank-text start end)
-       :module (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
+       (if (cdr rows) (emacsvox--rectangle-yank-text rows)
+         (emacsvox--yank-text start end))
+       :module (or module emacsvox-aural-submission-module emacsvox-aural-module 'core)
        :occasion 'edit
        :facts '(:events (object-changed))
        :compatibility-actions (list (emacsvox-aural-compatibility-icon 'yank-object))
        :delivery-policy 'replaceable :replacement-key 'speaker
        :interruption-policy 'lane)))))
+
+(defconst emacsvox--yank-commands
+  '(yank yank-pop yank-from-kill-ring yank-in-context insert-register))
+
+(defun emacsvox--advice-yank-around (original &rest arguments)
+  "Collect the rows of an interactive paste and report the result once."
+  (if-let* ((command (cl-find-if #'ems-interactive-p emacsvox--yank-commands)))
+      (let ((emacsvox--yank-rows (list (current-buffer))))
+        (prog1 (apply original arguments)
+          (emacsvox--present-yank (nreverse (cdr emacsvox--yank-rows))
+                                  (and (eq command 'insert-register) 'register))))
+    (apply original arguments)))
+
+(dolist (command emacsvox--yank-commands)
+  (advice-add command :around #'emacsvox--advice-yank-around '((name . emacsvox))))
 
 ;;;  advice non-incremental searchers
 
@@ -2230,29 +2301,104 @@ can prevent COMMAND from exposing the whole buffer."
       (message "Stored current frame configuration")
     (emacsvox-speak-line)))
 
-(defun emacsvox--advice-copy-to-register-after
-    (register start end &rest _)
-  "Acknowledge an interactive copy from START to END into REGISTER."
-  (when (ems-interactive-p 'copy-to-register)
-    (let ((lines (count-lines start end))
-          (characters (abs (- start end))))
-      (if (> lines 1)
-          (tts-notify
-           (format "Copied %s lines to register %c" lines register))
-        (tts-notify
-         (format "Copied %s characters to register %c"
-                 characters register))))))
+(defun emacsvox--advice-copy-to-register-around (original register start end &rest options)
+  "Report the selection ORIGINAL stores in REGISTER with OPTIONS.
+Count START to END before a cut can remove the selected lines."
+  (if (not (ems-interactive-p 'copy-to-register))
+      (apply original register start end options)
+    (let* ((lines (count-lines start end))
+           (count (if (> lines 1) lines (abs (- end start))))
+           (size (buffer-size)))
+      (prog1 (apply original register start end options)
+        ;; A mode can extract the region without deleting it.
+        (when (get-register register)
+          (let ((cut (and (car options) (< (buffer-size) size))))
+            (emacsvox-aural-submit-notification
+             (format "%s %d %s%s to register %s"
+                     (if cut "Cut" "Copied") count
+                     (if (> lines 1) "line" "character") (if (= count 1) "" "s")
+                     (ems-canonicalize-key-description (single-key-description register)))
+             :module 'register :occasion (if cut 'edit 'state-change)
+             :facts (if cut '(:events (object-changed) :edit-operation deletion)
+                      '(:events (operation-completed))))))))))
 
 (advice-add
- 'copy-to-register :after #'emacsvox--advice-copy-to-register-after
+ 'copy-to-register :around #'emacsvox--advice-copy-to-register-around
  '((name . emacsvox)))
 
-(emacsvox-advice--define-interactive-after-advice
-    (view-register)
-    "Speak the displayed contents of a register."
-  (with-current-buffer "*Output*"
-    (tts-speak (buffer-string))
-    (emacsvox-icon 'open-object)))
+(defun emacsvox--register-printed-rows (value verbose result)
+  "Return the parts of VALUE printed by Emacs, starting with the last.
+For a short text preview, RESULT is the excerpt returned by `princ'.
+Use its position in VALUE because Emacs can remove all text properties
+before printing.  A VERBOSE description includes every row."
+  (cond
+   ((not (stringp value)) (if verbose (reverse value) (list (car value))))
+   (verbose (list value))
+   ((stringp result)
+    (when-let* ((start (string-search result value)))
+      (list (substring value start (+ start (length result))))))))
+
+(defun emacsvox--restore-register-rows (rows start)
+  "Restore speech marks on printed ROWS between START and point.
+Match from the end, so identical text in Emacs’s introduction stays
+untouched.  A rectangle can contain the same row several times."
+  (save-excursion
+    (save-match-data
+      (let ((case-fold-search nil) (search-spaces-regexp nil))
+        (dolist (row rows)
+          (when (and (stringp row) (not (string-empty-p row))
+                     (search-backward row start t))
+            (emacsvox--restore-inserted-masks (point) (emacsvox-aural--mask-passwords row))
+            (emacsvox--restore-inserted-voices (point) (+ (point) (length row)) row)))))))
+
+(defun emacsvox--advice-register-val-describe-around (original value verbose)
+  "Keep masks and deliberate voices when ORIGINAL prints VALUE in a buffer.
+Both the VERBOSE view and the previews print plain text.  Restore only
+the speech properties of matching text, leaving folds with the source."
+  (if (not (and (buffer-live-p standard-output)
+                (or (stringp value) (and (consp value) (stringp (car value))))))
+      (funcall original value verbose)
+    (let* ((output standard-output)
+           (start (with-current-buffer output (point)))
+           (result (funcall original value verbose)))
+      (when (buffer-live-p output)
+        (with-current-buffer output
+          (emacsvox--restore-register-rows
+           (emacsvox--register-printed-rows value verbose result) start)))
+      result)))
+
+(with-eval-after-load 'register
+  (advice-add 'register-val-describe :around
+              #'emacsvox--advice-register-val-describe-around '((name . emacsvox))))
+
+(defun emacsvox--read-register-output ()
+  "Read the printed register description with its opening sound."
+  (when-let* ((output (get-buffer "*Output*")))
+    (with-current-buffer output
+      (if (or tts-quiet (= (point-min) (point-max)))
+          (emacsvox-icon 'open-object)
+        (emacsvox-aural-submit
+         (emacsvox-aural-source-substring (point-min) (point-max))
+         :module 'register :occasion 'inspection :facts '(:events (operation-completed))
+         :interruption-policy (if tts-stop-immediately 'lane 'none)
+         :compatibility-actions
+         (list (emacsvox-aural-compatibility-icon 'open-object 'after)))))))
+
+(defun emacsvox--advice-view-register-around (original register)
+  "Read the description ORIGINAL displays, or identify an empty REGISTER."
+  (cond
+   ((not (ems-interactive-p 'view-register)) (funcall original register))
+   ((not (get-register register))
+    ;; Keep Emacs's message and leave any previous output buffer alone.
+    (prog1 (let ((emacsvox-speak-messages nil)) (funcall original register))
+      (emacsvox-aural-submit-notification
+       (format "Register %s is empty"
+               (ems-canonicalize-key-description (single-key-description register)))
+       :module 'register :occasion 'inspection :facts '(:events (operation-failed)))))
+   (t (prog1 (funcall original register) (emacsvox--read-register-output)))))
+
+(advice-add 'view-register :around #'emacsvox--advice-view-register-around
+            '((name . emacsvox)))
 
 (emacsvox-advice--define-interactive-after-advice
     (jump-to-register)
@@ -2265,13 +2411,6 @@ can prevent COMMAND from exposing the whole buffer."
     "Speak the inserted parentheses and cue the opened object."
   (emacsvox-speak-line)
   (emacsvox-icon 'open-object))
-
-(emacsvox-advice--define-interactive-after-advice
-    (insert-register)
-    "Cue inserted register text and speak its first line."
-  (let ((emacsvox-show-point t))
-    (emacsvox-icon 'yank-object)
-    (emacsvox-speak-line)))
 
 (defun emacsvox--advice-window-configuration-to-register-after
     (register &rest _)
@@ -2992,7 +3131,9 @@ TARGET identifies the browse command, and ARGUMENTS are passed unchanged."
     (cycle-spacing just-one-space)
     "Speak the line and resulting whitespace after normalizing spaces."
   (emacsvox-speak-line)
-  (unless (emacsvox-aural--protected-input-p)
+  ;; At a fold boundary the edited spaces can still be visible.
+  (when (or (not (emacsvox-aural--protected-input-p))
+            (emacsvox-speak--spacing-description))
     (emacsvox-speak-spaces)))
 
 ;;; psession:

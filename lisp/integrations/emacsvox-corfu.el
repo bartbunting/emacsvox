@@ -47,6 +47,8 @@
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'corfu nil 'noerror)
+(declare-function emacsvox-speak--highlight-text "emacsvox-speak" (text start end voice))
+(declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 
 ;;;  Map Faces:
 
@@ -99,8 +101,7 @@
   "Return a copy of TEXT spoken with PERSONALITY."
   (when (and (stringp text) (not (string-empty-p text)))
     (let ((copy (copy-sequence text)))
-      (add-text-properties
-       0 (length copy) (list 'personality personality) copy)
+      (emacsvox-speak--highlight-text copy 0 (length copy) personality)
       copy)))
 
 (defun emacsvox-corfu--metadata-function (property)
@@ -125,41 +126,44 @@
      ((functionp annotation)
       (list nil (funcall annotation candidate))))))
 
-(defun emacsvox-corfu--candidate-with-annotation
-    (&optional index count-only-p)
-  "Return a voiced candidate, annotation, and list position.
-
-INDEX defaults to the current Corfu index.  When COUNT-ONLY-P is non-nil,
-follow the candidate with the total count instead of its ordinal position."
+(defun emacsvox-corfu--choice (&optional index count-only-p)
+  "Save the choice, affixes and position before Corfu clears the list.
+INDEX defaults to the current candidate.  Use just the total for COUNT-ONLY-P."
   (let ((index (or index corfu--index)))
-    (when-let* ((cand
-                 (and (>= index 0)
-                      (< index (length corfu--candidates))
-                      (nth index corfu--candidates))))
-    (pcase-let* ((`(,prefix ,suffix)
-                   (emacsvox-corfu--candidate-affixes cand))
-                  (parts
-                   (delq
-                    nil
-                    (list
-                     (emacsvox-corfu--voice
-                      (and prefix (string-trim prefix)) 'voice-annotate)
-                     (emacsvox-corfu--voice cand 'voice-bolden)
-                     (emacsvox-corfu--voice
-                      (and suffix (string-trim suffix)) 'voice-annotate))))
-                  (position
-                   (emacsvox-corfu--voice
-                    (if count-only-p
-                        (format "%d completion%s"
-                                (emacsvox-corfu--total)
-                                (if (= (emacsvox-corfu--total) 1)
-                                    ""
-                                  "s"))
-                      (format "%d of %d"
-                              (1+ index)
-                              (emacsvox-corfu--total)))
-                    'voice-annotate)))
-        (concat (mapconcat #'identity parts " ") ", " position)))))
+    (when-let* (((>= index 0))
+                (candidate (nth index corfu--candidates)))
+      (pcase-let ((`(,prefix ,suffix) (emacsvox-corfu--candidate-affixes candidate))
+                  (total (emacsvox-corfu--total)))
+        (list candidate prefix suffix
+              (if count-only-p
+                  (format "%d completion%s" total (if (= total 1) "" "s"))
+                (format "%d of %d" (1+ index) total)))))))
+
+(defun emacsvox-corfu--format-choice (choice &optional inserted)
+  "Read CHOICE using the matching part of INSERTED when available.
+A file completion can also include the directory before the candidate."
+  (when choice
+    (pcase-let* ((`(,candidate ,prefix ,suffix ,position) choice)
+                 (value (if (and inserted (string-suffix-p candidate inserted t)
+                                 (eq candidate (emacsvox-aural--mask-passwords candidate)))
+                            (substring inserted (- (length inserted) (length candidate)))
+                          candidate))
+                 (parts (list (emacsvox-corfu--voice
+                               (and prefix (string-trim prefix)) 'voice-annotate)
+                              (emacsvox-corfu--voice value 'voice-bolden)
+                              (emacsvox-corfu--voice
+                               (and suffix (string-trim suffix)) 'voice-annotate))))
+      (concat (mapconcat #'identity (delq nil parts) " ") ", "
+              (emacsvox-corfu--voice position 'voice-annotate)))))
+
+(defun emacsvox-corfu--candidate-with-annotation (&optional index count-only-p)
+  "Format the current candidate or INDEX, with just the total for COUNT-ONLY-P."
+  (emacsvox-corfu--format-choice (emacsvox-corfu--choice index count-only-p)))
+
+(defun emacsvox-corfu--protected-p ()
+  "Check for masks in the live completion range."
+  (let ((data (bound-and-true-p completion-in-region--data)))
+    (emacsvox-aural--masked-completion-p (car data) (cadr data))))
 
 (defun emacsvox-corfu--count-text (&optional prefix)
   "Return voiced candidate count, optionally preceded by PREFIX."
@@ -224,7 +228,7 @@ INDEX snapshots a selection that Corfu may clear while completing."
 ICON overrides the position-derived cue.  FORCE presents feedback even when
 the selection has not changed, which makes repeated boundary navigation
 audible.  SNAPSHOT, when non-nil, is the already formatted candidate text."
-  (if (emacsvox-aural--protected-input-p)
+  (if (emacsvox-corfu--protected-p)
       (emacsvox-corfu--reset-state)
     (emacsvox-corfu--present-candidate icon force snapshot)))
 
@@ -252,8 +256,7 @@ audible.  SNAPSHOT, when non-nil, is the already formatted candidate text."
   (when-let* ((data (bound-and-true-p completion-in-region--data))
               (start (nth 0 data))
               (end (nth 1 data)))
-    (when (and (integer-or-marker-p start)
-               (integer-or-marker-p end))
+    (when (emacsvox-aural--completion-range-p start end)
       (list (copy-marker start) (copy-marker end t)))))
 
 (defun emacsvox-corfu--marker-text (markers)
@@ -263,9 +266,18 @@ audible.  SNAPSHOT, when non-nil, is the already formatted candidate text."
              (eq (marker-buffer (car markers))
                  (marker-buffer (cadr markers))))
     (with-current-buffer (marker-buffer (car markers))
-      (buffer-substring-no-properties
+      (emacsvox-aural-source-substring
        (marker-position (car markers))
        (marker-position (cadr markers))))))
+
+(defun emacsvox-corfu--readable-result-p (markers)
+  "Check the actual result at MARKERS after Corfu may have closed."
+  (if (null markers)
+      (not (emacsvox-aural--protected-input-p))
+    (let ((start (car markers)) (end (cadr markers)))
+      (and (emacsvox-aural--completion-range-p start end)
+           (not (emacsvox-aural--masked-completion-p start end))
+           (or (= start end) (not (emacsvox--insertion-invisible-p start end)))))))
 
 (defun emacsvox-corfu--clear-markers (markers)
   "Detach completion region MARKERS."
@@ -291,18 +303,19 @@ CHANGED-P is non-nil when common-prefix expansion changed the input."
 (defun emacsvox--advice-corfu-insert-around (orig-fun &rest args)
   "Call ORIG-FUN once with ARGS and present the accepted Corfu candidate."
   (let* ((interactive-p (and (ems-interactive-p 'corfu-insert)
-                             (not (emacsvox-aural--protected-input-p))))
-         (text (and interactive-p (emacsvox-corfu--candidate-with-annotation)))
-         (facts (and text (emacsvox-corfu--candidate-facts t)))
-         result)
-    (setq result (apply orig-fun args))
-    (when (and interactive-p (not (emacsvox-aural--protected-input-p)))
-      (emacsvox-corfu--submit
-       text
-       (if text facts (emacsvox-corfu--closed-facts))
-       'state-change
-       (if text 'complete 'close-object)))
-    result))
+                             (not (emacsvox-corfu--protected-p))))
+         (markers (and interactive-p (emacsvox-corfu--completion-markers)))
+         (choice (and interactive-p (emacsvox-corfu--choice)))
+         (facts (and choice (emacsvox-corfu--candidate-facts t))))
+    (unwind-protect
+        (prog1 (apply orig-fun args)
+          (when (and interactive-p (emacsvox-corfu--readable-result-p markers))
+            (emacsvox-corfu--submit
+             (emacsvox-corfu--format-choice choice (emacsvox-corfu--marker-text markers))
+             (or facts (emacsvox-corfu--closed-facts))
+             'state-change
+             (if choice 'complete 'close-object))))
+      (emacsvox-corfu--clear-markers markers))))
 
 (defun emacsvox--advice-corfu-quit-after (&rest _)
   "Reset spoken candidate state after quitting Corfu."
@@ -349,8 +362,8 @@ CHANGED-P is non-nil when common-prefix expansion changed the input."
 (defun emacsvox-corfu--complete-around (target orig-fun args)
   "Call ORIG-FUN with ARGS for TARGET and present its completion result."
   (let* ((interactive-p (and (ems-interactive-p target)
-                             (not (emacsvox-aural--protected-input-p))))
-         (selected (and interactive-p (emacsvox-corfu--candidate-with-annotation)))
+                             (not (emacsvox-corfu--protected-p))))
+         (selected (and interactive-p (emacsvox-corfu--choice)))
          (selected-index (and selected corfu--index))
          (markers (and interactive-p (emacsvox-corfu--completion-markers)))
          (before (and markers (emacsvox-corfu--marker-text markers)))
@@ -358,14 +371,14 @@ CHANGED-P is non-nil when common-prefix expansion changed the input."
     (unwind-protect
         (progn
           (setq result (apply orig-fun args))
-          (when (and interactive-p (not (emacsvox-aural--protected-input-p)))
+          (when (and interactive-p (emacsvox-corfu--readable-result-p markers))
             (let* ((after (emacsvox-corfu--marker-text markers))
                    (changed-p (and after (not (equal before after))))
                    (finished-p
                     (not (bound-and-true-p completion-in-region-mode))))
               (if selected
                 (emacsvox-corfu--submit
-                 selected
+                 (emacsvox-corfu--format-choice selected after)
                  (emacsvox-corfu--candidate-facts
                   (if finished-p 'accepted 'completion-input-updated)
                   selected-index)
@@ -431,14 +444,14 @@ Keep expanded input until the popup update can announce it with the new
 candidate count.  Consuming the interactive marker prevents generic
 `completion-at-point' feedback from being cut off by that update."
   (let* ((interactive-p (and (ems-interactive-p 'completion-at-point)
-                             (not (emacsvox-aural--protected-input-p))))
+                             (not (emacsvox-aural--masked-completion-p beg end))))
          (markers (and interactive-p
                        (list (copy-marker beg) (copy-marker end t))))
          (before (emacsvox-corfu--marker-text markers)))
     (unwind-protect
         (let ((result (funcall original beg end table pred)))
           (when (and interactive-p result
-                     (not (emacsvox-aural--protected-input-p)))
+                     (emacsvox-corfu--readable-result-p markers))
             (let ((after (emacsvox-corfu--marker-text markers)))
               (if (bound-and-true-p completion-in-region-mode)
                   (unless (equal before after)
@@ -453,7 +466,7 @@ candidate count.  Consuming the interactive marker prevents generic
 (defun emacsvox--advice-corfu--update-after (&rest _)
   "Present candidate availability after Corfu updates."
   (when (bound-and-true-p corfu-mode)
-    (if (emacsvox-aural--protected-input-p)
+    (if (emacsvox-corfu--protected-p)
         (emacsvox-corfu--reset-state)
       (emacsvox-corfu--present-update))))
 
