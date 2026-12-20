@@ -147,5 +147,38 @@
                             (should-not (string-search "Oranges" text))))
                       (should (string-search "Report Oranges.md" (car out))))))))))))))
 
+(ert-deftest emacsvox-helm-graphical-help-leaves-the-prompt-and-lines-readable ()
+  "A repeated Help hint must not replace the line or disable the next message."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (enabled '(t nil))
+      (let* ((helm-help-default-prompt "Garden keys")
+             (reader (symbol-function 'read-key))
+             (source (cons '(help-message . "* Fruit notes\nBlue plum\nRed apple")
+                           (emacsvox-test--helm-source "Fruit" '("Pear" "Apple"))))
+             (emacsvox-test--helm-accepted nil)
+             (helm-minibuffer-set-up-hook
+              (cons (lambda () (setq-local emacsvox-speak-messages enabled))
+                    helm-minibuffer-set-up-hook))
+             (helm-exit-minibuffer-hook
+              (cons (lambda () (message "Leaving the garden")) helm-exit-minibuffer-hook)))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (setq-local emacsvox-speak-messages enabled)
+          (cl-letf (((default-value 'emacsvox-speak-messages) enabled)
+                    ((symbol-function 'read-key)
+                     (lambda (&rest args)
+                       (prog1 (apply reader args)
+                         ;; The next arrow arrives after the prompt and idle delivery.
+                         (when (equal (car args) helm-help-default-prompt)
+                           (emacsvox-aural-flush-pending-deliveries tts-speaker-process))))))
+            (let* ((out (emacsvox-test--helm-run (list source) "C-h m C-n C-n q C-n RET"))
+                   (wire (car out)))
+              (should (equal emacsvox-test--helm-accepted "Apple"))
+              (should (string-search "Blue plum" wire))
+              (should (string-search "Red apple" wire))
+              (should (= (length (split-string wire "Garden keys")) (if enabled 2 1)))
+              (should (eq enabled (and (string-search "Leaving the garden" (nth 3 out)) t))))))))))
+
 (provide 'emacsvox-helm-tests)
 ;;; emacsvox-helm-tests.el ends here

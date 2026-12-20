@@ -153,12 +153,31 @@
           value))
     value))
 
+(defvar helm-help-default-prompt)
+
+(defun emacsvox-helm--help-loop (original &rest args)
+  "Keep the first key hint while ORIGINAL reads Help commands with ARGS.
+Helm uses the same prompt for each key.  Repeating it immediately
+interrupts the line just reached.  Keep other questions audible."
+  (let ((reader (symbol-function 'emacsvox--read-key-prompt))
+        (buffer (current-buffer)) seen)
+    (cl-letf (((symbol-function 'emacsvox--read-key-prompt)
+               (lambda (prompt)
+                 (if (and (eq buffer (current-buffer))
+                          (equal prompt helm-help-default-prompt))
+                     (unless seen
+                       (setq seen t)
+                       (funcall reader prompt))
+                   (funcall reader prompt)))))
+      (apply original args))))
+
 (defconst emacsvox-helm--advice
   '((helm-mode :after emacsvox--advice-helm-mode-after)
     (helm-google-suggest :before
      emacsvox--advice-helm-google-suggest-before)
     (helm-recenter-top-bottom-other-window :after
      emacsvox--advice-helm-recenter-top-bottom-other-window-after)
+    (helm-help-event-loop :around emacsvox-helm--help-loop)
     (helm-get-selection :filter-return emacsvox-helm--selection-for-copy)
     (helm-buffer--show-details :filter-args emacsvox-helm--buffer-label)
     (helm-yank-selection :around emacsvox-helm--copy-around)
@@ -177,19 +196,9 @@
   (eval-after-load feature #'emacsvox-helm--install-advice))
 
 ;;;  Support helm-help
-(add-hook
- 'helm-help-mode-before-hook
- #'(lambda()
-     "Turn off speaking read-key prompts"
-     (setq emacsvox-speak-messages nil)
-     (emacsvox-icon 'open-object)))
 
-(add-hook
- 'helm-help-mode-after-hook
- #'(lambda()
-     "restore speaking messages."
-     (setq emacsvox-speak-messages t)
-     (emacsvox-icon 'close-object)))
+(add-hook 'helm-help-mode-before-hook (lambda () (emacsvox-icon 'open-object)))
+(add-hook 'helm-help-mode-after-hook (lambda () (emacsvox-icon 'close-object)))
 
 (provide 'emacsvox-helm)
 
