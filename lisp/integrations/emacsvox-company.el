@@ -221,8 +221,24 @@ Ignore separate REFETCH calls for the individual backends of a group."
           (unless (eq text (car result)) (setq result (cons text (cdr result))))))
       result)))
 
+(defun emacsvox-company--present-expansion (start)
+  "Read the shared input from START to point and the number of choices."
+  (when (and (ems-interactive-p 'company-complete-common)
+             (not (emacsvox-aural--masked-completion-p start (point) t))
+             (not (emacsvox--insertion-invisible-p start (point))))
+    (emacsvox-company--cancel-preview)
+    (let ((total (length company-candidates)))
+      (emacsvox-aural-submit
+       (concat (emacsvox-aural-source-substring start (point))
+               (propertize (format ", %d choice%s" total (if (= total 1) "" "s"))
+                           'personality 'voice-annotate))
+       :module 'company :occasion 'state-change
+       :facts '(:role candidate :events (completion-input-updated))
+       :interruption-policy 'lane
+       :compatibility-actions (list (emacsvox-aural-compatibility-icon 'complete))))))
+
 (defun emacsvox--advice-company-complete-common-around (original)
-  "Restore the typed prefix when ORIGINAL expands it without finishing."
+  "Restore and read the typed input when ORIGINAL expands a shared prefix."
   (let ((emacsvox-company--common-input 'pending)
         (tick (buffer-chars-modified-tick)))
     (prog1 (funcall original)
@@ -238,7 +254,8 @@ Ignore separate REFETCH calls for the individual backends of a group."
            (when (and (emacsvox-advice-completion--may-have-mask-p prefix (length prefix))
                       (string-equal-ignore-case
                        prefix (buffer-substring-no-properties start (point))))
-             (emacsvox-advice-completion--protect-choice prefix start t))))))))
+             (emacsvox-advice-completion--protect-choice prefix start t))
+           (emacsvox-company--present-expansion start)))))))
 
 (defvar emacsvox-company--accepted-index nil
   "Index of the candidate being inserted during this completion.")
@@ -293,7 +310,8 @@ Ignore separate REFETCH calls for the individual backends of a group."
   (let ((facts (emacsvox-company--candidate-facts 'accepted emacsvox-company--accepted-index))
         (actions (list (emacsvox-aural-compatibility-icon 'close-object))))
     (cond
-     ((and (ems-interactive-p 'company-complete-selection)
+     ((and (or (ems-interactive-p 'company-complete-selection)
+               (ems-interactive-p 'company-complete-common))
            (not (string-empty-p candidate)))
       (emacsvox-aural-submit
        candidate :module 'company :occasion 'state-change :facts facts

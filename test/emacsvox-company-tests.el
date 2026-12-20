@@ -279,6 +279,48 @@ Capture speech after each key, including the real post-command update."
       (when company-candidates (company-abort))
       (company-mode -1))))
 
+(ert-deftest emacsvox-company-shared-tab-reads-the-input-then-cycles ()
+  "Say what the first Tab inserted.  Only the second Tab changes rows."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "a")
+      (let* ((steps (emacsvox-test--company-keys '("TAB" "TAB" "RET") '("apple" "apricot")))
+             (expansion (nth 1 steps)) (navigation (nth 2 steps))
+             (plan (car (nth 1 expansion)))
+             (facts (and plan (emacsvox-aural-concrete-plan-facts plan))))
+        (should (equal "apricot" (buffer-string)))
+        (should (equal 1 (length (nth 1 expansion))))
+        (should (eq 'company (plist-get (emacsvox-aural-concrete-plan-context plan) :module)))
+        (should (equal '(completion-input-updated) (plist-get facts :events)))
+        (should-not (plist-get facts :completion-index))
+        (should (string-search "/complete." (car expansion)))
+        (should (string-search "ap" (car expansion)))
+        (should (string-search "2 choices" (car expansion)))
+        (should-not (string-match-p "apple\\|apricot" (car expansion)))
+        (should (string-search "apricot" (car navigation)))
+        (should-not (string-search "/complete." (car navigation)))))))
+
+(ert-deftest emacsvox-company-single-tab-confirms-like-return ()
+  "Report the sole choice when Tab accepts it, including a masked word."
+  (save-window-excursion
+    (dolist (key '("TAB" "RET"))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "ap")
+        (let* ((word (concat "ap" (propertize "ricot" 'secret t)))
+               (steps (emacsvox-test--company-keys (list key) (list word)))
+               (accepted (cadr steps))
+               (plans (nth 1 accepted))
+               (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+          (should (equal word (buffer-string)))
+          (should (= 1 (length plans)))
+          (should (equal '(accepted) (plist-get facts :events)))
+          (should (eq 0 (plist-get facts :completion-index)))
+          (should (string-search "/close-object." (car accepted)))
+          (should (string-search "hidden password" (car accepted)))
+          (should-not (string-search "ricot" (prin1-to-string accepted))))))))
+
 (ert-deftest emacsvox-company-common-keeps-the-typed-prefix ()
   "Preserve explicit masks and voices when Tab replaces the original input."
   (save-window-excursion
