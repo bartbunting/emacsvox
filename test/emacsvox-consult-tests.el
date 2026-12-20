@@ -10,6 +10,7 @@
 (require 'consult-compile)
 (require 'consult-register)
 (require 'recentf)
+(require 'bookmark)
 (load (expand-file-name "../lisp/integrations/emacsvox-consult.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
@@ -101,6 +102,46 @@
                       (dolist (text (cons wire (cddr out)))
                         (should-not (string-search "Oranges" text))))
                   (should (string-search "ort Oranges.md" wire)))))))))))
+
+(ert-deftest emacsvox-consult-graphical-bookmark-reports-the-operation ()
+  "Distinguish setting a new or default bookmark from following an existing one."
+  (skip-unless (display-graphic-p))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (let* ((file (expand-file-name "fruit.txt" directory))
+             (bookmark-default-file (expand-file-name "bookmarks" directory))
+             (bookmark-save-flag nil) (bookmark-use-annotations nil)
+             (bookmark-alist nil) (bookmark-alist-modification-count 0))
+        (with-temp-file file (insert "Red pear\nBlue plum\n"))
+        (let ((source (find-file-noselect file)))
+          (unwind-protect
+              (progn
+                (switch-to-buffer source)
+                (goto-char (point-min))
+                (forward-line 1)
+                (bookmark-set "Fruit")
+                (goto-char (point-min))
+                (let* ((out (emacsvox-test--consult-command 'consult-bookmark "F r u i t RET"))
+                       (wire (car out)))
+                  (should (= (point) (bookmark-get-position "Fruit")))
+                  (should (string-search "Blue plum" wire))
+                  (should (= 2 (length (split-string wire "/select-object\\."))))
+                  (should (equal '(focus-entered)
+                                 (plist-get (emacsvox-aural-concrete-plan-facts
+                                             (emacsvox-test--consult-result out)) :events))))
+                (goto-char (point-min))
+                (pcase-dolist (`(,keys ,name) '(("RET" "Fruit") ("G r e e n RET" "Green")))
+                  (let* ((out (emacsvox-test--consult-command 'consult-bookmark keys))
+                         (wire (car out)))
+                    (should (= (point-min) (bookmark-get-position name)))
+                    (should (string-search (concat "Set bookmark " name) wire))
+                    (should (= 2 (length (split-string wire "/mark-object\\."))))
+                    (should-not (string-search "/select-object." wire))
+                    (should-not (string-search "Red pear" wire))
+                    (should (equal '(object-changed)
+                                   (plist-get (emacsvox-aural-concrete-plan-facts
+                                               (emacsvox-test--consult-result out)) :events))))))
+            (kill-buffer source)))))))
 
 (ert-deftest emacsvox-consult-graphical-paste-reads-only-the-insertion ()
   "Confirm each kill ring choice once.  Never speak the surrounding text."

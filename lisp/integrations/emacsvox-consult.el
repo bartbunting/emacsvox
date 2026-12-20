@@ -233,8 +233,32 @@ Consult calls CALLBACK with each buffer's matches in turn."
   (advice-add 'insert-register :around #'emacsvox-consult--insert-register
               '((name . emacsvox-consult))))
 
+(defun emacsvox-consult--bookmark-set (name &rest _)
+  "Confirm the NAME Emacs stored, including a default chosen on empty input."
+  (when (ems-interactive-p 'consult-bookmark)
+    (emacsvox-aural-submit
+     (concat "Set bookmark " (if (equal name (buffer-name))
+                                 (emacsvox--protect-buffer-name name)
+                               name))
+     :module 'consult :occasion 'state-change
+     :facts '(:events (object-changed))
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'mark-object))
+     :delivery-policy 'replaceable :replacement-key 'speaker
+     :interruption-policy 'lane)))
+
+(defun emacsvox-consult--bookmark-jump (&rest _)
+  "Read the location after following a bookmark in Consult."
+  (when (ems-interactive-p 'consult-bookmark)
+    (emacsvox-consult--location 'select-object)))
+
+(with-eval-after-load 'bookmark
+  (advice-add 'bookmark-store :after #'emacsvox-consult--bookmark-set
+              '((name . emacsvox-consult)))
+  (advice-add 'bookmark-jump :after #'emacsvox-consult--bookmark-jump
+              '((name . emacsvox-consult))))
+
 (defconst emacsvox-consult--selection-targets
-  '(consult-bookmark consult-compile-error)
+  '(consult-compile-error)
   "Consult commands that select a location.")
 
 (cl-loop
