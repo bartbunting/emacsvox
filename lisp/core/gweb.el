@@ -151,15 +151,12 @@ Uses corpus found in gweb-completion-corpus"
   (let ((gweb-completion-corpus "n"))
     (gweb--autocomplete-helper (or prompt "News: "))))
 (defun gweb--completion-around (orig-fun args)
-  "Handle Google completion before calling ORIG-FUN with ARGS.
-When `gweb-completion-flag' is non-nil, insert a literal space instead
-of invoking the normal completion command.  Speak the resulting word
-and preserve the return value of the selected operation."
-  (prog1
-      (if gweb-completion-flag
-          (insert-char ?\s)
-        (apply orig-fun args))
-    (emacsvox-speak-word)))
+  "Insert a space and echo the word in a Google search prompt.
+In other prompts leave completion and feedback to ORIG-FUN with ARGS."
+  (if gweb-completion-flag
+      (prog1 (insert-char ?\s)
+        (emacsvox-speak-word))
+    (apply orig-fun args)))
 
 (defun gweb--advice-ido-complete-space-around (orig-fun &rest args)
   "Adapt `ido-complete-space' for Google completion."

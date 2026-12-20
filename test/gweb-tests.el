@@ -16,20 +16,47 @@
       (should (advice-member-p function target)))))
 
 (ert-deftest gweb-completion-advice-calls-original-once ()
-  "Ordinary completion calls its original once and preserves its result."
-  (let ((calls 0)
-        (spoken 0)
-        (gweb-completion-flag nil))
-    (cl-letf (((symbol-function 'emacsvox-speak-word)
-               (lambda () (cl-incf spoken))))
-      (should
-       (eq 'completed
-           (gweb--advice-minibuffer-complete-word-around
-            (lambda ()
-              (cl-incf calls)
-              'completed)))))
-    (should (= calls 1))
-    (should (= spoken 1))))
+  "Leave ordinary completion and its feedback to the original command."
+  (dolist (entry gweb--completion-advice)
+    (let ((calls 0)
+          (gweb-completion-flag nil))
+      (cl-letf (((symbol-function 'emacsvox-speak-word)
+                 (lambda () (ert-fail "Unexpected word echo"))))
+        (should (eq 'completed
+                    (funcall (nth 2 entry)
+                             (lambda (arg) (cl-incf calls) arg)
+                             'completed))))
+      (should (= calls 1)))))
+
+(ert-deftest gweb-graphical-space-keeps-the-completion-result ()
+  "Space in a normal prompt leaves the completion result audible."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (let ((completion-auto-help nil) (completion-show-inline-help t)
+        (completion-styles '(basic)) (completion-cycle-threshold nil)
+        (minibuffer-message-timeout 0.01) (emacsvox-speak-messages t))
+    (pcase-dolist (`(,input ,expected ,spoken ,event)
+                   '(("zz" "zz" "No match" operation-failed)
+                     ("b" "blue" "lue" completion-input-updated)))
+      (let* ((unread-command-events nil) answer
+             (output
+              (emacsvox-test--command-output
+               (lambda ()
+                 (interactive)
+                 (let ((emacsvox-use-icons nil))
+                   (minibuffer-with-setup-hook
+                       (lambda () (setq unread-command-events '(32 13)))
+                     (setq answer (completing-read "Pick: " '("amber" "blue")
+                                                   nil nil input)))))))
+             (words (seq-filter (lambda (line) (string-prefix-p "q " line))
+                                (split-string (car output) "\n")))
+             (plan (car (last (cadr output)))))
+        (should (equal answer expected))
+        (should (equal (car (last words)) (format "q {%s }" spoken)))
+        (should (eq 'completion
+                    (plist-get (emacsvox-aural-concrete-plan-context plan) :module)))
+        (should (equal (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)
+                       (list event)))))))
 
 (ert-deftest gweb-completion-advice-inserts-space-without-original ()
   "Google completion inserts a space without invoking normal completion."
