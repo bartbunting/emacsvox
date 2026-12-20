@@ -86,7 +86,7 @@ skips computing its list because another key is waiting."
 (defun emacsvox-icomplete--index ()
   "Return the selected position in the displayed list.
 Horizontal rotation puts the new choice first."
-  (if (and icomplete-scroll
+  (if (and icomplete-scroll completion-all-sorted-completions
            (eq completion-all-sorted-completions icomplete--scrolled-completions))
       (length icomplete--scrolled-past)
     0))
@@ -176,6 +176,43 @@ and EDITED means the input changed since the previous display."
            (edited (setq emacsvox-icomplete--last nil))))))))
 
 (advice-add 'icomplete-post-command-hook :around #'emacsvox-icomplete--display)
+
+(declare-function emacsvox--remember-minibuffer-choice "emacsvox-advice-input")
+(defvar emacsvox--minibuffer-choice)
+(defvar minibuffer--require-match)
+
+(defun emacsvox-icomplete--accept (original)
+  "Follow a choice made by ORIGINAL through the minibuffer exit.
+A fast Return can precede the first display.  Observe the completion
+Emacs actually performs, even when the previous list is unavailable.
+Free text bypasses the completion callback."
+  (if (not (and (emacsvox-icomplete--active-p)
+                (memq ems--interactive-fn-name
+                      '(icomplete-force-complete-and-exit icomplete-fido-ret icomplete-ret))))
+      (funcall original)
+    (let* ((source (current-buffer))
+           (module (if fido-mode 'fido 'icomplete))
+           (index (emacsvox-icomplete--index))
+           (exit (plist-get completion-extra-properties :exit-function))
+           (report
+            (lambda (text status)
+              (prog1 (when exit (funcall exit text status))
+                (when (eq source (current-buffer))
+                  (emacsvox--remember-minibuffer-choice
+                   module (emacsvox-icomplete--facts 'accepted index) 'complete)))))
+           (completion-extra-properties
+            (plist-put (copy-sequence completion-extra-properties) :exit-function report)))
+      ;; Acceptance leaves the command nonlocally.  A refusal returns
+      ;; here, including the first key in a two-step confirmation.
+      (prog1 (funcall original)
+        (when (eq source (current-buffer))
+          (setq emacsvox--minibuffer-choice nil)
+          (when (and minibuffer--require-match
+                     (not (memq minibuffer-completion-confirm
+                                '(confirm confirm-after-completion))))
+            (emacsvox-icomplete--no-match)))))))
+
+(advice-add 'icomplete-force-complete-and-exit :around #'emacsvox-icomplete--accept)
 
 (defun emacsvox-icomplete--removal-result (name buffer)
   "Report the result of trying to remove NAME, optionally a live BUFFER."

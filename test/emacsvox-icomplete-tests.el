@@ -42,13 +42,17 @@ and abandons pending display work when another key is waiting."
                    (add-hook
                     'post-command-hook
                     (lambda ()
-                      ;; Let each choice reach the speech process before the next key.
-                      (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
-                      (let ((key (if events (pop events) ?\C-g)))
-                        (setq unread-command-events
-                              (if (stringp key) (append (kbd key) nil) (list key)))))
+                      ;; Model a pause between commands, leaving rapid
+                      ;; sequences and replies to questions together.
+                      (unless unread-command-events
+                        (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+                        (let ((key (if events (pop events) ?\C-g)))
+                          (setq unread-command-events
+                                (if (stringp key) (append (kbd key) nil) (list key))))))
                     95 t))
-               (setq value (funcall reader))))))
+               (condition-case nil
+                   (setq value (funcall reader))
+                 (quit (setq value 'cancelled)))))))
     (should-not events)
     (cons value out)))
 
@@ -262,6 +266,65 @@ and abandons pending display work when another key is waiting."
         (should-not (string-search "Caramel" (emacsvox-test--icomplete-words result)))
         (when (eq kind 'secret)
           (should-not (string-search "Caramel" (prin1-to-string (cdr result)))))))))
+
+(defun emacsvox-test--icomplete-exit (result &optional index)
+  "Verify a single completion cue at INDEX or an ordinary close in RESULT."
+  (let* ((plan (car (last (nth 2 result))))
+         (facts (emacsvox-aural-concrete-plan-facts plan)))
+    (should (equal (mapcar #'emacsvox-aural-concrete-action-cue
+                           (emacsvox-aural-concrete-plan-before plan))
+                   (list (if index 'complete 'close-object))))
+    (should (string-search (if index "/complete." "/close-object.") (cadr result)))
+    (if index
+        (progn
+          (should (equal (plist-get facts :events) '(accepted)))
+          (should (eq (plist-get facts :role) 'candidate))
+          (should (= (plist-get facts :completion-index) index))
+          (when-let* ((content (emacsvox-aural-concrete-plan-content plan)))
+            (should-not (emacsvox-aural-concrete-content-text content))))
+      (should-not (memq 'accepted (plist-get facts :events))))))
+
+(ert-deftest emacsvox-icomplete-graphical-exit ()
+  "Fido Return and Icomplete C-j choose.  Raw text and quit just close."
+  (let ((reader (emacsvox-test--icomplete-reader)))
+    (pcase-dolist (`(,mode ,keys ,answer ,index)
+                   '((fido-vertical-mode "a p p RET" "apple" 0)
+                     (fido-vertical-mode "a p p M-j" "app" nil)
+                     (fido-vertical-mode "C-n RET" "apple" 1)
+                     (fido-mode "x RET" "x" nil)
+                     (icomplete-mode "a C-. C-j" "apricot" 0)
+                     (icomplete-mode "a C-. RET" "a" nil)
+                     (fido-mode "a p p C-g" cancelled nil)))
+      (let ((result (emacsvox-test--icomplete keys reader mode)))
+        (should (equal (car result) answer))
+        (emacsvox-test--icomplete-exit result index)))))
+
+(ert-deftest emacsvox-icomplete-graphical-quick-exit ()
+  "Check a real choice when input arrives too quickly to display suggestions."
+  (let* (exits
+         (result (emacsvox-test--icomplete
+                  '("a p p RET") (emacsvox-test--icomplete-reader) nil
+                  (lambda ()
+                    (setq-local completion-extra-properties
+                                (list :exit-function
+                                      (lambda (text _status) (push text exits))))))))
+    (should (equal (car result) "apple"))
+    (should (equal exits '("apple")))
+    (emacsvox-test--icomplete-exit result 0)
+    (should-not (string-search "apple" (emacsvox-test--icomplete-words result)))))
+
+(ert-deftest emacsvox-icomplete-graphical-refused-exit ()
+  "Repeat a required match failure without confusing it with confirmation."
+  (let* ((reader (emacsvox-test--icomplete-reader nil nil t))
+         (result (emacsvox-test--icomplete "x RET RET DEL a RET" reader)))
+    (should (equal (car result) "apple"))
+    (should (string-search "NomatchNomatchNomatch" (emacsvox-test--icomplete-words result)))
+    (emacsvox-test--icomplete-exit result 0))
+  (let* ((reader (emacsvox-test--icomplete-reader nil nil 'confirm))
+         (result (emacsvox-test--icomplete "x RET RET" reader)))
+    (should (equal (car result) "x"))
+    (should-not (string-search "NomatchNomatch" (emacsvox-test--icomplete-words result)))
+    (emacsvox-test--icomplete-exit result)))
 
 (provide 'emacsvox-icomplete-tests)
 ;;; emacsvox-icomplete-tests.el ends here
