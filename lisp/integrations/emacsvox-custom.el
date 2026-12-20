@@ -159,6 +159,23 @@ you decline the question or save the settings."
   (emacsvox-icon 'open-object)
   (emacsvox-speak-mode-line))
 
+(defvar emacsvox-aural-submission-module)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox-custom--open-option (symbol)
+  "Read the option Customize displayed for SYMBOL, including aliases."
+  (when-let* ((widget (cl-find (indirect-variable symbol) custom-options
+                               :key (lambda (w) (widget-get w :value))))
+              (start (widget-get widget :from))
+              ((eq (marker-buffer start) (current-buffer)))
+              ((<= (point-min) start (point-max))))
+    (goto-char start)
+    (beginning-of-line)
+    (let ((emacsvox-aural-submission-module 'custom))
+      (emacsvox-speak--present-physical-line
+       nil (list (emacsvox-aural-compatibility-icon 'open-object))
+       (list 'custom 'option (marker-position start))))))
+
 (defmacro emacsvox-custom--define-option-advice (target)
   "Define direct after advice for option-opening TARGET."
   (let ((function
@@ -167,10 +184,7 @@ you decline the question or save the settings."
        (defun ,function (symbol &rest _)
          ,(format "Report the option opened by `%s'." target)
          (when (ems-interactive-p ',target)
-           (emacsvox-icon 'open-object)
-           (search-forward (custom-unlispify-tag-name symbol))
-           (forward-line 0)
-           (emacsvox-speak-line)))
+           (emacsvox-custom--open-option symbol)))
        (advice-add
         ',target :after #',function
         '((name . ,function))))))

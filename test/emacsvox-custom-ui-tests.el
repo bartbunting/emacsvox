@@ -114,28 +114,43 @@
     (should (equal observed '((argument) t)))
     (should-not tts-quiet)))
 
-(ert-deftest emacsvox-custom-ui-option-uses-native-symbol-argument ()
-  "Option feedback searches for the option passed by Emacs."
-  (with-temp-buffer
-    (insert "prefix\nNeedle setting\n")
-    (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'customize-option)
-          events)
-      (cl-letf (((symbol-function 'custom-unlispify-tag-name)
-                 (lambda (symbol)
-                   (push (list 'symbol symbol) events)
-                   "Needle"))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'emacsvox-speak-line)
-                 (lambda () (push 'line events))))
-        (emacsvox--advice-customize-variable-after 'wrong-option)
-        (emacsvox--advice-customize-option-after 'right-option))
-      (should
-       (equal
-        (nreverse events)
-        '((icon open-object) (symbol right-option) line)))
-      (should (= (line-number-at-pos) 2)))))
+(ert-deftest emacsvox-custom-ui-option-reads-the-actual-widget ()
+  "An option can have an alias and share its label with the introduction."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let* ((option (intern (make-temp-name "test-colour-")))
+           (alias (intern (make-temp-name "test-alias-")))
+           (custom-buffer-verbose-help t)
+           (custom-buffer-style 'links)
+           (use-dialog-box nil)
+           (emacsvox-speak-messages nil))
+      (unwind-protect
+          (progn
+            (put option 'custom-type 'string)
+            (put option 'custom-tag "Emacs")
+            (put option 'standard-value '("Blue"))
+            (set option "Blue")
+            (defvaralias alias option)
+            (dolist (pair (list (cons 'customize-variable option)
+                                (cons 'customize-option alias)))
+              (let* ((unread-command-events
+                      (append (symbol-name (cdr pair)) '(13 7 7)))
+                     (out (emacsvox-test--command-output (car pair)))
+                     (wire (car out))
+                     (context (emacsvox-aural-concrete-plan-context
+                               (car (last (cadr out))))))
+                (should (eq major-mode 'Custom-mode))
+                (unwind-protect
+                    (progn
+                      (should (eq (widget-get (car custom-options) :value) option))
+                      (should (looking-at ".*Emacs.*Blue"))
+                      (should (string-search "Blue" wire))
+                      (should-not (string-search "For help using" wire))
+                      (should (eq 'custom (plist-get context :module)))
+                      (should (eq 'navigation (plist-get context :occasion))))
+                  (kill-buffer (current-buffer))))))
+        (unintern alias obarray)
+        (unintern option obarray)))))
 
 (require 'emacsvox-test-speech)
 
