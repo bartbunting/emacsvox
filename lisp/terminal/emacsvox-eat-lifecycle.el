@@ -103,11 +103,11 @@ Keep the normal redraw delay while still on the starting item."
 
 (defun emacsvox-eat--resizing-control (old new area prior now timeout)
   "Remember PRIOR from NOW for TIMEOUT seconds during a resize of AREA.
-EAT can truncate a footer or caption in OLD before NEW is complete.
+A resize can hide the heading or footer before NEW is complete.
 A direct control can recover its shell prompt. A numbered window
 can only confirm that the same selection was already announced.
 The next key clears any unused hint."
-  (when (and (plist-get old :alternate-screen) (plist-get new :alternate-screen)
+  (when (and (eq (plist-get old :alternate-screen) (plist-get new :alternate-screen))
              (equal (plist-get old :generation) (plist-get new :generation))
              (not (or (plist-get area :layout) (plist-get old :layout)
                       (plist-get new :mux-control) (plist-get new :activity)
@@ -189,7 +189,11 @@ On exit only an accept or cancel can still confirm that return."
 After a resize the heading may return before the selected row.
 Check the complete selection before suppressing a repeated reading."
   (cond
-   ((or (plist-get activity :incomplete) (plist-get action :partial))
+   ;; A queued refresh can settle after the key. Each redraw builds a
+   ;; new activity, even when it shows the same selection and figures.
+   ((or (plist-get activity :incomplete) (plist-get action :partial)
+        (and (eq (plist-get action :operation) 'move)
+             (eq (plist-get action :before) activity)))
     '(:outcome waiting))
    ((and (plist-get action :previous-selection)
          (equal (plist-get action :previous-selection) (plist-get activity :selection-id)))
