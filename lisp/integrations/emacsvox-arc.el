@@ -132,29 +132,29 @@ the name from the end so optional fields and wide characters work."
 (advice-add 'archive-unflag-backwards :after
             #'emacsvox--advice-archive-unflag-backwards-after)
 
-(defun emacsvox--advice-archive-extract-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'archive-extract)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(defvar emacsvox-last-message)
 
-(advice-add 'archive-extract :after
-            #'emacsvox--advice-archive-extract-after)
+(defun emacsvox--advice-archive-extract-around (original &rest arguments)
+  "Read the member selected by ORIGINAL with ARGUMENTS.
+All three opening commands call `archive-extract'.  It can catch
+an extraction error, print it and return without leaving the list."
+  (if (not (or (ems-interactive-p 'archive-extract)
+               (ems-interactive-p 'archive-extract-other-window)
+               (ems-interactive-p 'archive-view)))
+      (apply original arguments)
+    (let ((source (current-buffer))
+          latest)
+      ;; A new attempt can fail with exactly the same message.
+      (prog1 (let (emacsvox-last-message)
+               (prog1 (apply original arguments)
+                 (setq latest emacsvox-last-message)))
+        (when latest (setq emacsvox-last-message latest))
+        (unless (eq (window-buffer) source)
+          (let ((emacsvox-aural-submission-module 'arc))
+            (emacsvox-speak--destination 'open-object 'all)))))))
 
-(defun emacsvox--advice-archive-extract-other-window-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'archive-extract-other-window)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
-
-(advice-add 'archive-extract-other-window :after
-            #'emacsvox--advice-archive-extract-other-window-after)
-
-(defun emacsvox--advice-archive-view-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'archive-view)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
-
-(advice-add 'archive-view :after
-            #'emacsvox--advice-archive-view-after)
+(advice-add 'archive-extract :around #'emacsvox--advice-archive-extract-around)
 
 ;;;  interactive commands
 

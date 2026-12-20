@@ -37,14 +37,12 @@
     archive-previous-line
     archive-flag-deleted
     archive-unflag
-    archive-unflag-backwards
-    archive-extract
-    archive-extract-other-window
-    archive-view)
+    archive-unflag-backwards)
   "Current Emacs 31 Archive mode targets using direct after advice.")
 
 (ert-deftest emacsvox-arc-advice-is-directly-registered ()
   "Archive mode advice is attached directly to current Emacs 31 targets."
+  (should (advice-member-p #'emacsvox--advice-archive-extract-around 'archive-extract))
   (dolist (target emacsvox-test--arc-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -78,21 +76,44 @@
       (nreverse events)
       '((icon delete-object) line)))))
 
-(ert-deftest emacsvox-arc-open-feedback-is-target-aware ()
-  "Only the matching Archive open command cues and speaks."
-  (let ((ems--interactive-fn-name 'archive-extract-other-window)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'mode-line events))))
-      (emacsvox--advice-archive-extract-after)
-      (emacsvox--advice-archive-extract-other-window-after)
-      (emacsvox--advice-archive-view-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) mode-line)))))
+(ert-deftest emacsvox-arc-open-feedback-follows-the-selected-window ()
+  "A failed extraction keeps its error.  A successful open keeps its cue."
+  (skip-unless (and (display-graphic-p) (executable-find "zip") (executable-find "unzip")))
+  (let* ((directory (make-temp-file "emacsvox-zip-" t))
+         (default-directory (file-name-as-directory directory))
+         (file (expand-file-name "Fruit.zip"))
+         (member "Orchard.txt")
+         (archive-zip-extract '("unzip" "-qq" "-c"))
+         (emacsvox-speak-messages t)
+         (last-input-event nil)
+         archive opened)
+    (unwind-protect
+        (save-window-excursion
+          (write-region "Apples" nil member nil 'silent)
+          (should (zerop (call-process "zip" nil nil nil "-q" file member)))
+          (switch-to-buffer (setq archive (find-file-noselect file)))
+          (goto-char archive-file-list-start)
+          (let ((archive-zip-extract '("absent-extractor-emacsvox")))
+            (dolist (key '("RET" "o" "v"))
+              (let ((wire (car (emacsvox-test--command-output (key-binding (kbd key))))))
+                (should (eq archive (window-buffer)))
+                (should-not (string-search "/open-object." wire))
+                (should (string-search "absent-extractor-emacsvox" wire)))))
+          (dolist (key '("RET" "o" "v"))
+            (switch-to-buffer archive)
+            (delete-other-windows)
+            (let* ((wire (car (emacsvox-test--command-output (key-binding (kbd key)))))
+                   (open (string-search "/open-object." wire)))
+              (setq opened (window-buffer))
+              (should-not (eq opened archive))
+              (should (equal "Apples" (buffer-string)))
+              (should open)
+              (should (string-search member wire open))
+              (should-not (string-search "/open-object." wire (1+ open)))
+              (should-not (string-search "\ns\n" wire open)))))
+      (dolist (buffer (list opened archive))
+        (when (buffer-live-p buffer) (kill-buffer buffer)))
+      (delete-directory directory t))))
 
 (ert-deftest emacsvox-arc-reads-members-independently-of-visible-columns ()
   "Navigation and inspection keep the full member name and hidden metadata."
