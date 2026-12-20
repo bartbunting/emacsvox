@@ -111,12 +111,29 @@ covers a whole label, including its continuation lines."
   "Wait for the first display of this Helm minibuffer."
   (add-hook 'post-command-hook #'emacsvox-helm--open 90 t))
 
+(defvar emacsvox-helm--moving nil
+  "Non-nil during a Helm move, set to the results buffer on a selection.")
+
+(defun emacsvox-helm--final-choice (original &rest args)
+  "Read the choice once ORIGINAL finishes moving with ARGS.
+A refresh can visit the first result and a heading before restoring
+the selection.  A counted move visits each intermediate row."
+  (if (or emacsvox-helm--moving (not (car args)) (equal (car args) 1))
+      (apply original args)
+    (let ((emacsvox-helm--moving t))
+      (prog1 (apply original args)
+        (when (buffer-live-p emacsvox-helm--moving)
+          (with-current-buffer emacsvox-helm--moving
+            (emacsvox-helm--present-choice)))))))
+
 (defun emacsvox-helm-cue-update ()
   "Speak the current Helm choice and its position."
   ;; Helm moves to a temporary first choice before entering the minibuffer.
   (when-let* ((window (active-minibuffer-window))
-              ((buffer-local-value 'helm--minor-mode (window-buffer window))))
-    (emacsvox-helm--present-choice)))
+              ((with-current-buffer (window-buffer window) (bound-and-true-p helm--minor-mode))))
+    (if emacsvox-helm--moving
+        (setq emacsvox-helm--moving (current-buffer))
+      (emacsvox-helm--present-choice))))
 
 (add-hook 'helm-minibuffer-set-up-hook #'emacsvox-helm--setup)
 (add-hook 'helm-move-selection-after-hook #'emacsvox-helm-cue-update 'at-end)
@@ -214,6 +231,9 @@ interrupts the line just reached.  Keep other questions audible."
 
 (defconst emacsvox-helm--advice
   '((helm-mode :after emacsvox--advice-helm-mode-after)
+    (helm-update :around emacsvox-helm--final-choice)
+    (helm-next-line :around emacsvox-helm--final-choice)
+    (helm-previous-line :around emacsvox-helm--final-choice)
     (helm-google-suggest :before
      emacsvox--advice-helm-google-suggest-before)
     (helm-recenter-top-bottom-other-window :after

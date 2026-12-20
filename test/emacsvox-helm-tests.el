@@ -22,6 +22,9 @@
   (dolist
       (entry
        '((helm-mode (&optional arg))
+         (helm-update (&optional preselect source candidates))
+         (helm-next-line (&optional arg))
+         (helm-previous-line (&optional arg))
          (helm-google-suggest nil)
          (helm-recenter-top-bottom-other-window (&optional arg))
          (helm-yank-selection (arg))
@@ -246,6 +249,49 @@
       (should (string-search "Plum" wire (string-search "Choose fruit" wire)))
       (should (string-search "3 of 3" wire))
       (should (length= (emacsvox-test--helm-candidates out) 1)))))
+
+(ert-deftest emacsvox-helm-graphical-refresh-keeps-the-choice ()
+  "Do not read a temporary heading or the first result while refreshing."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let* ((emacsvox-test--helm-accepted nil)
+           (emacsvox-test--helm-preselect "Plum")
+           (source (emacsvox-test--helm-source "Orchard" '("Pear" "Apple" "Plum")))
+           (helm-minibuffer-set-up-hook
+            (cons (lambda ()
+                    (add-hook 'post-command-hook
+                              (lambda ()
+                                (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+                              99 t))
+                  helm-minibuffer-set-up-hook))
+           (out (emacsvox-test--helm-run (list source) "C-c C-u RET"))
+           (wire (car out)))
+      (should (equal emacsvox-test--helm-accepted "Plum"))
+      (should-not (string-search "Pear" wire))
+      (should-not (string-search "Orchard" wire))
+      (should (= 3 (length (split-string wire "Plum"))))
+      (should (equal (mapcar #'emacsvox-aural-concrete-plan-object-id
+                             (emacsvox-test--helm-candidates out))
+                     '((helm-candidate 2) (helm-candidate 2)))))))
+
+(ert-deftest emacsvox-helm-graphical-counted-step-reads-the-result ()
+  "A backend sending movement immediately should receive one destination."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let* ((emacsvox-test--helm-accepted nil)
+           (source (emacsvox-test--helm-source "Orchard" '("Pear" "Apple" "Plum")))
+           (helm-minibuffer-set-up-hook
+            (cons (lambda ()
+                    (with-current-buffer helm-buffer (setq-local tts-stop-immediately nil)))
+                  helm-minibuffer-set-up-hook))
+           (out (emacsvox-test--helm-run (list source) "C-u 2 C-n RET"))
+           (wire (car out)))
+      (should (equal emacsvox-test--helm-accepted "Plum"))
+      (should-not (string-search "Apple" wire))
+      (should (string-search "Plum" wire))
+      (should (equal (mapcar #'emacsvox-aural-concrete-plan-object-id
+                             (emacsvox-test--helm-candidates out))
+                     '((helm-candidate 0) (helm-candidate 2)))))))
 
 (provide 'emacsvox-helm-tests)
 ;;; emacsvox-helm-tests.el ends here
