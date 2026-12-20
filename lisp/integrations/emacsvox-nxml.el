@@ -34,6 +34,7 @@
 
 (require 'emacsvox-preamble)
 (require 'nxml-mode)
+(require 'emacsvox-aural-submission)
 
 ;;;  voice locking 
 (voice-setup-add-map
@@ -128,18 +129,22 @@
 
 ;;;  Advice interactive commands
 
-(defun emacsvox--advice-nxml-electric-slash-around
-    (orig-fun &rest args)
-  "Speak."
-  (if (ems-interactive-p 'nxml-electric-slash)
-      (let ((start (point))
-            result)
-        (setq result (apply orig-fun args))
-        (emacsvox-speak-region start (point))
-        (when (= (preceding-char) ?>)
-          (emacsvox-icon 'close-object))
-        result)
-    (apply orig-fun args)))
+(defun emacsvox--advice-nxml-electric-slash-around (original &rest args)
+  "Read what ORIGINAL inserts for ARGS, following any reindentation."
+  (if (not (ems-interactive-p 'nxml-electric-slash))
+      (apply original args)
+    ;; Reindentation can leave the old column beyond the end of the buffer.
+    (let ((start (point-marker)))
+      (unwind-protect
+          (prog1 (apply original args)
+            (when (< start (point))
+              (emacsvox-aural-submit
+               (emacsvox-aural-source-substring (marker-position start) (point))
+               :module 'nxml :occasion 'edit :facts '(:events (object-changed))
+               :compatibility-actions
+               (when (eq (char-before) ?>)
+                 (list (emacsvox-aural-compatibility-icon 'close-object 'after))))))
+        (set-marker start nil)))))
 
 (advice-add 'nxml-electric-slash :around
             #'emacsvox--advice-nxml-electric-slash-around)

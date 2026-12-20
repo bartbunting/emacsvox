@@ -59,36 +59,44 @@
   (should-not (commandp 'nxml-backward-single-paragraph))
   (should-not (commandp 'nxml-backward-single-balanced-item)))
 
-(ert-deftest emacsvox-nxml-electric-slash-calls-original-once ()
-  "Electric slash speaks text inserted by exactly one original call."
-  (with-temp-buffer
-    (insert "<tag")
-    (let ((ems--interactive-fn-name 'nxml-electric-slash)
-          (calls 0)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-speak-region)
-                 (lambda (start end)
-                   (push
-                    (list 'region start end
-                          (buffer-substring start end))
-                    events)))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events))))
-        (should
-         (eq
-          'result
-          (emacsvox--advice-nxml-electric-slash-around
-           (lambda (arg)
-             (setq calls (1+ calls))
-             (should (= arg 1))
-             (insert "/>")
-             'result)
-           1))))
-      (should (= calls 1))
-      (should
-       (equal
-        (nreverse events)
-        '((region 5 7 "/>") (icon close-object)))))))
+(ert-deftest emacsvox-nxml-electric-slash-follows-the-edit ()
+  "Read just the inserted text when nXML adds or removes indentation."
+  (require 'emacsvox-test-speech)
+  (dolist (case '(("<root>\n <pear>\n             <" nil "/pear>" t)
+                  ("<root>\n        <pear>\n<" nil "/pear>" t)
+                  ("<root><pear" nil "/>" t)
+                  ("<root><pear>text" nil "/" nil)
+                  ("<root><pear><" 2 "//" nil)
+                  ("<root>" 0 "" nil)))
+    (ert-info ((format "%S" case))
+      (with-temp-buffer
+        (nxml-mode)
+        (setq-local nxml-slash-auto-complete-flag t)
+        (insert (car case))
+        (let* ((last-command-event ?/)
+               (out (emacsvox-test--command-output (key-binding "/") (cadr case)))
+               (wire (car out))
+               (plans (cadr out)))
+          (should (string-suffix-p (concat (string-trim-left
+                                            (car (last (split-string (car case) "\n"))))
+                                           (nth 2 case))
+                                   (buffer-string)))
+          (cond
+           ((zerop (or (cadr case) 1))
+            (should (equal (buffer-string) (car case)))
+            (should-not plans))
+           (t
+            (should-not (string-search "root" wire))
+            (should-not (string-search "text" wire))
+            (when (string-search "pear" (nth 2 case))
+              (should (< (string-search "/pear" wire) (string-search "/close-object." wire))))
+            (should (eq (nth 3 case) (and (string-search "/close-object." wire) t)))
+            (let* ((plan (car (last plans)))
+                   (context (emacsvox-aural-concrete-plan-context plan)))
+              (should (eq 'nxml (plist-get context :module)))
+              (should (eq 'edit (plist-get context :occasion)))
+              (should (memq 'object-changed
+                            (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))))))))))
 
 (ert-deftest emacsvox-nxml-completion-calls-original-once ()
   "Interactive NXML completion speaks the text from one original call."
