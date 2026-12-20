@@ -14884,7 +14884,8 @@ Visit a forms file
 @findex emacsvox-forms-flush-unwanted-records
 
 @format
-Prompt for pattern and flush matching lines
+Exclude matching records from a read-only copy.
+Use this as a Forms read filter or call it from a form.
 @end format
 @end deffn
 
@@ -14893,7 +14894,8 @@ Prompt for pattern and flush matching lines
 @findex emacsvox-forms-rerun-filter
 
 @format
-Rerun filter --allows us to nuke more matching records
+Exclude matching records in a new read-only view of this form.
+The original form, its data buffer and any unsaved edits stay intact.
 @end format
 @end deffn
 

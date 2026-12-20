@@ -41,6 +41,8 @@
 (defvar forms--current-record)
 (defvar forms--markers)
 (defvar forms--dyntexts)
+(defvar forms--mode-setup)
+(defvar forms--the-record-list)
 (defvar forms--rw-face)
 (defvar forms-format-list)
 (defvar forms--file-buffer)
@@ -237,10 +239,18 @@ rendered for computed labels so that review cannot run the code again."
  'forms-insert-record :after #'emacsvox--advice-forms-insert-record-after
  '((name . emacsvox)))
 
+(defvar-local emacsvox-forms--filtered-data nil
+  "Private, non-file data buffer belonging to a filtered form.")
+
+(defvar-local emacsvox-forms--private-records nil
+  "Non-nil only in a copy of the records prepared for filtering.")
+
 (defvar emacsvox--batch-save-observer)
 
 (defun emacsvox--advice-forms-save-buffer-around (original &rest args)
   "Confirm a write to the data file by ORIGINAL with ARGS."
+  (when emacsvox-forms--filtered-data
+    (signal 'buffer-read-only (list (current-buffer))))
   (if (not (ems-interactive-p 'forms-save-buffer))
       (apply original args)
     (let* ((data forms--file-buffer)
@@ -256,36 +266,150 @@ rendered for computed labels so that review cannot run the code again."
 
 ;;;  smart filters
 
+(defun emacsvox-forms--dispose-data ()
+  "Release the form's private copy if Forms has not already done so."
+  (when (buffer-live-p emacsvox-forms--filtered-data)
+    (kill-buffer emacsvox-forms--filtered-data)))
+
+(defun emacsvox-forms--copy-records (source)
+  "Get a separate copy of the records in SOURCE, a buffer or file."
+  (let ((data (generate-new-buffer " *Filtered records*")))
+    (condition-case err
+        (with-current-buffer data
+          (buffer-disable-undo)
+          (if (bufferp source) (insert-buffer-substring source)
+            (insert-file-contents source))
+          (goto-char (point-min))
+          (set-buffer-modified-p nil)
+          (setq buffer-read-only t emacsvox-forms--private-records t)
+          data)
+      ((error quit) (kill-buffer data) (signal (car err) (cdr err))))))
+
+(defun emacsvox-forms--setup (original &rest args)
+  "Give ORIGINAL private data when a control uses the Emacsvox filter.
+Forms normally transforms the actual visiting buffer and may save it
+on exit.  Only substitute the form's own data file during setup."
+  (let ((form (current-buffer))
+        (control buffer-file-name)
+        (visit (symbol-function 'find-file-noselect))
+        created)
+    (unwind-protect
+        (prog1
+            (cl-letf (((symbol-function 'find-file-noselect)
+                       (lambda (file &rest options)
+                         (if (and (eq form (current-buffer))
+                                  forms--mode-setup (equal forms-file file)
+                                  (or emacsvox-forms--filtered-data
+                                      (memq #'emacsvox-forms-flush-unwanted-records
+                                            (ensure-list forms-read-file-filter))))
+                             (progn
+                               (unless emacsvox-forms--filtered-data
+                                 (setq created (emacsvox-forms--copy-records
+                                                (or (find-buffer-visiting file) file))
+                                       emacsvox-forms--filtered-data created))
+                               (setq forms-read-only t forms-write-file-filter nil)
+                               (add-hook 'kill-buffer-hook #'emacsvox-forms--dispose-data nil t)
+                               emacsvox-forms--filtered-data)
+                           (apply visit file options)))))
+              (apply original args))
+          (when (and emacsvox-forms--filtered-data (zerop forms--total-records))
+            (let ((inhibit-read-only t))
+              (erase-buffer)
+              (insert "0 records after filtering\n")
+              (goto-char (point-min))
+              (set-buffer-modified-p nil)))
+          (setq created nil))
+      (when (buffer-live-p created)
+        (kill-buffer created)
+        (when (buffer-live-p form)
+          (with-current-buffer form
+            (setq emacsvox-forms--filtered-data nil)
+            ;; Forms has detached and emptied the control before it asks
+            ;; for the initial filter.  Do not leave an unusable form.
+            (when (and control (not buffer-file-name) (zerop (buffer-size)))
+              (kill-buffer form))))))))
+
+(advice-add 'forms-mode :around #'emacsvox-forms--setup)
+
+(defun emacsvox-forms--exclude (data pattern)
+  "Remove records matching PATTERN from the private DATA copy."
+  (with-current-buffer data
+    (let ((inhibit-read-only t))
+      (flush-lines pattern (point-min) (point-max)))
+    (goto-char (point-min))
+    (set-buffer-modified-p nil)))
+
 (defun emacsvox-forms-flush-unwanted-records ()
-  "Prompt for pattern and flush matching lines"
+  "Exclude matching records from a read-only copy.
+Use this as a Forms read filter or call it from a form."
   (interactive)
-  (let ((pattern (read-from-minibuffer
-                  "Specify filter pattern")))
-    (when (> (length pattern) 0)
-      (flush-lines
-       pattern))))
+  (if (derived-mode-p 'forms-mode)
+      (emacsvox-forms-rerun-filter)
+    (let ((pattern (read-from-minibuffer "Specify filter pattern: ")))
+      (unless (string-empty-p pattern)
+        (if (or (not emacsvox-forms--private-records)
+                (called-interactively-p 'interactive))
+            (let ((data (emacsvox-forms--copy-records (current-buffer))))
+              (unwind-protect
+                  (progn
+                    (emacsvox-forms--exclude data pattern)
+                    (switch-to-buffer data)
+                    (rename-buffer "*Filtered records*" t)
+                    (special-mode)
+                    (setq data nil))
+                (when (buffer-live-p data) (kill-buffer data))))
+          (emacsvox-forms--exclude (current-buffer) pattern))))))
+
+(defun emacsvox-forms--view (data)
+  "Show DATA using the current form's prepared layout and fresh markers."
+  (let ((view (generate-new-buffer (format "*Filtered %s*" (buffer-name))))
+        (locals (buffer-local-variables))
+        success)
+    (unwind-protect
+        (progn
+          (with-current-buffer view
+            ;; Reuse the validated layout.  Evaluating the control a second
+            ;; time can ask for a different data file.
+            (dolist (binding locals)
+              (when (and (consp binding)
+                         (or (string-prefix-p "forms-" (symbol-name (car binding)))
+                             (eq 'emacsvox-forms-current-record-summarizer (car binding))))
+                (set (make-local-variable (car binding)) (cdr binding))))
+            (setq emacsvox-forms--filtered-data data
+                  forms--markers (make-vector (length forms--markers) nil)
+                  forms--dyntexts (make-vector (length forms--dyntexts) nil)
+                  forms-read-only t forms-read-file-filter nil forms-insert-after nil
+                  forms--current-record 1)
+            (cl-letf (((symbol-function 'forms--help) #'ignore))
+              (forms-mode)))
+          (switch-to-buffer view)
+          (setq success t))
+      (unless success (kill-buffer view)))))
 
 (defun emacsvox-forms-rerun-filter ()
-  "Rerun filter --allows us to nuke more matching records"
+  "Exclude matching records in a new read-only view of this form.
+The original form, its data buffer and any unsaved edits stay intact."
   (interactive)
-  (with-current-buffer forms--file-buffer
-    (let ((inhibit-read-only t)
-          (file-modified (buffer-modified-p)))
-      (emacsvox-forms-flush-unwanted-records)
-      (if (not file-modified) (set-buffer-modified-p
-                               nil))))
-  (let (ro)
-    (setq forms--total-records
-          (with-current-buffer forms--file-buffer
-            (prog1
-                (progn
-                  (bury-buffer (current-buffer))
-                  (setq ro buffer-read-only)
-                  (count-lines (point-min) (point-max))))))
-    (if ro
-        (setq forms-read-only t)))
-  (message "%s records after filtering"
-           forms--total-records))
+  (let ((pattern (read-from-minibuffer "Specify filter pattern: ")))
+    (unless (string-empty-p pattern)
+      (let ((data (emacsvox-forms--copy-records forms--file-buffer))
+            (record forms--current-record))
+        (unwind-protect
+            (progn
+              ;; Include an edit still in the form without committing it
+              ;; or running the control's update hook.
+              (when (and (buffer-modified-p) (not forms-read-only))
+                (with-current-buffer data
+                  (forward-line (1- record)))
+                (let ((forms--file-buffer data)
+                      (forms--the-record-list forms--the-record-list)
+                      (forms-modified-record-filter nil) (inhibit-read-only t))
+                  (save-excursion (forms--update))))
+              (emacsvox-forms--exclude data pattern)
+              (emacsvox-forms--view data)
+              (setq data nil)
+              (message "%d records after filtering" forms--total-records))
+          (when (buffer-live-p data) (kill-buffer data)))))))
 
 ;;;  emacsvox forms find file
 ;;;###autoload

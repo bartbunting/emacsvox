@@ -4453,14 +4453,16 @@ Provide additional advice to forms-mode
 
  -- Command: emacsvox-forms-flush-unwanted-records
 
-     Prompt for pattern and flush matching lines
+     Exclude matching records from a read-only copy.
+     Use this as a Forms read filter or call it from a form.
 
 2.213.1.3 emacsvox-forms-rerun-filter
 .....................................
 
  -- Command: emacsvox-forms-rerun-filter
 
-     Rerun filter -allows us to nuke more matching records
+     Exclude matching records in a new read-only view of this form.
+     The original form, its data buffer and any unsaved edits stay intact.
 
 2.213.1.4 emacsvox-forms-speak-field
 ....................................
