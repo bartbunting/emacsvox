@@ -960,15 +960,56 @@ Each specification has the form (TARGET OPERATION ICON FALLBACK)."
  #'emacsvox--advice-dired-number-of-marked-files-around
  '((name . emacsvox)))
 
+(defun emacsvox-dired--prompt-name (name)
+  "Restore explicit masks when NAME is shown in a Dired prompt.
+The prompt can show a name folded in the listing.  Keep those visible
+letters and preserve the spelling Dired passes to its reader."
+  (or
+   (and (stringp name) (derived-mode-p 'dired-mode)
+        (save-match-data
+          (save-excursion
+            (when-let* ((path (expand-file-name name))
+                        ((or (equal path (dired-get-filename nil t))
+                             (dired-goto-file path)))
+                        (copy (emacsvox-dired--protected-filename nil name))
+                        ((emacsvox-dired--private-p copy)))
+              (remove-list-of-text-properties
+               0 (length copy) (list emacsvox-aural-source-invisible-property) copy)
+              copy))))
+   name))
+
+(defun emacsvox-dired--mark-prompt-around (original arg files)
+  "Keep a single filename's masks when ORIGINAL formats ARG and FILES."
+  (let* ((prompt (funcall original arg files))
+         (names (if (eq t (car files)) (cdr files) files)))
+    (if (and (not (cdr names)) (equal prompt (car names)))
+        (emacsvox-dired--prompt-name prompt)
+      prompt)))
+
+(advice-add 'dired-mark-prompt :around #'emacsvox-dired--mark-prompt-around)
+
 (defun emacsvox--advice-dired-query-filter-args (args)
   "Cue a pending question and preserve filename masks in its ARGS."
   (unless (memq (symbol-value (car args)) '(?! ?q ?\e))
     (emacsvox-dired--present-feedback
      '(:role confirmation-request) 'notification
      'ask-short-question #'ignore)
-    (when (eq (car args) 'dired-unmark-all-files-query)
-      (when-let* ((name (emacsvox-dired--protected-filename nil (nth 2 args))))
-        (setq args (list (car args) (cadr args) (emacsvox-dired--describe-name name))))))
+    (pcase (car args)
+      ('dired-unmark-all-files-query
+       (when-let* ((name (emacsvox-dired--protected-filename nil (nth 2 args))))
+         (setq args (list (car args) (cadr args) (emacsvox-dired--describe-name name)))))
+      ((or 'overwrite-query 'overwrite-backup-query 'rename-non-directory-query
+           'rename-regexp-query)
+       (let ((names (mapcar #'emacsvox-dired--prompt-name (cddr args))))
+         (when-let* ((from (car names)) (to (cadr names))
+                     ((eq (car args) 'rename-non-directory-query))
+                     ((emacsvox-dired--private-p from))
+                     ((or (equal to (upcase from)) (equal to (downcase from)))))
+           (setcar (cdr names)
+                   (if (= (length to) (length from))
+                       (emacsvox-dired--transfer-masks to from)
+                     (emacsvox-dired--changed-name to from))))
+         (setq args (append (list (car args) (cadr args)) names))))))
   args)
 
 (advice-add 'dired-query :filter-args
