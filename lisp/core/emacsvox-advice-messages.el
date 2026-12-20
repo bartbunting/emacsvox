@@ -220,30 +220,38 @@ Emacs can truncate the leading lines of TEXT or append a repetition count."
                           (buffer-substring-no-properties (point) end)))
           offset)))))
 
+(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
+
+(defun emacsvox--restore-log-properties (mask offset)
+  "Apply speech properties from MASK starting at surviving OFFSET at point."
+  (let ((base (- (point) offset)))
+    (with-silent-modifications
+      (pcase-dolist (`(,start ,end ,props) (object-intervals mask))
+        (when (> end offset)
+          (let ((from (+ base (max offset start))) (to (+ base end)))
+            (when-let* ((secret (plist-get props 'emacsvox-aural--masked-password)))
+              (put-text-property from to 'emacsvox-aural--password-source secret))
+            (when-let* ((voice (plist-get props 'personality)))
+              (put-text-property from to 'personality voice))))))))
+
 (defun emacsvox--protect-logged-message (text)
-  "Restore explicit masks that Emacs strips when logging TEXT.
+  "Restore explicit masks and voices that Emacs strips when logging TEXT.
 Match only the new entry, allowing for a repetition count at the end.
 Keep the characters and omit all form data from the markings.
 Messages has its own visibility.  The cached announcement keeps the
 original view of the echo area."
   (let* ((mask (emacsvox-aural--mask-passwords text))
-         (limit (length text))
-         (property 'emacsvox-aural--masked-password))
-    (when (text-property-not-all 0 limit property nil mask)
+         (limit (length text)))
+    (when (or (text-property-not-all 0 limit 'emacsvox-aural--masked-password nil mask)
+              (text-property-not-all 0 limit 'personality nil mask))
+      (when (text-property-not-all 0 limit 'emacsvox--overlay-personality nil mask)
+        (setq mask (emacsvox--text-for-insertion mask)))
       (with-current-buffer (messages-buffer)
         (save-restriction
           (widen)
           (save-excursion
-            (when-let* ((offset (emacsvox--logged-message-offset text))
-                        (base (- (point) offset))
-                        (start (text-property-not-all offset limit property nil mask)))
-              (with-silent-modifications
-                (while start
-                  (let ((end (next-single-property-change start property mask limit)))
-                    (put-text-property (+ base start) (+ base end)
-                                       'emacsvox-aural--password-source
-                                       (get-text-property start property mask))
-                    (setq start (text-property-not-all end limit property nil mask))))))))))))
+            (when-let* ((offset (emacsvox--logged-message-offset text)))
+              (emacsvox--restore-log-properties mask offset))))))))
 
 (defvar emacsvox--private-completion-source)
 

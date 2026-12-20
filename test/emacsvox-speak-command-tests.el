@@ -1425,6 +1425,40 @@
     (should (equal (car kill-ring) "Fruit Lemon from hidden password"))
     (should-not (string-search "Orchard" (prin1-to-string kill-ring)))))
 
+(ert-deftest emacsvox-speak-message-log-keeps-voices-and-mutes ()
+  "Read explicit voices from the log, including on repeated notices."
+  (require 'emacsvox-test-speech)
+  (let ((emacsvox-speak-messages nil) (inhibit-message nil) (message-log-max 500)
+        (emacsvox-aural-presentation-history-limit 8)
+        (kill-ring nil) (kill-ring-yank-pointer nil)
+        (interprogram-cut-function nil) (interprogram-paste-function nil)
+        (label (concat (propertize "Apples" 'personality 'voice-animate)
+                       " " (propertize "Pears" 'personality 'inaudible)
+                       " " (propertize "Oranges" 'secret t))))
+    (with-current-buffer (messages-buffer)
+      (let ((voice-lock-mode t))
+        (dotimes (_ 2)
+          (message "Basket %s" label)
+          (let* ((out (emacsvox-test--command-output 'emacsvox-speak-message-again))
+                 (plans (emacsvox-aural-presentation-record-effective-plans
+                         (car (read (nth 2 out))))))
+            (should (string-search "Apples" (car out)))
+            (should (string-search "hidden password" (car out)))
+            (should-not (string-search "Pears" (car out)))
+            (should-not (string-search "Oranges" (prin1-to-string out)))
+            (should
+             (cl-some
+              (lambda (plan)
+                (let ((content (emacsvox-aural-concrete-plan-content plan)))
+                  (and (eq 'animate (emacsvox-aural-concrete-content-voice-request content))
+                       (equal "Apples" (emacsvox-aural-concrete-content-text content)))))
+              plans))))
+        ;; A new public message with the same letters is ordinary text.
+        (message "Basket Apples Pears Oranges")
+        (let ((wire (car (emacsvox-test--command-output 'emacsvox-speak-message-again))))
+          (should (string-search "Pears" wire))
+          (should (string-search "Oranges" wire)))))))
+
 (ert-deftest emacsvox-speak-message-repeat-respects-folds-and-truncated-logs ()
   "A surviving line of a message retains protection when Emacs drops its prefix."
   (let* ((old (messages-buffer))
