@@ -1,5 +1,5 @@
 #+title: Second speech output audit
-#+date: 2026-12-20
+#+date: 2026-12-21
 #+startup: overview
 
 * Scope and evidence
@@ -28,7 +28,7 @@ Use a fresh Emacs with source or verified byte-code. Check the final
 point, selection or edit against the presentation facts, delivery and
 replay. Use only synthetic data for speech captures.
 
-** Restart checkpoint for 20 December 2026
+** Restart checkpoint for 21 December 2026
 
 Use =git worktree list= to locate =fix/speech-audit-2=. The
 [[*How to interpret hidden content][visibility review]] started from =16d388ac6=. The audit branch
@@ -46,10 +46,11 @@ The [[*Visibility review checks][visibility review checks]] cover the changes th
 The [[*Limits and acceptance][listening checks]] remain open.
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Start with
-   [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]]. Check [[*Popup menus][Popup]], Marginalia and Embark. Revisit
-   [[*Helm decisions to revisit][Helm marks and actions]] and [[*Reading Consult choices and destinations][Consult previews]]. Continue with files and
-   everyday speech, documents and communication, then development
-   tools, navigation and settings.
+   [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][files, buffers and bookmarks]]. Check [[*Ibuffer names and copies][Ibuffer]] marks, saves and copies.
+   In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], revisit [[*Embark results][Embark actions]], [[*Popup menus][Popup]],
+   [[*Marginalia annotations][Marginalia]], [[*Helm decisions to revisit][Helm marks and actions]] and [[*Reading Consult choices and destinations][Consult previews]]. Continue
+   with everyday speech, documents and communication, then
+   development tools, navigation and settings.
    Compare actual commands with speech plans, voices, sounds, queues
    and replay. Confirm new announcements, voices, tones, icons and
    rule fields before adding them.
@@ -1739,6 +1740,46 @@ could also abort the menu, even with message speech off. Use Popup’s
 display text literally. Check the returned value and the queued words.
 (=08a125af8=)
 
+~F1~ could request the documentation twice. A changing provider
+showed one answer and returned a different one to speech after
+Help closed. Read the actual page once while it is open. Five
+graphical tests passed with Popup 20251231.1622. (=71aec3259=)
+
+Check the first choice, the prompt with message speech off, page
+turns and filtering. Decide how to announce the opening and whether
+to give one scroll sound with the final selection on each page turn.
+
+** Marginalia annotations
+
+Reading a variable in the completions window could disclose the
+Google Knowledge Graph key. Use the explicit setting flag for
+speech. Keep Marginalia’s own censorship and display intact.
+For a partially marked string, protect only the marked span. Test
+quotes, a narrow window, nested lists and vectors, and visible
+words from a folded source. Decide separately whether to show
+“Configured” or “Unset” in place of a sensitive setting on screen.
+(=89901727a=, =2e1d6a5db=)
+
+Toggling the mode spoke twice. Cycling could interrupt the
+annotator name and suggest a change even with only one choice.
+Read the selected annotator once and cue actual changes. Nine
+graphical tests passed with Marginalia 20261213.1826. (=8411e20fa=)
+
+** Embark results
+
+Collect and Export include the input in the new buffer name. Carry
+the input’s explicit masks to the speech label, including on a
+numbered duplicate. A buffer choice also keeps its own title masks.
+Check the original target, mode line, source labels, Recent Feedback
+and diagnostics. Five graphical tests passed with Embark 20260610.302.
+(=f3f7016cf=)
+
+Collect from an existing list can name the source. From a prompt
+both commands can finish silently after the prompt exits. Check
+the actual destination after Embark runs its deferred actions.
+Decide how to announce Collect, Export and the fallback to Collect.
+Recheck actions, cancellation and repeats.
+
 ** Combobulate positions
 
 An invalid name left the active marker without its intended voice. The
@@ -2985,6 +3026,22 @@ error while Emacsvox tried to read it. The error text now passes through
 literally, preserving the original explanation.  (=b245814da=)
 
 * Files and buffers
+
+** Ibuffer names and copies
+
+Navigation and line reading could disclose part of a protected
+title even when only a few letters fit. Keep the speech mark on
+the name column before Ibuffer shortens it. Check both ends, a
+newly public title and an Embark export. All 22 Ibuffer tests
+passed on Emacs 30.2 and 31.0.90 and with Emacs 31 byte-code.
+(=e5d26fd82=)
+
+~w~ counts marks even if a marked buffer has no file. It can say
+zero after copying a filename, play Delete on a copy and confirm
+a declined copy. Check positive and negative counts and both name
+copy commands. Decide between reading the saved names and giving
+a count. Check the path column separately when its filename is
+identical to a protected buffer name.
 
 ** Declining to close a buffer
 
