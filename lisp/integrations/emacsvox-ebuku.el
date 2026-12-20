@@ -35,6 +35,8 @@
 
 (eval-when-compile  (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
+(require 'emacsvox-aural-source)
 (require 'ebuku nil t)
 ;;;  Map Faces:
 
@@ -62,21 +64,50 @@
     ebuku-search ebuku-search-on-reg ebuku-search-on-tag)
   "Ebuku search commands that receive speech feedback.")
 
-(cl-loop
- for target in emacsvox-ebuku--search-targets
- for advice-function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     ,(format "Speak search results after `%s'." target)
-     (when (ems-interactive-p ',target)
-       (emacsvox-icon 'task-done)
-       (emacsvox-speak-line)
-       (save-excursion
-         (forward-line -2)
-         (forward-word 2)
-         (tts-notify (word-at-point)))))))
+(defun emacsvox-ebuku--result-count ()
+  "Count the bookmarks Ebuku has actually listed.
+The heading sometimes omits the count or reports only the limit."
+  (let ((pos (point-min)) (count 0))
+    (while (< pos (point-max))
+      (when (get-text-property pos 'buku-index) (cl-incf count))
+      (setq pos (next-single-property-change pos 'buku-index nil (point-max))))
+    count))
+
+(defun emacsvox-ebuku--title ()
+  "Return the displayed title of the bookmark at point with its voices."
+  (save-excursion
+    ;; Both the title and URL carry the index.  Include the first
+    ;; character when looking back from the start of the bookmark.
+    (goto-char (previous-single-property-change
+                (1+ (point)) 'buku-index nil (point-min)))
+    (let* ((end (line-end-position))
+           (start (next-single-property-change (point) 'data nil end)))
+      (when (< start end)
+        (let ((text (emacsvox-aural-source-substring start end)))
+          ;; Ebuku stores the whole title on every character.
+          (remove-list-of-text-properties 0 (length text) '(data) text)
+          (emacsvox-aural--describe-passwords text))))))
+
+(defun emacsvox-ebuku--present (&optional count)
+  "Read the selected bookmark and include COUNT after a search."
+  (let* ((index (get-text-property (point) 'buku-index))
+         (title (and index (emacsvox-ebuku--title)))
+         (text (string-join (delq nil (list (and count (number-to-string count)) title))
+                            ". ")))
+    (unless (string-empty-p text)
+      (emacsvox-aural-submit
+       (if index (propertize text emacsvox-aural-object-property (list 'ebuku 'index index))
+         text)
+       :module 'ebuku :occasion (if count 'state-change 'navigation)
+       :facts (if count '(:events (operation-completed)) '(:events (focus-entered)))
+       :compatibility-actions
+       (list (emacsvox-aural-compatibility-icon (if count 'task-done 'select-object)))))))
+
+(defun emacsvox--advice-ebuku--search-helper-around (original &rest args)
+  "Pass ARGS to ORIGINAL and report only a search that actually ran."
+  (prog1 (apply original (emacsvox--advice-ebuku--search-helper-filter-args args))
+    (when (seq-some #'ems-interactive-p emacsvox-ebuku--search-targets)
+      (emacsvox-ebuku--present (emacsvox-ebuku--result-count)))))
 
 (defun emacsvox--advice-ebuku-show-all-after (&rest _)
   "Speak after showing every bookmark."
@@ -89,21 +120,23 @@
     (message "Results limit: %s" ebuku-results-limit)
     (emacsvox-icon 'button)))
 
-(defconst emacsvox-ebuku--movement-targets
-  '(ebuku-previous-bookmark ebuku-next-bookmark)
-  "Ebuku bookmark navigation commands.")
+(defun emacsvox-ebuku--move (target original args)
+  "Report an interactive TARGET only when ORIGINAL with ARGS reached a URL."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let ((start (point)))
+      (prog1 (apply original args)
+        (when (and (/= (point) start)
+                   (eq (get-text-property (point) 'face) 'ebuku-url-face))
+          (emacsvox-ebuku--present))))))
 
-(cl-loop
- for target in emacsvox-ebuku--movement-targets
- for advice-function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     ,(format "Speak after `%s'." target)
-     (when (ems-interactive-p ',target)
-       (emacsvox-icon 'select-object)
-       (emacsvox-read-previous-line)))))
+(defun emacsvox--advice-ebuku-next-bookmark-around (original &rest args)
+  "Read the bookmark reached by ORIGINAL with ARGS."
+  (emacsvox-ebuku--move 'ebuku-next-bookmark original args))
+
+(defun emacsvox--advice-ebuku-previous-bookmark-around (original &rest args)
+  "Read the bookmark reached by ORIGINAL with ARGS."
+  (emacsvox-ebuku--move 'ebuku-previous-bookmark original args))
 
 (defun emacsvox--advice-ebuku-open-url-after (&rest _)
   "Play a button icon after opening an Ebuku URL."
@@ -115,22 +148,14 @@
   (when (ems-interactive-p 'ebuku)
     (emacsvox-speak-mode-line) (emacsvox-icon 'open-object)))
 
-(defconst emacsvox-ebuku--after-targets
-  (append emacsvox-ebuku--search-targets
-          '(ebuku-show-all ebuku-toggle-results-limit)
-          emacsvox-ebuku--movement-targets
-          '(ebuku-open-url ebuku))
-  "Current Ebuku targets that receive native after advice.")
-
 (defconst emacsvox-ebuku--advice
-  (append
-   '((ebuku--search-helper :filter-args
-      emacsvox--advice-ebuku--search-helper-filter-args))
-   (mapcar
-    (lambda (target)
-      (list target :after
-            (intern (format "emacsvox--advice-%s-after" target))))
-    emacsvox-ebuku--after-targets))
+  '((ebuku--search-helper :around emacsvox--advice-ebuku--search-helper-around)
+    (ebuku-next-bookmark :around emacsvox--advice-ebuku-next-bookmark-around)
+    (ebuku-previous-bookmark :around emacsvox--advice-ebuku-previous-bookmark-around)
+    (ebuku-show-all :after emacsvox--advice-ebuku-show-all-after)
+    (ebuku-toggle-results-limit :after emacsvox--advice-ebuku-toggle-results-limit-after)
+    (ebuku-open-url :after emacsvox--advice-ebuku-open-url-after)
+    (ebuku :after emacsvox--advice-ebuku-after))
   "Current Ebuku native advice specifications.")
 
 (defun emacsvox-ebuku--install-advice ()

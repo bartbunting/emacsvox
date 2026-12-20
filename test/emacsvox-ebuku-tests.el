@@ -2,6 +2,7 @@
 
 ;;; Code:
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'package)
 (require 'emacsvox-optional-module-test-utils)
 (package-initialize)
@@ -40,17 +41,100 @@
      '("--sany" "Keyword? " "term" "old"))
     '("--sany" "Keyword? " "term" ""))))
 
-(ert-deftest emacsvox-ebuku-movement-feedback-is-target-aware ()
-  "Only the matching interactive Ebuku movement command speaks."
-  (let ((ems--interactive-fn-name 'ebuku-next-bookmark)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'emacsvox-read-previous-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-ebuku-previous-bookmark-after)
-      (emacsvox--advice-ebuku-next-bookmark-after))
-    (should (equal (nreverse events) '(select-object line)))))
+(defvar emacsvox-test--ebuku-titles nil)
+
+(defun emacsvox-test--buku-results (args)
+  "Write synthetic Buku results for ARGS in the format Ebuku parses."
+  (let ((print (equal (car args) "--print")))
+    (cl-loop for title in emacsvox-test--ebuku-titles
+             for position from 1 for index from 11 do
+             (insert (format "%d. %s%s\n   > https://example.invalid/%d\n\n"
+                             (if print index position) title
+                             (if print "" (format " [%d]" index)) index))))
+  0)
+
+(defmacro emacsvox-test--with-ebuku (&rest body)
+  "Run BODY in Ebuku with synthetic bookmarks and no external database."
+  (declare (indent 0))
+  `(progn
+     (skip-unless (not (get-buffer "*Ebuku*")))
+     (save-window-excursion
+       (let ((emacsvox-test--ebuku-titles '("Apple" "Blue Pear Jam" "Kiwi"))
+             (ebuku--last-search nil) (ebuku--new-index nil)
+             (ebuku--results-start nil) (ebuku-results-limit 20)
+             (ebuku-display-on-startup 'all)
+             (ebuku-refresh-caches-on-results-refresh nil)
+             (emacsvox-speak-messages nil))
+         (cl-letf (((symbol-function 'ebuku--call-buku) #'emacsvox-test--buku-results)
+                   ((symbol-function 'ebuku--get-bookmark-count)
+                    (lambda () (number-to-string (length emacsvox-test--ebuku-titles))))
+                   ((symbol-function 'ebuku-update-tags-cache) #'ignore))
+           (unwind-protect
+               (progn (ebuku) ,@body)
+             (when (get-buffer "*Ebuku*") (kill-buffer "*Ebuku*"))))))))
+
+(ert-deftest emacsvox-ebuku-search-reads-current-bookmark-and-count ()
+  "Search from a later result, even when Ebuku omits the count line."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-ebuku
+    (search-forward "Blue Pear")
+    (dolist (step '(("/" "x RET" 20) ("s" "l x RET" 3) ("t" "x RET" 1)))
+      (pcase-let* ((`(,key ,answer ,limit) step)
+                   (ebuku-results-limit limit)
+                   (unread-command-events (append (kbd answer) '(7 7)))
+                   (`(,wire ,plans . ,_)
+                    (emacsvox-test--command-output (key-binding key)))
+                   (plan (car (last plans))))
+        (should (equal "12" (get-char-property (point) 'buku-index)))
+        (should (string-search "/task-done." wire))
+        (should (string-search "q {3." wire))
+        (should (string-search "Blue Pear Jam" wire))
+        (should-not (string-search "example" wire))
+        (should (eq 'ebuku (plist-get (emacsvox-aural-concrete-plan-context plan) :module)))
+        (should (equal '(ebuku index "12")
+                       (emacsvox-aural-concrete-plan-object-id plan)))))
+    (let* ((emacsvox-test--ebuku-titles nil)
+           (unread-command-events '(?x 13 7))
+           (wire (car (emacsvox-test--command-output (key-binding "/")))))
+      (should (string-search "q {0 " wire))
+      (should-not (string-search "Blue" wire))
+      (dolist (key '("n" "p"))
+        (should-not (string-search "/select-object."
+                                   (car (emacsvox-test--command-output (key-binding key)))))))
+    (let ((unread-command-events '(?x 7)))
+      (should-not (string-search "/task-done."
+                                 (car (emacsvox-test--command-output #'ebuku-search)))))))
+
+(ert-deftest emacsvox-ebuku-movement-reads-the-selected-title ()
+  "Use the title voice and omit protected text and stale selection cues."
+  (emacsvox-test--with-ebuku
+    (setq-local voice-lock-mode t)
+    (save-excursion
+      (let ((end (search-forward "Pear")))
+        (overlay-put (make-overlay (- end 4) end) 'secret t)))
+    (ebuku-next-bookmark)
+    (pcase-let* ((`(,wire ,plans ,history ,diagnostics)
+                  (emacsvox-test--command-output (key-binding "n")))
+                 (runs (emacsvox-aural-presentation-record-runs (car (read history)))))
+      (should (equal "12" (get-char-property (point) 'buku-index)))
+      (should (string-search "/select-object." wire))
+      (should (string-search "Blue" wire))
+      (should (string-search "Jam" wire))
+      (should (string-search "hidden password" wire))
+      (dolist (text (list wire history diagnostics))
+        (should-not (string-search "Pear" text)))
+      (should (cl-some
+               (lambda (run)
+                 (and (string-search "Blue" (cadr run))
+                      (eq 'animate
+                          (emacsvox-aural-concrete-content-voice-request
+                           (emacsvox-aural-concrete-plan-content (car run))))))
+               runs))
+      (should (equal '(ebuku index "12")
+                     (emacsvox-aural-concrete-plan-object-id (car plans)))))
+    (should (string-search "Apple" (car (emacsvox-test--command-output (key-binding "p")))))
+    (should-not (string-search "/select-object."
+                               (car (emacsvox-test--command-output (key-binding "p")))))))
 
 (provide 'emacsvox-ebuku-tests)
 ;;; emacsvox-ebuku-tests.el ends here
