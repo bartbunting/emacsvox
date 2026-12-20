@@ -238,12 +238,22 @@ Optional ICON precedes the row in the same native transaction."
 
 (advice-add 'bs-bury-buffer :after #'emacsvox--advice-bs-bury-buffer-after)
 
-(defun emacsvox--advice-bs-save-after (&rest _)
-  "Confirm saving the selected buffer."
-  (when (ems-interactive-p 'bs-save)
-    (emacsvox-bs--submit-action 'save-object)))
+(defvar emacsvox--batch-save-observer)
 
-(advice-add 'bs-save :after #'emacsvox--advice-bs-save-after)
+(defun emacsvox--advice-bs-save-around (original &rest args)
+  "Confirm a completed write by ORIGINAL to the buffer on this row."
+  (if (not (ems-interactive-p 'bs-save)) (apply original args)
+    (let* ((target (bs--current-buffer))
+           saved
+           (emacsvox--batch-save-observer
+            (lambda () (when (eq (current-buffer) target) (setq saved t)))))
+      (prog1 (apply original args)
+        (when saved
+          (emacsvox-bs--submit
+           nil '(:role buffer-entry :events (operation-completed))
+           'state-change 'save-object))))))
+
+(advice-add 'bs-save :around #'emacsvox--advice-bs-save-around)
 
 (defun emacsvox--advice-bs-toggle-current-to-show-after (&rest _)
   "Confirm changing the selected buffer's visibility."

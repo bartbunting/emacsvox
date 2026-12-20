@@ -29,7 +29,6 @@
     bs-select-other-frame
     bs-select-in-one-window
     bs-bury-buffer
-    bs-save
     bs-toggle-current-to-show
     bs-set-current-buffer-to-show-never
     bs-mark-current
@@ -42,6 +41,7 @@
 
 (ert-deftest emacsvox-bs-advice-is-directly-registered ()
   "BS advice is attached directly to current Emacs 31 targets."
+  (should (advice-member-p #'emacsvox--advice-bs-save-around 'bs-save))
   (dolist (cmd '(bs-cycle-next bs-cycle-previous))
     (should (advice-member-p #'emacsvox-bs--cycle cmd)))
   (should (advice-member-p #'emacsvox--advice-bs-tmp-select-other-window-filter-return
@@ -289,6 +289,42 @@
           (should (eq target (current-buffer))))
       (when (buffer-live-p menu) (kill-buffer menu))
       (kill-buffer target))))
+
+(ert-deftest emacsvox-bs-graphical-save-cue-requires-a-write ()
+  "An unchanged buffer and an actual write give different feedback."
+  (skip-unless (display-graphic-p))
+  (let* ((path (make-temp-file "Apples" nil ".txt"))
+         (target (find-file-noselect path))
+         (bs--buffer-coming-from target)
+         (emacsvox-speak-messages nil)
+         (make-backup-files nil)
+         bs-current-list menu)
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer target)
+          (insert "Apples\n")
+          (bs-show-in-buffer (list target))
+          (setq menu (current-buffer))
+          (dolist (changed '(t nil))
+            (let* ((out (emacsvox-test--command-output 'bs-save))
+                   (plans (nth 1 out)))
+              (should (equal "Apples\n" (with-temp-buffer
+                                        (insert-file-contents path) (buffer-string))))
+              (should-not (buffer-modified-p target))
+              (if changed
+                  (progn
+                    (should (string-search "/save-object." (car out)))
+                    (should (= (length plans) 1))
+                    (should (equal '(operation-completed)
+                                   (plist-get (emacsvox-aural-concrete-plan-facts
+                                               (car plans)) :events))))
+                (should-not (string-search "/save-object." (car out)))
+                (should-not plans)))))
+      (when (buffer-live-p menu) (kill-buffer menu))
+      (when (buffer-live-p target)
+        (with-current-buffer target (set-buffer-modified-p nil))
+        (kill-buffer target))
+      (delete-file path))))
 
 (provide 'emacsvox-bs-tests)
 ;;; emacsvox-bs-tests.el ends here
