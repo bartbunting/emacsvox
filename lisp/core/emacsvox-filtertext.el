@@ -66,6 +66,22 @@
   "Holds filtertext info structure.")
 (make-variable-buffer-local 'emacsvox-filtertext-info)
 
+(defvar-local emacsvox-filtertext--source nil
+  "Buffer that supplied the original selection for this result.")
+
+(defun emacsvox-filtertext--result-buffer ()
+  "Reuse only a FilterText result for the current source."
+  (let* ((source (current-buffer))
+         (name (concat "filter-" (buffer-name)))
+         (buffer (get-buffer name)))
+    (if (and buffer
+             (with-current-buffer buffer
+               (and (eq major-mode 'emacsvox-filtertext-mode)
+                    (eq emacsvox-filtertext--source source)
+                    (not buffer-file-name))))
+        buffer
+      (generate-new-buffer name))))
+
 (define-derived-mode emacsvox-filtertext-mode text-mode 
   "FilterText mode"
   "Major mode for FilterText interaction. \n\n
@@ -82,8 +98,8 @@
   "Copy over text in region to special filtertext buffer to  filter text. "
   (interactive "r")
   (let ((this (buffer-substring-no-properties start end))
-        (buffer (get-buffer-create
-                 (format "filter-%s" (buffer-name)))))
+        (source (current-buffer))
+        (buffer (emacsvox-filtertext--result-buffer)))
     (save-current-buffer
       (set-buffer buffer)
       (setq case-fold-search t)
@@ -91,7 +107,8 @@
       (make-local-variable 'emacsvox-filtertext-info)
       (insert this)
       (emacsvox-filtertext-mode)
-      (setq emacsvox-filtertext-info
+      (setq emacsvox-filtertext--source source
+            emacsvox-filtertext-info
             (emacsvox-filtertext-constructor :text this))
       (goto-char (point-min)))
     (switch-to-buffer buffer)

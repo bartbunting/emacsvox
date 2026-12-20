@@ -46,6 +46,7 @@
   (require 'omnivox-audio-channels-tests)
   (require 'emacsvox-speak-tests)
   (require 'emacsvox-speak-filters-tests)
+  (require 'emacsvox-filtertext-tests)
   (require 'emacsvox-speak-command-tests)
   (require 'emacsvox-aural-tests)
   (require 'emacsvox-aural-audit-tests)
