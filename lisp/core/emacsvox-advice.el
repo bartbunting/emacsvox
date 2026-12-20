@@ -108,8 +108,10 @@ DOCSTRING and BODY define the feedback function for each command."
             '((name . emacsvox)))
 (advice-add 'query-replace-compile-replacement :before
             #'emacsvox-replace--mark-template '((name . emacsvox)))
-(advice-add 'read-string :around #'emacsvox-replace--read-edit
+(advice-add 'read-string :around #'emacsvox-search--read-input
             '((name . emacsvox-replace)))
+(advice-add 'read-from-minibuffer :around #'emacsvox-search--read-input
+            '((name . emacsvox-search)))
 
 (advice-add
  'perform-replace :around #'emacsvox--advice-perform-replace-around

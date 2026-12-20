@@ -22,7 +22,8 @@
     (query-replace-read-from :around emacsvox-replace--read-template)
     (query-replace-read-to :around emacsvox-replace--read-template)
     (query-replace-compile-replacement :before emacsvox-replace--mark-template)
-    (read-string :around emacsvox-replace--read-edit)
+    (read-string :around emacsvox-search--read-input)
+    (read-from-minibuffer :around emacsvox-search--read-input)
     (perform-replace :around emacsvox--advice-perform-replace-around)
     (replace-match-maybe-edit :around emacsvox-replace--copy-around)
     (replace-highlight :after emacsvox--advice-replace-highlight-after)
@@ -2128,6 +2129,87 @@ KIND marks one word of the replacement.  RECALLED uses a saved pair."
     (dolist (kind '(secret inaudible voice-animate))
       (ert-info ((format "%s %s" kind keys))
         (emacsvox-test--replace-template command kind keys)))))
+
+(ert-deftest emacsvox-occur-graphical-pasted-regexp ()
+  "Protect a pasted query in a match, a miss, history and the listing."
+  (skip-unless (display-graphic-p))
+  (require 'replace)
+  (save-window-excursion
+    (let ((old (get-buffer "*Occur*")) (next-error-last-buffer nil)
+          (interprogram-paste-function nil) (interprogram-cut-function nil)
+          (list-matching-lines-jump-to-current-line nil))
+      (when old (with-current-buffer old (rename-buffer " *saved occur*" t)))
+      (unwind-protect
+          (dolist (found '(nil t))
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (insert (if found "A blue pearl here.\n" "Other text.\n"))
+              (goto-char (point-min))
+              (let* ((kill-ring (list (concat "blue " (propertize "pearl" 'secret t))))
+                     (kill-ring-yank-pointer kill-ring)
+                     (regexp-history nil) (emacsvox-speak-messages t)
+                     (unread-command-events (listify-key-sequence (kbd "C-y RET")))
+                     (out (emacsvox-test--command-output #'occur)))
+                (should (string-search (if found "1 match" "no matches") (car out)))
+                (should (string-search "blue" (car out)))
+                (dolist (s (list (car out) (nth 2 out) (nth 3 out)))
+                  (should-not (string-search "pearl" (downcase s))))
+                (should (emacsvox-search--masked-p (car regexp-history)))
+                (if (not found) (should-not (get-buffer "*Occur*"))
+                  (with-current-buffer "*Occur*"
+                    (goto-char (point-min))
+                    (should (emacsvox-search--masked-p (car occur-revert-arguments)))
+                    (dotimes (_ 2)
+                      (should (search-forward "blue pearl" (line-end-position) t))
+                      (let ((review (emacsvox-test--command-output #'emacsvox-speak-line)))
+                        (should (string-search "hidden" (car review)))
+                        (should-not (string-search "pearl" (car review))))
+                      (forward-line 1)))))))
+        (when (get-buffer "*Occur*") (kill-buffer "*Occur*"))
+        (when old (with-current-buffer old (rename-buffer "*Occur*")))))))
+
+(ert-deftest emacsvox-query-replace-graphical-rotating-templates ()
+  "Protect either prompt while preserving the rotation and its prefix."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (kind '(query secret inaudible voice-animate))
+      (ert-info ((symbol-name kind))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (setq-local voice-lock-mode t emacsvox-speak-messages t)
+          (let* ((query (eq kind 'query))
+                 (kill-ring (list (concat "blue "
+                                          (if (memq kind '(query secret))
+                                              (propertize "pearl" 'secret t)
+                                            (propertize "pearl" 'personality kind)))))
+                 (kill-ring-yank-pointer kill-ring)
+                 (interprogram-paste-function nil) (interprogram-cut-function nil)
+                 (query-replace-history nil) (query-replace-defaults nil)
+                 (query-replace-lazy-highlight nil)
+                 (unread-command-events
+                  (listify-key-sequence
+                   (kbd (if query "C-y RET p l u m SPC l i m e RET y y y"
+                          "g o l d RET C-y RET y y y")))))
+            (dotimes (_ 3) (insert (if query "A blue pearl here.\n" "A gold here.\n")))
+            (goto-char 1)
+            (let ((out (emacsvox-test--command-output #'map-query-replace-regexp 2)))
+              (should-not unread-command-events)
+              (when (memq kind '(query secret))
+                (dolist (s (list (car out) (nth 2 out) (nth 3 out)))
+                  (should-not (string-search "pearl" (downcase s))))))
+            (should (equal (buffer-string)
+                           (if query "A plum here.\nA plum here.\nA lime here.\n"
+                             "A blue here.\nA blue here.\nA pearl here.\n")))
+            (goto-char 1)
+            (forward-line 2)
+            (let ((wire (car (emacsvox-test--command-output #'emacsvox-speak-line))))
+              (should (string-search "here" wire))
+              (pcase kind
+                ('query (should (string-search "lime" wire)))
+                ('secret (should (string-search "hidden" wire)))
+                ('inaudible (should-not (string-search "pearl" wire)))
+                ('voice-animate
+                 (should (eq (get-text-property (+ (point) 2) 'personality) kind)))))))))))
 
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here

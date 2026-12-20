@@ -174,12 +174,23 @@ Keep it readable on recall without carrying display or editing properties."
       (when props (add-text-properties start end props text))))
   text)
 
-(defun emacsvox-replace--read-edit (original &rest arguments)
-  "Keep speech marks on a template edited during replacement.
+(defvar read-regexp-map)
+(defvar query-replace-to-history-variable)
+
+(defun emacsvox-search--read-input (original &rest arguments)
+  "Retain speech marks in the regexp and replacement prompts.
 Pass other prompts and ARGUMENTS straight through to ORIGINAL."
-  ;; Both edit keys and an embedded prompt bypass the initial reader.
-  (if (and emacsvox-replace--prompt-state (stringp (car arguments))
-           (string-prefix-p "Edit replacement string" (car arguments)))
+  ;; Map Query Replace reads the list directly after the regexp.
+  ;; The edit keys and embedded prompts use a separate string reader.
+  (if (or (and (bound-and-true-p read-regexp-map)
+               (eq (nth 2 arguments) read-regexp-map))
+          (and (stringp (car arguments))
+               (or (and emacsvox-replace--prompt-state
+                        (string-prefix-p "Edit replacement string" (car arguments)))
+                   (and (boundp 'query-replace-to-history-variable)
+                        (eq (nth 4 arguments) query-replace-to-history-variable)
+                        (string-suffix-p " with (space-separated strings): "
+                                         (car arguments))))))
       (emacsvox-replace--read-template
        (lambda () (emacsvox-replace--mark-template (apply original arguments))))
     (apply original arguments)))
