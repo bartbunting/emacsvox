@@ -625,6 +625,17 @@
         (emacsvox-ghostel--started (current-buffer))
         (should-not (emacsvox-terminal--program-review))))))
 
+(ert-deftest emacsvox-ghostel-program-new-reason ()
+  "A new reason for waiting releases the previous visible question."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel-test--report 'blocked :kind 'permission :app "Build")
+    (emacsvox-ghostel-test--paint "Publish? ")
+    (emacsvox-ghostel-test--settle-report)
+    (emacsvox-ghostel-test--report 'blocked :kind 'auth :app "Build" :msg "Sign in")
+    (emacsvox-ghostel-test--settle-report)
+    (should (equal emacsvox-ghostel-test--speech '("Publish? " "Authentication required")))
+    (should (equal (emacsvox-eat--review-status) "Build. Authentication required. Sign in"))))
+
 (ert-deftest emacsvox-ghostel-program-question-expires ()
   "A result replaces a question even if the program stopped waiting itself."
   (emacsvox-ghostel-test--terminal
@@ -661,17 +672,32 @@
     (should (equal emacsvox-ghostel-test--speech '("35 percent")))
     (should (equal (emacsvox-eat--review-status) "Build. 35 percent"))))
 
+(ert-deftest emacsvox-ghostel-program-takes-over-progress ()
+  "Keep one deadline when a program starts reporting its visible figure."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel-test--report 'working :app "Build")
+    (emacsvox-ghostel-test--paint "Downloading 35%")
+    (emacsvox-ghostel-test--report 'working :app "Build" :progress 35)
+    (emacsvox-ghostel-test--settle-report)
+    (emacsvox-ghostel-test--report 'working :app "Build" :progress 38)
+    (emacsvox-ghostel-test--settle-report)
+    (emacsvox-ghostel-test--paint "Checking")
+    (should (equal (emacsvox-eat--review-status) "Build. 38 percent"))
+    (should (equal emacsvox-ghostel-test--speech '("Downloading, 35 percent" "Checking")))))
+
 (ert-deftest emacsvox-ghostel-program-visible-reading-only ()
   "Combine a working report with visible figures until the bar goes away."
   (emacsvox-ghostel-test--terminal
     (emacsvox-ghostel-test--report 'working :app "Build")
     (emacsvox-ghostel-test--paint "Progress 35%")
     (should (equal (emacsvox-eat--review-status) "Build. 35 percent"))
+    (emacsvox-ghostel-test--report 'working :app "Build" :msg "Step A")
+    (should (equal (emacsvox-eat--review-status) "Build. 35 percent. Step A"))
     (emacsvox-ghostel-test--paint "Progress 56%")
     (should emacsvox-terminal--program-timer)
     (emacsvox-ghostel-test--paint "Finishing")
     (should-not emacsvox-terminal--program-timer)
-    (should (equal (emacsvox-eat--review-status) "Build. Working"))
+    (should (equal (emacsvox-eat--review-status) "Build. Working. Step A"))
     (should (equal emacsvox-ghostel-test--speech '("35 percent" "Finishing")))))
 
 (provide 'emacsvox-ghostel-tests)

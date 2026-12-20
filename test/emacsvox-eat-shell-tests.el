@@ -561,6 +561,17 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
        "\r\e[KInstalled\r\n" (:wait 400) (:speech "Installed")
        (:sent "\r")))))
 
+(ert-deftest emacsvox-eat-running-progress-different-stage-in-reply ()
+  "A new stage can finish on the same number as the last reading."
+  (dolist (status '(nil "[0] 0:shell*" "0 shell"))
+    (emacsvox-eat-test--running-shell
+     8 status nil
+     (list "\r\nDownloading 40%" '(:wait 600) '(:speech "Downloading, 40 percent")
+           "\r\nInstalling 40%\r\nDone\r\nhost$ " '(:wait 400)
+           (if status '(:speech "Installing 40%\nDone" "host$ ")
+             '(:speech "Installing 40%\nDone\nhost$ "))
+           '(:sent "\r")))))
+
 (ert-deftest emacsvox-eat-running-progress-off ()
   "Keep progress available on demand without suppressing ordinary output."
   (dolist (status '(nil "[0] 0:shell*" "0 shell"))

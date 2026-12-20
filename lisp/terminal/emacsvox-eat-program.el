@@ -117,18 +117,16 @@ can confirm a result.  Changes to review details alone stay quiet."
          (kind (and (eq state 'blocked) (plist-get report :kind)))
          (progress (or (plist-get display :progress) (plist-get report :progress)))
          (stage (plist-get display :stage))
-         (question
-          (and (eq state 'blocked)
-               (or (emacsvox-terminal--program-field (plist-get display :question))
-                   (and (or (equal id (plist-get old :id))
-                            (eq (plist-get old :source) 'display))
-                        (plist-get old :question)))))
+         (question (and (eq state 'blocked)
+                        (emacsvox-terminal--program-field (plist-get display :question))))
          (percent (and (numberp progress) (<= 0 progress 100) progress))
          (same (and (eq state (plist-get old :state))
                     (eq kind (plist-get old :kind))
                     (or (and (equal id (plist-get old :id))
                              (eq source (plist-get old :source))
-                             (equal stage (plist-get old :stage)))
+                             ;; A direct figure can take over from a named
+                             ;; display row without starting another stage.
+                             (or (null display) (equal stage (plist-get old :stage))))
                         ;; A matching report can arrive just after a repaint.
                         (and (eq source 'report) (eq (plist-get old :source) 'display)
                              percent (plist-get old :progress) (= percent (plist-get old :progress)))))))
@@ -155,6 +153,23 @@ can confirm a result.  Changes to review details alone stay quiet."
        ((eq state 'working)
         (unless (and same (eql percent (plist-get old :progress))) 'progress))
        ((not same) 'attention)))))
+
+(defun emacsvox-terminal--record-report (id report)
+  "Keep visible evidence while REPORT still describes the same task ID.
+An update to a program's message can leave the meter or question on
+screen.  A new reason for waiting needs its own announcement."
+  (let* ((old emacsvox-terminal--program)
+         (visible (eq (plist-get old :source) 'display))
+         (state (plist-get report :state))
+         (display
+          (when (and (eq state (plist-get old :state))
+                     (or visible (equal id (plist-get old :id))))
+            (pcase state
+              ('working (and (not (plist-get report :progress)) (plist-get old :row) old))
+              ('blocked
+               (when (or visible (eq (plist-get old :kind) (plist-get report :kind)))
+                 (list :question (plist-get old :question))))))))
+    (emacsvox-terminal--record-program id report 'report display)))
 
 (defun emacsvox-terminal--record-meter (reading)
   "Reconcile the visible READING with a program's own report.
@@ -252,7 +267,10 @@ The end of a progress display is independent of the command's result."
 A line containing a question, a name or other information stays audible."
   (when-let* ((percent (plist-get emacsvox-terminal--program :progress))
               (reading (emacsvox-terminal--read-percentage text)))
-    (= percent (plist-get reading :progress))))
+    (and (= percent (plist-get reading :progress))
+         (or (null (plist-get reading :stage))
+             (equal (plist-get reading :stage)
+                    (plist-get emacsvox-terminal--program :stage))))))
 
 (defun emacsvox-terminal--without-reported-percentage (content)
   "Remove a redundant status row from CONTENT, keeping surrounding text."

@@ -404,7 +404,7 @@ WAITED means that the pending display already had its full time budget."
 (defun emacsvox-terminal--program-update (id report &optional quiet)
   "Observe the program's REPORT for task ID.
 QUIET updates a restored session without announcing earlier activity."
-  (emacsvox-terminal--schedule-program (emacsvox-terminal--record-program id report) quiet))
+  (emacsvox-terminal--schedule-program (emacsvox-terminal--record-report id report) quiet))
 
 (defun emacsvox-terminal--schedule-program (change quiet &optional settled)
   "Schedule CHANGE unless QUIET.  A SETTLED display has already waited."
