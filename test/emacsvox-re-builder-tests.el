@@ -19,8 +19,6 @@
 (defconst emacsvox-test--re-builder-after-targets
   '(re-builder
     reb-quit
-    reb-next-match
-    reb-prev-match
     reb-toggle-case
     reb-copy
     reb-enter-subexp-mode
@@ -30,6 +28,7 @@
 
 (ert-deftest emacsvox-re-builder-advice-is-directly-registered ()
   "Re Builder advice is attached directly to current Emacs 31 targets."
+  (should (advice-member-p #'emacsvox-re-builder--show-around 'reb-show-subexp))
   (dolist (target emacsvox-test--re-builder-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -49,29 +48,45 @@
     (should (equal events '((icon open-object))))))
 
 (ert-deftest emacsvox-re-builder-match-feedback-uses-target-buffer ()
-  "Match navigation speaks the target buffer with point highlighted."
-  (let ((target (generate-new-buffer " *emacsvox-re-builder-target*"))
-        (ems--interactive-fn-name 'reb-next-match)
-        events)
-    (unwind-protect
-        (progn
-          (with-current-buffer target
-            (insert "matching line"))
-          (let ((reb-target-buffer target))
-            (cl-letf (((symbol-function 'emacsvox-speak-line)
-                       (lambda ()
-                         (push
-                          (list 'line (current-buffer) emacsvox-show-point)
-                          events)))
-                      ((symbol-function 'emacsvox-icon)
-                       (lambda (icon) (push (list 'icon icon) events))))
-              (emacsvox--advice-reb-next-match-after)
-              (emacsvox--advice-reb-prev-match-after)))
-          (should
-           (equal
-            (nreverse events)
-            `((line ,target t) (icon large-movement)))))
-      (kill-buffer target))))
+  "Report only actual matches, with the pattern editor still selected."
+  (skip-unless (display-graphic-p))
+  (dolist (kind '(public protected))
+    (emacsvox-test--with-re-builder
+     'read
+     (lambda ()
+       (let ((builder (current-buffer)))
+         (emacsvox-test--command-output (lambda () (interactive) (insert "Pears")))
+         (when (eq kind 'protected)
+           (overlay-put (make-overlay (- (point) 5) (point)) 'secret t))
+         (dolist (step '(("C-c C-s" 3 "Gold") ("C-c C-s" 3 nil)
+                         ("C-c C-r" 1 "Red") ("C-c C-r" 1 nil)))
+           (pcase-let* ((`(,keys ,line ,word) step)
+                        (out (emacsvox-test--command-output
+                              (lambda () (interactive) (execute-kbd-macro (kbd keys)))))
+                        (wire (car out)))
+             (should (eq builder (current-buffer)))
+             (with-selected-window reb-target-window
+               (should (= (line-number-at-pos) line)))
+             (when (eq kind 'protected)
+               (should-not (string-search "Pears" (prin1-to-string out))))
+             (if (not word)
+                 (progn
+                   (should-not (string-search "/large-movement." wire))
+                   (should-not (string-search "Pears" wire))
+                   (should-not (string-search "Hidden match" wire)))
+               (let* ((plan (car (nth 1 out)))
+                      (context (emacsvox-aural-concrete-plan-context plan)))
+                 (should (eq 're-builder (plist-get context :module)))
+                 (should (eq 'navigation (plist-get context :occasion)))
+                 (should (memq 'focus-entered (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                         :events)))
+                 (should (equal (list 're-builder 'match (- (window-point reb-target-window) 5))
+                                (emacsvox-aural-concrete-plan-object-id plan)))
+                 (should (string-search "/large-movement." wire))
+                 (if (eq kind 'protected)
+                     (should (string-search (format "line %d" line) wire))
+                   (should (string-search word wire))
+                   (should (string-search "Pears" wire))))))))))))
 
 (ert-deftest emacsvox-re-builder-toggle-reports-target-case-state ()
   "Case toggling reports the target buffer's resulting state."

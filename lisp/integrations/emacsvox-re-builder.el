@@ -38,6 +38,7 @@
 (require 'emacsvox-preamble)
 (require 're-builder)
 (require 'emacsvox-advice-editing)
+(require 'emacsvox-advice-search)
 
 ;;;  Map faces to personalities 
 (voice-setup-add-map
@@ -150,27 +151,48 @@ offsets no longer apply, protect the converted expression as a unit."
 (advice-add 'reb-quit :after
             #'emacsvox--advice-reb-quit-after)
 
-(defun emacsvox--advice-reb-next-match-after (&rest _)
-  "Speak matched line."
-  (when (ems-interactive-p 'reb-next-match)
-    (let ((emacsvox-show-point t))
-      (with-current-buffer reb-target-buffer
-        (emacsvox-speak-line)
-        (emacsvox-icon 'large-movement)))))
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak"
+                  (&optional arg compatibility-actions object hint))
 
-(advice-add 'reb-next-match :after
-            #'emacsvox--advice-reb-next-match-after)
+(defun emacsvox-re-builder--present-match (start end private)
+  "Present START through END, describing a PRIVATE hit by location."
+  (let ((emacsvox-show-point t)
+        (emacsvox-aural-submission-module 're-builder)
+        (emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-aural-submission-facts '(:events (focus-entered)))
+        (object (list 're-builder 'match start))
+        (actions (list (emacsvox-aural-compatibility-icon 'large-movement))))
+    (if private
+        (emacsvox-aural-submit
+         (propertize (emacsvox-search--hidden-hit start)
+                     emacsvox-aural-object-property object)
+         :facts emacsvox-aural-submission-facts :module 're-builder
+         :occasion 'navigation :compatibility-actions actions)
+      (save-excursion
+        (when (and (< start end) (= end (point)) (bolp)) (backward-char))
+        (emacsvox-speak--present-physical-line nil actions object)))))
 
-(defun emacsvox--advice-reb-prev-match-after (&rest _)
-  "Speak matched line."
-  (when (ems-interactive-p 'reb-prev-match)
-    (let ((emacsvox-show-point t))
-      (with-current-buffer reb-target-buffer
-        (emacsvox-speak-line)
-        (emacsvox-icon 'large-movement)))))
+(defun emacsvox-re-builder--show-around (original subexp &optional pause)
+  "Follow a successful interactive match shown by ORIGINAL.
+Next and previous request PAUSE for the chosen SUBEXP.  Automatic
+updates also show a match, without requesting a pause."
+  (if (not (and pause (or (ems-interactive-p 'reb-next-match)
+                          (ems-interactive-p 'reb-prev-match))))
+      (funcall original subexp pause)
+    (let ((start (match-beginning subexp)) (end (match-end subexp))
+          (target reb-target-buffer) (window reb-target-window))
+      ;; RE Builder has already selected the target window.
+      (when-let* ((editor (get-buffer reb-buffer)))
+        (with-current-buffer editor (emacsvox-re-builder--check-overlays)))
+      (prog1 (funcall original subexp pause)
+        (when (and start end (window-live-p window)
+                   (eq (window-buffer window) target)
+                   (= (window-point window) end))
+          (with-selected-window window
+            (save-match-data
+              (emacsvox-re-builder--present-match start end emacsvox-re-builder--marks))))))))
 
-(advice-add 'reb-prev-match :after
-            #'emacsvox--advice-reb-prev-match-after)
+(advice-add 'reb-show-subexp :around #'emacsvox-re-builder--show-around)
 
 (defun emacsvox--advice-reb-toggle-case-after (&rest _)
   "Speak."
