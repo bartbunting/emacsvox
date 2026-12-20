@@ -188,31 +188,36 @@
        (row ems--vterm-row) (column ems--vterm-column)
        (new-row (1+ (count-lines (point-min) (point))))
        (new-column (current-column)))
-    (ems-with-messages-silenced
-     (message "Event: %c r: %d c: %d new-row: %d new-col: %d char: %c"
-              last-command-event row column new-row new-column
-              current-char))
+    (when emacsvox-vterm-debug
+      (ems-with-messages-silenced
+        (message "Vterm redraw from row %S column %S to row %d column %d"
+                 row column new-row new-column)))
     (cond
+     ;; The process can redraw before the first input snapshot.
+     ((null row)
+      (emacsvox-vterm-snapshot)
+      (unless (= (line-beginning-position) (line-end-position))
+        (emacsvox-speak-line)))
      ((and (memq last-command-event '(127 backspace)) (= new-row row)
            (= -1 (- new-column column)))
       (emacsvox-speak-edit-operation 'deletion)
       (emacsvox-speak-this-char current-char))
      ((and (= new-row row) (= 1 (- new-column column)))
-      (ems-with-messages-silenced (message "char insert"))
       (if (eq 32 last-command-event)
           (save-excursion
             (backward-char 2) (emacsvox-speak-word nil))
         (emacsvox-speak-this-char (preceding-char))))
      ((and (= new-row row) (= 1 (abs (- new-column column))))
-      (ems-with-messages-silenced (message "horizontal char motion"))
       (emacsvox-speak-this-char (following-char)))
      ((= row new-row)
-      (ems-with-messages-silenced (message "left/right motion"))
       (if (= 32 (following-char))
           (save-excursion (forward-char 1) (emacsvox-speak-word))
         (emacsvox-speak-word)))
      (t
-      (if emacsvox-comint-autospeak
+      ;; A redraw can replace the screen or move above the saved point.
+      (if (and (bound-and-true-p emacsvox-comint-autospeak)
+               (<= (point-min) opoint)
+               (< opoint (line-beginning-position)))
           (let ((tts-stop-immediately nil))
             (tts-speak
              (string-trim

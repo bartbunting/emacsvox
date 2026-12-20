@@ -37,6 +37,59 @@
       (should (= ems--vterm-opoint expected-point))
       (should (= ems--vterm-char expected-char)))))
 
+(ert-deftest emacsvox-vterm-redraw-speaks-without-a-key-and-on-arrows ()
+  "Startup and arrow keys reach line speech with debugging on or off."
+  (dolist (debugging '(nil t))
+    (with-temp-buffer
+      (insert "first\nsecond\nthird")
+      (let ((emacsvox-vterm-debug debugging)
+            (last-command-event nil)
+            lines)
+        (setq-local emacsvox-comint-autospeak nil)
+        (cl-letf (((symbol-function 'emacsvox-speak-line)
+                   (lambda () (push (thing-at-point 'line t) lines))))
+          (emacsvox-vterm-snapshot)
+          (goto-char (point-min))
+          (emacsvox--advice-vterm--redraw-after)
+          (dolist (key '(down up))
+            (setq last-command-event key)
+            (emacsvox-vterm-snapshot)
+            (forward-line (if (eq key 'down) 1 -1))
+            (emacsvox--advice-vterm--redraw-after)))
+        (should (equal (nreverse lines) '("first\n" "second\n" "first\n")))))))
+
+(ert-deftest emacsvox-vterm-redraw-before-input-and-after-resize ()
+  "Read the current line when there is no valid range of new output."
+  (with-temp-buffer
+    (let ((last-command-event nil)
+          lines)
+      (setq-local emacsvox-comint-autospeak t)
+      (cl-letf (((symbol-function 'emacsvox-speak-line)
+                 (lambda () (push (thing-at-point 'line t) lines)))
+                ((symbol-function 'tts-speak)
+                 (lambda (&rest _) (ert-fail "Stale output range"))))
+        (insert "first\nready")
+        (emacsvox--advice-vterm--redraw-after)
+        (emacsvox-vterm-snapshot)
+        (erase-buffer)
+        (insert "new")
+        (emacsvox--advice-vterm--redraw-after))
+      (should (equal (nreverse lines) '("ready" "new"))))))
+
+(ert-deftest emacsvox-vterm-redraw-preserves-shell-output ()
+  "Autospeak reads the completed output between the command and prompt."
+  (with-temp-buffer
+    (let ((last-command-event 'return)
+          speech)
+      (setq-local emacsvox-comint-autospeak t)
+      (insert "$ example")
+      (emacsvox-vterm-snapshot)
+      (insert "\nfirst\nsecond\n$ ")
+      (cl-letf (((symbol-function 'tts-speak)
+                 (lambda (text) (push text speech))))
+        (emacsvox--advice-vterm--redraw-after))
+      (should (equal speech '("first\nsecond"))))))
+
 (ert-deftest emacsvox-vterm-redraw-presents-detected-deletion-in-order ()
   "A one-column backspace redraw presents deletion before its character."
   (with-temp-buffer
