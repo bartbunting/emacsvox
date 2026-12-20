@@ -46,7 +46,8 @@ The [[*Visibility review checks][visibility review checks]] cover the changes th
 The [[*Limits and acceptance][listening checks]] remain open.
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Start with
-   [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][files, buffers and bookmarks]]. Continue with archives.
+   [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][files, buffers and bookmarks]]. Continue with file choosers.
+   Check [[*Archive members][Archive copy failures]] before replacing an existing file.
    Revisit the open choices for [[*Bookmark windows and prompts][bookmarks]], [[*Dired names and file operations][Dired]], [[*Editing a Dired listing][Wdired]],
    [[*Ibuffer names and copies][Ibuffer]] and [[*BS and Buffer Menu][BS and Buffer Menu]].
    In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], revisit [[*Embark results][Embark actions]], [[*Popup menus][Popup]],
@@ -3206,6 +3207,10 @@ Preserve voices and muting within a filename, including escaped
 spaces. Keep the marked entry's sound and identity across the
 voiced parts. Recheck other escapes and remote names. (=cd2cf9273=)
 
+Preview with =C-o= can find a file buffer without displaying it.
+Report “No window opened” on each refusal. On success use the
+destination's protected name and distinct header. (=94efee17c=)
+
 ** Editing a Dired listing
 
 An unchanged listing could get Save and a completed event.
@@ -3224,6 +3229,42 @@ also passed the graphical tests with rebuilt byte-code.
 Decide what to say after an unchanged edit and when clearing a
 name merely flags the file for deletion. Check mixed edits, failed
 renames, mouse permission changes and virtual listings.
+
+** Preserving a Desktop buffer
+
+A name such as =Report[1]= kept =Report1= open during Desktop clear
+and could close the selected buffer. Quote the name as literal text,
+avoid duplicate entries and read the protected name when confirming.
+The five Desktop checks passed graphically on both versions.
+(=2181b4cd3=)
+
+** Archive members
+
+The ZIP and Tar inspection keys now work when loading source as
+well as byte-code. Use the displayed member name for voices, explicit
+mutes and masks. Keep the member type, row identity and mark or
+deletion state with the reading. (=6fc241b2f=, =1fb0223f5=, =4869f2c3b=)
+
+On a successful visit stop old speech before the opening sound and
+destination. A missing ZIP extractor could give Open and repeat the
+listing over the error. Preserve the failure message on every attempt
+when message speech is on. (=174dc427e=, =1ad4b957e=)
+
+All 15 Archive and Tar checks passed in both graphical Emacs versions
+and compiled Emacs 31. Tar fixture preparation silences parser progress
+without silencing the command under test. (=a0cc6208b=)
+
+- Retest Archive copy with disposable files. In plain Emacs 30 and
+  31, =C= can overwrite a 13-byte target with an empty file if extraction
+  fails. Compare a working ZIP extractor with a missing program and a
+  program that exits with status 1. The last case also opened an empty
+  member on Return. Check each extractor's return contract before
+  changing behaviour. Avoid overwriting real files in these checks.
+- Decide how to report marking, unmarking, empty selections and
+  repeated field checks. Check display without selection and remote
+  archives. Decide how far an explicit mark on a listing alone should
+  follow a name into a different buffer. A normal fold in the listing
+  leaves the visible destination readable.
 
 ** Dired confirmations
 
@@ -4748,6 +4789,29 @@ readings, so the device and audible warning still need checking.
 (=ef506a2b4=)
 
 * Speech delivery and interruption
+
+** Local Pulse sounds
+
+A detached upload returned no status, so the first immediate cue
+could fail even after a successful upload. Wait for the result and
+cache a successful upload. An unavailable player or rejected upload
+must not abort another command such as opening a Tar listing. Record
+a local failure in diagnostics without storing a path or reporting
+a successful presentation. (=81a383a1c=, =1382437c5=)
+
+The installed =pactl= rejected =unload-sample=. Use =remove-sample=
+for owned samples. If playback reports a failure after a server
+restart, reload the sample on its next request. Never replay a stale
+cue. A silent theme check now lists the shared names without playing
+Item and Waking Up. (=b2093550e=, =367f3b69c=, =f6d1cfb90=)
+
+Both Emacs versions passed 231 transport and sound checks. Rebuilt
+Emacs 31 passed 33 focused checks. These exercised real subprocess
+statuses and a test player, with no live audio. Check an actual Pulse
+or PipeWire session for latency, concurrent Emacs instances and
+the first cue after a restart. Verify the shared names used by
+=bash-utils/prompt= separately from the owned cue identifiers.
+Omnivox and queued speech use separate routes.
 
 ** Spoken Caps Lock reminders
 

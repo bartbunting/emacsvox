@@ -114,7 +114,10 @@ The [[file:speech-audit-2.org::*BS and Buffer Menu][buffer list checks]] cover r
 The [[file:speech-audit-2.org::*Bookmark windows and prompts][bookmark checks]] cover preview, annotations and the name prompt.
 The [[file:speech-audit-2.org::*Dired names and file operations][Dired checks]] cover refusals, filename voices and prompts.
 The [[file:speech-audit-2.org::*Editing a Dired listing][Wdired checks]] cover pending names, edits and completion.
-Continue with archive members and file choosers.
+The [[file:speech-audit-2.org::*Preserving a Desktop buffer][Desktop check]] covers literal names and confirmation.
+The [[file:speech-audit-2.org::*Archive members][archive checks]] cover inspection, member identity and visits.
+Revisit failed ZIP copies before working with existing targets.
+Continue with file choosers.
 Compare the selected name with the object actually renamed, removed,
 opened or restored. Try declined confirmations, read-only buffers,
 missing files, duplicate names and empty lists. Include remote
@@ -122,8 +125,7 @@ listings and large numeric prefixes.
 
 Recheck changes in =dired=, =wdired=, =bookmark=, =buff-menu=, =ibuffer=, =bs=.
 
-Also check =desktop=, =arc=, =tar=,
-=ffap=, =ffip=, =ebuku=.
+Recheck =desktop=, =arc= and =tar=. Also check =ffap=, =ffip= and =ebuku=.
 
 ** EPUB shelves
 
@@ -202,7 +204,8 @@ Also check =aural-compiler=, =aural-concrete=, =aural-description=,
 Compare face mappings, properties, nesting, muted text and Voice Lock
 on and off. Check punctuation, capitals, emoji, scripts and fallback
 voices. Compare icons and tones separately, including disabled icons
-and missing sounds. Listen on each available engine.
+and missing sounds. Check [[file:speech-audit-2.org::*Local Pulse sounds][local Pulse sounds]] with a live server.
+Listen on each available engine.
 
 Recheck changes in =aural-compatibility-voice=, =aural-schemes=,
 =sox-gen=, =speak-characters=.
