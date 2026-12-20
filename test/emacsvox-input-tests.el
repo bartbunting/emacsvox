@@ -752,6 +752,30 @@ Return the reader's result and the speech and stop events in order."
       (should (equal reported '("Command failed in hidden input")))
       (should (equal cached (car reported))))))
 
+(ert-deftest emacsvox-input-graphical-delegated-typing-count ()
+  "Org and electric keys can call self insertion under a different command name."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (require 'org)
+  (dolist (command (list 'org-self-insert-command
+                         (lambda () (interactive) (call-interactively 'self-insert-command))))
+    (dolist (count '(0 2))
+      (with-temp-buffer
+        (if (eq command 'org-self-insert-command) (org-mode) (text-mode))
+        (insert (if (zerop count) "Red " "Red"))
+        (let* ((last-command-event ?\s)
+               (emacsvox-character-echo t)
+               (emacsvox-word-echo t)
+               (out (emacsvox-test--command-output command count)))
+          (if (zerop count)
+              (progn
+                (should (equal (buffer-string) "Red "))
+                ;; No edit means no line to interrupt and no word to echo.
+                (should (string-empty-p (car out))))
+            (should (equal (buffer-string) "Red  "))
+            (should (string-search "Red" (car out)))
+            (should-not (string-search "space" (car out)))))))))
+
 (ert-deftest emacsvox-input-character-echo-respects-the-inserted-character ()
   "Protect real insertions, including widget replacements and quoted input."
   (require 'wid-edit)
