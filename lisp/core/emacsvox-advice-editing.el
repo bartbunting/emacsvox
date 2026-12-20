@@ -889,6 +889,11 @@ that changed the rectangle can only affect the inserted pieces."
           (emacsvox--protect-yanked-range start end 'hidden t))
         (setq offset (1+ limit))))))
 
+(defvar emacsvox--yank-handler nil
+  "Single handler for the current paste, or nil.
+Set to `protected' when the handler has applied the masks to the
+text it inserts itself.  Point can move across unrelated text.")
+
 (defun emacsvox--advice-insert-for-yank-around (original string)
   "Keep protected parts of STRING private if ORIGINAL strips their properties."
   (let* ((buffer (current-buffer)) (start (point))
@@ -902,20 +907,23 @@ that changed the rectangle can only affect the inserted pieces."
                         (text-property-not-all 0 (length string) 'yank-handler nil string))
                     (emacsvox-aural--mask-passwords string)))
          (parent emacsvox--yank-rows)
+         (emacsvox--yank-handler
+          (and mask (> (length string) 0)
+               (not (next-single-property-change 0 'yank-handler string))
+               (car-safe (get-text-property 0 'yank-handler string))))
          ;; Emacs hands each row back to `insert-for-yank'.  Record the
          ;; actual bounds after padding, tab expansion and transforms.
          (emacsvox--yank-rows
           (and mask (or parent (not (eq string mask)))
-               (eq (car-safe (get-text-property 0 'yank-handler string))
-                   'rectangle--insert-for-yank)
-               (not (next-single-property-change 0 'yank-handler string))
+               (eq emacsvox--yank-handler 'rectangle--insert-for-yank)
                (list buffer))))
     (prog1 (funcall original (if (stringp string) (emacsvox--text-for-insertion string) string))
       (when (and (eq (car parent) buffer) (eq (current-buffer) buffer) (<= start (point)))
         (setcdr parent (append (or (cdr emacsvox--yank-rows)
                                   (list (list string start (point))))
                               (cdr parent))))
-      (when (and mask (eq buffer (current-buffer)) (<= (point-min) start) (< start (point)))
+      (when (and mask (not (eq emacsvox--yank-handler 'protected))
+                 (eq buffer (current-buffer)) (<= (point-min) start) (< start (point)))
         ;; Emacs can strip all properties after the insertion hook ran.
         (when (bound-and-true-p emacsvox--secret-overlays)
           (emacsvox--refresh-overlay-secrets start (point)))

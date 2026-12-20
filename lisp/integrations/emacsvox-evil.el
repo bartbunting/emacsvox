@@ -214,6 +214,27 @@ delegates to the same commands after deleting its selection."
 (dolist (target '(evil-paste-before evil-paste-after))
   (push (list target :around #'emacsvox-evil--paste-around) emacsvox-evil--advice))
 
+(defun emacsvox-evil--filter-paste (original text)
+  "Retain speech marks on the line or block row filtered by ORIGINAL.
+Evil has already determined the exact TEXT to insert, including
+repetitions and trimmed padding.  Its final cursor position does
+not delimit this text."
+  (let ((source (emacsvox--plain-yank-choice text))
+        (size (length text)))
+    (prog1 (funcall original text)
+      (dolist (property '(emacsvox-aural--password-source personality))
+        (let ((pos 0))
+          (while (setq pos (text-property-not-all pos size property nil source))
+            (let ((next (next-single-property-change pos property source size)))
+              (put-text-property pos next property (get-text-property pos property source) text)
+              (emacsvox--overlay-nonsticky pos next (list property) text)
+              (setq pos next)))))
+      (when (memq emacsvox--yank-handler '(evil-yank-line-handler evil-yank-block-handler))
+        (setq emacsvox--yank-handler 'protected)))))
+
+(push '(evil-remove-yank-excluded-properties :around emacsvox-evil--filter-paste)
+      emacsvox-evil--advice)
+
 ;;;  Searching:
 (defun emacsvox-evil--search-feedback ()
   "Speak an Evil search match with point highlighted."
