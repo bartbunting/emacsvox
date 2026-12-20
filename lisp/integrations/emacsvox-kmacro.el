@@ -42,52 +42,63 @@
 
 ;;;  Advice interactive commands
 
-(defun emacsvox--advice-kmacro-start-macro-before (&rest _)
-  "Provide auditory icon."
-  (when (ems-interactive-p 'kmacro-start-macro)
-    (emacsvox-icon 'open-object) (message "Defining new kbd macro.")))
+(defun emacsvox-kmacro--start (command icon original args)
+  "Give COMMAND's recording cue ICON only if ORIGINAL starts recording with ARGS."
+  (let ((starting (and (ems-interactive-p command)
+                       (not defining-kbd-macro) (not executing-kbd-macro))))
+    (prog1 (apply original args)
+      (when (and starting defining-kbd-macro)
+        (emacsvox-icon icon)
+        (message (if (eq defining-kbd-macro 'append)
+                     "Defining kbd macro."
+                   "Defining new kbd macro."))))))
 
-(advice-add 'kmacro-start-macro :before
-            #'emacsvox--advice-kmacro-start-macro-before)
+(defun emacsvox--advice-kmacro-start-macro-around (original &rest args)
+  "Announce a successful start by ORIGINAL with ARGS."
+  (emacsvox-kmacro--start 'kmacro-start-macro 'open-object original args))
 
-(defun emacsvox--advice-kmacro-start-macro-or-insert-counter-before
-    (&rest _)
-  "Provide auditory icon if new macro is being defined."
-  (when
-      (and
-       (ems-interactive-p 'kmacro-start-macro-or-insert-counter)
-       (not defining-kbd-macro)
-       (not executing-kbd-macro))
-    (emacsvox-icon 'yank-object) (message "Defining new kbd macro.")))
+(advice-add 'kmacro-start-macro :around
+            #'emacsvox--advice-kmacro-start-macro-around)
 
-(advice-add 'kmacro-start-macro-or-insert-counter :before
-            #'emacsvox--advice-kmacro-start-macro-or-insert-counter-before)
+(defun emacsvox--advice-kmacro-start-macro-or-insert-counter-around (original &rest args)
+  "Distinguish recording from inserting the counter with ORIGINAL and ARGS."
+  (emacsvox-kmacro--start
+   'kmacro-start-macro-or-insert-counter 'yank-object original args))
 
-(defun emacsvox--advice-kmacro-end-or-call-macro-before (&rest _)
-  "speak about we are about to do."
+(advice-add 'kmacro-start-macro-or-insert-counter :around
+            #'emacsvox--advice-kmacro-start-macro-or-insert-counter-around)
+
+(defun emacsvox-kmacro--second-p ()
+  "Check for a second macro without popping the ring as Kmacro does."
+  (and kmacro-ring (or last-kbd-macro (cdr kmacro-ring))))
+
+(defvar emacsvox-kmacro--repeating nil
+  "Non-nil while the repeat command delegates to the ordinary end or call.")
+
+(defun emacsvox--advice-kmacro-end-or-call-macro-before (arg &rest _)
+  "Announce the actual macro operation selected by ARG once."
   (cond
-   ((and
-     (ems-interactive-p 'kmacro-end-or-call-macro)
-     defining-kbd-macro)
-    (emacsvox-icon 'close-object)
-    (message "Finished defining kbd macro."))
-   (t (emacsvox-icon 'open-object) (message "Calling macro."))))
+   (defining-kbd-macro
+    (when (if emacsvox-kmacro--repeating
+              (ems-interactive-p 'kmacro-end-or-call-macro-repeat)
+            (ems-interactive-p 'kmacro-end-or-call-macro))
+      (unless emacsvox-kmacro--repeating (emacsvox-icon 'close-object))
+      (message "Finished defining kbd macro.")))
+   ((or (and (eq this-command 'kmacro-view-macro) kmacro-view-last-item)
+        (if (consp arg) (emacsvox-kmacro--second-p) last-kbd-macro))
+    (emacsvox-icon (if emacsvox-kmacro--repeating 'select-object 'open-object))
+    (message "Calling macro."))))
 
 (advice-add 'kmacro-end-or-call-macro :before
             #'emacsvox--advice-kmacro-end-or-call-macro-before)
 
-(defun emacsvox--advice-kmacro-end-or-call-macro-repeat-before
-    (&rest _)
-  "speak about we are about to do."
-  (cond
-   ((and
-     (ems-interactive-p 'kmacro-end-or-call-macro-repeat)
-     defining-kbd-macro)
-    (message "Finished defining kbd macro."))
-   (t (emacsvox-icon 'select-object) (message "Calling macro."))))
+(defun emacsvox--advice-kmacro-end-or-call-macro-repeat-around (original &rest args)
+  "Use the repeat cue when ORIGINAL delegates the operation with ARGS."
+  (let ((emacsvox-kmacro--repeating t))
+    (apply original args)))
 
-(advice-add 'kmacro-end-or-call-macro-repeat :before
-            #'emacsvox--advice-kmacro-end-or-call-macro-repeat-before)
+(advice-add 'kmacro-end-or-call-macro-repeat :around
+            #'emacsvox--advice-kmacro-end-or-call-macro-repeat-around)
 
 (defun emacsvox--advice-kmacro-edit-macro-repeat-after (&rest _)
   "speak."
@@ -98,9 +109,10 @@
             #'emacsvox--advice-kmacro-edit-macro-repeat-after)
 
 (defun emacsvox--advice-kmacro-call-ring-2nd-repeat-before (&rest _)
-  "speak."
-  (when (ems-interactive-p 'kmacro-call-ring-2nd-repeat)
-    (message "Calling  second macro from ring.")))
+  "Announce the second macro only if the ring has one."
+  (when (and (ems-interactive-p 'kmacro-call-ring-2nd-repeat)
+             (emacsvox-kmacro--second-p))
+    (message "Calling second macro from ring.")))
 
 (advice-add 'kmacro-call-ring-2nd-repeat :before
             #'emacsvox--advice-kmacro-call-ring-2nd-repeat-before)
