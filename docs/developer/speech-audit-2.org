@@ -46,7 +46,8 @@ The [[*Visibility review checks][visibility review checks]] cover the changes th
 The [[*Limits and acceptance][listening checks]] remain open.
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Start with
-   [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][files, buffers and bookmarks]]. Continue with file choosers.
+   [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][files, buffers and bookmarks]]. Revisit [[*File choosers and Ebuku][file choosers]]
+   and [[*Browse Kill Ring][Browse Kill Ring]]. Check Forms and explicit input feedback.
    Check [[*Archive members][Archive copy failures]] before replacing an existing file.
    Revisit the open choices for [[*Bookmark windows and prompts][bookmarks]], [[*Dired names and file operations][Dired]], [[*Editing a Dired listing][Wdired]],
    [[*Ibuffer names and copies][Ibuffer]] and [[*BS and Buffer Menu][BS and Buffer Menu]].
@@ -65,6 +66,13 @@ The [[*Limits and acceptance][listening checks]] remain open.
    reference. Run the full unit, integration, graphical and documentation
    checks on the finished branch. Run the listening checks separately.
 
+The Emacs 31 unit run at =ee81a2c05= passed 6,207 tests and skipped
+645. One EAT test, =emacsvox-eat-mc-unconfirmed-file=, failed. All
+15 Midnight Commander tests passed in isolation on the baseline and
+the audit source. Loading =test/run-tests.el= and limiting the run
+to those 15 tests reproduced the same failure at =0b17fb3e3= and
+=b8002de1c=. Recheck the full run with the terminal work.
+
 Resume from the tracked tests and this record. Temporary test profiles,
 captures and scripts can disappear when the host restarts.
 
@@ -82,6 +90,12 @@ over the result suppressed it. A secret mark on the middle of the
 word kept those letters out of speech and replay. These four checks
 passed with Agent Shell 1.0.5 from the pinned dependencies and the
 installed 1.0.10 package, version 20261219.1346.
+
+A broader graphical run found an expansion failure after a package
+installed a two-argument field check. Keep that calling convention
+while distinguishing provisional completion marks. Recheck ~M-/~
+with the adapter loaded. The 37 graphical and 1,444 batch integration
+checks passed on Emacs 31 after the fix. (=484c6d87f=)
 
 For ~C-e a~, hide a word in an echo area message and leave its copy
 visible in =*Messages*=. Then reverse the two views. Check the spoken
@@ -1232,6 +1246,23 @@ A copy can lose an overlay when it leaves its buffer. Emacsvox now
 transfers the speech mask to the affected part of the copy. If a filter
 changes the offsets beyond recognition, the whole result is protected to
 avoid guessing which characters are private.  (=66c257887=)
+
+** Browse Kill Ring
+
+With version 20260503.1620, removing formatting could remove a
+speech mask too. Check the list and the pasted text, including
+equal entries where only one has a mask. Return used to read the
+end of the draft after pasting. Read only the inserted text, using
+the usual paste limit and the actual result of any paste filter.
+Preserve point and mark. (=ee81a2c05=, =58bb0a0b6=)
+
+Move or search past the end of the list. There should be no selection
+sound or repeated entry on failure. Successful moves identify the
+entry reached. All six graphical checks passed on Emacs 30 and 31
+and compiled Emacs 31. (=fdd0924fd=)
+
+Decide whether to read the full entry or just the displayed line on
+movement, name the boundaries and read the pasted text after =y= and =i=.
 
 ** Choosing an earlier kill
 
@@ -3229,6 +3260,36 @@ also passed the graphical tests with rebuilt byte-code.
 Decide what to say after an unchanged edit and when clearing a
 name merely flags the file for deletion. Check mixed edits, failed
 renames, mouse permission changes and virtual listings.
+
+** File choosers and Ebuku
+
+Find File in Project can return nil after opening the only match.
+Check the destination before confirming. With FFAP, follow a custom
+handler that selects a buffer without returning it. Read a directory
+listing in its own buffer. A nested visit should announce the file
+once. A failed search or external browser handoff should leave out
+the opening cue. All eleven graphical checks passed on Emacs 30
+and 31 and compiled Emacs 31. (=971e8b148=, =45e369c49=, =0a97843a4=)
+
+Decide whether to extend the same feedback to =find-file-at-point=,
+use the shared destination name and header, and repeat failed search
+messages on explicit requests. With plain FFAP on both versions,
+=ffap-read-only-other-tab= can leave a writable tab and signal a
+window error. A browser returning a status can make the source
+buffer read-only with =ffap-read-only=. Recheck upstream.
+
+Ebuku could read a word from the previous URL or signal a missing
+function. Read the displayed result count and selected title together.
+Tie movement feedback to the result reached. Preserve marked words
+when copying, and omit a false success if a filter declines. All six
+graphical tests passed with Ebuku 20260712.308 on Emacs 30 and 31
+and compiled Emacs 31. The tests substitute local search results for
+the Buku process. (=a41d09dd8=, =b8002de1c=)
+
+Recheck Return, =T=, =C= and =I= on the very first character of the
+first result. Plain Ebuku also fails there. Moving one character
+right worked. Settle the boundary, Show All and copy confirmations
+and whether refresh should keep exclusions.
 
 ** Preserving a Desktop buffer
 

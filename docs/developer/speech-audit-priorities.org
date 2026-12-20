@@ -117,7 +117,8 @@ The [[file:speech-audit-2.org::*Editing a Dired listing][Wdired checks]] cover p
 The [[file:speech-audit-2.org::*Preserving a Desktop buffer][Desktop check]] covers literal names and confirmation.
 The [[file:speech-audit-2.org::*Archive members][archive checks]] cover inspection, member identity and visits.
 Revisit failed ZIP copies before working with existing targets.
-Continue with file choosers.
+The [[file:speech-audit-2.org::*File choosers and Ebuku][file chooser checks]] cover FFAP, project files and Ebuku.
+Revisit browser handoffs, filtered results and bookmark copies.
 Compare the selected name with the object actually renamed, removed,
 opened or restored. Try declined confirmations, read-only buffers,
 missing files, duplicate names and empty lists. Include remote
@@ -125,7 +126,7 @@ listings and large numeric prefixes.
 
 Recheck changes in =dired=, =wdired=, =bookmark=, =buff-menu=, =ibuffer=, =bs=.
 
-Recheck =desktop=, =arc= and =tar=. Also check =ffap=, =ffip= and =ebuku=.
+Recheck =desktop=, =arc=, =tar=, =ffap=, =ffip= and =ebuku=.
 
 ** EPUB shelves
 
@@ -159,6 +160,7 @@ and buffer commands. Revisit automatic preview and try delayed
 searches. The [[file:speech-audit-2.org::*Helm selection and copying][Helm checks]] cover selection, positions, Help and
 copying. Check asynchronous updates, marks and actions. Revisit
 [[file:speech-audit-2.org::*Popup menus][Popup menus]], [[file:speech-audit-2.org::*Marginalia annotations][annotations]] and [[file:speech-audit-2.org::*Embark results][Embark results]]. Compare Tab and Return.
+The [[file:speech-audit-2.org::*Browse Kill Ring][Browse Kill Ring checks]] cover masks, Return and list movement.
 Check typing, empty results, a single choice, marks, previews,
 dismissal, delayed updates and repeated movement. Recheck Vertico
 with Orderless in Doom.
