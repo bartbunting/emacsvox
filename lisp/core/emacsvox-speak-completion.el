@@ -247,7 +247,7 @@ Stay on the current choice when the search fails."
         (emacsvox-aural--masked-completion-p (pcomplete-begin 'last) (point))
       (let ((data (and (bound-and-true-p completion-in-region-mode)
                        (bound-and-true-p completion-in-region--data))))
-        (emacsvox-aural--masked-completion-p (car data) (cadr data))))))
+        (emacsvox-aural--masked-completion-p (car data) (cadr data) t)))))
 
 (defun emacsvox-completion-setup-hook ()
   "Set things up for emacsvox."

@@ -198,12 +198,16 @@ Treat unknown state as hidden."
 For newly inserted text, check the field at INSERTION-END or just before
 POSITION.  EWW uses those positions to identify the field when it updates
 the display, which may happen after the command has spoken.
-For SEPARATE-CHOICES, ignore only provisional completion masks."
+For SEPARATE-CHOICES, ignore provisional completion masks.  The
+value `confirmed' also ignores a mask from an accepted choice while
+checking the field.  The inserted text still supplies its own masks."
   (and (<= (point-min) position)
        (< position (point-max))
        (or (let ((mask (get-text-property position 'emacsvox-aural--password-source)))
              (unless (and separate-choices
-                          (memq mask '(buffer-prefix completion-prefix hidden-prefix)))
+                          (or (memq mask '(buffer-prefix completion-prefix hidden-prefix))
+                              (and (eq separate-choices 'confirmed)
+                                   (eq mask 'completion-default))))
                mask))
            (get-text-property position 'emacsvox--overlay-secret)
            (when-let* ((start (emacsvox-aural--password-input-start)))

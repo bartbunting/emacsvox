@@ -1003,6 +1003,17 @@ Return the inserted text and both queued utterances."
         (when completion-in-region-mode (completion-in-region-mode -1))
         (delete-process tts-speaker-process)))))
 
+(ert-deftest emacsvox-completion-in-region-reads-up-to-a-masked-ending ()
+  "Confirm the public part of a choice with a marked last word."
+  (dolist (command '(completion-at-point complete-symbol))
+    (let* ((word (concat "red" (propertize "Pear" 'secret t)))
+           (result (emacsvox-completion-test--expand command "re" (list word))))
+      (should (equal (car result) word))
+      (dolist (spoken (cdr result))
+        (should (string-search "red" spoken))
+        (should (string-search "hidden password" spoken))
+        (should-not (string-search "Pear" spoken))))))
+
 (ert-deftest emacsvox-completion-in-region-keeps-private-input-across-case-changes ()
   "Rewriting the middle of the input must preserve its private letters."
   (dolist (cmd '(completion-at-point complete-symbol))
@@ -2192,6 +2203,87 @@ INITIAL inserts the default as editable input."
     (ert-info ((format "%s %s" kind keys))
       (should (equal (car (emacsvox-completion-test--default #'completing-read kind keys))
                      "PrivateText")))))
+
+(defun emacsvox-completion-test--popup (keys input choices)
+  "Complete INPUT from CHOICES and follow KEYS in the ordinary completion list."
+  (unless (display-graphic-p) (ert-skip "Needs a graphical completion list"))
+  (let ((completion-in-region-function #'completion--in-region)
+        (completion-auto-help 'always) (completion-auto-select nil)
+        (completion-cycle-threshold nil) (completions-sort 'alphabetical)
+        (completion-styles '(basic)) (completion-ignore-case nil)
+        (minibuffer-message-timeout 0) (emacsvox-speak-messages nil)
+        (completion-at-point-functions (list (lambda () (list (point-min) (point) choices)))))
+    (use-local-map (make-sparse-keymap))
+    (local-set-key [f9] #'completion-at-point)
+    (local-set-key [f6] #'emacsvox-speak-line)
+    (insert input)
+    (unwind-protect
+        (mapcar (lambda (key)
+                  (emacsvox-test--command-output
+                   (lambda () (interactive) (execute-kbd-macro (kbd key)))))
+                (append '("<f9>" "<f6>" "<f9>") keys '("M-RET" "<f6>")))
+      (when completion-in-region-mode (completion-in-region-mode -1)))))
+
+(ert-deftest emacsvox-completion-graphical-shared-prefix-is-not-a-password-field ()
+  "Read public choices even when another choice supplied a temporary mask."
+  (save-window-excursion
+    (dolist (marked '(0 1))
+      (dolist (pick '(0 1))
+        (ert-info ((format "Mark %d, pick %d" marked pick))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (let* ((words (list (copy-sequence "redPearJam") (copy-sequence "redPearPie")))
+                   (keys (make-list (1+ pick) "M-<down>")))
+              (put-text-property 3 7 'secret t (nth marked words))
+              (let* ((steps (emacsvox-completion-test--popup keys "red" words))
+                     (selected (nth (+ 3 pick) steps))
+                     (accepted (car (last steps 2))))
+                (should (equal (buffer-string) (nth pick words)))
+                (dolist (step (seq-take steps 2))
+                  (should (string-search "red" (car step)))
+                  (should (string-search "hidden password" (car step)))
+                  (should-not (string-search "Pear" (prin1-to-string step))))
+                (dolist (step (list selected accepted (car (last steps))))
+                  (should (string-search "red" (car step)))
+                  (should-not (string-search "hidden completion" (car step)))
+                  (if (= pick marked)
+                      (progn
+                        (should (string-search "hidden password" (car step)))
+                        (should-not (string-search "Pear" (prin1-to-string step))))
+                    (should (string-search "Pear" (car step)))))
+                (should (string-search "/complete." (car accepted)))
+                (should (eq pick (plist-get (emacsvox-aural-concrete-plan-facts
+                                             (car (nth 1 accepted))) :completion-index)))))))))))
+
+(ert-deftest emacsvox-completion-graphical-shared-prefix-protected-input ()
+  "A mask on the input still protects the choices and provider messages."
+  (save-window-excursion
+    (dolist (input (list (propertize "red" 'secret t)
+                         (propertize "red" 'eww-form '(:type "password"))))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let* ((steps (emacsvox-completion-test--popup
+                       '("M-<down>") input '("redPearJam" "redPearPie")))
+               (selection (nth 3 steps))
+               (accepted (nth 4 steps)))
+          (should (equal (buffer-string) "redPearJam"))
+          (should (string-search "hidden completion" (car selection)))
+          (dolist (step (list selection accepted))
+            (should-not (string-search "Pear" (prin1-to-string step)))
+            (should-not (string-search "red" (car step)))))))))
+
+(ert-deftest emacsvox-completion-graphical-shared-prefix-marked-ending ()
+  "A marked ending keeps the public beginning audible even at the end of input."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((word (concat "red" (propertize "PearJam" 'secret t)))
+             (steps (emacsvox-completion-test--popup '("M-<down>") "red" (list word "redPearPie"))))
+        (should (equal (buffer-string) word))
+        (dolist (step (last steps 3))
+          (should (string-search "red" (car step)))
+          (should (string-search "hidden password" (car step)))
+          (should-not (string-search "Pear" (prin1-to-string step))))))))
 
 (ert-deftest emacsvox-completion-graphical-shared-choice-privacy ()
   "Mask a shared insertion in either order and restore public choices."

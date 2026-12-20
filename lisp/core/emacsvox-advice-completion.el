@@ -166,14 +166,19 @@ PComplete can return nil after inserting a partial match or a directory."
 (defvar emacsvox-advice-completion--dabbrev-edit nil
   "Source buffer and snapshot of this command's Dabbrev substitution.")
 
-(defun emacsvox-advice-completion--private-p (protected changed)
+(defun emacsvox-advice-completion--private-p (protected changed &optional inserted)
   "Protect completion feedback before and after a replacement.
 PROTECTED describes the original input.  When CHANGED, give the normal
-masked edit feedback if the replacement is in a password field."
-  (or (and changed (emacsvox-speak--password-edit (1- (point)) (point)))
-      protected
-      (if changed (emacsvox-aural--masked-input-p)
-        (emacsvox-aural--protected-input-p))))
+masked edit feedback in a password field.  If INSERTED is non-nil,
+the actual completion supplies its own masks for the reading."
+  (let ((source (and inserted 'confirmed)))
+    (or (and changed
+             (or (not inserted)
+                 (emacsvox-aural--password-at-p (1- (point)) (point) source))
+             (emacsvox-speak--password-edit (1- (point)) (point)))
+        protected
+        (if changed (emacsvox-aural--masked-input-p source)
+          (emacsvox-aural--protected-input-p)))))
 
 (defun emacsvox-advice-completion--folded-p (text)
   "Return non-nil when the whole result TEXT is still folded."
@@ -450,7 +455,7 @@ MODULE identifies a caller delegating to expansion METHOD."
 SYMBOL preserves the symbol commands' programmatic feedback.  Observe
 the range passed to Emacs without requesting completions a second time."
   (let* ((source (current-buffer))
-         (protected (emacsvox-aural--masked-input-p))
+         (protected (emacsvox-aural--masked-input-p t))
          (tick (buffer-chars-modified-tick))
          ;; A completion function can also perform its own edit directly.
          (start (save-excursion
@@ -486,7 +491,7 @@ the range passed to Emacs without requesting completions a second time."
                                  (not (equal before
                                              (buffer-substring-no-properties start finish))))))
               (unless (if changed
-                          (emacsvox-advice-completion--private-p protected t)
+                          (emacsvox-advice-completion--private-p protected t end)
                         (or protected (emacsvox-speak-completion--private-source-p)))
                 (cond
                  ((and changed (< start finish))
@@ -568,7 +573,7 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
                       (options (list :module 'completion :occasion 'state-change :facts facts
                                      :compatibility-actions
                                      (list (emacsvox-aural-compatibility-icon icon)))))
-                 (if (and (not private) (not (emacsvox-speak-completion--protected-field-p))
+                 (if (and (not private) (not (emacsvox-aural--masked-input-p 'confirmed))
                           (<= (point-min) start) (< start end) (<= end (point-max))
                           (not (emacsvox--insertion-invisible-p start end)))
                      (apply #'emacsvox-aural-submit
