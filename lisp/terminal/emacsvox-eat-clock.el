@@ -44,6 +44,9 @@
 (defvar-local emacsvox-eat--background-output-timer nil
   "Timer waiting to finish one monitored background-output burst.")
 
+(defvar-local emacsvox-terminal--program-timer nil
+  "Pending program report, including updates with no screen redraw.")
+
 (defvar-local emacsvox-eat--completion-timer nil
   "Timer that expires `emacsvox-eat--completion-snapshot'.")
 

@@ -17,6 +17,10 @@
 (defvar emacsvox-ghostel-test--alternate)
 (defvar emacsvox-ghostel-test--mark)
 (defvar emacsvox-ghostel-test--speech)
+(defvar ghostel-program-status-functions)
+(defvar ghostel-program-status)
+(defvar ghostel-status-inhibit-notify)
+(defvar emacsvox-speak-messages)
 
 (defmacro emacsvox-ghostel-test--terminal (&rest body)
   "Run BODY with a selected terminal, retaining submissions in order."
@@ -32,6 +36,9 @@
                      ghostel--term t ghostel--term-cols 40 ghostel--term-rows 4
                      ghostel--cursor-pos '(0 . 0) ghostel--cursor-style 'box
                      ghostel--input-mode 'semi-char ghostel--pending-redraw nil
+                     ghostel-program-status-functions nil
+                     ghostel-program-status nil
+                     ghostel-status-inhibit-notify nil
                      ghostel--password-mode-p nil ghostel-password-prompt-functions '(ignore)
                      ghostel-title "Lab" emacsvox-eat-autospeak t
                      emacsvox-eat-prompt-feedback 'text emacsvox-eat-verbosity 'normal)
@@ -41,6 +48,7 @@
                     (lambda () emacsvox-ghostel-test--begin))
                    ((symbol-function 'ghostel-alt-screen-p)
                     (lambda () emacsvox-ghostel-test--alternate))
+                   ((symbol-function 'ghostel-status-reporting-p) (lambda () t))
                    ((symbol-function 'ghostel-last-prompt)
                     (lambda () emacsvox-ghostel-test--mark))
                    ((symbol-function 'ghostel--prompt-start)
@@ -306,6 +314,252 @@
       (should (< generation emacsvox-eat--generation))
       (should-not (plist-get (emacsvox-eat--capture-screen) :prompt-status))
       (should-not emacsvox-ghostel-test--speech))))
+
+(defun emacsvox-ghostel-test--report (state &rest attributes)
+  "Pass a parsed root STATE with ATTRIBUTES to the installed observer."
+  (let* ((old (cdar ghostel-program-status))
+         (new (and state (append (list :state state) attributes))))
+    (setq-local ghostel-program-status (and new (list (cons "" new))))
+    (run-hook-with-args 'ghostel-program-status-functions "" old new)))
+
+(defun emacsvox-ghostel-test--settle-report ()
+  "Fire the real pending program callback without sleeping."
+  (when-let* ((timer emacsvox-terminal--program-timer))
+    (cancel-timer timer)
+    (apply (timer--function timer) (timer--args timer))))
+
+(ert-deftest emacsvox-ghostel-program-progress ()
+  "Coalesce percentage changes, retaining even small ones for inspection."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel-test--report 'working :progress 0)
+    (emacsvox-ghostel-test--report 'working :progress 7)
+    (emacsvox-ghostel-test--settle-report)
+    (should-not emacsvox-ghostel-test--speech)
+    (emacsvox-ghostel-test--report 'working :progress 14)
+    (let ((first emacsvox-terminal--program-timer))
+      (emacsvox-ghostel-test--report 'working :progress 27)
+      (should (eq first emacsvox-terminal--program-timer)))
+    (should-not emacsvox-ghostel-test--speech)
+    (emacsvox-ghostel-test--settle-report)
+    (emacsvox-ghostel-test--report 'working :progress 32)
+    (should-not emacsvox-terminal--program-timer)
+    (emacsvox-eat-speak-retained-status)
+    (should (equal emacsvox-ghostel-test--speech
+                   '("27 percent" "Retained terminal status: 32 percent")))
+    (emacsvox-ghostel-test--report 'working :progress 45)
+    (should (timerp emacsvox-terminal--program-timer))
+    (emacsvox-ghostel-test--report nil)
+    (should-not emacsvox-terminal--program-timer)
+    (emacsvox-eat-speak-retained-status)
+    (should (equal "No terminal status is retained" (car (last emacsvox-ghostel-test--speech))))))
+
+(ert-deftest emacsvox-ghostel-program-milestones ()
+  "Avoid repeating estimates, and allow a final step smaller than ten points."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel-test--report 'working)
+    (should-not emacsvox-terminal--program-timer)
+    (emacsvox-eat-speak-retained-status)
+    (dolist (percent '(45 44 45 54 55 96 100 100 0 5 10))
+      (emacsvox-ghostel-test--report 'working :progress percent)
+      (emacsvox-ghostel-test--settle-report))
+    (should (equal emacsvox-ghostel-test--speech
+                   '("Retained terminal status: Working" "45 percent" "55 percent"
+                     "96 percent" "100 percent" "10 percent")))))
+
+(ert-deftest emacsvox-ghostel-program-attention ()
+  "Speak fixed reasons once, retaining the application text for explicit review."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel-test--report 'working :progress 41)
+    (emacsvox-ghostel-test--report 'blocked :kind 'permission :msg "First question")
+    (emacsvox-ghostel-test--settle-report)
+    (emacsvox-ghostel-test--report 'blocked :kind 'permission :app "App" :title "Build"
+                                  :msg (propertize "Write\nfile?" 'invisible t))
+    (emacsvox-ghostel-test--settle-report)
+    (should (equal emacsvox-ghostel-test--speech '("Permission requested")))
+    (emacsvox-eat-speak-retained-status)
+    (let ((text (cadr emacsvox-ghostel-test--speech)))
+      (should (equal text "Retained terminal status: App. Build. Permission requested. Write file?"))
+      (should-not (text-property-not-all 0 (length text) 'invisible nil text)))
+    (setq emacsvox-ghostel-test--speech nil)
+    (dolist (kind '(question auth nil))
+      (emacsvox-ghostel-test--report 'blocked :kind kind)
+      (emacsvox-ghostel-test--settle-report))
+    (emacsvox-ghostel-test--report 'done :msg "Private")
+    ;; A focused Ghostel immediately acknowledges a completed root.
+    (emacsvox-ghostel-test--report 'idle)
+    (emacsvox-ghostel-test--settle-report)
+    (emacsvox-ghostel-test--report 'error)
+    (emacsvox-ghostel-test--settle-report)
+    (should (equal emacsvox-ghostel-test--speech
+                   '("Waiting for an answer" "Authentication required" "Waiting for input"
+                     "Task completed" "Task failed")))))
+
+(ert-deftest emacsvox-ghostel-program-verbosity-and-cues ()
+  "Keep routine updates quiet at terse detail and attach cues to the reason."
+  (emacsvox-ghostel-test--terminal
+    (let ((emacsvox-eat-verbosity 'terse)
+          results)
+      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                 (lambda (text _facts _occasion &optional cue policy key)
+                   (push (list text cue policy key) results))))
+        (dolist (state '(working done blocked error))
+          (emacsvox-ghostel-test--report state :progress 90 :kind 'auth)
+          (emacsvox-ghostel-test--settle-report))
+        (should (equal (mapcar #'car results) '("Task failed" "Authentication required")))
+        (should (equal (mapcar #'cadr results) '(warn-user ask-short-question)))
+        (should (equal (mapcar (lambda (call) (nth 2 call)) results) '(ordered replaceable)))
+        (should (equal (nth 3 (cadr results)) (emacsvox-eat--terminal-delivery-key 'status)))))))
+
+(ert-deftest emacsvox-ghostel-program-speech-plans ()
+  "Resolve the reported events through the speech rules before delivery."
+  (require 'emacsvox-aural-provider-workflows)
+  (with-temp-buffer
+    (let ((emacsvox-eat-verbosity 'normal))
+      (cl-letf (((symbol-function 'emacsvox-aural--call-on-submission-lane) #'ignore))
+        (dolist (case '((working "45 percent" replaceable)
+                        (blocked "Permission requested" replaceable)
+                        (done "Task completed" ordered)
+                        (error "Task failed" ordered)))
+          (emacsvox-terminal--record-program
+           "" (list :state (car case) :progress 45 :kind 'permission))
+          (let ((submission (emacsvox-terminal--present-program)))
+            (should (equal (emacsvox-aural-submission-content submission) (cadr case)))
+            (should (eq (emacsvox-aural-submission-lane submission) 'main))
+            (should (eq (emacsvox-aural-submission-delivery-policy submission) (caddr case)))))))))
+
+(ert-deftest emacsvox-ghostel-program-exit ()
+  "Drain explicit results only, even when the last packet has no visible text."
+  (dolist (case '((done "Task completed") (error "Task failed") (working) (blocked)))
+    (emacsvox-ghostel-test--terminal
+      (emacsvox-ghostel-test--report (car case) :progress 58)
+      (emacsvox-ghostel--exit (current-buffer) "finished")
+      (should (equal emacsvox-ghostel-test--speech
+                     (append (cdr case) '("Terminal process exited"))))
+      (should-not emacsvox-terminal--program))))
+
+(ert-deftest emacsvox-ghostel-program-eligibility ()
+  "Respect quiet restoration, field protection, scrolling, pause and focus."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel-test--paint "lab$ ")
+    (setq emacsvox-ghostel-test--speech nil)
+    (let ((ghostel-status-inhibit-notify t))
+      (emacsvox-ghostel-test--report 'blocked :kind 'permission))
+    (should-not emacsvox-terminal--program-timer)
+    (emacsvox-ghostel-test--report 'working :progress 50)
+    (emacsvox-eat-toggle-interpretation-pause)
+    (should-not emacsvox-terminal--program-timer)
+    (emacsvox-ghostel-test--report 'error)
+    (emacsvox-eat-toggle-interpretation-pause)
+    (should-not emacsvox-terminal--program-timer)
+    (setq emacsvox-ghostel-test--speech nil)
+    (let ((emacsvox-eat-autospeak nil))
+      (emacsvox-ghostel-test--report 'done))
+    (should-not emacsvox-terminal--program-timer)
+    (goto-char (point-min))
+    (emacsvox-ghostel-test--report 'working :progress 88)
+    (should-not emacsvox-terminal--program-timer)
+    (goto-char emacsvox-ghostel-test--cursor)
+    (emacsvox-ghostel-test--report 'blocked :kind 'auth)
+    (setq ghostel--password-mode-p t)
+    (emacsvox-ghostel-test--paint "Password: ")
+    (should-not emacsvox-terminal--program-timer)
+    (emacsvox-ghostel-test--report 'error :msg "Private")
+    (should-not emacsvox-terminal--program)
+    (setq ghostel--password-mode-p nil)
+    (emacsvox-ghostel-test--report 'working :progress 30)
+    (let ((source (current-buffer)))
+      (save-window-excursion
+        (switch-to-buffer "*scratch*")
+        (with-current-buffer source (emacsvox-ghostel-test--settle-report))))
+    (should-not emacsvox-ghostel-test--speech)))
+
+(ert-deftest emacsvox-ghostel-program-cancel ()
+  "An explicit review, Stop, expired destination or new process ends pending speech."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel-test--report 'blocked :kind 'question)
+    (emacsvox-eat-speak-retained-status)
+    (should-not emacsvox-terminal--program-timer)
+    (setq emacsvox-ghostel-test--speech nil)
+    (emacsvox-ghostel-test--report 'error)
+    (let ((this-command 'tts-stop)) (emacsvox-eat--before-command))
+    (should-not emacsvox-terminal--program-timer)
+    (emacsvox-ghostel-test--report 'done)
+    (cl-letf (((symbol-function 'emacsvox-eat--origin-current-p) (lambda (_) nil)))
+      (emacsvox-ghostel-test--settle-report))
+    (emacsvox-ghostel-test--report 'working :progress 75)
+    (let ((timer emacsvox-terminal--program-timer))
+      (emacsvox-ghostel--start)
+      (apply (timer--function timer) (timer--args timer)))
+    (should-not emacsvox-terminal--program)
+    (should-not emacsvox-ghostel-test--speech)))
+
+(ert-deftest emacsvox-ghostel-program-background ()
+  "Coalesce a monitored alert with a redraw without voicing its identity."
+  (emacsvox-ghostel-test--terminal
+    (let ((source (current-buffer)) cues)
+      (cl-letf (((symbol-function 'emacsvox-icon) (lambda (icon) (push icon cues))))
+        (save-window-excursion
+          (switch-to-buffer "*scratch*")
+          (with-current-buffer source
+            (emacsvox-ghostel-test--report 'error)
+            (should-not emacsvox-eat--background-output-timer)
+            (setq-local emacsvox-eat-monitor-background-output t emacsvox-eat-autospeak nil)
+            (emacsvox-ghostel-test--report 'working :progress 68)
+            (should-not emacsvox-eat--background-output-timer)
+            (emacsvox-ghostel-test--report 'blocked :kind 'permission :app "Private" :msg "Send?")
+            (should (timerp emacsvox-eat--background-output-timer))
+            (emacsvox-ghostel-test--paint "New output")
+            (let ((timer emacsvox-eat--background-output-timer))
+              (cancel-timer timer)
+              (apply (timer--function timer) (timer--args timer)))
+            (should (equal cues '(more)))
+            (should-not emacsvox-ghostel-test--speech)))
+        (emacsvox-eat--window-selection-changed (selected-window))
+        (should (equal emacsvox-ghostel-test--speech '("One unread terminal output burst")))
+        (emacsvox-eat-speak-retained-status)
+        (should (string-suffix-p "Private. Permission requested. Send?"
+                                 (car (last emacsvox-ghostel-test--speech))))))))
+
+(ert-deftest emacsvox-ghostel-program-frozen-review ()
+  "Keep a copy of the visible task's message while the live program changes."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel-test--paint "running")
+    (emacsvox-ghostel-test--report 'blocked :kind 'question :msg "Keep changes?")
+    (let* ((source (current-buffer)) (review (emacsvox-eat-review-screen)))
+      (unwind-protect
+          (progn
+            (with-current-buffer source (emacsvox-ghostel-test--report 'done))
+            (with-current-buffer review
+              (emacsvox-eat-speak-retained-status)
+              (should (string-suffix-p "Waiting for an answer. Keep changes?"
+                                       (car (last emacsvox-ghostel-test--speech))))))
+        (when (buffer-live-p review) (kill-buffer review))))))
+
+(ert-deftest emacsvox-ghostel-program-notification ()
+  "Keep desktop notifications visible without repeating the message aloud."
+  (emacsvox-ghostel-test--terminal
+    (let ((emacsvox-speak-messages t)
+          (source (current-buffer))
+          (original (lambda (title body) (list title body emacsvox-speak-messages))))
+      (should (equal (emacsvox-ghostel--notify original "App" "Notice") '("App" "Notice" t)))
+      (save-window-excursion
+        (switch-to-buffer "*scratch*")
+        (with-current-buffer source
+          (should (equal (emacsvox-ghostel--notify original "App" "Private") '("App" "Private" nil)))
+          (emacsvox-ghostel-test--report 'blocked :kind 'permission :msg "Allow?")))
+      ;; Ghostel defers its notification.  It can arrive after switching back.
+      (should (equal (emacsvox-ghostel--notify original "App" "Allow?") '("App" "Allow?" nil)))
+      (should emacsvox-speak-messages))))
+
+(ert-deftest emacsvox-ghostel-program-and-visible-progress ()
+  "Prefer a report to its matching bare percentage and keep surrounding output."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel-test--report 'working :progress 35)
+    (emacsvox-ghostel-test--paint "Progress 35%")
+    (emacsvox-ghostel-test--settle-report)
+    (emacsvox-ghostel-test--paint "Progress 35%\nStep 35% finished\nContinue? ")
+    (should (equal emacsvox-ghostel-test--speech
+                   '("35 percent" "Step 35% finished\nContinue? ")))))
 
 (provide 'emacsvox-ghostel-tests)
 ;;; emacsvox-ghostel-tests.el ends here

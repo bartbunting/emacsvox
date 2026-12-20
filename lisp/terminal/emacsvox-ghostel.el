@@ -37,6 +37,9 @@
 (require 'emacsvox-eat-review)
 (require 'emacsvox-ghostel-display)
 (defvar ghostel-password-prompt-functions)
+(defvar ghostel-program-status)
+(defvar ghostel-status-inhibit-notify)
+(defvar emacsvox-speak-messages)
 (defvar ghostel--pending-redraw)
 (defvar ghostel--redraw-timer)
 (defvar ghostel--process)
@@ -48,6 +51,8 @@
 (defvar ghostel--term-cols)
 (defvar ghostel--term-rows)
 (declare-function ghostel-alt-screen-p "ghostel" ())
+(declare-function ghostel-status-app "ghostel-status" (id &optional records))
+(declare-function ghostel-status-reporting-p "ghostel-status" ())
 (declare-function ghostel--line-mode-input-text "ghostel-line-mode" ())
 
 (defvar-local emacsvox-ghostel--active nil
@@ -95,6 +100,53 @@
       (and (bound-and-true-p ghostel--password-handled-cursor)
            (equal ghostel--cursor-pos ghostel--password-handled-cursor))))
 
+(defun emacsvox-ghostel--current-task ()
+  "Prefer a waiting task or a new result to progress from its parent."
+  (let ((root (assoc "" ghostel-program-status))
+        (latest (car ghostel-program-status)))
+    (or (seq-find (lambda (item) (eq (plist-get (cdr item) :state) 'blocked))
+                  ghostel-program-status)
+        (and (memq (plist-get (cdr latest) :state) '(done error)) latest)
+        (and (not (eq (plist-get (cdr root) :state) 'idle)) root)
+        (seq-find (lambda (item) (not (eq (plist-get (cdr item) :state) 'idle)))
+                  ghostel-program-status))))
+
+(defun emacsvox-ghostel--program-change (id old new)
+  "Observe the change from OLD to NEW for Ghostel task ID."
+  (when emacsvox-ghostel--active
+    (emacsvox-eat--check-origin)
+    (cond
+     ((emacsvox-ghostel--protected-p) (emacsvox-terminal--clear-program))
+     ;; A focused Ghostel acknowledges a result immediately.  The root
+     ;; becomes idle, then the prompt removes that idle record.  Keep the
+     ;; result for speech and review until the next command starts.
+     ((and (equal id (plist-get emacsvox-terminal--program :id))
+           (memq (plist-get new :state) '(idle nil))
+           (or (memq (plist-get old :state) '(done error))
+               (and (null new) (emacsvox-terminal--program-result-p emacsvox-ghostel--status))))
+      nil)
+     (t
+      (let* ((entry (emacsvox-ghostel--current-task))
+             (record (copy-sequence (cdr entry))))
+        (when (and entry (not (string-empty-p (car entry)))
+                   (not (plist-get record :app)) (fboundp 'ghostel-status-app))
+          (setq record (plist-put record :app (ghostel-status-app (car entry)))))
+        ;; OSC 9;4 can say that progress paused without requesting input.
+        (when (and (eq (plist-get record :state) 'blocked)
+                   (fboundp 'ghostel-status-reporting-p) (not (ghostel-status-reporting-p)))
+          (setq record (plist-put record :kind 'paused)))
+        (emacsvox-terminal--program-update
+         (car entry) record (bound-and-true-p ghostel-status-inhibit-notify)))))))
+
+(defun emacsvox-ghostel--notify (original &rest arguments)
+  "Let ORIGINAL show desktop notifications without echoing background text.
+Ghostel can fall back to displaying ARGUMENTS in the echo area.  Leave
+the display and desktop backend intact while the reader owns speech."
+  (if (and emacsvox-ghostel--active
+           (or emacsvox-terminal--program (not (emacsvox-eat--foreground-p))))
+      (let ((emacsvox-speak-messages nil)) (apply original arguments))
+    (apply original arguments)))
+
 (defun emacsvox-ghostel--anchor-row (cursor)
   "Track new output from the beginning of the input row at CURSOR."
   (emacsvox-terminal--anchor (save-excursion (goto-char cursor) (pos-bol))))
@@ -123,6 +175,7 @@
                 ;; Ghostel owns the password question.  Resume at the
                 ;; first reply row, keeping the question in scrollback.
                 (emacsvox-eat--cancel-quiescence)
+                (emacsvox-terminal--clear-program)
                 (emacsvox-eat--forget-input-echo 'protected)
                 (emacsvox-ghostel--anchor-row cursor))
                ((not (emacsvox-ghostel--blank-resize-p cursor))
@@ -202,6 +255,7 @@ requesting a paint, so its current screen can still show the old prompt."
   (emacsvox-terminal--setup)
   (add-hook 'ghostel-pre-spawn-hook #'emacsvox-ghostel--start nil t)
   (add-hook 'ghostel-bell-functions #'emacsvox-terminal--bell 90 t)
+  (add-hook 'ghostel-program-status-functions #'emacsvox-ghostel--program-change nil t)
   (add-hook 'ghostel-command-start-functions #'emacsvox-ghostel--started nil t)
   (add-hook 'ghostel-command-finish-functions #'emacsvox-ghostel--finished nil t)
   (add-hook 'ghostel-exit-functions #'emacsvox-ghostel--exit nil t))
@@ -213,6 +267,8 @@ requesting a paint, so its current screen can still show the old prompt."
     (setq emacsvox-ghostel--bindings (list (cons 'emacsvox-ghostel--active map))))
   (add-to-list 'emulation-mode-map-alists 'emacsvox-ghostel--bindings)
   (add-hook 'ghostel-mode-hook #'emacsvox-ghostel--setup)
+  (when (fboundp 'ghostel-default-notify)
+    (advice-add 'ghostel-default-notify :around #'emacsvox-ghostel--notify))
   (advice-add 'ghostel-make-terminal :filter-return #'emacsvox-ghostel--bridge)
   (advice-add 'ghostel-end-terminal :after #'emacsvox-ghostel--end-bridge)
   (advice-add 'ghostel--redraw-now :after #'emacsvox-ghostel--after-redraw)
@@ -234,6 +290,9 @@ requesting a paint, so its current screen can still show the old prompt."
       (when (and (derived-mode-p 'ghostel-mode) (not emacsvox-ghostel--active))
         (emacsvox-ghostel--setup)
         ;; Make review available immediately without speaking old output.
+        (when (bound-and-true-p ghostel-program-status)
+          (let ((ghostel-status-inhibit-notify t))
+            (emacsvox-ghostel--program-change nil nil nil)))
         (when-let* ((cursor (emacsvox-ghostel--cursor))
                     ((not (emacsvox-ghostel--protected-p))))
           (emacsvox-ghostel--observe-prompt (emacsvox-ghostel--prompt-bounds cursor) nil)

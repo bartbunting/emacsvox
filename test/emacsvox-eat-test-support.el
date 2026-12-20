@@ -44,6 +44,7 @@
                   "terminal/emacsvox-eat-mc.el"
                   "terminal/emacsvox-eat-dialogue.el"
                   "terminal/emacsvox-eat-patch.el"
+                  "terminal/emacsvox-eat-program.el"
                   "terminal/emacsvox-eat-presentation.el"
                   "terminal/emacsvox-eat-repl.el"
                   "terminal/emacsvox-eat-activity.el"

@@ -304,6 +304,7 @@ terminal/emacsvox-eat-mc-dialogue.elc \
 terminal/emacsvox-eat-mc.elc \
 terminal/emacsvox-eat-dialogue.elc \
 terminal/emacsvox-eat-patch.elc \
+terminal/emacsvox-eat-program.elc \
 terminal/emacsvox-eat-presentation.elc \
 terminal/emacsvox-eat-repl.elc \
 terminal/emacsvox-eat-activity.elc \
@@ -585,7 +586,9 @@ terminal/emacsvox-eat-patch.elc: terminal/emacsvox-eat-prompt.elc
 terminal/emacsvox-eat-activity.elc: terminal/emacsvox-eat-presentation.elc terminal/emacsvox-eat-finder.elc terminal/emacsvox-eat-mixer.elc \
 terminal/emacsvox-eat-lifecycle.elc terminal/emacsvox-eat-htop.elc terminal/emacsvox-eat-mc.elc \
 terminal/emacsvox-eat-dialogue.elc terminal/emacsvox-eat-patch.elc terminal/emacsvox-eat-pager.elc terminal/emacsvox-eat-repl.elc
-terminal/emacsvox-eat-presentation.elc: terminal/emacsvox-eat-render.elc terminal/emacsvox-eat-focus.elc
+terminal/emacsvox-eat-program.elc: terminal/emacsvox-eat-clock.elc terminal/emacsvox-eat-output.elc
+terminal/emacsvox-eat-presentation.elc: terminal/emacsvox-eat-render.elc terminal/emacsvox-eat-focus.elc \
+terminal/emacsvox-eat-program.elc
 terminal/emacsvox-eat-tmux.elc: terminal/emacsvox-eat-focus.elc terminal/emacsvox-eat-layout.elc
 terminal/emacsvox-eat-gnu-screen.elc: terminal/emacsvox-eat-focus.elc terminal/emacsvox-eat-layout.elc
 terminal/emacsvox-eat-mux.elc: terminal/emacsvox-eat-tmux.elc terminal/emacsvox-eat-gnu-screen.elc
@@ -596,7 +599,7 @@ terminal/emacsvox-eat-review.elc: terminal/emacsvox-eat-core.elc
 terminal/emacsvox-eat.elc: \
 terminal/emacsvox-eat-installation.elc \
 terminal/emacsvox-eat-core.elc terminal/emacsvox-eat-input.elc terminal/emacsvox-eat-review.elc
-terminal/emacsvox-ghostel-display.elc: terminal/emacsvox-eat-render.elc
+terminal/emacsvox-ghostel-display.elc: terminal/emacsvox-eat-render.elc terminal/emacsvox-eat-program.elc
 terminal/emacsvox-ghostel.elc: terminal/emacsvox-ghostel-display.elc \
 terminal/emacsvox-eat-input.elc terminal/emacsvox-eat-review.elc
 

@@ -585,6 +585,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-eat-paste:: Recognise multiline input in rendered EAT cells.
 * emacsvox-eat-patch:: Read Git staging decisions in EAT.
 * emacsvox-eat-presentation:: EAT status and output presentation.
+* emacsvox-eat-program:: Interpret reported terminal program status.
 * emacsvox-eat-progress:: Recognise progress in rendered EAT rows.
 * emacsvox-eat-prompt:: Recognise visible terminal prompts.
 * emacsvox-eat-question:: Terminal questions and answer boundaries.

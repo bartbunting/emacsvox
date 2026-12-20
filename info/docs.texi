@@ -1,7 +1,7 @@
 @c Auto-generated, do not hand-edit.
 @c Generator Emacs: GNU Emacs 31.0.90
 @c Manifest: lisp/Makefile OBJECTS via documentation-modules.
-@c Modules: 432 loaded; 0 intentionally omitted.
+@c Modules: 433 loaded; 0 intentionally omitted.
 @c Loaded: aural/emacsvox-aural-compatibility-voice.elc aural/emacsvox-aural-compiler.elc aural/emacsvox-aural-concrete.elc aural/emacsvox-aural-description.elc aural/emacsvox-aural-explanation.elc
 @c Loaded: aural/emacsvox-aural-history.elc aural/emacsvox-aural-inspection.elc aural/emacsvox-aural-planner.elc aural/emacsvox-aural-preview.elc aural/emacsvox-aural-profile-service.elc
 @c Loaded: aural/emacsvox-aural-provider-markdown.elc aural/emacsvox-aural-provider-notmuch.elc aural/emacsvox-aural-provider-org-srs.elc aural/emacsvox-aural-provider-org.elc aural/emacsvox-aural-provider-workflows.elc
@@ -73,22 +73,22 @@
 @c Loaded: terminal/emacsvox-eat-gnu-screen.elc terminal/emacsvox-eat-htop.elc terminal/emacsvox-eat-input.elc terminal/emacsvox-eat-installation.elc terminal/emacsvox-eat-interaction.elc
 @c Loaded: terminal/emacsvox-eat-layout.elc terminal/emacsvox-eat-lifecycle.elc terminal/emacsvox-eat-marked-prompt.elc terminal/emacsvox-eat-mc-dialogue.elc terminal/emacsvox-eat-mc.elc
 @c Loaded: terminal/emacsvox-eat-mixer.elc terminal/emacsvox-eat-mux.elc terminal/emacsvox-eat-nano-display.elc terminal/emacsvox-eat-nano.elc terminal/emacsvox-eat-output.elc
-@c Loaded: terminal/emacsvox-eat-pager.elc terminal/emacsvox-eat-paste.elc terminal/emacsvox-eat-patch.elc terminal/emacsvox-eat-presentation.elc terminal/emacsvox-eat-progress.elc
-@c Loaded: terminal/emacsvox-eat-prompt.elc terminal/emacsvox-eat-question.elc terminal/emacsvox-eat-render.elc terminal/emacsvox-eat-repl.elc terminal/emacsvox-eat-review.elc
-@c Loaded: terminal/emacsvox-eat-scheduler.elc terminal/emacsvox-eat-screen.elc terminal/emacsvox-eat-session.elc terminal/emacsvox-eat-shell.elc terminal/emacsvox-eat-tmux.elc
-@c Loaded: terminal/emacsvox-eat-vim-display.elc terminal/emacsvox-eat-vim.elc terminal/emacsvox-eat.elc terminal/emacsvox-ghostel-display.elc terminal/emacsvox-ghostel.elc
-@c Loaded: ui/emacsvox-aural-change-feedback.elc ui/emacsvox-aural-doctor.elc ui/emacsvox-aural-editor.elc ui/emacsvox-aural-feature-fragments.elc ui/emacsvox-aural-feedback-details.elc
-@c Loaded: ui/emacsvox-aural-home.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-overrides.elc ui/emacsvox-aural-profiles.elc ui/emacsvox-aural-recent-feedback.elc
-@c Loaded: ui/emacsvox-aural-semantics.elc ui/emacsvox-aural-sound-packs.elc ui/emacsvox-aural-ui.elc ui/emacsvox-aural-voice-bulk.elc ui/emacsvox-aural-voice-context.elc
-@c Loaded: ui/emacsvox-aural-voice-editor.elc ui/emacsvox-aural-voice-engine-controls.elc ui/emacsvox-aural-voice-menu.elc ui/emacsvox-aural-voice-palettes.elc ui/emacsvox-aural-voice-workbench-apply.elc
-@c Loaded: ui/emacsvox-aural-voice-workbench-library.elc ui/emacsvox-aural-voice-workbench-preview.elc ui/emacsvox-aural-voice-workbench-routing.elc ui/emacsvox-aural-voice-workbench-views.elc ui/emacsvox-aural-voice-workbench.elc
-@c Loaded: ui/emacsvox-capitalization.elc ui/emacsvox-caps-lock-settings.elc ui/emacsvox-indentation.elc ui/emacsvox-interaction.elc ui/emacsvox-line-cues.elc
-@c Loaded: ui/emacsvox-mail-quote-settings.elc ui/emacsvox-muggles-ui.elc ui/emacsvox-omnivox-components.elc ui/emacsvox-output-settings.elc ui/emacsvox-reading-settings.elc
-@c Loaded: ui/emacsvox-settings-changes.elc ui/emacsvox-settings-integrations.elc ui/emacsvox-settings-workflows.elc ui/emacsvox-settings.elc ui/emacsvox-sound-library.elc
-@c Loaded: ui/emacsvox-spelling.elc ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc ui/emacsvox-tree-settings.elc ui/emacsvox-voice-languages.elc
-@c Loaded: ui/emacsvox-welcome.elc ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc ui/omnivox-espeak-variants.elc ui/omnivox-library.elc
-@c Loaded: ui/omnivox-output-devices.elc ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc voices/emacsvox-aural-voice-drafts.elc voices/emacsvox-aural-voice-editing.elc
-@c Loaded: voices/emacsvox-aural-voice-runtime.elc voices/voice-defs.elc
+@c Loaded: terminal/emacsvox-eat-pager.elc terminal/emacsvox-eat-paste.elc terminal/emacsvox-eat-patch.elc terminal/emacsvox-eat-presentation.elc terminal/emacsvox-eat-program.elc
+@c Loaded: terminal/emacsvox-eat-progress.elc terminal/emacsvox-eat-prompt.elc terminal/emacsvox-eat-question.elc terminal/emacsvox-eat-render.elc terminal/emacsvox-eat-repl.elc
+@c Loaded: terminal/emacsvox-eat-review.elc terminal/emacsvox-eat-scheduler.elc terminal/emacsvox-eat-screen.elc terminal/emacsvox-eat-session.elc terminal/emacsvox-eat-shell.elc
+@c Loaded: terminal/emacsvox-eat-tmux.elc terminal/emacsvox-eat-vim-display.elc terminal/emacsvox-eat-vim.elc terminal/emacsvox-eat.elc terminal/emacsvox-ghostel-display.elc
+@c Loaded: terminal/emacsvox-ghostel.elc ui/emacsvox-aural-change-feedback.elc ui/emacsvox-aural-doctor.elc ui/emacsvox-aural-editor.elc ui/emacsvox-aural-feature-fragments.elc
+@c Loaded: ui/emacsvox-aural-feedback-details.elc ui/emacsvox-aural-home.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-overrides.elc ui/emacsvox-aural-profiles.elc
+@c Loaded: ui/emacsvox-aural-recent-feedback.elc ui/emacsvox-aural-semantics.elc ui/emacsvox-aural-sound-packs.elc ui/emacsvox-aural-ui.elc ui/emacsvox-aural-voice-bulk.elc
+@c Loaded: ui/emacsvox-aural-voice-context.elc ui/emacsvox-aural-voice-editor.elc ui/emacsvox-aural-voice-engine-controls.elc ui/emacsvox-aural-voice-menu.elc ui/emacsvox-aural-voice-palettes.elc
+@c Loaded: ui/emacsvox-aural-voice-workbench-apply.elc ui/emacsvox-aural-voice-workbench-library.elc ui/emacsvox-aural-voice-workbench-preview.elc ui/emacsvox-aural-voice-workbench-routing.elc ui/emacsvox-aural-voice-workbench-views.elc
+@c Loaded: ui/emacsvox-aural-voice-workbench.elc ui/emacsvox-capitalization.elc ui/emacsvox-caps-lock-settings.elc ui/emacsvox-indentation.elc ui/emacsvox-interaction.elc
+@c Loaded: ui/emacsvox-line-cues.elc ui/emacsvox-mail-quote-settings.elc ui/emacsvox-muggles-ui.elc ui/emacsvox-omnivox-components.elc ui/emacsvox-output-settings.elc
+@c Loaded: ui/emacsvox-reading-settings.elc ui/emacsvox-settings-changes.elc ui/emacsvox-settings-integrations.elc ui/emacsvox-settings-workflows.elc ui/emacsvox-settings.elc
+@c Loaded: ui/emacsvox-sound-library.elc ui/emacsvox-spelling.elc ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc ui/emacsvox-tree-settings.elc
+@c Loaded: ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc ui/omnivox-espeak-variants.elc
+@c Loaded: ui/omnivox-library.elc ui/omnivox-output-devices.elc ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc voices/emacsvox-aural-voice-drafts.elc
+@c Loaded: voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc voices/voice-defs.elc
 @c Omitted: none.
 @node Emacsvox Commands And Options
 
@@ -260,6 +260,7 @@ This chapter documents a total of 1792 commands and 279 options.
 * emacsvox-eat-paste:: Recognise multiline input in rendered EAT cells.
 * emacsvox-eat-patch:: Read Git staging decisions in EAT.
 * emacsvox-eat-presentation:: EAT status and output presentation.
+* emacsvox-eat-program:: Interpret reported terminal program status.
 * emacsvox-eat-progress:: Recognise progress in rendered EAT rows.
 * emacsvox-eat-prompt:: Recognise visible terminal prompts.
 * emacsvox-eat-question:: Terminal questions and answer boundaries.
@@ -10465,6 +10466,14 @@ answer. A local echo alone does not advance the interaction.
 EAT status and output presentation.
 Load `emacsvox-eat' rather than requiring this module directly.
 
+@node emacsvox-eat-program
+@section emacsvox-eat-program
+
+A program can report its state without changing any terminal cells.
+Keep one bounded report for inspection.  Only a state, a reason and
+a percentage can contribute to automatic feedback.  Terminal adapters
+identify the relevant task and translate their own protocol events.
+
 @node emacsvox-eat-progress
 @section emacsvox-eat-progress
 
@@ -10849,7 +10858,9 @@ Speak the latest retained or explicitly frozen title/directory change.
 @findex emacsvox-eat-speak-retained-status
 
 @format
-Speak the latest retained or explicitly frozen terminal status row.
+Read the current program report or the last retained terminal status.
+In Ghostel this includes any message the program sent with its report.
+In frozen review read the status captured with that screen.
 @end format
 @end deffn
 
@@ -18979,7 +18990,6 @@ remains available as an optional image-acquisition route.
 @item C-e C-o
 @kindex C-e C-o
 @end table
-
 @findex emacsvox-ocr
 
 @format

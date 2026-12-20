@@ -142,5 +142,120 @@
           (should (equal speech '("two, PID 26, CPU 1.2 percent, memory 0.5 percent")))
           (ghostel-end-terminal))))))
 
+(defun emacsvox-ghostel-test--wait-for-report ()
+  "Let Ghostel's paint and the report callback finish, even across a GC."
+  (let ((deadline (+ (float-time) 3)))
+    ;; The native module defers callbacks until it leaves the parser.
+    (accept-process-output nil .01)
+    (while (and (or ghostel--redraw-timer emacsvox-terminal--program-timer
+                    emacsvox-eat--quiescence-timer)
+                (< (float-time) deadline))
+      (accept-process-output nil .02))
+    (should-not emacsvox-terminal--program-timer)
+    (should-not emacsvox-eat--quiescence-timer)))
+
+(ert-deftest emacsvox-ghostel-native-program-status ()
+  "Follow both protocols without a repaint or a duplicate on acknowledgement."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((emacsvox-eat-autospeak t)
+            (emacsvox-eat-verbosity 'normal)
+            (ghostel-status-auto-acknowledge 'seen)
+            (ghostel-notification-functions nil)
+            speech)
+        (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                   (lambda (text &rest _) (push text speech))))
+          (ghostel-make-terminal (current-buffer) :size '(54 . 8) :send #'ignore)
+          (ghostel-write-output "\e]9;4;1;46\e\\")
+          (emacsvox-ghostel-test--wait-for-report)
+          (should (equal speech '("46 percent")))
+          (ghostel-write-output "\e]9;4;4;46\e\\")
+          (emacsvox-ghostel-test--wait-for-report)
+          (should (equal (car speech) "Progress paused"))
+          (ghostel-write-output "\e]9;4;0;\e\\")
+          (ghostel-write-output "\e]7501;state=working:progress=78\e\\")
+          (ghostel-write-output
+           (concat "\e]7501;state=blocked:kind=permission:app=Demo:msg="
+                   (base64-encode-string "Publish?" t) "\e\\"))
+          (ghostel-write-output "\e]9;4;1;94\e\\")
+          (emacsvox-ghostel-test--wait-for-report)
+          (should (equal (reverse speech) '("46 percent" "Progress paused" "Permission requested")))
+          (execute-kbd-macro (kbd "C-e q t"))
+          (should (equal (car speech) "Retained terminal status: Demo. Permission requested. Publish?"))
+          (setq speech nil)
+          (ghostel-write-output "\e]7501;state=done:app=Demo\e\\")
+          (emacsvox-ghostel-test--wait-for-report)
+          (should (equal speech '("Task completed")))
+          (ghostel-write-output "\e]7501;state=clear\e\\")
+          (ghostel-write-output "\e]9;4;1;69\e\\")
+          (accept-process-output nil .01)
+          (should (timerp emacsvox-terminal--program-timer))
+          (ghostel-end-terminal)
+          (should-not emacsvox-terminal--program-timer)
+          (should-not emacsvox-terminal--program)
+          (should (equal speech '("Task completed"))))))))
+
+(ert-deftest emacsvox-ghostel-native-program-tasks ()
+  "Keep a child request available across progress updates from its parent."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((emacsvox-eat-autospeak t)
+            (emacsvox-eat-verbosity 'normal)
+            (ghostel-notification-functions nil)
+            speech)
+        (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                   (lambda (text &rest _) (push text speech))))
+          (ghostel-make-terminal (current-buffer) :size '(54 . 8) :send #'ignore)
+          (ghostel-set-program-status '(("" :state working :app "Build" :progress 35)) t)
+          (emacsvox-ghostel-test--wait-for-report)
+          (should-not speech)
+          (ghostel-write-output
+           (concat "\e]7501;state=blocked:id=step:kind=question:msg="
+                   (base64-encode-string "Continue?" t) "\e\\"))
+          (ghostel-write-output "\e]7501;state=working:progress=67:app=Build\e\\")
+          (emacsvox-ghostel-test--wait-for-report)
+          (should (equal speech '("Waiting for an answer")))
+          (execute-kbd-macro (kbd "C-e q t"))
+          (should (equal (car speech) "Retained terminal status: Build. Waiting for an answer. Continue?"))
+          (setq speech nil)
+          (ghostel-write-output "\e]7501;state=error:id=step\e\\")
+          (emacsvox-ghostel-test--wait-for-report)
+          (should (equal speech '("Task failed")))
+          (ghostel-end-terminal))))))
+
+(ert-deftest emacsvox-ghostel-native-program-and-shell ()
+  "Use one result when the program and a marked shell return agree."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((prompt "\e]133;A\aLab$ \e]133;B\a")
+            (emacsvox-eat-autospeak t)
+            (emacsvox-eat-prompt-feedback 'text)
+            (ghostel-notification-functions nil)
+            speech)
+        (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                   (lambda (text &rest _) (push text speech))))
+          (ghostel-make-terminal (current-buffer) :size '(54 . 8) :send #'ignore)
+          (emacsvox-ghostel-test--render prompt)
+          ;; Batch Emacs may not report focus.  Exercise both the automatic
+          ;; acknowledgement and a terminal retaining its own final record.
+          (dolist (acknowledge '(seen nil))
+            (let ((ghostel-status-auto-acknowledge acknowledge)
+                  (emacsvox-eat-verbosity (if acknowledge 'normal 'verbose)))
+              (cl-letf (((symbol-function 'ghostel-buffer-focused-p) (lambda (_) t)))
+                (dolist (pair '(("error" 1 "Task failed") ("done" 0 "Task completed")))
+                  (setq speech nil)
+                  (emacsvox-ghostel-test--render
+                   (concat "run\r\n\e]133;C\a"
+                           (format "\e]7501;state=%s\e\\\e]133;D;%d\a" (car pair) (cadr pair))
+                           prompt))
+                  (emacsvox-ghostel-test--wait-for-report)
+                  (should (equal (reverse speech) (list (caddr pair) "Lab$ ")))
+                  (execute-kbd-macro (kbd "C-e q t"))
+                  (should (equal (car speech) (concat "Retained terminal status: " (caddr pair))))))))
+          (ghostel-end-terminal))))))
+
 (provide 'emacsvox-ghostel-native)
 ;;; emacsvox-ghostel-native.el ends here
