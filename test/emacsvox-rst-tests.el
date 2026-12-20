@@ -24,10 +24,6 @@
     rst-forward-indented-block
     rst-adjust
     rst-adjust-section-title
-    rst-compile-find-conf
-    rst-compile-pdf-preview
-    rst-compile-pseudo-region
-    rst-compile-slides-preview
     rst-display-adornments-hierarchy
     rst-toc
     rst-toc-mode-goto-section
@@ -233,6 +229,78 @@
                         (list 'operation-started (if success 'operation-completed
                                                     'operation-failed))))))
           (setq-default compilation-directory old-directory))))))
+
+(ert-deftest emacsvox-rst-preview-checks-conversion-status ()
+  "Keep the converter's error and reserve Done for a confirmed result."
+  (skip-unless (and (executable-find "sh") (not (get-buffer "*pseudoxml*"))))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (rst-mode)
+      (insert "Original line")
+      (let ((shell-file-name (executable-find "sh"))
+            (emacsvox-speak-messages t) (inhibit-message nil))
+        (unwind-protect
+            (dolist (status '(1 0))
+              (let* ((rst-compile-toolsets
+                      (list (list 'pseudoxml (format "exit %d" status) ".xml" nil)))
+                     (out (emacsvox-test--command-output #'rst-compile-pseudo-region)))
+                (should-not (string-search "Original line" (car out)))
+                (when (and (display-graphic-p) (= status 1))
+                  (should (string-search "failed" (car out))))
+                (should (eq (zerop status) (and (string-search "/task-done." (car out)) t)))))
+          (when (get-buffer "*pseudoxml*")
+            (kill-buffer "*pseudoxml*")))))))
+
+(ert-deftest emacsvox-rst-confirm-only-a-found-configuration ()
+  "Keep the original path or nil, without speaking the unrelated source line."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (rst-mode)
+    (insert "Original line")
+    (let* ((buffer-file-name (expand-file-name "test.rst" temporary-file-directory))
+           (config (expand-file-name "docutils.conf" temporary-file-directory))
+           (exists (symbol-function 'file-exists-p)))
+      (dolist (file (list nil config))
+        (cl-letf (((symbol-function 'file-exists-p)
+                   (lambda (name)
+                     (if (equal (file-name-nondirectory name) "docutils.conf")
+                         (equal file name)
+                       (funcall exists name)))))
+          (let ((out (emacsvox-test--command-output
+                      (lambda ()
+                        (interactive)
+                        (should (equal file (call-interactively #'rst-compile-find-conf)))))))
+            (should-not (string-search "Original line" (car out)))
+            (should (eq (and file t) (and (string-search "/task-done." (car out)) t)))))))))
+
+(ert-deftest emacsvox-rst-viewer-launch-is-not-a-successful-conversion ()
+  "A PDF or slide process has no reliable information about the viewer."
+  (require 'emacsvox-test-speech)
+  (skip-unless (executable-find "sh"))
+  (with-temp-buffer
+    (rst-mode)
+    (insert "Original line")
+    (let ((rst-pdf-program "sh")
+          (rst-compile-toolsets '((pdf "sh" ".pdf" nil) (s5 "sh" ".html" nil)))
+          (buffer-file-name (expand-file-name "test.rst" temporary-file-directory))
+          (launches 0) created)
+      (unwind-protect
+          (cl-letf (((symbol-function 'start-process-shell-command)
+                     (lambda (_name _buffer _command) (cl-incf launches)))
+                    ((symbol-function 'make-temp-file)
+                     (let ((make (symbol-function 'make-temp-file)))
+                       (lambda (&rest args)
+                         (let ((file (apply make args)))
+                           (when (equal "rst_el" (car args)) (push file created))
+                           file)))))
+            (dolist (command '(rst-compile-pdf-preview rst-compile-slides-preview))
+              (let ((out (emacsvox-test--command-output command)))
+                (should-not (string-search "Original line" (car out)))
+                (should-not (string-search "/task-done." (car out)))))
+            (should (= 2 launches)))
+        (mapc #'delete-file created)))))
 
 (provide 'emacsvox-rst-tests)
 ;;; emacsvox-rst-tests.el ends here

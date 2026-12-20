@@ -92,15 +92,31 @@
     (target
      '(rst-adjust
        rst-adjust-section-title
-       rst-compile-find-conf
-       rst-compile-pdf-preview
-       rst-compile-pseudo-region
-       rst-compile-slides-preview
        rst-display-adornments-hierarchy))
   (eval
    `(emacsvox-rst--define-after-advice ,target
       (emacsvox-icon 'task-done)
       (emacsvox-speak-line))))
+
+;; The PDF and slide commands only launch a process.  Its last
+;; operation removes a temporary file, so even a failed conversion
+;; can return status zero.  Leave regular builds to compilation-mode.
+
+(defun emacsvox-rst--preview-result (status)
+  "Confirm the pseudo-XML conversion only on a successful STATUS."
+  (when (and (ems-interactive-p 'rst-compile-pseudo-region) (equal status 0))
+    (emacsvox-icon 'task-done))
+  status)
+
+(advice-add 'rst-compile-pseudo-region :filter-return #'emacsvox-rst--preview-result)
+
+(defun emacsvox-rst--config-result (file)
+  "Confirm an explicit configuration file search only when it found FILE."
+  (when (and (ems-interactive-p 'rst-compile-find-conf) file)
+    (emacsvox-icon 'task-done))
+  file)
+
+(advice-add 'rst-compile-find-conf :filter-return #'emacsvox-rst--config-result)
 
 (defun emacsvox-rst--title-copy (target title)
   "Return TITLE with explicit speech marks from its link TARGET."
