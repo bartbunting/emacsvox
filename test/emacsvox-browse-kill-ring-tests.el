@@ -25,18 +25,6 @@
     (pcase-let ((`(,target ,function . ,_) entry))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-browse-kill-ring-feedback-is-target-aware ()
-  "Only the matching interactive command produces feedback."
-  (let ((ems--interactive-fn-name 'browse-kill-ring-forward)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events))))
-      (emacsvox--advice-browse-kill-ring-previous-after)
-      (emacsvox--advice-browse-kill-ring-forward-after))
-    (should (equal (nreverse events) '(line select-object)))))
-
 (defmacro emacsvox-test--with-kill-ring-browser (items &rest body)
   "Display ITEMS in a temporary kill ring browser and run BODY."
   (declare (indent 1))
@@ -122,6 +110,53 @@
               (should paste)
               (should (eq 'browse-kill-ring
                           (plist-get (emacsvox-aural-concrete-plan-context paste) :module))))))))))
+
+(ert-deftest emacsvox-browse-kill-ring-navigation-identifies-actual-moves ()
+  "Check duplicate entries and the first, last and empty boundaries."
+  (emacsvox-test--with-kill-ring-browser '("Blue" "Blue")
+    (browse-kill-ring)
+    (dolist (key '("p" "n" "n" "p" "p" "p"))
+      (let* ((from (browse-kill-ring-target-overlay-at (point) t))
+             (out (emacsvox-test--command-output (key-binding key)))
+             (to (browse-kill-ring-target-overlay-at (point) t))
+             (wire (car out)) (plans (cadr out)))
+        (if (and to (not (eq from to)))
+            (let ((plan (car plans)))
+              (should (string-search "Blue" wire))
+              (should (string-search "/select-object." wire))
+              (should (= 1 (length plans)))
+              (should (eq 'browse-kill-ring
+                          (plist-get (emacsvox-aural-concrete-plan-context plan) :module)))
+              (should (memq 'focus-entered
+                            (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
+              (should (equal (list 'browse-kill-ring 'position (overlay-start to))
+                             (emacsvox-aural-concrete-plan-object-id plan))))
+          (should-not (string-search "/select-object." wire))
+          (should-not (string-search "Blue" wire))))))
+  (emacsvox-test--with-kill-ring-browser nil
+    (browse-kill-ring)
+    (dolist (key '("n" "p"))
+      (should-not (string-search "/select-object."
+                                 (car (emacsvox-test--command-output (key-binding key))))))))
+
+(ert-deftest emacsvox-browse-kill-ring-graphical-search-does-not-replay-a-failed-match ()
+  "Leave a failed search to the browser's own message."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-kill-ring-browser '("Apple" "Blue" "Green")
+    (browse-kill-ring)
+    (dolist (step '(("s" "b" "Blue") ("s" "x" nil) ("r" "a" "Apple") ("r" "x" nil)))
+      (pcase-let* ((`(,key ,letter ,expected) step)
+                   (emacsvox-speak-messages t)
+                   (emacsvox-last-message nil)
+                   (regexp-history nil)
+                   (unread-command-events (append (kbd (concat letter " RET")) '(7 7)))
+                   (wire (car (emacsvox-test--command-output (key-binding key)))))
+        (if expected
+            (progn
+              (should (string-search expected wire))
+              (should (string-search "/select-object." wire)))
+          (should (string-search "No more" wire))
+          (should-not (string-match-p "Apple\\|Blue\\|Green\\|/select-object\\." wire)))))))
 
 (provide 'emacsvox-browse-kill-ring-tests)
 ;;; emacsvox-browse-kill-ring-tests.el ends here

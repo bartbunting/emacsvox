@@ -106,15 +106,32 @@ Two equal entries may have different masks.  Leave the kill ring alone."
   (when (ems-interactive-p 'browse-kill-ring-delete)
     (emacsvox-icon 'delete-object)))
 
-(defun emacsvox--advice-browse-kill-ring-forward-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'browse-kill-ring-forward)
-    (emacsvox-speak-line) (emacsvox-icon 'select-object)))
+(defvar emacsvox-aural-submission-occasion)
+(defvar emacsvox-aural-submission-facts)
+(declare-function browse-kill-ring-target-overlay-at "browse-kill-ring")
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(declare-function emacsvox-aural-compatibility-icon "emacsvox-aural-submission")
 
-(defun emacsvox--advice-browse-kill-ring-previous-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'browse-kill-ring-previous)
-    (emacsvox-speak-line) (emacsvox-icon 'select-object)))
+(defconst emacsvox-browse-kill-ring--moves
+  '(browse-kill-ring-forward browse-kill-ring-previous
+    browse-kill-ring-search-forward browse-kill-ring-search-backward))
+
+(defun emacsvox--advice-browse-kill-ring-move-around (original &rest args)
+  "Report the entry reached by ORIGINAL with ARGS, preserving search failures."
+  (if (not (seq-some #'ems-interactive-p emacsvox-browse-kill-ring--moves))
+      (apply original args)
+    (let ((from (browse-kill-ring-target-overlay-at (point) t)))
+      (prog1 (apply original args)
+        ;; Equal text can occupy several distinct entries.  The browser
+        ;; restores point on a failed search and can move past the list.
+        (when-let* ((to (browse-kill-ring-target-overlay-at (point) t))
+                    ((not (eq from to))))
+          (let ((emacsvox-aural-submission-module 'browse-kill-ring)
+                (emacsvox-aural-submission-occasion 'navigation)
+                (emacsvox-aural-submission-facts '(:events (focus-entered))))
+            (emacsvox-speak--present-physical-line
+             nil (list (emacsvox-aural-compatibility-icon 'select-object))
+             (list 'browse-kill-ring 'position (overlay-start to)))))))))
 
 (defun emacsvox--advice-browse-kill-ring-quit-after (&rest _)
   "speak."
@@ -146,16 +163,6 @@ Two equal entries may have different masks.  Leave the kill ring alone."
   (when (ems-interactive-p 'browse-kill-ring)
     (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
 
-(defun emacsvox--advice-browse-kill-ring-search-forward-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'browse-kill-ring-search-forward)
-    (emacsvox-speak-line) (emacsvox-icon 'select-object)))
-
-(defun emacsvox--advice-browse-kill-ring-search-backward-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'browse-kill-ring-search-backward)
-    (emacsvox-speak-line) (emacsvox-icon 'select-object)))
-
 (defconst emacsvox-browse-kill-ring--advice
   '((browse-kill-ring-setup emacsvox--advice-browse-kill-ring-setup-around :around)
     (browse-kill-ring-undo-other-window
@@ -167,9 +174,9 @@ Two equal entries may have different masks.  Leave the kill ring alone."
     (browse-kill-ring-delete
      emacsvox--advice-browse-kill-ring-delete-after)
     (browse-kill-ring-forward
-     emacsvox--advice-browse-kill-ring-forward-after)
+     emacsvox--advice-browse-kill-ring-move-around :around)
     (browse-kill-ring-previous
-     emacsvox--advice-browse-kill-ring-previous-after)
+     emacsvox--advice-browse-kill-ring-move-around :around)
     (browse-kill-ring-quit
      emacsvox--advice-browse-kill-ring-quit-after)
     (browse-kill-ring-edit
@@ -182,9 +189,9 @@ Two equal entries may have different masks.  Leave the kill ring alone."
      emacsvox--advice-browse-kill-ring-update-after)
     (browse-kill-ring emacsvox--advice-browse-kill-ring-after)
     (browse-kill-ring-search-forward
-     emacsvox--advice-browse-kill-ring-search-forward-after)
+     emacsvox--advice-browse-kill-ring-move-around :around)
     (browse-kill-ring-search-backward
-     emacsvox--advice-browse-kill-ring-search-backward-after))
+     emacsvox--advice-browse-kill-ring-move-around :around))
   "Browse Kill Ring targets and their native advice functions.")
 
 (defun emacsvox-browse-kill-ring--install-advice ()
