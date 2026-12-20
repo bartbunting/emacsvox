@@ -28,6 +28,7 @@
          (helm-google-suggest nil)
          (helm-recenter-top-bottom-other-window (&optional arg))
          (helm-yank-selection (arg))
+         (helm-insert-or-copy (&optional arg))
          (helm-kill-selection-and-quit (arg))))
     (pcase-let ((`(,target ,arguments) entry))
       (should (equal (help-function-arglist target t) arguments)))))
@@ -130,7 +131,8 @@
               (setq-local header-line-format
                           (concat (propertize "Oranges" 'secret private) " Notes")))
             (dolist (helm-buffer-details-flag '(nil t))
-              (dolist (keys (if private '("C-c C-y C-g" "C-u C-c C-y C-g" "C-u C-c C-k" "RET")
+              (dolist (keys (if private '("C-c C-y C-g" "C-u C-c C-y C-g" "C-u C-c C-k"
+                                          "C-u C-c C-i" "RET")
                               '("RET")))
                 (ert-info ((format "Details %s, private %s, keys %s"
                                    helm-buffer-details-flag private keys))
@@ -292,6 +294,53 @@
       (should (equal (mapcar #'emacsvox-aural-concrete-plan-object-id
                              (emacsvox-test--helm-candidates out))
                      '((helm-candidate 0) (helm-candidate 2)))))))
+
+(ert-deftest emacsvox-helm-graphical-insert-and-copy-preserve-each-choice ()
+  "Keep marks on the choices Helm inserts, including a filtered-out one."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (setq-local voice-lock-mode t)
+      (let* ((label (concat "Blue " (propertize "Oranges" 'secret t)
+                            " " (propertize "plum" 'personality 'inaudible)
+                            " " (propertize "pear" 'personality 'voice-animate)))
+             (source (emacsvox-test--helm-source "Fruit" (list label '("Kiwi" . "Lemon"))))
+             (emacsvox-test--helm-accepted nil)
+             ;; Keep the idle update triggered below within this prompt.
+             ;; The next test starts before Helm's normal idle reset.
+             (helm--in-update nil)
+             (helm-map (copy-keymap helm-map))
+             (kill-ring nil) (kill-ring-yank-pointer nil)
+             (interprogram-cut-function nil) (interprogram-paste-function nil))
+        ;; Run Helm's normal idle update between the filter key and the action.
+        (define-key helm-map (kbd "<f9>")
+                    (lambda () (interactive) (helm-check-minibuffer-input)))
+        (pcase-dolist
+            (`(,keys ,expected ,copy)
+             `(("C-c C-i" ,label nil)
+               ("C-u C-c C-i" ,label t)
+               ("M-a C-c C-i" ,(concat label "\nLemon") nil)
+               ("C-SPC C-SPC C-u C-c C-i" ,(concat label "\nLemon") t)
+               ("C-SPC K <f9> C-c C-i" ,label nil)))
+          (ert-info (keys)
+            (erase-buffer)
+            (setq kill-ring (list "Previous") kill-ring-yank-pointer kill-ring)
+            (let ((out (emacsvox-test--helm-run (list source) keys)))
+              (when copy
+                (should (zerop (buffer-size)))
+                (should (equal expected (car kill-ring)))
+                (let ((paste (emacsvox-test--command-output 'yank)))
+                  (should-not (string-search "Oranges" (car paste)))))
+              (should (equal expected (buffer-string)))
+              (should (eq (get-text-property (length label) 'personality) 'voice-animate))
+              (goto-char (point-min))
+              (let ((review (emacsvox-test--command-output 'emacsvox-speak-line)))
+                (should (string-search "Blue" (car review)))
+                (should (string-search "hidden password" (car review)))
+                (should-not (string-search "plum" (car review)))
+                (dolist (part (append out review))
+                  (should-not (string-search "Oranges" (format "%S" part))))))))))))
 
 (provide 'emacsvox-helm-tests)
 ;;; emacsvox-helm-tests.el ends here

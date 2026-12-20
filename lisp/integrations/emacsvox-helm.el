@@ -189,27 +189,49 @@ the selection.  A counted move visits each intermediate row."
     ;; Only the first selection is formatted for copying.  Helm can ask
     ;; for the buffer object again when it closes the prompt.
     (setq emacsvox-helm--copying nil)
-    (if (and (buffer-live-p value) (fboundp 'emacsvox--protect-buffer-name))
-        (let* ((name (buffer-name value))
-               (copy (emacsvox--protect-buffer-name name)))
-          (if (eq name copy) value copy))
-      (emacsvox-helm--marked-label value))))
+    (emacsvox-helm--value-for-copy value helm-selection-overlay)))
 
-(defun emacsvox-helm--marked-label (value)
-  "Restore the marks on a matching label.  A distinct VALUE keeps its own marks."
-  (if-let* (((stringp value))
-            (overlay (bound-and-true-p helm-selection-overlay))
-            (buffer (overlay-buffer overlay))
-            (start (overlay-start overlay))
-            ;; The selection overlay includes the terminating newline.
-            (end (1- (overlay-end overlay)))
-            ((= (- end start) (length value))))
-      (with-current-buffer buffer
-        (if (equal value (buffer-substring-no-properties start end))
-            (emacsvox--text-for-insertion
-             (emacsvox-advice-completion--typed-text value start end))
-          value))
+(defun emacsvox-helm--copy-label (value start end)
+  "Keep speech marks between START and END when the label matches VALUE."
+  (if (and (= (- end start) (length value))
+           (equal value (buffer-substring-no-properties start end)))
+      (emacsvox--text-for-insertion
+       (emacsvox-advice-completion--typed-text value start end))
     value))
+
+(defun emacsvox-helm--value-for-copy (value overlay)
+  "Keep speech marks from OVERLAY on matching text.  Leave distinct values intact."
+  (cond
+   ((and (buffer-live-p value) (fboundp 'emacsvox--protect-buffer-name))
+    (let* ((name (buffer-name value))
+           (copy (emacsvox--protect-buffer-name name)))
+      (if (eq name copy) value copy)))
+   ((and (stringp value) (overlayp overlay))
+    (if-let* ((buffer (overlay-buffer overlay)))
+        (with-current-buffer buffer
+          ;; The selection includes the terminating newline.
+          (emacsvox-helm--copy-label value (overlay-start overlay) (1- (overlay-end overlay))))
+      ;; A filtered-out mark retains its label after the overlay evaporates.
+      (if-let* ((label (overlay-get overlay 'string)) ((stringp label)))
+          (with-temp-buffer
+            (let ((inhibit-modification-hooks t)) (insert label))
+            (emacsvox-helm--copy-label value (point-min) (1- (point-max))))
+        value)))
+   (t value)))
+
+(defvar helm-visible-mark-overlays)
+
+(defun emacsvox-helm--values-for-insertion (values)
+  "Keep speech marks as Helm formats VALUES for insertion or copying.
+Helm passes the same objects it stored on the mark overlays.  Match
+by identity so equal labels can carry different voices and masks."
+  (if (not (ems-interactive-p 'helm-insert-or-copy)) values
+    (with-current-buffer (helm-buffer-get)
+      (mapcar (lambda (value)
+                (let ((mark (cl-find value helm-visible-mark-overlays
+                                     :test #'eq :key (lambda (o) (overlay-get o 'real)))))
+                  (emacsvox-helm--value-for-copy value (or mark helm-selection-overlay))))
+              values))))
 
 (defvar helm-help-default-prompt)
 
@@ -239,6 +261,7 @@ interrupts the line just reached.  Keep other questions audible."
     (helm-recenter-top-bottom-other-window :after
      emacsvox--advice-helm-recenter-top-bottom-other-window-after)
     (helm-help-event-loop :around emacsvox-helm--help-loop)
+    (helm-marked-candidates :filter-return emacsvox-helm--values-for-insertion)
     (helm-get-selection :filter-return emacsvox-helm--selection-for-copy)
     (helm-buffer--show-details :filter-args emacsvox-helm--buffer-label)
     (helm-yank-selection :around emacsvox-helm--copy-around)
