@@ -72,8 +72,7 @@
 
 (ert-deftest emacsvox-terminal-shared-code-uses-the-adapter ()
   "Keep renderer symbols and adapter identity out of shared readers.
-The EAT hook and collector libraries still have emulator-specific entry
-points.  Their shared terminal functions follow the same boundary."
+Keep emulator operations in the corresponding adapter libraries."
   (dolist (item (emacsvox-eat-boundary--forms))
     (let* ((library (car item))
            (name (nth 2 item))
@@ -86,7 +85,8 @@ points.  Their shared terminal functions follow the same boundary."
       (when (or shared
                 (not (memq library '(emacsvox-eat emacsvox-eat-core emacsvox-eat-display
                                      emacsvox-eat-input emacsvox-eat-installation
-                                     emacsvox-eat-render emacsvox-ghostel emacsvox-ghostel-display))))
+                                     emacsvox-eat-render emacsvox-ghostel emacsvox-ghostel-input
+                                     emacsvox-ghostel-display))))
         (dolist (symbol symbols)
           (when (and (symbolp symbol)
                      (or (memq symbol '(emacsvox-eat--adapter emacsvox-ghostel--adapter))
@@ -96,6 +96,37 @@ points.  Their shared terminal functions follow the same boundary."
                      (not (memq symbol '(eat-output-decision eat-separator-content
                                          eat-separator-silent-content))))
             (ert-fail (list library name 'uses-renderer symbol))))))))
+
+(ert-deftest emacsvox-terminal-adapters-load-independently ()
+  "Load the engine and each adapter without the other adapters or packages."
+  (let ((lisp (expand-file-name ".." emacsvox-eat-boundary--directory))
+        (process-environment (copy-sequence process-environment)))
+    (setenv "EMACSLOADPATH" nil)
+    (setenv "TTS_PROGRAM" (expand-file-name "../servers/log-null" lisp))
+    (dolist (entry '(emacsvox-terminal emacsvox-eat emacsvox-ghostel))
+      (ert-info ((symbol-name entry))
+        (with-temp-buffer
+          (unless
+              (zerop
+               (call-process
+                (expand-file-name invocation-name invocation-directory) nil t nil
+                "-Q" "--batch" "-L" lisp "-l" "emacsvox-preamble" "--eval"
+                (prin1-to-string
+                 `(progn
+                      (require ',entry)
+                      (unless (and (featurep 'emacsvox-terminal)
+                                   (commandp 'emacsvox-eat-review-screen)
+                                   (commandp 'emacsvox-eat-toggle-autospeak))
+                        (error "Shared terminal commands missing"))
+                      (dolist (lib '(eat ghostel vterm emacsvox-eat emacsvox-eat-core
+                                     emacsvox-ghostel emacsvox-eat-input emacsvox-eat-render
+                                     emacsvox-eat-display emacsvox-eat-installation
+                                     emacsvox-ghostel-display emacsvox-ghostel-input))
+                        (when (and (featurep lib)
+                                   (not (string-prefix-p ,(symbol-name entry)
+                                                         (symbol-name lib))))
+                          (error "Unexpected terminal dependency %s" lib)))))))
+            (ert-fail (buffer-string))))))))
 
 (defconst emacsvox-eat-boundary--contracts
   '((control
@@ -272,7 +303,7 @@ Profiles split detection, editing and presentation across libraries."
     ;; Each observer accepts buffer positions and returns evidence.
     ;; Only the collector can coordinate two observations of the same row.
     (dolist (observer observers)
-      (should (memq observer (gethash 'emacsvox-eat-render edges)))
+      (should (memq observer (gethash 'emacsvox-terminal-render edges)))
       (dolist (target (gethash observer edges))
         (unless (memq target '(emacsvox-eat-capture emacsvox-eat-output emacsvox-eat-screen))
           (ert-fail (list observer 'depends-on target)))))
@@ -305,7 +336,7 @@ Profiles split detection, editing and presentation across libraries."
               "-l" suite "--eval"
               (prin1-to-string
                `(let ((stats (ert-run-tests-batch ,(format "^emacsvox-eat-%s-" name))))
-                  (dolist (feature '(eat emacsvox emacsvox-eat-activity emacsvox-eat-clock emacsvox-eat-render
+                  (dolist (feature '(eat emacsvox emacsvox-eat-activity emacsvox-eat-clock emacsvox-terminal-render
                                          emacsvox-aural tts-speak))
                     (when (featurep feature) (error "Unexpected dependency %s" feature)))
                   (unless (and (> (ert-stats-total stats) 0)

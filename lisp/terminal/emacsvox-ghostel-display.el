@@ -31,7 +31,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-render)
+(require 'emacsvox-terminal-render)
 (require 'emacsvox-eat-program)
 (declare-function ghostel-cursor-point "ghostel" ())
 (declare-function ghostel-alt-screen-p "ghostel" ())

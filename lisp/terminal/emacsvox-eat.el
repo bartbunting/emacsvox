@@ -61,7 +61,6 @@
 (require 'emacsvox-eat-core)
 (require 'emacsvox-eat-display)
 (require 'emacsvox-eat-input)
-(require 'emacsvox-eat-review)
 (require 'emacsvox-eat-installation)
 
 (defun emacsvox-eat--attach-existing ()

@@ -32,7 +32,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-core)
+(require 'emacsvox-terminal-commands)
 (defvar emacsvox-eat-review-map)
 (declare-function emacsvox-settings-integrations--eat-choose
                   "emacsvox-settings-integrations" (kind &optional context))

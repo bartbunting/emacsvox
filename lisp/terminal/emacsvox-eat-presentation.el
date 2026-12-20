@@ -32,7 +32,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-render)
+(require 'emacsvox-terminal-render)
 (require 'emacsvox-eat-focus)
 (require 'emacsvox-eat-program)
 (eval-when-compile (require 'cl-lib))

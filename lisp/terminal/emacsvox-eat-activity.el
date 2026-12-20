@@ -37,7 +37,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-render)
+(require 'emacsvox-terminal-render)
 (require 'emacsvox-eat-presentation)
 (require 'emacsvox-eat-lifecycle)
 (eval-when-compile (require 'cl-lib))

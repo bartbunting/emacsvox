@@ -48,9 +48,9 @@
           emacsvox-ghostel-test--calls))
 
 (defun emacsvox-ghostel-test--private-symbols ()
-  "Return Ghostel internals referenced by the two adapter libraries."
+  "Return Ghostel internals referenced by the adapter libraries."
   (let (names)
-    (dolist (library '("emacsvox-ghostel" "emacsvox-ghostel-display"))
+    (dolist (library '("emacsvox-ghostel" "emacsvox-ghostel-display" "emacsvox-ghostel-input"))
       (with-temp-buffer
         (insert-file-contents (locate-library (concat library ".el") t))
         (goto-char (point-min))

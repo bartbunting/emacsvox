@@ -18,8 +18,7 @@
 (require 'vterm-module)
 (require 'vterm)
 (require 'emacsvox-vterm)
-(require 'emacsvox-eat-input)
-(require 'emacsvox-eat-review)
+(require 'emacsvox-terminal)
 (require 'emacsvox-terminal-scenarios)
 
 (defvar-local emacsvox-vterm-test--size nil)

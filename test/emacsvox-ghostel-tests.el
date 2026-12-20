@@ -327,6 +327,7 @@
 
 (ert-deftest emacsvox-ghostel-independent-sessions ()
   "An EAT reload preserves Ghostel, and a new bridge drops old results."
+  (require 'emacsvox-eat)
   (emacsvox-ghostel-test--terminal
     (let ((generation emacsvox-eat--generation))
       (emacsvox-eat--invalidate-all-buffer-state)

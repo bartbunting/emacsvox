@@ -1,4 +1,4 @@
-;;; emacsvox-eat-input.el --- EAT interactive input feedback  -*- lexical-binding: t; -*-
+;;; emacsvox-eat-input.el --- Observe EAT keys, modes and line editing  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 1995 -- 2024, T. V. Raman
 ;; Copyright (c) 1994, 1995 by Digital Equipment Corporation.
@@ -27,8 +27,9 @@
 ;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
-;; Input, navigation, deletion, paste, mode, and completion feedback for EAT.
-;; Load `emacsvox-eat' rather than requiring this module directly.
+
+;; Track the commands EAT sends and speak confirmed changes to its draft.
+;; Keep history, paste, password and application bindings local to EAT.
 
 ;;; Code:
 
@@ -83,31 +84,6 @@
 (defun emacsvox-eat--present-history-input ()
   "Present the editable input selected by explicit EAT history navigation."
   (emacsvox-terminal--present-history (emacsvox-eat--line-input-content)))
-
-(defun emacsvox-terminal--present-history (content)
-  "Read the bounded editable CONTENT selected by terminal history navigation."
-  (emacsvox-eat--submit
-   (or content "Empty terminal history input")
-   (emacsvox-eat--facts
-    'command-input 'focus-entered 'history-navigation
-    '(:command-input-origin history))
-   'navigation 'select-object 'replaceable
-   (emacsvox-eat--terminal-delivery-key 'history-navigation)))
-
-(defun emacsvox-eat--present-prompt-navigation ()
-  "Present the line reached by explicit EAT shell-prompt navigation."
-  (let* ((line
-          (car (emacsvox-eat--display-content
-                (line-beginning-position) (line-end-position) nil)))
-         (content (emacsvox-eat--bounded-output (list line))))
-    (emacsvox-eat--submit
-     (if (and content (not (string-empty-p (string-trim content))))
-         content
-       "Blank terminal prompt line")
-     (emacsvox-eat--facts
-      'command-prompt 'focus-entered 'prompt-navigation)
-     'navigation 'item 'replaceable
-     (emacsvox-eat--terminal-delivery-key 'prompt-navigation))))
 
 (defun emacsvox-eat--history-navigation-around (original &rest arguments)
   "Call history command ORIGINAL with ARGUMENTS without redundant messages.
@@ -177,16 +153,6 @@ the recalled input's navigation presentation.  Other messages remain audible."
     (eat-mouse-yank-secondary . "Pasted secondary selection"))
   "Human fallback feedback for EAT terminal paste commands.")
 
-(defun emacsvox-terminal--prepare-paste (text)
-  "End pending edits and identify the expected echo of pasted TEXT."
-  (emacsvox-eat--profile-call :cancel)
-  (emacsvox-eat--output-input-boundary nil t)
-  (emacsvox-terminal--observe-paste text)
-  (emacsvox-eat--resolve-deletion-as-cue)
-  (emacsvox-eat--cancel-completion)
-  (emacsvox-eat--remember-input-row-offset)
-  (emacsvox-eat--reset-editing))
-
 (defun emacsvox-eat--before-terminal-paste (terminal text)
   "Invalidate input feedback in the buffer receiving a paste to TERMINAL.
 Mouse paste commands select their destination just before sending."
@@ -195,16 +161,9 @@ Mouse paste commands select their destination just before sending."
     (emacsvox-terminal--prepare-paste text)))
 
 (defun emacsvox-eat--present-terminal-paste (target &optional text)
-  "Present a paste by TARGET, reading bounded TEXT for keyboard yank."
-  (emacsvox-eat--submit
-   (or (and (eq target 'eat-yank) (stringp text)
-            (emacsvox-eat--bounded-output
-             (split-string (substring-no-properties text) "\n" nil)))
-       (alist-get target emacsvox-eat--yank-labels)
-       "Pasted terminal input")
-   (emacsvox-eat--facts
-    'command-input 'object-changed nil '(:command-input-origin copied))
-   'edit 'yank-object))
+  "Report a paste by TARGET, reading TEXT for an explicit keyboard yank."
+  (emacsvox-terminal--present-paste
+   (alist-get target emacsvox-eat--yank-labels) (and (eq target 'eat-yank) text)))
 
 (defun emacsvox--advice-eat-draft-paste-around (original event)
   "Confirm EVENT only when ORIGINAL inserts text into a live EAT draft.
@@ -368,14 +327,6 @@ reaches this advice."
           '(eat))
   "Current Eat targets that receive native after advice.")
 
-(defun emacsvox-eat--interrupt-for-submit ()
-  "Stop main speech before submitting foreground terminal input."
-  (when (and (emacsvox-terminal--live-p)
-             (not emacsvox-eat--interpretation-paused) (emacsvox-eat--foreground-p))
-    ;; Output chunks remain ordered.  The input boundary, rather than every
-    ;; arriving chunk, makes the preceding response obsolete.
-    (tts-stop)))
-
 (defun emacsvox-eat--empty-alternate-line-p ()
   "Whether an interactive Return is at a live shell prompt with no draft.
 Moving to the input area can send a newline.  Require a matching earlier
@@ -534,99 +485,6 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
   "Record the context for COUNT copies of EVENT before EAT sends them."
   (emacsvox-terminal--prepare-input count (or event last-command-event)))
 
-(defun emacsvox-terminal--prepare-input (count event)
-  "Prepare the active reader for COUNT copies of terminal EVENT."
-  (let* ((tab-p (emacsvox-eat--tab-event-p event))
-         (direction (emacsvox-eat--navigation-direction event))
-         (unit (emacsvox-eat--input-navigation-unit event count))
-         (action (emacsvox-eat--raw-input-action event))
-         (alternate-screen-p
-          (plist-get emacsvox-eat--screen-snapshot :alternate-screen))
-         reply-key plan)
-    (emacsvox-eat--check-origin)
-    (emacsvox-eat--accept-pending-activity emacsvox-eat--screen-snapshot)
-    (setq reply-key (and (not emacsvox-eat--mux-prefix)
-                         (emacsvox-eat--reply-key-p emacsvox-eat--screen-snapshot event count)
-                         (emacsvox-eat--automatic-eligible-p)))
-    (emacsvox-eat--take-mux-request)
-    (unless reply-key
-      (unless (emacsvox-eat--capturing-activity emacsvox-eat--screen-snapshot)
-        (emacsvox-eat--cancel-activity-action))
-      (emacsvox-eat--output-input-boundary
-       (eq action 'submit)
-       (and (not action) (not direction) (not tab-p) (characterp event) (>= event 32))))
-    (unless (memq action emacsvox-eat--deletion-actions)
-      (emacsvox-eat--resolve-deletion-as-cue))
-    (cond
-     ((or emacsvox-eat--interpretation-paused reply-key))
-     ;; A delayed paste can look like a completion list or a history row.
-     ;; Send the key without interpreting a screen still showing input.
-     ((or (eq emacsvox-eat--output-skip-row-p 'protected)
-          (emacsvox-eat--matching-paste-p))
-      (when (and (eq action 'submit) (> (or count 1) 0))
-        (emacsvox-eat--interrupt-for-submit)))
-     ((plist-get emacsvox-eat--screen-snapshot :mux-control)
-      (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit)))
-     ((emacsvox-eat--profile-reader)
-      (when (and (not emacsvox-eat--secure-input-active-p) (not emacsvox-eat--profile-suspended)
-                 (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p))
-        (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit))
-        (emacsvox-eat--when-delivered #'emacsvox-eat--accept-profile-key event count emacsvox-eat--screen-snapshot)))
-     ((emacsvox-eat--capturing-activity emacsvox-eat--screen-snapshot)
-      (emacsvox-eat--cancel-completion)
-      (emacsvox-eat--cancel-deletion)
-      (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit))
-      (let ((activity (plist-get emacsvox-eat--screen-snapshot :activity)))
-        (unless (and (not emacsvox-eat--secure-input-active-p) (emacsvox-eat--foreground-p)
-                     (eq (emacsvox-eat--activity-key activity event action direction count) 'edit)
-                     (or (plist-get activity :direct) (emacsvox-eat--alternate-editing-p))
-                     (not action) (characterp event) (>= event 32)
-                     (emacsvox-eat--record-input event))
-          (emacsvox-eat--take-input-echo))))
-     ((and tab-p (emacsvox-terminal--live-p)
-           (or (not alternate-screen-p)
-               (and (emacsvox-eat--alternate-editing-p)
-                    (emacsvox-eat--raw-input-feedback-eligible-p)
-                    (emacsvox-eat--alternate-shell-input emacsvox-eat--screen-snapshot))))
-      (emacsvox-eat--take-input-echo)
-      (emacsvox-eat--remember-input-row-offset)
-      (emacsvox-eat--capture-completion (emacsvox-terminal--cursor)))
-     ((and (or alternate-screen-p (plist-get emacsvox-eat--screen-snapshot :reader-field))
-           ;; A pending field echo still owns its submission.
-           (not (and emacsvox-eat--recent-input
-                     (<= (float-time) (caddr emacsvox-eat--recent-input))))
-           (setq plan (emacsvox-eat--navigation-plan
-                       emacsvox-eat--screen-snapshot event action direction count))
-           (emacsvox-eat--automatic-eligible-p))
-      (emacsvox-eat--cancel-completion)
-      (emacsvox-eat--reset-editing)
-      (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit))
-      (emacsvox-eat--when-delivered #'emacsvox-eat--start-reader-plan plan))
-     (direction
-      (emacsvox-eat--cancel-completion)
-      (when (and tab-p alternate-screen-p
-                 (not (emacsvox-eat--alternate-editing-p))
-                 (emacsvox-eat--alternate-shell-input emacsvox-eat--screen-snapshot))
-        (emacsvox-eat--diagnose-output
-         'retained (if (eq emacsvox-eat--alternate-screen-editing 'automatic)
-                       'editing-window-unconfirmed 'alternate-editing-off)))
-      (when (and (memq direction '(up down))
-                 (not alternate-screen-p))
-        (emacsvox-eat--remember-input-row-offset))
-      (emacsvox-eat--record-navigation-intent direction unit))
-     (action
-      (emacsvox-eat--cancel-completion)
-      (when (eq action 'submit)
-        (when (> (or count 1) 0)
-          (emacsvox-eat--interrupt-for-submit)
-          (when (= (or count 1) 1) (emacsvox-eat--remember-alternate-submit))
-          (emacsvox-terminal--call :before-submit))
-        (emacsvox-eat--forget-input-row))
-      (emacsvox-eat--reset-editing))
-     (t
-      (emacsvox-eat--cancel-completion)
-      (emacsvox-eat--record-input event)))))
-
 (defun emacsvox--advice-eat-self-input-around
     (original count &optional event)
   "Call ORIGINAL, observing rendered deletion for COUNT copies of EVENT.
@@ -636,26 +494,5 @@ text.  Only unambiguous deletion keys can give a cue on their own."
     (emacsvox-terminal--deliver-input
      count key (lambda () (funcall original count key)))))
 
-(defun emacsvox-terminal--deliver-input (count event send)
-  "Call SEND once and commit COUNT copies of EVENT only after delivery.
-Keep the terminal's encoder, return value and error handling intact."
-  (let* ((action (emacsvox-eat--raw-input-action event))
-         emacsvox-eat--prepared-input serial completed result)
-    (unwind-protect
-        (progn
-          (let ((emacsvox-eat--preparing-input t))
-            (emacsvox-terminal--prepare-input count event))
-          (setq serial (emacsvox-eat--begin-deletion action count emacsvox-eat--mux-prefix)
-                result (funcall send)
-                completed t))
-      (if (and completed (not (emacsvox-eat--check-origin)))
-          (progn
-            (emacsvox-eat--commit-deletion serial)
-            (when-let* ((path (emacsvox-eat--delivered-control-key event action count)))
-              (emacsvox-eat--mux-await-result path)))
-        (emacsvox-eat--cancel-terminal-action)))
-    result))
-
 (provide 'emacsvox-eat-input)
-
 ;;; emacsvox-eat-input.el ends here
