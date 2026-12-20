@@ -34,6 +34,7 @@
 
 (require 'forms)
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
 
 ;;; Forward variable declarations:
 
@@ -166,31 +167,49 @@ Assumes that point is at the front of a field value."
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
-(defun emacsvox--advice-forms-delete-record-after (&rest _)
-  "Cue after interactively deleting a Forms record."
-  (when (ems-interactive-p 'forms-delete-record)
-    (emacsvox-icon 'delete-object)))
+(defun emacsvox-forms--confirm (icon)
+  "Present ICON for a completed Forms operation."
+  (emacsvox-aural-submit-actions
+   :module 'forms :occasion 'state-change :facts '(:events (operation-completed))
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))
+
+(defun emacsvox--advice-forms-delete-record-around (original &rest args)
+  "Confirm a record removed by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'forms-delete-record))
+      (apply original args)
+    (let ((before forms--total-records))
+      (prog1 (apply original args)
+        (when (< forms--total-records before)
+          (emacsvox-forms--confirm 'delete-object))))))
 
 (advice-add
- 'forms-delete-record :after #'emacsvox--advice-forms-delete-record-after
+ 'forms-delete-record :around #'emacsvox--advice-forms-delete-record-around
  '((name . emacsvox)))
 
 (defun emacsvox--advice-forms-insert-record-after (&rest _)
   "Cue after interactively inserting a Forms record."
   (when (ems-interactive-p 'forms-insert-record)
-    (emacsvox-icon 'open-object)))
+    (emacsvox-forms--confirm 'open-object)))
 
 (advice-add
  'forms-insert-record :after #'emacsvox--advice-forms-insert-record-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-forms-save-buffer-after (&rest _)
-  "Cue after interactively saving a Forms buffer."
-  (when (ems-interactive-p 'forms-save-buffer)
-    (emacsvox-icon 'save-object)))
+(defvar emacsvox--batch-save-observer)
+
+(defun emacsvox--advice-forms-save-buffer-around (original &rest args)
+  "Confirm a write to the data file by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'forms-save-buffer))
+      (apply original args)
+    (let* ((data forms--file-buffer)
+           saved
+           (emacsvox--batch-save-observer
+            (lambda () (when (eq (current-buffer) data) (setq saved t)))))
+      (prog1 (apply original args)
+        (when saved (emacsvox-forms--confirm 'save-object))))))
 
 (advice-add
- 'forms-save-buffer :after #'emacsvox--advice-forms-save-buffer-after
+ 'forms-save-buffer :around #'emacsvox--advice-forms-save-buffer-around
  '((name . emacsvox)))
 
 ;;;  smart filters
