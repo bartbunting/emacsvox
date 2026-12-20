@@ -60,6 +60,11 @@
   "Return the displayed states without inspecting any option values."
   (mapcar (lambda (widget) (widget-get widget :custom-state)) custom-options))
 
+(defun emacsvox-custom--settings-file-p ()
+  "Return non-nil when the current buffer visits the customization file."
+  (let ((file (custom-file t)))
+    (and file buffer-file-name (file-equal-p buffer-file-name file))))
+
 (defun emacsvox-custom--change (target original arguments icon text)
   "Confirm an edit or write made by TARGET with ICON and TEXT.
 Call ORIGINAL with ARGUMENTS once.  Customize can return nil whether
@@ -72,10 +77,7 @@ you decline the question or save the settings."
            (emacsvox--batch-save-observer
             (if (not save) emacsvox--batch-save-observer
               (lambda ()
-                (let ((file (custom-file t)))
-                  (when (and file buffer-file-name
-                             (file-equal-p buffer-file-name file))
-                    (setq written t)))))))
+                (when (emacsvox-custom--settings-file-p) (setq written t))))))
       (prog1 (apply original arguments)
         (let ((changed (not (equal before (emacsvox-custom--states)))))
           (when (if save written changed)
@@ -119,18 +121,33 @@ you decline the question or save the settings."
   (emacsvox-icon 'close-object)
   (emacsvox-speak-line))
 
-(dolist
-    (target '(customize-save-customized custom-save-all))
-  (eval
-   `(emacsvox-custom--define-advice ,target :after
-      (emacsvox-icon 'save-object)
-      (message "Saved customizations."))))
+(emacsvox-custom--define-advice custom-save-all :after
+  (emacsvox-icon 'save-object)
+  (message "Saved customizations."))
+
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
+                  (module text facts occasion &optional icon))
+(defvar emacsvox-last-message)
 
 (defun emacsvox--advice-customize-save-customized-around
     (original &rest arguments)
-  "Call ORIGINAL once with speech silenced."
-  (let ((tts-quiet t))
-    (apply original arguments)))
+  "Quiet intermediate messages and confirm each interactive save by ORIGINAL."
+  (let* ((requested (ems-interactive-p 'customize-save-customized))
+         written
+         (emacsvox--batch-save-observer
+          (if (not requested) emacsvox--batch-save-observer
+            (lambda ()
+              (when (emacsvox-custom--settings-file-p) (setq written t))))))
+    (prog1 (let ((tts-quiet t)) (apply original arguments))
+      (when written
+        (let ((text "Saved customizations."))
+          (cl-flet ((report ()
+                      (emacsvox-speak--echo-result
+                       'custom text '(:events (operation-completed))
+                       'state-change 'save-object)))
+            (if (equal (bound-and-true-p emacsvox-last-message) text)
+                (let ((emacsvox-last-message nil)) (report))
+              (report))))))))
 
 (advice-add
  'customize-save-customized :around

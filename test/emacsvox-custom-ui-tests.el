@@ -18,7 +18,6 @@
 
 (defconst emacsvox-test--custom-ui-after-targets
   '(Custom-buffer-done
-    customize-save-customized
     custom-save-all
     customize-group
     customize-browse
@@ -267,6 +266,44 @@ With MULTIPLE, display a second option so Customize asks before edits."
                             (car (emacsvox-test--custom-press "E"))))
      (should-not (get option 'saved-value))
      (should (equal "Blue" (symbol-value option))))))
+
+(ert-deftest emacsvox-custom-ui-session-save-announces-each-write ()
+  "M-x customize-save-customized respects the message setting on each write."
+  (skip-unless (display-graphic-p))
+  (let* ((custom-file (make-temp-file "test-custom-session-" nil ".el"))
+         (user-init-file custom-file)
+         (settings (get 'user 'theme-settings))
+         (option (intern (make-temp-name "test-session-colour-")))
+         pending)
+    (unwind-protect
+        (progn
+          ;; Leave other options awaiting a session save.
+          (mapatoms
+           (lambda (symbol)
+             (dolist (property '(customized-value customized-face
+                                 customized-variable-comment customized-face-comment))
+               (when-let* ((value (get symbol property)))
+                 (push (list symbol property value) pending)
+                 (put symbol property nil)))))
+          (put option 'customized-value '("GreenGrove"))
+          (dolist (speak '(t t nil))
+            (let* ((emacsvox-speak-messages speak)
+                   (out (emacsvox-test--command-output 'customize-save-customized))
+                   (wire (car out)))
+              (should (= 1 (cl-count-if (lambda (line) (string-search "/save-object." line))
+                                         (split-string wire "\n"))))
+              (should (eq speak (and (string-search "Saved customizations." wire) t)))
+              (should (equal "Saved customizations." (current-message)))
+              (when speak
+                (should (eq 'custom (plist-get (emacsvox-aural-concrete-plan-context
+                                                (car (cadr out))) :module))))))
+          (with-temp-buffer
+            (insert-file-contents custom-file)
+            (should (search-forward "GreenGrove" nil t))))
+      (dolist (entry pending) (apply #'put entry))
+      (put 'user 'theme-settings settings)
+      (unintern option obarray)
+      (delete-file custom-file))))
 
 (provide 'emacsvox-custom-ui-tests)
 ;;; emacsvox-custom-ui-tests.el ends here
