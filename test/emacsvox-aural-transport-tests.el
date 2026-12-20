@@ -7108,6 +7108,26 @@ is the default inherited by a newly created TTS scratch buffer."
         (emacsvox-aural-concrete-action-resource cue)))
       (should (emacsvox-aural-concrete-plan-degradations plan)))))
 
+(ert-deftest emacsvox-aural-transport-pulse-waits-for-real-upload-status ()
+  "Exercise the actual subprocess return path before requesting playback."
+  (let* ((success (executable-find "true"))
+         (failure (executable-find "false"))
+         (emacsvox-pactl success)
+         (emacsvox-play-program success)
+         (emacsvox-sounds-owned-samples (make-hash-table :test #'equal))
+         (id "owned-one"))
+    (skip-unless (and success failure))
+    ;; A detached call-process returns nil even for a successful process.
+    (let ((player (emacsvox-sounds-play-concrete-cue "one.ogg" id)))
+      (should (processp player))
+      (should (equal (gethash id emacsvox-sounds-owned-samples) "one.ogg")))
+    (let ((emacsvox-pactl failure))
+      (should (equal id (emacsvox-sounds-ensure-sample "one.ogg" id)))
+      (should-error (emacsvox-sounds-ensure-sample "two.ogg" id))
+      (should-not (gethash id emacsvox-sounds-owned-samples)))
+    (should (equal id (emacsvox-sounds-ensure-sample "two.ogg" id)))
+    (should (equal (gethash id emacsvox-sounds-owned-samples) "two.ogg"))))
+
 (ert-deftest emacsvox-aural-transport-owns-and-releases-pulse-samples ()
   "Only successful Emacsvox uploads are cached and later unloaded."
   (let ((emacsvox-pactl "/usr/bin/pactl")

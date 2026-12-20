@@ -203,11 +203,13 @@ Keys are sample identifiers and values are their concrete resource paths.")
          (gethash sample-id emacsvox-sounds-owned-samples)))
     (unless (equal existing resource)
       (when existing
+        (remhash sample-id emacsvox-sounds-owned-samples)
         (call-process
-         emacsvox-pactl nil 0 nil "unload-sample" sample-id))
+         emacsvox-pactl nil nil nil "unload-sample" sample-id))
+      ;; Playback needs the sample and only a completed upload has a status.
       (let ((status
              (call-process
-              emacsvox-pactl nil 0 nil
+              emacsvox-pactl nil nil nil
               "upload-sample" resource sample-id)))
         (unless (and (integerp status) (zerop status))
           (error
