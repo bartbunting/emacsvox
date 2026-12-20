@@ -326,7 +326,7 @@ suppressed because the aural submission owns audible presentation."
 (defun emacsvox-dired--buffer-summary ()
   "Return a concise voice-preserving summary of the selected Dired buffer."
   (concat
-   (propertize (buffer-name) 'personality 'voice-lighten-medium)
+   (propertize (emacsvox-aural--feedback-buffer-name) 'personality 'voice-lighten-medium)
    ", "
    (propertize
     (downcase
@@ -1201,6 +1201,8 @@ SOURCE-FACTS preserve the selected Dired entry."
          (or emacsvox-aural-module 'dired)
          'replaceable 'lane)))))
 
+(declare-function emacsvox--present-displayed-window "emacsvox-advice-windows")
+
 (defun emacsvox-dired--open-around
     (orig-fun arguments target)
   "Call ORIG-FUN with ARGUMENTS and present TARGET's opened destination."
@@ -1209,11 +1211,13 @@ SOURCE-FACTS preserve the selected Dired entry."
              (filename (dired-get-file-for-visit))
              (directory-p (file-directory-p filename))
              (facts (emacsvox-dired-entry-facts 'entry-opened))
-             (result (apply orig-fun arguments))
-             (destination
-              (emacsvox-dired--opened-destination-buffer result filename)))
-        (emacsvox-dired--present-opened-destination
-         destination source-buffer directory-p facts)
+             (result (apply orig-fun arguments)))
+        ;; A file buffer can exist even if a display rule refused the preview.
+        (if (and (eq target 'dired-display-file) (not (window-live-p result)))
+            (emacsvox--present-displayed-window result 'dired)
+          (emacsvox-dired--present-opened-destination
+           (emacsvox-dired--opened-destination-buffer result filename)
+           source-buffer directory-p facts))
         result)
     (apply orig-fun arguments)))
 

@@ -979,6 +979,63 @@
           (should-not submitted))
       (kill-buffer source))))
 
+(ert-deftest emacsvox-dired-graphical-display-checks-the-returned-window ()
+  "A file can be visited without opening the requested preview."
+  (skip-unless (display-graphic-p))
+  (let* ((directory (make-temp-file "emacsvox-dired-preview-" t))
+         (file (expand-file-name "Orchard.txt" directory))
+         (emacsvox-speak-messages t)
+         listing)
+    (unwind-protect
+        (save-window-excursion
+          (write-region "Apples" nil file nil 'silent)
+          (switch-to-buffer (setq listing (dired-noselect directory)))
+          (delete-other-windows)
+          (should (dired-goto-file file))
+          (let ((display-buffer-alist
+                 '(("Orchard" (display-buffer-no-window) (allow-no-window . t)))))
+            (dotimes (_ 2)
+              (pcase-let ((`(,wire ,plans . ,_)
+                           (emacsvox-test--command-output #'dired-display-file)))
+                (should (get-file-buffer file))
+                (should-not (get-buffer-window (get-file-buffer file)))
+                (should-not (string-search "/open-object." wire))
+                (should (string-search "No window opened" wire))
+                (should (memq 'operation-failed
+                              (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                         :events)))))))
+      (dolist (buffer (list (get-file-buffer file) listing))
+        (when (buffer-live-p buffer) (kill-buffer buffer)))
+      (delete-directory directory t))))
+
+(ert-deftest emacsvox-dired-preserves-the-destination-title-mask ()
+  "The file's own protected title applies to preview and selection."
+  (let* ((directory (make-temp-file "emacsvox-dired-title-" t))
+         (file (expand-file-name "Red Citrus Pie.txt" directory))
+         (emacsvox-speak-messages nil)
+         listing destination)
+    (unwind-protect
+        (save-window-excursion
+          (write-region "Apples" nil file nil 'silent)
+          (switch-to-buffer (setq listing (dired-noselect directory)))
+          (should (dired-goto-file file))
+          (with-current-buffer (setq destination (find-file-noselect file))
+            (setq-local header-line-format
+                        (concat "Red " (propertize "Citrus" 'secret t) " Pie.txt")))
+          (dolist (command '(dired-display-file dired-find-file))
+            (pcase-let ((`(,wire ,_ ,history ,diagnostics)
+                         (emacsvox-test--command-output command)))
+              (should (eq (current-buffer)
+                          (if (eq command 'dired-display-file) listing destination)))
+              (should (get-buffer-window destination))
+              (should (string-search "Red" wire))
+              (should (string-search "Pie.txt" wire))
+              (dolist (text (list wire history diagnostics))
+                (should-not (string-search "Citrus" text))))))
+      (dolist (buffer (list destination listing))
+        (when (buffer-live-p buffer) (kill-buffer buffer)))
+      (delete-directory directory t))))
+
 (ert-deftest emacsvox-dired-real-file-open-submits-one-destination-summary ()
   "A real Dired file visit selects the file and submits one open transaction."
   (let* ((directory (make-temp-file "emacsvox-dired-open-" t))
