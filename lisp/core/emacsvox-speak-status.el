@@ -289,16 +289,20 @@ queue the icon after the stop or play it alone if the message is filtered."
            :interruption-policy (if tts-stop-immediately 'lane 'none))
         (when emacsvox--message-leading-icon (play-cue))))))
 
-(defun emacsvox-speak--status-report (text requested)
+(defun emacsvox-speak--status-report (text requested &optional notify)
   "Display TEXT and speak each REQUESTED inspection once.
+With NOTIFY, keep the notification speaker and its usual key cue.
 Automatic notices still follow the message preference and duplicate filter."
   (if (not requested) (message "%s" text)
-    (let ((emacsvox-speak-messages nil))
+    (let ((key (and notify emacsvox-speak-messages (not inhibit-message)))
+          (emacsvox-speak-messages nil))
       (message "%s" text)
       (setq emacsvox-last-message (emacsvox-aural--feedback-copy text))
       (tts-with-punctuations 'all
         (emacsvox-aural-submit
          text :module (or emacsvox-aural-module 'core) :occasion 'inspection
+         :lane (when notify 'notification)
+         :compatibility-actions (when key (list (emacsvox-aural-compatibility-icon 'key)))
          :delivery-policy 'replaceable :replacement-key 'speaker
          :interruption-policy (or emacsvox-aural-submission-interruption-policy 'lane))))
     text))

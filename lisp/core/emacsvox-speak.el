@@ -1522,7 +1522,9 @@ Argument O specifies overlay."
 (defun emacsvox-speak-spaces-at-point ()
   "Name the white space at point and its position within the run."
   (interactive)
-  (message "%s" (or (emacsvox-speak--spacing-description t) "Hidden text")))
+  (emacsvox-speak--status-report
+   (or (emacsvox-speak--spacing-description t) "Hidden text")
+   (called-interactively-p 'interactive) t))
 
 ;; Make all occurrences of string inaudible
 (defun emacsvox-make-string-inaudible (string)

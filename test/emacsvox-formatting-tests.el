@@ -162,6 +162,37 @@
       (should (equal (call-interactively #'emacsvox-speak-spaces-at-point)
                      (cadr case))))))
 
+(ert-deftest emacsvox-spacing-position-graphical-answers-each-request ()
+  "Read a visible or folded position once per keypress, even with messages off."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-keymap)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "A   B")
+      (overlay-put (make-overlay 3 4) 'invisible t)
+      (let ((command (key-binding (kbd "C-e C-M-SPC")))
+            (inhibit-message nil)
+            (emacsvox-last-message nil))
+        (dolist (emacsvox-speak-messages '(t nil))
+          (pcase-dolist (`(,pos ,expected) '((4 "Space 2 of 2") (3 "Hidden text")))
+            (goto-char pos)
+            (dotimes (_ 2)
+              (let* ((out (emacsvox-test--command-output command))
+                     (wire (car out))
+                     (plan (caadr out)))
+                (should (= pos (point)))
+                (should (equal expected (current-message)))
+                (should (equal expected emacsvox-last-message))
+                (should (= 2 (length (split-string wire expected))))
+                (should (eq emacsvox-speak-messages
+                            (and (string-search "/key." wire) t)))
+                (should (= 1 (length (cadr out))))
+                (should (eq 'inspection
+                            (plist-get (emacsvox-aural-concrete-plan-context plan) :occasion)))
+                (when (= pos 3)
+                  (should-not (string-search "Space 2" (prin1-to-string out))))))))))))
+
 (ert-deftest emacsvox-spacing-count-stops-before-a-folded-org-body ()
   "Count and normalise spaces at a visible heading without opening its body."
   (require 'org)
