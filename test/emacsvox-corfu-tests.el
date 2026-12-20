@@ -354,7 +354,9 @@
 (ert-deftest emacsvox-corfu-empty-insert-closes-natively ()
   "RET without a selected candidate submits one native close action."
   (with-temp-buffer
-    (let ((corfu--candidates '("emacs/"))
+    (let ((completion-in-region--data
+           (with-temp-buffer (list (point-min-marker) (point-max-marker))))
+          (corfu--candidates '("emacs/"))
           (corfu--index -1)
           (corfu--total 1)
           (corfu--metadata nil)
@@ -818,7 +820,6 @@
                       ('heading
                        (should (invisible-p (point)))
                        (should (string-search "MangoS" (car update)))
-                       (should (string-search "MangoSample" (car preview)))
                        (should (string-search "MangoSample" (car accepted))))
                       ('secret
                        (dolist (out (list begin update preview accepted review))
@@ -829,22 +830,24 @@
                          (should-not (string-search "Mango" (car out)))
                          (should (string-search "Sample" (car out))))))
                     (unless (eq kind 'secret)
+                      (should (string-search "MangoSample" (car preview)))
                       (should (string-search "Garden" (car accepted)))
                       (should (string-search "1 of 2" (car accepted)))))
                 (when completion-in-region-mode (corfu-quit))
                 (corfu-mode -1)))))))))
 
 (ert-deftest emacsvox-corfu-suppresses-private-previews-and-acceptance ()
-  "An EWW password or hidden field can update without exposing candidates."
+  "Read visible choices from a fold and protect passwords and secrets."
   (require 'eww)
-  (dolist (kind '(password hidden plain))
+  (dolist (kind '(password secret hidden plain))
     (with-temp-buffer
       (eww-form-text
        `(input ((type . ,(if (eq kind 'password) "password" "text"))
                 (value . "Mango") (size . "20"))))
       (goto-char (+ (point-min) 5))
-      (when (eq kind 'hidden)
-        (overlay-put (make-overlay (point-min) (point-max)) 'invisible t))
+      (when (memq kind '(secret hidden))
+        (overlay-put (make-overlay (point-min) (point-max))
+                     (if (eq kind 'secret) 'secret 'invisible) t))
       (let ((completion-at-point-functions
              (list (lambda () (list (point-min) (point)
                                     '("MangoSample" "MangoSimple")))))
@@ -862,9 +865,13 @@
                 (should completion-in-region-mode)
                 (corfu--update)
                 (call-interactively #'corfu-next)
-                (unless (eq kind 'plain)
-                  (should-not (string-search
-                               "Mango" (or emacsvox-corfu--prev-candidate ""))))
+                (if (memq kind '(password secret))
+                    (progn
+                      (should-not presentations)
+                      (should-not (string-search
+                                   "Mango" (or emacsvox-corfu--prev-candidate ""))))
+                  (should (string-search "MangoSample" (car presentations)))
+                  (setq presentations nil))
                 (call-interactively #'corfu-insert)
                 (should (equal (buffer-substring-no-properties (point-min) (point))
                                "MangoSample"))

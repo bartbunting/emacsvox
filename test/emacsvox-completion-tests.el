@@ -1381,13 +1381,15 @@ Return the inserted text and both queued utterances."
 (ert-deftest emacsvox-completion-graphical-choice-respects-the-field-after-a-callback ()
   "A callback moving point must not extend speech beyond the selected match."
   (skip-unless (display-graphic-p))
-  (dolist (private '(nil hidden stale))
+  (dolist (private '(nil hidden stale-fold stale-secret))
     (save-window-excursion
       (with-temp-buffer
         (switch-to-buffer (current-buffer))
         (insert "Test Man")
         (save-excursion (insert " unrelated tail"))
-        (when private (overlay-put (make-overlay 6 (point-max)) 'invisible t))
+        (when private
+          (overlay-put (make-overlay 6 (point-max))
+                       (if (eq private 'stale-secret) 'secret 'invisible) t))
         (let ((source (current-buffer)) (completion-auto-select t)
               (completion-auto-help t) (completion-cycle-threshold nil)
               (completion-styles '(basic)) (completions-sort 'alphabetical)
@@ -1404,8 +1406,8 @@ Return the inserted text and both queued utterances."
                      (lambda (text) (push (substring-no-properties text) output))))
             (let ((this-command 'completion-at-point)) (call-interactively this-command))
             (should (derived-mode-p 'completion-list-mode))
-            (when (eq private 'stale)
-              ;; The list still contains private matches after the field changes.
+            (when (memq private '(stale-fold stale-secret))
+              ;; A temporary fold can go away while the list remains open.
               (with-current-buffer source
                 (goto-char (point-max))
                 (remove-overlays)))
@@ -1416,7 +1418,8 @@ Return the inserted text and both queued utterances."
             (should (eobp))
             (should (equal (buffer-substring-no-properties (point-min) (point-max))
                            "Test Mango unrelated tail")))
-          (should (equal output (unless private '("Mango")))))))))
+          (should (equal output (unless (memq private '(hidden stale-secret))
+                                  '("Mango")))))))))
 
 (ert-deftest emacsvox-completion-graphical-history-enters-the-list-once ()
   "Selecting history must not read the instructions and remaining rows."
@@ -1711,6 +1714,63 @@ Return the inserted text and both queued utterances."
                                            (format "%S" emacsvox-aural-presentation-history)))))))
       (delete-process tts-speaker-process)
       (mapc #'kill-buffer (list private public)))))
+
+(ert-deftest emacsvox-completion-graphical-choices-have-their-own-visibility ()
+  "Compare automatic preview, explicit review, insertion and line review."
+  (skip-unless (display-graphic-p))
+  (require 'org)
+  (let* ((old (get-buffer "*Completions*"))
+         (completion-auto-select nil) (completion-auto-help 'always)
+         (completions-format 'one-column) (completion-cycle-threshold nil)
+         (completion-styles '(basic)) (emacsvox-speak-messages nil))
+    (when old (with-current-buffer old (rename-buffer " *prior completions*" t)))
+    (unwind-protect
+        (dolist (kind '(heading prefix field secret))
+          (ert-info ((symbol-name kind))
+            (save-window-excursion
+              (with-temp-buffer
+                (switch-to-buffer (current-buffer))
+                (org-mode)
+                (insert "* Fruit Mango\nBody prose\n* Next\n")
+                (goto-char 1)
+                (when (eq kind 'heading) (org-fold-hide-subtree))
+                (end-of-line)
+                (let* ((start (- (point) 5))
+                       (minibuffer-scroll-window nil)
+                       (completion-at-point-functions
+                        (list (lambda () (list start (point) '("MangoApple" "MangoBerry"))))))
+                  (pcase kind
+                    ('prefix (overlay-put (make-overlay start (point)) 'invisible t))
+                    ('field (overlay-put (make-overlay 1 (point-max)) 'invisible t))
+                    ('secret (overlay-put (make-overlay start (+ 3 start)) 'secret t)))
+                  (let* ((open (emacsvox-test--command-output #'completion-at-point))
+                         (review (emacsvox-test--command-output
+                                  #'emacsvox-speak-completions-if-available))
+                         (accepted
+                          (with-selected-window (get-buffer-window "*Completions*")
+                            (goto-char (text-property-not-all
+                                        (point-min) (point-max) 'completion--string nil))
+                            (should-not (invisible-p (point)))
+                            (emacsvox-test--command-output #'choose-completion)))
+                         (line (emacsvox-test--command-output #'emacsvox-speak-line)))
+                    (should (equal (buffer-substring-no-properties start (point)) "MangoApple"))
+                    (if (eq kind 'secret)
+                        (progn
+                          (should (string-search "hidden" (car review)))
+                          (dolist (out (list open review accepted line))
+                            (should-not (string-search "Mango" (format "%S" out))))
+                          (should (string-search "goApple" (car line))))
+                      (dolist (out (list open review))
+                        (should (string-search "Mango" (car out))))
+                      (dolist (out (list accepted line))
+                        (pcase kind
+                          ('heading (should (string-search "MangoApple" (car out))))
+                          ('prefix (should (string-search "Apple" (car out)))
+                                   (should-not (string-search "Mango" (car out))))
+                          ('field (should-not (string-search "Apple" (car out))))))))
+                  (when completion-in-region-mode (completion-in-region-mode -1)))))))
+      (when (get-buffer "*Completions*") (kill-buffer "*Completions*"))
+      (when old (with-current-buffer old (rename-buffer "*Completions*"))))))
 
 (ert-deftest emacsvox-completion-graphical-private-list-away-from-point ()
   "Keep the list private even with point at the public end of a field."

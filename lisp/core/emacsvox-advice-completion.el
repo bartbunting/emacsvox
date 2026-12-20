@@ -175,6 +175,7 @@ masked edit feedback if the replacement is in a password field."
      (when icon (list (emacsvox-aural-compatibility-icon icon))))))
 
 (declare-function emacsvox--extract-kill "emacsvox-advice-editing")
+(declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 
 (defun emacsvox-advice-completion--abbreviation (word)
   "Keep source protection on the WORD Dabbrev quotes or restores.
@@ -427,6 +428,8 @@ the range passed to Emacs without requesting completions a second time."
                                 end (copy-marker finish t)
                                 before (buffer-substring-no-properties beg finish)))
                         (let ((completion-in-region-function complete)
+                              (emacsvox--private-completion-source
+                               (and (emacsvox-aural--masked-completion-p beg finish) source))
                               (emacsvox-advice-completion--provider
                                (and (functionp table) (list source table)))
                               (emacsvox-advice-completion--word-masks
@@ -441,7 +444,9 @@ the range passed to Emacs without requesting completions a second time."
                                  (<= (point-min) start finish (point-max))
                                  (not (equal before
                                              (buffer-substring-no-properties start finish))))))
-              (unless (emacsvox-advice-completion--private-p protected changed)
+              (unless (if changed
+                          (emacsvox-advice-completion--private-p protected t)
+                        (or protected (emacsvox-speak-completion--private-source-p)))
                 (cond
                  ((and changed (< start finish))
                   (tts-with-punctuations (if symbol 'all tts-punctuation-mode)
@@ -523,7 +528,8 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
                                      :compatibility-actions
                                      (list (emacsvox-aural-compatibility-icon icon)))))
                  (if (and (not private) (not (emacsvox-speak-completion--protected-field-p))
-                          (<= (point-min) start) (< start end) (<= end (point-max)))
+                          (<= (point-min) start) (< start end) (<= end (point-max))
+                          (not (emacsvox--insertion-invisible-p start end)))
                      (apply #'emacsvox-aural-submit
                             (emacsvox-aural-source-substring start end) options)
                    (apply #'emacsvox-aural-submit-actions options)))))))))))

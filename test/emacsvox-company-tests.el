@@ -216,14 +216,15 @@
 (ert-deftest emacsvox-company-keeps-hidden-completions-out-of-speech-and-messages ()
   "Company can select and accept a private value without announcing it."
   (require 'eww)
-  (dolist (kind '(password hidden plain))
+  (dolist (kind '(password secret hidden plain))
     (emacsvox-company-test--with-feedback events
       (eww-form-text
        `(input ((type . ,(if (eq kind 'password) "password" "text"))
                 (value . "Mango") (size . "20"))))
       (goto-char (+ (point-min) 5))
-      (when (eq kind 'hidden)
-        (overlay-put (make-overlay (point-min) (point-max)) 'invisible t))
+      (when (memq kind '(secret hidden))
+        (overlay-put (make-overlay (point-min) (point-max))
+                     (if (eq kind 'secret) 'secret 'invisible) t))
       (let (messages)
         (cl-letf (((symbol-function 'message)
                    (lambda (&rest args) (push (apply #'format-message args) messages))))
@@ -231,8 +232,10 @@
           (company-call-frontends 'post-command)
           (company-select-next)
           (company-call-frontends 'post-command)
-          (unless (eq kind 'plain)
-            (should (eq emacsvox-company--last-selection 'closed)))
+          (if (memq kind '(password secret))
+              (should (eq emacsvox-company--last-selection 'closed))
+            (should (equal (car events) '(navigation "MangoSimple")))
+            (setq events nil messages nil emacsvox-last-message nil))
           (call-interactively #'company-complete-selection))
         (should (equal (buffer-substring-no-properties (point-min) (point))
                        "MangoSimple"))
@@ -280,12 +283,12 @@
                    (accepted (emacsvox-test--command-output #'company-complete-selection))
                    (review (emacsvox-test--command-output #'emacsvox-speak-line)))
               (should (equal (buffer-substring-no-properties start (point)) "MangoSimple"))
-              (when (memq kind '(field prefix secret))
-                (should-not (string-search "Mango" (format "%S" (list preview message)))))
+              (if (eq kind 'secret)
+                  (should-not (string-search "Mango" (format "%S" (list preview message))))
+                (unless (eq kind 'choice)
+                  (should (string-search "MangoSimple" (car preview)))))
               (pcase kind
-                ('heading
-                 (should (invisible-p (point)))
-                 (should (string-search "MangoSimple" (car preview))))
+                ('heading (should (invisible-p (point))))
                 ('prefix (should-not (invisible-p start)))
                 ('choice (should-not (string-search "Simple" (format "%S" preview)))))
               (dolist (out (list accepted review))
@@ -300,7 +303,7 @@
 
 (ert-deftest emacsvox-company-does-not-deliver-obsolete-previews ()
   "Accept, change or cancel a choice before its navigation timer fires."
-  (dolist (case '(accept numbered abort deselect private changed))
+  (dolist (case '(accept numbered abort deselect private folded changed))
     (ert-info ((symbol-name case))
       (with-temp-buffer
         (let* ((company-frontends '(emacsvox-company-frontend))
@@ -331,8 +334,9 @@
                   ('deselect
                    (company-set-selection nil)
                    (company-call-frontends 'post-command))
-                  ('private
-                   (overlay-put (make-overlay (point-min) (point)) 'invisible t)
+                  ((or 'private 'folded)
+                   (overlay-put (make-overlay (point-min) (point))
+                                (if (eq case 'private) 'secret 'invisible) t)
                    (company-call-frontends 'post-command))
                   ('changed
                    (emacsvox-aural-submit "Another line" :occasion 'navigation)
@@ -342,13 +346,14 @@
                   (should (equal (buffer-string) (concat "Choose " text))))
                 (pcase case
                   ((or 'abort 'deselect 'private) (should-not writes))
+                  ('folded (should (string-search "Mango" (car writes))))
                   ('changed (should (string-search "Another line" (car writes))))
                   (_ (should (= (length writes) 2))
                      (should (equal (cadr writes) "s\n"))
                      (should (string-search "close-object." (car writes)))
                      (should (string-search (if (eq case 'accept) "Mango" "Choose Orange")
                                             (car writes)))))
-                (unless (eq case 'accept)
+                (unless (memq case '(accept folded))
                   (should-not (string-search "Mango" (string-join writes)))))
             (emacsvox-aural-cancel-pending-deliveries tts-speaker-process)
             (delete-process tts-speaker-process)))))))

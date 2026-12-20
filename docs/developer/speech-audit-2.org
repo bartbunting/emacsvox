@@ -158,6 +158,12 @@ the word in full. Check each part of the inserted range for folds that
 still apply. The original fold stays where it was. When announcing a
 deletion, use the last presentation of the text before it disappeared.
 
+Treat a list of choices and the text being edited as separate views.
+Read the choices you can see even when the original prefix is folded.
+After you accept a choice, check what the editor actually inserted.
+If only the suffix is visible, read the suffix. If the whole result
+is folded, leave it out of speech.
+
 Password fields and explicit secret marks protect the value across
 edits. Keep protected values out of speech, Recent Feedback and
 diagnostics. A voice set to silence controls speech independently of
@@ -2091,6 +2097,13 @@ Reading the list could advance its selection and change what Return
 accepted. The preview now describes the displayed state without moving
 or selecting a candidate.  (=a5fc339f4=)
 
+The standard completion list could call a visible choice “hidden
+completion” because of a fold on the next line. It could also repeat
+a secret earlier in the input. Standard completion, Company and Corfu
+now check the input for explicit masks. A fold on that input leaves
+the visible choices readable. The insertion follows the destination
+as described in [[*How to interpret hidden content][the visibility rule]].
+
 ** Corfu and private fields
 
 Corfu could read a candidate from a protected field during navigation,
@@ -2104,7 +2117,7 @@ the choice to be spoken. Corfu now checks the full input and uses
 the visible part of the actual insertion when you press Tab or
 Return. The annotation and position come from the same choice.
 For a prefix that stays folded or muted, you hear the visible
-suffix.
+suffix. (=d02a85796=)
 
 ** Company and private fields
 

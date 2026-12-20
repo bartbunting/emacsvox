@@ -225,18 +225,21 @@ Stay on the current choice when the search fails."
 
 (defun emacsvox-speak-completion--protected-field-p ()
   "Check the field independently of masks on individual choices."
-  (emacsvox-aural--protected-input-p
+  (emacsvox-aural--masked-input-p
    (and (minibufferp)
         (or minibuffer-completion-table
             (and (fboundp 'emacsvox--buffer-name-prompt-p)
                  (emacsvox--buffer-name-prompt-p))))))
 
 (defun emacsvox-speak-completion--private-source-p ()
-  "Check both sides of point before generating matches or replacing input.
-A fold in a newly inserted candidate protects only the folded part."
-  (or (emacsvox-speak-completion--protected-field-p)
-      (and (minibufferp) (fboundp 'emacsvox--completion-field-mask)
-           (emacsvox--completion-field-mask (point-max)))))
+  "Check the input for masks before generating matches or replacing text."
+  (if (minibufferp)
+      (or (emacsvox-speak-completion--protected-field-p)
+          (and (fboundp 'emacsvox--completion-field-mask)
+               (emacsvox--completion-field-mask (point-max))))
+    (let ((data (and (bound-and-true-p completion-in-region-mode)
+                     (bound-and-true-p completion-in-region--data))))
+      (emacsvox-aural--masked-completion-p (car data) (cadr data)))))
 
 (defun emacsvox-completion-setup-hook ()
   "Set things up for emacsvox."

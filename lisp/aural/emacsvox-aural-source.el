@@ -236,21 +236,27 @@ sides of point for folds as well as the masks checked by
       (and (< (point) (point-max)) (invisible-p (point)))
       (and (> (point) (point-min)) (invisible-p (1- (point))))))
 
-(defun emacsvox-aural--protected-completion-p (start end &optional masks-only)
-  "Check the completion field from START to END for masks and active folds.
-A fold on the newline just beyond the input leaves the choices readable.
-Without a known prefix, check the field around point.  Use MASKS-ONLY
-before an edit whose result will have its own folds."
+(defun emacsvox-aural--completion-range-p (start end)
+  "Check that START and END still delimit input in the current buffer.
+The previous completion can leave markers in another or a closed buffer."
+  (and (or (integerp start)
+           (and (markerp start) (eq (marker-buffer start) (current-buffer))))
+       (or (integerp end)
+           (and (markerp end) (eq (marker-buffer end) (current-buffer))))
+       (<= (point-min) start end (point-max))))
+
+(defun emacsvox-aural--masked-completion-p (start end)
+  "Check the input from START to END for passwords and explicit secrets.
+The candidate list has its own visibility.  If the bounds are unknown,
+check the field around point."
   (or (emacsvox-aural--masked-input-p)
-      (if (and start end (<= (point-min) start) (< start end) (<= end (point-max)))
-          (catch 'protected
-            (while (< start end)
-              (when (or (get-char-property start 'secret)
-                        (emacsvox-aural--password-at-p start)
-                        (and (not masks-only) (invisible-p start)))
-                (throw 'protected t))
-              (setq start (next-char-property-change start end))))
-        (and (not masks-only) (emacsvox-aural--protected-input-p)))))
+      (when (emacsvox-aural--completion-range-p start end)
+        (catch 'masked
+          (while (< start end)
+            (when (or (get-char-property start 'secret)
+                      (emacsvox-aural--password-at-p start))
+              (throw 'masked t))
+            (setq start (next-char-property-change start end)))))))
 
 (defun emacsvox-aural--string-invisible-p (text position)
   "Check visibility in TEXT at POSITION, preferring a captured source value."

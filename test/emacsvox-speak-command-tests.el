@@ -55,8 +55,12 @@
                     ((symbol-function 'emacsvox-speak-line) #'ignore))
             (switch-to-buffer reference)
             (insert "draft")
-            (with-output-to-temp-buffer "*Completions*"
-              (display-completion-list '("alpha" "beta")))
+            ;; Completion mode can still hold markers from a closed buffer.
+            (let ((completion-in-region-mode t)
+                  (completion-in-region--data
+                   (with-temp-buffer (list (point-min-marker) (point-max-marker)))))
+              (with-output-to-temp-buffer "*Completions*"
+                (display-completion-list '("alpha" "beta"))))
             (let ((window (get-buffer-window "*Completions*")))
               (should (window-live-p window))
               (with-selected-window window
@@ -1302,7 +1306,7 @@
            (emacsvox-delayed-phonetic-mode nil)
            (emacsvox-use-icons nil))
       (unwind-protect
-          (dolist (kind '(password hidden plain))
+          (dolist (kind '(password secret hidden plain))
             (save-window-excursion
               (with-temp-buffer
                 (switch-to-buffer (current-buffer))
@@ -1310,8 +1314,9 @@
                  `(input ((type . ,(if (eq kind 'password) "password" "text"))
                           (value . "Man") (size . "24"))))
                 (goto-char 4)
-                (when (eq kind 'hidden)
-                  (overlay-put (make-overlay 1 (point-max)) 'invisible t))
+                (when (memq kind '(secret hidden))
+                  (overlay-put (make-overlay 1 (point-max))
+                               (if (eq kind 'secret) 'secret 'invisible) t))
                 (setq-local completion-at-point-functions
                             (list (lambda () (list 1 (point) '("Mango" "Manila")))))
                 (let ((this-command 'completion-at-point) last-command
@@ -1337,7 +1342,7 @@
                     (emacsvox-speak-char t)
                     (should (member (get-text-property (point) 'completion--string)
                                     '("Mango" "Manila")))
-                    (if (eq kind 'plain)
+                    (if (memq kind '(plain hidden))
                         (progn (should (member "M" reports))
                                (should (member "Manila" reports)))
                       (should (member "hidden completion" reports))

@@ -97,7 +97,7 @@
 
 (defun emacsvox-company--protected-p ()
   "Check the input before presenting a choice or its documentation."
-  (emacsvox-aural--protected-completion-p (emacsvox-company--prefix-start) (point)))
+  (emacsvox-aural--masked-completion-p (emacsvox-company--prefix-start) (point)))
 
 (defun emacsvox-company--candidate-facts (event index)
   "Describe a Company candidate at INDEX for EVENT."
@@ -165,7 +165,7 @@
   "Remember CANDIDATE's index while ORIGINAL clears the list and runs hooks."
   (let* ((start (emacsvox-company--prefix-start))
          (emacsvox-company--private-completion
-          (emacsvox-aural--protected-completion-p start (point) t))
+          (emacsvox-aural--masked-completion-p start (point)))
          (emacsvox-company--input
           (when (and start (< start (point)))
             (emacsvox-advice-completion--abbreviation (buffer-substring start (point)))))
