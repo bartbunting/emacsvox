@@ -342,5 +342,48 @@ With MULTIPLE, display a second option so Customize asks before edits."
         (unintern parent obarray)
         (unintern child obarray)))))
 
+(ert-deftest emacsvox-custom-ui-sensitive-values-stay-editable-and-out-of-speech ()
+  "Mask only the option's value, including on review after an edit."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-widget)
+  (save-window-excursion
+    (let ((option (intern (make-temp-name "test-harvest-")))
+          (custom-buffer-style 'links)
+          (use-dialog-box nil)
+          buffer)
+      (unwind-protect
+          (progn
+            (put option 'custom-tag "Harvest")
+            (put option 'custom-type '(choice (const nil) (string :tag "Fruit")))
+            (put option 'standard-value '(nil))
+            (put option 'emacsvox-sensitive t)
+            (set option "Oranges")
+            (let* ((unread-command-events (append (symbol-name option) '(13 7 7)))
+                   (out (emacsvox-test--command-output 'customize-option)))
+              (should (eq major-mode 'Custom-mode))
+              (setq buffer (current-buffer))
+              (should (string-search "Harvest" (car out)))
+              (should-not (string-search "Oranges" (prin1-to-string out))))
+            (goto-char (point-min))
+            (search-forward "Oranges")
+            (let ((field (widget-field-at (1- (point)))))
+              (should (equal "Oranges" (widget-value field)))
+              (insert "Pears")
+              (should (equal "OrangesPears" (widget-value field)))
+              (should (looking-back "OrangesPears" (pos-bol)))
+              (backward-char)
+              (dolist (command '(emacsvox-speak-line
+                                 emacsvox-widget-summarize-widget-under-point
+                                 emacsvox-widget-summarize-parent))
+                (let ((out (emacsvox-test--command-output command)))
+                  (should (string-match-p "hidden" (car out)))
+                  (should-not (string-match-p "Oranges\\|Pears" (prin1-to-string out))))))
+            (should (equal "Oranges" (symbol-value option))))
+        (when (buffer-live-p buffer)
+          (with-current-buffer buffer
+            (set-buffer-modified-p nil)
+            (let ((kill-buffer-query-functions nil)) (kill-buffer buffer))))
+        (unintern option obarray)))))
+
 (provide 'emacsvox-custom-ui-tests)
 ;;; emacsvox-custom-ui-tests.el ends here

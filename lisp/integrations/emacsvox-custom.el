@@ -179,6 +179,22 @@ you decline the question or save the settings."
 (defvar emacsvox-aural-submission-module)
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
+(defun emacsvox-custom--protect-field (field &rest _)
+  "Keep a sensitive option's editable FIELD out of speech.
+Customize puts its value first in the list of children.  The other
+children include the comment, which is independent of the value."
+  (when (and (derived-mode-p 'Custom-mode) (not (widget-get field :secret)))
+    (let ((child field) (parent (widget-get field :parent)))
+      (while (and parent (not (eq (widget-type parent) 'custom-variable)))
+        (setq child parent parent (widget-get parent :parent)))
+      (when (and parent (eq child (car (widget-get parent :children)))
+                 (get (widget-get parent :value) 'emacsvox-sensitive))
+        ;; This overlay follows edits.  Widget's own :secret option
+        ;; would replace the displayed characters as well.
+        (overlay-put (widget-get field :field-overlay) 'secret t)))))
+
+(advice-add 'widget-specify-field :after #'emacsvox-custom--protect-field)
+
 (defun emacsvox-custom--open-option (symbol)
   "Read the option Customize displayed for SYMBOL, including aliases."
   (when-let* ((widget (cl-find (indirect-variable symbol) custom-options
