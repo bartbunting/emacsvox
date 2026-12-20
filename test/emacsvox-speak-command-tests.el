@@ -2598,6 +2598,33 @@
           (should (equal "hidden password: Writer"
                          (emacsvox-aural--feedback-buffer-name source))))))))
 
+(ert-deftest emacsvox-speak-status-masks-the-buffer-name-itself ()
+  "Direct name marks apply to feedback even without a matching title."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (header '(nil "Fruit Peaches Basket" "Loading"))
+      (with-temp-buffer
+        (rename-buffer (concat "Fruit " (propertize "Peaches" 'secret t) " Basket"))
+        (switch-to-buffer (current-buffer))
+        (setq-local header-line-format header frame-title-format nil)
+        (insert "The sun is out")
+        (let* ((out (emacsvox-test--command-output #'emacsvox-speak-line))
+               (context (emacsvox-aural-concrete-plan-context (caadr out))))
+          (should (string-search "The sun is out" (car out)))
+          (should (equal (plist-get context :source-buffer-name)
+                         "Fruit hidden password Basket"))
+          (dolist (part (list (nth 2 out) (nth 3 out)))
+            (should-not (string-search "Peaches" part))))
+        (should (get-text-property 6 'secret (buffer-name)))
+        (setq-local header-line-format (propertize "Basket" 'secret t))
+        (should (equal (emacsvox-aural--feedback-buffer-name)
+                       "Fruit hidden password hidden password"))
+        (remove-text-properties 6 13 '(secret nil) (buffer-name))
+        (should (equal (emacsvox-aural--feedback-buffer-name)
+                       "Fruit Peaches hidden password"))
+        (setq-local header-line-format "Basket")
+        (should (equal (emacsvox-aural--feedback-buffer-name) (buffer-name)))))))
+
 (ert-deftest emacsvox-speak-status-graphical-title-phrase ()
   "Protect a complete phrase until it appears unmarked in the same buffer."
   (skip-unless (display-graphic-p))

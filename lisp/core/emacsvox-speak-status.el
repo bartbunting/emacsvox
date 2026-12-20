@@ -730,7 +730,8 @@ Keep the header's protection on every matching field."
   "Separate the name, remaining detail and matching label in HEADER.
 Only a field shown in this title can replace its mask from PRIOR."
   (let* ((name (buffer-name))
-         (base (if (equal name prior) prior name))
+         ;; Keep marks on the buffer name independent of a title's lifetime.
+         (base (if (equal name prior) prior (substring-no-properties name)))
          (case-fold-search nil)
          (pattern (emacsvox-speak--header-name-pattern name))
          (trim (concat emacsvox-speak--header-separator "+"))
@@ -754,12 +755,24 @@ Only a field shown in this title can replace its mask from PRIOR."
            (source (or (car fields) label base)))
       (list source (or (cdr fields) rest) label))))
 
+(defvar-local emacsvox-speak--direct-name nil
+  "Last buffer name with masks supplied directly by its text properties.")
+
+(defun emacsvox-speak--name-masks (name)
+  "Return a copy of NAME carrying just its explicit masks, or nil."
+  (when (or (text-properties-at 0 name) (next-property-change 0 name))
+    (let ((masked (emacsvox-speak--name-with-title-masks name)))
+      (when (text-property-not-all 0 (length name) 'emacsvox-aural--password-source nil masked)
+        masked))))
+
 (defun emacsvox-speak--remember-name (source)
-  "Combine the header's SOURCE with the frame masks and return its speech copy."
-  (when (equal source emacsvox-speak--frame-name)
-    (setq source (copy-sequence source))
-    (pcase-dolist (`(,from ,to ,props) (object-intervals emacsvox-speak--frame-name))
-      (when props (add-text-properties from to props source))))
+  "Combine the header's SOURCE with masks from the buffer name and frame."
+  (setq emacsvox-speak--direct-name (emacsvox-speak--name-masks (buffer-name)))
+  (dolist (masks (list emacsvox-speak--frame-name emacsvox-speak--direct-name))
+    (when (equal source masks)
+      (setq source (copy-sequence source))
+      (pcase-dolist (`(,from ,to ,props) (object-intervals masks))
+        (when props (add-text-properties from to props source)))))
   (let ((title (emacsvox-aural--feedback-copy source)))
     (setq emacsvox-aural--protected-source-name
           (unless (equal title (buffer-name))
@@ -833,6 +846,12 @@ Only a field shown in this title can replace its mask from PRIOR."
 (defun emacsvox-speak--prepare-source-name (name)
   "Protect NAME even if the first command reads text before either title.
 Check literal fields here.  Read dynamic titles only during review."
+  (unless (equal-including-properties emacsvox-speak--direct-name
+                                      (emacsvox-speak--name-masks name))
+    (emacsvox-speak--remember-name
+     (if (equal name emacsvox-speak--header-name)
+         emacsvox-speak--header-name
+       (substring-no-properties name))))
   (when (and header-line-format
              (not (and (equal name (car emacsvox-speak--checked-header))
                        (equal-including-properties header-line-format
