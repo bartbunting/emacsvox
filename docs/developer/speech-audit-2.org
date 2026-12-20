@@ -46,9 +46,10 @@ The [[*Visibility review checks][visibility review checks]] cover the changes th
 The [[*Limits and acceptance][listening checks]] remain open.
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Start with
-   [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]]. Check how shared voices change on acceptance
-   and cycling, then try Consult and Helm. Continue with documents
-   and communication, then development tools, navigation and settings.
+   [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]]. Check Helm positions, marks and action feedback,
+   and revisit [[*Reading Consult choices and destinations][Consult previews]]. Continue with files and everyday
+   speech, documents and communication, then development tools,
+   navigation and settings.
    Compare actual commands with speech plans, voices, sounds, queues
    and replay. Confirm new announcements, voices, tones, icons and
    rule fields before adding them.
@@ -977,6 +978,27 @@ those marks without asking the completion provider to run again.
 Standard completion and Ido both read the full answer when Emacs
 inserts a visible copy.
 
+** Reading individual choices with a marked prefix
+
+When a shared prefix ended in a temporary mask, ordinary completion
+could say “dot” and describe every suggestion as “hidden completion”.
+It confirmed even a public choice with just the sound. The field
+check now distinguishes the input's own protection from the marks
+supplied by suggestions. Read the shared letters with the mask, then
+each displayed and accepted choice with its own marks. A marked
+ending still leaves the public beginning readable. Password fields
+and provider messages keep their own protection. (=34d2143c3=)
+
+Tab could lose voices in the prompt or silence the whole result
+when the last character belonged to a masked word. Keep explicit
+voices and muting on the inserted letters, and read the public part
+of a confirmed completion with the mask on the private part.
+Emacs still receives the original answer. (=4792de306=, =7c4b04d7d=)
+
+The combined graphical run passed 268 tests on Emacs 31 and 267
+on Emacs 30. The latter skipped the Emacs 31 column motion case.
+All 14 password tests passed on both versions.
+
 ** Shared letters in standard completion
 
 When two names began alike, their order could determine whether Tab
@@ -1608,6 +1630,64 @@ The running indicator requested a voice that did not exist. Consult’s
 actual minibuffer glyph now selects Animate. The finished and failed
 glyphs keep Monotone and Lighten. This change does not initiate a new
 announcement.  (=7a9348c57=)
+
+** Replacing pasted text in Consult
+
+All three Consult kill ring commands inserted a choice without the
+usual confirmation. They now use one paste result with the normal
+size limit, including when one command calls another. (=8a631a719=)
+
+Consult version 20261004.957 could leave the mark in the next word.
+In plain Emacs 30 and 31, put point between “Left” and “RightNext”.
+Yank “Yellow”, run ~M-x consult-yank-replace~ and choose “Green”.
+A second replacement with “Blue” produced “LeftGreenBlueext”.
+~M-y~ could also remove part of the existing text. Emacsvox corrects
+the mark only when it can verify the insertion at the previous start
+and the mark lies beyond the new end. After a Consult upgrade, repeat
+both sequences without Emacsvox, including the initial prefix yank.
+Retire the correction when the package consistently keeps the original
+ending and both directions of point and mark.
+
+** Reading Consult choices and destinations
+
+Choosing a line, heading, mark or position register could read
+an explicitly masked or muted word in the prompt. Keep the marks
+on matching text, including in other buffers. A fold in the source
+does not hide text that the prompt actually shows. A diagnostic
+can start partway through a compiler log line. Match the text at
+its marker before applying any protection. (=967c03cb5=, =9efbf0c8a=)
+
+The quick register key and the searchable list both use the result
+of the register action. Inserting a value uses the same limits and
+rectangle handling as ordinary paste. A successful jump reads the
+destination line with the movement cue. (=d2f4455c9=)
+
+Buffer name completion could lose an explicit title mask. Read the
+public part and preserve the extension. After Return, announce the
+destination name and any distinct header once. This includes the
+project buffer and recent file commands. (=9737b961c=, =fde5495b1=)
+
+Choosing a new bookmark used to sound like a jump to the current
+line. Confirm the name Emacs actually stores, including the default
+on empty input. Visiting an existing bookmark reads the destination
+with the selection cue. (=1b702309e=)
+
+A compiler jump submitted the same line twice. One reading could
+cancel the other before playback. The jump hook now owns the line,
+position and focus event. Include the compiler selection cue on
+return from the prompt. Count submissions as well as delivered
+plans in both the source and the compiler log. (=0fe66ed07=)
+
+Graphical checks passed all 30 Consult, bookmark and register tests
+on Emacs 30.2 and 31.0.90. All 11 Consult tests passed with Emacs 31
+byte-code. Listen for prompt closure, the destination cue and the
+first words of the line.
+
+One decision remains for automatic previews. With ~consult-preview-key~
+set to ~any~, ~M-x consult-mark~ followed by Tab and Return can read
+the preview line, the numbered choice and the destination line.
+Check ordinary completion and Vertico separately. Keep explicit
+preview available when deciding which automatic reading to omit.
 
 ** Combobulate positions
 
@@ -2485,6 +2565,19 @@ choice and position with the item sound, including on wrapping.
 A secret mark on a previous choice stays out of the next insertion.
 (=fd2f59a33=)
 
+A voice on shared letters could last after you picked another word.
+While the letters remain shared, a mute on any suggestion takes
+precedence and other voices need agreement. When you accept or
+cycle to a different word, its own voice applies and any original
+typing voice returns. Only the positions and voices need to be
+remembered between replacements. (=d61792f3c=)
+
+Typing a whole word and accepting its identical suggestion bypassed
+the insertion step. A masked or muted ending became audible on line
+review, or even on acceptance. Keep the marks on both the typed text
+and the confirmed choice, including an exact match that completes
+without a popup. Highlighting a choice leaves the typed text intact. (=1832dba7a=)
+
 Graphical checks on this slice used Company, Corfu and ordinary
 completion in fresh Emacs processes. Emacs 31 passed 117 tests.
 Emacs 30 passed 116 and skipped the graphical column motion test.
@@ -2529,6 +2622,12 @@ With message speech on, a deliberate Company step repeats the same
 choice if the selection cannot move. With only one candidate, Company
 may send Down back to the editor. The editor still handles that key.
 (=8cdc84be0=)
+
+Company and ordinary in-buffer completion could keep a mute from the
+first match when you chose another. As in Corfu, a mute on any
+matching word applies to the shared part. Other voices apply where
+all matches agree. A specific choice then supplies its own voices
+alongside the marks on the text you typed. (=1cbc335aa=, =a1106a4ba=)
 
 ** Company documentation
 

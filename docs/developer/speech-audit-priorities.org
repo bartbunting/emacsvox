@@ -145,9 +145,12 @@ Also check =epa=, =forms=, =custom=, =aural-feedback-details=,
 The [[file:speech-audit-2.org::*Icomplete and Fido][Icomplete and Fido checks]] cover opening, navigation, edits,
 acceptance, removal and explicit masks. Listen for timing and cues.
 The [[file:speech-audit-2.org::*Corfu expansion and acceptance][Corfu]] and [[file:speech-audit-2.org::*Company expansion and repeated navigation][Company]] checks cover the input, shared prefixes, selection,
-cycling and protected choices. Check voices on overlapping letters,
-then Consult, Helm, annotations and actions. Compare what Tab
-inserts with what Return accepts.
+cycling and protected choices, including voices on shared letters.
+The [[file:speech-audit-2.org::*Reading Consult choices and destinations][Consult checks]] cover location, register, paste, bookmark, file
+and buffer commands. Revisit automatic preview and try delayed
+searches. In Helm, compare the position with the selected entry,
+including multiple groups, multiline entries and marks. Check
+annotations and actions. Compare Tab insertion and Return.
 Check typing, empty results, a single choice, marks, previews,
 dismissal, delayed updates and repeated movement. Recheck Vertico
 with Orderless in Doom.
