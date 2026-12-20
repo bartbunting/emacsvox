@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'ert-x)
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-explanation)
 (require 'emacsvox-test-speech)
@@ -1952,6 +1953,40 @@
       (delete-process tts-speaker-process)
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory directory t))))
+
+(ert-deftest emacsvox-dired-shortened-name-keeps-only-active-independent-folds ()
+  "Inspect a shortened filename with an independent numeric fold tag."
+  (require 'emacsvox-test-speech)
+  (ert-with-temp-directory directory
+    (let* ((file (expand-file-name "Project-Green-Chapter.txt" directory))
+           (dired-filename-display-length 10) (emacsvox-speak-messages nil))
+      (with-temp-file file (insert "Example"))
+      (dolist (kind '(text overlay))
+        (ert-info ((symbol-name kind))
+          (save-window-excursion
+            (let ((buffer (dired-noselect directory "-l")))
+              (unwind-protect
+                  (progn
+                    (switch-to-buffer buffer)
+                    (should (dired-goto-file file))
+                    (let* ((start (+ (point) 8)) (end (+ start 5))
+                           (overlay (make-overlay start end))
+                           (inhibit-read-only t))
+                      (overlay-put overlay 'priority -1)
+                      (add-to-invisibility-spec 1)
+                      (dolist (tag '(1 9000))
+                        (if (eq kind 'text)
+                            (put-text-property start end 'invisible tag)
+                          (overlay-put overlay 'invisible tag))
+                        (should (eq (get-char-property start 'invisible) 'dired-filename-hide))
+                        (let ((out (emacsvox-test--command-output 'dired-next-line 0)))
+                          (if (= tag 1)
+                              (progn
+                                (should (string-search "hidden text" (car out)))
+                                (should-not (string-search "Green" (prin1-to-string out))))
+                            (should (string-search (file-name-nondirectory file) (car out))))
+                          (should (equal file (dired-get-filename)))))))
+                (kill-buffer buffer)))))))))
 
 (ert-deftest emacsvox-dired-visual-truncation-preserves-the-name ()
   "Two long filenames shortened to the same display must remain distinguishable."

@@ -258,14 +258,18 @@ check the field around point."
               (throw 'masked t))
             (setq start (next-char-property-change start end)))))))
 
+(defun emacsvox-aural--invisible-value-p (value)
+  "Check whether an `invisible' property VALUE hides text in this buffer.
+Wrap a number or marker so `invisible-p' treats it as a tag."
+  (and value (invisible-p (if (integer-or-marker-p value) (list value) value))))
+
 (defun emacsvox-aural--string-invisible-p (text position)
   "Check visibility in TEXT at POSITION, preferring a captured source value."
   (or (get-text-property position emacsvox-aural-source-invisible-property text)
       (and (not (get-text-property
                  position emacsvox-aural--source-visibility-captured-property text))
-           (when-let* ((value (get-text-property position 'invisible text)))
-             ;; An integer given to `invisible-p' denotes a buffer position.
-             (invisible-p (if (integer-or-marker-p value) (list value) value))))))
+           (emacsvox-aural--invisible-value-p
+            (get-text-property position 'invisible text)))))
 
 (defun emacsvox-aural--word-neighbour-p (text position step)
   "Does the next audible character in TEXT need a word separator?

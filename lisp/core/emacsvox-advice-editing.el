@@ -611,11 +611,13 @@ the original properties and lower overlays before allowing explicit review."
          (and fold
               (eq fold (get-char-property pos 'invisible))
               (let ((char-property-alias-alist nil))
-                (not (get-text-property pos 'invisible)))
+                (not (emacsvox-aural--invisible-value-p
+                      (get-text-property pos 'invisible))))
               (cl-every
                (lambda (overlay)
                  (let ((value (overlay-get overlay 'invisible)))
-                   (or (null value) (eq value fold) (not (invisible-p value)))))
+                   (or (eq value fold)
+                       (not (emacsvox-aural--invisible-value-p value)))))
                (overlays-at pos))))))
 
 (defun emacsvox--kill-protection-at (pos)
