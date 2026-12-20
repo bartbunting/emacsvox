@@ -37,6 +37,7 @@
 
 (require 'emacsvox-preamble)
 (require 're-builder)
+(require 'emacsvox-advice-editing)
 
 ;;;  Map faces to personalities 
 (voice-setup-add-map
@@ -45,6 +46,91 @@
    (reb-match-1 voice-overlay-1)
    (reb-match-2 voice-overlay-2)
    (reb-match-3 voice-overlay-3)))
+
+(defvar-local emacsvox-re-builder--marks nil
+  "Printed forms and protected offsets of the target's current expression.
+Keep only positions here.  Putting properties on `reb-regexp' itself
+changes what the Lisp printer inserts and copies.")
+
+(defun emacsvox-re-builder--source-marks ()
+  "Return explicit masks for the expression just accepted by RE Builder."
+  (let* ((mask (string-trim (emacsvox-aural-source-substring (point-min) (point-max))))
+         (end 0) start ranges)
+    (while (setq start (text-property-not-all end (length mask)
+                                             'emacsvox-aural--masked-password nil mask))
+      (setq end (next-single-property-change
+                 start 'emacsvox-aural--masked-password mask (length mask)))
+      (push (cons start end) ranges))
+    (when ranges
+      (let ((raw (string-trim (buffer-substring-no-properties (point-min) (point-max))))
+            (value (reb-target-value 'reb-regexp))
+            forms)
+        (when (eq reb-re-syntax 'rx) (push 'rx forms))
+        (when (stringp value)
+          (when (equal raw (prin1-to-string value)) (push 'read forms))
+          (when (equal raw (concat "\"" value "\"")) (push 'string forms)))
+        (list forms (length mask) ranges)))))
+
+(defun emacsvox-re-builder--remember-marks (&rest _)
+  "Keep the protection of the last expression that parsed successfully."
+  (save-match-data
+    (let ((marks (emacsvox-re-builder--source-marks)))
+      (with-current-buffer reb-target-buffer
+        (setq emacsvox-re-builder--marks marks)))))
+
+(advice-add 'reb-update-regexp :after #'emacsvox-re-builder--remember-marks)
+
+(defun emacsvox-re-builder--protect (marks syntax start end &optional text)
+  "Apply MARKS for SYNTAX to START through END in TEXT or the buffer.
+A change of syntax or quoting may move characters.  If the original
+offsets no longer apply, protect the converted expression as a unit."
+  (when marks
+    (dolist (range (if (and (memq syntax (car marks)) (= (- end start) (cadr marks)))
+                       (caddr marks)
+                     (list (cons 0 (- end start)))))
+      (let ((from (+ start (car range))) (to (+ start (cdr range))))
+        (put-text-property from to 'emacsvox-aural--password-source t text)
+        (emacsvox--overlay-nonsticky from to '(emacsvox-aural--password-source) text)))))
+
+(defun emacsvox-re-builder--check-overlays (&rest _)
+  "Refresh masks applied since RE Builder parsed a valid pattern."
+  (when (and (buffer-live-p reb-target-buffer) (string-empty-p reb-valid-string))
+    (emacsvox-re-builder--remember-marks)))
+
+(advice-add 'reb-quit :before #'emacsvox-re-builder--check-overlays)
+(advice-add 'reb-kill-buffer :before #'emacsvox-re-builder--check-overlays)
+
+(defun emacsvox-re-builder--insert-around (original)
+  "Restore masks when ORIGINAL reinserts the saved expression."
+  (let ((marks (reb-target-value 'emacsvox-re-builder--marks))
+        (start (point)))
+    (prog1 (funcall original)
+      (when marks
+        (with-silent-modifications
+          (save-excursion
+            (skip-chars-backward " \t\r\n" start)
+            (let ((end (point)))
+              (goto-char start)
+              (skip-chars-forward " \t\r\n" end)
+              (emacsvox-re-builder--protect marks reb-re-syntax (point) end))))))))
+
+(advice-add 'reb-insert-regexp :around #'emacsvox-re-builder--insert-around)
+
+(defun emacsvox-re-builder--copy-around (original)
+  "Protect the printed string ORIGINAL hands to both the kill ring and Messages."
+  (let* ((transform kill-transform-function)
+         (kill-transform-function
+          (lambda (text)
+            (let ((kill-transform-function transform)
+                  (marks (reb-target-value 'emacsvox-re-builder--marks)))
+              (emacsvox-re-builder--protect marks 'read 0 (length text) text)
+              (cond ((not transform) text)
+                    ((not marks) (funcall transform text))
+                    (t (emacsvox--filter-kill
+                        0 (length text) (lambda () (funcall transform text)) text)))))))
+    (funcall original)))
+
+(advice-add 'reb-copy :around #'emacsvox-re-builder--copy-around)
 
 ;;;  Speech-enable interactive commands.
 
