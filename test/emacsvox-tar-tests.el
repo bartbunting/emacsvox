@@ -97,7 +97,9 @@
       (insert (tar-header-serialize header t))))
   (insert (make-string 1024 0))
   (goto-char (point-min))
-  (tar-mode)
+  ;; Parse the fixture without sending progress sounds to a local player.
+  (let ((emacsvox-use-icons nil) (emacsvox-speak-messages nil))
+    (tar-mode))
   (setq buffer-read-only nil))
 
 (ert-deftest emacsvox-tar-member-facts-follow-navigation ()
