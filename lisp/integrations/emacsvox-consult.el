@@ -101,11 +101,11 @@
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
 (declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
 
-(defun emacsvox-consult--line-choice (choice)
-  "Keep speech marks from the current line on the matching part of CHOICE.
+(defun emacsvox-consult--line-choice (choice &optional start)
+  "Keep speech marks from START or the current line on matching CHOICE.
 Consult can add a space for a mark at the end or an invisible suffix
 to distinguish duplicate lines.  The choice has its own visibility."
-  (let* ((start (pos-bol)) (end (pos-eol)) (len (- end start)))
+  (let* ((start (or start (pos-bol))) (end (pos-eol)) (len (- end start)))
     (if (or (zerop len)
             (not (string-prefix-p (buffer-substring-no-properties start end) choice)))
         choice
@@ -138,6 +138,19 @@ to distinguish duplicate lines.  The choice has its own visibility."
                      do (goto-char (cdr pos))
                      (setcar tail (emacsvox-consult--line-choice choice)))))))
     choices))
+
+(defun emacsvox-consult--diagnostics (choices)
+  "Keep the marks from each compilation message on its entry in CHOICES."
+  (mapcar
+   (lambda (choice)
+     (if-let* ((pos (get-text-property 0 'consult--candidate choice))
+               ((markerp pos)) (buffer (marker-buffer pos)))
+         (with-current-buffer buffer
+           (save-excursion
+             (goto-char pos)
+             (emacsvox-consult--line-choice choice (point))))
+       choice))
+   choices))
 
 (defun emacsvox-consult--multi-lines (original buffers input callback)
   "Keep speech marks when ORIGINAL returns lines from BUFFERS for INPUT.
@@ -262,6 +275,9 @@ Consult calls CALLBACK with each buffer's matches in turn."
     (when (fboundp target)
       (advice-add target :filter-return #'emacsvox-consult--line-choices
                   '((name . emacsvox)))))
+  (when (fboundp 'consult-compile--candidates)
+    (advice-add 'consult-compile--candidates :filter-return #'emacsvox-consult--diagnostics
+                '((name . emacsvox))))
   (when (fboundp 'consult--line-multi-candidates)
     (advice-add 'consult--line-multi-candidates :around #'emacsvox-consult--multi-lines
                 '((name . emacsvox))))

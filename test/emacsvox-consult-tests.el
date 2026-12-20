@@ -2,6 +2,7 @@
 
 ;;; Code:
 (require 'ert)
+(require 'ert-x)
 (require 'package)
 (package-initialize)
 (require 'consult)
@@ -223,6 +224,41 @@
                  (should (string-match-p (pcase kind
                                            ('rectangle "Red.*Green") ('number "351") (_ "Lime"))
                                          (string-replace "\n" " " wire))))))))))))
+
+(ert-deftest emacsvox-consult-graphical-compiler-choices-protect-the-diagnostic ()
+  "Follow an error to its source or the diagnostic, keeping the marked words private."
+  (skip-unless (display-graphic-p))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (let* ((default-directory (file-name-as-directory directory))
+             (file (expand-file-name "fruit.c" directory))
+             (consult-project-function nil)
+             (compilation-last-buffer nil))
+        (with-temp-file file (insert "Garden\nplum pear\nApple\n"))
+        (unwind-protect
+            (with-temp-buffer
+              (rename-buffer (generate-new-buffer-name "*Garden build*"))
+              (compilation-mode)
+              (let ((inhibit-read-only t))
+                (insert "Compiling\nfruit.c:2:1: error: Blue Oranges\n")
+                (compilation--ensure-parse (point-max))
+                (goto-char 1)
+                (search-forward "Oranges")
+                (put-text-property (match-beginning 0) (match-end 0) 'secret t))
+              (let ((log (current-buffer)))
+                (dolist (prefix '(nil (4)))
+                  (with-temp-buffer
+                    (switch-to-buffer (current-buffer))
+                    (let* ((out (emacsvox-test--consult-command
+                                 'consult-compile-error "TAB RET" prefix))
+                           (target (if prefix log (get-file-buffer file))))
+                      (should (eq target (window-buffer)))
+                      (should (= 2 (line-number-at-pos)))
+                      (should (string-search "hidden password" (car out)))
+                      (should (string-search (if prefix "Blue" "plum pear") (car out)))
+                      (dolist (item out)
+                        (should-not (string-search "Oranges" (format "%S" item)))))))))
+          (when-let* ((buffer (get-file-buffer file))) (kill-buffer buffer)))))))
 
 (ert-deftest emacsvox-consult-graphical-async-indicator-voices ()
   "Resolve the glyph that Consult actually displays in the minibuffer."
