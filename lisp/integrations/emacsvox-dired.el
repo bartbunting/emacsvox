@@ -719,6 +719,76 @@ Use OPERATION, ICON and FALLBACK for the usual direction of the change."
 
 (defvar emacsvox--message-presenter)
 
+(defvar emacsvox-dired--operation-names nil
+  "Protected filenames from the listing before an operation started.")
+
+(defun emacsvox-dired--collect-name-masks ()
+  "Index only rows carrying explicit protection in the current listing.
+A failure can be reported after Dired has redisplayed the directory.
+Use both absolute and listing-relative names without searching the
+whole buffer for each selected file."
+  (when (derived-mode-p 'dired-mode)
+    (save-match-data
+      (save-excursion
+        (let (names)
+          (dolist (property '(secret emacsvox-aural--password-source emacsvox--overlay-secret))
+            (let ((pos (point-min)))
+              (while (< pos (point-max))
+                (if (not (get-char-property pos property))
+                    (setq pos (next-single-char-property-change pos property))
+                  (goto-char pos)
+                  (setq pos (1+ (line-end-position)))
+                  (when-let* ((file (dired-get-filename nil t))
+                              (copy (emacsvox-dired--prompt-name file))
+                              ((emacsvox-dired--private-p copy)))
+                    (unless names (setq names (make-hash-table :test #'equal)))
+                    (puthash file copy names)
+                    (let ((relative (dired-make-relative copy)))
+                      (puthash relative relative names)))))))
+          names)))))
+
+(defun emacsvox-dired--marked-files-args (args)
+  "Carry filename masks to the list Dired shows before asking for input."
+  (if (not emacsvox-dired--operation-names) args
+    (let ((files (mapcar (lambda (file)
+                           (or (gethash file emacsvox-dired--operation-names) file))
+                         (nth 2 args))))
+      (cons (car args) (cons (cadr args) (cons files (cdddr args)))))))
+
+(advice-add 'dired-mark-pop-up :filter-args #'emacsvox-dired--marked-files-args)
+
+(defun emacsvox-dired--report-field (field)
+  "Keep protected paths in a log FIELD printed with %s.
+A file error can repeat the path inside a list.  Emacs drops its
+properties there.  Check the printed spelling before restoring them."
+  (or (gethash field emacsvox-dired--operation-names)
+      (when (and (consp field) (proper-list-p field)
+                 (seq-some (lambda (item) (gethash item emacsvox-dired--operation-names))
+                           field))
+        (let ((copy
+               (concat "(" (mapconcat
+                            (lambda (item)
+                              (or (gethash item emacsvox-dired--operation-names)
+                                  (format "%s" item)))
+                            field " ") ")"))
+              (printed (format "%s" field)))
+          (if (equal copy printed) copy
+            (propertize printed 'emacsvox-aural--password-source 'hidden))))
+      field))
+
+(defun emacsvox-dired--log-args (args)
+  "Preserve filename masks in ARGS for Dired's own error log."
+  (if (not (and emacsvox-dired--operation-names (stringp (car args)) (cdr args)))
+      args
+    ;; Keep the operation label even if a file has the same name.
+    (let ((skip (if (string-match-p (rx string-start (or "Cannot %s " "%s: " "%s--"))
+                                    (car args))
+                    2 1)))
+      (append (seq-take args skip)
+              (mapcar #'emacsvox-dired--report-field (nthcdr skip args))))))
+
+(advice-add 'dired-log :filter-args #'emacsvox-dired--log-args)
+
 (defvar emacsvox-dired--failure-observer nil
   "Function to receive the current operation's error or skip summary.")
 
@@ -737,6 +807,7 @@ Use FALLBACK when there is no fresh report."
          (source (current-buffer))
          (outer (bound-and-true-p emacsvox--message-presenter))
          (emacsvox-speak-messages nil)
+         (emacsvox-dired--operation-names (emacsvox-dired--collect-name-masks))
          report failure
          (emacsvox-dired--failure-observer
           (lambda (summary)
@@ -749,12 +820,19 @@ Use FALLBACK when there is no fresh report."
                                "(No deletions performed)" "(No deletions requested)"
                                "Changes aborted" "OK, canceled" "%sdone" "%s--type ? for details"
                                "%s--type ? for details (%s)")))
-                (setq report value)
+                (if (and emacsvox-dired--operation-names
+                         (equal (car args) "%s--type ? for details (%s)"))
+                    (progn
+                      (setq report (apply #'format-message (emacsvox-dired--log-args args)))
+                      (when message-log-max (emacsvox--protect-logged-message report))
+                      t)
+                  (setq report value))
               (and outer (funcall outer args value)))))
          (result (apply original arguments)))
     (let ((text (emacsvox-dired--new-current-message prior)))
       (list result
-            (or (and text (not (string-blank-p text)) text) failure report fallback)
+            (or (and report (equal report (current-message)) report)
+                (and text (not (string-blank-p text)) text) failure report fallback)
             failure))))
 
 (defun emacsvox-dired--operation-around
