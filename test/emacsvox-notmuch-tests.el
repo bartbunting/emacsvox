@@ -6718,16 +6718,19 @@ Return the beginning of the inserted row."
                 (should (eq (plist-get facts :message-part-kind) 'page))))))))))
 
 (ert-deftest emacsvox-notmuch-hello-search-respects-field-protection ()
-  "Tab in either direction reads an ordinary query and protects a secret."
+  "Tab in either direction reads an query and only masks protected words."
   (save-window-excursion
-    (dolist (kind '(widget overlay text ordinary))
+    (dolist (kind '(widget overlay text whole ordinary))
       (ert-info ((format "Query type %s" kind))
         (with-temp-buffer
           (switch-to-buffer (current-buffer))
           (notmuch-hello-mode)
           (let* ((inhibit-read-only t)
-                 (query "SampleQuery")
-                 (expected (if (eq kind 'ordinary) query "hidden value"))
+                 (query "Red SampleQuery Jam")
+                 (expected (pcase kind
+                             ('ordinary query)
+                             ((or 'widget 'whole) "hidden value")
+                             (_ "Red hidden value Jam")))
                  (tts-speaker-process (make-pipe-process :name "hello" :noquery t))
                  (tts-notify-process tts-speaker-process)
                  (tts-quiet nil) (tts-program "log-null") (emacsvox-use-icons nil)
@@ -6745,11 +6748,13 @@ Return the beginning of the inserted row."
                     (notmuch-hello-insert-buttons
                      '((:name "Review" :query "tag:x" :count 2)))
                     (widget-setup)
-                    (let ((beg (1+ (widget-field-start field)))
+                    (let ((start (widget-field-start field))
                           (end (widget-field-end field)))
                       (pcase kind
-                        ('text (put-text-property beg end 'secret ?*))
-                        ('overlay (overlay-put (make-overlay beg end) 'secret ?*))))
+                        ('whole (put-text-property start end 'secret ?*))
+                        ('text (put-text-property (+ start 4) (- end 4) 'secret ?*))
+                        ('overlay (overlay-put (make-overlay (+ start 4) (- end 4))
+                                               'secret ?*))))
                     (goto-char (point-min))
                     (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
                               ((symbol-function 'tts--protocol-queue-text)
@@ -6771,7 +6776,7 @@ Return the beginning of the inserted row."
                     (dolist (output (list history log))
                       (should (string-search expected output))
                       (unless (eq kind 'ordinary)
-                        (should-not (string-search query output))))))
+                        (should-not (string-search "SampleQuery" output))))))
               (delete-process tts-speaker-process)
               (delete-file emacsvox-aural-diagnostic-log-file))))))))
 
