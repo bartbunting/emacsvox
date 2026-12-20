@@ -66,11 +66,19 @@
   (with-current-buffer buffer (setq emacsvox-ghostel--status 'running)))
 
 (defun emacsvox-ghostel--finished (buffer status)
-  "Record shell exit STATUS for the next rendered view of BUFFER."
+  "Record STATUS when the shell reported a command start in BUFFER.
+Bash can repeat its last status on empty Return and report an
+interrupt when cancelling a draft.  Neither starts a command."
   (with-current-buffer buffer
     (setq emacsvox-ghostel--status
-          (and (integerp status) (if (zerop status) 'success 'failure)))
-    (when (integerp status) (emacsvox-terminal--command-result))))
+          (and (eq emacsvox-ghostel--status 'running) (integerp status)
+               (if (zerop status) 'success 'failure)))
+    (when emacsvox-ghostel--status (emacsvox-terminal--command-result))))
+
+(defun emacsvox-ghostel--prompt-started ()
+  "Forget an unfinished command if a new shell has replaced the old one."
+  (when (eq emacsvox-ghostel--status 'running)
+    (setq emacsvox-ghostel--status nil)))
 
 (defun emacsvox-ghostel--cursor ()
   "Return the live grid cursor, even when point is reviewing scrollback."

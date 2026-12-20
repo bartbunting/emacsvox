@@ -142,11 +142,12 @@
 An Emacs process or bridge can paint immediately, then report OSC 133
 on the next event loop turn.  The native PTY delivers marks before
 requesting a paint, so its current screen can still show the old prompt."
-  (when (and emacsvox-ghostel--active (equal kind "A")
-             (not (or ghostel--pending-redraw ghostel--redraw-timer
-                      (and ghostel--process
-                           (process-get ghostel--process 'ghostel--native-child)))))
-    (emacsvox-ghostel--after-redraw (current-buffer))))
+  (when (and emacsvox-ghostel--active (equal kind "A"))
+    (emacsvox-ghostel--prompt-started)
+    (unless (or ghostel--pending-redraw ghostel--redraw-timer
+                (and ghostel--process
+                     (process-get ghostel--process 'ghostel--native-child)))
+      (emacsvox-ghostel--after-redraw (current-buffer)))))
 
 (defun emacsvox-ghostel--input (original &rest args)
   "Let ORIGINAL send ARGS once, associating its key with the rendered result."

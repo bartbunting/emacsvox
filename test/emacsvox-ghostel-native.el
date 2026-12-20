@@ -62,6 +62,14 @@
           (emacsvox-ghostel-test--render
            (concat "clear\r\n\e]133;C\a\e[2J\e[H\e]133;D;0\a" prompt))
           (should (equal speech '("Lab$ ")))
+          (setq speech nil)
+          (emacsvox-ghostel-test--render
+           (concat "false\r\n\e]133;C\a\e]133;D;1\a" prompt))
+          (should (equal (reverse speech) '("Shell command failed" "Lab$ ")))
+          ;; Bash repeats the status on empty Return, without a start mark.
+          (setq speech nil)
+          (emacsvox-ghostel-test--render (concat "\r\n\e]133;D;1\a" prompt))
+          (should (equal speech '("Lab$ ")))
           (emacsvox-ghostel-test--render "\e[?1049h\e[2J\e[H\e[?25lTitle\r\nRow")
           (should (plist-get emacsvox-eat--screen-snapshot :alternate-screen))
           (should (eq :invisible (plist-get emacsvox-eat--screen-snapshot :cursor-type)))
