@@ -32,7 +32,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-screen)
+(require 'emacsvox-terminal-snapshot)
 (eval-when-compile (require 'cl-lib))
 
 (defun emacsvox-eat--finder-choice (screen lines first width)

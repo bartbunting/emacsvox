@@ -32,6 +32,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-prompt)
+(require 'emacsvox-terminal-coverage)
 (eval-when-compile (require 'cl-lib))
 
 (defconst emacsvox-eat--patch-question-pattern

@@ -31,7 +31,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-screen)
+(require 'emacsvox-terminal-snapshot)
 (eval-when-compile (require 'cl-lib))
 
 (defun emacsvox-eat--mixer-operation (_activity event _action direction)

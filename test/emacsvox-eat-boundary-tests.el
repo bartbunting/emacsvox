@@ -305,12 +305,13 @@ Profiles split detection, editing and presentation across libraries."
     (dolist (observer observers)
       (should (memq observer (gethash 'emacsvox-terminal-render edges)))
       (dolist (target (gethash observer edges))
-        (unless (memq target '(emacsvox-eat-capture emacsvox-eat-output emacsvox-eat-screen))
+        (unless (memq target '(emacsvox-eat-capture emacsvox-eat-output emacsvox-terminal-snapshot))
           (ert-fail (list observer 'depends-on target)))))
     ;; Lifecycle may interpret the view but cannot use the adapter, start
     ;; a timer or consult the coordinator, even through a declared function.
     (dolist (target (gethash 'emacsvox-eat-lifecycle edges))
-      (unless (memq target '(emacsvox-eat-screen emacsvox-eat-layout emacsvox-eat-prompt))
+      (unless (memq target '(emacsvox-terminal-snapshot emacsvox-terminal-area
+                             emacsvox-terminal-coverage emacsvox-eat-layout emacsvox-eat-prompt))
         (ert-fail (list 'emacsvox-eat-lifecycle 'depends-on target))))
     (cl-labels ((visit (library path)
                   (when (memq library path)

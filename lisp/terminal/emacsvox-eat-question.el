@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-output)
+(require 'emacsvox-terminal-area)
 
 (defun emacsvox-eat--question-wrap-p (row width)
   "Whether ROW reaches WIDTH cells within a question or its explanation.

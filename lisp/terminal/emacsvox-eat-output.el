@@ -32,7 +32,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-screen)
+(require 'emacsvox-terminal-snapshot)
 (defvar emacsvox-eat-running-output)
 
 (defconst emacsvox-eat--maximum-output-lines 8

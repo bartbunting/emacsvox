@@ -34,6 +34,8 @@
 ;;; Code:
 
 (require 'emacsvox-eat-prompt)
+(require 'emacsvox-eat-screen)
+(require 'emacsvox-terminal-coverage)
 (require 'emacsvox-eat-output)
 (eval-when-compile (require 'cl-lib))
 

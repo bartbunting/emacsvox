@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-screen)
+(require 'emacsvox-terminal-area)
 (eval-when-compile (require 'cl-lib))
 
 (defun emacsvox-eat--less-filename (input)

@@ -33,6 +33,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-prompt)
+(require 'emacsvox-eat-screen)
 (require 'emacsvox-eat-output)
 (require 'emacsvox-eat-layout)
 (eval-when-compile (require 'cl-lib))

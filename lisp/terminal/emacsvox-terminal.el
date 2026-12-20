@@ -37,7 +37,7 @@
 
 (require 'emacsvox-terminal-process)
 (require 'emacsvox-terminal-input)
-(require 'emacsvox-eat-review)
+(require 'emacsvox-terminal-review-mode)
 
 (defun emacsvox-eat--before-command ()
   "Cancel pending feedback on an explicit Stop in this terminal.
@@ -214,6 +214,39 @@ use the same protected text, including when inspecting scrollback."
                   (plist-get emacsvox-eat--screen-snapshot :mux-control))
               (emacsvox-eat--speak-field-change old emacsvox-eat--screen-snapshot)
             (emacsvox-eat--speak-input-correlated-update cursor old emacsvox-eat--pending-screen-diff)))))))
+
+(defvar emacsvox-eat-review-map)
+
+(define-prefix-command 'emacsvox-eat-review-map)
+(define-key emacsvox-eat-review-map (kbd "a") #'emacsvox-eat-select-application-profile)
+(define-key emacsvox-eat-review-map (kbd "b") #'emacsvox-eat-speak-active-area)
+(define-key emacsvox-eat-review-map (kbd "e") #'emacsvox-eat-explain-speech)
+(define-key emacsvox-eat-review-map (kbd "w") #'emacsvox-eat-describe-layout)
+(define-key emacsvox-eat-review-map (kbd "z") #'emacsvox-eat-toggle-interpretation-pause)
+(define-key emacsvox-eat-review-map (kbd "x") #'emacsvox-eat-speak-vim-selection)
+(define-key emacsvox-eat-review-map (kbd "l")
+            #'emacsvox-eat-speak-current-row)
+(define-key emacsvox-eat-review-map (kbd "d")
+            #'emacsvox-eat-speak-last-change)
+(define-key emacsvox-eat-review-map (kbd "h")
+            #'emacsvox-eat-speak-likely-focus)
+(define-key emacsvox-eat-review-map (kbd "c")
+            #'emacsvox-eat-speak-completion-output)
+(define-key emacsvox-eat-review-map (kbd "s")
+            #'emacsvox-eat-speak-visible-screen)
+(define-key emacsvox-eat-review-map (kbd "r")
+            #'emacsvox-eat-review-screen)
+(define-key emacsvox-eat-review-map (kbd "t")
+            #'emacsvox-eat-speak-retained-status)
+(define-key emacsvox-eat-review-map (kbd "i")
+            #'emacsvox-eat-speak-retained-metadata)
+(define-key emacsvox-eat-review-map (kbd "v")
+            #'emacsvox-eat-cycle-verbosity)
+(define-key emacsvox-eat-review-map (kbd "p")
+            #'emacsvox-eat-speak-prompt)
+(define-key emacsvox-eat-review-map (kbd "m")
+            #'emacsvox-eat-toggle-background-monitoring)
+(define-key emacsvox-keymap (kbd "q") 'emacsvox-eat-review-map)
 
 (provide 'emacsvox-terminal)
 ;;; emacsvox-terminal.el ends here

@@ -32,6 +32,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-layout)
+(require 'emacsvox-terminal-coverage)
 (require 'emacsvox-eat-prompt)
 
 (defun emacsvox-eat--caller-matches-p (caller activity)

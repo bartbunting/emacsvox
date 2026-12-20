@@ -33,7 +33,7 @@
 (declare-function emacsvox-agent-shell--cancel-background-pending-speech "emacsvox-agent-shell" ())
 (declare-function emacsvox-eat--control-buffer "emacsvox-terminal-commands" ())
 (declare-function emacsvox-eat--terminal-buffer-p "emacsvox-eat-session" ())
-(declare-function emacsvox-eat--profile-reader "emacsvox-eat-activity" (&optional profile))
+(declare-function emacsvox-eat--profile-reader "emacsvox-terminal-registry" (&optional profile))
 (declare-function emacsvox-eat--set-application-profile "emacsvox-eat-interaction" (choice))
 (declare-function emacsvox-eat--set-alternate-policy "emacsvox-terminal-commands" (kind value))
 (declare-function emacsvox-eat--set-progress-policy "emacsvox-terminal-commands" (kind value))

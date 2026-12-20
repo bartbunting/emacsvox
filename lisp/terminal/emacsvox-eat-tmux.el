@@ -32,7 +32,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-layout)
+(require 'emacsvox-terminal-navigation)
 (require 'emacsvox-eat-focus)
 (eval-when-compile (require 'cl-lib))
 

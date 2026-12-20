@@ -33,7 +33,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-screen)
+(require 'emacsvox-terminal-snapshot)
 
 (defun emacsvox-eat--alternate-login-prompt-p (prompt)
   "Whether PROMPT includes a login name, host and absolute or home directory."

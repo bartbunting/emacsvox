@@ -36,6 +36,9 @@
 (require 'emacsvox-terminal-settings)
 (require 'emacsvox-eat-scheduler)
 
+(declare-function emacsvox-settings-integrations--eat-choose
+                  "emacsvox-settings-integrations" (kind &optional context))
+
 (defvar emacsvox-eat-review--source-buffer)
 
 (defun emacsvox-eat--interrupt-interaction ()
@@ -245,6 +248,17 @@ The command also works from the terminal's frozen review buffer."
      (emacsvox-eat--facts 'command-interaction 'state-changed)
      'state-change 'button)
     verbosity))
+
+(defun emacsvox-eat-select-application-profile ()
+  "Choose Automatic, Terminal, Vim or Nano speech for this terminal.
+Automatic follows the active pane.  The editor profiles read movement,
+edits and visible prompts in local or remote sessions.  A manual choice
+lasts until you leave the pane or application.  Browse with the arrows
+and press Return to apply."
+  (interactive)
+  (let ((terminal (emacsvox-eat--control-buffer)))
+    (require 'emacsvox-settings-integrations)
+    (emacsvox-settings-integrations--eat-choose 'profile (list :source terminal))))
 
 (provide 'emacsvox-terminal-commands)
 ;;; emacsvox-terminal-commands.el ends here

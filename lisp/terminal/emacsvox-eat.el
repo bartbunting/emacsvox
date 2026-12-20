@@ -27,34 +27,12 @@
 ;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
-;; Public entry point for Emacsvox speech access to EAT terminals.
-;;
-;; Require `emacsvox-eat' for the adapter and its hooks.  The private
-;; libraries share the emacsvox-eat- prefix.  Installation checks a
-;; local patch record once when EAT loads.
-;;
-;; Core coordinates observation and process changes.  Session identifies
-;; the adapter, process, frame and speech endpoint.  Display reads EAT.
-;; Capture redacts the grid.  Screen, layout and focus compare views.  Mux asks
-;; the tmux and GNU Screen readers which control owns the active area.
-;;
-;; Input delivers keys, including physical Escape.  Editing, completion
-;; and deletion verify their effects.  Interaction tracks multiplexer
-;; input and profile changes.  Action owns the pending operation.
-;; Activity dispatches the readers in `emacsvox-eat--readers'.
-;; Lifecycle checks selection changes, resizes and returns to a caller.
-;;
-;; Render collects marked prompts and ordinary output.  Shell compares
-;; visible replies.  Both use the prompt, question and output helpers.
-;; Repl identifies interactive Python and psql fields from visible input.
-;; The pager, finder, mixer, process, Midnight Commander, dialogue and patch
-;; readers supply results and review content.  Vim and Nano each load
-;; their display detector before the command interpreter.  They share
-;; text comparisons, input deadlines and editor feedback.
-;;
-;; Clock owns the timers.  Scheduler collects redraws.  Decision selects
-;; a response and presentation applies speech preferences.  Feedback
-;; retains the result for live and frozen review.
+
+;; Load this adapter to attach Emacsvox to Eat and its Eshell sessions.
+;; Display, render and input translate package state and commands into
+;; the shared terminal interface.  Installation checks the local patch
+;; record once when Eat loads.  See `emacsvox-terminal' for the common
+;; coordinator and review commands.
 
 ;;; Code:
 

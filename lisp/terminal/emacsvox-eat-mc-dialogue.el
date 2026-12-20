@@ -32,7 +32,7 @@
 
 ;;; Code:
 
-(require 'emacsvox-eat-screen)
+(require 'emacsvox-terminal-snapshot)
 (eval-when-compile (require 'cl-lib))
 
 (defun emacsvox-eat--mc-box (rows left right &optional clipped)
