@@ -4467,8 +4467,7 @@ Provide additional advice to forms-mode
 
  -- Command: emacsvox-forms-speak-field
 
-     Speak current form field name and value.
-     Assumes that point is at the front of a field value.
+     Read the current field name and value from anywhere in the field.
 
 2.213.1.5 emacsvox-forms-summarize-current-position
 ...................................................

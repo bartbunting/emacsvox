@@ -14902,8 +14902,7 @@ Rerun filter --allows us to nuke more matching records
 @findex emacsvox-forms-speak-field
 
 @format
-Speak current form field name and value.
-Assumes that point is at the front of a field value.
+Read the current field name and value from anywhere in the field.
 @end format
 @end deffn
 
@@ -30615,6 +30614,7 @@ Also see ‘always’.
 (fn &rest ARGUMENTS)
 @end format
 @end deffn
+
 @subsubsection tts-emergency-start
 @deffn {Command} tts-emergency-start  (&optional output)
 @findex tts-emergency-start

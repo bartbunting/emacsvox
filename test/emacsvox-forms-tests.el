@@ -57,53 +57,6 @@
       (nreverse events)
       '((icon search-hit) speak-line)))))
 
-(ert-deftest emacsvox-forms-record-movement-preserves-feedback-order ()
-  "Record movement cues, moves to the field, and then summarizes."
-  (with-temp-buffer
-    (insert "abcd")
-    (put-text-property 3 4 'read-only t)
-    (goto-char 1)
-    (let ((ems--interactive-fn-name 'forms-next-record)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'emacsvox-forms-summarize-current-record)
-                 (lambda () (push (list 'summary (point)) events))))
-        (emacsvox--advice-forms-prev-record-after)
-        (emacsvox--advice-forms-next-record-after))
-      (should
-       (equal
-        (nreverse events)
-        '((icon select-object) (summary 3)))))))
-
-(ert-deftest emacsvox-forms-next-field-runs-original-once ()
-  "The migrated field advice preserves one original call and its result."
-  (let ((ems--interactive-fn-name 'forms-next-field)
-        (calls 0)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-test--forms-field-target)
-               (lambda ()
-                 (cl-incf calls)
-                 'original-result))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-forms-speak-field)
-               (lambda () (push 'speak-field events))))
-      (advice-add
-       'emacsvox-test--forms-field-target :after
-       #'emacsvox--advice-forms-next-field-after)
-      (unwind-protect
-          (should
-           (eq (emacsvox-test--forms-field-target) 'original-result))
-        (advice-remove
-         'emacsvox-test--forms-field-target
-         #'emacsvox--advice-forms-next-field-after)))
-    (should (= calls 1))
-    (should
-     (equal
-      (nreverse events)
-      '((icon large-movement) speak-field)))))
-
 (require 'emacsvox-test-speech)
 
 (cl-defmacro emacsvox-test--with-forms
@@ -191,6 +144,143 @@
                       (split-string (car out) "\n")))))
       (should-not (string-search "/save-object."
                                  (car (emacsvox-test--command-output command)))))))
+
+(ert-deftest emacsvox-forms-read-the-whole-field-at-point ()
+  "Tab to a value, review inside it and keep its explicit voices."
+  (emacsvox-test--with-forms (:records "Apple\tBlue Oranges Jam\tMarket\n")
+    (setq-local voice-lock-mode t emacsvox-forms-rw-voice 'voice-smoothen)
+    (save-excursion
+      (search-forward "Blue")
+      (put-text-property (match-beginning 0) (point) 'personality 'voice-animate)
+      (search-forward "Oranges")
+      (put-text-property (match-beginning 0) (point) 'personality 'inaudible))
+    (dolist (key '("TAB" "C-c ,"))
+      (when (equal key "C-c ,") (forward-char 2))
+      (pcase-let* ((`(,wire (,plan) ,history ,diagnostics)
+                    (emacsvox-test--command-output (key-binding (kbd key))))
+                   (context (emacsvox-aural-concrete-plan-context plan))
+                   (facts (emacsvox-aural-concrete-plan-facts plan)))
+        (should (string-search "Colour" wire))
+        (should (string-search "Blue" wire))
+        (should (string-search "Jam" wire))
+        (should-not (string-search "Oranges" wire))
+        (should-not (string-search "Market" wire))
+        (should (eq 'forms (plist-get context :module)))
+        (should (eq (if (equal key "TAB") 'navigation 'inspection)
+                    (plist-get context :occasion)))
+        (should (eq 'field (plist-get facts :role)))
+        (should (equal '(forms record 1 field 2)
+                       (emacsvox-aural-concrete-plan-object-id plan)))
+        (let* ((runs (emacsvox-aural-presentation-record-runs (car (read history))))
+               (voices
+                (mapcar (lambda (run)
+                          (cons (string-trim (cadr run))
+                                (emacsvox-aural-concrete-content-voice-request
+                                 (emacsvox-aural-concrete-plan-content (car run)))))
+                        runs)))
+          (should (eq 'annotate (cdr (assoc "Colour:" voices))))
+          (should (eq 'animate (cdr (assoc "Blue" voices))))
+          (should (eq 'inaudible (cdr (assoc "Oranges" voices))))
+          (should (eq 'smoothen (cdr (assoc "Jam" voices)))))
+        (should (string-search "Colour" diagnostics))
+        (should (eq (not (string-search "/large-movement." wire))
+                    (equal key "C-c ,")))))
+    (should (looking-at "ue Oranges Jam"))))
+
+(ert-deftest emacsvox-forms-record-jumps-read-the-first-field ()
+  "Jump by number, move in both directions and inspect a blank field."
+  (dolist (plain '(nil t))
+    (emacsvox-test--with-forms (:no-properties plain)
+      (pcase-dolist (`(,key ,prefix ,value ,number)
+                     '(("C-c >" nil "Peach" 3) ("C-c <" nil "Pear" 1)
+                       ("C-c C-l" 2 "Apple" 2) ("C-c C-p" nil "Pear" 1)
+                       ("C-c C-n" 2 "Peach" 3)))
+        (pcase-let ((`(,wire (,plan) . ,_)
+                     (emacsvox-test--command-output (key-binding (kbd key)) prefix)))
+          (should (= number forms--current-record))
+          (should (looking-at value))
+          (should (string-search "/select-object." wire))
+          (should (string-search "Fruit" wire))
+          (should (string-search value wire))
+          (should (equal (list 'forms 'record number 'field 1)
+                         (emacsvox-aural-concrete-plan-object-id plan)))))
+      (pcase-let ((`(,wire (,plan) . ,_)
+                   (emacsvox-test--command-output (key-binding (kbd "TAB")))))
+        (should (string-search "Colour" wire))
+        (should-not (string-search "Place" wire))
+        (should-not (string-search "North" wire))
+        (should (memq 'empty (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                        :states)))))))
+
+(ert-deftest emacsvox-forms-use-displayed-field-order ()
+  "Start with an unlabelled field, then read the dynamic label before the next."
+  (emacsvox-test--with-forms
+      (:format-list '(3 " " (identity "Fruit: ") 1 " / " 2) :read-only t)
+    (should (looking-at "Garden"))
+    (let ((wire (car (emacsvox-test--command-output 'emacsvox-forms-speak-field))))
+      (should (string-search "Garden" wire))
+      (should-not (string-search "Pear" wire)))
+    (let ((wire (car (emacsvox-test--command-output 'forms-next-field))))
+      (should (string-search "Fruit" wire))
+      (should (string-search "Pear" wire))
+      (should-not (string-search "Red" wire)))
+    (let ((wire (car (emacsvox-test--command-output 'forms-prev-field))))
+      (should (string-search "Garden" wire))
+      (should-not (string-search "Pear" wire)))))
+
+(ert-deftest emacsvox-forms-empty-file-opens-with-its-instructions ()
+  "Keep the instructions visible without trying to select a missing field."
+  (emacsvox-test--with-forms (:records "")
+    (should (= 0 forms--total-records))
+    (should (string-search "No records available" (buffer-string)))
+    (should-not (string-search "/select-object."
+                               (car (emacsvox-test--command-output
+                                     'emacsvox-forms-summarize-current-record))))))
+
+(ert-deftest emacsvox-forms-custom-summary-runs-once-at-first-value ()
+  "Use an installed summarizer on a jump and leave programmatic moves quiet."
+  (emacsvox-test--with-forms ()
+    (let* (visits
+           (emacsvox-forms-current-record-summarizer
+            (lambda () (push (thing-at-point 'word t) visits))))
+      (forms-next-record 1)
+      (should-not visits)
+      (let ((wire (car (emacsvox-test--command-output 'forms-last-record))))
+        (should (string-search "/select-object." wire))
+        (should-not (string-search "q {Peach" wire))
+        (should (equal '("Peach") visits))))))
+
+(ert-deftest emacsvox-forms-field-review-protects-only-marked-words ()
+  "Review an edited value with a voice, a marked word and a separate fold."
+  (emacsvox-test--with-forms (:records "Apple\tBlue Oranges Jam\tMarket\n")
+    (setq-local voice-lock-mode t)
+    (let ((emacsvox-forms-rw-voice 'voice-smoothen))
+      (goto-char (aref forms--markers 1))
+      (insert "New ")
+      (search-forward "Oranges")
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+      (let ((fold (make-overlay (+ (point) 1) (+ (point) 4))))
+        (overlay-put fold 'invisible t)
+        (pcase-let ((`(,wire ,_ ,history ,log)
+                     (emacsvox-test--command-output 'emacsvox-forms-speak-field)))
+          (should (string-search "New Blue" wire))
+          (should (string-search "hidden password" wire))
+          (should-not (string-search "Jam" wire))
+          (dolist (output (list wire history log))
+            (should-not (string-search "Oranges" output)))
+          (should (string-search "voice-smoothen" history)))
+        (delete-overlay fold)
+        (should (string-search "Jam" (car (emacsvox-test--command-output
+                                          'emacsvox-forms-speak-field))))))))
+
+(ert-deftest emacsvox-forms-empty-unlabelled-value-does-not-read-its-neighbour ()
+  "Review an empty value at the start of a record without consuming the next one."
+  (emacsvox-test--with-forms (:format-list '(2 " " 1 " " 3))
+    (let ((wire (car (emacsvox-test--command-output 'forms-last-record))))
+      (should (string-search "/select-object." wire))
+      (should-not (string-search "Peach" wire)))
+    (should-not (string-search "Peach" (car (emacsvox-test--command-output
+                                             'emacsvox-forms-speak-field))))))
 
 (provide 'emacsvox-forms-tests)
 ;;; emacsvox-forms-tests.el ends here
