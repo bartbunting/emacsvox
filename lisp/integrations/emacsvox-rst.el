@@ -35,6 +35,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 
 ;;;  Map Faces
 
@@ -102,6 +103,35 @@
    `(emacsvox-rst--define-after-advice ,target
       (emacsvox-icon 'task-done)
       (emacsvox-speak-line))))
+
+(defun emacsvox-rst--title-copy (target title)
+  "Return TITLE with explicit speech marks from its link TARGET."
+  (with-current-buffer (marker-buffer target)
+    (save-excursion
+      (save-match-data
+        (goto-char target)
+        (let ((case-fold-search nil))
+          (when (search-forward title (pos-eol) t)
+            (emacsvox--plain-yank-choice
+             (emacsvox-aural-source-substring (- (point) (length title)) (point)))))))))
+
+(defun emacsvox-rst--toc-link (prefix _section source _keymap)
+  "Keep explicit speech marks from SOURCE on the title after PREFIX.
+RST builds both kinds of contents list from plain strings.  Each link
+points to its own heading, even when two titles are identical."
+  (when-let* ((start (+ (pos-bol 0) (length prefix)))
+              (end (pos-eol 0))
+              ((< start end))
+              (target (get-text-property start 'rst-toc-target))
+              ((and (markerp target) (buffer-live-p source)
+                    (eq source (marker-buffer target))))
+              (copy (emacsvox-rst--title-copy
+                     target (buffer-substring-no-properties start end))))
+    (pcase-dolist (`(,from ,to ,props) (object-intervals copy))
+      (when props
+        (add-text-properties (+ start from) (+ start to) props)))))
+
+(advice-add 'rst-toc-insert-link :after #'emacsvox-rst--toc-link)
 
 (emacsvox-rst--define-after-advice rst-toc
   (emacsvox-icon 'open-object)
