@@ -214,6 +214,33 @@
           (should (string-search "pearjam" (car (emacsvox-test--command-output
                                                 #'emacsvox-speak-line)))))))))
 
+(ert-deftest emacsvox-nxml-completes-the-matching-end-name ()
+  "Emacs can insert a whole name, its suffix or only the closing bracket."
+  (require 'emacsvox-test-speech)
+  (require 'rng-nxml)
+  (dolist (prefix '("<" "</" "</le" "</leafpear"))
+    (ert-info (prefix)
+      (with-temp-buffer
+        (nxml-mode)
+        (setq-local voice-lock-mode t rng-complete-end-tags-after-< t)
+        (unless rng-validate-mode (rng-validate-mode 1))
+        (insert "<" (propertize "leaf" 'personality 'voice-animate)
+                (propertize "pear" 'secret t) ">Text" prefix)
+        (when (equal prefix "</le")
+          (put-text-property (- (point) 2) (1- (point)) 'personality 'inaudible))
+        (let* ((out (emacsvox-test--command-output (key-binding (kbd "C-M-i"))))
+               (end (1- (point)))
+               (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+          (should (equal (buffer-string) "<leafpear>Text</leafpear>"))
+          (when (equal prefix "</le")
+            (should (eq (get-text-property (- end 8) 'personality) 'inaudible)))
+          (should (eq (get-text-property (- end 5) 'personality) 'voice-animate))
+          (dolist (result (list out review))
+            (should (string-search "hidden password" (car result)))
+            (should (string-search "eaf" (car result)))
+            (dolist (part (list (car result) (nth 2 result) (nth 3 result)))
+              (should-not (string-search "pear" part)))))))))
+
 (ert-deftest emacsvox-nxml-outline-feedback-is-target-aware ()
   "Hide and show commands retain distinct target-aware feedback."
   (let ((ems--interactive-fn-name 'nxml-show-all)

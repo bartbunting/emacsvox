@@ -37,6 +37,7 @@
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-advice-editing)
 (require 'emacsvox-advice-input)
+(require 'emacsvox-advice-completion)
 
 ;;;  voice locking 
 (voice-setup-add-map
@@ -149,6 +150,47 @@
                (equal name (buffer-substring-no-properties start end)))
       (emacsvox--restore-inserted-masks start (emacsvox-aural--mask-passwords name))
       (emacsvox--restore-inserted-voices start end name))))
+
+(defvar rng-open-elements)
+
+(defun emacsvox-nxml--finish-name (exit start name choice status)
+  "Keep NAME's marks when EXIT confirms CHOICE at START with STATUS.
+An exact completion can insert only the final angle bracket."
+  (prog1 (funcall exit choice status)
+    (let* ((from (+ start 2)) (end (+ from (length name))))
+      (when (and (eq status 'finished) (member choice (list name (concat "/" name)))
+                 (<= (point-min) start end (point) (1+ end) (point-max))
+                 (equal (concat "</" name ">")
+                        (buffer-substring-no-properties start (1+ end))))
+        (let ((input (buffer-substring from end)))
+          (emacsvox-nxml--restore-name from name)
+          (emacsvox-advice-completion--restore-typed-voices input from end))))))
+
+(defun emacsvox-nxml--complete-name (original start)
+  "Keep an end tag offered by ORIGINAL at START tied to its opening name.
+The schema offers the name alone after </ and with a slash after <.
+Supply the marked name for this call without changing the parser's stack."
+  (let* ((top (car rng-open-elements))
+         (name (and (consp top)
+                    (or (= (point) (1+ start)) (eq (char-after (1+ start)) ?/))
+                    (emacsvox-nxml--opening-name start))))
+    (if (not (and name (object-intervals name)
+                  (equal name (if (car top) (concat (car top) ":" (cdr top)) (cdr top)))))
+        (funcall original start)
+      (let* ((colon (length (car top)))
+             (parts (if (car top)
+                        (cons (substring name 0 colon) (substring name (1+ colon)))
+                      (cons nil name)))
+             (rng-open-elements (cons parts (cdr rng-open-elements)))
+             (result (funcall original start))
+             (exit (and result (plist-get (nthcdr 3 result) :exit-function))))
+        (when exit
+          (plist-put (nthcdr 3 result) :exit-function
+                     (apply-partially #'emacsvox-nxml--finish-name exit start name)))
+        result))))
+
+(advice-add 'rng-complete-tag :around #'emacsvox-nxml--complete-name)
+(advice-add 'rng-complete-end-tag :around #'emacsvox-nxml--complete-name)
 
 (defun emacsvox-nxml--end-tag (start &optional split)
   "Restore the name in the generated end tag at START and any SPLIT copy."
