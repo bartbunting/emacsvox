@@ -87,8 +87,9 @@ decisions independent of the emulator's redraw hooks.
 For behaviour common to both terminals, add one interaction to the
 [[file:../test/emacsvox-terminal-scenarios.el][shared scenarios]] and register it in =emacsvox-terminal-test--define-suite=.
 Pass the same display updates, keys, expected speech, cues and outgoing
-bytes to each driver. Run the [[file:../test/emacsvox-eat-adapter-tests.el][EAT tests]] with =make integration-test=. The
-[[file:evidence/ghostel.org::*Checks for a Ghostel upgrade][native Ghostel tests]] run separately with the module installed.
+bytes to each driver. Run the [[file:../test/emacsvox-eat-adapter-tests.el][EAT tests]] with =make integration-test=.
+To compare compiled adapters, run [[file:evidence/ghostel.org::*Checks for a Ghostel upgrade][make terminal-test]] with a local
+Ghostel package. It runs each emulator in a separate Emacs.
 The replays simulate layouts. Use real tmux and GNU Screen sessions
 to check timing, key bindings and focus.
 

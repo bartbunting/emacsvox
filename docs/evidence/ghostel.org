@@ -397,15 +397,20 @@ remote program handles its input.
 ** Checks for a Ghostel upgrade
 
 Run the [[file:../../test/emacsvox-ghostel-tests.el][ordinary adapter tests]] with the unit suite. They use neither
-terminal package. For the [[file:../../test/emacsvox-ghostel-native.el][native tests]], set =EMACS= to the selected
-Emacs executable and =GHOSTEL= and =COMPAT= to the installed package
-directories. Run this from the repository root with current byte-code.
+terminal package. To compare the [[file:../../test/emacsvox-ghostel-native.el][native tests]] with EAT, prepare the
+pinned dependencies with =make test-deps= and build current byte-code.
+Set =GHOSTEL_DIR= to the directory containing =ghostel.el= and its
+installed native module, then run this from the repository root.
 
 #+begin_src sh
-"$EMACS" -Q --batch -L lisp -L "$GHOSTEL" -L "$COMPAT" \
-  -l lisp/emacsvox-preamble.el -l test/emacsvox-ghostel-native.el \
-  -f ert-run-tests-batch-and-exit
+make terminal-test GHOSTEL_DIR="$GHOSTEL_DIR"
 #+end_src
+
+The [[file:../../test/run-terminal-tests.el][runner]] verifies the pinned packages and uses their copy of Compat.
+It loads each terminal separately, reports versions and paths and
+fails on a missing module, a failed check or a skipped batch test.
+It never installs a module. Run =make graphical-integration-test=
+separately for EAT's frame and focus checks.
 
 The display tests use the process-free terminal and require an
 installed module. Alongside the [[*Replaying application screens][shared scenarios]], they check key

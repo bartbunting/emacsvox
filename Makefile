@@ -67,7 +67,7 @@ TEST_DEPS_CACHE ?= $(CURDIR)/.test-deps-cache
 
 .PHONY: version version-check headers-check test unit-test notmuch-test compiled-notmuch-test
 .PHONY: compiled-aural-test build-aural-test trace trace-test compat-test core-test
-.PHONY: test-deps test-deps-test integration-test
+.PHONY: test-deps test-deps-test integration-test terminal-test
 .PHONY: reference-test advice-audit name-audit tts-audit
 .PHONY: check-emacs bytecode bytecode-check bytecode-rebuild generated-reference
 .PHONY: docs-preview docs-update docs-reference docs-generate
@@ -193,6 +193,14 @@ eat-patches-test: check-emacs
 integration-test: check-emacs
 	EMACSVOX_TEST_DEPS_DIR="$(TEST_DEPS_DIR)" \
 	$(EMACS) -Q --batch -l test/run-integration-tests.el
+
+# Optional. Supply an installed Ghostel package with a native module.
+terminal-test: bytecode-check
+	@test -n "$(GHOSTEL_DIR)" || { echo "Set GHOSTEL_DIR to your Ghostel package directory."; exit 2; }
+	@set -e; for terminal in ghostel eat; do \
+	  EMACSVOX_TEST_TERMINAL="$$terminal" EMACSVOX_TEST_DEPS_DIR="$(TEST_DEPS_DIR)" \
+	  GHOSTEL_DIR="$(GHOSTEL_DIR)" "$(EMACS)" -Q --batch -l test/run-terminal-tests.el; \
+	done
 
 .PHONY: graphical-integration-test
 graphical-integration-test: check-emacs
