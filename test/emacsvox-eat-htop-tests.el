@@ -110,6 +110,33 @@
              '(:key ?q) (concat "\e[?25h\e[14;1H\e[K" prompt) '(:wait 150)
              (if (equal prompt "host$ ") '(:speech "host$ ") '(:speech)))))))
 
+(ert-deftest emacsvox-eat-top-first-key-after-line-review ()
+  "Follow the first delivered arrow only if it restores the live cursor."
+  (let ((first (emacsvox-eat-test--top-row 17 "0.2" "worker"))
+        (second (emacsvox-eat-test--top-row 26 "9.8" "runner")))
+    (dolist (resume '(t nil))
+      (ert-info ((format "Follow live after delivery %S" resume))
+        (emacsvox-eat-test--replay
+         96 10
+         (list "host$ top" '(:wait 100) '(:speech "host$ top") '(:key 13)
+               (emacsvox-eat-test--top first second) '(:wait 120)
+               '(:speech "Top, 30 tasks, 1 running. worker, PID 17, CPU 0.2 percent, memory 1.5 percent")
+               (lambda ()
+                 (eat-line-mode)
+                 (forward-line -1)
+                 (eat-semi-char-mode)
+                 (should-not (emacsvox-eat--following-live-p))
+                 (let ((eat--synchronize-scroll-function
+                        (if resume eat--synchronize-scroll-function #'ignore)))
+                   (eat-self-input 1 'down))
+                 (should (eq (emacsvox-eat--following-live-p) resume))
+                 ;; Returning later cannot make an old movement eligible.
+                 (goto-char (eat-term-display-cursor eat-terminal)))
+               (emacsvox-eat-test--top second "") '(:wait 120)
+               (if resume '(:speech "runner, PID 26, CPU 9.8 percent, memory 1.5 percent")
+                 '(:speech))
+               '(:sent "\r\e[B")))))))
+
 (defun emacsvox-eat-test--htop-row (pid cpu command &optional plain)
   "Draw PID with CPU usage and COMMAND, highlighted unless PLAIN."
   (let ((line (format "%7d user        20   0 17652  8072  6808 S %5s  1.2  0:00.00 %s"
