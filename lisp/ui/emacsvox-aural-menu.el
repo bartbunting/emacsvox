@@ -892,7 +892,7 @@ Engine preferences last for this session unless explicitly saved."
    ("s" "Separator line" (lambda () "Choose the tone used for a repeated-character separator line." (interactive) (emacsvox-line-cues-edit 'separator)) :transient transient--do-stack)
    ("d" "Decorated line" (lambda () "Choose the tone used when a line contains decorative separators." (interactive) (emacsvox-line-cues-edit 'decorative)) :transient transient--do-stack)
    ("u" "Unspeakable line" (lambda () "Choose the tone used when a line has no speakable text." (interactive) (emacsvox-line-cues-edit 'unspeakable)) :transient transient--do-stack)]
-  ["Vim words in EAT"
+  ["Vim words in EAT and Ghostel"
    ("[" "Starts off screen" (lambda () "Set the cue before a word fragment whose start is hidden." (interactive) (emacsvox-line-cues-edit 'starts-offscreen)) :transient transient--do-stack)
    ("]" "Continues off screen" (lambda () "Set the cue after a word fragment whose end is hidden." (interactive) (emacsvox-line-cues-edit 'continues-offscreen)) :transient transient--do-stack)]
   ["Boundary earcons (all uses of these cues)"

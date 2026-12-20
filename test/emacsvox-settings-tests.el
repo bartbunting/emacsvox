@@ -110,8 +110,8 @@
 (ert-deftest emacsvox-settings-discovery-requires-loaded-packages ()
   "Installed packages stay out of search until loaded; discovery never loads them."
   (require 'emacsvox-settings-integrations)
-  (let* ((packages (mapcar (lambda (entry) (nth 2 entry))
-                           emacsvox-settings-integrations--catalogue))
+  (let* ((packages (flatten-tree (mapcar (lambda (entry) (nth 2 entry))
+                                         emacsvox-settings-integrations--catalogue)))
          (real-featurep (symbol-function 'featurep))
          (real-require (symbol-function 'require))
          loaded searched)
@@ -129,21 +129,22 @@
                  "Speech rate"))
               ((symbol-function 'emacsvox-settings--open) #'ignore))
       (dolist (package (cons nil packages))
-        (when package (push package loaded))
+        ;; Either emulator must expose the shared menu on its own.
+        (setq loaded (and package (list package)))
         (emacsvox-settings-search)
         (dolist (entry emacsvox-settings--destinations)
           (let* ((kind (car (rassq (nth 2 entry) emacsvox-settings-integrations--menus)))
-                 (library (nth 2 (assq kind emacsvox-settings-integrations--catalogue))))
+                 (libraries (ensure-list (nth 2 (assq kind emacsvox-settings-integrations--catalogue)))))
             (when kind
               (should (eq (not (null (member (car entry) searched)))
-                          (not (null (memq library loaded))))))))))))
+                          (not (null (memq package libraries))))))))))))
 
 (ert-deftest emacsvox-settings-discovery-chooser-and-context-require-loaded-package ()
   "Chooser and contextual entry reject unloaded packages even with mode names."
   (require 'emacsvox-settings-integrations)
   (emacsvox-test--with-aural-menu
-    (let* ((packages (mapcar (lambda (entry) (nth 2 entry))
-                             emacsvox-settings-integrations--catalogue))
+    (let* ((packages (flatten-tree (mapcar (lambda (entry) (nth 2 entry))
+                                           emacsvox-settings-integrations--catalogue)))
            (real-featurep (symbol-function 'featurep))
            loaded selected)
       (cl-letf (((symbol-function 'featurep)

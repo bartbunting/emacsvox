@@ -91,14 +91,14 @@
     ("Integration speech settings" emacsvox-settings-integrations emacsvox-settings-integrations "a")
     ("Shell/comint automatic output speech" emacsvox-settings-integrations emacsvox-settings-integrations--comint "s")
     ("Shell/comint background output monitoring" emacsvox-settings-integrations emacsvox-settings-integrations--comint "b")
-    ("EAT automatic foreground speech" emacsvox-settings-integrations emacsvox-settings-integrations--eat "s")
-    ("EAT background cues and unread count" emacsvox-settings-integrations emacsvox-settings-integrations--eat "b")
-    ("EAT prompt feedback" emacsvox-settings-integrations emacsvox-settings-integrations--eat "p")
-    ("EAT automatic feedback detail" emacsvox-settings-integrations emacsvox-settings-integrations--eat "d")
-    ("EAT running output" emacsvox-settings-integrations emacsvox-settings-integrations--eat "r")
-    ("EAT application profile" emacsvox-settings-integrations emacsvox-settings-integrations--eat "a")
-    ("EAT editing on alternate screens (tmux)" emacsvox-settings-integrations emacsvox-settings-integrations--eat "t")
-    ("EAT output on alternate screens" emacsvox-settings-integrations emacsvox-settings-integrations--eat "o")
+    ("EAT and Ghostel automatic foreground speech" emacsvox-settings-integrations emacsvox-settings-integrations--eat "s")
+    ("EAT and Ghostel background cues and unread count" emacsvox-settings-integrations emacsvox-settings-integrations--eat "b")
+    ("EAT and Ghostel prompt feedback" emacsvox-settings-integrations emacsvox-settings-integrations--eat "p")
+    ("EAT and Ghostel automatic feedback detail" emacsvox-settings-integrations emacsvox-settings-integrations--eat "d")
+    ("EAT and Ghostel running output" emacsvox-settings-integrations emacsvox-settings-integrations--eat "r")
+    ("EAT and Ghostel application profile" emacsvox-settings-integrations emacsvox-settings-integrations--eat "a")
+    ("EAT and Ghostel editing on alternate screens (tmux)" emacsvox-settings-integrations emacsvox-settings-integrations--eat "t")
+    ("EAT and Ghostel output on alternate screens" emacsvox-settings-integrations emacsvox-settings-integrations--eat "o")
     ("Agent session speech level" emacsvox-settings-integrations emacsvox-settings-integrations--agent "s")
     ("Agent Shell input activation automatic or explicit" emacsvox-settings-integrations emacsvox-settings-integrations--agent "i")
     ("Agent Shell input state feedback speech earcon or both" emacsvox-settings-integrations emacsvox-settings-integrations--agent "e")
@@ -209,10 +209,19 @@
 (defconst emacsvox-settings--search-aliases
   '(("Capitalisation indication and camel case" "Capitalization indication and camel case")
     ("Agent processing start and finish cues" "Agent processing lifecycle cues")
-    ("EAT application profile" "EAT Vim profile" "EAT Nano profile" "EAT Terminal profile" "EAT automatic profile")
-    ("EAT running output" "terminal progress" "short groups" "latest line" "all lines in order")
-    ("EAT editing on alternate screens (tmux)" "GNU Screen editing" "tmux editing" "dialogue field editing")
-    ("EAT output on alternate screens" "terminal panes" "pane changes" "window changes"
+    ("EAT and Ghostel automatic foreground speech" "EAT automatic foreground speech" "Ghostel automatic foreground speech")
+    ("EAT and Ghostel background cues and unread count" "EAT background cues and unread count" "Ghostel background cues and unread count")
+    ("EAT and Ghostel prompt feedback" "EAT prompt feedback" "Ghostel prompt feedback")
+    ("EAT and Ghostel automatic feedback detail" "EAT automatic feedback detail" "Ghostel automatic feedback detail")
+    ("EAT and Ghostel application profile" "EAT application profile" "Ghostel application profile"
+     "EAT Vim profile" "EAT Nano profile" "EAT Terminal profile" "EAT automatic profile"
+     "Ghostel Vim profile" "Ghostel Nano profile" "Ghostel Terminal profile" "Ghostel automatic profile")
+    ("EAT and Ghostel running output" "EAT running output" "Ghostel running output"
+     "terminal progress" "short groups" "latest line" "all lines in order")
+    ("EAT and Ghostel editing on alternate screens (tmux)" "EAT editing on alternate screens (tmux)" "Ghostel editing on alternate screens (tmux)"
+     "GNU Screen editing" "tmux editing" "dialogue field editing")
+    ("EAT and Ghostel output on alternate screens" "EAT output on alternate screens" "Ghostel output on alternate screens"
+     "terminal panes" "pane changes" "window changes"
      "GNU Screen output" "less pages"
      "whiptail menus" "dialog menus" "Git staging" "git add -p")
     ("Tree level change feedback" "tree tone" "tree tone editor" "tree pitch"

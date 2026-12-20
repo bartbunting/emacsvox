@@ -463,6 +463,7 @@ also set the global default and use it in the current buffer."
     (eat-mode . all)
     (eshell-mode . all)
     (eww-mode . some)
+    (ghostel-mode . all)
     (Man-mode . all)
     (speedbar-mode . all)
     (sudoku-mode . some)

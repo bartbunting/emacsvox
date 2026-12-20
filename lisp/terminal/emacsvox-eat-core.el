@@ -66,7 +66,7 @@
 ;;;  Customization:
 
 (defgroup emacsvox-eat nil
-  "Speech access to EAT terminals."
+  "Speech access to EAT and Ghostel terminals."
   :group 'emacsvox
   :prefix "emacsvox-eat-")
 
@@ -74,7 +74,7 @@
   "Whether this terminal produces automatic foreground feedback.
 Only the selected terminal with keyboard focus speaks, while following its
 live cursor or editing line input.  Turning this off discards local pending
-feedback; speech already sent to Omnivox may finish.  Explicit reading, input
+feedback.  Speech already sent to Omnivox may finish.  Explicit reading, input
 feedback, verbosity, and background monitoring remain independent."
   :type 'boolean
   :group 'emacsvox-eat)
@@ -82,7 +82,7 @@ feedback, verbosity, and background monitoring remain independent."
 (make-variable-buffer-local 'emacsvox-eat-autospeak)
 
 (defcustom emacsvox-eat-prompt-feedback 'text
-  "Automatic feedback for recognised ready prompts in this EAT terminal.
+  "Automatic feedback for recognised ready prompts in this terminal.
 Read the prompt (`text', the default), play a ready cue (`earcon') or
 stay silent (`silent').  This works at any verbosity with foreground
 speech on.  It covers shell integration, the same prompt after clear,
@@ -98,11 +98,11 @@ Requests for more input have their own feedback."
 (make-variable-buffer-local 'emacsvox-eat-prompt-feedback)
 
 (defcustom emacsvox-eat-verbosity 'normal
-  "Amount of automatic feedback produced for EAT terminals.
+  "Amount of automatic feedback in EAT and Ghostel.
 At `terse', retain routine output and metadata for review but do not speak
 them automatically.  `normal' speaks bounded command output and status, while
 `verbose' additionally announces bounded terminal title and directory changes
-and successful shell-command status when EAT shell integration provides it.
+and successful shell-command status when shell integration provides it.
 Failure, lifecycle, bell, paste, and completion feedback remains available at
 every level.  This option may be set buffer-locally for an individual
 terminal."
@@ -115,7 +115,7 @@ terminal."
 (make-variable-buffer-local 'emacsvox-eat-verbosity)
 
 (defcustom emacsvox-eat-running-output 'groups
-  "How to read output while a command runs in this EAT terminal.
+  "How to read output while a command runs in this terminal.
 With foreground speech at normal or verbose detail, `groups' reads
 short groups of completed lines.  `latest' gives occasional updates
 from the newest line.  `all' queues observed lines in order and can
@@ -130,7 +130,7 @@ recognised window.  Prompt feedback is independent."
 (make-variable-buffer-local 'emacsvox-eat-running-output)
 
 (defcustom emacsvox-eat-monitor-background-output nil
-  "Whether this EAT buffer cues output received while it is unselected.
+  "Whether this terminal cues output received while it is unselected.
 Monitoring never speaks background terminal content or identity.  It plays a
 rate-limited cue for quiesced text changes and reports the unread burst count
 when the terminal is selected again."
@@ -645,7 +645,7 @@ use the same protected text, including when inspecting scrollback."
   (emacsvox-eat--setup-buffer-state))
 
 (defun emacsvox-eat--control-buffer ()
-  "Return the EAT source controlled by the current terminal or review buffer."
+  "Return the source controlled by the current terminal or review buffer."
   (cond
    ((emacsvox-eat--terminal-buffer-p) (current-buffer))
    ((derived-mode-p 'emacsvox-eat-review-mode)
@@ -653,15 +653,16 @@ use the same protected text, including when inspecting scrollback."
              (with-current-buffer emacsvox-eat-review--source-buffer
                (emacsvox-eat--terminal-buffer-p)))
         emacsvox-eat-review--source-buffer
-      (user-error "The source EAT terminal is no longer available")))
-   (t (user-error "This is not an EAT terminal or frozen review buffer"))))
+      (user-error "The source terminal is no longer available")))
+   (t (user-error "Open an EAT or Ghostel terminal or a frozen review"))))
 
 (defun emacsvox-eat-toggle-interpretation-pause ()
-  "Pause or resume automatic speech for the current EAT process.
-Pause terminal output, application feedback and raw key echo.  Keys still
-reach EAT and explicit review remains available.  Resume from the current
-screen without replaying updates.  This preserves your profile and speech
-preferences.  From frozen review control the source terminal."
+  "Pause or resume automatic speech for the current terminal session.
+Pause terminal output, application feedback and raw key echo.  Keys
+still reach the terminal.  Explicit review remains available.  Resume
+from the current screen without replaying updates.  This preserves your
+profile and speech preferences.  From frozen review control the source
+terminal."
   (interactive)
   (let (paused)
     (with-current-buffer (emacsvox-eat--control-buffer)
@@ -681,7 +682,7 @@ preferences.  From frozen review control the source terminal."
     paused))
 
 (defun emacsvox-eat-toggle-autospeak (&optional argument)
-  "Toggle automatic foreground feedback for this EAT terminal.
+  "Toggle automatic foreground feedback for this terminal.
 With positive prefix ARGUMENT enable it; with zero or negative prefix disable
 it.  Speech already sent may finish.  Explicit reading and input feedback
 remain available.  This also works from the terminal's frozen review buffer."
@@ -702,7 +703,7 @@ remain available.  This also works from the terminal's frozen review buffer."
 (defun emacsvox-eat--set-alternate-policy (kind value)
   "Set this process's KIND of alternate feedback to VALUE.
 Use `automatic', t or nil for automatic, on or off."
-  (unless (memq value '(automatic t nil)) (error "Unknown EAT feedback choice"))
+  (unless (memq value '(automatic t nil)) (error "Unknown terminal feedback choice"))
   (pcase-exhaustive kind
     ('editing
      (unless (eq value emacsvox-eat--alternate-screen-editing)
@@ -734,20 +735,20 @@ Use `automatic', t or nil for automatic, on or off."
     enabled))
 
 (defun emacsvox-eat-toggle-alternate-screen-editing (&optional argument)
-  "Override automatic alternate-screen editing for this EAT process.
+  "Override automatic alternate-screen editing for this terminal session.
 Automatic follows recognised tmux and GNU Screen shells, finder fields
 and visible dialogue fields.  At a shell prompt, Up and Down read the
 recalled command when it fits on the same row.
 On also permits verified edits in other alternate screens.  Off suppresses
 this editing feedback.  Output and editor profiles remain independent.
 Toggle based on the current layout, or enable with a positive prefix
-ARGUMENT and disable with zero or a negative prefix.  Use EAT settings
+ARGUMENT and disable with zero or a negative prefix.  Use terminal settings
 to return to Automatic.  Frozen review controls its source terminal."
   (interactive "P")
   (emacsvox-eat--toggle-alternate 'editing argument))
 
 (defun emacsvox-eat-toggle-alternate-screen-output (&optional argument)
-  "Override automatic alternate-screen output for this EAT process.
+  "Override automatic alternate-screen output for this terminal session.
 Automatic follows recognised tmux and GNU Screen windows.  On also
 permits other layouts and enables sending an empty Return at a confirmed
 line-mode shell prompt.  Other programs can imitate that prompt.
@@ -757,13 +758,13 @@ windows includes the visible window name, which can contain private text.
 Off suppresses alternate output.  Direct pages, controls and Git staging
 questions still use foreground speech at normal or verbose detail.
 Toggle based on the current layout, or enable with a positive prefix
-ARGUMENT and disable with zero or a negative prefix.  Use EAT settings
+ARGUMENT and disable with zero or a negative prefix.  Use terminal settings
 to return to Automatic.  Frozen review controls its source terminal."
   (interactive "P")
   (emacsvox-eat--toggle-alternate 'output argument))
 
 (defun emacsvox-eat-toggle-background-monitoring (&optional argument)
-  "Toggle content-free background-output monitoring for this EAT terminal.
+  "Toggle content-free background-output monitoring for this terminal.
 With positive prefix ARGUMENT, enable monitoring; with zero or a negative
 prefix, disable it.  The command also works from its frozen review buffer."
   (interactive "P")
@@ -795,7 +796,7 @@ prefix, disable it.  The command also works from its frozen review buffer."
     (_ "Terminal verbosity normal; bounded output and status are spoken")))
 
 (defun emacsvox-eat-cycle-verbosity ()
-  "Cycle terse, normal, and verbose policy for this EAT terminal.
+  "Cycle terse, normal, and verbose policy for this terminal.
 The command also works from the terminal's frozen review buffer."
   (interactive)
   (let ((terminal (emacsvox-eat--control-buffer))
