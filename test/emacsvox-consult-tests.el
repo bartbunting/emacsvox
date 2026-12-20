@@ -7,6 +7,7 @@
 (require 'consult)
 (require 'emacsvox-test-speech)
 (require 'consult-compile)
+(require 'consult-register)
 (load (expand-file-name "../lisp/integrations/emacsvox-consult.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
@@ -113,6 +114,69 @@
               (setq last-command 'yank)
               (emacsvox-test--command-output 'yank-pop 2)
               (should (string-match-p "\\`West\\(Blue\\|Yellow\\)Eastward\\'" (buffer-string))))))))))
+
+(ert-deftest emacsvox-consult-graphical-location-choices-keep-source-speech ()
+  "Protect marked words in the choice as well as at the destination."
+  (skip-unless (display-graphic-p))
+  (dolist (command '(consult-register consult-mark consult-global-mark
+                     consult-line consult-outline))
+    (dolist (kind '(secret overlay mute visible))
+      (ert-info ((format "%s %s" command kind))
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "Red\n* Blue Oranges Plum\nMarket\n")
+            (goto-char 1)
+            (pcase kind
+              ('secret (put-text-property 12 19 'secret t))
+              ('overlay (overlay-put (make-overlay 12 19) 'secret t))
+              ('mute (put-text-property 12 19 'personality 'inaudible))
+              ('visible (overlay-put (make-overlay 12 19) 'invisible t)))
+            (let* ((voice-lock-mode t)
+                   (pos (copy-marker 5)) (outline-regexp "[*]+")
+                   (mark-ring (list pos)) (global-mark-ring (list pos))
+                   (register-alist (list (cons ?z pos)))
+                   (consult-fontify-preserve (not (eq kind 'secret)))
+                   (out (emacsvox-test--consult-command
+                         command (if (eq command 'consult-line) "* TAB RET" "TAB RET"))))
+              (should (= 2 (line-number-at-pos)))
+              (should (string-search "Plum" (car out)))
+              (if (eq kind 'visible)
+                  ;; This word is visible in the offered choice.
+                  (should (string-search "Oranges" (car out)))
+                (should-not (string-search "Oranges" (car out)))
+                (unless (eq kind 'mute)
+                  (should (string-search "hidden password" (car out)))
+                  (dolist (item (cdr out))
+                    (should-not (string-search "Oranges" (format "%S" item)))))))))))))
+
+(ert-deftest emacsvox-consult-graphical-multi-line-choices-stay-with-their-buffer ()
+  "A protected line must not silence a public copy from another buffer."
+  (skip-unless (display-graphic-p))
+  (with-temp-buffer
+    (insert "Blue Oranges Plum\n")
+    (let ((plain (current-buffer)) batches)
+      (with-temp-buffer
+        (insert "Blue " (propertize "Oranges" 'secret t) " Plum\n")
+        (consult--line-multi-candidates
+         (list (current-buffer) plain) "Blue" (lambda (batch) (push batch batches)))
+        (should (= 2 (length batches)))
+        (dolist (batch batches)
+          (let* ((public (eq batch (car batches)))
+                 (unread-command-events '(9 13 7 7))
+                 (completion-styles '(basic))
+                 answer
+                 (out (emacsvox-test--command-output
+                       (lambda ()
+                         (interactive)
+                         (setq answer (completing-read "Line: " batch nil t "Bl"))))))
+            (should (equal answer (car batch)))
+            (should (string-search "Plum" (car out)))
+            (if public
+                (should (string-search "Oranges" (car out)))
+              (should (string-search "hidden password" (car out)))
+              (dolist (text out)
+                (should-not (string-search "Oranges" (format "%S" text)))))))))))
 
 (ert-deftest emacsvox-consult-graphical-async-indicator-voices ()
   "Resolve the glyph that Consult actually displays in the minibuffer."

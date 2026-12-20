@@ -41,6 +41,7 @@
 
 (eval-when-compile  (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-source)
 (eval-when-compile  (require 'consult "consult" 'no-error))
 ;;;  Map Faces:
 
@@ -97,6 +98,54 @@
   )
 
 (add-hook 'consult-after-jump-hook #'emacsvox-speak-line)
+
+(declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
+(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
+
+(defun emacsvox-consult--line-choice (choice)
+  "Keep speech marks from the current line on the matching part of CHOICE.
+Consult can add a space for a mark at the end or an invisible suffix
+to distinguish duplicate lines.  The choice has its own visibility."
+  (let* ((start (pos-bol)) (end (pos-eol)) (len (- end start)))
+    (if (or (zerop len)
+            (not (string-prefix-p (buffer-substring-no-properties start end) choice)))
+        choice
+      (let* ((line (substring choice 0 len))
+             (copy (emacsvox-advice-completion--typed-text line start end)))
+        (if (eq copy line) choice
+          (concat (emacsvox--text-for-insertion copy) (substring choice len)))))))
+
+(defun emacsvox-consult--line-choices (choices)
+  "Retain explicit voices and protection on one buffer's line CHOICES."
+  (let* ((first (and choices (car (get-text-property 0 'consult-location (car choices)))))
+         (buffer (car-safe first)))
+    (when (buffer-live-p buffer)
+      (with-current-buffer buffer
+        ;; Plain buffers can have thousands of matches.  Avoid touching
+        ;; each candidate when there are no speech marks to retain.
+        (when (or (emacsvox-aural--password-input-start)
+                  (cl-some (lambda (property)
+                             (text-property-not-all (point-min) (point-max) property nil))
+                           '(secret emacsvox--overlay-secret emacsvox-aural--password-source
+                             eww-form personality))
+                  (cl-some (lambda (ov) (overlay-get ov 'secret))
+                           (overlays-in (point-min) (point-max))))
+          (save-excursion
+            (cl-loop for tail on choices
+                     for choice = (car tail)
+                     for pos = (car (get-text-property 0 'consult-location choice))
+                     when (and (eq (car-safe pos) buffer) (integerp (cdr pos))
+                               (<= (point-min) (cdr pos) (point-max)))
+                     do (goto-char (cdr pos))
+                     (setcar tail (emacsvox-consult--line-choice choice)))))))
+    choices))
+
+(defun emacsvox-consult--multi-lines (original buffers input callback)
+  "Keep speech marks when ORIGINAL returns lines from BUFFERS for INPUT.
+Consult calls CALLBACK with each buffer's matches in turn."
+  (funcall original buffers input
+           (lambda (lines)
+             (funcall callback (emacsvox-consult--line-choices lines)))))
 
 (defconst emacsvox-consult--yank-targets
   '(consult-yank-from-kill-ring consult-yank-pop consult-yank-replace)
@@ -171,6 +220,16 @@
 
 (defun emacsvox-consult--install-advice ()
   "Install advice for functions present in current Consult."
+  (dolist (target '(consult--line-candidates consult--outline-candidates))
+    (when (fboundp target)
+      (advice-add target :filter-return #'emacsvox-consult--line-choices
+                  '((name . emacsvox)))))
+  (when (fboundp 'consult--line-multi-candidates)
+    (advice-add 'consult--line-multi-candidates :around #'emacsvox-consult--multi-lines
+                '((name . emacsvox))))
+  (when (fboundp 'consult--line-with-mark)
+    (advice-add 'consult--line-with-mark :filter-return #'emacsvox-consult--line-choice
+                '((name . emacsvox))))
   (dolist (target emacsvox-consult--yank-targets)
     (when (and (fboundp target)
                (not (advice-member-p #'emacsvox-consult--yank-around target)))
