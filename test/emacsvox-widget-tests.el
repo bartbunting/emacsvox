@@ -67,6 +67,7 @@
 (ert-deftest emacsvox-widget-echo-help-calls-original-once ()
   "Help echo calls once, suppresses its message, and preserves its result."
   (let ((calls 0)
+        (pos (point))
         observed)
     (should
      (eq
@@ -76,9 +77,9 @@
          (cl-incf calls)
          (setq observed (list pos inhibit-message))
          'echo-result)
-       17)))
+       pos)))
     (should (= calls 1))
-    (should (equal observed '(17 t)))))
+    (should (equal observed (list pos t)))))
 
 (ert-deftest emacsvox-widget-line-feedback-is-target-aware ()
   "Only matching interactive field movement announces its destination."
@@ -597,6 +598,44 @@
               (should (string-search "Blue" copy))
               (should (string-search "Jam" copy))
               (should-not (string-search "Oranges" copy)))))))))
+
+(ert-deftest emacsvox-widget-computed-help-keeps-marked-values-out-of-replay ()
+  "Moving to a field can ask its help function for the unmasked value."
+  (skip-unless (display-graphic-p))
+  (dolist (kind '(password overlay))
+    (with-temp-buffer
+      (use-local-map widget-keymap)
+      (let* ((message-log-max t)
+             (kill-ring nil) (kill-ring-yank-pointer nil)
+             (interprogram-cut-function nil) (interprogram-paste-function nil)
+             (name (widget-create 'editable-field :value "Pear"))
+             (calls 0)
+             (note (widget-create
+                    'editable-field :tag "Note"
+                    :secret (and (eq kind 'password) ?*)
+                    :value "Blue Oranges Jam"
+                    :help-echo (lambda (w)
+                                 (cl-incf calls)
+                                 (format "Current value %s" (widget-value w))))))
+        (widget-setup)
+        (when (eq kind 'overlay)
+          (goto-char (widget-field-start note))
+          (search-forward "Oranges")
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+        (goto-char (widget-field-start name))
+        (message "Public notice")
+        (pcase-let ((`(,wire ,_ ,history ,log)
+                     (emacsvox-test--command-output 'widget-forward)))
+          (should (eq note (widget-at (point))))
+          (should (= 1 calls))
+          (should (string-search "hidden value" wire))
+          (dolist (output (list wire history log))
+            (should-not (string-search "Oranges" output))))
+        (let ((wire (car (emacsvox-test--command-output 'emacsvox-speak-message-again))))
+          (dolist (output (list wire (car kill-ring)))
+            (should-not (string-search "Oranges" output))
+            (should (string-search "Public notice" output))))
+        (should (equal "Blue Oranges Jam" (widget-value note)))))))
 
 (provide 'emacsvox-widget-tests)
 ;;; emacsvox-widget-tests.el ends here

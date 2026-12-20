@@ -515,7 +515,15 @@ each marked word before copying anything to an echo area message."
     (original &rest arguments)
   "Call ORIGINAL once with help-echo messages silenced."
   (ems-with-messages-silenced
-    (apply original arguments)))
+    ;; A help function can read the unmasked widget value and format
+    ;; it as plain text.  `inhibit-message' alone still logs that text.
+    (let* ((widget (widget-at (car arguments)))
+           (help (and widget (widget-get widget :help-echo)))
+           (message-log-max
+            (unless (and help (not (stringp help))
+                         (emacsvox-widget--masked-p widget))
+              message-log-max)))
+      (apply original arguments))))
 
 (advice-add
  'widget-echo-help :around #'emacsvox--advice-widget-echo-help-around
