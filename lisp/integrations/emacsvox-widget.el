@@ -76,7 +76,7 @@
 Returns a string with appropriate personality."
   (emacsvox-widget--styled
    (format " %s " (or (widget-get w :tag) (widget-type w)))
-   'emacsvox-widget-button-personality))
+   (voice-setup-get-voice-for-face 'widget-button)))
 
 (defun emacsvox-widget--help-text (widget &optional explicit)
   "Return Help for WIDGET.  Resolve anonymous functions on EXPLICIT review."
@@ -592,13 +592,34 @@ each marked word before copying anything to an echo area message."
  #'emacsvox--advice-widget-beginning-of-line-after
  '((name . emacsvox)))
 
+(defvar emacsvox-aural-submission-module)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
 (defun emacsvox--advice-widget-end-of-line-after (&rest _)
-  "speak"
+  "Read the line reached, bounded by the field and without padding."
   (when (ems-interactive-p 'widget-end-of-line)
-    (let ((widget (widget-at (point))))
-      (emacsvox-icon 'select-object)
-      (message "Moved to end of text field %s"
-               (emacsvox-widget--field-value widget)))))
+    (let ((emacsvox-aural-submission-module 'widget)
+          (field (widget-field-find (point))))
+      (save-excursion
+        (save-restriction
+          (when field
+            (let ((start (widget-field-start field))
+                  (end (widget-field-text-end field)))
+              ;; Preserve the echo area notice only for a complete field.
+              (when (and (<= (line-beginning-position) start)
+                         (= (point) end) (<= end (line-end-position)))
+                (let ((emacsvox-speak-messages nil))
+                  (message "Moved to end of text field %s"
+                           (emacsvox-widget--field-value field))))
+              (narrow-to-region (max (point-min) start)
+                                (max (point-min) (min (point-max) end)))))
+          (emacsvox-speak--present-physical-line
+           ;; An after-string on a field boundary already cues Right
+           ;; in the line reader, including Emacs 31's invisible padding.
+           nil (unless (and (get-char-property (point) 'after-string)
+                            (not (get-char-property (point) 'before-string)))
+                 (list (emacsvox-aural-compatibility-icon 'right 'after)))
+           (list 'widget 'line (line-beginning-position))))))))
 
 (advice-add
  'widget-end-of-line :after
@@ -641,10 +662,6 @@ interactive line kill, which already reports its own deletion."
  '((name . emacsvox)))
 
 ;;;   activating widgets:
-;; forward declaration:
-
-(defvar emacsvox-aural-submission-module)
-(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
 (defun emacsvox--advice-widget-button-press-around
     (original pos &rest arguments)

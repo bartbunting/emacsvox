@@ -82,28 +82,12 @@
     (should (equal observed (list pos t)))))
 
 (ert-deftest emacsvox-widget-line-feedback-is-target-aware ()
-  "Only matching interactive field movement announces its destination."
-  (let ((ems--interactive-fn-name 'widget-end-of-line)
-        events)
-    (cl-letf (((symbol-function 'widget-at)
-               (lambda (_pos) '(editable-field)))
-              ((symbol-function 'widget-value)
-               (lambda (_widget) "field value"))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (list 'message
-                        (apply #'format format-string arguments))
-                  events))))
-      (emacsvox--advice-widget-beginning-of-line-after)
-      (emacsvox--advice-widget-end-of-line-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object)
-        (message "Moved to end of text field field value"))))))
+  "An internal widget movement should not announce a destination."
+  (with-temp-buffer
+    (let ((ems--interactive-fn-name 'ignore))
+      (cl-letf (((symbol-function 'emacsvox-speak--present-physical-line)
+                 (lambda (&rest _) (ert-fail "Unrequested line reading"))))
+        (emacsvox--advice-widget-end-of-line-after)))))
 
 (ert-deftest emacsvox-widget-navigation-feedback-is-target-aware ()
   "Only matching interactive Widget navigation summarizes the new item."
@@ -441,8 +425,9 @@
         (call-interactively #'widget-backward))
       (should (equal (widget-value key) secret))
       (should-not (string-match-p secret (prin1-to-string (list speech messages))))
-      (should (string-match-p "Key.*hidden" (nth 2 speech)))
-      (should (string-match-p "Account.*hidden" (nth 1 speech)))
+      (should (string-match-p "Key.*hidden" (nth 3 speech)))
+      (should (string-match-p "Account.*hidden" (nth 2 speech)))
+      (should (string-match-p "hidden" (nth 1 speech)))
       (should (string-match-p "Example" (car speech)))
       (should (seq-some (lambda (msg) (string-match-p "start.*hidden" msg)) messages))
       (should (seq-some (lambda (msg) (string-match-p "end.*hidden" msg)) messages)))))
@@ -518,8 +503,9 @@
               (call-interactively #'widget-backward))
             (should-not (string-match-p
                          "PrivateSample" (prin1-to-string (list speech messages))))
-            (should (string-match-p "Note.*hidden" (nth 2 speech)))
-            (should (string-match-p "Form.*hidden" (nth 1 speech)))
+            (should (string-match-p "Note.*hidden" (nth 3 speech)))
+            (should (string-match-p "Form.*hidden" (nth 2 speech)))
+            (should (string-match-p "Before.*After" (nth 1 speech)))
             (should (string-match-p "Example" (car speech)))
             (goto-char (widget-field-start note))
             (cl-letf (((symbol-function 'read-from-minibuffer)
@@ -609,6 +595,10 @@
       (dolist (cmd '(widget-end-of-line widget-beginning-of-line))
         (pcase-let ((`(,wire ,_ ,history ,log)
                      (emacsvox-test--command-output cmd)))
+          (when (eq cmd 'widget-end-of-line)
+            (should (= 1 (cl-count-if
+                          (lambda (line) (string-search "/right." line))
+                          (split-string wire "\n")))))
           (dolist (output (list wire history log (current-message)))
             (should (string-search "Blue" output))
             (should (string-search "Jam" output))
@@ -846,6 +836,56 @@
         (dolist (text (list wire history))
           (should (string-search "Lime" text))
           (should-not (string-search "Orange" text)))))))
+
+(ert-deftest emacsvox-widget-field-end-repeats-the-current-line ()
+  "Keep the right cue and the text together on every field end."
+  (dolist (emacsvox-speak-messages '(nil t))
+    (with-temp-buffer
+      (use-local-map widget-keymap)
+      (let ((multi (widget-create 'text :tag "Note" :value "Melon\nGrape\nPear"))
+            (single (progn
+                      (widget-insert "Fruit ")
+                      (widget-create 'editable-field :size 12 :value "Lime"))))
+        (widget-setup)
+        (dolist (field (list multi single))
+          (goto-char (widget-field-start field))
+          (when (eq field multi) (search-forward "Gra"))
+          (dotimes (_ 2)
+            (let* ((key (key-binding (kbd "C-e C-e")))
+                   (out (emacsvox-test--command-output key))
+                   (wire (car out)))
+              (should (eq key 'widget-end-of-line))
+              (if (eq field multi)
+                  (should (looking-back "Grape" (pos-bol)))
+                (should (<= (widget-field-text-end field) (point) (widget-field-end field))))
+              (should (= 1 (cl-count-if
+                            (lambda (line) (string-search "/right." line))
+                            (split-string wire "\n"))))
+              (should-not (string-match-p "/select-object\\.\\|/key\\.\\|Moved to" wire))
+              (should (string-search (if (eq field multi) "Grape" "Lime") wire))
+              (should-not (string-match-p "Melon\\|Pear\\|Fruit" wire)))))))))
+
+(ert-deftest emacsvox-widget-label-uses-the-local-button-voice ()
+  "Use the button face for plain words without overriding deliberate styles."
+  (with-temp-buffer
+    (setq-local voice-lock-mode t
+                voice-setup-local-map (make-hash-table :test #'eq))
+    (let ((w (widget-create 'editable-field :value "Green" :tag
+                            (concat "Note " (propertize "quiet" 'personality 'inaudible)
+                                    (propertize " loud" 'personality 'voice-lighten)))))
+      (widget-setup)
+      (goto-char (widget-field-start w))
+      (puthash 'widget-button 'voice-animate voice-setup-local-map)
+      (let ((label (emacsvox-widget-label w)))
+        (should (eq (get-text-property 1 'personality label) 'voice-animate))
+        (should (eq (get-text-property 6 'personality label) 'inaudible))
+        (should (eq (get-text-property 13 'personality label) 'voice-lighten)))
+      (puthash 'widget-button 'inaudible voice-setup-local-map)
+      (let ((wire (car (emacsvox-test--command-output
+                        'emacsvox-widget-summarize-widget-under-point))))
+        (should (string-search "Green" wire))
+        (should (string-search "loud" wire))
+        (should-not (string-match-p "Note\\|quiet" wire))))))
 
 (provide 'emacsvox-widget-tests)
 ;;; emacsvox-widget-tests.el ends here
