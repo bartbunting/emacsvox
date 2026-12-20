@@ -47,7 +47,9 @@ The [[*Limits and acceptance][listening checks]] remain open.
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Start with
    [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][files, buffers and bookmarks]]. Revisit [[*File choosers and Ebuku][file choosers]]
-   and [[*Browse Kill Ring][Browse Kill Ring]]. Check Forms and explicit input feedback.
+   and [[*Browse Kill Ring][Browse Kill Ring]]. Continue with [[*Partly protected fields][widget Help]], Customize and
+   explicit input feedback. Check the pending decisions for
+   [[*Forms records and fields][Forms filters]] and [[*EasyPG choices][EasyPG lists]] with disposable examples.
    Check [[*Archive members][Archive copy failures]] before replacing an existing file.
    Revisit the open choices for [[*Bookmark windows and prompts][bookmarks]], [[*Dired names and file operations][Dired]], [[*Editing a Dired listing][Wdired]],
    [[*Ibuffer names and copies][Ibuffer]] and [[*BS and Buffer Menu][BS and Buffer Menu]].
@@ -581,6 +583,39 @@ text before checking it. A percent sign in a filename could also cause
 a formatting error. The command now checks the original data and treats
 the filename literally.  (=099c4f574=)
 
+** Forms records and fields
+
+Forms could ask for a file twice and edit the second file. Its control
+file now runs once in the form. Declining deletion and saving unchanged
+data no longer sound like successful edits. Record jumps and field
+navigation use the displayed fields, preserving the label, voice and
+field identity. A blank field could previously read the next label.
+(=ebc05b2a9=, =6a8419084=, =cd3273ce2=)
+
+Use disposable records to retest the filter. With Pear, Apple and Peach,
+run ~C-c RET~ on the second record and match Apple. The filter removes
+Apple from the data buffer but leaves it on display. Editing that stale
+record and saving replaced Peach too. The read-only view also stays
+stale. Settle whether to show matches separately or confirm removal
+before changing this command. Check deletion of the only record, which
+can report record zero after deleting it. Decide on wording for empty
+fields, empty files and record boundaries.
+
+** EasyPG choices
+
+An immediate key could skip the question. Waiting could send a
+previous key description to speech and replay. Read the current prompt
+once when the chooser is ready. List entry and exit follow the actual
+view. Mark and unmark sounds follow actual changes, including a
+reversed command. The mail and file switches keep their own messages
+without reading the draft. (=0e243dd2e=, =5e7a0990d=, =22fed15a7=)
+
+In plain Emacs, open a list with three synthetic entries, mark the
+second and start another listing from the third. Earlier rows and
+marks can remain above the new results. Decide whether to start a new
+listing at the top, how to name the changed row and which sound to use
+for a switch. The checks used synthetic entries and no real keys.
+
 ** Masked widgets
 
 A masked widget could expose its value when you reviewed the field, its
@@ -596,6 +631,15 @@ protection, and moving the value into an ordinary minibuffer could erase
 it on Return. Emacsvox checks the field and its children before asking
 for a value. Edit protected spans directly in the field. Ordinary
 password widgets still use a password prompt.  (=1a1069cf9=)
+
+Read the displayed field so that a mark on one word masks just that
+word. Tab, boundary commands, explicit review and replay keep the
+surrounding words and their voices. Omit active folds. A password
+field stays masked throughout. (=bcd79eb06=)
+
+The Forms, EasyPG and widget suites passed in fresh graphical Emacs
+30.2 and 31, and with compiled Emacsvox on 31. Check dynamic widget
+Help and parent summaries separately from the value on screen.
 
 ** Reading beside a protected value
 

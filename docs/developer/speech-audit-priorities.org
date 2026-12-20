@@ -7,7 +7,8 @@
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 21 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
 Work through these three groups first, in order.
 
-- [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Continue with [[*Files, buffers and bookmarks][files, buffers and bookmarks]].
+- [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Continue with [[*Questions, credentials and private fields][widgets and prompts]].
+  Revisit [[*Files, buffers and bookmarks][files, buffers and bookmarks]] for the outstanding decisions.
   Revisit the open [[*Completion and choice][completion choices]]. Check prompts, rapid
   repeats, interruptions and replay. Then cover editing, search,
   presentation rules, voices and sounds.
@@ -146,8 +147,8 @@ deliberate review of folded text from a password mask.
 Recheck changes in =advice-input=, =advice-messages=,
 =speak-messages=, =widget=, =aural-history=, =aural-recent-feedback=.
 
-Also check =epa=, =forms=, =custom=, =aural-feedback-details=,
-=aural-recording=.
+Check =custom=, =aural-feedback-details= and =aural-recording=.
+Follow up the [[file:speech-audit-2.org::*Forms records and fields][Forms filter]], [[file:speech-audit-2.org::*EasyPG choices][EasyPG lists]] and [[file:speech-audit-2.org::*Partly protected fields][widget Help]].
 
 ** Completion and choice
 
