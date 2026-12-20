@@ -2356,6 +2356,12 @@ Choices could be announced only after the list disappeared. The feedback
 now follows the display while you can still use the choices. Empty lists
 and protected arguments are checked separately.  (=4e86f9d14=)
 
+Marking the start of an argument as secret left the last letter
+public. PComplete then read the whole candidate. Its list now
+checks the parsed argument. PComplete and standard completion also
+check the typed text before a provider can quote it in an error.
+An ordinary fold over the prefix leaves visible candidates readable.
+
 * Prompts and messages
 
 ** Cancelling a prompt
@@ -5737,7 +5743,7 @@ check the result. A fold that still covers the word keeps it
 silent. When you keep a spelling with Space, Ispell reads the
 visible letters. An explicit secret or mute still protects the
 word across corrections. Tests use Hunspell and check the queued
-speech and spelling result.
+speech and spelling result. (=9fb7b7df2=)
 
 ** Spelling cues during movement and checks
 

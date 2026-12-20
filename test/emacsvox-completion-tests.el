@@ -1543,12 +1543,16 @@ Return the inserted text and both queued utterances."
           (lambda () (pcomplete-here '("MangoSample")))))
     (unwind-protect
         (dolist (command '(pcomplete completion-at-point))
-          (dolist (private '(nil secret invisible))
-            (dolist (input '("OtherSample" "Mango"))
+          (dolist (private '(nil secret invisible partial))
+            (dolist (input (if (eq private 'partial)
+                               '("OtherSample")
+                             '("OtherSample" "Mango")))
               (ert-info ((format "%s %s %s" command private input))
                 (with-temp-buffer
                   (insert input)
-                  (when private (overlay-put (make-overlay 1 (point)) private t))
+                  (if (eq private 'partial)
+                      (overlay-put (make-overlay 1 4) 'secret t)
+                    (when private (overlay-put (make-overlay 1 (point)) private t)))
                   (let* ((this-command command) (last-command nil)
                          (emacsvox-last-message nil)
                          (emacsvox-aural-presentation-history nil)
@@ -1619,6 +1623,34 @@ Return the inserted text and both queued utterances."
                 (progn (should-not reports) (should-not (memq 'complete icons)))
               (should (equal reports (list (list expected 'completion 'state-change
                                                  '(completion-input-updated))))))))))))
+
+(ert-deftest emacsvox-pcomplete-graphical-list-checks-the-whole-argument ()
+  "Keep a secret prefix out of the list even when the last letter is public."
+  (skip-unless (display-graphic-p))
+  (dolist (command '(pcomplete pcomplete-list))
+    (dolist (kind '(secret overlay folded))
+      (ert-info ((format "%s %s" command kind))
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "Mango")
+            (pcase kind
+              ('secret (put-text-property 1 4 'secret t))
+              ('overlay (overlay-put (make-overlay 1 4) 'secret t))
+              ('folded (overlay-put (make-overlay 1 6) 'invisible t)))
+            (let* ((this-command command) (last-command nil)
+                   (pcomplete-command-completion-function
+                    (lambda () (pcomplete-here '("MangoPear" "MangoBerry"))))
+                   (pcomplete-autolist nil) (pcomplete-cycle-completions nil)
+                   (pcomplete-last-window-config nil) (pcomplete-restore-window-delay nil)
+                   (unread-command-events '(32))
+                   (out (emacsvox-test--command-output command)))
+              (should-not unread-command-events)
+              (should (equal (buffer-string) "Mango"))
+              (if (eq kind 'folded)
+                  (should (string-search "MangoPear" (car out)))
+                (should (string-search "hidden" (car out)))
+                (should-not (string-search "Mango" (prin1-to-string out)))))))))))
 
 (ert-deftest emacsvox-pcomplete-graphical-list-reports-before-dismissal ()
   "Present the visible result while PComplete waits for Space."

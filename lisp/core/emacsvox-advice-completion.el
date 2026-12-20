@@ -106,6 +106,12 @@ for this replacement so the provider never needs a second call."
            temp-buffer-show-hook)))
     (ems-with-messages-silenced (apply original arguments))))
 
+(defun emacsvox-advice-completion--private-provider-p (start)
+  "Check the input from START before a provider can quote it in an error.
+The provider may fail before it supplies more precise completion bounds."
+  (or (emacsvox-aural--protected-input-p)
+      (emacsvox-aural--masked-completion-p start (point))))
+
 (defun emacsvox--advice-pcomplete-around (original &rest arguments)
   "Call ORIGINAL with ARGUMENTS and report an actual PComplete edit.
 PComplete can return nil after inserting a partial match or a directory."
@@ -115,7 +121,7 @@ PComplete can return nil after inserting a partial match or a directory."
          (start (save-excursion (skip-syntax-backward "^ >") (point)))
          (before (unless protected (buffer-substring-no-properties start (point))))
          (result (let ((emacsvox--private-completion-source
-                        (and (emacsvox-aural--protected-input-p) source)))
+                        (and (emacsvox-advice-completion--private-provider-p start) source)))
                    (apply original arguments))))
     (when (and (ems-interactive-p 'pcomplete) (eq source (current-buffer))
                (/= tick (buffer-chars-modified-tick))
@@ -444,7 +450,7 @@ the range passed to Emacs without requesting completions a second time."
     (unwind-protect
         (let ((result
                (let ((emacsvox--private-completion-source
-                      (and (emacsvox-aural--protected-input-p) source))
+                      (and (emacsvox-advice-completion--private-provider-p start) source))
                      (completion-in-region-function
                       (lambda (beg finish table &optional predicate)
                         (when (and (eq source (current-buffer)) (not end))

@@ -231,15 +231,23 @@ Stay on the current choice when the search fails."
             (and (fboundp 'emacsvox--buffer-name-prompt-p)
                  (emacsvox--buffer-name-prompt-p))))))
 
+(declare-function pcomplete-begin "pcomplete" (&optional index offset))
+(defvar pcomplete-last)
+(defvar ems--interactive-fn-name)
+
 (defun emacsvox-speak-completion--private-source-p ()
   "Check the input for masks before generating matches or replacing text."
   (if (minibufferp)
       (or (emacsvox-speak-completion--protected-field-p)
           (and (fboundp 'emacsvox--completion-field-mask)
                (emacsvox--completion-field-mask (point-max))))
-    (let ((data (and (bound-and-true-p completion-in-region-mode)
-                     (bound-and-true-p completion-in-region--data))))
-      (emacsvox-aural--masked-completion-p (car data) (cadr data)))))
+    ;; PComplete displays its own list while the parsed argument is in scope.
+    (if (and (bound-and-true-p pcomplete-last)
+             (memq (bound-and-true-p ems--interactive-fn-name) '(pcomplete pcomplete-list)))
+        (emacsvox-aural--masked-completion-p (pcomplete-begin 'last) (point))
+      (let ((data (and (bound-and-true-p completion-in-region-mode)
+                       (bound-and-true-p completion-in-region--data))))
+        (emacsvox-aural--masked-completion-p (car data) (cadr data))))))
 
 (defun emacsvox-completion-setup-hook ()
   "Set things up for emacsvox."
