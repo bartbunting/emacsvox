@@ -282,5 +282,37 @@
     (should-not (string-search "Peach" (car (emacsvox-test--command-output
                                              'emacsvox-forms-speak-field))))))
 
+(ert-deftest emacsvox-forms-opening-asks-for-the-data-file-once ()
+  "Run the control file in the form, keeping the caller's settings."
+  (save-window-excursion
+    (let* ((control (make-temp-file "choose-control" nil ".ctl"))
+           (first (make-temp-file "early" nil ".tsv" "Early\n"))
+           (second (make-temp-file "late" nil ".tsv" "Late\n"))
+           (caller (current-buffer))
+           (forms-file "other records")
+           (forms-number-of-fields 2)
+           (forms-format-list '(1 " / " 2))
+           (asked 0)
+           form)
+      (unwind-protect
+          (progn
+            (with-temp-file control
+              (insert "(setq forms-file (read-file-name \"Data file: \")\n"
+                      "      forms-number-of-fields 1 forms-format-list '(1))\n"))
+            (cl-letf (((symbol-function 'read-file-name)
+                       (lambda (&rest _)
+                         (if (= 1 (cl-incf asked)) first second))))
+              (emacsvox-forms-find-file control)
+              (setq form (current-buffer)))
+            (should (= asked 1))
+            (should (equal first forms-file))
+            (should (looking-at "Early"))
+            (with-current-buffer caller
+              (should (equal forms-file "other records"))
+              (should (= forms-number-of-fields 2))))
+        (dolist (buffer (list form (find-buffer-visiting first) (find-buffer-visiting second)))
+          (when (buffer-live-p buffer) (kill-buffer buffer)))
+        (dolist (path (list first second control)) (delete-file path))))))
+
 (provide 'emacsvox-forms-tests)
 ;;; emacsvox-forms-tests.el ends here

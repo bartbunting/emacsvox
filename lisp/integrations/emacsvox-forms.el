@@ -296,7 +296,7 @@ rendered for computed labels so that review cannot run the code again."
     (read-file-name "Forms file: "
                     (expand-file-name "forms/"
                                       emacsvox-etc-directory))))
-  (load-file filename)
+  ;; Forms evaluates the control file after making the settings local.
   (forms-find-file filename))
 
 ;;;  bind smart filters
