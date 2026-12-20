@@ -62,8 +62,12 @@
            (activate-mark))
          (let ((start (symbol-function 'start-process))
                (emacsvox-last-message nil) (emacsvox-speak-messages t)
+               (sdcv-word-pronounce (eq kind 'word))
                (inhibit-message nil) proc query search review)
-           (cl-letf (((symbol-function 'start-process)
+           (cl-letf (((symbol-function 'sdcv-pronounce-word)
+                      (lambda (_word)
+                        (ert-fail "Sent a protected word for pronunciation")))
+                     ((symbol-function 'start-process)
                       (lambda (name buffer program &rest args)
                         (should (equal program "sdcv"))
                         (setq query (car (last args))
@@ -80,7 +84,7 @@
                       (interactive)
                       (call-interactively #'sdcv-search-pointer)
                       (should (processp proc))
-                      (sdcv-search-simple "Plum")
+                      (let ((sdcv-word-pronounce nil)) (sdcv-search-simple "Plum"))
                       (with-timeout (5 (ert-fail "Lookup timed out"))
                         ;; A process can exit before its sentinel has run.
                         (while (not (with-current-buffer sdcv-buffer-name buffer-read-only))
@@ -103,6 +107,43 @@
            (should (string-search
                     "Pearly green"
                     (car (emacsvox-test--command-output #'emacsvox-speak-line))))))))))
+
+(ert-deftest emacsvox-sdcv-popup-keeps-the-phrase-and-dictionary-together ()
+  "Use both dictionary names and leave a protected query unpronounced."
+  (emacsvox-test--sdcv-with-result
+   (lambda ()
+     (let* ((sdcv-dictionary-simple-list '("Harvest" "Orchard Guide"))
+            (sdcv-word-pronounce t)
+            result
+            (sdcv-popup-function (lambda (text) (setq result text)))
+            argument-list pronounced)
+       (cl-letf (((symbol-function 'shell-command-to-string)
+                  (lambda (command)
+                    (setq argument-list (split-string-shell-command command))
+                    "Found 1 item\n-->Orchard Guide\n-->Red Pear\n"))
+                 ((symbol-function 'sleep-for) #'ignore)
+                 ((symbol-function 'sdcv-pronounce-word)
+                  (lambda (word) (push word pronounced))))
+         (goto-char (point-min))
+         (insert "Red ")
+         (set-mark (point-min))
+         (goto-char (point-max))
+         (activate-mark)
+         (let ((mask (make-overlay 5 9)))
+           (overlay-put mask 'secret t)
+           (sdcv-search-pointer+)
+           (should-not pronounced)
+           (should (equal argument-list
+                          '("sdcv" "-u" "Orchard Guide" "-u" "Harvest" "-n" "Red Pear")))
+           (should (equal result "-->Orchard Guide\n-->Red Pear\n"))
+           (delete-overlay mask))
+         (put-text-property 1 4 'invisible t)
+         (sdcv-search-pointer+)
+         (should (equal pronounced '("Red Pear")))
+         (should sdcv-word-pronounce)
+         (should (equal (sdcv-search-with-dictionary-args
+                         "Red Pear" sdcv-dictionary-simple-list)
+                        (cdr argument-list))))))))
 
 (ert-deftest emacsvox-sdcv-popup-preserves-marked-spans ()
   "A visible result keeps just the masks and explicit voices of the query."

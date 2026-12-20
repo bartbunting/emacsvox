@@ -51,6 +51,8 @@
 (setq emacsvox-sdcv--advice
       '((sdcv-region-or-word :filter-return emacsvox-sdcv--query)
         (sdcv-filter :filter-return emacsvox-sdcv--result)
+        (sdcv-search-simple :around emacsvox-sdcv--popup)
+        (sdcv-search-with-dictionary-args :filter-return emacsvox-sdcv--arguments)
         (sdcv-search-detail :around emacsvox-sdcv--search)
         (sdcv-previous-dictionary :around emacsvox-sdcv--dictionary-around)
         (sdcv-next-dictionary :around emacsvox-sdcv--dictionary-around)
@@ -59,6 +61,29 @@
 
 (defvar sdcv-buffer-name)
 (defvar sdcv-current-translate-object)
+(defvar sdcv-word-pronounce)
+(defvar emacsvox-sdcv--popup-command nil)
+(declare-function sdcv-region-or-word "sdcv" ())
+
+(defun emacsvox-sdcv--pronounce-p (word)
+  "Allow SDCV's automatic pronunciation of WORD unless it is protected."
+  (and sdcv-word-pronounce (stringp word)
+       (not (text-property-not-all
+             0 (length word) 'emacsvox-aural--masked-password nil
+             (emacsvox-aural--mask-passwords word)))))
+
+(defun emacsvox-sdcv--popup (original &optional word)
+  "Call ORIGINAL with WORD and protect the popup's shell arguments."
+  (let* ((query (or word (sdcv-region-or-word)))
+         (sdcv-word-pronounce (emacsvox-sdcv--pronounce-p query))
+         (emacsvox-sdcv--popup-command t))
+    (funcall original query)))
+
+(defun emacsvox-sdcv--arguments (arguments)
+  "Quote ARGUMENTS only where SDCV joins them into a shell command."
+  (if emacsvox-sdcv--popup-command
+      (mapcar #'shell-quote-argument arguments)
+    arguments))
 
 (defun emacsvox-sdcv--query (word)
   "Keep explicit masks and voices on the selected WORD for this lookup."
@@ -93,7 +118,9 @@
 
 (defun emacsvox-sdcv--search (original &optional word)
   "Keep ORIGINAL's full lookup tied to WORD if a popup follows it."
-  (let* ((before (get-buffer-process sdcv-buffer-name))
+  (let* ((sdcv-word-pronounce (emacsvox-sdcv--pronounce-p word))
+         (emacsvox-sdcv--popup-command nil)
+         (before (get-buffer-process sdcv-buffer-name))
          (result (funcall original word))
          (query (or word sdcv-current-translate-object)))
     (when-let* ((process (get-buffer-process sdcv-buffer-name))
