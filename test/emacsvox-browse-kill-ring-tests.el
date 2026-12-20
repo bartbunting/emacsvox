@@ -133,6 +133,63 @@
               (should (eq 'browse-kill-ring
                           (plist-get (emacsvox-aural-concrete-plan-context paste) :module))))))))))
 
+(ert-deftest emacsvox-browse-kill-ring-insert-stays-in-list ()
+  "The two paste keys use the destination's actual insertion and size."
+  (dolist (key '("y" "i"))
+    (dolist (limit '(9 10))
+      (emacsvox-test--with-kill-ring-browser '("Blue\nPear")
+        (let ((destination (current-buffer))
+              (yank-transform-functions (list #'upcase))
+              (ems--large-text-size limit))
+          (insert "WestEast")
+          (goto-char 5)
+          (set-marker (mark-marker) 2)
+          (browse-kill-ring)
+          (let* ((browser (current-buffer)) (start (point))
+                 (out (emacsvox-test--command-output (key-binding key)))
+                 (wire (car out)))
+            (should (eq browser (current-buffer)))
+            (should (= (point) start))
+            (should (string-search "/yank-object." wire))
+            (should-not (string-search "/close-object." wire))
+            (should (= 1 (length (cadr out))))
+            (should-not (string-match-p "West\\|East" (prin1-to-string out)))
+            (if (= limit 9)
+                (should (string-search "Pasted 9 characters" wire))
+              (should (string-search "BLUE" wire))
+              (should (string-search "PEAR" wire)))
+            (with-current-buffer destination
+              (should (= (mark t) 2))
+              (should (equal "WestBLUE\nPEAREast" (buffer-string))))))))))
+
+(ert-deftest emacsvox-browse-kill-ring-reads-one-entry-with-its-marks ()
+  "Read both lines or a size, keeping the visible layout and real escapes."
+  (dolist (style '(one-line separated))
+    (let ((browse-kill-ring-display-style style) (browse-kill-ring-depropertize t))
+      (emacsvox-test--with-kill-ring-browser
+          (list "First" (concat "Blue\n" (propertize "Oranges" 'secret t)
+                                " " (propertize "Plums" 'personality 'inaudible)
+                                " Jam\\nFresh") "Very long entry")
+        (browse-kill-ring)
+        (setq-local voice-lock-mode t)
+        (let* ((out (emacsvox-test--command-output (key-binding "n")))
+               (wire (car out)))
+          ;; One presentation can contain several voice runs.
+          (should (= 1 (length (read (nth 2 out)))))
+          (should (= 2 (length (split-string wire "/select-object\\."))))
+          (should (string-search "Blue" wire))
+          (should (string-search "Jam" wire))
+          (should (string-search "Fresh" wire))
+          (should (string-search "hidden password" wire))
+          (should-not (string-search "Oranges" (prin1-to-string out)))
+          (should-not (string-match-p "Plums\\|Very long entry" wire))
+          (should (= 2 (length (split-string wire "backslash"))))
+          (should (eq (eq style 'one-line) (and (looking-at "Blue\\\\n") t))))
+        (let* ((ems--large-text-size 15)
+               (wire (car (emacsvox-test--command-output (key-binding "n")))))
+          (should (string-search "15 characters" wire))
+          (should-not (string-search "Very long" wire)))))))
+
 (ert-deftest emacsvox-browse-kill-ring-navigation-identifies-actual-moves ()
   "Check duplicate entries and the first, last and empty boundaries."
   (emacsvox-test--with-kill-ring-browser '("Blue" "Blue")
@@ -154,17 +211,19 @@
               (should (equal (list 'browse-kill-ring 'position (overlay-start to))
                              (emacsvox-aural-concrete-plan-object-id plan))))
           (should-not (string-search "/select-object." wire))
+          (should (string-search (if (equal key "p") "First entry" "Last entry") wire))
           (should-not (string-search "Blue" wire))))))
   (emacsvox-test--with-kill-ring-browser nil
     (browse-kill-ring)
     (dolist (key '("n" "p"))
-      (should-not (string-search "/select-object."
-                                 (car (emacsvox-test--command-output (key-binding key))))))))
+      (let ((wire (car (emacsvox-test--command-output (key-binding key)))))
+        (should-not (string-search "/select-object." wire))
+        (should (string-search "No entries" wire))))))
 
 (ert-deftest emacsvox-browse-kill-ring-graphical-search-does-not-replay-a-failed-match ()
   "Leave a failed search to the browser's own message."
   (skip-unless (display-graphic-p))
-  (emacsvox-test--with-kill-ring-browser '("Apple" "Blue" "Green")
+  (emacsvox-test--with-kill-ring-browser '("Apple" "Blue\nJam" "Green")
     (browse-kill-ring)
     (dolist (step '(("s" "b" "Blue") ("s" "x" nil) ("r" "a" "Apple") ("r" "x" nil)))
       (pcase-let* ((`(,key ,letter ,expected) step)
@@ -176,9 +235,28 @@
         (if expected
             (progn
               (should (string-search expected wire))
+              (when (equal expected "Blue") (should (string-search "Jam" wire)))
               (should (string-search "/select-object." wire)))
           (should (string-search "No more" wire))
           (should-not (string-match-p "Apple\\|Blue\\|Green\\|/select-object\\." wire)))))))
+
+(ert-deftest emacsvox-browse-kill-ring-honours-display-limit-and-prefix ()
+  "Read the displayed portion only and follow negative navigation counts."
+  (let ((browse-kill-ring-maximum-display-length 8))
+    (emacsvox-test--with-kill-ring-browser '("Green" "Blue Omitted")
+      (browse-kill-ring)
+      (let ((out (emacsvox-test--command-output 'browse-kill-ring-previous -1)))
+        (should (string-search "Blue" (car out)))
+        (should-not (string-search "Omitted" (prin1-to-string out))))
+      (let ((wire (car (emacsvox-test--command-output 'browse-kill-ring-previous -1))))
+        (should (string-search "Last entry" wire))
+        (should-not (string-search "/select-object." wire)))
+      (should (string-search "Green"
+                             (car (emacsvox-test--command-output
+                                   'browse-kill-ring-forward -2))))
+      (should (string-search "First entry"
+                             (car (emacsvox-test--command-output
+                                   'browse-kill-ring-forward -1)))))))
 
 (provide 'emacsvox-browse-kill-ring-tests)
 ;;; emacsvox-browse-kill-ring-tests.el ends here

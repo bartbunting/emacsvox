@@ -64,19 +64,15 @@ Two equal entries may have different masks.  Leave the kill ring alone."
   (when (ems-interactive-p 'browse-kill-ring-undo-other-window)
     (emacsvox-icon 'unmodified-object)))
 
-(defun emacsvox--advice-browse-kill-ring-insert-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'browse-kill-ring-insert)
-    (emacsvox-icon 'yank-object)))
-
 (defvar browse-kill-ring-original-buffer)
 (defvar emacsvox--yank-rows)
 (defvar emacsvox-aural-submission-module)
 (declare-function emacsvox--present-yank "emacsvox-advice" (rows &optional module))
 
-(defun emacsvox--advice-browse-kill-ring-insert-and-quit-around (original &rest args)
+(defun emacsvox--advice-browse-kill-ring-insert-around (original &rest args)
   "Report only what ORIGINAL inserted with ARGS in the destination."
-  (if (not (ems-interactive-p 'browse-kill-ring-insert-and-quit))
+  (if (not (or (ems-interactive-p 'browse-kill-ring-insert-and-quit)
+               (ems-interactive-p 'browse-kill-ring-insert)))
       (apply original args)
     (let ((emacsvox--yank-rows (list browse-kill-ring-original-buffer))
           (browser (current-buffer)))
@@ -110,22 +106,60 @@ Two equal entries may have different masks.  Leave the kill ring alone."
   '(browse-kill-ring-forward browse-kill-ring-previous
     browse-kill-ring-search-forward browse-kill-ring-search-backward))
 
+(defvar ems--large-text-size)
+(defvar browse-kill-ring-display-style)
+(declare-function emacsvox--selection-private-p "emacsvox-advice")
+
+(defun emacsvox-browse-kill-ring--entry (overlay)
+  "Read the displayed entry inside OVERLAY without the separator."
+  (let* ((start (overlay-start overlay))
+         (end (overlay-end overlay))
+         (size (length (overlay-get overlay 'browse-kill-ring-target)))
+         (id (list 'browse-kill-ring 'position start))
+         (actions (list (emacsvox-aural-compatibility-icon 'select-object)))
+         (emacsvox-aural-submission-module 'browse-kill-ring)
+         (emacsvox-aural-submission-occasion 'navigation)
+         (emacsvox-aural-submission-facts '(:events (focus-entered)))
+         (text
+          (if (>= size ems--large-text-size)
+              (if (emacsvox--selection-private-p start end) "Hidden text"
+                (format "%d characters" size))
+            (let ((content (emacsvox-aural-source-substring start end)))
+              (if (not (eq browse-kill-ring-display-style 'one-line)) content
+                ;; Preserve literal escapes and the browser's display limit.
+                (replace-regexp-in-string
+                 "\\\\n" (lambda (match)
+                           (if (get-text-property 0 'browse-kill-ring-extra match)
+                               "\n" match))
+                 content t t))))))
+    (if (string-blank-p text)
+        (emacsvox-speak--present-physical-line nil actions id)
+      (emacsvox-aural-submit
+       (propertize text emacsvox-aural-object-property id)
+       :module 'browse-kill-ring :occasion 'navigation
+       :facts emacsvox-aural-submission-facts :compatibility-actions actions))))
+
 (defun emacsvox--advice-browse-kill-ring-move-around (original &rest args)
   "Report the entry reached by ORIGINAL with ARGS, preserving search failures."
-  (if (not (seq-some #'ems-interactive-p emacsvox-browse-kill-ring--moves))
-      (apply original args)
-    (let ((from (browse-kill-ring-target-overlay-at (point) t)))
-      (prog1 (apply original args)
-        ;; Equal text can occupy several distinct entries.  The browser
-        ;; restores point on a failed search and can move past the list.
-        (when-let* ((to (browse-kill-ring-target-overlay-at (point) t))
-                    ((not (eq from to))))
-          (let ((emacsvox-aural-submission-module 'browse-kill-ring)
-                (emacsvox-aural-submission-occasion 'navigation)
-                (emacsvox-aural-submission-facts '(:events (focus-entered))))
-            (emacsvox-speak--present-physical-line
-             nil (list (emacsvox-aural-compatibility-icon 'select-object))
-             (list 'browse-kill-ring 'position (overlay-start to)))))))))
+  (if-let* ((command (cl-find-if #'ems-interactive-p emacsvox-browse-kill-ring--moves)))
+      (let ((from (browse-kill-ring-target-overlay-at (point) t)))
+        (prog1 (apply original args)
+          (let ((to (browse-kill-ring-target-overlay-at (point) t)))
+            ;; Equal text can occupy distinct entries.  A failed search
+            ;; restores point and reports its own result.
+            (cond
+             ((and to (not (eq from to))) (emacsvox-browse-kill-ring--entry to))
+             ((memq command '(browse-kill-ring-forward browse-kill-ring-previous))
+              (let ((step (* (if (eq command 'browse-kill-ring-previous) -1 1)
+                             (prefix-numeric-value (car args)))))
+                (unless (zerop step)
+                  (emacsvox-aural-submit
+                   (cond ((= (point-min) (point-max)) "No entries")
+                         ((< step 0) "First entry")
+                         (t "Last entry"))
+                   :module 'browse-kill-ring :occasion 'navigation
+                   :facts '(:events (operation-failed))))))))))
+    (apply original args)))
 
 (defun emacsvox--advice-browse-kill-ring-quit-after (&rest _)
   "speak."
@@ -162,9 +196,9 @@ Two equal entries may have different masks.  Leave the kill ring alone."
     (browse-kill-ring-undo-other-window
      emacsvox--advice-browse-kill-ring-undo-other-window-after)
     (browse-kill-ring-insert
-     emacsvox--advice-browse-kill-ring-insert-after)
+     emacsvox--advice-browse-kill-ring-insert-around :around)
     (browse-kill-ring-insert-and-quit
-     emacsvox--advice-browse-kill-ring-insert-and-quit-around :around)
+     emacsvox--advice-browse-kill-ring-insert-around :around)
     (browse-kill-ring-delete
      emacsvox--advice-browse-kill-ring-delete-after)
     (browse-kill-ring-forward
