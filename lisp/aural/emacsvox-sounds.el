@@ -273,9 +273,17 @@ It is called  to cache sounds in our theme and prompts directories."
        (puthash
         sample-id v emacsvox-sounds-owned-samples)))))
 
-(defsubst ems--samples-not-loaded-p (sample)
-  "Verify if sample loaded"
-  (= 1 (call-process emacsvox-pactl nil nil nil "play-sample" sample)))
+(defsubst ems--samples-not-loaded-p (sample &rest others)
+  "Return non-nil when a working server lacks SAMPLE or any of OTHERS."
+  (with-temp-buffer
+    (when (eq 0 (ignore-error file-error
+                  (call-process emacsvox-pactl nil t nil
+                                "list" "short" "samples")))
+      ;; The short list gives the index and name in the first two columns.
+      (let ((loaded (cl-loop for line in (split-string (buffer-string) "\n" t)
+                             collect (cadr (split-string line "\t")))))
+        (cl-some (lambda (name) (not (member name loaded)))
+                 (cons sample others))))))
 
 (defvar emacsvox-sounds-current-pack 'chimes
   "Registered resource pack supplying the current auditory cues.
@@ -425,16 +433,11 @@ directory.")
       (emacsvox-sounds-cache-prompts)
       (emacsvox-sounds-cache-rebuild theme-directory)))
     (emacsvox-sounds-cache-install-fallbacks)
-  (when                                 ; upload samples if needed
-      (and
-       emacsvox-play-program           ; avoid nil nil comparison
-       emacsvox-pactl
-       (string= emacsvox-play-program emacsvox-pactl)
-       (or
-        (called-interactively-p 'interactive) ; upload on theme change
-        (ems--samples-not-loaded-p "item")
-        (ems--samples-not-loaded-p "waking-up")))
-    (ems--upload-pulse-samples))
+    (when (and emacsvox-play-program emacsvox-pactl
+               (string= emacsvox-play-program emacsvox-pactl)
+               (or (called-interactively-p 'interactive)
+                   (ems--samples-not-loaded-p "item" "waking-up")))
+      (ems--upload-pulse-samples))
     (setq
      emacsvox-sounds-current-pack pack-id
      emacsvox-sounds-current-theme theme-directory)
