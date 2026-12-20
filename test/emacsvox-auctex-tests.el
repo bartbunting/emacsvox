@@ -43,27 +43,89 @@
            'section))))
       (should (= calls 1)))))
 
-(ert-deftest emacsvox-auctex-font-calls-original-once ()
-  "Font insertion uses explicit arguments once and preserves its result."
+(ert-deftest emacsvox-auctex-insert-font-reports-the-command ()
+  "Inserting a template keeps point inside the empty braces."
+  (require 'emacsvox-test-speech)
   (with-temp-buffer
-    (let ((calls 0)
-          (ems--interactive-fn-name 'TeX-font)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-speak-region)
-                 (lambda (start end) (push (list start end) events))))
-        (should
-         (eq
-          'fonted
-          (emacsvox--advice-TeX-font-around
-           (lambda (replace what)
-             (cl-incf calls)
-             (should-not replace)
-             (should (eq what 'bold))
-             (insert "bold")
-             'fonted)
-           nil 'bold))))
-      (should (= calls 1))
-      (should (equal events '((1 5)))))))
+    (let ((TeX-master t) (TeX-parse-self nil) (TeX-auto-save nil))
+      (LaTeX-mode))
+    (setq-local emacsvox-speak-messages nil)
+    (insert "Fruit ")
+    (let* ((unread-command-events (list ?\C-b))
+           (out (emacsvox-test--command-output 'TeX-font)))
+      (should (equal (buffer-string) "Fruit \\textbf{}"))
+      (should (eq ?} (char-after)))
+      (should (string-search "textbf" (car out)))
+      (should-not (string-search "Fruit" (car out)))
+      (emacsvox-auctex-test--edit out 'TeX-font))))
+
+(defun emacsvox-auctex-test--edit (out command)
+  "Check the single edit by COMMAND recorded in OUT."
+  (let* ((plans (nth 1 out))
+         (context (emacsvox-aural-concrete-plan-context (car plans)))
+         (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+    (should (= 1 (length plans)))
+    (should (eq 'auctex (plist-get context :module)))
+    (should (eq 'edit (plist-get context :occasion)))
+    (should (eq 'code-construct (plist-get facts :role)))
+    (should (eq command (plist-get facts :code-edit-kind)))
+    (should (memq 'object-changed (plist-get facts :events)))))
+
+(ert-deftest emacsvox-auctex-item-and-macro-each-speak-once ()
+  "LaTeX uses a macro internally to make a list item."
+  (require 'emacsvox-test-speech)
+  (let ((TeX-master t) (TeX-parse-self nil) (TeX-auto-save nil))
+    (with-temp-buffer
+      (LaTeX-mode)
+      (setq-local emacsvox-speak-messages nil)
+      (insert "Fruit")
+      (let* ((out (emacsvox-test--command-output 'LaTeX-insert-item))
+             (wire (car out)))
+        (should (string-suffix-p "\\item " (buffer-string)))
+        (should (= 1 (cl-count-if (lambda (s) (string-match-p "^q .*item" s))
+                                  (split-string wire "\n"))))
+        (emacsvox-auctex-test--edit out 'LaTeX-insert-item))
+      (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) "apple")))
+        (let ((out (emacsvox-test--command-output 'TeX-insert-macro)))
+          (should (string-suffix-p "\\apple{}" (buffer-string)))
+          (should (string-search "apple" (car out)))
+          (emacsvox-auctex-test--edit out 'TeX-insert-macro))))))
+
+(ert-deftest emacsvox-auctex-font-help-is-not-an-edit ()
+  "An unknown font key can move to a much shorter Help buffer."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((TeX-master t) (TeX-parse-self nil) (TeX-auto-save nil))
+        (LaTeX-mode))
+      (setq-local emacsvox-speak-messages nil)
+      (insert (make-string 3400 ?x))
+      (let* ((source (current-buffer))
+             (unread-command-events (list ??))
+             (out (emacsvox-test--command-output 'TeX-font)))
+        (should (with-current-buffer source (= (point-max) 3401)))
+        (should (get-buffer "*Help*"))
+        (dolist (plan (nth 1 out))
+          (should-not
+           (eq 'edit (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                :occasion))))))))
+
+(ert-deftest emacsvox-auctex-delete-font-reads-the-resulting-line ()
+  "The font list can request replacement without a prefix."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let ((TeX-master t) (TeX-parse-self nil) (TeX-auto-save nil))
+      (LaTeX-mode))
+    (setq-local emacsvox-speak-messages nil)
+    (insert "Fruit \\textbf{Pear} and Melon")
+    (search-backward "ar}")
+    (let* ((unread-command-events (list ?\C-d))
+           (out (emacsvox-test--command-output 'TeX-font)))
+      (should (equal (buffer-string) "Fruit Pear and Melon"))
+      (dolist (word '("Fruit" "Pear" "Melon"))
+        (should (string-search word (car out))))
+      (emacsvox-auctex-test--edit out 'TeX-font))))
 
 (provide 'emacsvox-auctex-tests)
 ;;; emacsvox-auctex-tests.el ends here

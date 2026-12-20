@@ -118,22 +118,44 @@
   (when (ems-interactive-p 'TeX-newline)
     (emacsvox-speak-line)))
 
+(defun emacsvox-auctex--edit (command &optional start)
+  "Read the edit by COMMAND from START to point or read the resulting line."
+  (let* ((facts (list :role 'code-construct :events '(object-changed)
+                      :code-edit-kind command))
+         (object (list command (or start (line-beginning-position))
+                       (if start (point) (line-end-position)))))
+    (if start
+        (when (< start (point))
+          (if-let* ((text (emacsvox-speak-region-content start (point))))
+              (emacsvox-aural-submit
+               (emacsvox-speak--line-object text object)
+               :module 'auctex :occasion 'edit :facts facts)
+            (emacsvox-speak-region start (point))))
+      (let ((emacsvox-aural-submission-module 'auctex)
+            (emacsvox-aural-submission-occasion 'edit)
+            (emacsvox-aural-submission-facts facts))
+        (emacsvox-speak--present-physical-line nil nil object)))))
+
 (defun emacsvox--advice-LaTeX-insert-item-after (&rest _)
-  "speak."
+  "Read a new item once, including its text."
   (when (ems-interactive-p 'LaTeX-insert-item)
-    (emacsvox-speak-line)))
+    (emacsvox-auctex--edit 'LaTeX-insert-item)))
 
 (defun emacsvox--advice-LaTeX-environment-after (&rest _)
   "speak, by speaking\nthe opening line of the newly inserted environment. "
   (when (ems-interactive-p 'LaTeX-environment)
     (emacsvox-icon 'open-object) (emacsvox-read-previous-line)))
 
-(defun emacsvox--advice-TeX-insert-macro-around (orig-fun &rest args)
-  "Speak."
-  (let ((origin (point))
-        (result (apply orig-fun args)))
-    (emacsvox-speak-region origin (point))
-    result))
+(defun emacsvox--advice-TeX-insert-macro-around (original &rest args)
+  "Read a direct macro insertion.  Leave list items to their own command."
+  (if (not (ems-interactive-p 'TeX-insert-macro))
+      (apply original args)
+    (let ((source (current-buffer)) (origin (point))
+          (tick (buffer-chars-modified-tick)))
+      (prog1 (apply original args)
+        (when (and (eq source (current-buffer))
+                   (/= tick (buffer-chars-modified-tick)))
+          (emacsvox-auctex--edit 'TeX-insert-macro origin))))))
 
 ;;;   Commenting chunks:
 
@@ -166,15 +188,24 @@
 
 ;;;  advice font changes 
 
-(defun emacsvox--advice-TeX-font-around (orig-fun replace what)
-  "Speak the font we inserted"
-  (let ((origin (point))
-        (result (funcall orig-fun replace what)))
-    (when (ems-interactive-p 'TeX-font)
-      (if replace
-          (emacsvox-speak-line)
-        (emacsvox-speak-region origin (point))))
-    result))
+(defvar TeX-font-list)
+
+(defun emacsvox--advice-TeX-font-around (original replace what)
+  "Read a font edit in the document that received it."
+  (if (not (ems-interactive-p 'TeX-font))
+      (funcall original replace what)
+    (let ((source (current-buffer)) (origin (point))
+          (tick (buffer-chars-modified-tick)))
+      (prog1 (funcall original replace what)
+        ;; Unknown keys open Help.  A font entry may request replacement
+        ;; even when the command had no prefix, as Delete Font does.
+        (when (and (eq source (current-buffer))
+                   (/= tick (buffer-chars-modified-tick)))
+          (let ((entry (assq what TeX-font-list)))
+            (emacsvox-auctex--edit
+             'TeX-font
+             (unless (or replace (eq t (nth 3 entry)) (eq t (nth 5 entry)))
+               origin))))))))
 
 (dolist
     (entry
