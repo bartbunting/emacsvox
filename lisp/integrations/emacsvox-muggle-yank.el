@@ -33,6 +33,8 @@
 (require 'emacsvox-hydra)
 (require 'ido)
 
+(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
+
 (defun emacsvox-muggles-ido-yank ()
   "Choose kill-ring text with Ido, replacing the last yank when appropriate.
 Cancelling the choice leaves the buffer unchanged."
@@ -41,7 +43,7 @@ Cancelling the choice leaves the buffer unchanged."
          (start (and replace (region-beginning)))
          (end (and replace (region-end)))
          (text (ido-completing-read
-                "Yank what? " (mapcar #'substring-no-properties kill-ring)))
+                "Yank what? " (mapcar #'emacsvox--plain-yank-choice kill-ring)))
          (origin (if replace start (point))))
     (atomic-change-group
       (when replace (delete-region start end))

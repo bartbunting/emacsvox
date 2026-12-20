@@ -43,6 +43,28 @@
            (unwind-protect (progn ,@body)
              (when (get-buffer "*Kill Ring*") (kill-buffer "*Kill Ring*"))))))))
 
+(ert-deftest emacsvox-browse-kill-ring-plain-review-retains-explicit-voices ()
+  "Plain display and insertion keep speech marks and leave source folds behind."
+  (dolist (style '(separated one-line))
+    (let ((browse-kill-ring-depropertize t)
+          (browse-kill-ring-display-style style))
+      (emacsvox-test--with-kill-ring-browser
+          (list (concat (propertize "Red" 'personality 'voice-animate)
+                        " " (propertize "Plums" 'personality 'inaudible)
+                        " " (propertize "Ripe" 'invisible t 'face 'bold)))
+        (setq-local voice-lock-mode t)
+        (browse-kill-ring)
+        (setq-local voice-lock-mode t)
+        (dolist (cmd (list 'emacsvox-speak-line (key-binding (kbd "RET"))
+                           'emacsvox-speak-line))
+          (let ((wire (car (emacsvox-test--command-output cmd))))
+            (should (string-search "Ripe" wire))
+            (should-not (string-search "Plums" wire))))
+        (should (equal (buffer-string) "Red Plums Ripe"))
+        (should (eq 'voice-animate (get-text-property 1 'personality)))
+        (should-not (get-text-property 11 'invisible))
+        (should-not (get-text-property 11 'face))))))
+
 (ert-deftest emacsvox-browse-kill-ring-plain-text-keeps-only-the-marked-word-private ()
   "Check both duplicate entries, browser review, insertion and review of the draft."
   (dolist (style '(separated one-line))

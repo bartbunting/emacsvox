@@ -38,13 +38,7 @@
 
 (defvar browse-kill-ring-depropertize)
 (defvar browse-kill-ring-display-styles)
-(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
-(declare-function emacsvox--filter-kill "emacsvox-advice-editing")
-
-(defun emacsvox-browse-kill-ring--plain-item (text)
-  "Strip formatting from TEXT while retaining explicit speech masks."
-  (emacsvox--filter-kill 0 (length text) (lambda () (substring-no-properties text))
-                         (emacsvox--text-for-insertion text)))
+(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
 
 (defun emacsvox--advice-browse-kill-ring-setup-around (original &rest arguments)
   "Let ORIGINAL filter entries before removing their properties for display.
@@ -59,7 +53,7 @@ Two equal entries may have different masks.  Leave the kill ring alone."
               (cons (car style)
                     (lambda (items)
                       (funcall (cdr style)
-                               (mapcar #'emacsvox-browse-kill-ring--plain-item items)))))
+                               (mapcar #'emacsvox--plain-yank-choice items)))))
             browse-kill-ring-display-styles)))
       (apply original arguments))))
 
