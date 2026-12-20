@@ -24,7 +24,8 @@ These are local measurements on x86-64 Linux under WSL2 with Emacs
 31.0.90. The Ghostel package was MELPA 20261219.2159 at
 [[https://github.com/dakra/ghostel/tree/3bfc0ccba4e882d72e82bd319484700f1bdffddd][3bfc0ccba4e8]]. The native module came from the
 [[https://github.com/dakra/ghostel/releases/tag/v0.69.0][0.69.0 release]]. Its SHA-256 matched the release asset metadata.
-The comparison used the installed EAT 0.9.4 with the [[file:eat-audit.org][local display fixes]].
+The keyboard and throughput tests used the installed EAT 0.9.4
+with the [[file:eat-audit.org][local display fixes]].
 The [[https://github.com/dakra/ghostel/blob/3bfc0ccba4e882d72e82bd319484700f1bdffddd/README.org#performance][upstream measurements]] use different hardware and Emacs.
 
 ** From Return to a visible result and speech
@@ -96,6 +97,28 @@ leaves EAT's limit at its default. The graphical comparison also kept
 the packages' own scrollback settings. Neither comparison controls
 memory consumption.
 
+** Cost of the shared display interface
+
+This comparison used the [[file:../../test/integration-dependencies.json][pinned EAT]] at =c10a9b8d6= and the installed
+Ghostel. It measured capture and comparison of an unchanged 80 by 24
+screen in compiled Emacsvox before and after both terminals began
+registering their display operations. The screen held 23 identical
+lines and a prompt. The styled version added bold colour, reverse
+video and italics on every line.
+
+| Milliseconds per capture and comparison | Before =2fb24d9fd= | After =79b0a474e= |
+|-----------------------------------------+--------------------+-------------------|
+| EAT plain                               |              0.183 |             0.177 |
+| EAT styled                              |              1.302 |             1.253 |
+| Ghostel plain                           |              0.016 |             0.015 |
+| Ghostel styled                          |              0.967 |             0.872 |
+
+Both builds ran on the same CPU in alternating pairs. After a
+warmup, each process ran five trials of 400 plain or 100 styled
+comparisons. Each value is the median of six process medians. The
+captured rows and styles matched across builds. The ranges overlap
+in all four cases, so the results show no clear change in cost.
+
 * How the integration works
 
 The [[file:../../lisp/terminal/emacsvox-ghostel.el][Ghostel adapter]] and its [[file:../../lisp/terminal/emacsvox-ghostel-display.el][display reader]] translate terminal events and
@@ -146,6 +169,13 @@ including Detailed progress and a 30-second interval for Periodic.
 In a separate first-use test with no module, the ordinary Emacsvox
 question reader spoke Ghostel's download, compile and skip choices.
 Choosing skip left the module absent.
+
+Four fresh Emacs processes opened EAT and Ghostel together. Each
+adapter loaded first in two runs, once before opening the terminals
+and once afterwards. Both buffers exposed the correct screen and
+review keys. Loading speech late left previous output quiet.
+The check that resets EAT before a reload left Ghostel's screen
+and session number unchanged.
 
 A keyboard replay matched EAT's speech and cue choices for 40 tmux
 actions and 21 GNU Screen actions. These included pane and window
@@ -291,10 +321,38 @@ from the running list, returned to the bottom pane and scrolled again.
 
 ** Replaying application screens
 
-Four existing EAT scenarios also ran through Ghostel's native
-renderer. The tests supplied synthetic screen updates and keys
-without installing or running the applications. The 17 cases
-covered the following interactions.
+The [[file:../../test/emacsvox-terminal-scenarios.el][shared suite]] sends synthetic application output through each
+terminal's renderer. It checks speech, cues, silence and the bytes sent back
+by the emulator. Eight scenarios run directly, in a tmux layout and
+in a GNU Screen layout. They cover =clear=, Tab and history, a finder,
+a pager, paste, =top=, progress and wrapped output. A ninth checks
+=top= in two split layouts. Right hides the PID column. Up and Down
+must still follow the process list, even when the cursor is hidden
+and the last update ends on the pane divider.
+
+A tenth scenario opens a confirmation with ~C-b x~ in tmux or ~C-a k~
+in Screen. A repaint stays quiet. Review with ~C-e q b~ repeats the
+question without sending an answer. The replay then checks that ~n~
+reaches the program once and Emacsvox announces the cancellation.
+
+That gives 28 replays per terminal. The [[file:../terminal-modularisation-plan.org::*Attaching a terminal][adapter notes]] explain how
+to add a scenario. These checks need no running shell or multiplexer.
+
+The keyboard checks used fresh graphical Emacs sessions with EAT
+0.9.4 and Ghostel 0.69.0. Each ran Bash directly, in tmux and in
+GNU Screen in both semi-character and character mode. These 12
+sessions covered =clear=, horizontal and vertical movement in =top=,
+progress, questions and review. Four more used side-by-side panes
+or regions in semi-character mode.
+
+For 202 selected responses, the checks matched each speech request
+to its submission and dispatch IDs, then verified synthesis and
+completed playback on the null device. This distinguishes the
+prompt after =clear= from an identical prompt at startup. Listening
+is still needed to judge the timing and balance of speech and cues.
+
+An earlier comparison ran four additional EAT scenarios through
+Ghostel's native renderer. The 17 cases covered these interactions.
 
 - The [[file:../../test/emacsvox-eat-control-tests.el][finder and mixer scenarios]] check filtering and selecting an fzf
   match, excluding preview changes, moving between channels, adjusting
@@ -305,7 +363,7 @@ covered the following interactions.
 - The [[file:../../test/emacsvox-eat-mc-tests.el][Midnight Commander scenario]] changes panels with the same filename
   selected, then checks the details of a link and its target.
 
-For this comparison, a temporary runner replaced the terminal in
+For the earlier comparison, a temporary runner replaced the terminal in
 =emacsvox-eat-test--replay= with =ghostel-make-terminal=. It started
 both readers without a previous screen, fed the same UTF-8 updates
 through =ghostel-write-output= and used Ghostel's event encoder.
@@ -341,13 +399,13 @@ directories. Run this from the repository root with current byte-code.
   -f ert-run-tests-batch-and-exit
 #+end_src
 
-All eight native tests passed on Emacs 30.2 and 31.0.90 with Ghostel
-0.69.0. They use Ghostel's process-free terminal and disable module
-installation. They check key encoding, literal Control-e,
-shell marks, synchronised output, a hidden cursor, review, resize,
-line mode and buffer reuse. They also cover finder movement, =top=,
-visible progress in three layouts, a simultaneous question and
-report, both status protocols, child tasks and acknowledgement of results.
+All 15 native tests passed on Emacs 30.2 and 31.0.90 with Ghostel
+0.69.0. They use the process-free terminal and disable module
+installation. Alongside the [[*Replaying application screens][shared scenarios]], they check key
+encoding, literal Control-e, shell marks, synchronised output, a
+hidden cursor, review, resize, line mode and buffer reuse. They also
+cover a simultaneous question and report, both status protocols,
+child tasks and acknowledgement of results.
 Repeat the keyboard checks when changing the redraw or input path.
 
 * Integration opportunities

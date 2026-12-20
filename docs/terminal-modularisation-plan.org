@@ -31,14 +31,47 @@ reports and shell results.
 The [[file:evidence/terminal-modularisation.org::*Vterm with its own keys and speech][Vterm trial]] uses real keys and speech.
 Listening is still open.
 
-Continue to require [[file:../lisp/terminal/emacsvox-eat.el][emacsvox-eat]]. The libraries now live in
-=lisp/terminal/= under [[file:adr/0032-terminal-source-directory.org][ADR 0032]]. To change what counts as a page,
-start with the [[file:../lisp/terminal/emacsvox-eat-pager.el][pager reader]] and its [[file:../test/emacsvox-eat-reader-tests.el][display tests]]. For a new interaction,
+Load [[file:../lisp/terminal/emacsvox-eat.el][emacsvox-eat]] for EAT or [[file:../lisp/terminal/emacsvox-ghostel.el][emacsvox-ghostel]] for Ghostel. Both use
+the libraries in =lisp/terminal/= under [[file:adr/0032-terminal-source-directory.org][ADR 0032]]. See [[*Attaching a terminal][attaching a terminal]]
+for the private interface. To change what counts as a page, start
+with the [[file:../lisp/terminal/emacsvox-eat-pager.el][pager reader]] and its [[file:../test/emacsvox-eat-reader-tests.el][display tests]]. For a new interaction,
 see [[*Adding a reader][adding a reader]].
 
 The design below records the starting point, intended boundaries and
 migration checks. The [[*State ownership inventory][state inventory]] lists the resulting owners.
 The comparison with Vterm and Emacs Term remains an experiment.
+
+* Attaching a terminal
+
+Call =emacsvox-terminal--setup= from the terminal's mode hook. It
+checks the operations listed in the [[file:../lisp/terminal/emacsvox-eat-session.el][session library]] before installing
+them in that buffer. Until an adapter attaches, shared readers have
+no terminal to query. If speech loads late, initialise review from the
+visible screen without speaking old output.
+
+Keep ownership separate from input availability. An EAT buffer still
+supports review after its process exits. An embedded terminal returns
+control to Eshell.
+
+The [[file:../lisp/terminal/emacsvox-eat-display.el][EAT]] and [[file:../lisp/terminal/emacsvox-ghostel-display.el][Ghostel]] display adapters report the cursor position, whether
+the selected window follows it, the active grid and which lines wrap.
+Interpret package face names here. Pass rows and their attributes to
+the readers so they can use the same evidence for a live or frozen
+screen. Keep track of where output ends in each terminal's collector.
+EAT can track inserted text with markers. Ghostel can replace whole
+rows, so it also checks the text before a saved boundary.
+
+Wrap the emulator's key sender with =emacsvox-terminal--deliver-input=.
+It calls the sender once and commits the pending action after delivery
+if the origin still matches. A failed send cancels the action.
+
+For behaviour common to both terminals, add one interaction to the
+[[file:../test/emacsvox-terminal-scenarios.el][shared scenarios]] and register it in =emacsvox-terminal-test--define-suite=.
+Pass the same display updates, keys, expected speech, cues and outgoing
+bytes to each driver. Run the [[file:../test/emacsvox-eat-adapter-tests.el][EAT tests]] with =make integration-test=. The
+[[file:evidence/ghostel.org::*Checks for a Ghostel upgrade][native Ghostel tests]] run separately with the module installed.
+The replays simulate layouts. Use real tmux and GNU Screen sessions
+to check timing, key bindings and focus.
 
 * Adding a reader
 
@@ -615,6 +648,8 @@ The baseline had 39 names assigned in more than one library. None
 remain in that category. Names below omit =emacsvox-eat--=. The
 [[file:../test/emacsvox-eat-boundary-tests.el][boundary tests]] check assignments and dependency direction.
 
+- *Session* owns the buffer's =emacsvox-terminal--adapter=. Use its
+  accessors for terminal operations and optional capabilities.
 - *Capture* publishes =outer-screen= and =screen-snapshot= together
   after layout and control resolution.
 - *Scheduler* owns =pending-window-origin=, =pending-screen-baseline=,
