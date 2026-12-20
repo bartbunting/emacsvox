@@ -1661,7 +1661,11 @@ unsaved changes, so a caller can decline a pending update too."
               (save-restriction
                 (widen)
                 (atomic-change-group
-                  (replace-buffer-contents contents)
+                  ;; Emacs 30 calls a function for the replacement.
+                  ;; Emacs 31 accepts the source buffer directly.
+                  (replace-region-contents
+                   (point-min) (point-max)
+                   (if (< emacs-major-version 31) (lambda () contents) contents))
                   (save-buffer))))))
         (unless (or editor (buffer-modified-p buffer))
           (kill-buffer buffer))
