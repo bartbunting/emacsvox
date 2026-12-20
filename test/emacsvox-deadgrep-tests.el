@@ -15,21 +15,11 @@
                            'deadgrep-toggle-file-results))
   (dolist (target emacsvox-deadgrep--advice-targets)
     (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
+           (intern (format "emacsvox--advice-%s-%s" target
+                           (if (memq target emacsvox-deadgrep--movement-targets)
+                               "around" "after")))))
       (should (fboundp target))
       (should (advice-member-p function target)))))
-
-(ert-deftest emacsvox-deadgrep-movement-is-target-aware ()
-  "Only the matching interactive Deadgrep movement command speaks."
-  (let ((ems--interactive-fn-name 'deadgrep-forward-match)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-deadgrep-backward-match-after)
-      (emacsvox--advice-deadgrep-forward-match-after))
-    (should (equal (nreverse events) '(large-movement line)))))
 
 (defun emacsvox-deadgrep-test--heading (output folded)
   "Check the single heading in OUTPUT against FOLDED and return its identity."
@@ -78,6 +68,73 @@
                   (let ((object (emacsvox-deadgrep-test--heading out (eq step 'hide))))
                     (if heading (should (equal heading object))
                       (setq heading object))))))))))))
+
+(defun emacsvox-deadgrep-test--results ()
+  "Insert two real file headings, with two matches on the same row."
+  (deadgrep-mode)
+  (let ((inhibit-read-only t)) (insert "Search settings\n"))
+  (deadgrep--insert-output
+   (concat "\e[0m\e[35mFruit.txt\e[0m:\e[0m\e[32m1\e[0m:"
+           "\e[0m\e[1m\e[31mLemon\e[0m tart and \e[0m\e[1m\e[31mLemon\e[0m pie\n"
+           "\e[0m\e[35mFarm.txt\e[0m:\e[0m\e[32m2\e[0m:"
+           "\e[0m\e[1m\e[31mLemon\e[0m trees\n") t)
+  (goto-char (point-min)))
+
+(ert-deftest emacsvox-deadgrep-movement-is-target-aware ()
+  "Moving through the results from Lisp should not interrupt speech."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (emacsvox-deadgrep-test--results)
+    (should-not (cadr (emacsvox-test--command-output
+                       (lambda () (interactive) (deadgrep-forward-match)))))
+    (should (looking-at "Lemon"))))
+
+(ert-deftest emacsvox-deadgrep-movement-follows-point ()
+  "Distinguish matches on a single line, files, folds and failed steps."
+  (require 'emacsvox-test-speech)
+  (require 'emacsvox-speak)
+  (with-temp-buffer
+    (emacsvox-deadgrep-test--results)
+    (let (first second heading)
+      (cl-labels
+          ((step (command word &optional state)
+             (let* ((out (emacsvox-test--command-output command))
+                    (wire (car out))
+                    (plan (car (last (cadr out))))
+                    (facts (emacsvox-aural-concrete-plan-facts plan))
+                    (context (emacsvox-aural-concrete-plan-context plan)))
+               (should (string-search word wire))
+               (should (string-search "/large-movement." wire))
+               (should-not (string-match-p "^s$" wire (string-search "/large-movement." wire)))
+               (should (eq 'deadgrep (plist-get context :module)))
+               (should (eq 'navigation (plist-get context :occasion)))
+               (should (memq 'focus-entered (plist-get facts :events)))
+               (when state
+                 (should (eq 'heading (plist-get facts :role)))
+                 (should (eq state (plist-get facts :visibility))))
+               (should (emacsvox-aural-concrete-plan-object-id plan)))))
+        (setq heading (step 'deadgrep-forward-filename "Fruit.txt" 'expanded)
+              first (step 'deadgrep-forward-match "tart")
+              second (step 'deadgrep-forward-match "tart"))
+        (should-not (equal first second))
+        (should (equal first (step 'deadgrep-backward-match "tart")))
+        (step 'deadgrep-forward-filename "Farm.txt" 'expanded)
+        (should (equal heading (step 'deadgrep-backward-filename "Fruit.txt" 'expanded)))
+        (should (equal heading (emacsvox-deadgrep-test--heading
+                               (emacsvox-test--command-output #'deadgrep-toggle-file-results) t)))
+        (step 'deadgrep-forward-filename "Farm.txt" 'expanded)
+        (should (equal heading (step 'deadgrep-backward-filename "Fruit.txt" 'folded)))
+        (let ((hidden (emacsvox-test--command-output #'deadgrep-forward-match)))
+          (should (invisible-p (point)))
+          (should (string-search "/large-movement." (car hidden)))
+          (should-not (string-search "tart" (car hidden))))
+        (goto-char (point-max))
+        (step 'deadgrep-backward "trees")
+        (let ((end (point)))
+          (should-not (cadr (emacsvox-test--command-output #'deadgrep-forward)))
+          (should (= end (point)))
+          (should-error (emacsvox-test--command-output #'deadgrep-forward-filename)
+                        :type 'end-of-buffer))))))
 
 (provide 'emacsvox-deadgrep-tests)
 ;;; emacsvox-deadgrep-tests.el ends here

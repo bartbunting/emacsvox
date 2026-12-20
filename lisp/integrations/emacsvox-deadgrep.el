@@ -38,6 +38,7 @@
 (require 'emacsvox-aural-submission)
 
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(declare-function emacsvox-speak--visible-text-p "emacsvox-speak")
 
 ;;;  Map Faces:
 
@@ -51,11 +52,15 @@
 
 ;;;  Interactive Commands:
 
+(defun emacsvox-deadgrep--heading-facts (visible event)
+  "Describe EVENT at a heading with VISIBLE or folded results."
+  (append (list :role 'heading :events (list event))
+          (if visible '(:visibility expanded)
+            '(:visibility folded :states (folded)))))
+
 (defun emacsvox-deadgrep--present-heading (visible)
   "Read the file heading with the new VISIBLE state of its matches."
-  (let ((facts (append '(:role heading :events (visibility-changed))
-                       (if visible '(:visibility expanded)
-                         '(:visibility folded :states (folded)))))
+  (let ((facts (emacsvox-deadgrep--heading-facts visible 'visibility-changed))
         (actions (list (emacsvox-aural-compatibility-icon (if visible 'on 'off)))))
     (if tts-quiet
         (emacsvox-aural-submit-actions
@@ -110,24 +115,50 @@
     deadgrep-backward-filename)
   "Deadgrep result navigation commands.")
 
+(defun emacsvox-deadgrep--present-step ()
+  "Read the item reached, distinguishing matches on the same row."
+  (let* ((emacsvox-show-point t)
+         (heading (and (get-text-property (pos-bol) 'deadgrep-filename)
+                       (not (get-text-property (pos-bol) 'deadgrep-line-number))))
+         (emacsvox-aural-submission-module 'deadgrep)
+         (emacsvox-aural-submission-facts
+          (if heading
+              (emacsvox-deadgrep--heading-facts
+               (not (invisible-p (pos-bol 2))) 'focus-entered)
+            '(:events (focus-entered)))))
+    ;; Emacs can adjust point out of a fold after the command returns.
+    ;; Retain the movement cue without presenting the invisible match.
+    (let ((actions (list (emacsvox-aural-compatibility-icon 'large-movement))))
+      (if (or tts-quiet (and (invisible-p (point))
+                             (not (save-match-data
+                                    (emacsvox-speak--visible-text-p (pos-bol) (pos-eol))))))
+          (emacsvox-aural-submit-actions
+           :module 'deadgrep :occasion 'navigation :compatibility-actions actions)
+        (emacsvox-speak--present-physical-line
+         nil actions
+         (cond (heading (list 'deadgrep-heading (pos-bol)))
+               ((button-at (point)) (list 'deadgrep-button (point)))
+               (t (list 'deadgrep-result (point)))))))))
+
 (cl-loop
  for target in emacsvox-deadgrep--movement-targets
  for advice-function =
- (intern (format "emacsvox--advice-%s-after" target))
+ (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
-  `(defun ,advice-function (&rest _)
-     "Speak after moving through Deadgrep results."
-     (when (ems-interactive-p ',target)
-       (let ((emacsvox-show-point t))
-         (emacsvox-icon 'large-movement)
-         (emacsvox-speak-line))))))
+  `(defun ,advice-function (original &rest args)
+     "Speak after ORIGINAL with ARGS moves through Deadgrep results."
+     (if (not (ems-interactive-p ',target))
+         (apply original args)
+       (let ((start (point)))
+         (prog1 (apply original args)
+           (unless (= start (point)) (emacsvox-deadgrep--present-step))))))))
 
 (defconst emacsvox-deadgrep--advice-targets
   (append '(deadgrep)
           emacsvox-deadgrep--visit-targets
           emacsvox-deadgrep--movement-targets)
-  "Current Deadgrep targets that receive native after advice.")
+  "Current Deadgrep targets that receive native advice.")
 
 (defun emacsvox-deadgrep--install-advice ()
   "Install advice after the optional Deadgrep package loads."
@@ -136,11 +167,12 @@
                 #'emacsvox--advice-deadgrep-toggle-file-results-around
                 '((name . emacsvox))))
   (dolist (target emacsvox-deadgrep--advice-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
+    (let* ((movement (memq target emacsvox-deadgrep--movement-targets))
+           (function (intern (format "emacsvox--advice-%s-%s" target
+                                     (if movement "around" "after")))))
       (when (and (fboundp target)
                  (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox)))))))
+        (advice-add target (if movement :around :after) function '((name . emacsvox)))))))
 
 (with-eval-after-load 'deadgrep
   (emacsvox-deadgrep--install-advice))
