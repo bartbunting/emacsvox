@@ -2349,6 +2349,44 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                              (plist-get (emacsvox-aural-concrete-plan-context plan)
                                         :legacy-faces)))))))))))
 
+(ert-deftest emacsvox-comint-output-checks-folds-when-the-line-is-ready ()
+  "A temporary fold can open or close while Comint waits for a newline."
+  (dolist (case '(opened closed retained secret marked replaced))
+    (dolist (limit '(2 8192))
+      (ert-info ((format "%s, accumulator limit %d" case limit))
+        (emacsvox-test--with-comint-output
+         'shell-mode nil
+         (lambda ()
+           (let* ((proc (get-buffer-process (current-buffer)))
+                  (start (marker-position (process-mark proc)))
+                  (emacsvox-comint-autospeak t)
+                  (emacsvox-comint--pending-string-limit limit)
+                  fold
+                  (comint-output-filter-functions
+                   (list (lambda (text)
+                           (when (and (equal "Pine" text) (not (memq case '(closed marked))))
+                             (setq fold (make-overlay start (process-mark proc)))
+                             (overlay-put fold (if (eq case 'secret) 'secret 'invisible) t))))))
+             (pcase-let ((`(,wire ,_ ,history ,log)
+                          (emacsvox-test--command-output
+                           (lambda ()
+                             (interactive)
+                             (comint-output-filter proc "Pine")
+                             (when (and fold (not (eq case 'retained))) (delete-overlay fold))
+                             (pcase case
+                               ('closed (overlay-put (make-overlay start (+ start 4)) 'invisible t))
+                               ('marked (put-text-property start (+ start 4)
+                                                           'emacsvox-aural--password-source t))
+                               ('replaced (subst-char-in-region start (+ start 4) ?P ?V)))
+                             (comint-output-filter proc "apple\n")))))
+               (dolist (trace (list wire history log))
+                 (should (string-search "apple" trace))
+                 (if (eq case 'opened)
+                     (should (string-search "Pineapple" trace))
+                   (should-not (string-search "Pine" trace))))
+               (when (memq case '(secret marked))
+                 (should (string-search "hidden password" wire)))))))))))
+
 (ert-deftest emacsvox-comint-output-preserves-the-filters-mask ()
   "Protect filtered text before buffering, speaking and recording it."
   (dolist (case '((8 "MangoSample" "") (8192 "MangoSample" "")

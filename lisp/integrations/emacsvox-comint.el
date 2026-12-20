@@ -454,20 +454,27 @@ accumulator until a line/prompt boundary or final flush."
     (eq (current-buffer) (window-buffer (selected-window))))))
 
 (defun emacsvox-comint--check-pending-masks (text start end)
-  "Apply late masks between START and END to the pending prefix of TEXT.
+  "Check masks and folds between START and END on the pending prefix of TEXT.
 A filter may recognise a secret only once it has seen the next chunk.
-Keep any protection captured earlier, even if an overlay has since gone."
+Keep explicit protection captured earlier.  Recheck ordinary folds when
+the corresponding output is still in the buffer."
   (when (and start (not (string-empty-p text)))
     (let ((pos (max (point-min) start))
           (limit (min (point-max) end (+ start (length text)))))
       (while (< pos limit)
-        (let ((next (next-char-property-change pos limit)))
+        (let* ((next (next-char-property-change pos limit))
+               (from (- pos start)) (to (- next start))
+               (hidden emacsvox-aural-source-invisible-property)
+               (mask (or (and (get-char-property pos 'secret) t)
+                         (emacsvox-aural--password-at-p pos))))
           (cond
-           ((get-char-property pos 'secret)
-            (put-text-property (- pos start) (- next start) 'secret t text))
+           (mask (put-text-property from to 'emacsvox-aural--password-source mask text))
            ((invisible-p pos)
-            (put-text-property (- pos start) (- next start)
-                               emacsvox-aural-source-invisible-property t text)))
+            (put-text-property from to hidden t text))
+           ((and (text-property-not-all from to hidden nil text)
+                 (equal (substring-no-properties text from to)
+                        (buffer-substring-no-properties pos next)))
+            (remove-list-of-text-properties from to (list hidden 'invisible) text)))
           (setq pos next)))
       (setq text (emacsvox-aural--mask-passwords text))))
   text)

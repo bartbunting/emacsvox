@@ -5558,6 +5558,15 @@ first few letters in speech. Before announcing a line or saving a
 prompt, Emacsvox checks the earlier part for new masks. It also checks
 the final line when the process exits without a newline.  (=19529c4a1=)
 
+** Opening a fold before the rest of a line arrives
+
+When Bash printed “Pine” and then “apple”, autospeak could say only
+“apple” even after you opened the fold over “Pine”. A late speech
+mask on the same letters could also be missed. Comint now checks
+both when the line is ready. Opening a fold restores the words if
+the same text remains there. An explicit mask still protects the
+pending words even if the filter has removed its overlay.
+
 ** Completions and input history
 
 Both lists failed on Emacs 30 because the reader called an Emacs 31
