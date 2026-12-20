@@ -1,5 +1,5 @@
 #+title: Ghostel with Emacsvox
-#+date: 20 December 2026
+#+date: 21 December 2026
 
 * Recommendation
 
@@ -323,7 +323,7 @@ from the running list, returned to the bottom pane and scrolled again.
 
 The [[file:../../test/emacsvox-terminal-scenarios.el][shared suite]] sends synthetic application output through each
 terminal's renderer. It checks speech, cues, silence and the bytes sent back
-by the emulator. Fifteen scenarios give 41 replays per terminal. They
+by the emulator. Sixteen scenarios give 53 replays per terminal. They
 use no running shell or multiplexer. The [[file:../terminal-modularisation-plan.org::*Attaching a terminal][adapter notes]] explain how
 to add a scenario.
 
@@ -331,11 +331,15 @@ to add a scenario.
   a finder, a pager, paste, =top=, progress, wrapped output and the
   [[file:../../test/emacsvox-terminal-sample.el][sample reader]]. Interrupt a pending selection with a resize or a stop
   command. Only the next arrow should speak.
-- Start in a split layout in each multiplexer. The active pane is
-  smaller than the original shell. Comparing the outer dimensions
-  preserves the opening cue and announcement. In =top=, Right hides
-  the PID column. Up and Down must still follow the process list, even
-  when the cursor is hidden and the update ends on the pane divider.
+- Open a split session in each multiplexer. Check for one opening
+  announcement and cue whether the captions arrive immediately or
+  after a blank redraw. Stop cancels a pending announcement. Once
+  the timeout has announced entry, later captions must stay quiet.
+  Closing the screen cancels any announcement still waiting.
+  Check the selected pane and window with ~C-e q w~.
+- In a narrow pane, Right in =top= hides the PID column. Up and Down
+  must still follow the process list, even when the cursor is hidden
+  and the update ends on the pane divider.
 - Open a confirmation with ~C-b x~ in tmux or ~C-a k~ in Screen.
   A repaint stays quiet. Review with ~C-e q b~ repeats the question.
   Only ~n~ sends an answer. Check both nesting orders too, including
@@ -351,13 +355,31 @@ The keyboard checks used fresh graphical Emacs sessions with EAT
 GNU Screen in both semi-character and character mode. These 12
 sessions covered =clear=, horizontal and vertical movement in =top=,
 progress, questions and review. Four more used side-by-side panes
-or regions in semi-character mode.
+or regions in semi-character mode. Another four opened a session
+with a top and bottom pane or region, requested the layout, changed
+focus twice and cleared the screen.
 
-For 202 selected responses, the checks matched each speech request
-to its submission and dispatch IDs, then verified synthesis and
-completed playback on the null device. This distinguishes the
-prompt after =clear= from an identical prompt at startup. Listening
-is still needed to judge the timing and balance of speech and cues.
+In five consecutive runs before the fix, Ghostel showed an empty
+alternate screen a few milliseconds before GNU Screen drew its
+captions. The reader interpreted the new region as a change of pane
+and cancelled the opening announcement. The scheduler now keeps
+the pending announcement while the first layout appears on the
+same terminal grid. Once a window is known, changing it still gives
+position feedback.
+
+For a repeatable title check, name the tmux window =work=. Both
+panes should announce that name. In a separate test with automatic
+naming, ~C-b o~ moved between Bash and =top= 20 times in each terminal.
+All 40 announcements matched the visible window name. On 16 moves
+that name differed from the program in the selected pane. The window
+name alone cannot identify which program should handle the next key.
+
+For 222 selected responses in the 20 keyboard sessions, the checks
+matched each speech request to its submission and dispatch IDs, then
+verified synthesis and completed playback on the null device.
+This distinguishes the prompt after =clear= from an identical
+prompt at startup. Listening is still needed to judge the timing
+and balance of speech and cues.
 
 An earlier comparison ran four additional EAT scenarios through
 Ghostel's native renderer. The 17 cases covered these interactions.

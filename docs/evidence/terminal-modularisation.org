@@ -1,5 +1,5 @@
 #+title: Terminal speech after the EAT library move
-#+date: 2026-12-20
+#+date: 2026-12-21
 #+startup: content
 
 The six steps in the [[file:../terminal-modularisation-plan.org][terminal modularisation plan]] are implemented.
@@ -84,8 +84,8 @@ independent of the interpreter.
 
 ** Three terminal adapters
 
-The [[file:../../test/emacsvox-terminal-scenarios.el][same fifteen scenarios]] now pass on EAT, Ghostel and the
-[[*Vterm with the shared collector][Vterm test adapter]]. Each renderer runs 41 replays. The same keys, speech,
+The [[file:../../test/emacsvox-terminal-scenarios.el][same sixteen scenarios]] now pass on EAT, Ghostel and the
+[[*Vterm with the shared collector][Vterm test adapter]]. Each renderer runs 53 replays. The same keys, speech,
 silence, cues and bytes sent back to the application are checked in
 all three. Application recognition, speech policy and review have no
 Vterm branches. The [[file:../../test/emacsvox-terminal-sample.el][sample list reader]] recognises a selection, waits for a partial
@@ -96,12 +96,12 @@ These counts compare the 52 production libraries before and after
 consolidation. They include Ghostel and eleven registered readers.
 The earlier migration figures above cover a smaller set.
 
-| Source inspection | =2bae1bbf9= | =9627afe3d= |
+| Source inspection | =2bae1bbf9= | =caaa227d6= |
 |-------------------+------------+------------|
-| Lines including headers and comments | 21,123 | 21,204 |
+| Lines including headers and comments | 21,123 | 21,227 |
 | Buffer-local variables and options | 144 | 144 |
 | Names directly assigned in several libraries | 0 | 0 |
-| Distinct sibling functions called by core | 83 | 71 |
+| Distinct sibling functions called by core | 83 | 70 |
 | Libraries supplying those functions | 19 | 17 |
 
 The coordinator still has many dependencies. The useful change is
@@ -110,7 +110,45 @@ the change of area, the scheduler chooses the comparison screen and
 the interaction library decides which reader owns a pending key.
 The same session code handles startup, final output, cancellation
 and replacement of a process. The [[file:ghostel.org::*Checks for a Ghostel upgrade][exit checks]] include a native pipe
-that closes normally even when its child fails.
+that closes normally even when its child fails. The [[file:ghostel.org::*Replaying application screens][split session checks]] show
+why the scheduler sometimes needs to retain an opening announcement
+across two redraws.
+
+*** Cost of a redraw
+
+The table gives median CPU microseconds per event before and after
+the changes above. The [[file:../../test/emacsvox-terminal-test-support.el][replay driver]] checked each response. The
+times include the driver and exclude audible playback.
+
+| Event | EAT before | EAT after | Ghostel before | Ghostel after |
+|-------+------------+-----------+----------------+---------------|
+| Type a character | 552 | 528 | 598 | 627 |
+| Move Left | 469 | 474 | 399 | 394 |
+| Type in tmux | 636 | 625 | 609 | 595 |
+| Move Left in tmux | 582 | 581 | 590 | 612 |
+| Quiet tmux status change | 604 | 604 | 484 | 485 |
+| Compare the display after 1,000 lines | 155 | 154 | 13 | 13 |
+| Compare the display after 50,000 lines | 159 | 160 | 16 | 15 |
+
+Both builds used Emacs 31.0.90, the same pinned EAT, Ghostel 0.69.0
+and the same replay helpers. The input and status trials repeated
+100 events as in the [[*Display and replay cost][earlier comparison]]. The 80 by 24 capture trials used
+200 comparisons in EAT or 1,000 in Ghostel. Both rendered the same
+visible text and styles at each history size.
+
+Running all trials for one build before testing the other suggested
+an extra 82 microseconds per quiet EAT status change. Reversing the
+order on another CPU reduced the difference to 37 microseconds.
+Both builds captured and compared the screen 102 times for two
+initial updates and 100 status changes.
+
+To reduce the effect of machine load, each pair of fresh processes
+used one CPU and took turns running individual trials. Eight pairs
+ran eight measured trials per case after warmup. The table gives
+the median of each set of 64 trials. Subtracting the times within
+each pair gave a median change under 15 microseconds in either
+direction for every case. The middle half of the differences
+included zero in all cases. These runs show no consistent slowdown.
 
 ** What changed with the process reader
 
