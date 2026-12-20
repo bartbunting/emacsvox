@@ -165,9 +165,9 @@ chooser installs its exit function just before entering recursive edit."
      epa-global-mail-mode
      epa-file-disable
      epa-file-enable)
-    "Announce the resulting EPA mode state."
-  (emacsvox-speak-line)
-  (emacsvox-icon 'button))
+    "Leave the mode confirmation to EasyPG and keep the activation cue."
+  (let ((emacsvox-aural-submission-module 'epa))
+    (emacsvox-icon 'button)))
 
 (emacsvox-epa--define-after-advice
     (epa-list-keys epa-list-secret-keys)

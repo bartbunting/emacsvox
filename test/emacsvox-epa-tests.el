@@ -121,21 +121,7 @@
     (should (= calls 1))
     (should-not events)))
 
-(ert-deftest emacsvox-epa-mode-feedback-is-target-aware ()
-  "Only the matching EPA mode command announces its resulting state."
-  (let ((ems--interactive-fn-name 'epa-file-enable)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-epa-file-disable-after)
-      (emacsvox--advice-epa-file-enable-after))
-    (should
-     (equal
-      (nreverse events)
-      '(line (icon button))))))
-
+(defvar mail-mode-hook)
 (require 'emacsvox-test-speech)
 
 (defun emacsvox-test--epa-entry (id name)
@@ -236,6 +222,35 @@
       (should (eobp))
       (should (string-search "/mark-object." wire))
       (should-not (string-search "Blue Berry" wire)))))
+
+(ert-deftest emacsvox-epa-mode-feedback-keeps-the-command-result ()
+  "File and mail settings must not read a line from the current draft."
+  (with-temp-buffer
+    (insert "Unrelated draft")
+    (let ((file-name-handler-alist (copy-sequence file-name-handler-alist))
+          (auto-mode-alist (copy-sequence auto-mode-alist))
+          (find-file-hook (copy-sequence find-file-hook))
+          (mail-mode-hook (copy-sequence (bound-and-true-p mail-mode-hook)))
+          (epa-global-mail-mode nil))
+      (dolist (messages '(t nil))
+        (let ((emacsvox-speak-messages messages))
+          (pcase-dolist (`(,command ,on)
+                         '((epa-file-disable nil) (epa-file-enable t)
+                           (epa-mail-mode t) (epa-mail-mode nil)
+                           (epa-global-mail-mode t) (epa-global-mail-mode nil)))
+            (pcase-let ((`(,wire ,_ ,history ,log) (emacsvox-test--command-output command)))
+              (should (eq on (pcase command
+                               ('epa-mail-mode epa-mail-mode)
+                               ('epa-global-mail-mode epa-global-mail-mode)
+                               (_ (and (memq epa-file-handler file-name-handler-alist) t)))))
+              (dolist (output (list wire history log))
+                (should-not (string-search "Unrelated draft" output)))
+              (should (string-search "/button." wire))
+              ;; Emacs does not update the echo area in batch.
+              (when (and messages (not noninteractive))
+                (let ((start (string-search (if on "enabled" "disabled") wire)))
+                  (should start)
+                  (should-not (string-search "\ns\n" wire start)))))))))))
 
 (provide 'emacsvox-epa-tests)
 ;;; emacsvox-epa-tests.el ends here
