@@ -44,6 +44,37 @@
 
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
+(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+
+(defun emacsvox-ibuffer--name (buffer label)
+  "Keep BUFFER's title masks on its printed LABEL before clipping."
+  (when (and (buffer-live-p buffer) (fboundp 'emacsvox--protect-buffer-name))
+    (let* ((name (buffer-name buffer))
+           (source (emacsvox--protect-buffer-name name)))
+      (unless (eq source name)
+        ;; The standard name column prints a newline as ^J.
+        (let ((display (string-replace "\n" "^J" source)))
+          (when (equal display label)
+            (setq label (copy-sequence label))
+            (pcase-dolist (`(,start ,end ,props) (object-intervals display))
+              (when-let* ((kind (plist-get props 'emacsvox-aural--password-source)))
+                (put-text-property start end 'emacsvox-aural--password-source kind label))))))))
+  label)
+
+(defun emacsvox-ibuffer--compile-format (original format)
+  "Have ORIGINAL keep title masks when compiling the name column of FORMAT.
+Ibuffer inlines the column expression in each formatter.  The formatter
+can then shorten the printed name from either end."
+  (if-let* ((entry (assq 'ibuffer-make-column-name ibuffer-inline-columns)))
+      (let ((ibuffer-inline-columns
+             (cons `(ibuffer-make-column-name (emacsvox-ibuffer--name buffer ,(cadr entry)))
+                   ibuffer-inline-columns)))
+        (funcall original format))
+    (funcall original format)))
+
+(advice-add 'ibuffer-compile-format :around #'emacsvox-ibuffer--compile-format
+            '((name . emacsvox)))
+
 (defun emacsvox-ibuffer--present-row (&optional icon phase)
   "Read the printed row and its optional ICON in PHASE as one transaction."
   (let* ((buffer (ibuffer-current-buffer))

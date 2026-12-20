@@ -9,6 +9,7 @@
 (require 'ert)
 (require 'ibuffer)
 (require 'ibuf-ext)
+(require 'emacsvox-test-speech)
 (require 'replace)
 
 (let ((module
@@ -471,6 +472,53 @@
                              '(select-object)))
               (should (eq (emacsvox-aural-compatibility-action-phase (car actions))
                           'after)))))))))
+
+(defun emacsvox-test--ibuffer-row (buffer)
+  "Go to the actual row for BUFFER."
+  (goto-char (point-min))
+  (while (and (not (eobp)) (not (eq buffer (ibuffer-current-buffer))))
+    (forward-line 1))
+  (should (eq buffer (ibuffer-current-buffer))))
+
+(ert-deftest emacsvox-ibuffer-graphical-protect-the-visible-name-before-clipping ()
+  "Follow the real title through full, left and right clipped names."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer "Report Oranges.md" t)
+      (setq-local header-line-format (list (propertize "Oranges" 'secret t)))
+      (let ((target (current-buffer)))
+        (pcase-dolist
+            (`(,column ,visible ,public ,private)
+             '((name "Report Oranges.md" "Report" "Oranges")
+               ((name 13 13 :left :elide) "Report Ora..." "Report" "Ora")
+               ((name -10 10 :left :elide) "...nges.md" "md" "nges")))
+          (let ((list-name (generate-new-buffer-name "*Test Ibuffer*")))
+            (unwind-protect
+                (progn
+                  (ibuffer nil list-name '((name . "^Report ")) nil nil nil
+                           (list (list 'mark " " column)))
+                  (emacsvox-test--ibuffer-row target)
+                  (should (string-search visible (buffer-substring-no-properties
+                                                 (pos-bol) (pos-eol))))
+                  (forward-line -1)
+                  (dolist (cmd '(ibuffer-forward-line emacsvox-speak-line))
+                    (let* ((out (emacsvox-test--command-output cmd))
+                           (wire (car out)))
+                      (should (eq target (ibuffer-current-buffer)))
+                      (should (string-search public wire))
+                      (should (string-search "hidden password" wire))
+                      (dolist (part (list wire (nth 2 out) (nth 3 out)))
+                        (should-not (string-search private part)))))
+                  (with-current-buffer target
+                    (setq-local header-line-format (list (buffer-name))))
+                  (ibuffer-update nil t)
+                  (emacsvox-test--ibuffer-row target)
+                  (should (string-search
+                           private (car (emacsvox-test--command-output 'emacsvox-speak-line)))))
+              (with-current-buffer target
+                (setq-local header-line-format (list (propertize "Oranges" 'secret t))))
+              (when (get-buffer list-name) (kill-buffer list-name)))))))))
 
 (provide 'emacsvox-ibuffer-tests)
 ;;; emacsvox-ibuffer-tests.el ends here
