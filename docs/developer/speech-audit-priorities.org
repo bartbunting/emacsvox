@@ -257,7 +257,8 @@ Check nested headings, collapsing, table headers, cell coordinates,
 row and column movement, prefix arguments, links, export messages and
 review of hidden material. Include XML, TeX and text tables.
 
-Check =rst=, =texinfo=, =nxml=, =sgml-mode=, =auctex=, =reftex=,
+Review the [[file:speech-audit-2.org::*Structured documents][reStructuredText, XML, SGML, HTML and Texinfo checks]].
+Continue with =auctex=, =reftex=,
 =bibtex=, =enriched=, =denote=, =annotate=, =folding=, =hide-lines=,
 =hideshow=, =gridtext=, =table-reader=, =table-ui=, =table=,
 =table-settings=, =tabulate=, =text-tree=, =etable=, =ses=.

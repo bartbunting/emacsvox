@@ -4421,6 +4421,92 @@ plain Markdown Mode in 18 cases on each Emacs version. All 116
 graphical Markdown tests passed on both versions and with compiled
 Emacs 31. (=7939989d3=)
 
+* Structured documents
+
+** reStructuredText contents
+
+The contents buffer and inserted contents lost speech marks on the
+same titles. Both now take masks and explicit voices from each link’s
+own heading. Try two titles with the same wording. Mark part of one
+and fold part of the other. The visible copy of the folded word is
+readable. Navigation still uses the original markers. (=4f243d09c=)
+
+On both Emacs versions, =RET= and =f= follow a contents link silently.
+The two quit commands are silent too. Older command names still
+carry their cues. Decide whether to restore these on the current
+commands. At the edges, =C-M-a= and =C-M-e= can replay the heading
+or cue an empty line. Check a zero count and both directions.
+
+=C-c C-l C-e= and =C-c C-l C-c= can describe numbering as adding
+bullets. Converting a list with no bullets can still play the item
+sound. Decide what to announce on a change and on a repeat.
+
+** reStructuredText conversion
+
+Both toolsets could confirm success before a converter failed. The
+compilation hooks now report launch and outcome. Test the direct
+command and the alternate toolset with a command prompt. (=155a1dd0e=)
+
+The pseudo-XML preview interrupted the converter’s error. It now
+plays Done on success. Looking for a configuration file plays Done
+only when Emacs finds one. PDF and slide previews no longer announce
+success on launch. Their final status can describe temporary file
+cleanup. Decide how to announce a launch and what to read for an
+explicit configuration lookup. (=5d52c73b7=)
+
+** XML end tags
+
+Type slash after a less-than sign on an overindented line. Correcting
+the indentation could leave the speech range outside the buffer.
+The reading now follows the insertion, with Close after an actual
+tag closure. A zero count stays quiet. (=ae906c744=)
+
+Closing or splitting an element lost explicit masks and voices on
+the new names. Check block and inline layouts, a qualified name,
+nested elements with identical names and both copies after a split.
+The spoken confirmation uses the inserted end tag. (=c9a347487=)
+
+Control Meta i after =<= or =</= uses the schema’s choice. Try a
+partial and an exact end name. The last bracket alone could trigger
+a reading of the complete unprotected name. The accepted choice
+now keeps the speech marks and preserves a mute on input. (=8bf05bc4d=)
+
+In a real XML outline, hiding a section or reading its first line
+can give you only “less than”. The summary misses the title when it
+starts on another source line. Recheck against the visible title,
+not just the first and last overlays. Repeating Show All can play
+Open although nothing changed.
+
+** SGML and HTML edits
+
+=C-c C-n= prompted twice for one character. The native reader now
+asks once, even with message speech off. Verify the actual entity in
+the buffer and in the edit feedback. (=7536091ab=)
+
+A nonpositive count could play Delete or echo the preceding letter.
+Check =C-c C-d=, slash, and slash after a less-than sign with no
+matching tag. Automatic closing can remove that sign and insert
+nothing. Emacsvox leaves the edit intact. (=23c0853b2=)
+
+Automatic and direct closing now carry explicit speech marks from
+the matching opening name. Test two nested tags with identical names,
+attributes, and a mask over just part of the inner name. (=32ab02277=)
+
+Review the choice of words and sounds for showing tags, automatic
+closing and failed tag navigation. With =sgml-quick-keys= set to
+=close=, slash can insert a whole end tag while saying only “greater
+than”. The direct close command is silent. =C-c C-i= speaks two
+notices. The line reader respects tag visibility in both modes.
+
+** Texinfo insertions
+
+After inserting an end tag or a list item, Emacs can place point
+on a blank line. The corresponding sound plays with the blank-line
+cue. In a table, the item text is spoken. =C-c C-o= has the same
+difference between an example and a table. Decide whether to read
+the inserted directive. A closing directive can have no name when
+there is no open environment.
+
 * Search and replacement
 
 ** Highlighting a match or mark
