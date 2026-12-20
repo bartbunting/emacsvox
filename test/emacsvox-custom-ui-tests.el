@@ -17,11 +17,7 @@
   (load module nil nil))
 
 (defconst emacsvox-test--custom-ui-after-targets
-  '(Custom-reset-current
-    Custom-reset-saved
-    Custom-reset-standard
-    Custom-set
-    Custom-buffer-done
+  '(Custom-buffer-done
     customize-save-customized
     custom-save-all
     customize-group
@@ -52,6 +48,10 @@
   (dolist
       (entry
        '((Custom-save emacsvox--advice-Custom-save-around)
+         (Custom-set emacsvox--advice-Custom-set-around)
+         (Custom-reset-current emacsvox--advice-Custom-reset-current-around)
+         (Custom-reset-saved emacsvox--advice-Custom-reset-saved-around)
+         (Custom-reset-standard emacsvox--advice-Custom-reset-standard-around)
          (customize-save-customized
           emacsvox--advice-customize-save-customized-around)))
     (pcase-let ((`(,target ,function) entry))
@@ -79,29 +79,22 @@
       '((icon open-object) group line)))))
 
 (ert-deftest emacsvox-custom-ui-save-calls-original-once ()
-  "A Customize buffer save preserves its result and reports afterward."
+  "A normal return without a write does not prove a successful save."
   (let ((ems--interactive-fn-name 'Custom-save)
-        (calls 0)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speech text) events))))
+        (custom-options nil)
+        (calls 0))
+    (cl-letf (((symbol-function 'emacsvox-aural-submit)
+               (lambda (&rest _) (ert-fail "No settings were saved"))))
       (should
        (eq
-        'saved
+        'done
         (emacsvox--advice-Custom-save-around
          (lambda (&rest arguments)
-           (setq calls (1+ calls))
+           (cl-incf calls)
            (should (equal arguments '(button)))
-           (push 'original events)
-           'saved)
+           'done)
          'button))))
-    (should (= calls 1))
-    (should
-     (equal
-      (nreverse events)
-      '(original (icon save-object) (speech "Set and saved"))))))
+    (should (= calls 1))))
 
 (ert-deftest emacsvox-custom-ui-session-save-is-silenced-once ()
   "Saving session customizations runs once with speech silenced."
@@ -143,6 +136,122 @@
         (nreverse events)
         '((icon open-object) (symbol right-option) line)))
       (should (= (line-number-at-pos) 2)))))
+
+(require 'emacsvox-test-speech)
+
+(defun emacsvox-test--with-custom-options (multiple check)
+  "Call CHECK with a temporary option in a real Customize buffer.
+With MULTIPLE, display a second option so Customize asks before edits."
+  (save-window-excursion
+    (let* ((custom-file (make-temp-file "test-customize-" nil ".el"))
+           (user-init-file custom-file)
+           (custom-buffer-style 'links)
+           (use-dialog-box nil)
+           (use-short-answers nil)
+           ;; Custom saves by visiting interned options.
+           (option (intern (concat "test-colour-" (file-name-base custom-file))))
+           (options (cons option (and multiple (list (make-symbol "test-fruit")))))
+           (settings (get 'user 'theme-settings))
+           buffer)
+      (unwind-protect
+          (progn
+            (dolist (symbol options)
+              (put symbol 'custom-type 'string)
+              (put symbol 'standard-value (list (if (eq symbol option) "Blue" "Lime")))
+              (set symbol (car (get symbol 'standard-value))))
+            (custom-buffer-create
+             (mapcar (lambda (sym) (list sym 'custom-variable)) options)
+             (generate-new-buffer-name "*Test Customize*"))
+            (setq buffer (current-buffer))
+            (when multiple
+              (goto-char (widget-get (car custom-options) :from))
+              (while (and (not (widget-at)) (not (eolp))) (forward-char 1))
+              (should (eq 'custom-toggle-hide-variable (widget-get (widget-at) :action)))
+              (widget-button-press (point)))
+            (funcall check option))
+        (put 'user 'theme-settings settings)
+        (unintern option obarray)
+        (when (buffer-live-p buffer)
+          (with-current-buffer buffer
+            (set-buffer-modified-p nil)
+            (let ((kill-buffer-query-functions nil)) (kill-buffer buffer))))
+        (delete-file custom-file)))))
+
+(defun emacsvox-test--custom-edit ()
+  "Append Green in the test option, then return to the command map."
+  (goto-char (point-min))
+  (search-forward "Blue")
+  (insert "Green")
+  (goto-char (point-min))
+  (should (eq 'modified (widget-get (car custom-options) :custom-state))))
+
+(defun emacsvox-test--custom-press (key &optional answer)
+  "Capture the real Customize KEY with the optional ANSWER."
+  (let ((unread-command-events (append (kbd (or answer "")) '(7 7))))
+    (emacsvox-test--command-output (key-binding (kbd key)))))
+
+(ert-deftest emacsvox-custom-ui-declined-commands-leave-the-edit-alone ()
+  "Answer no to each operation on a group and inspect the actual output."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-custom-options
+   t
+   (lambda (option)
+     (emacsvox-test--custom-edit)
+     (dolist (test '(("S" "n o RET" "Set and saved" "save-object")
+                     ("s" "n" "Set for current session" "button")
+                     ("r" "n" "Reset current" "item")
+                     ("R" "n" "Reset to saved" "unmodified-object")
+                     ("E" "n o RET" "Erase customization" "delete-object")))
+       (pcase-let* ((`(,key ,answer ,words ,icon) test)
+                    (`(,wire ,_ ,history . ,_)
+                     (emacsvox-test--custom-press key answer)))
+         (should (string-search "?" wire))
+         (should-not (string-search (concat "/" icon ".") wire))
+         (should-not (string-search words wire))
+         (should-not (string-search words history))
+         (should (equal "Blue" (symbol-value option)))
+         (should (eq 'modified (widget-get (car custom-options) :custom-state)))
+         (should (zerop (file-attribute-size (file-attributes custom-file))))))
+     (let ((wire (car (emacsvox-test--custom-press "s" "y"))))
+       (should (equal "BlueGreen" (symbol-value option)))
+       (should (string-search "Set for current session" wire)))
+     (let ((wire (car (emacsvox-test--custom-press "S" "y e s RET"))))
+       (should (equal '("BlueGreen") (get option 'saved-value)))
+       (should (string-search "/save-object." wire))
+       (should (with-temp-buffer
+                 (insert-file-contents custom-file)
+                 (search-forward "BlueGreen" nil t)))))))
+
+(ert-deftest emacsvox-custom-ui-single-option-checks-the-result ()
+  "A single option needs no question.  Check writes and effective edits."
+  (emacsvox-test--with-custom-options
+   nil
+   (lambda (option)
+     (dolist (key '("s" "r" "R" "E"))
+       (should-not (cadr (emacsvox-test--custom-press key))))
+     (emacsvox-test--custom-edit)
+     (should (string-search "Reset current" (car (emacsvox-test--custom-press "r"))))
+     (should (equal "Blue" (symbol-value option)))
+     (emacsvox-test--custom-edit)
+     (should (string-search "Set for current session"
+                            (car (emacsvox-test--custom-press "s"))))
+     (should (equal "BlueGreen" (symbol-value option)))
+     (should (string-search "Reset to saved" (car (emacsvox-test--custom-press "R"))))
+     (should (equal "Blue" (symbol-value option)))
+     (emacsvox-test--custom-edit)
+     (pcase-let ((`(,wire ,plans . ,_) (emacsvox-test--custom-press "S")))
+       (should (string-search "Set and saved" wire))
+       (should (= 1 (length plans)))
+       (should (equal '("BlueGreen") (get option 'saved-value)))
+       (should (eq 'custom (plist-get (emacsvox-aural-concrete-plan-context
+                                      (car plans)) :module))))
+     (let ((wire (car (emacsvox-test--custom-press "S"))))
+       (should (string-search "Saved customizations" wire))
+       (should-not (string-search "Set and saved" wire)))
+     (should (string-search "Erase customization"
+                            (car (emacsvox-test--custom-press "E"))))
+     (should-not (get option 'saved-value))
+     (should (equal "Blue" (symbol-value option))))))
 
 (provide 'emacsvox-custom-ui-tests)
 ;;; emacsvox-custom-ui-tests.el ends here

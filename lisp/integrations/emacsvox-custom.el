@@ -54,36 +54,66 @@
         ',target ,where #',function
         '((name . ,function))))))
 
-(emacsvox-custom--define-advice Custom-reset-current :after
-  (emacsvox-icon 'item)
-  (tts-speak "Reset current"))
+(defvar emacsvox--batch-save-observer)
 
-(emacsvox-custom--define-advice Custom-reset-saved :after
-  (emacsvox-icon 'unmodified-object)
-  (tts-speak "Reset to saved"))
+(defun emacsvox-custom--states ()
+  "Return the displayed states without inspecting any option values."
+  (mapcar (lambda (widget) (widget-get widget :custom-state)) custom-options))
 
-(emacsvox-custom--define-advice Custom-reset-standard :after
-  (emacsvox-icon 'delete-object)
-  (tts-speak "Erase customization"))
+(defun emacsvox-custom--change (target original arguments icon text)
+  "Confirm an edit or write made by TARGET with ICON and TEXT.
+Call ORIGINAL with ARGUMENTS once.  Customize can return nil whether
+you decline the question or save the settings."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((before (emacsvox-custom--states))
+           (save (eq target 'Custom-save))
+           written
+           (emacsvox--batch-save-observer
+            (if (not save) emacsvox--batch-save-observer
+              (lambda ()
+                (let ((file (custom-file t)))
+                  (when (and file buffer-file-name
+                             (file-equal-p buffer-file-name file))
+                    (setq written t)))))))
+      (prog1 (apply original arguments)
+        (let ((changed (not (equal before (emacsvox-custom--states)))))
+          (when (if save written changed)
+            (emacsvox-aural-submit
+             (if changed text "Saved customizations.")
+             :module 'custom :occasion 'state-change
+             :facts '(:events (operation-completed))
+             :compatibility-actions (list (emacsvox-aural-compatibility-icon icon)))))))))
 
-(emacsvox-custom--define-advice Custom-set :after
-  (emacsvox-icon 'button)
-  (tts-speak "Set for current session"))
+(defun emacsvox--advice-Custom-reset-current-around (original &rest arguments)
+  "Confirm resetting edited text to current values."
+  (emacsvox-custom--change 'Custom-reset-current original arguments
+                           'item "Reset current"))
 
-(defun emacsvox--advice-Custom-save-around
-    (original &rest arguments)
-  "Call ORIGINAL once and report an interactive Customize save."
-  (let ((interactive-p (ems-interactive-p 'Custom-save)))
-    (let ((result (apply original arguments)))
-      (when interactive-p
-        (emacsvox-icon 'save-object)
-        (tts-speak "Set and saved"))
-      result)))
+(defun emacsvox--advice-Custom-reset-saved-around (original &rest arguments)
+  "Confirm restoring saved values."
+  (emacsvox-custom--change 'Custom-reset-saved original arguments
+                           'unmodified-object "Reset to saved"))
 
-(advice-add
- 'Custom-save :around
- #'emacsvox--advice-Custom-save-around
- '((name . emacsvox--advice-Custom-save-around)))
+(defun emacsvox--advice-Custom-reset-standard-around (original &rest arguments)
+  "Confirm erasing customizations."
+  (emacsvox-custom--change 'Custom-reset-standard original arguments
+                           'delete-object "Erase customization"))
+
+(defun emacsvox--advice-Custom-set-around (original &rest arguments)
+  "Confirm settings applied to the current session."
+  (emacsvox-custom--change 'Custom-set original arguments
+                           'button "Set for current session"))
+
+(defun emacsvox--advice-Custom-save-around (original &rest arguments)
+  "Confirm settings written to the customization file."
+  (emacsvox-custom--change 'Custom-save original arguments
+                           'save-object "Set and saved"))
+
+(dolist (target '(Custom-reset-current Custom-reset-saved Custom-reset-standard
+                  Custom-set Custom-save))
+  (let ((function (intern (format "emacsvox--advice-%s-around" target))))
+    (advice-add target :around function `((name . ,function)))))
 
 (emacsvox-custom--define-advice Custom-buffer-done :after
   (emacsvox-icon 'close-object)
