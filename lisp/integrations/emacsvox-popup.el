@@ -99,12 +99,49 @@
 (emacsvox-popup--register-movement-group
  emacsvox-popup--page-targets 'scroll)
 
-(defun emacsvox--advice-popup-menu-show-help-after
-    (menu &optional _persist item)
-  "Speak help if available."
-  (let ((doc (popup-menu-documentation menu item)))
-    (emacsvox-icon 'help)
-    (if doc (tts-speak doc) (tts-speak "helpless"))))
+(declare-function popup-cursor "ext:popup" (popup))
+(declare-function popup-list "ext:popup" (popup))
+(defvar emacsvox-popup--help-request nil
+  "Function to run after Popup opens Help, before its first key.")
+
+(defun emacsvox-popup--help-ready (displayed)
+  "Read explicit menu Help when DISPLAYED, before Popup waits for input."
+  (when (and displayed emacsvox-popup--help-request)
+    (funcall emacsvox-popup--help-request))
+  displayed)
+
+(defun emacsvox-popup--show-help (original menu &rest args)
+  "Read the documentation ORIGINAL shows for MENU with ARGS.
+The provider can compute a different answer on each call.  Observe
+the buffer Popup displays and leave its window rules in place."
+  (let* ((item (cadr args))
+         (index (if item (cl-position item (popup-list menu)) (popup-cursor menu)))
+         (reader (symbol-function 'emacsvox--read-key-prompt))
+         doc shown
+         (display-buffer-alist
+          (cons (list (lambda (name _action) (setq doc (get-buffer name)) nil))
+                display-buffer-alist))
+         (emacsvox-popup--help-request
+          (lambda ()
+            (when (and (buffer-live-p doc) (get-buffer-window doc t))
+              (setq shown t)
+              ;; The temporary Help buffer has no local voice settings.
+              ;; Read its text with the menu's voices.
+              (emacsvox-aural-submit
+               (with-current-buffer doc
+                 (emacsvox-aural-source-substring (point-min) (point-max)))
+               :module 'popup :occasion 'inspection
+               :facts (when index (list :completion-index index))
+               :compatibility-actions (list (emacsvox-aural-compatibility-icon 'help)))))))
+    ;; Help reads unprompted keys in a loop.  A generic key prompt
+    ;; would immediately interrupt the document.
+    (cl-letf (((symbol-function 'emacsvox--read-key-prompt)
+               (lambda (prompt)
+                 (unless (and shown (null prompt)) (funcall reader prompt)))))
+      (prog1 (apply original menu args)
+        (unless shown
+          (emacsvox-icon 'help)
+          (tts-speak "helpless"))))))
 
 (defconst emacsvox-popup--advice
   (append
@@ -112,8 +149,8 @@
       emacsvox--advice-popup-menu-event-loop-around)
      (popup-menu-read-key-sequence :before
       emacsvox--advice-popup-menu-read-key-sequence-before)
-     (popup-menu-show-help :after
-      emacsvox--advice-popup-menu-show-help-after))
+     (popup-menu-show-help :around emacsvox-popup--show-help)
+     (popup-item-show-help-1 :filter-return emacsvox-popup--help-ready))
    (mapcar
     (lambda (target)
       (list target :after
