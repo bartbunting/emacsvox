@@ -34,23 +34,34 @@
 
 (require 'emacsvox-preamble)
 (require 'dictionary)
+(require 'emacsvox-aural-submission)
+
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
 
 ;;;  Advice interactive commands to speak.
 
 (defun emacsvox--advice-dictionary-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'dictionary)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
+  "Read the Dictionary window after it opens."
+  (when (and (ems-interactive-p 'dictionary) (derived-mode-p 'dictionary-mode))
+    (let ((emacsvox-aural-submission-module 'dictionary))
+      (emacsvox-speak--destination 'open-object 'all))))
 
 (advice-add 'dictionary :after #'emacsvox--advice-dictionary-after)
 
-(defun emacsvox--advice-dictionary-close-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'dictionary-close)
-    (emacsvox-icon 'close-object) (emacsvox-speak-mode-line)))
+(defun emacsvox--advice-dictionary-close-around (original &rest args)
+  "Read the destination after ORIGINAL restores the window layout using ARGS."
+  ;; Dictionary calls itself from its kill hook before restoring the windows.
+  (if (not (and (ems-interactive-p 'dictionary-close)
+                (derived-mode-p 'dictionary-mode)))
+      (apply original args)
+    (let ((source (current-buffer)))
+      (prog1 (apply original args)
+        (when (and (not (buffer-live-p source)) (not (eq source (window-buffer))))
+          (let ((emacsvox-aural-submission-module 'dictionary))
+            (emacsvox-speak--destination 'close-object 'all)))))))
 
-(advice-add 'dictionary-close :after
-            #'emacsvox--advice-dictionary-close-after)
+(advice-add 'dictionary-close :around
+            #'emacsvox--advice-dictionary-close-around)
 
 (defun emacsvox--advice-dictionary-select-dictionary-after (&rest _)
   "speak."

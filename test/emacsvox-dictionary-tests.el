@@ -7,6 +7,8 @@
 ;;; Code:
 
 (require 'ert)
+(require 'ert-x)
+(require 'cl-lib)
 (require 'dictionary)
 
 (let ((module
@@ -18,7 +20,6 @@
 
 (defconst emacsvox-test--dictionary-after-targets
   '(dictionary
-    dictionary-close
     dictionary-select-dictionary
     dictionary-select-strategy
     dictionary-search
@@ -35,6 +36,7 @@
       (should (fboundp target))
       (should (fboundp function))
       (should (advice-member-p function target))))
+  (should (advice-member-p #'emacsvox--advice-dictionary-close-around 'dictionary-close))
   (should-not (fboundp 'dictionary-prev-link))
   (should-not (fboundp 'dictionary-next-link))
   (should
@@ -73,20 +75,47 @@
       (nreverse events)
       '((icon search-hit) line)))))
 
-(ert-deftest emacsvox-dictionary-lifecycle-feedback-is-target-aware ()
-  "Dictionary open and close operations retain distinct feedback."
-  (let ((ems--interactive-fn-name 'dictionary-close)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'mode-line events))))
-      (emacsvox--advice-dictionary-after)
-      (emacsvox--advice-dictionary-close-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon close-object) mode-line)))))
+(ert-deftest emacsvox-dictionary-graphical-close-follows-the-restored-window ()
+  "Read the restored draft after Dictionary's recursive close hook."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer "Orchard" t)
+      (switch-to-buffer (current-buffer))
+      (setq-local header-line-format "Fruit harvest")
+      (let ((draft (current-buffer))
+            (dictionary-use-single-buffer nil)
+            (dictionary-connection nil)
+            (emacsvox-speak-messages nil)
+            result)
+        (cl-letf (((symbol-function 'dictionary-check-connection) #'ignore)
+                  ((symbol-function 'dictionary-connection-close) #'ignore))
+          (unwind-protect
+              (progn
+                (should-not (cadr (emacsvox-test--command-output #'dictionary-close)))
+                (let* ((out (emacsvox-test--command-output #'dictionary))
+                       (wire (car out)))
+                  (setq result (current-buffer))
+                  (should (derived-mode-p 'dictionary-mode))
+                  (should (string-search "Dictionary" wire))
+                  (should (string-search "/open-object." wire))
+                  (should-not (string-match-p "^s$" wire (string-search "/open-object." wire))))
+                (let* ((out (emacsvox-test--command-output (key-binding (kbd "q"))))
+                       (wire (car out)))
+                  (should-not (buffer-live-p result))
+                  (should (eq draft (window-buffer)))
+                  (should (string-search "/close-object." wire))
+                  (should (string-search "Orchard" wire))
+                  (should (string-search "Fruit harvest" wire))
+                  (should-not (string-search "Dictionary" wire))
+                  (should-not (string-match-p "^s$" wire (string-search "/close-object." wire)))
+                  (should (cl-every
+                           (lambda (plan)
+                             (eq 'dictionary
+                                 (plist-get (emacsvox-aural-concrete-plan-context plan) :module)))
+                           (cadr out)))))
+            (when (buffer-live-p result) (kill-buffer result))))))))
 
 (provide 'emacsvox-dictionary-tests)
 ;;; emacsvox-dictionary-tests.el ends here
