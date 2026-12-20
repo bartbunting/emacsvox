@@ -178,6 +178,52 @@
               (dolist (text out)
                 (should-not (string-search "Oranges" (format "%S" text)))))))))))
 
+(ert-deftest emacsvox-consult-graphical-register-operations-use-the-actual-result ()
+  "Read a location, a paste or the empty result through either register chooser."
+  (skip-unless (display-graphic-p))
+  (require 'rect)
+  (dolist (command '(consult-register-load consult-register))
+    (dolist (kind '(jump string number rectangle empty))
+      (ert-info ((format "%s %s" command kind))
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "WestEast\nBlue sky\n")
+            (goto-char 5)
+            (let* ((register-preview-delay nil)
+                   (value (pcase kind
+                            ('jump (copy-marker 10)) ('string "Lime")
+                            ('number 351) ('rectangle '("Red" "Green")) ('empty "")))
+                   (register-alist (list (cons ?z value)))
+                   (out (emacsvox-test--consult-command
+                         command (if (eq command 'consult-register) "TAB RET" "z")))
+                   (plan (emacsvox-test--consult-result out))
+                   (context (emacsvox-aural-concrete-plan-context plan))
+                   (wire (car out)))
+              (should (eq value (get-register ?z)))
+              (should (equal (buffer-string)
+                             (pcase kind
+                               ('string "WestLimeEast\nBlue sky\n")
+                               ('rectangle "WestRedEast\nBlueGreen sky\n")
+                               ('number "West351East\nBlue sky\n")
+                               (_ "WestEast\nBlue sky\n"))))
+              (should-not (string-match-p "West\\|East" wire))
+              (pcase kind
+                ('jump
+                 (should (= (point) 10))
+                 (should (eq (plist-get context :occasion) 'navigation))
+                 (should (string-search "/large-movement." wire))
+                 (should (string-search "sky" wire)))
+                ('empty
+                 (should (string-search "Nothing pasted" wire))
+                 (should-not (string-search "/yank-object." wire)))
+                (_
+                 (should (eq (plist-get context :occasion) 'edit))
+                 (should (= 2 (length (split-string wire "/yank-object\\."))))
+                 (should (string-match-p (pcase kind
+                                           ('rectangle "Red.*Green") ('number "351") (_ "Lime"))
+                                         (string-replace "\n" " " wire))))))))))))
+
 (ert-deftest emacsvox-consult-graphical-async-indicator-voices ()
   "Resolve the glyph that Consult actually displays in the minibuffer."
   (skip-unless (display-graphic-p))

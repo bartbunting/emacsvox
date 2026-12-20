@@ -42,6 +42,7 @@
 (eval-when-compile  (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-source)
+(require 'emacsvox-aural-submission)
 (eval-when-compile  (require 'consult "consult" 'no-error))
 ;;;  Map Faces:
 
@@ -91,8 +92,6 @@
   consult-preview-at-point-mode
   consult-project-buffer
   consult-recent-file
-  consult-register
-  consult-register-load
   consult-register-store
   consult-theme
   )
@@ -175,6 +174,45 @@ Consult calls CALLBACK with each buffer's matches in turn."
               (set-marker (mark-marker) start (current-buffer)))
             (emacsvox--present-yank rows 'consult))))
     (apply original args)))
+
+(defvar emacsvox-show-point)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox-consult--location (&optional icon)
+  "Read the destination of a Consult jump with its optional ICON."
+  (let ((emacsvox-aural-submission-module 'consult)
+        (emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-aural-submission-facts '(:events (focus-entered))))
+    (emacsvox-speak--present-physical-line
+     nil (when icon (list (emacsvox-aural-compatibility-icon icon)))
+     (list 'consult 'position (point)))))
+
+(defun emacsvox-consult--register-command-p ()
+  "Return non-nil for a register loaded from the list or the quick key."
+  (or (ems-interactive-p 'consult-register-load)
+      (ems-interactive-p 'consult-register)))
+
+(defun emacsvox-consult--register-jump (&rest _)
+  "Read the line when Consult successfully visits a register."
+  (when (emacsvox-consult--register-command-p)
+    (let ((emacsvox-show-point t))
+      (emacsvox-consult--location 'large-movement))))
+
+(defun emacsvox-consult--insert-register (original &rest args)
+  "Call ORIGINAL with ARGS and report the text inserted by Consult."
+  (if (not (emacsvox-consult--register-command-p))
+      (apply original args)
+    (let ((emacsvox--yank-rows (list (current-buffer))))
+      (prog1 (apply original args)
+        (emacsvox--present-yank (nreverse (cdr emacsvox--yank-rows)) 'consult)))))
+
+;; Consult first tries to jump.  A failed jump can lead to an insertion.
+;; Only the successful operation should produce a result.
+(with-eval-after-load 'consult-register
+  (advice-add 'jump-to-register :after #'emacsvox-consult--register-jump
+              '((name . emacsvox-consult)))
+  (advice-add 'insert-register :around #'emacsvox-consult--insert-register
+              '((name . emacsvox-consult))))
 
 (defconst emacsvox-consult--selection-targets
   '(consult-bookmark consult-compile-error)
