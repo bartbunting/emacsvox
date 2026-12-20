@@ -5,6 +5,27 @@
 ;;; Code:
 
 (require 'emacsvox-eat-test-support)
+(require 'emacsvox-terminal-scenarios)
+
+(ert-deftest emacsvox-eat-shared-top ()
+  "Follow horizontal and vertical movement through EAT."
+  (emacsvox-terminal-test--top #'emacsvox-eat-test--replay))
+
+(ert-deftest emacsvox-eat-shared-visible-progress ()
+  "Follow progress, review and a question through EAT."
+  (emacsvox-terminal-test--progress #'emacsvox-eat-test--replay))
+
+(ert-deftest emacsvox-eat-shared-clear ()
+  "Wait for a single prompt after clearing EAT."
+  (emacsvox-terminal-test--clear #'emacsvox-eat-test--replay))
+
+(ert-deftest emacsvox-eat-shared-paste ()
+  "Keep a multiline paste distinct from its reply in EAT."
+  (emacsvox-terminal-test--paste #'emacsvox-eat-test--replay))
+
+(ert-deftest emacsvox-eat-shared-wrapped-output ()
+  "Follow a wrapped reply through EAT."
+  (emacsvox-terminal-test--wrapped-output #'emacsvox-eat-test--replay))
 
 (ert-deftest emacsvox-eat-adapter-independent-of-eat-process ()
   "A second adapter can report a wrapped prompt and send a key once."

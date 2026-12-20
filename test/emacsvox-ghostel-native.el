@@ -13,16 +13,39 @@
 (require 'ert)
 (require 'cl-lib)
 (require 'emacsvox-ghostel)
+(let ((load-path (cons (file-name-directory (or load-file-name buffer-file-name))
+                       load-path)))
+  (require 'emacsvox-terminal-scenarios))
 (defvar ghostel-module-auto-install)
 (let ((ghostel-module-auto-install nil))
   (require 'ghostel))
 
+(defun emacsvox-ghostel-test--paint-grid (text)
+  "Write TEXT to the native grid and request an ordinary paint."
+  (ghostel-write-output (encode-coding-string text 'utf-8))
+  ;; Forcing a paint would bypass synchronized output.
+  (ghostel--redraw-now (current-buffer)))
+
+(defun emacsvox-ghostel-test--replay (width height steps)
+  "Replay STEPS on a WIDTH by HEIGHT native grid without starting a shell."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let (sent)
+        (ghostel-make-terminal (current-buffer) :size (cons width height)
+                               :send (lambda (bytes) (push bytes sent)))
+        (unwind-protect
+            (emacsvox-terminal-test--replay
+             steps #'emacsvox-ghostel-test--paint-grid
+             (lambda (key) (execute-kbd-macro (vector key)))
+             #'ghostel--paste-text
+             (lambda () (prog1 (apply #'concat (reverse sent)) (setq sent nil))))
+          (ghostel-end-terminal)))))
+  (should-not (or (featurep 'eat) (featurep 'emacsvox-eat))))
+
 (defun emacsvox-ghostel-test--render (text)
   "Render TEXT through the real bridge, then settle any speech burst."
-  (ghostel-write-output (encode-coding-string text 'utf-8))
-  ;; Run the normal timer callback now.  Forcing a paint would bypass
-  ;; synchronized output, letting half a frame reach the reader.
-  (ghostel--redraw-now (current-buffer))
+  (emacsvox-ghostel-test--paint-grid text)
   ;; Dispatch Ghostel's deferred shell notifications after the paint.
   (accept-process-output nil 0.01)
   (when (timerp emacsvox-eat--quiescence-timer)
@@ -117,69 +140,28 @@
           (ghostel-end-terminal))))))
 
 (ert-deftest emacsvox-ghostel-native-top ()
-  "Follow top on the main grid without reading the whole changing screen."
-  (save-window-excursion
-    (with-temp-buffer
-      (switch-to-buffer (current-buffer))
-      (let ((emacsvox-eat-autospeak t) (emacsvox-eat-verbosity 'normal) speech)
-        (cl-letf (((symbol-function 'emacsvox-eat--submit)
-                   (lambda (text &rest _) (push text speech))))
-          (ghostel-make-terminal (current-buffer) :size '(48 . 6) :send #'ignore)
-          (emacsvox-ghostel-test--render "host$ top")
-          (execute-kbd-macro (kbd "RET"))
-          (setq speech nil)
-          (emacsvox-ghostel-test--render
-           (concat "\r\n\e[?25l\e[Htop - 09:18:24 up 2 days\e[K\r\n"
-                   "Tasks: 30 total, 1 running\r\n\r\n"
-                   "\e[7m    PID  %CPU %MEM COMMAND\e[m\r\n"
-                   "     42 124.5  0.4 /bin/one arg\r\n     26   1.2  0.5 two"))
-          (should (equal speech '("Top, 30 tasks, 1 running. one, PID 42, CPU 124.5 percent, memory 0.4 percent")))
-          (setq speech nil)
-          (emacsvox-ghostel-test--render "\e[5;1H     42   4.3  0.4 /bin/one arg\e[6;1H")
-          (should-not speech)
-          (execute-kbd-macro (kbd "<down>"))
-          (emacsvox-ghostel-test--render "\e[5;1H     26   1.2  0.5 two\e[K\e[6;1H\e[K")
-          (should (equal speech '("two, PID 26, CPU 1.2 percent, memory 0.5 percent")))
-          (setq speech nil)
-          (execute-kbd-macro (kbd "<right>"))
-          (emacsvox-ghostel-test--render "\e[4;1H %CPU %MEM COMMAND\e[K\r\n  1.2  0.5 two\e[K")
-          (execute-kbd-macro (kbd "<up>"))
-          (emacsvox-ghostel-test--render "\e[5;1H124.5  0.4 /bin/one arg\e[K")
-          (execute-kbd-macro (kbd "<left>"))
-          (emacsvox-ghostel-test--render "\e[4;1H    PID  %CPU %MEM COMMAND\e[K\r\n     42 124.5  0.4 /bin/one arg\e[K")
-          (should (equal (reverse speech)
-                         '("First column, CPU percent" "one, CPU 124.5 percent, memory 0.4 percent"
-                           "First column, PID")))
-          (ghostel-end-terminal))))))
+  "Follow horizontal and vertical movement on a native grid."
+  (emacsvox-terminal-test--top #'emacsvox-ghostel-test--replay))
 
 (ert-deftest emacsvox-ghostel-native-visible-progress ()
-  "Follow a running command through explicit review in all three layouts."
-  (dolist (status (list nil "[0] 0:shell*" (concat "\e[7m" (format "%-40s" "0 shell") "\e[m")))
-    (ert-info ((format "Status %S" status))
-      (save-window-excursion
-        (with-temp-buffer
-          (switch-to-buffer (current-buffer))
-          (let ((emacsvox-eat-autospeak t) (emacsvox-eat-verbosity 'normal) speech)
-            (cl-letf (((symbol-function 'emacsvox-eat--submit)
-                       (lambda (text &rest _) (push text speech))))
-              (ghostel-make-terminal (current-buffer) :size '(40 . 8) :send #'ignore)
-              (emacsvox-ghostel-test--render
-               (concat (when status (concat "\e[?1049h\e[8;1H" status "\e[H")) "host$ "))
-              (execute-kbd-macro "build")
-              (emacsvox-ghostel-test--render "build")
-              (execute-kbd-macro (kbd "RET"))
-              (setq speech nil)
-              (emacsvox-ghostel-test--render "\r\nProgress 10%")
-              (emacsvox-ghostel-test--render "\rProgress 12%")
-              (execute-kbd-macro (kbd "C-e q t"))
-              (emacsvox-ghostel-test--render "\r\e[KProgress: [ 40%] [####......]")
-              (should emacsvox-terminal--program-timer)
-              (emacsvox-terminal--finish-program)
-              (emacsvox-ghostel-test--render "\r\e[KContinue? ")
-              (should (equal (reverse speech)
-                             (list "10 percent" "Retained terminal status: 12 percent"
-                                   "40 percent" (if status "Continue?" "Continue? "))))
-              (ghostel-end-terminal))))))))
+  "Follow progress, review and a question on a native grid."
+  (emacsvox-terminal-test--progress #'emacsvox-ghostel-test--replay))
+
+(ert-deftest emacsvox-ghostel-native-clear ()
+  "Wait for a single prompt after clearing a native grid."
+  (emacsvox-terminal-test--clear #'emacsvox-ghostel-test--replay))
+
+(ert-deftest emacsvox-ghostel-native-paste ()
+  "Keep a multiline paste distinct from its reply on a native grid."
+  (emacsvox-terminal-test--paste #'emacsvox-ghostel-test--replay))
+
+(ert-deftest emacsvox-ghostel-native-top-in-a-pane ()
+  "Follow a clipped process table next to a native grid divider."
+  (emacsvox-terminal-test--top-in-a-pane #'emacsvox-ghostel-test--replay))
+
+(ert-deftest emacsvox-ghostel-native-wrapped-output ()
+  "Follow a wrapped reply on the native grid."
+  (emacsvox-terminal-test--wrapped-output #'emacsvox-ghostel-test--replay))
 
 (defun emacsvox-ghostel-test--wait-for-report ()
   "Let Ghostel's paint and the report callback finish, even across a GC."

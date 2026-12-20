@@ -1,0 +1,172 @@
+;;; emacsvox-terminal-scenarios.el --- Shared terminal speech checks  -*- lexical-binding: t; -*-
+;; Copyright (C) 2026 Emacsvox contributors
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;;; Commentary:
+
+;; Pass the same bytes, keys and expectations to each emulator.  The
+;; driver starts a fresh, selected terminal of the requested size.
+;; These are synthetic displays.  No shell or multiplexer is required.
+
+;;; Code:
+
+(require 'emacsvox-terminal-test-support)
+
+(defun emacsvox-terminal-test--enter (layout)
+  "Start LAYOUT at a prompt so both terminals observe the screen change."
+  (unless (eq layout 'direct)
+    (list (format "lab$ %s" layout) '(:wait 100)
+          (list :speech (format "lab$ %s" layout))
+          '(:key ?\r) '(:sent "\r"))))
+
+(defun emacsvox-terminal-test--shell (replay steps)
+  "Run STEPS with REPLAY directly, in tmux and in GNU Screen.
+STEPS receives the visible status row, or nil for the ordinary grid."
+  (let ((emacsvox-eat-autospeak t)
+        (emacsvox-eat-prompt-feedback 'text)
+        (emacsvox-eat-verbosity 'normal))
+    (dolist (layout '(direct tmux screen))
+      (ert-info ((format "Layout %s" layout))
+        (let ((status (pcase layout
+                        ('tmux "[0] 0:shell*")
+                        ('screen (concat "\e[7m" (format "%-48s" "0 shell") "\e[m")))))
+          (funcall replay 48 8
+                   (append
+                    (emacsvox-terminal-test--enter layout)
+                    (list (concat (when status (concat "\e[?1049h\e[8;1H" status "\e[H"))
+                                  "host$ ")
+                          '(:wait 100)
+                          (if status '(:speech "Terminal application screen entered")
+                            '(:speech "host$ ")))
+                    (funcall steps status))))))))
+
+(defun emacsvox-terminal-test--command (replay command steps)
+  "Type COMMAND and check its echo before running STEPS with REPLAY."
+  (emacsvox-terminal-test--shell
+   replay
+   (lambda (status)
+     (append (mapcar (lambda (key) (list :key key)) command)
+             (list command '(:wait 100) (list :speech command)
+                   '(:key ?\r) (list :sent (concat command "\r")))
+             (funcall steps status)))))
+
+(defun emacsvox-terminal-test--top (replay)
+  "Use REPLAY to follow top even after Right hides the PID."
+  (emacsvox-terminal-test--command
+   replay "top"
+   (lambda (_status)
+     (list (concat "\r\n\e[?25l\e[Htop - 09:18:24 up 2 days\e[K\r\n"
+                   "Tasks: 30 total, 1 running\r\n\r\n"
+                   "\e[7m    PID  %CPU %MEM COMMAND\e[m\r\n"
+                   "     42 124.5  0.4 /bin/one arg\r\n     26   1.2  0.5 two")
+           '(:wait 120)
+           '(:speech "Top, 30 tasks, 1 running. one, PID 42, CPU 124.5 percent, memory 0.4 percent")
+           "\e[5;1H     42   4.3  0.4 /bin/one arg\e[6;1H" '(:wait 500) '(:speech)
+           '(:key down) "\e[5;1H     26   1.2  0.5 two\e[K\e[6;1H\e[K"
+           '(:wait 120) '(:speech "two, PID 26, CPU 1.2 percent, memory 0.5 percent")
+           '(:key right) "\e[4;1H %CPU %MEM COMMAND\e[K\r\n  1.2  0.5 two\e[K"
+           '(:wait 120) '(:speech "First column, CPU percent")
+           '(:key up) "\e[5;1H124.5  0.4 /bin/one arg\e[K"
+           '(:wait 120) '(:speech "one, CPU 124.5 percent, memory 0.4 percent")
+           #'emacsvox-eat-speak-active-area
+           '(:speech "/bin/one arg, CPU 124.5 percent, memory 0.4 percent")
+           '(:key left) "\e[4;1H    PID  %CPU %MEM COMMAND\e[K\r\n     42 124.5  0.4 /bin/one arg\e[K"
+           '(:wait 120) '(:speech "First column, PID")
+           '(:sent "\e[B\e[C\e[A\e[D")))))
+
+(defun emacsvox-terminal-test--progress (replay)
+  "Use REPLAY to check milestones, review and an intervening question."
+  (emacsvox-terminal-test--command
+   replay "build"
+   (lambda (status)
+     (list "\r\nProgress 10%" '(:wait 400) '(:speech "10 percent")
+           "\rProgress 12%" '(:wait 400) '(:speech)
+           (lambda () (execute-kbd-macro (kbd "C-e q t")))
+           '(:speech "Retained terminal status: 12 percent")
+           "\rProgress 25%" '(:wait 150) '(:speech)
+           "\r\e[KProgress: [ 40%] [####......]" '(:wait 950) '(:speech "40 percent")
+           "\r\e[KProgress 60%" '(:wait 100) '(:speech)
+           "\r\e[KContinue? " '(:wait 1900)
+           (list :speech (if status "Continue?" "Continue? ")) '(:sent "")))))
+
+(defun emacsvox-terminal-test--clear (replay)
+  "Use REPLAY to check a prompt drawn in parts after clear."
+  (emacsvox-terminal-test--command
+   replay "clear"
+   (lambda (status)
+     (list "\r\n\e[?2004l\r" '(:wait 180) '(:speech)
+           (if status "\e[H\e[K\e[2;1H\e[K\e[H" "\e[H\e[2J") '(:wait 180) '(:speech)
+           "\e[?2004hhos" '(:wait 180) '(:speech)
+           "t$ " '(:wait 180) '(:speech "host$ ")
+           "\rhost$ " '(:wait 400) '(:speech) '(:sent "")))))
+
+(defun emacsvox-terminal-test--paste (replay)
+  "Use REPLAY to check paste echoes and review of a multiline reply.
+A pane can mix more input into the same redraw.  Only the main grid
+has a verified boundary for automatic speech after a multiline paste."
+  (emacsvox-terminal-test--shell
+   replay
+   (lambda (status)
+     (append
+      '("\e[?2004h" (:paste "first\nsecond") (:sent "\e[200~first\nsecond\e[201~")
+        "first\r\nsecond" (:wait 150) (:speech)
+        (:key ?\r) (:sent "\r")
+        "\r\nanswer\r\n" (:wait 400))
+      (if status
+          (list '(:speech) #'emacsvox-eat-speak-active-area
+                '(:speech "host$ first\nsecond\nanswer"))
+        '((:speech "answer")))))))
+
+(defun emacsvox-terminal-test--top-in-a-pane (replay)
+  "Use REPLAY to check top when the hidden cursor finishes on the divider."
+  (let ((header "    PID USER      PR  NI    VIRT    RES    SHR S  %CPU")
+        (first  "     21 user      20   0   17652   8720   7456 S  12.3")
+        (second "     22 user      20   0   17652   8720   7456 S   2.0"))
+    (dolist (layout '(tmux screen))
+      (ert-info ((format "Split %s" layout))
+        (let* ((gnu (eq layout 'screen))
+               (bar (if gnu "\e[7m \e[m" "│"))
+               (status (if gnu (format "\e[7m%-48s%-47s\e[m" "   0 shell" "   1 shell")
+                         "[0] 0:bash*")))
+          (cl-labels
+              ((pane (rows)
+                 (cl-loop for i from 1 to 5
+                          concat (format "\e[%d;1H%-47s%sINACTIVE" i (or (pop rows) "") bar)))
+               (table (row start end)
+                 (concat "\e[?25l"
+                         (pane (list "top - 10:24:52 up 2 days" "Tasks:  30 total,   1 running,"
+                                     (substring header start end) (substring row start end)
+                                     (substring second start end)))
+                         ;; Screen stops inside its region.  tmux can
+                         ;; finish the last cell on the divider.
+                         (if gnu "\e[5;47H" "\e[5;48H"))))
+            (funcall
+             replay 95 6
+             (append
+              (emacsvox-terminal-test--enter layout)
+              (list (concat "\e[?1049h" (pane '("host$ top")) "\e[6;1H" status "\e[1;10H")
+                    '(:wait 100) '(:speech) '(:key 13)
+                    (table first 0 46) '(:wait 120) '(:speech "Top, 30 tasks, 1 running. PID 21")
+                    '(:key right) (table first 8 54) '(:wait 120) '(:speech "First column, User")
+                    '(:key down) (table second 8 54) '(:wait 120) '(:speech "User user, CPU 2.0 percent")
+                    #'emacsvox-eat-speak-active-area (list :speech (substring second 8 54))
+                    '(:key up) (table first 8 54) '(:wait 120) '(:speech "User user, CPU 12.3 percent")
+                    '(:key left) (table first 0 46) '(:wait 120) '(:speech "First column, PID")
+                    '(:sent "\r\e[C\e[B\e[A\e[D"))))))))))
+
+(defun emacsvox-terminal-test--wrapped-output (replay)
+  "Check a soft wrap on the main grid and explicit pane rows with REPLAY."
+  (emacsvox-terminal-test--command
+   replay "show"
+   (lambda (status)
+     (let ((full (make-string 48 ?a)))
+       (list (concat "\r\n" full)
+             ;; A multiplexer can paint the next row independently.
+             (concat (when status "\e[3;1H") "tail\r\nend\r\nhost$ ")
+             '(:wait 450)
+             (if status (list :speech (concat full "\ntail\nend") "host$ ")
+               (list :speech (concat full "tail\nend\nhost$ ")))
+             '(:sent ""))))))
+
+(provide 'emacsvox-terminal-scenarios)
+;;; emacsvox-terminal-scenarios.el ends here

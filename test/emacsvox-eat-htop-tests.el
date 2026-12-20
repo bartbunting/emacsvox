@@ -5,6 +5,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-test-support)
+(require 'emacsvox-terminal-scenarios)
 
 (defconst emacsvox-eat-test--top-header
   "    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND")
@@ -109,29 +110,8 @@
            '(:key left) start '(:wait 120) '(:speech "First column, PID")))))
 
 (ert-deftest emacsvox-eat-top-tmux-cursor-after-last-cell ()
-  "A hidden cursor can finish on the divider after a full left pane."
-  (let ((first (emacsvox-eat-test--top-row 21 "12.3" "first"))
-        (second (emacsvox-eat-test--top-row 22 "2.0" "second")))
-    (cl-labels
-        ((pane (rows)
-           (cl-loop for i from 1 to 5
-                    concat (format "\e[%d;1H%-47s│INACTIVE" i (or (pop rows) ""))))
-         (table (row start end)
-           (concat "\e[?25l"
-                   (pane (list "top - 10:24:52 up 2 days" "Tasks:  30 total,   1 running,"
-                               (substring emacsvox-eat-test--top-header start end)
-                               (substring row start end) (substring second start end)))
-                   "\e[5;48H")))
-      (emacsvox-eat-test--replay
-       95 6
-       (list (concat "\e[?1049h" (pane '("host$ top")) "\e[6;1H[0] 0:bash*\e[1;10H")
-             '(:wait 100) '(:speech) '(:key 13)
-             (table first 0 46) '(:wait 120) '(:speech "Top, 30 tasks, 1 running. PID 21")
-             '(:key right) (table first 8 54) '(:wait 120) '(:speech "First column, User")
-             '(:key down) (table second 8 54) '(:wait 120) '(:speech "User user, CPU 2.0 percent")
-             #'emacsvox-eat-speak-active-area (list :speech (substring second 8 54))
-             '(:key up) (table first 8 54) '(:wait 120) '(:speech "User user, CPU 12.3 percent")
-             '(:key left) (table first 0 46) '(:wait 120) '(:speech "First column, PID"))))))
+  "Follow a clipped process table next to a tmux or Screen divider."
+  (emacsvox-terminal-test--top-in-a-pane #'emacsvox-eat-test--replay))
 
 (ert-deftest emacsvox-eat-top-only-the-first-row ()
   "Wait for a complete first row and never substitute the process below it."
