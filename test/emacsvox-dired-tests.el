@@ -10,6 +10,7 @@
 (require 'ert)
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-explanation)
+(require 'emacsvox-test-speech)
 
 (defconst emacsvox-test--dired-advice-targets
   '(dired ido-dired dired-jump dired-other-window dired-other-frame
@@ -2242,7 +2243,7 @@
       (delete-directory directory t))))
 
 (ert-deftest emacsvox-dired-graphical-copy-retains-file-masks ()
-  "Copy exact names, preserving audible parts in feedback, review and paste."
+  "Respect the listing during copy and the destination during paste."
   (skip-unless (display-graphic-p))
   (let* ((directory (make-temp-file "dired-copy" t))
          (alpha (expand-file-name "Alpha.txt" directory))
@@ -2265,6 +2266,7 @@
           (search-forward "PrivatePart")
           (let ((mask (make-overlay (match-beginning 0) (point))))
             (dolist (sample '((secret nil) (invisible 0) (secret (4)) (secret nil append)
+                              (invisible nil) (invisible 2 marked) (invisible nil transform)
                               (secret nil marked) (secret 0 marked) (secret 2 marked)
                               (secret nil transform) (secret nil ignore)))
               (ert-info ((format "Mask, prefix and operation %S" sample))
@@ -2304,12 +2306,10 @@
                       (should (string-search "ext" (format "%S" packets)))
                       (when marked (should (string-search "Alpha" (format "%S" packets)))))
                     (call-interactively #'emacsvox-speak-current-kill)
-                    (with-temp-buffer
-                      (let ((this-command 'yank) (last-command nil))
-                        (call-interactively this-command))
-                      (should (equal (buffer-string) expected)))
                     (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
-                    (call-interactively #'emacsvox-speak-message-again)
+                    ;; Repeating a message puts a new entry on the kill ring.
+                    (let (kill-ring kill-ring-yank-pointer)
+                      (call-interactively #'emacsvox-speak-message-again))
                     (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
                   (should emacsvox-aural-presentation-history)
                   (let ((case-fold-search t))
@@ -2321,6 +2321,16 @@
                                          (with-temp-buffer
                                            (insert-file-contents emacsvox-aural-diagnostic-log-file)
                                            (buffer-string)))))))
+                  (with-temp-buffer
+                    (let* ((last-command nil)
+                           (paste (emacsvox-test--command-output #'yank))
+                           (review (emacsvox-test--command-output #'emacsvox-speak-line))
+                           (case-fold-search t))
+                      (should (equal (buffer-string) expected))
+                      (dolist (output (list paste review))
+                        (if (eq kind 'invisible)
+                            (should (string-match-p "privatepart" (car output)))
+                          (should-not (string-match-p "privatepart" (format "%S" output)))))))
                   (when marked (dired-unmark-all-marks)))))))
       (delete-process tts-speaker-process)
       (delete-file emacsvox-aural-diagnostic-log-file)

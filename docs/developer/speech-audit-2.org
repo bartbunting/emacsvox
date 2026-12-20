@@ -889,6 +889,7 @@ muted letters audible. Dabbrev, Hippie Expand and standard completion
 now keep explicit voices on the matching letters, including when
 you cycle through words. The rest of the word uses the destination’s
 normal voices. Tests include a case change and Hippie Expand undo.
+(=f9cc15162=)
 
 ** Replacing a private choice in Ido
 
@@ -2553,6 +2554,12 @@ The copy now carries the masks for each selected row. If escaping or
 a copy filter changes their positions, speech protects the affected
 name or result. The clipboard still receives the actual characters.
 (=e07456514=)
+
+A later check found that =w= also turned a fold over part of a
+filename into a permanent speech mask. Copy feedback and kill review
+still describe that fold. After =C-y=, the filename follows the
+destination’s visibility. Explicit secrets remain protected. Tests
+cover multiple files, full paths and a filter that changes the case.
 
 ** Reporting a filename copy
 
