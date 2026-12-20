@@ -109,13 +109,13 @@
             (set-buffer-modified-p t))
           (with-temp-buffer
             (setq major-mode 'bs-mode)
-            (cl-letf
-              (((symbol-function 'bs--current-buffer)
-                  (lambda () target))
-                 ((symbol-function 'emacsvox-aural-submit)
-                  (lambda (content &rest arguments)
-                    (setq submitted (cons content arguments)))))
-              (emacsvox-bs-speak-buffer-line 'select-object)))
+            (insert "Heading\nSeparator\n")
+            (let ((bs-current-list (list target)))
+              (cl-letf
+                  (((symbol-function 'emacsvox-aural-submit)
+                    (lambda (content &rest arguments)
+                      (setq submitted (cons content arguments)))))
+                (emacsvox-bs-speak-buffer-line 'select-object))))
           (should
            (equal
             (plist-get (cdr submitted) :facts)
@@ -325,6 +325,27 @@
         (with-current-buffer target (set-buffer-modified-p nil))
         (kill-buffer target))
       (delete-file path))))
+
+(ert-deftest emacsvox-bs-graphical-deleting-last-entry ()
+  "Both delete commands can leave just the header in BS."
+  (skip-unless (display-graphic-p))
+  (dolist (cmd '(bs-delete bs-delete-backward))
+    (let* ((target (generate-new-buffer "Test Apples.el"))
+           (bs--buffer-coming-from target)
+           bs-current-list menu)
+      (unwind-protect
+          (save-window-excursion
+            (bs-show-in-buffer (list target))
+            (setq menu (current-buffer))
+            (let ((out (emacsvox-test--command-output cmd)))
+              (should-not (buffer-live-p target))
+              (should-not bs-current-list)
+              (should (string-search "/delete-object." (car out))))
+            (dolist (move '(bs-up bs-down))
+              (let ((out (emacsvox-test--command-output move)))
+                (should-not (string-search "/select-object." (car out))))))
+        (when (buffer-live-p menu) (kill-buffer menu))
+        (when (buffer-live-p target) (kill-buffer target))))))
 
 (provide 'emacsvox-bs-tests)
 ;;; emacsvox-bs-tests.el ends here

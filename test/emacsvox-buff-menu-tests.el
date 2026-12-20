@@ -62,28 +62,51 @@
   (should-not
    (fboundp 'emacsvox--advice-Buffer-menu-quit-after)))
 
-(ert-deftest emacsvox-buff-menu-list-uses-returned-window ()
-  "List feedback selects and returns the window produced by Emacs."
-  (let ((ems--interactive-fn-name 'list-buffers)
-        (window 'window)
-        events)
-    (cl-letf (((symbol-function 'select-window)
-               (lambda (selected &rest _)
-                 (push (list 'window selected) events)))
-              ((symbol-function 'tabulated-list-next-column)
-               (lambda (count) (push (list 'column count) events)))
-              ((symbol-function 'define-key)
-               (lambda (&rest _)))
-              ((symbol-function 'emacsvox-buff-menu--present-row)
-               (lambda (&rest args) (push (cons 'line args) events))))
-      (should
-       (eq
-        window
-        (emacsvox--advice-list-buffers-filter-return window))))
-    (should
-     (equal
-      (nreverse events)
-      '((window window) (column 3) (line open-object after))))))
+(ert-deftest emacsvox-buff-menu-graphical-list-uses-returned-window ()
+  "Read a real opened list and leave focus alone for a suppressed display."
+  (skip-unless (display-graphic-p))
+  (let ((target (generate-new-buffer "Test Apples.el"))
+        (emacsvox-speak-messages t)
+        menu)
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (switch-to-buffer target)
+          (let* ((display-buffer-overriding-action
+                  '(display-buffer-no-window (allow-no-window . t)))
+                 (out (emacsvox-test--command-output 'list-buffers)))
+            (should (eq target (current-buffer)))
+            (should (string-search "No window opened" (car out)))
+            (should-not (string-search "/open-object." (car out))))
+          (let ((out (emacsvox-test--command-output 'list-buffers)))
+            (setq menu (current-buffer))
+            (should (eq major-mode 'Buffer-menu-mode))
+            (should (eq menu (window-buffer)))
+            (should (eq target (Buffer-menu-buffer)))
+            (should (string-search "Test Apples.el" (car out)))
+            (should (string-search "/open-object." (car out)))))
+      (when (buffer-live-p menu) (kill-buffer menu))
+      (kill-buffer target))))
+
+(ert-deftest emacsvox-buff-menu-graphical-marks-at-end-of-list ()
+  "Moving onto the blank last line must not turn a mark into an error."
+  (skip-unless (display-graphic-p))
+  (let ((target (generate-new-buffer "Test Apples.el")) menu)
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer (setq menu (list-buffers-noselect nil (list target))))
+          (dolist (step '((Buffer-menu-delete 0 "D") (Buffer-menu-unmark 0 " ")
+                          (Buffer-menu-save 2 "S")))
+            (Buffer-menu-beginning)
+            (emacsvox-test--command-output (car step))
+            (should (eobp))
+            (Buffer-menu-beginning)
+            (should (equal (aref (tabulated-list-get-entry) (nth 1 step)) (nth 2 step))))
+          (should (buffer-live-p target))
+          (emacsvox-test--command-output 'emacsvox-list-buffers-next-line)
+          (should (eobp)))
+      (when (buffer-live-p menu) (kill-buffer menu))
+      (kill-buffer target))))
 
 (ert-deftest emacsvox-buff-menu-modified-feedback-uses-native-argument ()
   "Modified feedback reflects the native optional argument."
@@ -255,6 +278,26 @@
                 (should-not (string-search "Oranges" s))))))
       (when (buffer-live-p menu) (kill-buffer menu))
       (kill-buffer target))))
+
+(ert-deftest emacsvox-buff-menu-graphical-empty-file-list ()
+  "The files-only prefix can produce an empty menu without any buffer row."
+  (skip-unless (display-graphic-p))
+  (let ((target (generate-new-buffer "Test Apples"))
+        (list-menu (symbol-function 'list-buffers-noselect))
+        menu)
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer target)
+          (cl-letf (((symbol-function 'list-buffers-noselect)
+                     (lambda (only)
+                       (funcall list-menu only nil (lambda (buf) (eq buf target))))))
+            (emacsvox-test--command-output 'list-buffers '(4))
+            (setq menu (current-buffer))
+            (should (eq major-mode 'Buffer-menu-mode))
+            (should Buffer-menu-files-only)
+            (should-not (Buffer-menu-buffer))))
+      (when (buffer-live-p menu) (kill-buffer menu))
+      (when (buffer-live-p target) (kill-buffer target)))))
 
 (provide 'emacsvox-buff-menu-tests)
 ;;; emacsvox-buff-menu-tests.el ends here

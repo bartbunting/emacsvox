@@ -122,9 +122,12 @@ Optional ICON precedes the row in the same native transaction."
   (interactive)
   (unless (eq major-mode 'bs-mode)
     (error "This command can only be used in buffer menus"))
-  (let ((buffer (bs--current-buffer)))
+  (let ((buffer (and bs-current-list (bs--current-buffer))))
     (cond
-     ((get-buffer buffer)
+     ((null bs-current-list)
+      (when (eq icon 'delete-object)
+        (emacsvox-bs--submit-action icon)))
+     ((buffer-live-p buffer)
       (let ((summary
              (with-current-buffer buffer
                (let ((file (or buffer-file-name (bound-and-true-p list-buffers-directory))))

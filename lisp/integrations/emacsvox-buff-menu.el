@@ -68,19 +68,19 @@
 
 (defun emacsvox-buff-menu--present-row (&optional icon phase)
   "Speak the target buffer's summary, with optional ICON in PHASE."
-  (let* ((buffer (Buffer-menu-buffer t))
-         (facts (emacsvox-aural--buffer-entry-facts buffer))
-         (summary
-          (with-current-buffer buffer
-            (let ((file (or buffer-file-name (bound-and-true-p list-buffers-directory))))
-              (format "%s, a %s%s buffer%s with size %s"
-                      (emacsvox-aural--feedback-buffer-name)
-                      (if buffer-read-only "read-only " "")
-                      (if (and noninteractive (stringp mode-name))
-                          mode-name
-                        (emacsvox-speak--format-status mode-name))
-                      (if file (format " visiting %s" file) "")
-                      (buffer-size))))))
+  (when-let* ((buffer (Buffer-menu-buffer))
+              (facts (emacsvox-aural--buffer-entry-facts buffer))
+              (summary
+               (with-current-buffer buffer
+                 (let ((file (or buffer-file-name (bound-and-true-p list-buffers-directory))))
+                   (format "%s, a %s%s buffer%s with size %s"
+                           (emacsvox-aural--feedback-buffer-name)
+                           (if buffer-read-only "read-only " "")
+                           (if (and noninteractive (stringp mode-name))
+                               mode-name
+                             (emacsvox-speak--format-status mode-name))
+                           (if file (format " visiting %s" file) "")
+                           (buffer-size))))))
     (emacsvox-aural-submit
      summary :module 'buff-menu :occasion 'navigation :facts facts
      :compatibility-actions
@@ -109,21 +109,20 @@
   (forward-line  (* -1 count))
   (emacsvox-list-buffers-speak-buffer-line))
 
+(declare-function emacsvox--present-displayed-window "emacsvox-advice-windows")
+
 (defun emacsvox--advice-list-buffers-filter-return (window)
-  "Select the window displaying buffer-menu,\nand set up additional Emacsvox bindings."
-  
+  "Select and read the Buffer Menu when Emacs returned a live WINDOW."
   (when (ems-interactive-p 'list-buffers)
-    (select-window window)
-    (tabulated-list-next-column 3)
-    (define-key Buffer-menu-mode-map ","
-                'emacsvox-list-buffers-speak-name)
-    (define-key Buffer-menu-mode-map "l"
-                'emacsvox-list-buffers-speak-buffer-line)
-    (define-key Buffer-menu-mode-map "n"
-                'emacsvox-list-buffers-next-line)
-    (define-key Buffer-menu-mode-map "p"
-                'emacsvox-list-buffers-previous-line)
-    (emacsvox-buff-menu--present-row 'open-object 'after))
+    (if (not (window-live-p window))
+        (emacsvox--present-displayed-window window 'buff-menu)
+      (select-window window)
+      (when (Buffer-menu-buffer) (tabulated-list-next-column 3))
+      (define-key Buffer-menu-mode-map "," #'emacsvox-list-buffers-speak-name)
+      (define-key Buffer-menu-mode-map "l" #'emacsvox-list-buffers-speak-buffer-line)
+      (define-key Buffer-menu-mode-map "n" #'emacsvox-list-buffers-next-line)
+      (define-key Buffer-menu-mode-map "p" #'emacsvox-list-buffers-previous-line)
+      (emacsvox-buff-menu--present-row 'open-object 'after)))
   window)
 
 (advice-add
