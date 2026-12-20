@@ -55,11 +55,32 @@
   (emacsvox-icon 'mark-object)
   (message "Set bookmark "))
 
-(emacsvox-bookmark--define-after-advice bookmark-yank-word
-  (emacsvox-icon 'yank-object)
-  (emacsvox-speak-line))
-
+(declare-function emacsvox--protect-insertion "emacsvox-advice-editing")
+(declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox--advice-bookmark-yank-word-around (original &rest args)
+  "Keep speech marks on the word ORIGINAL inserts in the bookmark name."
+  (if (not (ems-interactive-p 'bookmark-yank-word)) (apply original args)
+    (let ((from bookmark-yank-point) (start (point)))
+      (prog1 (apply original args)
+        (when (< start (point))
+          ;; Emacs inserts plain text. Restore only speech properties
+          ;; from this word, leaving the prompt's own visibility intact.
+          (let* ((word (with-current-buffer bookmark-current-buffer
+                         (buffer-substring from bookmark-yank-point)))
+                 (mask (emacsvox-aural-source-substring
+                        from bookmark-yank-point bookmark-current-buffer))
+                 (emacsvox-aural-submission-module 'bookmark)
+                 (emacsvox-aural-submission-occasion 'state-change)
+                 (emacsvox-aural-submission-facts '(:events (object-changed))))
+            (emacsvox--protect-insertion word mask start (point))
+            (emacsvox--restore-inserted-voices start (point) word)
+            (emacsvox-speak--present-physical-line
+             nil (list (emacsvox-aural-compatibility-icon 'yank-object)))))))))
+
+(advice-add 'bookmark-yank-word :around #'emacsvox--advice-bookmark-yank-word-around)
+
 (declare-function emacsvox--present-displayed-window "emacsvox-advice-windows")
 
 (defun emacsvox-bookmark--destination (icon &optional preview)

@@ -19,7 +19,6 @@
 
 (defconst emacsvox-test--bookmark-after-targets
   '(bookmark-set
-    bookmark-yank-word
     bookmark-jump
     bookmark-bmenu-list
     bookmark-bmenu-this-window
@@ -39,6 +38,7 @@
 
 (ert-deftest emacsvox-bookmark-advice-is-directly-registered ()
   "Bookmark advice is attached once to each current Emacs 31 target."
+  (should (advice-member-p #'emacsvox--advice-bookmark-yank-word-around 'bookmark-yank-word))
   (should (advice-member-p #'emacsvox-bookmark--preview 'bookmark--jump-via))
   (dolist (target emacsvox-test--bookmark-after-targets)
     (let ((function
@@ -244,6 +244,44 @@
          (should (= 1 (length plans)))
          (should (eq 'bookmark (plist-get (emacsvox-aural-concrete-plan-context (car plans))
                                           :module))))))))
+
+(ert-deftest emacsvox-bookmark-graphical-yank-word-reads-the-visible-name ()
+  "Keep explicit voice and mask information only on the words inserted."
+  (skip-unless (display-graphic-p))
+  (dolist (mask '(property overlay))
+    (with-temp-buffer
+      (insert "Lime " (propertize "Pears" 'invisible t 'personality 'voice-animate)
+              " " (propertize "Melon" 'personality 'inaudible))
+      (if (eq mask 'overlay)
+          (overlay-put (make-overlay 1 5) 'secret t)
+        (put-text-property 1 5 'secret t))
+      (let ((bookmark-yank-point (point-min)) (bookmark-current-buffer (current-buffer))
+            (unread-command-events (list ?\r ?\C-g))
+            results text review)
+        (minibuffer-with-setup-hook
+            (lambda ()
+              (setq-local voice-lock-mode t)
+              (dotimes (_ 4)
+                (push (emacsvox-test--command-output (key-binding (kbd "C-w"))) results))
+              (setq text (minibuffer-contents)
+                    review (emacsvox-test--command-output 'emacsvox-speak-line)))
+          (should (equal "Lime Pears Melon"
+                         (read-from-minibuffer "Name: " nil bookmark-minibuffer-read-name-map))))
+        (should (equal "Lime Pears Melon" text))
+        (should (eq 'voice-animate (get-text-property 5 'personality text)))
+        (should (eq 'inaudible (get-text-property 11 'personality text)))
+        (should-not (get-text-property 5 'invisible text))
+        (should-not (nth 1 (car results)))
+        (dolist (out (cons review (cdr results)))
+          (let ((wire (car out)))
+            (should (string-search "hidden password" wire))
+            (should-not (string-search "Melon" wire))
+            (dolist (s (list wire (nth 2 out) (nth 3 out)))
+              (should-not (string-search "Lime" s)))
+            (unless (eq out review)
+              (should (= 2 (length (split-string wire "/yank-object\\.")))))
+            (unless (eq out (car (last results)))
+              (should (string-search "Pears" wire)))))))))
 
 (provide 'emacsvox-bookmark-tests)
 ;;; emacsvox-bookmark-tests.el ends here
