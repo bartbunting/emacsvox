@@ -40,14 +40,6 @@
 (require 'emacsvox-eat-render)
 (require 'emacsvox-eat-presentation)
 (require 'emacsvox-eat-lifecycle)
-(require 'emacsvox-eat-pager)
-(require 'emacsvox-eat-repl)
-(require 'emacsvox-eat-finder)
-(require 'emacsvox-eat-mixer)
-(require 'emacsvox-eat-htop)
-(require 'emacsvox-eat-mc)
-(require 'emacsvox-eat-dialogue)
-(require 'emacsvox-eat-patch)
 (eval-when-compile (require 'cl-lib))
 
 (defvar emacsvox-eat-verbosity)
@@ -55,42 +47,19 @@
 (defconst emacsvox-eat--activity-view-timeout 3.0
   "Maximum association in seconds for a full application view repaint.")
 
-(autoload 'emacsvox-eat--nano-display-p "emacsvox-eat-nano-display")
-(autoload 'emacsvox-eat--nano-entry-prompt "emacsvox-eat-nano-display")
-(autoload 'emacsvox-eat--nano-opening "emacsvox-eat-nano-display")
-(autoload 'emacsvox-eat--nano-describe "emacsvox-eat-nano-display")
-(autoload 'emacsvox-eat--nano-cursor-line "emacsvox-eat-nano-display")
-(autoload 'emacsvox-eat--nano-shell-return-p "emacsvox-eat-nano")
-(autoload 'emacsvox-eat--nano-evidence "emacsvox-eat-nano")
-(autoload 'emacsvox-eat--nano-interpret "emacsvox-eat-nano")
-(autoload 'emacsvox-eat--nano-resolve "emacsvox-eat-nano")
-(autoload 'emacsvox-eat--nano-clear-input "emacsvox-eat-nano")
-(autoload 'emacsvox-eat--vim-evidence "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-shell-return-p "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-entry-prompt "emacsvox-eat-vim-display")
-(autoload 'emacsvox-eat--vim-visible-p "emacsvox-eat-vim-display")
-(autoload 'emacsvox-eat--vim-selected-rows "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-selection-row-text "emacsvox-eat-vim-display")
-(autoload 'emacsvox-eat--vim-interpret "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-resolve "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-clear-input "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-clear-state "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-quiet-plan "emacsvox-eat-vim")
-(autoload 'emacsvox-eat--vim-quiet-result "emacsvox-eat-vim")
 (autoload 'emacsvox-eat--editor-call "emacsvox-eat-editor")
 (autoload 'emacsvox-eat--present-editor-results "emacsvox-eat-editor")
 (autoload 'emacsvox-eat--editor-blank-row "emacsvox-eat-editor")
-(autoload 'emacsvox-eat--vim-describe "emacsvox-eat-vim-display")
-(autoload 'emacsvox-eat--vim-display-p "emacsvox-eat-vim-display")
-(autoload 'emacsvox-eat--vim-cursor-line "emacsvox-eat-vim-display")
 
 (defconst emacsvox-eat--readers
-  '((repl :selective t :launch emacsvox-eat--repl-open :track emacsvox-eat--repl-observe
+  '((repl :library emacsvox-eat-repl :selective t
+          :launch emacsvox-eat--repl-open :track emacsvox-eat--repl-observe
           :interpret emacsvox-eat--repl-key :resolve emacsvox-eat--repl-resolve
           :after-echo emacsvox-eat--repl-after-echo :recover-field emacsvox-eat--repl-recover
           :reply-keys (?\C-c)
           :explanations ((continuation . "Interpreter needs another line")))
-    (pager :selective t :launch emacsvox-eat--pager-open :track emacsvox-eat--pager-observe
+    (pager :library emacsvox-eat-pager :selective t
+           :launch emacsvox-eat--pager-open :track emacsvox-eat--pager-observe
            :interpret emacsvox-eat--pager-key :resolve emacsvox-eat--pager-resolve
            :receive emacsvox-eat--pager-result
            :describe emacsvox-eat--pager-describe :recover emacsvox-eat--pager-recover
@@ -99,32 +68,33 @@
                           (pager-line . "New line selected for speech")
                           (page-incomplete . "Page incomplete at the deadline")
                           (scroll-unconfirmed . "One-line scroll unconfirmed at the deadline")))
-    (finder :label "Finder" :reason finder-choice
+    (finder :library emacsvox-eat-finder :label "Finder" :reason finder-choice
             :observe emacsvox-eat--finder-display :key emacsvox-eat--finder-key
             :result emacsvox-eat--finder-result :describe emacsvox-eat--finder-describe
             :resume-offset emacsvox-eat--finder-resume-offset
             :accepted-rows emacsvox-eat--finder-accepted-rows
             :explanations ((finder-choice . "Current match selected for speech")))
-    (mixer :label "Mixer" :reason mixer-control
+    (mixer :library emacsvox-eat-mixer :label "Mixer" :reason mixer-control
            :observe emacsvox-eat--mixer-display :key emacsvox-eat--mixer-operation
            :result emacsvox-eat--mixer-result :describe emacsvox-eat--mixer-describe
            :resume-offset emacsvox-eat--border-resume-offset
            :explanations ((mixer-control . "Control selected for speech")))
-    (htop :label "htop" :reason process-selection :prompt-only t
+    (htop :library emacsvox-eat-htop :label "htop" :reason process-selection :prompt-only t
           :observe emacsvox-eat--htop-display :key emacsvox-eat--htop-key
           :result emacsvox-eat--htop-result :describe emacsvox-eat--process-describe
           :explanations ((process-selection . "Selected process confirmed")))
-    (top :label "top" :reason process-table :prompt-only t
+    (top :library emacsvox-eat-htop :label "top" :reason process-table :prompt-only t
          :observe emacsvox-eat--top-display :key emacsvox-eat--top-key
          :result emacsvox-eat--top-result :describe emacsvox-eat--process-describe
          :explanations ((process-table . "Process table confirmed")))
-    (mc :label "Midnight Commander" :reason file-selection :prompt-only t :field-feedback t
+    (mc :library emacsvox-eat-mc :label "Midnight Commander" :reason file-selection
+        :prompt-only t :field-feedback t
         :observe emacsvox-eat--mc-display :key emacsvox-eat--mc-key
         :result emacsvox-eat--mc-result :describe emacsvox-eat--mc-describe
         :explanations ((file-selection . "Midnight Commander selection confirmed")
                        (file-viewer-page . "File viewer page selected for speech")
                        (file-viewer-line . "New file viewer line selected for speech")))
-    (dialogue :label "Dialogue" :reason dialogue-control
+    (dialogue :library emacsvox-eat-dialogue :label "Dialogue" :reason dialogue-control
               :observe emacsvox-eat--dialogue-display :key emacsvox-eat--dialogue-operation
               :result emacsvox-eat--dialogue-result :describe emacsvox-eat--dialogue-describe
               :resume-offset emacsvox-eat--border-resume-offset
@@ -132,12 +102,13 @@
               :covered-rows emacsvox-eat--dialogue-limits
               :view-operations (accept cancel) :field-feedback t
               :explanations ((dialogue-control . "Dialogue control selected for speech")))
-    (patch :label "Git staging" :reason staging-question :prompt-only t
+    (patch :library emacsvox-eat-patch :label "Git staging" :reason staging-question :prompt-only t
            :observe emacsvox-eat--patch-observe :key emacsvox-eat--patch-key :covered-rows emacsvox-eat--patch-limits
            :result emacsvox-eat--patch-result :describe emacsvox-eat--patch-describe
            :view-operations (open accept cancel)
            :explanations ((staging-question . "Staging question selected for speech")))
-    (nano :profile t :name "Nano" :label "Editor"
+    (nano :library emacsvox-eat-nano :display-library emacsvox-eat-nano-display
+          :profile t :name "Nano" :label "Editor"
           :detect emacsvox-eat--nano-display-p :visible emacsvox-eat--nano-display-p
           :entry emacsvox-eat--nano-entry-prompt :opening emacsvox-eat--nano-opening
           :return emacsvox-eat--nano-shell-return-p :evidence emacsvox-eat--nano-evidence
@@ -147,7 +118,8 @@
           :cancel emacsvox-eat--nano-clear-input :reset emacsvox-eat--nano-clear-input
           :describe emacsvox-eat--nano-describe :cursor emacsvox-eat--nano-cursor-line
           :blank emacsvox-eat--editor-blank-row)
-    (vim :profile t :name "Vim" :label "Editor"
+    (vim :library emacsvox-eat-vim :display-library emacsvox-eat-vim-display
+         :profile t :name "Vim" :label "Editor"
          :detect emacsvox-eat--vim-display-p :visible emacsvox-eat--vim-visible-p
          :entry emacsvox-eat--vim-entry-prompt :return emacsvox-eat--vim-shell-return-p
          :evidence emacsvox-eat--vim-evidence :motions (?h ?j ?k ?l ?w ?b ?e)
@@ -159,6 +131,8 @@
          :describe emacsvox-eat--vim-describe :cursor emacsvox-eat--vim-cursor-line :blank emacsvox-eat--editor-blank-row
          :selection emacsvox-eat--vim-selected-rows :selection-row emacsvox-eat--vim-selection-row-text))
   "Ordered private readers.  The first matching reader claims the evidence.
+:library supplies the reader.  A profile can defer its interpreter
+by putting recognition and visible text in a separate :display-library.
 For controls, :observe returns a context with :kind, :key an operation
 and :result a confirmed selection or an explicit :outcome as below.
 A missing selection keeps waiting.
@@ -183,10 +157,35 @@ An :entry question takes precedence over the :opening description.
 :input-keys selects which extra physical keys the terminal may forward.
 All readers can supply :describe for review without a live terminal.")
 
+(defun emacsvox-eat--defer-methods (options library keys)
+  "Autoload the callbacks for KEYS in OPTIONS from LIBRARY."
+  (dolist (key keys)
+    (when-let* ((method (plist-get options key)))
+      (autoload method (symbol-name library)))))
+
+(defun emacsvox-eat--load-reader (options)
+  "Load the reader in OPTIONS, deferring editor callbacks until used."
+  (let ((library (plist-get options :library)))
+    (if (plist-get options :profile)
+        (progn
+          (emacsvox-eat--defer-methods
+           options (or (plist-get options :display-library) library)
+           '(:detect :visible :entry :opening :describe :cursor :selection-row))
+          (emacsvox-eat--defer-methods
+           options library
+           '(:return :evidence :interpret :resolve :cancel :reset
+             :selection :quiet-plan :quiet-result)))
+      (require library))))
+
+(dolist (reader emacsvox-eat--readers)
+  (emacsvox-eat--load-reader (cdr reader)))
+
 (defun emacsvox-eat--profile-reader (&optional profile)
   "Return operations for PROFILE, defaulting to the active input profile."
   (let ((kind (or profile emacsvox-eat-application-profile)))
-    (unless (eq kind 'terminal) (cdr (assq kind emacsvox-eat--readers)))))
+    (unless (eq kind 'terminal)
+      (let ((options (cdr (assq kind emacsvox-eat--readers))))
+        (and (plist-get options :profile) options)))))
 
 (defun emacsvox-eat--profile-call (operation &rest args)
   "Call the active profile's OPERATION with ARGS if it supplies one."

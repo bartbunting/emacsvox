@@ -13,68 +13,17 @@
 (require 'package)
 (package-initialize)
 (require 'eat)
-(let ((lisp-directory
-       (expand-file-name
-        "../lisp/"
-        (file-name-directory (or load-file-name buffer-file-name)))))
-  ;; Load every implementation explicitly.  Requiring the facade alone could
-  ;; otherwise select stale internal byte-code during source test runs.
-  (dolist (file '("terminal/emacsvox-eat-screen.el"
-                  "terminal/emacsvox-eat-layout.el"
-                  "terminal/emacsvox-eat-session.el"
-                  "terminal/emacsvox-eat-capture.el"
-                  "terminal/emacsvox-eat-clock.el"
-                  "terminal/emacsvox-eat-action.el"
-                  "terminal/emacsvox-eat-output.el"
-                  "terminal/emacsvox-eat-question.el"
-                  "terminal/emacsvox-eat-prompt.el"
-                  "terminal/emacsvox-eat-lifecycle.el"
-                  "terminal/emacsvox-eat-pager.el"
-                  "terminal/emacsvox-eat-shell.el"
-                  "terminal/emacsvox-eat-focus.el"
-                  "terminal/emacsvox-eat-feedback.el"
-                  "terminal/emacsvox-eat-marked-prompt.el"
-                  "terminal/emacsvox-eat-paste.el"
-                  "terminal/emacsvox-eat-progress.el"
-                  "terminal/emacsvox-eat-render.el"
-                  "terminal/emacsvox-eat-display.el"
-                  "terminal/emacsvox-eat-finder.el"
-                  "terminal/emacsvox-eat-mixer.el"
-                  "terminal/emacsvox-eat-htop.el"
-                  "terminal/emacsvox-eat-mc-dialogue.el"
-                  "terminal/emacsvox-eat-mc.el"
-                  "terminal/emacsvox-eat-dialogue.el"
-                  "terminal/emacsvox-eat-patch.el"
-                  "terminal/emacsvox-eat-program.el"
-                  "terminal/emacsvox-eat-presentation.el"
-                  "terminal/emacsvox-eat-repl.el"
-                  "terminal/emacsvox-eat-activity.el"
-                  "terminal/emacsvox-eat-editing.el"
-                  "terminal/emacsvox-eat-completion.el"
-                  "terminal/emacsvox-eat-deletion.el"
-                  "terminal/emacsvox-eat-tmux.el"
-                  "terminal/emacsvox-eat-gnu-screen.el"
-                  "terminal/emacsvox-eat-mux.el"
-                  "terminal/emacsvox-eat-interaction.el"
-                  "terminal/emacsvox-eat-decision.el"
-                  "terminal/emacsvox-eat-scheduler.el"
-                  "terminal/emacsvox-eat-core.el"
-                  "terminal/emacsvox-eat-editor-text.el"
-                  "terminal/emacsvox-eat-nano-display.el"
-                  "terminal/emacsvox-eat-nano.el"
-                  "terminal/emacsvox-eat-vim-display.el"
-                  "terminal/emacsvox-eat-vim.el"
-                  "terminal/emacsvox-eat-editor.el"
-                  "terminal/emacsvox-eat-input.el"
-                  "terminal/emacsvox-eat-review.el"
-                  "terminal/emacsvox-eat-installation.el"
-                  "terminal/emacsvox-eat.el"))
-    (load (expand-file-name
-           (if (equal (getenv "EMACSVOX_EAT_TEST_LOAD") "compiled")
-               (concat file "c")
-             file)
-           lisp-directory)
-          nil nil t)))
+(let* ((root (expand-file-name "../" (file-name-directory (or load-file-name buffer-file-name))))
+       (directory (expand-file-name "lisp/terminal/" root))
+       (compiled (equal (getenv "EMACSVOX_EAT_TEST_LOAD") "compiled")))
+  ;; Use the build's dependency order, including deferred readers.  Loading
+  ;; the facade alone could select stale byte-code in a source run.
+  (load (expand-file-name "utils/emacsvox-native-bytecode.el" root) nil t t)
+  (dolist (source (emacsvox-native-bytecode-plan root))
+    (when (and (equal (file-name-directory source) directory)
+               (string-match-p (rx bos "emacsvox-" (or "eat" "terminal") (or "-" "."))
+                               (file-name-nondirectory source)))
+      (load (if compiled (concat source "c") source) nil nil t))))
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-terminal-test-support)
 

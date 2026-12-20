@@ -12,6 +12,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'subr-x)
 
 (defconst emacsvox-eat-boundary--directory
   (expand-file-name "../lisp/terminal/" (file-name-directory (or load-file-name buffer-file-name))))
@@ -118,7 +119,8 @@ points.  Their shared terminal functions follow the same boundary."
      (:quiet-plan) (:quiet-result keys result screen now)
      (:present result screen diff) (:cancel) (:reset)
      (:cursor screen) (:blank location inspection)
-     (:selection screen) (:selection-row line) :profile :name :motions :input-keys))
+     (:selection screen) (:selection-row line) :profile :name :motions :input-keys
+     :display-library))
   "Each family lists required properties followed by its allowed operations.
 Lists give the arguments at the call site.  Keywords alone denote data.")
 
@@ -127,7 +129,7 @@ Lists give the arguments at the call site.  Keywords alone denote data.")
 Use the declared argument lists so this also covers unloaded profiles."
   (let (seen callbacks reasons)
     (pcase-dolist (`(,kind . ,options) readers)
-      (when (or (not kind) (not (symbolp kind)) (memq kind seen)
+      (when (or (not (symbolp kind)) (memq kind '(nil t automatic terminal)) (memq kind seen)
                 (not (plistp options)))
         (error "Invalid or duplicate reader %S" kind))
       (push kind seen)
@@ -135,11 +137,20 @@ Use the declared argument lists so this also covers unloaded profiles."
                            ((plist-get options :selective) 'selective)
                            (t 'control)))
              (contract (assq family emacsvox-eat-boundary--contracts))
-             (allowed (append '((:describe activity screen) :label :explanations)
+             (allowed (append '((:describe activity screen) :label :library :explanations)
                               (cddr contract)))
              keys)
-        (dolist (key (cadr contract))
+        (dolist (key (cons :library (cadr contract)))
           (unless (plist-get options key) (error "Reader %s needs %s" kind key)))
+        (dolist (key '(:library :display-library))
+          (when (and (plist-member options key)
+                     (not (and (symbolp (plist-get options key)) (plist-get options key))))
+            (error "Invalid %s for %s" key kind)))
+        (dolist (key '(:label :name))
+          (when (and (plist-member options key)
+                     (not (and (stringp (plist-get options key))
+                               (not (string-blank-p (plist-get options key))))))
+            (error "Invalid %s for %s" key kind)))
         (when (xor (plist-get options :quiet-plan) (plist-get options :quiet-result))
           (error "Reader %s needs both quiet callbacks" kind))
         (cl-loop for (key value) on options by #'cddr
@@ -158,7 +169,8 @@ Use the declared argument lists so this also covers unloaded profiles."
                          (error "Reader %s calls %s with %d arguments for %s" kind value n key))))
                    (push value callbacks)))
         (dolist (entry (plist-get options :explanations))
-          (unless (and (symbolp (car entry)) (stringp (cdr entry))
+          (unless (and (car entry) (symbolp (car entry)) (stringp (cdr entry))
+                       (not (string-blank-p (cdr entry)))
                        (not (memq (car entry) reasons)))
             (error "Invalid or duplicate explanation in %s for %S" kind entry))
           (push (car entry) reasons))
@@ -180,22 +192,33 @@ Profiles split detection, editing and presentation across libraries."
         ('defconst (when (eq (caddr item) 'emacsvox-eat--readers) (setq table item)))))
     (let ((readers (cadr (cadddr table))))
       (should (consp readers))
-      (dolist (reader readers)
-        (when-let* ((entry (or (plist-get (cdr reader) :observe)
-                               (plist-get (cdr reader) :launch))))
-          (puthash (gethash entry owners) (car table) routes)))
+      (pcase-dolist (`(,kind . ,options) readers)
+        (let* ((library (plist-get options :library))
+               (entry (or (plist-get options :observe) (plist-get options :launch)
+                          (plist-get options :interpret))))
+          (unless (eq (gethash entry owners) library)
+            (ert-fail (list kind entry 'not-defined-by library)))
+          (if (plist-get options :profile)
+              (unless (eq (gethash (plist-get options :detect) owners)
+                          (or (plist-get options :display-library) library))
+                (ert-fail (list kind 'wrong-display-library)))
+            (puthash library (car table) routes))))
       (mapcar (lambda (name) (list (car table) 'function name))
               (emacsvox-eat-boundary--callbacks readers definitions)))))
 
 (ert-deftest emacsvox-eat-invalid-reader-contracts ()
   "Catch misspellings, missing callbacks and the wrong reader convention."
   (let ((functions (make-hash-table :test #'eq))
-        (reader '(sample :selective t :launch launch :interpret key :resolve resolve)))
+        (reader '(sample :selective t :library sample-reader
+                         :launch launch :interpret key :resolve resolve)))
     (puthash 'launch (lambda (_screen _input)) functions)
     (puthash 'key (lambda (_screen _key _action _direction _count)) functions)
     (puthash 'resolve (lambda (_action _screen _now)) functions)
     (should (emacsvox-eat-boundary--callbacks (list reader) functions))
     (dolist (bad (list (list reader reader) (list (butlast reader 2))
+                       (list (cons 'terminal (cdr reader)))
+                       (list (cons 'sample (plist-put (copy-sequence (cdr reader)) :library nil)))
+                       (list (append reader '(:label "")))
                        (list (append reader '(:unknown t))) (list (append reader '(:track missing)))
                        (list (append reader '(:launch launch))) (list (append reader '(:key key)))))
       (should-error (emacsvox-eat-boundary--callbacks bad functions)))
@@ -298,6 +321,16 @@ Profiles split detection, editing and presentation across libraries."
   "Track rendered cells without the collector or a running terminal."
   (emacsvox-eat-boundary--standalone "observer"))
 
+(defun emacsvox-eat-boundary--reader-files ()
+  "Pair each registered callback with the library that defines it."
+  (let ((forms (emacsvox-eat-boundary--forms))
+        (owners (make-hash-table :test #'eq)))
+    (dolist (item forms)
+      (when (eq (cadr item) 'defun) (puthash (caddr item) (car item) owners)))
+    (mapcar (lambda (ref)
+              (let ((name (caddr ref))) (cons name (symbol-name (gethash name owners)))))
+            (emacsvox-eat-boundary--reader-references forms owners (make-hash-table :test #'eq)))))
+
 (ert-deftest emacsvox-eat-profile-loading-is-deferred ()
   "Recognition alone can leave the command interpreter and presentation unloaded."
   (let ((lisp (expand-file-name ".." emacsvox-eat-boundary--directory))
@@ -311,7 +344,15 @@ Profiles split detection, editing and presentation across libraries."
               "-Q" "--batch" "-L" lisp "--eval" "(setq load-prefer-newer t)"
               "-l" "emacsvox-preamble" "-l" "emacsvox-eat" "--eval"
               (prin1-to-string
-               '(with-temp-buffer
+               `(with-temp-buffer
+                  (dolist (entry ',(emacsvox-eat-boundary--reader-files))
+                    (let* ((name (car entry))
+                           (fn (symbol-function name))
+                           (file (if (autoloadp fn) (cadr fn)
+                                   (when-let* ((path (symbol-file name 'defun)))
+                                     (file-name-base path)))))
+                      (unless (equal file (cdr entry))
+                        (error "Expected %s in %s, found %s" name (cdr entry) file))))
                   (when (or (featurep 'emacsvox-eat-vim-display) (featurep 'emacsvox-eat-nano-display))
                     (error "Eager editor detection"))
                   (unless (eq (emacsvox-eat--automatic-profile

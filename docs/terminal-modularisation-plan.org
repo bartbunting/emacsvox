@@ -77,6 +77,13 @@ Wrap the emulator's key sender with =emacsvox-terminal--deliver-input=.
 It calls the sender once and commits the pending action after delivery
 if the origin still matches. A failed send cancels the action.
 
+After a paint, call =emacsvox-terminal--update=. The [[file:../lisp/terminal/emacsvox-eat-mux.el][multiplexer reader]]
+distinguishes a refresh in an inactive pane, a missing caption and a
+move to another pane. The [[file:../lisp/terminal/emacsvox-eat-scheduler.el][scheduler]] chooses which previous display
+can still be compared. The [[file:../lisp/terminal/emacsvox-eat-interaction.el][interaction library]] assigns pending
+input to the reader before the new display is published. Keep these
+decisions independent of the emulator's redraw hooks.
+
 For behaviour common to both terminals, add one interaction to the
 [[file:../test/emacsvox-terminal-scenarios.el][shared scenarios]] and register it in =emacsvox-terminal-test--define-suite=.
 Pass the same display updates, keys, expected speech, cues and outgoing
@@ -149,11 +156,19 @@ requested view, whether live or frozen. Keep visible details available
 for review regardless of speech logging settings. Keep the reason for
 ~C-e q e~ independent of the displayed text.
 
-Register the callbacks in the table, add the library and prerequisites
-to the [[file:../lisp/Makefile][Lisp build]] and load it in the [[file:../test/emacsvox-eat-test-support.el][test support library]]. The
-[[file:../test/emacsvox-eat-boundary-tests.el][boundary tests]] check required properties, callback arguments, reasons
-and dependency direction. Route calls to control and selective reader
-libraries through the table. Put shared comparisons in a helper.
+The [[file:../test/emacsvox-terminal-sample.el][sample list reader]] and its [[file:../test/emacsvox-terminal-scenarios.el][registration and key replay]] give a
+complete example of a control. Start with its four functions. Register
+the callbacks and their =:library= together in the reader table. The
+table loads controls and selective readers. For a profile, give
+=:library= the interpreter and =:display-library= the detector if it
+can load independently. This keeps editor commands out of detection.
+
+Add the library and prerequisites to the [[file:../lisp/Makefile][Lisp build]]. The [[file:../test/emacsvox-eat-test-support.el][test loader]]
+uses the same inventory for source and compiled runs. The [[file:../test/emacsvox-eat-boundary-tests.el][boundary tests]]
+check required properties, arguments, explanations, dependency direction
+and the file that supplies each callback, including deferred functions.
+Route calls to control and selective reader libraries through the table.
+Put shared comparisons in a helper.
 
 Add [[file:../test/emacsvox-eat-reader-tests.el][standalone display tests]] and replays to the relevant [[file:../test/emacsvox-eat-tests.el][EAT suite]].
 The [[file:../test/emacsvox-eat-htop-tests.el][process replays]] cover failed delivery, redraws during input,

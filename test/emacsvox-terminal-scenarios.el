@@ -235,6 +235,33 @@ Repainting a question must neither repeat the cue nor answer it."
            '(:key up) "\e[3;1H▌ \e[7mbeta\e[m\r\n▌ alpha\e[6;3H"
            '(:wait 120) '(:speech "beta") '(:sent "\e[A")))))
 
+(defun emacsvox-terminal-test--extra-reader (replay)
+  "Use REPLAY to exercise one additional reader with no terminal-specific code."
+  (let* ((load-path (cons (file-name-directory (symbol-file #'emacsvox-terminal-test--extra-reader))
+                          load-path))
+         (reader '(sample :library emacsvox-terminal-sample
+                          :label "Sample" :reason sample-choice
+                          :observe emacsvox-terminal-sample--observe
+                          :key emacsvox-terminal-sample--key
+                          :result emacsvox-terminal-sample--result
+                          :describe emacsvox-terminal-sample--describe
+                          :explanations ((sample-choice . "Selection confirmed"))))
+         (emacsvox-eat--readers (cons reader emacsvox-eat--readers)))
+    (emacsvox-eat--load-reader (cdr reader))
+    (should-not (emacsvox-eat--profile-reader 'sample))
+    (emacsvox-terminal-test--command
+     replay "demo"
+     (lambda (status)
+       (list (concat (unless status "\r\n\e[?1049h")
+                     "\e[HSample list\e[K\r\n> One\r\n  Two")
+             '(:wait 120) '(:speech "One")
+             '(:key down) "\e[2;1H  One" '(:wait 80) '(:speech)
+             "\e[3;1H> Two" '(:wait 120) '(:speech "Two")
+             (lambda ()
+               (should (string-suffix-p "Sample. Selection confirmed" (emacsvox-eat--explain-view))))
+             (lambda () (execute-kbd-macro (kbd "C-e q b")))
+             '(:speech "Selected Two") '(:sent "\e[B"))))))
+
 (defmacro emacsvox-terminal-test--define-suite (prefix replay)
   "Register each shared scenario as an ERT test under PREFIX using REPLAY."
   (cons
@@ -248,6 +275,7 @@ Repainting a question must neither repeat the cue nor answer it."
     '(emacsvox-terminal-test--clear
       emacsvox-terminal-test--confirmation
       emacsvox-terminal-test--editing
+      emacsvox-terminal-test--extra-reader
       emacsvox-terminal-test--finder
       emacsvox-terminal-test--pager
       emacsvox-terminal-test--paste
