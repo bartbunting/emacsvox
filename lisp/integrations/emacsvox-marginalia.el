@@ -161,23 +161,54 @@ Bound list traversal by Marginalia's print limits, including cycles."
 
 ;;;  Advice Interactive Commands:
 
-(defun emacsvox--advice-marginalia-mode-after (&rest _)
-  "Announce marginalia-mode state."
-  (when (ems-interactive-p 'marginalia-mode)
-    (emacsvox-icon (if marginalia-mode 'on 'off))
-    (message "Turned %s marginalia mode."
-             (if marginalia-mode "on" "off"))))
+(defvar marginalia-mode)
+(defvar marginalia-annotators)
+(defvar emacsvox--message-presenter)
 
-(defun emacsvox--advice-marginalia-cycle-after (&rest _)
-  "Announce the new annotator after cycling."
-  (when (ems-interactive-p 'marginalia-cycle)
-    (emacsvox-icon 'select-object)
-    (tts-speak "Cycled marginalia annotator.")))
+(defun emacsvox--advice-marginalia-mode-around (original &rest arguments)
+  "Report the mode state once after ORIGINAL applies ARGUMENTS."
+  (if (not (ems-interactive-p 'marginalia-mode))
+      (apply original arguments)
+    (let* ((before marginalia-mode)
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args text)
+              (or (and (stringp text)
+                       (member text '("Marginalia mode enabled" "Marginalia mode disabled")))
+                  (and outer (funcall outer args text))))))
+      (prog1 (apply original arguments)
+        (let ((changed (not (eq before marginalia-mode))))
+          (emacsvox-aural-submit-notification
+           (when (and emacsvox-speak-messages (not inhibit-message))
+             (if marginalia-mode "Marginalia mode enabled" "Marginalia mode disabled"))
+           :module 'marginalia :occasion (if changed 'state-change 'inspection)
+           :facts (and changed '(:events (state-changed)))
+           :compatibility-actions
+           (when changed
+             (list (emacsvox-aural-compatibility-icon (if marginalia-mode 'on 'off))))))))))
+
+(defun emacsvox--advice-marginalia-cycle-around (original &rest arguments)
+  "Read the annotator ORIGINAL selects with ARGUMENTS.
+Marginalia can skip an unavailable annotator and return to the same one."
+  (if (not (ems-interactive-p 'marginalia-cycle))
+      (apply original arguments)
+    (let* ((before (mapcar #'cadr marginalia-annotators))
+           ;; Marginalia displays the result through both the echo area
+           ;; and the active minibuffer.  Present its return value once.
+           (result (let ((emacsvox-speak-messages nil)) (apply original arguments)))
+           (changed (not (equal before (mapcar #'cadr marginalia-annotators)))))
+      (when (stringp result)
+        (emacsvox-aural-submit
+         result :module 'marginalia :occasion (if changed 'state-change 'inspection)
+         :facts (and changed '(:events (state-changed)))
+         :compatibility-actions
+         (and changed (list (emacsvox-aural-compatibility-icon 'select-object)))))
+      result)))
 
 (defconst emacsvox-marginalia--advice
   '((marginalia--variable-value :around emacsvox-marginalia--variable-value)
-    (marginalia-mode :after emacsvox--advice-marginalia-mode-after)
-    (marginalia-cycle :after emacsvox--advice-marginalia-cycle-after))
+    (marginalia-mode :around emacsvox--advice-marginalia-mode-around)
+    (marginalia-cycle :around emacsvox--advice-marginalia-cycle-around))
   "Current Marginalia targets and their native advice functions.")
 
 (defun emacsvox-marginalia--install-advice ()

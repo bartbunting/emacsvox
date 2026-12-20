@@ -18,20 +18,79 @@
       (should (fboundp target))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-marginalia-feedback-is-target-aware ()
-  "Only the matching interactive Marginalia command produces feedback."
-  (let ((ems--interactive-fn-name 'marginalia-cycle)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (emacsvox--advice-marginalia-mode-after)
-      (emacsvox--advice-marginalia-cycle-after))
-    (should
-     (equal (nreverse events)
-            '((icon select-object)
-              (speak "Cycled marginalia annotator."))))))
+(defun emacsvox-test--marginalia-plans (output)
+  "Extract Marginalia transactions from OUTPUT."
+  (cl-remove-if-not
+   (lambda (plan)
+     (eq 'marginalia (plist-get (emacsvox-aural-concrete-plan-context plan) :module)))
+   (cadr output)))
+
+(ert-deftest emacsvox-marginalia-mode-confirms-a-change-once ()
+  "Use one sound and respect message speech, even when a hook runs."
+  (let ((was-enabled marginalia-mode))
+    (unwind-protect
+        (progn
+          (marginalia-mode -1)
+          (dolist (messages '(t nil))
+            (let ((emacsvox-speak-messages messages))
+              (dolist (cue '(on off))
+                (let* ((out (emacsvox-test--command-output 'marginalia-mode))
+                       (plans (emacsvox-test--marginalia-plans out))
+                       (wire (car out)))
+                  (should (eq (eq cue 'on) (and marginalia-mode t)))
+                  (should (= (length plans) 1))
+                  (should (equal (list cue) (mapcar #'emacsvox-aural-concrete-action-cue
+                                                     (emacsvox-aural-concrete-plan-before
+                                                      (car plans)))))
+                  (should (= (if messages 1 0)
+                             (cl-count-if (lambda (chunk) (string-search "arginalia" chunk))
+                                          (split-string wire "\n"))))))))
+          (let ((out (emacsvox-test--command-output
+                      (lambda () (interactive) (marginalia-mode 1)))))
+            (should-not (emacsvox-test--marginalia-plans out))))
+      (marginalia-mode (if was-enabled 1 -1)))))
+
+(ert-deftest emacsvox-marginalia-graphical-cycle-reports-the-active-annotator ()
+  "Ask twice for an annotator in a live variable prompt."
+  (skip-unless (display-graphic-p))
+  (let ((was-enabled marginalia-mode))
+    (unwind-protect
+        (progn
+          (marginalia-mode 1)
+          (dolist (messages '(t nil))
+            (dolist (alternate '(t nil))
+              (let* ((emacsvox-speak-messages messages)
+                     (marginalia-annotators
+                      (list (if alternate (list 'variable 'marginalia-annotate-variable 'none)
+                              (list 'variable 'none))))
+                     (unread-command-events '(f9 f9 13 7))
+                     cues
+                     (out
+                      (cl-letf (((symbol-function 'emacsvox-queue-resource)
+                                 (lambda (sound) (push (file-name-base sound) cues))))
+                        (emacsvox-test--command-output
+                         (lambda ()
+                           (interactive)
+                           (minibuffer-with-setup-hook
+                               (lambda ()
+                                 (setq-local emacsvox-use-icons t
+                                             emacsvox-speak-messages messages)
+                                 (insert "fill-column")
+                                 (use-local-map (copy-keymap (current-local-map)))
+                                 (local-set-key [f9] #'marginalia-cycle))
+                             (read-variable "Variable: "))))))
+                     (plans (emacsvox-test--marginalia-plans out))
+                     (wire (car out)))
+                (should (= (length plans) 2))
+                (should (= 2 (1- (length (split-string wire "Use annotator")))))
+                (should (string-search "none" wire))
+                (should (eq alternate (and (string-search "marginalia-annotate-variable" wire) t)))
+                (should-not (string-search "Cycled" wire))
+                (should (= (if alternate 2 0) (cl-count "select-object" cues :test #'equal)))
+                (dolist (plan plans)
+                  (should (equal (and alternate '(state-changed))
+                                 (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))))))
+      (unless was-enabled (marginalia-mode -1)))))
 
 (defvar emacsvox-google-kg-key)
 (defvar emacsvox-test--marginalia-label nil "An ordinary variable.")
