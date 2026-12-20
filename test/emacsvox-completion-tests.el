@@ -1174,8 +1174,8 @@ Return the inserted text and both queued utterances."
   (let* ((tts-speaker-process (make-pipe-process :name "test-prompt" :noquery t))
          (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil))
     (unwind-protect
-        (dolist (style '(plain secret hidden protected))
-          (dolist (action (if (eq style 'protected) '(expand) '(history expand)))
+        (dolist (style '(plain secret hidden protected folded))
+          (dolist (action (if (memq style '(protected folded)) '(expand) '(history expand)))
             (ert-info ((format "%s %s" style action))
               (let* ((unread-command-events nil)
                      (emacsvox-test--private-prompt-history '("RecallSample"))
@@ -1199,6 +1199,8 @@ Return the inserted text and both queued utterances."
                                                         'secret ?*))
                                   ('hidden (overlay-put (make-overlay start (point-max) nil nil t)
                                                         'invisible t))
+                                  ('folded (overlay-put (make-overlay start (point-max))
+                                                        'invisible t))
                                   ('protected (put-text-property start (point-max)
                                                                  'emacsvox-aural--password-source t)))
                                 (setq unread-command-events
@@ -1214,11 +1216,39 @@ Return the inserted text and both queued utterances."
                     (should (string-search initial text))
                     (should (string-search "DefaultSample" text))
                     (should (string-search (if (eq action 'history) "RecallSample" "Field") text)))
+                   ((eq style 'folded)
+                    (should (string-search "Field" text))
+                    (should-not (string-search "hidden" text)))
                    (t
                     (should-not (string-match-p "Sample\\|Field" text))
                     (should-not (string-match-p "Sample\\|Field"
                                                 (prin1-to-string emacsvox-aural-presentation-history))))))))))
       (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-completion-graphical-minibuffer-list-has-its-own-visibility ()
+  "Read a separate list even when a fold still covers the entire input."
+  (skip-unless (display-graphic-p))
+  (let* ((minibuffer-local-completion-map (copy-keymap minibuffer-local-completion-map))
+         (completion-styles '(basic)) (completion-auto-select nil)
+         (completing-read-function #'completing-read-default))
+    (define-key minibuffer-local-completion-map [f7] #'emacsvox-speak-completions-if-available)
+    (dolist (property '(invisible secret))
+      (let* ((unread-command-events nil)
+             (output
+              (emacsvox-test--command-output
+               (lambda ()
+                 (interactive)
+                 (minibuffer-with-setup-hook
+                     (lambda ()
+                       (overlay-put (make-overlay (minibuffer-prompt-end) (point-max) nil nil t)
+                                    property t)
+                       (setq unread-command-events '(?? f7 13 7)))
+                   (completing-read "Fruit: " '("MangoApple" "MangoBerry") nil nil "Mango"))))))
+        (should (string-search "match" (car output)))
+        (if (eq property 'invisible)
+            (should (string-search "Mango" (car output)))
+          (should (string-search "hidden" (car output)))
+          (should-not (string-search "Mango" (format "%S" output))))))))
 
 (ert-deftest emacsvox-completion-graphical-tab-reports-the-outcome-once ()
   "Preserve inline status, exact matches and the part that changed."

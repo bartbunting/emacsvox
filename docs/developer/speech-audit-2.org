@@ -2102,7 +2102,17 @@ completion” because of a fold on the next line. It could also repeat
 a secret earlier in the input. Standard completion, Company and Corfu
 now check the input for explicit masks. A fold on that input leaves
 the visible choices readable. The insertion follows the destination
-as described in [[*How to interpret hidden content][the visibility rule]].
+as described in [[*How to interpret hidden content][the visibility rule]].  (=b0199c0ba=)
+
+** Choices in a folded minibuffer
+
+Folding the input could make standard completion, Ido, Ivy and
+Vertico treat visible suggestions as private. Some prompts kept
+that mask even after Tab replaced the fold with visible text.
+Explicit field masks still protect the choices. A fold now affects
+only the text it covers. In Ivy that can include the displayed
+rows. In Vertico the suggestions can remain visible while a fold
+covers the entire answer.
 
 ** Corfu and private fields
 

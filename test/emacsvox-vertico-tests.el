@@ -827,7 +827,8 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
          (secret "TAB C-e l RET" "StartSampleField")
          (secret "M-RET" "StartSample")
          (secret "C-n RET" "StartSampleFrost")
-         (invisible "TAB C-e l RET" "StartSampleField")
+         (invisible "TAB RET" "StartSampleField")
+         (fold "TAB RET" "StartSampleField")
          (property "TAB C-e l RET" "StartSampleField")
          (prefix "TAB C-e l RET" "StartSampleField")
          (default "RET" "StartSample")
@@ -850,9 +851,11 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
                (pcase style
                  ((or 'secret 'invisible)
                   (overlay-put (make-overlay start (point-max) nil nil t) style t))
+                 ('fold (put-text-property start (point-max) 'invisible t))
                  ('property
                   (put-text-property start (point-max) 'emacsvox-aural--password-source t))
-                 ('prefix (overlay-put (make-overlay start (+ start 5)) 'secret t)))))))
+                 ('prefix (overlay-put (make-overlay start (+ start 5)) 'secret t))))
+             (memq style '(fold invisible)))))
         (should (equal expected value))
         (should (string-search "Pick" spoken))
         (should (cl-some
@@ -860,8 +863,16 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
                    (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
                        'vertico))
                  plans))
-        (if (eq style 'plain)
-            (should (string-search expected spoken))
+        (if (memq style '(plain fold invisible))
+            (progn
+              (should (string-search expected spoken))
+              ;; The list remains visible.  Only the advancing overlay
+              ;; covers the suffix that Tab inserts.
+              (when (memq style '(fold invisible))
+                (let ((suffix (string-search "Field" spoken
+                                             (+ (length expected)
+                                                (string-search expected spoken)))))
+                  (if (eq style 'invisible) (should-not suffix) (should suffix)))))
           (let ((case-fold-search nil))
             (dolist (trace (list spoken (prin1-to-string plans)))
               (should-not (string-match-p "Start\\|DeltaSample\\|Field\\|Frost" trace)))))))))

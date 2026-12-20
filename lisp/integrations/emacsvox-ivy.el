@@ -43,6 +43,7 @@
 
 (defvar ivy--old-cands)
 (defvar ivy--index)
+(defvar ivy--window-index)
 (defvar ivy--length)
 (defvar ivy--prompt-extra)
 (defvar ivy-exit)
@@ -232,12 +233,37 @@
         (if (< ivy--index 0) ivy-text (ivy-state-current ivy-last))
         ivy--prompt-extra (length (bound-and-true-p ivy-marked-candidates))))
 
+(defun emacsvox-ivy--spoken-choice (choice index)
+  "Apply masks and the folds over CHOICE at INDEX in Ivy's display."
+  (let ((name (emacsvox-ivy--protect-choice choice))
+        (case-fold-search nil)
+        copy)
+    ;; Ivy can format the choice differently or display it elsewhere.
+    ;; Only use a local row when we can locate the name on that row.
+    (when (and (minibufferp) (stringp name) (not (string-empty-p name))
+               (boundp 'ivy--window-index))
+      (save-excursion
+        (goto-char (minibuffer-prompt-end))
+        (when (or (< index 0)
+                  (let ((row (+ ivy--window-index (- index ivy--index))))
+                    (and (>= row 0) (zerop (forward-line (1+ row))))))
+          (when-let* ((end (save-match-data (search-forward name (line-end-position) t))))
+            (let* ((start (- end (length name))) (pos start))
+              (while (< pos end)
+                (let ((next (next-char-property-change pos end)))
+                  (when (invisible-p pos)
+                    (unless copy (setq copy (copy-sequence name)))
+                    (put-text-property (- pos start) (- next start)
+                                       emacsvox-aural-source-invisible-property t copy))
+                  (setq pos next))))))))
+    (or copy name)))
+
 (defun emacsvox-ivy--present-selection (display)
   "Read the choice and its position and marks from DISPLAY."
   (pcase-let* ((`(,index ,count ,current ,extra ,total) display)
                (selected (and (<= 0 index) (< index count)))
                (marked (and selected (emacsvox-ivy--marked-p current)))
-               (current (emacsvox-ivy--protect-choice current))
+               (current (emacsvox-ivy--spoken-choice current index))
                (name (if marked (substring current (length ivy-mark-prefix)) current))
                (text (cond
                       (selected
@@ -315,7 +341,7 @@
                (`(,index ,count ,_ ,_ ,total) display)
                (marked (eq icon 'mark-object))
                (moved (and row (/= row index)))
-               (name (when row (emacsvox-ivy--protect-choice choice)))
+               (name (when row (emacsvox-ivy--spoken-choice choice row)))
                (text
                 (if (not row) (format "%d marked" total)
                   (when marked (setq name (substring name (length ivy-mark-prefix))))

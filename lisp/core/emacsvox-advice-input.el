@@ -437,9 +437,9 @@ original object, as in Help for a button label."
       (eq minibuffer-completion-table 'internal-complete-buffer)))
 
 (defun emacsvox--completion-field-mask (end &optional default)
-  "Return protection on editable input up to END, excluding candidate rows.
-Masks restored from DEFAULT protect that choice alone.  Independent field
-properties and overlays still protect the entire completion list."
+  "Return explicit field masks on input up to END, excluding candidate rows.
+Masks restored from DEFAULT protect that choice alone.  Each displayed
+choice and the completed input have their own visibility."
   (when (minibufferp)
     (let* ((start (minibuffer-prompt-end))
            (pos start)
@@ -452,7 +452,6 @@ properties and overlays still protect the entire completion list."
                                    (- pos start) 'emacsvox-aural--password-source default))))
           (setq kind
                 (cond
-                 ((invisible-p pos) 'hidden)
                  ((get-char-property pos 'secret) t)
                  ((and restored (or (eq source 'completion-default)
                                     (and (eq source 'hidden) (eq restored 'hidden)))) nil)

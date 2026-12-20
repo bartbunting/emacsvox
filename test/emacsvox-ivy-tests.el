@@ -463,6 +463,7 @@
              '((secret "C-n RET" "StartSampleFrost")
                (property "TAB C-e l RET" "StartSampleField")
                (invisible "TAB C-e b RET" "StartSampleField")
+               (covered "C-n C-g" nil)
                (prefix "C-e b C-M-j" "StartSample")
                (property "M-w RET" "StartSampleField")
                (plain "TAB C-e b RET" "StartSampleField")))
@@ -481,6 +482,8 @@
                                 ('secret
                                  (overlay-put (make-overlay start (point-max) nil nil t) 'secret t))
                                 ('prefix (overlay-put (make-overlay start (+ start 5)) 'secret t))
+                                ('covered (overlay-put (make-overlay start (point-max) nil nil t)
+                                                       'invisible t))
                                 ('property
                                  (put-text-property start (point-max)
                                                     'emacsvox-aural--password-source t))
@@ -493,8 +496,9 @@
                                                 (minibuffer-prompt-end) (point-max)))))
                                       nil t)
                             (setq unread-command-events (append (kbd keys) '(7))))
-                        (completing-read "Pick: " '("StartSampleField" "StartSampleFrost")
-                                         nil nil "StartSample")))
+                        (ignore-error quit
+                          (completing-read "Pick: " '("StartSampleField" "StartSampleFrost")
+                                           nil nil "StartSample"))))
                 (when (equal keys "M-w RET")
                   (should (equal (current-kill 0 t) "StartSampleField\nStartSampleFrost"))
                   (call-interactively #'emacsvox-speak-current-kill))
@@ -503,8 +507,11 @@
               (let ((spoken (apply #'concat (nreverse packets)))
                     (case-fold-search nil))
                 (should (string-search "1 of 2" spoken))
-                (if (eq kind 'plain)
-                    (should (string-search expected spoken))
+                (if (memq kind '(plain invisible))
+                    (progn
+                      (should (string-search expected spoken))
+                      (should (string-search "StartSampleF" reviewed))
+                      (should-not (string-search "hidden" spoken)))
                   (should (stringp reviewed))
                   (dolist (trace (list spoken reviewed
                                        (prin1-to-string emacsvox-aural-presentation-history)))
