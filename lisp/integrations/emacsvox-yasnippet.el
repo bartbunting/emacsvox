@@ -42,41 +42,69 @@
 
 ;;;  Advice interactive commands:
 
-(defconst emacsvox-yasnippet--field-targets
-  '(yas-prev-field
-    yas-expand
-    yas-next-field
-    yas-next-field-or-maybe-expand)
-  "Yasnippet commands that move or expand fields.")
+(defvar yas-before-expand-snippet-hook)
+(declare-function yas-current-field "yasnippet" ())
 
-(cl-loop
- for target in emacsvox-yasnippet--field-targets
- for advice-function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "provide feedback"
-     (let ((emacsvox-show-point t))
-       (emacsvox-icon 'select-object)
-       (emacsvox-speak-line)))))
+(defvar emacsvox-yasnippet--active nil
+  "Non-nil while the outer snippet command owns feedback.")
 
-(defun emacsvox--advice-yas-insert-snippet-after (&rest _)
-  "Speak inserted template."
-  (when (ems-interactive-p 'yas-insert-snippet)
-    (emacsvox-icon 'select-object) (emacsvox-speak-line)))
+(defun emacsvox-yasnippet--present (expanded field)
+  "Read the destination after an expansion or a move.
+EXPANDED indicates an edit.  FIELD means point reached a new field."
+  (let ((emacsvox-aural-submission-module 'yasnippet)
+        (emacsvox-aural-submission-occasion
+         (cond ((not expanded) 'navigation) (field 'state-change) (t 'edit)))
+        (emacsvox-aural-submission-facts
+         (append (when field '(:role field))
+                 (cond
+                  ((and expanded field) '(:events (object-changed focus-entered)))
+                  (expanded '(:events (object-changed)))
+                  (t '(:events (focus-entered)))))))
+    (emacsvox-speak--present-physical-line
+     nil (list (emacsvox-aural-compatibility-icon 'select-object))
+     (list 'yasnippet 'position (point)))))
+
+(defun emacsvox-yasnippet--around (target original args)
+  "Call ORIGINAL with ARGS and present the result of TARGET once."
+  (if (or emacsvox-yasnippet--active
+          (and (eq target 'yas-insert-snippet) (not (ems-interactive-p target))))
+      (apply original args)
+    (let* ((emacsvox-yasnippet--active t)
+           (source (current-buffer))
+           (before (yas-current-field))
+           expanded
+           ;; A fallback can edit text and return success without expanding.
+           (yas-before-expand-snippet-hook
+            (cons (lambda () (setq expanded t)) yas-before-expand-snippet-hook)))
+      (prog1 (apply original args)
+        (when (and (eq source (current-buffer))
+                   (or expanded
+                       (and before (memq target '(yas-prev-field yas-next-field
+                                                  yas-next-field-or-maybe-expand)))))
+          ;; The old overlay can remain until the post-command hook on exit.
+          (let ((field (yas-current-field))
+                (emacsvox-show-point (or emacsvox-show-point
+                                         (not (eq target 'yas-insert-snippet)))))
+            (emacsvox-yasnippet--present expanded (and field (not (eq before field))))))))))
 
 (defconst emacsvox-yasnippet--advice-targets
-  (append emacsvox-yasnippet--field-targets '(yas-insert-snippet))
-  "Current Yasnippet targets that receive native after advice.")
+  '(yas-prev-field yas-expand yas-next-field yas-next-field-or-maybe-expand
+    yas-insert-snippet)
+  "Snippet commands with destination feedback.")
+
+(dolist (target emacsvox-yasnippet--advice-targets)
+  (let ((function (intern (format "emacsvox--advice-%s-around" target))))
+    (eval
+     `(defun ,function (original &rest args)
+        ,(format "Report the destination of `%s'." target)
+        (emacsvox-yasnippet--around ',target original args)))))
 
 (defun emacsvox-yasnippet--install-advice ()
   "Install advice after the optional Yasnippet package loads."
   (dolist (target emacsvox-yasnippet--advice-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (when (and (fboundp target)
-                 (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox)))))))
+    (let ((function (intern (format "emacsvox--advice-%s-around" target))))
+      (when (and (fboundp target) (not (advice-member-p function target)))
+        (advice-add target :around function '((name . emacsvox)))))))
 
 (with-eval-after-load 'yasnippet
   (emacsvox-yasnippet--install-advice))
