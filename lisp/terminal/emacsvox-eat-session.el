@@ -39,6 +39,34 @@
 (declare-function eat-term-display-cursor "eat" (terminal))
 (declare-function eat-term-end "eat" (terminal))
 (declare-function eat-term-live-p "eat" (object))
+(declare-function eat-term-in-alternative-display-p "eat" (terminal))
+
+;; The session owns no terminal objects.  An adapter supplies only live
+;; observations here.  The readers retain ordinary data across redraws.
+(defvar-local emacsvox-terminal--adapter nil
+  "Buffer-local terminal operations, or nil for the original EAT accessors.
+:cursor returns the live buffer position or nil, :following tests whether
+the selected window tracks it and :alternate tests the active grid.
+:capture returns a complete view and :wrap checks a newline and optional
+width.  A nil width asks only for a recorded soft break.")
+
+(defun emacsvox-terminal--live-p ()
+  "Whether this buffer can still accept terminal input."
+  (if emacsvox-terminal--adapter
+      (funcall (plist-get emacsvox-terminal--adapter :cursor))
+    (and (bound-and-true-p eat-terminal) (eat-term-live-p eat-terminal))))
+
+(defun emacsvox-terminal--cursor ()
+  "Read the rendered cursor independently of input eligibility."
+  (if emacsvox-terminal--adapter
+      (funcall (plist-get emacsvox-terminal--adapter :cursor))
+    (and (bound-and-true-p eat-terminal) (eat-term-display-cursor eat-terminal))))
+
+(defun emacsvox-terminal--alternate-p ()
+  "Whether the live terminal is displaying the alternate screen."
+  (if emacsvox-terminal--adapter
+      (funcall (plist-get emacsvox-terminal--adapter :alternate))
+    (eat-term-in-alternative-display-p eat-terminal)))
 
 (defvar-local emacsvox-eat--generation 0
   "Monotonic identity for the current EAT terminal presentation.")
@@ -91,10 +119,10 @@
   (list 'eat kind emacsvox-eat--terminal-id emacsvox-eat--generation))
 
 (defun emacsvox-eat--terminal-buffer-p ()
-  "Return non-nil for a normal or active Eshell-embedded EAT terminal."
-  (or (derived-mode-p 'eat-mode)
+  "Whether the current buffer owns a terminal reader session."
+  (or (not (null emacsvox-terminal--adapter)) (derived-mode-p 'eat-mode)
       (and (derived-mode-p 'eshell-mode)
-           eat-terminal
+           (bound-and-true-p eat-terminal)
            (eat-term-live-p eat-terminal))))
 
 (defun emacsvox-eat--selected-buffer-p ()
@@ -110,18 +138,18 @@ On displays reporting unknown focus, selected-window ownership suffices."
            (not (null (frame-focus-state (selected-frame)))))))
 
 (defun emacsvox-eat--following-live-p ()
-  "Return non-nil when the selected EAT window follows its live cursor.
-Editable line-mode input after the terminal extent also counts as live.
-EAT exposes its line-mode state through the minor-mode variable."
+  "Whether the selected terminal follows its live cursor or editable draft."
   (and (emacsvox-eat--selected-buffer-p)
-       (eat-term-live-p eat-terminal)
-       (if emacsvox-eat--exit-follow-window
-           (eq emacsvox-eat--exit-follow-window (selected-window))
-         (or (= (eat-term-display-cursor eat-terminal)
-                (window-point (selected-window)))
-             (and (bound-and-true-p eat--line-mode)
-                  (>= (window-point (selected-window))
-                      (eat-term-end eat-terminal)))))))
+       (if emacsvox-terminal--adapter
+           (funcall (plist-get emacsvox-terminal--adapter :following))
+         (and (bound-and-true-p eat-terminal) (eat-term-live-p eat-terminal)
+              (if emacsvox-eat--exit-follow-window
+                  (eq emacsvox-eat--exit-follow-window (selected-window))
+                (or (= (eat-term-display-cursor eat-terminal)
+                       (window-point (selected-window)))
+                    (and (bound-and-true-p eat--line-mode)
+                         (>= (window-point (selected-window))
+                             (eat-term-end eat-terminal)))))))))
 
 (defun emacsvox-eat--automatic-eligible-p ()
   "Return non-nil when new automatic terminal feedback is eligible."

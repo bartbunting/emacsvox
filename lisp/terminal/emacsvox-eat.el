@@ -71,6 +71,7 @@
   (emacsvox-eat--install-advice)
   (emacsvox-eat--check-installation))
 
+(add-hook 'eat-mode-hook #'emacsvox-eat-mode-setup)
 (add-hook 'eat-update-hook #'emacsvox-eat-update-hook)
 (add-hook 'eat-exec-hook #'emacsvox-eat--process-started)
 (add-hook 'eat-exit-hook #'emacsvox-eat--process-exited)

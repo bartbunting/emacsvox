@@ -150,15 +150,14 @@ number of characters seen from the group so far.")
 
 (defun emacsvox-eat--raw-input-feedback-eligible-p ()
   "Return non-nil when raw input feedback is safe and useful."
-  (and eat-terminal
-       (not emacsvox-eat--interpretation-paused)
+  (and (not emacsvox-eat--interpretation-paused)
        (not emacsvox-eat--secure-input-active-p)
        (not (eq emacsvox-eat--output-skip-row-p 'protected))
        (not (emacsvox-eat--matching-paste-p))
        (emacsvox-eat--selected-buffer-p)
        (ignore-errors
-         (and (eat-term-live-p eat-terminal)
-              (or (not (eat-term-in-alternative-display-p eat-terminal))
+         (and (emacsvox-terminal--live-p)
+              (or (not (emacsvox-terminal--alternate-p))
                   (and (emacsvox-eat--alternate-editing-p)
                        (emacsvox-eat--foreground-p)))
               (emacsvox-eat--following-live-p)))))
@@ -168,13 +167,14 @@ number of characters seen from the group so far.")
 Check rendered wraps before a key can change the display."
   (when-let* ((row (plist-get screen :cursor-row))
               (width (car (plist-get screen :size)))
-              (eat-terminal)
-              ((eat-term-live-p eat-terminal))
-              (cursor (eat-term-display-cursor eat-terminal)))
+              ((emacsvox-terminal--live-p))
+              (cursor (emacsvox-terminal--cursor)))
     (save-excursion
       (goto-char cursor)
       (if forward
-          (let ((end (eat-term-end eat-terminal)))
+          (let ((end (if emacsvox-terminal--adapter
+                         (or (plist-get screen :display-end) (point-max))
+                       (eat-term-end eat-terminal))))
             (while (and (< (pos-eol) end)
                         (emacsvox-eat--output-wrap-p (pos-eol) width))
               (forward-line 1)

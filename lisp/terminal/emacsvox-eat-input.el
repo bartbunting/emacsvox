@@ -363,7 +363,8 @@ reaches this advice."
 
 (defun emacsvox-eat--interrupt-for-submit ()
   "Stop main speech before submitting foreground terminal input."
-  (when (and eat-terminal (not emacsvox-eat--interpretation-paused) (emacsvox-eat--foreground-p))
+  (when (and (or emacsvox-terminal--adapter (bound-and-true-p eat-terminal))
+             (not emacsvox-eat--interpretation-paused) (emacsvox-eat--foreground-p))
     ;; Output chunks remain ordered.  The input boundary, rather than every
     ;; arriving chunk, makes the preceding response obsolete.
     (tts-stop)))
@@ -537,8 +538,11 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
 
 (defun emacsvox--advice-eat-self-input-before (count &optional event)
   "Record the context for COUNT copies of EVENT before EAT sends them."
-  (let* ((event (or event last-command-event))
-         (tab-p (emacsvox-eat--tab-event-p event))
+  (emacsvox-terminal--prepare-input count (or event last-command-event)))
+
+(defun emacsvox-terminal--prepare-input (count event)
+  "Prepare the active reader for COUNT copies of terminal EVENT."
+  (let* ((tab-p (emacsvox-eat--tab-event-p event))
          (direction (emacsvox-eat--navigation-direction event))
          (unit (emacsvox-eat--input-navigation-unit event count))
          (action (emacsvox-eat--raw-input-action event))
@@ -586,15 +590,14 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
                      (not action) (characterp event) (>= event 32)
                      (emacsvox-eat--record-input event))
           (emacsvox-eat--take-input-echo))))
-     ((and eat-terminal tab-p
+     ((and tab-p (or emacsvox-terminal--adapter (bound-and-true-p eat-terminal))
            (or (not alternate-screen-p)
                (and (emacsvox-eat--alternate-editing-p)
                     (emacsvox-eat--raw-input-feedback-eligible-p)
                     (emacsvox-eat--alternate-shell-input emacsvox-eat--screen-snapshot))))
       (emacsvox-eat--take-input-echo)
       (emacsvox-eat--remember-input-row-offset)
-      (emacsvox-eat--capture-completion
-       (eat-term-display-cursor eat-terminal)))
+      (emacsvox-eat--capture-completion (emacsvox-terminal--cursor)))
      ((and (or alternate-screen-p (plist-get emacsvox-eat--screen-snapshot :reader-field))
            ;; A pending field echo still owns its submission.
            (not (and emacsvox-eat--recent-input
@@ -624,7 +627,7 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
         (when (> (or count 1) 0)
           (emacsvox-eat--interrupt-for-submit)
           (when (= (or count 1) 1) (emacsvox-eat--remember-alternate-submit))
-          (emacsvox-eat--remember-menu-submit))
+          (unless emacsvox-terminal--adapter (emacsvox-eat--remember-menu-submit)))
         (emacsvox-eat--forget-input-row))
       (emacsvox-eat--reset-editing))
      (t
@@ -636,15 +639,21 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
   "Call ORIGINAL, observing rendered deletion for COUNT copies of EVENT.
 Return is deliberately silent.  Wait for a visible removal before naming
 text.  Only unambiguous deletion keys can give a cue on their own."
-  (let* ((event (or event last-command-event))
-         (action (emacsvox-eat--raw-input-action event))
+  (let ((key (or event last-command-event)))
+    (emacsvox-terminal--deliver-input
+     count key (lambda () (funcall original count key)))))
+
+(defun emacsvox-terminal--deliver-input (count event send)
+  "Call SEND once and commit COUNT copies of EVENT only after delivery.
+Keep the terminal's encoder, return value and error handling intact."
+  (let* ((action (emacsvox-eat--raw-input-action event))
          emacsvox-eat--prepared-input serial completed result)
     (unwind-protect
         (progn
           (let ((emacsvox-eat--preparing-input t))
-            (emacsvox--advice-eat-self-input-before count event))
+            (emacsvox-terminal--prepare-input count event))
           (setq serial (emacsvox-eat--begin-deletion action count emacsvox-eat--mux-prefix)
-                result (funcall original count event)
+                result (funcall send)
                 completed t))
       (if (and completed (not (emacsvox-eat--check-origin)))
           (progn

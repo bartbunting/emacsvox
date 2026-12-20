@@ -599,8 +599,8 @@ use the same protected text, including when inspecting scrollback."
            text (emacsvox-eat--style-runs (min start end) (max start end)))
         text))))
 
-(defun emacsvox-eat--setup-buffer-state ()
-  "Initialize shared Emacsvox state for the current EAT terminal buffer."
+(defun emacsvox-terminal--setup ()
+  "Initialize session and focus tracking for this terminal buffer."
   (unless (local-variable-p 'emacsvox-eat--generation)
     (setq-local emacsvox-eat--generation 0
                 emacsvox-eat--active-process
@@ -615,7 +615,11 @@ use the same protected text, including when inspecting scrollback."
   (add-hook 'kill-buffer-hook #'emacsvox-eat--kill-review-buffer nil t)
   (add-hook 'change-major-mode-hook #'emacsvox-eat--kill-review-buffer nil t)
   (add-hook 'kill-buffer-hook #'emacsvox-eat--clear-transient-state nil t)
-  (add-hook 'change-major-mode-hook #'emacsvox-eat--clear-transient-state nil t)
+  (add-hook 'change-major-mode-hook #'emacsvox-eat--clear-transient-state nil t))
+
+(defun emacsvox-eat--setup-buffer-state ()
+  "Install session tracking and EAT's bell and prefix bindings."
+  (emacsvox-terminal--setup)
   (emacsvox-eat--install-bell-observer)
   (cl-loop
    for map-symbol in
@@ -631,8 +635,6 @@ use the same protected text, including when inspecting scrollback."
   (setq-local emacsvox-aural-module 'eat
               emacsvox-aural-source-transform-function #'emacsvox-eat--speech-text)
   (emacsvox-eat--setup-buffer-state))
-
-(add-hook 'eat-mode-hook 'emacsvox-eat-mode-setup)
 
 (defun emacsvox-eat--control-buffer ()
   "Return the EAT source controlled by the current terminal or review buffer."
@@ -841,6 +843,10 @@ The command also works from the terminal's frozen review buffer."
 (defun emacsvox-eat-update-hook ()
   "Speak an EAT update when its buffer is selected."
   (emacsvox-eat--install-bell-observer)
+  (emacsvox-terminal--update))
+
+(defun emacsvox-terminal--update ()
+  "Observe one completed redraw and route any feedback to its owner."
   (if emacsvox-eat--secure-input-active-p
       (emacsvox-eat--clear-sensitive-screen-state t)
     (let ((selected-p (emacsvox-eat--selected-buffer-p))
@@ -859,7 +865,7 @@ The command also works from the terminal's frozen review buffer."
                         old emacsvox-eat--screen-snapshot))
               (emacsvox-eat--schedule-background-output-burst)))
         (let* ((emacsvox-show-point t)
-               (cursor (eat-term-display-cursor eat-terminal)))
+               (cursor (emacsvox-terminal--cursor)))
           (if (or (emacsvox-eat--capturing-activity emacsvox-eat--screen-snapshot)
                   (plist-get emacsvox-eat--screen-snapshot :mux-control))
               (emacsvox-eat--speak-field-change old emacsvox-eat--screen-snapshot)

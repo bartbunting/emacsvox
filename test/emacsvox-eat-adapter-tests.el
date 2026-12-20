@@ -6,6 +6,34 @@
 
 (require 'emacsvox-eat-test-support)
 
+(ert-deftest emacsvox-eat-adapter-independent-of-eat-process ()
+  "A second adapter can report a wrapped prompt and send a key once."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "lab\n$ ")
+      (let ((eat-terminal nil)
+            (emacsvox-terminal--adapter
+             (list :cursor #'point :following #'always :alternate #'ignore
+                   :wrap (lambda (newline _width) (= newline 4))
+                   :capture (lambda ()
+                              (emacsvox-terminal--snapshot
+                               1 (point-max) (point) '(1 . 2) '(3 . 2)
+                               'box nil nil nil))))
+            (sent 0))
+        (emacsvox-terminal--setup)
+        (should (emacsvox-eat--following-live-p))
+        (should (equal '("lab" "$ ")
+                       (plist-get (emacsvox-eat--capture-view) :rows)))
+        (should (equal '("lab$ ")
+                       (emacsvox-eat--visible-output 1 (point-max) 32)))
+        (should (eq 'delivered
+                    (emacsvox-terminal--deliver-input
+                     1 'up (lambda () (cl-incf sent) 'delivered))))
+        (should (= 1 sent))
+        (should (eq 'up (plist-get emacsvox-eat--recent-navigation-intent
+                                   :direction)))))))
+
 (ert-deftest emacsvox-eat-installation-warning ()
   "Only changes to a managed package produce a warning, once per session."
   (let* ((root (make-temp-file "eat-elpa-" t))

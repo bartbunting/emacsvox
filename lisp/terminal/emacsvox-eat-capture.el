@@ -284,7 +284,7 @@ A piece of ordinary output stays within one row.  Prompts can span rows."
                ;; copying an unbounded prompt or an oversized terminal row.
                (limit (min end (+ start (* 2 (- room length)))))
                (newline (search-forward "\n" limit 'move))
-               (stop (if (and newline (get-text-property (1- newline) 'eat--t-wrap-line))
+               (stop (if (and newline (emacsvox-eat--output-wrap-p (1- newline) nil))
                          (1- newline) (point)))
                (piece (car (emacsvox-eat--display-content start stop nil))))
           (push piece pieces)
@@ -294,22 +294,29 @@ A piece of ordinary output stays within one row.  Prompts can span rows."
               (or (> length room) (< (point) end)))))))
 
 (defun emacsvox-eat--output-wrap-p (newline width)
+  "Does NEWLINE mark a soft wrap at WIDTH in this terminal?"
+  (if emacsvox-terminal--adapter
+      (funcall (plist-get emacsvox-terminal--adapter :wrap) newline width)
+    (emacsvox-eat--wrap-p newline width)))
+
+(defun emacsvox-eat--wrap-p (newline width)
   "Return non-nil when the rendered row at NEWLINE wrapped at WIDTH.
 EAT can retain an old wrap property when a menu erases and rewrites a
 shorter row. Its rendered buffer uses one position per terminal cell."
   (and (get-text-property newline 'eat--t-wrap-line)
-       (save-excursion
-         (goto-char newline)
-         ;; EAT marks existing text as a field between updates.  The
-         ;; newly appended part alone can be shorter than the row.
-         (let ((room (- width (- newline (pos-bol)))))
-           (or (<= room 0)
-               ;; EAT wraps early if the next glyph cannot fit. The
-               ;; invisible leading cells carry its full display width.
-               (and (< (1+ newline) (point-max))
-                    (get-text-property (1+ newline) 'invisible)
-                    (> (or (get-text-property (1+ newline) 'eat--t-char-width) 1)
-                       room)))))))
+       (or (null width)
+           (save-excursion
+             (goto-char newline)
+             ;; EAT marks existing text as a field between updates.  The
+             ;; newly appended part alone can be shorter than the row.
+             (let ((room (- width (- newline (pos-bol)))))
+               (or (<= room 0)
+                   ;; EAT wraps early if the next glyph cannot fit. The
+                   ;; invisible leading cells carry its full display width.
+                   (and (< (1+ newline) (point-max))
+                        (get-text-property (1+ newline) 'invisible)
+                        (> (or (get-text-property (1+ newline) 'eat--t-char-width) 1)
+                           room))))))))
 
 (defun emacsvox-eat--forward-output-line (limit width)
   "Move past one hard line break by LIMIT, ignoring soft wraps at WIDTH.
@@ -384,9 +391,42 @@ No main-screen prompt annotation is inferred on ALTERNATE-SCREEN-P."
                   best-status status))))
       best-status)))
 
+(defun emacsvox-terminal--snapshot
+    (beginning end cursor coordinates size shape alternate title status
+               &optional past-margin)
+  "Capture visible BEGINNING through END in the shared terminal format.
+CURSOR is a buffer position.  COORDINATES are zero-based row and column,
+SIZE is columns and rows.  Preserve cursor SHAPE, ALTERNATE, TITLE, prompt
+STATUS and whether the cursor is PAST-MARGIN without retaining markers."
+  (let* ((content (emacsvox-eat--display-content beginning end cursor))
+         (text (car content)))
+    (list :generation emacsvox-eat--generation
+          :style-version emacsvox-eat--style-signature-version
+          :display-beginning beginning
+          :display-end end
+          :text text
+          :rows (emacsvox-eat--split-screen-rows text)
+          :styles (nth 1 content)
+          :cursor-offset (nth 2 content)
+          :cursor-past-margin past-margin
+          :cursor-row (car coordinates)
+          :cursor-column (cdr coordinates)
+          :cursor-type shape
+          :size (cons (car size) (cdr size))
+          :alternate-screen alternate
+          :prompt-status status
+          :prompt-result-serial emacsvox-eat--prompt-result-serial
+          :title (emacsvox-eat--sanitize-metadata-value title)
+          :cwd (emacsvox-eat--sanitize-metadata-value default-directory))))
+
 (defun emacsvox-eat--capture-screen ()
-  "Return a data-only snapshot of the current visible EAT display.
-Only public EAT terminal accessors and rendered buffer properties are used."
+  "Capture a data-only view through the current terminal adapter."
+  (if emacsvox-terminal--adapter
+      (funcall (plist-get emacsvox-terminal--adapter :capture))
+    (emacsvox-eat--capture-display)))
+
+(defun emacsvox-eat--capture-display ()
+  "Read the rendered EAT display through public terminal accessors."
   (when (and eat-terminal (eat-term-live-p eat-terminal))
     (let* ((beginning
             (marker-position (eat-term-display-beginning eat-terminal)))
@@ -397,34 +437,14 @@ Only public EAT terminal accessors and rendered buffer properties are used."
            (cursor (and cursor-marker (+ 0 cursor-marker)))
            (alternate-screen
             (not (null (eat-term-in-alternative-display-p eat-terminal))))
-           (coordinates
-            (emacsvox-eat--cursor-coordinates cursor beginning end))
-           (size (eat-term-size eat-terminal))
-           (title (eat-term-title eat-terminal))
-           (content (emacsvox-eat--display-content beginning end cursor))
-           (text (car content))
-           (prompt-status
-            (emacsvox-eat--capture-prompt-status
-             beginning end cursor alternate-screen)))
-      (list
-       :generation emacsvox-eat--generation
-       :style-version emacsvox-eat--style-signature-version
-       :display-beginning beginning
-       :display-end end
-       :text text
-       :rows (emacsvox-eat--split-screen-rows text)
-       :styles (nth 1 content)
-       :cursor-offset (nth 2 content)
-       :cursor-past-margin (integerp cursor-marker)
-       :cursor-row (car coordinates)
-       :cursor-column (cdr coordinates)
-       :cursor-type (eat-term-cursor-type eat-terminal)
-       :size (cons (car size) (cdr size))
-       :alternate-screen alternate-screen
-       :prompt-status prompt-status
-       :prompt-result-serial emacsvox-eat--prompt-result-serial
-       :title (emacsvox-eat--sanitize-metadata-value title)
-       :cwd (emacsvox-eat--sanitize-metadata-value default-directory)))))
+           (size (eat-term-size eat-terminal)))
+      (emacsvox-terminal--snapshot
+       beginning end cursor
+       (emacsvox-eat--cursor-coordinates cursor beginning end)
+       size (eat-term-cursor-type eat-terminal) alternate-screen
+       (eat-term-title eat-terminal)
+       (emacsvox-eat--capture-prompt-status beginning end cursor alternate-screen)
+       (integerp cursor-marker)))))
 
 (defvar-local emacsvox-eat--outer-screen nil
   "Redacted full display for explicit review when automatic speech uses a pane.")
