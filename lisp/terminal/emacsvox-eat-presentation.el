@@ -187,7 +187,8 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
   "Release review and presentation state invalidated by BOUNDARY."
   (emacsvox-eat--forget-feedback boundary)
   (setq emacsvox-eat--last-focus-presentation-identity nil)
-  (when (memq boundary '(screen protected process))
+  (when (memq boundary '(pane screen profile protected process))
+    (emacsvox-terminal--clear-program)
     (setq emacsvox-eat--last-status-spoken-at 0.0))
   (when (memq boundary '(protected process))
     (setq emacsvox-eat--last-metadata-spoken-at nil
@@ -202,6 +203,9 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
 (defun emacsvox-eat--retain-screen-change (diff snapshot)
   "Retain DIFF at SNAPSHOT and release the previous focus if it changed."
   (emacsvox-eat--remember-screen-change diff snapshot)
+  (when (plist-get diff :prompt-status-changed)
+    (let ((status (plist-get diff :new-prompt-status)))
+      (emacsvox-terminal--record-shell status (emacsvox-eat--prompt-status-text status))))
   (unless (equal (plist-get emacsvox-eat--last-likely-focus :identity)
                  emacsvox-eat--last-focus-presentation-identity)
     (setq emacsvox-eat--last-focus-presentation-identity nil)))
@@ -307,11 +311,24 @@ Output and prompts use the same delivery and preferences as shell replies."
          'continuous nil 'replaceable
          (emacsvox-eat--terminal-delivery-key 'status))))))
 
+(defun emacsvox-eat--present-question (text diff snapshot)
+  "Read TEXT confirmed by DIFF and SNAPSHOT with at most one cue.
+An ordinary main-screen question stays with its preceding output.
+Use the question cue when the field also explains a program alert."
+  (let ((main (plist-get diff :shell-question))
+        (alternate (plist-get snapshot :alternate-screen)))
+    (if (and main (not (eq (plist-get emacsvox-terminal--program :source) 'report)))
+        (emacsvox-eat--present-command-output text nil)
+      (emacsvox-eat--submit
+       text (emacsvox-eat--facts 'command-output 'focus-entered 'output-navigation)
+       'navigation (and (or main alternate) 'ask-question)
+       'replaceable (emacsvox-eat--terminal-delivery-key 'focus)))))
+
 (defun emacsvox-terminal--present-program ()
   "Present one program report with its cue on the terminal's speech stream."
   (let* ((state (plist-get emacsvox-terminal--program :state))
-         (final (memq state '(done error))))
-    (when (or (memq state '(blocked error))
+         (final (memq state '(done error cancelled))))
+    (when (or (memq state '(blocked error cancelled))
               (and (not (eq emacsvox-eat-verbosity 'terse))
                    (or (eq state 'done) (emacsvox-terminal--progress-due-p))))
       (when (eq state 'working)
@@ -328,6 +345,7 @@ Output and prompts use the same delivery and preferences as shell replies."
          ('working (emacsvox-eat--facts 'command-output 'command-output-received))
          ('blocked (emacsvox-eat--facts 'command-interaction 'state-changed))
          ('done (emacsvox-eat--facts 'command-interaction 'operation-completed))
+         ('cancelled (emacsvox-eat--facts 'command-interaction 'state-changed))
          ('error (emacsvox-eat--facts 'command-interaction 'operation-failed)))
        (if final 'state-change 'continuous)
        (pcase state ('blocked 'ask-short-question) ('done 'task-done) ('error 'warn-user))
@@ -457,10 +475,7 @@ SNAPSHOT supplies the final state when DIFF was not produced by the observer."
 
 (defun emacsvox-eat--present-command-output (content running)
   "Present ordinary CONTENT, throttling only sampled RUNNING updates."
-  (when (plist-get emacsvox-terminal--program :progress)
-    (setq content (string-join (seq-remove #'emacsvox-terminal--reported-percentage-p
-                                           (split-string content "\n"))
-                               "\n")))
+  (setq content (emacsvox-terminal--without-reported-percentage content))
   (let ((facts (emacsvox-eat--facts 'command-output 'command-output-received)))
     (cond
      ((string-empty-p content) nil)

@@ -133,6 +133,7 @@ interrupt when cancelling a draft.  Neither starts a command."
   '(:name "Ghostel" :cursor emacsvox-ghostel--cursor :following emacsvox-ghostel--following-p
     :alternate ghostel-alt-screen-p :capture emacsvox-ghostel--capture
     :wrap emacsvox-ghostel--wrap-p
+    :remember-boundary emacsvox-ghostel--remember-boundary
     :face-aliases ((ghostel-bold . bold) (ghostel-italic . italic)))
   "Operations for the shared terminal readers.")
 

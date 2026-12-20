@@ -196,6 +196,29 @@
           (should-not emacsvox-terminal--program)
           (should (equal speech '("Task completed"))))))))
 
+(ert-deftest emacsvox-ghostel-native-program-question ()
+  "A report and a visible question in the same write share one cue."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((emacsvox-eat-autospeak t)
+            (emacsvox-eat-verbosity 'normal)
+            (ghostel-notification-functions nil)
+            speech)
+        (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                   (lambda (text _facts _occasion &optional cue &rest _)
+                     (push (list text cue) speech))))
+          (ghostel-make-terminal (current-buffer) :size '(54 . 8) :send #'ignore)
+          (ghostel-write-output
+           (concat "\e]7501;state=blocked:kind=permission:app=Demo:msg="
+                   (base64-encode-string "Confirm destination" t) "\e\\"
+                   "Publish? "))
+          (emacsvox-ghostel-test--wait-for-report)
+          (should (equal speech '(("Publish? " ask-question))))
+          (should (equal (emacsvox-eat--review-status)
+                         "Demo. Permission requested. Confirm destination. Publish?"))
+          (ghostel-end-terminal))))))
+
 (ert-deftest emacsvox-ghostel-native-program-tasks ()
   "Keep a child request available across progress updates from its parent."
   (save-window-excursion

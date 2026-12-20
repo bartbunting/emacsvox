@@ -326,7 +326,9 @@ The meter may finish rendering in a later chunk of the same burst."
                  (or (not prompt) (equal prompt (emacsvox-eat--alternate-prompt screen))))
         (emacsvox-eat--forget-progress-tail)
         (set-marker emacsvox-eat--output-frontier
-                    (nth 2 emacsvox-eat--unfinished-output))))
+                    (nth 2 emacsvox-eat--unfinished-output))
+        (when-let* ((remember (plist-get emacsvox-terminal--adapter :remember-boundary)))
+          (funcall remember))))
     (setq emacsvox-eat--output-partial ""
           emacsvox-eat--output-partial-truncated-p nil)
     (emacsvox-eat--clear-unfinished-output))
@@ -466,6 +468,8 @@ An unfinished row or a marked prompt keeps its explanation in Latest mode."
           (append (when marked '(:prompt-output t))
                   (when (and observed (zerop completed)) '(:unfinished-output-only t))
                   (when observed '(:output-observed t))
+                  (when (and question (not (or answered prompt)))
+                    (list :shell-question question))
                   (when text (list :collected-output text))
                   (when latest '(:running-output t))))))
 

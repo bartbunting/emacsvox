@@ -143,7 +143,8 @@
 Ghostel can fall back to displaying ARGUMENTS in the echo area.  Leave
 the display and desktop backend intact while the reader owns speech."
   (if (and emacsvox-ghostel--active
-           (or emacsvox-terminal--program (not (emacsvox-eat--foreground-p))))
+           (or (eq (plist-get emacsvox-terminal--program :source) 'report)
+               (not (emacsvox-eat--foreground-p))))
       (let ((emacsvox-speak-messages nil)) (apply original arguments))
     (apply original arguments)))
 

@@ -50,6 +50,8 @@ buffer position or nil, :following tests whether
 the selected window tracks it and :alternate tests the active grid.
 :capture returns a complete view and :wrap checks a newline and optional
 width.  A nil width asks only for a recorded soft break.
+:remember-boundary optionally preserves the new output position
+when a settled row advances it between paints.
 :face-aliases maps renderer face names to standard faces for trait
 detection.  Captured styles keep their original names.")
 

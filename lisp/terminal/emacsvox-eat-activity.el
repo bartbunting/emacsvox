@@ -439,6 +439,7 @@ Release the input field when a child takes over or the caller exits."
   "Begin the reply to a delivered command in SCREEN.
 PROMPT identifies a clear.  Visible INPUT can suggest an application.
 ECHO-PENDING means the terminal may still be drawing that input."
+  (emacsvox-terminal--clear-program)
   (let ((alternate (plist-get screen :alternate-screen))
         (plan (unless (or prompt emacsvox-eat--submitted-paste emacsvox-eat--paste-echo)
                 (emacsvox-eat--reader-first :launch screen input))))

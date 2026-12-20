@@ -419,6 +419,7 @@
         (dolist (case '((working "45 percent" replaceable)
                         (blocked "Permission requested" replaceable)
                         (done "Task completed" ordered)
+                        (cancelled "Task cancelled" ordered)
                         (error "Task failed" ordered)))
           (emacsvox-terminal--record-program
            "" (list :state (car case) :progress 45 :kind 'permission))
@@ -429,7 +430,8 @@
 
 (ert-deftest emacsvox-ghostel-program-exit ()
   "Drain explicit results only, even when the last packet has no visible text."
-  (dolist (case '((done "Task completed") (error "Task failed") (working) (blocked)))
+  (dolist (case '((done "Task completed") (error "Task failed")
+                  (cancelled "Task cancelled") (working) (blocked)))
     (emacsvox-ghostel-test--terminal
       (emacsvox-ghostel-test--report (car case) :progress 58)
       (emacsvox-ghostel--exit (current-buffer) "finished")
@@ -550,6 +552,38 @@
       ;; Ghostel defers its notification.  It can arrive after switching back.
       (should (equal (emacsvox-ghostel--notify original "App" "Allow?") '("App" "Allow?" nil)))
       (should emacsvox-speak-messages))))
+
+(ert-deftest emacsvox-ghostel-program-and-visible-question ()
+  "A visible question replaces a generic wait in either arrival order."
+  (dolist (first '(report display))
+    (emacsvox-ghostel-test--terminal
+      (let ((report (lambda ()
+                      (emacsvox-ghostel-test--report
+                       'blocked :kind 'permission :app "Build" :msg "Destination is shared"))))
+        (when (eq first 'report) (funcall report))
+        (emacsvox-ghostel-test--paint "Ready\nPublish? ")
+        (when (eq first 'display) (funcall report))
+        (emacsvox-ghostel-test--settle-report)
+        (should (equal emacsvox-ghostel-test--speech '("Ready\nPublish? ")))
+        (let ((status (emacsvox-eat--review-status)))
+          (should (string-match-p "Destination is shared" status))
+          (should (string-match-p (regexp-quote "Publish?") status)))
+        (emacsvox-ghostel--started (current-buffer))
+        (should-not (emacsvox-terminal--program-review))))))
+
+(ert-deftest emacsvox-ghostel-program-question-expires ()
+  "A result replaces a question even if the program stopped waiting itself."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel--started (current-buffer))
+    (emacsvox-ghostel-test--paint "Continue? ")
+    (should (equal "Continue?" (emacsvox-eat--review-status)))
+    (emacsvox-ghostel--finished (current-buffer) 1)
+    (setq emacsvox-ghostel-test--mark (list 'timeout))
+    (emacsvox-ghostel-test--paint
+     (concat "Continue? \nTimed out\n" (propertize "lab$ " 'ghostel-prompt t)))
+    (should (equal (emacsvox-eat--review-status) "Shell command failed"))
+    (should (equal emacsvox-ghostel-test--speech
+                   '("Continue? " "Timed out" "Shell command failed" "lab$ ")))))
 
 (ert-deftest emacsvox-ghostel-program-and-visible-progress ()
   "Prefer a report to its matching bare percentage and keep surrounding output."

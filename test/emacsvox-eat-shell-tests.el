@@ -422,6 +422,22 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
             '(:key ?\r))
       steps))))
 
+(ert-deftest emacsvox-eat-running-question-review ()
+  "Keep the unanswered field for inspection across a delayed redraw."
+  (dolist (status '(nil "[0] 0:shell*" "0 shell"))
+    (emacsvox-eat-test--replay
+     40 6
+     (append
+      (emacsvox-eat-test--shell-start "build" status)
+      (list '(:key ?\r) "\r\nChecking\r\n" '(:wait 440) '(:speech "Checking")
+            "Continue? " '(:wait 150)
+            (list :speech (concat "Continue?" (unless status " ")))
+            (lambda () (should (equal (emacsvox-eat--review-status) "Continue?")))
+            '(:key ?\r) "\r\nDone\r\nhost$ " '(:wait 200)
+            (if status '(:speech "Done" "host$ ") '(:speech "Done\nhost$ "))
+            (lambda () (should-not (equal (emacsvox-eat--review-status) "Continue?")))
+            '(:sent "\r\r"))))))
+
 (ert-deftest emacsvox-eat-running-output-after-answer ()
   "Read each finished group once during a job, even above a progress bar."
   (dolist (status '("[0] 0:shell*" "0 shell" nil))

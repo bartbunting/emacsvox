@@ -160,7 +160,7 @@ TERMINAL-EXITING-P selects the last recorded live position."
      (or emacsvox-eat--feedback-origin (emacsvox-eat--speech-origin)) #'emacsvox-eat--cancel-quiescence
      #'emacsvox-eat--finish-quiescence (current-buffer) emacsvox-eat--generation emacsvox-eat--update-serial 'terminal-exiting))
   (when (and emacsvox-terminal--program-timer
-             (memq (plist-get emacsvox-terminal--program :state) '(done error)))
+             (memq (plist-get emacsvox-terminal--program :state) '(done error cancelled)))
     (emacsvox-eat--call-at-origin
      emacsvox-eat--feedback-origin #'emacsvox-terminal--cancel-program
      #'emacsvox-terminal--finish-program)))
@@ -383,11 +383,19 @@ painted.  Require a real live position when the timer fires."
        (not (or emacsvox-eat--secure-input-active-p (emacsvox-eat--paste-input-p)))
        (or emacsvox-eat--alternate-screen-output (not (emacsvox-terminal--alternate-p)))))
 
-(defun emacsvox-terminal--finish-program ()
-  "Speak only the most recent eligible report at the original destination."
+(defun emacsvox-terminal--finish-program (&optional waited)
+  "Speak the latest eligible report, allowing a pending question to settle.
+WAITED means that the pending display already had its full time budget."
   (emacsvox-terminal--cancel-program)
   (when (emacsvox-terminal--program-eligible-p)
-    (emacsvox-terminal--present-program)))
+    (if (and (not waited) emacsvox-eat--quiescence-timer
+             (memq (plist-get emacsvox-terminal--program :state) '(working blocked))
+             (emacsvox-eat--question-at-cursor emacsvox-eat--screen-snapshot))
+        (emacsvox-eat--arm 'emacsvox-terminal--program-timer
+                           emacsvox-eat--quiescence-maximum-delay
+                           #'emacsvox-terminal--cancel-program
+                           #'emacsvox-terminal--finish-program 'waited)
+      (emacsvox-terminal--present-program))))
 
 (defun emacsvox-terminal--program-update (id report &optional quiet)
   "Observe the parsed REPORT for task ID independently of terminal repaints.

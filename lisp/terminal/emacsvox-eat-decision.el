@@ -57,17 +57,19 @@ orientation cue until confirmation, cancellation or the original timeout."
                       (string-blank-p (or (plist-get snapshot :text) "")))))
         (emacsvox-eat--record-action-evidence action '(:entry t)))))))
 
-(defun emacsvox-eat--shell-question (snapshot)
-  "Commit the answer boundary in SNAPSHOT before describing the question."
-  (when-let* (((not (or emacsvox-eat--interaction-interrupted emacsvox-eat--secure-input-active-p
-                        emacsvox-eat--submitted-paste)))
-              (screen (emacsvox-eat--uncovered-view snapshot))
-              (question (emacsvox-eat--alternate-question screen)))
-    ;; The shell can time out without another key. A clock refresh must
-    ;; not announce the question again.
-    (emacsvox-eat--refine-view :reply-question question)
-    (emacsvox-eat--expect-shell-reply emacsvox-eat--screen-snapshot)
-    (emacsvox-eat--question-text screen question)))
+(defun emacsvox-eat--shell-question (diff snapshot)
+  "Confirm the unanswered field in DIFF and SNAPSHOT before speaking.
+The main screen has already collected the explanation.  In a pane,
+commit the answer boundary before allowing further shell output."
+  (unless (or emacsvox-eat--interaction-interrupted emacsvox-eat--secure-input-active-p
+              emacsvox-eat--submitted-paste)
+    (if-let* ((field (plist-get diff :shell-question)))
+        (emacsvox-terminal--record-question (plist-get diff :collected-output) field)
+      (when-let* ((screen (emacsvox-eat--uncovered-view snapshot))
+                  (question (emacsvox-eat--alternate-question screen)))
+        (emacsvox-eat--refine-view :reply-question question)
+        (emacsvox-eat--expect-shell-reply emacsvox-eat--screen-snapshot)
+        (emacsvox-terminal--record-question (emacsvox-eat--question-text screen question))))))
 
 (defun emacsvox-eat--screen-quiesced (diff snapshot)
   "Retain and present the selected terminal DIFF ending at SNAPSHOT."
@@ -111,18 +113,14 @@ orientation cue until confirmation, cancellation or the original timeout."
                                    diff snapshot (emacsvox-eat--earlier-rows snapshot))
                                   (and (not emacsvox-eat--interrupted-row)
                                        (or (emacsvox-eat--question-input-feedback diff snapshot)
-                                           (emacsvox-eat--shell-question snapshot))))))
+                                           (emacsvox-eat--shell-question diff snapshot))))))
           (emacsvox-eat--retain-screen-change diff snapshot)
           (when (and emacsvox-eat-autospeak
                      emacsvox-eat--automatic-feedback-allowed-p)
             (if (eq question 'earlier-menu)
                 (emacsvox-eat--diagnose-output 'retained 'automatic-feedback-boundary)
               (emacsvox-eat--diagnose-output 'presentation-selected 'question)
-              (emacsvox-eat--submit
-               question (emacsvox-eat--facts
-                         'command-output 'focus-entered 'output-navigation)
-               'navigation (and (plist-get snapshot :alternate-screen) 'ask-question) 'replaceable
-               (emacsvox-eat--terminal-delivery-key 'focus))))
+              (emacsvox-eat--present-question question diff snapshot)))
           t))
        ((when-let* ((focus (plist-get diff :likely-focus)))
           (emacsvox-eat--retain-screen-change diff snapshot)
@@ -219,6 +217,7 @@ An activity can own a launch but yield an ordinary reply on the same redraw."
           (setq prompt nil))
         (setq snapshot (emacsvox-eat--accept-reader-view snapshot result)
               diff (plist-put diff :reader result)))))
+  (when prompt (emacsvox-terminal--returned-to-shell))
   (emacsvox-eat--screen-quiesced diff snapshot)
   (when (and prompt emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p)
     (emacsvox-eat--present-ready-prompt prompt)))
