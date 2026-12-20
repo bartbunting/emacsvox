@@ -20,8 +20,8 @@
      emacsvox--advice-view-register-around)
     (jump-to-register :after
      emacsvox--advice-jump-to-register-after)
-    (insert-register :after
-     emacsvox--advice-insert-register-after)
+    (insert-register :around
+     emacsvox--advice-yank-around)
     (window-configuration-to-register :after
      emacsvox--advice-window-configuration-to-register-after)
     (frameset-to-register :after
@@ -298,21 +298,100 @@
           (should-not (string-search "/open-object." wire))
           (should (string-search ":module register" (nth 2 out))))))))
 
-(ert-deftest emacsvox-register-movement-enables-show-point ()
-  "Register insertion and jumping speak with point highlighting enabled."
-  (let ((ems--interactive-fn-name 'insert-register)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda ()
-                 (push (list 'speak-line emacsvox-show-point) events))))
-      (emacsvox--advice-jump-to-register-after)
-      (emacsvox--advice-insert-register-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon yank-object) (speak-line t))))))
+(ert-deftest emacsvox-register-insertion-reads-the-result-in-either-direction ()
+  "Check the actual text and point after `C-x r i' with and without a prefix."
+  (emacsvox-test--with-register-output
+    (let ((command (key-binding (kbd "C-x r i")))
+          (kill-ring '("Previous")) (select-active-regions nil))
+      (dolist (prefix '(nil (4)))
+        (pcase-dolist (`(,value ,inserted ,expected)
+                       '(("Lime\nPeach\n" "Lime\nPeach\n" "Lime.*Peach")
+                         ("Lime\nPeach" "Lime\nPeach" "Lime.*Peach")
+                         ("Pears" "Pears" "Pears")
+                         (137 "137" "137")
+                         ("" "" "Nothing pasted")))
+          (ert-info ((format "%S with %S" value prefix))
+            (with-temp-buffer
+              (insert "WestEast")
+              (goto-char 5)
+              (set-register ?r value)
+              (let* ((emacsvox-speak-messages (not prefix))
+                     (out (emacsvox-test--register-command command ?r prefix))
+                     (wire (car out))
+                     ;; The register prompt can also have its own plans.
+                     (plan (car (last (cadr out))))
+                     (context (emacsvox-aural-concrete-plan-context plan)))
+                (should (equal (buffer-string) (concat "West" inserted "East")))
+                (should (= 5 (if prefix (point) (mark))))
+                (should (= (+ 5 (length inserted)) (if prefix (mark) (point))))
+                (should (equal kill-ring '("Previous")))
+                (should (equal (get-register ?r) value))
+                (should (= 1 (cl-count 'register (cadr out)
+                                       :key (lambda (p)
+                                              (plist-get (emacsvox-aural-concrete-plan-context p)
+                                                         :module)))))
+                (should (eq 'register (plist-get context :module)))
+                (should (string-match-p expected (string-replace "\n" " " wire)))
+                (dolist (text (cons wire (cddr out)))
+                  (should-not (string-match-p "West\\|East\\|Previous" text)))
+                (if (string-empty-p inserted)
+                    (should-not (string-search "/yank-object." wire))
+                  (should (eq 'edit (plist-get context :occasion)))
+                  (should (equal '(object-changed)
+                                 (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
+                  (should (= 2 (length (split-string wire "/yank-object\\.")))))))))))))
+
+(ert-deftest emacsvox-register-insertion-respects-row-bounds-and-the-paste-limit ()
+  "Read the inserted pieces of a rectangle, skipping padding and existing text."
+  (require 'rect)
+  (emacsvox-test--with-register-output
+    (dolist (prefix '(nil (4)))
+      (dolist (kind '(small large secret transformed))
+        (ert-info ((format "%s with %S" kind prefix))
+          (with-temp-buffer
+            (insert "WestEast\nWestEast\nW")
+            (goto-char 5)
+            (set-register ?r (list "Lime" (if (eq kind 'secret)
+                                             (propertize "Pear" 'secret t)
+                                           "Pear")
+                                   "Plum"))
+            (let* ((ems--large-text-size (if (eq kind 'large) 12 13))
+                   (yank-excluded-properties t)
+                   (yank-transform-functions (and (eq kind 'transformed) '(upcase)))
+                   (out (emacsvox-test--register-command (key-binding (kbd "C-x r i"))
+                                                        ?r prefix))
+                   (wire (car out))
+                   (case-fold-search nil))
+              (should (equal (buffer-string)
+                             (if (eq kind 'transformed) "WestLIMEEast\nWestPEAREast\nW   PLUM"
+                               "WestLimeEast\nWestPearEast\nW   Plum")))
+              (should (= (if prefix (point) (mark)) 5))
+              (should (= (if prefix (mark) (point)) (point-max)))
+              (should (= 1 (length (cadr out))))
+              (should (string-search "/yank-object." wire))
+              (dolist (text (cons wire (cddr out)))
+                (should-not (string-match-p "West\\|East" text))
+                (when (eq kind 'secret) (should-not (string-search "Pear" text))))
+              (should
+               (string-match-p
+                (pcase kind
+                  ('large "Pasted 12 characters")
+                  ('secret "Lime.*dot.*Plum")
+                  ('transformed "LIME.*PEAR.*PLUM")
+                  (_ "Lime.*Pear.*Plum"))
+                (string-replace "\n" " " wire))))))))))
+
+(ert-deftest emacsvox-register-jump-enables-show-point ()
+  "A jump to a marker reads the destination with point highlighting."
+  (emacsvox-test--with-register-output
+    (with-temp-buffer
+      (insert "Lime Peach")
+      (set-register ?r (copy-marker 6))
+      (let (where)
+        (cl-letf (((symbol-function 'emacsvox-speak-line)
+                   (lambda (&rest _) (push (list (point) emacsvox-show-point) where))))
+          (emacsvox-test--register-command 'jump-to-register ?r))
+        (should (equal where '((6 t))))))))
 
 (provide 'emacsvox-register-tests)
 ;;; emacsvox-register-tests.el ends here

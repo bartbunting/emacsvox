@@ -2002,9 +2002,11 @@ Apply the paste limit to the combined size, excluding padding."
                       collect (emacsvox--yank-text start end))))
         (if parts (string-join parts "\n") "Pasted hidden text")))))
 
-(defun emacsvox--present-yank (rows)
-  "Read an ordinary paste between point and mark or its separate ROWS."
-  (let* ((other (or (mark t) (point)))
+(defun emacsvox--present-yank (rows &optional module)
+  "Read the paste between point and mark or its separate ROWS.
+Use MODULE when the command identifies the source of the paste."
+  (let* ((emacsvox-aural-module (or module emacsvox-aural-module))
+         (other (or (mark t) (point)))
          (start (min other (point))) (end (max other (point))))
     (cond
      ;; A zero-width rectangle can move point to another line.
@@ -2016,22 +2018,24 @@ Apply the paste limit to the combined size, excluding padding."
       (emacsvox-aural-submit
        (if (cdr rows) (emacsvox--rectangle-yank-text rows)
          (emacsvox--yank-text start end))
-       :module (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
+       :module (or module emacsvox-aural-submission-module emacsvox-aural-module 'core)
        :occasion 'edit
        :facts '(:events (object-changed))
        :compatibility-actions (list (emacsvox-aural-compatibility-icon 'yank-object))
        :delivery-policy 'replaceable :replacement-key 'speaker
        :interruption-policy 'lane)))))
 
-(defconst emacsvox--yank-commands '(yank yank-pop yank-from-kill-ring yank-in-context))
+(defconst emacsvox--yank-commands
+  '(yank yank-pop yank-from-kill-ring yank-in-context insert-register))
 
 (defun emacsvox--advice-yank-around (original &rest arguments)
   "Collect the rows of an interactive paste and report the result once."
-  (if (not (cl-some #'ems-interactive-p emacsvox--yank-commands))
-      (apply original arguments)
-    (let ((emacsvox--yank-rows (list (current-buffer))))
-      (prog1 (apply original arguments)
-        (emacsvox--present-yank (nreverse (cdr emacsvox--yank-rows)))))))
+  (if-let* ((command (cl-find-if #'ems-interactive-p emacsvox--yank-commands)))
+      (let ((emacsvox--yank-rows (list (current-buffer))))
+        (prog1 (apply original arguments)
+          (emacsvox--present-yank (nreverse (cdr emacsvox--yank-rows))
+                                  (and (eq command 'insert-register) 'register))))
+    (apply original arguments)))
 
 (dolist (command emacsvox--yank-commands)
   (advice-add command :around #'emacsvox--advice-yank-around '((name . emacsvox))))
@@ -2407,13 +2411,6 @@ the speech properties of matching text, leaving folds with the source."
     "Speak the inserted parentheses and cue the opened object."
   (emacsvox-speak-line)
   (emacsvox-icon 'open-object))
-
-(emacsvox-advice--define-interactive-after-advice
-    (insert-register)
-    "Cue inserted register text and speak its first line."
-  (let ((emacsvox-show-point t))
-    (emacsvox-icon 'yank-object)
-    (emacsvox-speak-line)))
 
 (defun emacsvox--advice-window-configuration-to-register-after
     (register &rest _)
