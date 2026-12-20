@@ -46,7 +46,8 @@ The [[*Visibility review checks][visibility review checks]] cover the changes th
 The [[*Limits and acceptance][listening checks]] remain open.
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Start with
-   [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][files, buffers and bookmarks]]. Check [[*Ibuffer names and copies][Ibuffer]] marks, saves and copies.
+   [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][files, buffers and bookmarks]]. Check bookmarks and file actions.
+   Revisit the open choices for [[*Ibuffer names and copies][Ibuffer]], [[*BS and Buffer Menu][BS and Buffer Menu]].
    In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], revisit [[*Embark results][Embark actions]], [[*Popup menus][Popup]],
    [[*Marginalia annotations][Marginalia]], [[*Helm decisions to revisit][Helm marks and actions]] and [[*Reading Consult choices and destinations][Consult previews]]. Continue
    with everyday speech, documents and communication, then
@@ -3036,12 +3037,54 @@ newly public title and an Embark export. All 22 Ibuffer tests
 passed on Emacs 30.2 and 31.0.90 and with Emacs 31 byte-code.
 (=e5d26fd82=)
 
+~S~ counted all marked buffers as saved, including files that
+needed no write. Count completed writes and give Save only when
+at least one finished. Check the disk contents after a second
+save and after a save hook makes a fresh edit. (=aef7a2722=)
+
+Copying a buffer name lost the title mask. Keep it on the spoken
+name, the message log and subsequent paste. Checks include
+appending to a kill, a copy filter, marked rows and both directions
+of a numeric prefix. All 26 Ibuffer tests passed on Emacs 30.2
+and 31.0.90 and with Emacs 31 byte-code. (=0f77fa701=)
+
 ~w~ counts marks even if a marked buffer has no file. It can say
 zero after copying a filename, play Delete on a copy and confirm
 a declined copy. Check positive and negative counts and both name
 copy commands. Decide between reading the saved names and giving
 a count. Check the path column separately when its filename is
 identical to a protected buffer name.
+
+On a group heading with no marks, plain Ibuffer can copy its own
+name or fail to copy a filename. Decide how to handle that case.
+Revisit mark totals and the wording for a save with no writes.
+
+** BS and Buffer Menu
+
+BS read its own mode for every row. Buffer Menu could read a Lisp
+form as a mode name. Format the label in the target buffer and
+keep explicit title masks in both summaries and printed rows.
+Selection in BS keeps the full mode label and its voices. (=e13318eb6=)
+
+BS cycling spoke a list of other buffers before the destination.
+Keep that list on screen and speak the destination once. The
+temporary preview now describes the returned window and handles
+a suppressed display. A second save of a clean buffer no longer
+plays Save. (=e97c30026=, =6fececaa0=)
+
+Check for a live window and a real entry before reading either
+list. A mark on the last row, a files-only list with no files or
+deleting the final BS entry could raise a speech error. All 24
+tests passed in graphical Emacs 30.2 and 31.0.90 and with Emacs
+31 byte-code. (=82946f58d=)
+
+Decide on empty and boundary messages and how to identify the
+buffer marked before point moves. A Buffer Menu mark for saving
+or deletion still sounds like the completed action. Recheck ~x~
+when saving does nothing or a buffer refuses to close. Compare
+the three entry commands. ~M-x buffer-menu~ claims a different
+window even when it uses the current one. Speech bindings depend
+on whether you opened the list with ~C-x C-b~ earlier.
 
 ** Declining to close a buffer
 

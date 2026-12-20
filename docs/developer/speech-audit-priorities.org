@@ -7,10 +7,10 @@
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 21 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
 Work through these three groups first, in order.
 
-- [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Continue with [[*Completion and choice][completion and choice]]. Compare
-  the visible choice with what ~TAB~ inserts and ~RET~ accepts. Check
-  rapid repeats, interruptions and replay. Then cover files, prompts,
-  editing, search, presentation rules, voices and sounds.
+- [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Continue with [[*Files, buffers and bookmarks][files, buffers and bookmarks]].
+  Revisit the open [[*Completion and choice][completion choices]]. Check prompts, rapid
+  repeats, interruptions and replay. Then cover editing, search,
+  presentation rules, voices and sounds.
 - [[*3. Other documents and communication][Group 3, documents and communication]]. Check tables and structured
   text, mail, chat, web pages, feeds and reading tools.
 - [[*4. Development, navigation and settings][Group 4, development, navigation and settings]]. Check diagnostics,
@@ -109,16 +109,17 @@ Check =flyspell=.
 
 ** Files, buffers and bookmarks
 
-The [[file:speech-audit-2.org::*Ibuffer names and copies][Ibuffer checks]] cover title masks and clipped rows. Continue
-with filename and buffer name copies, marks, saves and refusals.
+The [[file:speech-audit-2.org::*Ibuffer names and copies][Ibuffer checks]] cover title masks, name copies and save counts.
+The [[file:speech-audit-2.org::*BS and Buffer Menu][buffer list checks]] cover rows, previews, cycling and empty lists.
+Continue with bookmarks, filename copies, marks and refusals.
 Compare the selected name with the object actually renamed, removed,
 opened or restored. Try declined confirmations, read-only buffers,
 missing files, duplicate names and empty lists. Include remote
 listings and large numeric prefixes.
 
-Recheck changes in =dired=, =buff-menu=, =ibuffer=.
+Recheck changes in =dired=, =buff-menu=, =ibuffer=, =bs=.
 
-Also check =wdired=, =bs=, =bookmark=, =desktop=, =arc=, =tar=,
+Also check =wdired=, =bookmark=, =desktop=, =arc=, =tar=,
 =ffap=, =ffip=, =ebuku=.
 
 ** EPUB shelves
