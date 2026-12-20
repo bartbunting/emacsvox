@@ -136,6 +136,44 @@
 (declare-function emacsvox--restore-inserted-voices
                   "emacsvox-advice-editing" (start end source))
 
+(declare-function emacsvox-advice-completion--typed-text
+                  "emacsvox-advice-completion" (word start end))
+
+(defvar emacsvox-replace--template nil
+  "Text and speech marks from the current replacement prompt.")
+
+(defun emacsvox-replace--template-input ()
+  "Keep speech marks on the replacement entered in this minibuffer.
+A recalled search and replacement pair uses just one prompt."
+  (let* ((start (minibuffer-prompt-end))
+         (end (point-max))
+         (sep (text-property-any start end 'separator t))
+         (from (if sep (next-single-property-change sep 'separator nil end) start)))
+    (emacsvox--text-for-insertion
+     (emacsvox-advice-completion--typed-text
+      (buffer-substring-no-properties from end) from end))))
+
+(defun emacsvox-replace--read-template (original &rest arguments)
+  "Observe the input before ORIGINAL strips properties from the replacement.
+Pass ARGUMENTS to the usual reader.  Ignore nested prompts."
+  (let* ((depth (1+ (minibuffer-depth)))
+         (emacsvox-replace--template nil)
+         (minibuffer-exit-hook
+          (cons (lambda ()
+                  (when (= depth (minibuffer-depth))
+                    (setq emacsvox-replace--template (emacsvox-replace--template-input))))
+                minibuffer-exit-hook)))
+    (apply original arguments)))
+
+(defun emacsvox-replace--mark-template (args)
+  "Restore the speech marks on a matching replacement in ARGS.
+Emacs compiles the same string it just saved in replacement history.
+Keep it readable on recall without carrying display or editing properties."
+  (when (and emacsvox-replace--template (equal (car args) emacsvox-replace--template))
+    (pcase-dolist (`(,start ,end ,props) (object-intervals emacsvox-replace--template))
+      (when props (add-text-properties start end props (car args)))))
+  args)
+
 (defun emacsvox-replace--annotated-match-p (data)
   "Return non-nil if DATA can contain masks or explicit voices."
   (let ((start (car data)) (end (cadr data)))

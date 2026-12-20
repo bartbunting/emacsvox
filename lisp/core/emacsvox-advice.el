@@ -102,6 +102,13 @@ DOCSTRING and BODY define the feedback function for each command."
 
 (require 'emacsvox-advice-search)
 
+(advice-add 'query-replace-read-from :around #'emacsvox-replace--read-template
+            '((name . emacsvox)))
+(advice-add 'query-replace-read-to :around #'emacsvox-replace--read-template
+            '((name . emacsvox)))
+(advice-add 'query-replace-compile-replacement :filter-args
+            #'emacsvox-replace--mark-template '((name . emacsvox)))
+
 (advice-add
  'perform-replace :around #'emacsvox--advice-perform-replace-around
  '((name . emacsvox)))

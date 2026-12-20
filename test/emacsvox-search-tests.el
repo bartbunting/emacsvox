@@ -19,6 +19,9 @@
 
 (defconst emacsvox-test--replace-direct-advice
   '((funcall-interactively :around emacsvox-search--interactive-around)
+    (query-replace-read-from :around emacsvox-replace--read-template)
+    (query-replace-read-to :around emacsvox-replace--read-template)
+    (query-replace-compile-replacement :filter-args emacsvox-replace--mark-template)
     (perform-replace :around emacsvox--advice-perform-replace-around)
     (replace-match-maybe-edit :around emacsvox-replace--copy-around)
     (replace-highlight :after emacsvox--advice-replace-highlight-after)
@@ -2045,6 +2048,74 @@
             (should-not (plist-get (voice-setup-face-mapping-diagnostic 'query-replace)
                                    :conflict))))
       (delete-process tts-speaker-process))))
+
+(defun emacsvox-test--replace-template (command kind keys &optional recalled)
+  "Run COMMAND with KEYS and check the inserted text and speech.
+KIND marks one word of the replacement.  RECALLED uses a saved pair."
+  (unless (display-graphic-p) (ert-skip "Needs a graphical minibuffer"))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (buffer-enable-undo)
+      (setq-local voice-lock-mode t emacsvox-speak-messages t)
+      (insert "Start gold here.\nAnd gold there.\n")
+      (goto-char (point-min))
+      (let* ((word (pcase kind
+                     ('secret (propertize "pearl" 'secret t))
+                     ('password (propertize "pearl" 'emacsvox-aural--password-source 'hidden))
+                     ((or 'voice-animate 'inaudible) (propertize "pearl" 'personality kind))
+                     (_ (propertize "pearl" 'face 'bold 'help-echo "Only in the original"
+                                    'invisible 'source-fold))))
+             (template (concat "blue " word))
+             (kill-ring (list template)) (kill-ring-yank-pointer kill-ring)
+             (interprogram-cut-function nil) (interprogram-paste-function nil)
+             (query-replace-defaults (and recalled (list (cons "gold" template))))
+             (query-replace-history nil) (minibuffer-history nil)
+             (query-replace-lazy-highlight nil) (query-replace-highlight t)
+             (query-replace-show-replacement t) (emacsvox-last-message nil)
+             (emacsvox-read-char-prompt-cache nil)
+             (unread-command-events (listify-key-sequence (kbd keys)))
+             (out (emacsvox-test--command-output command)))
+        (should-not unread-command-events)
+        (goto-char (point-min))
+        (should (looking-at "Start blue pearl here\\."))
+        (let ((review (emacsvox-test--command-output #'emacsvox-speak-line)))
+          (should (string-search "blue" (car review)))
+          (should (string-search "here" (car review)))
+          (pcase kind
+            ((or 'secret 'password)
+             (when (equal (cdar query-replace-defaults) template)
+               (should (emacsvox-search--masked-p (cdar query-replace-defaults))))
+             (should (string-search "hidden" (car review)))
+             (dolist (o (list out review))
+               (dolist (s (list (car o) (nth 2 o) (nth 3 o)))
+                 (should-not (string-search "pearl" (downcase s))))))
+            ('inaudible (should-not (string-search "pearl" (car review))))
+            ('voice-animate
+             (should (eq (get-text-property 12 'personality) kind))
+             (should-not (get-text-property 17 'personality)))
+            (_
+             (should (string-search "pearl" (car review)))
+             (dolist (prop '(face help-echo invisible))
+               (should-not (get-text-property 12 prop))))))))))
+
+(ert-deftest emacsvox-query-replace-graphical-pasted-template ()
+  "Keep speech marks from the second prompt without importing formatting."
+  (dolist (kind '(secret password inaudible voice-animate formatted))
+    (ert-info ((symbol-name kind))
+      (emacsvox-test--replace-template 'query-replace kind "g o l d RET C-y RET y n")))
+  (dolist (command '(query-replace-regexp replace-string replace-regexp))
+    (ert-info ((symbol-name command))
+      (emacsvox-test--replace-template
+       command 'secret
+       (if (eq command 'query-replace-regexp) "g o l d RET C-y RET !"
+         "g o l d RET C-y RET")))))
+
+(ert-deftest emacsvox-query-replace-graphical-recalled-template ()
+  "Protect the same word whether accepting the default or recalling the pair."
+  (dolist (keys '("RET y n" "M-p RET y n"))
+    (ert-info (keys)
+      (emacsvox-test--replace-template 'query-replace 'secret keys t))))
 
 (provide 'emacsvox-search-tests)
 ;;; emacsvox-search-tests.el ends here
