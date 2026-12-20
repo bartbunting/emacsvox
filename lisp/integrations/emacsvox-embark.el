@@ -57,6 +57,58 @@
    (embark-keybinding voice-animate)
    (embark-target voice-bolden)))
 
+(defvar embark--type)
+(defvar embark-collect-mode-hook)
+(defvar embark-after-export-hook)
+(defvar emacsvox-speak--header-name)
+(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+(declare-function emacsvox-speak--remember-name "emacsvox-speak-status")
+
+(defun emacsvox-embark--title-field ()
+  "Return the protected field Embark includes in its destination name."
+  (cond
+   ((not (minibufferp))
+    (when (fboundp 'emacsvox--protect-buffer-name)
+      (let* ((name (buffer-name)) (field (emacsvox--protect-buffer-name name)))
+        (unless (eq field name) field))))
+   ((emacsvox-aural--masked-completion-p (minibuffer-prompt-end) (point-max))
+    (let ((field (minibuffer-contents-no-properties))
+          (masked (emacsvox-aural-source-substring (minibuffer-prompt-end) (point-max))))
+      (pcase-dolist (`(,from ,to ,props) (object-intervals masked))
+        (when-let* ((kind (plist-get props 'emacsvox-aural--masked-password)))
+          (put-text-property from to 'emacsvox-aural--password-source kind field)))
+      field))))
+
+(defun emacsvox-embark--remember-title (field)
+  "Restore the exact FIELD at the end of an Embark result title.
+A duplicate name may end with a number added by Emacs."
+  (when (and field (fboundp 'emacsvox-speak--remember-name))
+    (save-match-data
+      (let ((name (buffer-name)) (case-fold-search nil))
+        (when (string-match (concat (regexp-quote field) "\\*\\(?:<[0-9]+>\\)?\\'") name)
+          (setq emacsvox-speak--header-name
+                (concat (substring name 0 (match-beginning 0))
+                        field (substring name (+ (match-beginning 0) (length field)))))
+          (emacsvox-speak--remember-name emacsvox-speak--header-name))))))
+
+(defun emacsvox-embark--protect-collection (original &rest arguments)
+  "Keep source title masks when ORIGINAL collects with ARGUMENTS."
+  (if-let* ((field (emacsvox-embark--title-field)))
+      (let ((embark-collect-mode-hook
+             (cons (lambda () (emacsvox-embark--remember-title field))
+                   embark-collect-mode-hook)))
+        (apply original arguments))
+    (apply original arguments)))
+
+(defun emacsvox-embark--protect-buffer-rows (&rest _)
+  "Carry title masks on printed buffer names without changing row targets."
+  (when (and (eq embark--type 'buffer) (fboundp 'emacsvox--protect-buffer-name))
+    (dolist (entry tabulated-list-entries)
+      (when-let* ((name (car entry)) ((stringp name))
+                  (cell (aref (cadr entry) 0))
+                  ((equal name (car-safe cell))))
+        (setcar cell (emacsvox--protect-buffer-name (car cell)))))))
+
 ;;;  Advice Interactive Commands:
 
 (defun emacsvox--advice-embark-act-after (&rest _)
@@ -76,14 +128,20 @@
   (when (ems-interactive-p 'embark-collect)
     (emacsvox-icon 'open-object)
     (tts-speak
-     (format "Collected into %s" (buffer-name)))))
+     (format "Collected into %s" (emacsvox-aural--feedback-buffer-name)))))
 
-(defun emacsvox--advice-embark-export-after (&rest _)
-  "Announce export result."
-  (when (ems-interactive-p 'embark-export)
-    (emacsvox-icon 'task-done)
-    (tts-speak
-     (format "Exported to %s" (buffer-name)))))
+(defun emacsvox--advice-embark-export-around (original &rest arguments)
+  "Keep the source title masks when ORIGINAL exports with ARGUMENTS.
+Embark runs the export hook after leaving the prompt."
+  (let* ((field (emacsvox-embark--title-field))
+         (embark-after-export-hook
+          (if field (cons (lambda () (emacsvox-embark--remember-title field))
+                          embark-after-export-hook)
+            embark-after-export-hook)))
+    (prog1 (apply original arguments)
+      (when (ems-interactive-p 'embark-export)
+        (emacsvox-icon 'task-done)
+        (tts-speak (format "Exported to %s" (emacsvox-aural--feedback-buffer-name)))))))
 
 (defun emacsvox--advice-embark-become-after (&rest _)
   "Announce mode change."
@@ -92,10 +150,12 @@
     (emacsvox-speak-mode-line)))
 
 (defconst emacsvox-embark--advice
-  '((embark-act :after emacsvox--advice-embark-act-after)
+  '((embark--collect :around emacsvox-embark--protect-collection)
+    (embark-collect--format-entries :after emacsvox-embark--protect-buffer-rows)
+    (embark-act :after emacsvox--advice-embark-act-after)
     (embark-dwim :after emacsvox--advice-embark-dwim-after)
     (embark-collect :after emacsvox--advice-embark-collect-after)
-    (embark-export :after emacsvox--advice-embark-export-after)
+    (embark-export :around emacsvox--advice-embark-export-around)
     (embark-become :after emacsvox--advice-embark-become-after))
   "Current Embark targets and their native advice functions.")
 
