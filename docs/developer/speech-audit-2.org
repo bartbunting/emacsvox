@@ -52,8 +52,8 @@ The [[*Limits and acceptance][listening checks]] remain open.
    Follow up
    [[*Reviewing recorded voices][Recent Feedback and recording]], [[*Editing repeated matches][editing repeated matches]],
    [[*Templates, typing and keyboard macros][templates and macros]], [[*File choosers and Ebuku][file choosers]], [[*Browse Kill Ring][Browse Kill Ring]],
-   [[*Partly protected fields][widget Help]] and [[*Customize commands][Customize]]. Check the pending decisions for
-   [[*Forms records and fields][Forms filters]] and [[*EasyPG choices][EasyPG lists]] with disposable examples.
+   [[*Partly protected fields][widget Help]] and [[*Customize commands][Customize]]. Use disposable examples for
+   [[*EasyPG choices][EasyPG lists]]. The [[*Forms records and fields][Forms filter]] uses a separate read-only view.
    Check [[*Archive members][Archive copy failures]] before replacing an existing file.
    Revisit the open choices for [[*Bookmark windows and prompts][bookmarks]], [[*Dired names and file operations][Dired]], [[*Editing a Dired listing][Wdired]],
    [[*Ibuffer names and copies][Ibuffer]] and [[*BS and Buffer Menu][BS and Buffer Menu]].
@@ -594,14 +594,29 @@ navigation use the displayed fields, preserving the label, voice and
 field identity. A blank field could previously read the next label.
 (=ebc05b2a9=, =6a8419084=, =cd3273ce2=)
 
-Use disposable records to retest the filter. With Pear, Apple and Peach,
-run ~C-c RET~ on the second record and match Apple. The filter removes
-Apple from the data buffer but leaves it on display. Editing that stale
-record and saving replaced Peach too. The read-only view also stays
-stale. Settle whether to show matches separately or confirm removal
-before changing this command. Check deletion of the only record, which
-can report record zero after deleting it. Decide on wording for empty
-fields, empty files and record boundaries.
+The exclusion filter could remove Apple but leave it on display.
+Saving the stale record then replaced Peach too. With a control
+that filters on opening, even closing a read-only form could write
+the changes to a log already open for editing. Both paths now use
+private copies. Filter again, cancel, quit and save the original.
+Check the record, position, unsaved edits and file independently.
+(=262c08238=)
+
+Forms in Emacs 30.2 and 31.0.90 jumps to record zero after deleting
+the only row. The deleted text remains on display and another delete
+can take the count below zero. An interactive deletion now leaves an
+empty form ready for insertion. On upgrade, delete the last row in
+plain Emacs, try again and insert a new row before retiring this guard.
+Failed steps say “First record”, “Last record” or “No records”.
+An empty field reads its label and “blank”. (=7b41956e1=)
+
+Forms discards text properties while formatting and saving each row.
+Match the fields in the data file with the actual display order.
+Check a private word, a mute and a voice on an edited field, then
+filter and move between records. The view keeps those marks in
+memory. A word folded only in the source is readable in the copy.
+All 20 Forms tests passed graphically on Emacs 30 and 31 and with
+compiled Emacsvox on 31. (=f94958f54=)
 
 ** EasyPG choices
 
@@ -614,9 +629,11 @@ without reading the draft. (=0e243dd2e=, =5e7a0990d=, =22fed15a7=)
 
 In plain Emacs, open a list with three synthetic entries, mark the
 second and start another listing from the third. Earlier rows and
-marks can remain above the new results. Decide whether to start a new
-listing at the top, how to name the changed row and which sound to use
-for a switch. The checks used synthetic entries and no real keys.
+marks can remain above the new results. Start explicit listings at
+the top so Emacs replaces the old rows. Retest on upgrade. Announce
+the change and affected row before the destination. Name each switch
+and give its resulting state with the on or off sound. Use invented
+entries throughout.
 
 ** Masked widgets
 
@@ -659,9 +676,11 @@ summary together after stopping old speech. Check the field or
 button role, visibility, focus, module and the last of several fast
 moves. (=49c8891b0=, =cc968b3a4=, =418e5985a=, =90c57a5e9=)
 
-Open decisions include how much of a parent summary to read when a
-child is protected, whether to use the mapped button face for a
-plain label, and how to describe movement inside a multiline field.
+For an ordinary field, mask the marked part. Keep the whole group
+masked on parent review if it contains protected text. Use the
+widget button mapping for labels without losing emphasis or muting.
+At the end of a line, read the line at point in a multiline field
+and the field with the end cue in a single-line field.
 Check inline Help functions on Tab and a single reachable widget.
 
 ** Customize commands
@@ -683,12 +702,12 @@ Following the parent group can leave the child buffer current
 inside the command. Read the group in the selected window and
 skip the movement sound at the root. (=919055b8f=)
 
-Open decisions cover group and toolbar shortcuts and sensitive
-options. Customize displays both Bookshare and Google API keys as
-ordinary text. Opening the option can put the value in speech,
-Recent Feedback and diagnostics. Test only with dummy values.
-Help and the Emacsvox settings screen already report whether
-these options are configured.
+On entry and Meta g, check the actual group heading, or the first
+option on a page without a group heading. Meta t should reach the
+first action row. Check Open on entry and the movement sound on
+each shortcut. Customize displays the Bookshare and Google API
+keys as editable text. Keep that display and protect their values
+in speech, Recent Feedback and diagnostics. Test only with dummy values.
 
 ** Reviewing recorded voices
 
@@ -711,13 +730,15 @@ masks on the corresponding log entry, including repeated notices.
 Read words displayed in the log even if they were folded elsewhere.
 Test identical public and protected entries. (=bdde63a7a=)
 
-Check recording status on repeated requests and with messages off.
-Compare starting a command from =M-x= with a direct binding when
-recording the next command. Decide what Shift Tab and local cycling
-should announce in Details. In Agent Shell five Right presses at
-the end of input each stopped speech before the boundary message.
-At the end of the transcript they gave one message. Check the
-audible result before changing repetition.
+Read the recording status on each explicit request, even with
+messages off. Opening =M-x= can itself use an armed recording.
+Compare a direct binding. In Details, match Outline’s local heading
+and state and its whole-buffer view with one Open or Close sound.
+
+In Agent Shell, five Right presses at the end of input each stopped
+speech before the boundary message. At the end of the transcript
+they gave one message. Give each input boundary once per run of
+quick identical keys. Repeat after a pause or a different command.
 
 ** Reading beside a protected value
 
@@ -1391,10 +1412,16 @@ advice and check that marks stop at the end of the paste. Seven
 tests per chooser passed on Emacs 30 and 31 and compiled Emacs 31.
 (=89eefad7f=, =d0b7e8737=)
 
-Decide whether to read the full entry or just the displayed line on
-movement, name the boundaries and read the pasted text after =y= and =i=.
-In Ido, =C-j= on empty input can delete the previous paste. Check
-the desired action and the size limit on long pastes.
+In Ido, =C-j= on empty input could erase the previous paste. The
+command now leaves text, point, mark and undo alone and says
+“Nothing pasted”. Check free text, replacements and long entries with
+the ordinary paste confirmation and limit. (=2a1b71ae0=)
+
+Check the same paste reading on =y= and =i= while staying in the list.
+On movement and search, read just the selected entry with the usual
+size limit. In one-line mode, treat a generated line break as a line
+break and keep literal text intact. Check “First entry”, “Last entry”
+and “No entries” without a selection cue.
 
 ** Editing repeated matches
 
@@ -1402,22 +1429,28 @@ Multiple Cursors computes its count with a function. Reading it
 as a variable raised an error after the edit. Check the counts
 after additions, removals, skips, zero and negative prefixes. Check
 the result and cue in the same plan. A skip at the edge may remove
-a cursor before signalling an error. Decide whether to include that
-count and how to handle word and symbol shortcuts. (=58db4d91c=)
+a cursor before signalling an error. Include the remaining count
+in the error. Check selection sounds and counts for word and symbol
+commands too. (=58db4d91c=)
 
 Iedit dropped speech marks while quoting the selected text and
 copying it for reuse. Check a literal plus sign, case changes,
 searching invisible text, copying on exit and an identical public
-occurrence. Decide how to read regexp boundaries, failed moves,
-exit and edits that leave the matches unchanged. (=4341cc516=)
+occurrence. Read a literal word with the match count, preserving a
+deliberately entered regexp. Name the boundary, then identify the
+wrap with the destination on the next step. Check exit and unchanged
+matches. (=4341cc516=)
 
 FilterText could overwrite an unrelated draft with the same name.
 Check the source and the result buffer before reuse. Keep masks
 and explicit voices through revert. Read visible words even when
-the original was folded. A matching result with unsaved edits
-can still be replaced. Use disposable buffers until that choice
-is settled. Also check the position after revert.
-(=07ac9f110=, =2be1e584e=)
+the original was folded. (=07ac9f110=, =2be1e584e=)
+
+A second selection could still overwrite an earlier filtered result.
+Only an untouched result is reused. Edit or filter the first result
+and try again, including after clearing the modified flag. Verify that
+=r= restores the selection, moves to the first line and reads it with
+the revert sound. (=80c55b1a9=)
 
 ** Templates, typing and keyboard macros
 
@@ -1439,7 +1472,9 @@ ending a recording. An unavailable macro could sound as if it ran.
 Check the recording state, counter and inserted text, including a
 prefix that selects the second macro. Six tests passed in batch and
 graphical Emacs 30 and 31, and with compiled Emacsvox on 31.
-Decide how to distinguish appending and ignoring an empty recording.
+With message speech on, use Open with “Recording keyboard macro” or
+“Appending to keyboard macro” and Close with “Empty macro ignored”
+when there are no keys.
 (=b01e32ebd=)
 
 Tempo's old string hook no longer runs in Emacs 30 or 31. Inserting
@@ -2279,8 +2314,9 @@ directions, counts, visual replacement and named registers. All 20
 Evil tests passed graphically in Emacs 30 and 31 and with compiled
 Emacsvox on 31. (=07283c1e8=, =4779f7c8c=)
 
-Decide whether to add paste confirmation and how to order the
-marker name and line after =m a=. Check page movement and search.
+Check =p= and =P= with the usual paste confirmation and size limit.
+For =m a=, put the mark sound, line and marker name together in that
+order. Check page movement and search.
 
 ** Evil deletion
 
@@ -2298,10 +2334,12 @@ whole protected field, its description is also skipped. Indentation
 now precedes the first visible word or mask, with the column and
 tone matching Emacs. (=4c989127c=, =436a4e256=, =42bac3433=)
 
-A manual filter save overwrote unsaved edits and killed the buffer
-visiting the store in both Emacs versions. Resolve how to handle
-edits before changing the shared save helper. Check EWW marks,
-smart tabs and feeds with disposable files too.
+Saving column filters could overwrite unsaved edits and close the
+buffer visiting the settings file. The shared save helper now skips
+that save with a warning and keeps an open buffer open. Check a
+manual save, EWW’s timed save, smart tabs and feeds with disposable
+files. Verify the buffer and the file on disk on both Emacs versions.
+(=f0481e6a1=, =74a1d8b2b=)
 
 ** Screen row identity
 
@@ -4432,14 +4470,14 @@ and fold part of the other. The visible copy of the folded word is
 readable. Navigation still uses the original markers. (=4f243d09c=)
 
 On both Emacs versions, =RET= and =f= follow a contents link silently.
-The two quit commands are silent too. Older command names still
-carry their cues. Decide whether to restore these on the current
-commands. At the edges, =C-M-a= and =C-M-e= can replay the heading
-or cue an empty line. Check a zero count and both directions.
+The two quit commands are silent too. Restore the movement sound and
+line on the current commands and give Close with the destination on
+quit. Check a zero count and both directions. A failed heading step
+should say “No previous heading” or “No next heading” without a cue.
 
 =C-c C-l C-e= and =C-c C-l C-c= can describe numbering as adding
-bullets. Converting a list with no bullets can still play the item
-sound. Decide what to announce on a change and on a repeat.
+bullets. Check “Numbered list”, “Bulleted list” and “List unchanged”,
+with the item sound only on a change.
 
 ** reStructuredText conversion
 
@@ -4451,8 +4489,11 @@ The pseudo-XML preview interrupted the converter’s error. It now
 plays Done on success. Looking for a configuration file plays Done
 only when Emacs finds one. PDF and slide previews no longer announce
 success on launch. Their final status can describe temporary file
-cleanup. Decide how to announce a launch and what to read for an
-explicit configuration lookup. (=5d52c73b7=)
+cleanup. (=5d52c73b7=)
+
+Use Progress on launch and “Preview requested” with messages on.
+An explicit configuration lookup should read the path or say
+“No configuration file”.
 
 ** XML end tags
 
@@ -4473,9 +4514,9 @@ now keeps the speech marks and preserves a mute on input. (=8bf05bc4d=)
 
 In a real XML outline, hiding a section or reading its first line
 can give you only “less than”. The summary misses the title when it
-starts on another source line. Recheck against the visible title,
-not just the first and last overlays. Repeating Show All can play
-Open although nothing changed.
+starts on another source line. Check the element and visible title
+on hiding, line review and summary, keeping the fold cue on review.
+Repeating Show All can play Open although nothing changed.
 
 ** SGML and HTML edits
 
@@ -4492,11 +4533,12 @@ Automatic and direct closing now carry explicit speech marks from
 the matching opening name. Test two nested tags with identical names,
 attributes, and a mask over just part of the inner name. (=32ab02277=)
 
-Review the choice of words and sounds for showing tags, automatic
-closing and failed tag navigation. With =sgml-quick-keys= set to
-=close=, slash can insert a whole end tag while saying only “greater
-than”. The direct close command is silent. =C-c C-i= speaks two
-notices. The line reader respects tag visibility in both modes.
+With =sgml-quick-keys= set to =close=, slash can insert a whole
+end tag while saying only “greater than”. Check the inserted text
+with Close. =C-c C-i= should say “Tags shown” or “Tags hidden”,
+using Open or Close only on a change. Check “No previous tag” and
+“No next tag” without a movement cue. The direct close command is
+silent. The line reader respects tag visibility in both modes.
 
 ** Texinfo insertions
 
@@ -4506,6 +4548,68 @@ cue. In a table, the item text is spoken. =C-c C-o= has the same
 difference between an example and a table. Decide whether to read
 the inserted directive. A closing directive can have no name when
 there is no open environment.
+
+** Enriched text
+
+Decode an aligned paragraph with bold, italic and underlined words.
+The bold voice could run through the last word. The original encoded
+length could also reach into the next paragraph and unmute it. The
+automatic reading now follows current face mappings. Remove or change
+a face and recheck the same line. The manual voice command stays in
+the selection and leaves existing voices, mutes and cues intact.
+Turning the mode off no longer reactivates indentation or Voice Lock.
+(=ee0281d9a=)
+
+** AUCTeX
+
+Use AUCTeX 14.2.1 with a temporary LaTeX document. Inserting an item
+used to read the internal macro too. Opening the font list could apply
+the document position to a shorter Help page. Removing a font without
+a prefix read part of the next word. Check the command, resulting
+text and edit facts for item, macro and font commands. (=df29e998d=)
+
+Close an environment inside another with the same name. A prefix
+reopens the inner one. Both generated copies now keep explicit voices
+and masks from the matching name. A visible copy of a folded word is
+readable. Check the end line with Close in one presentation. (=a80b33fea=)
+
+The end of word command accepts Control u and a bare minus. Lacheck
+now receives a path with spaces as one argument and requires a visited
+file. Verify the argument count with a local stand-in. (=46b1dfdb0=)
+
+Check the resulting formatted selection including the font or macro
+command in both directions. After changing an environment, read its
+opening line. After closing and reopening, read both lines together.
+Check the opening and closing quote names with character echo on.
+Ordinary dollar signs should follow the same echo setting.
+
+The tie command can add tildes in an empty document and before a comma.
+Treat Control u as four ties. Replace horizontal space between adjacent
+words only, stopping at punctuation or the end of the line.
+
+** BibTeX
+
+BibTeX keeps its own field and entry history. A trip through those
+lists could turn a muted word into ordinary speech. Copy, cut, paste
+and filling a field from another entry keep explicit masks and voices
+on the words they retain. Read-only buffers can still contribute a
+copy. Check both histories with a selection of entries that use the
+same words and different voices. (=e8b865c58=, =7e01bd4d9=)
+
+Entry summaries, cross-reference completion, URL review and the source
+hint for a field could read a protected value after stripping its
+properties. Check a truncated title, year, key and URL in the message,
+queued speech, replay and diagnostics. Visible copies of ordinary folds
+remain readable. (=2d23e56f5=, =83c1c802a=)
+
+Field Help and the line could interrupt one another. Move to a new
+field with Help on and check that the hint follows the field in the
+same presentation. Trying to move from the preamble should leave the
+explanation audible on a repeat. (=e3d201bb5=)
+
+Check the field name or entry key with the actual copy, cut or paste
+action. Use the ordinary paste limit. Check filling a field from a
+neighbour with ~C-c C-p~ or ~C-c C-n~ and read the field with Paste.
 
 * Search and replacement
 
@@ -4531,10 +4635,10 @@ step no longer claims a move. Entering the builder keeps its opening
 cue. Edits use the current count without replaying old messages or
 the repeat count from Messages. (=bd628979a=, =4e86d30af=)
 
-Recheck forced updates and captured group highlighting. Decide when
-to announce invalid expressions and the end of the matches with
-messages off. Copy still uses the paste sound, including after a copy
-filter refuses the pattern. Settle the copy and refusal feedback.
+Recheck forced updates and captured group highlighting. Use “Invalid
+regexp” once when the expression becomes invalid and “No more matches”
+on each failed step. Copy still uses the paste sound, even on refusal.
+Use Copy with the saved expression or “Nothing copied” without a cue.
 
 ** Ripgrep results
 
@@ -4547,9 +4651,12 @@ failure. Checks covered plain and JSON output, errors and reruns. (=14c40b65f=)
 Saving a search names the result that was actually renamed, even
 from another buffer. Moving between files keeps the movement cue
 with the reached row and identifies the match. A backward step can
-reach a different part of the file with grouping off. Check whether
-to name the file first and give words at a quiet boundary.
+reach a different part of the file with grouping off.
 (=e881db9e1=, =c177756ea=)
+
+In grouped results, include the file before its first match. When
+rg gives no error and stays put, use “No next file”, “No previous
+file” or “No matches”.
 
 ** Dictionary lookups
 
@@ -4559,9 +4666,10 @@ cue. The dictionary and strategy choosers read their headings on
 entry. They used to announce a selection before one was made.
 Tests used synthetic server responses. (=eb9f87f70=, =90b2cd378=)
 
-Decide what a lookup should read for definitions and suggestions.
-Check custom display functions, the history key and confirmation
-after a choice when message speech is off.
+For definitions, read the word and count. For suggestions, say
+“Word not found” and give the suggestion count. Check custom display
+functions, the history key and explicit confirmation of a chosen
+dictionary or strategy even with message speech off.
 
 ** SDCV lookups
 
@@ -4578,12 +4686,16 @@ Line movement keeps the selection cue for steps across wrapped rows.
 Checks included two local StarDict dictionaries and an asynchronous
 test process on both Emacs versions. (=debdc568d=, =4dee5f5fa=)
 
-Two simultaneous full lookups can still mix results in one buffer.
-Check the premature completion sound, empty results and the popup’s
-handling of spaces in dictionary names. SDCV’s optional external
-pronunciation receives the real word, including a protected one.
-The tests intercepted this separate audio path. Decide how to handle
-it before relying on protection for that output.
+Two simultaneous full lookups can mix results in one buffer.
+Keep only the latest output per destination. Let an older request
+finish quietly. Check the first dictionary and word on completion
+or “No definitions found” for an empty result. Pass each dictionary
+name and query as one argument, including spaces.
+
+SDCV’s optional external pronunciation receives the real word,
+including a protected one. The tests intercepted this separate
+audio path. Skip automatic pronunciation for explicitly protected
+queries, leaving the local lookup and display alone.
 
 ** Restarting speech during Query Replace
 
@@ -4747,8 +4859,9 @@ current visibility with the same identity used by Tab. Return and
 A real ripgrep search exposed a separate issue. After Tab folds
 a file, =n= can land inside an invisible result. Emacs moves point
 out again after the command. The movement sound remains and the
-hidden match stays silent. Decide how to handle the resulting
-visible destination and which cues should accompany file visits.
+hidden match stays silent. Keep the movement and read the visible
+destination. For Return and =o=, use Open with the destination line
+or “No result here” without the sound.
 
 ** Occur listings
 
@@ -4765,10 +4878,10 @@ A term pasted into the Occur prompt could lose its protection before
 Emacs built the list. Verify the query, matching lines, diagnostic
 records and the case with no results. (=10fad1432=)
 
-Decide how much of a literal match to read when just part of the
-query is marked. In a search for “blue pearl” with “pearl” marked,
-a whole line can still say “hidden text”. Test complex regular
-expressions separately.
+A search for “blue pearl” with “pearl” marked can reduce the whole
+result to “hidden text”. Keep the public words in a verified literal
+match. Check complex expressions separately and protect ambiguous
+matches.
 
 ** Collecting matching text
 
@@ -7011,9 +7124,10 @@ and the spoken choices. The input has index -1. Choices have distinct
 identities and positions, starting at zero. The same prompt in a real
 spelling check still identifies the error. (=6347e768a=)
 
-Decide whether to confirm the accepted completion and give =M-x ispell=
-the same final feedback as the buffer and region commands. With messages
-off, that entry point can leave the choices as the last thing spoken.
+Read the accepted completion with the completion sound. Give
+=M-x ispell= the same final feedback and resume keys as the buffer
+and region commands. With messages off, that entry point can leave
+the choices as the last thing spoken.
 Check =ispell-message= separately. In a draft, =x= can leave one
 region and continue to another. =X= aborts sending. Use a disposable
 draft and call the spelling command directly. No delivery is needed.
