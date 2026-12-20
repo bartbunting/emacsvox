@@ -982,6 +982,68 @@ Return a capture for each command.  Leave the final text for review."
           (should (equal '(accepted)
                          (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))))))
 
+(ert-deftest emacsvox-corfu-graphical-exact-acceptance-keeps-properties ()
+  "Confirming text that already matches should also confirm the choice's marks."
+  (save-window-excursion
+    (dolist (keys '(nil ("RET") ("TAB")))
+      (dolist (kind '(secret inaudible voice-animate))
+        (ert-info ((format "Keys %S, property %s" keys kind))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (let* ((voice-lock-mode t)
+                   (input (concat (propertize "red" 'personality 'voice-lighten) "Pear"))
+                   (word (copy-sequence "redPear"))
+                   (words (if keys (list word "redPearJam") (list word))))
+              (if (eq kind 'secret) (put-text-property 3 7 'secret t word)
+                (put-text-property 3 7 'personality kind word))
+              (let* ((steps (emacsvox-test--corfu-keys keys input words))
+                     (accepted (car (last steps)))
+                     (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+                (should (equal (buffer-string) input))
+                (should (eq (get-text-property 1 'personality) 'voice-lighten))
+                (should (string-search "/complete." (car accepted)))
+                (dolist (step (list accepted review))
+                  (should (string-search "red" (car step)))
+                  (pcase kind
+                    ('secret
+                     (should (string-search "hidden password" (car step)))
+                     (should-not (string-search "Pear" (prin1-to-string step))))
+                    ('inaudible (should-not (string-search "Pear" (car step))))
+                    (_
+                     (should (eq (get-text-property 4 'personality) kind))
+                     (should (string-search "Pear" (car step))))))))))))))
+
+(ert-deftest emacsvox-corfu-graphical-exact-acceptance-keeps-typed-masks ()
+  "Keep a mark on the input as well as a second mark on an identical choice."
+  (save-window-excursion
+    (dolist (popup '(nil t))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let* ((input (concat (propertize "red" 'secret t) "PearJam"))
+               (word (concat "redPear" (propertize "Jam" 'secret t)))
+               (steps (emacsvox-test--corfu-keys
+                       (when popup '("RET")) input (if popup (list word "redPearJams") (list word))))
+               (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+          (should (equal input (buffer-string)))
+          (should (get-text-property 1 'secret))
+          (should (string-search "Pear" (car review)))
+          (dolist (secret '("red" "Jam"))
+            (should-not (string-search secret (car review))))
+          (dolist (step steps) (should-not (nth 1 step))))))))
+
+(ert-deftest emacsvox-corfu-graphical-exact-preview-leaves-typed-text-alone ()
+  "A highlighted match in a popup does not confirm a choice."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((voice-lock-mode t)
+             (word (concat "red" (propertize "Pear" 'secret t 'personality 'inaudible)))
+             (steps (emacsvox-test--corfu-keys '("<f6>") "redPear" (list word "redPearJam"))))
+        (should (string-search "hidden password" (caar steps)))
+        (should (string-search "redPear" (car (nth 1 steps))))
+        (should (string-search "redPear" (car (emacsvox-test--command-output
+                                             #'emacsvox-speak-line))))))))
+
 (ert-deftest emacsvox-corfu-graphical-shared-voices ()
   "Use the shared voices only until you accept a particular candidate."
   (save-window-excursion

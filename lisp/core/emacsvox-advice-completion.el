@@ -766,6 +766,16 @@ only where all the words agree.  Leave the original choices intact."
                   (emacsvox-advice-completion--shared-voices text items))))
       text))
 
+(defun emacsvox-advice-completion--restore-result (beg end text input)
+  "Apply masks and voices from TEXT and reused INPUT to the result at BEG to END."
+  (unless (minibufferp)
+    (emacsvox-advice-completion--clear-voices beg end)
+    (emacsvox-advice-completion--restore-voices
+     (emacsvox-advice-completion--voice-source text) beg end)
+    (when input (emacsvox-advice-completion--restore-input input beg end))
+    (emacsvox-advice-completion--remember-voices input beg end))
+  (emacsvox-advice-completion--restore-choice text beg))
+
 (defun emacsvox-advice-completion--protect-replacement (original beg end text)
   "Keep explicit masks and voices on the completion after insertion.
 ORIGINAL replaces BEG through END with TEXT and strips its properties."
@@ -783,15 +793,7 @@ ORIGINAL replaces BEG through END with TEXT and strips its properties."
     (let ((input (and (not (minibufferp)) (< beg end) (buffer-substring beg end))))
       (when input (emacsvox-advice-completion--clear-voices beg end input))
       (prog1 (funcall original beg end text)
-        ;; Completion removes the choice's properties.  Keep its explicit
-        ;; voices in the document, then restore those on reused input.
-        (unless (minibufferp)
-          (emacsvox-advice-completion--clear-voices beg (point))
-          (emacsvox-advice-completion--restore-voices
-           (emacsvox-advice-completion--voice-source text) beg (point))
-          (when input (emacsvox-advice-completion--restore-input input beg (point)))
-          (emacsvox-advice-completion--remember-voices input beg (point)))
-        (emacsvox-advice-completion--restore-choice text beg)
+        (emacsvox-advice-completion--restore-result beg (point) text input)
         (when (and (minibufferp) (bound-and-true-p emacsvox--protected-completion-default))
           (emacsvox--protect-default-input (not (eq emacsvox--completion-choice 'pending))))))))
 
