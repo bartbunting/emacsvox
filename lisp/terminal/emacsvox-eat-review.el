@@ -102,15 +102,18 @@
      (mapcar #'emacsvox-eat-review--copy-data (append value nil))))
    (t value)))
 
-(defun emacsvox-eat--ensure-review-context (&optional inspect)
+(defun emacsvox-eat--ensure-review-context (&optional inspect keep-stream)
   "Check for a reviewable terminal and give inspection priority.
-When supplied, call INSPECT before cancelling pending results."
+Call INSPECT before cancelling pending results.  With KEEP-STREAM,
+withdraw just the pending report so later output can still follow."
   (unless (emacsvox-eat--terminal-buffer-p)
     (user-error "Open an EAT or Ghostel terminal first"))
   (when emacsvox-eat--secure-input-active-p
     (user-error "Terminal review is unavailable during secure input"))
   (prog1 (when inspect (funcall inspect))
-    (emacsvox-eat--interrupt-interaction)))
+    (if keep-stream
+        (emacsvox-terminal--cancel-program)
+      (emacsvox-eat--interrupt-interaction))))
 
 (defun emacsvox-eat--review-facts (&optional operation)
   "Return semantic facts for explicit terminal review of OPERATION."
@@ -156,7 +159,9 @@ In frozen review read the status captured with that screen."
   (interactive)
   (if-let* ((status (if (derived-mode-p 'emacsvox-eat-review-mode)
                         emacsvox-eat-review--status
-                      (emacsvox-eat--ensure-review-context #'emacsvox-eat--review-status)))
+                      (emacsvox-eat--ensure-review-context
+                       #'emacsvox-eat--review-status
+                       (eq (plist-get emacsvox-terminal--program :state) 'working))))
             (content (emacsvox-eat--bounded-review-output (list status))))
       (emacsvox-eat--submit-review
        (concat "Retained terminal status: " content) 'output-navigation)

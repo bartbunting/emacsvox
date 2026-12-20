@@ -61,14 +61,9 @@ producer must never create an unbounded queue in the process filter."
                     text)))
 
 (defun emacsvox-eat--percentage-status-p (text)
-  "Whether TEXT is just a percentage, optionally labelled as progress."
-  (let ((case-fold-search t))
-    (string-match-p
-     (rx string-start (* blank) (? "progress" (? ":") (+ blank))
-         (or (seq "[" (* blank) (+ digit) (? "." (+ digit)) "%" (* blank) "]")
-             (seq (+ digit) (? "." (+ digit)) "%"))
-         (* blank) string-end)
-     text)))
+  "Whether TEXT is a numeric status row without a graphical meter."
+  (when-let* ((reading (emacsvox-terminal--read-percentage text)))
+    (not (plist-get reading :bar))))
 
 (defconst emacsvox-eat--progress-fill
   (rx (>= 3 (any "#=.█▓▒░▏▎▍▌▋▊▉-")) (* (any "#=.> █▓▒░▏▎▍▌▋▊▉-")) (or "]" "|"))
@@ -81,6 +76,37 @@ Keep plain percentages, completion messages and questions audible."
        (string-match-p (rx digit "%") line)
        (string-match-p (concat (rx (or "[" "|") (* blank)) emacsvox-eat--progress-fill) line)
        (not (emacsvox-eat--question-ending-p line))))
+
+(defconst emacsvox-terminal--progress-line
+  (let ((bar (concat (rx (any "[|") (* blank)) emacsvox-eat--progress-fill)))
+    (rx-to-string
+     `(seq string-start (* blank)
+           (? (group (or "progress" (seq (** 1 24 alpha) "ing"))) (? ":") (+ blank))
+           (? (group (regexp ,bar)) (* blank))
+           (? (group "[") (* blank))
+           (group (** 1 3 digit) (? "." (** 1 6 digit))) "%"
+           (? (* blank) (group "]"))
+           (* blank) (? (group (regexp ,bar)) (* blank)) string-end)))
+  "A whole progress row.  Other words or a question remain ordinary output.")
+
+(defun emacsvox-terminal--read-percentage (line)
+  "Return the stage and percentage from LINE, omitting graphical fill."
+  (when (and line (< (length line) 1024) (string-search "%" line))
+    (save-match-data
+      (let ((case-fold-search t))
+        (when (string-match emacsvox-terminal--progress-line line)
+          (let ((stage (match-string 1 line))
+                (bar (or (match-string 2 line) (match-string 6 line)))
+                (percent (string-to-number (match-string 4 line))))
+            (when (and (<= percent 100)
+                       (eq (null (match-beginning 3)) (null (match-beginning 5)))
+                       (not (and (match-beginning 2) (match-beginning 6)))
+                       (or (not bar)
+                           (= (aref bar (1- (length bar))) (if (= (aref bar 0) ?\[) ?\] ?|))))
+              (list :state 'working :progress percent
+                    :stage (unless (or (null stage) (equal (downcase stage) "progress"))
+                             stage)
+                    :bar (and bar t)))))))))
 
 (defun emacsvox-eat--with-output-notices (text truncated omitted)
   "Add notices to TEXT for TRUNCATED content and OMITTED lines."

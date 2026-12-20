@@ -221,6 +221,62 @@ After clear, only the first application row can contain text."
        (emacsvox-eat--alternate-feedback-p 'automatic area)
        (emacsvox-eat--same-area-p (emacsvox-eat--application-area before) area)))
 
+(defun emacsvox-eat--progress-row (screen old row)
+  "Read a changed, unconcealed progress ROW in SCREEN relative to OLD."
+  (when-let* ((line (nth row (plist-get screen :rows)))
+              ((not (equal line (nth row old))))
+              (reading (emacsvox-terminal--read-percentage line))
+              (start (emacsvox-eat--snapshot-row-start screen row))
+              ((not (emacsvox-eat--snapshot-range-concealed-p
+                     screen start (+ start (length line))))))
+    (append (list :row row) reading)))
+
+(defun emacsvox-eat--reserved-meter (screen old cursor bottom)
+  "Check for one changed bar between CURSOR and exclusive BOTTOM.
+Some programs leave blank lines around a reserved progress bar."
+  (let (reading)
+    (cl-loop for line in (nthcdr (1+ cursor) (plist-get screen :rows))
+             for row from (1+ cursor) below bottom
+             unless (string-blank-p line)
+             do (when reading (cl-return nil))
+             (setq reading (emacsvox-eat--progress-row screen old row))
+             (unless (plist-get reading :bar) (cl-return nil))
+             finally return reading)))
+
+(defun emacsvox-eat--shell-progress (diff screen status)
+  "Look for progress at the cursor or in a reserved bottom row.
+Require a new output row or a confirmed STATUS in DIFF on SCREEN.
+In a multiplexer,
+verify the same command and pane as for a completed line.  A percentage
+in a status bar, input echo or neighbouring pane cannot claim a result."
+  (when-let* (((plist-get diff :text-changed))
+              ((not (or (plist-get diff :size-changed)
+                        (plist-get diff :alternate-screen-changed)
+                        (plist-get diff :prompt-output)
+                        (plist-get screen :mux-control) (plist-get screen :reader-field)
+                        (eq (plist-get screen :cursor-type) :invisible))))
+              (end (plist-get screen :cursor-row))
+              (old (plist-get diff :old-rows))
+              (area (emacsvox-eat--application-area screen))
+              (bottom (plist-get area :bottom))
+              (reading (or (emacsvox-eat--progress-row screen old end)
+                           (emacsvox-eat--reserved-meter screen old end bottom))))
+    ;; The main grid tracks echoes with an input marker.  A multiplexer
+    ;; can keep that marker for the entire command.  Require its visible
+    ;; submission above the cursor instead.
+    (if (plist-get screen :alternate-screen)
+        (when-let* ((before emacsvox-eat--alternate-submission)
+                    ((emacsvox-eat--running-area-p before screen area))
+                    (row (emacsvox-eat--reply-boundary before screen area))
+                    ((< row end))
+                    ((not (emacsvox-eat--divided-area-p
+                           screen area (list (nth end (plist-get screen :rows)))))))
+          reading)
+      (when (and (not (plist-get diff :user-input))
+                 (or (plist-get diff :output-observed)
+                     (and (= end (plist-get reading :row)) status)))
+        reading))))
+
 (defun emacsvox-eat--confirmed-echo-p (before after area row)
   "Check the complete command at ROW and its returning prompt in AREA.
 After a short document scrolls away, the echo can be the only

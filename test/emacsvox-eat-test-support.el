@@ -208,6 +208,7 @@ Leave any EARLIER output pending when the paste arrives."
                     (emacsvox-eat-test--process-chunks event)
                     (emacsvox-eat-test--finish-screen-burst))
                    (t (eat-self-input 1 event))))
+                (when emacsvox-terminal--program-timer (emacsvox-terminal--finish-program))
                 (nreverse speech)))
           (emacsvox-eat--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
@@ -573,16 +574,15 @@ Override the Item header with ITEM for a partial redraw."
   "Return automatic speech from real renderer CHUNKS before SCROLLBACK trim.
 INITIAL defaults to a submitted command.  Collection uses actual EAT markers;
 only window eligibility and the final speech sink are stubbed here.
-A nil element in CHUNKS finishes the current burst before later output."
+A nil element in CHUNKS allows the current burst and its timers to settle."
   (with-temp-buffer
     (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
           (eat-term-scrollback-size scrollback)
           spoken)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--foreground-p)
-                     (lambda () t))
-                    ((symbol-function 'emacsvox-eat--following-live-p)
-                     (lambda () t))
+          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p) (lambda () t))
+                    ((symbol-function 'emacsvox-eat--foreground-p) (lambda () t))
+                    ((symbol-function 'emacsvox-eat--following-live-p) (lambda () t))
                     ((symbol-function 'emacsvox-eat--submit)
                      (lambda (content &rest _) (push content spoken))))
             (eat-term-resize eat-terminal 40 5)
@@ -598,9 +598,11 @@ A nil element in CHUNKS finishes the current burst before later output."
                     (eat-term-process-output eat-terminal chunk)
                     (eat-term-redisplay eat-terminal)
                     (emacsvox-eat--observe-screen))
-                (emacsvox-eat-test--finish-screen-burst)))
+                (emacsvox-eat-test--finish-screen-burst)
+                (when emacsvox-terminal--program-timer (emacsvox-terminal--finish-program))))
             (emacsvox-eat-test--finish-screen-burst)
             (nreverse spoken))
+        (emacsvox-terminal--clear-program)
         (emacsvox-eat--cancel-quiescence)
         (emacsvox-eat--clear-output-frontier)
         (when (eat-term-live-p eat-terminal) (eat-term-delete eat-terminal))))))

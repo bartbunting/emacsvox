@@ -71,111 +71,115 @@ commit the answer boundary before allowing further shell output."
         (emacsvox-eat--expect-shell-reply emacsvox-eat--screen-snapshot)
         (emacsvox-terminal--record-question (emacsvox-eat--question-text screen question))))))
 
+(defun emacsvox-eat--ordinary-output (diff snapshot)
+  "Present ordinary output in DIFF and return live progress from SNAPSHOT.
+Keep every completed line, including lines above a changing meter."
+  (let* ((eligible (and emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p))
+         (fresh (not (or emacsvox-eat--interrupted-row (plist-get diff :prompt-output))))
+         (status (and fresh (emacsvox-eat--status-row diff snapshot)))
+         (meter (and eligible fresh (emacsvox-eat--running-eligible-p)
+                     (not (eq emacsvox-eat--output-skip-row-p 'protected))
+                     (emacsvox-eat--shell-progress diff (emacsvox-eat--uncovered-view snapshot) status)))
+         (output (plist-get diff :collected-output)))
+    (when (and meter output (not (plist-get snapshot :alternate-screen))
+               (eql (plist-get meter :row) (plist-get snapshot :cursor-row)))
+      (let ((tail (nth (plist-get meter :row) (plist-get snapshot :rows))))
+        (cond ((equal output tail) (setq output nil))
+              ((string-suffix-p (concat "\n" tail) output)
+               (setq output (string-remove-suffix (concat "\n" tail) output))))))
+    (cond
+     ((not emacsvox-eat-autospeak)
+      (emacsvox-eat--diagnose-output 'retained 'autospeak-off))
+     ((not eligible)
+      (emacsvox-eat--diagnose-output 'retained 'burst-ineligible))
+     ((eq emacsvox-eat-verbosity 'terse)
+      (emacsvox-eat--diagnose-output 'retained 'terse))
+     ((and status (not meter) (or (not output) (plist-get diff :unfinished-output-only)))
+      (emacsvox-eat--diagnose-output 'presentation-selected 'status)
+      (emacsvox-eat--present-status status))
+     (output
+      (emacsvox-eat--diagnose-output 'presentation-selected 'collected-output)
+      (emacsvox-eat--present-command-output output (plist-get diff :running-output)))
+     ((when-let* (((not (plist-get diff :output-observed)))
+                  (rows (emacsvox-eat--complete-output-rows diff snapshot)))
+        (emacsvox-eat--diagnose-output 'presentation-selected 'screen-output)
+        (emacsvox-eat--present-output-rows rows)
+        t))
+     (t (emacsvox-eat--diagnose-output 'retained 'no-ordinary-output)))
+    meter))
+
 (defun emacsvox-eat--screen-quiesced (diff snapshot)
-  "Retain and present the selected terminal DIFF ending at SNAPSHOT."
-  (prog1
-      (cond
-       ((when-let* ((states
-                     (emacsvox-eat--alternate-screen-transitions
-                      diff snapshot)))
-          (emacsvox-eat--cancel-completion 'reset)
-          (emacsvox-eat--cancel-deletion)
-          (emacsvox-eat--take-input-echo)
-          (emacsvox-eat--reset-feedback 'screen)
-          (emacsvox-eat--retain-screen-change diff snapshot)
-          (when (and emacsvox-eat-autospeak (not emacsvox-eat--interaction-interrupted)
-                     emacsvox-eat--automatic-feedback-allowed-p
-                     (not (emacsvox-eat--prefer-opening-result-p states diff snapshot)))
-            (emacsvox-eat--diagnose-output 'presentation-selected 'screen-transition)
-            (if-let* ((exit (plist-get diff :mux-exit)))
-                (emacsvox-eat--submit
-                 (car exit) (emacsvox-eat--facts 'command-interaction 'operation-completed)
-                 'state-change (cadr exit))
-              (emacsvox-eat--present-alternate-screen-transitions states)))
-          t))
-       ((or (plist-get snapshot :activity) (plist-get snapshot :activity-exit)
-            (plist-get diff :reader))
+  "Present DIFF ending at SNAPSHOT and return any visible progress report."
+  (let (progress)
+    (cond
+     ((when-let* ((states
+                   (emacsvox-eat--alternate-screen-transitions
+                    diff snapshot)))
+        (emacsvox-eat--cancel-completion 'reset)
+        (emacsvox-eat--cancel-deletion)
+        (emacsvox-eat--take-input-echo)
+        (emacsvox-eat--reset-feedback 'screen)
         (emacsvox-eat--retain-screen-change diff snapshot)
-        (when-let* ((emacsvox-eat-autospeak) (emacsvox-eat--automatic-feedback-allowed-p)
-                    ((not (eq emacsvox-eat-verbosity 'terse)))
-                    ((plist-get (plist-get diff :reader) :with-reply))
-                    (text (plist-get diff :collected-output)))
-          (emacsvox-eat--present-command-output text nil)))
-       ((when-let* ((deletion (plist-get diff :deletion)))
-          (emacsvox-eat--present-observed-deletion deletion snapshot))
-        (emacsvox-eat--diagnose-output 'presentation-selected 'deletion)
-        (emacsvox-eat--retain-screen-change diff snapshot))
-       ((emacsvox-eat--finish-completion snapshot))
-       ;; A question or status can include text drawn while away. Use only
-       ;; the collected continuation until the program replaces that row.
-       ((when-let* (((not (emacsvox-eat--paste-input-p)))
-                    (question (or (emacsvox-eat--question-menu-feedback
-                                   diff snapshot (emacsvox-eat--earlier-rows snapshot))
-                                  (and (not emacsvox-eat--interrupted-row)
-                                       (or (emacsvox-eat--question-input-feedback diff snapshot)
-                                           (emacsvox-eat--shell-question diff snapshot))))))
-          (emacsvox-eat--retain-screen-change diff snapshot)
-          (when (and emacsvox-eat-autospeak
-                     emacsvox-eat--automatic-feedback-allowed-p)
-            (if (eq question 'earlier-menu)
-                (emacsvox-eat--diagnose-output 'retained 'automatic-feedback-boundary)
-              (emacsvox-eat--diagnose-output 'presentation-selected 'question)
-              (emacsvox-eat--present-question question diff snapshot)))
-          t))
-       ((when-let* ((focus (plist-get diff :likely-focus)))
-          (emacsvox-eat--retain-screen-change diff snapshot)
-          (emacsvox-eat--present-likely-focus focus)
-          t))
-       ((when-let* ((row (emacsvox-eat--arrow-scroll-row diff snapshot)))
-          (emacsvox-eat--present-scroll-line row))
-        (emacsvox-eat--diagnose-output 'presentation-selected 'scroll)
-        (emacsvox-eat--retain-screen-change diff snapshot))
-       ((emacsvox-eat--main-screen-navigation-text diff snapshot)
-        (emacsvox-eat--retain-screen-change diff snapshot)
-        (emacsvox-eat--present-main-screen-navigation diff snapshot)
-        t)
-       ((emacsvox-eat--completion-current-p)
-        ;; Candidate/help output can pause on a completed row before the peer
-        ;; redraws its input.  Retain that partial screen without letting the
-        ;; ordinary output path announce it and then repeat it at completion.
-        (emacsvox-eat--retain-screen-change diff snapshot)
-        (emacsvox-eat--diagnose-output 'retained 'completion-pending))
-       (t
-        (emacsvox-eat--retain-screen-change diff snapshot)
-        (cond
-         ((not emacsvox-eat-autospeak)
-          (emacsvox-eat--diagnose-output 'retained 'autospeak-off))
-         ((not emacsvox-eat--automatic-feedback-allowed-p)
-          (emacsvox-eat--diagnose-output 'retained 'burst-ineligible))
-         ((eq emacsvox-eat-verbosity 'terse)
-          (emacsvox-eat--diagnose-output 'retained 'terse)))
-        (when (and emacsvox-eat-autospeak
+        (when (and emacsvox-eat-autospeak (not emacsvox-eat--interaction-interrupted)
                    emacsvox-eat--automatic-feedback-allowed-p
-                   (not (eq emacsvox-eat-verbosity 'terse)))
-          (cond
-           ((and (plist-get diff :unfinished-output-only)
-                 (not emacsvox-eat--interrupted-row)
-                 (not (plist-get diff :prompt-output))
-                 (emacsvox-eat--status-row diff snapshot))
-            (emacsvox-eat--diagnose-output 'presentation-selected 'status)
-            (emacsvox-eat--present-status (emacsvox-eat--status-row diff snapshot)))
-           ((plist-get diff :collected-output)
-            (emacsvox-eat--diagnose-output 'presentation-selected 'collected-output)
-            (emacsvox-eat--present-command-output
-             (plist-get diff :collected-output) (plist-get diff :running-output)))
-           ((and (not (plist-get diff :output-observed))
-                 (emacsvox-eat--complete-output-rows diff snapshot))
-            (emacsvox-eat--diagnose-output 'presentation-selected 'screen-output)
-            (let ((rows (emacsvox-eat--complete-output-rows diff snapshot)))
-              (emacsvox-eat--present-output-rows rows)))
-           (t
-            (if-let* (((not emacsvox-eat--interrupted-row))
-                      ((not (plist-get diff :prompt-output)))
-                      (status (emacsvox-eat--status-row diff snapshot)))
-                (progn
-                  (emacsvox-eat--diagnose-output 'presentation-selected 'status)
-                  (emacsvox-eat--present-status status))
-              (emacsvox-eat--diagnose-output 'retained 'no-ordinary-output)))))))
+                   (not (emacsvox-eat--prefer-opening-result-p states diff snapshot)))
+          (emacsvox-eat--diagnose-output 'presentation-selected 'screen-transition)
+          (if-let* ((exit (plist-get diff :mux-exit)))
+              (emacsvox-eat--submit
+               (car exit) (emacsvox-eat--facts 'command-interaction 'operation-completed)
+               'state-change (cadr exit))
+            (emacsvox-eat--present-alternate-screen-transitions states)))
+        t))
+     ((or (plist-get snapshot :activity) (plist-get snapshot :activity-exit)
+          (plist-get diff :reader))
+      (emacsvox-eat--retain-screen-change diff snapshot)
+      (when-let* ((emacsvox-eat-autospeak) (emacsvox-eat--automatic-feedback-allowed-p)
+                  ((not (eq emacsvox-eat-verbosity 'terse)))
+                  ((plist-get (plist-get diff :reader) :with-reply))
+                  (text (plist-get diff :collected-output)))
+        (emacsvox-eat--present-command-output text nil)))
+     ((when-let* ((deletion (plist-get diff :deletion)))
+        (emacsvox-eat--present-observed-deletion deletion snapshot))
+      (emacsvox-eat--diagnose-output 'presentation-selected 'deletion)
+      (emacsvox-eat--retain-screen-change diff snapshot))
+     ((emacsvox-eat--finish-completion snapshot))
+     ;; A question or status can include text drawn while away. Use only
+     ;; the collected continuation until the program replaces that row.
+     ((when-let* (((not (emacsvox-eat--paste-input-p)))
+                  (question (or (emacsvox-eat--question-menu-feedback
+                                 diff snapshot (emacsvox-eat--earlier-rows snapshot))
+                                (and (not emacsvox-eat--interrupted-row)
+                                     (or (emacsvox-eat--question-input-feedback diff snapshot)
+                                         (emacsvox-eat--shell-question diff snapshot))))))
+        (emacsvox-eat--retain-screen-change diff snapshot)
+        (when (and emacsvox-eat-autospeak
+                   emacsvox-eat--automatic-feedback-allowed-p)
+          (if (eq question 'earlier-menu)
+              (emacsvox-eat--diagnose-output 'retained 'automatic-feedback-boundary)
+            (emacsvox-eat--diagnose-output 'presentation-selected 'question)
+            (emacsvox-eat--present-question question diff snapshot)))
+        t))
+     ((when-let* ((focus (plist-get diff :likely-focus)))
+        (emacsvox-eat--retain-screen-change diff snapshot)
+        (emacsvox-eat--present-likely-focus focus)
+        t))
+     ((when-let* ((row (emacsvox-eat--arrow-scroll-row diff snapshot)))
+        (emacsvox-eat--present-scroll-line row))
+      (emacsvox-eat--diagnose-output 'presentation-selected 'scroll)
+      (emacsvox-eat--retain-screen-change diff snapshot))
+     ((emacsvox-eat--main-screen-navigation-text diff snapshot)
+      (emacsvox-eat--retain-screen-change diff snapshot)
+      (emacsvox-eat--present-main-screen-navigation diff snapshot)
+      t)
+     ((emacsvox-eat--completion-current-p)
+      ;; Candidate/help output can pause on a completed row before the peer
+      ;; redraws its input.  Retain that partial screen without letting the
+      ;; ordinary output path announce it and then repeat it at completion.
+      (emacsvox-eat--retain-screen-change diff snapshot)
+      (emacsvox-eat--diagnose-output 'retained 'completion-pending))
+     (t
+      (emacsvox-eat--retain-screen-change diff snapshot)
+      (setq progress (emacsvox-eat--ordinary-output diff snapshot))))
     (when (and emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p)
       (emacsvox-eat--present-reader-results
        (plist-get (plist-get diff :reader) :results) (plist-get diff :alternate-screen-changed))
@@ -183,7 +187,11 @@ commit the answer boundary before allowing further shell output."
         (emacsvox-eat--diagnose-output 'presentation-selected 'collected-output)
         (emacsvox-eat--submit text (emacsvox-eat--facts 'command-output 'command-output-received) 'continuous))
       (emacsvox-eat--present-metadata-change diff snapshot)
-      (emacsvox-eat--present-prompt-status diff))))
+      (emacsvox-eat--present-prompt-status diff))
+    ;; A reserved meter can move down as the shell prints more lines.
+    ;; Retire the old row only after looking for its replacement.
+    (unless progress (emacsvox-terminal--check-meter (plist-get snapshot :rows)))
+    progress))
 
 (defun emacsvox-eat--settle-terminal (snapshot diff prompt)
   "Resolve a live terminal change in SNAPSHOT with DIFF and optional PROMPT.
@@ -218,9 +226,9 @@ An activity can own a launch but yield an ordinary reply on the same redraw."
         (setq snapshot (emacsvox-eat--accept-reader-view snapshot result)
               diff (plist-put diff :reader result)))))
   (when prompt (emacsvox-terminal--returned-to-shell))
-  (emacsvox-eat--screen-quiesced diff snapshot)
-  (when (and prompt emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p)
-    (emacsvox-eat--present-ready-prompt prompt)))
+  (prog1 (emacsvox-eat--screen-quiesced diff snapshot)
+    (when (and prompt emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p)
+      (emacsvox-eat--present-ready-prompt prompt))))
 
 (defun emacsvox-eat--settle-position (window-origin profile-origin snapshot diff mux-request)
   "Orient the listener in SNAPSHOT after a move from WINDOW-ORIGIN.
@@ -295,7 +303,7 @@ new profile with no delivered key yet."
         (emacsvox-eat--profile-call :present result snapshot diff))))))
 
 (defun emacsvox-eat--settle-update (burst)
-  "Select a response to the completed BURST after releasing the scheduler.
+  "Select a response to BURST and return any visible progress report.
 A process can exit with output still pending.  In that case rely on the
 recorded live position instead of consulting the deleted cursor."
   (let* ((diff (plist-get burst :diff))
@@ -326,18 +334,21 @@ recorded live position instead of consulting the deleted cursor."
       (let ((live (if terminal-exiting-p (plist-get burst :live) (emacsvox-eat--following-live-p))))
         (cond
          ((and live window-origin (not terminal-exiting-p) (not alternate-screen-transitions))
-          (emacsvox-eat--settle-position window-origin profile-origin snapshot diff mux-request))
+          (emacsvox-eat--settle-position window-origin profile-origin snapshot diff mux-request)
+          nil)
          ((and (emacsvox-eat--profile-reader)
                (or profile-origin (null alternate-screen-transitions)
                    (not (plist-get snapshot :alternate-screen))
                    (plist-get (emacsvox-eat--profile-evidence) :resuming)))
           (emacsvox-eat--settle-profile baseline snapshot diff prompt live
                            (and live (eq profile-origin 'terminal)
-                                (not (plist-get (emacsvox-eat--profile-evidence) :input)))))
+                                (not (plist-get (emacsvox-eat--profile-evidence) :input))))
+          nil)
          (live (emacsvox-eat--settle-terminal snapshot diff prompt))
          (t
           (emacsvox-eat--retain-screen-change diff snapshot)
-          (emacsvox-eat--diagnose-output 'retained 'reviewing-scrollback)))))))
+          (emacsvox-eat--diagnose-output 'retained 'reviewing-scrollback)
+          nil))))))
 
 (provide 'emacsvox-eat-decision)
 ;;; emacsvox-eat-decision.el ends here

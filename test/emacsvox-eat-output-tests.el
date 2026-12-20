@@ -734,6 +734,15 @@
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
+(ert-deftest emacsvox-eat-progress-line-syntax ()
+  "Recognise a whole meter without consuming explanations or questions."
+  (dolist (line '("35%" " Progress: [ 35%] " "35%|███   |" "[===... ] 35%" "Uploading 35.0%"))
+    (should (= (plist-get (emacsvox-terminal--read-percentage line) :progress) 35)))
+  (dolist (line '("Save 50%" "100% completed" "90% [###..] Resume? " "42% used"
+                  "Progress [25%" "25%]" "Progress 50% [###.." "|#####] 27%"
+                  "Progress 101%" "0.5% [###] 90%" "9% [lib]" "host$ 20%"))
+    (should-not (emacsvox-terminal--read-percentage line))))
+
 (ert-deftest emacsvox-eat-progress-fixture-coalesces-real-rewrites ()
   "Real carriage-return progress is replaceable, throttled, and final-aware."
   (with-temp-buffer
@@ -759,14 +768,16 @@
             (setq now 100.5)
             (emacsvox-eat-test--deliver-screen
              eat-terminal "\rProgress 20%")
-            (should (equal emacsvox-eat--last-status-text "Progress 20%"))
+            (should (equal (emacsvox-eat--review-status) "20 percent"))
             (setq now 100.6)
             (emacsvox-eat-test--deliver-screen
              eat-terminal "\rProgress 100%")
+            (should emacsvox-terminal--program-timer)
+            (emacsvox-terminal--finish-program)
             (setq submissions (nreverse submissions))
             (should
              (equal (mapcar #'car submissions)
-                    '("Progress 10%" "Progress 100%")))
+                    '("10 percent" "100 percent")))
             (dolist (submission submissions)
               (should
                (eq (plist-get (cadr submission) :delivery-policy)
@@ -807,6 +818,7 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
             (emacsvox-eat--install-prompt-observer)
             (dolist (chunk chunks)
               (emacsvox-eat-test--deliver-screen eat-terminal chunk))
+            (when emacsvox-terminal--program-timer (emacsvox-terminal--finish-program))
             (list :events (nreverse events) :prompt emacsvox-eat--last-prompt))
         (emacsvox-eat--clear-transient-state)
         (eat-term-delete eat-terminal)))))
@@ -937,7 +949,7 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
   (let* ((result (emacsvox-eat-test--prompt-output
                   '("\r\nProgress 10%" "\rProgress 100%")))
          (event (cadr (plist-get result :events))))
-    (should (equal (car event) "Progress 100%"))
+    (should (equal (car event) "100 percent"))
     (should (eq (plist-get (cdr event) :delivery-policy) 'replaceable))))
 
 (ert-deftest emacsvox-eat-prompt-bash-integration-reads-prompt-after-output ()

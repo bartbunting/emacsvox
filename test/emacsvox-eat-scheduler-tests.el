@@ -771,8 +771,8 @@
   "Recognising status or a question cannot replay an earlier silent prefix."
   (dolist (case '(("Earlier " "20%" "20%")
                   ("? Earlier " "name: " "name: ")
-                  ("Earlier " "\r\e[KProgress 20%" "Progress 20%")
-                  ("Earlier " "\rProgress 20%" "Progress 20%")
+                  ("Earlier " "\r\e[KProgress 20%" "20 percent")
+                  ("Earlier " "\rProgress 20%" "20 percent")
                   ("? Earlier " "\r\e[K? Fresh: " "Fresh:")
                   ("Earlier " "\r\nQuestion? " "Question? ")))
     (save-window-excursion

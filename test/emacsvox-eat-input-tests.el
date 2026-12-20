@@ -162,7 +162,7 @@
       (dolist (keyboard '(nil t))
         (should (equal (emacsvox-eat-test--paste-output text events keyboard)
                        (list (if keyboard text "Pasted clipboard input")
-                             "Progress 40%" "Progress 100%")))))))
+                             "40 percent" "100 percent")))))))
 
 (ert-deftest emacsvox-eat-multiline-paste-echo-stays-out-of-output ()
   "Only a visible match can exclude further pasted lines from output."

@@ -152,6 +152,35 @@
                            "First column, PID")))
           (ghostel-end-terminal))))))
 
+(ert-deftest emacsvox-ghostel-native-visible-progress ()
+  "Follow a running command through explicit review in all three layouts."
+  (dolist (status (list nil "[0] 0:shell*" (concat "\e[7m" (format "%-40s" "0 shell") "\e[m")))
+    (ert-info ((format "Status %S" status))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (let ((emacsvox-eat-autospeak t) (emacsvox-eat-verbosity 'normal) speech)
+            (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                       (lambda (text &rest _) (push text speech))))
+              (ghostel-make-terminal (current-buffer) :size '(40 . 8) :send #'ignore)
+              (emacsvox-ghostel-test--render
+               (concat (when status (concat "\e[?1049h\e[8;1H" status "\e[H")) "host$ "))
+              (execute-kbd-macro "build")
+              (emacsvox-ghostel-test--render "build")
+              (execute-kbd-macro (kbd "RET"))
+              (setq speech nil)
+              (emacsvox-ghostel-test--render "\r\nProgress 10%")
+              (emacsvox-ghostel-test--render "\rProgress 12%")
+              (execute-kbd-macro (kbd "C-e q t"))
+              (emacsvox-ghostel-test--render "\r\e[KProgress: [ 40%] [####......]")
+              (should emacsvox-terminal--program-timer)
+              (emacsvox-terminal--finish-program)
+              (emacsvox-ghostel-test--render "\r\e[KContinue? ")
+              (should (equal (reverse speech)
+                             (list "10 percent" "Retained terminal status: 12 percent"
+                                   "40 percent" (if status "Continue?" "Continue? "))))
+              (ghostel-end-terminal))))))))
+
 (defun emacsvox-ghostel-test--wait-for-report ()
   "Let Ghostel's paint and the report callback finish, even across a GC."
   (let ((deadline (+ (float-time) 3)))

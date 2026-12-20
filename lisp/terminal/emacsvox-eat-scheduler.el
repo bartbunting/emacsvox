@@ -151,7 +151,10 @@ TERMINAL-EXITING-P selects the last recorded live position."
       (when (and emacsvox-eat--quiescence-timer
                  (= generation emacsvox-eat--generation)
                  (= serial emacsvox-eat--update-serial))
-        (emacsvox-eat--settle-update (emacsvox-eat--take-update terminal-exiting-p))))))
+        (when-let* ((reading (emacsvox-eat--settle-update
+                              (emacsvox-eat--take-update terminal-exiting-p)))
+                    ((not terminal-exiting-p)))
+          (emacsvox-terminal--schedule-program (emacsvox-terminal--record-meter reading) nil 'settled))))))
 
 (defun emacsvox-eat--flush-quiescence-before-exit ()
   "Finish eligible output and explicit results before losing process state."
@@ -390,7 +393,8 @@ WAITED means that the pending display already had its full time budget."
   (when (emacsvox-terminal--program-eligible-p)
     (if (and (not waited) emacsvox-eat--quiescence-timer
              (memq (plist-get emacsvox-terminal--program :state) '(working blocked))
-             (emacsvox-eat--question-at-cursor emacsvox-eat--screen-snapshot))
+             (or (plist-get emacsvox-terminal--program :row)
+                 (emacsvox-eat--question-at-cursor emacsvox-eat--screen-snapshot)))
         (emacsvox-eat--arm 'emacsvox-terminal--program-timer
                            emacsvox-eat--quiescence-maximum-delay
                            #'emacsvox-terminal--cancel-program
@@ -398,32 +402,36 @@ WAITED means that the pending display already had its full time budget."
       (emacsvox-terminal--present-program))))
 
 (defun emacsvox-terminal--program-update (id report &optional quiet)
-  "Observe the parsed REPORT for task ID independently of terminal repaints.
+  "Observe the program's REPORT for task ID.
 QUIET updates a restored session without announcing earlier activity."
-  (let ((change (emacsvox-terminal--record-program id report)))
-    (cond
-     ((or quiet emacsvox-eat--interpretation-paused)
-      (emacsvox-terminal--cancel-program))
-     ((not change) nil)
-     ((not (emacsvox-eat--selected-buffer-p))
-      (emacsvox-terminal--cancel-program)
-      (when (and emacsvox-eat-monitor-background-output (eq change 'attention))
-        (emacsvox-eat--schedule-background-output-burst)))
-     ((not (emacsvox-terminal--program-eligible-p 'collecting))
-      (emacsvox-terminal--cancel-program))
-     ((and (eq change 'progress) (not (emacsvox-terminal--progress-due-p)))
-      (emacsvox-terminal--cancel-program))
-     ;; Don't move the deadline on every tick.  A change of task,
-     ;; state or reason has already cancelled the old timer.
-     ((not emacsvox-terminal--program-timer)
-      (let ((delay (if (eq change 'progress)
-                       (max emacsvox-eat--quiescence-delay
-                            (emacsvox-terminal--progress-delay
-                             (float-time) emacsvox-eat--last-status-spoken-at))
-                     emacsvox-eat--quiescence-delay)))
+  (emacsvox-terminal--schedule-program (emacsvox-terminal--record-program id report) quiet))
+
+(defun emacsvox-terminal--schedule-program (change quiet &optional settled)
+  "Schedule CHANGE unless QUIET.  A SETTLED display has already waited."
+  (cond
+   ((or quiet emacsvox-eat--interpretation-paused)
+    (emacsvox-terminal--cancel-program))
+   ((not change) nil)
+   ((not (emacsvox-eat--selected-buffer-p))
+    (emacsvox-terminal--cancel-program)
+    (when (and emacsvox-eat-monitor-background-output (eq change 'attention))
+      (emacsvox-eat--schedule-background-output-burst)))
+   ((not (emacsvox-terminal--program-eligible-p 'collecting))
+    (emacsvox-terminal--cancel-program))
+   ((and (eq change 'progress) (not (emacsvox-terminal--progress-due-p)))
+    (emacsvox-terminal--cancel-program))
+   ;; Don't move the deadline on every tick.  A change of task,
+   ;; state or reason has already cancelled the old timer.
+   ((not emacsvox-terminal--program-timer)
+    (let ((delay (max (if settled 0 emacsvox-eat--quiescence-delay)
+                      (if (eq change 'progress)
+                          (emacsvox-terminal--progress-delay (float-time))
+                        0))))
+      (if (zerop delay)
+          (emacsvox-terminal--finish-program)
         (emacsvox-eat--arm 'emacsvox-terminal--program-timer delay
-                            #'emacsvox-terminal--cancel-program
-                            #'emacsvox-terminal--finish-program))))))
+                           #'emacsvox-terminal--cancel-program
+                           #'emacsvox-terminal--finish-program))))))
 
 (provide 'emacsvox-eat-scheduler)
 ;;; emacsvox-eat-scheduler.el ends here

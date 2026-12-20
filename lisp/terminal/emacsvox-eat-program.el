@@ -73,7 +73,11 @@
   "Describe the current state without quoting a private report message."
   (let ((progress (plist-get emacsvox-terminal--program :progress)))
     (pcase (plist-get emacsvox-terminal--program :state)
-      ('working (if progress (format "%d percent" progress) "Working"))
+      ('working
+       (if progress
+           (string-join (delq nil (list (plist-get emacsvox-terminal--program :stage)
+                                       (format "%s percent" progress))) ", ")
+         "Working"))
       ('blocked
        (pcase (plist-get emacsvox-terminal--program :kind)
          ('permission "Permission requested")
@@ -96,35 +100,41 @@
                                    (eq (plist-get report :kind) 'question))
                         label)
                       (and (eq (plist-get report :state) 'blocked) (plist-get report :progress)
-                           (format "%d percent" (plist-get report :progress)))
+                           (format "%s percent" (plist-get report :progress)))
                       (plist-get report :msg)
                       (plist-get report :question))))
      ". ")))
 
-(defun emacsvox-terminal--record-program (id report &optional source field)
+(defun emacsvox-terminal--record-program (id report &optional source display)
   "Record task ID and REPORT from SOURCE, returning the kind of change.
-SOURCE defaults to a program report.  A display can confirm the same
-wait with a visible FIELD.  A shell can confirm a result.  A change to review
-details alone never requests another announcement."
+SOURCE defaults to a program report.  DISPLAY can confirm the same
+wait with a visible question or supply a numeric reading.  The shell
+can confirm a result.  Changes to review details alone stay quiet."
   (let* ((old emacsvox-terminal--program)
          (source (or source 'report))
+         (display (if (eq source 'display) report display))
          (state (plist-get report :state))
          (kind (and (eq state 'blocked) (plist-get report :kind)))
-         (progress (plist-get report :progress))
+         (progress (or (plist-get display :progress) (plist-get report :progress)))
+         (stage (plist-get display :stage))
          (question
           (and (eq state 'blocked)
-               (or (emacsvox-terminal--program-field field)
+               (or (emacsvox-terminal--program-field (plist-get display :question))
                    (and (or (equal id (plist-get old :id))
                             (eq (plist-get old :source) 'display))
                         (plist-get old :question)))))
-         (same (and (equal id (plist-get old :id))
-                    (eq source (plist-get old :source))
-                    (eq state (plist-get old :state))
-                    (eq kind (plist-get old :kind))))
-         (percent (and (natnump progress) (<= progress 100) progress)))
+         (percent (and (numberp progress) (<= 0 progress 100) progress))
+         (same (and (eq state (plist-get old :state))
+                    (eq kind (plist-get old :kind))
+                    (or (and (equal id (plist-get old :id))
+                             (eq source (plist-get old :source))
+                             (equal stage (plist-get old :stage)))
+                        ;; A matching report can arrive just after a repaint.
+                        (and (eq source 'report) (eq (plist-get old :source) 'display)
+                             percent (plist-get old :progress) (= percent (plist-get old :progress)))))))
     ;; A new stage can restart its count without changing the task ID.
     ;; Allow estimates to fluctuate by a few points without repeating them.
-    (when (or (not same)
+    (when (or (not same) (and (eq state 'working) (not percent))
               (and (eq state 'working) percent (numberp emacsvox-terminal--program-announced)
                    (>= (- emacsvox-terminal--program-announced percent)
                        emacsvox-terminal--progress-step)))
@@ -132,7 +142,10 @@ details alone never requests another announcement."
     (when (memq state '(working blocked done error cancelled))
       (setq emacsvox-terminal--program
             (list :id id :source source :state state :kind kind :progress percent
-                  :question question
+                  :question question :stage stage
+                  :spoken-at (and (eq state 'working) (eq (plist-get old :state) 'working)
+                                  (or same (equal id (plist-get old :id))) (plist-get old :spoken-at))
+                  :row (plist-get display :row)
                   :text (unless (eq source 'report) (plist-get report :text))
                   :app (emacsvox-terminal--program-field (plist-get report :app))
                   :title (emacsvox-terminal--program-field (plist-get report :title))
@@ -143,19 +156,31 @@ details alone never requests another announcement."
         (unless (and same (eql percent (plist-get old :progress))) 'progress))
        ((not same) 'attention)))))
 
+(defun emacsvox-terminal--record-meter (reading)
+  "Reconcile the visible READING with a program's own report.
+A report takes precedence.  A program can identify itself and say
+it is working while giving percentages only on the display."
+  (let ((current emacsvox-terminal--program))
+    (cond
+     ((not (eq (plist-get current :source) 'report))
+      (emacsvox-terminal--record-program nil reading 'display))
+     ((and (eq (plist-get current :state) 'working)
+           (or (not (plist-get current :progress)) (plist-get current :row)))
+      (emacsvox-terminal--record-program (plist-get current :id) current 'report reading)))))
+
 (defun emacsvox-terminal--record-question (text &optional field)
   "Record FIELD and return TEXT with any repeated percentage removed.
 Without a separate FIELD, the last line of TEXT supplies the question.
 The caller has already excluded typed answers and concealed cells."
   (let* ((old emacsvox-terminal--program)
+         (display (list :state 'blocked :kind 'question
+                        :question (or field (car (last (split-string text "\n"))))))
          (waiting (and (eq (plist-get old :source) 'report)
                        (eq (plist-get old :state) 'blocked))))
     (prog1 (emacsvox-terminal--without-reported-percentage text)
-      (emacsvox-terminal--record-program
-       (and waiting (plist-get old :id))
-       (if waiting old '(:state blocked :kind question))
-       (if waiting 'report 'display)
-       (or field (car (last (split-string text "\n"))))))))
+      (if waiting
+          (emacsvox-terminal--record-program (plist-get old :id) old 'report display)
+        (emacsvox-terminal--record-program nil display 'display)))))
 
 (defun emacsvox-terminal--record-shell (status text)
   "Reconcile shell STATUS and its spoken TEXT with the current task.
@@ -175,6 +200,17 @@ A prompt alone says nothing about whether the command succeeded."
   (when (memq (plist-get emacsvox-terminal--program :state) '(working blocked))
     (emacsvox-terminal--clear-program)))
 
+(defun emacsvox-terminal--check-meter (rows)
+  "Expire a visible meter when its row in ROWS has been replaced.
+The end of a progress display is independent of the command's result."
+  (when-let* ((row (plist-get emacsvox-terminal--program :row))
+              ((not (emacsvox-terminal--read-percentage (nth row rows)))))
+    (if (eq (plist-get emacsvox-terminal--program :source) 'report)
+        (emacsvox-terminal--record-program
+         (plist-get emacsvox-terminal--program :id)
+         (plist-put (copy-sequence emacsvox-terminal--program) :progress nil))
+      (emacsvox-terminal--clear-program))))
+
 (defun emacsvox-terminal--program-result-p (status)
   "Whether shell STATUS confirms the program's explicit result."
   (and (eq (plist-get emacsvox-terminal--program :source) 'report)
@@ -192,28 +228,31 @@ A prompt alone says nothing about whether the command succeeded."
         (_ (or (>= (- percent last) emacsvox-terminal--progress-step)
                (and (= percent 100) (< last 100))))))))
 
-(defun emacsvox-terminal--progress-delay (now last)
-  "Return the remaining delay at NOW after the LAST spoken update."
+(defun emacsvox-terminal--progress-delay (now)
+  "Return the remaining delay at NOW since this task's last spoken update."
   (let ((interval (pcase emacsvox-eat-progress-feedback
                     ('periodic emacsvox-eat-progress-interval)
                     ('detailed 0.5)
                     (_ emacsvox-eat--status-minimum-interval))))
-    (max 0.0 (- interval (max 0.0 (- now last))))))
+    (if-let* ((last (plist-get emacsvox-terminal--program :spoken-at)))
+        (max 0.0 (- interval (max 0.0 (- now last))))
+      0)))
 
 (defun emacsvox-terminal--program-presented ()
   "Remember the state or milestone just selected for speech."
   (setq emacsvox-terminal--program-announced
         (if (eq (plist-get emacsvox-terminal--program :state) 'working)
-            (plist-get emacsvox-terminal--program :progress) t)))
+            (progn
+              (setf (plist-get emacsvox-terminal--program :spoken-at) (float-time))
+              (plist-get emacsvox-terminal--program :progress))
+          t)))
 
 (defun emacsvox-terminal--reported-percentage-p (text)
   "Whether TEXT only repeats the percentage this program reports.
 A line containing a question, a name or other information stays audible."
   (when-let* ((percent (plist-get emacsvox-terminal--program :progress))
-              ((emacsvox-eat--percentage-status-p text)))
-    (save-match-data
-      (and (string-match (rx (+ digit) (? "." (+ digit)) "%") text)
-           (= percent (string-to-number (match-string 0 text)))))))
+              (reading (emacsvox-terminal--read-percentage text)))
+    (= percent (plist-get reading :progress))))
 
 (defun emacsvox-terminal--without-reported-percentage (content)
   "Remove a redundant status row from CONTENT, keeping surrounding text."

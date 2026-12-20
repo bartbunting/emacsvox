@@ -446,7 +446,7 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
      (list "\r\nThree targets\r\nContinue? [Y/n] " '(:wait 150)
            (list :speech (concat "Three targets\nContinue? [Y/n]" (unless status " ")))
            '(:key ?\r) "\r\nPreparing\r\n" '(:wait 400) '(:speech "Preparing")
-           "\e7\e[8;1HProgress: [ 12%] [##.........]\e8" '(:wait 400) '(:speech)
+           "\e7\e[8;1HProgress: [ 12%] [##.........]\e8" '(:wait 400) '(:speech "12 percent")
            "Building a\r\nBuilding b\r\n\e7\e[8;1HProgress: [ 55%] [#####......]\e8"
            '(:wait 400) '(:speech "Building a\nBuilding b")
            "\e7\e[8;1HProgress: [ 74%] [########...]\e8" '(:wait 400) '(:speech)
@@ -534,14 +534,87 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
                    (list :speech (concat "90% [###..] Resume?" (unless status " ")))
                    '(:sent "\r"))))))
 
+(ert-deftest emacsvox-eat-running-progress-and-question ()
+  "Use the same milestones and question priority inside and outside a pane."
+  (dolist (status '(nil "[0] 0:shell*" "0 shell"))
+    (emacsvox-eat-test--running-shell
+     8 status nil
+     (list "\r\nProgress 10%" '(:wait 400) '(:speech "10 percent")
+           "\rProgress 16%" '(:wait 400) '(:speech)
+           'emacsvox-eat-speak-retained-status '(:speech "Retained terminal status: 16 percent")
+           "\rProgress 25%" '(:wait 150) '(:speech)
+           "\rProgress 40%" '(:wait 950) '(:speech "40 percent")
+           "\rProgress 60%" '(:wait 100) '(:speech)
+           "\r\e[KContinue? " '(:wait 1900)
+           (list :speech (concat "Continue?" (unless status " ")))
+           '(:sent "\r")))))
+
+(ert-deftest emacsvox-eat-running-progress-stages ()
+  "Start a new count on a stage change and retain the latest reading."
+  (dolist (status '(nil "[0] 0:shell*" "0 shell"))
+    (emacsvox-eat-test--running-shell
+     8 status nil
+     '("\r\nDownloading 40%" (:wait 1800) (:speech "Downloading, 40 percent")
+       "\r\e[KInstalling 40%" (:wait 400) (:speech "Installing, 40 percent")
+       "\r\e[KInstalling 93%" (:wait 1800) (:speech "Installing, 93 percent")
+       "\r\e[KInstalling 100%" (:wait 1800) (:speech "Installing, 100 percent")
+       "\r\e[KInstalled\r\n" (:wait 400) (:speech "Installed")
+       (:sent "\r")))))
+
+(ert-deftest emacsvox-eat-running-progress-off ()
+  "Keep progress available on demand without suppressing ordinary output."
+  (dolist (status '(nil "[0] 0:shell*" "0 shell"))
+    (emacsvox-eat-test--running-shell
+     8 status nil
+     (list (lambda () (setq-local emacsvox-eat-progress-feedback 'off))
+           "\r\nProgress 10%" '(:wait 2000) '(:speech)
+           "\r\e[KProgress: [ 64%] [######....]" '(:wait 3000) '(:speech)
+           'emacsvox-eat-speak-retained-status
+           '(:speech "Retained terminal status: 64 percent")
+           "\r\e[KReady\r\n" '(:wait 400) '(:speech "Ready")
+           "Continue? " '(:wait 150) (list :speech (concat "Continue?" (unless status " ")))
+           '(:sent "\r")))))
+
+(ert-deftest emacsvox-eat-running-progress-intervals ()
+  "Read the first positive value, then the latest change at the selected rate."
+  (dolist (status '(nil "[0] 0:shell*" "0 shell"))
+    (dolist (mode '(periodic detailed))
+      (emacsvox-eat-test--running-shell
+       8 status 'latest
+       (list (lambda () (setq-local emacsvox-eat-progress-feedback mode
+                                    emacsvox-eat-progress-interval 2))
+             "\r\n0%" '(:wait 200) '(:speech)
+             "\r\e[K[###....] 2.5%" '(:wait 150) '(:speech "2.5 percent")
+             "\r\e[K3%" '(:wait 100) '(:speech)
+             "\r\e[K4%" '(:wait 400)
+             (if (eq mode 'detailed) '(:speech "4 percent") '(:speech))
+             (list :wait (if (eq mode 'periodic) 1500 0))
+             (if (eq mode 'periodic) '(:speech "4 percent") '(:speech))
+             "\r\e[K5%" '(:wait 120) '(:speech)
+             "\r\e[KFinished\r\n" '(:wait 2200) '(:speech "Finished") '(:sent "\r"))))))
+
+(ert-deftest emacsvox-eat-running-progress-needs-a-command ()
+  "Never infer progress from another pane, a caption or a field on its own."
+  (dolist (status '("[0] 0:shell*" "0 shell"))
+    (emacsvox-eat-test--replay
+     40 8
+     (list (concat "\e[?1049h\e[8;1H" (emacsvox-eat-test--status-row status) "\e[HProgress 20%")
+           '(:wait 250) '(:speech) "\rProgress 50%" '(:wait 400) '(:speech)
+           (lambda () (should-not emacsvox-terminal--program))))
+    (emacsvox-eat-test--running-shell
+     8 status nil
+     (list "\r\n\e7\e[4;1H────────────────────────────────────────\e[5;1H70% [####...]\e8"
+           '(:wait 500) (if (string-prefix-p "[" status) '(:speech "Split, top pane") '(:speech))
+           (lambda () (should-not emacsvox-terminal--program))))))
+
 (ert-deftest emacsvox-eat-running-output-meter-replacement ()
-  "Ignore changing bars without losing the text printed over them."
+  "Read percentages without the bar and keep the text printed over it."
   (dolist (status '("[0] 0:shell*" "0 shell" nil))
     (emacsvox-eat-test--replay
      40 6
      (append (emacsvox-eat-test--shell-start "build" status)
-             '((:key ?\r) "\r\n 10% [###        ]" (:wait 400) (:speech)
-               "\r 50% [######     ]" (:wait 1800) (:speech)
+             '((:key ?\r) "\r\n 10% [###        ]" (:wait 400) (:speech "10 percent")
+               "\r 50% [######     ]" (:wait 1800) (:speech "50 percent")
                "\r\e[KDownloaded\r\n" (:wait 400) (:speech "Downloaded")
                "Compiled 100% [lib]\r\n" (:wait 400) (:speech "Compiled 100% [lib]") (:sent "\r"))))))
 
@@ -552,7 +625,7 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
    '("\e[?1049h\e[6;1H[0] 0:shell*\e[Ha\r\nb\r\nc\r\nd\r\nhost$ build"
      (:wait 100) (:speech) (:key ?\r)
      "\e[Hd\e[K\r\nhost$ build\e[K\r\nFirst\e[K\r\n\e[K\r\n50% [###...]\e[K\e[4;1H"
-     (:wait 400) (:speech "First")
+     (:wait 400) (:speech "First" "50 percent")
      "Second\r\nhost$ \e[K" (:wait 100) (:speech "Second" "host$ ") (:sent "\r"))))
 
 (ert-deftest emacsvox-eat-running-output-with-status-on-top ()
@@ -572,7 +645,7 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
                    "\e[Ha\r\nb\r\nc\r\nd\r\nhost$ build")
            '(:wait 100) '(:speech) '(:key ?\r)
            "\e[Hd\e[K\r\nhost$ build\e[K\r\nFirst\e[K\r\n\e[K\r\n50% [###...]\e[K\e[4;1H"
-           '(:wait 400) '(:speech "First")
+           '(:wait 400) '(:speech "First" "50 percent")
            "\e[Hhost$ build\e[K\r\nFirst\e[K\r\nLast\e[K\r\nhost$ \e[K\e7\e[5;1H\e[K\e8"
            '(:wait 300) '(:speech "Last" "host$ ") '(:sent "\r")))))
 
@@ -620,7 +693,7 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
      (append
       (emacsvox-eat-test--shell-start "watch-log" status)
       '((:key ?\r) "\e[1;4r\e[1;16H\r\none\r\ntwo\r\n\e7\e[5;1H[10%] [#.........]\e8"
-        (:wait 400) (:speech "one\ntwo")
+        (:wait 400) (:speech "one\ntwo" "10 percent")
         "three\r\nfour\r\n" (:wait 400) (:speech "three\nfour")
         "five\r\n" (:wait 400) (:speech "five")
         "\e7\e[5;1H\e[K\e8\e[r\e[4;1Hsix\r\nhost$ " (:wait 200)
@@ -1231,7 +1304,8 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
          (list "a\r\nb\r\nc\r\nd\r\ne\r\nContinue? [Y/n] " '(:wait 400)
                '(:speech "a\nb\nc\nd\ne\nContinue? [Y/n] ") '(:key ?\r)
                (substring burst 0 split) (substring burst split) '(:wait 400)
-               '(:speech "Preparing sample-1\nUnpacking sample-1") '(:sent "\r")))))))
+               '(:speech "Preparing sample-1\nUnpacking sample-1" "12 percent")
+               '(:sent "\r")))))))
 
 (ert-deftest emacsvox-eat-running-output-overwrites-meter ()
   "Read the exact replacement across chunks, excluding leftover meter cells."
@@ -1243,11 +1317,11 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
                         (list (concat "\r\n" bar "\r") nil
                               (substring line 0 split)
                               (concat (substring line split) "\r\n")))
-                       (list line)))))
+                       (list "40 percent" line)))))
     (should (equal (emacsvox-eat-test--rendered-burst
                     (list (concat "\r\n\e7\e[3;1H" bar "\e8") nil
                           "Preparing\r\nUnpacking sample-1\r\n"))
-                   '("Preparing\nUnpacking sample-1")))))
+                   '("40 percent" "Preparing\nUnpacking sample-1")))))
 
 (ert-deftest emacsvox-eat-running-output-replaces-percentage ()
   "Keep the line that replaces a recognised percentage across split writes."
@@ -1267,7 +1341,7 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
                                  (concat status "\r") nil (substring update 0 split)
                                  (substring update split) nil "Ready\r\n"))))
               (should (equal (mapcar #'string-trim-right spoken)
-                             (list "Preparing" "Progress: [ 12%]" status line "Ready")))))))))
+                             (list "Preparing" "12 percent" "100 percent" line "Ready")))))))))
   (dolist (chunks '(("100%\r" nil "100%\r" nil "ok\r\n")
                     ("100%" nil "\rok\r\n")
                     ("100%\r" nil "o" "k\r\n")
@@ -1275,18 +1349,18 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
                     ("100%\r" nil "\e[K" nil "ok\r\n")))
     (should (equal (emacsvox-eat-test--rendered-burst
                     (append '("\r\nPreparing\r\n" nil) chunks))
-                   '("Preparing" "100%" "ok")))))
+                   '("Preparing" "100 percent" "ok")))))
 
 (ert-deftest emacsvox-eat-running-output-first-percentage ()
   "A command can append its first percentage and then reuse that row."
   (pcase-dolist (`(,first ,replacement ,expected)
-                 '(("\r\n12%\r" "Done" ("Done"))
-                   ("\r\n12%\r" "" ("12%"))
-                   ("\r\n12%\r" "\r\nDone" ("12%\nDone"))
-                   ("\r\n12%" "\rDone" ("12%" "Done"))
-                   ("\r\n100%\r" "OK" ("OK"))
-                   ("\r\nPreparing\r\n15%\r" "\e[KDone" ("Preparing" "Done"))
-                   ("\r\n1\r\n2\r\n3\r\n4\r\n5\r\n12%\r" "Done" ("1\n2\n3\n4\n5" "Done"))))
+                 '(("\r\n12%\r" "Done" ("12 percent" "Done"))
+                   ("\r\n12%\r" "" ("12 percent"))
+                   ("\r\n12%\r" "\r\nDone" ("12 percent" "Done"))
+                   ("\r\n12%" "\rDone" ("12 percent" "Done"))
+                   ("\r\n100%\r" "OK" ("100 percent" "OK"))
+                   ("\r\nPreparing\r\n15%\r" "\e[KDone" ("Preparing" "15 percent" "Done"))
+                   ("\r\n1\r\n2\r\n3\r\n4\r\n5\r\n12%\r" "Done" ("1\n2\n3\n4\n5" "12 percent" "Done"))))
     (dotimes (split (1+ (length replacement)))
       (ert-info ((format "First row %S, split at %d" first split))
         (should (equal (emacsvox-eat-test--rendered-burst
@@ -1295,12 +1369,13 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
                        expected)))))
   (should (equal (emacsvox-eat-test--rendered-burst
                   '("\r\n12%\r" nil "Continue? "))
-                 '("Continue? ")))
+                 '("12 percent" "Continue? ")))
   (should-not (emacsvox-eat-test--rendered-burst
                '("\r\n\e[8m12%\e[0m\r" nil "Done\r\n")))
   (dolist (start '("\r\n12%\r" "\r\n\e[8m12%\e[0m\r"))
-    (should-not (emacsvox-eat-test--rendered-burst
-                 (list start nil "\e[2J\e[Hchanged\r\nmore\r\n")))))
+    (should (equal (emacsvox-eat-test--rendered-burst
+                    (list start nil "\e[2J\e[Hchanged\r\nmore\r\n"))
+                   (unless (string-search "\e[8m" start) '("12 percent"))))))
 
 (ert-deftest emacsvox-eat-running-output-percentage-boundary ()
   "Only a confirmed numeric status can establish the replacement row."
@@ -1312,7 +1387,7 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
                     ("100%\r" nil "\e[1A\e[Kchanged\r\nmore\r\n")))
     (should (equal (emacsvox-eat-test--rendered-burst
                     (append '("\r\nPreparing\r\n" nil) chunks))
-                   '("Preparing" "100%"))))
+                   '("Preparing" "100 percent"))))
   (dolist (chunks '(("100%\r" "\e[Kchanged\r\nmore\r\n")
                     ("\e[8m100%\e[0m\r" nil "\e[Kchanged\r\nmore\r\n")))
     (should (equal (emacsvox-eat-test--rendered-burst
@@ -1321,7 +1396,7 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
   (should (equal (emacsvox-eat-test--rendered-burst
                   '("\r\nPreparing\r\n" nil "100%\r" nil
                     "\e[Ksaved \e[8mSECRET\e[0m\r\nContinue? "))
-                 '("Preparing" "100%" "saved       \nContinue? ")))
+                 '("Preparing" "100 percent" "saved       \nContinue? ")))
   (should (equal (emacsvox-eat-test--paste-output
                   "100%" '("100%" return "\r\nSave 50% today\r\n"))
                  '("Pasted clipboard input" "Save 50% today"))))
@@ -1335,10 +1410,10 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
          (more (concat lines last-bar)))
     (dolist (chunks (list (list first nil more) (list (concat first more))
                           (list (concat first lines) last-bar)))
-      (should (equal (emacsvox-eat-test--rendered-burst chunks)
-                     '("Preparing\nOne.##\nTwo##..")))
-      (let ((emacsvox-eat-running-output 'latest))
-        (should (equal (emacsvox-eat-test--rendered-burst chunks) '("Two##..")))))))
+      (dolist (emacsvox-eat-running-output '(groups latest))
+        (let ((lines (if (eq emacsvox-eat-running-output 'latest) "Two##.." "Preparing\nOne.##\nTwo##..")))
+          (should (equal (emacsvox-eat-test--rendered-burst chunks)
+                         (if (memq nil chunks) (list "35 percent" lines) (list lines "35 percent")))))))))
 
 (ert-deftest emacsvox-eat-running-output-meter-cleared-before-redisplay ()
   "A whole job can finish in one update, leaving only changing fill."
@@ -1377,7 +1452,7 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
     (should (equal (emacsvox-eat-test--rendered-burst
                     (list (concat "\r\n" bar) nil
                           "File \e[33m...]\e[0m\r\nData[\e[33m######]\e[0m\r\n"))
-                   '("File ...]\nData[######]"))))
+                   (append (unless (string-empty-p bar) '("35 percent")) '("File ...]\nData[######]")))))
   (should (equal (emacsvox-eat-test--rendered-burst
                   '("\r\nOne\e[33m.......]\e[0m\r\nTwo\e[33m.......]\e[0m\r\n"
                     "New\e[33m#####..]\e[0m\r\nLonger\e[33m###....]\e[0m\r\n"))
@@ -1394,7 +1469,7 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
   (let ((bar "35% [###.......]"))
     (should (equal (emacsvox-eat-test--rendered-burst
                     (list (concat "\r\n\e7\e[5;1H" bar "\e8") nil "Update\r\n"))
-                   '("Update")))
+                   '("35 percent" "Update")))
     (should-not (emacsvox-eat-test--rendered-burst
                  (list (concat "\r\n\e7\e[5;1H\e[8m" bar "\e[0m\e8") nil "Update\r\n")))))
 
