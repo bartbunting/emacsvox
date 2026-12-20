@@ -234,6 +234,11 @@
                    (out (emacsvox-test--consult-command
                          command (if (eq command 'consult-line) "* TAB RET" "TAB RET"))))
               (should (= 2 (line-number-at-pos)))
+              (let ((result (emacsvox-test--consult-result out)))
+                (should (eq 'navigation
+                            (plist-get (emacsvox-aural-concrete-plan-context result) :occasion)))
+                (should (equal '(focus-entered)
+                               (plist-get (emacsvox-aural-concrete-plan-facts result) :events))))
               (should (string-search "Plum" (car out)))
               (if (eq kind 'visible)
                   ;; This word is visible in the offered choice.
@@ -349,6 +354,18 @@
                       (should (= 2 (line-number-at-pos)))
                       (should (string-search "hidden password" (car out)))
                       (should (string-search (if prefix "Blue" "plum pear") (car out)))
+                      ;; The second reading used to cancel the first before delivery.
+                      (let ((events (mapcar #'read (split-string (nth 3 out) "\n" t))))
+                        (should (= 1 (cl-count-if
+                                      (lambda (event)
+                                        (and (eq (plist-get event :event) 'submission-start)
+                                             (equal (plist-get event :buffer) (buffer-name target))
+                                             (plist-get event :content)))
+                                      events))))
+                      (should (= 2 (length (split-string (car out) "/select-object\\."))))
+                      (should (equal '(focus-entered)
+                                     (plist-get (emacsvox-aural-concrete-plan-facts
+                                                 (emacsvox-test--consult-result out)) :events)))
                       (dolist (item out)
                         (should-not (string-search "Oranges" (format "%S" item)))))))))
           (when-let* ((buffer (get-file-buffer file))) (kill-buffer buffer)))))))

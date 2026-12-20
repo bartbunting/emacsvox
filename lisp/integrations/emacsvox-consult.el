@@ -94,8 +94,6 @@
   consult-theme
   )
 
-(add-hook 'consult-after-jump-hook #'emacsvox-speak-line)
-
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
 (declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
 
@@ -257,21 +255,22 @@ Consult calls CALLBACK with each buffer's matches in turn."
   (advice-add 'bookmark-jump :after #'emacsvox-consult--bookmark-jump
               '((name . emacsvox-consult))))
 
-(defconst emacsvox-consult--selection-targets
-  '(consult-compile-error)
-  "Consult commands that select a location.")
+(defvar emacsvox-consult--compile-depth nil)
 
-(cl-loop
- for target in emacsvox-consult--selection-targets
- for advice-function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     "Speak the location selected by Consult."
-     (when (ems-interactive-p ',target)
-       (emacsvox-icon 'select-object)
-       (emacsvox-speak-line)))))
+(defun emacsvox-consult--compile-around (original &rest args)
+  "Remember the prompt depth while ORIGINAL selects a diagnostic with ARGS."
+  (let ((emacsvox-consult--compile-depth
+         (and (ems-interactive-p 'consult-compile-error) (minibuffer-depth))))
+    (apply original args)))
+
+(defun emacsvox-consult--after-jump ()
+  "Read a successful Consult jump once, including the compiler selection cue."
+  ;; Consult also runs this hook for previews inside the prompt.
+  (emacsvox-consult--location
+   (when (eq emacsvox-consult--compile-depth (minibuffer-depth)) 'select-object)))
+
+(with-eval-after-load 'consult
+  (add-hook 'consult-after-jump-hook #'emacsvox-consult--after-jump))
 
 (declare-function emacsvox-speak--destination "emacsvox-speak-status")
 
@@ -299,8 +298,7 @@ Consult calls CALLBACK with each buffer's matches in turn."
          (emacsvox-speak--destination 'open-object 'all))))))
 
 (defconst emacsvox-consult--advice-targets
-  (append emacsvox-consult--selection-targets
-          emacsvox-consult--open-targets)
+  emacsvox-consult--open-targets
   "Current Consult targets that receive native after advice.")
 
 (defun emacsvox-consult--install-advice ()
@@ -311,6 +309,9 @@ Consult calls CALLBACK with each buffer's matches in turn."
                   '((name . emacsvox)))))
   (when (fboundp 'consult--buffer-pair)
     (advice-add 'consult--buffer-pair :filter-return #'emacsvox-consult--buffer-choice
+                '((name . emacsvox))))
+  (when (fboundp 'consult-compile-error)
+    (advice-add 'consult-compile-error :around #'emacsvox-consult--compile-around
                 '((name . emacsvox))))
   (when (fboundp 'consult-compile--candidates)
     (advice-add 'consult-compile--candidates :filter-return #'emacsvox-consult--diagnostics
