@@ -862,6 +862,11 @@ Recent Feedback and diagnostics. Completion now keeps explicit
 protection across the replacement. A temporary overlay still follows
 its own range. (=239acafa2=)
 
+In Emacs 31, changing “Mango” to “MANGOZone” left the first letter
+under its secret overlay but exposed the second. Completion now
+checks the matching prefix for letters the overlay no longer covers.
+Removing an overlay still reveals the unchanged letters it covers.
+
 ** Reviewing an expanded word after a fold changes
 
 The earlier fixes (=03b3a1d2c= and =91778b4c8=) carried old folds

@@ -608,6 +608,24 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
                        start (+ start size) 'emacsvox-aural--password-source nil)
                 (setq items nil)))))))))
 
+(defun emacsvox-advice-completion--restore-input (input start end)
+  "Restore masks on INPUT after completion replaces START through END."
+  (let ((size (length input)) (overlay 'emacsvox--overlay-secret))
+    (when (text-property-not-all 0 size overlay nil input)
+      ;; A case change can shrink a secret overlay.  Cover just the
+      ;; missing letters and let surviving overlays keep their lifetime.
+      (when (and (<= (point-min) start (+ start size) end (point-max))
+                 (string-equal-ignore-case
+                  input (buffer-substring-no-properties start (+ start size))))
+        (let ((pos 0) from)
+          (while (setq from (text-property-not-all pos size overlay nil input))
+            (setq pos (next-single-property-change from overlay input size))
+            (emacsvox--protect-yanked-range (+ start from) (+ start pos) t))))
+      (remove-list-of-text-properties 0 size (list overlay) input))
+    ;; A provisional mask belongs to the previous shared choice.
+    (emacsvox-advice-completion--clear-prefix 0 size input)
+    (emacsvox-advice-completion--protect-prefix input start end)))
+
 (defun emacsvox-advice-completion--protect-replacement (original beg end text)
   "Keep private parts of a completion masked after insertion.
 ORIGINAL replaces BEG through END with TEXT and strips its properties."
@@ -622,15 +640,9 @@ ORIGINAL replaces BEG through END with TEXT and strips its properties."
         (prog1 (funcall original beg end text)
           (when (< start (point))
             (emacsvox--protect-yanked-range start (point) mask))))
-    ;; Case matching can rewrite the typed letters as well as add a suffix.
-    ;; A mark from a previous shared prefix belongs to that choice alone.
     (let ((input (and (not (minibufferp)) (< beg end) (buffer-substring beg end))))
-      (when input
-        ;; The field's overlay governs its own lifetime at the destination.
-        (remove-list-of-text-properties 0 (length input) '(emacsvox--overlay-secret) input)
-        (emacsvox-advice-completion--clear-prefix 0 (length input) input))
       (prog1 (funcall original beg end text)
-        (emacsvox-advice-completion--protect-prefix input beg (point))
+        (when input (emacsvox-advice-completion--restore-input input beg (point)))
         (emacsvox-advice-completion--restore-choice text beg)
         (when (and (minibufferp) (bound-and-true-p emacsvox--protected-completion-default))
           (emacsvox--protect-default-input (not (eq emacsvox--completion-choice 'pending))))))))

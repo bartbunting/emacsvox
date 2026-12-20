@@ -941,6 +941,30 @@ Return the inserted text and both queued utterances."
                           cmd (concat "xy" part "cat") '("xyREDcatZed"))
                          (list "xyREDcatZed" spoken (concat "Try (" spoken ")")))))))))
 
+(ert-deftest emacsvox-completion-in-region-rechecks-the-protected-prefix ()
+  "Case matching can move a protected letter outside its overlay."
+  (dolist (result '("MangoZone" "MANGOZone"))
+    (with-temp-buffer
+      (insert "Mango")
+      (let* ((overlay (make-overlay 1 3))
+             (completion-styles '(basic)) (completion-ignore-case t)
+             (completion-cycle-threshold nil) (completion-auto-help nil)
+             (completion-at-point-functions (list (lambda () (list 1 (point) (list result)))))
+             (emacsvox-speak-messages nil))
+        (overlay-put overlay 'secret t)
+        (let ((completion (emacsvox-test--command-output #'completion-at-point))
+              (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+          (should (equal (buffer-string) result))
+          (should (string-search "hidden password" (car review)))
+          (dolist (out (list completion review))
+            (should-not (string-search (substring result 1) (format "%S" out)))
+            (when (= 2 (overlay-end overlay))
+              (should (string-search "NGOZone" (car out))))))
+        (delete-overlay overlay)
+        (when (equal result "MangoZone")
+          (should (string-search result (car (emacsvox-test--command-output
+                                              #'emacsvox-speak-line)))))))))
+
 (ert-deftest emacsvox-completion-in-region-reviews-visible-letters-after-a-fold ()
   "Read the visible insertion even when a folded choice supplied the letters."
   (let* ((folded (concat "xy" (propertize "RED" 'invisible t) "catZed"))
