@@ -176,21 +176,41 @@ chooser installs its exit function just before entering recursive edit."
     (let ((emacsvox-aural-submission-module 'epa))
       (emacsvox-speak--destination 'open-object 'all))))
 
-(defun emacsvox--advice-epa-mark-key-after (&rest _)
-  "Produce auditory feedback."
-  (when (ems-interactive-p 'epa-mark-key)
-    (emacsvox-speak-line) (emacsvox-icon 'mark-object)))
+(defun emacsvox-epa--mark (target original args)
+  "Run TARGET's ORIGINAL with ARGS and follow the mark actually changed.
+Both marking commands reverse their action with a prefix.  They also
+advance to the next line when the mark was already in the requested state."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let* ((start (line-beginning-position))
+           (before (eq (char-after start) ?*)))
+      (prog1 (apply original args)
+        (let* ((after (eq (char-after start) ?*))
+               (cue (unless (eq before after)
+                      (if after 'mark-object 'unmark-object)))
+               (actions (when cue (list (emacsvox-aural-compatibility-icon cue))))
+               (emacsvox-aural-submission-module 'epa))
+          (cond
+           ((not (eobp))
+            (let ((emacsvox-aural-submission-facts '(:events (focus-entered))))
+              (emacsvox-speak--present-physical-line
+               nil actions (list 'epa 'row (line-beginning-position)))))
+           (cue
+            (emacsvox-aural-submit-actions
+             :module 'epa :occasion 'state-change :facts '(:events (operation-completed))
+             :compatibility-actions actions))))))))
 
-(advice-add 'epa-mark-key :after
-            #'emacsvox--advice-epa-mark-key-after)
+(defun emacsvox--advice-epa-mark-key-around (original &rest args)
+  "Observe the effect of ORIGINAL with ARGS for a mark command."
+  (emacsvox-epa--mark 'epa-mark-key original args))
 
-(defun emacsvox--advice-epa-unmark-key-after (&rest _)
-  "Produce auditory feedback."
-  (when (ems-interactive-p 'epa-unmark-key)
-    (emacsvox-speak-line) (emacsvox-icon 'unmark-object)))
+(advice-add 'epa-mark-key :around #'emacsvox--advice-epa-mark-key-around)
 
-(advice-add 'epa-unmark-key :after
-            #'emacsvox--advice-epa-unmark-key-after)
+(defun emacsvox--advice-epa-unmark-key-around (original &rest args)
+  "Observe the effect of ORIGINAL with ARGS for an unmark command."
+  (emacsvox-epa--mark 'epa-unmark-key original args))
+
+(advice-add 'epa-unmark-key :around #'emacsvox--advice-epa-unmark-key-around)
 
 (provide 'emacsvox-epa)
 

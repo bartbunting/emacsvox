@@ -55,9 +55,7 @@
     epa-file-disable
     epa-file-enable
     epa-list-keys
-    epa-list-secret-keys
-    epa-mark-key
-    epa-unmark-key)
+    epa-list-secret-keys)
   "Current Emacs 31 EPA commands using direct after advice.")
 
 (ert-deftest emacsvox-epa-advice-is-directly-registered ()
@@ -69,6 +67,8 @@
       (should (fboundp function))
       (should (advice-member-p function target))))
   (should (advice-member-p #'emacsvox--advice-epa-exit-buffer-around 'epa-exit-buffer))
+  (dolist (target '(epa-mark-key epa-unmark-key))
+    (should (advice-member-p (intern (format "emacsvox--advice-%s-around" target)) target)))
   (dolist (target emacsvox-test--epa-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -135,21 +135,6 @@
      (equal
       (nreverse events)
       '(line (icon button))))))
-
-(ert-deftest emacsvox-epa-mark-feedback-is-target-aware ()
-  "EPA mark and unmark commands retain distinct auditory feedback."
-  (let ((ems--interactive-fn-name 'epa-unmark-key)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-epa-mark-key-after)
-      (emacsvox--advice-epa-unmark-key-after))
-    (should
-     (equal
-      (nreverse events)
-      '(line (icon unmark-object))))))
 
 (require 'emacsvox-test-speech)
 
@@ -225,6 +210,32 @@
       (should (string-search "/open-object." wire))
       (should (eq 'epa (plist-get (emacsvox-aural-concrete-plan-context (car plans))
                                   :module))))))
+
+(ert-deftest emacsvox-epa-mark-feedback-follows-the-change-and-prefix ()
+  "Use one cue for a real change, including the reversed commands."
+  (emacsvox-test--with-epa-list
+    (epa-list-secret-keys)
+    (pcase-dolist (`(,key ,prefix ,marked ,cue)
+                   '(("m" nil t mark-object) ("m" nil t nil)
+                     ("m" (4) nil unmark-object) ("u" nil nil nil)
+                     ("u" (4) t mark-object) ("u" nil nil unmark-object)))
+      (goto-char (point-min))
+      (let* ((out (emacsvox-test--command-output (key-binding key) prefix))
+             (wire (car out)))
+        (should (eq marked (eq ?* (char-after (point-min)))))
+        (should (= 2 (line-number-at-pos)))
+        (should (string-search "Blue Berry" wire))
+        (should (eq 'epa (plist-get (emacsvox-aural-concrete-plan-context
+                                     (car (last (cadr out)))) :module)))
+        (dolist (icon '(mark-object unmark-object))
+          (let ((file (if (eq icon 'mark-object) "/mark-object." "/deselect-object.")))
+            (should (= (if (eq icon cue) 1 0)
+                       (cl-count-if (lambda (line) (string-search file line))
+                                    (split-string wire "\n"))))))))
+    (let ((wire (car (emacsvox-test--command-output 'epa-mark-key))))
+      (should (eobp))
+      (should (string-search "/mark-object." wire))
+      (should-not (string-search "Blue Berry" wire)))))
 
 (provide 'emacsvox-epa-tests)
 ;;; emacsvox-epa-tests.el ends here
