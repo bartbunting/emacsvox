@@ -225,8 +225,10 @@ An activity can own a launch but yield an ordinary reply on the same redraw."
           (setq prompt nil))
         (setq snapshot (emacsvox-eat--accept-reader-view snapshot result)
               diff (plist-put diff :reader result)))))
-  (when prompt (emacsvox-terminal--returned-to-shell))
   (prog1 (emacsvox-eat--screen-quiesced diff snapshot)
+    ;; A pane can return its last progress row with the prompt.  Keep the
+    ;; reading until the output reader has excluded that row from speech.
+    (when prompt (emacsvox-terminal--returned-to-shell))
     (when (and prompt emacsvox-eat-autospeak emacsvox-eat--automatic-feedback-allowed-p)
       (emacsvox-eat--present-ready-prompt prompt))))
 

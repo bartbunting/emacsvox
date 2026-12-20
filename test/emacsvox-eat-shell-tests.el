@@ -575,6 +575,21 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
            "Continue? " '(:wait 150) (list :speech (concat "Continue?" (unless status " ")))
            '(:sent "\r")))))
 
+(ert-deftest emacsvox-eat-running-progress-before-prompt ()
+  "Exclude the last progress row from a finished command's output."
+  (dolist (status '(nil "[0] 0:shell*" "0 shell"))
+    (dolist (mode '(milestones off))
+      (emacsvox-eat-test--running-shell
+       8 status nil
+       (list (lambda () (setq-local emacsvox-eat-progress-feedback mode))
+             "\r\n10%" '(:wait 400)
+             (if (eq mode 'off) '(:speech) '(:speech "10 percent"))
+             "\r45%" '(:wait 1800)
+             (if (eq mode 'off) '(:speech) '(:speech "45 percent"))
+             "\r\nDone\r\nhost$ " '(:wait 400)
+             (if status '(:speech "Done" "host$ ") '(:speech "Done\nhost$ "))
+             '(:sent "\r"))))))
+
 (ert-deftest emacsvox-eat-running-progress-intervals ()
   "Read the first positive value, then the latest change at the selected rate."
   (dolist (status '(nil "[0] 0:shell*" "0 shell"))
