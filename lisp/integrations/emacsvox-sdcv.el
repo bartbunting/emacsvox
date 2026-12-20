@@ -51,7 +51,11 @@
 (setq emacsvox-sdcv--advice
       '((sdcv-region-or-word :filter-return emacsvox-sdcv--query)
         (sdcv-filter :filter-return emacsvox-sdcv--result)
-        (sdcv-search-detail :around emacsvox-sdcv--search)))
+        (sdcv-search-detail :around emacsvox-sdcv--search)
+        (sdcv-previous-dictionary :around emacsvox-sdcv--dictionary-around)
+        (sdcv-next-dictionary :around emacsvox-sdcv--dictionary-around)
+        (sdcv-next-line :around emacsvox-sdcv--line-around)
+        (sdcv-prev-line :around emacsvox-sdcv--line-around)))
 
 (defvar sdcv-buffer-name)
 (defvar sdcv-current-translate-object)
@@ -123,22 +127,41 @@
    sdcv-search-pointer+)
  #'emacsvox-sdcv--task-feedback)
 
-(defun emacsvox-sdcv--dictionary-feedback ()
-  "Speak the selected SDCV dictionary."
-  (emacsvox-speak-line)
-  (emacsvox-icon 'large-movement))
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
-(emacsvox-sdcv--register-after-group
- '(sdcv-previous-dictionary sdcv-next-dictionary)
- #'emacsvox-sdcv--dictionary-feedback)
+(defun emacsvox-sdcv--dictionary-around (original &rest args)
+  "Read a new dictionary reached by ORIGINAL with ARGS."
+  (if (not (or (ems-interactive-p 'sdcv-next-dictionary)
+               (ems-interactive-p 'sdcv-previous-dictionary)))
+      (apply original args)
+    (let ((start (point)))
+      ;; The forward search uses interactive line movement internally.
+      (prog1 (cl-letf (((symbol-function 'emacsvox-speak-line) #'ignore)
+                       ((symbol-function 'emacsvox-speak-visual-line) #'ignore))
+               (apply original args))
+        (unless (= start (point))
+          (let ((emacsvox-aural-submission-module 'sdcv)
+                (emacsvox-aural-submission-facts '(:role heading :events (focus-entered))))
+            (emacsvox-speak--present-physical-line
+             nil (list (emacsvox-aural-compatibility-icon 'large-movement))
+             (list 'sdcv-dictionary (pos-bol)))))))))
 
-(defun emacsvox-sdcv--line-feedback ()
-  "Play the selection icon after SDCV line movement."
-  (emacsvox-icon 'select-object))
-
-(emacsvox-sdcv--register-after-group
- '(sdcv-next-line sdcv-prev-line)
- #'emacsvox-sdcv--line-feedback)
+(defun emacsvox-sdcv--line-around (original &rest args)
+  "Keep ordinary line reading and cue an actual step by ORIGINAL with ARGS."
+  (if (not (or (ems-interactive-p 'sdcv-next-line)
+               (ems-interactive-p 'sdcv-prev-line)))
+      (apply original args)
+    ;; A failed step can still put point at the end of the same row.
+    (let* ((row (lambda ()
+                  (if (or line-move-visual visual-line-mode)
+                      (save-excursion (beginning-of-visual-line) (point))
+                    (pos-bol))))
+           (start (funcall row))
+           (emacsvox-aural-submission-module 'sdcv))
+      (prog1 (apply original args)
+        (unless (= start (funcall row))
+          (emacsvox-aural-present-legacy-icon
+           'select-object (emacsvox-aural-capture-context 'sdcv 'navigation)))))))
 
 (defun emacsvox-sdcv--install-advice ()
   "Install native advice after SDCV loads."
