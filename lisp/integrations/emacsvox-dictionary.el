@@ -37,6 +37,7 @@
 (require 'emacsvox-aural-submission)
 
 (declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
 ;;;  Advice interactive commands to speak.
 
@@ -63,18 +64,30 @@
 (advice-add 'dictionary-close :around
             #'emacsvox--advice-dictionary-close-around)
 
+(defun emacsvox-dictionary--chooser (object)
+  "Read the heading of the chooser for OBJECT before a choice is made."
+  (when (derived-mode-p 'dictionary-mode)
+    (let ((emacsvox-aural-submission-module 'dictionary)
+          (emacsvox-aural-submission-facts '(:role heading :events (focus-entered))))
+      (save-excursion
+        (when (and (markerp dictionary-marker)
+                   (eq (marker-buffer dictionary-marker) (current-buffer)))
+          (goto-char dictionary-marker))
+        (emacsvox-speak--present-physical-line
+         nil (list (emacsvox-aural-compatibility-icon 'select-object)) object)))))
+
 (defun emacsvox--advice-dictionary-select-dictionary-after (&rest _)
-  "speak."
+  "Identify the dictionary chooser."
   (when (ems-interactive-p 'dictionary-select-dictionary)
-    (emacsvox-icon 'select-object) (message "Selected dictionary")))
+    (emacsvox-dictionary--chooser 'dictionary-databases)))
 
 (advice-add 'dictionary-select-dictionary :after
             #'emacsvox--advice-dictionary-select-dictionary-after)
 
 (defun emacsvox--advice-dictionary-select-strategy-after (&rest _)
-  "speak."
+  "Identify the matching strategy chooser."
   (when (ems-interactive-p 'dictionary-select-strategy)
-    (emacsvox-icon 'select-object) (message "Selected strategy")))
+    (emacsvox-dictionary--chooser 'dictionary-strategies)))
 
 (advice-add 'dictionary-select-strategy :after
             #'emacsvox--advice-dictionary-select-strategy-after)

@@ -44,21 +44,63 @@
   (should
    (eq (lookup-key dictionary-mode-map "p") 'backward-button)))
 
-(ert-deftest emacsvox-dictionary-selection-feedback-is-target-aware ()
-  "Only the matching Dictionary selection command produces feedback."
-  (let ((ems--interactive-fn-name 'dictionary-select-strategy)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push (apply #'format format-string arguments) events))))
-      (emacsvox--advice-dictionary-select-dictionary-after)
-      (emacsvox--advice-dictionary-select-strategy-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object) "Selected strategy")))))
+(defun emacsvox-test--with-dictionary (action)
+  "Run ACTION with Dictionary's own commands and a local reply reader."
+  (require 'emacsvox-test-speech)
+  (let ((dictionary-use-single-buffer nil)
+        (dictionary-default-dictionary "*")
+        (dictionary-default-strategy ".")
+        (dictionary-connection nil)
+        (emacsvox-speak-messages nil)
+        replies result)
+    (save-window-excursion
+      (cl-letf (((symbol-function 'dictionary-check-connection) #'ignore)
+                ((symbol-function 'dictionary-connection-close) #'ignore)
+                ((symbol-function 'dictionary-send-command) #'ignore)
+                ((symbol-function 'dictionary-read-reply)
+                 (lambda () (or (pop replies) (ert-fail "Missing reply"))))
+                ((symbol-function 'dictionary-read-answer)
+                 (lambda () (or (pop replies) (ert-fail "Missing answer")))))
+        (unwind-protect
+            (progn
+              (dictionary)
+              (setq result (current-buffer))
+              (funcall action
+                       (lambda (key &rest lines)
+                         (setq replies lines)
+                         (prog1
+                             (emacsvox-test--command-output
+                              (if (stringp key) (key-binding (kbd key)) key))
+                           (should-not replies)))))
+          (when (buffer-live-p result) (kill-buffer result)))))))
+
+(ert-deftest emacsvox-dictionary-choosers-have-not-made-a-selection ()
+  "Use D and M to open the lists and Return to make the actual choices."
+  (emacsvox-test--with-dictionary
+   (lambda (run)
+     (pcase-dolist
+         (`(,key ,setting ,before ,after ,question ,find ,code ,answer)
+          '(("D" dictionary-default-dictionary "*" "fruit" "default dictionary" "Orchard"
+             "110 1 database" "fruit \"Orchard trees\"")
+            ("M" dictionary-default-strategy "." "prefix" "search strategy" "Match"
+             "111 1 strategy" "prefix \"Match prefixes\"")))
+       (let* ((emacsvox-speak-messages (equal key "M"))
+              (out (funcall run key code answer))
+              (plan (car (last (cadr out)))))
+         (should (equal before (symbol-value setting)))
+         (should (string-search question (car out)))
+         (should-not (string-search "Selected" (car out)))
+         (should (string-search "/select-object." (car out)))
+         (should (eq 'dictionary
+                     (plist-get (emacsvox-aural-concrete-plan-context plan) :module)))
+         (should (eq 'heading
+                     (plist-get (emacsvox-aural-concrete-plan-facts plan) :role)))
+         (should (memq 'focus-entered
+                       (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
+         (should (emacsvox-aural-concrete-plan-object-id plan))
+         (search-forward find)
+         (funcall run "RET")
+         (should (equal after (symbol-value setting))))))))
 
 (ert-deftest emacsvox-dictionary-search-feedback-is-target-aware ()
   "Only the matching Dictionary search operation cues and speaks."
