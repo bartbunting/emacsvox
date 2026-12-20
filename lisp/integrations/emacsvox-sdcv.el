@@ -176,12 +176,19 @@
    do
    (emacsvox-keymap-update sdcv-mode-map binding)))
 
-(defun emacsvox--advice-sdcv-quit-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'sdcv-quit)
-    (emacsvox-icon 'close-object) (emacsvox-speak-mode-line)))
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
 
-(advice-add 'sdcv-quit :after #'emacsvox--advice-sdcv-quit-after)
+(defun emacsvox--advice-sdcv-quit-around (original &rest arguments)
+  "Read the destination when ORIGINAL with ARGUMENTS leaves SDCV."
+  (if (not (ems-interactive-p 'sdcv-quit))
+      (apply original arguments)
+    (let ((source (window-buffer)))
+      (prog1 (apply original arguments)
+        (unless (eq source (window-buffer))
+          (let ((emacsvox-aural-submission-module 'sdcv))
+            (emacsvox-speak--destination 'close-object 'all)))))))
+
+(advice-add 'sdcv-quit :around #'emacsvox--advice-sdcv-quit-around)
 
 (when (bound-and-true-p sdcv-mode-map)
   (emacsvox-sdcv-setup))

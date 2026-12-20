@@ -22,22 +22,8 @@
       (should (advice-member-p function target))))
   (should
    (advice-member-p
-    #'emacsvox--advice-sdcv-quit-after
+    #'emacsvox--advice-sdcv-quit-around
     'sdcv-quit)))
-
-(ert-deftest emacsvox-sdcv-quit-feedback-is-target-aware ()
-  "SDCV quit feedback is limited to its interactive command."
-  (let (events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'mode-line events))))
-      (let ((ems--interactive-fn-name 'other-command))
-        (emacsvox--advice-sdcv-quit-after))
-      (should-not events)
-      (let ((ems--interactive-fn-name 'sdcv-quit))
-        (emacsvox--advice-sdcv-quit-after))
-      (should (equal (nreverse events) '(close-object mode-line))))))
 
 (defun emacsvox-test--sdcv-with-result (test)
   "Run TEST with an isolated SDCV result buffer and no audio."
@@ -147,6 +133,40 @@
            (should-not (string-search "Orchard" (car out)))
            (dolist (part (list (car out) (nth 2 out) (nth 3 out)))
              (should-not (string-search "Pear" part)))))))))
+
+(ert-deftest emacsvox-sdcv-quit-feedback-is-target-aware ()
+  "Leave SDCV from Lisp without announcing a separate close."
+  (emacsvox-test--sdcv-with-result
+   (lambda ()
+     (let ((draft (current-buffer)))
+       (sdcv-goto-sdcv)
+       (should (eq (current-buffer) (get-buffer sdcv-buffer-name)))
+       (let ((out (emacsvox-test--command-output
+                   (lambda () (interactive) (sdcv-quit)))))
+         (should (eq draft (window-buffer)))
+         (should-not (string-search "/close-object." (car out))))))))
+
+(ert-deftest emacsvox-sdcv-graphical-quit-restores-the-draft ()
+  "Quit SDCV with its real binding and check the selected window and speech."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--sdcv-with-result
+   (lambda ()
+     (rename-buffer "Fruit draft" t)
+     (setq-local header-line-format "Today")
+     (let ((draft (current-buffer)))
+       (sdcv-goto-sdcv)
+       (should (eq (current-buffer) (get-buffer sdcv-buffer-name)))
+       (let* ((out (emacsvox-test--command-output (key-binding (kbd "q"))))
+              (wire (car out)))
+         (should (eq draft (window-buffer)))
+         (should (string-search "/close-object." wire))
+         (should-not (string-match-p "^s$" wire (string-search "/close-object." wire)))
+         (should (string-search "Fruit draft" wire))
+         (should (string-search "Today" wire))
+         (should (cl-every
+                  (lambda (plan)
+                    (eq 'sdcv (plist-get (emacsvox-aural-concrete-plan-context plan) :module)))
+                  (cadr out))))))))
 
 (provide 'emacsvox-sdcv-tests)
 ;;; emacsvox-sdcv-tests.el ends here
