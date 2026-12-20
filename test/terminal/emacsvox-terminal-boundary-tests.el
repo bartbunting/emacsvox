@@ -16,7 +16,7 @@
 
 (require 'emacsvox-terminal-test-paths)
 
-(defun emacsvox-eat-boundary--adapters ()
+(defun emacsvox-terminal-boundary--adapters ()
   "Pair each adapter library with the entry point for that emulator."
   (let ((base (expand-file-name "terminal/adapters/" emacsvox-terminal-test--lisp)))
     (cl-loop for file in (emacsvox-terminal-test--sources)
@@ -25,7 +25,7 @@
                        (cons (intern (file-name-base file))
                              (intern (concat "emacsvox-" package)))))))
 
-(defun emacsvox-eat-boundary--forms ()
+(defun emacsvox-terminal-boundary--forms ()
   "Read terminal reader and adapter forms paired with their library."
   (let (forms)
     (dolist (file (emacsvox-terminal-test--sources))
@@ -38,15 +38,15 @@
             (end-of-file nil)))))
     forms))
 
-(defun emacsvox-eat-boundary--walk (form visit)
+(defun emacsvox-terminal-boundary--walk (form visit)
   "Call VISIT on each non-quoted list in FORM."
   (when (and (consp form) (not (eq (car form) 'quote)))
     (funcall visit form)
     (while (consp form)
-      (emacsvox-eat-boundary--walk (car form) visit)
+      (emacsvox-terminal-boundary--walk (car form) visit)
       (setq form (cdr form)))))
 
-(defun emacsvox-eat-boundary--writes (form)
+(defun emacsvox-terminal-boundary--writes (form)
   "Return places directly assigned by FORM."
   (pcase (car form)
     ((or 'setq 'setq-local 'setf 'cl-psetf)
@@ -56,54 +56,59 @@
 
 (ert-deftest emacsvox-eat-state-has-one-writer ()
   "Report buffer state assigned by functions in multiple terminal libraries."
-  (let ((forms (emacsvox-eat-boundary--forms))
+  (let ((forms (emacsvox-terminal-boundary--forms))
         (variables (make-hash-table :test #'eq))
         (writes (make-hash-table :test #'eq)))
     (dolist (item forms)
       (when (memq (cadr item) '(defvar-local defcustom))
         (puthash (caddr item) t variables)))
-    (should (gethash 'emacsvox-eat--generation variables))
+    (should (gethash 'emacsvox-terminal--generation variables))
     (dolist (item forms)
       (when (memq (cadr item) '(defun defmacro cl-defun defsubst))
-        (emacsvox-eat-boundary--walk
+        (emacsvox-terminal-boundary--walk
          (cdddr item)
          (lambda (form)
-           (dolist (place (emacsvox-eat-boundary--writes form))
+           (dolist (place (emacsvox-terminal-boundary--writes form))
              (let ((name (if (eq (car-safe place) 'plist-get) (cadr place) place)))
                (when (gethash name variables)
                  (cl-pushnew (car item) (gethash name writes)))))))))
-    (should (gethash 'emacsvox-eat--screen-snapshot writes))
+    (should (gethash 'emacsvox-terminal--screen-snapshot writes))
     (maphash (lambda (name libraries)
                (when (cdr libraries) (ert-fail (list name 'written-in libraries))))
              writes)))
 
 (ert-deftest emacsvox-terminal-shared-code-uses-the-adapter ()
-  "Keep renderer symbols and adapter identity out of shared readers.
-Keep emulator operations in the corresponding adapter libraries."
-  (let ((adapters (emacsvox-eat-boundary--adapters)))
-    (dolist (item (emacsvox-eat-boundary--forms))
+  "Require a common library name and access to emulators through the adapter."
+  (let ((adapters (emacsvox-terminal-boundary--adapters)))
+    (dolist (item (emacsvox-terminal-boundary--forms))
       (let* ((library (car item))
              (name (nth 2 item))
              (symbols (flatten-tree (cdr item)))
-             (shared (and (symbolp name)
-                          (string-prefix-p "emacsvox-terminal--" (symbol-name name)))))
+             (adapter (alist-get library adapters)))
+        (unless (or adapter (eq library 'emacsvox-terminal)
+                    (string-prefix-p "emacsvox-terminal-" (symbol-name library)))
+          (ert-fail (list library 'shared-library-name)))
         (when (and (not (eq library 'emacsvox-terminal-session))
                    (memq 'emacsvox-terminal--adapter symbols))
           (ert-fail (list library name 'reads-adapter-directly)))
-        (when (or shared (not (assq library adapters)))
+        (when (or (not adapter)
+                  (and (symbolp name)
+                       (string-prefix-p "emacsvox-terminal--" (symbol-name name))))
           (dolist (symbol symbols)
             (when (and (symbolp symbol)
-                       (or (memq symbol '(emacsvox-eat--adapter emacsvox-ghostel--adapter))
-                           (string-match-p (rx bos (or "eat-" "ghostel-" "vterm-"))
-                                           (symbol-name symbol)))
-                       ;; These are the existing aural and diagnostic identifiers.
+                       (string-match-p
+                        (rx bos (or (seq (or "eat" "ghostel" "vterm") "-")
+                                    (seq "emacsvox-" (or "eat" "ghostel" "vterm")
+                                         (or "--" "-review--"))))
+                        (symbol-name symbol))
+                       ;; Retain the published aural and diagnostic identifiers.
                        (not (memq symbol '(eat-output-decision eat-separator-content
                                            eat-separator-silent-content))))
               (ert-fail (list library name 'uses-renderer symbol)))))))))
 
 (ert-deftest emacsvox-terminal-adapters-load-independently ()
   "Load the engine and each adapter without the other adapters or packages."
-  (let* ((adapters (emacsvox-eat-boundary--adapters))
+  (let* ((adapters (emacsvox-terminal-boundary--adapters))
          (entries (delete-dups (mapcar #'cdr adapters)))
          (process-environment (copy-sequence process-environment)))
     (should (memq 'emacsvox-eat entries))
@@ -132,7 +137,7 @@ Keep emulator operations in the corresponding adapter libraries."
                           (error "Unexpected terminal dependency %s" (car pair)))))))))
             (unless (eq status 0) (ert-fail (buffer-string)))))))))
 
-(defconst emacsvox-eat-boundary--contracts
+(defconst emacsvox-terminal-boundary--contracts
   '((control
      (:label :reason :observe :key :result :describe)
      (:observe screen area evidence) (:key activity event action direction)
@@ -160,7 +165,7 @@ Keep emulator operations in the corresponding adapter libraries."
   "Each family lists required properties followed by its allowed operations.
 Lists give the arguments at the call site.  Keywords alone denote data.")
 
-(defun emacsvox-eat-boundary--callbacks (readers definitions)
+(defun emacsvox-terminal-boundary--callbacks (readers definitions)
   "Check READERS against source DEFINITIONS and return the referenced functions.
 Use the declared argument lists so this also covers unloaded profiles."
   (let (seen callbacks reasons)
@@ -172,7 +177,7 @@ Use the declared argument lists so this also covers unloaded profiles."
       (let* ((family (cond ((plist-get options :profile) 'profile)
                            ((plist-get options :selective) 'selective)
                            (t 'control)))
-             (contract (assq family emacsvox-eat-boundary--contracts))
+             (contract (assq family emacsvox-terminal-boundary--contracts))
              (allowed (append '((:describe activity screen) :label :library :explanations)
                               (cddr contract)))
              keys)
@@ -216,7 +221,7 @@ Use the declared argument lists so this also covers unloaded profiles."
             (error "Missing explanation in %s for %s" kind reason)))))
     callbacks))
 
-(defun emacsvox-eat-boundary--reader-references (forms owners routes)
+(defun emacsvox-terminal-boundary--reader-references (forms owners routes)
   "Expose the quoted dispatch table in FORMS to the dependency check.
 Use definition OWNERS to record which library coordinates each reader
 in ROUTES. A control owns its observer and a selective reader its launch.
@@ -225,7 +230,7 @@ Profiles split detection, editing and presentation across libraries."
     (dolist (item forms)
       (pcase (cadr item)
         ('defun (puthash (caddr item) (list 'lambda (cadddr item) nil) definitions))
-        ('defconst (when (eq (caddr item) 'emacsvox-eat--readers) (setq table item)))))
+        ('defconst (when (eq (caddr item) 'emacsvox-terminal--readers) (setq table item)))))
     (let ((readers (cadr (cadddr table))))
       (should (consp readers))
       (pcase-dolist (`(,kind . ,options) readers)
@@ -240,7 +245,7 @@ Profiles split detection, editing and presentation across libraries."
                 (ert-fail (list kind 'wrong-display-library)))
             (puthash library (car table) routes))))
       (mapcar (lambda (name) (list (car table) 'function name))
-              (emacsvox-eat-boundary--callbacks readers definitions)))))
+              (emacsvox-terminal-boundary--callbacks readers definitions)))))
 
 (ert-deftest emacsvox-eat-invalid-reader-contracts ()
   "Catch misspellings, missing callbacks and the wrong reader convention."
@@ -250,20 +255,20 @@ Profiles split detection, editing and presentation across libraries."
     (puthash 'launch (lambda (_screen _input)) functions)
     (puthash 'key (lambda (_screen _key _action _direction _count)) functions)
     (puthash 'resolve (lambda (_action _screen _now)) functions)
-    (should (emacsvox-eat-boundary--callbacks (list reader) functions))
+    (should (emacsvox-terminal-boundary--callbacks (list reader) functions))
     (dolist (bad (list (list reader reader) (list (butlast reader 2))
                        (list (cons 'terminal (cdr reader)))
                        (list (cons 'sample (plist-put (copy-sequence (cdr reader)) :library nil)))
                        (list (append reader '(:label "")))
                        (list (append reader '(:unknown t))) (list (append reader '(:track missing)))
                        (list (append reader '(:launch launch))) (list (append reader '(:key key)))))
-      (should-error (emacsvox-eat-boundary--callbacks bad functions)))
+      (should-error (emacsvox-terminal-boundary--callbacks bad functions)))
     (puthash 'key (lambda (_event _count _screen)) functions)
-    (should-error (emacsvox-eat-boundary--callbacks (list reader) functions))))
+    (should-error (emacsvox-terminal-boundary--callbacks (list reader) functions))))
 
 (ert-deftest emacsvox-eat-dependencies-are-acyclic ()
   "Reject cycles and direct calls that bypass reader coordination."
-  (let ((forms (emacsvox-eat-boundary--forms))
+  (let ((forms (emacsvox-terminal-boundary--forms))
         (observers '(emacsvox-terminal-marked-prompt emacsvox-terminal-paste emacsvox-terminal-progress))
         (owners (make-hash-table :test #'eq))
         (routes (make-hash-table :test #'eq))
@@ -278,9 +283,9 @@ Profiles split detection, editing and presentation across libraries."
     (dolist (reader '(emacsvox-terminal-tmux emacsvox-terminal-gnu-screen))
       (should-not (eq (gethash reader edges 'absent) 'absent))
       (puthash reader 'emacsvox-terminal-mux routes))
-    (dolist (item (append (emacsvox-eat-boundary--reader-references forms owners routes) forms))
+    (dolist (item (append (emacsvox-terminal-boundary--reader-references forms owners routes) forms))
       (let ((library (car item)))
-        (emacsvox-eat-boundary--walk
+        (emacsvox-terminal-boundary--walk
          (cdr item)
          (lambda (form)
            (when (and (or (memq library observers)
@@ -326,7 +331,7 @@ Profiles split detection, editing and presentation across libraries."
                     (puthash library t done))))
       (maphash (lambda (library _) (visit library nil)) edges))))
 
-(defun emacsvox-eat-boundary--standalone (name)
+(defun emacsvox-terminal-boundary--standalone (name)
   "Run the NAME suite in a fresh Emacs without a terminal or speech."
   (with-temp-buffer
     (let ((status
@@ -345,21 +350,21 @@ Profiles split detection, editing and presentation across libraries."
 
 (ert-deftest emacsvox-eat-standalone-lifecycle ()
   "Exercise transitions with no terminal, speech server or live clock."
-  (emacsvox-eat-boundary--standalone "lifecycle"))
+  (emacsvox-terminal-boundary--standalone "lifecycle"))
 
 (ert-deftest emacsvox-eat-standalone-observers ()
   "Track rendered cells without the collector or a running terminal."
-  (emacsvox-eat-boundary--standalone "observer"))
+  (emacsvox-terminal-boundary--standalone "observer"))
 
-(defun emacsvox-eat-boundary--reader-files ()
+(defun emacsvox-terminal-boundary--reader-files ()
   "Pair each registered callback with the library that defines it."
-  (let ((forms (emacsvox-eat-boundary--forms))
+  (let ((forms (emacsvox-terminal-boundary--forms))
         (owners (make-hash-table :test #'eq)))
     (dolist (item forms)
       (when (eq (cadr item) 'defun) (puthash (caddr item) (car item) owners)))
     (mapcar (lambda (ref)
               (let ((name (caddr ref))) (cons name (symbol-name (gethash name owners)))))
-            (emacsvox-eat-boundary--reader-references forms owners (make-hash-table :test #'eq)))))
+            (emacsvox-terminal-boundary--reader-references forms owners (make-hash-table :test #'eq)))))
 
 (ert-deftest emacsvox-eat-profile-loading-is-deferred ()
   "Recognition alone can leave the command interpreter and presentation unloaded."
@@ -375,7 +380,7 @@ Profiles split detection, editing and presentation across libraries."
               "-l" "emacsvox-preamble" "-l" "emacsvox-eat" "--eval"
               (prin1-to-string
                `(with-temp-buffer
-                  (dolist (entry ',(emacsvox-eat-boundary--reader-files))
+                  (dolist (entry ',(emacsvox-terminal-boundary--reader-files))
                     (let* ((name (car entry))
                            (fn (symbol-function name))
                            (file (if (autoloadp fn) (cadr fn)
@@ -385,7 +390,7 @@ Profiles split detection, editing and presentation across libraries."
                         (error "Expected %s in %s, found %s" name (cdr entry) file))))
                   (when (or (featurep 'emacsvox-terminal-vim-display) (featurep 'emacsvox-terminal-nano-display))
                     (error "Eager editor detection"))
-                  (unless (eq (emacsvox-eat--automatic-profile
+                  (unless (eq (emacsvox-terminal--automatic-profile
                                '(:alternate-screen t :size (40 . 5) :cursor-type :block
                                  :cursor-row 1 :cursor-column 0
                                  :rows (" GNU nano 8.7   demo" "word" "" "^G Help" "^X Exit")))
@@ -394,7 +399,7 @@ Profiles split detection, editing and presentation across libraries."
                   (when (or (featurep 'emacsvox-terminal-editor) (featurep 'emacsvox-terminal-nano)
                             (featurep 'emacsvox-terminal-vim-display))
                     (error "Nano detection started an editor or another detector"))
-                  (unless (eq (emacsvox-eat--automatic-profile
+                  (unless (eq (emacsvox-terminal--automatic-profile
                                '(:alternate-screen t :size (40 . 3) :cursor-type :block
                                  :cursor-row 0 :cursor-column 0
                                  :rows ("word" "" "                      1,1           All")
@@ -403,13 +408,13 @@ Profiles split detection, editing and presentation across libraries."
                     (error "Editor display not recognised"))
                   (when (or (featurep 'emacsvox-terminal-editor) (featurep 'emacsvox-terminal-vim))
                     (error "Detection started the editor"))
-                  (emacsvox-eat--set-application-profile 'nano)
-                  (emacsvox-eat--profile-call :reset)
+                  (emacsvox-terminal--set-application-profile 'nano)
+                  (emacsvox-terminal--profile-call :reset)
                   (unless (and (featurep 'emacsvox-terminal-editor) (featurep 'emacsvox-terminal-nano)
                                (not (featurep 'emacsvox-terminal-vim)))
                     (error "Nano depends on the Vim interpreter"))
-                  (emacsvox-eat--set-application-profile 'vim)
-                  (emacsvox-eat--profile-call :reset)
+                  (emacsvox-terminal--set-application-profile 'vim)
+                  (emacsvox-terminal--profile-call :reset)
                   (unless (and (featurep 'emacsvox-terminal-editor) (featurep 'emacsvox-terminal-vim)
                                (not (featurep 'eat)))
                     (error "Could not use the editor independently")))))))

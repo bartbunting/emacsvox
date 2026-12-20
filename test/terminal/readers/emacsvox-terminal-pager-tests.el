@@ -67,7 +67,7 @@
      (append (emacsvox-eat-test--shell-start "less notes.org" nil)
              '((:key ?\r) "\r\n\e[?1049h\e[Hpartial" (:wait 130) (:speech))
              (pcase stop
-               ('stop (list (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command)))))
+               ('stop (list (lambda () (let ((this-command 'tts-stop)) (emacsvox-terminal--before-command)))))
                ('pause (list #'emacsvox-eat-toggle-interpretation-pause '(:speech "Terminal speech paused")))
                ('review (list #'emacsvox-eat-speak-current-row '(:speech "Current terminal row 1 of 1: partial")))
                ('exit '("\e[?1049l" (:wait 100) (:speech "Terminal application screen exited"))))
@@ -123,16 +123,16 @@
       (emacsvox-eat-test--pager-start "[0] 0:bash*")
       (list '(:key ?\s)
             (lambda ()
-              (setq earlier emacsvox-eat--activity-action)
+              (setq earlier emacsvox-terminal--activity-action)
               (should earlier)
-              (should-not emacsvox-eat--alternate-submission))
+              (should-not emacsvox-terminal--alternate-submission))
             '(:key ?\s)
             (lambda ()
-              (should-not (eq earlier emacsvox-eat--activity-action))
-              (emacsvox-eat--expire-activity-action
-               (current-buffer) emacsvox-eat--generation earlier #'ert-fail)
-              (emacsvox-eat--expire-activity-action
-               (current-buffer) (1- emacsvox-eat--generation) emacsvox-eat--activity-action #'ert-fail)))
+              (should-not (eq earlier emacsvox-terminal--activity-action))
+              (emacsvox-terminal--expire-activity-action
+               (current-buffer) emacsvox-terminal--generation earlier #'ert-fail)
+              (emacsvox-terminal--expire-activity-action
+               (current-buffer) (1- emacsvox-terminal--generation) emacsvox-terminal--activity-action #'ert-fail)))
       '("\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:"
         (:wait 100) (:speech "five\nsix\nseven\neight")
         (:wait 2000) (:speech) (:sent "\r  "))))))
@@ -171,10 +171,10 @@
             (eat-term-set-parameter
              eat-terminal 'input-function
              (lambda (&rest _)
-               (should-not emacsvox-eat--activity-action)
+               (should-not emacsvox-terminal--activity-action)
                (error "Failed send")))
             (should-error (eat-self-input 1 ?\s))
-            (should-not emacsvox-eat--activity-action)))
+            (should-not emacsvox-terminal--activity-action)))
     '("\e[Hfive\e[K\r\nsix\e[K\r\nseven\e[K\r\neight\e[K\r\n:"
       (:wait 2500) (:speech) (:sent "\r")))))
 
@@ -419,8 +419,8 @@ Keep the full redacted display for review without reading the other region."
     '((:key ?\r) "\e[Hone\e[K\r\ntwo\e[8mSECRET\e[28m!\r\nthree\r\nfour\r\n:"
       (:wait 100) (:speech "one\ntwo      !\nthree\nfour") (:sent "\r"))
     (list (lambda ()
-            (should-not (string-match-p "SECRET" (prin1-to-string emacsvox-eat--last-screen-diff)))
-            (should-not (string-match-p "SECRET" (plist-get emacsvox-eat--screen-snapshot :text))))))))
+            (should-not (string-match-p "SECRET" (prin1-to-string emacsvox-terminal--last-screen-diff)))
+            (should-not (string-match-p "SECRET" (plist-get emacsvox-terminal--screen-snapshot :text))))))))
 
 (ert-deftest emacsvox-eat-pager-replay-resize ()
   "Restoring the old size cannot revive a page turn after resizing."
@@ -562,7 +562,7 @@ Keep the full redacted display for review without reading the other region."
       "\e[3;1Hseven\e[K\r\neight\e[K\e[5;2H"
       (:wait 100) (:speech) (:sent "\r "))
     (list (lambda ()
-            (should (equal (seq-take (plist-get emacsvox-eat--screen-snapshot :rows) 4)
+            (should (equal (seq-take (plist-get emacsvox-terminal--screen-snapshot :rows) 4)
                            '("five" "six" "seven" "eight"))))))))
 
 (ert-deftest emacsvox-eat-pager-replay-interrupt ()
@@ -582,11 +582,11 @@ The next deliberate page turn must still work."
            ('review #'emacsvox-eat-speak-current-row)
            ('pause (lambda ()
                      (let ((emacsvox-eat-autospeak nil))
-                       (emacsvox-eat--check-foreground))))
+                       (emacsvox-terminal--check-foreground))))
            ('focus (lambda ()
-                     (cl-letf (((symbol-function 'emacsvox-eat--foreground-p)
+                     (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p)
                                 (lambda () nil)))
-                       (emacsvox-eat--check-foreground)))))
+                       (emacsvox-terminal--check-foreground)))))
          (if (eq interrupt 'review) '(:speech "Current terminal row 5 of 6: :") '(:speech)))
         '("\e[3;1Hseven\e[K\r\neight\e[K\e[5;2H" (:wait 100) (:speech)
           (:key ?\s) "\e[Hnine\e[K\r\nten\e[K\r\neleven\e[K\r\ntwelve\e[K\r\n:"
@@ -597,7 +597,7 @@ The next deliberate page turn must still work."
   (let ((open "\e[Hfirst\e[K\r\nsecond\r\nthird\r\nfourth\r\n\e[7mnotes.org\e[m")
         (next "\e[Hfifth\e[K\r\nsixth\e[K\r\nseventh\r\neighth\r\n:\e[K")
         (space (lambda () (eat-self-input 1 ?\s))))
-    (let ((emacsvox-eat--maximum-output-lines 2))
+    (let ((emacsvox-terminal--maximum-output-lines 2))
       (should (equal (emacsvox-eat-test--alternate-output
                       "host$ less notes.org" 'return open
                       "\e[6;1H[0] 0:less*\e[5;10H" space next
@@ -619,7 +619,7 @@ The next deliberate page turn must still work."
                  "host$ less notes.org" 'return "\e[Hmenu\e[5;1HContinue? "))
     (should-not (emacsvox-eat-test--alternate-output
                  "host$ less notes.org"
-                 (lambda () (setq emacsvox-eat--alternate-screen-output nil))
+                 (lambda () (setq emacsvox-terminal--alternate-screen-output nil))
                  'return open space next))))
 
 (ert-deftest emacsvox-eat-direct-less-pages ()
@@ -653,7 +653,7 @@ The next deliberate page turn must still work."
                "\e[H\e[Jnine\r\n~\r\n~\r\n~\r\n\e[7m(END)\e[m")
               (should (equal (nreverse spoken)
                              '("one\ntwo\nthree\nfour" "five\nsix\nseven\neight" "nine"))))
-          (emacsvox-eat--clear-transient-state)
+          (emacsvox-terminal--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-pager-arrows-above-multiplexer-status ()
@@ -691,7 +691,7 @@ The next deliberate page turn must still work."
      40 6
      (append
       (emacsvox-eat-test--pager-start status)
-      (list (lambda () (emacsvox-eat--set-alternate-policy 'output nil)))
+      (list (lambda () (emacsvox-terminal--set-alternate-policy 'output nil)))
       '((:key down) "\e[Htwo\e[K\r\nthree\e[K\r\nfour\e[K\r\nfive\e[K\r\n:"
         (:wait 100) (:speech) (:sent "\r\e[B"))))))
 
@@ -702,8 +702,8 @@ The next deliberate page turn must still work."
       (let ((eat-terminal (emacsvox-eat-test--make-terminal))
             speech actions)
         (unwind-protect
-            (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p) #'always)
-                      ((symbol-function 'emacsvox-eat--following-live-p) #'always)
+            (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p) #'always)
+                      ((symbol-function 'emacsvox-terminal--following-live-p) #'always)
                       ((symbol-function 'emacsvox-aural-submit)
                        (lambda (text &rest args) (push (cons text args) speech)))
                       ((symbol-function 'emacsvox-aural-submit-actions)
@@ -739,7 +739,7 @@ The next deliberate page turn must still work."
                 (should-not (show '("B" "A" "B" "A") 'down))
                 (show '("A" "B" "B" "B"))
                 (should-not (show '("B" "B" "B" "C") 'down))))
-          (emacsvox-eat--clear-transient-state)
+          (emacsvox-terminal--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-pager-fixture-bounds-repaint-and-retains-review ()
@@ -749,9 +749,9 @@ The next deliberate page turn must still work."
     (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           submissions)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+          (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                      (lambda () t))
-                    ((symbol-function 'emacsvox-eat--following-live-p)
+                    ((symbol-function 'emacsvox-terminal--following-live-p)
                      (lambda () t))
                     ((symbol-function 'emacsvox-aural-submit)
                      (lambda (content &rest arguments)
@@ -776,8 +776,8 @@ The next deliberate page turn must still work."
               "\e[2;1HPage two line 2\e[5;1H\e[7m(END)\e[0m")
              'down)
             (should-not submissions)
-            (should (plist-get emacsvox-eat--last-screen-diff :text-changed))
-            (should (plist-get emacsvox-eat--last-changed-screen
+            (should (plist-get emacsvox-terminal--last-screen-diff :text-changed))
+            (should (plist-get emacsvox-terminal--last-changed-screen
                                :alternate-screen))
             (emacsvox-eat-speak-last-change)
             (emacsvox-eat-speak-visible-screen)
@@ -792,7 +792,7 @@ The next deliberate page turn must still work."
             (should
              (equal (mapcar #'car submissions)
                     '("Terminal application screen exited"))))
-        (emacsvox-eat--cancel-quiescence)
+        (emacsvox-terminal--cancel-quiescence)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
@@ -803,9 +803,9 @@ The next deliberate page turn must still work."
     (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           submissions)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+          (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                      (lambda () t))
-                    ((symbol-function 'emacsvox-eat--following-live-p)
+                    ((symbol-function 'emacsvox-terminal--following-live-p)
                      (lambda () t))
                     ((symbol-function 'emacsvox-aural-submit)
                      (lambda (content &rest arguments)
@@ -823,13 +823,13 @@ The next deliberate page turn must still work."
             (emacsvox-eat-test--deliver-screen
              eat-terminal "\e[2;6H\e[7m42\e[0m\e[4;1H" 'return)
             (should-not submissions)
-            (should (plist-get emacsvox-eat--last-screen-diff :style-changed))
-            (should-not emacsvox-eat--last-likely-focus)
+            (should (plist-get emacsvox-terminal--last-screen-diff :style-changed))
+            (should-not emacsvox-terminal--last-likely-focus)
             (should
              (memq
               'inverse-like
               (emacsvox-eat-test--traits-for-text
-               emacsvox-eat--last-changed-screen "42")))
+               emacsvox-terminal--last-changed-screen "42")))
             (emacsvox-eat-speak-last-change)
             (emacsvox-eat-speak-visible-screen)
             (should (= (length submissions) 2))
@@ -838,7 +838,7 @@ The next deliberate page turn must still work."
               (lambda (submission)
                 (string-match-p "Item 42" (car submission)))
               submissions)))
-        (emacsvox-eat--cancel-quiescence)
+        (emacsvox-terminal--cancel-quiescence)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 

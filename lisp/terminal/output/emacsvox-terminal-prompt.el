@@ -8,7 +8,7 @@
 
 ;; Author: T. V. Raman <tv.raman.tv@gmail.com>
 ;; Maintainer: Emacsvox contributors
-;; Keywords: Emacsvox,  Audio Desktop eat
+;; Keywords: Emacsvox, Audio Desktop, terminals
 ;; URL: https://github.com/bartbunting/emacsvox
 
 ;; This file is part of Emacsvox.
@@ -35,31 +35,31 @@
 
 (require 'emacsvox-terminal-snapshot)
 
-(defun emacsvox-eat--alternate-login-prompt-p (prompt)
+(defun emacsvox-terminal--alternate-login-prompt-p (prompt)
   "Whether PROMPT includes a login name, host and absolute or home directory."
   (string-match-p (rx string-start (+ (not (any blank "@"))) "@"
                       (+ (not (any blank ":"))) ":" (or "/" "~"))
                   prompt))
 
-(defconst emacsvox-eat--shell-history-prefix
+(defconst emacsvox-terminal--shell-history-prefix
   (rx string-start
       (optional (not (any digit blank "$#%>❯")) (* (not (any blank "$#%>❯"))))
       (any "$#%❯") (+ blank))
   "Start of a simple shell command, excluding percentages and continuations.")
 
-(defun emacsvox-eat--ssh-prompt-p (prompt history)
+(defun emacsvox-terminal--ssh-prompt-p (prompt history)
   "Check for a change to PROMPT after a visible SSH login in HISTORY.
 Only the nearest different shell can introduce the new prompt.  Ignore
 commands with a remote program or shell operators after the destination."
-  (when (string-match-p (concat emacsvox-eat--shell-history-prefix (rx string-end)) prompt)
+  (when (string-match-p (concat emacsvox-terminal--shell-history-prefix (rx string-end)) prompt)
     (when-let* ((line (seq-find
                        (lambda (row)
                          (and (not (string-prefix-p prompt row))
-                              (string-match-p emacsvox-eat--shell-history-prefix row)))
+                              (string-match-p emacsvox-terminal--shell-history-prefix row)))
                        (reverse history))))
       (let ((case-fold-search nil))
         (string-match-p
-         (concat emacsvox-eat--shell-history-prefix
+         (concat emacsvox-terminal--shell-history-prefix
                  (rx "ssh" (+ blank)
                      (* "-" (or (+ (any "46AaqtTXxY"))
                                 (seq (any "ilp") (* blank) (+ (any alnum "_.@~/-"))))
@@ -67,38 +67,38 @@ commands with a remote program or shell operators after the destination."
                      (any alnum "_") (* (any alnum "_.@-")) (* blank) string-end))
          line)))))
 
-(defun emacsvox-eat--alternate-prompt-consistent-p (prompt history &optional sending)
+(defun emacsvox-terminal--alternate-prompt-consistent-p (prompt history &optional sending)
   "Check PROMPT against the earliest visible command in HISTORY.
 Repeated answers must not outweigh evidence of a different shell.
 A visible SSH login can explain a new prompt for speech only.  When
 SENDING input, keep the original check against the entire history."
   (and (not (equal (string-trim prompt) ">"))
-       (or (emacsvox-eat--alternate-login-prompt-p prompt)
+       (or (emacsvox-terminal--alternate-login-prompt-p prompt)
            (let ((first (seq-find
                          (lambda (line)
                            (or (string-prefix-p prompt line)
-                               (string-match-p emacsvox-eat--shell-history-prefix line)))
+                               (string-match-p emacsvox-terminal--shell-history-prefix line)))
                          history)))
              (or (not first) (string-prefix-p prompt first)
-                 (and (not sending) (emacsvox-eat--ssh-prompt-p prompt history)))))))
+                 (and (not sending) (emacsvox-terminal--ssh-prompt-p prompt history)))))))
 
-(defun emacsvox-eat--application-tail (line &optional column)
+(defun emacsvox-terminal--application-tail (line &optional column)
   "Strip stale right-hand preview padding from a confirmed return LINE.
 Preserve spaces up to the shell cursor COLUMN when it is known."
   (if (string-match (rx (* blank) (or (seq "╰" (+ "─") "╯") (seq (+ "─") "┘"))
                         (* blank) string-end)
                     line)
       (let ((cut (match-beginning 0)))
-        (substring line 0 (max cut (or (and column (emacsvox-eat--column-index line column)) 0))))
+        (substring line 0 (max cut (or (and column (emacsvox-terminal--column-index line column)) 0))))
     line))
 
-(defun emacsvox-eat--resumed-field (old new candidate)
+(defun emacsvox-terminal--resumed-field (old new candidate)
   "Locate a shell prompt in NEW drawn over an application in OLD.
 CANDIDATE pairs the offset found by a reader with the calling
 prompt. Check the unchanged prefix and cursor before accepting the
 prompt. Retain the offset as more characters appear after it."
   (when-let* ((row (plist-get new :cursor-row))
-              ((emacsvox-eat--visible-cursor-p new))
+              ((emacsvox-terminal--visible-cursor-p new))
               ((equal (plist-get old :size) (plist-get new :size)))
               ((equal (plist-get old :generation) (plist-get new :generation)))
               (prior (nth row (plist-get old :rows)))
@@ -114,45 +114,45 @@ prompt. Retain the offset as more characters appear after it."
                    (= (string-width prefix) (plist-get new :cursor-column)))))
     continued))
 
-(defun emacsvox-eat--shell-line (screen line)
+(defun emacsvox-terminal--shell-line (screen line)
   "Return LINE as used by the shell in SCREEN after a confirmed handover."
   (if (and line (plist-get screen :shell-start))
-      (emacsvox-eat--application-tail line (plist-get screen :cursor-column))
+      (emacsvox-terminal--application-tail line (plist-get screen :cursor-column))
     line))
 
-(defun emacsvox-eat--shell-command-line (screen row &optional before)
+(defun emacsvox-terminal--shell-command-line (screen row &optional before)
   "Return ROW for command comparison, ignoring visible padding after input.
 After a full-screen application, even a short command can fill the
 whole display width with spaces.  For an echo that may have scrolled,
 use BEFORE for the original cursor and SCREEN for the current cells."
   (let* ((origin (or before screen))
-         (line (emacsvox-eat--shell-line origin (nth row (plist-get screen :rows)))))
+         (line (emacsvox-terminal--shell-line origin (nth row (plist-get screen :rows)))))
     (if-let* ((line)
               ((string-suffix-p " " line))
               (column (plist-get origin :cursor-column))
               ((not (plist-get origin :cursor-past-margin)))
-              ((emacsvox-eat--visible-cursor-p origin))
+              ((emacsvox-terminal--visible-cursor-p origin))
               ((eql (string-width line) (car (plist-get screen :size))))
-              (end (emacsvox-eat--column-index line column))
+              (end (emacsvox-terminal--column-index line column))
               ((< end (length line)))
               ((not (string-match-p "[^ ]" line end)))
-              (start (emacsvox-eat--snapshot-row-start screen row))
-              ((not (emacsvox-eat--snapshot-range-concealed-p screen start (+ start (length line))))))
+              (start (emacsvox-terminal--snapshot-row-start screen row))
+              ((not (emacsvox-terminal--snapshot-range-concealed-p screen start (+ start (length line))))))
         (substring line 0 end)
       line)))
 
-(defun emacsvox-eat--alternate-prompt (screen &optional command sending)
+(defun emacsvox-terminal--alternate-prompt (screen &optional command sending)
   "Return a shell-like prompt ending at the visible cursor in SCREEN.
 If COMMAND is given, require it between the prompt and the cursor.
 SENDING means the caller may send input based on the result.
 Require an unobstructed row.  A divider or text beyond the cursor
 could belong to another pane."
-  (when-let* (((emacsvox-eat--visible-cursor-p screen))
+  (when-let* (((emacsvox-terminal--visible-cursor-p screen))
               ((not (or (plist-get screen :reader-field) (plist-get screen :cursor-past-margin))))
               (row (plist-get screen :cursor-row))
               (input (if (and command (not sending))
-                         (emacsvox-eat--shell-command-line screen row)
-                       (emacsvox-eat--shell-line screen (nth row (plist-get screen :rows)))))
+                         (emacsvox-terminal--shell-command-line screen row)
+                       (emacsvox-terminal--shell-line screen (nth row (plist-get screen :rows)))))
               (cursor (plist-get screen :cursor-column))
               ((or (not command)
                    (and (= cursor (string-width input))
@@ -166,24 +166,24 @@ could belong to another pane."
               (start (or (car (plist-get screen :shell-start)) 0))
               ((< start (length prefix)))
               (prompt (substring line start (+ (length prefix) (- column (string-width prefix))))))
-    (when (emacsvox-eat--alternate-prompt-consistent-p
+    (when (emacsvox-terminal--alternate-prompt-consistent-p
            prompt (seq-take (plist-get screen :rows) row) sending)
       prompt)))
 
-(defun emacsvox-eat--visible-invocation-p (rows top row prompt program)
+(defun emacsvox-terminal--visible-invocation-p (rows top row prompt program)
   "Check the nearest command in ROWS between TOP and ROW for PROMPT and PROGRAM."
-  (when-let* ((command (seq-find (lambda (text) (string-match-p emacsvox-eat--shell-history-prefix text))
-                                 (reverse (emacsvox-eat--list-slice rows top row))))
+  (when-let* ((command (seq-find (lambda (text) (string-match-p emacsvox-terminal--shell-history-prefix text))
+                                 (reverse (emacsvox-terminal--list-slice rows top row))))
               ((string-prefix-p prompt command)))
     (equal program (car (split-string (substring command (length prompt)))))))
 
-(defun emacsvox-eat--restored-shell-prompt (screen area footer &optional program)
+(defun emacsvox-terminal--restored-shell-prompt (screen area footer &optional program)
   "Find a simple ready prompt in AREA of SCREEN after a control exits.
 Accept a prompt replacing the control's FOOTER or repeating the
 prompt on the line above. Across intervening output, require that
 the nearest command at that prompt invoked PROGRAM."
-  (when-let* ((prompt (emacsvox-eat--alternate-prompt screen))
-              ((string-match-p (concat emacsvox-eat--shell-history-prefix (rx string-end)) prompt))
+  (when-let* ((prompt (emacsvox-terminal--alternate-prompt screen))
+              ((string-match-p (concat emacsvox-terminal--shell-history-prefix (rx string-end)) prompt))
               (row (plist-get screen :cursor-row))
               (rows (plist-get screen :rows))
               (top (plist-get area :top)))
@@ -191,13 +191,13 @@ the nearest command at that prompt invoked PROGRAM."
               (when-let* (((< top row)) (line (nth (1- row) rows)))
                 (or (and (string-prefix-p prompt line)
                          (not (string-blank-p (substring line (length prompt)))))
-                    (and program (emacsvox-eat--visible-invocation-p rows top row prompt program)))))
+                    (and program (emacsvox-terminal--visible-invocation-p rows top row prompt program)))))
       prompt)))
 
-(defun emacsvox-eat--shell-input-start (screen)
+(defun emacsvox-terminal--shell-input-start (screen)
   "Return the character offset after the shell prompt in SCREEN's cursor row.
 Unlike a submitted command the cursor can be in the middle of the row."
-  (when-let* (((emacsvox-eat--visible-cursor-p screen))
+  (when-let* (((emacsvox-terminal--visible-cursor-p screen))
               ((not (plist-get screen :activity)))
               ((not (plist-get screen :activity-exit)))
               (row (plist-get screen :cursor-row))
@@ -212,26 +212,26 @@ Unlike a submitted command the cursor can be in the middle of the row."
               (prompt (substring line start end)))
     (and (not (string-match-p "[│┃║|]" prompt))
          (or (plist-get screen :reader-field)
-             (emacsvox-eat--alternate-prompt-consistent-p prompt (seq-take (plist-get screen :rows) row)))
+             (emacsvox-terminal--alternate-prompt-consistent-p prompt (seq-take (plist-get screen :rows) row)))
          end)))
 
-(defun emacsvox-eat--shell-editing-row-p (screen)
+(defun emacsvox-terminal--shell-editing-row-p (screen)
   "Whether the cursor in SCREEN is editing a recognisable shell field."
-  (not (null (emacsvox-eat--shell-input-start screen))))
+  (not (null (emacsvox-terminal--shell-input-start screen))))
 
-(defun emacsvox-eat--alternate-shell-input (screen)
+(defun emacsvox-terminal--alternate-shell-input (screen)
   "Return visible single-line input after a recognised prompt in SCREEN."
   (when-let* ((row (plist-get screen :cursor-row))
-              (line (emacsvox-eat--shell-command-line screen row))
+              (line (emacsvox-terminal--shell-command-line screen row))
               ((string-match (rx (any "$#%>❯") (+ blank)
                                  (group (+ nonl)) string-end)
                              line (car (plist-get screen :shell-start))))
               (input (match-string 1 line))
               ((not (string-match-p "[│┃║|]" input)))
-              ((emacsvox-eat--alternate-prompt screen input)))
+              ((emacsvox-terminal--alternate-prompt screen input)))
     input))
 
-(defun emacsvox-eat--calling-shell (screen)
+(defun emacsvox-terminal--calling-shell (screen)
   "Identify the shell in SCREEN without saving its command.
 Keep the prompt, the submitted row number and a fingerprint of that row.
 Require the same command and prompt before speaking intervening results."
@@ -248,7 +248,7 @@ Require the same command and prompt before speaking intervening results."
                                 prior))))
               ((string-match pattern first))
               (prompt (match-string 1 first))
-              ((emacsvox-eat--alternate-prompt-consistent-p prompt (seq-take rows row))))
+              ((emacsvox-terminal--alternate-prompt-consistent-p prompt (seq-take rows row))))
     ;; Bash can move to the next empty row after filling the last
     ;; column. The returning prompt can occupy that same empty row.
     (if (and (zerop (plist-get screen :cursor-column)) (string-blank-p line))

@@ -39,16 +39,16 @@
                                'box nil nil nil))))
             (sent 0))
         (emacsvox-terminal--setup adapter)
-        (should (emacsvox-eat--following-live-p))
+        (should (emacsvox-terminal--following-live-p))
         (should (equal '("lab" "$ ")
-                       (plist-get (emacsvox-eat--capture-view) :rows)))
+                       (plist-get (emacsvox-terminal--capture-view) :rows)))
         (should (equal '("lab$ ")
-                       (emacsvox-eat--visible-output 1 (point-max) 32)))
+                       (emacsvox-terminal--visible-output 1 (point-max) 32)))
         (should (eq 'delivered
                     (emacsvox-terminal--deliver-input
                      1 'up (lambda () (cl-incf sent) 'delivered))))
         (should (= 1 sent))
-        (should (eq 'up (plist-get emacsvox-eat--recent-navigation-intent
+        (should (eq 'up (plist-get emacsvox-terminal--recent-navigation-intent
                                    :direction)))))))
 
 (ert-deftest emacsvox-eat-no-implicit-terminal ()
@@ -59,16 +59,16 @@
       (unwind-protect
           (progn
             (should-not (emacsvox-terminal--attached-p))
-            (should-not (emacsvox-eat--terminal-buffer-p))
+            (should-not (emacsvox-terminal--buffer-p))
             (should-not (emacsvox-terminal--live-p))
             (should-not (emacsvox-terminal--cursor))
             (should-not (emacsvox-terminal--alternate-p))
-            (should-not (emacsvox-eat--capture-screen))
+            (should-not (emacsvox-terminal--capture-screen))
             (should (equal "Terminal" (emacsvox-terminal--name)))
-            (should (= 1 (emacsvox-eat--rendered-cursor-end 1)))
+            (should (= 1 (emacsvox-terminal--rendered-cursor-end 1)))
             (should-error (emacsvox-terminal--setup '(:name "Incomplete" :cursor point)))
             (should-not (emacsvox-terminal--attached-p))
-            (should-not (local-variable-p 'emacsvox-eat--generation)))
+            (should-not (local-variable-p 'emacsvox-terminal--generation)))
         (eat-term-delete eat-terminal)))))
 
 (ert-deftest emacsvox-eat-attach-after-mode ()
@@ -81,7 +81,7 @@
                   eat-terminal (eat-term-make (current-buffer) (point-min)))
       (unwind-protect
           (let (spoken)
-            (cl-letf (((symbol-function 'emacsvox-eat--submit)
+            (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                        (lambda (text &rest _) (push text spoken))))
               (eat-semi-char-mode)
               (eat-term-resize eat-terminal 40 8)
@@ -92,10 +92,10 @@
               (should (emacsvox-terminal--attached-p emacsvox-eat--adapter))
               (should (equal "EAT" (emacsvox-terminal--name)))
               (should (equal '("older output" "host$ ")
-                             (plist-get emacsvox-eat--screen-snapshot :rows)))
-              (let ((generation emacsvox-eat--generation))
+                             (plist-get emacsvox-terminal--screen-snapshot :rows)))
+              (let ((generation emacsvox-terminal--generation))
                 (emacsvox-eat--attach-existing)
-                (should (= generation emacsvox-eat--generation)))
+                (should (= generation emacsvox-terminal--generation)))
               (should-not spoken)
               (emacsvox-eat-test--deliver-queued-output "\r\nfresh output\r\n")
               (should (equal '("fresh output") spoken))))
@@ -109,10 +109,10 @@
       (unwind-protect
           (progn
             (emacsvox-eat--attach-existing)
-            (should (emacsvox-eat--terminal-buffer-p))
+            (should (emacsvox-terminal--buffer-p))
             (should (emacsvox-terminal--live-p)))
         (eat-term-delete eat-terminal))
-      (should-not (emacsvox-eat--terminal-buffer-p))
+      (should-not (emacsvox-terminal--buffer-p))
       (should-not (emacsvox-terminal--live-p))
       (should-not (emacsvox-terminal--cursor))
       (should-not (emacsvox-terminal--alternate-p))
@@ -256,36 +256,36 @@
       (case
        (list
         (cons
-         (emacsvox-eat--facts 'command-interaction 'operation-started)
+         (emacsvox-terminal--facts 'command-interaction 'operation-started)
          'state-change)
         (cons
-         (emacsvox-eat--facts 'command-interaction 'operation-completed)
+         (emacsvox-terminal--facts 'command-interaction 'operation-completed)
          'state-change)
         (cons
-         (emacsvox-eat--facts 'command-interaction 'operation-failed)
+         (emacsvox-terminal--facts 'command-interaction 'operation-failed)
          'notification)
         (cons
-         (emacsvox-eat--facts 'command-interaction 'state-changed)
+         (emacsvox-terminal--facts 'command-interaction 'state-changed)
          'state-change)
         (cons
-         (emacsvox-eat--facts
+         (emacsvox-terminal--facts
           'command-input 'object-changed nil
           '(:command-input-origin copied))
          'edit)
         (cons
-         (emacsvox-eat--facts
+         (emacsvox-terminal--facts
           'command-input 'focus-entered 'command-navigation
           '(:command-input-origin current))
          'navigation)
         (cons
          (append
-          (emacsvox-eat--facts
+          (emacsvox-terminal--facts
            'command-input 'object-changed nil
            '(:command-input-origin current))
           '(:edit-operation deletion))
          'edit)
         (cons
-         (emacsvox-eat--facts 'command-interaction 'object-changed)
+         (emacsvox-terminal--facts 'command-interaction 'object-changed)
          'notification)))
     (should
      (emacsvox-aural-normalize-input
@@ -309,16 +309,16 @@
   (with-temp-buffer
     (emacsvox-eat-test--review-source)
     (let (submissions)
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (&rest arguments) (push arguments submissions))))
         (should (emacsvox-eat-toggle-background-monitoring))
         (should emacsvox-eat-monitor-background-output)
-        (setq emacsvox-eat--unread-output-count 4
-              emacsvox-eat--background-output-pending-p t)
+        (setq emacsvox-terminal--unread-output-count 4
+              emacsvox-terminal--background-output-pending-p t)
         (should-not (emacsvox-eat-toggle-background-monitoring -1)))
       (should-not emacsvox-eat-monitor-background-output)
-      (should (= emacsvox-eat--unread-output-count 0))
-      (should-not emacsvox-eat--background-output-pending-p)
+      (should (= emacsvox-terminal--unread-output-count 0))
+      (should-not emacsvox-terminal--background-output-pending-p)
       (should
        (equal
         (mapcar #'car (nreverse submissions))
@@ -335,7 +335,7 @@
       (should
        (local-variable-p 'window-selection-change-functions))
       (should
-       (memq #'emacsvox-eat--window-selection-changed
+       (memq #'emacsvox-terminal--window-selection-changed
              window-selection-change-functions)))))
 
 (ert-deftest emacsvox-eat-background-update-is-silent ()
@@ -344,14 +344,14 @@
     (insert "shell-prompt$ ")
     (emacsvox-terminal--attach emacsvox-eat--adapter)
     (let ((eat-terminal 'terminal)
-          (emacsvox-eat--completion-snapshot '(1 . "~/sr"))
-          (emacsvox-eat--deletion-intent
+          (emacsvox-terminal--completion-snapshot '(1 . "~/sr"))
+          (emacsvox-terminal--deletion-intent
            '(:generation 0 :serial 1 :transported t))
-          (emacsvox-eat--deletion-timer (run-at-time 60 nil #'ignore))
+          (emacsvox-terminal--deletion-timer (run-at-time 60 nil #'ignore))
           events)
-      (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+      (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () nil))
-                ((symbol-function 'emacsvox-eat--observe-screen) #'ignore)
+                ((symbol-function 'emacsvox-terminal--observe-screen) #'ignore)
                 ((symbol-function 'eat-term-display-cursor)
                  (lambda (_terminal) (point-marker)))
                 ((symbol-function 'tts-speak)
@@ -361,9 +361,9 @@
                 ((symbol-function 'emacsvox-speak-this-char)
                  (lambda (char) (push (list 'char char) events))))
         (emacsvox-eat-update-hook))
-      (should-not emacsvox-eat--completion-snapshot)
-      (should-not emacsvox-eat--deletion-intent)
-      (should-not emacsvox-eat--deletion-timer)
+      (should-not emacsvox-terminal--completion-snapshot)
+      (should-not emacsvox-terminal--deletion-intent)
+      (should-not emacsvox-terminal--deletion-timer)
       (should-not events))))
 
 (ert-deftest emacsvox-eat-background-monitor-classifies-only-text-output ()
@@ -377,18 +377,18 @@
     (setf (plist-get cursor :cursor-column) 1
           (plist-get cursor :cursor-offset) 1
           (plist-get style :styles) '((0 2 (:face bold))))
-    (should (emacsvox-eat--background-output-change-p old text))
-    (should-not (emacsvox-eat--background-output-change-p old old))
-    (should-not (emacsvox-eat--background-output-change-p old cursor))
-    (should-not (emacsvox-eat--background-output-change-p old style))
-    (should-not (emacsvox-eat--background-output-change-p old resized))
-    (should-not (emacsvox-eat--background-output-change-p old generation))))
+    (should (emacsvox-terminal--background-output-change-p old text))
+    (should-not (emacsvox-terminal--background-output-change-p old old))
+    (should-not (emacsvox-terminal--background-output-change-p old cursor))
+    (should-not (emacsvox-terminal--background-output-change-p old style))
+    (should-not (emacsvox-terminal--background-output-change-p old resized))
+    (should-not (emacsvox-terminal--background-output-change-p old generation))))
 
 (ert-deftest emacsvox-eat-background-monitor-coalesces-counts-and-cues ()
   "Monitored chunks form unread bursts with rate-limited content-free cues."
   (with-temp-buffer
     (let ((emacsvox-eat-monitor-background-output t)
-          (emacsvox-eat--generation 3)
+          (emacsvox-terminal--generation 3)
           (now 10.0)
           minibuffer-active-p
           icons)
@@ -396,41 +396,41 @@
                  (lambda (&optional _) now))
                 ((symbol-function 'run-at-time)
                  (lambda (&rest _) 'background-test-timer))
-                ((symbol-function 'emacsvox-eat--selected-buffer-p)
+                ((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () nil))
                 ((symbol-function 'active-minibuffer-window)
                  (lambda () minibuffer-active-p))
                 ((symbol-function 'emacsvox-icon)
                  (lambda (icon) (push icon icons))))
-        (emacsvox-eat--schedule-background-output-burst)
-        (let ((stale-serial emacsvox-eat--background-output-serial))
-          (emacsvox-eat--schedule-background-output-burst)
-          (emacsvox-eat--finish-background-output-burst
+        (emacsvox-terminal--schedule-background-output-burst)
+        (let ((stale-serial emacsvox-terminal--background-output-serial))
+          (emacsvox-terminal--schedule-background-output-burst)
+          (emacsvox-terminal--finish-background-output-burst
            (current-buffer) 3 stale-serial)
-          (should (= emacsvox-eat--unread-output-count 0)))
-        (emacsvox-eat--finish-background-output-burst
-         (current-buffer) 3 emacsvox-eat--background-output-serial)
-        (should (= emacsvox-eat--unread-output-count 1))
+          (should (= emacsvox-terminal--unread-output-count 0)))
+        (emacsvox-terminal--finish-background-output-burst
+         (current-buffer) 3 emacsvox-terminal--background-output-serial)
+        (should (= emacsvox-terminal--unread-output-count 1))
         (should (equal icons '(more)))
         (setq now 11.0)
-        (emacsvox-eat--schedule-background-output-burst)
-        (emacsvox-eat--finish-background-output-burst
-         (current-buffer) 3 emacsvox-eat--background-output-serial)
-        (should (= emacsvox-eat--unread-output-count 2))
+        (emacsvox-terminal--schedule-background-output-burst)
+        (emacsvox-terminal--finish-background-output-burst
+         (current-buffer) 3 emacsvox-terminal--background-output-serial)
+        (should (= emacsvox-terminal--unread-output-count 2))
         (should (= (length icons) 1))
         (setq now 16.0
               minibuffer-active-p t)
-        (emacsvox-eat--schedule-background-output-burst)
-        (emacsvox-eat--finish-background-output-burst
-         (current-buffer) 3 emacsvox-eat--background-output-serial)
-        (should (= emacsvox-eat--unread-output-count 3))
+        (emacsvox-terminal--schedule-background-output-burst)
+        (emacsvox-terminal--finish-background-output-burst
+         (current-buffer) 3 emacsvox-terminal--background-output-serial)
+        (should (= emacsvox-terminal--unread-output-count 3))
         (should (= (length icons) 1))
         (setq now 16.1
               minibuffer-active-p nil)
-        (emacsvox-eat--schedule-background-output-burst)
-        (emacsvox-eat--finish-background-output-burst
-         (current-buffer) 3 emacsvox-eat--background-output-serial))
-      (should (= emacsvox-eat--unread-output-count 4))
+        (emacsvox-terminal--schedule-background-output-burst)
+        (emacsvox-terminal--finish-background-output-burst
+         (current-buffer) 3 emacsvox-terminal--background-output-serial))
+      (should (= emacsvox-terminal--unread-output-count 4))
       (should (equal icons '(more more))))))
 
 (ert-deftest emacsvox-eat-background-monitor-reports-count-only-on-return ()
@@ -438,18 +438,18 @@
   (with-temp-buffer
     (rename-buffer "router-secret-host" t)
     (let ((emacsvox-eat-monitor-background-output t)
-          (emacsvox-eat--unread-output-count 2)
-          (emacsvox-eat--background-output-pending-p t)
-          (emacsvox-eat--background-output-timer 'background-test-timer)
+          (emacsvox-terminal--unread-output-count 2)
+          (emacsvox-terminal--background-output-pending-p t)
+          (emacsvox-terminal--background-output-timer 'background-test-timer)
           submission)
       (cl-letf (((symbol-function 'window-live-p) (lambda (_) t))
                 ((symbol-function 'selected-window)
                  (lambda () 'selected-test-window))
-                ((symbol-function 'emacsvox-eat--selected-buffer-p)
+                ((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () t))
-                ((symbol-function 'emacsvox-eat--submit)
+                ((symbol-function 'emacsvox-terminal--submit)
                  (lambda (&rest arguments) (setq submission arguments))))
-        (emacsvox-eat--window-selection-changed 'selected-test-window))
+        (emacsvox-terminal--window-selection-changed 'selected-test-window))
       (should
        (equal
         submission
@@ -461,9 +461,9 @@
       (should-not
        (string-match-p "router-secret-host\\|secret output"
                        (format "%S" submission)))
-      (should (= emacsvox-eat--unread-output-count 0))
-      (should-not emacsvox-eat--background-output-pending-p)
-      (should-not emacsvox-eat--background-output-timer))))
+      (should (= emacsvox-terminal--unread-output-count 0))
+      (should-not emacsvox-terminal--background-output-pending-p)
+      (should-not emacsvox-terminal--background-output-timer))))
 
 (ert-deftest emacsvox-eat-real-background-monitor-never-speaks-output ()
   "A real background EAT update cues once and reports only its burst count."
@@ -475,7 +475,7 @@
           icons
           submissions)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+          (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                      (lambda () selected-p))
                     ((symbol-function 'active-minibuffer-window)
                      (lambda () nil))
@@ -492,10 +492,10 @@
              eat-terminal "\r\nsecret output sentinel\r\n$ ")
             (eat-term-redisplay eat-terminal)
             (emacsvox-eat-update-hook)
-            (setq pending-timer emacsvox-eat--background-output-timer)
-            (emacsvox-eat--finish-background-output-burst
-             (current-buffer) emacsvox-eat--generation
-             emacsvox-eat--background-output-serial)
+            (setq pending-timer emacsvox-terminal--background-output-timer)
+            (emacsvox-terminal--finish-background-output-burst
+             (current-buffer) emacsvox-terminal--generation
+             emacsvox-terminal--background-output-serial)
             (should (equal icons '(more)))
             (should-not submissions)
             (setq selected-p t)
@@ -507,8 +507,8 @@
              (string-match-p "secret output sentinel"
                              (format "%S" submissions))))
         (when (timerp pending-timer) (cancel-timer pending-timer))
-        (emacsvox-eat--clear-background-monitor-state)
-        (emacsvox-eat--cancel-quiescence)
+        (emacsvox-terminal--clear-background-monitor-state)
+        (emacsvox-terminal--cancel-quiescence)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
@@ -518,7 +518,7 @@
     (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           events)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+          (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                      (lambda () t))
                     ((symbol-function 'emacsvox-speak-line)
                      (lambda () (push '(line) events)))
@@ -536,7 +536,7 @@
           (ems--interactive-fn-name 'eat-reset)
           submissions)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+          (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                      (lambda () t))
                     ((symbol-function 'emacsvox-aural-submit)
                      (lambda (content &rest arguments)
@@ -564,7 +564,7 @@
     (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           events)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+          (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                      (lambda () t))
                     ((symbol-function 'emacsvox-speak-line)
                      (lambda () (push '(line) events)))
@@ -592,8 +592,8 @@
             (lambda (terminal)
               (should (eq terminal eat-terminal))
               (setq original-calls (1+ original-calls))))
-           (emacsvox-eat--completion-snapshot '(:pending t))
-           (emacsvox-eat--recent-input '(0 ?x 9999999999.0))
+           (emacsvox-terminal--completion-snapshot '(:pending t))
+           (emacsvox-terminal--recent-input '(0 ?x 9999999999.0))
            submissions)
       (unwind-protect
           (progn
@@ -611,11 +611,11 @@
                  #'emacsvox-eat--ring-bell))
             (cl-letf (((symbol-function 'float-time)
                        (lambda (&optional _) now))
-                      ((symbol-function 'emacsvox-eat--selected-buffer-p)
+                      ((symbol-function 'emacsvox-terminal--selected-buffer-p)
                        (lambda () t))
-                      ((symbol-function 'emacsvox-eat--following-live-p)
+                      ((symbol-function 'emacsvox-terminal--following-live-p)
                        (lambda () t))
-                      ((symbol-function 'emacsvox-eat--submit)
+                      ((symbol-function 'emacsvox-terminal--submit)
                        (lambda (&rest _)
                          (ert-fail "Terminal bell submitted literal speech")))
                       ((symbol-function 'emacsvox-aural-submit-actions)
@@ -624,14 +624,14 @@
               (eat-term-process-output eat-terminal "\a\a")
               (should (= original-calls 2))
               (should (= (length submissions) 1))
-              (should-not emacsvox-eat--recent-input)
-              (should emacsvox-eat--completion-snapshot)
+              (should-not emacsvox-terminal--recent-input)
+              (should emacsvox-terminal--completion-snapshot)
               (setq now 10.6)
               (eat-term-process-output eat-terminal "\a")
               (should (= original-calls 3))
               (should (= (length submissions) 2))
               (setq now 11.2
-                    emacsvox-eat--secure-input-active-p t)
+                    emacsvox-terminal--secure-input-active-p t)
               (eat-term-process-output eat-terminal "\a")
               (should (= original-calls 4))
               (should (= (length submissions) 2)))
@@ -668,9 +668,9 @@
             (progn
               (emacsvox-eat--install-bell-observer)
               (cl-letf
-                  (((symbol-function 'emacsvox-eat--selected-buffer-p)
+                  (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                     (lambda () t))
-                   ((symbol-function 'emacsvox-eat--following-live-p)
+                   ((symbol-function 'emacsvox-terminal--following-live-p)
                     (lambda () t))
                    ((symbol-function 'emacsvox-aural--ensure-speaker) #'ignore)
                    ((symbol-function 'emacsvox-aural--call-on-submission-lane)
@@ -709,24 +709,24 @@
              (eat-term-parameter eat-terminal 'ring-bell-function)
              (lambda (_) (setq original-called t)))
             (emacsvox-eat--install-bell-observer)
-            (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+            (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                        (lambda () nil))
                       ((symbol-function 'emacsvox-aural-submit-actions)
                        (lambda (&rest event) (push event submissions))))
               (eat-term-process-output eat-terminal "\a"))
             (should original-called)
             (should-not submissions)
-            (should emacsvox-eat--last-bell-at)
-            (should-not emacsvox-eat--last-bell-spoken-at))
+            (should emacsvox-terminal--last-bell-at)
+            (should-not emacsvox-terminal--last-bell-spoken-at))
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
 (ert-deftest emacsvox-eat-alternate-screen-transitions-are-semantic ()
   "Application-screen entry and exit are distinct singular state changes."
   (with-temp-buffer
-    (let ((emacsvox-eat--completion-snapshot '(:generation 0))
-          (emacsvox-eat--last-completion-output '(:rows ("stale")))
-          (emacsvox-eat--last-status-text "Progress 40%")
+    (let ((emacsvox-terminal--completion-snapshot '(:generation 0))
+          (emacsvox-terminal--last-completion-output '(:rows ("stale")))
+          (emacsvox-terminal--last-status-text "Progress 40%")
           submissions)
       (cl-letf (((symbol-function 'emacsvox-aural-compatibility-icon)
                  (lambda (icon) (list 'icon icon)))
@@ -734,17 +734,17 @@
                  (lambda (content &rest arguments)
                    (setq submissions
                          (append submissions (list (list content arguments))))))
-                ((symbol-function 'emacsvox-eat--present-output-rows)
+                ((symbol-function 'emacsvox-terminal--present-output-rows)
                  (lambda (&rest _)
                    (ert-fail "alternate-screen repaint reached output speech"))))
-        (emacsvox-eat--screen-quiesced
+        (emacsvox-terminal--screen-quiesced
          '(:alternate-screen-changed t
            :alternate-screen-transitions (t nil)
            :text-changed t)
          '(:alternate-screen nil)))
-      (should-not emacsvox-eat--completion-snapshot)
-      (should-not emacsvox-eat--last-completion-output)
-      (should-not emacsvox-eat--last-status-text)
+      (should-not emacsvox-terminal--completion-snapshot)
+      (should-not emacsvox-terminal--last-completion-output)
+      (should-not emacsvox-terminal--last-status-text)
       (should
        (equal
         submissions
@@ -772,9 +772,9 @@
           submissions
           pending-timer)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+          (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                      (lambda () t))
-                    ((symbol-function 'emacsvox-eat--following-live-p)
+                    ((symbol-function 'emacsvox-terminal--following-live-p)
                      (lambda () t))
                     ((symbol-function 'emacsvox-aural-compatibility-icon)
                      (lambda (icon) (list 'icon icon)))
@@ -784,39 +784,39 @@
             (eat-term-resize eat-terminal 20 4)
             (eat-term-process-output eat-terminal "Main")
             (eat-term-redisplay eat-terminal)
-            (emacsvox-eat--observe-screen)
-            (setq emacsvox-eat--completion-snapshot '(:generation 0)
-                  emacsvox-eat--deletion-intent
+            (emacsvox-terminal--observe-screen)
+            (setq emacsvox-terminal--completion-snapshot '(:generation 0)
+                  emacsvox-terminal--deletion-intent
                   '(:generation 0 :serial 1 :transported t
                     :deadline 9999999999.0)
-                  emacsvox-eat--deletion-timer
+                  emacsvox-terminal--deletion-timer
                   (run-at-time 60 nil #'ignore)
-                  emacsvox-eat--last-completion-output '(:rows ("stale"))
-                  emacsvox-eat--last-status-text "Progress 40%")
+                  emacsvox-terminal--last-completion-output '(:rows ("stale"))
+                  emacsvox-terminal--last-status-text "Progress 40%")
 
             (eat-term-process-output eat-terminal "\e[?1049hAlt")
             (eat-term-redisplay eat-terminal)
-            (emacsvox-eat--observe-screen)
+            (emacsvox-terminal--observe-screen)
             (eat-term-process-output eat-terminal "\rALT")
             (eat-term-resize eat-terminal 30 5)
             (eat-term-redisplay eat-terminal)
-            (emacsvox-eat--observe-screen)
-            (should (equal emacsvox-eat--pending-alternate-screen-transitions
+            (emacsvox-terminal--observe-screen)
+            (should (equal emacsvox-terminal--pending-alternate-screen-transitions
                            '(t)))
-            (should-not emacsvox-eat--completion-snapshot)
-            (should-not emacsvox-eat--deletion-intent)
-            (should-not emacsvox-eat--deletion-timer)
-            (should-not emacsvox-eat--last-completion-output)
-            (should-not emacsvox-eat--last-status-text)
-            (setq pending-timer emacsvox-eat--quiescence-timer)
-            (emacsvox-eat--finish-quiescence
-             (current-buffer) emacsvox-eat--generation
-             emacsvox-eat--update-serial)
+            (should-not emacsvox-terminal--completion-snapshot)
+            (should-not emacsvox-terminal--deletion-intent)
+            (should-not emacsvox-terminal--deletion-timer)
+            (should-not emacsvox-terminal--last-completion-output)
+            (should-not emacsvox-terminal--last-status-text)
+            (setq pending-timer emacsvox-terminal--quiescence-timer)
+            (emacsvox-terminal--finish-quiescence
+             (current-buffer) emacsvox-terminal--generation
+             emacsvox-terminal--update-serial)
             (should
              (equal (mapcar #'car (nreverse submissions))
                     '("Terminal application screen entered"))))
         (when (timerp pending-timer) (cancel-timer pending-timer))
-        (emacsvox-eat--cancel-quiescence)
+        (emacsvox-terminal--cancel-quiescence)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
@@ -827,36 +827,36 @@
           submissions
           pending-timer)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+          (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                      (lambda () t))
-                    ((symbol-function 'emacsvox-eat--following-live-p)
+                    ((symbol-function 'emacsvox-terminal--following-live-p)
                      (lambda () t))
                     ((symbol-function 'emacsvox-aural-submit)
                      (lambda (content &rest _)
                        (push content submissions))))
             (eat-term-process-output eat-terminal "Main")
             (eat-term-redisplay eat-terminal)
-            (emacsvox-eat--observe-screen)
+            (emacsvox-terminal--observe-screen)
             (eat-term-process-output eat-terminal "\e[?1049hAlt")
             (eat-term-redisplay eat-terminal)
-            (emacsvox-eat--observe-screen)
+            (emacsvox-terminal--observe-screen)
             (eat-term-process-output eat-terminal "\e[?1049l")
             (eat-term-redisplay eat-terminal)
-            (emacsvox-eat--observe-screen)
+            (emacsvox-terminal--observe-screen)
             (should
-             (equal emacsvox-eat--pending-alternate-screen-transitions
+             (equal emacsvox-terminal--pending-alternate-screen-transitions
                     '(nil t)))
-            (should (timerp emacsvox-eat--quiescence-timer))
-            (setq pending-timer emacsvox-eat--quiescence-timer)
-            (emacsvox-eat--finish-quiescence
-             (current-buffer) emacsvox-eat--generation
-             emacsvox-eat--update-serial)
+            (should (timerp emacsvox-terminal--quiescence-timer))
+            (setq pending-timer emacsvox-terminal--quiescence-timer)
+            (emacsvox-terminal--finish-quiescence
+             (current-buffer) emacsvox-terminal--generation
+             emacsvox-terminal--update-serial)
             (should
              (equal (nreverse submissions)
                     '("Terminal application screen entered"
                       "Terminal application screen exited"))))
         (when (timerp pending-timer) (cancel-timer pending-timer))
-        (emacsvox-eat--cancel-quiescence)
+        (emacsvox-terminal--cancel-quiescence)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
@@ -870,7 +870,7 @@
                   eat-terminal (eat-term-make (current-buffer) (point-min)))
       (let ((term (current-buffer)) speech)
         (unwind-protect
-            (cl-letf (((symbol-function 'emacsvox-eat--submit)
+            (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                        (lambda (text &rest _) (push text speech))))
               (eat-term-resize eat-terminal 50 9)
               (eat-term-set-parameter eat-terminal 'input-function #'ignore)
@@ -891,8 +891,8 @@
                 (emacsvox-eat-test--deliver-queued-output "\r\n$ git pu")
                 (eat-self-input 1 ?\t)
                 (emacsvox-eat-test--deliver-queued-output "\r\npull    push\r\n$ git pu")
-                (should emacsvox-eat--last-completion-output)
-                (should emacsvox-eat--last-status-text)
+                (should emacsvox-terminal--last-completion-output)
+                (should emacsvox-terminal--last-status-text)
                 (away "\e[?1049hChoice A\r\nChoice B\e[H")
                 (emacsvox-eat-speak-completion-output)
                 (emacsvox-eat-speak-retained-status)
@@ -901,141 +901,141 @@
                 (dolist (update '("\e[H" "\e[?1049l"))
                   (eat-self-input 1 'down)
                   (emacsvox-eat-test--deliver-queued-output "\e[B")
-                  (should emacsvox-eat--last-likely-focus)
+                  (should emacsvox-terminal--last-likely-focus)
                   (away "\e]0;Update\a")
-                  (should emacsvox-eat--last-likely-focus)
+                  (should emacsvox-terminal--last-likely-focus)
                   (away update)
                   (emacsvox-eat-speak-likely-focus)
                   (should (equal speech '("No likely terminal focus is retained"))))
-                (should-not emacsvox-eat--last-changed-screen)))
-          (emacsvox-eat--clear-transient-state)
+                (should-not emacsvox-terminal--last-changed-screen)))
+          (emacsvox-terminal--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-alternate-screen-focus-loss-discards-delivery ()
   "An application boundary that loses selection stays private."
   (with-temp-buffer
-    (let ((emacsvox-eat--generation 3)
-          (emacsvox-eat--update-serial 7)
-          (emacsvox-eat--quiescence-timer t)
-          (emacsvox-eat--pending-screen-diff
+    (let ((emacsvox-terminal--generation 3)
+          (emacsvox-terminal--update-serial 7)
+          (emacsvox-terminal--quiescence-timer t)
+          (emacsvox-terminal--pending-screen-diff
            '(:alternate-screen-changed t :text-changed t))
-          (emacsvox-eat--pending-alternate-screen-transitions '(t))
-          (emacsvox-eat--screen-snapshot '(:alternate-screen t))
+          (emacsvox-terminal--pending-alternate-screen-transitions '(t))
+          (emacsvox-terminal--screen-snapshot '(:alternate-screen t))
           submissions)
-      (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+      (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () nil))
                 ((symbol-function 'emacsvox-aural-submit)
                  (lambda (&rest arguments) (push arguments submissions))))
-        (emacsvox-eat--finish-quiescence
-         (current-buffer) emacsvox-eat--generation
-         emacsvox-eat--update-serial))
+        (emacsvox-terminal--finish-quiescence
+         (current-buffer) emacsvox-terminal--generation
+         emacsvox-terminal--update-serial))
       (should-not submissions)
-      (should-not emacsvox-eat--pending-alternate-screen-transitions)
-      (should-not emacsvox-eat--quiescence-timer))))
+      (should-not emacsvox-terminal--pending-alternate-screen-transitions)
+      (should-not emacsvox-terminal--quiescence-timer))))
 
 (ert-deftest emacsvox-eat-process-generations-clear-transient-state ()
   "Process start and matching exit invalidate asynchronous EAT state."
   (with-temp-buffer
-    (let ((emacsvox-eat--generation 7)
-          (emacsvox-eat--secure-input-active-p t)
+    (let ((emacsvox-terminal--generation 7)
+          (emacsvox-terminal--secure-input-active-p t)
           (emacsvox-terminal--process-subject "Previous command")
-          (emacsvox-eat--completion-snapshot '(12 . "stale"))
-          (emacsvox-eat--completion-timer
+          (emacsvox-terminal--completion-snapshot '(12 . "stale"))
+          (emacsvox-terminal--completion-timer
            (run-at-time 60 nil #'ignore))
-          (emacsvox-eat--deletion-intent
+          (emacsvox-terminal--deletion-intent
            '(:generation 7 :serial 2 :transported t
              :screen (:text "stale deletion")))
-          (emacsvox-eat--deletion-timer
+          (emacsvox-terminal--deletion-timer
            (run-at-time 60 nil #'ignore))
-          (emacsvox-eat--screen-snapshot '(:generation 7 :text "stale"))
-          (emacsvox-eat--pending-screen-baseline
+          (emacsvox-terminal--screen-snapshot '(:generation 7 :text "stale"))
+          (emacsvox-terminal--pending-screen-baseline
            '(:generation 7 :text "older"))
-          (emacsvox-eat--pending-screen-diff '(:changes (text)))
-          (emacsvox-eat--pending-alternate-screen-transitions '(t))
-          (emacsvox-eat--pending-follow-live-p t)
-          (emacsvox-eat--pending-user-input-p t)
-          (emacsvox-eat--recent-navigation-intent
+          (emacsvox-terminal--pending-screen-diff '(:changes (text)))
+          (emacsvox-terminal--pending-alternate-screen-transitions '(t))
+          (emacsvox-terminal--pending-follow-live-p t)
+          (emacsvox-terminal--pending-user-input-p t)
+          (emacsvox-terminal--recent-navigation-intent
            '(:generation 7 :direction down :deadline 9999999999.0))
-          (emacsvox-eat--pending-navigation-intent
+          (emacsvox-terminal--pending-navigation-intent
            '(:generation 7 :direction down :deadline 9999999999.0))
-          (emacsvox-eat--quiescence-started-at 10.0)
-          (emacsvox-eat--last-status-text "Progress 40%")
-          (emacsvox-eat--last-status-spoken-at 20.0)
-          (emacsvox-eat--last-completion-output
+          (emacsvox-terminal--quiescence-started-at 10.0)
+          (emacsvox-terminal--last-status-text "Progress 40%")
+          (emacsvox-terminal--last-status-spoken-at 20.0)
+          (emacsvox-terminal--last-completion-output
            '(:rows ("stale candidate")))
-          (emacsvox-eat--last-likely-focus
+          (emacsvox-terminal--last-likely-focus
            '(:kind highlight :text "stale focus"))
-          (emacsvox-eat--last-focus-presentation-identity
+          (emacsvox-terminal--last-focus-presentation-identity
            '(highlight 7 1 0 selected "stale focus"))
-          (emacsvox-eat--last-bell-at 19.0)
-          (emacsvox-eat--last-bell-spoken-at 18.0)
-          (emacsvox-eat--last-metadata-change
+          (emacsvox-terminal--last-bell-at 19.0)
+          (emacsvox-terminal--last-bell-spoken-at 18.0)
+          (emacsvox-terminal--last-metadata-change
            '(:title "stale title" :cwd "/stale/"))
-          (emacsvox-eat--last-metadata-spoken-at 17.0)
-          (emacsvox-eat--background-output-pending-p t)
-          (emacsvox-eat--background-output-timer
+          (emacsvox-terminal--last-metadata-spoken-at 17.0)
+          (emacsvox-terminal--background-output-pending-p t)
+          (emacsvox-terminal--background-output-timer
            (run-at-time 60 nil #'ignore))
-          (emacsvox-eat--unread-output-count 6)
-          (emacsvox-eat--last-background-cue-at 16.0)
-          (emacsvox-eat--quiescence-timer
+          (emacsvox-terminal--unread-output-count 6)
+          (emacsvox-terminal--last-background-cue-at 16.0)
+          (emacsvox-terminal--quiescence-timer
            (run-at-time 60 nil #'ignore))
           process-a process-b)
       (setq process-a (make-symbol "process-a")
             process-b (make-symbol "process-b"))
       (emacsvox-eat--process-started process-a)
-      (should (= emacsvox-eat--generation 8))
-      (should (eq emacsvox-eat--active-process process-a))
-      (should-not emacsvox-eat--secure-input-active-p)
+      (should (= emacsvox-terminal--generation 8))
+      (should (eq emacsvox-terminal--active-process process-a))
+      (should-not emacsvox-terminal--secure-input-active-p)
       (should-not emacsvox-terminal--process-subject)
-      (should-not emacsvox-eat--completion-snapshot)
-      (should-not emacsvox-eat--completion-timer)
-      (should-not emacsvox-eat--deletion-intent)
-      (should-not emacsvox-eat--deletion-timer)
-      (should-not emacsvox-eat--screen-snapshot)
-      (should-not emacsvox-eat--pending-screen-baseline)
-      (should-not emacsvox-eat--pending-screen-diff)
-      (should-not emacsvox-eat--pending-alternate-screen-transitions)
-      (should-not emacsvox-eat--pending-follow-live-p)
-      (should-not emacsvox-eat--pending-user-input-p)
-      (should-not emacsvox-eat--recent-navigation-intent)
-      (should-not emacsvox-eat--pending-navigation-intent)
-      (should-not emacsvox-eat--quiescence-started-at)
-      (should-not emacsvox-eat--quiescence-timer)
-      (should-not emacsvox-eat--last-status-text)
-      (should (= emacsvox-eat--last-status-spoken-at 0.0))
-      (should-not emacsvox-eat--last-completion-output)
-      (should-not emacsvox-eat--last-likely-focus)
-      (should-not emacsvox-eat--last-focus-presentation-identity)
-      (should-not emacsvox-eat--last-bell-at)
-      (should-not emacsvox-eat--last-bell-spoken-at)
-      (should-not emacsvox-eat--last-metadata-change)
-      (should-not emacsvox-eat--last-metadata-spoken-at)
-      (should-not emacsvox-eat--background-output-pending-p)
-      (should-not emacsvox-eat--background-output-timer)
-      (should (= emacsvox-eat--unread-output-count 0))
-      (should-not emacsvox-eat--last-background-cue-at)
-      (setq emacsvox-eat--completion-snapshot '(13 . "pending"))
+      (should-not emacsvox-terminal--completion-snapshot)
+      (should-not emacsvox-terminal--completion-timer)
+      (should-not emacsvox-terminal--deletion-intent)
+      (should-not emacsvox-terminal--deletion-timer)
+      (should-not emacsvox-terminal--screen-snapshot)
+      (should-not emacsvox-terminal--pending-screen-baseline)
+      (should-not emacsvox-terminal--pending-screen-diff)
+      (should-not emacsvox-terminal--pending-alternate-screen-transitions)
+      (should-not emacsvox-terminal--pending-follow-live-p)
+      (should-not emacsvox-terminal--pending-user-input-p)
+      (should-not emacsvox-terminal--recent-navigation-intent)
+      (should-not emacsvox-terminal--pending-navigation-intent)
+      (should-not emacsvox-terminal--quiescence-started-at)
+      (should-not emacsvox-terminal--quiescence-timer)
+      (should-not emacsvox-terminal--last-status-text)
+      (should (= emacsvox-terminal--last-status-spoken-at 0.0))
+      (should-not emacsvox-terminal--last-completion-output)
+      (should-not emacsvox-terminal--last-likely-focus)
+      (should-not emacsvox-terminal--last-focus-presentation-identity)
+      (should-not emacsvox-terminal--last-bell-at)
+      (should-not emacsvox-terminal--last-bell-spoken-at)
+      (should-not emacsvox-terminal--last-metadata-change)
+      (should-not emacsvox-terminal--last-metadata-spoken-at)
+      (should-not emacsvox-terminal--background-output-pending-p)
+      (should-not emacsvox-terminal--background-output-timer)
+      (should (= emacsvox-terminal--unread-output-count 0))
+      (should-not emacsvox-terminal--last-background-cue-at)
+      (setq emacsvox-terminal--completion-snapshot '(13 . "pending"))
       (emacsvox-eat--process-exited process-b)
-      (should (= emacsvox-eat--generation 8))
-      (should emacsvox-eat--completion-snapshot)
+      (should (= emacsvox-terminal--generation 8))
+      (should emacsvox-terminal--completion-snapshot)
       (emacsvox-eat--process-exited process-a)
-      (should (= emacsvox-eat--generation 9))
-      (should-not emacsvox-eat--active-process)
-      (should-not emacsvox-eat--completion-snapshot)
-      (setq emacsvox-eat--completion-snapshot '(14 . "new"))
+      (should (= emacsvox-terminal--generation 9))
+      (should-not emacsvox-terminal--active-process)
+      (should-not emacsvox-terminal--completion-snapshot)
+      (setq emacsvox-terminal--completion-snapshot '(14 . "new"))
       (emacsvox-eat--process-exited process-a)
-      (should (= emacsvox-eat--generation 9))
-      (should emacsvox-eat--completion-snapshot))))
+      (should (= emacsvox-terminal--generation 9))
+      (should emacsvox-terminal--completion-snapshot))))
 
 (ert-deftest emacsvox-eat-process-lifecycle-is-semantic-and-singular ()
   "Selected process exit and restart use singular native lifecycle events."
   (with-temp-buffer
-    (let ((emacsvox-eat--generation 0)
+    (let ((emacsvox-terminal--generation 0)
           submissions
           process-a process-b)
       (setq process-a (make-symbol "process-a")
             process-b (make-symbol "process-b"))
-      (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+      (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () t))
                 ((symbol-function 'process-status)
                  (lambda (process)
@@ -1086,9 +1086,9 @@
           (process (make-symbol "seeded-process"))
           submissions)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+          (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                      (lambda () t))
-                    ((symbol-function 'emacsvox-eat--following-live-p)
+                    ((symbol-function 'emacsvox-terminal--following-live-p)
                      (lambda () t))
                     ((symbol-function 'emacsvox-aural-submit)
                      (lambda (content &rest arguments)
@@ -1096,11 +1096,11 @@
             (eat-term-resize eat-terminal 24 4)
             (emacsvox-eat--process-started process)
             (should
-             (equal (plist-get emacsvox-eat--screen-snapshot :rows)
+             (equal (plist-get emacsvox-terminal--screen-snapshot :rows)
                     '("")))
             (emacsvox-eat-test--deliver-screen eat-terminal "first\r\n")
             (should (equal (mapcar #'car submissions) '("first"))))
-        (emacsvox-eat--cancel-quiescence)
+        (emacsvox-terminal--cancel-quiescence)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
@@ -1108,25 +1108,25 @@
   "Selected live-follow output survives EAT's short process exit boundary."
   (with-temp-buffer
     (let* ((process (make-symbol "short-process"))
-           (emacsvox-eat--generation 3)
-           (emacsvox-eat--active-process process)
-           (emacsvox-eat--update-serial 7)
-           (emacsvox-eat--quiescence-timer t)
-           (emacsvox-eat--pending-follow-live-p t)
-           (emacsvox-eat--pending-automatic-p t)
-           (emacsvox-eat--pending-screen-baseline
+           (emacsvox-terminal--generation 3)
+           (emacsvox-terminal--active-process process)
+           (emacsvox-terminal--update-serial 7)
+           (emacsvox-terminal--quiescence-timer t)
+           (emacsvox-terminal--pending-follow-live-p t)
+           (emacsvox-terminal--pending-automatic-p t)
+           (emacsvox-terminal--pending-screen-baseline
             '(:generation 3 :rows ("") :text ""))
-           (emacsvox-eat--pending-screen-diff
+           (emacsvox-terminal--pending-screen-diff
             '(:text-changed t :size-changed nil
               :alternate-screen-changed nil
               :old-rows ("") :new-rows ("final output" "")
               :row-change
               (:start 0 :old-end 0 :new-end 1
                :old-rows nil :new-rows ("final output"))))
-           (emacsvox-eat--screen-snapshot
+           (emacsvox-terminal--screen-snapshot
             '(:generation 3 :cursor-row 1 :alternate-screen nil))
            submissions)
-      (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+      (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () t))
                 ((symbol-function 'process-status) (lambda (_) 'exit))
                 ((symbol-function 'process-exit-status) (lambda (_) 0))
@@ -1138,9 +1138,9 @@
       (should
        (equal (mapcar #'car submissions)
               '("final output" "Terminal process exited")))
-      (should (= emacsvox-eat--generation 4))
-      (should-not emacsvox-eat--quiescence-timer)
-      (should-not emacsvox-eat--pending-screen-diff))))
+      (should (= emacsvox-terminal--generation 4))
+      (should-not emacsvox-terminal--quiescence-timer)
+      (should-not emacsvox-terminal--pending-screen-diff))))
 
 (ert-deftest emacsvox-eat-process-exit-preserves-live-position-before-final-output ()
   "EAT can render a dying process's last bytes without moving window point."
@@ -1152,7 +1152,7 @@
               (buffer (generate-new-buffer " *EAT final output*"))
               process speech)
           (unwind-protect
-              (cl-letf (((symbol-function 'emacsvox-eat--submit)
+              (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                          (lambda (text &rest _) (push text speech))))
                 (switch-to-buffer buffer)
                 (eat-mode)
@@ -1176,7 +1176,7 @@
                            nil (lambda () (not (buffer-local-value 'eat-terminal buffer))))))
                 (with-current-buffer buffer
                   (should (string-match-p "last\ntail" (buffer-string)))
-                  (should-not emacsvox-eat--quiescence-timer))
+                  (should-not emacsvox-terminal--quiescence-timer))
                 (should (equal (nreverse speech)
                                (pcase context
                                  ('live '("last\ntail" "Terminal process exited with status 7"))
@@ -1189,19 +1189,19 @@
   "Exit cannot promote output observed while the selected window reviewed history."
   (with-temp-buffer
     (let* ((process (make-symbol "reviewed-process"))
-           (emacsvox-eat--generation 2)
-           (emacsvox-eat--active-process process)
-           (emacsvox-eat--update-serial 4)
-           (emacsvox-eat--quiescence-timer t)
-           (emacsvox-eat--pending-follow-live-p nil)
-           (emacsvox-eat--pending-screen-diff '(:text-changed t))
-           (emacsvox-eat--screen-snapshot '(:cursor-row 1))
+           (emacsvox-terminal--generation 2)
+           (emacsvox-terminal--active-process process)
+           (emacsvox-terminal--update-serial 4)
+           (emacsvox-terminal--quiescence-timer t)
+           (emacsvox-terminal--pending-follow-live-p nil)
+           (emacsvox-terminal--pending-screen-diff '(:text-changed t))
+           (emacsvox-terminal--screen-snapshot '(:cursor-row 1))
            submissions)
-      (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+      (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () t))
                 ((symbol-function 'process-status) (lambda (_) 'exit))
                 ((symbol-function 'process-exit-status) (lambda (_) 0))
-                ((symbol-function 'emacsvox-eat--screen-quiesced)
+                ((symbol-function 'emacsvox-terminal--screen-quiesced)
                  (lambda (&rest _) (push "private output" submissions)))
                 ((symbol-function 'emacsvox-aural-submit)
                  (lambda (content &rest _)
@@ -1213,23 +1213,23 @@
   "Exit cannot disclose a burst after its terminal loses selection."
   (with-temp-buffer
     (let* ((process (make-symbol "background-short-process"))
-           (emacsvox-eat--generation 2)
-           (emacsvox-eat--active-process process)
-           (emacsvox-eat--update-serial 4)
-           (emacsvox-eat--quiescence-timer t)
-           (emacsvox-eat--pending-follow-live-p t)
-           (emacsvox-eat--pending-screen-diff '(:text-changed t))
+           (emacsvox-terminal--generation 2)
+           (emacsvox-terminal--active-process process)
+           (emacsvox-terminal--update-serial 4)
+           (emacsvox-terminal--quiescence-timer t)
+           (emacsvox-terminal--pending-follow-live-p t)
+           (emacsvox-terminal--pending-screen-diff '(:text-changed t))
            presented)
-      (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+      (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () nil))
-                ((symbol-function 'emacsvox-eat--screen-quiesced)
+                ((symbol-function 'emacsvox-terminal--screen-quiesced)
                  (lambda (&rest _) (setq presented t)))
                 ((symbol-function 'emacsvox-aural-submit)
                  (lambda (&rest _) (setq presented t))))
         (emacsvox-eat--process-exited process))
       (should-not presented)
-      (should (= emacsvox-eat--generation 3))
-      (should-not emacsvox-eat--quiescence-timer))))
+      (should (= emacsvox-terminal--generation 3))
+      (should-not emacsvox-terminal--quiescence-timer))))
 
 (ert-deftest emacsvox-eat-eshell-visual-lifecycle-is-distinct ()
   "A normal EAT buffer linked to Eshell identifies its visual-command boundary."
@@ -1240,7 +1240,7 @@
                  submissions)
             ;; EAT marks the parent buffer locally in the visual terminal.
             (setq-local eshell-parent-buffer parent)
-            (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+            (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                        (lambda () t))
                       ((symbol-function 'process-status) (lambda (_) 'exit))
                       ((symbol-function 'process-exit-status) (lambda (_) 0))
@@ -1272,16 +1272,16 @@
                    :name "emacsvox-eat-eshell-lifecycle"
                    :buffer (current-buffer) :noquery t))
             (eat-term-resize eat-terminal 24 4)
-            (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+            (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                        (lambda () t))
                       ((symbol-function 'emacsvox-aural-submit)
                        (lambda (content &rest arguments)
                          (push (list content arguments) submissions))))
               (emacsvox-eat--eshell-process-started)
-              (should (= emacsvox-eat--generation 1))
-              (should (eq emacsvox-eat--active-process process))
+              (should (= emacsvox-terminal--generation 1))
+              (should (eq emacsvox-terminal--active-process process))
               (should emacsvox-eat--eshell-output-owned-p)
-              (should emacsvox-eat--screen-snapshot)
+              (should emacsvox-terminal--screen-snapshot)
               (should-not submissions)
               (cl-letf (((symbol-function 'process-status)
                          (lambda (candidate)
@@ -1292,10 +1292,10 @@
                            (should (eq candidate process))
                            0)))
                 (emacsvox-eat--eshell-process-exited)))
-            (should (= emacsvox-eat--generation 2))
-            (should-not emacsvox-eat--active-process)
+            (should (= emacsvox-terminal--generation 2))
+            (should-not emacsvox-terminal--active-process)
             (should emacsvox-eat--eshell-output-owned-p)
-            (should-not emacsvox-eat--screen-snapshot)
+            (should-not emacsvox-terminal--screen-snapshot)
             (should
              (equal (mapcar #'car submissions)
                     '("Terminal process exited")))
@@ -1303,7 +1303,7 @@
             (should-not emacsvox-eat--eshell-output-owned-p))
         (when (and process (process-live-p process))
           (delete-process process))
-        (emacsvox-eat--cancel-quiescence)
+        (emacsvox-terminal--cancel-quiescence)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
@@ -1314,18 +1314,18 @@
     (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
           submissions)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+          (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                      (lambda () t))
-                    ((symbol-function 'emacsvox-eat--following-live-p)
+                    ((symbol-function 'emacsvox-terminal--following-live-p)
                      (lambda () t))
                     ((symbol-function 'emacsvox-aural-submit)
                      (lambda (content &rest arguments)
                        (push (list content arguments) submissions))))
             (eat-term-resize eat-terminal 30 5)
             (emacsvox-eat--setup-buffer-state)
-            (should (emacsvox-eat--terminal-buffer-p))
-            (setq emacsvox-eat--screen-snapshot
-                  (emacsvox-eat--capture-screen))
+            (should (emacsvox-terminal--buffer-p))
+            (setq emacsvox-terminal--screen-snapshot
+                  (emacsvox-terminal--capture-screen))
             (emacsvox-eat-test--deliver-screen
              eat-terminal "\r\none\r\ntwo\r\n")
             (should (= (length submissions) 1))
@@ -1341,7 +1341,7 @@
             (emacsvox-eat-update-hook)
             (emacsvox-eat-test--finish-screen-burst)
             (should (= (length submissions) 1)))
-        (emacsvox-eat--cancel-quiescence)
+        (emacsvox-terminal--cancel-quiescence)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
@@ -1399,9 +1399,9 @@
              (memq #'emacsvox-eshell-speak-output
                    eshell-output-filter-functions))
             (should (string-match-p "111\n222" (buffer-string)))
-            (should (= emacsvox-eat--generation 2))
+            (should (= emacsvox-terminal--generation 2))
             (should-not emacsvox-eat--eshell-output-owned-p)
-            (should-not emacsvox-eat--active-process)))
+            (should-not emacsvox-terminal--active-process)))
       (when (buffer-live-p buffer)
         (when-let* ((process (get-buffer-process buffer))
                     ((process-live-p process)))
@@ -1418,8 +1418,8 @@
         (eshell-destroy-buffer-when-process-dies nil)
         ;; Keep the ordinary timer pending so this deterministically exercises
         ;; the exit-time flush rather than winning a scheduling race.
-        (emacsvox-eat--quiescence-delay 5.0)
-        (emacsvox-eat--quiescence-maximum-delay 5.0)
+        (emacsvox-terminal--quiescence-delay 5.0)
+        (emacsvox-terminal--quiescence-maximum-delay 5.0)
         visual-buffer
         process
         submissions)
@@ -1481,9 +1481,9 @@
                 "333"
                 "Eshell visual command exited")))
             (with-current-buffer visual-buffer
-              (should (= emacsvox-eat--generation 2))
-              (should-not emacsvox-eat--quiescence-timer)
-              (should-not emacsvox-eat--pending-screen-diff))))
+              (should (= emacsvox-terminal--generation 2))
+              (should-not emacsvox-terminal--quiescence-timer)
+              (should-not emacsvox-terminal--pending-screen-diff))))
       (when (and process (process-live-p process))
         (delete-process process))
       (when (buffer-live-p visual-buffer) (kill-buffer visual-buffer))
@@ -1501,9 +1501,9 @@
           (progn
             (eat-term-resize eat-terminal 30 4)
             (emacsvox-eat--setup-buffer-state)
-            (setq emacsvox-eat--screen-snapshot
-                  (emacsvox-eat--capture-screen))
-            (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+            (setq emacsvox-terminal--screen-snapshot
+                  (emacsvox-terminal--capture-screen))
+            (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                        (lambda () nil))
                       ((symbol-function 'emacsvox-aural-submit)
                        (lambda (&rest arguments)
@@ -1514,36 +1514,36 @@
             (should-not submissions)
             (should
              (string-match-p
-              "private" (plist-get emacsvox-eat--screen-snapshot :text)))
-            (should-not emacsvox-eat--quiescence-timer))
-        (emacsvox-eat--cancel-quiescence)
+              "private" (plist-get emacsvox-terminal--screen-snapshot :text)))
+            (should-not emacsvox-terminal--quiescence-timer))
+        (emacsvox-terminal--cancel-quiescence)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
 (ert-deftest emacsvox-eat-background-lifecycle-is-private-by-default ()
   "Background process lifecycle advances state without disclosing content."
   (with-temp-buffer
-    (let ((emacsvox-eat--generation 0)
+    (let ((emacsvox-terminal--generation 0)
           submissions
           (process (make-symbol "background-process")))
-      (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+      (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () nil))
                 ((symbol-function 'emacsvox-aural-submit)
                  (lambda (&rest arguments) (push arguments submissions))))
         (emacsvox-eat--process-started process)
         (emacsvox-eat--process-exited process))
-      (should (= emacsvox-eat--generation 2))
-      (should-not emacsvox-eat--active-process)
+      (should (= emacsvox-terminal--generation 2))
+      (should-not emacsvox-terminal--active-process)
       (should-not submissions))))
 
 (ert-deftest emacsvox-eat-signalled-process-uses-warning-lifecycle ()
   "A signalled terminal process is distinct from a normal exit."
   (with-temp-buffer
     (let* ((process (make-symbol "signalled-process"))
-           (emacsvox-eat--generation 1)
-           (emacsvox-eat--active-process process)
+           (emacsvox-terminal--generation 1)
+           (emacsvox-terminal--active-process process)
            submission)
-      (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+      (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () t))
                 ((symbol-function 'process-status)
                  (lambda (_process) 'signal))

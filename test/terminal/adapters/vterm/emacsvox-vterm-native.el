@@ -43,7 +43,7 @@
               (start (save-excursion (goto-char (point-max)) (forward-line (- (cdr size))) (point)))
               (end (1- (point-max)))
               ((and (>= end (point-min)) (eq (char-after end) ?\n)))
-              (coords (emacsvox-eat--cursor-coordinates cursor start end)))
+              (coords (emacsvox-terminal--cursor-coordinates cursor start end)))
     (emacsvox-terminal--snapshot
      start end cursor coords size
      (if cursor-type :block :invisible) emacsvox-vterm-test--alternate nil nil)))
@@ -51,7 +51,7 @@
 (defun emacsvox-vterm-test--paste-bounds ()
   "Locate the rows up to the live cursor."
   (when-let* ((cursor (emacsvox-vterm-test--cursor))
-              (begin (plist-get emacsvox-eat--screen-snapshot :display-beginning))
+              (begin (plist-get emacsvox-terminal--screen-snapshot :display-beginning))
               ((<= (point-min) begin cursor (point-max))))
     (list (point-min) begin cursor)))
 
@@ -129,8 +129,8 @@ speech and the retained display on any other escape, including SGR 8."
 (defun emacsvox-vterm-test--password (text)
   "Simulate an explicit protected send of TEXT.
 Vterm itself supplies no such detection in this trial."
-  (emacsvox-eat--clear-sensitive-screen-state)
-  (emacsvox-eat--forget-input-echo 'protected)
+  (emacsvox-terminal--clear-sensitive-screen-state)
+  (emacsvox-terminal--forget-input-echo 'protected)
   (emacsvox-terminal--anchor (pos-bol))
   (vterm-send-string text)
   (vterm-send-return))
@@ -143,7 +143,7 @@ Vterm itself supplies no such detection in this trial."
    vterm--process
    (lambda ()
      (emacsvox-terminal--anchor (point-min))
-     (emacsvox-eat--publish-views
+     (emacsvox-terminal--publish-views
       (emacsvox-terminal--snapshot
        (point-min) (point-min) (point-min) '(0 . 0) emacsvox-vterm-test--size :unknown nil nil nil)
       nil))))
@@ -214,7 +214,7 @@ Vterm itself supplies no such detection in this trial."
                      (setq queued (timerp (buffer-local-value 'vterm--redraw-timer buf)))
                      (emacsvox-vterm-test--exit buf event))))
             (deadline (+ (float-time) 5)) events)
-       (cl-letf (((symbol-function 'emacsvox-eat--submit)
+       (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                   (lambda (text _facts _occasion &optional cue &rest _)
                     (push (list text cue) events))))
          (vterm-mode)
@@ -226,7 +226,7 @@ Vterm itself supplies no such detection in this trial."
          (should-not (process-live-p vterm--process))
          (should queued)
          (should-not vterm--redraw-timer)
-         (should-not emacsvox-eat--active-process)
+         (should-not emacsvox-terminal--active-process)
          (should (equal (reverse events)
                         '(("final" nil) ("Terminal process exited with status 7" warn-user)))))))))
 
@@ -244,8 +244,8 @@ Vterm itself supplies no such detection in this trial."
      "\e[" "8mSAMPLE\e[28m" "\e[3;1Hvisible" (:wait 1600) (:speech)
      (lambda ()
        (should emacsvox-vterm-test--blocked)
-       (should-not (or emacsvox-eat--screen-snapshot emacsvox-eat--outer-screen
-                       emacsvox-eat--quiescence-timer))
+       (should-not (or emacsvox-terminal--screen-snapshot emacsvox-terminal--outer-screen
+                       emacsvox-terminal--quiescence-timer))
        ;; The native buffer remains available for inspection.
        (should (string-search "visible" (buffer-string)))))))
 

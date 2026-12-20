@@ -43,7 +43,7 @@
 
 (defun emacsvox-eat-test--screen (text &optional width generation)
   "Return a minimal public-screen fixture ending at the cursor in TEXT."
-  (let ((rows (emacsvox-eat--split-screen-rows text)))
+  (let ((rows (emacsvox-terminal--split-screen-rows text)))
     (list :generation (or generation 1)
           :text text
           :rows rows
@@ -69,7 +69,7 @@
 
 (defun emacsvox-eat-test--screen-text ()
   "Return the current EAT fixture's visible text."
-  (or (plist-get (emacsvox-eat--capture-screen) :text) ""))
+  (or (plist-get (emacsvox-terminal--capture-screen) :text) ""))
 
 (defun emacsvox-eat-test--traits-for-text (snapshot text)
   "Return normalized style traits for the first run equal to TEXT."
@@ -89,12 +89,12 @@
 
 (defun emacsvox-eat-test--finish-screen-burst ()
   "Synchronously finish the current deterministic screen-update burst."
-  (when emacsvox-eat--quiescence-timer
-    (when (timerp emacsvox-eat--quiescence-timer)
-      (cancel-timer emacsvox-eat--quiescence-timer))
-    (emacsvox-eat--finish-quiescence
-     (current-buffer) emacsvox-eat--generation
-     emacsvox-eat--update-serial)))
+  (when emacsvox-terminal--quiescence-timer
+    (when (timerp emacsvox-terminal--quiescence-timer)
+      (cancel-timer emacsvox-terminal--quiescence-timer))
+    (emacsvox-terminal--finish-quiescence
+     (current-buffer) emacsvox-terminal--generation
+     emacsvox-terminal--update-serial)))
 
 (defun emacsvox-eat-test--process-chunks (chunks)
   "Render CHUNKS as one queued update in the current test terminal."
@@ -163,19 +163,19 @@ Leave any EARLIER output pending when the paste arrives."
                     (emacsvox-eat-toggle-autospeak 0)
                     (emacsvox-eat-toggle-autospeak 1))
                    ((eq (car-safe event) 'away)
-                    (cl-letf (((symbol-function 'emacsvox-eat--foreground-p)
+                    (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p)
                                (lambda () nil)))
-                      (emacsvox-eat--check-foreground)
+                      (emacsvox-terminal--check-foreground)
                       (dolist (chunk (cdr event))
                         (emacsvox-eat-test--deliver-queued-output chunk)))
-                    (emacsvox-eat--check-foreground))
+                    (emacsvox-terminal--check-foreground))
                    ((consp event)
                     (emacsvox-eat-test--process-chunks event)
                     (emacsvox-eat-test--finish-screen-burst))
                    (t (eat-self-input 1 event))))
                 (when emacsvox-terminal--program-timer (emacsvox-terminal--finish-program))
                 (nreverse speech)))
-          (emacsvox-eat--clear-transient-state)
+          (emacsvox-terminal--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
 (defun emacsvox-eat-test--alternate-output (before &rest steps)
@@ -187,7 +187,7 @@ Each string is a separately settled reply.  Other steps act in the terminal."
       (eat-mode)
       (setq-local buffer-read-only nil
                   eat-terminal (eat-term-make (current-buffer) (point-min))
-                  emacsvox-eat--alternate-screen-output t)
+                  emacsvox-terminal--alternate-screen-output t)
       (let (events)
         (unwind-protect
             (cl-letf (((symbol-function 'tts-stop) #'ignore)
@@ -210,7 +210,7 @@ Each string is a separately settled reply.  Other steps act in the terminal."
                       ((eq step 'return) (eat-self-input 1 ?\r))
                       (t (funcall step))))
               (nreverse events))
-          (emacsvox-eat--clear-transient-state)
+          (emacsvox-terminal--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
 (defun emacsvox-eat-test--replay (width height steps)
@@ -255,7 +255,7 @@ Nil is direct entry.  An empty string hides the status row.  TOP moves
 the status above the shell."
   (append
    (when status
-     (list (lambda () (setq emacsvox-eat--alternate-screen-output t))))
+     (list (lambda () (setq emacsvox-terminal--alternate-screen-output t))))
    (list (concat (when status "\e[?1049h")
                  (when (and status (not (string-empty-p status)))
                    (let ((row (emacsvox-eat-test--status-row status)))
@@ -290,7 +290,7 @@ the status above the shell."
 (defun emacsvox-eat-test--review-text ()
   "Return the redacted text offered by explicit screen review."
   (let (result)
-    (cl-letf (((symbol-function 'emacsvox-eat--submit-review)
+    (cl-letf (((symbol-function 'emacsvox-terminal--submit-review)
                (lambda (text &rest _) (setq result text))))
       (emacsvox-eat-speak-visible-screen))
     result))
@@ -365,8 +365,8 @@ REVERSE places the query above the list. OFFSET reserves extra shell rows."
   "Start a finder in LAYOUT and check the opening choice."
   (let ((full (eq layout 'direct))
         (multiplexer (stringp layout)))
-    (list (lambda () (setq emacsvox-eat--alternate-screen-editing t
-                           emacsvox-eat--alternate-screen-output multiplexer))
+    (list (lambda () (setq emacsvox-terminal--alternate-screen-editing t
+                           emacsvox-terminal--alternate-screen-output multiplexer))
           (concat (when multiplexer
                     (concat "\e[?1049h\e[7;1H" (emacsvox-eat-test--status-row layout) "\e[H"))
                   "host$ pick")
@@ -409,7 +409,7 @@ Override the Item header with ITEM for a partial redraw."
 
 (defun emacsvox-eat-test--mixer-start (&optional status)
   "Start alsamixer with a direct display or outer STATUS."
-  (list (lambda () (setq emacsvox-eat--alternate-screen-output (and status t)))
+  (list (lambda () (setq emacsvox-terminal--alternate-screen-output (and status t)))
         (concat (when status
                   (concat "\e[?1049h\e[13;1H" (if (string-prefix-p "[" status) status
                                                (concat "\e[7m" (format "%-56s" status) "\e[m"))
@@ -434,8 +434,8 @@ Override the Item header with ITEM for a partial redraw."
      (setq major-mode 'eat-mode)
      (let ((eat-terminal (emacsvox-eat-test--make-terminal)) speech)
        (unwind-protect
-           (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p) #'always)
-                     ((symbol-function 'emacsvox-eat--following-live-p) #'always)
+           (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p) #'always)
+                     ((symbol-function 'emacsvox-terminal--following-live-p) #'always)
                      ((symbol-function 'tts-stop) #'ignore)
                      ((symbol-function 'emacsvox-aural-submit)
                       (lambda (text &rest _) (push text speech)))
@@ -448,10 +448,10 @@ Override the Item header with ITEM for a partial redraw."
                          (reverse speech)))
                (send "shell$ ")
                (send "\e[?1049h\e[2J\e[Halpha one\e[2;1Hbeta two\e[3;1Hgamma\e[4;1H1,1 Top\e[H")
-               (emacsvox-eat--set-application-profile 'vim)
+               (emacsvox-terminal--set-application-profile 'vim)
                ,@body))
-         (emacsvox-eat--profile-call :reset)
-         (emacsvox-eat--cancel-quiescence)
+         (emacsvox-terminal--profile-call :reset)
+         (emacsvox-terminal--cancel-quiescence)
          (eat-term-delete eat-terminal)))))
 
 (defun emacsvox-eat-test--rendered-burst (chunks &optional scrollback initial)
@@ -464,31 +464,31 @@ A nil element in CHUNKS allows the current burst and its timers to settle."
           (eat-term-scrollback-size scrollback)
           spoken)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p) (lambda () t))
-                    ((symbol-function 'emacsvox-eat--foreground-p) (lambda () t))
-                    ((symbol-function 'emacsvox-eat--following-live-p) (lambda () t))
-                    ((symbol-function 'emacsvox-eat--submit)
+          (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p) (lambda () t))
+                    ((symbol-function 'emacsvox-terminal--foreground-p) (lambda () t))
+                    ((symbol-function 'emacsvox-terminal--following-live-p) (lambda () t))
+                    ((symbol-function 'emacsvox-terminal--submit)
                      (lambda (content &rest _) (push content spoken))))
             (eat-term-resize eat-terminal 40 5)
             (eat-term-process-output eat-terminal (or initial "$ command"))
             (eat-term-redisplay eat-terminal)
-            (setq-local emacsvox-eat--generation 1
-                        emacsvox-eat--screen-snapshot
-                        (emacsvox-eat--capture-screen))
-            (unless initial (emacsvox-eat--output-input-boundary))
+            (setq-local emacsvox-terminal--generation 1
+                        emacsvox-terminal--screen-snapshot
+                        (emacsvox-terminal--capture-screen))
+            (unless initial (emacsvox-terminal--output-input-boundary))
             (dolist (chunk chunks)
               (if chunk
                   (progn
                     (eat-term-process-output eat-terminal chunk)
                     (eat-term-redisplay eat-terminal)
-                    (emacsvox-eat--observe-screen))
+                    (emacsvox-terminal--observe-screen))
                 (emacsvox-eat-test--finish-screen-burst)
                 (when emacsvox-terminal--program-timer (emacsvox-terminal--finish-program))))
             (emacsvox-eat-test--finish-screen-burst)
             (nreverse spoken))
         (emacsvox-terminal--clear-program)
-        (emacsvox-eat--cancel-quiescence)
-        (emacsvox-eat--clear-output-frontier)
+        (emacsvox-terminal--cancel-quiescence)
+        (emacsvox-terminal--clear-output-frontier)
         (when (eat-term-live-p eat-terminal) (eat-term-delete eat-terminal))))))
 
 (defun emacsvox-eat-test--deliver-queued-output (output)

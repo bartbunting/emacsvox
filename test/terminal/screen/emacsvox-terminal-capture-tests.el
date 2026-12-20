@@ -10,7 +10,7 @@
   "A screen snapshot captures visible text, cursor, style, and metadata."
   (with-temp-buffer
     (let ((eat-terminal (emacsvox-eat-test--make-terminal))
-          (emacsvox-eat--generation 6))
+          (emacsvox-terminal--generation 6))
       (unwind-protect
           (progn
             (eat-term-resize eat-terminal 20 4)
@@ -18,7 +18,7 @@
              eat-terminal
              "\e]2;Audit title\a\e[1mBold\e[0m \e[4mUnder\e[0m")
             (eat-term-redisplay eat-terminal)
-            (let* ((snapshot (emacsvox-eat--capture-screen))
+            (let* ((snapshot (emacsvox-terminal--capture-screen))
                    (styles (plist-get snapshot :styles))
                    (style-data (mapcar #'caddr styles)))
               (should (= (plist-get snapshot :generation) 6))
@@ -66,7 +66,7 @@
              (lambda (&rest _) "default-bg")))
     (should
      (equal
-      (emacsvox-eat--style-traits
+      (emacsvox-terminal--style-traits
        '(:faces (eat-term-bold eat-term-faint eat-term-italic
                  eat-term-slow-blink eat-term-font-2)
          :attributes
@@ -79,7 +79,7 @@
         mouse-highlight interactive)))
     (should
      (equal
-      (emacsvox-eat--style-traits
+      (emacsvox-terminal--style-traits
        '(:attributes ((:foreground . "same") (:background . "same")))
        nil nil)
       '(concealed foreground-color background-color)))))
@@ -88,16 +88,16 @@
   "An incidental EAT face does not supply emphasis in an unattached buffer."
   (with-temp-buffer
     (let ((face '(:faces (eat-term-bold eat-term-faint eat-term-font-2 italic))))
-      (should (equal '(italic) (emacsvox-eat--style-traits face nil nil)))
+      (should (equal '(italic) (emacsvox-terminal--style-traits face nil nil)))
       (emacsvox-terminal--attach emacsvox-eat--adapter)
       (should (equal '(bold faint italic alternate-font)
-                     (emacsvox-eat--style-traits face nil nil))))))
+                     (emacsvox-terminal--style-traits face nil nil))))))
 
 (ert-deftest emacsvox-eat-concealed-redaction-preserves-screen-coordinates ()
   "Concealed cells are blanked without changing offsets or row boundaries."
   (let* ((text "shown\nsecret\nend")
          (styles '((6 12 (:traits (concealed foreground-color)))))
-         (redacted (emacsvox-eat--redact-concealed-text text styles)))
+         (redacted (emacsvox-terminal--redact-concealed-text text styles)))
     (should (equal redacted "shown\n      \nend"))
     (should (= (length redacted) (length text)))
     (should (= (aref redacted 5) ?\n))
@@ -158,7 +158,7 @@
             (goto-char (point-min))
             (emacsvox-speak-char t)
             (should (equal (car speech) "s")))
-        (emacsvox-eat--clear-transient-state)
+        (emacsvox-terminal--clear-transient-state)
         (eat-term-delete eat-terminal)))))
 
 (ert-deftest emacsvox-eat-mask-embedded-scrollback-after-exit ()
@@ -200,13 +200,13 @@
                    "\e[30;48;2;0;0;0mZ\e[0md\e[38;2;0;0;255mOK\e[0m"))
           (eat-term-redisplay eat-terminal)
           (should (equal (buffer-string) "aXbYcZdOK"))
-          (should (equal (plist-get (emacsvox-eat--capture-screen) :text)
+          (should (equal (plist-get (emacsvox-terminal--capture-screen) :text)
                          "a b c dOK"))
           (should (equal (emacsvox-aural-source-substring (point-min) (point-max))
                          "a b c dOK"))
           (should (emacsvox-aural--password-at-p (1+ (point-min))))
           (should-not (emacsvox-aural--password-at-p (1- (point-max)))))
-      (emacsvox-eat--clear-transient-state)
+      (emacsvox-terminal--clear-transient-state)
       (eat-term-delete eat-terminal))))
 
 (ert-deftest emacsvox-eat-real-concealed-output-is-never-retained-or-spoken ()
@@ -220,19 +220,19 @@
             (eat-term-resize eat-terminal 50 5)
             (eat-term-process-output eat-terminal "$ ")
             (eat-term-redisplay eat-terminal)
-            (let ((old (emacsvox-eat--capture-screen)))
+            (let ((old (emacsvox-terminal--capture-screen)))
               (eat-term-process-output
                eat-terminal
                (concat "\r\nvisible \e[8m" secret "\e[0m\r\n$ "))
               (eat-term-redisplay eat-terminal)
               (should (string-match-p secret (buffer-string)))
-              (let* ((new (emacsvox-eat--capture-screen))
-                     (diff (emacsvox-eat--screen-diff old new)))
+              (let* ((new (emacsvox-terminal--capture-screen))
+                     (diff (emacsvox-terminal--screen-diff old new)))
                 (should-not (string-match-p secret (format "%S" new)))
                 (cl-letf (((symbol-function 'emacsvox-aural-submit)
                            (lambda (content &rest arguments)
                              (push (list content arguments) submissions))))
-                  (emacsvox-eat--screen-quiesced diff new))
+                  (emacsvox-terminal--screen-quiesced diff new))
                 (should (= (length submissions) 1))
                 (should (string-match-p "visible" (caar submissions)))
                 (should-not
@@ -240,8 +240,8 @@
                   secret
                   (format
                    "%S"
-                   (list submissions emacsvox-eat--last-screen-diff
-                         emacsvox-eat--last-changed-screen)))))))
+                   (list submissions emacsvox-terminal--last-screen-diff
+                         emacsvox-terminal--last-changed-screen)))))))
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
@@ -256,15 +256,15 @@
              eat-terminal
              "\e[?1049h\e[2J\e[H\e[7mOne\e[0m\r\nTwo")
             (eat-term-redisplay eat-terminal)
-            (let ((old (emacsvox-eat--capture-screen)))
+            (let ((old (emacsvox-terminal--capture-screen)))
               (eat-term-process-output
                eat-terminal
                "\e[1;1H\e[0mOne\e[2;1H\e[7mTwo\e[0m")
               (eat-term-redisplay eat-terminal)
-              (let* ((new (emacsvox-eat--capture-screen))
-                     (diff (emacsvox-eat--screen-diff old new))
+              (let* ((new (emacsvox-terminal--capture-screen))
+                     (diff (emacsvox-terminal--screen-diff old new))
                      (focus
-                      (emacsvox-eat--likely-focus-change
+                      (emacsvox-terminal--likely-focus-change
                        old new diff
                        '(:generation 0 :direction down))))
                 (should-not (plist-get diff :text-changed))
@@ -282,9 +282,9 @@
           submissions
           pending-timer)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+          (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                      (lambda () t))
-                    ((symbol-function 'emacsvox-eat--following-live-p)
+                    ((symbol-function 'emacsvox-terminal--following-live-p)
                      (lambda () t))
                     ((symbol-function 'emacsvox-aural-submit)
                      (lambda (content &rest arguments)
@@ -302,10 +302,10 @@
              "\e[1;1H\e[0mOne\e[2;1H\e[7mTwo\e[0m")
             (eat-term-redisplay eat-terminal)
             (emacsvox-eat-update-hook)
-            (setq pending-timer emacsvox-eat--quiescence-timer)
-            (emacsvox-eat--finish-quiescence
-             (current-buffer) emacsvox-eat--generation
-             emacsvox-eat--update-serial)
+            (setq pending-timer emacsvox-terminal--quiescence-timer)
+            (emacsvox-terminal--finish-quiescence
+             (current-buffer) emacsvox-terminal--generation
+             emacsvox-terminal--update-serial)
             (should (= (length submissions) 1))
             (should (equal (caar submissions) "Highlight: Two"))
             (should
@@ -313,10 +313,10 @@
               (plist-get (cadar submissions) :delivery-policy)
               'replaceable))
             (should
-             (equal (plist-get emacsvox-eat--last-likely-focus :text)
+             (equal (plist-get emacsvox-terminal--last-likely-focus :text)
                     "Two")))
         (when (timerp pending-timer) (cancel-timer pending-timer))
-        (emacsvox-eat--cancel-quiescence)
+        (emacsvox-terminal--cancel-quiescence)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
@@ -327,9 +327,9 @@
     (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           submissions)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+          (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                      (lambda () t))
-                    ((symbol-function 'emacsvox-eat--following-live-p)
+                    ((symbol-function 'emacsvox-terminal--following-live-p)
                      (lambda () t))
                     ((symbol-function 'emacsvox-aural-submit)
                      (lambda (content &rest arguments)
@@ -352,12 +352,12 @@
             (should
              (equal (mapcar #'car submissions) '("Highlight: Two")))
             (should
-             (equal (plist-get emacsvox-eat--last-likely-focus :text)
+             (equal (plist-get emacsvox-terminal--last-likely-focus :text)
                     "Two"))
             (should
-             (eq (plist-get emacsvox-eat--last-likely-focus :confidence)
+             (eq (plist-get emacsvox-terminal--last-likely-focus :confidence)
                  'high)))
-        (emacsvox-eat--cancel-quiescence)
+        (emacsvox-terminal--cancel-quiescence)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
@@ -379,7 +379,7 @@
               "\e[9mcross\e[0m \e[31mred\e[0m "
               "\e[44mbluebg\e[0m \e[11mfont1\e[0m"))
             (eat-term-redisplay eat-terminal)
-            (let ((snapshot (emacsvox-eat--capture-screen)))
+            (let ((snapshot (emacsvox-terminal--capture-screen)))
               (dolist
                   (case
                    '(("bold" bold)
@@ -419,16 +419,16 @@
           (propertize
            (concat "  Router" (string 7) "CLI" (string 10) "  ")
            'face 'bold))
-         (clean (emacsvox-eat--sanitize-metadata-value short))
+         (clean (emacsvox-terminal--sanitize-metadata-value short))
          (long
-          (emacsvox-eat--sanitize-metadata-value
+          (emacsvox-terminal--sanitize-metadata-value
            (concat (make-string 300 ?x) (string 7)))))
     (should (equal clean "Router CLI"))
     (should-not (text-properties-at 0 clean))
     (should-not (string-match-p "[[:cntrl:]]" clean))
     (should (string-suffix-p "…" long))
     (should (<= (length long)
-                (1+ emacsvox-eat--maximum-metadata-characters)))
+                (1+ emacsvox-terminal--maximum-metadata-characters)))
     (should-not (string-match-p "[[:cntrl:]]" long))))
 
 (ert-deftest emacsvox-eat-real-title-snapshot-is-bounded ()
@@ -442,10 +442,10 @@
              (concat "\e]2;" (make-string 300 ?x) "\a"))
             (eat-term-redisplay eat-terminal)
             (let ((title
-                   (plist-get (emacsvox-eat--capture-screen) :title)))
+                   (plist-get (emacsvox-terminal--capture-screen) :title)))
               (should (string-suffix-p "…" title))
               (should (= (length title)
-                         (1+ emacsvox-eat--maximum-metadata-characters)))))
+                         (1+ emacsvox-terminal--maximum-metadata-characters)))))
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
@@ -459,7 +459,7 @@
             (eat-term-process-output
              eat-terminal "old-one\r\nold-two\r\nvisible")
             (eat-term-redisplay eat-terminal)
-            (let ((snapshot (emacsvox-eat--capture-screen)))
+            (let ((snapshot (emacsvox-terminal--capture-screen)))
               (should-not
                (string-match-p "old-one" (plist-get snapshot :text)))
               (should
@@ -482,12 +482,12 @@
             (eat-term-process-output eat-terminal "Main")
             (eat-term-process-output eat-terminal "\e[?1049hAlt")
             (eat-term-redisplay eat-terminal)
-            (let ((snapshot (emacsvox-eat--capture-screen)))
+            (let ((snapshot (emacsvox-terminal--capture-screen)))
               (should (plist-get snapshot :alternate-screen))
               (should (equal (plist-get snapshot :text) "Alt")))
             (eat-term-process-output eat-terminal "\e[?1049l")
             (eat-term-redisplay eat-terminal)
-            (let ((snapshot (emacsvox-eat--capture-screen)))
+            (let ((snapshot (emacsvox-terminal--capture-screen)))
               (should-not (plist-get snapshot :alternate-screen))
               (should (equal (plist-get snapshot :text) "Main"))))
         (when (eat-term-live-p eat-terminal)
@@ -499,14 +499,14 @@
                 :styles nil :cursor-row 0 :cursor-column 1
                 :cursor-type box :size (20 . 4) :alternate-screen nil
                 :title "shell" :cwd "/tmp/"))
-         (unchanged (emacsvox-eat--screen-diff old (copy-tree old)))
+         (unchanged (emacsvox-terminal--screen-diff old (copy-tree old)))
          (new (copy-tree old)))
     (should (plist-get unchanged :comparable))
     (should (plist-get unchanged :unchanged))
     (should-not (plist-get unchanged :changes))
     (setf (plist-get new :cursor-row) 1
           (plist-get new :cursor-column) 2)
-    (let ((diff (emacsvox-eat--screen-diff old new)))
+    (let ((diff (emacsvox-terminal--screen-diff old new)))
       (should (equal (plist-get diff :changes) '(cursor)))
       (should (plist-get diff :cursor-moved))
       (should-not (plist-get diff :text-changed))
@@ -522,7 +522,7 @@
     (setf (plist-get new :text) "pull  push\n$ git pu"
           (plist-get new :rows) '("pull  push" "$ git pu")
           (plist-get new :cursor-row) 1)
-    (let* ((diff (emacsvox-eat--screen-diff old new))
+    (let* ((diff (emacsvox-terminal--screen-diff old new))
            (rows (plist-get diff :row-change)))
       (should (equal (plist-get diff :changes) '(text cursor)))
       (should (equal (plist-get diff :text-change)
@@ -545,11 +545,11 @@
           (plist-get progress :rows) '("progress 20%")
           (plist-get highlight :styles)
           '((0 8 (:face (:faces (eat-term-bold))))))
-    (let ((diff (emacsvox-eat--screen-diff plain progress)))
+    (let ((diff (emacsvox-terminal--screen-diff plain progress)))
       (should (equal (plist-get diff :changes) '(text)))
       (should (equal (plist-get diff :text-change)
                      '(:start 9 :old-end 10 :new-end 10))))
-    (let ((diff (emacsvox-eat--screen-diff plain highlight)))
+    (let ((diff (emacsvox-terminal--screen-diff plain highlight)))
       (should (equal (plist-get diff :changes) '(style)))
       (should-not (plist-get diff :text-changed))
       (should (plist-get diff :style-changed))
@@ -568,7 +568,7 @@
           (plist-get new :alternate-screen) t
           (plist-get new :title) "editor"
           (plist-get new :cwd) "/tmp/project/")
-    (let ((diff (emacsvox-eat--screen-diff old new)))
+    (let ((diff (emacsvox-terminal--screen-diff old new)))
       (should
        (equal
         (plist-get diff :changes)
@@ -584,8 +584,8 @@
          (new '(:generation 5 :text "new prompt" :rows ("new prompt")
                 :styles nil :cursor-row 0 :cursor-column 10
                 :cursor-type box :size (80 . 24) :alternate-screen nil))
-         (initial (emacsvox-eat--screen-diff nil new))
-         (replacement (emacsvox-eat--screen-diff old new)))
+         (initial (emacsvox-terminal--screen-diff nil new))
+         (replacement (emacsvox-terminal--screen-diff old new)))
     (should (equal (plist-get initial :changes) '(initial)))
     (should (plist-get initial :initial))
     (should-not (plist-get initial :comparable))
@@ -616,10 +616,10 @@
                 :styles (list (list 0 6 selected) (list 11 14 selected))
                 :cursor-row 2 :cursor-column 1 :cursor-type nil
                 :size '(40 . 4) :alternate-screen t))
-         (diff (emacsvox-eat--screen-diff old new))
+         (diff (emacsvox-terminal--screen-diff old new))
          (navigation '(:generation 3 :direction down))
          (focus
-          (emacsvox-eat--likely-focus-change old new diff navigation)))
+          (emacsvox-terminal--likely-focus-change old new diff navigation)))
     (should (equal (plist-get focus :kind) 'highlight))
     (should (equal (plist-get focus :text) "Two"))
     (should (= (plist-get focus :row-start) 2))
@@ -640,16 +640,16 @@
                     :cursor-row 0 :cursor-column 0 :size '(60 . 6)))
          (new (copy-sequence old))
          (start (string-match "Two" text))
-         (compare (symbol-function 'emacsvox-eat--same-highlight-region-p))
+         (compare (symbol-function 'emacsvox-terminal--same-highlight-region-p))
          (comparisons 0))
     (setf (plist-get new :styles)
           (append (seq-take static 30) (list (list start (+ start 3) selected))
                   (nthcdr 30 static))
           (plist-get new :cursor-row) 2)
-    (cl-letf (((symbol-function 'emacsvox-eat--same-highlight-region-p)
+    (cl-letf (((symbol-function 'emacsvox-terminal--same-highlight-region-p)
                (lambda (a b) (cl-incf comparisons) (funcall compare a b))))
-      (let ((focus (emacsvox-eat--likely-focus-change
-                    old new (emacsvox-eat--screen-diff old new)
+      (let ((focus (emacsvox-terminal--likely-focus-change
+                    old new (emacsvox-terminal--screen-diff old new)
                     '(:generation 1 :direction down))))
         (should (equal (plist-get focus :text) "Two"))
         (should (eq (plist-get focus :confidence) 'high))
@@ -677,24 +677,24 @@
           (list (list 0 6 selected) (list 11 14 underline))
           (plist-get theme-new :styles) (list (list 0 6 rethemed)))
     (should-not
-     (emacsvox-eat--likely-focus-change
-      old static-new (emacsvox-eat--screen-diff old static-new)
+     (emacsvox-terminal--likely-focus-change
+      old static-new (emacsvox-terminal--screen-diff old static-new)
       '(:generation 1 :direction down)))
     (should-not
-     (emacsvox-eat--likely-focus-change
-      old theme-new (emacsvox-eat--screen-diff old theme-new)
+     (emacsvox-terminal--likely-focus-change
+      old theme-new (emacsvox-terminal--screen-diff old theme-new)
       '(:generation 1 :direction down)))
     (let* ((moved (copy-tree old))
            (moved-styles (list (list 7 10 selected))))
       (setf (plist-get moved :styles) moved-styles
             (plist-get moved :cursor-row) 1)
-      (let ((diff (emacsvox-eat--screen-diff old moved)))
+      (let ((diff (emacsvox-terminal--screen-diff old moved)))
         (should-not
-         (emacsvox-eat--likely-focus-change
+         (emacsvox-terminal--likely-focus-change
           old moved diff '(:generation 1 :direction up)))
         (setf (plist-get diff :size-changed) t)
         (should-not
-         (emacsvox-eat--likely-focus-change
+         (emacsvox-terminal--likely-focus-change
           old moved diff '(:generation 1 :direction down)))))))
 
 (ert-deftest emacsvox-eat-focus-classifier-rejects-multiple-style-moves ()
@@ -713,8 +713,8 @@
           (list (list 2 3 selected) (list 6 7 selected))
           (plist-get new :cursor-row) 1)
     (should-not
-     (emacsvox-eat--likely-focus-change
-      old new (emacsvox-eat--screen-diff old new)
+     (emacsvox-terminal--likely-focus-change
+      old new (emacsvox-terminal--screen-diff old new)
       '(:generation 2 :direction down)))))
 
 (ert-deftest emacsvox-eat-focus-classifier-uses-alternate-screen-cursor-row ()
@@ -725,23 +725,23 @@
             :size (20 . 2) :alternate-screen t))
          (new (copy-tree old)))
     (setf (plist-get new :cursor-row) 1)
-    (let* ((diff (emacsvox-eat--screen-diff old new))
+    (let* ((diff (emacsvox-terminal--screen-diff old new))
            (focus
-            (emacsvox-eat--likely-focus-change
+            (emacsvox-terminal--likely-focus-change
              old new diff '(:generation 7 :direction down))))
       (should (eq (plist-get focus :kind) 'cursor-row))
       (should (equal (plist-get focus :text) "Two"))
       (should (eq (plist-get focus :confidence) 'medium)))
     (setf (plist-get new :alternate-screen) nil)
     (should-not
-     (emacsvox-eat--likely-focus-change
-      old new (emacsvox-eat--screen-diff old new)
+     (emacsvox-terminal--likely-focus-change
+      old new (emacsvox-terminal--screen-diff old new)
       '(:generation 7 :direction down)))))
 
 (ert-deftest emacsvox-eat-high-confidence-focus-is-native-and-replaceable ()
   "A high-confidence highlight is retained and submitted only once."
   (with-temp-buffer
-    (let* ((emacsvox-eat--generation 6)
+    (let* ((emacsvox-terminal--generation 6)
            (focus
             '(:kind highlight :text "Two" :confidence high :score 11
               :identity (highlight 6 2 0 selected "Two")))
@@ -750,13 +750,13 @@
       (cl-letf (((symbol-function 'emacsvox-aural-submit)
                  (lambda (content &rest arguments)
                    (push (list content arguments) submissions))))
-        (emacsvox-eat--screen-quiesced diff '(:generation 6))
-        (emacsvox-eat--screen-quiesced diff '(:generation 6)))
+        (emacsvox-terminal--screen-quiesced diff '(:generation 6))
+        (emacsvox-terminal--screen-quiesced diff '(:generation 6)))
       (should (= (length submissions) 1))
-      (should (eq emacsvox-eat--last-likely-focus focus))
+      (should (eq emacsvox-terminal--last-likely-focus focus))
       (should
        (equal
-        emacsvox-eat--last-focus-presentation-identity
+        emacsvox-terminal--last-focus-presentation-identity
         (plist-get focus :identity)))
       (let* ((submission (car submissions))
              (arguments (cadr submission))
@@ -785,14 +785,14 @@
             '(:kind highlight :text "Possible" :confidence medium :score 8
               :identity (highlight 0 1 0 selected "Possible")))
            submissions)
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (&rest arguments) (push arguments submissions))))
-        (emacsvox-eat--screen-quiesced
+        (emacsvox-terminal--screen-quiesced
          (list :style-changed t :likely-focus focus)
          '(:generation 0)))
       (should-not submissions)
-      (should (eq emacsvox-eat--last-likely-focus focus))
-      (should-not emacsvox-eat--last-focus-presentation-identity))))
+      (should (eq emacsvox-terminal--last-likely-focus focus))
+      (should-not emacsvox-terminal--last-focus-presentation-identity))))
 
 (ert-deftest emacsvox-eat-alternate-cursor-row-is-automatic-navigation ()
   "A correlated alternate-screen cursor row is spoken despite medium score."
@@ -801,9 +801,9 @@
             '(:kind cursor-row :text "Second row" :confidence medium :score 8
               :identity (cursor-row 0 1 "Second row")))
            submissions)
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (&rest arguments) (push arguments submissions))))
-        (emacsvox-eat--screen-quiesced
+        (emacsvox-terminal--screen-quiesced
          (list :cursor-moved t :likely-focus focus)
          '(:generation 0)))
       (should (= (length submissions) 1))
@@ -814,13 +814,13 @@
 (ert-deftest emacsvox-eat-unclassified-change-invalidates-retained-focus ()
   "Any later unclassified visible change prevents stale focus review."
   (with-temp-buffer
-    (let ((emacsvox-eat--last-likely-focus
+    (let ((emacsvox-terminal--last-likely-focus
            '(:kind highlight :text "Old" :identity old))
-          (emacsvox-eat--last-focus-presentation-identity 'old))
-      (emacsvox-eat--retain-screen-change
+          (emacsvox-terminal--last-focus-presentation-identity 'old))
+      (emacsvox-terminal--retain-screen-change
        '(:cursor-moved t) '(:generation 0))
-      (should-not emacsvox-eat--last-likely-focus)
-      (should-not emacsvox-eat--last-focus-presentation-identity))))
+      (should-not emacsvox-terminal--last-likely-focus)
+      (should-not emacsvox-terminal--last-focus-presentation-identity))))
 
 (provide 'emacsvox-terminal-capture-tests)
 ;;; emacsvox-terminal-capture-tests.el ends here

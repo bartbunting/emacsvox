@@ -8,7 +8,7 @@
 
 ;; Author: T. V. Raman <tv.raman.tv@gmail.com>
 ;; Maintainer: Emacsvox contributors
-;; Keywords: Emacsvox,  Audio Desktop eat
+;; Keywords: Emacsvox, Audio Desktop, terminals
 ;; URL: https://github.com/bartbunting/emacsvox
 
 ;; This file is part of Emacsvox.
@@ -37,7 +37,7 @@
 
 (eval-when-compile (require 'cl-lib))
 
-(defun emacsvox-eat--tmux-current-field (line)
+(defun emacsvox-terminal--tmux-current-field (line)
   "Return session, number and title bounds of the active window in LINE.
 The title can contain spaces.  Require a single active flag and take
 the last numbered field before it, excluding flags and other windows."
@@ -55,11 +55,11 @@ the last numbered field before it, excluding flags and other windows."
         (setq number (match-string 1 line) start (match-end 0)))
       (when number (list session number start end)))))
 
-(defun emacsvox-eat--tmux-window (line)
+(defun emacsvox-terminal--tmux-window (line)
   "Identify the session and active window on a default tmux status LINE.
 The program title and clock can change without switching windows."
   (when line
-    (if-let* ((field (emacsvox-eat--tmux-current-field line)))
+    (if-let* ((field (emacsvox-terminal--tmux-current-field line)))
         (list 'tmux (car field) (cadr field))
       ;; On narrow displays the default clock can displace every window
       ;; number. Do not infer a window or program name from the clock.
@@ -69,26 +69,26 @@ The program title and clock can change without switching windows."
                           line)
         (list 'tmux (match-string 1 line) nil)))))
 
-(defun emacsvox-eat--caption-window (caption)
+(defun emacsvox-terminal--caption-window (caption)
   "Return the GNU Screen window number at the start of CAPTION."
   (and (string-match (rx string-start (* blank) (group (+ digit)) (+ blank) (not blank))
                      caption)
        (match-string 1 caption)))
 
-(defun emacsvox-eat--empty-caption-p (caption)
+(defun emacsvox-terminal--empty-caption-p (caption)
   "Whether CAPTION shows the marker for an empty GNU Screen region."
   (string-match-p (rx string-start (* blank) "--" (* blank) string-end) caption))
 
-(defun emacsvox-eat--other-caption-p (screen)
+(defun emacsvox-terminal--other-caption-p (screen)
   "Check for a numbered, full-width inverse caption elsewhere in SCREEN."
   (cl-loop for line in (plist-get screen :rows)
            with start = 0
-           thereis (and (emacsvox-eat--caption-window line)
+           thereis (and (emacsvox-terminal--caption-window line)
                         (= (string-width line) (car (plist-get screen :size)))
-                        (emacsvox-eat--inverse-range-p screen start (+ start (length line))))
+                        (emacsvox-terminal--inverse-range-p screen start (+ start (length line))))
            do (cl-incf start (1+ (length line)))))
 
-(defun emacsvox-eat--screen-caption (screen line &optional offset)
+(defun emacsvox-terminal--screen-caption (screen line &optional offset)
   "Identify a GNU Screen caption LINE at OFFSET or at the bottom of SCREEN.
 The default window number is padded.  Require a full inverse row so
 ordinary numbered text remains part of the application.  Empty regions
@@ -97,15 +97,15 @@ need a neighbouring number or a previously verified split display."
               ((string-match-p (rx string-start (* blank) (or digit "--")) line))
               ((= (string-width line) (car (plist-get screen :size))))
               (start (or offset (- (length (plist-get screen :text)) (length line))))
-              ((emacsvox-eat--inverse-range-p screen start (+ start (length line)))))
-    (if-let* ((number (emacsvox-eat--caption-window line)))
+              ((emacsvox-terminal--inverse-range-p screen start (+ start (length line)))))
+    (if-let* ((number (emacsvox-terminal--caption-window line)))
         (list 'screen number)
       (when (or (and (not offset) (not (plist-get screen :layout)) (plist-get screen :screen-empty-captions))
                 (string-match-p (rx string-start (* blank) "--" (+ blank) (+ digit) blank (not blank)) line)
-                (and (emacsvox-eat--empty-caption-p line) (emacsvox-eat--other-caption-p screen)))
+                (and (emacsvox-terminal--empty-caption-p line) (emacsvox-terminal--other-caption-p screen)))
         '(screen nil)))))
 
-(defun emacsvox-eat--application-area (screen &optional direct)
+(defun emacsvox-terminal--application-area (screen &optional direct)
   "Locate the application rows in SCREEN, with an exclusive bottom.
 DIRECT means the application took over the main terminal itself.
 Otherwise recognise one outer status row or a numbered Screen caption.
@@ -117,16 +117,16 @@ Keep the original screen intact for explicit review."
          ;; Its identity must not become a status row inside a pane.
          (notice (and outer (not (plist-get screen :layout)) (plist-get screen :tmux-notice)))
          (top (and outer (or (and (eq (car notice) 0) (cadr notice))
-                             (emacsvox-eat--tmux-window (car rows))
-                             (emacsvox-eat--screen-caption screen (car rows) 0))))
+                             (emacsvox-terminal--tmux-window (car rows))
+                             (emacsvox-terminal--screen-caption screen (car rows) 0))))
          (last (and outer (nth (1- height) rows)))
          ;; Only the comparison screen can have a covered caption. Its
          ;; identity comes from the restored numbered window.
          (bottom (and last
                       (or (plist-get screen :covered-caption)
                           (and (eq (car notice) (1- height)) (cadr notice))
-                          (emacsvox-eat--tmux-window last)
-                          (emacsvox-eat--screen-caption screen last))))
+                          (emacsvox-terminal--tmux-window last)
+                          (emacsvox-terminal--screen-caption screen last))))
          (inside (and top bottom (not (plist-get screen :layout))
                       (eq (car bottom) (plist-get screen :outer-bottom)))))
     (list :top (if (and top (not inside)) 1 0)
@@ -139,7 +139,7 @@ Keep the original screen intact for explicit review."
           :window (if inside bottom (or top bottom)) :inner-top inside
           :direct direct :layout (plist-get screen :layout))))
 
-(defun emacsvox-eat--bottom-notice-p (old new area)
+(defun emacsvox-terminal--bottom-notice-p (old new area)
   "Check for a padded inverse message below or over AREA in NEW.
 GNU Screen can replace the caption or application prompt with a visual
 bell.  The cursor follows the message.  All rows above it must match OLD."
@@ -154,51 +154,51 @@ bell.  The cursor follows the message.  All rows above it must match OLD."
               ((string-prefix-p " " text))
               ((< (string-width text) (plist-get new :cursor-column)))
               (start (- (length (plist-get new :text)) (length line))))
-    (and (emacsvox-eat--inverse-range-p new start (+ start (length text)))
-         (not (plist-get (emacsvox-eat--application-area new) :window))
+    (and (emacsvox-terminal--inverse-range-p new start (+ start (length text)))
+         (not (plist-get (emacsvox-terminal--application-area new) :window))
          (equal (butlast rows) (butlast (plist-get old :rows))))))
 
-(defun emacsvox-eat--area-status-row (screen area)
+(defun emacsvox-terminal--area-status-row (screen area)
   "Return the outer status row for AREA in SCREEN, if present."
   (nth (if (zerop (plist-get area :top)) (plist-get area :bottom) 0)
        (plist-get screen :rows)))
 
-(defun emacsvox-eat--shared-caption-p (caption)
+(defun emacsvox-terminal--shared-caption-p (caption)
   "Return non-nil for a CAPTION shared by several Screen regions."
   (string-match-p (rx (not blank) (+ blank)
                       (or (seq (+ digit) blank (not blank)) (seq "--" (* blank) string-end)))
                   caption))
 
-(defun emacsvox-eat--divided-area-p (screen area rows)
+(defun emacsvox-terminal--divided-area-p (screen area rows)
   "Check for multiple panes in ROWS starting at the top of AREA in SCREEN.
 GNU Screen stacks captions between regions or puts several numbered
 titles on the same inverse row.  Its vertical border can be a space."
   (let* ((offset (if (zerop (plist-get area :top)) 0
                    (1+ (length (car (plist-get screen :rows))))))
          (caption (and (eq (car (plist-get area :window)) 'screen)
-                       (emacsvox-eat--area-status-row screen area))))
-    (or (and caption (emacsvox-eat--shared-caption-p caption))
+                       (emacsvox-terminal--area-status-row screen area))))
+    (or (and caption (emacsvox-terminal--shared-caption-p caption))
         (seq-some
          (lambda (line)
            (prog1 (or (string-match-p "[│┃║─━═]" line)
-                      (emacsvox-eat--screen-caption screen line offset)
-                      (emacsvox-eat--tmux-window line))
+                      (emacsvox-terminal--screen-caption screen line offset)
+                      (emacsvox-terminal--tmux-window line))
              (cl-incf offset (1+ (length line)))))
          rows))))
 
-(defun emacsvox-eat--same-window-p (before after)
+(defun emacsvox-terminal--same-window-p (before after)
   "Check the window in AFTER against any known identity in BEFORE."
   (and (equal (plist-get before :layout) (plist-get after :layout))
        (or (null (plist-get before :window))
            (equal (plist-get before :window) (plist-get after :window)))))
 
-(defun emacsvox-eat--same-area-p (before after)
+(defun emacsvox-terminal--same-area-p (before after)
   "Whether application areas BEFORE and AFTER still agree."
   (and (= (plist-get before :top) (plist-get after :top))
        (= (plist-get before :bottom) (plist-get after :bottom))
-       (emacsvox-eat--same-window-p before after)))
+       (emacsvox-terminal--same-window-p before after)))
 
-(defun emacsvox-eat--shared-edit-area (old new)
+(defun emacsvox-terminal--shared-edit-area (old new)
   "Return the area where an edit can ignore a confirmed outer status row.
 Keep both cursors inside the same window.  A change to the number of
 characters above the input would invalidate saved text offsets."
@@ -206,9 +206,9 @@ characters above the input would invalidate saved text offsets."
               ((plist-get new :alternate-screen))
               ((equal (plist-get old :size) (plist-get new :size)))
               ((equal (plist-get old :generation) (plist-get new :generation)))
-              (area (emacsvox-eat--application-area old))
+              (area (emacsvox-terminal--application-area old))
               ((plist-get area :window))
-              ((emacsvox-eat--same-area-p area (emacsvox-eat--application-area new)))
+              ((emacsvox-terminal--same-area-p area (emacsvox-terminal--application-area new)))
               (top (plist-get area :top))
               (last (1- (plist-get area :bottom)))
               (before (plist-get old :cursor-row))
@@ -219,7 +219,7 @@ characters above the input would invalidate saved text offsets."
                       (length (car (plist-get new :rows)))))))
     area))
 
-(defun emacsvox-eat--status-refresh-p (old new &optional allow-motion)
+(defun emacsvox-terminal--status-refresh-p (old new &optional allow-motion)
   "Whether a status refresh leaves the application in OLD and NEW unchanged.
 With ALLOW-MOTION, the cursor can move within the application."
   (when-let* (((plist-get old :alternate-screen))
@@ -229,34 +229,34 @@ With ALLOW-MOTION, the cursor can move within the application."
                         (eq (plist-get old :cursor-past-margin)
                             (plist-get new :cursor-past-margin)))))
               ((equal (plist-get old :styles) (plist-get new :styles)))
-              (area (emacsvox-eat--shared-edit-area old new))
+              (area (emacsvox-terminal--shared-edit-area old new))
               (top (plist-get area :top))
               (bottom (plist-get area :bottom)))
-    (equal (emacsvox-eat--list-slice (plist-get old :rows) top bottom)
-           (emacsvox-eat--list-slice (plist-get new :rows) top bottom))))
+    (equal (emacsvox-terminal--list-slice (plist-get old :rows) top bottom)
+           (emacsvox-terminal--list-slice (plist-get new :rows) top bottom))))
 
-(defun emacsvox-eat--window-changed-p (old new)
+(defun emacsvox-terminal--window-changed-p (old new)
   "Whether a previously identified window in OLD has changed in NEW."
   (and (plist-get old :alternate-screen) (plist-get new :alternate-screen)
        (let ((area (or (plist-get (plist-get old :activity) :area)
-                       (emacsvox-eat--application-area old))))
+                       (emacsvox-terminal--application-area old))))
          (and (plist-get area :window)
-              (not (emacsvox-eat--same-window-p area (emacsvox-eat--application-area new)))))))
+              (not (emacsvox-terminal--same-window-p area (emacsvox-terminal--application-area new)))))))
 
-(defun emacsvox-eat--document-rows (area rows)
+(defun emacsvox-terminal--document-rows (area rows)
   "Return ROWS within AREA above its navigation prompt."
-  (emacsvox-eat--list-slice rows (plist-get area :top) (1- (plist-get area :bottom))))
+  (emacsvox-terminal--list-slice rows (plist-get area :top) (1- (plist-get area :bottom))))
 
-(defun emacsvox-eat--last-cell-may-clip-p (area)
+(defun emacsvox-terminal--last-cell-may-clip-p (area)
   "Whether the layout of AREA can hide the final cell of a full row."
   (or (eq (car (plist-get area :window)) 'screen)
       (assq 'screen (plist-get area :layout))))
 
-(defun emacsvox-eat--active-title-p (screen area title)
+(defun emacsvox-terminal--active-title-p (screen area title)
   "Whether the status row in SCREEN identifies TITLE as active in AREA."
   (when-let* ((window (plist-get area :window))
               ((and (eq (car window) 'tmux) (nth 2 window)))
-              (status (emacsvox-eat--area-status-row screen area)))
+              (status (emacsvox-terminal--area-status-row screen area)))
     (string-match-p (rx blank (literal (nth 2 window)) ":" (literal title)
                         "*" (or blank string-end))
                     status)))

@@ -8,7 +8,7 @@
 
 ;; Author: T. V. Raman <tv.raman.tv@gmail.com>
 ;; Maintainer: Emacsvox contributors
-;; Keywords: Emacsvox,  Audio Desktop eat
+;; Keywords: Emacsvox, Audio Desktop, terminals
 ;; URL: https://github.com/bartbunting/emacsvox
 
 ;; This file is part of Emacsvox.
@@ -40,19 +40,19 @@
 (require 'emacsvox-terminal-question)
 (eval-when-compile (require 'cl-lib))
 
-(defvar-local emacsvox-eat--alternate-submission nil
+(defvar-local emacsvox-terminal--alternate-submission nil
   "Redacted screen for one foreground shell reply.")
 
-(defun emacsvox-eat--expect-shell-reply (screen &optional prompt)
+(defun emacsvox-terminal--expect-shell-reply (screen &optional prompt)
   "Keep SCREEN as the boundary of the next reply or redraw of PROMPT."
-  (setq emacsvox-eat--alternate-submission
+  (setq emacsvox-terminal--alternate-submission
         (if prompt (cons :clear-prompt (cons prompt screen)) screen)))
 
-(defun emacsvox-eat--cancel-submission ()
+(defun emacsvox-terminal--cancel-submission ()
   "Release the pending shell reply."
-  (setq emacsvox-eat--alternate-submission nil))
+  (setq emacsvox-terminal--alternate-submission nil))
 
-(defun emacsvox-eat--scroll-position-p (before after area end)
+(defun emacsvox-terminal--scroll-position-p (before after area end)
   "Whether END is at the scrolling edge of AREA in AFTER.
 A program can reserve the last row for a meter.  If that row
 clears, require a visible meter in BEFORE or a confirmed return
@@ -64,23 +64,23 @@ to the calling prompt.  A short job may redraw only once."
     (cond
      ((= end last) t)
      ((/= end (1- last)) nil)
-     ((emacsvox-eat--progress-bar-p line) t)
+     ((emacsvox-terminal--progress-bar-p line) t)
      ((not (string-blank-p (or line ""))) nil)
-     ((and (= end start) (emacsvox-eat--progress-bar-p (nth last old))) t)
-     (t (when-let* ((prompt (emacsvox-eat--alternate-prompt after)))
-          (equal prompt (emacsvox-eat--reply-prompt before (nth start old))))))))
+     ((and (= end start) (emacsvox-terminal--progress-bar-p (nth last old))) t)
+     (t (when-let* ((prompt (emacsvox-terminal--alternate-prompt after)))
+          (equal prompt (emacsvox-terminal--reply-prompt before (nth start old))))))))
 
-(defun emacsvox-eat--shell-history-overlap (old new &optional confirm)
+(defun emacsvox-terminal--shell-history-overlap (old new &optional confirm)
   "Align completed shell rows OLD and NEW across a scroll.
 Screen can erase trailing spaces on both text and blank rows.  Retry
 a failed comparison without that padding.  Require surviving text
 and an exact row match.  CONFIRM can verify the command at the end
 of a shifted overlap of the given length if all text lost padding."
-  (let ((exact (emacsvox-eat--suffix-prefix-row-overlap old new)))
+  (let ((exact (emacsvox-terminal--suffix-prefix-row-overlap old new)))
     (if (or (> exact 0) (null old) (null new)) exact
       (cl-flet ((unpad (line)
                   (if (and line (string-suffix-p " " line)) (string-trim-right line " +") line)))
-        (let ((match (emacsvox-eat--suffix-prefix-row-overlap (mapcar #'unpad old) (mapcar #'unpad new))))
+        (let ((match (emacsvox-terminal--suffix-prefix-row-overlap (mapcar #'unpad old) (mapcar #'unpad new))))
           (if (or (cl-loop for prior in (last old match) for current in new
                            thereis (and prior (equal prior current) (not (string-blank-p current))))
                   (and confirm (< match (length old))
@@ -89,7 +89,7 @@ of a shifted overlap of the given length if all text lost padding."
                        (funcall confirm match)))
               match 0))))))
 
-(defun emacsvox-eat--running-boundary (before after area)
+(defun emacsvox-terminal--running-boundary (before after area)
   "Find the last completed row of BEFORE still visible in AFTER.
 Compare only completed rows in the same AREA.  Ignore the unfinished
 cursor row, the multiplexer status and any meter below the cursor.
@@ -100,11 +100,11 @@ Allow scrolling at the bottom, including above a reserved status row."
               (end (plist-get after :cursor-row))
               ((and (< top end bottom)
                     (equal (plist-get before :size) (plist-get after :size))
-                    (emacsvox-eat--same-area-p (emacsvox-eat--application-area before) area)))
-              (old (emacsvox-eat--reply-history before top start))
-              (new (emacsvox-eat--reply-history after top end))
-              (overlap (emacsvox-eat--shell-history-overlap old new))
-              ((or (= (+ top overlap) start) (emacsvox-eat--scroll-position-p before after area end)))
+                    (emacsvox-terminal--same-area-p (emacsvox-terminal--application-area before) area)))
+              (old (emacsvox-terminal--reply-history before top start))
+              (new (emacsvox-terminal--reply-history after top end))
+              (overlap (emacsvox-terminal--shell-history-overlap old new))
+              ((or (= (+ top overlap) start) (emacsvox-terminal--scroll-position-p before after area end)))
               ((seq-some (lambda (line) (not (string-blank-p line))) (seq-take new overlap)))
               ;; Do not read text that was already below the cursor.
               ((seq-every-p #'string-blank-p
@@ -112,7 +112,7 @@ Allow scrolling at the bottom, including above a reserved status row."
                                       (max 0 (- end start 1))))))
     (1- (+ top overlap))))
 
-(defun emacsvox-eat--alternate-command-row (before after area)
+(defun emacsvox-terminal--alternate-command-row (before after area)
   "Find the submitted row from BEFORE on the new screen AFTER.
 Allow a final echo to extend the input row.  When the shell scrolls,
 require surviving history above the command and a cursor near the bottom.
@@ -123,19 +123,19 @@ Use only the application AREA so a clock can change independently."
               (end (plist-get after :cursor-row))
               ((and (<= top start (1- bottom)) (<= top end (1- bottom))))
               (old (plist-get before :rows))
-              (input (emacsvox-eat--shell-command-line before start))
+              (input (emacsvox-terminal--shell-command-line before start))
               ((not (string-blank-p input)))
-              (row (+ top (emacsvox-eat--shell-history-overlap
-                           (emacsvox-eat--reply-history before top start)
-                           (emacsvox-eat--reply-history after top end)
+              (row (+ top (emacsvox-terminal--shell-history-overlap
+                           (emacsvox-terminal--reply-history before top start)
+                           (emacsvox-terminal--reply-history after top end)
                            (lambda (count)
-                             (emacsvox-eat--confirmed-echo-p before after area (+ top count))))))
+                             (emacsvox-terminal--confirmed-echo-p before after area (+ top count))))))
               ((or (= row start)
                    (and (> row top)
-                        (if (emacsvox-eat--alternate-feedback-p 'automatic area)
-                            (emacsvox-eat--scroll-position-p before after area end)
+                        (if (emacsvox-terminal--alternate-feedback-p 'automatic area)
+                            (emacsvox-terminal--scroll-position-p before after area end)
                           (and (>= end start) (>= end (- (cdr (plist-get after :size)) 2)))))))
-              (echo (emacsvox-eat--shell-command-line after row before))
+              (echo (emacsvox-terminal--shell-command-line after row before))
               ;; A scrolled question can lose the space for an empty
               ;; answer.  Require the entire field up to that space.
               ((or (string-prefix-p input echo)
@@ -149,26 +149,26 @@ Use only the application AREA so a clock can change independently."
                             (seq-take (nthcdr (1+ start) old) (max 0 (- end start))))))
     row))
 
-(defun emacsvox-eat--reply-boundary (before after area)
+(defun emacsvox-terminal--reply-boundary (before after area)
   "Locate the command or latest completed row in AREA from BEFORE in AFTER."
-  (when (emacsvox-eat--compatible-coverage-p before after)
+  (when (emacsvox-terminal--compatible-coverage-p before after)
     (if (plist-get before :running-prompt)
-        (emacsvox-eat--running-boundary before after area)
-      (emacsvox-eat--alternate-command-row before after area))))
+        (emacsvox-terminal--running-boundary before after area)
+      (emacsvox-terminal--alternate-command-row before after area))))
 
-(defun emacsvox-eat--check-alternate-display (old new)
+(defun emacsvox-terminal--check-alternate-display (old new)
   "Keep the pending reply only across compatible OLD and NEW displays.
 An Emacs window can change the height while a shell is answering.
 For alternate screens, require the same width and the same rows through
 the command, even if the window closes before the prompt returns."
-  (let* ((before emacsvox-eat--alternate-submission)
+  (let* ((before emacsvox-terminal--alternate-submission)
          (previous (plist-get old :size))
          (size (plist-get new :size)))
     (cond
      ((or (and (not (plist-get new :alternate-screen))
                (plist-get old :alternate-screen))
           (not (equal (car previous) (car size))))
-      (emacsvox-eat--cancel-submission))
+      (emacsvox-terminal--cancel-submission))
      ;; A direct clear erases its command.  Once the shell has started
      ;; answering, a height change that preserves the entire display
      ;; and cursor leaves that reply intact.
@@ -183,19 +183,19 @@ the command, even if the window closes before the prompt returns."
       (let* ((count (1+ (plist-get before :cursor-row)))
              (rows (seq-take (plist-get before :rows) count)))
         ;; Keep the stricter condition local to the pending reply.
-        (setq emacsvox-eat--alternate-submission
+        (setq emacsvox-terminal--alternate-submission
               (when (and (equal rows (seq-take (plist-get old :rows) count))
                          (equal rows (seq-take (plist-get new :rows) count)))
                 (if (plist-get before :height-changed) before
                   (append '(:height-changed t) before)))))))))
 
-(defun emacsvox-eat--clear-redraw-prompt (before screen)
+(defun emacsvox-terminal--clear-redraw-prompt (before screen)
   "Return the prompt from BEFORE if SCREEN shows its full or partial redraw.
 After clear, only the first application row can contain text."
   (when-let* ((prompt (plist-get before :clear-prompt))
               ((not (plist-get before :height-changed)))
               ((eq (plist-get before :alternate-screen) (plist-get screen :alternate-screen)))
-              (area (emacsvox-eat--application-area screen))
+              (area (emacsvox-terminal--application-area screen))
               (row (plist-get screen :cursor-row))
               ((= row (plist-get area :top)))
               (rows (plist-get screen :rows))
@@ -206,34 +206,34 @@ After clear, only the first application row can contain text."
                                       (- (plist-get area :bottom) row 1)))))
     prompt))
 
-(defun emacsvox-eat--reply-prompt (before echo)
+(defun emacsvox-terminal--reply-prompt (before echo)
   "Return the calling shell prompt for the command or answer echoed in ECHO."
   (or (plist-get before :running-prompt)
       (plist-get (plist-get before :reply-question) :prompt)
-      (when-let* ((start (emacsvox-eat--shell-input-start before))
+      (when-let* ((start (emacsvox-terminal--shell-input-start before))
                   ((and (< start (length echo)) (not (string-blank-p (substring echo start))))))
         (substring echo (or (car (plist-get before :shell-start)) 0) start))))
 
-(defun emacsvox-eat--running-area-p (before screen area)
+(defun emacsvox-terminal--running-area-p (before screen area)
   "Whether SCREEN can extend a pending reply from BEFORE in AREA."
   (and (not (or (plist-get before :clear-prompt)
                 (plist-get before :height-changed) (plist-get screen :activity)
                 (plist-get screen :activity-exit) (plist-get screen :mux-control)
                 (eq (plist-get screen :cursor-type) :invisible)))
-       (emacsvox-eat--alternate-feedback-p 'automatic area)
-       (emacsvox-eat--same-area-p (emacsvox-eat--application-area before) area)))
+       (emacsvox-terminal--alternate-feedback-p 'automatic area)
+       (emacsvox-terminal--same-area-p (emacsvox-terminal--application-area before) area)))
 
-(defun emacsvox-eat--progress-row (screen old row)
+(defun emacsvox-terminal--progress-row (screen old row)
   "Read a changed, unconcealed progress ROW in SCREEN relative to OLD."
   (when-let* ((line (nth row (plist-get screen :rows)))
               ((not (equal line (nth row old))))
               (reading (emacsvox-terminal--read-percentage line))
-              (start (emacsvox-eat--snapshot-row-start screen row))
-              ((not (emacsvox-eat--snapshot-range-concealed-p
+              (start (emacsvox-terminal--snapshot-row-start screen row))
+              ((not (emacsvox-terminal--snapshot-range-concealed-p
                      screen start (+ start (length line))))))
     (append (list :row row) reading)))
 
-(defun emacsvox-eat--reserved-meter (screen old cursor bottom)
+(defun emacsvox-terminal--reserved-meter (screen old cursor bottom)
   "Check for one changed bar between CURSOR and exclusive BOTTOM.
 Some programs leave blank lines around a reserved progress bar."
   (let (reading)
@@ -241,11 +241,11 @@ Some programs leave blank lines around a reserved progress bar."
              for row from (1+ cursor) below bottom
              unless (string-blank-p line)
              do (when reading (cl-return nil))
-             (setq reading (emacsvox-eat--progress-row screen old row))
+             (setq reading (emacsvox-terminal--progress-row screen old row))
              (unless (plist-get reading :bar) (cl-return nil))
              finally return reading)))
 
-(defun emacsvox-eat--shell-progress (diff screen status)
+(defun emacsvox-terminal--shell-progress (diff screen status)
   "Look for progress at the cursor or in a reserved bottom row.
 Require a new output row or a confirmed STATUS in DIFF on SCREEN.
 In a multiplexer,
@@ -259,19 +259,19 @@ in a status bar, input echo or neighbouring pane cannot claim a result."
                         (eq (plist-get screen :cursor-type) :invisible))))
               (end (plist-get screen :cursor-row))
               (old (plist-get diff :old-rows))
-              (area (emacsvox-eat--application-area screen))
+              (area (emacsvox-terminal--application-area screen))
               (bottom (plist-get area :bottom))
-              (reading (or (emacsvox-eat--progress-row screen old end)
-                           (emacsvox-eat--reserved-meter screen old end bottom))))
+              (reading (or (emacsvox-terminal--progress-row screen old end)
+                           (emacsvox-terminal--reserved-meter screen old end bottom))))
     ;; The main grid tracks echoes with an input marker.  A multiplexer
     ;; can keep that marker for the entire command.  Require its visible
     ;; submission above the cursor instead.
     (if (plist-get screen :alternate-screen)
-        (when-let* ((before emacsvox-eat--alternate-submission)
-                    ((emacsvox-eat--running-area-p before screen area))
-                    (row (emacsvox-eat--reply-boundary before screen area))
+        (when-let* ((before emacsvox-terminal--alternate-submission)
+                    ((emacsvox-terminal--running-area-p before screen area))
+                    (row (emacsvox-terminal--reply-boundary before screen area))
                     ((< row end))
-                    ((not (emacsvox-eat--divided-area-p
+                    ((not (emacsvox-terminal--divided-area-p
                            screen area (list (nth end (plist-get screen :rows)))))))
           reading)
       (when (and (not (plist-get diff :user-input))
@@ -279,77 +279,77 @@ in a status bar, input echo or neighbouring pane cannot claim a result."
                      (and (= end (plist-get reading :row)) status)))
         reading))))
 
-(defun emacsvox-eat--confirmed-echo-p (before after area row)
+(defun emacsvox-terminal--confirmed-echo-p (before after area row)
   "Check the complete command at ROW and its returning prompt in AREA.
 After a short document scrolls away, the echo can be the only
 unchanged text linking BEFORE and AFTER in a recognised window."
   (when-let* (((not (or (plist-get before :reply-question) (plist-get before :reader-field))))
-              ((emacsvox-eat--running-area-p before after area))
+              ((emacsvox-terminal--running-area-p before after area))
               (command (nth (plist-get before :cursor-row) (plist-get before :rows)))
               ((equal command (nth row (plist-get after :rows))))
-              (prompt (emacsvox-eat--alternate-prompt after)))
-    (equal prompt (emacsvox-eat--reply-prompt before command))))
+              (prompt (emacsvox-terminal--alternate-prompt after)))
+    (equal prompt (emacsvox-terminal--reply-prompt before command))))
 
-(defun emacsvox-eat--running-delay (screen maximum)
+(defun emacsvox-terminal--running-delay (screen maximum)
   "Adjust settling time for an active shell in SCREEN, up to MAXIMUM.
 Finish a group before scrolling can erase the whole pane.  Allow the
 first partial line time to complete a question and its explanation."
-  (when-let* ((before emacsvox-eat--alternate-submission)
+  (when-let* ((before emacsvox-terminal--alternate-submission)
               ((plist-get screen :alternate-screen))
-              (area (emacsvox-eat--application-area screen))
-              ((emacsvox-eat--running-area-p before screen area))
-              (row (emacsvox-eat--reply-boundary before screen area))
+              (area (emacsvox-terminal--application-area screen))
+              ((emacsvox-terminal--running-area-p before screen area))
+              (row (emacsvox-terminal--reply-boundary before screen area))
               (end (plist-get screen :cursor-row))
               ((< (1+ row) end))
               ((not (or (plist-get (plist-get screen :reader-field) :answer)
-                        (emacsvox-eat--alternate-prompt screen)
-                        (emacsvox-eat--question-at-cursor screen))))
+                        (emacsvox-terminal--alternate-prompt screen)
+                        (emacsvox-terminal--question-at-cursor screen))))
               (height (- (plist-get area :bottom) (plist-get area :top))))
-    (cond ((>= (- end row 1) (min emacsvox-eat--maximum-output-lines (max 1 (/ height 2)))) 0)
+    (cond ((>= (- end row 1) (min emacsvox-terminal--maximum-output-lines (max 1 (/ height 2)))) 0)
           ((and (not (plist-get before :running-prompt))
                 (not (string-blank-p (nth end (plist-get screen :rows)))))
            maximum))))
 
-(defun emacsvox-eat--running-reply (before screen area row end)
+(defun emacsvox-terminal--running-reply (before screen area row end)
   "Collect finished output after ROW and before END in SCREEN.
 Require a submitted shell command or answer in the same recognised
 multiplexer AREA as BEFORE.  Leave questions to the dialogue reader."
   (when-let* (((< (1+ row) end))
-              ((emacsvox-eat--running-area-p before screen area))
+              ((emacsvox-terminal--running-area-p before screen area))
               (rows (plist-get screen :rows))
-              (prompt (emacsvox-eat--reply-prompt before (nth row rows)))
-              ((not (emacsvox-eat--question-at-cursor screen)))
-              (body (emacsvox-eat--list-slice rows (1+ row) end))
-              ((not (emacsvox-eat--divided-area-p screen area (cons (nth end rows) body))))
+              (prompt (emacsvox-terminal--reply-prompt before (nth row rows)))
+              ((not (emacsvox-terminal--question-at-cursor screen)))
+              (body (emacsvox-terminal--list-slice rows (1+ row) end))
+              ((not (emacsvox-terminal--divided-area-p screen area (cons (nth end rows) body))))
               ((not (seq-some (lambda (line) (string-prefix-p prompt line)) body))))
     ;; Retain one screen, even after the original command scrolls away.
-    (setq emacsvox-eat--alternate-submission (append (list :running-prompt prompt) screen))
+    (setq emacsvox-terminal--alternate-submission (append (list :running-prompt prompt) screen))
     (cons nil body)))
 
-(defun emacsvox-eat--alternate-reply (screen &optional launch inhibit-running)
+(defun emacsvox-terminal--alternate-reply (screen &optional launch inhibit-running)
   "Return the optional prompt and newly completed rows in SCREEN once.
 Use LAUNCH as the reply boundary for an application that may have
 failed to start.  Only a confirmed shell return can answer it.\nINHIBIT-RUNNING excludes unconfirmed output while input is protected."
-  (when-let* ((before (or launch emacsvox-eat--alternate-submission)))
+  (when-let* ((before (or launch emacsvox-terminal--alternate-submission)))
     (let* ((clear-prompt (plist-get before :clear-prompt))
-           (area (emacsvox-eat--application-area screen))
+           (area (emacsvox-terminal--application-area screen))
            (rows (plist-get screen :rows))
            (end (plist-get screen :cursor-row))
            (alternate (plist-get screen :alternate-screen))
-           (row (and alternate (emacsvox-eat--reply-boundary before screen area)))
-           (prompt (emacsvox-eat--alternate-prompt screen)))
+           (row (and alternate (emacsvox-terminal--reply-boundary before screen area)))
+           (prompt (emacsvox-terminal--alternate-prompt screen)))
       (cond
        ;; Clear erases its own command.  Wait for the original prompt
        ;; at the top of the shell with no other application text.
-       ((emacsvox-eat--clear-redraw-prompt before screen)
+       ((emacsvox-terminal--clear-redraw-prompt before screen)
         (when (equal prompt clear-prompt)
-          (emacsvox-eat--cancel-submission)
+          (emacsvox-terminal--cancel-submission)
           (list prompt)))
        ;; Bash can echo Return before clear erases the main screen.
        ;; Keep waiting while the cursor is on the command or on
        ;; the empty row immediately below it.
        ((and clear-prompt (not alternate)
-             (when-let* ((command-row (emacsvox-eat--alternate-command-row before screen area)))
+             (when-let* ((command-row (emacsvox-terminal--alternate-command-row before screen area)))
                (and (equal (nth command-row rows) (concat clear-prompt "clear"))
                     (or (= command-row end)
                         (and (= (1+ command-row) end)
@@ -360,10 +360,10 @@ failed to start.  Only a confirmed shell return can answer it.\nINHIBIT-RUNNING 
        ((and (plist-get before :height-changed) (not prompt)) nil)
        ((null row)
         ;; The first part of an opening redraw may erase the input row.
-        (unless launch (emacsvox-eat--cancel-submission)))
+        (unless launch (emacsvox-terminal--cancel-submission)))
        ((and (< row end) (plist-get (plist-get screen :reader-field) :answer))
-        (emacsvox-eat--cancel-submission)
-        (cons nil (emacsvox-eat--list-slice rows (1+ row) end)))
+        (emacsvox-terminal--cancel-submission)
+        (cons nil (emacsvox-terminal--list-slice rows (1+ row) end)))
        ((and prompt (< row end))
         (when-let* ((input (nth (plist-get before :cursor-row) (plist-get before :rows)))
                     (input (substring input (or (car (plist-get before :shell-start)) 0)))
@@ -374,34 +374,34 @@ failed to start.  Only a confirmed shell return can answer it.\nINHIBIT-RUNNING 
                        (and (string-prefix-p prompt input)
                             (not (and (not (string-suffix-p " " prompt))
                                       (string-prefix-p (concat prompt " ") input)))))))
-          (emacsvox-eat--cancel-submission)
-          (let ((rows (emacsvox-eat--list-slice (plist-get screen :rows)
+          (emacsvox-terminal--cancel-submission)
+          (let ((rows (emacsvox-terminal--list-slice (plist-get screen :rows)
                                                  (1+ row) end)))
             ;; A second command can arrive in the same redraw.
             (unless (seq-some (lambda (line) (string-prefix-p prompt line)) rows)
               (cons prompt rows)))))
-       ((not (or launch inhibit-running)) (emacsvox-eat--running-reply before screen area row end))))))
+       ((not (or launch inhibit-running)) (emacsvox-terminal--running-reply before screen area row end))))))
 
-(defun emacsvox-eat--alternate-question (screen)
+(defun emacsvox-terminal--alternate-question (screen)
   "Identify a pending shell reply in SCREEN that stops to ask for input.
 The ordinary output collector already handles main-screen questions.
 Use the same submitted row as a completed reply.  Keep the question
 audible even if the preceding explanation exceeds the output limit."
-  (when-let* ((before emacsvox-eat--alternate-submission)
+  (when-let* ((before emacsvox-terminal--alternate-submission)
               ((plist-get screen :alternate-screen))
               ((not (or (plist-get before :height-changed)
                         (plist-get screen :mux-control))))
-              (boundary (emacsvox-eat--question-at-cursor screen))
-              (area (emacsvox-eat--application-area screen))
-              ((emacsvox-eat--same-area-p (emacsvox-eat--application-area before) area))
-              (row (emacsvox-eat--reply-boundary before screen area))
+              (boundary (emacsvox-terminal--question-at-cursor screen))
+              (area (emacsvox-terminal--application-area screen))
+              ((emacsvox-terminal--same-area-p (emacsvox-terminal--application-area before) area))
+              (row (emacsvox-terminal--reply-boundary before screen area))
               (end (plist-get screen :cursor-row))
               ((< row end))
               (rows (plist-get screen :rows))
               (echo (nth row rows))
-              (prompt (emacsvox-eat--reply-prompt before echo))
-              (body (emacsvox-eat--list-slice rows (1+ row) (1+ end)))
-              ((not (emacsvox-eat--divided-area-p screen area body)))
+              (prompt (emacsvox-terminal--reply-prompt before echo))
+              (body (emacsvox-terminal--list-slice rows (1+ row) (1+ end)))
+              ((not (emacsvox-terminal--divided-area-p screen area body)))
               ((not (seq-some (lambda (line) (string-prefix-p prompt line)) body)))
               (question (list :prompt prompt :start (1+ row) :row end :end boundary)))
     question))

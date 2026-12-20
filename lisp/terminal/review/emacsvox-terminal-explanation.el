@@ -35,10 +35,10 @@
 
 (require 'emacsvox-terminal-scheduler)
 
-(defun emacsvox-eat--decision-description (reason)
+(defun emacsvox-terminal--decision-description (reason)
   "Describe a fixed REASON without including terminal text."
   (pcase reason
-    ((app emacsvox-eat--reader-explanation (and explanation (pred stringp))) explanation)
+    ((app emacsvox-terminal--reader-explanation (and explanation (pred stringp))) explanation)
     ('scroll "Scroll selected for speech")
     ('editor "Editor feedback selected for speech")
     ('activity-unconfirmed "Change unconfirmed at the deadline")
@@ -58,7 +58,7 @@
     ('program-wait "The program needs attention")
     ('program-result "The program reported its result")
     ('screen-transition "Screen change selected for speech")
-    ((app emacsvox-eat--mux-explanation (and explanation (pred stringp))) explanation)
+    ((app emacsvox-terminal--mux-explanation (and explanation (pred stringp))) explanation)
     ((or 'collected-output 'screen-output) "Output selected for speech")
     ('running-output-throttled "Latest line mode is spacing out updates")
     ('continuity-unproven "Could not separate new output from existing text")
@@ -69,80 +69,80 @@
     ((or 'burst-ineligible 'automatic-feedback-boundary) "Earlier output held for review")
     (_ "No confirmed result to report")))
 
-(defun emacsvox-eat--explain-view ()
+(defun emacsvox-terminal--explain-view ()
   "Describe the retained profile, layout, activity and speech decision.
 Use fixed descriptions and visible window numbers.  Omit titles,
 session names and application text."
-  (let* ((screen emacsvox-eat--screen-snapshot)
-         (profile (emacsvox-eat--profile-reader))
+  (let* ((screen emacsvox-terminal--screen-snapshot)
+         (profile (emacsvox-terminal--profile-reader))
          (control (plist-get screen :mux-control))
          (alternate (plist-get screen :alternate-screen))
          (layout (plist-get screen :layout))
-         (area (and (plist-get screen :size) (emacsvox-eat--application-area screen)))
-         (activity (emacsvox-eat--current-activity screen))
-         (pending (plist-get emacsvox-eat--activity-action :interruption))
+         (area (and (plist-get screen :size) (emacsvox-terminal--application-area screen)))
+         (activity (emacsvox-terminal--current-activity screen))
+         (pending (plist-get emacsvox-terminal--activity-action :interruption))
          (direct (plist-get activity :direct))
-         (locations (or (and (eq (plist-get control :kind) 'blank) (emacsvox-eat--mux-path control))
+         (locations (or (and (eq (plist-get control :kind) 'blank) (emacsvox-terminal--mux-path control))
                         (and area (not direct)
-                             (emacsvox-eat--window-locations screen emacsvox-eat--outer-screen))))
+                             (emacsvox-terminal--window-locations screen emacsvox-terminal--outer-screen))))
          (place
           (cond
            ((null screen) "No retained screen")
            (direct (concat "Direct " (emacsvox-terminal--name)))
-           (locations (mapconcat #'emacsvox-eat--location-description (reverse locations) " inside "))
-           (control (concat (emacsvox-eat--mux-name (plist-get control :tool)) " controls"))
+           (locations (mapconcat #'emacsvox-terminal--location-description (reverse locations) " inside "))
+           (control (concat (emacsvox-terminal--mux-name (plist-get control :tool)) " controls"))
            ((eq (caar layout) 'multiplexer) "Multiplexer controls")
            ((eq (caar layout) 'uncertain) "Layout uncertain")
-           ((emacsvox-eat--mux-name (or (caar layout) (car (plist-get area :window)))))
+           ((emacsvox-terminal--mux-name (or (caar layout) (car (plist-get area :window)))))
            (alternate "Unidentified alternate screen")
            (t "Main screen")))
          (kind
           (cond
-           (control (emacsvox-eat--mux-control-label control))
-           (profile (if emacsvox-eat--profile-suspended "Waiting for editor evidence" (plist-get profile :label)))
-           ((emacsvox-eat--activity-label activity))
+           (control (emacsvox-terminal--mux-control-label control))
+           (profile (if emacsvox-terminal--profile-suspended "Waiting for editor evidence" (plist-get profile :label)))
+           ((emacsvox-terminal--activity-label activity))
            ((plist-get screen :reply-question) "Question")
            ((plist-get (plist-get screen :reader-field) :label))
-           ((and area (or (emacsvox-eat--alternate-prompt screen)
-                          (emacsvox-eat--shell-editing-row-p screen))) "Shell")
-           ((eq emacsvox-eat--last-decision 'question) "Question")
+           ((and area (or (emacsvox-terminal--alternate-prompt screen)
+                          (emacsvox-terminal--shell-editing-row-p screen))) "Shell")
+           ((eq emacsvox-terminal--last-decision 'question) "Question")
            ((not alternate) "Terminal output")
            (t "Interaction uncertain")))
          (why
           (cond
-           (emacsvox-eat--interpretation-paused "Terminal speech is paused")
+           (emacsvox-terminal--interpretation-paused "Terminal speech is paused")
            ((and (not control) (memq (caar layout) '(uncertain multiplexer)))
             "Active area unavailable")
            ;; Input and requested navigation can speak independently of
            ;; foreground output, verbosity and the alternate output choice.
-           ((memq emacsvox-eat--last-decision
+           ((memq emacsvox-terminal--last-decision
                   '(typing input-movement deletion completion focus scroll
                     program-progress program-wait program-result
                     editing-window-unconfirmed alternate-editing-off))
-            (emacsvox-eat--decision-description emacsvox-eat--last-decision))
+            (emacsvox-terminal--decision-description emacsvox-terminal--last-decision))
            ((not emacsvox-eat-autospeak) "Foreground output is off")
            (pending)
-           (emacsvox-eat--completion-snapshot "Review interrupted a pending completion")
-           ((and emacsvox-eat--activity-action (not (eq (plist-get emacsvox-eat--activity-action :operation) 'launch)))
+           (emacsvox-terminal--completion-snapshot "Review interrupted a pending completion")
+           ((and emacsvox-terminal--activity-action (not (eq (plist-get emacsvox-terminal--activity-action :operation) 'launch)))
             "Review interrupted a pending change")
            ;; A failed opening can leave no application identity. Explain
            ;; the expired action before considering the fallback policy.
-           ((emacsvox-eat--expired-reason-p emacsvox-eat--last-decision)
-            (emacsvox-eat--decision-description emacsvox-eat--last-decision))
+           ((emacsvox-terminal--expired-reason-p emacsvox-terminal--last-decision)
+            (emacsvox-terminal--decision-description emacsvox-terminal--last-decision))
            (control
-            (if emacsvox-eat--alternate-screen-output
-                (emacsvox-eat--decision-description emacsvox-eat--last-decision)
+            (if emacsvox-terminal--alternate-screen-output
+                (emacsvox-terminal--decision-description emacsvox-terminal--last-decision)
               "Alternate output is off"))
            ((and alternate (not profile) (not direct)
-                 (not (emacsvox-eat--alternate-feedback-p emacsvox-eat--alternate-screen-output area)))
-            (if (eq emacsvox-eat--alternate-screen-output 'automatic)
+                 (not (emacsvox-terminal--alternate-feedback-p emacsvox-terminal--alternate-screen-output area)))
+            (if (eq emacsvox-terminal--alternate-screen-output 'automatic)
                 "Automatic output needs a recognised window" "Alternate output is off"))
            ((and (eq emacsvox-eat-verbosity 'terse) (not profile)
-                 (not (memq emacsvox-eat--last-decision '(prompt-cue prompt-text prompt-silent)))
-                 (not (emacsvox-eat--mux-position-p emacsvox-eat--last-decision 'include-notices)))
+                 (not (memq emacsvox-terminal--last-decision '(prompt-cue prompt-text prompt-silent)))
+                 (not (emacsvox-terminal--mux-position-p emacsvox-terminal--last-decision 'include-notices)))
             "Terse output")
            ((plist-get activity :incomplete) "Incomplete display held for review")
-           (t (emacsvox-eat--decision-description emacsvox-eat--last-decision)))))
+           (t (emacsvox-terminal--decision-description emacsvox-terminal--last-decision)))))
     (string-join (list (concat (or (plist-get profile :name) "Terminal") " profile")
                        place kind why)
                  ". ")))

@@ -8,7 +8,7 @@
 
 ;; Author: T. V. Raman <tv.raman.tv@gmail.com>
 ;; Maintainer: Emacsvox contributors
-;; Keywords: Emacsvox,  Audio Desktop eat
+;; Keywords: Emacsvox, Audio Desktop, terminals
 ;; URL: https://github.com/bartbunting/emacsvox
 
 ;; This file is part of Emacsvox.
@@ -35,50 +35,50 @@
 (require 'emacsvox-terminal-snapshot)
 (defvar emacsvox-eat-running-output)
 
-(defconst emacsvox-eat--maximum-output-lines 8
+(defconst emacsvox-terminal--maximum-output-lines 8
   "Maximum terminal output rows spoken in one automatic presentation.")
 
-(defconst emacsvox-eat--maximum-output-characters 1000
+(defconst emacsvox-terminal--maximum-output-characters 1000
   "Maximum terminal content characters before a bounded truncation notice.")
 
-(defconst emacsvox-eat--maximum-review-lines 40
+(defconst emacsvox-terminal--maximum-review-lines 40
   "Maximum retained terminal rows spoken by one explicit review command.")
 
-(defconst emacsvox-eat--maximum-review-characters 4000
+(defconst emacsvox-terminal--maximum-review-characters 4000
   "Maximum retained terminal characters spoken by one review command.")
 
-(defun emacsvox-eat--burst-limit (limit)
+(defun emacsvox-terminal--burst-limit (limit)
   "Return the collection LIMIT for one burst of ordinary output.
 In ordered mode, allow up to 32 times the normal volume.  A fast
 producer must never create an unbounded queue in the process filter."
   (if (eq emacsvox-eat-running-output 'all) (* 32 limit) limit))
 
-(defun emacsvox-eat--question-ending-p (text)
+(defun emacsvox-terminal--question-ending-p (text)
   "Whether TEXT ends with a question or field followed by an answer space."
   (let ((case-fold-search t))
     (string-match-p (rx (or (any "?:") "[y/n]" "(y/n)" "[yes/no]" "(yes/no)")
                         (+ blank) string-end)
                     text)))
 
-(defun emacsvox-eat--percentage-status-p (text)
+(defun emacsvox-terminal--percentage-status-p (text)
   "Whether TEXT is a numeric status row without a graphical meter."
   (when-let* ((reading (emacsvox-terminal--read-percentage text)))
     (not (plist-get reading :bar))))
 
-(defconst emacsvox-eat--progress-fill
+(defconst emacsvox-terminal--progress-fill
   (rx (>= 3 (any "#=.█▓▒░▏▎▍▌▋▊▉-")) (* (any "#=.> █▓▒░▏▎▍▌▋▊▉-")) (or "]" "|"))
   "Graphical fill and closing edge of a terminal progress bar.")
 
-(defun emacsvox-eat--progress-bar-p (line)
+(defun emacsvox-terminal--progress-bar-p (line)
   "Whether LINE contains a percentage and a graphical progress bar.
 Keep plain percentages, completion messages and questions audible."
   (and line
        (string-match-p (rx digit "%") line)
-       (string-match-p (concat (rx (or "[" "|") (* blank)) emacsvox-eat--progress-fill) line)
-       (not (emacsvox-eat--question-ending-p line))))
+       (string-match-p (concat (rx (or "[" "|") (* blank)) emacsvox-terminal--progress-fill) line)
+       (not (emacsvox-terminal--question-ending-p line))))
 
 (defconst emacsvox-terminal--progress-line
-  (let ((bar (concat (rx (any "[|") (* blank)) emacsvox-eat--progress-fill)))
+  (let ((bar (concat (rx (any "[|") (* blank)) emacsvox-terminal--progress-fill)))
     (rx-to-string
      `(seq string-start (* blank)
            (? (group (or "progress" (seq (** 1 24 alpha) "ing"))) (? ":") (+ blank))
@@ -108,7 +108,7 @@ Keep plain percentages, completion messages and questions audible."
                              stage)
                     :bar (and bar t)))))))))
 
-(defun emacsvox-eat--with-output-notices (text truncated omitted)
+(defun emacsvox-terminal--with-output-notices (text truncated omitted)
   "Add notices to TEXT for TRUNCATED content and OMITTED lines."
   (when truncated (setq text (concat text " … output truncated")))
   (if (> omitted 0)
@@ -116,7 +116,7 @@ Keep plain percentages, completion messages and questions audible."
                            omitted (if (= omitted 1) "line" "lines")))
     text))
 
-(defun emacsvox-eat--sanitize-output-row (row)
+(defun emacsvox-terminal--sanitize-output-row (row)
   "Return ROW with untrusted C0 controls and DEL replaced by spaces."
   (apply
    #'string
@@ -144,7 +144,7 @@ Keep plain percentages, completion messages and questions audible."
          :render (:content (:speak nil)))))
      :source "emacsvox-terminal-output")))
 
-(defun emacsvox-eat--separator-row-p (row)
+(defun emacsvox-terminal--separator-row-p (row)
   "Return non-nil for a horizontal Unicode rule or box edge in ROW.
 Require at least three horizontal strokes.  Table junctions and vertical
 borders retain their meaning and do not qualify."
@@ -152,12 +152,12 @@ borders retain their meaning and do not qualify."
    "\\`[ \t]*[┌┐└┘╭╮╰╯╔╗╚╝]?[─━═]\\{3,\\}[┌┐└┘╭╮╰╯╔╗╚╝]?[ \t]*\\'"
    row))
 
-(defun emacsvox-eat--speech-row (row)
+(defun emacsvox-terminal--speech-row (row)
   "Prepare ROW for speech without changing its source text.
 Horizontal rules carry one separator cue.  Omit runs of three or more
 horizontal box strokes bounded by whitespace in other rows, retaining
 progress figures, table junctions and individual characters."
-  (if (emacsvox-eat--separator-row-p row)
+  (if (emacsvox-terminal--separator-row-p row)
       ;; A nonblank object keeps its cue when TTS skips leading whitespace.
       ;; The module rule suppresses content independently of Voice Lock.
       (propertize "separator"
@@ -173,29 +173,29 @@ progress figures, table junctions and individual characters."
           (apply #'concat (nreverse (cons (substring row start) pieces)))
         row))))
 
-(defun emacsvox-eat--speech-text (text)
+(defun emacsvox-terminal--speech-text (text)
   "Prepare terminal TEXT for speech, preserving its row boundaries."
-  (mapconcat #'emacsvox-eat--speech-row (split-string text "\n" nil) "\n"))
+  (mapconcat #'emacsvox-terminal--speech-row (split-string text "\n" nil) "\n"))
 
-(defun emacsvox-eat--line-condition (original line)
-  "Recognize Eat separators in LINE before calling ORIGINAL.
+(defun emacsvox-terminal--line-condition (original line)
+  "Recognize terminal separators in LINE before calling ORIGINAL.
 Explicit character inspection continues to name the original characters."
   (if (and (eq emacsvox-aural-source-transform-function
-               #'emacsvox-eat--speech-text)
-           (emacsvox-eat--separator-row-p line))
+               #'emacsvox-terminal--speech-text)
+           (emacsvox-terminal--separator-row-p line))
       'separator
     (funcall original line)))
 
-(defun emacsvox-eat--command-output (rows &optional running width)
+(defun emacsvox-terminal--command-output (rows &optional running width)
   "Prepare ordinary output ROWS, sampling only while RUNNING.
 When WIDTH is known, exclude right padding on full-width display
 rows from the speech budget.  Keep the original rows for review."
-  (let* ((lines (seq-remove #'emacsvox-eat--progress-bar-p rows))
+  (let* ((lines (seq-remove #'emacsvox-terminal--progress-bar-p rows))
          (latest (and running (eq emacsvox-eat-running-output 'latest)))
-         (emacsvox-eat--maximum-output-lines
-          (emacsvox-eat--burst-limit emacsvox-eat--maximum-output-lines))
-         (emacsvox-eat--maximum-output-characters
-          (emacsvox-eat--burst-limit emacsvox-eat--maximum-output-characters)))
+         (emacsvox-terminal--maximum-output-lines
+          (emacsvox-terminal--burst-limit emacsvox-terminal--maximum-output-lines))
+         (emacsvox-terminal--maximum-output-characters
+          (emacsvox-terminal--burst-limit emacsvox-terminal--maximum-output-characters)))
     (when latest (setq lines (last (seq-remove #'string-blank-p lines))))
     (when width
       (setq lines
@@ -204,44 +204,44 @@ rows from the speech budget.  Keep the original rows for review."
                           (string-trim-right row " +")
                         row))
                     lines)))
-    (emacsvox-eat--bounded-output lines)))
+    (emacsvox-terminal--bounded-output lines)))
 
-(defun emacsvox-eat--bounded-output (rows)
+(defun emacsvox-terminal--bounded-output (rows)
   "Return a bounded spoken representation of terminal output ROWS."
   (let* ((total-lines (length rows))
-         (shown-count (min total-lines emacsvox-eat--maximum-output-lines))
+         (shown-count (min total-lines emacsvox-terminal--maximum-output-lines))
          (shown-rows
           (mapcar
            (lambda (row)
-             (emacsvox-eat--speech-row
-              (emacsvox-eat--sanitize-output-row row)))
-           (emacsvox-eat--list-slice rows 0 shown-count)))
+             (emacsvox-terminal--speech-row
+              (emacsvox-terminal--sanitize-output-row row)))
+           (emacsvox-terminal--list-slice rows 0 shown-count)))
          (text (string-join shown-rows "\n"))
          (characters-truncated
-          (> (length text) emacsvox-eat--maximum-output-characters)))
+          (> (length text) emacsvox-terminal--maximum-output-characters)))
     (when characters-truncated
-      (setq text (substring text 0 emacsvox-eat--maximum-output-characters)))
-    (setq text (emacsvox-eat--with-output-notices
+      (setq text (substring text 0 emacsvox-terminal--maximum-output-characters)))
+    (setq text (emacsvox-terminal--with-output-notices
                 text characters-truncated (- total-lines shown-count)))
     (unless (string-empty-p (string-trim text)) text)))
 
-(defun emacsvox-eat--bounded-review-output (rows)
+(defun emacsvox-terminal--bounded-review-output (rows)
   "Return a bounded explicit-review representation of retained ROWS."
   (let* ((total-lines (length rows))
-         (shown-count (min total-lines emacsvox-eat--maximum-review-lines))
+         (shown-count (min total-lines emacsvox-terminal--maximum-review-lines))
          (shown-rows
           (mapcar
            (lambda (row)
-             (emacsvox-eat--speech-row
-              (emacsvox-eat--sanitize-output-row row)))
-           (emacsvox-eat--list-slice rows 0 shown-count)))
+             (emacsvox-terminal--speech-row
+              (emacsvox-terminal--sanitize-output-row row)))
+           (emacsvox-terminal--list-slice rows 0 shown-count)))
          (text (string-join shown-rows "\n"))
          (characters-truncated
-          (> (length text) emacsvox-eat--maximum-review-characters)))
+          (> (length text) emacsvox-terminal--maximum-review-characters)))
     (when characters-truncated
       (setq text
             (concat
-             (substring text 0 emacsvox-eat--maximum-review-characters)
+             (substring text 0 emacsvox-terminal--maximum-review-characters)
              " … review truncated")))
     (when (> total-lines shown-count)
       (setq text
@@ -251,7 +251,7 @@ rows from the speech budget.  Keep the original rows for review."
                      (- total-lines shown-count)))))
     (unless (string-empty-p (string-trim text)) text)))
 
-(defun emacsvox-eat--render-description (description render)
+(defun emacsvox-terminal--render-description (description render)
   "Format DESCRIPTION, using RENDER to bound just its rows.
 Keep any heading and trailing question outside the row budget."
   (if (stringp description) description
@@ -259,11 +259,11 @@ Keep any heading and trailing question outside the row budget."
         (when-let* ((text (funcall render (plist-get description :rows))))
           (concat (plist-get description :prefix) text (plist-get description :suffix))))))
 
-(defun emacsvox-eat--ordered-groups (text)
+(defun emacsvox-terminal--ordered-groups (text)
   "Split TEXT into short transactions, keeping whole lines where possible."
   (let ((start 0) (end 0) (count 0) groups)
     (while (< start (length text))
-      (let* ((limit (min (length text) (+ start emacsvox-eat--maximum-output-characters)))
+      (let* ((limit (min (length text) (+ start emacsvox-terminal--maximum-output-characters)))
              (next (or (string-match "\n" text end) (length text))))
         (cond
          ((and (> next limit) (> end start))
@@ -272,7 +272,7 @@ Keep any heading and trailing question outside the row budget."
          ((> next limit)
           (push (substring text start limit) groups)
           (setq start limit end limit count 0))
-         ((or (= next (length text)) (>= (1+ count) emacsvox-eat--maximum-output-lines))
+         ((or (= next (length text)) (>= (1+ count) emacsvox-terminal--maximum-output-lines))
           (push (substring text start next) groups)
           (setq start (1+ next) end start count 0))
          (t (setq end (1+ next) count (1+ count))))))

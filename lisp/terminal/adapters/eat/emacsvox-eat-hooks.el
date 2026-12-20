@@ -123,8 +123,8 @@ The terminal's original bell callback has already run."
 (defun emacsvox-eat--seed-display ()
   "Observe the empty display EAT creates before the exec hook."
   (emacsvox-eat--install-bell-observer)
-  (let ((views (emacsvox-eat--layout-views (emacsvox-eat--capture-screen))))
-    (emacsvox-eat--publish-views (plist-get views :active) (plist-get views :outer))))
+  (let ((views (emacsvox-terminal--layout-views (emacsvox-terminal--capture-screen))))
+    (emacsvox-terminal--publish-views (plist-get views :active) (plist-get views :outer))))
 
 (defun emacsvox-eat--process-started (process &optional quiet-start-p)
   "Attach EAT PROCESS, with QUIET-START-P for an embedded or existing child."
@@ -152,8 +152,8 @@ The terminal's original bell callback has already run."
 
 (defun emacsvox-eat--eshell-process-exited ()
   "Finish observation for EAT's terminal embedded in Eshell."
-  (if emacsvox-eat--active-process
-      (emacsvox-eat--process-exited emacsvox-eat--active-process)
+  (if emacsvox-terminal--active-process
+      (emacsvox-eat--process-exited emacsvox-terminal--active-process)
     (emacsvox-terminal--cancel-process)))
 
 (defun emacsvox-eat--eshell-prompt-ready ()
@@ -168,12 +168,12 @@ The terminal's original bell callback has already run."
       (with-current-buffer buffer
         (when (and (boundp 'emacsvox-eat--adapter)
                    (emacsvox-terminal--attached-p emacsvox-eat--adapter)
-                   (local-variable-p 'emacsvox-eat--generation))
-          (emacsvox-eat--advance-generation))))))
+                   (local-variable-p 'emacsvox-terminal--generation))
+          (emacsvox-terminal--advance-generation))))))
 
 (defun emacsvox--advice-eat-reset-before (&rest _)
   "Invalidate pending EAT speech state before resetting the terminal."
-  (emacsvox-eat--advance-generation))
+  (emacsvox-terminal--advance-generation))
 
 (defun emacsvox--advice-eat-reload-before (&rest _)
   "Invalidate pending speech state in every EAT buffer before reload."
@@ -205,7 +205,7 @@ The terminal's original bell callback has already run."
 (defun emacsvox-eat-mode-setup ()
   "Placed on eat-mode-hook to do Emacsvox setup."
   (setq-local emacsvox-aural-module 'eat
-              emacsvox-aural-source-transform-function #'emacsvox-eat--speech-text)
+              emacsvox-aural-source-transform-function #'emacsvox-terminal--speech-text)
   (emacsvox-eat--setup-buffer-state))
 
 (defun emacsvox-eat-update-hook ()

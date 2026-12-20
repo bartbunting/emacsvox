@@ -86,7 +86,7 @@
     (should (emacsvox-terminal--attached-p emacsvox-ghostel--adapter))
     (should-not (emacsvox-terminal--cursor))
     (should-not (emacsvox-terminal--alternate-p))
-    (should-not (emacsvox-eat--capture-screen))))
+    (should-not (emacsvox-terminal--capture-screen))))
 
 (defun emacsvox-ghostel-test--paint-grid (text)
   "Write TEXT to the native grid and request an ordinary paint."
@@ -128,10 +128,10 @@
   (emacsvox-ghostel-test--paint-grid text)
   ;; Dispatch Ghostel's deferred shell notifications after the paint.
   (accept-process-output nil 0.01)
-  (when (timerp emacsvox-eat--quiescence-timer)
-    (cancel-timer emacsvox-eat--quiescence-timer)
-    (emacsvox-eat--finish-quiescence
-     (current-buffer) emacsvox-eat--generation emacsvox-eat--update-serial)))
+  (when (timerp emacsvox-terminal--quiescence-timer)
+    (cancel-timer emacsvox-terminal--quiescence-timer)
+    (emacsvox-terminal--finish-quiescence
+     (current-buffer) emacsvox-terminal--generation emacsvox-terminal--update-serial)))
 
 (ert-deftest emacsvox-ghostel-native-bridge ()
   "Follow real shell marks, keys, synchronized frames and grid changes."
@@ -144,7 +144,7 @@
             (emacsvox-eat-prompt-feedback 'text)
             (emacsvox-eat-verbosity 'normal)
             sent speech)
-        (cl-letf (((symbol-function 'emacsvox-eat--submit)
+        (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                    (lambda (text &rest _) (push text speech))))
           (ghostel-make-terminal (current-buffer) :size '(54 . 8)
                                  :send (lambda (bytes) (push bytes sent)))
@@ -174,13 +174,13 @@
           (emacsvox-ghostel-test--render (concat "\r\n\e]133;D;1\a" prompt))
           (should (equal speech '("Lab$ ")))
           (emacsvox-ghostel-test--render "\e[?1049h\e[2J\e[H\e[?25lTitle\r\nRow")
-          (should (plist-get emacsvox-eat--screen-snapshot :alternate-screen))
-          (should (eq :invisible (plist-get emacsvox-eat--screen-snapshot :cursor-type)))
+          (should (plist-get emacsvox-terminal--screen-snapshot :alternate-screen))
+          (should (eq :invisible (plist-get emacsvox-terminal--screen-snapshot :cursor-type)))
           (execute-kbd-macro (kbd "C-e q l"))
           (should (string-suffix-p "Row" (car speech)))
           (should-not sent)
           (ghostel-set-size '(48 . 10))
-          (should (equal '(48 . 10) (plist-get emacsvox-eat--screen-snapshot :size)))
+          (should (equal '(48 . 10) (plist-get emacsvox-terminal--screen-snapshot :size)))
           (ghostel-end-terminal)
           (setq speech nil)
           (ghostel-make-terminal (current-buffer) :size '(40 . 8) :send #'ignore)
@@ -222,11 +222,11 @@
     ;; The native module defers callbacks until it leaves the parser.
     (accept-process-output nil .01)
     (while (and (or ghostel--redraw-timer emacsvox-terminal--program-timer
-                    emacsvox-eat--quiescence-timer)
+                    emacsvox-terminal--quiescence-timer)
                 (< (float-time) deadline))
       (accept-process-output nil .02))
     (should-not emacsvox-terminal--program-timer)
-    (should-not emacsvox-eat--quiescence-timer)))
+    (should-not emacsvox-terminal--quiescence-timer)))
 
 (ert-deftest emacsvox-ghostel-native-program-status ()
   "Follow both protocols without a repaint or a duplicate on acknowledgement."
@@ -238,7 +238,7 @@
             (ghostel-status-auto-acknowledge 'seen)
             (ghostel-notification-functions nil)
             speech)
-        (cl-letf (((symbol-function 'emacsvox-eat--submit)
+        (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                    (lambda (text &rest _) (push text speech))))
           (ghostel-make-terminal (current-buffer) :size '(54 . 8) :send #'ignore)
           (ghostel-write-output "\e]9;4;1;46\e\\")
@@ -279,7 +279,7 @@
             (emacsvox-eat-verbosity 'normal)
             (ghostel-notification-functions nil)
             speech)
-        (cl-letf (((symbol-function 'emacsvox-eat--submit)
+        (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                    (lambda (text _facts _occasion &optional cue &rest _)
                      (push (list text cue) speech))))
           (ghostel-make-terminal (current-buffer) :size '(54 . 8) :send #'ignore)
@@ -289,7 +289,7 @@
                    "Publish? "))
           (emacsvox-ghostel-test--wait-for-report)
           (should (equal speech '(("Publish? " ask-question))))
-          (should (equal (emacsvox-eat--review-status)
+          (should (equal (emacsvox-terminal--review-status)
                          "Demo. Permission requested. Confirm destination. Publish?"))
           (ghostel-end-terminal))))))
 
@@ -302,7 +302,7 @@
             (emacsvox-eat-verbosity 'normal)
             (ghostel-notification-functions nil)
             speech)
-        (cl-letf (((symbol-function 'emacsvox-eat--submit)
+        (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                    (lambda (text &rest _) (push text speech))))
           (ghostel-make-terminal (current-buffer) :size '(54 . 8) :send #'ignore)
           (ghostel-set-program-status '(("" :state working :app "Build" :progress 35)) t)
@@ -332,7 +332,7 @@
             (emacsvox-eat-prompt-feedback 'text)
             (ghostel-notification-functions nil)
             speech)
-        (cl-letf (((symbol-function 'emacsvox-eat--submit)
+        (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                    (lambda (text &rest _) (push text speech))))
           (ghostel-make-terminal (current-buffer) :size '(54 . 8) :send #'ignore)
           (emacsvox-ghostel-test--render prompt)

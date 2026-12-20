@@ -16,26 +16,26 @@
             (eat-term-resize eat-terminal 30 4)
             (eat-term-process-output eat-terminal "$ ~/sr")
             (eat-term-redisplay eat-terminal)
-            (emacsvox-eat--capture-completion
+            (emacsvox-terminal--capture-completion
              (eat-term-display-cursor eat-terminal))
             (let ((old
-                   (plist-get emacsvox-eat--completion-snapshot :screen)))
+                   (plist-get emacsvox-terminal--completion-snapshot :screen)))
               (eat-term-process-output eat-terminal "\r$ ~/src/")
               (eat-term-redisplay eat-terminal)
-              (let* ((new (emacsvox-eat--capture-screen))
-                     (diff (emacsvox-eat--screen-diff old new)))
+              (let* ((new (emacsvox-terminal--capture-screen))
+                     (diff (emacsvox-terminal--screen-diff old new)))
                 (cl-letf (((symbol-function 'emacsvox-aural-submit)
                            (lambda (content &rest arguments)
                              (push (list content arguments) submissions))))
-                  (emacsvox-eat--screen-quiesced diff new))))
-            (should-not emacsvox-eat--completion-snapshot)
-            (should-not emacsvox-eat--completion-timer)
+                  (emacsvox-terminal--screen-quiesced diff new))))
+            (should-not emacsvox-terminal--completion-snapshot)
+            (should-not emacsvox-terminal--completion-timer)
             (should (equal (caar submissions) "src/"))
             (should
              (equal (plist-get (cadar submissions) :facts)
                     '(:role candidate
                       :events (completion-input-updated)))))
-        (emacsvox-eat--cancel-completion)
+        (emacsvox-terminal--cancel-completion)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
@@ -55,10 +55,10 @@
       (cl-letf (((symbol-function 'emacsvox-eat--live-p) #'always)
                 ((symbol-function 'eat-term-display-cursor)
                  (lambda (_terminal) (point-marker)))
-                ((symbol-function 'emacsvox-eat--capture-screen)
+                ((symbol-function 'emacsvox-terminal--capture-screen)
                  (lambda () '(:generation 0 :rows ("$ ~/sr"))))
-                ((symbol-function 'emacsvox-eat--observe-screen) #'ignore)
-                ((symbol-function 'emacsvox-eat--selected-buffer-p)
+                ((symbol-function 'emacsvox-terminal--observe-screen) #'ignore)
+                ((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () t))
                 ((symbol-function 'tts-speak)
                  (lambda (text) (push (list 'speak text) events)))
@@ -70,14 +70,14 @@
         (erase-buffer)
         (insert "src/ source/\n$ ~/src/")
         (emacsvox-eat-update-hook))
-      (should emacsvox-eat--completion-snapshot)
-      (should (timerp emacsvox-eat--completion-timer))
+      (should emacsvox-terminal--completion-snapshot)
+      (should (timerp emacsvox-terminal--completion-timer))
       (should-not events)
-      (emacsvox-eat--cancel-completion))))
+      (emacsvox-terminal--cancel-completion))))
 
 (ert-deftest emacsvox-eat-alternate-inline-completion ()
   "Read a field extended by Tab at a shell prompt, without the prompt."
-  (let ((enable (lambda () (setq emacsvox-eat--alternate-screen-editing t)))
+  (let ((enable (lambda () (setq emacsvox-terminal--alternate-screen-editing t)))
         (tab (lambda () (eat-self-input 1 ?\t))))
     (should (equal (emacsvox-eat-test--alternate-output
                     "host$ cd sr" enable tab "c/")
@@ -97,63 +97,63 @@
   (with-temp-buffer
     (emacsvox-terminal--attach emacsvox-eat--adapter)
     (let ((eat-terminal 'terminal)
-          (emacsvox-eat--generation 4)
-          (emacsvox-eat--screen-snapshot
+          (emacsvox-terminal--generation 4)
+          (emacsvox-terminal--screen-snapshot
            '(:generation 4 :alternate-screen t
              :cursor-row 2 :cursor-column 7)))
       (cl-letf (((symbol-function 'emacsvox-eat--live-p) #'always))
         (emacsvox--advice-eat-self-input-before 1 'tab))
-      (should-not emacsvox-eat--completion-snapshot)
-      (should-not emacsvox-eat--recent-input)
+      (should-not emacsvox-terminal--completion-snapshot)
+      (should-not emacsvox-terminal--recent-input)
       (should
        (equal
-        (plist-get emacsvox-eat--recent-navigation-intent :direction)
+        (plist-get emacsvox-terminal--recent-navigation-intent :direction)
         'forward))
       (should
-       (= (plist-get emacsvox-eat--recent-navigation-intent :generation) 4))
+       (= (plist-get emacsvox-terminal--recent-navigation-intent :generation) 4))
       (should
-       (= (plist-get emacsvox-eat--recent-navigation-intent :cursor-row) 2))
+       (= (plist-get emacsvox-terminal--recent-navigation-intent :cursor-row) 2))
       (should-not
-       (plist-member emacsvox-eat--recent-navigation-intent :event)))))
+       (plist-member emacsvox-terminal--recent-navigation-intent :event)))))
 
 (ert-deftest emacsvox-eat-navigation-intents-merge-only-one-direction ()
   "A mixed navigation burst is marked ambiguous instead of misclassified."
   (with-temp-buffer
-    (let ((emacsvox-eat--generation 2)
+    (let ((emacsvox-terminal--generation 2)
           (up (list :generation 2 :direction 'up
                     :deadline (+ (float-time) 1) :count 1))
           (later-up (list :generation 2 :direction 'up
                           :deadline (+ (float-time) 2) :count 1))
           (down (list :generation 2 :direction 'down
                       :deadline (+ (float-time) 2) :count 1)))
-      (emacsvox-eat--merge-pending-navigation-intent up)
-      (emacsvox-eat--merge-pending-navigation-intent later-up)
+      (emacsvox-terminal--merge-pending-navigation-intent up)
+      (emacsvox-terminal--merge-pending-navigation-intent later-up)
       (should
-       (= (plist-get emacsvox-eat--pending-navigation-intent :count) 2))
-      (emacsvox-eat--merge-pending-navigation-intent down)
+       (= (plist-get emacsvox-terminal--pending-navigation-intent :count) 2))
+      (emacsvox-terminal--merge-pending-navigation-intent down)
       (should
-       (plist-get emacsvox-eat--pending-navigation-intent :ambiguous)))))
+       (plist-get emacsvox-terminal--pending-navigation-intent :ambiguous)))))
 
 (ert-deftest emacsvox-eat-quiescence-carries-current-navigation-intent ()
   "Quiescence passes normalized navigation to classification exactly once."
   (with-temp-buffer
-    (let ((emacsvox-eat--generation 5)
-          (emacsvox-eat--update-serial 8)
-          (emacsvox-eat--quiescence-timer t)
-          (emacsvox-eat--pending-screen-baseline
+    (let ((emacsvox-terminal--generation 5)
+          (emacsvox-terminal--update-serial 8)
+          (emacsvox-terminal--quiescence-timer t)
+          (emacsvox-terminal--pending-screen-baseline
            '(:generation 5 :text "One" :rows ("One")))
-          (emacsvox-eat--pending-screen-diff '(:changes (style cursor)))
-          (emacsvox-eat--screen-snapshot
+          (emacsvox-terminal--pending-screen-diff '(:changes (style cursor)))
+          (emacsvox-terminal--screen-snapshot
            '(:generation 5 :text "Two" :rows ("Two")))
-          (emacsvox-eat--pending-navigation-intent
+          (emacsvox-terminal--pending-navigation-intent
            (list :generation 5 :direction 'down
                  :deadline (+ (float-time) 1) :count 1))
           delivered-diff)
-      (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+      (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () t))
-                ((symbol-function 'emacsvox-eat--following-live-p)
+                ((symbol-function 'emacsvox-terminal--following-live-p)
                  (lambda () t))
-                ((symbol-function 'emacsvox-eat--likely-focus-change)
+                ((symbol-function 'emacsvox-terminal--likely-focus-change)
                  (lambda (old new _diff navigation)
                    (should
                     (equal (plist-get old :text) "One"))
@@ -162,9 +162,9 @@
                    (should
                     (eq (plist-get navigation :direction) 'down))
                    '(:kind highlight :text "Two")))
-                ((symbol-function 'emacsvox-eat--screen-quiesced)
+                ((symbol-function 'emacsvox-terminal--screen-quiesced)
                  (lambda (diff _snapshot) (setq delivered-diff diff))))
-        (emacsvox-eat--finish-quiescence (current-buffer) 5 8))
+        (emacsvox-terminal--finish-quiescence (current-buffer) 5 8))
       (should
        (equal
         (plist-get (plist-get delivered-diff :navigation) :direction)
@@ -173,8 +173,8 @@
        (equal
         (plist-get delivered-diff :likely-focus)
         '(:kind highlight :text "Two")))
-      (should-not emacsvox-eat--pending-navigation-intent)
-      (should-not emacsvox-eat--quiescence-timer))))
+      (should-not emacsvox-terminal--pending-navigation-intent)
+      (should-not emacsvox-terminal--quiescence-timer))))
 
 (ert-deftest emacsvox-eat-terminal-tab-does-not-require-private-mode-state ()
   "Any Tab delivered by `eat-self-input' starts terminal completion tracking."
@@ -185,7 +185,7 @@
       (cl-letf (((symbol-function 'emacsvox-eat--live-p) #'always)
                 ((symbol-function 'eat-term-display-cursor)
                  (lambda (_terminal) 'cursor))
-                ((symbol-function 'emacsvox-eat--capture-completion)
+                ((symbol-function 'emacsvox-terminal--capture-completion)
                  (lambda (cursor) (setq captured-cursor cursor))))
         (emacsvox--advice-eat-self-input-before 1 'tab))
       (should (eq captured-cursor 'cursor)))))
@@ -194,51 +194,51 @@
   "Pre-Tab state includes generation, deadline, cursor facts, and screen data."
   (with-temp-buffer
     (let ((eat-terminal (emacsvox-eat-test--make-terminal))
-          (emacsvox-eat--generation 6))
+          (emacsvox-terminal--generation 6))
       (unwind-protect
           (progn
             (eat-term-resize eat-terminal 30 4)
             (eat-term-process-output eat-terminal "$ ~/sr")
             (eat-term-redisplay eat-terminal)
-            (emacsvox-eat--capture-completion
+            (emacsvox-terminal--capture-completion
              (eat-term-display-cursor eat-terminal))
-            (let* ((transaction emacsvox-eat--completion-snapshot)
+            (let* ((transaction emacsvox-terminal--completion-snapshot)
                    (screen (plist-get transaction :screen)))
               (should (= (plist-get transaction :generation) 6))
               (should (= (plist-get transaction :serial) 1))
               (should
                (= (- (plist-get transaction :deadline)
                      (plist-get transaction :started-at))
-                  emacsvox-eat--completion-timeout))
+                  emacsvox-terminal--completion-timeout))
               (should (equal (plist-get screen :rows) '("$ ~/sr")))
               (should (= (plist-get screen :cursor-row) 0))
               (should (= (plist-get screen :cursor-column) 6))
               (should (integerp (plist-get screen :display-beginning)))
               (should (integerp (plist-get screen :display-end)))
-              (should (timerp emacsvox-eat--completion-timer))))
-        (emacsvox-eat--cancel-completion)
+              (should (timerp emacsvox-terminal--completion-timer))))
+        (emacsvox-terminal--cancel-completion)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
 (ert-deftest emacsvox-eat-completion-survives-compatible-intermediate-update ()
   "An unchanged or resized batch before expansion does not consume completion."
   (with-temp-buffer
-    (let* ((emacsvox-eat--generation 2)
+    (let* ((emacsvox-terminal--generation 2)
            (old (emacsvox-eat-test--screen "$ ~/sr" 30 2))
            (resized (emacsvox-eat-test--screen "$ ~/sr" 40 2))
            (new (emacsvox-eat-test--screen "$ ~/src/" 40 2))
-          (emacsvox-eat--completion-snapshot
+          (emacsvox-terminal--completion-snapshot
            (list :generation 2 :serial 4
                  :deadline (+ (float-time) 1) :screen old)))
-      (should-not (emacsvox-eat--pending-inline-completion old))
-      (should emacsvox-eat--completion-snapshot)
-      (should-not (emacsvox-eat--pending-inline-completion resized))
-      (should emacsvox-eat--completion-snapshot)
+      (should-not (emacsvox-terminal--pending-inline-completion old))
+      (should emacsvox-terminal--completion-snapshot)
+      (should-not (emacsvox-terminal--pending-inline-completion resized))
+      (should emacsvox-terminal--completion-snapshot)
       (should
        (equal (plist-get
-               (emacsvox-eat--pending-inline-completion new) :text)
+               (emacsvox-terminal--pending-inline-completion new) :text)
               "src/"))
-      (should emacsvox-eat--completion-snapshot))))
+      (should emacsvox-terminal--completion-snapshot))))
 
 (ert-deftest emacsvox-eat-inline-completion-is-screen-based-and-path-aware ()
   "Inline labels handle wrapping, quoting, escapes, Unicode, and punctuation."
@@ -258,7 +258,7 @@
     (pcase-let ((`(,old-text ,new-text ,width ,expected) case))
       (let* ((old (emacsvox-eat-test--screen old-text width))
              (new (emacsvox-eat-test--screen new-text width))
-             (result (emacsvox-eat--inline-completion-change old new)))
+             (result (emacsvox-terminal--inline-completion-change old new)))
         (should (equal (plist-get result :text) expected))
         (should (plist-get (plist-get result :diff) :user-input))))))
 
@@ -272,10 +272,10 @@
          (replacement (emacsvox-eat-test--screen "$ git pull" 30 3)))
     (setf (plist-get alternate :alternate-screen) t)
     (should-not
-     (emacsvox-eat--inline-completion-change old candidate-and-expansion))
-    (should-not (emacsvox-eat--inline-completion-change old shorter))
-    (should-not (emacsvox-eat--inline-completion-change old alternate))
-    (should-not (emacsvox-eat--inline-completion-change old replacement))))
+     (emacsvox-terminal--inline-completion-change old candidate-and-expansion))
+    (should-not (emacsvox-terminal--inline-completion-change old shorter))
+    (should-not (emacsvox-terminal--inline-completion-change old alternate))
+    (should-not (emacsvox-terminal--inline-completion-change old replacement))))
 
 (ert-deftest emacsvox-eat-completion-output-preserves-columns-and-help-rows ()
   "Bash columns and router descriptions remain ordered screen rows."
@@ -290,7 +290,7 @@
            "shutdown  Halt the device") rows nil)))
     (pcase-let ((`(,old-text ,new-text ,expected ,layout ,items) case))
       (let ((result
-             (emacsvox-eat--completion-output-change
+             (emacsvox-terminal--completion-output-change
               (emacsvox-eat-test--screen old-text 80)
               (emacsvox-eat-test--screen new-text 80))))
         (should (equal (plist-get result :rows) expected))
@@ -303,8 +303,8 @@
   "Unchanged rows above an inline redraw are not completion candidates."
   (let* ((old (emacsvox-eat-test--screen "history\n$ git pul" 80))
          (new (emacsvox-eat-test--screen "history\n$ git pull " 80)))
-    (should (emacsvox-eat--inline-completion-change old new))
-    (should-not (emacsvox-eat--completion-output-change old new))))
+    (should (emacsvox-terminal--inline-completion-change old new))
+    (should-not (emacsvox-terminal--completion-output-change old new))))
 
 (ert-deftest emacsvox-eat-completion-output-aligns-scroll-and-fails-closed ()
   "Retained history is removed; a lost old anchor is explicitly uncertain."
@@ -318,9 +318,9 @@
           (emacsvox-eat-test--screen
            "candidate one\ncandidate two\n$ git pu" 80))
          (scrolled-result
-          (emacsvox-eat--completion-output-change old scrolled))
+          (emacsvox-terminal--completion-output-change old scrolled))
          (unanchored-result
-          (emacsvox-eat--completion-output-change old unanchored)))
+          (emacsvox-terminal--completion-output-change old unanchored)))
     (should (equal (plist-get scrolled-result :rows) '("pull" "push")))
     (should (eq (plist-get scrolled-result :confidence) 'anchored))
     (should
@@ -331,23 +331,23 @@
 (ert-deftest emacsvox-eat-completion-output-waits-for-redrawn-input ()
   "Partial candidate chunks do not end the completion transaction."
   (with-temp-buffer
-    (let* ((emacsvox-eat--generation 1)
+    (let* ((emacsvox-terminal--generation 1)
            (old (emacsvox-eat-test--screen "$ git pu" 80))
            (partial
             (emacsvox-eat-test--screen "$ git pu\npull    push" 80))
            (final
             (emacsvox-eat-test--screen
              "$ git pu\npull    push\n$ git pu" 80))
-           (emacsvox-eat--completion-snapshot
+           (emacsvox-terminal--completion-snapshot
             (list :generation 1 :serial 1
                   :deadline (+ (float-time) 1) :screen old)))
-      (should-not (emacsvox-eat--pending-completion-output partial))
-      (should emacsvox-eat--completion-snapshot)
+      (should-not (emacsvox-terminal--pending-completion-output partial))
+      (should emacsvox-terminal--completion-snapshot)
       (should
        (equal
-        (plist-get (emacsvox-eat--pending-completion-output final) :rows)
+        (plist-get (emacsvox-terminal--pending-completion-output final) :rows)
         '("pull    push")))
-      (should emacsvox-eat--completion-snapshot))))
+      (should emacsvox-terminal--completion-snapshot))))
 
 (ert-deftest emacsvox-eat-real-split-candidate-output-waits-for-prompt ()
   "Real EAT candidate chunks classify only after the input is redrawn."
@@ -358,18 +358,18 @@
             (eat-term-resize eat-terminal 40 6)
             (eat-term-process-output eat-terminal "$ git pu")
             (eat-term-redisplay eat-terminal)
-            (let ((old (emacsvox-eat--capture-screen)))
+            (let ((old (emacsvox-terminal--capture-screen)))
               (eat-term-process-output eat-terminal "\r\npull")
               (eat-term-redisplay eat-terminal)
               (should-not
-               (emacsvox-eat--completion-output-change
-                old (emacsvox-eat--capture-screen)))
+               (emacsvox-terminal--completion-output-change
+                old (emacsvox-terminal--capture-screen)))
               (eat-term-process-output
                eat-terminal "    push\r\n$ git pu")
               (eat-term-redisplay eat-terminal)
               (let ((result
-                     (emacsvox-eat--completion-output-change
-                      old (emacsvox-eat--capture-screen))))
+                     (emacsvox-terminal--completion-output-change
+                      old (emacsvox-terminal--capture-screen))))
                 (should (equal (plist-get result :rows)
                                '("pull    push")))
                 (should (eq (plist-get result :confidence) 'anchored)))))
@@ -443,8 +443,8 @@
                    (emacsvox-eat-test--wait-until
                     process
                     (lambda ()
-                      (and (null emacsvox-eat--completion-snapshot)
-                           (null emacsvox-eat--quiescence-timer)))))
+                      (and (null emacsvox-terminal--completion-snapshot)
+                           (null emacsvox-terminal--quiescence-timer)))))
                   (should
                    (cl-find-if
                     (lambda (submission)
@@ -465,7 +465,7 @@
                        "EATTEST> git pu"
                        (emacsvox-eat-test--screen-text)))))
                   (setq submissions nil bells nil
-                        emacsvox-eat--last-completion-output nil)
+                        emacsvox-terminal--last-completion-output nil)
                   (eat-self-input 1 'tab)
                   (emacsvox-eat-test--wait-until
                    process (lambda () bells) 0.4)
@@ -473,11 +473,11 @@
                   (should
                    (emacsvox-eat-test--wait-until
                     process
-                    (lambda () emacsvox-eat--last-completion-output)))
+                    (lambda () emacsvox-terminal--last-completion-output)))
                   (should bells)
                   (should
                    (equal
-                    (plist-get emacsvox-eat--last-completion-output :items)
+                    (plist-get emacsvox-terminal--last-completion-output :items)
                     '("pull" "push")))
                   (should
                    (cl-find-if
@@ -638,15 +638,15 @@
                   (should
                    (emacsvox-eat-test--wait-until
                     process
-                    (lambda () emacsvox-eat--last-completion-output)))
+                    (lambda () emacsvox-terminal--last-completion-output)))
                   (should
                    (equal
-                    (plist-get emacsvox-eat--last-completion-output :rows)
+                    (plist-get emacsvox-terminal--last-completion-output :rows)
                     '("show      Display system information"
                       "shutdown  Halt the device")))
                   (should
                    (eq (plist-get
-                        emacsvox-eat--last-completion-output :layout)
+                        emacsvox-terminal--last-completion-output :layout)
                        'rows))
                   (should bells)
                   (let ((candidate-submissions
@@ -670,57 +670,57 @@
 (ert-deftest emacsvox-eat-partial-candidate-rows-do-not-speak-twice ()
   "A completed partial row waits silently for the redrawn completion input."
   (with-temp-buffer
-    (let* ((emacsvox-eat--generation 1)
+    (let* ((emacsvox-terminal--generation 1)
            (old (emacsvox-eat-test--screen "$ git pu" 80))
            (partial
             (emacsvox-eat-test--screen "$ git pu\npull    push\n" 80))
            (final
             (emacsvox-eat-test--screen
              "$ git pu\npull    push\n$ git pu" 80))
-           (emacsvox-eat--completion-snapshot
+           (emacsvox-terminal--completion-snapshot
             (list :generation 1 :serial 1
                   :deadline (+ (float-time) 1) :screen old))
            submissions)
       (cl-letf (((symbol-function 'emacsvox-aural-submit)
                  (lambda (&rest arguments) (push arguments submissions))))
-        (emacsvox-eat--screen-quiesced
-         (emacsvox-eat--screen-diff old partial) partial)
+        (emacsvox-terminal--screen-quiesced
+         (emacsvox-terminal--screen-diff old partial) partial)
         (should-not submissions)
-        (should emacsvox-eat--completion-snapshot)
-        (emacsvox-eat--screen-quiesced
-         (emacsvox-eat--screen-diff partial final) final))
+        (should emacsvox-terminal--completion-snapshot)
+        (emacsvox-terminal--screen-quiesced
+         (emacsvox-terminal--screen-diff partial final) final))
       (should (= (length submissions) 1))
       (should (equal (caar submissions) "2 candidates\npull\npush"))
-      (should-not emacsvox-eat--completion-snapshot))))
+      (should-not emacsvox-terminal--completion-snapshot))))
 
 (ert-deftest emacsvox-eat-candidate-output-is-semantic-retained-and-singular ()
   "Completion rows replace ordinary output speech and remain reviewable."
   (with-temp-buffer
-    (let* ((emacsvox-eat--generation 1)
+    (let* ((emacsvox-terminal--generation 1)
            (old (emacsvox-eat-test--screen "$ git pu" 80))
            (new
             (emacsvox-eat-test--screen
              "$ git pu\npull    push\n$ git pu" 80))
-           (diff (emacsvox-eat--screen-diff old new))
-           (emacsvox-eat--completion-snapshot
+           (diff (emacsvox-terminal--screen-diff old new))
+           (emacsvox-terminal--completion-snapshot
             (list :generation 1 :serial 1
                   :deadline (+ (float-time) 1) :screen old))
            submissions)
       (cl-letf (((symbol-function 'emacsvox-aural-submit)
                  (lambda (content &rest arguments)
                    (push (list content arguments) submissions))))
-        (emacsvox-eat--screen-quiesced diff new))
+        (emacsvox-terminal--screen-quiesced diff new))
       (should (= (length submissions) 1))
       (should (equal (caar submissions) "2 candidates\npull\npush"))
       (should
        (equal (plist-get (cadar submissions) :facts)
               '(:role candidate :events (operation-completed))))
-      (should-not emacsvox-eat--completion-snapshot)
+      (should-not emacsvox-terminal--completion-snapshot)
       (should
-       (equal (plist-get emacsvox-eat--last-completion-output :rows)
+       (equal (plist-get emacsvox-terminal--last-completion-output :rows)
               '("pull    push")))
       (should
-       (eq (plist-get emacsvox-eat--last-completion-output :confidence)
+       (eq (plist-get emacsvox-terminal--last-completion-output :confidence)
            'anchored)))))
 
 (ert-deftest emacsvox-eat-completion-presentation-counts-without-inventing-items ()
@@ -741,9 +741,9 @@
         submissions)
     (cl-letf (((symbol-function 'emacsvox-aural-submit)
                (lambda (content &rest _) (push content submissions))))
-      (emacsvox-eat--present-completion-output candidates)
-      (emacsvox-eat--present-completion-output help)
-      (emacsvox-eat--present-completion-output uncertain))
+      (emacsvox-terminal--present-completion-output candidates)
+      (emacsvox-terminal--present-completion-output help)
+      (emacsvox-terminal--present-completion-output uncertain))
     (should
      (equal
       (nreverse submissions)
@@ -762,13 +762,13 @@
          submission)
     (cl-letf (((symbol-function 'emacsvox-aural-submit)
                (lambda (content &rest _) (setq submission content))))
-      (emacsvox-eat--present-completion-output completion))
+      (emacsvox-terminal--present-completion-output completion))
     (should
      (equal
       submission
       (concat
        "12 candidates\n"
-       (string-join (emacsvox-eat--list-slice items 0 8) "\n")
+       (string-join (emacsvox-terminal--list-slice items 0 8) "\n")
        "\n4 additional candidates not spoken")))
     (should (= (length (plist-get completion :rows)) 12))))
 
@@ -781,7 +781,7 @@
             (eat-term-resize eat-terminal 40 6)
             (eat-term-process-output eat-terminal "$ c")
             (eat-term-redisplay eat-terminal)
-            (let ((old (emacsvox-eat--capture-screen)))
+            (let ((old (emacsvox-terminal--capture-screen)))
               (eat-term-process-output
                eat-terminal
                (concat
@@ -792,12 +792,12 @@
                 "\r\n$ c"))
               (eat-term-redisplay eat-terminal)
               (let ((result
-                     (emacsvox-eat--completion-output-change
-                      old (emacsvox-eat--capture-screen))))
+                     (emacsvox-terminal--completion-output-change
+                      old (emacsvox-terminal--capture-screen))))
                 (should (eq (plist-get result :confidence) 'unanchored))
                 (should (= (plist-get result :item-count) 5))
                 (should
-                 (equal (emacsvox-eat--completion-count-text result)
+                 (equal (emacsvox-terminal--completion-count-text result)
                         "At least 5 visible candidates")))))
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
@@ -806,23 +806,23 @@
   "Normalized repeated output announces only the unchanged count."
   (with-temp-buffer
     (let* ((signature
-           (emacsvox-eat--completion-signature
+           (emacsvox-terminal--completion-signature
              'items '("pull    push   ") '("pull" "push")))
-           (emacsvox-eat--last-completion-output
+           (emacsvox-terminal--last-completion-output
             (list :signature signature))
            (completion
             (list :rows '("pull    push") :row-count 1
                   :items '("pull" "push") :item-count 2 :layout 'items
                   :confidence 'anchored
                   :signature
-                  (emacsvox-eat--completion-signature
+                  (emacsvox-terminal--completion-signature
                    'items '("pull" "push") '("pull" "push"))))
            submission)
-      (should (emacsvox-eat--completion-repeated-p completion))
+      (should (emacsvox-terminal--completion-repeated-p completion))
       (setq completion (plist-put completion :repeated t))
       (cl-letf (((symbol-function 'emacsvox-aural-submit)
                  (lambda (content &rest _) (setq submission content))))
-        (emacsvox-eat--present-completion-output completion))
+        (emacsvox-terminal--present-completion-output completion))
       (should (equal submission "Same 2 candidates")))))
 
 (ert-deftest emacsvox-eat-completion-includes-the-last-column ()
@@ -836,20 +836,20 @@
         (let ((eat-terminal (emacsvox-eat-test--make-terminal))
               spoken)
           (unwind-protect
-              (cl-letf (((symbol-function 'emacsvox-eat--submit)
+              (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                          (lambda (text &rest _) (push text spoken))))
                 (eat-term-resize eat-terminal 10 4)
                 (eat-term-process-output eat-terminal initial)
                 (eat-term-redisplay eat-terminal)
-                (emacsvox-eat--capture-completion (eat-term-display-cursor eat-terminal))
-                (let ((old (plist-get emacsvox-eat--completion-snapshot :screen)))
+                (emacsvox-terminal--capture-completion (eat-term-display-cursor eat-terminal))
+                (let ((old (plist-get emacsvox-terminal--completion-snapshot :screen)))
                   (eat-term-process-output eat-terminal suffix)
                   (eat-term-redisplay eat-terminal)
-                  (let ((new (emacsvox-eat--capture-screen)))
-                    (emacsvox-eat--screen-quiesced (emacsvox-eat--screen-diff old new) new)))
+                  (let ((new (emacsvox-terminal--capture-screen)))
+                    (emacsvox-terminal--screen-quiesced (emacsvox-terminal--screen-diff old new) new)))
                 (ert-info ((format "Completing %S with %S" initial suffix))
                   (should (equal spoken (list expected)))))
-            (emacsvox-eat--cancel-completion)
+            (emacsvox-terminal--cancel-completion)
             (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-real-wrapped-inline-completion-is-one-result ()
@@ -861,12 +861,12 @@
             (eat-term-resize eat-terminal 10 4)
             (eat-term-process-output eat-terminal "$ 123~/sr")
             (eat-term-redisplay eat-terminal)
-            (let ((old (emacsvox-eat--capture-screen)))
+            (let ((old (emacsvox-terminal--capture-screen)))
               (eat-term-process-output eat-terminal "\r$ 123~/src/")
               (eat-term-redisplay eat-terminal)
-              (let* ((new (emacsvox-eat--capture-screen))
+              (let* ((new (emacsvox-terminal--capture-screen))
                      (result
-                      (emacsvox-eat--inline-completion-change old new)))
+                      (emacsvox-terminal--inline-completion-change old new)))
                 (should (equal (plist-get new :rows)
                                '("$ 123~/src" "/")))
                 (should (equal (plist-get result :text) "src/")))))
@@ -876,17 +876,17 @@
 (ert-deftest emacsvox-eat-completion-timeout-is-generation-and-serial-safe ()
   "A stale timeout cannot clear a replacement completion transaction."
   (with-temp-buffer
-    (let ((emacsvox-eat--generation 3)
-          (emacsvox-eat--completion-serial 2)
-          (emacsvox-eat--completion-snapshot
+    (let ((emacsvox-terminal--generation 3)
+          (emacsvox-terminal--completion-serial 2)
+          (emacsvox-terminal--completion-snapshot
            '(:generation 3 :serial 2 :deadline 100.0)))
-      (emacsvox-eat--expire-completion (current-buffer) 3 1)
-      (should emacsvox-eat--completion-snapshot)
-      (emacsvox-eat--expire-completion (current-buffer) 2 2)
-      (should emacsvox-eat--completion-snapshot)
-      (emacsvox-eat--expire-completion (current-buffer) 3 2)
-      (should-not emacsvox-eat--completion-snapshot)
-      (should-not emacsvox-eat--completion-timer))))
+      (emacsvox-terminal--expire-completion (current-buffer) 3 1)
+      (should emacsvox-terminal--completion-snapshot)
+      (emacsvox-terminal--expire-completion (current-buffer) 2 2)
+      (should emacsvox-terminal--completion-snapshot)
+      (emacsvox-terminal--expire-completion (current-buffer) 3 2)
+      (should-not emacsvox-terminal--completion-snapshot)
+      (should-not emacsvox-terminal--completion-timer))))
 
 (provide 'emacsvox-terminal-completion-tests)
 ;;; emacsvox-terminal-completion-tests.el ends here

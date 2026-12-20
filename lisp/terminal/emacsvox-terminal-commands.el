@@ -39,41 +39,41 @@
 (declare-function emacsvox-settings-integrations--eat-choose
                   "emacsvox-settings-integrations" (kind &optional context))
 
-(defvar emacsvox-eat-review--source-buffer)
+(defvar emacsvox-terminal-review--source-buffer)
 
-(defun emacsvox-eat--interrupt-interaction ()
+(defun emacsvox-terminal--interrupt-interaction ()
   "Discard the pending interaction on Stop or inspection.
 An application can still be drawing its first screen.  Do not promote
 that late change to an unsolicited announcement.  Independent streaming
 output remains eligible."
   (emacsvox-terminal--cancel-program)
-  (emacsvox-eat--take-mux-request 'discard-prefix)
-  (when (or emacsvox-eat--alternate-submission emacsvox-eat--activity-action
-            (plist-get (emacsvox-eat--profile-evidence) :input) emacsvox-eat--completion-snapshot emacsvox-eat--deletion-intent
-            emacsvox-eat--pending-user-input-p emacsvox-eat--recent-input
-            emacsvox-eat--recent-navigation-intent emacsvox-eat--pending-alternate-screen-transitions
-            emacsvox-eat--pending-window-origin)
-    (emacsvox-eat--interrupt-activity-action 'force)
-    (emacsvox-eat--cancel-quiescence)
-    (emacsvox-eat--discard-automatic-feedback)
-    (emacsvox-eat--diagnose-output 'discarded 'interrupted))
-  (emacsvox-eat--cancel-terminal-action))
+  (emacsvox-terminal--take-mux-request 'discard-prefix)
+  (when (or emacsvox-terminal--alternate-submission emacsvox-terminal--activity-action
+            (plist-get (emacsvox-terminal--profile-evidence) :input) emacsvox-terminal--completion-snapshot emacsvox-terminal--deletion-intent
+            emacsvox-terminal--pending-user-input-p emacsvox-terminal--recent-input
+            emacsvox-terminal--recent-navigation-intent emacsvox-terminal--pending-alternate-screen-transitions
+            emacsvox-terminal--pending-window-origin)
+    (emacsvox-terminal--interrupt-activity-action 'force)
+    (emacsvox-terminal--cancel-quiescence)
+    (emacsvox-terminal--discard-automatic-feedback)
+    (emacsvox-terminal--diagnose-output 'discarded 'interrupted))
+  (emacsvox-terminal--cancel-terminal-action))
 
 (defun emacsvox-terminal--reset-overrides ()
   "Resume automatic interpretation for the next process."
-  (setq emacsvox-eat--interpretation-paused nil
-        emacsvox-eat--alternate-screen-editing 'automatic
-        emacsvox-eat--alternate-screen-output 'automatic))
+  (setq emacsvox-terminal--interpretation-paused nil
+        emacsvox-terminal--alternate-screen-editing 'automatic
+        emacsvox-terminal--alternate-screen-output 'automatic))
 
-(defun emacsvox-eat--control-buffer ()
+(defun emacsvox-terminal--control-buffer ()
   "Return the source controlled by the current terminal or review buffer."
   (cond
-   ((emacsvox-eat--terminal-buffer-p) (current-buffer))
+   ((emacsvox-terminal--buffer-p) (current-buffer))
    ((derived-mode-p 'emacsvox-eat-review-mode)
-    (if (and (buffer-live-p emacsvox-eat-review--source-buffer)
-             (with-current-buffer emacsvox-eat-review--source-buffer
-               (emacsvox-eat--terminal-buffer-p)))
-        emacsvox-eat-review--source-buffer
+    (if (and (buffer-live-p emacsvox-terminal-review--source-buffer)
+             (with-current-buffer emacsvox-terminal-review--source-buffer
+               (emacsvox-terminal--buffer-p)))
+        emacsvox-terminal-review--source-buffer
       (user-error "The source terminal is no longer available")))
    (t (user-error "Open an EAT or Ghostel terminal or a frozen review"))))
 
@@ -86,19 +86,19 @@ profile and speech preferences.  From frozen review control the source
 terminal."
   (interactive)
   (let (paused)
-    (with-current-buffer (emacsvox-eat--control-buffer)
-      (emacsvox-eat--discard-automatic-feedback)
-      (emacsvox-eat--cancel-quiescence)
-      (emacsvox-eat--cancel-terminal-action)
-      (emacsvox-eat--profile-call :reset)
-      (setq paused (not emacsvox-eat--interpretation-paused)
-            emacsvox-eat--interpretation-paused paused)
-      (emacsvox-eat--forget-input-row)
-      (emacsvox-eat--interrupt-activity-action 'force)
-      (emacsvox-eat--diagnose-output 'discarded (if paused 'paused 'resumed)))
-    (emacsvox-eat--submit
+    (with-current-buffer (emacsvox-terminal--control-buffer)
+      (emacsvox-terminal--discard-automatic-feedback)
+      (emacsvox-terminal--cancel-quiescence)
+      (emacsvox-terminal--cancel-terminal-action)
+      (emacsvox-terminal--profile-call :reset)
+      (setq paused (not emacsvox-terminal--interpretation-paused)
+            emacsvox-terminal--interpretation-paused paused)
+      (emacsvox-terminal--forget-input-row)
+      (emacsvox-terminal--interrupt-activity-action 'force)
+      (emacsvox-terminal--diagnose-output 'discarded (if paused 'paused 'resumed)))
+    (emacsvox-terminal--submit
      (if paused "Terminal speech paused" "Terminal speech resumed")
-     (emacsvox-eat--facts 'command-interaction 'state-changed)
+     (emacsvox-terminal--facts 'command-interaction 'state-changed)
      'state-change 'button)
     paused))
 
@@ -108,20 +108,20 @@ With positive prefix ARGUMENT enable it; with zero or negative prefix disable
 it.  Speech already sent may finish.  Explicit reading and input feedback
 remain available.  This also works from the terminal's frozen review buffer."
   (interactive "P")
-  (let ((terminal (emacsvox-eat--control-buffer)) enabled)
+  (let ((terminal (emacsvox-terminal--control-buffer)) enabled)
     (with-current-buffer terminal
-      (emacsvox-eat--discard-automatic-feedback)
+      (emacsvox-terminal--discard-automatic-feedback)
       (setq-local emacsvox-eat-autospeak
                   (if argument (> (prefix-numeric-value argument) 0)
                     (not emacsvox-eat-autospeak)))
       (setq enabled emacsvox-eat-autospeak))
-    (emacsvox-eat--submit
+    (emacsvox-terminal--submit
      (format "Terminal automatic feedback %s" (if enabled "enabled" "disabled"))
-     (emacsvox-eat--facts 'command-interaction 'state-changed)
+     (emacsvox-terminal--facts 'command-interaction 'state-changed)
      'state-change 'button)
     enabled))
 
-(defun emacsvox-eat--set-progress-policy (kind value)
+(defun emacsvox-terminal--set-progress-policy (kind value)
   "Set progress KIND to VALUE in the current terminal.
 Drop a pending percentage if its timing changed.  A question or
 result still needs to be heard."
@@ -134,37 +134,37 @@ result still needs to be heard."
         (emacsvox-terminal--cancel-program))
       (set (make-local-variable option) value))))
 
-(defun emacsvox-eat--set-alternate-policy (kind value)
+(defun emacsvox-terminal--set-alternate-policy (kind value)
   "Set this process's KIND of alternate feedback to VALUE.
 Use `automatic', t or nil for automatic, on or off."
   (unless (memq value '(automatic t nil)) (error "Unknown terminal feedback choice"))
   (pcase-exhaustive kind
     ('editing
-     (unless (eq value emacsvox-eat--alternate-screen-editing)
-       (when (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
-         (emacsvox-eat--cancel-deletion)
-         (emacsvox-eat--cancel-completion)
-         (emacsvox-eat--reset-editing 'row))
-       (setq emacsvox-eat--alternate-screen-editing value)))
+     (unless (eq value emacsvox-terminal--alternate-screen-editing)
+       (when (plist-get emacsvox-terminal--screen-snapshot :alternate-screen)
+         (emacsvox-terminal--cancel-deletion)
+         (emacsvox-terminal--cancel-completion)
+         (emacsvox-terminal--reset-editing 'row))
+       (setq emacsvox-terminal--alternate-screen-editing value)))
     ('output
-     (unless (eq value emacsvox-eat--alternate-screen-output)
-       (emacsvox-eat--cancel-output-actions)
-       (setq emacsvox-eat--alternate-screen-output value))))
+     (unless (eq value emacsvox-terminal--alternate-screen-output)
+       (emacsvox-terminal--cancel-output-actions)
+       (setq emacsvox-terminal--alternate-screen-output value))))
   value)
 
-(defun emacsvox-eat--toggle-alternate (kind argument)
+(defun emacsvox-terminal--toggle-alternate (kind argument)
   "Toggle KIND of feedback or apply prefix ARGUMENT to the source terminal."
   (let (enabled)
-    (with-current-buffer (emacsvox-eat--control-buffer)
-      (let ((policy (if (eq kind 'editing) emacsvox-eat--alternate-screen-editing
-                      emacsvox-eat--alternate-screen-output)))
+    (with-current-buffer (emacsvox-terminal--control-buffer)
+      (let ((policy (if (eq kind 'editing) emacsvox-terminal--alternate-screen-editing
+                      emacsvox-terminal--alternate-screen-output)))
         (setq enabled (if argument (> (prefix-numeric-value argument) 0)
-                        (not (emacsvox-eat--display-policy-p policy emacsvox-eat--screen-snapshot))))
-        (emacsvox-eat--set-alternate-policy kind enabled)))
-    (emacsvox-eat--submit
+                        (not (emacsvox-terminal--display-policy-p policy emacsvox-terminal--screen-snapshot))))
+        (emacsvox-terminal--set-alternate-policy kind enabled)))
+    (emacsvox-terminal--submit
      (format "%s on alternate screens %s" (if (eq kind 'editing) "Editing" "Output")
              (if enabled "on" "off"))
-     (emacsvox-eat--facts 'command-interaction 'state-changed)
+     (emacsvox-terminal--facts 'command-interaction 'state-changed)
      'state-change 'button)
     enabled))
 
@@ -179,7 +179,7 @@ Toggle based on the current layout, or enable with a positive prefix
 ARGUMENT and disable with zero or a negative prefix.  Use terminal settings
 to return to Automatic.  Frozen review controls its source terminal."
   (interactive "P")
-  (emacsvox-eat--toggle-alternate 'editing argument))
+  (emacsvox-terminal--toggle-alternate 'editing argument))
 
 (defun emacsvox-eat-toggle-alternate-screen-output (&optional argument)
   "Override automatic alternate-screen output for this terminal session.
@@ -195,30 +195,30 @@ Toggle based on the current layout, or enable with a positive prefix
 ARGUMENT and disable with zero or a negative prefix.  Use terminal settings
 to return to Automatic.  Frozen review controls its source terminal."
   (interactive "P")
-  (emacsvox-eat--toggle-alternate 'output argument))
+  (emacsvox-terminal--toggle-alternate 'output argument))
 
 (defun emacsvox-eat-toggle-background-monitoring (&optional argument)
   "Toggle content-free background-output monitoring for this terminal.
 With positive prefix ARGUMENT, enable monitoring; with zero or a negative
 prefix, disable it.  The command also works from its frozen review buffer."
   (interactive "P")
-  (let ((terminal (emacsvox-eat--control-buffer))
+  (let ((terminal (emacsvox-terminal--control-buffer))
         enabled-p)
     (with-current-buffer terminal
       (setq enabled-p
             (if argument
                 (> (prefix-numeric-value argument) 0)
               (not emacsvox-eat-monitor-background-output)))
-      (emacsvox-eat--clear-background-monitor-state)
+      (emacsvox-terminal--clear-background-monitor-state)
       (setq-local emacsvox-eat-monitor-background-output enabled-p))
-    (emacsvox-eat--submit
+    (emacsvox-terminal--submit
      (format "Background terminal monitoring %s"
              (if enabled-p "enabled" "disabled"))
-     (emacsvox-eat--facts 'command-interaction 'state-changed)
+     (emacsvox-terminal--facts 'command-interaction 'state-changed)
      'state-change 'button)
     enabled-p))
 
-(defun emacsvox-eat--verbosity-description (verbosity)
+(defun emacsvox-terminal--verbosity-description (verbosity)
   "Return a concise human description of terminal VERBOSITY."
   (pcase verbosity
     ('terse
@@ -233,7 +233,7 @@ prefix, disable it.  The command also works from its frozen review buffer."
   "Cycle terse, normal, and verbose policy for this terminal.
 The command also works from the terminal's frozen review buffer."
   (interactive)
-  (let ((terminal (emacsvox-eat--control-buffer))
+  (let ((terminal (emacsvox-terminal--control-buffer))
         verbosity)
     (with-current-buffer terminal
       (setq-local
@@ -243,9 +243,9 @@ The command also works from the terminal's frozen review buffer."
          ('normal 'verbose)
          (_ 'terse)))
       (setq verbosity emacsvox-eat-verbosity))
-    (emacsvox-eat--submit
-     (emacsvox-eat--verbosity-description verbosity)
-     (emacsvox-eat--facts 'command-interaction 'state-changed)
+    (emacsvox-terminal--submit
+     (emacsvox-terminal--verbosity-description verbosity)
+     (emacsvox-terminal--facts 'command-interaction 'state-changed)
      'state-change 'button)
     verbosity))
 
@@ -256,7 +256,7 @@ edits and visible prompts in local or remote sessions.  A manual choice
 lasts until you leave the pane or application.  Browse with the arrows
 and press Return to apply."
   (interactive)
-  (let ((terminal (emacsvox-eat--control-buffer)))
+  (let ((terminal (emacsvox-terminal--control-buffer)))
     (require 'emacsvox-settings-integrations)
     (emacsvox-settings-integrations--eat-choose 'profile (list :source terminal))))
 

@@ -17,8 +17,8 @@
                    (emacsvox-eat-test--status-row "   0 work") "\e[5;1H")
            '(:wait 140)
            (lambda ()
-             (should-not (plist-get emacsvox-eat--screen-snapshot :layout))
-             (should (string-search "CPU%" (car (plist-get emacsvox-eat--screen-snapshot :rows)))))))))
+             (should-not (plist-get emacsvox-terminal--screen-snapshot :layout))
+             (should (string-search "CPU%" (car (plist-get emacsvox-terminal--screen-snapshot :rows)))))))))
 
 (ert-deftest emacsvox-eat-screen-keep-numbered-region-boundaries ()
   "Even a caption containing figures can separate two real regions."
@@ -32,8 +32,8 @@
                    (emacsvox-eat-test--status-row "   0 work") "\e[5;1H")
            '(:wait 140)
            (lambda ()
-             (should (equal (car (plist-get emacsvox-eat--screen-snapshot :rows)) "active"))
-             (should-not (string-search "PRIVATE" (emacsvox-eat--active-review-text))))))))
+             (should (equal (car (plist-get emacsvox-terminal--screen-snapshot :rows)) "active"))
+             (should-not (string-search "PRIVATE" (emacsvox-terminal--active-review-text))))))))
 
 (ert-deftest emacsvox-eat-screen-table-heading-stays-in-its-region ()
   "A heading in another region cannot turn an aligned caption into data."
@@ -47,8 +47,8 @@
                  (emacsvox-eat-test--status-row "   0 work") "\e[5;1H")
          '(:wait 140)
          (lambda ()
-           (should (equal (car (plist-get emacsvox-eat--screen-snapshot :rows)) "active"))
-           (should (equal (emacsvox-eat--active-review-text) "active"))))))
+           (should (equal (car (plist-get emacsvox-terminal--screen-snapshot :rows)) "active"))
+           (should (equal (emacsvox-terminal--active-review-text) "active"))))))
 
 (ert-deftest emacsvox-eat-panes-read-just-the-active-document ()
   "A busy neighbour cannot delay a page, become document text or own a key."
@@ -60,7 +60,7 @@
           (emacsvox-eat-test--replay
            41 (if (memq layout '(tmux-h screen-h)) 12 6)
            (list
-            (lambda () (setq emacsvox-eat--alternate-screen-output t))
+            (lambda () (setq emacsvox-terminal--alternate-screen-output t))
             (concat "\e[?1049h" (view '("host$ less file") "A")) '(:wait 100) '(:speech)
             '(:key ?\r) (view '("one" "two" "three" "four" ":") "B")
             '(:wait 35) (view '("one" "two" "three" "four" ":") "B2")
@@ -74,7 +74,7 @@
             '(:key up) (view '("five" "six" "seven" "eight" ":") "F")
             '(:wait 100) '(:speech "five") '(:sent "\r \r\e[A")
             (lambda ()
-              (should-not (string-match-p "INACTIVE" (prin1-to-string emacsvox-eat--last-screen-diff)))
+              (should-not (string-match-p "INACTIVE" (prin1-to-string emacsvox-terminal--last-screen-diff)))
               (should (string-match-p "INACTIVE F" (emacsvox-eat-test--review-text)))))))))))
 
 (ert-deftest emacsvox-eat-panes-read-shell-results ()
@@ -87,8 +87,8 @@
           (emacsvox-eat-test--replay
            41 (if (memq layout '(tmux-h screen-h)) 12 6)
            (list
-            (lambda () (setq emacsvox-eat--alternate-screen-editing t
-                             emacsvox-eat--alternate-screen-output t))
+            (lambda () (setq emacsvox-terminal--alternate-screen-editing t
+                             emacsvox-terminal--alternate-screen-output t))
             (concat "\e[?1049h" (view '("host$ cd sr") "A")) '(:wait 100) '(:speech)
             '(:key ?\t) (view '("host$ cd sr") "B") '(:wait 100) '(:speech)
             (view '("host$ cd src/") "C") '(:wait 100) '(:speech "src/")
@@ -161,7 +161,7 @@
      41 12
      (list (concat "\e[?1049h" body caption) '(:wait 100) '(:speech)
            '(:key ?\C-a) '(:key ?A) prompt '(:wait 110) '(:speech "Screen. Window title, build")
-           (lambda () (should (equal (emacsvox-eat--active-review-text) "Window title, build")))
+           (lambda () (should (equal (emacsvox-terminal--active-review-text) "Window title, build")))
            '(:key ?\C-g) (concat body caption) '(:wait 100) '(:speech "Cancelled")
            '(:key ?\C-a) '(:key ?A) (concat prompt "\e[1;4H")
            '(:wait 110) '(:speech "Top pane, bash")
@@ -197,7 +197,7 @@
                                             (emacsvox-eat-test--status-row "  --") "\e[H")
            '(:wait 110) '(:speech "Screen. Empty region")
            (lambda ()
-             (let ((text (emacsvox-eat--layout-description emacsvox-eat--outer-screen t)))
+             (let ((text (emacsvox-terminal--layout-description emacsvox-terminal--outer-screen t)))
                (should (string-match-p "tmux window 0, outer" text))
                (should (string-match-p "Inside, GNU Screen" text))
                (should (string-match-p "empty" (downcase text)))))
@@ -218,8 +218,8 @@
                '(:wait 110) '(:speech)
                both '(:wait 110) '(:speech)
                (lambda ()
-                 (should (equal (mapcar #'caar (emacsvox-eat--window-locations
-                                                  emacsvox-eat--screen-snapshot emacsvox-eat--outer-screen))
+                 (should (equal (mapcar #'caar (emacsvox-terminal--window-locations
+                                                  emacsvox-terminal--screen-snapshot emacsvox-terminal--outer-screen))
                                 (if screen '(tmux screen) '(screen tmux)))))
                '(:key ?\C-b) '(:key ?x) (emacsvox-eat-test--tmux-question "kill-pane 0? (y/n)" 1)
                '(:wait 110) (list :speech (concat (unless screen "tmux. ")
@@ -266,7 +266,7 @@
            '(:key ?\C-b) '(:key ?x) (emacsvox-eat-test--tmux-question "kill-pane 0? (y/n)" 7)
            '(:wait 110) '(:speech "Kill pane 0? Lowercase y for yes, n for no.")
            (lambda ()
-             (should-not (string-match-p "works" (prin1-to-string emacsvox-eat--screen-snapshot))))
+             (should-not (string-match-p "works" (prin1-to-string emacsvox-terminal--screen-snapshot))))
            '(:key ?n) (concat redraw "s") '(:wait 110) '(:speech "Cancelled")
            '(:key ?x) "x" '(:wait 110) '(:speech ?x)
            '(:key ?\C-g) (concat "\e[m\e[5;1H\e[K" caption "\e[Hwork$ ")
@@ -295,7 +295,7 @@ Keep the new page and never announce the superseded opening page."
   (dolist (key '(?\s ?\r))
     (emacsvox-eat-test--replay
      41 6
-     (list (lambda () (setq emacsvox-eat--alternate-screen-output t))
+     (list (lambda () (setq emacsvox-terminal--alternate-screen-output t))
            (concat "\e[?1049h" (emacsvox-eat-test--pane 'tmux-v '("host$ less file") "A"))
            '(:wait 100) '(:speech) '(:key ?\r)
            (emacsvox-eat-test--pane 'tmux-v '("one" "two" "three" "four" "file") "B")
@@ -312,7 +312,7 @@ Keep the new page and never announce the superseded opening page."
     (dolist (layout '(tmux-h screen-h))
       (emacsvox-eat-test--replay
        41 12
-       (list (lambda () (setq emacsvox-eat--alternate-screen-editing t))
+       (list (lambda () (setq emacsvox-terminal--alternate-screen-editing t))
              (concat "\e[?1049h" (emacsvox-eat-test--pane layout '("host$ ") "A" t))
              '(:wait 100) '(:speech) '(:key ?x)
              (emacsvox-eat-test--pane layout '("host$ x") "B" t)
@@ -328,7 +328,7 @@ Keep the new page and never announce the superseded opening page."
     (ert-info ((format "%S" pair))
       (emacsvox-eat-test--replay
        40 7
-       (list (lambda () (setq emacsvox-eat--alternate-screen-output t))
+       (list (lambda () (setq emacsvox-terminal--alternate-screen-output t))
              (concat "\e[?1049h\e[6;1H" (emacsvox-eat-test--status-row (car pair))
                      "\e[7;1H" (emacsvox-eat-test--status-row (cadr pair)) "\e[Hhost$ less file")
              '(:wait 100) '(:speech) '(:key ?\r)
@@ -341,7 +341,7 @@ Keep the new page and never announce the superseded opening page."
   (dolist (gnu '(nil t))
     (emacsvox-eat-test--replay
      40 9
-     (list (lambda () (setq emacsvox-eat--alternate-screen-output t))
+     (list (lambda () (setq emacsvox-terminal--alternate-screen-output t))
            (concat "\e[?1049h" (emacsvox-eat-test--status-row (if gnu "0 bash" "[demo] 0:ssh*"))
                    "\e[2;1HINACTIVE\e[4;1H"
                    (if gnu (emacsvox-eat-test--status-row "1 bash") (make-string 40 ?─))
@@ -363,7 +363,7 @@ Keep the new page and never announce the superseded opening page."
             (query "\e[5;1H/q"))
         (emacsvox-eat-test--replay
          40 7
-         (list (lambda () (setq emacsvox-eat--alternate-screen-output t))
+         (list (lambda () (setq emacsvox-terminal--alternate-screen-output t))
                (concat "\e[?1049h" (view 0 0 "host$ less file" "\e[1;16H"))
                '(:wait 100) '(:speech) '(:key ?\r)
                (view 0 0 page "\e[5;2H") '(:wait 100) '(:speech "one\ntwo\nthree\nfour")
@@ -399,8 +399,8 @@ Keep the new page and never announce the superseded opening page."
         (emacsvox-eat-test--pager-start status)
         (list '(:key ?\s) overlay '(:wait 100) '(:speech)
               (lambda ()
-                (should-not (plist-get emacsvox-eat--screen-snapshot :activity))
-                (should-not (emacsvox-eat--tracked-action)))
+                (should-not (plist-get emacsvox-terminal--screen-snapshot :activity))
+                (should-not (emacsvox-terminal--tracked-action)))
               '(:key ?\s)
               (concat "\e[Hnew\e[K\r\nselection\e[K\r\nmust\e[K\r\nwait\e[K\r\n:\e[K"
                       "\e[6;1H" (emacsvox-eat-test--status-row status) "\e[5;2H")
@@ -422,14 +422,14 @@ Keep the new page and never announce the superseded opening page."
   "A broken inner border never widens reviewable text into automatic speech."
   (emacsvox-eat-test--replay
    40 7
-   (list (lambda () (setq emacsvox-eat--alternate-screen-output t
-                          emacsvox-eat--alternate-screen-editing t))
+   (list (lambda () (setq emacsvox-terminal--alternate-screen-output t
+                          emacsvox-terminal--alternate-screen-editing t))
          (concat "\e[?1049h\e[6;1H" (emacsvox-eat-test--status-row "0 bash             1 bash")
                  "\e[7;1H[outer] 0:ssh*\e[Hhost$ pwd\e[1;19H\e[7m \e[mprivate\e[1;10H")
          '(:wait 100) '(:speech) '(:key ?\r)
          "\e[2;1Hpublic            hidden\r\nhost$ " '(:wait 100) '(:speech)
          (lambda ()
-           (should-not (string-match-p "hidden" (plist-get emacsvox-eat--screen-snapshot :text)))
+           (should-not (string-match-p "hidden" (plist-get emacsvox-terminal--screen-snapshot :text)))
            (should (string-match-p "hidden" (emacsvox-eat-test--review-text))))
          #'emacsvox-eat-describe-layout '(:speech "Layout uncertain.")
          '(:sent "\r"))))
@@ -439,7 +439,7 @@ Keep the new page and never announce the superseded opening page."
   (dolist (layout '(tmux-h tmux-v screen-h screen-v))
     (emacsvox-eat-test--replay
      41 (if (memq layout '(tmux-h screen-h)) 12 6)
-     (list (lambda () (setq emacsvox-eat--alternate-screen-output t))
+     (list (lambda () (setq emacsvox-terminal--alternate-screen-output t))
            (concat "\e[?1049h" (emacsvox-eat-test--pane layout '("host$ less file") "A"))
            '(:wait 100) '(:speech) '(:key ?\r)
            (emacsvox-eat-test--pane layout '("one" "two" "three" "four" ":") "B")

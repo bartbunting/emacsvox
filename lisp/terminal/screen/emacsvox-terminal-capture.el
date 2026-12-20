@@ -1,4 +1,4 @@
-;;; emacsvox-terminal-capture.el --- Capture and retain EAT displays  -*- lexical-binding: t; -*-
+;;; emacsvox-terminal-capture.el --- Capture and retain terminal displays  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 1995 -- 2024, T. V. Raman
 ;; Copyright (c) 1994, 1995 by Digital Equipment Corporation.
@@ -8,7 +8,7 @@
 
 ;; Author: T. V. Raman <tv.raman.tv@gmail.com>
 ;; Maintainer: Emacsvox contributors
-;; Keywords: Emacsvox,  Audio Desktop eat
+;; Keywords: Emacsvox, Audio Desktop, terminals
 ;; URL: https://github.com/bartbunting/emacsvox
 
 ;; This file is part of Emacsvox.
@@ -37,24 +37,24 @@
 (require 'emacsvox-terminal-layout)
 (eval-when-compile (require 'cl-lib))
 
-(defconst emacsvox-eat--face-attributes
+(defconst emacsvox-terminal--face-attributes
   '(:foreground :background :weight :slant :underline :strike-through
     :inverse-video :overline :box)
   "Rendered face attributes retained in terminal style snapshots.")
 
-(defconst emacsvox-eat--style-signature-version 1
-  "Version of normalized style signatures stored in EAT snapshots.")
+(defconst emacsvox-terminal--style-signature-version 1
+  "Version of normalized style signatures stored in terminal snapshots.")
 
-(defconst emacsvox-eat--style-trait-order
+(defconst emacsvox-terminal--style-trait-order
   '(bold faint italic underline blink crossed-out inverse-like concealed
     foreground-color background-color alternate-font overline boxed
     mouse-highlight interactive)
-  "Stable order of semantic traits in normalized EAT style signatures.")
+  "Stable order of semantic traits in normalized terminal style signatures.")
 
-(defvar-local emacsvox-eat--prompt-result-serial 0
+(defvar-local emacsvox-terminal--prompt-result-serial 0
   "Number of shell results followed by a complete prompt in this session.")
 
-(defun emacsvox-eat--normalize-face-value (value)
+(defun emacsvox-terminal--normalize-face-value (value)
   "Return a stable, data-only terminal style signature for face VALUE."
   (let ((plain (emacsvox-terminal--property :plain-face)) faces attributes)
     (cl-labels
@@ -69,7 +69,7 @@
               (push face faces)))
            ((and (proper-list-p item) (keywordp (car item)))
             (walk (plist-get item :inherit))
-            (dolist (attribute emacsvox-eat--face-attributes)
+            (dolist (attribute emacsvox-terminal--face-attributes)
               (when (plist-member item attribute)
                 (setf (alist-get attribute attributes)
                       (copy-tree (plist-get item attribute))))))
@@ -82,14 +82,14 @@
        (when faces (list :faces faces))
        (when attributes (list :attributes attributes))))))
 
-(defun emacsvox-eat--same-color-p (first second)
+(defun emacsvox-terminal--same-color-p (first second)
   "Return non-nil when FIRST and SECOND name the same displayed colour."
   (and (stringp first) (stringp second)
        (or (equal first second)
            (when-let* ((rgb (color-values first)))
              (equal rgb (color-values second))))))
 
-(defun emacsvox-eat--style-traits (face mouse-face interactive-p)
+(defun emacsvox-terminal--style-traits (face mouse-face interactive-p)
   "Return stable semantic traits for FACE, MOUSE-FACE, and INTERACTIVE-P."
   (let* ((faces (plist-get face :faces))
          (attributes (plist-get face :attributes))
@@ -125,7 +125,7 @@
                 (equal background default-foreground)))
       (push 'inverse-like traits))
     (when (and (or foreground-entry background-entry)
-               (emacsvox-eat--same-color-p
+               (emacsvox-terminal--same-color-p
                 (or foreground default-foreground)
                 (or background default-background)))
       (push 'concealed traits))
@@ -141,24 +141,24 @@
     (when interactive-p (push 'interactive traits))
     (setq traits (delete-dups traits))
     (seq-filter (lambda (trait) (memq trait traits))
-                emacsvox-eat--style-trait-order)))
+                emacsvox-terminal--style-trait-order)))
 
-(defun emacsvox-eat--style-at (position)
+(defun emacsvox-terminal--style-at (position)
   "Return normalized terminal style facts at buffer POSITION."
   (let ((face
-         (emacsvox-eat--normalize-face-value
+         (emacsvox-terminal--normalize-face-value
           (list
            (get-char-property position 'face)
            (get-char-property position 'font-lock-face))))
         (mouse-face
-         (emacsvox-eat--normalize-face-value
+         (emacsvox-terminal--normalize-face-value
           (get-char-property position 'mouse-face)))
         (interactive-p
          (or
           (get-char-property position 'keymap)
           (get-char-property position 'help-echo))))
     (let ((traits
-           (emacsvox-eat--style-traits face mouse-face interactive-p)))
+           (emacsvox-terminal--style-traits face mouse-face interactive-p)))
       (when (or face mouse-face interactive-p traits)
         (append
          (when face (list :face face))
@@ -166,7 +166,7 @@
          (when interactive-p (list :interactive t))
          (when traits (list :traits traits)))))))
 
-(defun emacsvox-eat--style-runs (beginning end)
+(defun emacsvox-terminal--style-runs (beginning end)
   "Return non-default style runs between BEGINNING and END.
 Run bounds are offsets from BEGINNING."
   (let ((position beginning)
@@ -176,7 +176,7 @@ Run bounds are offsets from BEGINNING."
               (min
                end
                (or (next-char-property-change position end) end)))
-             (style (emacsvox-eat--style-at position)))
+             (style (emacsvox-terminal--style-at position)))
         (when style
           (push
            (list (- position beginning) (- next beginning) style)
@@ -184,7 +184,7 @@ Run bounds are offsets from BEGINNING."
         (setq position next)))
     (nreverse runs)))
 
-(defun emacsvox-eat--redact-concealed-text (text styles)
+(defun emacsvox-terminal--redact-concealed-text (text styles)
   "Return a same-length copy of TEXT with concealed STYLE cells blanked.
 Newlines remain intact so row and cursor offsets continue to describe the
 rendered terminal screen."
@@ -205,12 +205,12 @@ rendered terminal screen."
         (apply #'concat (nreverse (cons (substring text offset) pieces)))
       text)))
 
-(defun emacsvox-eat--display-content (beginning end cursor)
+(defun emacsvox-terminal--display-content (beginning end cursor)
   "Return visible text, style runs and CURSOR offset for BEGINNING through END.
 EAT pads wide glyphs with invisible spaces in its buffer.  Removing that
 padding keeps string widths aligned with the rendered terminal columns."
-  (let* ((styles (emacsvox-eat--style-runs beginning end))
-         (text (emacsvox-eat--redact-concealed-text
+  (let* ((styles (emacsvox-terminal--style-runs beginning end))
+         (text (emacsvox-terminal--redact-concealed-text
                 (buffer-substring-no-properties beginning end) styles))
          (cursor-offset (and cursor (- cursor beginning)))
          (position beginning) (start 0) pieces offsets)
@@ -243,12 +243,12 @@ padding keeps string widths aligned with the rendered terminal columns."
           (cl-incf cursor-offset (- (aref offsets within) within)))))
     (list text styles cursor-offset)))
 
-(defun emacsvox-eat--rendered-cursor-end (cursor)
+(defun emacsvox-terminal--rendered-cursor-end (cursor)
   "Return the boundary after the text preceding CURSOR.
 An observer working on plain buffer positions needs no conversion."
   (or (emacsvox-terminal--call :cursor-end cursor) (+ 0 cursor)))
 
-(defun emacsvox-eat--visible-output (begin end room)
+(defun emacsvox-terminal--visible-output (begin end room)
   "Return (TEXT . TRUNCATED) for at most ROOM visible characters in BEGIN..END.
 Check soft breaks at buffer positions before removing wide glyph padding.
 A piece of ordinary output stays within one row.  Prompts can span rows."
@@ -261,27 +261,27 @@ A piece of ordinary output stays within one row.  Prompts can span rows."
                ;; copying an unbounded prompt or an oversized terminal row.
                (limit (min end (+ start (* 2 (- room length)))))
                (newline (search-forward "\n" limit 'move))
-               (stop (if (and newline (emacsvox-eat--output-wrap-p (1- newline) nil))
+               (stop (if (and newline (emacsvox-terminal--output-wrap-p (1- newline) nil))
                          (1- newline) (point)))
-               (piece (car (emacsvox-eat--display-content start stop nil))))
+               (piece (car (emacsvox-terminal--display-content start stop nil))))
           (push piece pieces)
           (cl-incf length (length piece))))
       (let ((text (apply #'concat (nreverse pieces))))
         (cons (if (> length room) (substring text 0 room) text)
               (or (> length room) (< (point) end)))))))
 
-(defun emacsvox-eat--output-wrap-p (newline width)
+(defun emacsvox-terminal--output-wrap-p (newline width)
   "Does NEWLINE mark a soft wrap at WIDTH in this terminal?"
   (emacsvox-terminal--call :wrap newline width))
 
-(defun emacsvox-eat--forward-output-line (limit width)
+(defun emacsvox-terminal--forward-output-line (limit width)
   "Move past one hard line break by LIMIT, ignoring soft wraps at WIDTH.
 Return non-nil if a complete line was found."
   (cl-loop while (and (< (point) limit) (search-forward "\n" limit t))
-           unless (emacsvox-eat--output-wrap-p (1- (point)) width)
+           unless (emacsvox-terminal--output-wrap-p (1- (point)) width)
            return t))
 
-(defun emacsvox-eat--cursor-coordinates (cursor beginning end)
+(defun emacsvox-terminal--cursor-coordinates (cursor beginning end)
   "Return zero-based cursor coordinates for CURSOR in BEGINNING..END."
   (when (and cursor (<= beginning cursor) (<= cursor end))
     (save-restriction
@@ -297,14 +297,14 @@ Return non-nil if a complete line was found."
 CURSOR is a buffer position.  COORDINATES are zero-based row and column,
 SIZE is columns and rows.  Preserve cursor SHAPE, ALTERNATE, TITLE, prompt
 STATUS and whether the cursor is PAST-MARGIN without retaining markers."
-  (let* ((content (emacsvox-eat--display-content beginning end cursor))
+  (let* ((content (emacsvox-terminal--display-content beginning end cursor))
          (text (car content)))
-    (list :generation emacsvox-eat--generation
-          :style-version emacsvox-eat--style-signature-version
+    (list :generation emacsvox-terminal--generation
+          :style-version emacsvox-terminal--style-signature-version
           :display-beginning beginning
           :display-end end
           :text text
-          :rows (emacsvox-eat--split-screen-rows text)
+          :rows (emacsvox-terminal--split-screen-rows text)
           :styles (nth 1 content)
           :cursor-offset (nth 2 content)
           :cursor-past-margin past-margin
@@ -314,52 +314,52 @@ STATUS and whether the cursor is PAST-MARGIN without retaining markers."
           :size (cons (car size) (cdr size))
           :alternate-screen alternate
           :prompt-status status
-          :prompt-result-serial emacsvox-eat--prompt-result-serial
-          :title (emacsvox-eat--sanitize-metadata-value title)
-          :cwd (emacsvox-eat--sanitize-metadata-value default-directory))))
+          :prompt-result-serial emacsvox-terminal--prompt-result-serial
+          :title (emacsvox-terminal--sanitize-metadata-value title)
+          :cwd (emacsvox-terminal--sanitize-metadata-value default-directory))))
 
-(defun emacsvox-eat--capture-screen ()
+(defun emacsvox-terminal--capture-screen ()
   "Capture a data-only view through the current terminal adapter."
   (emacsvox-terminal--call :capture))
 
-(defvar-local emacsvox-eat--outer-screen nil
+(defvar-local emacsvox-terminal--outer-screen nil
   "Redacted full display for explicit review when automatic speech uses a pane.")
 
-(defvar-local emacsvox-eat--screen-snapshot nil
-  "Most recent public-API snapshot of the visible EAT screen.")
+(defvar-local emacsvox-terminal--screen-snapshot nil
+  "Most recent public-API snapshot of the visible terminal screen.")
 
-(defun emacsvox-eat--publish-views (active outer)
+(defun emacsvox-terminal--publish-views (active outer)
   "Publish ACTIVE and its corresponding OUTER display together for review.
 OUTER is nil when the application occupies the full captured display."
-  (setq emacsvox-eat--outer-screen outer
-        emacsvox-eat--screen-snapshot active))
+  (setq emacsvox-terminal--outer-screen outer
+        emacsvox-terminal--screen-snapshot active))
 
-(defun emacsvox-eat--refine-view (property value)
+(defun emacsvox-terminal--refine-view (property value)
   "Associate PROPERTY and VALUE with the active view, keeping earlier views intact."
-  (emacsvox-eat--publish-views
-   (plist-put (copy-sequence emacsvox-eat--screen-snapshot) property value)
-   emacsvox-eat--outer-screen))
+  (emacsvox-terminal--publish-views
+   (plist-put (copy-sequence emacsvox-terminal--screen-snapshot) property value)
+   emacsvox-terminal--outer-screen))
 
-(defun emacsvox-eat--capture-view ()
+(defun emacsvox-terminal--capture-view ()
   "Return the current active view without replacing retained review data."
-  (plist-get (emacsvox-eat--layout-views (emacsvox-eat--capture-screen)) :active))
+  (plist-get (emacsvox-terminal--layout-views (emacsvox-terminal--capture-screen)) :active))
 
-(defvar-local emacsvox-eat--review-buffer nil
+(defvar-local emacsvox-terminal--review-buffer nil
   "Read-only buffer holding this terminal's explicitly frozen screen review.")
 
-(defun emacsvox-eat--review-buffer-for-source ()
+(defun emacsvox-terminal--review-buffer-for-source ()
   "Find or create the frozen review belonging to this terminal."
-  (unless (buffer-live-p emacsvox-eat--review-buffer)
-    (setq emacsvox-eat--review-buffer
+  (unless (buffer-live-p emacsvox-terminal--review-buffer)
+    (setq emacsvox-terminal--review-buffer
           (generate-new-buffer (format "*%s Review: %s*" (emacsvox-terminal--name) (buffer-name)))))
-  emacsvox-eat--review-buffer)
+  emacsvox-terminal--review-buffer)
 
-(defun emacsvox-eat--kill-review-buffer (&optional closing)
+(defun emacsvox-terminal--kill-review-buffer (&optional closing)
   "Release and kill this terminal's review when its display is discarded.
 If CLOSING is already being killed, detach just that review."
-  (when (or (not closing) (eq closing emacsvox-eat--review-buffer))
-    (let ((review emacsvox-eat--review-buffer))
-      (setq emacsvox-eat--review-buffer nil)
+  (when (or (not closing) (eq closing emacsvox-terminal--review-buffer))
+    (let ((review emacsvox-terminal--review-buffer))
+      (setq emacsvox-terminal--review-buffer nil)
       (when (and (not closing) (buffer-live-p review)) (kill-buffer review)))))
 
 (provide 'emacsvox-terminal-capture)

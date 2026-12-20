@@ -17,7 +17,7 @@ The fixture supplies the caller.  It need not guess the running program."
            (let ((direct (not (plist-get screen :alternate-screen))))
              (list :operation 'submit :track t :origin screen :timeout 'completion
                    :before (list :kind 'sample-repl :direct direct
-                                 :area (emacsvox-eat--application-area screen direct))))))
+                                 :area (emacsvox-terminal--application-area screen direct))))))
        (resolve (action screen _now)
          (let* ((before (plist-get action :before))
                 (origin (plist-get action :origin))
@@ -26,10 +26,10 @@ The fixture supplies the caller.  It need not guess the running program."
                 (rows (plist-get screen :rows))
                 (end (plist-get screen :cursor-row))
                 (line (and end (nth end rows))))
-           (when (emacsvox-eat--same-area-p (plist-get before :area)
-                               (emacsvox-eat--application-area screen (plist-get before :direct)))
+           (when (emacsvox-terminal--same-area-p (plist-get before :area)
+                               (emacsvox-terminal--application-area screen (plist-get before :direct)))
              (when (or returning (equal (nth start rows) (nth start (plist-get origin :rows))))
-               (if (and (emacsvox-eat--visible-cursor-p screen)
+               (if (and (emacsvox-terminal--visible-cursor-p screen)
                         (or (equal line primary) (equal line continuation))
                         (= (string-width line) (plist-get screen :cursor-column))
                         (or returning (< start end)))
@@ -38,7 +38,7 @@ The fixture supplies the caller.  It need not guess the running program."
                                           '(selection continuation "Continuation")))))
                      (when (and (not returning) (< (1+ start) end))
                        (push (list 'output 'collected-output
-                                   (emacsvox-eat--list-slice rows (1+ start) end))
+                                   (emacsvox-terminal--list-slice rows (1+ start) end))
                              results))
                      (list :outcome 'results :results results))
                  '(:outcome waiting)))))))
@@ -50,8 +50,8 @@ The fixture supplies the caller.  It need not guess the running program."
     (dolist (sample '((">>> " "... " "if True:" "NameError: missing")
                       ("db=> " "db-> " "SELECT" "ERROR: syntax")))
       (pcase-let* ((`(,primary ,continuation ,command ,failure) sample)
-                   (emacsvox-eat--readers
-                    (cons (emacsvox-eat-test--repl primary continuation) emacsvox-eat--readers))
+                   (emacsvox-terminal--readers
+                    (cons (emacsvox-eat-test--repl primary continuation) emacsvox-terminal--readers))
                    (emacsvox-eat-prompt-feedback 'text)
                    (input (concat primary command))
                    (echo (concat primary "example")))
@@ -75,7 +75,7 @@ The fixture supplies the caller.  It need not guess the running program."
 (ert-deftest emacsvox-eat-sample-repl-pager ()
   "Follow a query through the existing pager and back to the same prompt."
   (dolist (status '(nil "[0] 0:work*" "0 work"))
-    (let* ((emacsvox-eat--readers (cons (emacsvox-eat-test--repl "db=> " "db-> ") emacsvox-eat--readers))
+    (let* ((emacsvox-terminal--readers (cons (emacsvox-eat-test--repl "db=> " "db-> ") emacsvox-terminal--readers))
            (emacsvox-eat-prompt-feedback 'text)
            (input "db=> SELECT * FROM sample;")
            (first "one\ntwo\nthree\nfour")
@@ -223,8 +223,8 @@ The fixture supplies the caller.  It need not guess the running program."
                (concat "\e[2J\e[H" other "\e[6;1H[0] 0:work- 1:test*\e[1;7H")
                '(:wait 360) '(:speech "Window 1, test")
                (lambda ()
-                 (should-not (plist-get emacsvox-eat--screen-snapshot :reader-field))
-                 (should-not (plist-get emacsvox-eat--screen-snapshot :activity)))
+                 (should-not (plist-get emacsvox-terminal--screen-snapshot :reader-field))
+                 (should-not (plist-get emacsvox-terminal--screen-snapshot :activity)))
                '(:wait 4000) '(:speech) '(:sent "\rx\rq"))
          6)))))
 
@@ -240,9 +240,9 @@ The fixture supplies the caller.  It need not guess the running program."
            '(:wait 5) '(:key 32) "\e[Hfive\r\nsix\r\nseven\r\neight\r\n(END)"
            '(:wait 150) '(:speech "five\nsix\nseven\neight")
            (lambda ()
-             (let* ((activity (plist-get emacsvox-eat--screen-snapshot :activity))
+             (let* ((activity (plist-get emacsvox-terminal--screen-snapshot :activity))
                     (caller (plist-get activity :return-to)))
-               (should-not (plist-get emacsvox-eat--screen-snapshot :reader-field))
+               (should-not (plist-get emacsvox-terminal--screen-snapshot :reader-field))
                (should (eq (plist-get caller :kind) 'repl))
                (should-not (string-match-p (rx (or "example" "three" "seven"))
                                            (prin1-to-string caller)))))
@@ -279,14 +279,14 @@ The fixture supplies the caller.  It need not guess the running program."
                  (pcase event
                    ('stop (list '(:key 13)
                                 (lambda () (let ((this-command 'tts-stop))
-                                             (emacsvox-eat--before-command)))))
+                                             (emacsvox-terminal--before-command)))))
                    ('failure (list (lambda ()
                                      (eat-term-set-parameter
                                       eat-terminal 'input-function (lambda (&rest _) (error "Failed send")))
                                      (should-error (eat-self-input 1 13)))))
-                   ('mute (list '(:key 13) (lambda () (emacsvox-eat--set-alternate-policy 'output nil)))))
+                   ('mute (list '(:key 13) (lambda () (emacsvox-terminal--set-alternate-policy 'output nil)))))
                  (list "\r\nprivate result\r\n>>> " '(:wait 150)
-                       '(:speech) (lambda () (emacsvox-eat--set-alternate-policy 'output 'automatic))
+                       '(:speech) (lambda () (emacsvox-terminal--set-alternate-policy 'output 'automatic))
                        '(:wait 3500) '(:speech) (list :sent (if (eq event 'failure) "\rx" "\rx\r")))))))))
 
 (ert-deftest emacsvox-eat-interpreter-hidden-field ()
@@ -301,7 +301,7 @@ The fixture supplies the caller.  It need not guess the running program."
     (emacsvox-eat-test--interpreter
      status "python3"
      (list "\r\n\e[8m>>> \e[0m" '(:wait 350) '(:speech)
-           (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :reader-field)))
+           (lambda () (should-not (plist-get emacsvox-terminal--screen-snapshot :reader-field)))
            '(:sent "\r")))))
 
 (ert-deftest emacsvox-eat-interpreter-late-echo ()
@@ -332,7 +332,7 @@ The fixture supplies the caller.  It need not guess the running program."
    (list "\e[?1049h\e[6;1H[0] 0:work*\e[Hhost$ pytho" '(:wait 100) '(:speech)
          '(:key ?n) '(:key 13) '(:wait 1500) "n\r\n"
          '(:wait 700) ">>> " '(:wait 120) '(:speech)
-         (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :reader-field)))
+         (lambda () (should-not (plist-get emacsvox-terminal--screen-snapshot :reader-field)))
          '(:sent "n\r"))))
 
 (ert-deftest emacsvox-eat-interpreter-late-script-name ()
@@ -340,7 +340,7 @@ The fixture supplies the caller.  It need not guess the running program."
   (emacsvox-eat-test--interpreter
    "[0] 0:work*" "python3"
    (list " script.py\r\n>>> " '(:wait 150) '(:speech)
-         (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :reader-field)))
+         (lambda () (should-not (plist-get emacsvox-terminal--screen-snapshot :reader-field)))
          "\r\nhost$ " '(:wait 150) '(:speech ">>> " "host$ ") '(:sent "\r"))))
 
 (ert-deftest emacsvox-eat-interpreter-cancel-and-exit ()
@@ -384,7 +384,7 @@ The fixture supplies the caller.  It need not guess the running program."
          '(:key ?x) "x" '(:wait 100) '(:speech ?x)
          '(:key left) "\e[D" '(:wait 140) '(:speech "x")
          '(:key 4) "\e[K" '(:wait 150) '(:speech deletion ?x)
-         (lambda () (should-not emacsvox-eat--activity-action))
+         (lambda () (should-not emacsvox-terminal--activity-action))
          '(:sent "\rx\e[D\C-d"))))
 
 (ert-deftest emacsvox-eat-interpreter-nonpager ()
@@ -394,7 +394,7 @@ The fixture supplies the caller.  It need not guess the running program."
    (list "\r\n>>> " '(:wait 120) '(:speech "Python")
          '(:key ?x) "x" '(:wait 120) '(:speech ?x)
          '(:key 13) "\r\nwaiting\r\n:" '(:wait 300) '(:speech "waiting")
-         (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :activity)))
+         (lambda () (should-not (plist-get emacsvox-terminal--screen-snapshot :activity)))
          '(:sent "\rx\r"))
    5))
 

@@ -27,7 +27,7 @@
 
 (ert-deftest emacsvox-eat-alternate-output-after-clear ()
   "Announce the returning prompt once, even when clear erases its own echo."
-  (let ((emacsvox-eat--alternate-screen-editing t)
+  (let ((emacsvox-terminal--alternate-screen-editing t)
         (submit-line (lambda ()
                        (eat-line-mode)
                        (goto-char (point-max))
@@ -125,7 +125,7 @@
           (list (concat response "\r\nhost$ ") '(:wait 110)
                 (list :speech (string-join lines "\n") "host$ ")))
         (list (lambda ()
-                (should (equal (seq-subseq (plist-get emacsvox-eat--screen-snapshot :rows) 1 9)
+                (should (equal (seq-subseq (plist-get emacsvox-terminal--screen-snapshot :rows) 1 9)
                                padded)))
               '(:sent "\r")))))))
 
@@ -161,17 +161,17 @@
     (emacsvox-eat-test--replay
      40 6
      (list "\e[?1049h\e[6;1H[0] 0:bash*\e[Hhost$ " '(:wait 100) '(:speech)
-           (lambda () (emacsvox-eat--set-alternate-policy 'editing nil))
+           (lambda () (emacsvox-terminal--set-alternate-policy 'editing nil))
            '(:key ?x) "x" '(:wait 100) '(:speech)
            '(:key ?\r) "\r\nreply\r\nhost$ " '(:wait 100) '(:speech "reply" "host$ ")
-           (lambda () (emacsvox-eat--set-alternate-policy 'editing 'automatic)
-             (emacsvox-eat--set-alternate-policy 'output nil))
+           (lambda () (emacsvox-terminal--set-alternate-policy 'editing 'automatic)
+             (emacsvox-terminal--set-alternate-policy 'output nil))
            '(:key ?y) "y" '(:wait 100) '(:speech ?y)
            '(:key ?\r) "\r\nquiet\r\nhost$ " '(:wait 100) '(:speech)
            "\e[2J\e[Hhost$ " '(:wait 100)
            '(:key ?z) "z" '(:wait 100) '(:speech)
-           (lambda () (emacsvox-eat--set-alternate-policy 'editing t)
-             (emacsvox-eat--set-alternate-policy 'output t))
+           (lambda () (emacsvox-terminal--set-alternate-policy 'editing t)
+             (emacsvox-terminal--set-alternate-policy 'output t))
            '(:key ?a) "a" '(:wait 100) '(:speech ?a)
            '(:key ?\r) "\r\nreply\r\nhost$ " '(:wait 100) '(:speech "reply" "host$ ")
            '(:sent "x\ry\rza\r")))))
@@ -195,7 +195,7 @@
       (:wait 100) (:speech "done" "host$ ")
       "clear" (:wait 100) (:key ?\r) "\e[2;1H\e[Jhost$" (:wait 100) (:speech)
       " " (:wait 100) (:speech "host$ ") "cd sr" (:wait 100))
-    (list (lambda () (setq emacsvox-eat--alternate-screen-editing t)))
+    (list (lambda () (setq emacsvox-terminal--alternate-screen-editing t)))
     '((:key ?\t) "\e[H[0] 0:bash* 12:02\e[2;12Hc/"
       (:wait 100) (:speech "src/") (:sent "\r\r\t")))))
 
@@ -217,7 +217,7 @@
            (append
             (emacsvox-eat-test--shell-start "" "[0] 0:bash* 12:00" top)
             (list (lambda ()
-                    (setq-local emacsvox-eat--alternate-screen-editing t
+                    (setq-local emacsvox-terminal--alternate-screen-editing t
                                 emacsvox-character-echo t)))
             (edit ?x "12:01" 7 "x" '(:speech ?x))
             (edit 'left "12:02" 8 "\b" '(:speech "x"))
@@ -231,7 +231,7 @@
    (append
     (emacsvox-eat-test--shell-start "" "[0] 0:bash*")
     (list (lambda ()
-            (setq-local emacsvox-eat--alternate-screen-editing t
+            (setq-local emacsvox-terminal--alternate-screen-editing t
                         emacsvox-character-echo t)))
     '((:key ?x) "\e[6;1H[0] 1:bash*\e[1;7Hx" (:wait 100) (:speech "Window 1, bash")
       (:key ?y) "y" (:wait 100) (:speech ?y)
@@ -247,7 +247,7 @@
        40 6
        (append
         (emacsvox-eat-test--shell-start (if tab "cd sr" "run") (car pair))
-        (list (lambda () (setq emacsvox-eat--alternate-screen-editing t))
+        (list (lambda () (setq emacsvox-terminal--alternate-screen-editing t))
               (if tab '(:key ?\t) '(:key ?\r))
               (concat "\e[6;1H" (emacsvox-eat-test--status-row (cadr pair))
                       (if tab "\e[1;12Hc/" "\e[2;1Hother window\r\nhost$ "))
@@ -378,7 +378,7 @@
   (should-not (emacsvox-eat-test--alternate-output "host$ check" "\r\nReady? "))
   (should-not (emacsvox-eat-test--alternate-output "Notes" 'return "\r\nReady? "))
   (should-not (emacsvox-eat-test--alternate-output
-               "host$ check" (lambda () (setq emacsvox-eat--alternate-screen-output nil))
+               "host$ check" (lambda () (setq emacsvox-terminal--alternate-screen-output nil))
                'return "\r\nReady? ")))
 
 (ert-deftest emacsvox-eat-alternate-question-review ()
@@ -432,10 +432,10 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
       (list '(:key ?\r) "\r\nChecking\r\n" '(:wait 440) '(:speech "Checking")
             "Continue? " '(:wait 150)
             (list :speech (concat "Continue?" (unless status " ")))
-            (lambda () (should (equal (emacsvox-eat--review-status) "Continue?")))
+            (lambda () (should (equal (emacsvox-terminal--review-status) "Continue?")))
             '(:key ?\r) "\r\nDone\r\nhost$ " '(:wait 200)
             (if status '(:speech "Done" "host$ ") '(:speech "Done\nhost$ "))
-            (lambda () (should-not (equal (emacsvox-eat--review-status) "Continue?")))
+            (lambda () (should-not (equal (emacsvox-terminal--review-status) "Continue?")))
             '(:sent "\r\r"))))))
 
 (ert-deftest emacsvox-eat-running-output-after-answer ()
@@ -519,9 +519,9 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
     (emacsvox-eat-test--running-shell
      9 status 'all
      (list "\r\nStarted\r\n" '(:wait 400) '(:speech "Started")
-           "Pending\r\n" (lambda () (emacsvox-eat--set-alternate-policy 'output nil))
+           "Pending\r\n" (lambda () (emacsvox-terminal--set-alternate-policy 'output nil))
            '(:wait 400) '(:speech) "Muted\r\n" '(:wait 400) '(:speech)
-           (lambda () (emacsvox-eat--set-alternate-policy 'output 'automatic))
+           (lambda () (emacsvox-terminal--set-alternate-policy 'output 'automatic))
            "host$ " '(:wait 300) '(:speech) '(:sent "\r")))))
 
 (ert-deftest emacsvox-eat-running-output-keeps-question-on-progress-row ()
@@ -826,12 +826,12 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
 (ert-deftest emacsvox-eat-alternate-question-scope ()
   "Respect output policy, interruption, concealment and the owning program."
   (dolist (mode (list (lambda () (setq emacsvox-eat-autospeak nil))
-                      (lambda () (setq emacsvox-eat--alternate-screen-output nil))
-                      (lambda () (setq emacsvox-eat--secure-input-active-p t))
-                      (lambda () (setq emacsvox-eat--interpretation-paused t))))
+                      (lambda () (setq emacsvox-terminal--alternate-screen-output nil))
+                      (lambda () (setq emacsvox-terminal--secure-input-active-p t))
+                      (lambda () (setq emacsvox-terminal--interpretation-paused t))))
     (should-not (emacsvox-eat-test--alternate-output "host$ check" mode 'return "\r\nReady? ")))
   (should-not (emacsvox-eat-test--alternate-output
-               "host$ check" 'return #'emacsvox-eat--interrupt-interaction "\r\nReady? "))
+               "host$ check" 'return #'emacsvox-terminal--interrupt-interaction "\r\nReady? "))
   (should-not (emacsvox-eat-test--alternate-output
                "host$ check" 'return "\r\nReady? \e[8mhidden\e[m"))
   (should-not (emacsvox-eat-test--alternate-output
@@ -943,7 +943,7 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
                  "$ echo hello" (lambda () (setq emacsvox-eat-autospeak nil))
                  'return reply))
     (should-not (emacsvox-eat-test--alternate-output
-                 "$ echo hello" (lambda () (setq emacsvox-eat--alternate-screen-output nil))
+                 "$ echo hello" (lambda () (setq emacsvox-terminal--alternate-screen-output nil))
                  'return reply))))
 
 (ert-deftest emacsvox-eat-alternate-output-follows-one-scrolling-shell ()
@@ -1029,13 +1029,13 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
            (list (lambda () (eat-self-input 1 ?x))
                  (lambda () (eat-term-send-string-as-yank eat-terminal "next"))
                  (lambda () (let ((emacsvox-eat-autospeak nil))
-                              (emacsvox-eat--check-foreground)))
-                 (lambda () (cl-letf (((symbol-function 'emacsvox-eat--foreground-p)
+                              (emacsvox-terminal--check-foreground)))
+                 (lambda () (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p)
                                       (lambda () nil)))
-                              (emacsvox-eat--check-foreground)))
+                              (emacsvox-terminal--check-foreground)))
                  (lambda () (eat-term-resize eat-terminal 50 6))
-                 (lambda () (emacsvox-eat--set-application-profile 'vim)
-                   (emacsvox-eat--set-application-profile 'terminal))))
+                 (lambda () (emacsvox-terminal--set-application-profile 'vim)
+                   (emacsvox-terminal--set-application-profile 'terminal))))
     (should-not (emacsvox-eat-test--alternate-output
                  "$ run" 'return cancel "\r\nlate\r\n$ ")))
   (emacsvox-eat-test--alternate-output
@@ -1043,10 +1043,10 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
    (lambda ()
      (should (emacsvox-eat-toggle-alternate-screen-output 1))
      (should-not (emacsvox-eat-toggle-alternate-screen-output 0))
-     (should-not emacsvox-eat--alternate-submission)
+     (should-not emacsvox-terminal--alternate-submission)
      (should (emacsvox-eat-toggle-alternate-screen-output))
-     (emacsvox-eat--advance-generation)
-     (should (eq emacsvox-eat--alternate-screen-output 'automatic)))))
+     (emacsvox-terminal--advance-generation)
+     (should (eq emacsvox-terminal--alternate-screen-output 'automatic)))))
 
 (ert-deftest emacsvox-eat-direct-shell-clear-across-height-change ()
   "Another window can shrink the terminal while clear is answering."
@@ -1112,7 +1112,7 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
   (should (equal (emacsvox-eat-test--alternate-output
                   "desk$ run" 'return "\r\nsame\r\nsame\r\ndesk$ ")
                  '("same\nsame" "desk$ ")))
-  (let ((emacsvox-eat--maximum-output-lines 1))
+  (let ((emacsvox-terminal--maximum-output-lines 1))
     (should (equal (emacsvox-eat-test--alternate-output
                     "$ run" 'return "\r\nfirst\r\nsecond\r\nthird\r\n$ ")
                    '("first\n2 additional lines not spoken" "$ ")))))
@@ -1195,12 +1195,12 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
          (eat-term-set-parameter eat-terminal 'input-function
                                  (lambda (_ text) (push text sent)))
          (pcase case
-           ('off (setq emacsvox-eat--alternate-screen-output nil))
-           ('automatic (setq emacsvox-eat--alternate-screen-output 'automatic))
-           ('interpreter (emacsvox-eat--refine-view :reader-field '(:kind repl :prefix "lab=> ")))
+           ('off (setq emacsvox-terminal--alternate-screen-output nil))
+           ('automatic (setq emacsvox-terminal--alternate-screen-output 'automatic))
+           ('interpreter (emacsvox-terminal--refine-view :reader-field '(:kind repl :prefix "lab=> ")))
            ('review (goto-char (point-min)))
            ('draft (save-excursion (goto-char (point-max)) (insert "draft")))
-           ('protected (setq emacsvox-eat--output-skip-row-p 'protected)))
+           ('protected (setq emacsvox-terminal--output-skip-row-p 'protected)))
          (let ((start (point)))
            (condition-case nil
                (pcase case
@@ -1254,7 +1254,7 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
                   (should
                    (emacsvox-eat-test--wait-until
                     process
-                    (lambda () (null emacsvox-eat--quiescence-timer))))
+                    (lambda () (null emacsvox-terminal--quiescence-timer))))
                   (setq submissions nil)
                   (let ((typed ""))
                     (dolist
@@ -1272,7 +1272,7 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
                   (should
                    (emacsvox-eat-test--wait-until
                     process
-                    (lambda () (null emacsvox-eat--quiescence-timer))))
+                    (lambda () (null emacsvox-terminal--quiescence-timer))))
                   (setq submissions nil)
                   ;; Submit immediately after the final echoed character, as a
                   ;; person normally does when finishing a command.
@@ -1292,8 +1292,8 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
                       (and
                        (string-suffix-p
                         "EATERR> " (emacsvox-eat-test--screen-text))
-                       (null emacsvox-eat--quiescence-timer)))))
-                  (should (emacsvox-eat--following-live-p))
+                       (null emacsvox-terminal--quiescence-timer)))))
+                  (should (emacsvox-terminal--following-live-p))
                   (should
                    (equal
                     (mapcar #'car submissions)
@@ -1502,8 +1502,8 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
 (ert-deftest emacsvox-eat-running-output-ordered-limits ()
   "Preserve duplicate lines and long words across groups, bounding floods."
   (let ((emacsvox-eat-running-output 'all)
-        (emacsvox-eat--maximum-output-lines 2)
-        (emacsvox-eat--maximum-output-characters 6))
+        (emacsvox-terminal--maximum-output-lines 2)
+        (emacsvox-terminal--maximum-output-characters 6))
     (should (equal (emacsvox-eat-test--rendered-burst
                     '("\r\none\r\naa\r\naa\r\nabcdefgh\r\nend\r\n"))
                    '("one\naa" "aa" "abcdef" "gh\nend"))))

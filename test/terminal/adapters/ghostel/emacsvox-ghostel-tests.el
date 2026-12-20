@@ -55,7 +55,7 @@
                     (lambda (pos) (previous-single-property-change pos 'ghostel-prompt nil 1)))
                    ((symbol-function 'ghostel--prompt-end)
                     (lambda (pos) (next-single-property-change pos 'ghostel-prompt nil (point-max))))
-                   ((symbol-function 'emacsvox-eat--submit)
+                   ((symbol-function 'emacsvox-terminal--submit)
                     (lambda (text &rest _)
                       (setq emacsvox-ghostel-test--speech
                             (append emacsvox-ghostel-test--speech (list text))))))
@@ -74,10 +74,10 @@
         ghostel--cursor-pos (cons (current-column)
                                   (count-lines emacsvox-ghostel-test--begin (pos-bol))))
   (emacsvox-ghostel--after-redraw (current-buffer))
-  (when (timerp emacsvox-eat--quiescence-timer)
-    (cancel-timer emacsvox-eat--quiescence-timer))
-  (emacsvox-eat--finish-quiescence
-   (current-buffer) emacsvox-eat--generation emacsvox-eat--update-serial))
+  (when (timerp emacsvox-terminal--quiescence-timer)
+    (cancel-timer emacsvox-terminal--quiescence-timer))
+  (emacsvox-terminal--finish-quiescence
+   (current-buffer) emacsvox-terminal--generation emacsvox-terminal--update-serial))
 
 (ert-deftest emacsvox-ghostel-rendered-viewport ()
   "Review the grid, preserving wraps, real coordinates and hidden cursor state."
@@ -87,25 +87,25 @@
           ghostel--cursor-pos '(2 . 1) ghostel--cursor-style nil
           emacsvox-ghostel-test--alternate t)
     (goto-char 1)
-    (let ((view (emacsvox-eat--capture-screen)))
+    (let ((view (emacsvox-terminal--capture-screen)))
       (should (equal '("abc" "def") (plist-get view :rows)))
-      (should (string= "abcdef" (car (emacsvox-eat--visible-output 5 12 12))))
+      (should (string= "abcdef" (car (emacsvox-terminal--visible-output 5 12 12))))
       (should (eq :invisible (plist-get view :cursor-type)))
       (should (= 1 (plist-get view :cursor-row)))
       (should (= 2 (plist-get view :cursor-column)))
       (should (plist-get view :alternate-screen))
-      (should-not (emacsvox-eat--following-live-p))
+      (should-not (emacsvox-terminal--following-live-p))
       (should (= 1 (point)))
       (goto-char 11)
-      (should (emacsvox-eat--following-live-p)))))
+      (should (emacsvox-terminal--following-live-p)))))
 
 (ert-deftest emacsvox-ghostel-rendered-face-traits ()
   "Interpret Ghostel's named faces only in the terminal that supplied them."
   (let ((face '(:faces (ghostel-italic ghostel-bold) :attributes ((:inverse-video . t)))))
     (emacsvox-ghostel-test--terminal
-      (should (equal '(bold italic inverse-like) (emacsvox-eat--style-traits face nil nil))))
+      (should (equal '(bold italic inverse-like) (emacsvox-terminal--style-traits face nil nil))))
     (with-temp-buffer
-      (should (equal '(inverse-like) (emacsvox-eat--style-traits face nil nil))))))
+      (should (equal '(inverse-like) (emacsvox-terminal--style-traits face nil nil))))))
 
 (ert-deftest emacsvox-ghostel-marked-prompt ()
   "Say a fresh identical prompt after clear once, excluding pending input."
@@ -129,7 +129,7 @@
       (emacsvox-ghostel-test--paint prompt)
       (setq ghostel--term-rows 5)
       (emacsvox-ghostel-test--paint "     ")
-      (should (equal "lab$ " (car (plist-get emacsvox-eat--screen-snapshot :rows))))
+      (should (equal "lab$ " (car (plist-get emacsvox-terminal--screen-snapshot :rows))))
       (setq emacsvox-ghostel-test--mark (list 'resize))
       (emacsvox-ghostel-test--paint prompt)
       (should (equal '("lab$ ") emacsvox-ghostel-test--speech))
@@ -159,7 +159,7 @@
              "\nline one\nline two\n" (propertize "lab$ " 'ghostel-prompt t)))
     (should (equal '("line one\nline two" "Shell command failed" "lab$ ")
                    emacsvox-ghostel-test--speech))
-    (should (eq 'failure (plist-get emacsvox-eat--screen-snapshot :prompt-status)))))
+    (should (eq 'failure (plist-get emacsvox-terminal--screen-snapshot :prompt-status)))))
 
 (ert-deftest emacsvox-ghostel-command-status-needs-a-start ()
   "Read a new prompt after cancellation or empty Return without a false result."
@@ -191,7 +191,7 @@
     (setq ghostel--input-mode 'line
           ghostel--cursor-pos '(0 . 1)
           emacsvox-ghostel-test--cursor (point))
-    (let ((view (emacsvox-eat--capture-screen)))
+    (let ((view (emacsvox-terminal--capture-screen)))
       (should (equal "visible\n" (plist-get view :text)))
       (should (= (length "visible\n") (plist-get view :cursor-offset))))))
 
@@ -257,8 +257,8 @@
   (emacsvox-ghostel-test--terminal
     (setq ghostel--password-mode-p t)
     (emacsvox-ghostel-test--paint "Password: ")
-    (emacsvox-eat--discard-automatic-feedback)
-    (should-not emacsvox-eat--output-frontier)
+    (emacsvox-terminal--discard-automatic-feedback)
+    (should-not emacsvox-terminal--output-frontier)
     (setq-local ghostel--password-mode-p nil
                 ghostel--password-handled-cursor ghostel--cursor-pos)
     (save-window-excursion
@@ -266,7 +266,7 @@
         (switch-to-buffer "*scratch*")
         (with-current-buffer source
           (emacsvox-ghostel--after-password)
-          (should-not emacsvox-eat--output-frontier))))
+          (should-not emacsvox-terminal--output-frontier))))
     (emacsvox-ghostel--after-password)
     (setq emacsvox-ghostel-test--mark (list 'new))
     (emacsvox-ghostel-test--paint
@@ -292,10 +292,10 @@
   (emacsvox-ghostel-test--terminal
     (let ((last-command-event 'up) (sent 0))
       (should (= 1 (emacsvox-ghostel--input (lambda () (cl-incf sent)))))
-      (should (eq 'up (plist-get emacsvox-eat--recent-navigation-intent :direction)))
+      (should (eq 'up (plist-get emacsvox-terminal--recent-navigation-intent :direction)))
       (setq ghostel--input-mode 'copy last-command-event 'down)
       (should (= 2 (emacsvox-ghostel--input (lambda () (cl-incf sent)))))
-      (should (eq 'up (plist-get emacsvox-eat--recent-navigation-intent :direction))))))
+      (should (eq 'up (plist-get emacsvox-terminal--recent-navigation-intent :direction))))))
 
 (ert-deftest emacsvox-ghostel-review-names-its-source ()
   "Both live and frozen layout review identify the source emulator."
@@ -318,26 +318,26 @@
     (setq-local major-mode 'ghostel-mode)
     (emacsvox-ghostel--setup)
     (should (emacsvox-terminal--attached-p emacsvox-ghostel--adapter))
-    (should (emacsvox-eat--terminal-buffer-p))
+    (should (emacsvox-terminal--buffer-p))
     (should-not (emacsvox-terminal--live-p))
     (should-not (emacsvox-terminal--cursor))
     (should-not (emacsvox-terminal--alternate-p))
-    (should-not (emacsvox-eat--capture-screen))
+    (should-not (emacsvox-terminal--capture-screen))
     (should-not (emacsvox-terminal--call :paste-bounds))))
 
 (ert-deftest emacsvox-ghostel-independent-sessions ()
   "An EAT reload preserves Ghostel, and a new bridge drops old results."
   (require 'emacsvox-eat)
   (emacsvox-ghostel-test--terminal
-    (let ((generation emacsvox-eat--generation))
+    (let ((generation emacsvox-terminal--generation))
       (emacsvox-eat--invalidate-all-buffer-state)
-      (should (= generation emacsvox-eat--generation))
+      (should (= generation emacsvox-terminal--generation))
       (emacsvox-ghostel--started (current-buffer))
       (emacsvox-ghostel--finished (current-buffer) 1)
       (emacsvox-ghostel--end-bridge)
       (should (eq (current-buffer) (emacsvox-ghostel--bridge (current-buffer))))
-      (should (< generation emacsvox-eat--generation))
-      (should-not (plist-get (emacsvox-eat--capture-screen) :prompt-status))
+      (should (< generation emacsvox-terminal--generation))
+      (should-not (plist-get (emacsvox-terminal--capture-screen) :prompt-status))
       (should-not emacsvox-ghostel-test--speech))))
 
 (defun emacsvox-ghostel-test--report (state &rest attributes)
@@ -390,9 +390,9 @@
       (if (memq mode '(off milestones))
           (should-not emacsvox-terminal--program-timer)
         (let ((interval (- (float-time (timer--time emacsvox-terminal--program-timer))
-                           emacsvox-eat--last-status-spoken-at)))
+                           emacsvox-terminal--last-status-spoken-at)))
           (should (< (abs (- interval (if (eq mode 'periodic) 10 0.5))) 0.1))))
-      (should (equal (emacsvox-eat--review-status) "42 percent"))
+      (should (equal (emacsvox-terminal--review-status) "42 percent"))
       (emacsvox-ghostel-test--report 'blocked :kind 'permission)
       (emacsvox-ghostel-test--settle-report)
       (should (equal emacsvox-ghostel-test--speech
@@ -406,17 +406,17 @@
     (emacsvox-ghostel-test--settle-report)
     (emacsvox-ghostel-test--report 'working :progress 20)
     (should emacsvox-terminal--program-timer)
-    (emacsvox-eat--set-progress-policy 'interval 30)
+    (emacsvox-terminal--set-progress-policy 'interval 30)
     (should emacsvox-terminal--program-timer)
-    (emacsvox-eat--set-progress-policy 'progress 'periodic)
+    (emacsvox-terminal--set-progress-policy 'progress 'periodic)
     (should-not emacsvox-terminal--program-timer)
     (emacsvox-ghostel-test--report 'working :progress 28)
     (should emacsvox-terminal--program-timer)
-    (emacsvox-eat--set-progress-policy 'interval 2)
+    (emacsvox-terminal--set-progress-policy 'interval 2)
     (should-not emacsvox-terminal--program-timer)
-    (should (equal (emacsvox-eat--review-status) "28 percent"))
+    (should (equal (emacsvox-terminal--review-status) "28 percent"))
     (emacsvox-ghostel-test--report 'blocked :kind 'permission)
-    (emacsvox-eat--set-progress-policy 'progress 'off)
+    (emacsvox-terminal--set-progress-policy 'progress 'off)
     (emacsvox-ghostel-test--settle-report)
     (should (equal emacsvox-ghostel-test--speech '("10 percent" "Permission requested")))))
 
@@ -478,7 +478,7 @@
   (emacsvox-ghostel-test--terminal
     (let ((emacsvox-eat-verbosity 'terse)
           results)
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (text _facts _occasion &optional cue policy key)
                    (push (list text cue policy key) results))))
         (dolist (state '(working done blocked error))
@@ -487,7 +487,7 @@
         (should (equal (mapcar #'car results) '("Task failed" "Authentication required")))
         (should (equal (mapcar #'cadr results) '(warn-user ask-short-question)))
         (should (equal (mapcar (lambda (call) (nth 2 call)) results) '(ordered replaceable)))
-        (should (equal (nth 3 (cadr results)) (emacsvox-eat--terminal-delivery-key 'status)))))))
+        (should (equal (nth 3 (cadr results)) (emacsvox-terminal--delivery-key 'status)))))))
 
 (ert-deftest emacsvox-ghostel-program-speech-plans ()
   "Resolve the reported events through the speech rules before delivery."
@@ -519,9 +519,9 @@
       (delete-process first)
       (emacsvox-ghostel--exit (current-buffer) "unrecognised private text")
       (should (equal emacsvox-ghostel-test--speech '("Terminal process ended")))
-      (let ((generation emacsvox-eat--generation))
+      (let ((generation emacsvox-terminal--generation))
         (emacsvox-ghostel--exit (current-buffer) "finished\n")
-        (should (= generation emacsvox-eat--generation)))
+        (should (= generation emacsvox-terminal--generation)))
       (emacsvox-ghostel--start)
       (let ((second (emacsvox-ghostel-test--event-pipe)))
         (unwind-protect
@@ -530,7 +530,7 @@
               (emacsvox-ghostel-test--report 'done)
               (emacsvox-ghostel--exit (current-buffer) "finished\n")
               (should emacsvox-terminal--program-timer)
-              (should (eq emacsvox-eat--active-process second))
+              (should (eq emacsvox-terminal--active-process second))
               (should (equal emacsvox-ghostel-test--speech
                              '("Terminal process ended" "Terminal process restarted"))))
           (delete-process second))
@@ -594,10 +594,10 @@
     (should-not emacsvox-terminal--program-timer)
     (setq emacsvox-ghostel-test--speech nil)
     (emacsvox-ghostel-test--report 'error)
-    (let ((this-command 'tts-stop)) (emacsvox-eat--before-command))
+    (let ((this-command 'tts-stop)) (emacsvox-terminal--before-command))
     (should-not emacsvox-terminal--program-timer)
     (emacsvox-ghostel-test--report 'done)
-    (cl-letf (((symbol-function 'emacsvox-eat--origin-current-p) (lambda (_) nil)))
+    (cl-letf (((symbol-function 'emacsvox-terminal--origin-current-p) (lambda (_) nil)))
       (emacsvox-ghostel-test--settle-report))
     (emacsvox-ghostel-test--report 'working :progress 75)
     (let ((timer emacsvox-terminal--program-timer))
@@ -615,19 +615,19 @@
           (switch-to-buffer "*scratch*")
           (with-current-buffer source
             (emacsvox-ghostel-test--report 'error)
-            (should-not emacsvox-eat--background-output-timer)
+            (should-not emacsvox-terminal--background-output-timer)
             (setq-local emacsvox-eat-monitor-background-output t emacsvox-eat-autospeak nil)
             (emacsvox-ghostel-test--report 'working :progress 68)
-            (should-not emacsvox-eat--background-output-timer)
+            (should-not emacsvox-terminal--background-output-timer)
             (emacsvox-ghostel-test--report 'blocked :kind 'permission :app "Private" :msg "Send?")
-            (should (timerp emacsvox-eat--background-output-timer))
+            (should (timerp emacsvox-terminal--background-output-timer))
             (emacsvox-ghostel-test--paint "New output")
-            (let ((timer emacsvox-eat--background-output-timer))
+            (let ((timer emacsvox-terminal--background-output-timer))
               (cancel-timer timer)
               (apply (timer--function timer) (timer--args timer)))
             (should (equal cues '(more)))
             (should-not emacsvox-ghostel-test--speech)))
-        (emacsvox-eat--window-selection-changed (selected-window))
+        (emacsvox-terminal--window-selection-changed (selected-window))
         (should (equal emacsvox-ghostel-test--speech '("One unread terminal output burst")))
         (emacsvox-eat-speak-retained-status)
         (should (string-suffix-p "Private. Permission requested. Send?"
@@ -676,7 +676,7 @@
         (when (eq first 'display) (funcall report))
         (emacsvox-ghostel-test--settle-report)
         (should (equal emacsvox-ghostel-test--speech '("Ready\nPublish? ")))
-        (let ((status (emacsvox-eat--review-status)))
+        (let ((status (emacsvox-terminal--review-status)))
           (should (string-match-p "Destination is shared" status))
           (should (string-match-p (regexp-quote "Publish?") status)))
         (emacsvox-ghostel--started (current-buffer))
@@ -691,19 +691,19 @@
     (emacsvox-ghostel-test--report 'blocked :kind 'auth :app "Build" :msg "Sign in")
     (emacsvox-ghostel-test--settle-report)
     (should (equal emacsvox-ghostel-test--speech '("Publish? " "Authentication required")))
-    (should (equal (emacsvox-eat--review-status) "Build. Authentication required. Sign in"))))
+    (should (equal (emacsvox-terminal--review-status) "Build. Authentication required. Sign in"))))
 
 (ert-deftest emacsvox-ghostel-program-question-expires ()
   "A result replaces a question even if the program stopped waiting itself."
   (emacsvox-ghostel-test--terminal
     (emacsvox-ghostel--started (current-buffer))
     (emacsvox-ghostel-test--paint "Continue? ")
-    (should (equal "Continue?" (emacsvox-eat--review-status)))
+    (should (equal "Continue?" (emacsvox-terminal--review-status)))
     (emacsvox-ghostel--finished (current-buffer) 1)
     (setq emacsvox-ghostel-test--mark (list 'timeout))
     (emacsvox-ghostel-test--paint
      (concat "Continue? \nTimed out\n" (propertize "lab$ " 'ghostel-prompt t)))
-    (should (equal (emacsvox-eat--review-status) "Shell command failed"))
+    (should (equal (emacsvox-terminal--review-status) "Shell command failed"))
     (should (equal emacsvox-ghostel-test--speech
                    '("Continue? " "Timed out" "Shell command failed" "lab$ ")))))
 
@@ -723,11 +723,11 @@
     (emacsvox-ghostel-test--paint "Progress 35%")
     (emacsvox-ghostel-test--report 'working :progress 35 :app "Build")
     (emacsvox-ghostel-test--settle-report)
-    (should (equal (emacsvox-eat--review-status) "Build. 35 percent"))
+    (should (equal (emacsvox-terminal--review-status) "Build. 35 percent"))
     (emacsvox-ghostel-test--paint "Progress 44%")
     (emacsvox-ghostel-test--settle-report)
     (should (equal emacsvox-ghostel-test--speech '("35 percent")))
-    (should (equal (emacsvox-eat--review-status) "Build. 35 percent"))))
+    (should (equal (emacsvox-terminal--review-status) "Build. 35 percent"))))
 
 (ert-deftest emacsvox-ghostel-program-takes-over-progress ()
   "Keep one deadline when a program starts reporting its visible figure."
@@ -739,7 +739,7 @@
     (emacsvox-ghostel-test--report 'working :app "Build" :progress 38)
     (emacsvox-ghostel-test--settle-report)
     (emacsvox-ghostel-test--paint "Checking")
-    (should (equal (emacsvox-eat--review-status) "Build. 38 percent"))
+    (should (equal (emacsvox-terminal--review-status) "Build. 38 percent"))
     (should (equal emacsvox-ghostel-test--speech '("Downloading, 35 percent" "Checking")))))
 
 (ert-deftest emacsvox-ghostel-program-visible-reading-only ()
@@ -747,14 +747,14 @@
   (emacsvox-ghostel-test--terminal
     (emacsvox-ghostel-test--report 'working :app "Build")
     (emacsvox-ghostel-test--paint "Progress 35%")
-    (should (equal (emacsvox-eat--review-status) "Build. 35 percent"))
+    (should (equal (emacsvox-terminal--review-status) "Build. 35 percent"))
     (emacsvox-ghostel-test--report 'working :app "Build" :msg "Step A")
-    (should (equal (emacsvox-eat--review-status) "Build. 35 percent. Step A"))
+    (should (equal (emacsvox-terminal--review-status) "Build. 35 percent. Step A"))
     (emacsvox-ghostel-test--paint "Progress 56%")
     (should emacsvox-terminal--program-timer)
     (emacsvox-ghostel-test--paint "Finishing")
     (should-not emacsvox-terminal--program-timer)
-    (should (equal (emacsvox-eat--review-status) "Build. Working. Step A"))
+    (should (equal (emacsvox-terminal--review-status) "Build. Working. Step A"))
     (should (equal emacsvox-ghostel-test--speech '("35 percent" "Finishing")))))
 
 (provide 'emacsvox-ghostel-tests)

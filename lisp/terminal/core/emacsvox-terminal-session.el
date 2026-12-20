@@ -8,7 +8,7 @@
 
 ;; Author: T. V. Raman <tv.raman.tv@gmail.com>
 ;; Maintainer: Emacsvox contributors
-;; Keywords: Emacsvox,  Audio Desktop eat
+;; Keywords: Emacsvox, Audio Desktop, terminals
 ;; URL: https://github.com/bartbunting/emacsvox
 
 ;; This file is part of Emacsvox.
@@ -91,13 +91,13 @@ renderer face for speech.  Captured styles keep their original names.")
   "Whether the live terminal is displaying the alternate screen."
   (emacsvox-terminal--call :alternate))
 
-(defvar-local emacsvox-eat--generation 0
-  "Monotonic identity for the current EAT terminal presentation.")
+(defvar-local emacsvox-terminal--generation 0
+  "Monotonic identity for the current terminal presentation.")
 
-(defvar-local emacsvox-eat--update-serial 0
-  "Monotonic serial number for observed EAT screen updates.")
+(defvar-local emacsvox-terminal--update-serial 0
+  "Monotonic serial number for observed terminal screen updates.")
 
-(defvar-local emacsvox-eat--active-process nil
+(defvar-local emacsvox-terminal--active-process nil
   "Confirmed child or event pipe associated with the current terminal.")
 
 (defun emacsvox-terminal--process-result (process)
@@ -105,90 +105,90 @@ renderer face for speech.  Captured styles keep their original names.")
   (let ((status (process-status process)))
     (cons status (when (memq status '(exit signal)) (process-exit-status process)))))
 
-(defvar-local emacsvox-eat--exit-follow-window nil
+(defvar-local emacsvox-terminal--exit-follow-window nil
   "Window following the cursor before final output, or `review' if none.")
 
-(defvar-local emacsvox-eat--terminal-id nil
-  "Process-local integer used in replaceable EAT delivery keys.")
+(defvar-local emacsvox-terminal--id nil
+  "Process-local integer used in replaceable terminal delivery keys.")
 
-(defvar emacsvox-eat--next-terminal-id 0
-  "Next process-local identifier for an initialized EAT buffer.")
+(defvar emacsvox-terminal--next-terminal-id 0
+  "Next process-local identifier for an initialized terminal buffer.")
 
-(defvar-local emacsvox-eat--alternate-screen-editing 'automatic
+(defvar-local emacsvox-terminal--alternate-screen-editing 'automatic
   "Policy for alternate editing, automatic, t to opt in, or nil to opt out.")
 
-(defvar-local emacsvox-eat--secure-input-active-p nil
-  "Non-nil while EAT is reading and sending protected terminal input.")
+(defvar-local emacsvox-terminal--secure-input-active-p nil
+  "Non-nil while the adapter reads and sends protected terminal input.")
 
-(defvar-local emacsvox-eat--alternate-screen-output 'automatic
+(defvar-local emacsvox-terminal--alternate-screen-output 'automatic
   "Policy for alternate output, automatic, t to opt in, or nil to opt out.")
 
 (defvar-local emacsvox-eat-application-profile 'terminal
-  "Reader handling the current EAT input, `terminal', `vim' or `nano'.")
+  "Reader handling the current terminal input, `terminal', `vim' or `nano'.")
 
-(defvar-local emacsvox-eat--interpretation-paused nil
+(defvar-local emacsvox-terminal--interpretation-paused nil
   "Whether automatic screen and raw input feedback are paused for this process.")
 
-(defconst emacsvox-eat--navigation-timeout 0.75
+(defconst emacsvox-terminal--navigation-timeout 0.75
   "Seconds terminal navigation intent may be correlated with screen changes.")
 
-(defconst emacsvox-eat--completion-timeout 2.0
+(defconst emacsvox-terminal--completion-timeout 2.0
   "Seconds a terminal-side completion may await compatible remote output.")
 
-(defconst emacsvox-eat--deletion-timeout 0.75
+(defconst emacsvox-terminal--deletion-timeout 0.75
   "Seconds a visible terminal deletion may await a rendered result.")
 
-(defun emacsvox-eat--terminal-delivery-key (kind)
+(defun emacsvox-terminal--delivery-key (kind)
   "Return a stable replacement key for terminal presentation KIND."
-  (unless emacsvox-eat--terminal-id
-    (setq emacsvox-eat--next-terminal-id
-          (1+ emacsvox-eat--next-terminal-id)
-          emacsvox-eat--terminal-id emacsvox-eat--next-terminal-id))
-  (list 'eat kind emacsvox-eat--terminal-id emacsvox-eat--generation))
+  (unless emacsvox-terminal--id
+    (setq emacsvox-terminal--next-terminal-id
+          (1+ emacsvox-terminal--next-terminal-id)
+          emacsvox-terminal--id emacsvox-terminal--next-terminal-id))
+  (list 'eat kind emacsvox-terminal--id emacsvox-terminal--generation))
 
-(defun emacsvox-eat--terminal-buffer-p ()
+(defun emacsvox-terminal--buffer-p ()
   "Whether the current buffer owns a terminal reader session."
   (emacsvox-terminal--call :owns-buffer))
 
-(defun emacsvox-eat--selected-buffer-p ()
-  "Return non-nil when the current EAT buffer is selected."
+(defun emacsvox-terminal--selected-buffer-p ()
+  "Return non-nil when the current terminal buffer is selected."
   (eq (current-buffer) (window-buffer (selected-window))))
 
-(defun emacsvox-eat--foreground-p ()
+(defun emacsvox-terminal--foreground-p ()
   "Return non-nil when this terminal owns detectable keyboard focus.
 On displays reporting unknown focus, selected-window ownership suffices."
-  (and (emacsvox-eat--selected-buffer-p)
+  (and (emacsvox-terminal--selected-buffer-p)
        (not (active-minibuffer-window))
        (or (not (display-graphic-p))
            (not (null (frame-focus-state (selected-frame)))))))
 
-(defun emacsvox-eat--following-live-p ()
+(defun emacsvox-terminal--following-live-p ()
   "Whether the selected terminal follows its live cursor or editable draft."
-  (and (emacsvox-eat--selected-buffer-p)
+  (and (emacsvox-terminal--selected-buffer-p)
        (emacsvox-terminal--call :following)))
 
-(defun emacsvox-eat--automatic-eligible-p ()
+(defun emacsvox-terminal--automatic-eligible-p ()
   "Return non-nil when new automatic terminal feedback is eligible."
   (and emacsvox-eat-autospeak
-       (not emacsvox-eat--interpretation-paused)
-       (emacsvox-eat--foreground-p)
-       (emacsvox-eat--following-live-p)))
+       (not emacsvox-terminal--interpretation-paused)
+       (emacsvox-terminal--foreground-p)
+       (emacsvox-terminal--following-live-p)))
 
-(defun emacsvox-eat--reset-display-scope (protected)
+(defun emacsvox-terminal--reset-display-scope (protected)
   "End any exit observation and enter or leave PROTECTED input.
 A display retained across this boundary cannot establish live follow."
-  (setq emacsvox-eat--exit-follow-window nil
-        emacsvox-eat--secure-input-active-p protected))
+  (setq emacsvox-terminal--exit-follow-window nil
+        emacsvox-terminal--secure-input-active-p protected))
 
-(defun emacsvox-eat--remember-exit-position ()
-  "Remember live follow before EAT renders the first chunk at process exit.
+(defun emacsvox-terminal--remember-exit-position ()
+  "Remember whether the window follows live output as the process exits.
 During shutdown EAT drains queued output without synchronizing window
 point.  A later chunk can also move the cursor back onto a review point."
-  (when (and (not emacsvox-eat--exit-follow-window)
-             (processp emacsvox-eat--active-process)
-             (memq (process-status emacsvox-eat--active-process) '(exit signal)))
-    (setq emacsvox-eat--exit-follow-window
-          (if (and (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p))
+  (when (and (not emacsvox-terminal--exit-follow-window)
+             (processp emacsvox-terminal--active-process)
+             (memq (process-status emacsvox-terminal--active-process) '(exit signal)))
+    (setq emacsvox-terminal--exit-follow-window
+          (if (and (emacsvox-terminal--foreground-p) (emacsvox-terminal--following-live-p))
               (selected-window)
             'review))))
 

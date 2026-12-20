@@ -31,14 +31,14 @@
 (declare-function emacsvox-agent-shell--set-session-speech-level "emacsvox-agent-shell" (shell-buffer level))
 (declare-function emacsvox-agent-shell-select-speech-level "emacsvox-agent-shell" ())
 (declare-function emacsvox-agent-shell--cancel-background-pending-speech "emacsvox-agent-shell" ())
-(declare-function emacsvox-eat--control-buffer "emacsvox-terminal-commands" ())
-(declare-function emacsvox-eat--terminal-buffer-p "emacsvox-terminal-session" ())
-(declare-function emacsvox-eat--profile-reader "emacsvox-terminal-registry" (&optional profile))
-(declare-function emacsvox-eat--set-application-profile "emacsvox-terminal-interaction" (choice))
-(declare-function emacsvox-eat--set-alternate-policy "emacsvox-terminal-commands" (kind value))
-(declare-function emacsvox-eat--set-progress-policy "emacsvox-terminal-commands" (kind value))
-(defvar emacsvox-eat--generation)
-(defvar emacsvox-eat--profile-scope)
+(declare-function emacsvox-terminal--control-buffer "emacsvox-terminal-commands" ())
+(declare-function emacsvox-terminal--buffer-p "emacsvox-terminal-session" ())
+(declare-function emacsvox-terminal--profile-reader "emacsvox-terminal-registry" (&optional profile))
+(declare-function emacsvox-terminal--set-application-profile "emacsvox-terminal-interaction" (choice))
+(declare-function emacsvox-terminal--set-alternate-policy "emacsvox-terminal-commands" (kind value))
+(declare-function emacsvox-terminal--set-progress-policy "emacsvox-terminal-commands" (kind value))
+(defvar emacsvox-terminal--generation)
+(defvar emacsvox-terminal--profile-scope)
 (declare-function emacsvox-eww-shr-outline-toggle "emacsvox-eww" ())
 (defvar emacsvox-eww-masquerade)
 (defvar outline-search-function)
@@ -95,8 +95,8 @@ A nil group denotes a focused menu with buffer-only controls.")
            (cond ((derived-mode-p 'agent-shell-mode 'agent-shell-viewport-view-mode
                            'agent-shell-viewport-edit-mode) 'agent)
           ((or (derived-mode-p 'emacsvox-eat-review-mode)
-               (and (fboundp 'emacsvox-eat--terminal-buffer-p)
-                    (emacsvox-eat--terminal-buffer-p))) 'eat)
+               (and (fboundp 'emacsvox-terminal--buffer-p)
+                    (emacsvox-terminal--buffer-p))) 'eat)
           ((derived-mode-p 'comint-mode) 'comint)
           ((derived-mode-p 'org-mode) 'org)
           ((derived-mode-p 'markdown-mode 'gfm-mode) 'markdown)
@@ -240,7 +240,7 @@ A nil group denotes a focused menu with buffer-only controls.")
   "Return the source terminal of the captured buffer or frozen review."
   (require 'emacsvox-terminal-commands)
   (with-current-buffer (emacsvox-aural-menu--source (emacsvox-aural-menu--context))
-    (emacsvox-eat--control-buffer)))
+    (emacsvox-terminal--control-buffer)))
 (defun emacsvox-settings-integrations--eat-p ()
   "Whether the captured source still owns an EAT or Ghostel terminal."
   (and (eq (emacsvox-settings-integrations--kind) 'eat)
@@ -258,15 +258,15 @@ A nil group denotes a focused menu with buffer-only controls.")
                 ('text "read prompt")
                 ('groups "short groups") ('latest "latest line") ('all "all lines in order")
                 ((pred integerp) (format "%d seconds" value))
-                ((and 'automatic (guard (eq variable 'emacsvox-eat--profile-choice)))
+                ((and 'automatic (guard (eq variable 'emacsvox-terminal--profile-choice)))
                  (concat "Automatic, using " (emacsvox-settings-integrations--eat-reader source)))
-                ((guard (eq variable 'emacsvox-eat--profile-choice))
+                ((guard (eq variable 'emacsvox-terminal--profile-choice))
                  (emacsvox-settings-integrations--eat-reader source))
                 (_ value))))))
 (defun emacsvox-settings-integrations--eat-reader (source)
   "Name the reader currently handling input in SOURCE."
   (with-current-buffer source
-    (or (plist-get (emacsvox-eat--profile-reader) :name) "Terminal")))
+    (or (plist-get (emacsvox-terminal--profile-reader) :name) "Terminal")))
 (defun emacsvox-settings-integrations--eat-call (command)
   "Run the local COMMAND in the captured terminal."
   (with-current-buffer (emacsvox-settings-integrations--eat-source)
@@ -308,18 +308,18 @@ Save defaults omits this choice."
   (interactive)
   (emacsvox-settings-integrations--eat-choose 'output))
 (defconst emacsvox-settings-integrations--eat-choices
-  '((profile emacsvox-eat--profile-choice "Application profile"
+  '((profile emacsvox-terminal--profile-choice "Application profile"
              emacsvox-settings-integrations--eat-profile
              (terminal "Terminal, use shell and application feedback until you leave the pane or application")
              (vim "Vim, hear modes, movements, edits and command results until you leave the pane or Vim")
              (automatic "Automatic, follow the shell, Vim or Nano in the active pane")
              (nano "Nano, hear movement, edits, search and save prompts until you leave the pane or Nano"))
-    (editing emacsvox-eat--alternate-screen-editing "Editing on alternate screens"
+    (editing emacsvox-terminal--alternate-screen-editing "Editing on alternate screens"
              emacsvox-settings-integrations--eat-editing
              (automatic "Automatic, follow recognised tmux and Screen fields")
              (t "On, also follow verified edits in other layouts")
              (nil "Off, silence editing in alternate-screen windows"))
-    (output emacsvox-eat--alternate-screen-output "Output on alternate screens"
+    (output emacsvox-terminal--alternate-screen-output "Output on alternate screens"
             emacsvox-settings-integrations--eat-output
             (automatic "Automatic, follow recognised tmux and Screen windows")
             (t "On, also allow other layouts and empty Return at a shell prompt")
@@ -369,14 +369,14 @@ Save defaults omits this choice."
   (let* ((context (copy-sequence (or context (emacsvox-aural-menu--context))))
          (spec (assq kind emacsvox-settings-integrations--eat-choices))
          (source (with-current-buffer (emacsvox-aural-menu--source context)
-                   (emacsvox-eat--control-buffer)))
+                   (emacsvox-terminal--control-buffer)))
          (value (buffer-local-value (nth 1 spec) source))
          (index (or (seq-position (nthcdr 4 spec) value
                                  (lambda (choice selected) (eq (car choice) selected))) 0)))
     (when (memq kind '(profile editing output))
       (with-current-buffer source
-        (setq context (plist-put context :eat-generation emacsvox-eat--generation)
-              context (plist-put context :eat-profile-scope emacsvox-eat--profile-scope))))
+        (setq context (plist-put context :eat-generation emacsvox-terminal--generation)
+              context (plist-put context :eat-profile-scope emacsvox-terminal--profile-scope))))
     (transient-setup
      'emacsvox-settings-integrations--eat-choice nil nil
      :scope (plist-put context :eat-choice kind))
@@ -443,15 +443,15 @@ on alternate screens to hear these prompts."
     (with-current-buffer (emacsvox-settings-integrations--eat-source)
       (let ((context (emacsvox-aural-menu--context)))
         (when (and (memq (car spec) '(profile editing output))
-                   (/= emacsvox-eat--generation (plist-get context :eat-generation)))
+                   (/= emacsvox-terminal--generation (plist-get context :eat-generation)))
           (user-error "The terminal session has ended"))
         (pcase (car spec)
           ('profile
-           (unless (= emacsvox-eat--profile-scope (plist-get context :eat-profile-scope))
+           (unless (= emacsvox-terminal--profile-scope (plist-get context :eat-profile-scope))
              (user-error "The active pane or application has changed. Open the profile menu again"))
-           (setq prompt (emacsvox-eat--set-application-profile value)))
-          ((or 'editing 'output) (emacsvox-eat--set-alternate-policy (car spec) value))
-          ((or 'progress 'interval) (emacsvox-eat--set-progress-policy (car spec) value))
+           (setq prompt (emacsvox-terminal--set-application-profile value)))
+          ((or 'editing 'output) (emacsvox-terminal--set-alternate-policy (car spec) value))
+          ((or 'progress 'interval) (emacsvox-terminal--set-progress-policy (car spec) value))
           (_ (set (make-local-variable (nth 1 spec)) value)))))
     (setq label (emacsvox-settings-integrations--eat-label (nth 1 spec) (nth 2 spec)))
     (emacsvox-settings-integrations--return (nth 3 spec))
@@ -549,15 +549,15 @@ stay local."
     emacsvox-settings-integrations--eat-interval
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
    ("a" (lambda () (emacsvox-settings-integrations--eat-label
-                    'emacsvox-eat--profile-choice "Application profile"))
+                    'emacsvox-terminal--profile-choice "Application profile"))
     emacsvox-settings-integrations--eat-profile
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
    ("t" (lambda () (emacsvox-settings-integrations--eat-label
-                    'emacsvox-eat--alternate-screen-editing "Editing on alternate screens"))
+                    'emacsvox-terminal--alternate-screen-editing "Editing on alternate screens"))
     emacsvox-settings-integrations--eat-editing
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)
    ("o" (lambda () (emacsvox-settings-integrations--eat-label
-                    'emacsvox-eat--alternate-screen-output "Output on alternate screens"))
+                    'emacsvox-terminal--alternate-screen-output "Output on alternate screens"))
     emacsvox-settings-integrations--eat-output
     :inapt-if-not emacsvox-settings-integrations--eat-p :transient transient--do-suspend)]
   ["Defaults and advanced settings"

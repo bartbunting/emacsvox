@@ -13,7 +13,7 @@
       (emacsvox-eat-test--replay
        41 (if (memq layout '(tmux-h screen-h)) 12 6)
        (list
-        (lambda () (setq emacsvox-eat--alternate-screen-output t))
+        (lambda () (setq emacsvox-terminal--alternate-screen-output t))
         (concat "\e[?1049h" (funcall view '("host$ less file"))) '(:wait 100) '(:speech)
         #'emacsvox-eat-speak-active-area '(:speech "host$ less file")
         '(:key ?\r) (funcall view '("one" "two" "three" "four" ":"))
@@ -24,9 +24,9 @@
           (save-window-excursion (emacsvox-eat-review-screen)))
         (funcall view '("five" "six" "seven" "eight" ":")) '(:wait 100)
         (lambda ()
-          (with-current-buffer emacsvox-eat--review-buffer
+          (with-current-buffer emacsvox-terminal--review-buffer
             (let (result)
-              (cl-letf (((symbol-function 'emacsvox-eat--submit-review)
+              (cl-letf (((symbol-function 'emacsvox-terminal--submit-review)
                          (lambda (text &rest _) (setq result text))))
                 (emacsvox-eat-speak-active-area)
                 (should (equal result "one\ntwo\nthree\nfour"))))))
@@ -81,14 +81,14 @@
      40 6
      (append
       (emacsvox-eat-test--shell-start "cd sr" "[0] 0:bash*")
-      (list (lambda () (setq emacsvox-eat--alternate-screen-editing t))
+      (list (lambda () (setq emacsvox-terminal--alternate-screen-editing t))
             '(:key ?\t) #'emacsvox-eat-toggle-interpretation-pause '(:speech "Terminal speech paused")
             "c/" '(:key ?x) "x" '(:key backspace) "\b\e[K" '(:wait 900) '(:speech)
             #'emacsvox-eat-speak-active-area '(:speech "host$ cd src/")
             #'emacsvox-eat-toggle-interpretation-pause '(:speech "Terminal speech resumed")
             '(:wait 2400) '(:speech) '(:key ?z) "z" '(:wait 100) '(:speech ?z)
             (lambda ()
-              (should (and emacsvox-eat-autospeak emacsvox-eat--alternate-screen-editing emacsvox-eat--alternate-screen-output)))
+              (should (and emacsvox-eat-autospeak emacsvox-terminal--alternate-screen-editing emacsvox-terminal--alternate-screen-output)))
             '(:sent "\tx\177z"))))))
 
 (ert-deftest emacsvox-eat-pause-does-not-replay-output ()
@@ -130,7 +130,7 @@
                       #'emacsvox-eat-toggle-interpretation-pause
                       '(:speech "Terminal speech paused" "Terminal speech resumed")))
         ('review (list #'emacsvox-eat-speak-active-area '(:speech "host$ pick")))
-        ('stop (list (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command))))))
+        ('stop (list (lambda () (let ((this-command 'tts-stop)) (emacsvox-terminal--before-command))))))
       (list (concat "\r\n\e[?1049h" (emacsvox-eat-test--finder "" '(alpha "beta") 2 "PREVIEW"))
             '(:wait 120) '(:speech)
             '(:key up) (emacsvox-eat-test--finder "" '("alpha" beta) 2 "PREVIEW")
@@ -140,7 +140,7 @@
   "Suppress pending and paused editor feedback without losing the profile."
   (emacsvox-eat-test--with-vim
     (key ?i)
-    (let ((this-command 'tts-stop)) (emacsvox-eat--before-command))
+    (let ((this-command 'tts-stop)) (emacsvox-terminal--before-command))
     (should-not (send "\e[4;1H-- INSERT --    1,1 Top\e[H"))
     (emacsvox-eat-toggle-interpretation-pause)
     (should-not (send "jalpha one\e[1;2H" ?j))
@@ -217,7 +217,7 @@
   (dolist (with-window '(nil t))
     (emacsvox-eat-test--replay
      40 6
-     (list (lambda () (when with-window (emacsvox-eat--set-alternate-policy 'editing nil)))
+     (list (lambda () (when with-window (emacsvox-terminal--set-alternate-policy 'editing nil)))
            (concat "\e[?1049h" (when with-window "\e[6;1H[0] 0:bash*\e[H") "host$ cd sr")
            '(:wait 100) '(:speech) '(:key ?\t) "c/" '(:wait 100) '(:speech)
            #'emacsvox-eat-explain-speech
@@ -247,7 +247,7 @@
           '(:sent "\r"))))
   (emacsvox-eat-test--replay
    40 6
-   (list (lambda () (emacsvox-eat--set-alternate-policy 'output nil))
+   (list (lambda () (emacsvox-terminal--set-alternate-policy 'output nil))
          "\e[?1049h\e[6;1H[0] 0:bash*\e[Hhost$ clear" '(:wait 100) '(:speech)
          '(:key ?\r) "\e[Hhost$ \e[K" '(:wait 100) '(:speech)
          #'emacsvox-eat-explain-speech
@@ -258,8 +258,8 @@
   "Do not inspect or report protected content, even with an old decision."
   (with-temp-buffer
     (emacsvox-eat-test--review-source)
-    (let ((emacsvox-eat--secure-input-active-p t) (emacsvox-eat--screen-snapshot '(:rows ("PRIVATE"))))
-      (should (emacsvox-eat--terminal-buffer-p))
+    (let ((emacsvox-terminal--secure-input-active-p t) (emacsvox-terminal--screen-snapshot '(:rows ("PRIVATE"))))
+      (should (emacsvox-terminal--buffer-p))
       (should-error (emacsvox-eat-explain-speech) :type 'user-error)
       (should-error (emacsvox-eat-describe-layout t) :type 'user-error)
       (should-error (emacsvox-eat-speak-active-area) :type 'user-error))))
@@ -311,7 +311,7 @@
            (lambda ()
              (with-current-buffer review
                (let ((before (point)) text)
-                 (cl-letf (((symbol-function 'emacsvox-eat--submit-review)
+                 (cl-letf (((symbol-function 'emacsvox-terminal--submit-review)
                             (lambda (s &rest _) (setq text s))))
                    (emacsvox-eat-describe-layout t))
                  (should (equal text "tmux window 0, bash. 2 panes. Top pane, selected, rows 1 through 5, columns 1 through 41. Bottom pane, rows 7 through 11, columns 1 through 41."))
@@ -339,7 +339,7 @@
                                  (emacsvox-eat-test--pane 'screen-v '("host$ ") "A")))
          '(:wait 100) '(:speech)
          (lambda ()
-           (should (string-match-p "1 s   l" (plist-get emacsvox-eat--screen-snapshot :text))))
+           (should (string-match-p "1 s   l" (plist-get emacsvox-terminal--screen-snapshot :text))))
          #'emacsvox-eat-describe-layout
          '(:speech "Unidentified alternate screen.")
          '(:sent ""))))
@@ -374,7 +374,7 @@
   "Keep a captured explanation independent of source-terminal controls."
   (emacsvox-eat-test--replay
    40 7
-   (list (lambda () (setq emacsvox-eat--alternate-screen-output t))
+   (list (lambda () (setq emacsvox-terminal--alternate-screen-output t))
          (concat "\e[?1049h\e[6;1H" (emacsvox-eat-test--status-row "1 shell")
                  "\e[7;1H[outer] 0:ssh*\e[Hhost$ less file")
          '(:wait 100) '(:speech) '(:key ?\r)
@@ -388,14 +388,14 @@
                   (review (save-window-excursion (emacsvox-eat-review-screen))))
              (with-current-buffer review
                (emacsvox-eat-toggle-interpretation-pause)
-               (should (buffer-local-value 'emacsvox-eat--interpretation-paused terminal))
+               (should (buffer-local-value 'emacsvox-terminal--interpretation-paused terminal))
                (let (text)
-                 (cl-letf (((symbol-function 'emacsvox-eat--submit-review)
+                 (cl-letf (((symbol-function 'emacsvox-terminal--submit-review)
                             (lambda (s &rest _) (setq text s))))
                    (emacsvox-eat-explain-speech)
                    (should (equal text "Terminal profile. GNU Screen window 1 inside tmux window 0. Pager. Page selected for speech"))))
                (emacsvox-eat-toggle-interpretation-pause)
-               (should-not (buffer-local-value 'emacsvox-eat--interpretation-paused terminal)))))
+               (should-not (buffer-local-value 'emacsvox-terminal--interpretation-paused terminal)))))
          '(:sent "\r"))))
 
 (ert-deftest emacsvox-eat-active-area-frozen-focus-offset ()
@@ -405,13 +405,13 @@
    (list (concat "\e[?1049h" (emacsvox-eat-test--pane 'tmux-h '("host$ " "selected") "A" t))
          '(:wait 100) '(:speech)
          (lambda ()
-           (setq emacsvox-eat--last-likely-focus '(:row-start 1 :row-end 1 :column-start 0))
+           (setq emacsvox-terminal--last-likely-focus '(:row-start 1 :row-end 1 :column-start 0))
            (let ((review (save-window-excursion (emacsvox-eat-review-screen))))
              (with-current-buffer review
                (goto-char (point-min))
                (emacsvox-eat-review-goto-focus)
                (should (equal (thing-at-point 'line t) "selected\n")))
-             (should (= (plist-get emacsvox-eat--last-likely-focus :row-start) 1))))
+             (should (= (plist-get emacsvox-terminal--last-likely-focus :row-start) 1))))
          '(:sent ""))))
 
 (ert-deftest emacsvox-eat-review-prefix-is-available-in-every-input-mode ()
@@ -455,12 +455,12 @@
   (with-temp-buffer
     (emacsvox-eat-test--review-source)
     (insert "LIVE-BUFFER-SECRET")
-    (let ((emacsvox-eat--screen-snapshot
+    (let ((emacsvox-terminal--screen-snapshot
            '(:text "First\nSnapshot row"
              :rows ("First" "Snapshot row")
              :cursor-row 1 :cursor-column 4))
           submission)
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (&rest arguments) (setq submission arguments))))
         (emacsvox-eat-speak-current-row))
       (should
@@ -481,15 +481,15 @@
   "Last-change review presents all bounded new rows and their location."
   (with-temp-buffer
     (emacsvox-eat-test--review-source)
-    (let ((emacsvox-eat--last-screen-diff
+    (let ((emacsvox-terminal--last-screen-diff
            '(:text-changed t :row-change
              (:start 1 :old-rows nil :new-rows ("first" "second"))))
-          (emacsvox-eat--last-changed-screen
+          (emacsvox-terminal--last-changed-screen
            '(:text "$ \nfirst\nsecond\n$ "
              :rows ("$ " "first" "second" "$ ")
              :cursor-row 3 :cursor-column 2))
           content)
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (text &rest _) (setq content text))))
         (emacsvox-eat-speak-last-change))
       (should
@@ -500,13 +500,13 @@
   "A retained style-only change is described by its rendered row range."
   (with-temp-buffer
     (emacsvox-eat-test--review-source)
-    (let ((emacsvox-eat--last-screen-diff
+    (let ((emacsvox-terminal--last-screen-diff
            '(:style-changed t
              :style-change (:start 4 :old-end 7 :new-end 7)))
-          (emacsvox-eat--last-changed-screen
+          (emacsvox-terminal--last-changed-screen
            '(:text "One\nTwo" :rows ("One" "Two")))
           content)
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (text &rest _) (setq content text))))
         (emacsvox-eat-speak-last-change))
       (should
@@ -517,11 +517,11 @@
   "Explicit focus review exposes kind, confidence, row, and retained text."
   (with-temp-buffer
     (emacsvox-eat-test--review-source)
-    (let ((emacsvox-eat--last-likely-focus
+    (let ((emacsvox-terminal--last-likely-focus
            '(:kind highlight :text "Possible choice" :confidence medium
              :score 8 :row-start 2 :row-end 2))
           content)
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (text &rest _) (setq content text))))
         (emacsvox-eat-speak-likely-focus))
       (should
@@ -533,12 +533,12 @@
   "Candidate review uses exact retained rows and an honest visible count."
   (with-temp-buffer
     (emacsvox-eat-test--review-source)
-    (let ((emacsvox-eat--last-completion-output
+    (let ((emacsvox-terminal--last-completion-output
            '(:layout items :items ("pull" "push") :item-count 2
              :row-count 1 :confidence unanchored :rows ("pull  push")))
           content
           facts)
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (text semantic &rest _)
                    (setq content text facts semantic))))
         (emacsvox-eat-speak-completion-output))
@@ -558,12 +558,12 @@
   (with-temp-buffer
     (emacsvox-eat-test--review-source)
     (insert "UNRETAINED-LIVE-CONTENT")
-    (let ((emacsvox-eat--screen-snapshot
+    (let ((emacsvox-terminal--screen-snapshot
            '(:text "Menu\nSelected"
              :rows ("Menu" "Selected") :cursor-row 1
              :alternate-screen t))
           content)
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (text &rest _) (setq content text))))
         (emacsvox-eat-speak-visible-screen))
       (should
@@ -577,7 +577,7 @@
   (with-temp-buffer
     (emacsvox-eat-test--review-source)
     (let (contents)
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (content &rest _) (push content contents))))
         (emacsvox-eat-speak-current-row)
         (emacsvox-eat-speak-last-change)
@@ -601,11 +601,11 @@
   "No explicit review command can expose state inside a secure-input scope."
   (with-temp-buffer
     (emacsvox-eat-test--review-source)
-    (let ((emacsvox-eat--secure-input-active-p t)
-          (emacsvox-eat--screen-snapshot
+    (let ((emacsvox-terminal--secure-input-active-p t)
+          (emacsvox-terminal--screen-snapshot
            '(:text "DO-NOT-SPEAK" :rows ("DO-NOT-SPEAK") :cursor-row 0))
           submitted)
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (&rest _) (setq submitted t))))
         (dolist (command
                  '(emacsvox-eat-speak-current-row
@@ -631,16 +631,16 @@
           (insert "UNRETAINED-LIVE-CONTENT")
           (goto-char 7)
           (setq source-point (point)
-                emacsvox-eat--screen-snapshot
+                emacsvox-terminal--screen-snapshot
                 '(:generation 4 :text "Menu\nSelected"
                   :rows ("Menu" "Selected")
                   :styles
                   ((0 4 (:face (:faces (eat-term-bold)) :traits (bold))))
                   :cursor-row 1 :cursor-column 2 :alternate-screen t)
-                emacsvox-eat--last-likely-focus
+                emacsvox-terminal--last-likely-focus
                 '(:kind highlight :text "Selected" :confidence medium
                   :row-start 1 :row-end 1))
-          (cl-letf (((symbol-function 'emacsvox-eat--submit)
+          (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                      (lambda (text &rest _) (setq spoken text))))
             (setq review (emacsvox-eat-review-screen)))
           (should (eq (current-buffer) review))
@@ -650,7 +650,7 @@
           (should (eq buffer-undo-list t))
           (should (equal (buffer-substring-no-properties (point-min) (point-max))
                          "Menu\nSelected\n"))
-          (should (= (emacsvox-eat-review--row-at-point) 1))
+          (should (= (emacsvox-terminal-review--row-at-point) 1))
           (should (get-text-property (point) 'emacsvox-eat-review-cursor))
           (should (get-text-property (point) 'emacsvox-eat-review-focus))
           (should (eq (get-text-property (point-min) 'face) 'eat-term-bold))
@@ -664,9 +664,9 @@
           (should-not (string-match-p "UNRETAINED" spoken))
           (with-current-buffer source
             (should (= (point) source-point))
-            (aset (car (plist-get emacsvox-eat--screen-snapshot :rows))
+            (aset (car (plist-get emacsvox-terminal--screen-snapshot :rows))
                   0 ?X)
-            (setf (plist-get emacsvox-eat--screen-snapshot :rows)
+            (setf (plist-get emacsvox-terminal--screen-snapshot :rows)
                   '("MUTATED-SOURCE"))
             (insert "MORE-LIVE-CONTENT"))
           (should (equal (buffer-substring-no-properties (point-min) (point-max))
@@ -688,18 +688,18 @@
               (eat-term-process-output
                eat-terminal (apply #'concat (make-list 960 "\e[31ma\e[32mb")))
               (eat-term-redisplay eat-terminal)
-              (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
+              (setq emacsvox-terminal--screen-snapshot (emacsvox-terminal--capture-screen))
               (let ((max-lisp-eval-depth 1600)
-                    (styles (plist-get emacsvox-eat--screen-snapshot :styles)))
+                    (styles (plist-get emacsvox-terminal--screen-snapshot :styles)))
                 (should (= (length styles) 1920))
-                (cl-letf (((symbol-function 'emacsvox-eat--submit) #'ignore))
+                (cl-letf (((symbol-function 'emacsvox-terminal--submit) #'ignore))
                   (setq review (save-current-buffer (emacsvox-eat-review-screen))))
                 (setcar (car styles) 12)
                 (with-current-buffer review
-                  (should (equal (plist-get emacsvox-eat-review--snapshot :size) '(80 . 24)))
-                  (should (= (caar (plist-get emacsvox-eat-review--snapshot :styles)) 0))
+                  (should (equal (plist-get emacsvox-terminal-review--snapshot :size) '(80 . 24)))
+                  (should (= (caar (plist-get emacsvox-terminal-review--snapshot :styles)) 0))
                   (should (get-text-property (- (point-max) 2) 'face))
-                  (should (= (emacsvox-eat-review--row-at-point) 23)))))
+                  (should (= (emacsvox-terminal-review--row-at-point) 23)))))
           (when (buffer-live-p review) (kill-buffer review))
           (eat-term-delete eat-terminal))))))
 
@@ -712,10 +712,10 @@
         (save-window-excursion
           (switch-to-buffer source)
           (emacsvox-eat-test--review-source)
-          (setq emacsvox-eat--screen-snapshot
+          (setq emacsvox-terminal--screen-snapshot
                 '(:text "One\nTwo\n" :rows ("One" "Two" "")
                   :styles nil :cursor-row 1 :alternate-screen nil))
-          (cl-letf (((symbol-function 'emacsvox-eat--submit)
+          (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                      (lambda (&rest arguments)
                        (push arguments submissions))))
             (setq review (emacsvox-eat-review-screen))
@@ -726,7 +726,7 @@
             (emacsvox-eat-review-previous-line)
             (call-interactively (key-binding (kbd "."))))
           (should (equal (car (pop submissions)) "Terminal row 1 of 3: One"))
-          (should (= (emacsvox-eat-review--row-at-point) 0))
+          (should (= (emacsvox-terminal-review--row-at-point) 0))
           (setq submissions (nreverse submissions))
           (should
            (equal
@@ -757,20 +757,20 @@
   "The position after the final newline belongs to the last captured row."
   (with-temp-buffer
     (emacsvox-eat-review-mode)
-    (setq emacsvox-eat-review--snapshot
+    (setq emacsvox-terminal-review--snapshot
           '(:rows ("Top" "Middle" "Last") :cursor-row 2)
-          emacsvox-eat-review--completion '(:rows ("one" "two" "")))
+          emacsvox-terminal-review--completion '(:rows ("one" "two" "")))
     (let (spoken)
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (text &rest _) (push (substring-no-properties text) spoken))))
-        (emacsvox-eat-review--render 'screen)
+        (emacsvox-terminal-review--render 'screen)
         (goto-char (point-max))
         (emacsvox-eat-review-speak-current-line)
         (should (eobp))
         (emacsvox-eat-review-previous-line)
         (goto-char (point-max))
         (emacsvox-eat-review-next-line)
-        (emacsvox-eat-review--render 'completion)
+        (emacsvox-terminal-review--render 'completion)
         (goto-char (point-max))
         (emacsvox-eat-review-speak-current-line)
         (emacsvox-eat-review-previous-line))
@@ -788,10 +788,10 @@
         (save-window-excursion
           (switch-to-buffer source)
           (emacsvox-eat-test--review-source)
-          (setq emacsvox-eat--screen-snapshot
+          (setq emacsvox-terminal--screen-snapshot
                 '(:text "One" :rows ("One") :styles nil
                   :cursor-row 0 :alternate-screen nil))
-          (cl-letf (((symbol-function 'emacsvox-eat--submit)
+          (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                      (lambda (&rest arguments)
                        (push arguments submissions))))
             (setq review (emacsvox-eat-review-screen)
@@ -820,7 +820,7 @@
         (save-window-excursion
           (switch-to-buffer source)
           (emacsvox-eat-test--review-source)
-          (setq emacsvox-eat--screen-snapshot
+          (setq emacsvox-terminal--screen-snapshot
                 '(:text "Header\nItem 42\nFooter"
                   :rows ("Header" "Item 42" "Footer")
                   :styles
@@ -835,7 +835,7 @@
                      :traits
                      (inverse-like foreground-color background-color))))
                   :cursor-row 2 :alternate-screen t))
-          (cl-letf (((symbol-function 'emacsvox-eat--submit)
+          (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                      (lambda (text &rest _) (push text submissions))))
             (setq review (emacsvox-eat-review-screen))
             (setq submissions nil)
@@ -876,23 +876,23 @@
         (save-window-excursion
           (switch-to-buffer source)
           (emacsvox-eat-test--review-source)
-          (setq emacsvox-eat--screen-snapshot
+          (setq emacsvox-terminal--screen-snapshot
                 '(:text "$ git pu" :rows ("$ git pu") :styles nil
                   :cursor-row 0 :alternate-screen nil)
-                emacsvox-eat--last-completion-output
+                emacsvox-terminal--last-completion-output
                 '(:layout rows :row-count 2 :confidence anchored
                   :rows ("pull  Update from remote"
                          "push  Upload to remote")))
-          (cl-letf (((symbol-function 'emacsvox-eat--submit)
+          (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                      (lambda (text &rest _)
                        (setq spoken (substring-no-properties text)))))
             (setq review (emacsvox-eat-review-screen))
             (with-current-buffer source
-              (setf (plist-get emacsvox-eat--last-completion-output :rows)
+              (setf (plist-get emacsvox-terminal--last-completion-output :rows)
                     '("MUTATED-CANDIDATE")))
             (with-current-buffer review
               (emacsvox-eat-review-show-completion)))
-          (should (eq emacsvox-eat-review--view 'completion))
+          (should (eq emacsvox-terminal-review--view 'completion))
           (should
            (equal
             (buffer-substring-no-properties (point-min) (point-max))
@@ -918,10 +918,10 @@
           (with-current-buffer collision (insert "KEEP-THIS-CONTENT"))
           (switch-to-buffer source)
           (emacsvox-eat-test--review-source)
-          (setq emacsvox-eat--screen-snapshot
+          (setq emacsvox-terminal--screen-snapshot
                 '(:text "SCREEN" :rows ("SCREEN") :styles nil
                   :cursor-row 0 :alternate-screen nil))
-          (cl-letf (((symbol-function 'emacsvox-eat--submit) #'ignore))
+          (cl-letf (((symbol-function 'emacsvox-terminal--submit) #'ignore))
             (setq review (emacsvox-eat-review-screen)))
           (should-not (eq review collision))
           (with-current-buffer collision
@@ -946,19 +946,19 @@
           (insert "LIVE")
           (goto-char 3)
           (setq source-point (point)
-                emacsvox-eat--screen-snapshot
+                emacsvox-terminal--screen-snapshot
                 '(:text "Top\nMiddle\nBottom"
                   :rows ("Top" "Middle" "Bottom") :styles nil
                   :cursor-row 0 :alternate-screen t)
-                emacsvox-eat--last-likely-focus
+                emacsvox-terminal--last-likely-focus
                 '(:kind highlight :text "Bottom" :confidence high
                   :row-start 2 :row-end 2))
-          (cl-letf (((symbol-function 'emacsvox-eat--submit) #'ignore))
+          (cl-letf (((symbol-function 'emacsvox-terminal--submit) #'ignore))
             (setq review (emacsvox-eat-review-screen))
             (emacsvox-eat-review-goto-focus)
-            (should (= (emacsvox-eat-review--row-at-point) 2))
+            (should (= (emacsvox-terminal-review--row-at-point) 2))
             (emacsvox-eat-review-goto-cursor)
-            (should (= (emacsvox-eat-review--row-at-point) 0)))
+            (should (= (emacsvox-terminal-review--row-at-point) 0)))
           (with-current-buffer source
             (should (= (point) source-point))
             (should (equal (buffer-string) "LIVE"))))
@@ -973,15 +973,15 @@
         (save-window-excursion
           (switch-to-buffer source)
           (emacsvox-eat-test--review-source)
-          (setq emacsvox-eat--screen-snapshot
+          (setq emacsvox-terminal--screen-snapshot
                 '(:text "PRIVATE" :rows ("PRIVATE") :styles nil
                   :cursor-row 0 :alternate-screen nil))
-          (cl-letf (((symbol-function 'emacsvox-eat--submit) #'ignore))
+          (cl-letf (((symbol-function 'emacsvox-terminal--submit) #'ignore))
             (setq review (emacsvox-eat-review-screen)))
           (with-current-buffer source
-            (emacsvox-eat--clear-sensitive-screen-state)
-            (should-not emacsvox-eat--review-buffer)
-            (should-not emacsvox-eat--screen-snapshot))
+            (emacsvox-terminal--clear-sensitive-screen-state)
+            (should-not emacsvox-terminal--review-buffer)
+            (should-not emacsvox-terminal--screen-snapshot))
           (should-not (buffer-live-p review)))
       (when (buffer-live-p review) (kill-buffer review))
       (when (buffer-live-p source) (kill-buffer source)))))
@@ -994,11 +994,11 @@
         (save-window-excursion
           (switch-to-buffer source)
           (setq major-mode 'eat-mode
-                emacsvox-eat--screen-snapshot
+                emacsvox-terminal--screen-snapshot
                 '(:text "COPY" :rows ("COPY") :styles nil
                   :cursor-row 0 :alternate-screen nil))
           (emacsvox-eat-mode-setup)
-          (cl-letf (((symbol-function 'emacsvox-eat--submit) #'ignore))
+          (cl-letf (((symbol-function 'emacsvox-terminal--submit) #'ignore))
             (setq review (emacsvox-eat-review-screen)))
           (kill-buffer source)
           (should-not (buffer-live-p review)))
@@ -1010,7 +1010,7 @@
   (with-temp-buffer
     (emacsvox-eat-test--review-source)
     (let (submissions)
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (&rest arguments) (push arguments submissions))))
         (should (eq (emacsvox-eat-cycle-verbosity) 'verbose))
         (should (eq emacsvox-eat-verbosity 'verbose))
@@ -1048,14 +1048,14 @@
           (emacsvox-eat-test--review-source)
           (setq status (copy-sequence "Progress 40%")
                 title (copy-sequence "Router")
-                emacsvox-eat--screen-snapshot
+                emacsvox-terminal--screen-snapshot
                 '(:text "Progress 40%" :rows ("Progress 40%") :styles nil
                   :cursor-row 0 :alternate-screen nil)
-                emacsvox-eat--last-status-text status
-                emacsvox-eat--last-metadata-change
+                emacsvox-terminal--last-status-text status
+                emacsvox-terminal--last-metadata-change
                 (list :title-changed t :title title
                       :cwd-changed t :cwd "/srv/router/"))
-          (cl-letf (((symbol-function 'emacsvox-eat--submit)
+          (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                      (lambda (text &rest _)
                        (push (substring-no-properties text) submissions))))
             (setq review (emacsvox-eat-review-screen))
@@ -1063,8 +1063,8 @@
             (with-current-buffer source
               (aset status 0 ?X)
               (aset title 0 ?X)
-              (setq emacsvox-eat--last-status-text "Progress 90%"
-                    emacsvox-eat--last-metadata-change
+              (setq emacsvox-terminal--last-status-text "Progress 90%"
+                    emacsvox-terminal--last-metadata-change
                     '(:title-changed t :title "Changed")))
             (with-current-buffer review
               (emacsvox-eat-speak-retained-status)
@@ -1096,11 +1096,11 @@
         (save-window-excursion
           (switch-to-buffer source)
           (setq major-mode 'eat-mode
-                emacsvox-eat--screen-snapshot
+                emacsvox-terminal--screen-snapshot
                 '(:text "COPY" :rows ("COPY") :styles nil
                   :cursor-row 0 :alternate-screen nil))
           (emacsvox-eat-mode-setup)
-          (cl-letf (((symbol-function 'emacsvox-eat--submit) #'ignore))
+          (cl-letf (((symbol-function 'emacsvox-terminal--submit) #'ignore))
             (setq review (emacsvox-eat-review-screen)))
           (with-current-buffer source (fundamental-mode))
           (should-not (buffer-live-p review)))

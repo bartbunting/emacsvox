@@ -54,16 +54,16 @@
   (let ((original (eat-term-parameter terminal 'emacsvox-eat-original-ui-command)))
     (prog1 (funcall original terminal command)
       (when (and (eq terminal eat-terminal)
-                 (local-variable-p 'emacsvox-eat--generation))
+                 (local-variable-p 'emacsvox-terminal--generation))
         (condition-case nil
-            (unless (or emacsvox-eat--secure-input-active-p
+            (unless (or emacsvox-terminal--secure-input-active-p
                         (eat-term-in-alternative-display-p terminal))
               (emacsvox-terminal--observe-shell-mark command))
           (error
-           (emacsvox-eat--clear-prompt-state)
+           (emacsvox-terminal--clear-prompt-state)
            (emacsvox-aural-diagnostic-log-event
             'eat-prompt-observation :decision 'discarded :reason 'observation-error
-            :generation emacsvox-eat--generation)))))))
+            :generation emacsvox-terminal--generation)))))))
 
 (defun emacsvox-eat--process-rendered-output (original terminal output)
   "Call ORIGINAL on TERMINAL and OUTPUT, collecting before redisplay trims.
@@ -71,14 +71,14 @@ Use only rendered text and fresh public terminal bounds.  A copied tail
 marker must survive unchanged except for verified paste padding.
 Screen replacements cannot establish a new output boundary."
   (if (or (not (eq terminal eat-terminal))
-          (not (local-variable-p 'emacsvox-eat--generation))
-          emacsvox-eat--secure-input-active-p)
+          (not (local-variable-p 'emacsvox-terminal--generation))
+          emacsvox-terminal--secure-input-active-p)
       (funcall original terminal output)
     (save-restriction
       (widen)
       (when (derived-mode-p 'eat-mode)
-        (emacsvox-eat--remember-exit-position))
-      (let ((generation emacsvox-eat--generation)
+        (emacsvox-terminal--remember-exit-position))
+      (let ((generation emacsvox-terminal--generation)
             (before (emacsvox-terminal--begin-append
                      (eat-term-display-beginning terminal)
                      (eat-term-display-cursor terminal) (+ 0 (eat-term-end terminal))
@@ -86,7 +86,7 @@ Screen replacements cannot establish a new output boundary."
         (unwind-protect
             (prog1 (funcall original terminal output)
               (condition-case nil
-                  (when (= generation emacsvox-eat--generation)
+                  (when (= generation emacsvox-terminal--generation)
                     (emacsvox-terminal--observe-append
                      before (eat-term-beginning terminal) (eat-term-display-beginning terminal)
                      (eat-term-display-cursor terminal) (eat-term-end terminal)
@@ -96,9 +96,9 @@ Screen replacements cannot establish a new output boundary."
                  (emacsvox-aural-diagnostic-log-event
                   'eat-output-observation :decision 'discarded
                   :reason 'observation-error :generation generation
-                  :terminal-id emacsvox-eat--terminal-id))))
+                  :terminal-id emacsvox-terminal--id))))
           (set-marker (plist-get before :anchor) nil)
-          (emacsvox-eat--finish-prompt-chunk emacsvox-eat--output-frontier))))))
+          (emacsvox-terminal--finish-prompt-chunk emacsvox-terminal--output-frontier))))))
 
 (provide 'emacsvox-eat-render)
 ;;; emacsvox-eat-render.el ends here

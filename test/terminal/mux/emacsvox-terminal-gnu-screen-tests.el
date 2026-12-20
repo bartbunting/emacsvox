@@ -21,7 +21,7 @@
              (draw "  12 other name") '(:wait 100) '(:speech)
              '(:key ?\C-a) '(:key ?p) (draw "   0 bash") '(:wait 100)
              '(:speech "Window 0, bash")
-             (lambda () (setq emacsvox-eat--alternate-screen-output nil))
+             (lambda () (setq emacsvox-terminal--alternate-screen-output nil))
              (draw "   1 quiet") '(:wait 100) '(:speech)
              '(:sent "\C-an\C-ap"))))))
 
@@ -55,7 +55,7 @@
        (list (concat "\e[?1049h" bar) '(:wait 100) '(:speech)
              '(:key ?\C-a) (list :key (car spec)) (concat "\e[5;1H\e[7m" (cadr spec) "\e[m")
              '(:wait 100) (list :speech (nth 2 spec)) '(:icons ask-question)
-             (lambda () (should (equal (emacsvox-eat--active-review-text) (nth 2 spec))))
+             (lambda () (should (equal (emacsvox-terminal--active-review-text) (nth 2 spec))))
              '(:key ?n) bar '(:wait 100) '(:speech "Cancelled") '(:icons n-answer)
              (list :sent (string ?\C-a (car spec) ?n)))))))
 
@@ -101,8 +101,8 @@
            '(:key ?\C-a) '(:key ?m) (emacsvox-eat-test--gnu-message "private message")
            '(:wait 110) '(:speech "Last message requested")
            bar '(:wait 110) '(:speech)
-           '(:key ?\C-a) '(:key ?l) #'emacsvox-eat--interrupt-interaction '(:wait 110) '(:speech)
-           (lambda () (setq emacsvox-eat--alternate-screen-output nil))
+           '(:key ?\C-a) '(:key ?l) #'emacsvox-terminal--interrupt-interaction '(:wait 110) '(:speech)
+           (lambda () (setq emacsvox-terminal--alternate-screen-output nil))
            '(:key ?\C-a) '(:key ?l) '(:wait 110) '(:speech)))))
 
 (ert-deftest emacsvox-eat-gnu-screen-page-review ()
@@ -123,7 +123,7 @@
       #'emacsvox-eat-speak-active-area '(:speech "After control a\nnext, control n or Space or n. copy, Escape")
       (lambda ()
         (let ((source (current-buffer)) (window (selected-window)))
-          (cl-letf (((symbol-function 'emacsvox-eat--submit) #'ignore))
+          (cl-letf (((symbol-function 'emacsvox-terminal--submit) #'ignore))
             (emacsvox-eat-review-screen)
             (should (eq (selected-window) window))
             (should (looking-at-p "  Screen key bindings"))
@@ -259,7 +259,7 @@
        (list (concat "\e[?1049h" (when nested "\e[7;1H[lab] 0:ssh*")
                      bar "\e[Halpha\r\nbeta\r\ngamma\e[5;1H3,1 All\e[3;1H")
              '(:wait 100) '(:speech)
-             (lambda () (emacsvox-eat--set-application-profile 'vim))
+             (lambda () (emacsvox-terminal--set-application-profile 'vim))
              '(:key ?\C-a) '(:key ?\[)
              (emacsvox-eat-test--gnu-message "Copy mode - Column 1 Line 3(+100)")
              '(:wait 110) (list :speech (concat (when nested "Screen. ") "Copy mode. Row 3, column 1"))
@@ -285,7 +285,7 @@
              (pcase change
                ('delayed '(:wait 5000))
                ('redraw (emacsvox-eat-test--gnu-message "No other window."))
-               ('interrupted #'emacsvox-eat--interrupt-interaction)
+               ('interrupted #'emacsvox-terminal--interrupt-interaction)
                (_ '(:wait 5)))
              '(:wait 100) '(:speech)
              (concat (emacsvox-eat-test--gnu-caption (when (eq change 'switch) "   1 files"))
@@ -430,11 +430,11 @@
      (list start '(:wait 100) '(:speech)
            '(:key ?\C-a) '(:key ?S) cut '(:wait 100) '(:speech "Split, top right region")
            (lambda ()
-             (let* ((locations (emacsvox-eat--window-locations
-                                emacsvox-eat--screen-snapshot emacsvox-eat--outer-screen 'layout))
+             (let* ((locations (emacsvox-terminal--window-locations
+                                emacsvox-terminal--screen-snapshot emacsvox-terminal--outer-screen 'layout))
                     (regions (nth 5 (car locations))))
                (should (equal (mapcar #'car regions) '((0 0 11 20) (0 21 5 41) (6 21 11 41))))
-               (should (equal (string-trim (emacsvox-eat--active-review-text)) "work$"))))
+               (should (equal (string-trim (emacsvox-terminal--active-review-text)) "work$"))))
            '(:key ?\C-a) '(:key ?\t) "\e[7;22H" '(:wait 110) '(:speech "Bottom right region, empty")
            '(:key ?\C-a) '(:key ?c) (concat "\e[12;22H\e[7m" (format "%-20s" "   2 editor") "\e[m\e[7;22H")
            '(:wait 100) '(:speech "Window 2, editor, bottom right region")))
@@ -505,8 +505,8 @@
     (emacsvox-eat-test--replay
      60 6
      (list (concat "\e[?1049h" (emacsvox-eat-test--gnu-caption)) '(:wait 100) '(:speech)
-           (lambda () (setq emacsvox-eat--alternate-screen-output output
-                            emacsvox-eat--alternate-screen-editing (not output)))
+           (lambda () (setq emacsvox-terminal--alternate-screen-output output
+                            emacsvox-terminal--alternate-screen-editing (not output)))
            '(:key ?\C-a) '(:key ?A) "\e[5;1H\e[7mSet window's title to: notes" '(:wait 110)
            (if output '(:speech "Window title, notes") '(:speech))
            #'emacsvox-eat-speak-active-area '(:speech "Window title, notes")
@@ -558,7 +558,7 @@
   (emacsvox-eat-test--replay
    41 8
    (list (lambda () (setq emacsvox-eat-verbosity 'terse
-                          emacsvox-eat--alternate-screen-editing nil))
+                          emacsvox-terminal--alternate-screen-editing nil))
          (concat "\e[?1049h[0] 0:bash*"
                  (cl-loop for row from 2 to 8 concat (format "\e[%d;21H│" row))
                  "\e[2;1Hhost$ \e[2;22Hother$ \e[2;7H")
@@ -572,7 +572,7 @@
          (lambda () (emacsvox-eat-describe-layout t))
          '(:speech "tmux window 0, bash. 3 panes. Top left pane, selected, rows 2 through 4, columns 1 through 20. Right pane, rows 2 through 8, columns 22 through 41. Bottom left pane, rows 6 through 8, columns 1 through 20.")
          (lambda ()
-           (let ((description (emacsvox-eat--explain-view)))
+           (let ((description (emacsvox-terminal--explain-view)))
              (should (string-match-p "tmux window 0, top left pane" description))
              (should (string-match-p "tmux position" description))))
          '(:sent "\C-b\"\C-bo\C-bo"))))

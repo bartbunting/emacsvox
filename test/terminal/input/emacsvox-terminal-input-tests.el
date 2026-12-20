@@ -107,7 +107,7 @@
                          (should-not spoken)))
                       (_ (ert-fail (format "Unexpected paste command %S" target)))))
                   (should-not sent)))
-            (emacsvox-eat--clear-transient-state)
+            (emacsvox-terminal--clear-transient-state)
             (let ((inhibit-read-only t)) (eat-term-delete eat-terminal))))))))
 
 (ert-deftest emacsvox-eat-keyboard-yank-presents-only-transported-text ()
@@ -137,7 +137,7 @@
                       (ems--interactive-fn-name 'eat-xterm-paste))
                   (eat-xterm-paste '(xterm-paste "nested clipboard")))
                 (should (equal speech '("Pasted clipboard input" "public replacement")))))
-          (emacsvox-eat--clear-transient-state)
+          (emacsvox-terminal--clear-transient-state)
           (eat-term-delete eat-terminal))))))
 
 (ert-deftest emacsvox-eat-paste-feedback-covers-every-public-entry-point ()
@@ -174,7 +174,7 @@
         (should (equal (emacsvox-eat-test--paste-output
                         text (list echo 'return "\r\ntwo\r\nthree\r\n") keyboard)
                        (list (if keyboard
-                                 (emacsvox-eat--bounded-output (split-string text "\n"))
+                                 (emacsvox-terminal--bounded-output (split-string text "\n"))
                                "Pasted clipboard input")
                              "two\nthree"))))))
   (should (equal (emacsvox-eat-test--paste-output
@@ -480,24 +480,24 @@
                     (should (equal speech
                                    (list (alist-get target emacsvox-eat--yank-labels))))
                     (should-not (buffer-local-value
-                                 'emacsvox-eat--output-skip-row-p origin))
+                                 'emacsvox-terminal--output-skip-row-p origin))
                     (emacsvox-eat-test--deliver-queued-output "\r\nreply\r\n")
                     (should (equal (car speech) "reply"))))))
-          (emacsvox-eat--clear-transient-state)
+          (emacsvox-terminal--clear-transient-state)
           (eat-term-delete eat-terminal))))))
 
 (ert-deftest emacsvox-eat-paste-invalidates-completion-before-content-is-sent ()
   "Any terminal paste clears stale completion and character echo state."
   (with-temp-buffer
     (let ((eat-terminal 'terminal)
-          (emacsvox-eat--completion-snapshot
+          (emacsvox-terminal--completion-snapshot
            '(:screen (:text "private candidate")))
-          (emacsvox-eat--completion-timer (run-at-time 60 nil #'ignore))
-          (emacsvox-eat--recent-input '(0 ?x 9999999999.0)))
+          (emacsvox-terminal--completion-timer (run-at-time 60 nil #'ignore))
+          (emacsvox-terminal--recent-input '(0 ?x 9999999999.0)))
       (emacsvox-eat--before-terminal-paste eat-terminal "never speak this secret")
-      (should-not emacsvox-eat--completion-snapshot)
-      (should-not emacsvox-eat--completion-timer)
-      (should-not emacsvox-eat--recent-input))))
+      (should-not emacsvox-terminal--completion-snapshot)
+      (should-not emacsvox-terminal--completion-timer)
+      (should-not emacsvox-terminal--recent-input))))
 
 (ert-deftest emacsvox-eat-line-history-navigation-is-native-and-target-aware ()
   "Explicit EAT line-history movement presents bounded editable input once."
@@ -510,7 +510,7 @@
       (insert "git status")
       (cl-letf (((symbol-function 'eat-term-end)
                  (lambda (_terminal) input-start))
-                ((symbol-function 'emacsvox-eat--selected-buffer-p)
+                ((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () selected-p))
                 ((symbol-function 'emacsvox-aural-submit)
                  (lambda (content &rest arguments)
@@ -558,7 +558,7 @@
       (ring-insert eat--line-input-ring "newer command")
       (cl-letf (((symbol-function 'eat-term-end)
                  (lambda (_terminal) input-start))
-                ((symbol-function 'emacsvox-eat--selected-buffer-p)
+                ((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () t))
                 ((symbol-function 'current-message)
                  (lambda () message-text))
@@ -604,7 +604,7 @@
       (insert "selected history")
       (cl-letf (((symbol-function 'eat-term-end)
                  (lambda (_terminal) input-start))
-                ((symbol-function 'emacsvox-eat--selected-buffer-p)
+                ((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () t))
                 ((symbol-function 'emacsvox-aural-submit)
                  (lambda (content &rest arguments)
@@ -628,7 +628,7 @@
           (ems--interactive-fn-name 'eat-previous-shell-prompt)
           (selected-p t)
           submissions)
-      (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+      (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () selected-p))
                 ((symbol-function 'emacsvox-aural-submit)
                  (lambda (content &rest arguments)
@@ -680,38 +680,38 @@
     (let ((eat-terminal 'test-terminal)
           (ems--interactive-fn-name 'eat-send-password)
           (secret "terminal-secret-sentinel")
-          (emacsvox-eat--screen-snapshot
+          (emacsvox-terminal--screen-snapshot
            '(:text "terminal-secret-sentinel"))
-          (emacsvox-eat--last-screen-diff
+          (emacsvox-terminal--last-screen-diff
            '(:text-change "terminal-secret-sentinel"))
-          (emacsvox-eat--last-changed-screen
+          (emacsvox-terminal--last-changed-screen
            '(:text "terminal-secret-sentinel"))
-          (emacsvox-eat--last-likely-focus
+          (emacsvox-terminal--last-likely-focus
            '(:kind highlight :text "terminal-secret-sentinel"))
-          (emacsvox-eat--last-focus-presentation-identity
+          (emacsvox-terminal--last-focus-presentation-identity
            '(highlight "terminal-secret-sentinel"))
-          (emacsvox-eat--completion-snapshot
+          (emacsvox-terminal--completion-snapshot
            '(:screen (:text "terminal-secret-sentinel")))
-          (emacsvox-eat--deletion-intent
+          (emacsvox-terminal--deletion-intent
            '(:generation 0 :serial 1 :transported t
              :screen (:text "terminal-secret-sentinel")))
-          (emacsvox-eat--deletion-timer
+          (emacsvox-terminal--deletion-timer
            (run-at-time 60 nil #'ignore))
-          (emacsvox-eat--last-completion-output
+          (emacsvox-terminal--last-completion-output
            '(:rows ("terminal-secret-sentinel")))
-          (emacsvox-eat--last-status-text "terminal-secret-sentinel")
+          (emacsvox-terminal--last-status-text "terminal-secret-sentinel")
           transported
           return-input
           submissions)
-      (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+      (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () t))
                 ((symbol-function 'read-passwd)
                  (lambda (&rest _)
-                   (should emacsvox-eat--secure-input-active-p)
-                   (should-not emacsvox-eat--screen-snapshot)
-                   (should-not emacsvox-eat--completion-snapshot)
-                   (should-not emacsvox-eat--deletion-intent)
-                   (should-not emacsvox-eat--deletion-timer)
+                   (should emacsvox-terminal--secure-input-active-p)
+                   (should-not emacsvox-terminal--screen-snapshot)
+                   (should-not emacsvox-terminal--completion-snapshot)
+                   (should-not emacsvox-terminal--deletion-intent)
+                   (should-not emacsvox-terminal--deletion-timer)
                    secret))
                 ((symbol-function 'eat-term-send-string)
                  (lambda (terminal content)
@@ -727,17 +727,17 @@
         (eat-send-password))
       (should (equal transported (list 'test-terminal secret)))
       (should (equal return-input '(1 return)))
-      (should-not emacsvox-eat--secure-input-active-p)
-      (should-not emacsvox-eat--screen-snapshot)
-      (should-not emacsvox-eat--last-screen-diff)
-      (should-not emacsvox-eat--last-changed-screen)
-      (should-not emacsvox-eat--last-likely-focus)
-      (should-not emacsvox-eat--last-focus-presentation-identity)
-      (should-not emacsvox-eat--completion-snapshot)
-      (should-not emacsvox-eat--deletion-intent)
-      (should-not emacsvox-eat--deletion-timer)
-      (should-not emacsvox-eat--last-completion-output)
-      (should-not emacsvox-eat--last-status-text)
+      (should-not emacsvox-terminal--secure-input-active-p)
+      (should-not emacsvox-terminal--screen-snapshot)
+      (should-not emacsvox-terminal--last-screen-diff)
+      (should-not emacsvox-terminal--last-changed-screen)
+      (should-not emacsvox-terminal--last-likely-focus)
+      (should-not emacsvox-terminal--last-focus-presentation-identity)
+      (should-not emacsvox-terminal--completion-snapshot)
+      (should-not emacsvox-terminal--deletion-intent)
+      (should-not emacsvox-terminal--deletion-timer)
+      (should-not emacsvox-terminal--last-completion-output)
+      (should-not emacsvox-terminal--last-status-text)
       (should
        (equal
         submissions
@@ -774,9 +774,9 @@
             (foreground t)
             speech)
         (unwind-protect
-            (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () foreground))
-                      ((symbol-function 'emacsvox-eat--selected-buffer-p) #'always)
-                      ((symbol-function 'emacsvox-eat--following-live-p) #'always)
+            (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p) (lambda () foreground))
+                      ((symbol-function 'emacsvox-terminal--selected-buffer-p) #'always)
+                      ((symbol-function 'emacsvox-terminal--following-live-p) #'always)
                       ((symbol-function 'emacsvox-aural-submit)
                        (lambda (text &rest _) (push text speech)))
                       ((symbol-function 'read-passwd) (lambda (&rest _) "sample-input"))
@@ -795,23 +795,23 @@
               (emacsvox-eat-test--deliver-queued-output "Secure input> ")
               (setq speech nil)
               (eat-send-password)
-              (should-not emacsvox-eat--screen-snapshot)
+              (should-not emacsvox-terminal--screen-snapshot)
               (should (equal speech '("Secure terminal input sent")))
               (setq speech nil)
               (dolist (chunk (car case))
                 (pcase chunk
-                  ('away (setq foreground nil) (emacsvox-eat--check-foreground))
+                  ('away (setq foreground nil) (emacsvox-terminal--check-foreground))
                   ('back (setq foreground t))
                   ((or 'left 'tab 'backspace)
                    (eat-self-input 1 chunk)
-                   (should-not emacsvox-eat--completion-snapshot)
-                   (should-not emacsvox-eat--deletion-intent))
+                   (should-not emacsvox-terminal--completion-snapshot)
+                   (should-not emacsvox-terminal--deletion-intent))
                   (_ (emacsvox-eat-test--deliver-queued-output chunk))))
               (should (equal (nreverse speech) (cadr case)))
               (setq speech nil)
               (emacsvox-eat-test--deliver-queued-output "\r\nmore\r\n")
               (should (equal speech '("more"))))
-          (emacsvox-eat--clear-transient-state)
+          (emacsvox-terminal--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-protect-unfinished-input-on-alternate-screen ()
@@ -822,7 +822,7 @@
       (eat-mode)
       (setq-local buffer-read-only nil
                   eat-terminal (eat-term-make (current-buffer) (point-min))
-                  emacsvox-eat--alternate-screen-editing t
+                  emacsvox-terminal--alternate-screen-editing t
                   emacsvox-character-echo t)
       (let (speech)
         (unwind-protect
@@ -842,7 +842,7 @@
               (eat-self-input 1 ?\C-w)
               (emacsvox-eat-test--deliver-queued-output "\e[6D\e[K")
               (should-not speech)
-              (should-not emacsvox-eat--screen-snapshot)
+              (should-not emacsvox-terminal--screen-snapshot)
               (emacsvox-eat-test--deliver-queued-output "\r\nnext> ")
               (eat-self-input 1 ?a)
               (emacsvox-eat-test--deliver-queued-output "a")
@@ -850,31 +850,31 @@
               ;; Leaving the application is a boundary even without a newline.
               (call-interactively #'eat-send-password)
               (emacsvox-eat-test--deliver-queued-output "\e[?1049l")
-              (should emacsvox-eat--screen-snapshot)
-              (should-not (plist-get emacsvox-eat--screen-snapshot :alternate-screen)))
-          (emacsvox-eat--clear-transient-state)
+              (should emacsvox-terminal--screen-snapshot)
+              (should-not (plist-get emacsvox-terminal--screen-snapshot :alternate-screen)))
+          (emacsvox-terminal--clear-transient-state)
           (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-password-cancellation-clears-secure-state ()
   "A quit from protected input is re-signalled after content-free cleanup."
   (with-temp-buffer
     (let ((ems--interactive-fn-name 'eat-send-password)
-          (emacsvox-eat--screen-snapshot '(:text "stale secret"))
+          (emacsvox-terminal--screen-snapshot '(:text "stale secret"))
           submissions
           quit-seen)
-      (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+      (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                  (lambda () t))
-                ((symbol-function 'emacsvox-eat--submit)
+                ((symbol-function 'emacsvox-terminal--submit)
                  (lambda (&rest arguments) (push arguments submissions))))
         (condition-case nil
             (emacsvox--advice-eat-send-password-around
              (lambda ()
-               (should emacsvox-eat--secure-input-active-p)
+               (should emacsvox-terminal--secure-input-active-p)
                (signal 'quit nil)))
           (quit (setq quit-seen t))))
       (should quit-seen)
-      (should-not emacsvox-eat--secure-input-active-p)
-      (should-not emacsvox-eat--screen-snapshot)
+      (should-not emacsvox-terminal--secure-input-active-p)
+      (should-not emacsvox-terminal--screen-snapshot)
       (should
        (equal
         submissions
@@ -887,20 +887,20 @@
 (ert-deftest emacsvox-eat-secure-input-suppresses-screen-observation ()
   "Terminal updates during protected input cannot capture or speak content."
   (with-temp-buffer
-    (let ((emacsvox-eat--secure-input-active-p t)
-          (emacsvox-eat--screen-snapshot '(:text "stale secret"))
-          (emacsvox-eat--recent-input '(0 ?s 9999999999.0)))
+    (let ((emacsvox-terminal--secure-input-active-p t)
+          (emacsvox-terminal--screen-snapshot '(:text "stale secret"))
+          (emacsvox-terminal--recent-input '(0 ?s 9999999999.0)))
       (cl-letf (((symbol-function 'emacsvox-eat--install-bell-observer)
                  #'ignore)
-                ((symbol-function 'emacsvox-eat--observe-screen)
+                ((symbol-function 'emacsvox-terminal--observe-screen)
                  (lambda () (ert-fail "secure update captured the screen")))
-                ((symbol-function 'emacsvox-eat--speak-input-correlated-update)
+                ((symbol-function 'emacsvox-terminal--speak-input-correlated-update)
                  (lambda (&rest _)
                    (ert-fail "secure update reached input speech"))))
         (emacsvox-eat-update-hook))
-      (should emacsvox-eat--secure-input-active-p)
-      (should-not emacsvox-eat--screen-snapshot)
-      (should-not emacsvox-eat--recent-input))))
+      (should emacsvox-terminal--secure-input-active-p)
+      (should-not emacsvox-terminal--screen-snapshot)
+      (should-not emacsvox-terminal--recent-input))))
 
 (ert-deftest emacsvox-eat-terminal-selection-policy-never-speaks-payloads ()
   "Real EAT OSC 52 policy stays independent from speech and screen retention."
@@ -926,8 +926,8 @@
           (let ((inhibit-read-only t))
             (eat-term-process-output terminal "$ ready")
             (eat-term-redisplay terminal))
-          (setq emacsvox-eat--screen-snapshot
-                (emacsvox-eat--capture-screen))
+          (setq emacsvox-terminal--screen-snapshot
+                (emacsvox-terminal--capture-screen))
           (let ((kill-ring '("original kill"))
                 (kill-ring-yank-pointer nil))
             (setq kill-ring-yank-pointer kill-ring)
@@ -938,9 +938,9 @@
                     (eat-term-process-output terminal payload)
                     (eat-term-redisplay terminal))
                   (emacsvox-eat-update-hook)))
-              (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+              (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                          (lambda () t))
-                        ((symbol-function 'emacsvox-eat--following-live-p)
+                        ((symbol-function 'emacsvox-terminal--following-live-p)
                          (lambda () t))
                         ((symbol-function 'emacsvox-aural-submit)
                          (lambda (content &rest arguments)
@@ -976,11 +976,11 @@
             (let ((retained
                    (format
                     "%S"
-                    (list emacsvox-eat--screen-snapshot
-                          emacsvox-eat--last-screen-diff
-                          emacsvox-eat--last-changed-screen
-                          emacsvox-eat--last-completion-output
-                          emacsvox-eat--last-status-text))))
+                    (list emacsvox-terminal--screen-snapshot
+                          emacsvox-terminal--last-screen-diff
+                          emacsvox-terminal--last-changed-screen
+                          emacsvox-terminal--last-completion-output
+                          emacsvox-terminal--last-status-text))))
               (should-not (string-match-p (regexp-quote remote-text) retained))
               (should-not (string-match-p (regexp-quote local-text) retained)))
             (should-not

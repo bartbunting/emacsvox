@@ -8,7 +8,7 @@
 
 ;; Author: T. V. Raman <tv.raman.tv@gmail.com>
 ;; Maintainer: Emacsvox contributors
-;; Keywords: Emacsvox,  Audio Desktop eat
+;; Keywords: Emacsvox, Audio Desktop, terminals
 ;; URL: https://github.com/bartbunting/emacsvox
 
 ;; This file is part of Emacsvox.
@@ -37,39 +37,39 @@
 
 (eval-when-compile (require 'cl-lib))
 
-(defun emacsvox-eat--border-resume-offset (_activity old row line)
+(defun emacsvox-terminal--border-resume-offset (_activity old row line)
   "Recognise a returning prompt over the bottom of OLD at ROW in LINE."
   (when (and (string-match-p (rx string-start "└" (+ "─") "┘" string-end)
                              (nth row (plist-get old :rows)))
              (string-suffix-p "─┘" line))
     0))
 
-(defun emacsvox-eat--covered-row-limit (old new limit width)
+(defun emacsvox-terminal--covered-row-limit (old new limit width)
   "Check the old drawing from LIMIT onwards in NEW against OLD.
 A question can replace a whole row up to WIDTH.  Only release that
 row if the last visible cell of the old frame has gone too."
   (cond
    ((or (equal old new)
-        (when-let* ((i (emacsvox-eat--column-index old limit))
-                    (j (emacsvox-eat--column-index new limit)))
+        (when-let* ((i (emacsvox-terminal--column-index old limit))
+                    (j (emacsvox-terminal--column-index new limit)))
           (equal (substring old i) (substring new j))))
     limit)
    (width
     (let* ((edge (string-trim-right old))
            (x (1- (string-width edge)))
-           (i (and (>= x 0) (emacsvox-eat--column-index new x))))
+           (i (and (>= x 0) (emacsvox-terminal--column-index new x))))
       (when (and i (or (= i (length new))
                        (/= (aref new i) (aref edge (1- (length edge))))))
         width)))))
 
-(defun emacsvox-eat--covered-rows (old new box area &optional question)
+(defun emacsvox-terminal--covered-rows (old new box area &optional question)
   "Verify the remaining rows of BOX in AREA against OLD and NEW.
 A candidate QUESTION can extend through the old frame to the cursor.
 Check the remaining suffix there as well.  A shell reply can pass
 the bottom of a box if the whole drawing stays in place."
   (when-let* ((box)
               ((equal (plist-get old :size) (plist-get new :size)))
-              ((emacsvox-eat--same-area-p (emacsvox-eat--application-area old) area))
+              ((emacsvox-terminal--same-area-p (emacsvox-terminal--application-area old) area))
               (row (plist-get new :cursor-row)))
     (let ((column (plist-get new :cursor-column))
           (width (and question (car (plist-get new :size))))
@@ -82,7 +82,7 @@ the bottom of a box if the whole drawing stays in place."
                  (when (and (= row y) (> column limit))
                    (unless question (throw 'uncertain nil))
                    (setq limit column))
-                 (if-let* ((cut (emacsvox-eat--covered-row-limit a b limit width)))
+                 (if-let* ((cut (emacsvox-terminal--covered-row-limit a b limit width)))
                      (push cut limits)
                    (throw 'uncertain nil)))
         ;; A question can move upwards after a complete repaint. If any
@@ -92,7 +92,7 @@ the bottom of a box if the whole drawing stays in place."
                   (and width (seq-every-p (lambda (cut) (= cut width)) limits)))
           (cons (car box) (nreverse limits)))))))
 
-(defun emacsvox-eat--uncovered-view (screen &optional bounds)
+(defun emacsvox-terminal--uncovered-view (screen &optional bounds)
   "Exclude verified old box cells from a reply or question at BOUNDS.
 Keep SCREEN intact for review and all decisions about sending input."
   (if-let* ((box (or bounds (plist-get screen :covered-rows))))
@@ -104,21 +104,21 @@ Keep SCREEN intact for review and all decisions about sending input."
         (plist-put
          (plist-put (copy-sequence screen) :display-rows (plist-get screen :rows)) :rows
          (cl-loop for line in (plist-get screen :rows) for y from 0
-                  for cut = (and (>= y (car box)) limits (emacsvox-eat--column-index line (pop limits)))
+                  for cut = (and (>= y (car box)) limits (emacsvox-terminal--column-index line (pop limits)))
                   for visible = (if cut (substring line 0 cut) line)
                   for end = (length (string-trim-right visible))
                   collect (substring visible 0
                                      (if (= y row)
-                                         (max end (or (emacsvox-eat--column-index visible column) 0))
+                                         (max end (or (emacsvox-terminal--column-index visible column) 0))
                                        end)))))
     screen))
 
-(defun emacsvox-eat--reply-history (screen top end)
+(defun emacsvox-terminal--reply-history (screen top end)
   "Return the original redacted rows from TOP up to END for alignment."
-  (emacsvox-eat--list-slice (or (plist-get screen :display-rows) (plist-get screen :rows))
+  (emacsvox-terminal--list-slice (or (plist-get screen :display-rows) (plist-get screen :rows))
                top end))
 
-(defun emacsvox-eat--compatible-coverage-p (before after)
+(defun emacsvox-terminal--compatible-coverage-p (before after)
   "Whether a reply can exclude the same cells in BEFORE and AFTER.
 Changes to an old box above the command cannot contaminate its reply."
   (let ((box (plist-get before :covered-rows)))

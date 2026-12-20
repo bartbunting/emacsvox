@@ -1,4 +1,4 @@
-;;; emacsvox-terminal-mixer.el --- Read the selected EAT mixer control  -*- lexical-binding: t; -*-
+;;; emacsvox-terminal-mixer.el --- Read the selected mixer control  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Emacsvox contributors
 ;; SPDX-License-Identifier: GPL-2.0-or-later
@@ -34,7 +34,7 @@
 (require 'emacsvox-terminal-snapshot)
 (eval-when-compile (require 'cl-lib))
 
-(defun emacsvox-eat--mixer-operation (_activity event _action direction)
+(defun emacsvox-terminal--mixer-operation (_activity event _action direction)
   "Classify EVENT and DIRECTION without deciding whether it succeeded."
   (cond
    ((memq event '(escape 27 3 f10)) 'cancel)
@@ -46,7 +46,7 @@
         (and (characterp event) (string-match-p "[0-9qweQWEzxcZXC]" (string event))))
     'adjust)))
 
-(defun emacsvox-eat--mixer-header (rows label)
+(defun emacsvox-terminal--mixer-header (rows label)
   "Return the named LABEL from the left part of the mixer header ROWS."
   (let ((pattern (rx string-start (* (any "│| ")) (literal label) ":" (+ blank)
                      (group (+? nonl)) (or (>= 2 blank) " [" (any "│|") string-end))))
@@ -55,14 +55,14 @@
                   (string-trim (match-string 1 line))))
               rows)))
 
-(defun emacsvox-eat--mixer-columns (line center radius)
+(defun emacsvox-terminal--mixer-columns (line center radius)
   "Read up to RADIUS cells on either side of CENTER in LINE."
   (when-let* ((line) ((>= center radius))
-              (start (emacsvox-eat--column-index line (- center radius)))
-              (end (emacsvox-eat--column-index line (+ center radius))))
+              (start (emacsvox-terminal--column-index line (- center radius)))
+              (end (emacsvox-terminal--column-index line (+ center radius))))
     (string-trim (substring line start end))))
 
-(defun emacsvox-eat--mixer-level (text)
+(defun emacsvox-terminal--mixer-level (text)
   "Describe the mono or stereo percentages in TEXT."
   (when-let* ((text)
               ((string-match (rx string-start (group (repeat 1 3 digit))
@@ -74,13 +74,13 @@
     (if (= left right) (format "%d percent" left)
       (format "left %d percent, right %d percent" left right))))
 
-(defun emacsvox-eat--mixer-switch (rows label center)
+(defun emacsvox-terminal--mixer-switch (rows label center)
   "Read only the switches under the slider at CENTER above LABEL in ROWS."
   (let (state)
     (cl-loop for row from (- label 4) to (- label 2)
              for line = (nth row rows)
-             for mark = (emacsvox-eat--mixer-columns line center 2)
-             for flags = (emacsvox-eat--mixer-columns line center 5)
+             for mark = (emacsvox-terminal--mixer-columns line center 2)
+             for flags = (emacsvox-terminal--mixer-columns line center 5)
              do
              (pcase mark
                ((or "│MM│" "|MM|") (push "muted" state))
@@ -92,7 +92,7 @@
                ("-------" (push "capture disabled" state))))
     (when state (string-join (nreverse state) ", "))))
 
-(defun emacsvox-eat--mixer-label (rows top bottom item)
+(defun emacsvox-terminal--mixer-label (rows top bottom item)
   "Return the unique row and column of ITEM between TOP and BOTTOM of ROWS.
 The slider names can sit several rows above the frame on a tall screen."
   (let (found)
@@ -111,7 +111,7 @@ The slider names can sit several rows above the frame on a tall screen."
                                               (string-width (substring line 0 right))) 2))))))))
       found)))
 
-(defun emacsvox-eat--mixer-display (screen area &optional _evidence)
+(defun emacsvox-terminal--mixer-display (screen area &optional _evidence)
   "Return the selected alsamixer control in AREA of SCREEN.
 The item header and the bracketed footer must point to the same
 control. Keep an incomplete redraw reserved for a later update."
@@ -126,27 +126,27 @@ control. Keep an incomplete redraw reserved for a later update."
               ((>= (- bottom top) 8)))
     (or
      (when-let* ((header (seq-take (nthcdr (1+ top) rows) 4))
-                 (card (emacsvox-eat--mixer-header header "Card"))
-                 (item (emacsvox-eat--mixer-header header "Item"))
+                 (card (emacsvox-terminal--mixer-header header "Card"))
+                 (item (emacsvox-terminal--mixer-header header "Item"))
                  (view-row (seq-find (lambda (s) (string-match-p "View:" s)) header))
                  ((string-match (rx "[" (group (or "Playback" "Capture" "All")) "]") view-row))
                  (view (match-string 1 view-row))
-                 (position (emacsvox-eat--mixer-label rows (+ top 6) bottom item))
+                 (position (emacsvox-terminal--mixer-label rows (+ top 6) bottom item))
                  (label (car position)) (center (cdr position))
-                 (reading (emacsvox-eat--mixer-columns (nth (1- label) rows) center 4)))
-       (let ((level (emacsvox-eat--mixer-level reading))
-             (switch (emacsvox-eat--mixer-switch rows label center)))
+                 (reading (emacsvox-terminal--mixer-columns (nth (1- label) rows) center 4)))
+       (let ((level (emacsvox-terminal--mixer-level reading))
+             (switch (emacsvox-terminal--mixer-switch rows label center)))
          (when (or level (and (string-empty-p reading) switch))
            (list :kind 'mixer :device card :view view :control item :column center
                  :level level :switch switch))))
      '(:kind mixer :incomplete t))))
 
-(defun emacsvox-eat--mixer-control-text (control)
+(defun emacsvox-terminal--mixer-control-text (control)
   "Describe CONTROL including only confirmed channel and switch information."
   (string-join (delq nil (mapcar (lambda (key) (plist-get control key))
                                  '(:control :level :switch))) ", "))
 
-(defun emacsvox-eat--mixer-result (before after operation)
+(defun emacsvox-terminal--mixer-result (before after operation)
   "Return a confirmed mixer result for OPERATION between BEFORE and AFTER."
   (let* ((device (plist-get after :device))
          (view (plist-get after :view))
@@ -159,16 +159,16 @@ control. Keep an incomplete redraw reserved for a later update."
      ((or (eq operation 'open) (and moved (memq operation '(move view))))
       (concat (cond ((or new-device (eq operation 'open)) (concat device ", " view ". "))
                     (new-view (concat view ". ")))
-              (emacsvox-eat--mixer-control-text after)))
+              (emacsvox-terminal--mixer-control-text after)))
      ((and (not moved) (memq operation '(adjust switch)))
       (when-let* ((key (if (eq operation 'adjust) :level :switch))
                   (value (plist-get after key))
                   ((not (equal value (plist-get before key)))))
         (concat (upcase (substring value 0 1)) (substring value 1)))))))
 
-(defun emacsvox-eat--mixer-describe (activity _screen)
+(defun emacsvox-terminal--mixer-describe (activity _screen)
   "Return the selected control in ACTIVITY without the moving meter."
-  (list :rows (list (emacsvox-eat--mixer-control-text activity))))
+  (list :rows (list (emacsvox-terminal--mixer-control-text activity))))
 
 (provide 'emacsvox-terminal-mixer)
 ;;; emacsvox-terminal-mixer.el ends here

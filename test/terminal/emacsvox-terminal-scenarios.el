@@ -374,9 +374,9 @@ Repainting a question must neither repeat the cue nor answer it."
                           :result emacsvox-terminal-sample--result
                           :describe emacsvox-terminal-sample--describe
                           :explanations ((sample-choice . "Selection confirmed"))))
-         (emacsvox-eat--readers (cons reader emacsvox-eat--readers)))
-    (emacsvox-eat--load-reader (cdr reader))
-    (should-not (emacsvox-eat--profile-reader 'sample))
+         (emacsvox-terminal--readers (cons reader emacsvox-terminal--readers)))
+    (emacsvox-terminal--load-reader (cdr reader))
+    (should-not (emacsvox-terminal--profile-reader 'sample))
     (emacsvox-terminal-test--command
      replay "demo"
      (lambda (status)
@@ -386,7 +386,7 @@ Repainting a question must neither repeat the cue nor answer it."
              '(:key down) "\e[2;1H  One" '(:wait 80) '(:speech)
              "\e[3;1H> Two" '(:wait 120) '(:speech "Two")
              (lambda ()
-               (should (string-suffix-p "Sample. Selection confirmed" (emacsvox-eat--explain-view))))
+               (should (string-suffix-p "Sample. Selection confirmed" (emacsvox-terminal--explain-view))))
              (lambda () (execute-kbd-macro (kbd "C-e q b")))
              '(:speech "Selected Two") '(:sent "\e[B"))))))
 

@@ -1,4 +1,4 @@
-;;; emacsvox-terminal-lifecycle.el --- Follow applications across EAT redraws  -*- lexical-binding: t; -*-
+;;; emacsvox-terminal-lifecycle.el --- Follow applications across terminal redraws  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Emacsvox contributors
 ;; SPDX-License-Identifier: GPL-2.0-or-later
@@ -35,22 +35,22 @@
 (require 'emacsvox-terminal-coverage)
 (require 'emacsvox-terminal-prompt)
 
-(defun emacsvox-eat--caller-matches-p (caller activity)
+(defun emacsvox-terminal--caller-matches-p (caller activity)
   "Whether CALLER can resume after ACTIVITY in the same area.
 A missing window identity cannot stand in for a numbered window."
   (let ((source (plist-get caller :area))
         (target (plist-get activity :area)))
     (and source target
          (equal (plist-get source :window) (plist-get target :window))
-         (emacsvox-eat--same-area-p source target))))
+         (emacsvox-terminal--same-area-p source target))))
 
-(defun emacsvox-eat--with-caller (activity caller)
+(defun emacsvox-terminal--with-caller (activity caller)
   "Attach CALLER to a confirmed ACTIVITY in the same area.
 Keep the input context alone, without the submission or old display."
-  (when (emacsvox-eat--caller-matches-p caller activity)
+  (when (emacsvox-terminal--caller-matches-p caller activity)
     (plist-put (copy-sequence activity) :return-to caller)))
 
-(defun emacsvox-eat--child-result (action result)
+(defun emacsvox-terminal--child-result (action result)
   "Keep the caller when ACTION confirms a child display in RESULT.
 A submission starts in an input field. A launch already knows its
 shell. Further navigation can inherit the original caller."
@@ -60,27 +60,27 @@ shell. Further navigation can inherit the original caller."
                       ('open (plist-get action :return-to))
                       (_ (let ((origin (plist-get action :origin)))
                            (plist-get (plist-get origin :activity) :return-to)))))
-            (child (emacsvox-eat--with-caller activity caller)))
+            (child (emacsvox-terminal--with-caller activity caller)))
       (plist-put (copy-sequence result) :activity child)
     result))
 
-(defun emacsvox-eat--continue-child (old new activity)
+(defun emacsvox-terminal--continue-child (old new activity)
   "Carry a confirmed caller across a redraw of ACTIVITY from OLD to NEW."
   (let ((prior (plist-get old :activity)))
     (or (and (eq (plist-get prior :kind) (plist-get activity :kind))
              (equal (plist-get old :size) (plist-get new :size))
              (equal (plist-get old :generation) (plist-get new :generation))
-             (emacsvox-eat--with-caller activity (plist-get prior :return-to)))
+             (emacsvox-terminal--with-caller activity (plist-get prior :return-to)))
         activity)))
 
-(defun emacsvox-eat--return-plan (screen)
+(defun emacsvox-terminal--return-plan (screen)
   "Request confirmation of the caller when leaving the activity on SCREEN."
   (when-let* ((activity (plist-get screen :activity))
               (caller (plist-get activity :return-to))
-              ((emacsvox-eat--caller-matches-p caller activity)))
+              ((emacsvox-terminal--caller-matches-p caller activity)))
     (list :before caller :origin screen :operation 'return :track t :timeout 'completion)))
 
-(defun emacsvox-eat--selection-token (current previous area now)
+(defun emacsvox-terminal--selection-token (current previous area now)
   "Return (IDENTITY . START-TIME) for uninterrupted focus in AREA at NOW.
 PREVIOUS must already match the reader and size of CURRENT. Reuse
 the same object only across complete observations. Returning to a
@@ -92,7 +92,7 @@ selection after a gap or switch starts a new sequence."
              (plist-get previous :selection-token))
         (cons id now))))
 
-(defun emacsvox-eat--stable-selection-since (action activity)
+(defun emacsvox-terminal--stable-selection-since (action activity)
   "Return the start of a stable selection in ACTIVITY after ACTION.
 Changing measurements can update the result without postponing it.
 Keep the normal redraw delay while still on the starting item."
@@ -102,7 +102,7 @@ Keep the normal redraw delay while still on the starting item."
             ('move (not (equal (car token) (plist-get (plist-get action :before) :selection-id)))))
       (cdr token))))
 
-(defun emacsvox-eat--resizing-control (old new area prior now timeout)
+(defun emacsvox-terminal--resizing-control (old new area prior now timeout)
   "Remember PRIOR from NOW for TIMEOUT seconds during a resize of AREA.
 A resize can hide the heading or footer before NEW is complete.
 A direct control can recover its shell prompt. A numbered window
@@ -122,7 +122,7 @@ The next key clears any unused hint."
        ((and (not (equal (plist-get old :size) (plist-get new :size)))
              (or (plist-get prior :direct)
                  (and (plist-get prior :selection-id)
-                      (emacsvox-eat--alternate-feedback-p 'automatic source))))
+                      (emacsvox-terminal--alternate-feedback-p 'automatic source))))
         (list :kind (plist-get prior :kind) :control t :direct (plist-get prior :direct)
               :window window :selection-id (plist-get prior :selection-id)
               :parent (when-let* (((plist-get prior :direct))
@@ -132,26 +132,26 @@ The next key clears any unused hint."
        ((and (plist-get hint :control)
              (plist-get hint :deadline) (< now (plist-get hint :deadline))) hint)))))
 
-(defun emacsvox-eat--control-history (old new prior action now timeout)
+(defun emacsvox-terminal--control-history (old new prior action now timeout)
   "Find which facts from OLD can help recognise a control in NEW.
 PRIOR is the last control that owned input. A reader may use it as
 :previous only in the same area at the same size. A hint retained
 from NOW for TIMEOUT seconds can confirm identity after a resize,
 but carries no row positions or pending keys."
-  (let* ((area (emacsvox-eat--application-area new))
+  (let* ((area (emacsvox-terminal--application-area new))
          (same-process (equal (plist-get old :generation) (plist-get new :generation)))
          (same-size (and same-process (equal (plist-get old :size) (plist-get new :size))))
          (prior (and same-process prior))
-         (previous (and prior same-size (emacsvox-eat--same-area-p (plist-get prior :area) area) prior))
+         (previous (and prior same-size (emacsvox-terminal--same-area-p (plist-get prior :area) area) prior))
          (operation (and same-size (plist-get action :operation))))
     (list :area area :prior prior :previous previous :operation operation
           :interrupt (and action (not same-size))
           :launch (and (eq operation 'launch) (plist-get action :before))
           :direct-entry (and same-process old (not (plist-get old :alternate-screen)))
           :hint (and (not previous) (or prior (plist-get old :reader-hint))
-                     (emacsvox-eat--resizing-control old new area prior now timeout)))))
+                     (emacsvox-terminal--resizing-control old new area prior now timeout)))))
 
-(defun emacsvox-eat--control-transition (history current observed-at)
+(defun emacsvox-terminal--control-transition (history current observed-at)
   "Decide how CURRENT changes the control described by HISTORY.
 OBSERVED-AT is nil when automatic feedback is ineligible. A recognised
 control still owns its keys. Return :cancel to drop the pending key,
@@ -168,12 +168,12 @@ On exit only an accept or cancel can still confirm that return."
                (recovered (and (eq kind (plist-get hint :kind))
                                (equal (plist-get hint :window) (plist-get area :window)) hint))
                (caller (or same recovered
-                           (and launch (emacsvox-eat--same-window-p (plist-get launch :area) area) launch)))
+                           (and launch (emacsvox-terminal--same-window-p (plist-get launch :area) area) launch)))
                (direct (and (not (or (plist-get area :window) (plist-get area :layout)))
                             (or (plist-get caller :direct)
                                 (and continuing (plist-get prior :direct))
                                 (plist-get history :direct-entry))))
-               (token (and observed-at (emacsvox-eat--selection-token current same area observed-at)))
+               (token (and observed-at (emacsvox-terminal--selection-token current same area observed-at)))
                (previous-id (plist-get recovered :selection-id)))
           (list :activity (append current (when token (list :selection-token token))
                                   (list :area area :direct direct :parent (plist-get caller :parent)))
@@ -185,7 +185,7 @@ On exit only an accept or cancel can still confirm that return."
           (list :exit (and (or prior returning) t)
                 :cancel (and prior (not returning)) :hint hint))))))
 
-(defun emacsvox-eat--selection-outcome (action activity)
+(defun emacsvox-terminal--selection-outcome (action activity)
   "Return a pending or quiet outcome for ACTION before asking ACTIVITY.
 After a resize the heading may return before the selected row.
 Check the complete selection before suppressing a repeated reading."
@@ -200,14 +200,14 @@ Check the complete selection before suppressing a repeated reading."
          (equal (plist-get action :previous-selection) (plist-get activity :selection-id)))
     '(:outcome quiet))))
 
-(defun emacsvox-eat--shell-return (caller screen)
+(defun emacsvox-terminal--shell-return (caller screen)
   "Confirm CALLER's exact visible shell prompt on SCREEN."
-  (when-let* (((emacsvox-eat--same-area-p (plist-get caller :area) (emacsvox-eat--application-area screen)))
-              (prompt (emacsvox-eat--alternate-prompt screen))
+  (when-let* (((emacsvox-terminal--same-area-p (plist-get caller :area) (emacsvox-terminal--application-area screen)))
+              (prompt (emacsvox-terminal--alternate-prompt screen))
               ((equal prompt (plist-get caller :prompt))))
     (list :outcome 'results :results (list (list 'prompt 'ready prompt)))))
 
-(defun emacsvox-eat--control-reply (activity screen operation)
+(defun emacsvox-terminal--control-reply (activity screen operation)
   "Find output from ACTIVITY before the returning prompt in SCREEN.
 When the calling row no longer matches after an accept OPERATION,
 offer the line above the prompt to the reader for confirmation."
@@ -219,12 +219,12 @@ offer the line above the prompt to the reader for confirmation."
            (rows (plist-get screen :rows)))
       (cond
        ((equal (secure-hash 'sha256 (nth row rows)) (plist-get parent :fingerprint))
-        (list :rows (emacsvox-eat--list-slice rows (1+ row) end)))
+        (list :rows (emacsvox-terminal--list-slice rows (1+ row) end)))
        ((eq operation 'accept)
         (when-let* ((answer (and (> end 0) (nth (1- end) rows))))
-          (list :candidate (string-trim-right (emacsvox-eat--application-tail answer)))))))))
+          (list :candidate (string-trim-right (emacsvox-terminal--application-tail answer)))))))))
 
-(defun emacsvox-eat--control-return (action screen now &optional rule)
+(defun emacsvox-terminal--control-return (action screen now &optional rule)
   "Confirm ACTION's return to its caller on SCREEN at NOW.
 RULE can restrict a reader to `prompt-only' or report that it has
 confirmed an unusual prompt position with `position-confirmed'.
@@ -233,10 +233,10 @@ A candidate still needs the reader to verify the accepted choice."
               ((memq op '(accept cancel)))
               ((< now (plist-get action :deadline)))
               (before (plist-get action :before))
-              (area (emacsvox-eat--application-area screen))
-              ((emacsvox-eat--same-window-p (plist-get before :area) area)))
+              (area (emacsvox-terminal--application-area screen))
+              ((emacsvox-terminal--same-window-p (plist-get before :area) area)))
     (if-let* ((parent (plist-get before :parent)))
-        (when-let* ((prompt (emacsvox-eat--alternate-prompt (emacsvox-eat--uncovered-view screen)))
+        (when-let* ((prompt (emacsvox-terminal--alternate-prompt (emacsvox-terminal--uncovered-view screen)))
                     ((equal prompt (plist-get parent :prompt)))
                     (end (plist-get screen :cursor-row)))
           (let ((row (plist-get parent :row)))
@@ -245,13 +245,13 @@ A candidate still needs the reader to verify the accepted choice."
              ((not row) (unless (plist-get screen :alternate-screen) (list :prompt prompt)))
              ((eq rule 'prompt-only) (list :prompt prompt))
              ((or (< row end) (eq rule 'position-confirmed))
-              (append (list :prompt prompt) (emacsvox-eat--control-reply before screen op))))))
+              (append (list :prompt prompt) (emacsvox-terminal--control-reply before screen op))))))
       ;; After re-entry we can recover a prompt in the same pane, never output.
       (when-let* (((eq op 'cancel)) ((not (plist-get before :incomplete)))
                   (footer (plist-get before :exit-row))
                   ((equal area (plist-get before :area)))
-                  ((emacsvox-eat--alternate-feedback-p 'automatic area))
-                  (prompt (emacsvox-eat--restored-shell-prompt
+                  ((emacsvox-terminal--alternate-feedback-p 'automatic area))
+                  (prompt (emacsvox-terminal--restored-shell-prompt
                            screen area footer (plist-get before :exit-command))))
         (list :prompt prompt)))))
 

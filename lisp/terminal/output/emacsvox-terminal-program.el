@@ -38,7 +38,7 @@
 (defvar emacsvox-eat-progress-feedback)
 (defvar emacsvox-eat-progress-interval)
 
-(defconst emacsvox-eat--status-minimum-interval 1.5
+(defconst emacsvox-terminal--status-minimum-interval 1.5
   "Minimum seconds between ordinary status or milestone updates.")
 
 (defconst emacsvox-terminal--progress-step 10
@@ -52,7 +52,7 @@
 
 (defun emacsvox-terminal--cancel-program ()
   "Withdraw the pending announcement without losing review information."
-  (emacsvox-eat--disarm 'emacsvox-terminal--program-timer))
+  (emacsvox-terminal--disarm 'emacsvox-terminal--program-timer))
 
 (defun emacsvox-terminal--clear-program ()
   "End this task without inferring success from a cleared indicator."
@@ -64,9 +64,9 @@
   "Bound untrusted VALUE before copying it for explicit review."
   (when (stringp value)
     (let ((text (string-trim
-                 (emacsvox-eat--sanitize-output-row
+                 (emacsvox-terminal--sanitize-output-row
                   (substring-no-properties
-                   value 0 (min (length value) (1+ emacsvox-eat--maximum-review-characters)))))))
+                   value 0 (min (length value) (1+ emacsvox-terminal--maximum-review-characters)))))))
       (unless (string-empty-p text) text))))
 
 (defun emacsvox-terminal--program-label ()
@@ -248,7 +248,7 @@ The end of a progress display is independent of the command's result."
   (let ((interval (pcase emacsvox-eat-progress-feedback
                     ('periodic emacsvox-eat-progress-interval)
                     ('detailed 0.5)
-                    (_ emacsvox-eat--status-minimum-interval))))
+                    (_ emacsvox-terminal--status-minimum-interval))))
     (if-let* ((last (plist-get emacsvox-terminal--program :spoken-at)))
         (max 0.0 (- interval (max 0.0 (- now last))))
       0)))

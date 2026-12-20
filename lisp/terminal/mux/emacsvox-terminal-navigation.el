@@ -34,32 +34,32 @@
 
 (eval-when-compile (require 'cl-lib))
 
-(defun emacsvox-eat--mux-name (tool)
+(defun emacsvox-terminal--mux-name (tool)
   "Return the spoken name of a recognised multiplexer TOOL."
   (pcase tool ('tmux "tmux") ('screen "GNU Screen")))
 
-(defun emacsvox-eat--row-range-label (start end)
+(defun emacsvox-terminal--row-range-label (start end)
   "Return a human one-based row label for zero-based START through END."
   (if (= start end)
       (format "row %d" (1+ start))
     (format "rows %d through %d" (1+ start) (1+ end))))
 
-(defun emacsvox-eat--layout-coordinates (bounds row column)
+(defun emacsvox-terminal--layout-coordinates (bounds row column)
   "Describe BOUNDS relative to terminal offsets ROW and COLUMN."
   (pcase-let ((`(,top ,left ,bottom ,right) bounds))
-    (concat ", " (emacsvox-eat--row-range-label (+ row top) (+ row bottom -1))
+    (concat ", " (emacsvox-terminal--row-range-label (+ row top) (+ row bottom -1))
             (if (= (1+ left) right)
                 (format ", column %d" (+ column right))
               (format ", columns %d through %d" (+ column left 1) (+ column right))))))
 
-(defun emacsvox-eat--layout-window (location details row column)
+(defun emacsvox-terminal--layout-window (location details row column)
   "Describe one LOCATION at ROW and COLUMN with optional coordinate DETAILS."
   (pcase-let* ((`(,id ,window ,focus ,dividers ,title ,regions) location)
                (tmux (eq (car id) 'tmux))
                (single (equal window focus)))
     (concat
-     (emacsvox-eat--mux-name (car id))
-     (when (and (or tmux single) (emacsvox-eat--identified-window-p id))
+     (emacsvox-terminal--mux-name (car id))
+     (when (and (or tmux single) (emacsvox-terminal--identified-window-p id))
        (concat " window " (car (last id)) (when title (concat ", " title))))
      ". "
      (cond
@@ -67,7 +67,7 @@
        (concat (cond ((eq dividers 'zoomed) "Zoomed pane")
                      ((equal id '(screen nil)) "One region, empty")
                      (tmux "One pane") (t "One region"))
-               (when details (emacsvox-eat--layout-coordinates window row column)) "."))
+               (when details (emacsvox-terminal--layout-coordinates window row column)) "."))
       ((not regions) "Region boundaries uncertain.")
       (t
        (concat
@@ -81,19 +81,19 @@
                            (concat ", window " (cadr region-id) (when name (concat ", " name)))
                          ", empty"))
                      (when (equal bounds focus) ", selected")
-                     (when details (emacsvox-eat--layout-coordinates bounds row column))
+                     (when details (emacsvox-terminal--layout-coordinates bounds row column))
                      ".")))
          regions " ")))))))
 
-(defun emacsvox-eat--blank-location (screen control)
+(defun emacsvox-terminal--blank-location (screen control)
   "Return the location of a confirmed empty region in SCREEN for CONTROL."
   (pcase-let* ((`(,id ,window ,bounds) (car (plist-get control :origin)))
                (area (list :window id :top (car window) :bottom (nth 2 window)))
                (regions (unless (equal bounds window)
-                          (emacsvox-eat--visible-regions screen area id window bounds))))
+                          (emacsvox-terminal--visible-regions screen area id window bounds))))
     (list id window bounds nil nil regions)))
 
-(defun emacsvox-eat--layout-description (screen details &optional terminal)
+(defun emacsvox-terminal--layout-description (screen details &optional terminal)
   "Describe visible windows in retained SCREEN with optional DETAILS.
 Only the selected path can expose a nested multiplexer.
 TERMINAL can name the emulator on the main screen or in a direct application."
@@ -101,16 +101,16 @@ TERMINAL can name the emulator on the main screen or in a direct application."
          (size (plist-get screen :size))
          (control (plist-get screen :mux-control))
          (parents (plist-get control :parents))
-         (local (and parents (emacsvox-eat--mux-inside screen parents)))
+         (local (and parents (emacsvox-terminal--mux-inside screen parents)))
          (direct (plist-get (plist-get screen :activity) :direct))
          (view (and size (not direct) (or (not control) local)
-                    (emacsvox-eat--active-screen screen (and local t))))
-         (locations (and view (emacsvox-eat--window-locations view screen 'layout)))
+                    (emacsvox-terminal--active-screen screen (and local t))))
+         (locations (and view (emacsvox-terminal--window-locations view screen 'layout)))
          (blank (and (eq (plist-get control :kind) 'blank)
                      (or (not parents) local)
-                     (emacsvox-eat--blank-location (or local screen) (or (plist-get control :local) control))))
+                     (emacsvox-terminal--blank-location (or local screen) (or (plist-get control :local) control))))
          (covered (when (and control (not blank))
-                    (concat (emacsvox-eat--mux-name (plist-get control :tool)) " controls cover the layout."))))
+                    (concat (emacsvox-terminal--mux-name (plist-get control :tool)) " controls cover the layout."))))
     (when parents (setq locations (seq-take locations (length parents))))
     (when blank (setq locations (append locations (list blank))))
     (cond
@@ -120,7 +120,7 @@ TERMINAL can name the emulator on the main screen or in a direct application."
         (string-join
          (append (mapcar
                   (lambda (location)
-                    (prog1 (emacsvox-eat--layout-window location details row column)
+                    (prog1 (emacsvox-terminal--layout-window location details row column)
                       (cl-incf row (car (nth 2 location)))
                       (cl-incf column (cadr (nth 2 location)))))
                   locations)
@@ -132,38 +132,38 @@ TERMINAL can name the emulator on the main screen or in a direct application."
                     ((eq (caar (plist-get view :layout)) 'multiplexer) "Multiplexer controls")
                     ((plist-get view :layout) "Layout uncertain")
                     (t "Unidentified alternate screen"))
-              (when details (emacsvox-eat--layout-coordinates (list 0 0 (cdr size) (car size)) 0 0))
+              (when details (emacsvox-terminal--layout-coordinates (list 0 0 (cdr size) (car size)) 0 0))
               ".")))))
 
-(defun emacsvox-eat--pane-description (screen &optional area)
+(defun emacsvox-terminal--pane-description (screen &optional area)
   "Describe the visible rows in SCREEN or its known application AREA.
 Return nil for a covered or uncertain pane.  A blank pane has no rows."
   (let ((layout (plist-get screen :layout)))
     (when (and (plist-get screen :size)
                (not (plist-get screen :mux-control))
                (not (memq (caar layout) '(uncertain multiplexer))))
-      (let* ((area (or area (emacsvox-eat--application-area screen)))
+      (let* ((area (or area (emacsvox-terminal--application-area screen)))
              (rows (plist-get screen :rows))
-             (body (emacsvox-eat--list-slice
+             (body (emacsvox-terminal--list-slice
                     rows (plist-get area :top) (min (length rows) (plist-get area :bottom)))))
         (when (and body
                    (or (not (plist-get screen :alternate-screen))
                        (and (or (plist-get area :window) layout)
-                            (not (emacsvox-eat--divided-area-p screen area body)))))
+                            (not (emacsvox-terminal--divided-area-p screen area body)))))
           (list :rows (reverse (seq-drop-while #'string-blank-p (reverse body)))))))))
 
-(defun emacsvox-eat--location-description (location)
+(defun emacsvox-terminal--location-description (location)
   "Describe LOCATION for review without the session or window title."
   (pcase-let ((`(,id ,window ,bounds . ,_) location))
-    (concat (emacsvox-eat--mux-name (car id))
-            (when (emacsvox-eat--identified-window-p id)
+    (concat (emacsvox-terminal--mux-name (car id))
+            (when (emacsvox-terminal--identified-window-p id)
               (concat " window " (car (last id))))
             (when (eq (nth 3 location) 'zoomed) ", zoomed")
             (unless (equal window bounds)
-              (concat ", " (emacsvox-eat--region-name window bounds (car id))))
+              (concat ", " (emacsvox-terminal--region-name window bounds (car id))))
             (when (equal id '(screen nil)) ", empty"))))
 
-(defun emacsvox-eat--window-transition (before after)
+(defun emacsvox-terminal--window-transition (before after)
   "Return the first confirmed change between location paths BEFORE and AFTER.
 Return its kind and the two locations.  A moving divider can change both
 rectangles without moving focus.  A zoom changes the view of the same pane."
@@ -176,7 +176,7 @@ rectangles without moving focus.  A zoom changes the view of the same pane."
                  (`(,id ,_ (,y ,x ,end ,edge) ,dividers . ,_) (car after))
                  (kind
                   (cond
-                   ((and (not (equal prior id)) (emacsvox-eat--identified-window-p id)) 'window)
+                   ((and (not (equal prior id)) (emacsvox-terminal--identified-window-p id)) 'window)
                    ((eq dividers 'zoomed) 'zoom)
                    ((eq previous 'zoomed) 'unzoom)
                    ((or (not (equal prior id)) (<= bottom y) (<= end top) (<= right x) (<= edge left))
@@ -189,14 +189,14 @@ rectangles without moving focus.  A zoom changes the view of the same pane."
                     'split))))
       (when kind (list kind (car before) (car after))))))
 
-(defun emacsvox-eat--window-change (before after icon)
+(defun emacsvox-terminal--window-change (before after icon)
   "Describe the first changed window or region from BEFORE to AFTER with ICON.
 Return the presentation reason, text, cue and an optional `window'
 marker for a numbered destination.  Pane moves omit the marker."
-  (when-let* ((move (emacsvox-eat--window-transition before after)))
+  (when-let* ((move (emacsvox-terminal--window-transition before after)))
     (pcase-let* ((`(,kind ,from (,id ,window ,bounds ,dividers ,title ,regions)) move)
                  (region (or (cadr (assoc bounds regions))
-                             (emacsvox-eat--region-name window bounds (car id))))
+                             (emacsvox-terminal--region-name window bounds (car id))))
                  (text
                   (pcase kind
                     ('window
@@ -205,7 +205,7 @@ marker for a numbered destination.  Pane moves omit the marker."
                                                         ((not (equal window bounds)) region)))) ", "))
                     ('zoom
                      (string-join (delq nil (list "Zoomed"
-                                                  (emacsvox-eat--region-name window (nth 2 from) 'tmux)
+                                                  (emacsvox-terminal--region-name window (nth 2 from) 'tmux)
                                                   title)) ", "))
                     ('unzoom (string-join (delq nil (list "Zoom off" region title)) ", "))
                     ('pane
@@ -216,18 +216,18 @@ marker for a numbered destination.  Pane moves omit the marker."
       (list (if (eq (car id) 'tmux) 'tmux-position 'screen-position) text icon
             (and (eq kind 'window) 'window)))))
 
-(defun emacsvox-eat--window-feedback (origin view outer cycle icon)
+(defun emacsvox-terminal--window-feedback (origin view outer cycle icon)
   "Describe a settled move from ORIGIN into VIEW within OUTER.
 Use ICON for the result.  CYCLE requests the single-pane response only
 for an unchanged display."
-  (let* ((destination (emacsvox-eat--window-locations view outer t))
+  (let* ((destination (emacsvox-terminal--window-locations view outer t))
          (window (car destination)))
-    (or (emacsvox-eat--window-change origin destination icon)
+    (or (emacsvox-terminal--window-change origin destination icon)
         (when (and cycle window (equal (caar origin) (car window))
                    (equal (nth 3 window) '(0 . 0)))
           (list 'tmux-position (string-join (delq nil (list "Only one pane" (nth 4 window))) ", ") icon)))))
 
-(defun emacsvox-eat--inactive-refresh-p (before old new outer)
+(defun emacsvox-terminal--inactive-refresh-p (before old new outer)
   "Whether only OUTER changed from BEFORE while OLD became NEW.
 Leave the active timer and keys alone. An identical redraw of the
 whole terminal can still answer a deliberate clear or Vim command."

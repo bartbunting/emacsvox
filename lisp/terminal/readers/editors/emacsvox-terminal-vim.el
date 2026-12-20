@@ -25,7 +25,7 @@
 
 ;;; Commentary:
 
-;; Interpret delivered keys against EAT's public, concealed-redacted screen.
+;; Interpret delivered keys against a redacted terminal snapshot.
 ;; The editor may run on another host or inside a terminal multiplexer.
 
 ;;; Code:
@@ -33,75 +33,75 @@
 (require 'emacsvox-terminal-vim-display)
 (eval-when-compile (require 'cl-lib))
 
-(defvar-local emacsvox-eat--vim-keys nil
+(defvar-local emacsvox-terminal--vim-keys nil
   "Delivered keys awaiting visible evidence, oldest first.")
-(defvar-local emacsvox-eat--vim-origin nil
+(defvar-local emacsvox-terminal--vim-origin nil
   "Screen as it looked before the oldest pending key.")
-(defvar-local emacsvox-eat--vim-deadline 0.0)
-(defvar-local emacsvox-eat--vim-quiet-announced nil
+(defvar-local emacsvox-terminal--vim-deadline 0.0)
+(defvar-local emacsvox-terminal--vim-quiet-announced nil
   "Whether a request has been announced while awaiting the editor's reply.")
-(defvar-local emacsvox-eat--vim-normal-evidence nil
+(defvar-local emacsvox-terminal--vim-normal-evidence nil
   "Whether an observed Normal action permits feedback for a silent replay.")
-(defvar-local emacsvox-eat--vim-awaiting-match nil
+(defvar-local emacsvox-terminal--vim-awaiting-match nil
   "Non-nil after a search announces its ruler while the match row is missing.")
-(defvar-local emacsvox-eat--vim-quitting nil
+(defvar-local emacsvox-terminal--vim-quitting nil
   "Non-nil while a delivered quit awaits evidence of a return to the shell.")
-(defvar-local emacsvox-eat--vim-shell-command-until nil
+(defvar-local emacsvox-terminal--vim-shell-command-until nil
   "Deadline for an observed :! command to leave Vim's alternate screen.")
-(defvar-local emacsvox-eat--vim-anchor nil
+(defvar-local emacsvox-terminal--vim-anchor nil
   "File or screen coordinates at the observed start of a Visual selection.")
-(defvar-local emacsvox-eat--vim-last-selection nil
+(defvar-local emacsvox-terminal--vim-last-selection nil
   "Mode and endpoints of the last observed Visual selection, for gv.")
-(defvar-local emacsvox-eat--vim-tabs nil
+(defvar-local emacsvox-terminal--vim-tabs nil
   "Last identified tab and its visible neighbours on a plain Vim tab line.")
-(defvar-local emacsvox-eat--vim-keywords nil
+(defvar-local emacsvox-terminal--vim-keywords nil
   "Observed iskeyword entries and their character table for this Vim buffer.")
-(defvar-local emacsvox-eat--vim-keyword-query-until nil
+(defvar-local emacsvox-terminal--vim-keyword-query-until nil
   "Deadline for the displayed value of a submitted local iskeyword query.")
-(defvar-local emacsvox-eat--vim-last-boundary nil
+(defvar-local emacsvox-terminal--vim-last-boundary nil
   "Last confirmed file boundary and the screen where Vim reached it.")
 
-(defun emacsvox-eat--vim-clear-input ()
+(defun emacsvox-terminal--vim-clear-input ()
   "Discard keys and their original screen."
-  (setq emacsvox-eat--vim-keys nil emacsvox-eat--vim-origin nil
-        emacsvox-eat--vim-awaiting-match nil emacsvox-eat--vim-quitting nil
-        emacsvox-eat--vim-quiet-announced nil emacsvox-eat--vim-deadline 0.0))
+  (setq emacsvox-terminal--vim-keys nil emacsvox-terminal--vim-origin nil
+        emacsvox-terminal--vim-awaiting-match nil emacsvox-terminal--vim-quitting nil
+        emacsvox-terminal--vim-quiet-announced nil emacsvox-terminal--vim-deadline 0.0))
 
-(defun emacsvox-eat--vim-clear-state ()
+(defun emacsvox-terminal--vim-clear-state ()
   "Forget all keyboard and selection evidence for this terminal."
-  (emacsvox-eat--vim-clear-input)
-  (setq emacsvox-eat--vim-anchor nil emacsvox-eat--vim-last-selection nil
-        emacsvox-eat--vim-normal-evidence nil
-        emacsvox-eat--vim-shell-command-until nil emacsvox-eat--vim-keyword-query-until nil
-        emacsvox-eat--vim-tabs nil emacsvox-eat--vim-keywords nil emacsvox-eat--vim-last-boundary nil))
+  (emacsvox-terminal--vim-clear-input)
+  (setq emacsvox-terminal--vim-anchor nil emacsvox-terminal--vim-last-selection nil
+        emacsvox-terminal--vim-normal-evidence nil
+        emacsvox-terminal--vim-shell-command-until nil emacsvox-terminal--vim-keyword-query-until nil
+        emacsvox-terminal--vim-tabs nil emacsvox-terminal--vim-keywords nil emacsvox-terminal--vim-last-boundary nil))
 
-(defun emacsvox-eat--vim-word-arrows-p (keys)
+(defun emacsvox-terminal--vim-word-arrows-p (keys)
   "Whether KEYS contains only Control word arrows."
   (and keys (cl-every (lambda (key) (memq key '(C-left C-right))) keys)))
 
-(defun emacsvox-eat--vim-interpret (event count screen now)
+(defun emacsvox-terminal--vim-interpret (event count screen now)
   "Remember COUNT copies of EVENT delivered at SCREEN at time NOW."
-  (setq emacsvox-eat--vim-shell-command-until nil emacsvox-eat--vim-keyword-query-until nil)
-  (unless (memq event '(?g ?G)) (setq emacsvox-eat--vim-last-boundary nil))
-  (when (or emacsvox-eat--vim-awaiting-match emacsvox-eat--vim-quitting
-            emacsvox-eat--vim-quiet-announced
-            (> now emacsvox-eat--vim-deadline)
+  (setq emacsvox-terminal--vim-shell-command-until nil emacsvox-terminal--vim-keyword-query-until nil)
+  (unless (memq event '(?g ?G)) (setq emacsvox-terminal--vim-last-boundary nil))
+  (when (or emacsvox-terminal--vim-awaiting-match emacsvox-terminal--vim-quitting
+            emacsvox-terminal--vim-quiet-announced
+            (> now emacsvox-terminal--vim-deadline)
             ;; A search with just one match or a motion at a boundary can
             ;; leave no repaint.  Start a new Ex command in Normal mode.
             (and (eq event ?:)
-                 emacsvox-eat--vim-keys screen
-                 (equal (emacsvox-eat--vim-command-tail
-                         (append emacsvox-eat--vim-keys '(?:))) '(?:))
-                 (let ((state (emacsvox-eat--vim-status screen)))
+                 emacsvox-terminal--vim-keys screen
+                 (equal (emacsvox-terminal--vim-command-tail
+                         (append emacsvox-terminal--vim-keys '(?:))) '(?:))
+                 (let ((state (emacsvox-terminal--vim-status screen)))
                    (not (or (plist-get state :mode) (plist-get state :prompt)))))
             ;; An earlier word may already be on screen awaiting speech.
             ;; Start the new key at the latest rendered cursor.
-            (and (emacsvox-eat--vim-word-arrows-p emacsvox-eat--vim-keys)
+            (and (emacsvox-terminal--vim-word-arrows-p emacsvox-terminal--vim-keys)
                  (or (not (memq event '(C-left C-right)))
-                     (and (not (eq screen emacsvox-eat--vim-origin))
-                          (not (equal (emacsvox-eat--vim-point screen)
-                                      (emacsvox-eat--vim-point emacsvox-eat--vim-origin)))))))
-    (emacsvox-eat--vim-clear-input))
+                     (and (not (eq screen emacsvox-terminal--vim-origin))
+                          (not (equal (emacsvox-terminal--vim-point screen)
+                                      (emacsvox-terminal--vim-point emacsvox-terminal--vim-origin)))))))
+    (emacsvox-terminal--vim-clear-input))
   (let ((count (or count 1))
         (key (pcase event
                ((or 13 10 'linefeed) 'return)
@@ -110,42 +110,42 @@
                (_ event))))
     (cond
      ((or (null screen) (<= count 0) (null event)
-          (> (+ count (length emacsvox-eat--vim-keys)) emacsvox-eat--editor-input-limit))
-      (emacsvox-eat--vim-clear-input))
+          (> (+ count (length emacsvox-terminal--vim-keys)) emacsvox-terminal--editor-input-limit))
+      (emacsvox-terminal--vim-clear-input))
      (t
-      (unless emacsvox-eat--vim-keys (setq emacsvox-eat--vim-origin screen))
-      (setq emacsvox-eat--vim-keys (nconc emacsvox-eat--vim-keys (make-list count key))
-            emacsvox-eat--vim-deadline (+ now emacsvox-eat--editor-input-timeout))
-      (when (and emacsvox-eat--vim-normal-evidence
+      (unless emacsvox-terminal--vim-keys (setq emacsvox-terminal--vim-origin screen))
+      (setq emacsvox-terminal--vim-keys (nconc emacsvox-terminal--vim-keys (make-list count key))
+            emacsvox-terminal--vim-deadline (+ now emacsvox-terminal--editor-input-timeout))
+      (when (and emacsvox-terminal--vim-normal-evidence
                  (memq key '(?i ?I ?a ?A ?o ?O ?c ?C ?s ?S ?R))
-                 (eq key (car (emacsvox-eat--vim-command-tail emacsvox-eat--vim-keys))))
+                 (eq key (car (emacsvox-terminal--vim-command-tail emacsvox-terminal--vim-keys))))
         ;; The peer can enter Insert even if it hides the mode label.
-        (setq emacsvox-eat--vim-normal-evidence nil))
+        (setq emacsvox-terminal--vim-normal-evidence nil))
       (when (memq key '(return ?Z ?Q))
-        (let ((from (emacsvox-eat--vim-status emacsvox-eat--vim-origin)))
-          (setq emacsvox-eat--vim-quitting (emacsvox-eat--vim-quit-command-p from emacsvox-eat--vim-keys))
+        (let ((from (emacsvox-terminal--vim-status emacsvox-terminal--vim-origin)))
+          (setq emacsvox-terminal--vim-quitting (emacsvox-terminal--vim-quit-command-p from emacsvox-terminal--vim-keys))
           (when-let* (((eq key 'return)) ((not (plist-get from :mode)))
-                      (command (emacsvox-eat--vim-submitted-command from emacsvox-eat--vim-keys)))
+                      (command (emacsvox-terminal--vim-submitted-command from emacsvox-terminal--vim-keys)))
             (cond ((string-prefix-p "!" command)
-                   (setq emacsvox-eat--vim-shell-command-until emacsvox-eat--vim-deadline))
+                   (setq emacsvox-terminal--vim-shell-command-until emacsvox-terminal--vim-deadline))
                   ((string-match-p (rx string-start (or "set" "setl" "setlocal") (+ blank)
                                        (or "iskeyword" "isk") (optional "?") string-end) command)
-                   (setq emacsvox-eat--vim-keyword-query-until emacsvox-eat--vim-deadline))))))))))
+                   (setq emacsvox-terminal--vim-keyword-query-until emacsvox-terminal--vim-deadline))))))))))
 
-(defun emacsvox-eat--vim-resuming-p (now)
+(defun emacsvox-terminal--vim-resuming-p (now)
   "Whether Return at a continuation question can restore the display at NOW."
-  (and (equal emacsvox-eat--vim-keys '(return)) (<= now emacsvox-eat--vim-deadline)
-       (emacsvox-eat--vim-continue emacsvox-eat--vim-origin)))
+  (and (equal emacsvox-terminal--vim-keys '(return)) (<= now emacsvox-terminal--vim-deadline)
+       (emacsvox-terminal--vim-continue emacsvox-terminal--vim-origin)))
 
-(defun emacsvox-eat--vim-shell-output (screen end command now)
+(defun emacsvox-terminal--vim-shell-output (screen end command now)
   "Find a shell COMMAND reply before the question at END on SCREEN at NOW.
 Screen may keep the echoed command above the reply.  A restored shell
 instead shows the invocation, an empty row and the output.  Never read
 back through an unidentified boundary into the file or shell history."
   (when (and end command (string-prefix-p "!" command)
-             emacsvox-eat--vim-shell-command-until (<= now emacsvox-eat--vim-shell-command-until))
+             emacsvox-terminal--vim-shell-command-until (<= now emacsvox-terminal--vim-shell-command-until))
     (let* ((rows (plist-get screen :rows))
-           (top (plist-get (emacsvox-eat--application-area screen) :top))
+           (top (plist-get (emacsvox-terminal--application-area screen) :top))
            (echo (concat ":" command))
            (bottom (if (and (> end top) (string-blank-p (nth (1- end) rows))) (1- end) end))
            (start bottom))
@@ -161,22 +161,22 @@ back through an unidentified boundary into the file or shell history."
                                                (nth top rows))))
                      (and (> start top) (equal (string-trim-right (nth (1- start) rows)) echo))
                      (and (> start (1+ top)) (string-blank-p (nth (1- start) rows))
-                          (emacsvox-eat--vim-wrapped-line
+                          (emacsvox-terminal--vim-wrapped-line
                            screen (- start 2)
                            (rx (any "$#%>❯") (* blank) (or "vi" "vim" "nvim") word-end)))))
-        (emacsvox-eat--bounded-output (seq-subseq rows start bottom))))))
+        (emacsvox-terminal--bounded-output (seq-subseq rows start bottom))))))
 
-(defun emacsvox-eat--vim-evidence (now)
+(defun emacsvox-terminal--vim-evidence (now)
   "Report which parts of the interaction remain active at time NOW.
 A shell escape may briefly leave the alternate screen.  A continuation
 question can bring the editor back without a new launch."
-  (list :input (and emacsvox-eat--vim-keys t)
-        :deadline (and emacsvox-eat--vim-keys emacsvox-eat--vim-deadline)
-        :unchanged (and emacsvox-eat--vim-keys (emacsvox-eat--vim-unchanged-input-p))
-        :resuming (emacsvox-eat--vim-resuming-p now)
-        :temporary (and emacsvox-eat--vim-shell-command-until (<= now emacsvox-eat--vim-shell-command-until))))
+  (list :input (and emacsvox-terminal--vim-keys t)
+        :deadline (and emacsvox-terminal--vim-keys emacsvox-terminal--vim-deadline)
+        :unchanged (and emacsvox-terminal--vim-keys (emacsvox-terminal--vim-unchanged-input-p))
+        :resuming (emacsvox-terminal--vim-resuming-p now)
+        :temporary (and emacsvox-terminal--vim-shell-command-until (<= now emacsvox-terminal--vim-shell-command-until))))
 
-(defun emacsvox-eat--vim-quit-command-p (state keys)
+(defun emacsvox-terminal--vim-quit-command-p (state keys)
   "Whether KEYS submit a Vim quit from the command or editing screen in STATE."
   (let* ((prompt (plist-get state :prompt))
          (input (butlast keys)))
@@ -191,59 +191,59 @@ question can bring the editor back without a new launch."
                        (optional "!") (* blank) string-end)
                    (concat (when prompt (plist-get state :command)) (apply #'string input))))))))
 
-(defun emacsvox-eat--vim-shell-return-p (screen integrated-prompt now &optional caller override)
+(defun emacsvox-terminal--vim-shell-return-p (screen integrated-prompt now &optional caller override)
   "Confirm a quit at NOW using SCREEN or a newly reported INTEGRATED-PROMPT.
 CALLER can identify the shell even when launch messages intervened.
 Under a Terminal OVERRIDE the editor reader did not track the quit keys."
-  (when (or override (and emacsvox-eat--vim-quitting (<= now emacsvox-eat--vim-deadline)))
+  (when (or override (and emacsvox-terminal--vim-quitting (<= now emacsvox-terminal--vim-deadline)))
     (or integrated-prompt
-        (let* ((state (emacsvox-eat--vim-status screen))
+        (let* ((state (emacsvox-terminal--vim-status screen))
                (rows (plist-get screen :rows)) (row (plist-get screen :cursor-row))
                (line (and row (nth row rows)))
-               (command-row (emacsvox-eat--vim-status-index screen)))
+               (command-row (emacsvox-terminal--vim-status-index screen)))
           (and line (not (or (plist-get state :mode) (plist-get state :ruler)
                              (plist-get state :command) (plist-get state :message)))
                (string-match-p (rx (any "$#%>❯") (* blank) string-end) line)
                (>= (plist-get screen :cursor-column) (string-width (string-trim-right line)))
                (or (= row command-row)
-                   (when-let* (((consp caller)) (prompt (emacsvox-eat--alternate-prompt screen))
+                   (when-let* (((consp caller)) (prompt (emacsvox-terminal--alternate-prompt screen))
                                (start (plist-get caller :row)) ((< start row)))
                      (and (equal (secure-hash 'sha256 prompt) (plist-get caller :prompt-hash))
                           (equal (secure-hash 'sha256 (nth start rows)) (plist-get caller :fingerprint))))
                    ;; A restored pane can put the prompt anywhere on screen.
                    (let ((launch (rx string-start (literal line) (*? nonl) word-start
                                      (or "vi" "vim" "nvim") word-end)))
-                     (or (emacsvox-eat--vim-wrapped-line screen (1- row) launch)
+                     (or (emacsvox-terminal--vim-wrapped-line screen (1- row) launch)
                          ;; A completed :! command can remain in the restored shell.
                          (and (> row 0)
-                              (emacsvox-eat--vim-wrapped-line screen (1- row) (rx string-start "Press ENTER"))
+                              (emacsvox-terminal--vim-wrapped-line screen (1- row) (rx string-start "Press ENTER"))
                               (seq-some (lambda (s) (string-match-p launch s)) (seq-take rows row)))))
                    (and (< command-row (1- (length rows)))
                         (string-match-p
                          (rx (+ digit) ":" (or "sh" "bash" "dash" "zsh" "ksh" "fish") "*")
                          (car (last rows))))))))))
 
-(defun emacsvox-eat--vim-file-boundary (tail)
+(defun emacsvox-terminal--vim-file-boundary (tail)
   "Return the buffer percentage requested by a plain gg or G in TAIL."
   (cond ((equal tail '(?g ?g)) 0) ((equal tail '(?G)) 100)))
 
-(defun emacsvox-eat--vim-at-file-boundary-p (percent screen)
+(defun emacsvox-terminal--vim-at-file-boundary-p (percent screen)
   "Whether SCREEN already places the cursor at the file boundary PERCENT."
-  (let* ((state (emacsvox-eat--vim-status screen)) (ruler (plist-get state :ruler))
-         (row (plist-get screen :cursor-row)) (saved (cdr emacsvox-eat--vim-last-boundary)))
+  (let* ((state (emacsvox-terminal--vim-status screen)) (ruler (plist-get state :ruler))
+         (row (plist-get screen :cursor-row)) (saved (cdr emacsvox-terminal--vim-last-boundary)))
     (and ruler row (not (or (plist-get state :mode) (plist-get state :prompt)
                             (plist-get state :message) (plist-get state :confirmation)))
          (or (zerop (car ruler))
              (if (zerop percent) (= (car ruler) 1)
-               (or (and (eql percent (car emacsvox-eat--vim-last-boundary))
+               (or (and (eql percent (car emacsvox-terminal--vim-last-boundary))
                         (equal row (plist-get saved :cursor-row))
                         (equal (plist-get screen :rows) (plist-get saved :rows)))
-                   (and (< row (1- (emacsvox-eat--vim-status-index screen)))
+                   (and (< row (1- (emacsvox-terminal--vim-status-index screen)))
                         (equal "~" (string-trim-right
-                                    (or (emacsvox-eat--editor-line screen (1+ row)
-                                          (emacsvox-eat--vim-window screen)) ""))))))))))
+                                    (or (emacsvox-terminal--editor-line screen (1+ row)
+                                          (emacsvox-terminal--vim-window screen)) ""))))))))))
 
-(defun emacsvox-eat--vim-keyword-entries (value)
+(defun emacsvox-terminal--vim-keyword-entries (value)
   "Split Vim's iskeyword VALUE, preserving literal commas and numeric ranges."
   (let ((start 0) entries)
     (while (and (< start (length value))
@@ -255,7 +255,7 @@ Under a Terminal OVERRIDE the editor reader did not track the quit keys."
       (setq start (match-end 0)))
     (when (= start (length value)) (nreverse entries))))
 
-(defun emacsvox-eat--vim-keyword-table (entries)
+(defun emacsvox-terminal--vim-keyword-table (entries)
   "Build the keyword table for byte values from Vim's ordered ENTRIES."
   (let ((table (make-bool-vector 256 nil)))
     (dolist (entry entries)
@@ -273,13 +273,13 @@ Under a Terminal OVERRIDE the editor reader did not track the quit keys."
             (cl-loop for char from first to (min 255 last) do (aset table char include)))))))
     table))
 
-(defun emacsvox-eat--vim-observe-keywords (command from to keys now)
+(defun emacsvox-terminal--vim-observe-keywords (command from to keys now)
   "Follow an iskeyword change or query visible at NOW between FROM and TO.
 COMMAND is the submitted Ex command, when known.  KEYS can switch buffers."
   (let* ((text (plist-get to :text))
          (ex (and (not (or (plist-get from :mode) (plist-get to :mode)))
-                  (or (and emacsvox-eat--vim-keyword-query-until
-                           (< now emacsvox-eat--vim-keyword-query-until)
+                  (or (and emacsvox-terminal--vim-keyword-query-until
+                           (< now emacsvox-terminal--vim-keyword-query-until)
                            (string-prefix-p "iskeyword=" (string-trim-left text))
                            "setlocal iskeyword?")
                       command
@@ -294,29 +294,29 @@ COMMAND is the submitted Ex command, when known.  KEYS can switch buffers."
                                                        "split" "vsplit" "new" "vnew" (seq "tab" (* alpha))
                                                        "next" "previous" "cnext" "cprevious" "filetype")
                                       (or (not alpha) string-end)) ex)))
-      (setq emacsvox-eat--vim-keywords nil emacsvox-eat--vim-last-selection nil))
+      (setq emacsvox-terminal--vim-keywords nil emacsvox-terminal--vim-last-selection nil))
      ((and ex (not (plist-get to :prompt)) (not (plist-get to :message))
            (string-match (rx string-start (or "set" "setlocal" "setl") (+ blank) (or "iskeyword" "isk")
                              (group (or "+=" "-=" "^=" "=" "?" "&")) (group (* (not (any " |"))))
                              (* blank) (or "|" string-end)) ex))
       (let* ((op (match-string 1 ex)) (arg (match-string 2 ex))
-             (base (if emacsvox-eat--vim-keywords (car emacsvox-eat--vim-keywords) '("@" "48-57" "_" "192-255")))
+             (base (if emacsvox-terminal--vim-keywords (car emacsvox-terminal--vim-keywords) '("@" "48-57" "_" "192-255")))
              (value (if (equal op "?")
                         (and (string-match (rx string-start (* blank) "iskeyword=" (group (* nonl)) string-end) text)
                              (match-string 1 text))
                       arg))
-             (items (and value (emacsvox-eat--vim-keyword-entries value))))
-        (cond ((equal op "&") (setq emacsvox-eat--vim-keywords nil))
+             (items (and value (emacsvox-terminal--vim-keyword-entries value))))
+        (cond ((equal op "&") (setq emacsvox-terminal--vim-keywords nil))
               ((and value (or items (string-empty-p value)))
                (let ((entries (pcase op
                                 ("+=" (append base (seq-remove (lambda (item) (member item base)) items)))
                                 ("^=" (append (seq-remove (lambda (item) (member item base)) items) base))
                                 ("-=" (seq-remove (lambda (item) (member item items)) base))
                                 (_ items))))
-                 (setq emacsvox-eat--vim-keyword-query-until nil
-                       emacsvox-eat--vim-keywords (cons entries (emacsvox-eat--vim-keyword-table entries)))))))))))
+                 (setq emacsvox-terminal--vim-keyword-query-until nil
+                       emacsvox-terminal--vim-keywords (cons entries (emacsvox-terminal--vim-keyword-table entries)))))))))))
 
-(defun emacsvox-eat--vim-word-class (char big)
+(defun emacsvox-terminal--vim-word-class (char big)
   "Classify CHAR for a Vim word or BIG nonblank word."
   (cond ((memq char '(?\s ?\t)) nil)
         (big 'word)
@@ -331,31 +331,31 @@ COMMAND is the submitted Ex command, when known.  KEYS can switch buffers."
         ((or (<= #x3300 char #x9fff) (<= #xf900 char #xfaff)
              (<= #x20000 char #x2a6df) (<= #x2a700 char #x2b81f)
              (<= #x2f800 char #x2fa1f)) 'ideograph)
-        ((if (and emacsvox-eat--vim-keywords (< char 256))
-             (aref (cdr emacsvox-eat--vim-keywords) char)
+        ((if (and emacsvox-terminal--vim-keywords (< char 256))
+             (aref (cdr emacsvox-terminal--vim-keywords) char)
            (string-match-p "[[:alnum:]_]" (string char))) 'word)
         (t 'punctuation)))
 
-(defun emacsvox-eat--vim-word (line index big)
+(defun emacsvox-terminal--vim-word (line index big)
   "Read the displayed word at INDEX in LINE.  BIG groups nonblank characters."
   (if (>= index (length line)) "blank"
-    (let* ((char (aref line index)) (class (emacsvox-eat--vim-word-class char big))
+    (let* ((char (aref line index)) (class (emacsvox-terminal--vim-word-class char big))
            (start index) (end (1+ index)))
-      (if (null class) (emacsvox-eat--editor-character char)
-        (while (and (> start 0) (eq class (emacsvox-eat--vim-word-class (aref line (1- start)) big)))
+      (if (null class) (emacsvox-terminal--editor-character char)
+        (while (and (> start 0) (eq class (emacsvox-terminal--vim-word-class (aref line (1- start)) big)))
           (cl-decf start))
-        (while (and (< end (length line)) (eq class (emacsvox-eat--vim-word-class (aref line end) big)))
+        (while (and (< end (length line)) (eq class (emacsvox-terminal--vim-word-class (aref line end) big)))
           (cl-incf end))
-        (emacsvox-eat--editor-row-text (substring line start end))))))
+        (emacsvox-terminal--editor-row-text (substring line start end))))))
 
-(defun emacsvox-eat--vim-motion-word (keys before after from to)
+(defun emacsvox-terminal--vim-motion-word (keys before after from to)
   "Read the destination word, identifying a fragment proved by a single motion.
 Vim's b starts at the preceding character, and e at the following one.
 If that character belongs to the word but lies outside the new pane, the
 visible text cannot be the whole word."
   (let* ((key (car (last keys))) (big (memq key '(?B ?W ?E)))
          (line (plist-get after :line)) (i (plist-get after :index))
-         (word (emacsvox-eat--vim-word line i big))
+         (word (emacsvox-terminal--vim-word line i big))
          (old (plist-get before :line)) (j (plist-get before :index))
          (back (memq key '(?b ?B))) (adjacent (if back (1- j) (1+ j)))
          (origin (plist-get from :ruler)) (target (plist-get to :ruler)))
@@ -363,8 +363,8 @@ visible text cannot be the whole word."
              (= (car origin) (car target)) (= (plist-get before :row) (plist-get after :row))
              (<= 0 adjacent) (< adjacent (length old)) (< i (length line))
              (not (memq (aref line i) '(?\s ?\t)))
-             (eq (emacsvox-eat--vim-word-class (aref line i) big)
-                 (emacsvox-eat--vim-word-class (aref old adjacent) big)))
+             (eq (emacsvox-terminal--vim-word-class (aref line i) big)
+                 (emacsvox-terminal--vim-word-class (aref old adjacent) big)))
         (cond
          ((and back (equal (substring line i) word)
                (>= (- (cdr origin) (char-width (aref old adjacent)))
@@ -377,14 +377,14 @@ visible text cannot be the whole word."
          (t (cons 'navigation word)))
       (cons 'navigation word))))
 
-(defun emacsvox-eat--vim-search-p (keys from)
+(defun emacsvox-terminal--vim-search-p (keys from)
   "Whether KEYS repeat a search or submit the search prompt visible in FROM."
   (let ((key (car (last keys))))
     (or (memq key '(?n ?N ?* ?#))
         (and (eq key 'return)
              (or (memq (plist-get from :prompt) '(?/ ??)) (memq (car keys) '(?/ ??)))))))
 
-(defun emacsvox-eat--vim-search-ready-p (line from to)
+(defun emacsvox-terminal--vim-search-ready-p (line from to)
   "Whether LINE can be the result of the visible search in FROM or TO.
 A partially redrawn empty row cannot satisfy a nonempty literal search."
   (let ((pattern (or (plist-get to :search) (plist-get from :search))))
@@ -392,7 +392,7 @@ A partially redrawn empty row cannot satisfy a nonempty literal search."
         (and pattern (not (string-match-p (rx string-start (optional "\\<") (+ (or alnum "_"))
                                              (optional "\\>") string-end) pattern))))))
 
-(defun emacsvox-eat--vim-motion (keys old new before after from to)
+(defun emacsvox-terminal--vim-motion (keys old new before after from to)
   "Describe a movement supported by KEYS and the rendered cursor and text.
 OLD and NEW are screens, BEFORE and AFTER their cursor facts, FROM and TO
 their respective command rows."
@@ -406,26 +406,26 @@ their respective command rows."
          (direction (cond ((memq key '(?j down)) 'down) ((memq key '(?k up)) 'up)))
          (find-key (and (cdr keys) (car (last keys 2))))
          (ruler (plist-get to :ruler)) (old-ruler (plist-get from :ruler))
-         (tail (emacsvox-eat--vim-command-tail keys))
-         (boundary (emacsvox-eat--vim-file-boundary tail))
+         (tail (emacsvox-terminal--vim-command-tail keys))
+         (boundary (emacsvox-terminal--vim-file-boundary tail))
          (mark (and (length= tail 2) (characterp key)
                     (string-match-p (rx string-start alpha string-end) (string key)))))
     (cond
      ((and boundary (or moved (not (equal line (plist-get before :line)))
-                        (emacsvox-eat--vim-at-file-boundary-p boundary new)))
+                        (emacsvox-terminal--vim-at-file-boundary-p boundary new)))
       (cons 'file-boundary boundary))
      ((and ruler (memq key '(?g ?G)) (characterp (car tail)) (<= ?1 (car tail) ?9)
            (cl-every #'characterp tail)
            (string-match-p (rx string-start (+ digit) (or "gg" "G") string-end) (apply #'string tail)))
       (let ((location (format "Line %d" (car ruler))))
         (if (string-blank-p line) (cons 'blank-location location)
-          (cons 'jump (concat location ", " (emacsvox-eat--editor-navigation-line after))))))
+          (cons 'jump (concat location ", " (emacsvox-terminal--editor-navigation-line after))))))
      ((and (memq key '(C-left C-right)) moved)
       (cond
        ((string-blank-p line) (cons 'row "blank"))
        ((>= index (length line)) (cons 'navigation "End of line"))
        (t
-        (let ((word (emacsvox-eat--vim-word line index (not (or (plist-get to :mode) (plist-get to :prompt))))))
+        (let ((word (emacsvox-terminal--vim-word line index (not (or (plist-get to :mode) (plist-get to :prompt))))))
           (if (or (memq (aref line index) '(?\s ?\t))
                   (and (length= word 1) (not (string-match-p "[[:alnum:]_]" word))))
               (cons 'character (aref line index))
@@ -440,14 +440,14 @@ their respective command rows."
       (let ((location (format "%s, column %d" (if ruler (format "Line %d" (car ruler)) (format "Row %d" (1+ row)))
                               (or (cdr ruler) (1+ (plist-get after :column))))))
         (if (string-blank-p line) (cons 'blank-location location)
-          (cons 'jump (concat location ", " (emacsvox-eat--editor-navigation-line after))))))
+          (cons 'jump (concat location ", " (emacsvox-terminal--editor-navigation-line after))))))
      ((and moved (memq key '(?\; ?,)) (= origin row) (< index (length line))
            (equal line (plist-get before :line)))
       (cons 'character (aref line index)))
      ((eq key 12)
       (if (and ruler (string-empty-p (string-trim line)))
           (cons 'navigation (format "Line %d, no text displayed" (car ruler)))
-        (cons 'navigation (emacsvox-eat--editor-navigation-line after))))
+        (cons 'navigation (emacsvox-terminal--editor-navigation-line after))))
      ((and moved (memq find-key '(?f ?F ?t ?T)) (characterp key)
            (= origin row) (equal line (plist-get before :line)))
       (let ((found (+ index (pcase find-key (?t 1) (?T -1) (_ 0)))))
@@ -461,7 +461,7 @@ their respective command rows."
                               (or (cdr ruler) (1+ (plist-get after :column))))))
         (if (string-blank-p line) (cons 'blank-location location)
           (cons 'jump (concat location ", "
-                              (if (< index (length line)) (emacsvox-eat--editor-row-text (substring line index))
+                              (if (< index (length line)) (emacsvox-terminal--editor-row-text (substring line index))
                                 "end of line"))))))
      ((and moved (memq key '(?% ?{ ?})))
       (let ((location (if ruler (format "Line %d" (car ruler)) (format "Row %d" (1+ row)))))
@@ -470,23 +470,23 @@ their respective command rows."
             (concat location
                     (if (and (eq key ?%) (< index (length line)))
                         (format ", column %d, %s" (or (cdr ruler) (1+ (plist-get after :column)))
-                                (emacsvox-eat--editor-character (aref line index)))
-                      (concat ", " (emacsvox-eat--editor-navigation-line after))))))))
+                                (emacsvox-terminal--editor-character (aref line index)))
+                      (concat ", " (emacsvox-terminal--editor-navigation-line after))))))))
      ((and direction
            (or (and ruler old-ruler (= origin row)
                     (if (eq direction 'down) (> (car ruler) (car old-ruler))
                       (< (car ruler) (car old-ruler))))
-               (emacsvox-eat--editor-row-motion-p old new origin row (plist-get after :text-window) direction)))
-      (cons 'row (emacsvox-eat--editor-navigation-line after)))
-     ((and moved (emacsvox-eat--vim-search-p keys from)
-           (not (emacsvox-eat--vim-search-ready-p line from to))
+               (emacsvox-terminal--editor-row-motion-p old new origin row (plist-get after :text-window) direction)))
+      (cons 'row (emacsvox-terminal--editor-navigation-line after)))
+     ((and moved (emacsvox-terminal--vim-search-p keys from)
+           (not (emacsvox-terminal--vim-search-ready-p line from to))
            (plist-get to :ruler))
       (cons 'match-location (format "Match on line %d" (car (plist-get to :ruler)))))
      ((and (or moved (not (equal line (plist-get before :line))))
            (or (eq key ?G) (equal (last keys 2) '(?g ?g))
-               (and (emacsvox-eat--vim-search-p keys from)
-                    (emacsvox-eat--vim-search-ready-p line from to))))
-      (cons 'row (emacsvox-eat--editor-navigation-line after)))
+               (and (emacsvox-terminal--vim-search-p keys from)
+                    (emacsvox-terminal--vim-search-ready-p line from to))))
+      (cons 'row (emacsvox-terminal--editor-navigation-line after)))
      ((and (equal tail '(?$)) ruler old-ruler (= (car ruler) (car old-ruler))
            (> (cdr ruler) (cdr old-ruler)) (= row origin)
            (= (plist-get after :column) (string-width line))
@@ -494,7 +494,7 @@ their respective command rows."
       ;; EAT can omit the blank cell under the final cursor.
       (cons 'character 32))
      ((and moved
-           (or (equal line (emacsvox-eat--editor-line old row (plist-get after :text-window)))
+           (or (equal line (emacsvox-terminal--editor-line old row (plist-get after :text-window)))
                ;; The same file line can pan horizontally in a nowrap window.
                (and ruler old-ruler (= (car ruler) (car old-ruler)) (= origin row)
                     (/= (- (cdr ruler) (plist-get after :column))
@@ -503,9 +503,9 @@ their respective command rows."
        ((or (memq key '(?h ?l left right ?0 ?^ ?$ home end)) (equal (last tail 2) '(?g ?_)))
         (if (< index (length line)) (cons 'character (aref line index)) (cons 'navigation "blank")))
        ((memq key '(?b ?w ?e ?B ?W ?E))
-        (emacsvox-eat--vim-motion-word keys before after from to)))))))
+        (emacsvox-terminal--vim-motion-word keys before after from to)))))))
 
-(defun emacsvox-eat--vim-command-tail (keys)
+(defun emacsvox-terminal--vim-command-tail (keys)
   "Skip completed positioning keys before the final command in KEYS.
 Motions at a boundary can leave no repaint to consume their input."
   (while (and (cdr keys)
@@ -516,7 +516,7 @@ Motions at a boundary can leave no repaint to consume their input."
                      (setq keys (cdr keys))))))
   keys)
 
-(defun emacsvox-eat--vim-yank-command (keys)
+(defun emacsvox-terminal--vim-yank-command (keys)
   "Return the motion and combined count of a supported yank in KEYS."
   (when (and (memq ?y keys) (cl-every #'characterp keys))
     (let ((command (apply #'string keys)) (case-fold-search nil))
@@ -529,13 +529,13 @@ Motions at a boundary can leave no repaint to consume their input."
           (unless (and (eq motion ?0) (not (string-empty-p inner)))
             (cons motion (* (max 1 (string-to-number outer)) (max 1 (string-to-number inner))))))))))
 
-(defun emacsvox-eat--vim-yank-feedback (keys before after from to)
+(defun emacsvox-terminal--vim-yank-feedback (keys before after from to)
   "Describe a yank request using the visible motion, cursor and Vim's report."
-  (when-let* ((command (emacsvox-eat--vim-yank-command (emacsvox-eat--vim-command-tail keys)))
+  (when-let* ((command (emacsvox-terminal--vim-yank-command (emacsvox-terminal--vim-command-tail keys)))
               ((not (plist-get to :pending-yank)))
               ((not (or (plist-get from :mode) (plist-get to :mode) (plist-get from :prompt)
                         (plist-get to :prompt) (plist-get to :message))))
-              ((or emacsvox-eat--vim-normal-evidence (plist-get to :ruler) (plist-get from :pending-yank)))
+              ((or emacsvox-terminal--vim-normal-evidence (plist-get to :ruler) (plist-get from :pending-yank)))
               ((= (plist-get before :row) (plist-get after :row)))
               (line (plist-get before :line))
               (motion (car command)) (count (cdr command))
@@ -551,8 +551,8 @@ Motions at a boundary can leave no repaint to consume their input."
                    (not (equal status (plist-get from :text)))) status)
              ((and (> count 1) (memq motion '(?y ?w ?$)))
               (format (pcase motion (?y "Yank %d lines") (?w "Yank %d words") (?$ "Yank through %d lines")) count))
-             ((eq motion ?y) (concat "Yank line, " (emacsvox-eat--editor-row-text line)))
-             ((eq motion ?w) (concat "Yank word, " (emacsvox-eat--vim-word (substring line index) 0 nil)))
+             ((eq motion ?y) (concat "Yank line, " (emacsvox-terminal--editor-row-text line)))
+             ((eq motion ?w) (concat "Yank word, " (emacsvox-terminal--vim-word (substring line index) 0 nil)))
              (t
               (let* ((direction (pcase motion (?$ "end") (?0 "start") (?^ "first nonblank")))
                      (label (concat "Yank to " direction))
@@ -565,76 +565,76 @@ Motions at a boundary can leave no repaint to consume their input."
                      (text (and target (/= index target)
                                 (substring line (min index target) (max index target)))))
                 (if (and text (not (and (eq motion ?$) (string-blank-p text))))
-                    (concat label ", " (emacsvox-eat--editor-row-text
-                                        (if (eq motion ?$) text (emacsvox-eat--vim-selection-row-text text))))
+                    (concat label ", " (emacsvox-terminal--editor-row-text
+                                        (if (eq motion ?$) text (emacsvox-terminal--vim-selection-row-text text))))
                   label))))))
       (list 'copy label))))
 
-(defun emacsvox-eat--vim-unchanged-input-p ()
+(defun emacsvox-terminal--vim-unchanged-input-p ()
   "Whether a pending Vim command may finish without changing a cell."
-  (let ((keys (emacsvox-eat--vim-command-tail emacsvox-eat--vim-keys)))
-    (or (emacsvox-eat--vim-file-boundary keys)
-        (emacsvox-eat--vim-yank-command keys)
+  (let ((keys (emacsvox-terminal--vim-command-tail emacsvox-terminal--vim-keys)))
+    (or (emacsvox-terminal--vim-file-boundary keys)
+        (emacsvox-terminal--vim-yank-command keys)
         (member keys '((12) (?H) (?M) (?L) (9) (tab)))
         (and (eq (car keys) ?m) (length= keys 2)))))
 
-(defun emacsvox-eat--vim-replay-label (keys)
+(defun emacsvox-terminal--vim-replay-label (keys)
   "Name the replay requested by KEYS, including a repeat of the last macro."
-  (let ((tail (emacsvox-eat--vim-command-tail keys)))
+  (let ((tail (emacsvox-terminal--vim-command-tail keys)))
     (while (and (characterp (car tail)) (<= ?0 (car tail) ?9)) (setq tail (cdr tail)))
     (when (and (eq (car tail) ?@) (length= tail 2) (characterp (cadr tail)))
       (cond ((eq (cadr tail) ?@) "Replay last macro")
             ((string-match-p (rx string-start (or alnum "\"") string-end) (string (cadr tail)))
              (format "Replay register %c" (cadr tail)))))))
 
-(defun emacsvox-eat--vim-quiet-result (keys result screen now)
+(defun emacsvox-terminal--vim-quiet-result (keys result screen now)
   "Check KEYS and RESULT against a still cursor in SCREEN at time NOW.
 RESULT is a boundary percentage, a replay label or the symbol `yank'."
-  (when (and (or (numberp result) emacsvox-eat--vim-normal-evidence)
-             (equal emacsvox-eat--vim-keys keys) (< now emacsvox-eat--vim-deadline)
-             (equal (emacsvox-eat--vim-point emacsvox-eat--vim-origin) (emacsvox-eat--vim-point screen)))
+  (when (and (or (numberp result) emacsvox-terminal--vim-normal-evidence)
+             (equal emacsvox-terminal--vim-keys keys) (< now emacsvox-terminal--vim-deadline)
+             (equal (emacsvox-terminal--vim-point emacsvox-terminal--vim-origin) (emacsvox-terminal--vim-point screen)))
     (when-let*
         ((item
           (cond
            ((numberp result)
-            (when (emacsvox-eat--vim-at-file-boundary-p result screen)
-              (setq emacsvox-eat--vim-last-boundary (cons result screen))
-              (emacsvox-eat--vim-clear-input)
-              (list 'file-boundary 'editor result (emacsvox-eat--vim-point screen))))
+            (when (emacsvox-terminal--vim-at-file-boundary-p result screen)
+              (setq emacsvox-terminal--vim-last-boundary (cons result screen))
+              (emacsvox-terminal--vim-clear-input)
+              (list 'file-boundary 'editor result (emacsvox-terminal--vim-point screen))))
            ((eq result 'yank)
-            (let* ((origin emacsvox-eat--vim-origin)
-                   (from (emacsvox-eat--vim-status origin)) (to (emacsvox-eat--vim-status screen))
-                   (point (emacsvox-eat--vim-point screen to)))
+            (let* ((origin emacsvox-terminal--vim-origin)
+                   (from (emacsvox-terminal--vim-status origin)) (to (emacsvox-terminal--vim-status screen))
+                   (point (emacsvox-terminal--vim-point screen to)))
               (when-let* (((equal (plist-get origin :size) (plist-get screen :size)))
                           ((eq (plist-get origin :alternate-screen) (plist-get screen :alternate-screen)))
                           (point)
-                          (feedback (emacsvox-eat--vim-yank-feedback keys point point from to)))
-                (emacsvox-eat--vim-clear-input)
+                          (feedback (emacsvox-terminal--vim-yank-feedback keys point point from to)))
+                (emacsvox-terminal--vim-clear-input)
                 (list 'copy 'editor (cadr feedback)))))
            (t
             ;; Keep the original screen for a late SSH result until another key.
-            (setq emacsvox-eat--vim-quiet-announced t)
+            (setq emacsvox-terminal--vim-quiet-announced t)
             (list 'edit 'editor (concat result " requested"))))))
       (list :outcome 'results :results (list item)))))
 
-(defun emacsvox-eat--vim-quiet-plan ()
+(defun emacsvox-terminal--vim-quiet-plan ()
   "Propose a check for a quiet yank, replay or jump to an existing boundary."
-  (let* ((keys emacsvox-eat--vim-keys)
+  (let* ((keys emacsvox-terminal--vim-keys)
          (boundary (and (memq (car (last keys)) '(?G ?g))
-                        (emacsvox-eat--vim-file-boundary (emacsvox-eat--vim-command-tail keys))))
-         (result (cond ((and boundary (emacsvox-eat--vim-at-file-boundary-p boundary emacsvox-eat--vim-origin))
+                        (emacsvox-terminal--vim-file-boundary (emacsvox-terminal--vim-command-tail keys))))
+         (result (cond ((and boundary (emacsvox-terminal--vim-at-file-boundary-p boundary emacsvox-terminal--vim-origin))
                         boundary)
-                       ((and emacsvox-eat--vim-normal-evidence (memq ?@ keys))
-                        (emacsvox-eat--vim-replay-label keys))
-                       ((and emacsvox-eat--vim-normal-evidence
-                             (emacsvox-eat--vim-yank-command (emacsvox-eat--vim-command-tail keys)))
+                       ((and emacsvox-terminal--vim-normal-evidence (memq ?@ keys))
+                        (emacsvox-terminal--vim-replay-label keys))
+                       ((and emacsvox-terminal--vim-normal-evidence
+                             (emacsvox-terminal--vim-yank-command (emacsvox-terminal--vim-command-tail keys)))
                         'yank))))
     (when result (list :delay 0.35 :keys (copy-sequence keys) :result result))))
 
-(defun emacsvox-eat--vim-normal-edit (keys a b i j next status)
+(defun emacsvox-terminal--vim-normal-edit (keys a b i j next status)
   "Describe a Normal command in KEYS using rows A, B, indexes I, J and NEXT.
 STATUS contains Vim's rendered command row."
-  (setq keys (emacsvox-eat--vim-command-tail keys))
+  (setq keys (emacsvox-terminal--vim-command-tail keys))
   (let ((a (string-trim-right a)) (b (string-trim-right b))
         (command (when (cl-every #'characterp keys) (apply #'string keys))))
     (when command
@@ -646,29 +646,29 @@ STATUS contains Vim's rendered command row."
              (equal (substring a (1+ i)) (substring b (1+ i))))
         (if (equal command "~")
             (list (if (= (upcase (aref b i)) (aref b i)) 'uppercase 'lowercase)
-                  (emacsvox-eat--editor-character (aref b i)))
-          (format "Replaced %s with %s" (emacsvox-eat--editor-character (aref a i))
-                  (emacsvox-eat--editor-character (aref b i)))))
+                  (emacsvox-terminal--editor-character (aref b i)))
+          (format "Replaced %s with %s" (emacsvox-terminal--editor-character (aref a i))
+                  (emacsvox-terminal--editor-character (aref b i)))))
        ((and (member command '("D" "d$")) (< i (length a)) (equal (string-trim-right (substring a 0 i)) b))
-        (emacsvox-eat--editor-deletion (substring a i)))
+        (emacsvox-terminal--editor-deletion (substring a i)))
        ((and (equal command "diw") (<= j i) (< i (length a)))
         (let ((end (+ j (- (length a) (length b)))))
           (when (and (< i end) (<= end (length a))
                      (equal b (concat (substring a 0 j) (substring a end))))
-            (emacsvox-eat--editor-deletion (substring a j end)))))
+            (emacsvox-terminal--editor-deletion (substring a j end)))))
        ((and (string-match-p (rx string-start (+ digit) "dd" string-end) command)
              (string-match (rx string-start (group (+ digit)) " fewer lines" string-end)
                            (plist-get status :text)))
         (list 'deletion (format "%s lines deleted, %s" (match-string 1 (plist-get status :text))
-                                (emacsvox-eat--editor-row-text b))))
+                                (emacsvox-terminal--editor-row-text b))))
        ((and (equal command "J") next (not (equal a b)) (string-prefix-p a b)
              (string-suffix-p (string-trim next) b))
-        (concat "Joined, " (emacsvox-eat--editor-row-text b)))
+        (concat "Joined, " (emacsvox-terminal--editor-row-text b)))
        ((and (member command '(">>" "<<")) (not (equal a b))
              (equal (string-trim-left a) (string-trim-left b)))
         (list 'indent (format "Column %d" (1+ (- (string-width b) (string-width (string-trim-left b)))))))))))
 
-(defun emacsvox-eat--vim-edit (keys old new before after inserting status)
+(defun emacsvox-terminal--vim-edit (keys old new before after inserting status)
   "Describe an edit confirmed between OLD and NEW at BEFORE and AFTER.
 INSERTING means the visible mode or command prompt accepts text.
 STATUS describes the command row on NEW."
@@ -676,70 +676,70 @@ STATUS describes the command row on NEW."
          (a (plist-get before :line)) (b (plist-get after :line))
          (i (plist-get before :index)) (j (plist-get after :index))
          (window (plist-get after :text-window))
-         (next (emacsvox-eat--editor-line old (1+ row) window))
+         (next (emacsvox-terminal--editor-line old (1+ row) window))
          (same-row (= row target))
          (delete-word (and (not inserting) (eq (car (last keys 2)) ?d)
                            (memq key '(?w ?W ?e ?E ?b ?B))))
-         (change (and same-row (emacsvox-eat--sequence-change (string-trim-right a)
+         (change (and same-row (emacsvox-terminal--sequence-change (string-trim-right a)
                                                              (string-trim-right b)))))
     (cond
      ((and (not inserting) same-row
-           (emacsvox-eat--vim-normal-edit keys a b i j next status)))
+           (emacsvox-terminal--vim-normal-edit keys a b i j next status)))
      ((and same-row (equal (plist-get status :mode) "Insert")
            (memq key '(21 23)) (< j i) (<= i (length a))
            (equal (string-trim-right (concat (substring a 0 j) (substring a i)))
                   (string-trim-right b)))
-      (emacsvox-eat--editor-deletion (substring a j i)))
+      (emacsvox-terminal--editor-deletion (substring a j i)))
      ((and (equal (plist-get status :mode) "Insert") (memq key '(9 tab))
-           (emacsvox-eat--editor-indent-p before after))
+           (emacsvox-terminal--editor-indent-p before after))
       (list 'indent (format "Column %d" (or (cdr (plist-get status :ruler)) (1+ (plist-get after :column))))))
      ((and (not inserting) (memq key '(?x ?X)) same-row
            (string-empty-p (string-trim a)) (not (string-empty-p (string-trim b))))
       ;; A terminal can leave a row empty until Vim edits it after closing a split.
-      (concat "Current row, " (emacsvox-eat--editor-row-text b)))
-     ((and (not inserting) (equal (emacsvox-eat--vim-command-tail keys) '(?x))
+      (concat "Current row, " (emacsvox-terminal--editor-row-text b)))
+     ((and (not inserting) (equal (emacsvox-terminal--vim-command-tail keys) '(?x))
            same-row (= j (1- i)) (<= i (length a))
            (string-match-p (rx string-start (* space) string-end) (substring a i))
            (equal (string-trim-right a) (string-trim-right b)))
       ;; Normal x steps back when it removes the last character.  The
       ;; final space can be indistinguishable from terminal padding.
-      (emacsvox-eat--editor-deletion " "))
+      (emacsvox-terminal--editor-deletion " "))
      ((and (eq key 'backspace) (equal (plist-get status :mode) "Insert")
            same-row (< j i) (<= i (length a)) (equal a b)
            (string-match-p (rx string-start (+ space) string-end) (substring a j)))
       ;; Erasing trailing spaces can leave identical blank terminal cells.
-      (emacsvox-eat--editor-deletion (substring a j i)))
+      (emacsvox-terminal--editor-deletion (substring a j i)))
      ((and (or delete-word (memq key '(backspace delete ?x ?X)))
            (or (not inserting) (memq key '(backspace delete)))
            same-row (not (equal a b)))
-      (emacsvox-eat--editor-row-deletion before after (memq key '(backspace ?X ?b ?B))))
-     ((and inserting (eq key 'backspace) (emacsvox-eat--editor-joined-p before after))
-      (emacsvox-eat--editor-deletion "\n"))
+      (emacsvox-terminal--editor-row-deletion before after (memq key '(backspace ?X ?b ?B))))
+     ((and inserting (eq key 'backspace) (emacsvox-terminal--editor-joined-p before after))
+      (emacsvox-terminal--editor-deletion "\n"))
      ((and inserting (eq key 'return)
-           (when-let* ((line (emacsvox-eat--editor-split-line before after old new)))
+           (when-let* ((line (emacsvox-terminal--editor-split-line before after old new)))
              (list 'new-line line))))
      ((and (not inserting) (equal (last keys 2) '(?d ?d))
            (or (and same-row next (equal (string-trim-right b) (string-trim-right next)))
                (and (= (1+ target) row)
-                    (equal b (emacsvox-eat--editor-line old target window)))))
-      (list 'deletion (emacsvox-eat--editor-row-text a)))
+                    (equal b (emacsvox-terminal--editor-line old target window)))))
+      (list 'deletion (emacsvox-terminal--editor-row-text a)))
      ((and (not inserting) (memq key '(?p ?P)))
       (when-let* ((added
                    (cond
                     ((and change (= (plist-get change :start) (plist-get change :old-end)))
                      (substring b (plist-get change :start) (plist-get change :new-end)))
                     ((and (or (= target (1+ row)) (and same-row change))
-                          (equal (emacsvox-eat--editor-line old target window)
-                                 (emacsvox-eat--editor-line new (1+ target) window))) b))))
-        (list 'paste (emacsvox-eat--editor-row-text added))))
+                          (equal (emacsvox-terminal--editor-line old target window)
+                                 (emacsvox-terminal--editor-line new (1+ target) window))) b))))
+        (list 'paste (emacsvox-terminal--editor-row-text added))))
      ((and (not inserting) (memq key '(?u 18 ?.)) (or change (not same-row)))
-      (if (eq key ?.) (concat "Repeated change, " (emacsvox-eat--editor-row-text b))
-        (list 'row (emacsvox-eat--editor-row-text b)))))))
+      (if (eq key ?.) (concat "Repeated change, " (emacsvox-terminal--editor-row-text b))
+        (list 'row (emacsvox-terminal--editor-row-text b)))))))
 
-(defun emacsvox-eat--vim-selection (mode position visible status)
+(defun emacsvox-terminal--vim-selection (mode position visible status)
   "Describe the selected extent using Vim's STATUS, anchor and VISIBLE rows."
-  (let* ((anchor (and (eq (car position) (car emacsvox-eat--vim-anchor))
-                      emacsvox-eat--vim-anchor))
+  (let* ((anchor (and (eq (car position) (car emacsvox-terminal--vim-anchor))
+                      emacsvox-terminal--vim-anchor))
          (rows (and anchor (1+ (abs (- (nth 1 position) (nth 1 anchor))))))
          (cols (and anchor (1+ (abs (- (nth 2 position) (nth 2 anchor))))))
          (text (plist-get status :text)))
@@ -761,11 +761,11 @@ STATUS describes the command row on NEW."
              (setq cols (string-width (car visible))))
            (format "%d %s selected" cols (if (= cols 1) "column" "columns"))))))
 
-(defun emacsvox-eat--vim-selected-rows (screen &optional status)
+(defun emacsvox-terminal--vim-selected-rows (screen &optional status)
   "Return the selection on SCREEN with the recorded anchor and optional STATUS."
-  (emacsvox-eat--vim-selection-rows screen status emacsvox-eat--vim-anchor))
+  (emacsvox-terminal--vim-selection-rows screen status emacsvox-terminal--vim-anchor))
 
-(defun emacsvox-eat--vim-after-entry (keys mode prompt &optional command)
+(defun emacsvox-terminal--vim-after-entry (keys mode prompt &optional command)
   "Return KEYS still pending after entry into MODE or PROMPT.
 An Ex COMMAND can arrive in the same repaint as its opening colon."
   (let ((entry (cond (prompt (list prompt))
@@ -784,7 +784,7 @@ An Ex COMMAND can arrive in the same repaint as its opening colon."
           (nthcdr (if (memq (car motion) '(?i ?a ?f ?F ?t ?T ?g)) 2 1) motion)))
        (t (cdr tail))))))
 
-(defun emacsvox-eat--vim-file-argument (state)
+(defun emacsvox-terminal--vim-file-argument (state)
   "Return the displayed filename argument in an active Ex file prompt STATE."
   (when-let* (((eq (plist-get state :prompt) ?:)) (command (plist-get state :command))
               ((string-match (rx string-start ":" (* blank)
@@ -792,12 +792,12 @@ An Ex COMMAND can arrive in the same repaint as its opening colon."
                                  (optional "!") (+ blank) (group (* nonl)) string-end) command)))
     (string-replace "\\ " " " (match-string 1 command))))
 
-(defun emacsvox-eat--vim-file-candidate (screen before after)
+(defun emacsvox-terminal--vim-file-candidate (screen before after)
   "Read the completed filename at AFTER on SCREEN, using BEFORE for a single match."
   (let* ((prefix (substring (plist-get after :line) 0 (plist-get after :index)))
          (initial (substring (plist-get before :line) 0 (plist-get before :index)))
          (candidates
-          (cl-loop for r in (emacsvox-eat--highlight-regions screen)
+          (cl-loop for r in (emacsvox-terminal--highlight-regions screen)
                    for name = (plist-get r :text)
                    when (and (not (= (plist-get after :row) (plist-get r :row-start)))
                              (not (string-empty-p name)) (string-suffix-p name prefix))
@@ -807,7 +807,7 @@ An Ex COMMAND can arrive in the same repaint as its opening colon."
           (when (and (< start (length prefix)) (string-prefix-p (substring initial 0 start) prefix))
             (substring prefix start))))))
 
-(defun emacsvox-eat--vim-completion (status before after)
+(defun emacsvox-terminal--vim-completion (status before after)
   "Read the keyword Vim inserted and the match position displayed in STATUS."
   (let ((position (string-remove-prefix "match " status))
         (prefix (substring (plist-get after :line) 0 (plist-get after :index))))
@@ -817,7 +817,7 @@ An Ex COMMAND can arrive in the same repaint as its opening colon."
         (concat (match-string 1 prefix) ", " position)
       status)))
 
-(defun emacsvox-eat--vim-fold-summary (point)
+(defun emacsvox-terminal--vim-fold-summary (point)
   "Return the line count and description of a stock closed fold at POINT."
   (let ((line (plist-get point :line)))
     (when (string-match (rx string-start (* blank) "+" (+ "-") (+ blank) (group (+ digit))
@@ -825,37 +825,37 @@ An Ex COMMAND can arrive in the same repaint as its opening colon."
       (let ((count (match-string 1 line)) (label (match-string 2 line)))
         (cons count (string-trim-right label (rx (+ (any "-─ ")) string-end)))))))
 
-(defun emacsvox-eat--vim-fold (keys before after)
+(defun emacsvox-terminal--vim-fold (keys before after)
   "Describe opening or closing a fold when KEYS and both rendered rows agree."
-  (let* ((tail (emacsvox-eat--vim-command-tail keys)) (op (cadr tail)))
+  (let* ((tail (emacsvox-terminal--vim-command-tail keys)) (op (cadr tail)))
     (when (and (eq (car tail) ?z) (memq op '(?f ?o ?O ?c ?C ?a ?A))
                (not (equal (plist-get before :line) (plist-get after :line))))
-      (let ((old (emacsvox-eat--vim-fold-summary before)) (new (emacsvox-eat--vim-fold-summary after)))
+      (let ((old (emacsvox-terminal--vim-fold-summary before)) (new (emacsvox-terminal--vim-fold-summary after)))
         (cond
          ((and new (memq op '(?f ?c ?C ?a ?A)))
           (list 'fold-closed (format "Fold %s, %s lines, %s" (if (eq op ?f) "created" "closed")
-                                     (car new) (emacsvox-eat--editor-row-text (cdr new)))))
+                                     (car new) (emacsvox-terminal--editor-row-text (cdr new)))))
          ((and old (memq op '(?o ?O ?a ?A)))
           (list 'fold-opened (format "Fold opened, %s lines, %s" (car old)
-                                     (emacsvox-eat--editor-row-text (plist-get after :line))))))))))
+                                     (emacsvox-terminal--editor-row-text (plist-get after :line))))))))))
 
-(defun emacsvox-eat--vim-replay-result (label old new before after from to)
+(defun emacsvox-terminal--vim-replay-result (label old new before after from to)
   "Describe the visible result of LABEL between OLD and NEW.
 BEFORE and AFTER are cursor views.  FROM and TO describe their command rows."
   (if (or (not (equal before after)) (not (equal (plist-get from :ruler) (plist-get to :ruler))))
-      (concat label ", " (emacsvox-eat--editor-row-text (plist-get after :line)))
+      (concat label ", " (emacsvox-terminal--editor-row-text (plist-get after :line)))
     (let ((window (plist-get after :text-window)) changes)
-      (dotimes (row (emacsvox-eat--vim-status-index new))
-        (let ((a (emacsvox-eat--editor-line old row window)) (b (emacsvox-eat--editor-line new row window)))
+      (dotimes (row (emacsvox-terminal--vim-status-index new))
+        (let ((a (emacsvox-terminal--editor-line old row window)) (b (emacsvox-terminal--editor-line new row window)))
           (when (and a b (not (equal (string-trim-right a) (string-trim-right b))))
             (push (cons (1+ row) b) changes))))
       (when changes
         (let ((first (car (last changes))))
           (format "%s, %d visible %s changed. Row %d, %s" label (length changes)
                   (if (length= changes 1) "row" "rows") (car first)
-                  (emacsvox-eat--editor-row-text (cdr first))))))))
+                  (emacsvox-terminal--editor-row-text (cdr first))))))))
 
-(defun emacsvox-eat--vim-feedback (keys old new before after from to bell-at)
+(defun emacsvox-terminal--vim-feedback (keys old new before after from to bell-at)
   "Return feedback for KEYS between screens OLD and NEW and bell time BELL-AT.
 BEFORE and AFTER give the cursors.  FROM and TO are the parsed footers."
   (let* ((mode (plist-get to :mode))
@@ -865,15 +865,15 @@ BEFORE and AFTER give the cursors.  FROM and TO are the parsed footers."
          (selection (and mode (string-match-p "\\`\\(?:Visual\\|Select\\)" mode)))
          (replace (member mode '("Replace" "Virtual Replace")))
          (entry (and (or new-mode (not (plist-get from :mode)))
-                     (emacsvox-eat--vim-after-entry keys (or mode "Insert") prompt)))
+                     (emacsvox-terminal--vim-after-entry keys (or mode "Insert") prompt)))
          (echo-before (if (and prompt (not (plist-get from :prompt)))
                           (list :line (char-to-string prompt) :index 1 :row (plist-get after :row))
                         before))
          (echo (and (not selection)
-                    (or (and entry (emacsvox-eat--editor-echo
+                    (or (and entry (emacsvox-terminal--editor-echo
                                     entry echo-before after old new replace
                                     (and (equal mode "Insert") (eq (car keys) ?c))))
-                        (emacsvox-eat--editor-echo keys before after old new replace)))))
+                        (emacsvox-terminal--editor-echo keys before after old new replace)))))
     (cond
      ((plist-get to :blocking)
       (when (equal (plist-get from :blocking) (plist-get to :blocking))
@@ -881,32 +881,32 @@ BEFORE and AFTER give the cursors.  FROM and TO are the parsed footers."
          ((and echo (string-match-p (rx string-start (+ digit) string-end) (car echo)))
           (list 'echo (car echo) (cdr echo)))
          ((memq (car (last keys)) '(backspace delete))
-          (emacsvox-eat--vim-edit keys old new before after typing to)))))
+          (emacsvox-terminal--vim-edit keys old new before after typing to)))))
      ((and (plist-get from :blocking) keys (plist-get to :ruler) (not (or mode prompt)))
-      (list 'row (emacsvox-eat--editor-row-text (plist-get after :line))))
+      (list 'row (emacsvox-terminal--editor-row-text (plist-get after :line))))
      ((and (not (or typing selection (plist-get from :prompt))) (not (plist-get from :completion))
-           (emacsvox-eat--vim-fold keys before after)))
+           (emacsvox-terminal--vim-fold keys before after)))
      ((and (memq (car (last keys)) '(escape 5)) (not (plist-get to :prompt))
-           (emacsvox-eat--vim-file-argument from)
+           (emacsvox-terminal--vim-file-argument from)
            (cl-some (lambda (r) (= (plist-get r :row-start) (1- (plist-get before :row))))
-                    (emacsvox-eat--highlight-regions old)))
+                    (emacsvox-terminal--highlight-regions old)))
       (list 'edit "Filename completion cancelled"))
-     ((and (memq (car (last keys)) '(9 tab)) (emacsvox-eat--vim-file-argument to))
-      (let ((name (emacsvox-eat--vim-file-argument to)))
-        (cond ((not (equal name (emacsvox-eat--vim-file-argument from)))
+     ((and (memq (car (last keys)) '(9 tab)) (emacsvox-terminal--vim-file-argument to))
+      (let ((name (emacsvox-terminal--vim-file-argument to)))
+        (cond ((not (equal name (emacsvox-terminal--vim-file-argument from)))
                (list 'completion name))
               ((and bell-at
-                    (>= bell-at (- emacsvox-eat--vim-deadline emacsvox-eat--editor-input-timeout)))
+                    (>= bell-at (- emacsvox-terminal--vim-deadline emacsvox-terminal--editor-input-timeout)))
                (list 'completion "No filename match")))))
      ((and (plist-get to :file-completion) (memq (car (last keys)) '(6 14 16)))
       (let ((status (plist-get to :completion)))
         (list 'completion
               (if (or (string-prefix-p "match " status) (equal status "The only match"))
-                  (string-join (delq nil (list (emacsvox-eat--vim-file-candidate new before after)
+                  (string-join (delq nil (list (emacsvox-terminal--vim-file-candidate new before after)
                                                 (string-remove-prefix "match " status))) ", ")
                 status))))
      ((and (plist-get to :completion) (memq (car (last keys)) '(14 16)))
-      (list 'completion (emacsvox-eat--vim-completion (plist-get to :completion) before after)))
+      (list 'completion (emacsvox-terminal--vim-completion (plist-get to :completion) before after)))
      ((and (plist-get from :completion) (not (plist-get to :completion)) (equal mode "Insert"))
       (pcase (car (last keys))
         (25 (list 'edit "Completion accepted"))
@@ -914,57 +914,57 @@ BEFORE and AFTER give the cursors.  FROM and TO are the parsed footers."
         (_ (when echo (list 'echo (car echo) (cdr echo))))))
      (echo (list 'echo (car echo) (cdr echo)))
      ((and (not (or typing selection new-mode (plist-get from :prompt)))
-           (emacsvox-eat--vim-replay-label keys))
-      (when-let* ((result (emacsvox-eat--vim-replay-result (emacsvox-eat--vim-replay-label keys)
-                                                           old new before after from to)))
+           (emacsvox-terminal--vim-replay-label keys))
+      (when-let* ((result (emacsvox-terminal--vim-replay-result (emacsvox-terminal--vim-replay-label keys)
+                                                                old new before after from to)))
         (list 'edit result)))
      ((and (not (or typing selection new-mode (plist-get from :prompt)))
-           (emacsvox-eat--vim-yank-feedback keys before after from to)))
+           (emacsvox-terminal--vim-yank-feedback keys before after from to)))
      ((and new-mode (not mode) (eq (car (last keys)) ?y)
            (string-prefix-p "Visual" (or (plist-get from :mode) "")))
       (list 'copy "Yanked selection"))
      ((and new-mode (not mode) (memq (car (last keys)) '(?d ?x))
            (string-prefix-p "Visual" (or (plist-get from :mode) "")))
       (let* ((window (plist-get after :text-window)) (row (plist-get after :row))
-             (line (plist-get after :line)) (original (emacsvox-eat--editor-line old row window))
-             (change (and original (emacsvox-eat--sequence-change
+             (line (plist-get after :line)) (original (emacsvox-terminal--editor-line old row window))
+             (change (and original (emacsvox-terminal--sequence-change
                                     (string-trim-right original) (string-trim-right line)))))
         (when change
           (if (= (plist-get change :start) (plist-get change :new-end))
-              (emacsvox-eat--editor-deletion (substring original (plist-get change :start)
+              (emacsvox-terminal--editor-deletion (substring original (plist-get change :start)
                                                      (plist-get change :old-end)))
-            (list 'deletion (concat "Selection deleted. " (emacsvox-eat--editor-row-text line)))))))
+            (list 'deletion (concat "Selection deleted. " (emacsvox-terminal--editor-row-text line)))))))
      ((and selection (not new-mode) (not (equal before after)))
       (when (and (eq (car (last keys)) ?o) (not (equal before after)))
-        (setq emacsvox-eat--vim-anchor (emacsvox-eat--vim-selection-position from before)))
-      (let* ((rows (emacsvox-eat--vim-selected-rows new to))
-             (position (emacsvox-eat--vim-selection-position to after))
-             (extent (emacsvox-eat--vim-selection mode position rows to)))
+        (setq emacsvox-terminal--vim-anchor (emacsvox-terminal--vim-selection-position from before)))
+      (let* ((rows (emacsvox-terminal--vim-selected-rows new to))
+             (position (emacsvox-terminal--vim-selection-position to after))
+             (extent (emacsvox-terminal--vim-selection mode position rows to)))
         (when extent
           (list 'navigation
                 (if (and rows (<= (length rows) 2)
-                         emacsvox-eat--vim-anchor
-                         (< (abs (- (nth 1 position) (nth 1 emacsvox-eat--vim-anchor))) 2)
+                         emacsvox-terminal--vim-anchor
+                         (< (abs (- (nth 1 position) (nth 1 emacsvox-terminal--vim-anchor))) 2)
                          (<= (apply #'+ (mapcar #'length rows)) 48))
-                    (concat extent ", " (string-join (mapcar #'emacsvox-eat--vim-selection-row-text rows) ". "))
+                    (concat extent ", " (string-join (mapcar #'emacsvox-terminal--vim-selection-row-text rows) ". "))
                   extent)))))
      ((and new-mode (not (or mode prompt)) (memq (car keys) '(escape 3)) (cdr keys))
       ;; Vim can wait for the next key before interpreting Escape.
       ;; Leaving Insert can move left by itself.  Require a verified row
       ;; motion before consuming the following keys in this repaint.
-      (when-let* ((motion (emacsvox-eat--vim-motion (cdr keys) old new before after from to))
+      (when-let* ((motion (emacsvox-terminal--vim-motion (cdr keys) old new before after from to))
                   ((eq (car motion) 'row)))
         (list 'row (cdr motion))))
      ((and (not selection) (not new-mode))
-      (if-let* ((edit (emacsvox-eat--vim-edit keys old new before after typing to)))
+      (if-let* ((edit (emacsvox-terminal--vim-edit keys old new before after typing to)))
           (if (consp edit) edit (list 'edit edit))
         (when (or (not typing)
                   (memq (car (last keys)) '(C-left C-right))
                   (and (not prompt) (memq (car (last keys)) '(left right up down))))
-          (when-let* ((motion (emacsvox-eat--vim-motion keys old new before after from to)))
+          (when-let* ((motion (emacsvox-terminal--vim-motion keys old new before after from to)))
             (list (car motion) (cdr motion)))))))))
 
-(defun emacsvox-eat--vim-submitted-command (from keys)
+(defun emacsvox-terminal--vim-submitted-command (from keys)
   "Return the Ex command submitted by KEYS from the displayed prompt FROM."
   (when (eq (car (last keys)) 'return)
     (let ((input (butlast keys)) (prompt (plist-get from :prompt)))
@@ -973,7 +973,7 @@ BEFORE and AFTER give the cursors.  FROM and TO are the parsed footers."
         (string-trim (substring (concat (and prompt (plist-get from :command))
                                         (apply #'string input)) 1))))))
 
-(defun emacsvox-eat--vim-active-tab (screen)
+(defun emacsvox-terminal--vim-active-tab (screen)
   "Read the active label from a stock Vim tab line on SCREEN."
   (let ((line (car (plist-get screen :rows))))
     (when (and line (string-suffix-p "X" (string-trim-right line)))
@@ -983,28 +983,28 @@ BEFORE and AFTER give the cursors.  FROM and TO are the parsed footers."
                          (not (memq 'concealed (plist-get style :traits))))
                return (string-trim (substring line start end))))))
 
-(defun emacsvox-eat--vim-tab-name (screen reported tail changed)
+(defun emacsvox-terminal--vim-tab-name (screen reported tail changed)
   "Identify the tab on SCREEN after TAIL, using a newly REPORTED filename.
 On monochrome terminals, follow the visible order only if the body CHANGED
 and the preceding tab was identified on the same tab line."
   (let* ((line (car (plist-get screen :rows)))
          (names (when (and line (string-match (rx string-start (group (+? nonl)) (+ "_") "X" (* blank) string-end) line))
                   (split-string (string-trim (match-string 1 line)) " +| +" t)))
-         (previous (when (and names (equal names (cdr emacsvox-eat--vim-tabs)))
-                     (cl-position (car emacsvox-eat--vim-tabs) names :test #'equal)))
-         (name (or (emacsvox-eat--vim-active-tab screen) reported
+         (previous (when (and names (equal names (cdr emacsvox-terminal--vim-tabs)))
+                     (cl-position (car emacsvox-terminal--vim-tabs) names :test #'equal)))
+         (name (or (emacsvox-terminal--vim-active-tab screen) reported
                    (and previous changed (member tail '((?g ?t) (?g ?T)))
                         (nth (mod (+ previous (if (eq (cadr tail) ?T) -1 1)) (length names)) names)))))
-    (setq emacsvox-eat--vim-tabs (and name (member name names) (= (cl-count name names :test #'equal) 1)
-                                      (cons name names)))
+    (setq emacsvox-terminal--vim-tabs (and name (member name names) (= (cl-count name names :test #'equal) 1)
+                                           (cons name names)))
     name))
 
-(defun emacsvox-eat--vim-destination (keys command from to screen after)
+(defun emacsvox-terminal--vim-destination (keys command from to screen after)
   "Describe a visible destination reached with KEYS or submitted COMMAND.
 FROM and TO describe the footers.  AFTER is the cursor on SCREEN."
   (let* ((text (plist-get to :text)) (ruler (plist-get to :ruler))
          (verb (and command (car (split-string command "[ !]+" t))))
-         (tail (emacsvox-eat--vim-command-tail keys))
+         (tail (emacsvox-terminal--vim-command-tail keys))
          (tab (or (member verb '("tabnew" "tabedit" "tabe" "tabnext" "tabn" "tabprevious" ; codespell:ignore tabe
                                  "tabp" "tabfirst" "tablast" "tabclose" "tabonly"))
                   (and (not (or (plist-get from :prompt) (plist-get from :mode)))
@@ -1028,19 +1028,19 @@ FROM and TO describe the footers.  AFTER is the cursor on SCREEN."
                             (string-match (rx string-start "\"" (group (+ (not (any "\"")))) "\""
                                               (+ blank)) text)
                             (match-string 1 text)))
-             (name (if tab (emacsvox-eat--vim-tab-name
+             (name (if tab (emacsvox-terminal--vim-tab-name
                             screen reported tail
-                            (and emacsvox-eat--vim-origin
-                                 (not (equal after (emacsvox-eat--vim-point emacsvox-eat--vim-origin)))))
+                            (and emacsvox-terminal--vim-origin
+                                 (not (equal after (emacsvox-terminal--vim-point emacsvox-terminal--vim-origin)))))
                      reported)))
-        (when (and help-line (string-match emacsvox-eat--vim-ruler help-line))
+        (when (and help-line (string-match emacsvox-terminal--vim-ruler help-line))
           (setq location (format "line %s, column %s" (match-string 1 help-line)
                                  (or (match-string 3 help-line) (match-string 2 help-line)))))
         (string-join
          (delq nil (list (string-join (delq nil (list (cond (tab "Tab") (help "Help") (t "Buffer")) name)) " ")
-                         location (emacsvox-eat--editor-row-text line))) ", "))))))
+                         location (emacsvox-terminal--editor-row-text line))) ", "))))))
 
-(defun emacsvox-eat--vim-window-switch (keys before after)
+(defun emacsvox-terminal--vim-window-switch (keys before after)
   "Describe a window switch in KEYS using the rendered windows in BEFORE and AFTER."
   (when (and (cdr keys) (eq (car (last keys 2)) 23)
              (memq (car (last keys)) '(?w ?W ?p ?h ?j ?k ?l 23 left right up down)))
@@ -1051,27 +1051,27 @@ FROM and TO describe the footers.  AFTER is the cursor on SCREEN."
                             ((< row new-row) "Lower") ((> row new-row) "Upper"))))
       (when direction
         (list 'navigation (concat direction " window, "
-                                  (emacsvox-eat--editor-navigation-line after)))))))
+                                  (emacsvox-terminal--editor-navigation-line after)))))))
 
-(defun emacsvox-eat--vim-resolve (baseline screen diff automatic now bell-at)
+(defun emacsvox-terminal--vim-resolve (baseline screen diff automatic now bell-at)
   "Return ordered observations for a Vim repaint from BASELINE to SCREEN.
 Use DIFF, time NOW and the last bell at BELL-AT to evaluate pending keys.
 AUTOMATIC permits unsolicited messages."
-  (when (> now emacsvox-eat--vim-deadline)
-    (emacsvox-eat--vim-clear-input))
+  (when (> now emacsvox-terminal--vim-deadline)
+    (emacsvox-terminal--vim-clear-input))
   (let* (results
-         (keys emacsvox-eat--vim-keys)
-         (old (or emacsvox-eat--vim-origin baseline))
-         (from (emacsvox-eat--vim-status old)) (to (emacsvox-eat--vim-status screen))
-         (previous (if (eq old baseline) from (emacsvox-eat--vim-status baseline)))
+         (keys emacsvox-terminal--vim-keys)
+         (old (or emacsvox-terminal--vim-origin baseline))
+         (from (emacsvox-terminal--vim-status old)) (to (emacsvox-terminal--vim-status screen))
+         (previous (if (eq old baseline) from (emacsvox-terminal--vim-status baseline)))
          (prior-message (plist-get previous :message))
          (mode (plist-get to :mode)) (prior-mode (plist-get previous :mode))
          (prompt (plist-get to :prompt))
-         (command (and keys (not prompt) (emacsvox-eat--vim-submitted-command from keys)))
-         (after (emacsvox-eat--vim-point screen to))
+         (command (and keys (not prompt) (emacsvox-terminal--vim-submitted-command from keys)))
+         (after (emacsvox-terminal--vim-point screen to))
          ;; Vim can print the help filename before it draws and enters the split.
          (opening-help (and command (string-match-p (rx string-start (or "h" "help") (or blank string-end)) command)
-                            after (= (plist-get after :row) (emacsvox-eat--vim-status-index screen))
+                            after (= (plist-get after :row) (emacsvox-terminal--vim-status-index screen))
                             (not (plist-get to :message))))
          (message (or (plist-get to :message)
                       (and command (string-match-p (rx string-start (or "set" "setlocal" "setglobal")
@@ -1080,18 +1080,18 @@ AUTOMATIC permits unsolicited messages."
                                                (optional "=" (* nonl)) string-end) (plist-get to :text))
                            (string-trim (plist-get to :text)))
                       (and after keys (not (or prompt mode opening-help))
-                           (emacsvox-eat--vim-destination keys command from to screen after))))
+                           (emacsvox-terminal--vim-destination keys command from to screen after))))
          (submitted (and (memq 'return keys) (not prompt)
                          (or (plist-get from :prompt)
                              (and (memq (car keys) '(?: ?/ ??))
                                   (or message (plist-get to :command) (plist-get to :search))))))
-         (before (and keys (emacsvox-eat--vim-point old from)))
+         (before (and keys (emacsvox-terminal--vim-point old from)))
          (same-display (and before after (equal (plist-get old :size) (plist-get screen :size))
                             (eq (plist-get old :alternate-screen) (plist-get screen :alternate-screen))))
          (compatible (and same-display
                           (equal (plist-get before :window) (plist-get after :window))))
          (wrapped-search
-          (and compatible (not (or mode prompt)) (emacsvox-eat--vim-search-p keys from)
+          (and compatible (not (or mode prompt)) (emacsvox-terminal--vim-search-p keys from)
                (member message '("search hit BOTTOM, continuing at TOP" "search hit TOP, continuing at BOTTOM"))))
          (announcement
           (cond
@@ -1101,7 +1101,7 @@ AUTOMATIC permits unsolicited messages."
                            (equal message (plist-get to :blocking))
                            (string-suffix-p (concat ". " message) prior-message)))
                  (not (and prior-message (string-prefix-p (concat message ". ") prior-message))))
-            (if (plist-get to :pager) message (emacsvox-eat--editor-row-text message)))
+            (if (plist-get to :pager) message (emacsvox-terminal--editor-row-text message)))
            ((and (plist-get from :confirmation) (not (plist-get to :confirmation))
                  (memq (car (last keys)) '(?q escape ?y ?n ?a ?l)))
             (if (memq (car (last keys)) '(?q escape)) "Substitution stopped" "Substitution finished"))
@@ -1118,67 +1118,67 @@ AUTOMATIC permits unsolicited messages."
                      (and (string-match-p "\\`\\(?:Visual\\|Select\\)" prior-mode)
                           (memq (car (last keys)) '(?v ?V ?y ?d ?x ?p ?P)))))
             "Normal mode")))
-         (same-match (and emacsvox-eat--vim-awaiting-match compatible
+         (same-match (and emacsvox-terminal--vim-awaiting-match compatible
                           (not (or prompt mode (and message (not wrapped-search))))
                           (equal (plist-get from :ruler) (plist-get to :ruler))
                           (= (plist-get before :row) (plist-get after :row))
                           (= (plist-get before :column) (plist-get after :column))))
-         (feedback (if emacsvox-eat--vim-awaiting-match
+         (feedback (if emacsvox-terminal--vim-awaiting-match
                        (when (and same-match (not (string-empty-p (string-trim (plist-get after :line)))))
-                         (list 'row (emacsvox-eat--editor-navigation-line after)))
+                         (list 'row (emacsvox-terminal--editor-navigation-line after)))
                      (or (when wrapped-search
-                           (cond ((emacsvox-eat--vim-search-ready-p (plist-get after :line) from to)
-                                  (list 'navigation (concat message ". " (emacsvox-eat--editor-navigation-line after))))
+                           (cond ((emacsvox-terminal--vim-search-ready-p (plist-get after :line) from to)
+                                  (list 'navigation (concat message ". " (emacsvox-terminal--editor-navigation-line after))))
                                  ((plist-get to :ruler)
                                   (list 'match-location (format "%s. Match on line %d" message
                                                                 (car (plist-get to :ruler)))))))
                          (and after (plist-get to :ruler) (not (or mode prompt message))
-                              (not same-display) (emacsvox-eat--vim-resuming-p now)
-                              (list 'row (emacsvox-eat--editor-navigation-line after)))
+                              (not same-display) (emacsvox-terminal--vim-resuming-p now)
+                              (list 'row (emacsvox-terminal--editor-navigation-line after)))
                          (and same-display (not mode) (not prompt) (not (and announcement message))
-                              (emacsvox-eat--vim-window-switch keys before after))
+                              (emacsvox-terminal--vim-window-switch keys before after))
                          (and compatible (not (or (plist-get from :confirmation) (plist-get to :confirmation)))
                               (not (and announcement message))
-                              (emacsvox-eat--vim-feedback keys old screen before after from to bell-at)))))
+                              (emacsvox-terminal--vim-feedback keys old screen before after from to bell-at)))))
          ;; A new navigation request interrupts an earlier mode announcement.
          ;; Combine them for speech while keeping the row and status distinct for review.
          (row-mode (and (eq (car feedback) 'row) prior-mode (not (or mode message)) announcement))
-         (remaining (cond ((and emacsvox-eat--vim-quitting (not (or message mode))
+         (remaining (cond ((and emacsvox-terminal--vim-quitting (not (or message mode))
                                 (or prompt (not (plist-get to :ruler)))) keys)
                           ((eq (car feedback) 'match-location) keys)
                           ;; A peer may deliver a separate redraw for each arrow.
                           ((and (memq (car feedback) '(navigation character row))
-                                (cdr keys) (emacsvox-eat--vim-word-arrows-p keys))
+                                (cdr keys) (emacsvox-terminal--vim-word-arrows-p keys))
                            (cdr keys))
                           (feedback (nth 2 feedback))
                           ((or submitted (and announcement message)) (cdr (memq 'return keys)))
-                          (announcement (emacsvox-eat--vim-after-entry keys mode prompt (plist-get to :command))))))
-    (emacsvox-eat--vim-observe-keywords command from to keys now)
+                          (announcement (emacsvox-terminal--vim-after-entry keys mode prompt (plist-get to :command))))))
+    (emacsvox-terminal--vim-observe-keywords command from to keys now)
     (cond ((or mode prompt (plist-get to :confirmation) (eq (car feedback) 'echo))
-           (setq emacsvox-eat--vim-normal-evidence nil))
+           (setq emacsvox-terminal--vim-normal-evidence nil))
           ((or feedback submitted (plist-get to :recording) (equal announcement "Normal mode")
                (equal announcement "Recording stopped"))
-           (setq emacsvox-eat--vim-normal-evidence t)))
+           (setq emacsvox-terminal--vim-normal-evidence t)))
     (unless (equal mode prior-mode)
       (let ((selecting (rx string-start (or "Visual" "Select"))))
         (cond
          ((and prior-mode (string-match-p selecting prior-mode)
                (not (and mode (string-match-p selecting mode))))
-          (setq emacsvox-eat--vim-last-selection
-                (when-let* ((anchor emacsvox-eat--vim-anchor)
-                            (point (emacsvox-eat--vim-point baseline previous)))
-                  (list prior-mode (emacsvox-eat--vim-selection-position previous point) anchor))
-                emacsvox-eat--vim-anchor nil))
+          (setq emacsvox-terminal--vim-last-selection
+                (when-let* ((anchor emacsvox-terminal--vim-anchor)
+                            (point (emacsvox-terminal--vim-point baseline previous)))
+                  (list prior-mode (emacsvox-terminal--vim-selection-position previous point) anchor))
+                emacsvox-terminal--vim-anchor nil))
          ((and after mode (string-match-p selecting mode)
                (not (and prior-mode (string-match-p selecting prior-mode))))
-          (let ((position (emacsvox-eat--vim-selection-position to after)))
-            (setq emacsvox-eat--vim-anchor
+          (let ((position (emacsvox-terminal--vim-selection-position to after)))
+            (setq emacsvox-terminal--vim-anchor
                   (if (equal (last keys 2) '(?g ?v))
-                      (pcase emacsvox-eat--vim-last-selection
+                      (pcase emacsvox-terminal--vim-last-selection
                         (`(,(pred (equal mode)) ,(pred (equal position)) ,anchor) anchor))
                     position)))))))
     (when (and announcement (or automatic keys) (not row-mode) (not (and wrapped-search feedback)))
-      (when-let* ((automatic) (reply (emacsvox-eat--vim-shell-output screen (plist-get to :continue-row) command now)))
+      (when-let* ((automatic) (reply (emacsvox-terminal--vim-shell-output screen (plist-get to :continue-row) command now)))
         (push (list 'output 'editor reply) results))
       (let ((content
              (if (and message prior-message (string-prefix-p (concat prior-message ". ") message))
@@ -1186,7 +1186,7 @@ AUTOMATIC permits unsolicited messages."
             (kind
              (cond
               ((and (equal mode "Insert") (not prior-mode) compatible
-                    (memq (car (emacsvox-eat--vim-command-tail keys)) '(?o ?O))
+                    (memq (car (emacsvox-terminal--vim-command-tail keys)) '(?o ?O))
                     (or (/= (plist-get before :row) (plist-get after :row))
                         (not (equal (plist-get old :rows) (plist-get screen :rows)))))
                'line-created)
@@ -1198,8 +1198,8 @@ AUTOMATIC permits unsolicited messages."
     (when feedback
       (let ((kind (car feedback)) (value (cadr feedback)))
         (pcase kind
-          ('file-boundary (setq emacsvox-eat--vim-last-boundary (cons value screen)))
-          ('match-location (setq emacsvox-eat--vim-awaiting-match t)))
+          ('file-boundary (setq emacsvox-terminal--vim-last-boundary (cons value screen)))
+          ('match-location (setq emacsvox-terminal--vim-awaiting-match t)))
         (push (append (list kind 'editor value)
                       (pcase kind
                         ((or 'echo 'file-boundary) (list after))
@@ -1208,15 +1208,15 @@ AUTOMATIC permits unsolicited messages."
     (cond
      (opening-help)
      (remaining
-      (setq emacsvox-eat--vim-keys remaining emacsvox-eat--vim-origin screen))
-     (emacsvox-eat--vim-quitting (emacsvox-eat--vim-clear-input))
-     ((and emacsvox-eat--vim-awaiting-match (not same-match)) (emacsvox-eat--vim-clear-input))
+      (setq emacsvox-terminal--vim-keys remaining emacsvox-terminal--vim-origin screen))
+     (emacsvox-terminal--vim-quitting (emacsvox-terminal--vim-clear-input))
+     ((and emacsvox-terminal--vim-awaiting-match (not same-match)) (emacsvox-terminal--vim-clear-input))
      ((and compatible (not announcement) (not feedback)
-           (emacsvox-eat--vim-search-p keys from)
-           (not (emacsvox-eat--vim-search-ready-p (plist-get after :line) from to))))
+           (emacsvox-terminal--vim-search-p keys from)
+           (not (emacsvox-terminal--vim-search-ready-p (plist-get after :line) from to))))
      ((or feedback announcement submitted (and keys (or (not compatible) (not (equal before after)))))
-      (emacsvox-eat--vim-clear-input)))
-    (list :outcome (cond (results 'results) (emacsvox-eat--vim-keys 'waiting) (t 'quiet))
+      (emacsvox-terminal--vim-clear-input)))
+    (list :outcome (cond (results 'results) (emacsvox-terminal--vim-keys 'waiting) (t 'quiet))
           :status announcement :results (nreverse results))))
 
 (provide 'emacsvox-terminal-vim)

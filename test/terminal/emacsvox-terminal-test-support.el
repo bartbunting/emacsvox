@@ -18,7 +18,7 @@ Check speech order, cues and exit metadata, including a final partial row."
   (let ((emacsvox-eat-autospeak t)
         (emacsvox-eat-verbosity 'normal)
         events)
-    (cl-letf (((symbol-function 'emacsvox-eat--submit)
+    (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                (lambda (text facts occasion &optional icon &rest _)
                  (push (list text occasion icon
                              (plist-get facts :command-exit-status))
@@ -33,7 +33,7 @@ Check speech order, cues and exit metadata, including a final partial row."
                   (while (and (process-live-p proc) (< (float-time) deadline))
                     (accept-process-output nil .02))
                   (should-not (process-live-p proc))
-                  (should-not emacsvox-eat--quiescence-timer)
+                  (should-not emacsvox-terminal--quiescence-timer)
                   (should
                    (equal (reverse events)
                           (append
@@ -44,7 +44,7 @@ Check speech order, cues and exit metadata, including a final partial row."
                                          (format "Terminal process exited with status %d" code))
                                        'notification (if (zerop code) 'close-object 'warn-user)
                                        code)))))
-                  (should-not emacsvox-eat--active-process))
+                  (should-not emacsvox-terminal--active-process))
               (when (process-live-p proc) (delete-process proc)))))))))
 
 (defun emacsvox-terminal-test--check-outcome (result)
@@ -82,17 +82,17 @@ change the environment between updates."
   (let ((clock (symbol-function 'float-time))
         (schedule (symbol-function 'run-at-time))
         (cancel (symbol-function 'cancel-timer))
-        (resolve (symbol-function 'emacsvox-eat--resolve-activity))
+        (resolve (symbol-function 'emacsvox-terminal--resolve-activity))
         (now (float-time))
         timers speech icons)
-    (cl-letf (((symbol-function 'emacsvox-eat--resolve-activity)
+    (cl-letf (((symbol-function 'emacsvox-terminal--resolve-activity)
                (lambda (screen) (emacsvox-terminal-test--check-outcome (funcall resolve screen))))
               ((symbol-function 'float-time)
                (lambda (&optional time) (if time (funcall clock time) now)))
               ((symbol-function 'run-at-time)
                (lambda (delay repeat fn &rest args)
                  (if (and (numberp delay) (not repeat) (symbolp fn)
-                          (string-prefix-p "emacsvox-eat--" (symbol-name fn)))
+                          (string-prefix-p "emacsvox-terminal--" (symbol-name fn)))
                      (let ((timer (timer-create)))
                        (push (list timer (+ now delay) fn args) timers)
                        timer)
@@ -154,7 +154,7 @@ change the environment between updates."
                  (should (equal (funcall take-input) expected)))
                 ((pred functionp) (funcall step))
                 (_ (error "Unknown replay step %S" step)))))
-        (emacsvox-eat--clear-transient-state)))))
+        (emacsvox-terminal--clear-transient-state)))))
 
 (provide 'emacsvox-terminal-test-support)
 ;;; emacsvox-terminal-test-support.el ends here

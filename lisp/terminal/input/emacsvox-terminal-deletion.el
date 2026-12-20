@@ -8,7 +8,7 @@
 
 ;; Author: T. V. Raman <tv.raman.tv@gmail.com>
 ;; Maintainer: Emacsvox contributors
-;; Keywords: Emacsvox, Audio Desktop, eat
+;; Keywords: Emacsvox, Audio Desktop, terminals
 ;; URL: https://github.com/bartbunting/emacsvox
 
 ;; This file is part of Emacsvox.
@@ -36,41 +36,41 @@
 (require 'emacsvox-terminal-editing)
 (eval-when-compile (require 'cl-lib))
 
-(defvar-local emacsvox-eat--deletion-intent nil
+(defvar-local emacsvox-terminal--deletion-intent nil
   "Observed main-screen deletion awaiting its rendered terminal result.")
 
-(defvar-local emacsvox-eat--deletion-serial 0
+(defvar-local emacsvox-terminal--deletion-serial 0
   "Monotonic identity for terminal deletion transactions in this buffer.")
 
-(defun emacsvox-eat--cancel-deletion ()
+(defun emacsvox-terminal--cancel-deletion ()
   "Cancel and forget the current observed terminal deletion."
-  (emacsvox-eat--disarm 'emacsvox-eat--deletion-timer)
-  (setq emacsvox-eat--deletion-intent nil))
+  (emacsvox-terminal--disarm 'emacsvox-terminal--deletion-timer)
+  (setq emacsvox-terminal--deletion-intent nil))
 
-(defun emacsvox-eat--deletion-intent-current-p (intent)
+(defun emacsvox-terminal--deletion-intent-current-p (intent)
   "Return non-nil when observed terminal deletion INTENT is current."
   (when intent
     (let ((generation (plist-get intent :generation))
           (deadline (plist-get intent :deadline)))
       (and (integerp generation)
-           (= generation emacsvox-eat--generation)
+           (= generation emacsvox-terminal--generation)
            (numberp deadline)
            (<= (float-time) deadline)))))
 
-(defun emacsvox-eat--current-deletion-intent ()
+(defun emacsvox-terminal--current-deletion-intent ()
   "Return the current terminal deletion intent, cueing stale ambiguity."
-  (if (emacsvox-eat--deletion-intent-current-p
-       emacsvox-eat--deletion-intent)
-      emacsvox-eat--deletion-intent
-    (emacsvox-eat--resolve-deletion-as-cue)
+  (if (emacsvox-terminal--deletion-intent-current-p
+       emacsvox-terminal--deletion-intent)
+      emacsvox-terminal--deletion-intent
+    (emacsvox-terminal--resolve-deletion-as-cue)
     nil))
 
-(defun emacsvox-eat--present-deletion-cue ()
+(defun emacsvox-terminal--present-deletion-cue ()
   "Present an action-only cue for an ambiguous terminal deletion."
   (emacsvox-aural-submit-actions
    :facts
    (append
-    (emacsvox-eat--facts
+    (emacsvox-terminal--facts
      'command-input 'object-changed nil
      '(:command-input-origin current))
     '(:edit-operation deletion))
@@ -78,91 +78,91 @@
    :occasion 'edit
    :delivery-policy 'replaceable
    :replacement-key
-   (emacsvox-eat--terminal-delivery-key 'deletion)))
+   (emacsvox-terminal--delivery-key 'deletion)))
 
-(defun emacsvox-eat--deletion-cue-allowed-p (intent)
+(defun emacsvox-terminal--deletion-cue-allowed-p (intent)
   "Return non-nil when INTENT warrants a cue without a visible removal.
 Shell editing shortcuts can signal end of input or an application command."
   (and (not (plist-get (plist-get intent :screen) :alternate-screen))
        (not (memq (plist-get intent :action) '(backward-kill delete-or-eof)))))
 
-(defun emacsvox-eat--resolve-deletion-as-cue ()
+(defun emacsvox-terminal--resolve-deletion-as-cue ()
   "Resolve a transported deletion as a cue, or clear it when ineligible."
-  (when-let* ((intent emacsvox-eat--deletion-intent))
+  (when-let* ((intent emacsvox-terminal--deletion-intent))
     (let ((present-p
            (and (plist-get intent :transported)
-                (emacsvox-eat--deletion-cue-allowed-p intent)
-                (emacsvox-eat--raw-input-feedback-eligible-p))))
-      (emacsvox-eat--cancel-deletion)
-      (when present-p (emacsvox-eat--present-deletion-cue)))))
+                (emacsvox-terminal--deletion-cue-allowed-p intent)
+                (emacsvox-terminal--raw-input-feedback-eligible-p))))
+      (emacsvox-terminal--cancel-deletion)
+      (when present-p (emacsvox-terminal--present-deletion-cue)))))
 
-(defun emacsvox-eat--begin-deletion (action count &optional prefix)
+(defun emacsvox-terminal--begin-deletion (action count &optional prefix)
   "Begin an observed terminal deletion for ACTION repeated COUNT times.
 Return its serial, or nil during a multiplexer PREFIX or unsafe input."
-  (when (and (memq action emacsvox-eat--deletion-actions)
-             (not (plist-get emacsvox-eat--screen-snapshot :activity))
-             (not (or prefix (plist-get emacsvox-eat--screen-snapshot :mux-control)))
+  (when (and (memq action emacsvox-terminal--deletion-actions)
+             (not (plist-get emacsvox-terminal--screen-snapshot :activity))
+             (not (or prefix (plist-get emacsvox-terminal--screen-snapshot :mux-control)))
              (eq emacsvox-eat-application-profile 'terminal)
-             (emacsvox-eat--raw-input-feedback-eligible-p))
-    (when-let* ((screen (ignore-errors (emacsvox-eat--capture-view))))
+             (emacsvox-terminal--raw-input-feedback-eligible-p))
+    (when-let* ((screen (ignore-errors (emacsvox-terminal--capture-view))))
       (let* ((now (float-time))
-             (old (emacsvox-eat--current-deletion-intent))
+             (old (emacsvox-terminal--current-deletion-intent))
              (merge-p (and old (eq action (plist-get old :action))))
              (normalized-count
               (if (integerp count) (max 1 (abs count)) 1)))
-        (unless merge-p (emacsvox-eat--resolve-deletion-as-cue))
-        (emacsvox-eat--disarm 'emacsvox-eat--deletion-timer)
-        (setq emacsvox-eat--deletion-serial
-              (1+ emacsvox-eat--deletion-serial)
-              emacsvox-eat--deletion-intent
+        (unless merge-p (emacsvox-terminal--resolve-deletion-as-cue))
+        (emacsvox-terminal--disarm 'emacsvox-terminal--deletion-timer)
+        (setq emacsvox-terminal--deletion-serial
+              (1+ emacsvox-terminal--deletion-serial)
+              emacsvox-terminal--deletion-intent
               (list
-               :generation emacsvox-eat--generation
-               :serial emacsvox-eat--deletion-serial
+               :generation emacsvox-terminal--generation
+               :serial emacsvox-terminal--deletion-serial
                :action action
                :count
                (+ normalized-count
                   (if merge-p (or (plist-get old :count) 1) 0))
                :started-at (if merge-p (plist-get old :started-at) now)
-               :deadline (+ now emacsvox-eat--deletion-timeout)
+               :deadline (+ now emacsvox-terminal--deletion-timeout)
                :screen (if merge-p (plist-get old :screen) screen)
                :wrap-start (if merge-p (plist-get old :wrap-start)
                              (when (memq action '(backspace backward-kill))
-                               (emacsvox-eat--wrapped-row-limit screen)))
+                               (emacsvox-terminal--wrapped-row-limit screen)))
                :transported nil))
-        emacsvox-eat--deletion-serial))))
+        emacsvox-terminal--deletion-serial))))
 
-(defun emacsvox-eat--expire-deletion (buffer generation serial)
+(defun emacsvox-terminal--expire-deletion (buffer generation serial)
   "Expire BUFFER's observed deletion identified by GENERATION and SERIAL."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
-      (when (and emacsvox-eat--deletion-intent
-                 (= generation emacsvox-eat--generation)
-                 (= serial (plist-get emacsvox-eat--deletion-intent :serial)))
-        (emacsvox-eat--resolve-deletion-as-cue)))))
+      (when (and emacsvox-terminal--deletion-intent
+                 (= generation emacsvox-terminal--generation)
+                 (= serial (plist-get emacsvox-terminal--deletion-intent :serial)))
+        (emacsvox-terminal--resolve-deletion-as-cue)))))
 
-(defun emacsvox-eat--commit-deletion (serial)
+(defun emacsvox-terminal--commit-deletion (serial)
   "Mark observed terminal deletion SERIAL as transported and arm its timer."
-  (when (and serial emacsvox-eat--deletion-intent
-             (= serial (plist-get emacsvox-eat--deletion-intent :serial)))
-    (setq emacsvox-eat--deletion-intent
-          (plist-put emacsvox-eat--deletion-intent :transported t))
-    (emacsvox-eat--arm 'emacsvox-eat--deletion-timer
-          (max 0.0 (- (plist-get emacsvox-eat--deletion-intent :deadline) (float-time)))
-          #'emacsvox-eat--cancel-deletion #'emacsvox-eat--expire-deletion
-          (current-buffer) emacsvox-eat--generation serial)))
+  (when (and serial emacsvox-terminal--deletion-intent
+             (= serial (plist-get emacsvox-terminal--deletion-intent :serial)))
+    (setq emacsvox-terminal--deletion-intent
+          (plist-put emacsvox-terminal--deletion-intent :transported t))
+    (emacsvox-terminal--arm 'emacsvox-terminal--deletion-timer
+          (max 0.0 (- (plist-get emacsvox-terminal--deletion-intent :deadline) (float-time)))
+          #'emacsvox-terminal--cancel-deletion #'emacsvox-terminal--expire-deletion
+          (current-buffer) emacsvox-terminal--generation serial)))
 
-(defun emacsvox-eat--snapshot-row-local-cursor (snapshot row)
+(defun emacsvox-terminal--snapshot-row-local-cursor (snapshot row)
   "Return SNAPSHOT's logical cursor offset relative to ROW, or nil."
   (when-let* ((offset (plist-get snapshot :cursor-offset))
               ((integerp offset))
               (cursor-row (plist-get snapshot :cursor-row))
               ((integerp cursor-row))
               ((<= row cursor-row))
-              (start (emacsvox-eat--snapshot-row-start snapshot row)))
+              (start (emacsvox-terminal--snapshot-row-start snapshot row)))
     ;; A pending wrap leaves the displayed cursor on the last character.
     (+ (- offset start) (if (plist-get snapshot :cursor-past-margin) 1 0))))
 
-(defun emacsvox-eat--rows-equal-except-p (old-rows new-rows first last &optional area)
+(defun emacsvox-terminal--rows-equal-except-p (old-rows new-rows first last &optional area)
   "Check OLD-ROWS against NEW-ROWS outside FIRST to LAST within AREA."
   (and (= (length old-rows) (length new-rows))
        (cl-loop
@@ -173,12 +173,12 @@ Return its serial, or nil during a multiplexer PREFIX or unsafe input."
                    (and area (or (< index (plist-get area :top))
                                  (>= index (plist-get area :bottom))))))))
 
-(defun emacsvox-eat--edit-rows (rows first last)
+(defun emacsvox-terminal--edit-rows (rows first last)
   "Keep screen offsets intact in ROWS from FIRST through LAST."
   (if (= first last) (nth first rows)
     (string-join (seq-subseq rows first (1+ last)) "\n")))
 
-(defun emacsvox-eat--observed-deleted-text (intent snapshot)
+(defun emacsvox-terminal--observed-deleted-text (intent snapshot)
   "Return text unambiguously deleted between INTENT and rendered SNAPSHOT.
 A backward edit may span confirmed wraps.  Ignore right-side blank
 padding and a known outer status row.  Require other rows to match."
@@ -188,7 +188,7 @@ padding and a known outer status row.  Require other rows to match."
               ((eq (plist-get old :alternate-screen)
                    (plist-get snapshot :alternate-screen)))
               ((or (not (plist-get snapshot :alternate-screen))
-                   (and (emacsvox-eat--alternate-editing-p)
+                   (and (emacsvox-terminal--alternate-editing-p)
                         (equal (plist-get old :size) (plist-get snapshot :size)))))
               (last (plist-get old :cursor-row))
               (row (plist-get snapshot :cursor-row))
@@ -202,16 +202,16 @@ padding and a known outer status row.  Require other rows to match."
               (old-rows (plist-get old :rows))
               (new-rows (plist-get snapshot :rows))
               ((<= 0 row last (1- (length old-rows))))
-              ((emacsvox-eat--rows-equal-except-p
-                old-rows new-rows row last (emacsvox-eat--shared-edit-area old snapshot)))
-              (old-row (emacsvox-eat--edit-rows old-rows row last))
-              (new-row (emacsvox-eat--edit-rows new-rows row last))
+              ((emacsvox-terminal--rows-equal-except-p
+                old-rows new-rows row last (emacsvox-terminal--shared-edit-area old snapshot)))
+              (old-row (emacsvox-terminal--edit-rows old-rows row last))
+              (new-row (emacsvox-terminal--edit-rows new-rows row last))
               ((not (equal old-row new-row)))
               (old-cursor
-               (emacsvox-eat--snapshot-row-local-cursor old row))
+               (emacsvox-terminal--snapshot-row-local-cursor old row))
               (new-cursor
-               (emacsvox-eat--snapshot-row-local-cursor snapshot row))
-              (row-start (emacsvox-eat--snapshot-row-start old row)))
+               (emacsvox-terminal--snapshot-row-local-cursor snapshot row))
+              (row-start (emacsvox-terminal--snapshot-row-start old row)))
     (pcase (plist-get intent :action)
       ((or 'backspace 'backward-kill)
        (when (and (< new-cursor old-cursor)
@@ -227,7 +227,7 @@ padding and a known outer status row.  Require other rows to match."
                   (equal (string-trim-right expected)
                          (string-trim-right new-row))
                   (not
-                   (emacsvox-eat--snapshot-range-concealed-p
+                   (emacsvox-terminal--snapshot-range-concealed-p
                     old (+ row-start new-cursor) (+ row-start old-cursor))))
              candidate))))
       ((or 'delete 'kill 'delete-or-eof)
@@ -246,26 +246,26 @@ padding and a known outer status row.  Require other rows to match."
                      (end (+ old-cursor removed))
                      ((equal after (concat (substring before 0 old-cursor)
                                            (substring before end))))
-                     ((not (emacsvox-eat--snapshot-range-concealed-p
+                     ((not (emacsvox-terminal--snapshot-range-concealed-p
                             old (+ row-start old-cursor) (+ row-start end)))))
            (substring before old-cursor end)))))))
 
-(defun emacsvox-eat--present-removed-text (text intent)
+(defun emacsvox-terminal--present-removed-text (text intent)
   "Present verified deletion of TEXT for INTENT using ordinary edit feedback."
   (if (length= text 1)
-      (emacsvox-eat--speak-deleted-character (aref text 0))
-    (emacsvox-eat--submit
-     (emacsvox-eat--deleted-text-content text intent)
-     (emacsvox-eat--facts 'command-input 'object-changed nil
+      (emacsvox-terminal--speak-deleted-character (aref text 0))
+    (emacsvox-terminal--submit
+     (emacsvox-terminal--deleted-text-content text intent)
+     (emacsvox-terminal--facts 'command-input 'object-changed nil
              '(:command-input-origin current :edit-operation deletion))
-     'edit nil 'replaceable (emacsvox-eat--terminal-delivery-key 'deletion))))
+     'edit nil 'replaceable (emacsvox-terminal--delivery-key 'deletion))))
 
-(defun emacsvox-eat--present-observed-deletion (intent snapshot)
+(defun emacsvox-terminal--present-observed-deletion (intent snapshot)
   "Present INTENT from SNAPSHOT and return non-nil if this handled the update."
-  (let ((text (emacsvox-eat--observed-deleted-text intent snapshot)))
-    (emacsvox-eat--cancel-deletion)
-    (when (or text (emacsvox-eat--deletion-cue-allowed-p intent))
-      (if text (emacsvox-eat--present-removed-text text intent) (emacsvox-eat--present-deletion-cue))
+  (let ((text (emacsvox-terminal--observed-deleted-text intent snapshot)))
+    (emacsvox-terminal--cancel-deletion)
+    (when (or text (emacsvox-terminal--deletion-cue-allowed-p intent))
+      (if text (emacsvox-terminal--present-removed-text text intent) (emacsvox-terminal--present-deletion-cue))
       t)))
 
 (provide 'emacsvox-terminal-deletion)

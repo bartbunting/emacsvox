@@ -108,7 +108,7 @@ class DebianPackageTests(unittest.TestCase):
           (require 'emacsvox-eat)
           (require 'emacsvox-ghostel)
           (unless (and (string-match-p "/lisp/terminal/emacsvox-terminal.el$"
-                                       (symbol-file 'emacsvox-eat--observe-screen))
+                                       (symbol-file 'emacsvox-terminal--observe-screen))
                        (string-match-p "/terminal/adapters/eat/" (locate-library "emacsvox-eat"))
                        (string-match-p "/terminal/adapters/ghostel/" (locate-library "emacsvox-ghostel"))
                        (string-match-p "/terminal/readers/editors/" (locate-library "emacsvox-terminal-vim"))

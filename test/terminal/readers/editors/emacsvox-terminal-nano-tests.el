@@ -23,8 +23,8 @@
                  '(:wait 120) '(:speech "Nano. demo.txt. Alpha beta")
                  (lambda ()
                    (should (eq emacsvox-eat-application-profile 'nano))
-                   (should (eq emacsvox-eat--profile-choice 'automatic))
-                   (should (equal (emacsvox-eat--active-review-text) "Alpha beta\n  Second field\n\nA winding road"))))
+                   (should (eq emacsvox-terminal--profile-choice 'automatic))
+                   (should (equal (emacsvox-terminal--active-review-text) "Alpha beta\n  Second field\n\nA winding road"))))
            steps)
    (if status 9 8)))
 
@@ -88,7 +88,7 @@
     (emacsvox-eat-test--nano
      (list '(:key 23) "\e[6;1HSearch: \e[K\e[8;1H^C Cancel\e[K\e[6;9H" '(:wait 100) '(:speech "Search:")
            '(:key ?r) '(:key ?o) '(:key ?a) '(:key ?d) "road" '(:wait 100) '(:speech)
-           (lambda () (should (equal (emacsvox-eat--active-review-text) "Search: road")))
+           (lambda () (should (equal (emacsvox-terminal--active-review-text) "Search: road")))
            '(:key 13) (concat "\e[6;1H\e[K" emacsvox-eat-test--nano-keys "\e[?25l\e[5;11H")
            '(:wait 100) '(:speech "A winding road")
            "\e[?25h" '(:wait 100) '(:speech)
@@ -126,7 +126,7 @@
          '(:key ?n) "\e[2;1HAlph\e[7ma\e[m\e[6;23H"
          '(:wait 100) '(:speech "Row 2, column 5. Alpha beta")
          (lambda ()
-           (should (equal (emacsvox-eat--active-review-text)
+           (should (equal (emacsvox-terminal--active-review-text)
                           "Row 2, column 5. Alpha beta. Replace this instance? Y Yes, A All, N No, Control C Cancel")))
          '(:key ?y) "\e[2;5Ho bet\e[7ma\e[m\e[6;23H"
          '(:wait 100) '(:speech "Row 2, column 10. Alpho beta")
@@ -140,7 +140,7 @@
     (emacsvox-eat-test--nano
      (list '(:key 24) "\e[6;1HSave modified buffer?\e[K\e[7;1H Y Yes\e[K\e[8;1H N No  ^C Cancel\e[K\e[6;23H"
            '(:wait 100) '(:speech "Save modified buffer? Y Yes, N No, Control C Cancel")
-           (lambda () (should (equal (emacsvox-eat--active-review-text) emacsvox-eat--last-status-text)))
+           (lambda () (should (equal (emacsvox-terminal--active-review-text) emacsvox-terminal--last-status-text)))
            '(:key 3) (concat "\e[6;1H [ Cancelled ]\e[K" emacsvox-eat-test--nano-keys "\e[2;1H")
            '(:wait 100) '(:speech "Cancelled")
            '(:key 15) "\e[6;1HWrite to File: demo.txt\e[K\e[8;1H^C Cancel\e[K\e[6;24H"
@@ -155,8 +155,8 @@
            '(:wait 120)
            (lambda ()
              (should (eq emacsvox-eat-application-profile 'terminal))
-             (should (eq emacsvox-eat--profile-choice 'automatic))
-             (should-not emacsvox-eat--editor-expiry)))
+             (should (eq emacsvox-terminal--profile-choice 'automatic))
+             (should-not emacsvox-terminal--editor-expiry)))
      status)))
 
 (ert-deftest emacsvox-eat-nano-pane-switches ()
@@ -173,13 +173,13 @@
              "\e[8;1H" '(:wait 100)
              (list :speech (if tmux "Bottom pane, bash, Nano" "Window 1, shell, bottom region, Nano"))
              '(:key C-right) "\e[8;7H" '(:wait 100) '(:speech "beta")
-             (lambda () (emacsvox-eat--set-application-profile 'nano))
+             (lambda () (emacsvox-terminal--set-application-profile 'nano))
              '(:key ?a) "\e[1;7H" '(:wait 100)
              (list :speech (if tmux "Top pane, bash, Shell" "Window 0, shell, top region"))
              (lambda ()
-               (should (eq emacsvox-eat--profile-choice 'automatic))
-               (should-not emacsvox-eat--nano-input)
-               (should-not emacsvox-eat--editor-expiry))
+               (should (eq emacsvox-terminal--profile-choice 'automatic))
+               (should-not emacsvox-terminal--nano-input)
+               (should-not emacsvox-terminal--editor-expiry))
              '(:key up) "echo hello" '(:wait 100) '(:speech "echo hello")
              "\e[8;7H" '(:wait 100)
              (list :speech (if tmux "Bottom pane, bash, Nano" "Window 1, shell, bottom region, Nano"))
@@ -195,7 +195,7 @@
          '(:key ?d) '(:key 2) '(:key ?n)
          (concat "\e[2J\e[9;1H[lab] 0:vi 1:edit*" (emacsvox-eat-test--nano-display))
          '(:wait 100) '(:speech "Window 1, edit, Nano")
-         (lambda () (should-not emacsvox-eat--vim-keys))
+         (lambda () (should-not emacsvox-terminal--vim-keys))
          '(:key down) "\e[3;1H" '(:wait 100) '(:speech "  Second field")
          '(:key 2) '(:key ?p)
          "\e[2J\e[Hone\e[2;1Htwo\e[8;23H1,1           All\e[9;1H[lab] 0:vi* 1:edit\e[H"

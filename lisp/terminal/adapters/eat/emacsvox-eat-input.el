@@ -78,8 +78,8 @@
            (string-trim-right
             (buffer-substring-no-properties start (point-max)))))
       (unless (string-empty-p text)
-        (emacsvox-eat--bounded-output
-         (emacsvox-eat--split-screen-rows text))))))
+        (emacsvox-terminal--bounded-output
+         (emacsvox-terminal--split-screen-rows text))))))
 
 (defun emacsvox-eat--present-history-input ()
   "Present the editable input selected by explicit EAT history navigation."
@@ -104,14 +104,14 @@ the recalled input's navigation presentation.  Other messages remain audible."
   `(defun ,advice-function (&rest _)
      ,(format "Present input after interactive `%s'." target)
      (when (and (ems-interactive-p ',target)
-                (emacsvox-eat--selected-buffer-p))
+                (emacsvox-terminal--selected-buffer-p))
        (emacsvox-eat--present-history-input)))))
 
 (defun emacsvox-eat--history-isearch-ended ()
   "Present EAT history input when an explicitly started Isearch ends."
   (remove-hook 'isearch-mode-end-hook
                #'emacsvox-eat--history-isearch-ended t)
-  (when (and eat-terminal (emacsvox-eat--selected-buffer-p))
+  (when (and eat-terminal (emacsvox-terminal--selected-buffer-p))
     (emacsvox-eat--present-history-input)))
 
 (cl-loop
@@ -123,7 +123,7 @@ the recalled input's navigation presentation.  Other messages remain audible."
   `(defun ,advice-function (&rest _)
      ,(format "Arrange feedback after interactive `%s'." target)
      (when (and (ems-interactive-p ',target)
-                (emacsvox-eat--selected-buffer-p))
+                (emacsvox-terminal--selected-buffer-p))
        (add-hook 'isearch-mode-end-hook
                  #'emacsvox-eat--history-isearch-ended nil t)))))
 
@@ -136,8 +136,8 @@ the recalled input's navigation presentation.  Other messages remain audible."
   `(defun ,advice-function (&rest _)
      ,(format "Present the prompt reached by interactive `%s'." target)
      (when (and (ems-interactive-p ',target)
-                (emacsvox-eat--selected-buffer-p))
-       (emacsvox-eat--present-prompt-navigation)))))
+                (emacsvox-terminal--selected-buffer-p))
+       (emacsvox-terminal--present-prompt-navigation)))))
 
 (defconst emacsvox-eat--yank-targets
   '(eat-yank eat-yank-from-kill-ring eat-xterm-paste
@@ -157,7 +157,7 @@ the recalled input's navigation presentation.  Other messages remain audible."
   "Invalidate input feedback in the buffer receiving a paste to TERMINAL.
 Mouse paste commands select their destination just before sending."
   (when (eq terminal eat-terminal)
-    (emacsvox-eat--check-origin)
+    (emacsvox-terminal--check-origin)
     (emacsvox-terminal--prepare-paste text)))
 
 (defun emacsvox-eat--present-terminal-paste (target &optional text)
@@ -197,11 +197,11 @@ entry.  Consume the interactive marker here so the outer command stays quiet."
 
 (defun emacsvox-eat--present-secure-input-result (completed-p)
   "Present a content-free EAT secure-input result for COMPLETED-P."
-  (emacsvox-eat--submit
+  (emacsvox-terminal--submit
    (if completed-p
        "Secure terminal input sent"
      "Secure terminal input cancelled")
-   (emacsvox-eat--facts
+   (emacsvox-terminal--facts
     'command-interaction
     (if completed-p 'operation-completed 'state-changed))
    'state-change
@@ -215,16 +215,16 @@ reaches this advice."
         (interactive-p (ems-interactive-p 'eat-send-password))
         completed-p)
     (with-current-buffer terminal-buffer
-      (emacsvox-eat--clear-sensitive-screen-state t))
+      (emacsvox-terminal--clear-sensitive-screen-state t))
     (unwind-protect
         (prog1 (apply original arguments)
           (setq completed-p t))
       (when (buffer-live-p terminal-buffer)
         (with-current-buffer terminal-buffer
-          (emacsvox-eat--clear-sensitive-screen-state)
+          (emacsvox-terminal--clear-sensitive-screen-state)
           ;; Exclude any delayed echo, including soft wraps of the input row.
-          (when completed-p (emacsvox-eat--forget-input-echo 'protected))
-          (when (and interactive-p (emacsvox-eat--selected-buffer-p))
+          (when completed-p (emacsvox-terminal--forget-input-echo 'protected))
+          (when (and interactive-p (emacsvox-terminal--selected-buffer-p))
             ;; Feedback must not prevent a password send or mask its error.
             (condition-case nil
                 (emacsvox-eat--present-secure-input-result completed-p)
@@ -234,17 +234,17 @@ reaches this advice."
   "Speak after reloading Eat."
   (emacsvox-eat--install-advice)
   (when (ems-interactive-p 'eat-reload)
-    (emacsvox-eat--submit
+    (emacsvox-terminal--submit
      "Reloaded EAT"
-     (emacsvox-eat--facts 'command-interaction 'operation-completed)
+     (emacsvox-terminal--facts 'command-interaction 'operation-completed)
      'state-change 'task-done)))
 
 (defun emacsvox--advice-eat-reset-after (&rest _)
   "Speak after resetting Eat."
   (when (ems-interactive-p 'eat-reset)
-    (emacsvox-eat--submit
+    (emacsvox-terminal--submit
      "Reset EAT"
-     (emacsvox-eat--facts 'command-interaction 'operation-completed)
+     (emacsvox-terminal--facts 'command-interaction 'operation-completed)
      'state-change 'task-done)))
 
 (defconst emacsvox-eat--mode-targets
@@ -296,9 +296,9 @@ reaches this advice."
 
 (defun emacsvox-eat--present-mode-feedback (target)
   "Present the human mode state produced by EAT command TARGET."
-  (emacsvox-eat--submit
+  (emacsvox-terminal--submit
    (emacsvox-eat--mode-feedback target)
-   (emacsvox-eat--facts 'command-interaction 'state-changed)
+   (emacsvox-terminal--facts 'command-interaction 'state-changed)
    'state-change 'button))
 
 (cl-loop
@@ -332,22 +332,22 @@ reaches this advice."
 Moving to the input area can send a newline.  Require a matching earlier
 prompt or a recognisable shell prompt and corroborating tmux status."
   ;; A speech policy must never authorise sending a blank answer.
-  (and (eq emacsvox-eat--alternate-screen-output t)
+  (and (eq emacsvox-terminal--alternate-screen-output t)
        (eq emacsvox-eat-application-profile 'terminal)
        (bound-and-true-p eat--line-mode)
-       (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
-       (not (plist-get emacsvox-eat--screen-snapshot :reader-field))
-       (not emacsvox-eat--secure-input-active-p)
-       (not (eq emacsvox-eat--output-skip-row-p 'protected))
-       (not emacsvox-eat--alternate-multiline-input-p)
+       (plist-get emacsvox-terminal--screen-snapshot :alternate-screen)
+       (not (plist-get emacsvox-terminal--screen-snapshot :reader-field))
+       (not emacsvox-terminal--secure-input-active-p)
+       (not (eq emacsvox-terminal--output-skip-row-p 'protected))
+       (not emacsvox-terminal--alternate-multiline-input-p)
        (not (or (buffer-narrowed-p) (region-active-p)))
        (= (point-max) (eat-term-end eat-terminal))
        (< (point) (point-max))
        (= (point) (eat-term-display-cursor eat-terminal))
        (get-pos-property (point) 'read-only)
-       (emacsvox-eat--foreground-p)
-       (when-let* ((screen (emacsvox-eat--capture-screen))
-                   (prompt (emacsvox-eat--alternate-prompt screen nil t))
+       (emacsvox-terminal--foreground-p)
+       (when-let* ((screen (emacsvox-terminal--capture-screen))
+                   (prompt (emacsvox-terminal--alternate-prompt screen nil t))
                    (rows (plist-get screen :rows))
                    (row (plist-get screen :cursor-row))
                    (status (car (last rows))))
@@ -362,7 +362,7 @@ prompt or a recognisable shell prompt and corroborating tmux status."
                   ;; user@host:directory prompt below a login banner.
                   (and (not (string-suffix-p ">" (string-trim-right prompt)))
                        (or (zerop row)
-                           (emacsvox-eat--alternate-login-prompt-p prompt))
+                           (emacsvox-terminal--alternate-login-prompt-p prompt))
                        (seq-every-p #'string-blank-p (butlast (nthcdr (1+ row) rows)))
                        (string-match-p
                         (rx (+ digit) ":"
@@ -373,29 +373,29 @@ prompt or a recognisable shell prompt and corroborating tmux status."
 (defun emacsvox--advice-eat-line-send-input-before (&optional no-newline)
   "Prepare line input, interrupting speech only when sending a newline.
 NO-NEWLINE and edits before the terminal end leave speech running."
-  (emacsvox-eat--check-origin)
+  (emacsvox-terminal--check-origin)
   ;; The terminal's read-only display can extend below the shell prompt.
   ;; Let EAT send the empty line through its normal editable input path.
   (when (and (not no-newline) eat-terminal (emacsvox-eat--empty-alternate-line-p))
     (goto-char (point-max)))
-  (emacsvox-eat--output-input-boundary)
-  (emacsvox-eat--check-line-draft)
+  (emacsvox-terminal--output-input-boundary)
+  (emacsvox-terminal--check-line-draft)
   (when (and (not no-newline) eat-terminal
              (<= (eat-term-end eat-terminal) (point)))
-    (emacsvox-eat--interrupt-for-submit)
-    (emacsvox-eat--remember-alternate-submit)))
+    (emacsvox-terminal--interrupt-for-submit)
+    (emacsvox-terminal--remember-alternate-submit)))
 
 (defun emacsvox--advice-eat-line-send-input-around (original &optional no-newline)
   "Call ORIGINAL with NO-NEWLINE and discard provisional feedback on failure."
-  (let (emacsvox-eat--prepared-input completed)
+  (let (emacsvox-terminal--prepared-input completed)
     (unwind-protect
         (progn
-          (let ((emacsvox-eat--preparing-input t))
+          (let ((emacsvox-terminal--preparing-input t))
             (emacsvox--advice-eat-line-send-input-before no-newline))
           (prog1 (funcall original no-newline)
             (setq completed t)
-            (unless (emacsvox-eat--check-origin) (emacsvox-eat--commit-input))))
-      (unless completed (emacsvox-eat--cancel-terminal-action)))))
+            (unless (emacsvox-terminal--check-origin) (emacsvox-terminal--commit-input))))
+      (unless completed (emacsvox-terminal--cancel-terminal-action)))))
 
 (defconst emacsvox-eat--before-advice
   '((eat-reset . emacsvox--advice-eat-reset-before)
@@ -435,7 +435,7 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
             (define-key map (car binding)
                         (list 'menu-item "" (cdr binding) :filter
                               (lambda (command)
-                                (when (memq event (plist-get (emacsvox-eat--profile-reader) :input-keys))
+                                (when (memq event (plist-get (emacsvox-terminal--profile-reader) :input-keys))
                                   command))))))))))
 
 (defun emacsvox-eat--install-advice ()

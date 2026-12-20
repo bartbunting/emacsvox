@@ -36,18 +36,18 @@
 (require 'emacsvox-terminal-focus)
 (eval-when-compile (require 'cl-lib))
 
-(defconst emacsvox-eat--nano-brand
+(defconst emacsvox-terminal--nano-brand
   (rx string-start (* blank) "GNU nano" (+ blank) (+ digit) "." (+ digit)
       (* (or digit ".")) (or (+ blank) string-end)))
 
-(defun emacsvox-eat--nano-title (line)
+(defun emacsvox-terminal--nano-title (line)
   "Extract the visible file or buffer name from the title LINE."
-  (let ((name (string-trim (replace-regexp-in-string emacsvox-eat--nano-brand "" line))))
+  (let ((name (string-trim (replace-regexp-in-string emacsvox-terminal--nano-brand "" line))))
     (setq name (string-remove-prefix "File: " name))
     (unless (string-blank-p name)
       (string-trim-right name (rx (+ blank) (or "Modified" "View" "*"))))))
 
-(defun emacsvox-eat--nano-shortcuts (first last)
+(defun emacsvox-terminal--nano-shortcuts (first last)
   "Recognise two shortcut rows FIRST and LAST and the control they describe."
   (cond
    ((and (string-match-p (rx string-start (* blank) "Y" (+ blank) "Yes") first)
@@ -61,17 +61,17 @@
     'help)
    ((and (string-prefix-p "^" first) (string-prefix-p "^C " last)) 'prompt)))
 
-(defun emacsvox-eat--nano-header-p (screen top title)
+(defun emacsvox-terminal--nano-header-p (screen top title)
   "Check the styling at the start of the TITLE on row TOP of SCREEN."
-  (when-let* ((offset (emacsvox-eat--snapshot-row-start screen top))
+  (when-let* ((offset (emacsvox-terminal--snapshot-row-start screen top))
               (index (string-match (rx (not blank)) title))
               (pos (+ offset index)))
     (cl-loop for (start end style) in (plist-get screen :styles) while (<= start pos)
              thereis (and (< pos end)
-                          (or (emacsvox-eat--highlight-signature style)
+                          (or (emacsvox-terminal--highlight-signature style)
                               (memq 'bold (plist-get style :traits)))))))
 
-(defun emacsvox-eat--nano-layout (screen &optional discover)
+(defun emacsvox-terminal--nano-layout (screen &optional discover)
   "Locate nano on SCREEN.  DISCOVER requires evidence for automatic entry.
 Once selected, accept a styled file name even with both the version and
 the two shortcut rows hidden.  The status row is outside the document."
@@ -79,14 +79,14 @@ the two shortcut rows hidden.  The status row is outside the document."
               (rows (plist-get screen :rows))
               (row (plist-get screen :cursor-row))
               ((natnump (plist-get screen :cursor-column)))
-              (area (emacsvox-eat--application-area screen))
+              (area (emacsvox-terminal--application-area screen))
               (top (plist-get area :top)) (end (plist-get area :bottom))
               ((<= (+ top 3) end))
               (title (nth top rows))
               (first (or (nth (- end 2) rows) "")) (last (or (nth (1- end) rows) "")))
     (let* ((case-fold-search nil)
-           (brand (string-match-p emacsvox-eat--nano-brand title))
-           (shortcuts (emacsvox-eat--nano-shortcuts first last))
+           (brand (string-match-p emacsvox-terminal--nano-brand title))
+           (shortcuts (emacsvox-terminal--nano-shortcuts first last))
            (footer (- end (if shortcuts 3 1)))
            (help (and (eq shortcuts 'help)
                       (or (not discover) (string-match-p (rx "nano" (+ blank) "help") title)))))
@@ -94,8 +94,8 @@ the two shortcut rows hidden.  The status row is outside the document."
                  ;; Screen can leave the old title above the restored shell.
                  (or shortcuts (< row footer)
                      (and (string-match-p (rx (or ": " (seq "?" (* blank) string-end))) last)
-                          (emacsvox-eat--nano-header-p screen footer last)))
-                 (or (not discover) (emacsvox-eat--visible-cursor-p screen)
+                          (emacsvox-terminal--nano-header-p screen footer last)))
+                 (or (not discover) (emacsvox-terminal--visible-cursor-p screen)
                      help (eq shortcuts 'choices))
                  (or (and brand shortcuts)
                      help
@@ -103,66 +103,66 @@ the two shortcut rows hidden.  The status row is outside the document."
                               (and (eq shortcuts 'document)
                                    (string-match-p (rx "Help" (+ blank) (or "^O" "^W") " Write") first)
                                    (string-match-p (rx "Exit" (+ blank) (or "^R" "^O") " Read") last)))
-                          (emacsvox-eat--nano-header-p screen top title))))
-        (list :top (1+ top) :end footer :name (emacsvox-eat--nano-title title)
+                          (emacsvox-terminal--nano-header-p screen top title))))
+        (list :top (1+ top) :end footer :name (emacsvox-terminal--nano-title title)
               :shortcuts shortcuts :modern (and (eq shortcuts 'document) (string-prefix-p "^Q " last))
               :help help)))))
 
-(defun emacsvox-eat--nano-display-p (screen)
+(defun emacsvox-terminal--nano-display-p (screen)
   "Whether SCREEN identifies a nano document or control."
-  (and (emacsvox-eat--nano-layout screen t) t))
+  (and (emacsvox-terminal--nano-layout screen t) t))
 
-(defun emacsvox-eat--nano-number-prefix (screen row line)
+(defun emacsvox-terminal--nano-number-prefix (screen row line)
   "Return (NUMBER . WIDTH) for a styled number before LINE on ROW of SCREEN."
   (when-let* (((string-match (rx string-start (* blank) (group (+ digit)) (or " " string-end)) line))
               (end (match-end 1)) (number (string-to-number (match-string 1 line)))
-              (start (emacsvox-eat--snapshot-row-start screen row))
-              ((emacsvox-eat--inverse-range-p screen start (+ start end)))
-              ((not (emacsvox-eat--inverse-range-p screen (+ start end) (+ start end 1)))))
+              (start (emacsvox-terminal--snapshot-row-start screen row))
+              ((emacsvox-terminal--inverse-range-p screen start (+ start end)))
+              ((not (emacsvox-terminal--inverse-range-p screen (+ start end) (+ start end 1)))))
     (cons number (1+ end))))
 
-(defun emacsvox-eat--nano-number (screen row line)
+(defun emacsvox-terminal--nano-number (screen row line)
   "Identify a numbered margin on ROW of SCREEN before the text of LINE.
 A highlighted number can itself be a match.  An unpadded number
 needs a neighbouring line number in the same column."
-  (when-let* ((number (emacsvox-eat--nano-number-prefix screen row line)))
+  (when-let* ((number (emacsvox-terminal--nano-number-prefix screen row line)))
     (when (or (string-prefix-p " " line)
               (cl-loop for step in '(-1 1)
                        for n = (+ row step)
                        for other = (and (>= n 0) (nth n (plist-get screen :rows)))
                        thereis (and other (equal (cons (+ (car number) step) (cdr number))
-                                                 (emacsvox-eat--nano-number-prefix screen n other)))))
+                                                 (emacsvox-terminal--nano-number-prefix screen n other)))))
       number)))
 
-(defun emacsvox-eat--nano-question (message first last)
+(defun emacsvox-terminal--nano-question (message first last)
   "Read MESSAGE with only the answers visible on FIRST and LAST."
   (concat (string-trim message) " Y Yes, "
           (when (string-match-p (rx "A" (+ blank) "All") first) "A All, ")
           "N No" (when (string-match-p (rx "^C" (+ blank) "Cancel") last) ", Control C Cancel")))
 
-(defun emacsvox-eat--nano-replacement (screen layout)
+(defun emacsvox-terminal--nano-replacement (screen layout)
   "Describe a single highlighted replacement in SCREEN inside LAYOUT.
 Use a visible file number when available.  Otherwise give the screen
 row, so two occurrences on identical lines remain distinguishable."
   (let ((rows (plist-get screen :rows)))
-    (when-let* ((hit (emacsvox-eat--unique-highlight
+    (when-let* ((hit (emacsvox-terminal--unique-highlight
                       screen (plist-get layout :top) (plist-get layout :end)
                       (lambda (region)
                         (let ((row (plist-get region :row-start)))
                           (or (> (plist-get region :column-start) 0)
-                              (not (emacsvox-eat--nano-number screen row (nth row rows))))))))
+                              (not (emacsvox-terminal--nano-number screen row (nth row rows))))))))
                 (row (plist-get hit :row-start)) (line (nth row rows)))
-      (let* ((number (emacsvox-eat--nano-number screen row line))
+      (let* ((number (emacsvox-terminal--nano-number screen row line))
              (margin (or (cdr number) 0))
              (column (- (plist-get hit :column-start) margin)))
         (when (and (>= column 0) (<= margin (length line)))
           (format "%s %d, column %d. %s"
                   (if number "Line" "Row") (or (car number) (1+ row)) (1+ column)
-                  (emacsvox-eat--editor-row-text (substring line margin))))))))
+                  (emacsvox-terminal--editor-row-text (substring line margin))))))))
 
-(defun emacsvox-eat--nano-view (screen)
+(defun emacsvox-terminal--nano-view (screen)
   "Return the editable position or control visible in SCREEN."
-  (when-let* ((layout (emacsvox-eat--nano-layout screen))
+  (when-let* ((layout (emacsvox-terminal--nano-layout screen))
               (rows (plist-get screen :rows))
               (row (plist-get screen :cursor-row))
               (end (plist-get layout :end))
@@ -172,7 +172,7 @@ row, so two occurrences on identical lines remain distinguishable."
            (status (when (and (string-prefix-p "[" message) (string-suffix-p "]" message))
                      (string-trim (substring message 1 -1))))
            (number (and (< row end) (not (plist-get layout :help))
-                        (emacsvox-eat--nano-number screen row line)))
+                        (emacsvox-terminal--nano-number screen row line)))
            (label (and (= row end) (not status)
                        (string-match (rx string-start (+? nonl) ": ") line)
                        (match-string 0 line)))
@@ -182,13 +182,13 @@ row, so two occurrences on identical lines remain distinguishable."
                        (label 'field)
                        ((< row end) 'document)))
            (target (and (eq kind 'question) (string-prefix-p "Replace " message)
-                        (emacsvox-eat--nano-replacement screen layout)))
+                        (emacsvox-terminal--nano-replacement screen layout)))
            (question (cond ((eq shortcuts 'choices)
-                            (emacsvox-eat--nano-question message (nth (1+ end) rows) (nth (+ 2 end) rows)))
+                            (emacsvox-terminal--nano-question message (nth (1+ end) rows) (nth (+ 2 end) rows)))
                            ((memq kind '(question field)) message)))
            (point (when (memq kind '(field document))
-                    (emacsvox-eat--editor-point screen nil line
-                                                (if label (string-width label) (cdr number))))))
+                    (emacsvox-terminal--editor-point screen nil line
+                                                     (if label (string-width label) (cdr number))))))
       ;; Erasing a field can leave terminal padding up to the right edge.
       ;; Keep spaces that the cursor has actually passed.
       (when (and point label)
@@ -202,31 +202,31 @@ row, so two occurrences on identical lines remain distinguishable."
                       :field label :status status)
                 layout)))))
 
-(defun emacsvox-eat--nano-entry-prompt (screen)
+(defun emacsvox-terminal--nano-entry-prompt (screen)
   "Return a question or an input field if nano opens one on SCREEN."
-  (plist-get (emacsvox-eat--nano-view screen) :question))
+  (plist-get (emacsvox-terminal--nano-view screen) :question))
 
-(defun emacsvox-eat--nano-opening (screen)
+(defun emacsvox-terminal--nano-opening (screen)
   "Name the visible file and current line when nano opens on SCREEN."
-  (when-let* ((view (emacsvox-eat--nano-view screen)))
+  (when-let* ((view (emacsvox-terminal--nano-view screen)))
     (if (plist-get view :help) "Help"
       (string-join (delq nil (list (plist-get view :name)
                                    (when-let* ((point (plist-get view :point)))
-                                     (emacsvox-eat--editor-row-text (plist-get point :line)))))
+                                     (emacsvox-terminal--editor-row-text (plist-get point :line)))))
                    ". "))))
 
-(defun emacsvox-eat--nano-cursor-line (screen)
+(defun emacsvox-terminal--nano-cursor-line (screen)
   "Return the current text or prompt on SCREEN, without a number margin."
-  (let ((view (emacsvox-eat--nano-view screen)))
+  (let ((view (emacsvox-terminal--nano-view screen)))
     (or (plist-get view :question) (plist-get (plist-get view :point) :line)
         (nth (plist-get screen :cursor-row) (plist-get screen :rows)))))
 
-(defun emacsvox-eat--nano-describe (_context screen)
+(defun emacsvox-terminal--nano-describe (_context screen)
   "Review the visible prompt, document or help text on SCREEN."
-  (when-let* ((view (emacsvox-eat--nano-view screen)))
+  (when-let* ((view (emacsvox-terminal--nano-view screen)))
     (if-let* ((question (plist-get view :question)))
         (list :text question)
-      (let ((rows (emacsvox-eat--list-slice (plist-get screen :rows)
+      (let ((rows (emacsvox-terminal--list-slice (plist-get screen :rows)
                                              (plist-get view :top) (plist-get view :end))))
         (list :rows (reverse (seq-drop-while #'string-blank-p (reverse rows))))))))
 

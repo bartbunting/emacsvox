@@ -1,4 +1,4 @@
-;;; emacsvox-terminal-finder.el --- Read the current EAT finder selection  -*- lexical-binding: t; -*-
+;;; emacsvox-terminal-finder.el --- Read the current finder selection  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026 Emacsvox contributors
 ;; SPDX-License-Identifier: GPL-2.0-or-later
@@ -35,28 +35,28 @@
 (require 'emacsvox-terminal-snapshot)
 (eval-when-compile (require 'cl-lib))
 
-(defun emacsvox-eat--finder-choice (screen lines first width)
+(defun emacsvox-terminal--finder-choice (screen lines first width)
   "Find one highlighted choice in LINES from FIRST within WIDTH of SCREEN.
 The default fzf pointer can be identical on every row. Only the selected
 text is inverse, sometimes split into several runs by match highlighting."
-  (let ((starts (emacsvox-eat--row-start-offsets (plist-get screen :text)))
+  (let ((starts (emacsvox-terminal--row-start-offsets (plist-get screen :text)))
         found)
     (catch 'ambiguous
       (cl-loop for line in lines for row from first
                when (and line (string-match-p (rx string-start (any "▌>▏▶") blank) line))
-               do (when-let* ((cut (emacsvox-eat--column-index line width))
+               do (when-let* ((cut (emacsvox-terminal--column-index line width))
                               ((> cut 2))
                               (name (string-trim-right (substring line 2 cut)))
                               ((not (string-blank-p name)))
                               (start (+ (aref starts row) 2))
                               (end (+ start (length name)))
-                              ((emacsvox-eat--inverse-range-p screen start end)))
-                    (when (or found (emacsvox-eat--snapshot-range-concealed-p screen start end))
+                              ((emacsvox-terminal--inverse-range-p screen start end)))
+                    (when (or found (emacsvox-terminal--snapshot-range-concealed-p screen start end))
                       (throw 'ambiguous nil))
                     (setq found (list :choice name :selected-row row))))
       found)))
 
-(defun emacsvox-eat--finder-display (screen area &optional _evidence)
+(defun emacsvox-terminal--finder-display (screen area &optional _evidence)
   "Read a full or partial height fzf display from AREA of SCREEN.
 Only consider the list adjacent to a query at the terminal cursor.
 Use the separator to cut the preview away even when it contains a
@@ -83,28 +83,28 @@ second list or a matching prompt."
               ((<= matches total))
               (width (match-end 0))
               ((<= column width))
-              (end (emacsvox-eat--column-index line width))
-              (offset (emacsvox-eat--column-index line column))
+              (end (emacsvox-terminal--column-index line width))
+              (offset (emacsvox-terminal--column-index line column))
               ((<= 2 offset end))
-              (start (emacsvox-eat--snapshot-row-start screen row))
+              (start (emacsvox-terminal--snapshot-row-start screen row))
               ;; A progress fraction in ordinary shell output can sit
               ;; above a greater-than prompt. Require the styled field.
               ((cl-some (lambda (run)
                           (and (<= (car run) start) (< start (cadr run))
                                (memq 'bold (plist-get (caddr run) :traits))))
                         (plist-get screen :styles)))
-              ((not (emacsvox-eat--snapshot-range-concealed-p screen start (+ start end))))
+              ((not (emacsvox-terminal--snapshot-range-concealed-p screen start (+ start end))))
               (field (substring line 2 (max offset (length (string-trim-right (substring line 0 end))))))
               (first (if (< info row) (max top (- info matches)) (1+ info)))
               (last (if (< info row) info (min bottom (+ first matches))))
               (choice (or (and (zerop matches) '(:choice nil))
-                          (emacsvox-eat--finder-choice
-                           screen (emacsvox-eat--list-slice rows first last) first width)
+                          (emacsvox-terminal--finder-choice
+                           screen (emacsvox-terminal--list-slice rows first last) first width)
                           '(:incomplete t))))
     (append (list :kind 'finder :row row :field field :point (- offset 2)
                   :matches matches :total total) choice)))
 
-(defun emacsvox-eat--finder-result (before after operation)
+(defun emacsvox-terminal--finder-result (before after operation)
   "Return a settled finder result for OPERATION from BEFORE to AFTER.
 An edit speaks the new selection and count. Movement speaks only the
 choice. A preview redraw cannot satisfy either action."
@@ -126,7 +126,7 @@ choice. A preview redraw cannot satisfy either action."
           (format "%s, %d %s" choice matches (if (= matches 1) "match" "matches"))
         "No matches")))))
 
-(defun emacsvox-eat--finder-key (_activity event action direction)
+(defun emacsvox-terminal--finder-key (_activity event action direction)
   "Interpret EVENT with editing ACTION and DIRECTION in the finder."
   (cond
    ((eq action 'submit) 'accept)
@@ -134,18 +134,18 @@ choice. A preview redraw cannot satisfy either action."
    ((or (memq direction '(up down)) (memq event '(14 16 prior next))) 'move)
    ((or action (and (characterp event) (>= event 32))) 'edit)))
 
-(defun emacsvox-eat--finder-describe (activity _screen)
+(defun emacsvox-terminal--finder-describe (activity _screen)
   "Describe the filter and current choice in ACTIVITY, skipping the preview."
   (let ((field (plist-get activity :field)))
     (list :rows (delq nil (list (unless (string-empty-p field) (concat "Filter " field))
-                                (emacsvox-eat--finder-result nil activity 'open))))))
+                                (emacsvox-terminal--finder-result nil activity 'open))))))
 
-(defun emacsvox-eat--finder-resume-offset (activity old row _line)
+(defun emacsvox-terminal--finder-resume-offset (activity old row _line)
   "Find where the shell can overwrite the query in ROW of OLD after ACTIVITY."
   (when (and (plist-get activity :field) (eql row (plist-get old :cursor-row)))
-    (emacsvox-eat--column-index (nth row (plist-get old :rows)) (plist-get old :cursor-column))))
+    (emacsvox-terminal--column-index (nth row (plist-get old :rows)) (plist-get old :cursor-column))))
 
-(defun emacsvox-eat--finder-accepted-rows (activity line)
+(defun emacsvox-terminal--finder-accepted-rows (activity line)
   "Check LINE for the accepted choice next to the old query in ACTIVITY.
 GNU Screen can print the result there without an alternate buffer."
   (when-let* ((choice (plist-get activity :choice))

@@ -8,7 +8,7 @@
 
 ;; Author: T. V. Raman <tv.raman.tv@gmail.com>
 ;; Maintainer: Emacsvox contributors
-;; Keywords: Emacsvox,  Audio Desktop eat
+;; Keywords: Emacsvox, Audio Desktop, terminals
 ;; URL: https://github.com/bartbunting/emacsvox
 
 ;; This file is part of Emacsvox.
@@ -36,35 +36,35 @@
 (require 'emacsvox-terminal-output)
 (require 'emacsvox-terminal-area)
 
-(defun emacsvox-eat--question-wrap-p (row width)
+(defun emacsvox-terminal--question-wrap-p (row width)
   "Whether ROW reaches WIDTH cells within a question or its explanation.
 Keep a word break in the last cell.  Longer runs can be pane padding."
   (and (= (string-width row) width) (not (string-suffix-p "  " row))))
 
-(defun emacsvox-eat--question-at-cursor (screen)
+(defun emacsvox-terminal--question-at-cursor (screen)
   "Return the end of an unanswered question on the cursor row of SCREEN.
 Require a space for the answer after a question, field label or choice.
 Ignore padding beyond the cursor, but never read an answer there."
-  (when-let* (((emacsvox-eat--visible-cursor-p screen))
+  (when-let* (((emacsvox-terminal--visible-cursor-p screen))
               (width (car (plist-get screen :size)))
               (row (plist-get screen :cursor-row))
               (rows (plist-get screen :rows))
               (line (nth row rows))
               (column (if (plist-get screen :cursor-past-margin) width (plist-get screen :cursor-column)))
-              (end (emacsvox-eat--column-index line column))
+              (end (emacsvox-terminal--column-index line column))
               ((string-blank-p (substring line end)))
               (text (substring line 0 end))
               ;; Only the answer space or part of a choice may have wrapped.
-              (field (if (and (> row 0) (emacsvox-eat--question-wrap-p (nth (1- row) rows) width))
+              (field (if (and (> row 0) (emacsvox-terminal--question-wrap-p (nth (1- row) rows) width))
                          (concat (nth (1- row) rows) text)
                        text))
-              ((emacsvox-eat--question-ending-p field))
+              ((emacsvox-terminal--question-ending-p field))
               ((string-match-p "[[:alnum:]]" field))
-              (start (emacsvox-eat--snapshot-row-start screen row))
-              ((not (emacsvox-eat--snapshot-range-concealed-p screen start (+ start (length line))))))
+              (start (emacsvox-terminal--snapshot-row-start screen row))
+              ((not (emacsvox-terminal--snapshot-range-concealed-p screen start (+ start (length line))))))
     (length (string-trim-right text))))
 
-(defun emacsvox-eat--continue-question (old new submitted)
+(defun emacsvox-terminal--continue-question (old new submitted)
   "Keep the calling prompt and answer boundary while the same field remains.
 Only compare the fixed question in OLD and NEW up to a SUBMITTED answer.
 A different pane or application ends the exchange."
@@ -80,17 +80,17 @@ A different pane or application ends the exchange."
                    (and (< row cursor) (not submitted)
                         (seq-every-p
                          (lambda (line) (= (string-width line) (car (plist-get new :size))))
-                         (emacsvox-eat--list-slice (plist-get new :rows) row cursor)))))
+                         (emacsvox-terminal--list-slice (plist-get new :rows) row cursor)))))
               (before (nth row (plist-get old :rows)))
               (after (nth row (plist-get new :rows)))
               ((string-prefix-p (substring before 0 (plist-get question :end)) after))
-              ((equal (emacsvox-eat--list-slice (plist-get old :rows) (plist-get question :start) row)
-                      (emacsvox-eat--list-slice (plist-get new :rows) (plist-get question :start) row)))
-              ((emacsvox-eat--same-area-p (emacsvox-eat--application-area old)
-                                          (emacsvox-eat--application-area new))))
+              ((equal (emacsvox-terminal--list-slice (plist-get old :rows) (plist-get question :start) row)
+                      (emacsvox-terminal--list-slice (plist-get new :rows) (plist-get question :start) row)))
+              ((emacsvox-terminal--same-area-p (emacsvox-terminal--application-area old)
+                                               (emacsvox-terminal--application-area new))))
     question))
 
-(defun emacsvox-eat--question-text (screen question &optional review)
+(defun emacsvox-terminal--question-text (screen question &optional review)
   "Describe QUESTION in SCREEN, keeping progress bars for explicit REVIEW.
 REVIEW is the function that prepares rows for manual reading.
 Join wrapped rows. Give the question its own budget so a long explanation
@@ -99,11 +99,11 @@ cannot displace it. Exclude everything typed in the answer field."
          (rows (plist-get screen :rows))
          (row (plist-get question :row))
          (last (substring (nth row rows) 0 (plist-get question :end)))
-         (render (or review #'emacsvox-eat--bounded-output))
-         (body (emacsvox-eat--list-slice rows (plist-get question :start) row))
+         (render (or review #'emacsvox-terminal--bounded-output))
+         (body (emacsvox-terminal--list-slice rows (plist-get question :start) row))
          lines prefix)
-    (dolist (row (if review body (seq-remove #'emacsvox-eat--progress-bar-p body)))
-      (if (emacsvox-eat--question-wrap-p row width)
+    (dolist (row (if review body (seq-remove #'emacsvox-terminal--progress-bar-p body)))
+      (if (emacsvox-terminal--question-wrap-p row width)
           (setq prefix (concat prefix row))
         (push (concat prefix (string-trim-right row)) lines)
         (setq prefix nil)))

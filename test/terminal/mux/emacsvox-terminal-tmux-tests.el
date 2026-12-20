@@ -143,8 +143,8 @@
              '(:wait 100) '(:speech)
              (lambda ()
                (pcase case
-                 ('off (setq emacsvox-eat--alternate-screen-output nil))
-                 ('pause (setq emacsvox-eat--interpretation-paused t))))
+                 ('off (setq emacsvox-terminal--alternate-screen-output nil))
+                 ('pause (setq emacsvox-terminal--interpretation-paused t))))
              '(:key ?\C-b) '(:key ?x)
              (concat (when (eq case 'hidden-cursor) "\e[?25l")
                      (emacsvox-eat-test--tmux-question
@@ -153,10 +153,10 @@
                              (_ "kill-pane 0? (y/n)"))
                       (if (eq case 'wrong-row) 4 6)))
              (pcase case
-               ('stop #'emacsvox-eat--interrupt-interaction)
+               ('stop #'emacsvox-terminal--interrupt-interaction)
                ('focus (lambda ()
-                         (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () nil)))
-                           (emacsvox-eat--check-foreground))))
+                         (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p) (lambda () nil)))
+                           (emacsvox-terminal--check-foreground))))
                (_ '(:wait 10)))
              '(:wait 140) '(:speech) '(:icons) '(:sent "\C-bx"))))))
 
@@ -187,17 +187,17 @@
              '(:wait 100) '(:speech)
              (lambda ()
                (pcase case
-                 ('off (setq emacsvox-eat--alternate-screen-output nil))
-                 ('pause (setq emacsvox-eat--interpretation-paused t))))
+                 ('off (setq emacsvox-terminal--alternate-screen-output nil))
+                 ('pause (setq emacsvox-terminal--interpretation-paused t))))
              '(:key ?\C-b) (if (eq case 'double-prefix) '(:key ?\C-b) '(:wait 20))
              '(:key ?o)
              (pcase case
                ('changed "o")
                ('interrupted '(:key ?x))
-               ('stop #'emacsvox-eat--interrupt-interaction)
+               ('stop #'emacsvox-terminal--interrupt-interaction)
                ('focus (lambda ()
-                         (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () nil)))
-                           (emacsvox-eat--check-foreground))))
+                         (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p) (lambda () nil)))
+                           (emacsvox-terminal--check-foreground))))
                (_ '(:wait 10)))
              '(:wait 130) (if (eq case 'changed) '(:speech ?o) '(:speech)))))))
 
@@ -261,7 +261,7 @@
   (emacsvox-eat-test--replay
    41 6
    (list "\e[?1049h\e[6;1H[0] 0:logs*\e[Hwork$ " '(:wait 100) '(:speech)
-         (lambda () (setq emacsvox-eat--alternate-screen-output nil))
+         (lambda () (setq emacsvox-terminal--alternate-screen-output nil))
          '(:key ?\C-b) '(:key ?$) (emacsvox-eat-test--tmux-field "(rename-session) 0")
          '(:wait 100) '(:speech) '(:icons)
          '(:key ?x) (emacsvox-eat-test--tmux-field "(rename-session) 0x")
@@ -272,7 +272,7 @@
   (emacsvox-eat-test--replay
    41 6
    (list "\e[?1049h\e[6;1H[0] 0:logs*\e[Hwork$ " '(:wait 100) '(:speech)
-         (lambda () (setq emacsvox-eat--alternate-screen-editing nil))
+         (lambda () (setq emacsvox-terminal--alternate-screen-editing nil))
          '(:key ?\C-b) '(:key ?:) (emacsvox-eat-test--tmux-field ":")
          '(:wait 100) '(:speech "tmux command")
          '(:key ?z) (emacsvox-eat-test--tmux-field ":z") '(:wait 100) '(:speech)
@@ -779,7 +779,7 @@ Keep the neighbouring pane and ambiguous highlights out of speech."
            '(:key ?\C-b) '(:key ?r) "\e[1;7H" '(:wait 120) '(:speech "Refresh requested")
            '(:key ?\C-b) '(:key ?r) '(:key ?\C-b) '(:key ?E)
            '(:wait 120) '(:speech "Even spacing requested") '(:icons)
-           '(:key ?\C-b) '(:key ?r) #'emacsvox-eat--interrupt-interaction '(:wait 120) '(:speech)
+           '(:key ?\C-b) '(:key ?r) #'emacsvox-terminal--interrupt-interaction '(:wait 120) '(:speech)
            '(:key ?\C-b) '(:key ?\C-b) '(:key ?r) '(:wait 120) '(:speech)
            '(:sent "\C-br\C-br\C-br\C-bE\C-br\C-b\C-br")))))
 
@@ -813,7 +813,7 @@ Keep the neighbouring pane and ambiguous highlights out of speech."
          41 6
          (list "\e[?1049h\e[6;1H[build] 0:logs*\e[Hwork$ " '(:wait 110) '(:speech)
                '(:key ?\C-b) '(:key ?$) '(:wait 330) '(:speech "Rename session requested")
-               (pcase case ('stopped #'emacsvox-eat--interrupt-interaction)
+               (pcase case ('stopped #'emacsvox-terminal--interrupt-interaction)
                       ('superseded '(:key ?a)) ('expired '(:wait 1000)) (_ '(:wait 100)))
                field '(:wait 110)
                (if (eq case 'slow) '(:speech "Rename session, build") '(:speech))))))))
@@ -839,12 +839,12 @@ Keep the neighbouring pane and ambiguous highlights out of speech."
              '(:wait 100) '(:speech) '(:key ?\C-b)
              (lambda ()
                (pcase case
-                 ('off (setq emacsvox-eat--alternate-screen-output nil))
-                 ('protected (setq emacsvox-eat--secure-input-active-p t))
-                 ('pause (setq emacsvox-eat--interpretation-paused t))
-                 ('stop (emacsvox-eat--interrupt-interaction))
-                 ('focus (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () nil)))
-                           (emacsvox-eat--check-foreground)))))
+                 ('off (setq emacsvox-terminal--alternate-screen-output nil))
+                 ('protected (setq emacsvox-terminal--secure-input-active-p t))
+                 ('pause (setq emacsvox-terminal--interpretation-paused t))
+                 ('stop (emacsvox-terminal--interrupt-interaction))
+                 ('focus (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p) (lambda () nil)))
+                           (emacsvox-terminal--check-foreground)))))
              '(:key ?r) (if (eq case 'input) '(:key ?a) '(:wait 1)) '(:wait 140) '(:speech))))))
 
 (ert-deftest emacsvox-eat-tmux-chained-notices ()
@@ -899,9 +899,9 @@ Keep the neighbouring pane and ambiguous highlights out of speech."
                (concat "\e[?25l" (funcall status "No next window"))
                '(:wait 100) '(:speech "No next window")
                (lambda ()
-                 (should (string-match-p "tmux window 0" (emacsvox-eat--explain-view)))
+                 (should (string-match-p "tmux window 0" (emacsvox-terminal--explain-view)))
                  (when split
-                   (should (equal (plist-get emacsvox-eat--screen-snapshot :size)
+                   (should (equal (plist-get emacsvox-terminal--screen-snapshot :size)
                                   (if (eq layout 'tmux-h) '(41 . 5) '(20 . 5))))))
                (funcall status "No next window") '(:wait 100) '(:speech)
                '(:key ?\C-b) '(:key ?n) (funcall status "No next window")
@@ -939,15 +939,15 @@ Keep the neighbouring pane and ambiguous highlights out of speech."
              '(:wait 100) '(:speech)
              (lambda ()
                (pcase case
-                 ('output (setq emacsvox-eat--alternate-screen-output nil))
+                 ('output (setq emacsvox-terminal--alternate-screen-output nil))
                  ('foreground (setq emacsvox-eat-autospeak nil))
-                 ('unknown (setq emacsvox-eat--alternate-screen-output t))))
+                 ('unknown (setq emacsvox-terminal--alternate-screen-output t))))
              '(:key ?\C-b) '(:key ?n)
              (concat (unless (eq case 'visible-cursor) "\e[?25l")
                      (if (eq case 'wrong-row) "\e[4;1H" "\e[6;1H")
                      (format "%-41s" (if (eq case 'arbitrary) "No next window PRIVATE" "No next window"))
                      "\e[1;7H")
-             (lambda () (when (eq case 'stop) (emacsvox-eat--interrupt-interaction)))
+             (lambda () (when (eq case 'stop) (emacsvox-terminal--interrupt-interaction)))
              '(:wait 100) '(:speech) '(:sent "\C-bn"))))))
 
 (ert-deftest emacsvox-eat-tmux-only-the-final-position ()
@@ -959,8 +959,8 @@ Keep the neighbouring pane and ambiguous highlights out of speech."
          "\e[7;7H" '(:wait 10) "\e[1;7H" '(:wait 100) '(:speech)
          "\e[7;7H" '(:wait 10)
          (lambda ()
-           (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () nil)))
-             (emacsvox-eat--check-foreground)))
+           (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p) (lambda () nil)))
+             (emacsvox-terminal--check-foreground)))
          '(:wait 100) '(:speech)
          "\e[1;7H" '(:wait 10) '(:key ?\C-b) '(:key ?o)
          "\e[7;7H" '(:wait 100) '(:speech "Bottom pane, bash")
@@ -980,14 +980,14 @@ Keep the neighbouring pane and ambiguous highlights out of speech."
              (lambda ()
                (pcase case
                  ('off (setq emacsvox-eat-autospeak nil))
-                 ('output (setq emacsvox-eat--alternate-screen-output nil))
-                 ('pause (setq emacsvox-eat--interpretation-paused t))))
+                 ('output (setq emacsvox-terminal--alternate-screen-output nil))
+                 ('pause (setq emacsvox-terminal--interpretation-paused t))))
              '(:key ?\C-b) '(:key ?o) "\e[7;7H" '(:wait 10)
              (lambda ()
                (when (eq case 'stop)
-                 (let ((this-command 'tts-stop)) (emacsvox-eat--before-command)))
-               (setq emacsvox-eat-autospeak t emacsvox-eat--interpretation-paused nil
-                     emacsvox-eat--alternate-screen-output 'automatic))
+                 (let ((this-command 'tts-stop)) (emacsvox-terminal--before-command)))
+               (setq emacsvox-eat-autospeak t emacsvox-terminal--interpretation-paused nil
+                     emacsvox-terminal--alternate-screen-output 'automatic))
              '(:wait 120) "\e[Hchanged\e[7;7H" '(:wait 100) '(:speech)
              '(:sent "\C-bo"))))))
 

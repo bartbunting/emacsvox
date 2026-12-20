@@ -35,7 +35,7 @@
 (require 'emacsvox-terminal-shell)
 (eval-when-compile (require 'cl-lib))
 
-(defun emacsvox-eat--repl-command (input)
+(defun emacsvox-terminal--repl-command (input)
   "Identify a simple interactive invocation in visible INPUT."
   (when input
     (let ((case-fold-search nil)
@@ -55,7 +55,7 @@
          command)
         'psql)))))
 
-(defun emacsvox-eat--repl-prefix (context line)
+(defun emacsvox-terminal--repl-prefix (context line)
   "Return (PREFIX READY DATABASE) for the field on LINE in CONTEXT.
 A nil READY denotes a request for another line."
   (pcase (plist-get context :language)
@@ -75,17 +75,17 @@ A nil READY denotes a request for another line."
                  (and (equal "=" (match-string 2 line)) (concat "psql, " database))
                  database)))))))
 
-(defun emacsvox-eat--repl-plan (screen context operation)
+(defun emacsvox-terminal--repl-plan (screen context operation)
   "Wait for OPERATION in CONTEXT from the current SCREEN."
   (list :before context :origin screen :operation operation :track t
         :timeout (if (eq operation 'submit) 'reply 'completion) :follow-reply t))
 
-(defun emacsvox-eat--repl-connection-target (field screen)
+(defun emacsvox-terminal--repl-connection-target (field screen)
   "Identify a simple connection command after FIELD on SCREEN."
   (when-let* (((eq (plist-get field :language) 'psql))
               (prefix (plist-get field :prefix))
               (row (plist-get screen :cursor-row))
-              (line (emacsvox-eat--shell-command-line screen row))
+              (line (emacsvox-terminal--shell-command-line screen row))
               ((string-prefix-p prefix line)))
     (let ((case-fold-search nil))
       (when (string-match
@@ -94,43 +94,43 @@ A nil READY denotes a request for another line."
              line)
         (match-string 1 line)))))
 
-(defun emacsvox-eat--repl-context (language caller screen)
+(defun emacsvox-terminal--repl-context (language caller screen)
   "Describe a LANGUAGE invoked from CALLER in SCREEN without saving input."
   (let ((direct (not (plist-get screen :alternate-screen))))
     (list :kind 'repl :language language :caller caller :direct direct
-          :area (emacsvox-eat--application-area screen direct))))
+          :area (emacsvox-terminal--application-area screen direct))))
 
-(defun emacsvox-eat--repl-open (screen input)
+(defun emacsvox-terminal--repl-open (screen input)
   "Suggest an interpreter launch or another line of INPUT from SCREEN."
   (let ((field (plist-get screen :reader-field)))
     (if (and (eq (plist-get field :kind) 'repl) (not (plist-get field :exit)))
-        (let ((target (emacsvox-eat--repl-connection-target field screen)))
+        (let ((target (emacsvox-terminal--repl-connection-target field screen)))
           (when target
             (setq field (plist-put (copy-sequence field) :target target)))
-          (emacsvox-eat--repl-plan screen field 'submit))
-      (when-let* ((language (emacsvox-eat--repl-command input))
-                  (prompt (emacsvox-eat--alternate-prompt screen input))
-                  ((emacsvox-eat--repl-visible-line screen (plist-get screen :cursor-row))))
-        (emacsvox-eat--repl-plan screen (emacsvox-eat--repl-context language prompt screen) 'start)))))
+          (emacsvox-terminal--repl-plan screen field 'submit))
+      (when-let* ((language (emacsvox-terminal--repl-command input))
+                  (prompt (emacsvox-terminal--alternate-prompt screen input))
+                  ((emacsvox-terminal--repl-visible-line screen (plist-get screen :cursor-row))))
+        (emacsvox-terminal--repl-plan screen (emacsvox-terminal--repl-context language prompt screen) 'start)))))
 
-(defun emacsvox-eat--repl-echo-language (origin screen area caller)
+(defun emacsvox-terminal--repl-echo-language (origin screen area caller)
   "Check the whole command from ORIGIN after CALLER in AREA of SCREEN."
-  (when-let* ((row (emacsvox-eat--alternate-command-row origin screen area))
+  (when-let* ((row (emacsvox-terminal--alternate-command-row origin screen area))
               ((< row (plist-get screen :cursor-row)))
-              (echo (emacsvox-eat--repl-visible-line screen row))
+              (echo (emacsvox-terminal--repl-visible-line screen row))
               ((string-prefix-p caller echo)))
-    (emacsvox-eat--repl-command (substring echo (length caller)))))
+    (emacsvox-terminal--repl-command (substring echo (length caller)))))
 
-(defun emacsvox-eat--repl-after-echo (origin screen)
+(defun emacsvox-terminal--repl-after-echo (origin screen)
   "Recognise a launch echoed on SCREEN after Return on ORIGIN."
   (when-let* (((eq (plist-get origin :alternate-screen) (plist-get screen :alternate-screen)))
-              ((emacsvox-eat--repl-visible-line origin (plist-get origin :cursor-row)))
-              (caller (emacsvox-eat--alternate-prompt origin (emacsvox-eat--alternate-shell-input origin)))
-              (area (emacsvox-eat--application-area origin (not (plist-get origin :alternate-screen))))
-              (language (emacsvox-eat--repl-echo-language origin screen area caller)))
-    (emacsvox-eat--repl-plan origin (emacsvox-eat--repl-context language caller origin) 'start)))
+              ((emacsvox-terminal--repl-visible-line origin (plist-get origin :cursor-row)))
+              (caller (emacsvox-terminal--alternate-prompt origin (emacsvox-terminal--alternate-shell-input origin)))
+              (area (emacsvox-terminal--application-area origin (not (plist-get origin :alternate-screen))))
+              (language (emacsvox-terminal--repl-echo-language origin screen area caller)))
+    (emacsvox-terminal--repl-plan origin (emacsvox-terminal--repl-context language caller origin) 'start)))
 
-(defun emacsvox-eat--repl-key (screen event action _direction count)
+(defun emacsvox-terminal--repl-key (screen event action _direction count)
   "Check EVENT, ACTION and COUNT for an interrupt or end of input on SCREEN.
 Treat Control-D as a possible exit only at an empty field."
   (when-let* (((eql count 1))
@@ -140,14 +140,14 @@ Treat Control-D as a possible exit only at an empty field."
               ((not (plist-get field :exit)))
               ((or (eq event ?\C-c)
                    (and (eq action 'delete-or-eof)
-                        (equal prefix (emacsvox-eat--repl-visible-line screen (plist-get screen :cursor-row)))))))
-    (emacsvox-eat--repl-plan screen field 'interrupt)))
+                        (equal prefix (emacsvox-terminal--repl-visible-line screen (plist-get screen :cursor-row)))))))
+    (emacsvox-terminal--repl-plan screen field 'interrupt)))
 
-(defun emacsvox-eat--repl-question (context old new row)
+(defun emacsvox-terminal--repl-question (context old new row)
   "Keep the interpreter CONTEXT while a question on ROW still matches.
 Compare the field in OLD and NEW.  Retain no answer or question text."
   (when-let* ((boundary
-               (or (emacsvox-eat--question-at-cursor new)
+               (or (emacsvox-terminal--question-at-cursor new)
                    (when-let* ((size (plist-get context :question))
                                ((eql row (plist-get old :cursor-row)))
                                (prior (nth row (plist-get old :rows)))
@@ -161,17 +161,17 @@ Compare the field in OLD and NEW.  Retain no answer or question text."
                 :caller (plist-get context :caller) :database (plist-get context :database)
                 :question boundary))))
 
-(defun emacsvox-eat--repl-visible-line (screen row)
+(defun emacsvox-terminal--repl-visible-line (screen row)
   "Return the input line at ROW of SCREEN only if all its cells are visible."
-  (when-let* (((emacsvox-eat--visible-cursor-p screen))
+  (when-let* (((emacsvox-terminal--visible-cursor-p screen))
               ((not (or (plist-get screen :cursor-past-margin) (plist-get screen :mux-control))))
-              (line (emacsvox-eat--shell-command-line screen row))
+              (line (emacsvox-terminal--shell-command-line screen row))
               ((or (null (plist-get screen :styles))
-                   (when-let* ((start (emacsvox-eat--snapshot-row-start screen row)))
-                     (not (emacsvox-eat--snapshot-range-concealed-p screen start (+ start (length line))))))))
+                   (when-let* ((start (emacsvox-terminal--snapshot-row-start screen row)))
+                     (not (emacsvox-terminal--snapshot-range-concealed-p screen start (+ start (length line))))))))
     line))
 
-(defun emacsvox-eat--repl-field (context field &optional answered)
+(defun emacsvox-terminal--repl-field (context field &optional answered)
   "Keep FIELD in CONTEXT, including feedback when it ANSWERED a submission."
   (let ((language (plist-get context :language))
         (ready (cadr field)))
@@ -182,33 +182,33 @@ Compare the field in OLD and NEW.  Retain no answer or question text."
                     (if ready (list 'prompt 'ready ready)
                       '(selection continuation "Continuation"))))))
 
-(defun emacsvox-eat--repl-recover (screen)
+(defun emacsvox-terminal--repl-recover (screen)
   "Reidentify a field in a newly exposed SCREEN from its visible launch.
 Look back only as far as the nearest other shell.  Never use the
 previous pane's state or announce its results on arrival."
   (when-let* ((row (plist-get screen :cursor-row))
-              (line (emacsvox-eat--repl-visible-line screen row))
-              (field (or (emacsvox-eat--repl-prefix '(:language python) line)
-                         (emacsvox-eat--repl-prefix '(:language psql) line)))
+              (line (emacsvox-terminal--repl-visible-line screen row))
+              (field (or (emacsvox-terminal--repl-prefix '(:language python) line)
+                         (emacsvox-terminal--repl-prefix '(:language psql) line)))
               (language (if (nth 2 field) 'psql 'python))
               (prefix (car field))
               ((>= (plist-get screen :cursor-column) (string-width prefix)))
-              (area (emacsvox-eat--application-area screen))
-              ((emacsvox-eat--alternate-feedback-p 'automatic area))
+              (area (emacsvox-terminal--application-area screen))
+              ((emacsvox-terminal--alternate-feedback-p 'automatic area))
               (top (plist-get area :top))
               ((< top row (plist-get area :bottom)))
               (context (list :language language :database (nth 2 field))))
-    (cl-loop for prior in (reverse (emacsvox-eat--list-slice (plist-get screen :rows) top row))
+    (cl-loop for prior in (reverse (emacsvox-terminal--list-slice (plist-get screen :rows) top row))
              for index downfrom (1- row)
-             unless (emacsvox-eat--repl-prefix context prior)
-             when (string-match emacsvox-eat--shell-history-prefix prior)
+             unless (emacsvox-terminal--repl-prefix context prior)
+             when (string-match emacsvox-terminal--shell-history-prefix prior)
              return (let ((prompt (match-string 0 prior)))
-                      (when (and (emacsvox-eat--repl-visible-line screen index)
-                                 (eq language (emacsvox-eat--repl-command (substring prior (length prompt)))))
-                        (emacsvox-eat--repl-field
-                         (emacsvox-eat--repl-context language prompt screen) field))))))
+                      (when (and (emacsvox-terminal--repl-visible-line screen index)
+                                 (eq language (emacsvox-terminal--repl-command (substring prior (length prompt)))))
+                        (emacsvox-terminal--repl-field
+                         (emacsvox-terminal--repl-context language prompt screen) field))))))
 
-(defun emacsvox-eat--repl-advanced-p (action screen area row)
+(defun emacsvox-terminal--repl-advanced-p (action screen area row)
   "Check that the reply to ACTION reached ROW in the same AREA of SCREEN.
 The launch must still be visible.  A longer reply in a confirmed
 session can scroll beyond the launch.  A status clock alone cannot
@@ -222,27 +222,27 @@ explain a new prompt at the scrolling edge."
        ((eq operation 'start)
         (let ((context (plist-get action :before)))
           (eq (plist-get context :language)
-              (emacsvox-eat--repl-echo-language origin screen area (plist-get context :caller)))))
+              (emacsvox-terminal--repl-echo-language origin screen area (plist-get context :caller)))))
        ((> row (plist-get origin :cursor-row)) t)
        ((= row (1- (plist-get area :bottom)))
-        (not (equal (emacsvox-eat--reply-history origin top row)
-                    (emacsvox-eat--reply-history screen top row))))))))
+        (not (equal (emacsvox-terminal--reply-history origin top row)
+                    (emacsvox-terminal--reply-history screen top row))))))))
 
-(defun emacsvox-eat--repl-observe (old new action _now _timeout)
+(defun emacsvox-terminal--repl-observe (old new action _now _timeout)
   "Recognise the active field in NEW after OLD or a delivered ACTION."
   (when-let* ((context (or (plist-get action :before) (plist-get old :reader-field)))
               ((not (plist-get context :exit)))
               ((eq (not (plist-get new :alternate-screen)) (plist-get context :direct)))
-              (area (emacsvox-eat--application-area new (plist-get context :direct)))
-              ((emacsvox-eat--same-area-p (plist-get context :area) area))
+              (area (emacsvox-terminal--application-area new (plist-get context :direct)))
+              ((emacsvox-terminal--same-area-p (plist-get context :area) area))
               (row (plist-get new :cursor-row))
               ((<= (plist-get area :top) row (1- (plist-get area :bottom))))
-              (line (emacsvox-eat--repl-visible-line new row))
+              (line (emacsvox-terminal--repl-visible-line new row))
               (column (plist-get new :cursor-column)))
     (let* ((operation (plist-get action :operation))
-           (advanced (emacsvox-eat--repl-advanced-p action new area row))
+           (advanced (emacsvox-terminal--repl-advanced-p action new area row))
            (caller (plist-get context :caller))
-           (field (emacsvox-eat--repl-prefix context line))
+           (field (emacsvox-terminal--repl-prefix context line))
            (prefix (car field))
            (ready (cadr field)))
       (cond
@@ -254,11 +254,11 @@ explain a new prompt at the scrolling edge."
                       (= column (string-width line))
                       (string-blank-p (substring line (length prefix))))
                  (and (not advanced) (equal prefix (plist-get context :prefix)))))
-        (list :reader-field (emacsvox-eat--repl-field context field advanced)))
+        (list :reader-field (emacsvox-terminal--repl-field context field advanced)))
        ((or (eq operation 'submit) (plist-get context :question))
-        (emacsvox-eat--repl-question context old new row))))))
+        (emacsvox-terminal--repl-question context old new row))))))
 
-(defun emacsvox-eat--repl-resolve (_action screen _now)
+(defun emacsvox-terminal--repl-resolve (_action screen _now)
   "Return a confirmed answer to the current submission in SCREEN."
   (when-let* ((answer (plist-get (plist-get screen :reader-field) :answer)))
     (list :outcome 'results :with-reply t :results (list answer))))

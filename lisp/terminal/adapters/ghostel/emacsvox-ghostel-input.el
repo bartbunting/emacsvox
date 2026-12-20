@@ -62,16 +62,16 @@
 (defun emacsvox-ghostel--after-password ()
   "Restore the row boundary lost when the password minibuffer took focus."
   (when (and emacsvox-ghostel--active
-             (eq emacsvox-eat--output-skip-row-p 'protected)
-             (not emacsvox-eat--output-frontier)
+             (eq emacsvox-terminal--output-skip-row-p 'protected)
+             (not emacsvox-terminal--output-frontier)
              (emacsvox-ghostel--protected-p)
-             (emacsvox-eat--automatic-eligible-p))
+             (emacsvox-terminal--automatic-eligible-p))
     (emacsvox-ghostel--anchor-row (emacsvox-ghostel--cursor))))
 
 (defun emacsvox-ghostel--before-input ()
   "Establish a fresh boundary for a key sent after a focus change."
-  (emacsvox-eat--check-origin)
-  (when-let* (((not emacsvox-eat--output-frontier))
+  (emacsvox-terminal--check-origin)
+  (when-let* (((not emacsvox-terminal--output-frontier))
               ((not (ghostel-alt-screen-p)))
               (cursor (emacsvox-ghostel--cursor)))
     (emacsvox-ghostel--anchor-row cursor)))
@@ -95,17 +95,17 @@
 (defun emacsvox-ghostel--history ()
   "Read the new line-mode input after an explicit history command."
   (when (and emacsvox-ghostel--active (eq ghostel--input-mode 'line)
-             (emacsvox-eat--foreground-p) (not (emacsvox-ghostel--protected-p)))
+             (emacsvox-terminal--foreground-p) (not (emacsvox-ghostel--protected-p)))
     (let ((text (string-trim-right (ghostel--line-mode-input-text))))
       (emacsvox-terminal--present-history
        (unless (string-empty-p text)
-         (emacsvox-eat--bounded-output (emacsvox-eat--split-screen-rows text)))))))
+         (emacsvox-terminal--bounded-output (emacsvox-terminal--split-screen-rows text)))))))
 
 (defun emacsvox-ghostel--prompt-navigation (&rest _)
   "Read the prompt reached by a Ghostel navigation command."
-  (when (and emacsvox-ghostel--active (emacsvox-eat--foreground-p)
+  (when (and emacsvox-ghostel--active (emacsvox-terminal--foreground-p)
              (memq this-command '(ghostel-previous-prompt ghostel-next-prompt)))
-    (emacsvox-eat--present-prompt-navigation)))
+    (emacsvox-terminal--present-prompt-navigation)))
 
 (defun emacsvox-ghostel--paste (original text)
   "Observe ORIGINAL pasting TEXT without retaining a clipboard copy."
@@ -115,7 +115,7 @@
     (emacsvox-ghostel--before-input)
     (emacsvox-terminal--prepare-paste text)
     (prog1 (funcall original text)
-      (when (and (emacsvox-eat--foreground-p)
+      (when (and (emacsvox-terminal--foreground-p)
                  (memq this-command '(ghostel-paste ghostel-yank ghostel-yank-pop
                                       ghostel-xterm-paste ghostel-mouse-paste-primary-or-release)))
         (emacsvox-terminal--present-paste)))))

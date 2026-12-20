@@ -52,7 +52,7 @@
   "Establish an empty baseline for a new terminal in this buffer."
   (emacsvox-ghostel--reset-display)
   (emacsvox-terminal--anchor (point-min))
-  (emacsvox-eat--publish-views
+  (emacsvox-terminal--publish-views
    (emacsvox-terminal--snapshot
     (point-min) (point-min) (point-min) '(0 . 0)
     (cons ghostel--term-cols ghostel--term-rows) :unknown nil nil nil)
@@ -116,7 +116,7 @@ of 128 plus that signal are indistinguishable."
 (defun emacsvox-ghostel--program-change (id old new)
   "Observe the change from OLD to NEW for Ghostel task ID."
   (when emacsvox-ghostel--active
-    (emacsvox-eat--check-origin)
+    (emacsvox-terminal--check-origin)
     (cond
      ((emacsvox-ghostel--protected-p) (emacsvox-terminal--clear-program))
      ;; A focused Ghostel acknowledges a result immediately.  The root
@@ -146,7 +146,7 @@ Ghostel can fall back to displaying ARGUMENTS in the echo area.  Leave
 the display and desktop backend intact while the reader owns speech."
   (if (and emacsvox-ghostel--active
            (or (eq (plist-get emacsvox-terminal--program :source) 'report)
-               (not (emacsvox-eat--foreground-p))))
+               (not (emacsvox-terminal--foreground-p))))
       (let ((emacsvox-speak-messages nil)) (apply original arguments))
     (apply original arguments)))
 
@@ -160,14 +160,14 @@ the display and desktop backend intact while the reader owns speech."
           (save-restriction
             (widen)
             (when-let* ((cursor (emacsvox-ghostel--cursor)))
-              (emacsvox-eat--check-origin)
+              (emacsvox-terminal--check-origin)
               (cond
                ((and (emacsvox-ghostel--protected-p) ghostel-password-prompt-functions)
                 ;; Ghostel owns the password question.  Resume at the
                 ;; first reply row, keeping the question in scrollback.
-                (emacsvox-eat--cancel-quiescence)
+                (emacsvox-terminal--cancel-quiescence)
                 (emacsvox-terminal--clear-program)
-                (emacsvox-eat--forget-input-echo 'protected)
+                (emacsvox-terminal--forget-input-echo 'protected)
                 (emacsvox-ghostel--anchor-row cursor))
                ((not (emacsvox-ghostel--blank-resize-p cursor))
                 (emacsvox-ghostel--observe-output cursor)
@@ -189,7 +189,7 @@ requesting a paint, so its current screen can still show the old prompt."
   (emacsvox-terminal--setup emacsvox-ghostel--adapter)
   (setq-local emacsvox-ghostel--active t
               emacsvox-aural-module 'eat
-              emacsvox-aural-source-transform-function #'emacsvox-eat--speech-text)
+              emacsvox-aural-source-transform-function #'emacsvox-terminal--speech-text)
   (add-hook 'ghostel-pre-spawn-hook #'emacsvox-ghostel--start nil t)
   (add-hook 'ghostel-bell-functions #'emacsvox-terminal--bell 90 t)
   (add-hook 'ghostel-program-status-functions #'emacsvox-ghostel--program-change nil t)
@@ -220,7 +220,7 @@ requesting a paint, so its current screen can still show the old prompt."
                     ((not (emacsvox-ghostel--protected-p))))
           (emacsvox-ghostel--observe-prompt (emacsvox-ghostel--prompt-bounds cursor) nil)
           (emacsvox-terminal--anchor cursor)
-          (emacsvox-eat--publish-views (emacsvox-ghostel--capture) nil))))))
+          (emacsvox-terminal--publish-views (emacsvox-ghostel--capture) nil))))))
 
 (with-eval-after-load 'ghostel (emacsvox-ghostel--install))
 

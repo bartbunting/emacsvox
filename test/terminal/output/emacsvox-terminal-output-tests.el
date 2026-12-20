@@ -15,13 +15,13 @@
 
 (ert-deftest emacsvox-eat-output-uses-one-native-bounded-transaction ()
   "Terminal rows use command-output semantics, sanitization, and hard caps."
-  (let ((emacsvox-eat--maximum-output-lines 2)
-        (emacsvox-eat--maximum-output-characters 20)
+  (let ((emacsvox-terminal--maximum-output-lines 2)
+        (emacsvox-terminal--maximum-output-characters 20)
         submissions)
     (cl-letf (((symbol-function 'emacsvox-aural-submit)
                (lambda (content &rest arguments)
                  (push (list content arguments) submissions))))
-      (emacsvox-eat--present-output-rows
+      (emacsvox-terminal--present-output-rows
        (list (concat "one" (string 1) "unsafe")
              "second line is deliberately long"
              "third")))
@@ -55,7 +55,7 @@
                         :owner owner :sequence 1)
                  emacsvox-aural--pending-deliveries))
       (cl-letf (((symbol-function 'eat-term-live-p) #'identity)
-                ((symbol-function 'emacsvox-eat--foreground-p) (lambda () t))
+                ((symbol-function 'emacsvox-terminal--foreground-p) (lambda () t))
                 ((symbol-function 'tts--interrupt-process)
                  (lambda (owner &rest _) (push owner stopped))))
         (dolist (event '(13 10 return linefeed))
@@ -70,7 +70,7 @@
     (emacsvox-terminal--attach emacsvox-eat--adapter)
     (let ((eat-terminal t) foreground stopped)
       (cl-letf (((symbol-function 'eat-term-live-p) #'identity)
-                ((symbol-function 'emacsvox-eat--foreground-p)
+                ((symbol-function 'emacsvox-terminal--foreground-p)
                  (lambda () foreground))
                 ((symbol-function 'tts-stop) (lambda (&rest _) (setq stopped t))))
         (emacsvox--advice-eat-self-input-before 1 13)
@@ -87,7 +87,7 @@
     (emacsvox-terminal--attach emacsvox-eat--adapter)
     (let ((eat-terminal t) (foreground t) (stops 0))
       (cl-letf (((symbol-function 'eat-term-live-p) #'identity)
-                ((symbol-function 'emacsvox-eat--foreground-p)
+                ((symbol-function 'emacsvox-terminal--foreground-p)
                  (lambda () foreground))
                 ((symbol-function 'eat-term-end) (lambda (_) 5))
                 ((symbol-function 'tts-stop)
@@ -116,15 +116,15 @@
               (unwind-protect
                   (save-window-excursion
                     (switch-to-buffer buffer)
-                    (cl-letf (((symbol-function 'emacsvox-eat--foreground-p)
+                    (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p)
                                (lambda () t))
-                              ((symbol-function 'emacsvox-eat--following-live-p)
+                              ((symbol-function 'emacsvox-terminal--following-live-p)
                                (lambda () t))
                               ((symbol-function 'emacsvox-icon) #'ignore)
                               ((symbol-function 'emacsvox-speak-this-char) #'ignore)
                               ((symbol-function 'tts--interrupt-process)
                                (lambda (_owner &rest _) (push 'stop events)))
-                              ((symbol-function 'emacsvox-eat--submit)
+                              ((symbol-function 'emacsvox-terminal--submit)
                                (lambda (text facts occasion &rest _)
                                  (when (eq (plist-get facts :role) 'command-output)
                                    (should (eq occasion 'continuous))
@@ -141,7 +141,7 @@
                                process (lambda () (string-suffix-p
                                                    "READY> " (emacsvox-eat-test--screen-text)))))
                       (should (emacsvox-eat-test--wait-until
-                               process (lambda () (null emacsvox-eat--quiescence-timer))))
+                               process (lambda () (null emacsvox-terminal--quiescence-timer))))
                       (funcall mode)
                       (setq events nil)
                       (if (eq mode 'eat-line-mode)
@@ -174,7 +174,7 @@
   (let (submissions)
     (cl-letf (((symbol-function 'emacsvox-aural-submit)
                (lambda (&rest arguments) (push arguments submissions))))
-      (emacsvox-eat--present-output-rows '("" "   ")))
+      (emacsvox-terminal--present-output-rows '("" "   ")))
     (should-not submissions)))
 
 (ert-deftest emacsvox-eat-terse-suppresses-routine-output-but-retains-it ()
@@ -200,13 +200,13 @@
            submissions)
       (cl-letf (((symbol-function 'emacsvox-aural-submit)
                  (lambda (&rest arguments) (push arguments submissions))))
-        (emacsvox-eat--screen-quiesced output-diff output-snapshot)
-        (emacsvox-eat--screen-quiesced status-diff status-snapshot)
+        (emacsvox-terminal--screen-quiesced output-diff output-snapshot)
+        (emacsvox-terminal--screen-quiesced status-diff status-snapshot)
         (should-not submissions)
-        (should (eq emacsvox-eat--last-screen-diff status-diff))
-        (should (equal emacsvox-eat--last-status-text "Progress 20%"))
+        (should (eq emacsvox-terminal--last-screen-diff status-diff))
+        (should (equal emacsvox-terminal--last-status-text "Progress 20%"))
         (setq emacsvox-eat-verbosity 'normal)
-        (emacsvox-eat--screen-quiesced output-diff output-snapshot))
+        (emacsvox-terminal--screen-quiesced output-diff output-snapshot))
       (should (= (length submissions) 1))
       (should (equal (caar submissions) "result")))))
 
@@ -222,16 +222,16 @@
              :new-rows ("one" "two" "$ "))))
          (snapshot '(:cursor-row 3 :alternate-screen nil)))
     (should
-     (equal (emacsvox-eat--complete-output-rows diff snapshot)
+     (equal (emacsvox-terminal--complete-output-rows diff snapshot)
             '("one" "two")))
     (dolist (change '(:size-changed :alternate-screen-changed))
       (let ((changed (copy-tree diff)))
         (setf (plist-get changed change) t)
         (should-not
-         (emacsvox-eat--complete-output-rows changed snapshot))))
+         (emacsvox-terminal--complete-output-rows changed snapshot))))
     (let ((alternate (copy-tree snapshot)))
       (setf (plist-get alternate :alternate-screen) t)
-      (should-not (emacsvox-eat--complete-output-rows diff alternate)))
+      (should-not (emacsvox-terminal--complete-output-rows diff alternate)))
     (let ((replacement (copy-tree diff)))
       (setf (plist-get replacement :old-rows) '("old status")
             (plist-get replacement :new-rows) '("new status")
@@ -242,7 +242,7 @@
             '("new status")
             (plist-get snapshot :cursor-row) 1)
       (should-not
-       (emacsvox-eat--complete-output-rows replacement snapshot)))))
+       (emacsvox-terminal--complete-output-rows replacement snapshot)))))
 
 (ert-deftest emacsvox-eat-output-classifier-skips-final-input-echo ()
   "A final echoed character does not hide output submitted in the same burst."
@@ -262,14 +262,14 @@
          (snapshot '(:cursor-row 3 :alternate-screen nil)))
     (should
      (equal
-      (emacsvox-eat--complete-output-rows diff snapshot)
+      (emacsvox-terminal--complete-output-rows diff snapshot)
       '("no-such-command: command not found")))
     (setf (plist-get diff :user-input) nil)
-    (should-not (emacsvox-eat--complete-output-rows diff snapshot))
+    (should-not (emacsvox-terminal--complete-output-rows diff snapshot))
     (setf (plist-get diff :user-input) '(1 100 200.0)
           (car (plist-get (plist-get diff :row-change) :new-rows))
           "$ unrelated repaint")
-    (should-not (emacsvox-eat--complete-output-rows diff snapshot))))
+    (should-not (emacsvox-terminal--complete-output-rows diff snapshot))))
 
 (ert-deftest emacsvox-eat-output-classifier-replaces-empty-placeholder ()
   "Output replacing a trailing empty row does not replay earlier output."
@@ -293,27 +293,27 @@
          (snapshot '(:cursor-row 6 :alternate-screen nil)))
     ;; The shared empty row is not evidence that the whole screen scrolled.
     (should
-     (= (emacsvox-eat--suffix-prefix-row-overlap old-rows new-rows) 1))
+     (= (emacsvox-terminal--suffix-prefix-row-overlap old-rows new-rows) 1))
     (should
      (equal
-      (emacsvox-eat--complete-output-rows diff snapshot)
+      (emacsvox-terminal--complete-output-rows diff snapshot)
       '("second: command not found")))))
 
 (ert-deftest emacsvox-eat-output-row-overlap-is-linear-and-scroll-aware ()
   "Row overlap recognizes the unchanged suffix shifted to the screen top."
   (should
-   (= (emacsvox-eat--suffix-prefix-row-overlap
+   (= (emacsvox-terminal--suffix-prefix-row-overlap
        '("old" "same" "same" "$ command")
        '("same" "same" "$ command" "output" "$ "))
       3))
   (should
-   (= (emacsvox-eat--suffix-prefix-row-overlap
+   (= (emacsvox-terminal--suffix-prefix-row-overlap
        '("a" "b") '("different" "rows"))
       0))
   (should
-   (= (emacsvox-eat--suffix-prefix-row-overlap nil '("new")) 0))
+   (= (emacsvox-terminal--suffix-prefix-row-overlap nil '("new")) 0))
   (should
-   (= (emacsvox-eat--suffix-prefix-row-overlap '("old") nil) 0)))
+   (= (emacsvox-terminal--suffix-prefix-row-overlap '("old") nil) 0)))
 
 (ert-deftest emacsvox-eat-output-classifier-handles-scroll-without-repetition ()
   "A shifted visible screen presents only rows following its old suffix."
@@ -328,7 +328,7 @@
              :new-rows ("history two" "$ command" "result" "$ "))))
          (snapshot '(:cursor-row 3 :alternate-screen nil)))
     (should
-     (equal (emacsvox-eat--complete-output-rows diff snapshot)
+     (equal (emacsvox-terminal--complete-output-rows diff snapshot)
             '("result")))
     (let ((repaint (copy-tree diff)))
       (setf (plist-get repaint :new-rows)
@@ -336,7 +336,7 @@
             (plist-get (plist-get repaint :row-change) :new-rows)
             '("new heading" "new body" "$ "))
       (should-not
-       (emacsvox-eat--complete-output-rows repaint snapshot)))))
+       (emacsvox-terminal--complete-output-rows repaint snapshot)))))
 
 (ert-deftest emacsvox-eat-status-classifier-is-conservative ()
   "Only recognizable, non-input same-row main-screen updates are status."
@@ -348,18 +348,18 @@
              :new-rows ("Progress 10%"))))
          (snapshot '(:cursor-row 0 :alternate-screen nil)))
     (should
-     (equal (emacsvox-eat--status-row diff snapshot) "Progress 10%"))
+     (equal (emacsvox-terminal--status-row diff snapshot) "Progress 10%"))
     (dolist (change '(:user-input :size-changed :alternate-screen-changed))
       (let ((changed (copy-tree diff)))
         (setf (plist-get changed change) t)
-        (should-not (emacsvox-eat--status-row changed snapshot))))
+        (should-not (emacsvox-terminal--status-row changed snapshot))))
     (let ((alternate (copy-tree snapshot)))
       (setf (plist-get alternate :alternate-screen) t)
-      (should-not (emacsvox-eat--status-row diff alternate)))
+      (should-not (emacsvox-terminal--status-row diff alternate)))
     (let ((ordinary (copy-tree diff)))
       (setf (plist-get (plist-get ordinary :row-change) :new-rows)
             '("ordinary replacement"))
-      (should-not (emacsvox-eat--status-row ordinary snapshot)))))
+      (should-not (emacsvox-terminal--status-row ordinary snapshot)))))
 
 (ert-deftest emacsvox-eat-prompt-status-recognizes-only-public-eat-faces ()
   "Nested margin display data maps only EAT's documented prompt faces."
@@ -403,13 +403,13 @@
                overlay 'before-string
                (emacsvox-eat-test--prompt-before-string (car case)))
               (should
-               (eq (plist-get (emacsvox-eat--capture-screen) :prompt-status)
+               (eq (plist-get (emacsvox-terminal--capture-screen) :prompt-status)
                    (cdr case))))
             (overlay-put
              overlay 'before-string
              (emacsvox-eat-test--prompt-before-string 'error))
             (should-not
-             (plist-get (emacsvox-eat--capture-screen) :prompt-status))
+             (plist-get (emacsvox-terminal--capture-screen) :prompt-status))
             (should-not
              (emacsvox-eat--capture-prompt-status
               (marker-position (eat-term-display-beginning eat-terminal))
@@ -426,7 +426,7 @@
          (new (copy-tree old)))
     (setq old (plist-put old :prompt-status 'success)
           new (plist-put new :prompt-status 'failure))
-    (let ((diff (emacsvox-eat--screen-diff old new)))
+    (let ((diff (emacsvox-terminal--screen-diff old new)))
       (should (plist-get diff :prompt-status-changed))
       (should (eq (plist-get diff :old-prompt-status) 'success))
       (should (eq (plist-get diff :new-prompt-status) 'failure))
@@ -434,7 +434,7 @@
       (should-not (plist-get diff :text-changed))
       (should-not (plist-get diff :style-changed)))
     (setf (plist-get old :prompt-status) 'failure)
-    (should (plist-get (emacsvox-eat--screen-diff old new) :unchanged))))
+    (should (plist-get (emacsvox-terminal--screen-diff old new) :unchanged))))
 
 (ert-deftest emacsvox-eat-prompt-status-policy-retains-all-and-bounds-speech ()
   "Failures are automatic; success requires verbose mode and prior activity."
@@ -444,11 +444,11 @@
       (cl-letf (((symbol-function 'emacsvox-aural-submit)
                  (lambda (content &rest arguments)
                    (push (list content arguments) submissions))))
-        (emacsvox-eat--screen-quiesced
+        (emacsvox-terminal--screen-quiesced
          '(:prompt-status-changed t
            :old-prompt-status success :new-prompt-status failure)
          snapshot)
-        (should (equal emacsvox-eat--last-status-text "Shell command failed"))
+        (should (equal emacsvox-terminal--last-status-text "Shell command failed"))
         (should (equal (caar submissions) "Shell command failed"))
         (should
          (equal
@@ -458,21 +458,21 @@
             :events (operation-failed))))
         (should (eq (plist-get (cadar submissions) :occasion) 'notification))
         (setq submissions nil)
-        (emacsvox-eat--screen-quiesced
+        (emacsvox-terminal--screen-quiesced
          '(:prompt-status-changed t
            :old-prompt-status failure :new-prompt-status running)
          snapshot)
-        (should (equal emacsvox-eat--last-status-text "Shell command running"))
+        (should (equal emacsvox-terminal--last-status-text "Shell command running"))
         (should-not submissions)
-        (emacsvox-eat--screen-quiesced
+        (emacsvox-terminal--screen-quiesced
          '(:prompt-status-changed t
            :old-prompt-status running :new-prompt-status success)
          snapshot)
-        (should (equal emacsvox-eat--last-status-text
+        (should (equal emacsvox-terminal--last-status-text
                        "Shell command succeeded"))
         (should-not submissions)
         (setq emacsvox-eat-verbosity 'verbose)
-        (emacsvox-eat--screen-quiesced
+        (emacsvox-terminal--screen-quiesced
          '(:prompt-status-changed t
            :old-prompt-status running :new-prompt-status success)
          snapshot)
@@ -485,7 +485,7 @@
             :events (operation-completed))))
         (setq submissions nil)
         ;; Initial successful prompts do not create startup chatter.
-        (emacsvox-eat--screen-quiesced
+        (emacsvox-terminal--screen-quiesced
          '(:prompt-status-changed t
            :old-prompt-status nil :new-prompt-status success)
          snapshot)
@@ -498,9 +498,9 @@
           overlay
           submissions)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+          (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                      (lambda () t))
-                    ((symbol-function 'emacsvox-eat--following-live-p)
+                    ((symbol-function 'emacsvox-terminal--following-live-p)
                      (lambda () t))
                     ((symbol-function 'emacsvox-aural-submit)
                      (lambda (content &rest arguments)
@@ -516,8 +516,8 @@
              overlay 'before-string
              (emacsvox-eat-test--prompt-before-string
               'eat-shell-prompt-annotation-success))
-            (setq emacsvox-eat--screen-snapshot
-                  (emacsvox-eat--capture-screen))
+            (setq emacsvox-terminal--screen-snapshot
+                  (emacsvox-terminal--capture-screen))
             (overlay-put
              overlay 'before-string
              (emacsvox-eat-test--prompt-before-string
@@ -527,10 +527,10 @@
             (should (equal (mapcar #'car submissions)
                            '("Shell command failed")))
             (should
-             (eq (plist-get emacsvox-eat--screen-snapshot :prompt-status)
+             (eq (plist-get emacsvox-terminal--screen-snapshot :prompt-status)
                  'failure)))
         (when overlay (delete-overlay overlay))
-        (emacsvox-eat--cancel-quiescence)
+        (emacsvox-terminal--cancel-quiescence)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
@@ -550,33 +550,33 @@
               (:face (:attributes ((:background . "selected")))
                :traits (background-color))))
             :cursor-row 0 :alternate-screen t)))
-    (should-not (emacsvox-eat--status-row diff snapshot))
+    (should-not (emacsvox-terminal--status-row diff snapshot))
     (should
-     (equal (emacsvox-eat--application-status-row diff snapshot)
+     (equal (emacsvox-terminal--application-status-row diff snapshot)
             "-- INSERT --"))
     (should
-     (equal (emacsvox-eat--retained-status-row diff snapshot)
+     (equal (emacsvox-terminal--retained-status-row diff snapshot)
             "-- INSERT --"))
     (let ((unstyled (copy-tree snapshot)))
       (setf (plist-get unstyled :styles) nil)
-      (should-not (emacsvox-eat--application-status-row diff unstyled)))
+      (should-not (emacsvox-terminal--application-status-row diff unstyled)))
     (let ((cursor-status (copy-tree snapshot)))
       (setf (plist-get cursor-status :cursor-row) 1)
       (should-not
-       (emacsvox-eat--application-status-row diff cursor-status)))
+       (emacsvox-terminal--application-status-row diff cursor-status)))
     (let ((ordinary (copy-tree diff)))
       (setf (plist-get (plist-get ordinary :row-change) :new-rows)
             '("Selected"))
-      (should-not (emacsvox-eat--application-status-row ordinary snapshot)))
+      (should-not (emacsvox-terminal--application-status-row ordinary snapshot)))
     (let ((resized (copy-tree diff)))
       (setf (plist-get resized :size-changed) t)
-      (should-not (emacsvox-eat--application-status-row resized snapshot)))))
+      (should-not (emacsvox-terminal--application-status-row resized snapshot)))))
 
 (ert-deftest emacsvox-eat-status-is-rate-limited-and-replaceable ()
   "Intermediate progress is throttled while completion remains immediate."
   (with-temp-buffer
-    (let ((emacsvox-eat--generation 4)
-          (emacsvox-eat--last-status-spoken-at 0.0)
+    (let ((emacsvox-terminal--generation 4)
+          (emacsvox-terminal--last-status-spoken-at 0.0)
           (times '(100.0 100.5 100.6))
           submissions)
       (cl-letf (((symbol-function 'float-time)
@@ -584,14 +584,14 @@
                 ((symbol-function 'emacsvox-aural-submit)
                  (lambda (content &rest arguments)
                    (push (list content arguments) submissions))))
-        (emacsvox-eat--present-status "Progress 10%")
-        (emacsvox-eat--present-status "Progress 20%")
-        (emacsvox-eat--present-status "Progress 100%"))
+        (emacsvox-terminal--present-status "Progress 10%")
+        (emacsvox-terminal--present-status "Progress 20%")
+        (emacsvox-terminal--present-status "Progress 100%"))
       (setq submissions (nreverse submissions))
       (should
        (equal (mapcar #'car submissions)
               '("Progress 10%" "Progress 100%")))
-      (should (equal emacsvox-eat--last-status-text "Progress 100%"))
+      (should (equal emacsvox-terminal--last-status-text "Progress 100%"))
       (let* ((oldest-arguments (cadr (car submissions)))
              (newest-arguments (cadr (car (last submissions))))
              (oldest-key
@@ -612,31 +612,31 @@
             submissions)
         (cl-letf (((symbol-function 'emacsvox-aural-submit)
                    (lambda (&rest arguments) (push arguments submissions))))
-          (emacsvox-eat--screen-quiesced
+          (emacsvox-terminal--screen-quiesced
            '(:title-changed t :cwd-changed t)
            '(:generation 3 :title "Router" :cwd "/srv/config/")))
         (should-not submissions)
         (should
          (equal
-          (plist-get emacsvox-eat--last-metadata-change :generation) 3))
+          (plist-get emacsvox-terminal--last-metadata-change :generation) 3))
         (should
          (equal
-          (plist-get emacsvox-eat--last-metadata-change :title) "Router"))
+          (plist-get emacsvox-terminal--last-metadata-change :title) "Router"))
         (should
          (equal
-          (plist-get emacsvox-eat--last-metadata-change :cwd)
+          (plist-get emacsvox-terminal--last-metadata-change :cwd)
           "/srv/config/"))))))
 
 (ert-deftest emacsvox-eat-verbose-metadata-is-semantic-and-replaceable ()
   "Verbose terminals announce one bounded title and directory transaction."
   (with-temp-buffer
     (let ((emacsvox-eat-verbosity 'verbose)
-          (emacsvox-eat--generation 4)
+          (emacsvox-terminal--generation 4)
           submissions)
       (cl-letf (((symbol-function 'emacsvox-aural-submit)
                  (lambda (content &rest arguments)
                    (push (list content arguments) submissions))))
-        (emacsvox-eat--screen-quiesced
+        (emacsvox-terminal--screen-quiesced
          '(:title-changed t :cwd-changed t)
          '(:generation 4 :title "Router" :cwd "/srv/config/")))
       (should (= (length submissions) 1))
@@ -662,7 +662,7 @@
   "Rapid metadata changes retain replaceable speech bandwidth."
   (with-temp-buffer
     (let ((emacsvox-eat-verbosity 'verbose)
-          (emacsvox-eat--generation 2)
+          (emacsvox-terminal--generation 2)
           (times '(100.0 100.5 101.1))
           submissions)
       (cl-letf (((symbol-function 'float-time)
@@ -671,11 +671,11 @@
                  (lambda (content &rest _)
                    (push content submissions))))
         (dolist (title '("one" "two" "three"))
-          (emacsvox-eat--present-metadata-change
+          (emacsvox-terminal--present-metadata-change
            '(:title-changed t) (list :title title))))
       (should (equal (nreverse submissions)
                      '("Terminal title: one" "Terminal title: three")))
-      (should (= emacsvox-eat--last-metadata-spoken-at 101.1)))))
+      (should (= emacsvox-terminal--last-metadata-spoken-at 101.1)))))
 
 (ert-deftest emacsvox-eat-real-carriage-return-is-status-not-output ()
   "A real EAT carriage-return rewrite is retained as a status row."
@@ -686,15 +686,15 @@
             (eat-term-resize eat-terminal 30 3)
             (eat-term-process-output eat-terminal "Progress 0%")
             (eat-term-redisplay eat-terminal)
-            (let ((old (emacsvox-eat--capture-screen)))
+            (let ((old (emacsvox-terminal--capture-screen)))
               (eat-term-process-output eat-terminal "\rProgress 10%")
               (eat-term-redisplay eat-terminal)
-              (let* ((new (emacsvox-eat--capture-screen))
-                     (diff (emacsvox-eat--screen-diff old new)))
+              (let* ((new (emacsvox-terminal--capture-screen))
+                     (diff (emacsvox-terminal--screen-diff old new)))
                 (should-not
-                 (emacsvox-eat--complete-output-rows diff new))
+                 (emacsvox-terminal--complete-output-rows diff new))
                 (should
-                 (equal (emacsvox-eat--status-row diff new)
+                 (equal (emacsvox-terminal--status-row diff new)
                         "Progress 10%")))))
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
@@ -706,9 +706,9 @@
           submissions
           pending-timer)
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
+          (cl-letf (((symbol-function 'emacsvox-terminal--selected-buffer-p)
                      (lambda () t))
-                    ((symbol-function 'emacsvox-eat--following-live-p)
+                    ((symbol-function 'emacsvox-terminal--following-live-p)
                      (lambda () t))
                     ((symbol-function 'emacsvox-aural-submit)
                      (lambda (content &rest arguments)
@@ -716,15 +716,15 @@
             (eat-term-resize eat-terminal 40 8)
             (eat-term-process-output eat-terminal "$ command")
             (eat-term-redisplay eat-terminal)
-            (emacsvox-eat--observe-screen)
+            (emacsvox-terminal--observe-screen)
             (eat-term-process-output
              eat-terminal "\r\none\r\ntwo\r\n$ ")
             (eat-term-redisplay eat-terminal)
-            (emacsvox-eat--observe-screen)
-            (setq pending-timer emacsvox-eat--quiescence-timer)
-            (emacsvox-eat--finish-quiescence
-             (current-buffer) emacsvox-eat--generation
-             emacsvox-eat--update-serial)
+            (emacsvox-terminal--observe-screen)
+            (setq pending-timer emacsvox-terminal--quiescence-timer)
+            (emacsvox-terminal--finish-quiescence
+             (current-buffer) emacsvox-terminal--generation
+             emacsvox-terminal--update-serial)
             (should (= (length submissions) 1))
             (should (equal (caar submissions) "one\ntwo"))
             (should
@@ -733,10 +733,10 @@
               '(:role command-output
                 :command-interaction-kind shell
                 :events (command-output-received))))
-            (should emacsvox-eat--last-screen-diff)
-            (should emacsvox-eat--last-changed-screen))
+            (should emacsvox-terminal--last-screen-diff)
+            (should emacsvox-terminal--last-changed-screen))
         (when (timerp pending-timer) (cancel-timer pending-timer))
-        (emacsvox-eat--cancel-quiescence)
+        (emacsvox-terminal--cancel-quiescence)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
@@ -758,9 +758,9 @@
           submissions)
       (unwind-protect
           (cl-letf (((symbol-function 'float-time) (lambda (&optional _) now))
-                    ((symbol-function 'emacsvox-eat--selected-buffer-p)
+                    ((symbol-function 'emacsvox-terminal--selected-buffer-p)
                      (lambda () t))
-                    ((symbol-function 'emacsvox-eat--following-live-p)
+                    ((symbol-function 'emacsvox-terminal--following-live-p)
                      (lambda () t))
                     ((symbol-function 'emacsvox-aural-submit)
                      (lambda (content &rest arguments)
@@ -774,7 +774,7 @@
             (setq now 100.5)
             (emacsvox-eat-test--deliver-screen
              eat-terminal "\rProgress 20%")
-            (should (equal (emacsvox-eat--review-status) "20 percent"))
+            (should (equal (emacsvox-terminal--review-status) "20 percent"))
             (setq now 100.6)
             (emacsvox-eat-test--deliver-screen
              eat-terminal "\rProgress 100%")
@@ -788,7 +788,7 @@
               (should
                (eq (plist-get (cadr submission) :delivery-policy)
                    'replaceable))))
-        (emacsvox-eat--cancel-quiescence)
+        (emacsvox-terminal--cancel-quiescence)
         (when (eat-term-live-p eat-terminal)
           (eat-term-delete eat-terminal))))))
 
@@ -807,9 +807,9 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
                   emacsvox-eat-autospeak (not autospeak-off))
       (when preference (setq-local emacsvox-eat-prompt-feedback preference))
       (unwind-protect
-          (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () t))
-                    ((symbol-function 'emacsvox-eat--selected-buffer-p) (lambda () t))
-                    ((symbol-function 'emacsvox-eat--following-live-p) (lambda () t))
+          (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p) (lambda () t))
+                    ((symbol-function 'emacsvox-terminal--selected-buffer-p) (lambda () t))
+                    ((symbol-function 'emacsvox-terminal--following-live-p) (lambda () t))
                     ((symbol-function 'emacsvox-aural-submit)
                      (lambda (text &rest args) (push (cons text args) events)))
                     ((symbol-function 'emacsvox-aural-submit-actions)
@@ -817,16 +817,16 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
             (eat-term-resize eat-terminal 40 5)
             (eat-term-process-output eat-terminal "$ command")
             (eat-term-redisplay eat-terminal)
-            (setq emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
-            (emacsvox-eat--clear-output-frontier)
-            (emacsvox-eat--output-input-boundary)
+            (setq emacsvox-terminal--screen-snapshot (emacsvox-terminal--capture-screen))
+            (emacsvox-terminal--clear-output-frontier)
+            (emacsvox-terminal--output-input-boundary)
             (setf (eat-term-parameter eat-terminal 'ui-command-function) #'eat--handle-uic)
             (emacsvox-eat--install-prompt-observer)
             (dolist (chunk chunks)
               (emacsvox-eat-test--deliver-screen eat-terminal chunk))
             (when emacsvox-terminal--program-timer (emacsvox-terminal--finish-program))
-            (list :events (nreverse events) :prompt emacsvox-eat--last-prompt))
-        (emacsvox-eat--clear-transient-state)
+            (list :events (nreverse events) :prompt emacsvox-terminal--last-prompt))
+        (emacsvox-terminal--clear-transient-state)
         (eat-term-delete eat-terminal)))))
 
 (ert-deftest emacsvox-eat-prompt-status-reports-each-settled-command-once ()
@@ -937,16 +937,16 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
     (emacsvox-eat-test--review-source)
     (let ((emacsvox-eat-autospeak nil)
           (emacsvox-eat-prompt-feedback 'silent)
-          (emacsvox-eat--last-prompt "host$ ")
+          (emacsvox-terminal--last-prompt "host$ ")
           spoken facts)
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (text semantic &rest _) (setq spoken text facts semantic))))
         (emacsvox-eat-speak-prompt)
         (should (equal spoken "host$ "))
         (should (emacsvox-aural-normalize-input
                  facts '(:module eat :mode eat-mode :occasion navigation)))
-        (emacsvox-eat--clear-sensitive-screen-state)
-        (should-not emacsvox-eat--last-prompt)
+        (emacsvox-terminal--clear-sensitive-screen-state)
+        (should-not emacsvox-terminal--last-prompt)
         (emacsvox-eat-speak-prompt)
         (should (equal spoken "No identified terminal prompt is available"))))))
 
@@ -988,9 +988,9 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
                                         (file-name-directory (symbol-file 'eat-term-make))))
                      "\n"))
             (should (emacsvox-eat-test--wait-until
-                     process (lambda () (equal emacsvox-eat--last-prompt "EATPROMPT> ")) 5))
+                     process (lambda () (equal emacsvox-terminal--last-prompt "EATPROMPT> ")) 5))
             (should (emacsvox-eat-test--wait-until
-                     process (lambda () (null emacsvox-eat--quiescence-timer))))
+                     process (lambda () (null emacsvox-terminal--quiescence-timer))))
             (setq events nil)
             (dolist (char (string-to-list "printf result")) (eat-self-input 1 char))
             (eat-self-input 1 'return)
@@ -1103,7 +1103,7 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
              (emacsvox-aural-session-rules nil)
              (emacsvox-aural-user-rules nil)
              (emacsvox-aural-buffer-rules nil)
-             (submission (emacsvox-eat--present-output-rows
+             (submission (emacsvox-terminal--present-output-rows
                           '("╭────────╮" "━━━━━━ 50%" "╰────────╯"))))
         (should (equal (emacsvox-aural-submission-content submission)
                        "separator\n 50%\nseparator"))
@@ -1111,22 +1111,22 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
                        '(line-separator line-separator)))
         (should (eq (emacsvox-aural-submission-lane submission) 'main))
         (should (eq (emacsvox-aural-submission-delivery-policy submission) 'ordered)))
-      (let ((submission (emacsvox-eat--present-output-rows '("━━━━━━"))))
+      (let ((submission (emacsvox-terminal--present-output-rows '("━━━━━━"))))
         (should (equal (emacsvox-eat-test--bar-tones submission) '(line-separator)))))))
 
 (ert-deftest emacsvox-eat-bars-frozen-review-preserves-rows ()
   "Frozen row navigation cues separators without changing the review text."
   (with-temp-buffer
     (emacsvox-eat-review-mode)
-    (setq-local emacsvox-eat-review--snapshot
+    (setq-local emacsvox-terminal-review--snapshot
                 '(:rows ("━━━━━━━━" "━━━━ 100%") :cursor-row 0 :styles nil))
-    (emacsvox-eat-review--render 'screen)
+    (emacsvox-terminal-review--render 'screen)
     (let ((original (buffer-string))
           (emacsvox-aural-active-scheme 'default))
       (cl-letf (((symbol-function 'emacsvox-aural--call-on-submission-lane) #'ignore))
         (let ((submission (emacsvox-eat-review-speak-current-line)))
           (should (equal (emacsvox-eat-test--bar-tones submission) '(line-separator))))
-        (emacsvox-eat-review--goto-row 1)
+        (emacsvox-terminal-review--goto-row 1)
         (let ((submission (emacsvox-eat-review-speak-current-line)))
           (should (string-suffix-p "100%" (emacsvox-aural-submission-content submission)))
           (should-not (string-match-p "━" (emacsvox-aural-submission-content submission)))))
@@ -1140,7 +1140,7 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
       (setq-local voice-lock-mode enabled)
       (let (submission runs)
         (cl-letf (((symbol-function 'emacsvox-aural--call-on-submission-lane) #'ignore))
-          (setq submission (emacsvox-eat--present-output-rows '("━━━━━━"))))
+          (setq submission (emacsvox-terminal--present-output-rows '("━━━━━━"))))
         (let ((tts-stop-immediately nil))
           (cl-letf (((symbol-function 'tts--protocol-sync) #'ignore)
                     ((symbol-function 'tts--protocol-dispatch) #'ignore)
@@ -1162,7 +1162,7 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
     (setq-local voice-lock-mode nil)
     (let (submission runs)
       (cl-letf (((symbol-function 'emacsvox-aural--call-on-submission-lane) #'ignore))
-        (setq submission (emacsvox-eat--present-output-rows
+        (setq submission (emacsvox-terminal--present-output-rows
                           '("━━━━━━" "━━━━━━ 50%" "separator" "━━━━━━"))))
       (let ((tts-stop-immediately nil))
         (cl-letf (((symbol-function 'tts--protocol-sync) #'ignore)
@@ -1203,9 +1203,9 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
   "Speech keeps table junctions, isolated symbols, ASCII and adjacent text."
   (dolist (row '("├─────┼─────┤" "│ data │" "━" "━━" "foo━━━bar"
                  "---" "a = b" "← →" "value ━ label" "━━━́"))
-    (should (equal-including-properties (emacsvox-eat--speech-row row) row)))
+    (should (equal-including-properties (emacsvox-terminal--speech-row row) row)))
   (let* ((row (concat "A ━━━ B ═══ C " (propertize "tail" 'face 'italic)))
-         (text (emacsvox-eat--speech-row row)))
+         (text (emacsvox-terminal--speech-row row)))
     (should (equal text "A  B  C tail"))
     (should (eq (get-text-property (string-match "tail" text) 'face text) 'italic))))
 

@@ -8,7 +8,7 @@
 
 ;; Author: T. V. Raman <tv.raman.tv@gmail.com>
 ;; Maintainer: Emacsvox contributors
-;; Keywords: Emacsvox,  Audio Desktop eat
+;; Keywords: Emacsvox, Audio Desktop, terminals
 ;; URL: https://github.com/bartbunting/emacsvox
 
 ;; This file is part of Emacsvox.
@@ -36,7 +36,7 @@
 
 (eval-when-compile (require 'cl-lib))
 
-(defun emacsvox-eat--row-prefix-table (rows)
+(defun emacsvox-terminal--row-prefix-table (rows)
   "Return the KMP prefix table for the row sequence ROWS."
   (let* ((sequence (vconcat rows))
          (table (make-vector (length sequence) 0))
@@ -54,12 +54,12 @@
       (setq index (1+ index)))
     table))
 
-(defun emacsvox-eat--suffix-prefix-row-overlap (old-rows new-rows)
+(defun emacsvox-terminal--suffix-prefix-row-overlap (old-rows new-rows)
   "Return how many leading NEW-ROWS are an unchanged suffix of OLD-ROWS."
   (let* ((old (vconcat old-rows))
          (new (vconcat new-rows))
          (new-length (length new))
-         (table (emacsvox-eat--row-prefix-table new-rows))
+         (table (emacsvox-terminal--row-prefix-table new-rows))
          (matched 0)
          (index 0))
     (while (and (> new-length 0) (< index (length old)))
@@ -73,7 +73,7 @@
       (setq index (1+ index)))
     matched))
 
-(defun emacsvox-eat--exposed-row (old new direction)
+(defun emacsvox-terminal--exposed-row (old new direction)
   "Return the single row exposed from OLD to NEW in DIRECTION.
 Both lists cover the same document area, excluding the prompt.
 Require two distinct nonblank rows in common to rule out repeated
@@ -89,7 +89,7 @@ padding and reject shifts that could go either way."
                          shared)))
     (if (eq direction 'down) (car (last later)) (car earlier))))
 
-(defun emacsvox-eat--sequence-change (old new)
+(defun emacsvox-terminal--sequence-change (old new)
   "Return the smallest changed span between OLD and NEW sequences.
 The returned start and end offsets are zero-based and end-exclusive."
   (let* ((old-sequence (if (listp old) (vconcat old) old))
@@ -114,19 +114,19 @@ The returned start and end offsets are zero-based and end-exclusive."
        :old-end (- old-length suffix)
        :new-end (- new-length suffix)))))
 
-(defun emacsvox-eat--row-change (old-rows new-rows)
+(defun emacsvox-terminal--row-change (old-rows new-rows)
   "Return the smallest changed row window between OLD-ROWS and NEW-ROWS."
-  (when-let* ((span (emacsvox-eat--sequence-change old-rows new-rows)))
+  (when-let* ((span (emacsvox-terminal--sequence-change old-rows new-rows)))
     (let ((start (plist-get span :start))
           (old-end (plist-get span :old-end))
           (new-end (plist-get span :new-end)))
       (append
        span
        (list
-        :old-rows (emacsvox-eat--list-slice old-rows start old-end)
-        :new-rows (emacsvox-eat--list-slice new-rows start new-end))))))
+        :old-rows (emacsvox-terminal--list-slice old-rows start old-end)
+        :new-rows (emacsvox-terminal--list-slice new-rows start new-end))))))
 
-(defun emacsvox-eat--style-cells (snapshot)
+(defun emacsvox-terminal--style-cells (snapshot)
   "Expand SNAPSHOT's sparse style runs into a bounded cell vector."
   (let* ((length (length (plist-get snapshot :text)))
          (cells (make-vector length nil)))
@@ -139,7 +139,7 @@ The returned start and end offsets are zero-based and end-exclusive."
           (setq start (1+ start)))))
     cells))
 
-(defun emacsvox-eat--screen-diff (old new)
+(defun emacsvox-terminal--screen-diff (old new)
   "Return a pure, data-only classification of OLD and NEW screen snapshots.
 Snapshots from different terminal generations are intentionally not compared."
   (let* ((initial-p (null old))
@@ -220,21 +220,21 @@ Snapshots from different terminal generations are intentionally not compared."
      :text-changed text-changed
      :text-change
      (and text-changed
-          (emacsvox-eat--sequence-change
+          (emacsvox-terminal--sequence-change
            (plist-get old :text) (plist-get new :text)))
      :old-rows (and comparable-p (plist-get old :rows))
      :old-cursor-row (and comparable-p (plist-get old :cursor-row))
      :new-rows (and comparable-p (plist-get new :rows))
      :row-change
      (and text-changed
-          (emacsvox-eat--row-change
+          (emacsvox-terminal--row-change
            (plist-get old :rows) (plist-get new :rows)))
      :style-changed style-changed
      :style-change
      (and style-changed
-          (emacsvox-eat--sequence-change
-           (emacsvox-eat--style-cells old)
-           (emacsvox-eat--style-cells new)))
+          (emacsvox-terminal--sequence-change
+           (emacsvox-terminal--style-cells old)
+           (emacsvox-terminal--style-cells new)))
      :cursor-moved cursor-moved
      :cursor-type-changed cursor-type-changed
      :size-changed size-changed

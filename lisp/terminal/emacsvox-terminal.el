@@ -39,181 +39,181 @@
 (require 'emacsvox-terminal-input)
 (require 'emacsvox-terminal-review-mode)
 
-(defun emacsvox-eat--before-command ()
+(defun emacsvox-terminal--before-command ()
   "Cancel pending feedback on an explicit Stop in this terminal.
 Other commands can interrupt speech internally while sending a key."
   (when (eq this-command 'tts-stop)
-    (emacsvox-eat--interrupt-interaction)))
+    (emacsvox-terminal--interrupt-interaction)))
 
-(defun emacsvox-eat--apply-redraw (old before new outer boundary changed-origin)
+(defun emacsvox-terminal--apply-redraw (old before new outer boundary changed-origin)
   "Publish NEW and OUTER and collect one update for the current reader.
 OLD and BEFORE are the previous active and outer views.  BOUNDARY
 classifies the pane change.  A CHANGED-ORIGIN prevents speech based
 on a comparison with a different frame or speech endpoint."
-  (let* ((profile (or emacsvox-eat--pending-profile-origin emacsvox-eat-application-profile))
-         (destination (emacsvox-eat--prepare-destination old before new outer boundary))
+  (let* ((profile (or emacsvox-terminal--pending-profile-origin emacsvox-eat-application-profile))
+         (destination (emacsvox-terminal--prepare-destination old before new outer boundary))
          (baseline (plist-get destination :baseline))
-         (navigation (emacsvox-eat--prepare-profile
+         (navigation (emacsvox-terminal--prepare-profile
                       baseline new (plist-get destination :navigation))))
-    (emacsvox-eat--check-burst-eligibility)
-    (let* ((update (emacsvox-eat--reader-update
+    (emacsvox-terminal--check-burst-eligibility)
+    (let* ((update (emacsvox-terminal--reader-update
                     baseline new navigation boundary (plist-get old :mux-control)))
            (view (car update)))
-      (emacsvox-eat--remember-profile-change profile (plist-get destination :origin))
-      (cl-incf emacsvox-eat--update-serial)
-      (emacsvox-eat--publish-views view outer)
-      (when emacsvox-eat--alternate-submission
-        (emacsvox-eat--check-alternate-display baseline view))
-      (let* ((motion (emacsvox-eat--record-transition baseline view (cdr update)))
-             (evidence (emacsvox-eat--profile-evidence)))
-        (emacsvox-eat--aggregate-screen (unless changed-origin baseline) view motion
+      (emacsvox-terminal--remember-profile-change profile (plist-get destination :origin))
+      (cl-incf emacsvox-terminal--update-serial)
+      (emacsvox-terminal--publish-views view outer)
+      (when emacsvox-terminal--alternate-submission
+        (emacsvox-terminal--check-alternate-display baseline view))
+      (let* ((motion (emacsvox-terminal--record-transition baseline view (cdr update)))
+             (evidence (emacsvox-terminal--profile-evidence)))
+        (emacsvox-terminal--aggregate-screen (unless changed-origin baseline) view motion
                              (plist-get evidence :input) (plist-get evidence :unchanged))))))
 
-(defun emacsvox-eat--capture-views (snapshot before)
+(defun emacsvox-terminal--capture-views (snapshot before)
   "Locate the active and outer displays following SNAPSHOT and BEFORE."
-  (if (eq emacsvox-eat--output-skip-row-p 'protected)
+  (if (eq emacsvox-terminal--output-skip-row-p 'protected)
       ;; Never retain or classify a partially echoed password.
-      (progn (emacsvox-eat--cancel-quiescence) nil)
+      (progn (emacsvox-terminal--cancel-quiescence) nil)
     (let* ((previous (or before snapshot))
-           (activity (emacsvox-eat--current-activity snapshot))
-           (layout (emacsvox-eat--layout-views (emacsvox-eat--capture-screen)
+           (activity (emacsvox-terminal--current-activity snapshot))
+           (layout (emacsvox-terminal--layout-views (emacsvox-terminal--capture-screen)
                                     (plist-get activity :direct) previous))
-           (views (emacsvox-eat--mux-view snapshot previous layout
-                               (emacsvox-eat--mux-current-request) (float-time))))
-      (when (plist-get views :drop-request) (emacsvox-eat--take-mux-request))
+           (views (emacsvox-terminal--mux-view snapshot previous layout
+                               (emacsvox-terminal--mux-current-request) (float-time))))
+      (when (plist-get views :drop-request) (emacsvox-terminal--take-mux-request))
       views)))
 
-(defun emacsvox-eat--observe-screen ()
+(defun emacsvox-terminal--observe-screen ()
   "Capture one completed display without presenting speech."
-  (let* ((changed-origin (emacsvox-eat--check-origin))
-         (before emacsvox-eat--outer-screen)
-         (snapshot emacsvox-eat--screen-snapshot)
-         (views (emacsvox-eat--capture-views snapshot before))
+  (let* ((changed-origin (emacsvox-terminal--check-origin))
+         (before emacsvox-terminal--outer-screen)
+         (snapshot emacsvox-terminal--screen-snapshot)
+         (views (emacsvox-terminal--capture-views snapshot before))
          (outer (plist-get views :outer))
          (prior (plist-get snapshot :mux-control)))
     (when-let* ((new (plist-get views :active)))
       ;; A single redraw can uncover a caption and move the cursor.
       (let* ((old (or (and before (not (plist-get new :mux-control))
-                           (not emacsvox-eat--pending-window-origin)
+                           (not emacsvox-terminal--pending-window-origin)
                            (eq (plist-get prior :kind) 'notice)
-                           (emacsvox-eat--resume-notice-motion prior before new outer))
+                           (emacsvox-terminal--resume-notice-motion prior before new outer))
                       snapshot))
-             (boundary (emacsvox-eat--redraw-boundary old before new outer)))
-        (if (and (eq boundary 'inactive) (emacsvox-eat--automatic-eligible-p))
-            (emacsvox-eat--publish-views snapshot outer)
-          (emacsvox-eat--apply-redraw old before new outer boundary changed-origin))))))
+             (boundary (emacsvox-terminal--classify-redraw old before new outer)))
+        (if (and (eq boundary 'inactive) (emacsvox-terminal--automatic-eligible-p))
+            (emacsvox-terminal--publish-views snapshot outer)
+          (emacsvox-terminal--apply-redraw old before new outer boundary changed-origin))))))
 
-(defun emacsvox-eat--window-selection-changed (window)
+(defun emacsvox-terminal--window-selection-changed (window)
   "Report unread terminal output when WINDOW selects this terminal buffer."
   (if (and (window-live-p window)
            (eq window (selected-window))
-           (emacsvox-eat--selected-buffer-p))
+           (emacsvox-terminal--selected-buffer-p))
       (progn
-        (emacsvox-eat--commit-background-output-burst)
-        (emacsvox-eat--present-unread-output-count))
-    (emacsvox-eat--check-foreground)))
+        (emacsvox-terminal--commit-background-output-burst)
+        (emacsvox-terminal--present-unread-output-count))
+    (emacsvox-terminal--check-foreground)))
 
 (defun emacsvox-terminal--bell ()
   "Record the terminal bell after the emulator handles it.
 A bell can be the entire response to a deletion at the input boundary.
 Do not also echo the character at point."
-  (emacsvox-eat--take-input-echo)
-  (emacsvox-eat--cancel-deletion)
-  (emacsvox-eat--present-bell (emacsvox-eat--retain-bell)))
+  (emacsvox-terminal--take-input-echo)
+  (emacsvox-terminal--cancel-deletion)
+  (emacsvox-terminal--present-bell (emacsvox-terminal--retain-bell)))
 
-(defun emacsvox-eat--concealed-character-p (position &optional _insertion-end)
+(defun emacsvox-terminal--concealed-character-p (position &optional _insertion-end)
   "Use the ordinary masked character response for a concealed terminal POSITION."
-  (and (local-variable-p 'emacsvox-eat--generation)
+  (and (local-variable-p 'emacsvox-terminal--generation)
        (<= (point-min) position)
        (< position (point-max))
-       (memq 'concealed (plist-get (emacsvox-eat--style-at position) :traits))))
+       (memq 'concealed (plist-get (emacsvox-terminal--style-at position) :traits))))
 
-(defun emacsvox-eat--protect-source (original start end &optional buffer)
+(defun emacsvox-terminal--protect-source (original start end &optional buffer)
   "Blank concealed cells in ORIGINAL's speech copy of START to END in BUFFER.
 Mask at extraction so word spelling, point indication and partial lines all
 use the same protected text, including when inspecting scrollback."
   (let ((text (funcall original start end buffer)))
     (with-current-buffer (or buffer (current-buffer))
       ;; Embedded EAT output can stay in Eshell after the terminal exits.
-      (if (local-variable-p 'emacsvox-eat--generation)
-          (emacsvox-eat--redact-concealed-text
-           text (emacsvox-eat--style-runs (min start end) (max start end)))
+      (if (local-variable-p 'emacsvox-terminal--generation)
+          (emacsvox-terminal--redact-concealed-text
+           text (emacsvox-terminal--style-runs (min start end) (max start end)))
         text))))
 
-(advice-add 'emacsvox-speak--line-condition :around #'emacsvox-eat--line-condition)
-(advice-add 'emacsvox-aural--password-at-p :after-until #'emacsvox-eat--concealed-character-p)
-(advice-add 'emacsvox-aural-source-substring :around #'emacsvox-eat--protect-source)
+(advice-add 'emacsvox-speak--line-condition :around #'emacsvox-terminal--line-condition)
+(advice-add 'emacsvox-aural--password-at-p :after-until #'emacsvox-terminal--concealed-character-p)
+(advice-add 'emacsvox-aural-source-substring :around #'emacsvox-terminal--protect-source)
 
 (defun emacsvox-terminal--setup (adapter)
   "Attach ADAPTER and start session and focus tracking for this buffer."
   (emacsvox-terminal--attach adapter)
   (emacsvox-terminal--initialize-process)
   (add-hook 'window-selection-change-functions
-            #'emacsvox-eat--window-selection-changed nil t)
+            #'emacsvox-terminal--window-selection-changed nil t)
   (add-hook 'window-buffer-change-functions
-            #'emacsvox-eat--window-selection-changed nil t)
-  (add-hook 'pre-command-hook #'emacsvox-eat--before-command nil t)
-  (add-hook 'post-command-hook #'emacsvox-eat--check-foreground nil t)
+            #'emacsvox-terminal--window-selection-changed nil t)
+  (add-hook 'pre-command-hook #'emacsvox-terminal--before-command nil t)
+  (add-hook 'post-command-hook #'emacsvox-terminal--check-foreground nil t)
   (add-hook 'kill-buffer-hook #'emacsvox-terminal--cancel-process nil t)
   (add-hook 'change-major-mode-hook #'emacsvox-terminal--cancel-process nil t))
 
-(defun emacsvox-eat--check-foreground ()
+(defun emacsvox-terminal--check-foreground ()
   "Discard automatic feedback when this terminal loses eligibility."
-  (let ((live (and (emacsvox-eat--foreground-p)
-                   (emacsvox-eat--following-live-p))))
-    (when live (emacsvox-eat--check-origin))
+  (let ((live (and (emacsvox-terminal--foreground-p)
+                   (emacsvox-terminal--following-live-p))))
+    (when live (emacsvox-terminal--check-origin))
     ;; Requested input feedback can outlive autospeak, but belongs only to
     ;; the live terminal where the key was pressed.
     (unless live
-      (emacsvox-eat--discard-stale-focus)
-      (emacsvox-eat--profile-call :reset)
-      (emacsvox-eat--cancel-terminal-action))
-    (unless (and live emacsvox-eat-autospeak (not emacsvox-eat--interpretation-paused))
-      (emacsvox-eat--discard-automatic-feedback))))
+      (emacsvox-terminal--discard-stale-focus)
+      (emacsvox-terminal--profile-call :reset)
+      (emacsvox-terminal--cancel-terminal-action))
+    (unless (and live emacsvox-eat-autospeak (not emacsvox-terminal--interpretation-paused))
+      (emacsvox-terminal--discard-automatic-feedback))))
 
-(defun emacsvox-eat--foreground-context-changed (&rest _)
+(defun emacsvox-terminal--foreground-context-changed (&rest _)
   "Recheck initialized terminals after window, minibuffer, or frame changes."
   (dolist (buffer (buffer-list))
     (with-current-buffer buffer
-      (when (local-variable-p 'emacsvox-eat--generation)
-        (emacsvox-eat--check-foreground)))))
+      (when (local-variable-p 'emacsvox-terminal--generation)
+        (emacsvox-terminal--check-foreground)))))
 
 (add-hook 'window-selection-change-functions
-          #'emacsvox-eat--foreground-context-changed)
+          #'emacsvox-terminal--foreground-context-changed)
 ;; On Emacs 30 the buffer-local hook only runs in the incoming buffer.
 ;; Recheck focus when a window leaves a terminal without losing selection.
 (when (< emacs-major-version 31)
   (add-hook 'window-buffer-change-functions
-            #'emacsvox-eat--foreground-context-changed))
-(add-hook 'minibuffer-setup-hook #'emacsvox-eat--foreground-context-changed)
+            #'emacsvox-terminal--foreground-context-changed))
+(add-hook 'minibuffer-setup-hook #'emacsvox-terminal--foreground-context-changed)
 (add-function :after after-focus-change-function
-              #'emacsvox-eat--foreground-context-changed)
+              #'emacsvox-terminal--foreground-context-changed)
 
 (defun emacsvox-terminal--update ()
   "Observe one completed redraw and route any feedback to its owner."
-  (if emacsvox-eat--secure-input-active-p
-      (emacsvox-eat--clear-sensitive-screen-state t)
-    (let ((selected-p (emacsvox-eat--selected-buffer-p))
-          (old emacsvox-eat--screen-snapshot))
+  (if emacsvox-terminal--secure-input-active-p
+      (emacsvox-terminal--clear-sensitive-screen-state t)
+    (let ((selected-p (emacsvox-terminal--selected-buffer-p))
+          (old emacsvox-terminal--screen-snapshot))
       (when (and selected-p emacsvox-eat-monitor-background-output)
-        (emacsvox-eat--commit-background-output-burst)
-        (emacsvox-eat--present-unread-output-count))
-      (emacsvox-eat--observe-screen)
+        (emacsvox-terminal--commit-background-output-burst)
+        (emacsvox-terminal--present-unread-output-count))
+      (emacsvox-terminal--observe-screen)
       (if (not selected-p)
           (progn
-            (emacsvox-eat--cancel-completion)
-            (emacsvox-eat--cancel-deletion)
-            (emacsvox-eat--take-input-echo)
+            (emacsvox-terminal--cancel-completion)
+            (emacsvox-terminal--cancel-deletion)
+            (emacsvox-terminal--take-input-echo)
             (when (and emacsvox-eat-monitor-background-output
-                       (emacsvox-eat--background-output-change-p
-                        old emacsvox-eat--screen-snapshot))
-              (emacsvox-eat--schedule-background-output-burst)))
+                       (emacsvox-terminal--background-output-change-p
+                        old emacsvox-terminal--screen-snapshot))
+              (emacsvox-terminal--schedule-background-output-burst)))
         (let* ((emacsvox-show-point t)
                (cursor (emacsvox-terminal--cursor)))
-          (if (or (emacsvox-eat--capturing-activity emacsvox-eat--screen-snapshot)
-                  (plist-get emacsvox-eat--screen-snapshot :mux-control))
-              (emacsvox-eat--speak-field-change old emacsvox-eat--screen-snapshot)
-            (emacsvox-eat--speak-input-correlated-update cursor old emacsvox-eat--pending-screen-diff)))))))
+          (if (or (emacsvox-terminal--capturing-activity emacsvox-terminal--screen-snapshot)
+                  (plist-get emacsvox-terminal--screen-snapshot :mux-control))
+              (emacsvox-terminal--speak-field-change old emacsvox-terminal--screen-snapshot)
+            (emacsvox-terminal--speak-input-correlated-update cursor old emacsvox-terminal--pending-screen-diff)))))))
 
 (defvar emacsvox-eat-review-map)
 

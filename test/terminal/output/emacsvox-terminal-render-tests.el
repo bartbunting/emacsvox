@@ -81,11 +81,11 @@
              (list
               "$ setup\r\n" '(:wait 100) '(:speech "$ setup")
               (lambda ()
-                (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () nil)))
-                  (emacsvox-eat--check-foreground)
+                (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p) (lambda () nil)))
+                  (emacsvox-terminal--check-foreground)
                   (when (> cut 0)
                     (emacsvox-eat-test--deliver-queued-output (substring menu 0 cut))))
-                (emacsvox-eat--check-foreground))
+                (emacsvox-terminal--check-foreground))
               '(:speech) (substring menu cut) '(:wait 100)
               (cond ((zerop cut) '(:speech "Earlier question First"))
                     ((<= cut (length start)) '(:speech "First"))
@@ -121,16 +121,16 @@
     (with-temp-buffer
       (let ((eat-terminal (emacsvox-eat-test--make-terminal)) spoken)
         (unwind-protect
-            (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () t))
-                      ((symbol-function 'emacsvox-eat--following-live-p) (lambda () t))
-                      ((symbol-function 'emacsvox-eat--submit)
+            (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p) (lambda () t))
+                      ((symbol-function 'emacsvox-terminal--following-live-p) (lambda () t))
+                      ((symbol-function 'emacsvox-terminal--submit)
                        (lambda (text &rest _) (push text spoken))))
               (eat-term-resize eat-terminal width 24)
               (eat-term-process-output eat-terminal "$ glab auth login")
               (eat-term-redisplay eat-terminal)
-              (setq-local emacsvox-eat--generation 1
-                          emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
-              (emacsvox-eat--output-input-boundary)
+              (setq-local emacsvox-terminal--generation 1
+                          emacsvox-terminal--screen-snapshot (emacsvox-terminal--capture-screen))
+              (emacsvox-terminal--output-input-boundary)
               (emacsvox-eat-test--deliver-screen
                eat-terminal
                (concat "\r\n- Logging into example.invalid\r\n"
@@ -148,8 +148,8 @@
                        "  Token\r\n> Web\r\n\e7\e[1A\e[0G")
                'down)
               (should (equal spoken '("Web"))))
-          (emacsvox-eat--cancel-quiescence)
-          (emacsvox-eat--clear-output-frontier)
+          (emacsvox-terminal--cancel-quiescence)
+          (emacsvox-terminal--clear-output-frontier)
           (when (eat-term-live-p eat-terminal) (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-expo-menu-entry-and-split-arrow-redraw ()
@@ -158,13 +158,13 @@
     (with-temp-buffer
       (let ((eat-terminal (emacsvox-eat-test--make-terminal)) spoken)
         (unwind-protect
-            (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () t))
-                      ((symbol-function 'emacsvox-eat--following-live-p) (lambda () t))
-                      ((symbol-function 'emacsvox-eat--submit)
+            (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p) (lambda () t))
+                      ((symbol-function 'emacsvox-terminal--following-live-p) (lambda () t))
+                      ((symbol-function 'emacsvox-terminal--submit)
                        (lambda (text &rest _) (push text spoken))))
               (eat-term-resize eat-terminal width 24)
-              (setq-local emacsvox-eat--generation 1
-                          emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
+              (setq-local emacsvox-terminal--generation 1
+                          emacsvox-terminal--screen-snapshot (emacsvox-terminal--capture-screen))
               (cl-labels ((menu (second)
                             (concat "\e[H? Register your devices? › - Use arrow-keys. Return to submit.\r\n"
                                     (if second "    " "❯   ")
@@ -187,8 +187,8 @@
                 (eat-term-resize eat-terminal width 24)
                 (emacsvox-eat-test--deliver-screen eat-terminal (menu nil))
                 (should (equal spoken '("Website")))))
-          (emacsvox-eat--cancel-quiescence)
-          (emacsvox-eat--clear-output-frontier)
+          (emacsvox-terminal--cancel-quiescence)
+          (emacsvox-terminal--clear-output-frontier)
           (when (eat-term-live-p eat-terminal) (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-expo-menu-requires-a-live-selection ()
@@ -196,10 +196,10 @@
   (let* ((heading "? Choose › - Use arrow-keys. Return to submit.")
          (rows (list heading "❯   One" "    Two" ""))
          (new (list heading "    One" "❯   Two" "")))
-    (should-not (emacsvox-eat--question-menu rows 1))
-    (should-not (emacsvox-eat--question-menu (cdr rows) 2))
-    (should-not (emacsvox-eat--question-menu (list heading "❯   One" "❯   Two" "") 3))
-    (should-not (emacsvox-eat--question-menu-feedback
+    (should-not (emacsvox-terminal--question-menu rows 1))
+    (should-not (emacsvox-terminal--question-menu (cdr rows) 2))
+    (should-not (emacsvox-terminal--question-menu (list heading "❯   One" "❯   Two" "") 3))
+    (should-not (emacsvox-terminal--question-menu-feedback
                  (list :old-rows rows :old-cursor-row 3)
                  (list :rows new :cursor-row 3)))))
 
@@ -226,9 +226,9 @@
         (let ((eat-terminal (emacsvox-eat-test--make-terminal))
               (emacsvox-eat-prompt-feedback 'earcon) spoken)
           (unwind-protect
-              (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () t))
-                        ((symbol-function 'emacsvox-eat--following-live-p) (lambda () t))
-                        ((symbol-function 'emacsvox-eat--submit)
+              (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p) (lambda () t))
+                        ((symbol-function 'emacsvox-terminal--following-live-p) (lambda () t))
+                        ((symbol-function 'emacsvox-terminal--submit)
                          (lambda (text &rest _) (push text spoken)))
                         ((symbol-function 'emacsvox-aural-submit-actions)
                          (lambda (&rest args)
@@ -236,8 +236,8 @@
                                        (plist-get (plist-get args :facts) :events))
                              (push "ready cue" spoken)))))
                 (eat-term-resize eat-terminal width 24)
-                (setq-local emacsvox-eat--generation 1
-                            emacsvox-eat--screen-snapshot (emacsvox-eat--capture-screen))
+                (setq-local emacsvox-terminal--generation 1
+                            emacsvox-terminal--screen-snapshot (emacsvox-terminal--capture-screen))
                 (setf (eat-term-parameter eat-terminal 'ui-command-function) #'ignore)
                 (emacsvox-eat--install-prompt-observer)
                 (emacsvox-eat-test--deliver-screen eat-terminal menu)
@@ -258,9 +258,9 @@
                                  ((or 'no-submit 'wrong-answer) "")
                                  ('annotated "Bye!\nready cue")
                                  (_ "Bye!\nshell$")))))
-            (emacsvox-eat--cancel-quiescence)
-            (emacsvox-eat--clear-prompt-state)
-            (emacsvox-eat--clear-output-frontier)
+            (emacsvox-terminal--cancel-quiescence)
+            (emacsvox-terminal--clear-prompt-state)
+            (emacsvox-terminal--clear-output-frontier)
             (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-question-menu-requires-evidence ()
@@ -269,19 +269,19 @@
          (new '("? Choose  [Use arrows to move, type to filter]" "  One" "> Two"))
          (snapshot (list :rows new :cursor-row 2))
          (diff (list :old-rows rows :old-cursor-row 1)))
-    (should-not (emacsvox-eat--question-menu-feedback diff snapshot))
-    (should-not (emacsvox-eat--question-menu (cdr rows) 0))
-    (should-not (emacsvox-eat--question-menu rows 2))
-    (should-not (emacsvox-eat--question-menu (append rows '("> Three")) 3))
+    (should-not (emacsvox-terminal--question-menu-feedback diff snapshot))
+    (should-not (emacsvox-terminal--question-menu (cdr rows) 0))
+    (should-not (emacsvox-terminal--question-menu rows 2))
+    (should-not (emacsvox-terminal--question-menu (append rows '("> Three")) 3))
     ;; A question left in the transcript is not an active previous menu.
-    (should (equal (emacsvox-eat--question-menu-feedback
+    (should (equal (emacsvox-terminal--question-menu-feedback
                     (list :old-rows rows :old-cursor-row 0) snapshot)
                    "Choose Two"))
     (setf (plist-get diff :navigation) '(:direction down :ambiguous t))
-    (should-not (emacsvox-eat--question-menu-feedback diff snapshot))
+    (should-not (emacsvox-terminal--question-menu-feedback diff snapshot))
     (setf (plist-get diff :navigation) '(:direction down)
           (plist-get diff :size-changed) t)
-    (should-not (emacsvox-eat--question-menu-feedback diff snapshot))))
+    (should-not (emacsvox-terminal--question-menu-feedback diff snapshot))))
 
 (ert-deftest emacsvox-eat-question-input-after-menu-redraw ()
   "Enter on Token announces the next prompt despite Survey clearing its menu."
@@ -302,15 +302,15 @@
   "Prompt feedback excludes entered text and respects automatic speech control."
   (let* ((prompt "? Paste your authentication token: ")
          (snapshot (list :rows (list prompt) :cursor-row 0)))
-    (should-not (emacsvox-eat--question-input-feedback
+    (should-not (emacsvox-terminal--question-input-feedback
                  (list :old-rows (list prompt)) snapshot))
     (dolist (answer '("SECRET" "SECRET:"))
-      (should-not (emacsvox-eat--question-input-feedback
+      (should-not (emacsvox-terminal--question-input-feedback
                    nil (list :rows (list (concat prompt answer)) :cursor-row 0))))
     (let ((emacsvox-eat-autospeak nil))
-      (cl-letf (((symbol-function 'emacsvox-eat--submit)
+      (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                  (lambda (&rest _) (ert-fail "Autospeak is disabled"))))
-        (emacsvox-eat--screen-quiesced '(:text-changed t) snapshot)))))
+        (emacsvox-terminal--screen-quiesced '(:text-changed t) snapshot)))))
 
 (ert-deftest emacsvox-eat-rendered-output-rejects-screen-replacement ()
   "Clear, reset and an entire alternate-screen round trip cannot replay rows."
@@ -357,18 +357,18 @@
       (with-temp-buffer
         (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
           (unwind-protect
-              (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) #'always))
+              (cl-letf (((symbol-function 'emacsvox-terminal--foreground-p) #'always))
                 (eat-term-resize eat-terminal 10 5)
                 (eat-term-process-output eat-terminal (concat first "\r\n" second))
                 (when wrap
                   (let ((newline (+ (point-min) (length first))))
                     (put-text-property newline (1+ newline) 'eat--t-wrap-line t)))
-                (setq-local emacsvox-eat--generation 1
-                            emacsvox-eat--output-frontier (copy-marker (point-min))
-                            emacsvox-eat--output-skip-row-p skip)
+                (setq-local emacsvox-terminal--generation 1
+                            emacsvox-terminal--output-frontier (copy-marker (point-min))
+                            emacsvox-terminal--output-skip-row-p skip)
                 (eat-term-process-output eat-terminal "\r\nreply\r\n")
-                (should (equal (emacsvox-eat--collected-output-text) expected)))
-            (emacsvox-eat--clear-output-frontier)
+                (should (equal (emacsvox-terminal--collected-output-text) expected)))
+            (emacsvox-terminal--clear-output-frontier)
             (eat-term-delete eat-terminal)))))))
 
 (ert-deftest emacsvox-eat-rendered-output-removes-only-wide-padding ()
@@ -380,7 +380,7 @@
   (should (equal (emacsvox-eat-test--rendered-burst
                   '("\r\nA 世" "界B \e[8m密\e[0m C\r\n"))
                  '("A 世界B    C")))
-  (let ((emacsvox-eat--maximum-output-characters 4))
+  (let ((emacsvox-terminal--maximum-output-characters 4))
     (should (equal (emacsvox-eat-test--rendered-burst '("\r\nA世界B\r\n"))
                    '("A世界B")))
     (should (equal (emacsvox-eat-test--rendered-burst '("\r\nA世界B!\r\n"))
@@ -416,19 +416,19 @@
                       eat-terminal (eat-term-make (current-buffer) (point-min)))
           (let (spoken)
             (unwind-protect
-                (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                (cl-letf (((symbol-function 'emacsvox-terminal--submit)
                            (lambda (text &rest _) (push text spoken))))
                   (eat-term-resize eat-terminal 40 5)
                   (emacsvox-eat-test--deliver-queued-output prompt)
                   (setq spoken nil)
-                  (emacsvox-eat--output-input-boundary)
+                  (emacsvox-terminal--output-input-boundary)
                   ;; EAT queues the newest chunk first. It marks the terminal
                   ;; field only after processing every chunk in a batch.
                   (emacsvox-eat-test--process-chunks chunks)
                   (emacsvox-eat-test--finish-screen-burst)
                   (ert-info ((format "Prompt %S, chunks %S" prompt chunks))
                     (should (equal spoken '("ok\nREADY> ")))))
-              (emacsvox-eat--clear-transient-state)
+              (emacsvox-terminal--clear-transient-state)
               (let ((inhibit-read-only t)) (eat-term-delete eat-terminal)))))))))
 
 (ert-deftest emacsvox-eat-rendered-output-wraps-preserve-logical-lines ()

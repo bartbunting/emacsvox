@@ -80,8 +80,8 @@ EAT returns an integer on the last cell when a wrap is pending."
 (defun emacsvox-eat--following-p ()
   "Check live follow, including a line draft or a final output drain."
   (when-let* ((cursor (emacsvox-eat--cursor)))
-    (if emacsvox-eat--exit-follow-window
-        (eq emacsvox-eat--exit-follow-window (selected-window))
+    (if emacsvox-terminal--exit-follow-window
+        (eq emacsvox-terminal--exit-follow-window (selected-window))
       (let ((position (window-point (selected-window))))
         (or (= cursor position)
             (when-let* ((start (emacsvox-eat--draft-start)))
@@ -205,7 +205,7 @@ No main-screen prompt annotation is inferred on ALTERNATE-SCREEN-P."
            (size (eat-term-size eat-terminal)))
       (emacsvox-terminal--snapshot
        beginning end cursor
-       (emacsvox-eat--cursor-coordinates cursor beginning end)
+       (emacsvox-terminal--cursor-coordinates cursor beginning end)
        size (eat-term-cursor-type eat-terminal) alternate-screen
        (eat-term-title eat-terminal)
        (emacsvox-eat--capture-prompt-status beginning end cursor alternate-screen)

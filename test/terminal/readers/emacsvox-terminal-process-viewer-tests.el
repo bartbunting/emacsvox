@@ -190,11 +190,11 @@
                  (eat-line-mode)
                  (forward-line -1)
                  (eat-semi-char-mode)
-                 (should-not (emacsvox-eat--following-live-p))
+                 (should-not (emacsvox-terminal--following-live-p))
                  (let ((eat--synchronize-scroll-function
                         (if resume eat--synchronize-scroll-function #'ignore)))
                    (eat-self-input 1 'down))
-                 (should (eq (emacsvox-eat--following-live-p) resume))
+                 (should (eq (emacsvox-terminal--following-live-p) resume))
                  ;; Returning later cannot make an old movement eligible.
                  (goto-char (eat-term-display-cursor eat-terminal)))
                (emacsvox-eat-test--top second "") '(:wait 120)
@@ -302,7 +302,7 @@
             (lambda ()
               (let ((emacsvox-aural-diagnostic-log-file "test.log"))
                 (emacsvox-eat-speak-active-area)
-                (with-current-buffer emacsvox-eat--review-buffer
+                (with-current-buffer emacsvox-terminal--review-buffer
                   (emacsvox-eat-speak-active-area))))
             '(:speech "worker data, PID 26, CPU 1.0 percent, memory 1.2 percent"
                       "/bin/run arg, PID 17, CPU 0.0 percent, memory 1.2 percent")
@@ -423,7 +423,7 @@
                '(:wait 150)
                '(:speech "run, PID 17, CPU 0.0 percent, memory 1.2 percent")
                (lambda ()
-                 (should-not (plist-get (plist-get emacsvox-eat--screen-snapshot :activity) :parent))
+                 (should-not (plist-get (plist-get emacsvox-terminal--screen-snapshot :activity) :parent))
                  (when (eq case 'silent) (setq-local emacsvox-eat-prompt-feedback 'silent)))
                '(:key ?q)
                (pcase case

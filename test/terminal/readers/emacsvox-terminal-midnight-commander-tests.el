@@ -354,7 +354,7 @@
        (list "\e[?1049h\e[13;1H[0] 0:work*\e[Hhost$ " '(:wait 110) '(:speech)
              (emacsvox-eat-test--mc-draw (emacsvox-eat-test--mc-panels 'parent))
              '(:wait 150) '(:speech "Left panel, ~/one, Parent directory, modified May 10 11:04")
-             (lambda () (should-not (plist-get (plist-get emacsvox-eat--screen-snapshot :activity) :parent)))
+             (lambda () (should-not (plist-get (plist-get emacsvox-terminal--screen-snapshot :activity) :parent)))
              '(:key f10)
              (concat "\e[H\e[2J" command "\r\nPRIVATE\r\n\r\nhost$ "
                      "\e[13;1H[0] 0:work*" (if (string-match-p "\n" command) "\e[5;7H" "\e[4;7H"))

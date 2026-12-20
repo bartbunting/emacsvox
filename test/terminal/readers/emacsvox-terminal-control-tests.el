@@ -26,7 +26,7 @@
              (list '(:key ?\r) (concat "\r\n\e[?1049h\e[2J\e[H" partial)
                    '(:wait 130) '(:speech)
                    '(:wait 2500) '(:speech "Terminal application screen entered")
-                   (lambda () (should-not emacsvox-eat--activity-action))
+                   (lambda () (should-not emacsvox-terminal--activity-action))
                    '(:wait 2500) '(:speech) '(:sent "\r"))))))
 
 (ert-deftest emacsvox-eat-finder-query-selection-and-preview ()
@@ -144,7 +144,7 @@
              '(:wait 100) '(:speech "alpha, 3 matches")
              '(:key ?\r) "\e[3;1H\e[Jactual answer" '(:wait 100) '(:speech)
              "\r\nhost$ " '(:wait 10)
-             (if stop (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command)))
+             (if stop (lambda () (let ((this-command 'tts-stop)) (emacsvox-terminal--before-command)))
                #'ignore)
              '(:wait 100) (if stop '(:speech) '(:speech "actual answer" "host$ "))
              '(:sent "\r\r"))))))
@@ -175,10 +175,10 @@
         (emacsvox-eat-test--finder-start "0 shell" "private")
         (list (lambda ()
                 (pcase muted
-                  ('output (setq emacsvox-eat--alternate-screen-output nil))
+                  ('output (setq emacsvox-terminal--alternate-screen-output nil))
                   ('focus (setq emacsvox-eat-autospeak nil))
-                  ('typing (setq emacsvox-eat--alternate-screen-editing nil))
-                  ('paste (setq emacsvox-eat--output-skip-row-p 'protected))))
+                  ('typing (setq emacsvox-terminal--alternate-screen-editing nil))
+                  ('paste (setq emacsvox-terminal--output-skip-row-p 'protected))))
               '(:key ?b) (emacsvox-eat-test--finder "b" '(beta) 1 "private")
               '(:wait 100) (if (eq muted 'typing) '(:speech "beta, 1 match") '(:speech))
               '(:sent "\rb")))))))
@@ -195,7 +195,7 @@
             '(:wait 100) '(:speech "beta, 1 match")
             '(:key ?\C-c) "host$ " '(:wait 100) '(:speech "host$ ")
             "echo done" '(:wait 100) '(:speech)
-            (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :activity)))
+            (lambda () (should-not (plist-get emacsvox-terminal--screen-snapshot :activity)))
             '(:key ?\r)
             "\e[1;6r\e[6;16H\r\ndone\r\nhost$ "
             '(:wait 100) '(:speech "done" "host$ ") '(:sent "\rbt\C-c\r"))))))
@@ -234,7 +234,7 @@
   (emacsvox-eat-test--replay
    40 6
    (list "\e[?1049h  0/3 ───────\r\n> " '(:wait 100) '(:speech)
-         (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :activity)))
+         (lambda () (should-not (plist-get emacsvox-terminal--screen-snapshot :activity)))
          '(:key ?x) "x" '(:wait 100) '(:speech) '(:sent "x"))))
 
 (ert-deftest emacsvox-eat-finder-concealed-and-ambiguous ()
@@ -255,7 +255,7 @@
 
 (ert-deftest emacsvox-eat-finder-interrupted-turn ()
   "The preview cannot finish a move. Stop and explicit review cancel it."
-  (dolist (interruption (list (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command)))
+  (dolist (interruption (list (lambda () (let ((this-command 'tts-stop)) (emacsvox-terminal--before-command)))
                               #'emacsvox-eat-test--review-text))
     (emacsvox-eat-test--replay
      40 7
@@ -294,7 +294,7 @@
      (append
       (emacsvox-eat-test--staging-start status)
       (list (lambda ()
-              (let ((why (emacsvox-eat--explain-view)))
+              (let ((why (emacsvox-terminal--explain-view)))
                 (should (string-match-p "Git staging" why))
                 (should-not (string-match-p "plan\\|old\\|new" why))))
             #'emacsvox-eat-speak-active-area
@@ -320,7 +320,7 @@
       (emacsvox-eat-test--staging-start "[0] 0:bash*")
       (list '(:key ?n) "\e[28;1H[0] 0:git* \e[10;16H" '(:wait 120) '(:speech)
             (pcase interrupt
-              ('stop (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command))))
+              ('stop (lambda () (let ((this-command 'tts-stop)) (emacsvox-terminal--before-command))))
               ('timeout '(:wait 3200))
               ('window "\e[28;1H[0] 1:bash*\e[10;16H"))
             (concat "n\r\n@@ -20 +20 @@\r\n-stale\r\n+other\r\n"
@@ -400,7 +400,7 @@
                               (emacsvox-eat-test--staging-question 2 1))))
     (emacsvox-eat-test--replay
      80 12
-     (list text '(:wait 120) (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :activity)))
+     (list text '(:wait 120) (lambda () (should-not (plist-get emacsvox-terminal--screen-snapshot :activity)))
            '(:sent "")))))
 
 (ert-deftest emacsvox-eat-patch-late-question ()
@@ -565,7 +565,7 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
         (emacsvox-eat-test--dialogue-start box "[0] 0:bash*")
         (list (list :speech opening)
               (lambda ()
-                (let ((text (emacsvox-eat--explain-view)))
+                (let ((text (emacsvox-terminal--explain-view)))
                   (should (string-match-p "Dialogue" text))
                   (should-not (string-match-p "Trip\\|Paris\\|code\\|Destination" text))))
               #'emacsvox-eat-speak-active-area (list :speech opening)
@@ -574,7 +574,7 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
               '(:key ?x) (if hidden "*" "x") '(:wait 110) (if hidden '(:speech) '(:speech ?x))
               '(:key 127) "\b_\b" '(:wait 110) (if hidden '(:speech) '(:speech deletion ?x))
               '(:key 9) "\e[?25l\e[6;7H" '(:wait 110) '(:speech "OK button")
-              (lambda () (should-not (string-match-p "Paris" (emacsvox-eat--active-review-text))))
+              (lambda () (should-not (string-match-p "Paris" (emacsvox-terminal--active-review-text))))
               '(:key 9) "\e[?25h\e[4;8H" '(:wait 110)
               (if hidden '(:speech "Protected field") '(:speech "Edit field"))
               (lambda () (setq emacsvox-character-echo nil))
@@ -594,7 +594,7 @@ Each body row has 26 visible cells. Highlighted text uses inverse video."
               '(:key 9) "\e[?25l\e[6;7H" '(:wait 110) '(:speech "OK button")
               '(:key ?\r) "\e[?25h\e[?1049lPRIVATE\r\nhost$ " '(:wait 110)
               '(:speech "Terminal application screen exited" "host$ ")
-              (lambda () (should-not (string-match-p "PRIVATE" (emacsvox-eat--explain-view))))
+              (lambda () (should-not (string-match-p "PRIVATE" (emacsvox-terminal--explain-view))))
               '(:sent "\r\t\r")))))))
 
 (defun emacsvox-eat-test--offset-dialogue ()
@@ -766,7 +766,7 @@ With DELAYED, send the index separately before the file headers."
                 ('resize (lambda () (emacsvox-eat-test--alternate-resize 19 40)
                                    (emacsvox-eat-test--alternate-resize 18 80)))
                 ('window "\e[18;1H[0] 1:bash*\e[10;56H")
-                ('stop (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command)))))
+                ('stop (lambda () (let ((this-command 'tts-stop)) (emacsvox-terminal--before-command)))))
               (concat "n\r\n@@ -10 +10 @@\r\n-first\r\n+last\r\n"
                       (emacsvox-eat-test--staging-question 2 2))
               '(:wait 120) (if (eq boundary 'window) '(:speech "Window 1, bash") '(:speech))
@@ -785,10 +785,10 @@ With DELAYED, send the index separately before the file headers."
     (emacsvox-eat-test--staging-over-box 21 (make-string 27 ?s))
     (list '(:speech) "\e[18;1H[0] 0:git* \e[10;56H" '(:wait 120) '(:speech)
           (lambda ()
-            (should (string-prefix-p "Active area uncertain" (emacsvox-eat--active-review-text))))
+            (should (string-prefix-p "Active area uncertain" (emacsvox-terminal--active-review-text))))
           '(:key ?n) "n" '(:wait 110) '(:speech)
           (lambda ()
-            (should (string-prefix-p "Active area uncertain" (emacsvox-eat--active-review-text))))
+            (should (string-prefix-p "Active area uncertain" (emacsvox-terminal--active-review-text))))
           '(:key ?\r)
           (concat "\e[2J\e[18;1H[0] 0:git* \e[H--- a/plan\r\n+++ b/plan\r\n"
                   "@@ -10 +10 @@\r\n-first\r\n+last\r\n" (emacsvox-eat-test--staging-question 2 2))
@@ -806,7 +806,7 @@ With DELAYED, send the index separately before the file headers."
         (butlast start 3)
         (list (lambda ()
                 (pcase off
-                  ('output (setq-local emacsvox-eat--alternate-screen-output nil))
+                  ('output (setq-local emacsvox-terminal--alternate-screen-output nil))
                   ('terse (setq-local emacsvox-eat-verbosity 'terse))
                   ('foreground (setq-local emacsvox-eat-autospeak nil)))))
         (last start 3)
@@ -889,7 +889,7 @@ With DELAYED, send the index separately before the file headers."
    (append
     (emacsvox-eat-test--mixer-start "0 shell")
     (list '(:key f10) "\e[?25h\e[12;1Hhost$ " '(:wait 100)
-          (lambda () (should-not (plist-get emacsvox-eat--screen-snapshot :activity)))
+          (lambda () (should-not (plist-get emacsvox-terminal--screen-snapshot :activity)))
           '(:speech "host$ ")))))
 
 (ert-deftest emacsvox-eat-mixer-tall-display ()
@@ -916,7 +916,7 @@ With DELAYED, send the index separately before the file headers."
 
 (ert-deftest emacsvox-eat-mixer-interrupt-and-partial-change ()
   "Do not combine a new item with the old slider, or read a cancelled update."
-  (dolist (cancel (list (lambda () (let ((this-command 'tts-stop)) (emacsvox-eat--before-command)))
+  (dolist (cancel (list (lambda () (let ((this-command 'tts-stop)) (emacsvox-terminal--before-command)))
                         #'emacsvox-eat-test--review-text))
     (emacsvox-eat-test--replay
      56 12

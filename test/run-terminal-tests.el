@@ -78,7 +78,7 @@
     (require 'emacsvox-terminal-test-paths)
     (emacsvox-terminal-test--load terminal directory)
     (let* ((compiled (emacsvox-terminal-test--check-load
-                      'emacsvox-eat--observe-screen (expand-file-name "lisp/terminal/" root)))
+                      'emacsvox-terminal--observe-screen (expand-file-name "lisp/terminal/" root)))
            (graphical "^emacsvox-eat-graphical-")
            (excluded (length (ert-select-tests graphical t))))
       (unless (string-suffix-p ".elc" compiled)

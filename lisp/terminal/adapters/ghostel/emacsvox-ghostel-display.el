@@ -138,7 +138,7 @@ interrupt when cancelling a draft.  Neither starts a command."
 (defun emacsvox-ghostel--paste-bounds ()
   "Locate the visible input in a repainted, possibly scrollable grid."
   (when-let* ((end (emacsvox-ghostel--cursor))
-              (display (plist-get emacsvox-eat--screen-snapshot :display-beginning))
+              (display (plist-get emacsvox-terminal--screen-snapshot :display-beginning))
               ((<= (point-min) display end (point-max))))
     (list (point-min) display end)))
 
@@ -163,13 +163,13 @@ A delayed repaint may include text already typed after the prompt."
 (defun emacsvox-ghostel--resizing-prompt-p (&optional end)
   "Whether a resize can be repainting the current prompt.
 Fresh input after END can arrive while the shell redraws the prefix."
-  (let ((old emacsvox-eat--screen-snapshot))
-    (and emacsvox-ghostel--prompt emacsvox-eat--last-prompt
+  (let ((old emacsvox-terminal--screen-snapshot))
+    (and emacsvox-ghostel--prompt emacsvox-terminal--last-prompt
          (not (eq emacsvox-ghostel--status 'running))
-         (or (not emacsvox-eat--output-skip-row-p)
+         (or (not emacsvox-terminal--output-skip-row-p)
              (and end (get-text-property end 'ghostel-input)))
          (not (equal (plist-get old :size) (cons ghostel--term-cols ghostel--term-rows)))
-         (equal (plist-get old :prompt-result-serial) emacsvox-eat--prompt-result-serial)
+         (equal (plist-get old :prompt-result-serial) emacsvox-terminal--prompt-result-serial)
          (not (or (plist-get old :alternate-screen) (ghostel-alt-screen-p))))))
 
 (defun emacsvox-ghostel--blank-resize-p (cursor)
@@ -180,7 +180,7 @@ Keep the last complete view for review until the shell repaints."
        (eq (ghostel-last-prompt) emacsvox-ghostel--prompt)
        (save-excursion
          (goto-char cursor)
-         (and (eolp) (= (current-column) (string-width emacsvox-eat--last-prompt))
+         (and (eolp) (= (current-column) (string-width emacsvox-terminal--last-prompt))
               (string-blank-p (buffer-substring-no-properties (pos-bol) cursor))))))
 
 (defun emacsvox-ghostel--observe-prompt (bounds eligible)
@@ -189,7 +189,7 @@ A fresh OSC 133 mark can restore identical cells after clear."
   (when-let* ((bounds) (id (ghostel-last-prompt))
               ((not (eq id emacsvox-ghostel--prompt))))
     (let* ((text (emacsvox-terminal--prompt-text (car bounds) (cdr bounds)))
-           (repaint (and (equal text emacsvox-eat--last-prompt)
+           (repaint (and (equal text emacsvox-terminal--last-prompt)
                          (emacsvox-ghostel--resizing-prompt-p (cdr bounds)))))
       (setq emacsvox-ghostel--prompt id)
       (emacsvox-terminal--remember-prompt text (and eligible (not repaint))))))
@@ -205,9 +205,9 @@ A fresh OSC 133 mark can restore identical cells after clear."
          (bounds (unless alternate (emacsvox-ghostel--prompt-bounds cursor))))
     (when bounds
       (emacsvox-ghostel--observe-prompt
-       bounds (and (emacsvox-eat--automatic-eligible-p)
-                   (or (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
-                       emacsvox-eat--output-frontier))))
+       bounds (and (emacsvox-terminal--automatic-eligible-p)
+                   (or (plist-get emacsvox-terminal--screen-snapshot :alternate-screen)
+                       emacsvox-terminal--output-frontier))))
     (emacsvox-terminal--observe-redraw
      cursor ghostel--term-cols alternate (car bounds) #'emacsvox-ghostel--input-p)))
 
