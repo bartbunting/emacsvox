@@ -5737,6 +5737,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * region, meaning:                       Editing Terms.       (line   6)
 * region, selecting and hearing:         Selecting Text With Speech.
                                                               (line   6)
+* registers, keeping a passage:          Choosing Earlier Copied Text.
+                                                              (line  32)
 * remote terminal trust:                 EAT Clipboard Trust. (line   6)
 * repeated characters, cleanup:          Reading Scope And Punctuation.
                                                               (line  74)
@@ -5800,6 +5802,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * something is wrong:                    Finding Problem Tasks.
                                                               (line   6)
 * sound packs:                           Sounds And Space.    (line   6)
+* spaces and tabs, counting:             Reading Without Moving Point.
+                                                              (line  10)
 * spatial presentation:                  Sounds And Space.    (line   6)
 * speech access, terminal:               EAT Terminal Access. (line   6)
 * speech chunking:                       Reading Scope And Punctuation.

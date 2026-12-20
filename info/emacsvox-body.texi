@@ -2056,7 +2056,24 @@ helps you choose levels that leave the words clear.
 
 Use @kbd{C-e l} to check the line containing the next edit@comma{} @kbd{C-e w} to hear its
 word@comma{} and @kbd{C-e c} to inspect its character. Repeating @kbd{C-e w} at the same
-position spells the word. These are reading commands@comma{} not movement commands.
+position spells the word. These commands leave point in place.
+
+@cindex spaces and tabs, counting
+@kindex C-e v SPC
+@kindex C-e C-M-SPC
+@findex emacsvox-speak-spaces
+@findex emacsvox-speak-spaces-at-point
+
+Put point in a gap between words and press @kbd{C-e v @key{SPC}} to count
+the visible spaces and tabs. Each tab counts as one character.
+Press @kbd{C-e C-M-@key{SPC}} to check your position in the gap. If a fold
+hides the middle of three spaces@comma{} the last one is “Space 2 of 2”.
+On the folded space itself@comma{} Emacsvox reports “Hidden text”.
+
+The position check uses message speech. If messages are silent
+or you repeat the same check@comma{} @kbd{C-e a} reads the latest message
+and copies it to the kill ring. This can change your next paste.
+
 For a larger unit@comma{} @kbd{C-e [} reads the paragraph and
 @kbd{M-x emacsvox-speak-sentence @key{RET}} reads the sentence around point.
 
@@ -2199,7 +2216,7 @@ editing reference.
 * Select and check the text first: Selecting Text With Speech.  Set point and mark, hear the region, and check its newline boundary.
 * Copy a passage into another buffer: Copying Text Between Buffers.  Preserve the source and check what is inserted at the destination.
 * Move a paragraph without losing it: Moving Text Safely.  Cut a checked passage, place it elsewhere, and verify both locations.
-* Choose text copied earlier: Choosing Earlier Copied Text.  Retrieve a previous kill-ring entry without confusing insertion and replacement.
+* Choose text copied earlier: Choosing Earlier Copied Text.  Cycle through earlier copies or keep a passage in a named register.
 * Recover a text edit before saving: Recovering Text Edits.  Undo deliberately in the right buffer and distinguish recovery from saving.
 * Exchange text with another application: Copying Through The Clipboard.  Distinguish the Emacs kill ring from operating-system clipboard integration.
 @end menu
@@ -2361,31 +2378,58 @@ GNU Emacs Manual before using that faster editing pattern.
 @cindex kill ring, earlier entries
 @kindex M-y
 
-The kill ring keeps more than the latest passage. At the intended destination@comma{}
-@kbd{M-y} after a non-yank command opens a chooser for earlier entries. Use
-completion or prompt history to inspect candidates@comma{} then @kbd{@key{RET}} to insert the
-chosen text. @kbd{C-g} cancels before insertion. These entries may contain private
-text; use a harmless example when practising or sharing your screen or audio.
+The kill ring keeps more than the latest passage. Move to the
+destination and press @kbd{M-y} to choose an earlier entry. Use
+completion or prompt history to inspect the choices@comma{} then press
+@kbd{@key{RET}} to insert one or @kbd{C-g} to cancel. The list may contain private
+text. Use a harmless example when practising or sharing your screen
+or audio.
 
-Immediately after @kbd{C-y}@comma{} the same @kbd{M-y} instead replaces that insertion with
-an earlier entry. Further consecutive @kbd{M-y} commands cycle through earlier
-entries@comma{} and Emacsvox speaks each inserted candidate. Once you issue a separate
-reading or movement command@comma{} do not assume @kbd{M-y} will still replace the last
-paste: outside the yank sequence it opens the chooser for another insertion.
+Immediately after @kbd{C-y}@comma{} @kbd{M-y} replaces the text you just pasted with an
+earlier entry. Keep pressing @kbd{M-y} to cycle through the entries. You
+hear the new insertion. If you cycle quickly@comma{} a later choice can
+interrupt the previous one. For a rectangle@comma{} you hear the pieces
+you inserted in row order. The words already between them stay
+out of the announcement.
 
-To verify a candidate while cycling@comma{} listen to the automatic yank feedback.
-When you decide to keep it@comma{} inspect its surroundings normally. If you have
-already broken the sequence and want a different passage@comma{} undo the unwanted
-insertion@comma{} check the destination@comma{} and choose again. Repeated @kbd{C-y} inserts
-more copies; it is not an accept or preview command.
-
-More detail: @ref{Earlier Kills,Yanking earlier kills,,emacs,} in the GNU Emacs Manual. Kill-ring
-history is useful recovery information@comma{} not a permanent backup of your work.
+When you decide to keep an entry@comma{} inspect its surroundings normally.
+Reading or moving ends the sequence. Pressing @kbd{M-y} then opens the
+chooser for another insertion. To change your choice at this stage@comma{}
+undo the unwanted insertion@comma{} check the destination and choose again.
+Each press of @kbd{C-y} inserts another copy.
 
 If you enable Repeatable yank through @ref{managed-muggles, , managed Muggles}@comma{} @kbd{C-y} and @kbd{M-y}
-also enter its temporary repeat menu. Leave it with @kbd{C-g} before ordinary
-editing. Its additional cycling and chooser keys are described in that guide;
-Disable restores the standard bindings when the manager still owns them.
+also enter its temporary repeat menu. Leave it with @kbd{C-g} before
+ordinary editing. That guide describes the extra cycling and chooser
+keys. Disable restores the standard bindings when the manager still
+owns them. For the standard commands@comma{} see
+@ref{Earlier Kills,Yanking earlier kills,,emacs,} in the GNU Emacs Manual.
+
+@cindex registers, keeping a passage
+@kindex C-e v v
+@kindex C-x r s
+@kindex C-x r i
+
+To keep a passage handy while you copy other text@comma{} store it in a
+@emph{register}. Each register has a single character for its name.
+Check a register before using it@comma{} since storing a new value replaces
+the old one. For example@comma{} press @kbd{C-e v v r} to hear what register
+@code{r} contains. If it is empty@comma{} you hear “Register r is empty” each
+time you check@comma{} even with message speech off.
+
+With a passage selected@comma{} press @kbd{C-x r s r} to copy it to register
+@code{r}. To cut it instead@comma{} press @kbd{C-u C-x r s r}. You hear the action@comma{}
+the character or line count and the register name. A cut also uses
+your deletion tone. Both commands leave the kill ring alone.
+At the destination@comma{} press @kbd{C-x r i r} to insert the text. Point
+ends after the insertion. Use @kbd{C-u C-x r i r} to leave point at
+the start instead.
+
+Emacs can display the full text of a register@comma{} including a word
+marked as secret. Emacsvox masks that word in speech and Recent
+Feedback. The original word is still there when you insert the
+text. Save important work in a file@comma{} since a register or the kill
+ring can be overwritten.
 
 @node Recovering Text Edits
 @subsection Recover a text edit before saving

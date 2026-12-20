@@ -14,6 +14,36 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: Changing Tones,  Next: Spatial Presentation Controls,  Prev: Changing One Sound,  Up: Sounds And Space
+
+8.10.5 Change A Blank-Line Tone
+-------------------------------
+
+This changes a tone actually present in recorded feedback, not every
+visually blank line regardless of its presentation.
+
+  1. Navigate onto a blank line and open ‘C-e H f h’.  Select its
+     record, press ‘C’, and choose a part if necessary.
+  2. Press ‘c’, _Change a tone_, select the tone, and choose _Pitch and
+     duration_.  Try ‘500’ Hertz and ‘80’ milliseconds.  If it
+     originally lay between other components, choose _Before the other
+     feedback_ when asked about placement.  Review that movement in the
+     summary as well as pitch/duration.
+  3. Press ‘O’ for the original and ‘P’ for the preview.  Listen for the
+     new tone and check that the other feedback is unchanged.  You can
+     also choose a named tone in place of the numeric values.
+  4. Review criteria with ‘m’, choose session lifetime with ‘l’, then
+     ‘a’.  Visit another matching blank line to hear the live result.
+  5. Open ‘C-e H r o’ and disable the session rule with ‘t’ or remove it
+     with ‘d’.  The rule also expires when Emacs exits.
+
+   If the record contains a sampled cue, _Change a tone_ is unavailable.
+Explain it, then suppress that cue and add a tone with separate rules if
+appropriate; remove both to restore.  If no record exists, check the
+history limit and repeat the action.  The interface cannot infer a
+missing component from appearance.
+
+
 File: emacsvox.info,  Node: Spatial Presentation Controls,  Next: Personal Sound Packs,  Prev: Changing Tones,  Up: Sounds And Space
 
 8.10.6 Adjust Spatial Presentation
