@@ -283,17 +283,24 @@ Return nil if the count could reveal protected text."
            (end (save-excursion
                   (skip-chars-forward " \t" (field-end))
                   (point)))
-           (run (emacsvox-aural-source-substring start end))
+           (source (emacsvox-aural-source-substring start end))
+           (run (unless (text-property-not-all
+                         0 (length source) 'emacsvox-aural--masked-password nil source)
+                  (emacsvox-aural--feedback-copy source)))
            (size (length run)))
-      (unless (or (and (zerop size) (invisible-p (point)))
-                  (text-property-not-all 0 size 'emacsvox-aural--masked-password nil run)
-                  (text-property-not-all 0 size emacsvox-aural-source-invisible-property nil run))
+      ;; Distinguish an empty run from one with no visible characters.
+      (when (or (> size 0) (and (= start end) (not (invisible-p (point)))))
         (if position
             (cond
              ((eq (char-after) ?\n) "Newline")
              ((>= (point) end) "Not on white space")
-             (t (format "%s %d of %d" (if (eq (char-after) ?\t) "Tab" "Space")
-                        (1+ (- (point) start)) size)))
+             (t
+              (let ((index (1+ (- (point) start))))
+                (when (< size (length source))
+                  (setq index (length (emacsvox-aural--feedback-copy
+                                       (substring source 0 index)))))
+                (format "%s %d of %d" (if (eq (char-after) ?\t) "Tab" "Space")
+                        index size))))
           (let* ((tabs (cl-count ?\t run))
                  (spaces (- size tabs)))
             (string-join
