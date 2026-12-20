@@ -140,6 +140,16 @@
           (execute-kbd-macro (kbd "<down>"))
           (emacsvox-ghostel-test--render "\e[5;1H     26   1.2  0.5 two\e[K\e[6;1H\e[K")
           (should (equal speech '("two, PID 26, CPU 1.2 percent, memory 0.5 percent")))
+          (setq speech nil)
+          (execute-kbd-macro (kbd "<right>"))
+          (emacsvox-ghostel-test--render "\e[4;1H %CPU %MEM COMMAND\e[K\r\n  1.2  0.5 two\e[K")
+          (execute-kbd-macro (kbd "<up>"))
+          (emacsvox-ghostel-test--render "\e[5;1H124.5  0.4 /bin/one arg\e[K")
+          (execute-kbd-macro (kbd "<left>"))
+          (emacsvox-ghostel-test--render "\e[4;1H    PID  %CPU %MEM COMMAND\e[K\r\n     42 124.5  0.4 /bin/one arg\e[K")
+          (should (equal (reverse speech)
+                         '("First column, CPU percent" "one, CPU 124.5 percent, memory 0.4 percent"
+                           "First column, PID")))
           (ghostel-end-terminal))))))
 
 (defun emacsvox-ghostel-test--wait-for-report ()

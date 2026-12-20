@@ -38,7 +38,7 @@
   "Locate process columns in LINE using the four groups in HEADINGS.
 PID, CPU and memory align right. The command starts at its heading."
   (when (string-match headings line)
-    (mapcar (lambda (end) (string-width (substring line 0 end)))
+    (mapcar (lambda (end) (and end (string-width (substring line 0 end))))
             (list (match-end 1) (match-end 2) (match-end 3) (match-beginning 4)))))
 
 (defun emacsvox-eat--process-number (line end)
@@ -68,38 +68,53 @@ When the pane cuts through a branch there is no visible program yet."
          ((string-match-p (rx string-start (* blank) (any "│|├└┌`")) field) nil)
          (t start))))))
 
+(defun emacsvox-eat--process-name (line index)
+  "Read just the program name from the command at INDEX in LINE."
+  (when (string-match (rx (+ (not blank))) line index)
+    (let ((word (match-string 0 line)))
+      (if (string-match (rx string-start (or "/" "./" "../")) word)
+          (when (string-match (rx (+ (not (any "/"))) string-end) word)
+            (match-string 0 word))
+        word))))
+
 (defun emacsvox-eat--process-row (line row columns &optional tree)
   "Read a process LINE at ROW using COLUMNS from its heading.
-Keep the command position after any TREE connectors for review.
-Retain only the first visible program name for automatic feedback."
-  (when-let* ((pid (emacsvox-eat--process-number line (nth 0 columns)))
-              ((string-match-p (rx string-start (+ digit) string-end) pid))
-              (cpu (emacsvox-eat--process-number line (nth 1 columns)))
-              (memory (emacsvox-eat--process-number line (nth 2 columns)))
-              (index (emacsvox-eat--process-command-index line (nth 3 columns) tree))
-              (command (substring line index))
-              ((string-match (rx string-start (* blank) (group (+ (not blank)))) command))
-              (word (match-string 1 command))
-              (name (if (string-match (rx string-start (or "/" "./" "../")) word)
-                        (when (string-match (rx (+ (not (any "/"))) string-end) word)
-                          (match-string 0 word))
-                      word)))
-    (list :pid pid :cpu cpu :memory memory :name name :row row :command-index index
-          :selection-id (list pid name))))
+Require each field whose heading is visible.  Keep the command
+position after any TREE connectors for review."
+  (pcase-let* ((`(,pid-end ,cpu-end ,memory-end ,command) columns)
+               (pid (and pid-end (emacsvox-eat--process-number line pid-end)))
+               (cpu (and cpu-end (emacsvox-eat--process-number line cpu-end)))
+               (memory (and memory-end (emacsvox-eat--process-number line memory-end)))
+               (index (and command (emacsvox-eat--process-command-index line command tree)))
+               (name (and index (emacsvox-eat--process-name line index))))
+    (when (and (or name pid)
+               (or (not pid-end) (and pid (string-match-p (rx string-start (+ digit) string-end) pid)))
+               (or (not cpu-end) cpu)
+               (or (not memory-end) memory)
+               (or (not command) name))
+      (list :pid pid :cpu cpu :memory memory :name name :row row :command-index index
+            :selection-id (list pid name)))))
 
 (defun emacsvox-eat--process-summary (process name)
   "Report NAME and the visible measurements of PROCESS."
-  (format "%s, PID %s, CPU %s percent, memory %s percent"
-          name (plist-get process :pid) (plist-get process :cpu) (plist-get process :memory)))
+  (let ((pid (plist-get process :pid))
+        (cpu (plist-get process :cpu))
+        (memory (plist-get process :memory)))
+    (string-join (delq nil (list name (and pid (concat "PID " pid))
+                                 (and cpu (concat "CPU " cpu " percent"))
+                                 (and memory (concat "memory " memory " percent"))))
+                 ", ")))
 
 (defun emacsvox-eat--process-describe (activity screen)
   "Read the visible command or empty list in SCREEN on review of ACTIVITY."
-  (if (plist-get activity :empty)
-      (list :rows (list (plist-get activity :counts)))
-    (when-let* ((index (plist-get activity :command-index))
-                (line (nth (plist-get activity :row) (plist-get screen :rows)))
-                (command (string-trim (substring line index))))
-      (list :rows (list (emacsvox-eat--process-summary activity command))))))
+  (when-let* ((text (or (plist-get activity :no-command)
+                        (and (plist-get activity :empty) (plist-get activity :counts))
+                        (when-let* ((row (plist-get activity :row))
+                                    (line (nth row (plist-get screen :rows))))
+                          (if-let* ((index (plist-get activity :command-index)))
+                              (emacsvox-eat--process-summary activity (string-trim (substring line index)))
+                            (string-trim line))))))
+    (list :rows (list text))))
 
 (defconst emacsvox-eat--htop-headings
   (rx string-start (* blank) (group "PID") (any " △▽+-")
@@ -171,6 +186,24 @@ Following a PID across a sort or an update never counts as a move."
       (*? nonl) (group "COMMAND") (or blank string-end))
   "Process headings in the usual English procps top display.")
 
+(defconst emacsvox-eat--top-partial-headings
+  (rx string-start (* blank)
+      (? (group "PID") (+ blank))
+      (* (or "USER" "PR" "NI" "VIRT" "RES" "SHR" "S") (+ blank))
+      (? (group "%CPU") (+ blank))
+      (? (group "%MEM") (+ blank))
+      (or (seq (? "TIME+" (+ blank)) (group "COMMAND") (* blank))
+          (seq "TIME+" (* blank)))
+      string-end)
+  "Visible fields when top scrolls sideways or drops COMMAND for lack of space.")
+
+(defconst emacsvox-eat--top-column-names
+  '(("PID" . "PID") ("USER" . "User") ("PR" . "Priority") ("NI" . "Nice")
+    ("VIRT" . "Virtual memory") ("RES" . "Resident memory") ("SHR" . "Shared memory")
+    ("S" . "State") ("%CPU" . "CPU percent") ("%MEM" . "Memory percent")
+    ("TIME+" . "CPU time") ("COMMAND" . "Command"))
+  "Spoken names of the leading column after scrolling in top.")
+
 (defun emacsvox-eat--top-counts (line)
   "Read the total and running counts from a top summary LINE."
   (when (and line
@@ -199,28 +232,37 @@ cursor and summary at the top of the area to exclude batch output."
                                  (car rows)))
                 (counts (emacsvox-eat--top-counts (cadr rows))))
       (cl-loop for (line first) on (cddr rows) for row from (+ top 3) below bottom
-               for columns = (emacsvox-eat--process-columns line emacsvox-eat--top-headings)
-               when columns
-               return (append (list :kind 'top :exit-row (1- bottom)) counts
+               for columns = (or (emacsvox-eat--process-columns line emacsvox-eat--top-headings)
+                                 (emacsvox-eat--process-columns line emacsvox-eat--top-partial-headings))
+               when (or (car columns) (nth 3 columns))
+               return (append (list :kind 'top :exit-row (1- bottom)
+                                    :first-column (car (split-string line))) counts
                               (cond
                                ((plist-get counts :empty) '(:selection-id empty))
                                ((and first (emacsvox-eat--process-row first row columns)))
+                               ;; With only COMMAND left, Right scrolls its text.
+                               ((and (eq (nth 3 columns) 0) first (string-blank-p first))
+                                '(:selection-id blank :no-command "No command text visible"))
                                (t '(:incomplete t))))))))
 
 (defun emacsvox-eat--top-key (_activity event _action direction)
   "Identify scrolling or quitting top from EVENT and DIRECTION."
   (cond
    ((memq event '(?q 3)) 'cancel)
-   ((or (memq direction '(up down)) (memq event '(home end prior next))) 'move)))
+   ((or (memq direction '(up down left right)) (memq event '(home end prior next))) 'move)))
 
-(defun emacsvox-eat--top-result (_before after operation)
-  "Read the first process AFTER an open or scroll OPERATION in top.
+(defun emacsvox-eat--top-result (before after operation)
+  "Compare BEFORE and AFTER a scroll or open OPERATION in top.
 Sorting during a scroll can put the same PID first again. The reader
 receives a fresh display for the key and stays quiet on idle refreshes."
   (when (memq operation '(open move))
     (cond
+     ((and (eq operation 'move)
+           (not (equal (plist-get before :first-column) (plist-get after :first-column))))
+      (concat "First column, " (cdr (assoc (plist-get after :first-column) emacsvox-eat--top-column-names))))
      ((plist-get after :empty) (plist-get after :counts))
-     ((plist-get after :pid)
+     ((plist-get after :no-command))
+     ((or (plist-get after :pid) (plist-get after :name))
       (concat (when (eq operation 'open) (concat (plist-get after :counts) ". "))
               (emacsvox-eat--process-summary after (plist-get after :name)))))))
 

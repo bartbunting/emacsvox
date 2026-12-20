@@ -6,13 +6,16 @@
 
 (require 'emacsvox-eat-test-support)
 
-(defun emacsvox-eat-test--top (first second &optional tasks)
-  "Draw a procps top table with FIRST and SECOND below the TASKS summary."
+(defconst emacsvox-eat-test--top-header
+  "    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND")
+
+(defun emacsvox-eat-test--top (first second &optional tasks heading)
+  "Draw FIRST and SECOND below the TASKS summary and HEADING in top."
   (concat "\e[?25l\e[Htop - 10:24:52 up 2 days, 1 user, load average: 0.10, 0.11, 0.12\e[K\r\n"
           (or tasks "Tasks:  30 total,   1 running,  29 sleeping,   0 stopped,   0 zombie")
           "\e[K\r\n%Cpu(s):  0.3 us,  0.0 sy, 99.7 id\e[K\r\n"
           "MiB Mem :  1234.5 total\e[K\r\nMiB Swap:  1234.5 total\e[K\r\n\e[K\r\n"
-          "\e[7m    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND\e[m\e[K"
+          "\e[7m" (or heading emacsvox-eat-test--top-header) "\e[m\e[K"
           "\r\n" first "\e[K\r\n" second "\e[K\e[10;1H"))
 
 (defun emacsvox-eat-test--top-row (pid cpu command)
@@ -45,8 +48,43 @@
                '(:speech "/bin/worker --flag, PID 17, CPU 0.2 percent, memory 1.5 percent")
                '(:key up) (emacsvox-eat-test--top runner worker)
                '(:wait 120) '(:speech "runner, PID 26, CPU 9.8 percent, memory 1.5 percent")
+               '(:key right)
+               (emacsvox-eat-test--top (substring runner 8) "" nil (substring emacsvox-eat-test--top-header 8))
+               '(:wait 120) '(:speech "First column, User")
+               '(:key down)
+               (emacsvox-eat-test--top (substring worker 8) "" nil (substring emacsvox-eat-test--top-header 8))
+               '(:wait 120) '(:speech "worker, CPU 0.2 percent, memory 1.5 percent")
+               #'emacsvox-eat-speak-active-area
+               '(:speech "/bin/worker --flag, CPU 0.2 percent, memory 1.5 percent")
+               '(:key left) (emacsvox-eat-test--top worker other)
+               '(:wait 120) '(:speech "First column, PID")
                '(:key ?q) "\e[?25h\e[10;1H\e[Khost$ "
-               '(:wait 150) '(:speech "host$ ") '(:sent "\r\e[B\e[Aq")))))))
+               '(:wait 150) '(:speech "host$ ") '(:sent "\r\e[B\e[A\e[C\e[B\e[Dq")))))))
+
+(ert-deftest emacsvox-eat-top-scroll-visible-fields ()
+  "Follow a narrow table through to the last field and an empty viewport."
+  (let* ((header emacsvox-eat-test--top-header)
+         (first (emacsvox-eat-test--top-row 21 "12.3" "first"))
+         (second (emacsvox-eat-test--top-row 22 "2.0" "second"))
+         (narrow (emacsvox-eat-test--top (substring first 0 71) "" nil (substring header 0 71)))
+         (blank (emacsvox-eat-test--top "    " "" nil "COMMAND")))
+    (emacsvox-eat-test--replay
+     96 10
+     (list "host$ top" '(:wait 100) '(:speech "host$ top") '(:key 13)
+           narrow '(:wait 120) '(:speech "Top, 30 tasks, 1 running. PID 21, CPU 12.3 percent, memory 1.5 percent")
+           #'emacsvox-eat-speak-active-area (list :speech (string-trim (substring first 0 71)))
+           '(:key right) (emacsvox-eat-test--top (substring first 55) "" nil (substring header 55))
+           '(:wait 120) '(:speech "First column, Memory percent")
+           '(:key down) (emacsvox-eat-test--top (substring second 55) "" nil (substring header 55))
+           '(:wait 120) '(:speech "second, memory 1.5 percent")
+           '(:key right) (emacsvox-eat-test--top "second" "" nil "COMMAND")
+           '(:wait 120) '(:speech "First column, Command")
+           '(:key right) blank '(:wait 120) '(:speech "No command text visible")
+           blank '(:wait 400) '(:speech)
+           '(:key left) (emacsvox-eat-test--top "second" "" nil "COMMAND")
+           '(:wait 120) '(:speech "second")
+           '(:key up) (emacsvox-eat-test--top "first" "" nil "COMMAND")
+           '(:wait 120) '(:speech "first")))))
 
 (ert-deftest emacsvox-eat-top-only-the-first-row ()
   "Wait for a complete first row and never substitute the process below it."
