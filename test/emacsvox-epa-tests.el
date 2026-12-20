@@ -50,7 +50,6 @@
 
 (defconst emacsvox-test--epa-after-targets
   '(epa-delete-keys
-    epa-exit-buffer
     epa-mail-mode
     epa-global-mail-mode
     epa-file-disable
@@ -69,6 +68,7 @@
       (should (fboundp target))
       (should (fboundp function))
       (should (advice-member-p function target))))
+  (should (advice-member-p #'emacsvox--advice-epa-exit-buffer-around 'epa-exit-buffer))
   (dolist (target emacsvox-test--epa-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -136,21 +136,6 @@
       (nreverse events)
       '(line (icon button))))))
 
-(ert-deftest emacsvox-epa-list-feedback-is-target-aware ()
-  "Only the matching EPA key-list command produces feedback."
-  (let ((ems--interactive-fn-name 'epa-list-secret-keys)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'mode-line events))))
-      (emacsvox--advice-epa-list-keys-after)
-      (emacsvox--advice-epa-list-secret-keys-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) mode-line)))))
-
 (ert-deftest emacsvox-epa-mark-feedback-is-target-aware ()
   "EPA mark and unmark commands retain distinct auditory feedback."
   (let ((ems--interactive-fn-name 'epa-unmark-key)
@@ -165,6 +150,81 @@
      (equal
       (nreverse events)
       '(line (icon unmark-object))))))
+
+(require 'emacsvox-test-speech)
+
+(defun emacsvox-test--epa-entry (id name)
+  "Make a display row for the synthetic ID and NAME."
+  (let ((key (epg-make-key nil)))
+    (setf (epg-key-sub-key-list key)
+          (list (epg-make-sub-key 'full nil nil nil nil id nil nil))
+          (epg-key-user-id-list key) (list (epg-make-user-id nil name)))
+    key))
+
+(defmacro emacsvox-test--with-epa-list (&rest body)
+  "Run BODY with EasyPG's real list and chooser using local example names."
+  (declare (indent 0))
+  `(save-window-excursion
+     (let ((epa-keys-buffer nil)
+           ;; The chooser adds a binding to the shared map.
+           (epa-key-list-mode-map (copy-keymap epa-key-list-mode-map)))
+       (cl-letf (((symbol-function 'epg-make-context) (lambda (&rest _) 'sample))
+                 ((symbol-function 'epg-list-keys)
+                  (lambda (&rest _)
+                    (list (emacsvox-test--epa-entry "AAA" "Apple Pear")
+                          (emacsvox-test--epa-entry "BBB" "Blue Berry")))))
+         (unwind-protect (progn ,@body)
+           (when (buffer-live-p epa-keys-buffer) (kill-buffer epa-keys-buffer)))))))
+
+(ert-deftest emacsvox-epa-list-opens-once-and-reports-a-real-exit ()
+  "Do not announce a previous row, a second opening or a refused close."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-epa-list
+    (with-temp-buffer
+      (rename-buffer (generate-new-buffer-name "Fruit notes"))
+      (switch-to-buffer (current-buffer))
+      (delete-other-windows)
+      (setq-local header-line-format "Current draft")
+      (let ((draft (current-buffer)))
+        (dolist (cmd '(epa-list-secret-keys epa-list-keys))
+          (let ((out (emacsvox-test--command-output cmd)))
+            (should (eq epa-keys-buffer (window-buffer)))
+            (should (= 1 (cl-count-if (lambda (line) (string-search "/open-object." line))
+                                      (split-string (car out) "\n"))))
+            (should-not (string-search "Apple Pear" (car out)))
+            (should (string-search (buffer-name) (car out)))))
+        (let* ((command (key-binding "q"))
+               (epa-exit-buffer-function #'ignore)
+               (wire (car (emacsvox-test--command-output command))))
+          (should (eq epa-keys-buffer (window-buffer)))
+          (should-not (string-search "/close-object." wire)))
+        (let ((wire (car (emacsvox-test--command-output (key-binding "q")))))
+          (should (eq draft (window-buffer)))
+          (should (string-search "/close-object." wire))
+          (should (string-search "Fruit notes" wire))
+          (should (string-search "Current draft" wire)))))))
+
+(defun emacsvox-test--epa-choose ()
+  "Display the built-in chooser and accept immediately."
+  (interactive)
+  (let ((unread-command-events (append (kbd "C-c C-c") '(7 7))))
+    (epa--select-keys "Choose another" (list (emacsvox-test--epa-entry "DDD" "Dates Fig")))))
+
+(ert-deftest emacsvox-epa-chooser-reads-the-new-question ()
+  "Reuse a populated list and answer before the old delay would have elapsed."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-epa-list
+    (epa-list-secret-keys)
+    (forward-line)
+    (should (search-forward "Blue Berry" (pos-eol) t))
+    (pcase-let ((`(,wire ,plans ,history ,log)
+                 (emacsvox-test--command-output 'emacsvox-test--epa-choose)))
+      (dolist (output (list wire history log))
+        (should (string-search "Choose another" output))
+        (should-not (string-search "Blue Berry" output)))
+      (should (string-search "/open-object." wire))
+      (should (eq 'epa (plist-get (emacsvox-aural-concrete-plan-context (car plans))
+                                  :module))))))
 
 (provide 'emacsvox-epa-tests)
 ;;; emacsvox-epa-tests.el ends here
