@@ -776,17 +776,20 @@ only where all the words agree.  Leave the original choices intact."
 
 (defun emacsvox-advice-completion--restore-result (beg end text input &optional region)
   "Apply masks and voices from TEXT and reused INPUT to the result at BEG to END.
-For ordinary in-buffer completion, keep only shared voices for this REGION."
-  (unless (minibufferp)
-    (let ((source (emacsvox-advice-completion--voice-source text)))
-      (emacsvox-advice-completion--clear-voices beg end)
-      (emacsvox-advice-completion--restore-voices source beg end)
-      (when input (emacsvox-advice-completion--restore-input input beg end))
-      (when (or (not region) (not (eq source text)))
-        (emacsvox-advice-completion--remember-voices input beg end))
-      (when region
-        (setq emacsvox-advice-completion--region-voices
-              (and (not (eq source text)) emacsvox-advice-completion--voice-state)))))
+For ordinary completion, keep only shared voices for this REGION."
+  (let ((source (emacsvox-advice-completion--voice-source text)))
+    (emacsvox-advice-completion--clear-voices beg end)
+    (emacsvox-advice-completion--restore-voices source beg end)
+    (when input
+      ;; The prompt handles field and default masks separately.
+      (if (minibufferp)
+          (emacsvox-advice-completion--restore-typed-voices input beg end)
+        (emacsvox-advice-completion--restore-input input beg end)))
+    (when (or (not region) (not (eq source text)))
+      (emacsvox-advice-completion--remember-voices input beg end))
+    (when region
+      (setq emacsvox-advice-completion--region-voices
+            (and (not (eq source text)) emacsvox-advice-completion--voice-state))))
   (emacsvox-advice-completion--restore-choice text beg))
 
 (defun emacsvox-advice-completion--protect-replacement (original beg end text)
@@ -803,11 +806,13 @@ ORIGINAL replaces BEG through END with TEXT and strips its properties."
         (prog1 (funcall original beg end text)
           (when (< start (point))
             (emacsvox--protect-yanked-range start (point) mask))))
-    (let* ((region (and (not (minibufferp)) (not emacsvox-advice-completion--voice-state)))
+    (let* ((region (not emacsvox-advice-completion--voice-state))
            (emacsvox-advice-completion--voice-state
             (if region (or emacsvox-advice-completion--region-voices (list (current-buffer)))
               emacsvox-advice-completion--voice-state))
-           (input (and (not (minibufferp)) (< beg end) (buffer-substring beg end))))
+           (input (and (< beg end)
+                       (or (not (minibufferp)) (text-property-not-all beg end 'personality nil))
+                       (buffer-substring beg end))))
       (when input (emacsvox-advice-completion--clear-voices beg end input))
       (prog1 (funcall original beg end text)
         (emacsvox-advice-completion--restore-result beg (point) text input region)

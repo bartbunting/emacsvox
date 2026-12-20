@@ -1413,6 +1413,43 @@ Return the inserted text and both queued utterances."
           (should (= 1 (cl-count "Pick: " reports :key #'car :test #'string-prefix-p)))
           (should (= 1 (cl-count 'completion reports :key #'cadr))))))))
 
+(ert-deftest emacsvox-completion-graphical-minibuffer-choice-voices ()
+  "Tab keeps deliberate speech on the completed part of a prompt."
+  (skip-unless (display-graphic-p))
+  (dolist (kind '(single shared shared-reversed))
+    (dolist (voice '(inaudible voice-animate))
+      (ert-info ((format "%s %s" kind voice))
+        (let* ((completion-styles '(basic)) (completion-cycle-threshold nil)
+               (minibuffer-allow-text-properties nil) (unread-command-events nil)
+               (word (concat "red" (propertize "Pear" 'personality voice) "Jam"))
+               (other (concat "red" (if (eq voice 'inaudible) "Pear"
+                                      (propertize "Pear" 'personality voice)) "Pie"))
+               (items (pcase kind
+                        ('single (list word "Blue"))
+                        ('shared (list word other))
+                        (_ (list other word))))
+               answer
+               (out (emacsvox-test--command-output
+                     (lambda ()
+                       (interactive)
+                       (minibuffer-with-setup-hook
+                           (lambda ()
+                             (setq-local voice-lock-mode t)
+                             (setq unread-command-events '(9 13 7 7)))
+                         (setq answer (completing-read "Pick: " items nil nil "red"))))))
+               (run (cl-loop for record in (read (nth 2 out))
+                             thereis (cl-find "Pear" (emacsvox-aural-presentation-record-runs record)
+                                              :key #'cadr :test #'equal))))
+          (should (equal-including-properties
+                   answer (if (eq kind 'single) "redPearJam" "redPear")))
+          (should run)
+          (should (eq (emacsvox-aural-concrete-content-voice-request
+                       (emacsvox-aural-concrete-plan-content (car run)))
+                      (if (eq voice 'inaudible) 'inaudible 'animate)))
+          (if (eq voice 'inaudible)
+              (should-not (string-search "Pear" (car out)))
+            (should (string-search "Pear" (car out)))))))))
+
 (ert-deftest emacsvox-completion-graphical-single-space ()
   "Name a space inserted by completion only when it is readable."
   (skip-unless (display-graphic-p))
