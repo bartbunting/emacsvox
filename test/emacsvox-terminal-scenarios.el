@@ -85,7 +85,8 @@ STEPS receives the visible status row, or nil for the ordinary grid."
            (lambda () (execute-kbd-macro (kbd "C-e q t")))
            '(:speech "Retained terminal status: 12 percent")
            "\rProgress 25%" '(:wait 150) '(:speech)
-           "\r\e[KProgress: [ 40%] [####......]" '(:wait 950) '(:speech "40 percent")
+           "\r\e[KProgress: [ 40%] [####......]" '(:wait 150) '(:speech)
+           '(:wait 800) '(:speech "40 percent")
            "\r\e[KProgress 60%" '(:wait 100) '(:speech)
            "\r\e[KContinue? " '(:wait 1900)
            (list :speech (if status "Continue?" "Continue? ")) '(:sent "")))))
@@ -155,6 +156,34 @@ has a verified boundary for automatic speech after a multiline paste."
                     '(:key left) (table first 0 46) '(:wait 120) '(:speech "First column, PID")
                     '(:sent "\r\e[C\e[B\e[A\e[D"))))))))))
 
+(defun emacsvox-terminal-test--confirmation (replay)
+  "Check question and cancel cues with REPLAY, including review by key.
+Repainting a question must neither repeat the cue nor answer it."
+  (dolist (layout '(tmux screen))
+    (ert-info ((format "Confirmation in %s" layout))
+      (let* ((gnu (eq layout 'screen))
+             (keys (if gnu "\C-ak" "\C-bx"))
+             (bar (if gnu (format "\e[7;1H\e[K\e[8;1H\e[7m%-48s\e[m\e[1;7H" "   0 shell")
+                    "\e[8;1H[0] 0:shell*\e[K\e[1;7H"))
+             (question (if gnu "\e[7;1H\e[7mReally kill this window [y/n]\e[m"
+                         (format "\e[8;1H\e[30;43m%-48s\e[m\e[8;20H" "kill-pane 0? (y/n)")))
+             (speech (if gnu "Kill this window? y for yes, n for no."
+                       "Kill pane 0? Lowercase y for yes, n for no.")))
+        (funcall
+         replay 48 8
+         (append
+          (emacsvox-terminal-test--enter layout)
+          (list (concat "\e[?1049hhost$ " bar) '(:wait 110)
+                '(:speech "Terminal application screen entered") '(:icons open-object)
+                (list :key (aref keys 0)) (list :key (aref keys 1)) question
+                '(:wait 110) (list :speech speech)
+                (list :icons (if gnu 'ask-question 'ask-short-question))
+                question '(:wait 110) '(:speech) '(:icons)
+                (lambda () (execute-kbd-macro (kbd "C-e q b")))
+                (list :speech speech) (list :sent keys)
+                '(:key ?n) bar '(:wait 110) '(:speech "Cancelled")
+                '(:icons n-answer) '(:sent "n"))))))))
+
 (defun emacsvox-terminal-test--wrapped-output (replay)
   "Check a soft wrap on the main grid and explicit pane rows with REPLAY."
   (emacsvox-terminal-test--command
@@ -217,6 +246,7 @@ has a verified boundary for automatic speech after a multiline paste."
         `(ert-deftest ,name ()
            (,scenario ,replay))))
     '(emacsvox-terminal-test--clear
+      emacsvox-terminal-test--confirmation
       emacsvox-terminal-test--editing
       emacsvox-terminal-test--finder
       emacsvox-terminal-test--pager
