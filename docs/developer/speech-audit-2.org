@@ -47,8 +47,9 @@ The [[*Limits and acceptance][listening checks]] remain open.
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Start with
    [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][files, buffers and bookmarks]]. Revisit [[*File choosers and Ebuku][file choosers]]
-   and [[*Browse Kill Ring][Browse Kill Ring]]. Continue with [[*Partly protected fields][widget Help]], Customize and
-   explicit input feedback. Check the pending decisions for
+   and [[*Browse Kill Ring][Browse Kill Ring]]. Follow up [[*Partly protected fields][widget Help]] and [[*Customize commands][Customize]].
+   Continue with Recent Feedback, recording and explicit input
+   feedback. Check the pending decisions for
    [[*Forms records and fields][Forms filters]] and [[*EasyPG choices][EasyPG lists]] with disposable examples.
    Check [[*Archive members][Archive copy failures]] before replacing an existing file.
    Revisit the open choices for [[*Bookmark windows and prompts][bookmarks]], [[*Dired names and file operations][Dired]], [[*Editing a Dired listing][Wdired]],
@@ -638,8 +639,55 @@ surrounding words and their voices. Omit active folds. A password
 field stays masked throughout. (=bcd79eb06=)
 
 The Forms, EasyPG and widget suites passed in fresh graphical Emacs
-30.2 and 31, and with compiled Emacsvox on 31. Check dynamic widget
-Help and parent summaries separately from the value on screen.
+30.2 and 31, and with compiled Emacsvox on 31. Test Notmuch Hello
+with both a partly marked field and a wholly protected field.
+(=6754fc15e=)
+
+When a password field computed its Help from its value, moving to
+it could also put that value in Messages. Reading the log with
+=C-e a= copied it. Protect the Help on that path. Keep ordinary
+computed Help and percent signs readable on each =M-h=.
+(=02335b8cc=, =a22c1c8d9=)
+
+Converting a label to a button could change the buffer's modified
+flag and apply one voice to all its words. Keep separate voices
+and muted spans. After a jump, read the button's destination
+and leave the previous message behind. In the widget browser check a leaf,
+numeric and plain minus prefixes, and quitting. Keep the cue and
+summary together after stopping old speech. Check the field or
+button role, visibility, focus, module and the last of several fast
+moves. (=49c8891b0=, =cc968b3a4=, =418e5985a=, =90c57a5e9=)
+
+Open decisions include how much of a parent summary to read when a
+child is protected, whether to use the mapped button face for a
+plain label, and how to describe movement inside a multiline field.
+Check inline Help functions on Tab and a single reachable widget.
+
+** Customize commands
+
+Declining a group operation could still sound like a successful
+save, reset or change. Check the resulting states and actual writes.
+Exercise =S=, =s=, =r=, =R= and =E= with disposable settings.
+(=0ffadbdf0=)
+
+An option label can occur in the introductory Help line. An alias
+can be absent from the display. The option commands use the widget
+for the resolved name. (=f1d53c7ad=)
+
+Saving all options set in this session also silenced the result.
+Confirm a write once, with message speech following its setting.
+(=57698fcb7=)
+
+Following the parent group can leave the child buffer current
+inside the command. Read the group in the selected window and
+skip the movement sound at the root. (=919055b8f=)
+
+Open decisions cover group and toolbar shortcuts and sensitive
+options. Customize displays both Bookshare and Google API keys as
+ordinary text. Opening the option can put the value in speech,
+Recent Feedback and diagnostics. Test only with dummy values.
+Help and the Emacsvox settings screen already report whether
+these options are configured.
 
 ** Reading beside a protected value
 

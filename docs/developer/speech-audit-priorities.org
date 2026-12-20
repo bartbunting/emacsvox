@@ -147,8 +147,9 @@ deliberate review of folded text from a password mask.
 Recheck changes in =advice-input=, =advice-messages=,
 =speak-messages=, =widget=, =aural-history=, =aural-recent-feedback=.
 
-Check =custom=, =aural-feedback-details= and =aural-recording=.
-Follow up the [[file:speech-audit-2.org::*Forms records and fields][Forms filter]], [[file:speech-audit-2.org::*EasyPG choices][EasyPG lists]] and [[file:speech-audit-2.org::*Partly protected fields][widget Help]].
+Check =aural-feedback-details= and =aural-recording=. Follow up
+the [[file:speech-audit-2.org::*Forms records and fields][Forms filter]], [[file:speech-audit-2.org::*EasyPG choices][EasyPG lists]], [[file:speech-audit-2.org::*Partly protected fields][widget Help]] and [[file:speech-audit-2.org::*Customize commands][Customize]], including
+the two explicitly sensitive settings.
 
 ** Completion and choice
 
