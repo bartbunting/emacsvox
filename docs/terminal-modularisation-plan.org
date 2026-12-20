@@ -28,7 +28,8 @@ how marked prompts, paste echoes and progress rows affect speech.
 [[file:evidence/ghostel.org::*How the integration works][Ghostel]] now uses the same readers as EAT. The [[*Shell replies and progress][shared progress reader]]
 combines visible percentages and questions with direct program
 reports and shell results.
-The [[file:evidence/terminal-modularisation.org::*Vterm with its own keys and speech][Vterm trial]] uses real keys and speech.
+The [[file:evidence/terminal-modularisation.org::*Three terminal adapters][three terminal comparison]] adds a test-only Vterm adapter
+and a sample reader. Normal Vterm speech is unchanged.
 Listening is still open.
 
 Load [[file:../lisp/terminal/emacsvox-eat.el][emacsvox-eat]] for EAT or [[file:../lisp/terminal/emacsvox-ghostel.el][emacsvox-ghostel]] for Ghostel. Both use
@@ -94,8 +95,8 @@ For behaviour common to both terminals, add one interaction to the
 [[file:../test/emacsvox-terminal-scenarios.el][shared scenarios]] and register it in =emacsvox-terminal-test--define-suite=.
 Pass the same display updates, keys, expected speech, cues and outgoing
 bytes to each driver. Run the [[file:../test/emacsvox-eat-adapter-tests.el][EAT tests]] with =make integration-test=.
-To compare compiled adapters, run [[file:evidence/ghostel.org::*Checks for a Ghostel upgrade][make terminal-test]] with a local
-Ghostel package. It runs each emulator in a separate Emacs.
+To compare compiled adapters, run [[file:evidence/terminal-modularisation.org::*Vterm with the shared collector][make terminal-test]] with a local
+Ghostel or Vterm package, or both. It runs each emulator in a separate Emacs.
 The replays simulate layouts. Use real tmux and GNU Screen sessions
 to check timing, key bindings and focus.
 
@@ -602,8 +603,9 @@ announcement. Only extract a shared =emacsvox-terminal-*=
 helper when two adapters can use it without loading each other.
 The [[file:evidence/terminal-modularisation.org::*Vterm with its own keys and speech][second Vterm trial]] used real input, speech and review. It found
 two routes for delivering keys, competing redraw speech and missing
-concealment information. Keep that adapter experimental until a
-display can be trusted and each action has one source of feedback.
+concealment information. The [[file:evidence/terminal-modularisation.org::*Vterm with the shared collector][shared replays]] now test both key paths
+and a single owner for speech. Keep the adapter experimental until
+the display and protected input can be trusted in a live session.
 These experiments add no dependency.
 
 * Moving the libraries

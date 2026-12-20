@@ -194,12 +194,13 @@ integration-test: check-emacs
 	EMACSVOX_TEST_DEPS_DIR="$(TEST_DEPS_DIR)" \
 	$(EMACS) -Q --batch -l test/run-integration-tests.el
 
-# Optional. Supply an installed Ghostel package with a native module.
+# Compare EAT with one or both supplied native packages.
 terminal-test: bytecode-check
-	@test -n "$(GHOSTEL_DIR)" || { echo "Set GHOSTEL_DIR to your Ghostel package directory."; exit 2; }
-	@set -e; for terminal in ghostel eat; do \
+	@test -n "$(strip $(GHOSTEL_DIR) $(VTERM_DIR))" || { echo "Set GHOSTEL_DIR or VTERM_DIR to a package directory."; exit 2; }
+	@set -e; for terminal in $(if $(GHOSTEL_DIR),ghostel) $(if $(VTERM_DIR),vterm) eat; do \
 	  EMACSVOX_TEST_TERMINAL="$$terminal" EMACSVOX_TEST_DEPS_DIR="$(TEST_DEPS_DIR)" \
-	  GHOSTEL_DIR="$(GHOSTEL_DIR)" "$(EMACS)" -Q --batch -l test/run-terminal-tests.el; \
+	  GHOSTEL_DIR="$(GHOSTEL_DIR)" VTERM_DIR="$(VTERM_DIR)" \
+	  "$(EMACS)" -Q --batch -l test/run-terminal-tests.el; \
 	done
 
 .PHONY: graphical-integration-test

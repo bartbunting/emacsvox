@@ -7,6 +7,8 @@ The public entry point is still =emacsvox-eat=. The [[file:../../lisp/terminal/e
 explains where to start when changing input, a reader or speech. No
 additional terminal, interpreter or system package is required.
 See [[*What remains][what remains]] for listening and the limits of the experiments.
+The [[*Three terminal adapters][three terminal comparison]] checks the current design with a
+third renderer and an additional reader.
 
 * Completed steps
 
@@ -79,6 +81,36 @@ and review in the EAT replays. The interpreter experiment exposed a
 missing handoff for ordered output and prompt results. One change to
 presentation lets readers return both. Input, timing and review stay
 independent of the interpreter.
+
+** Three terminal adapters
+
+The [[file:../../test/emacsvox-terminal-scenarios.el][same fifteen scenarios]] now pass on EAT, Ghostel and the
+[[*Vterm with the shared collector][Vterm test adapter]]. Each renderer runs 41 replays. The same keys, speech,
+silence, cues and bytes sent back to the application are checked in
+all three. Application recognition, speech policy and review have no
+Vterm branches. The [[file:../../test/emacsvox-terminal-sample.el][sample list reader]] recognises a selection, waits for a partial
+redraw and supports explicit review in all three terminals through
+one registration.
+
+These counts compare the 52 production libraries before and after
+consolidation. They include Ghostel and eleven registered readers.
+The earlier migration figures above cover a smaller set.
+
+| Source inspection | =2bae1bbf9= | =9627afe3d= |
+|-------------------+------------+------------|
+| Lines including headers and comments | 21,123 | 21,204 |
+| Buffer-local variables and options | 144 | 144 |
+| Names directly assigned in several libraries | 0 | 0 |
+| Distinct sibling functions called by core | 83 | 71 |
+| Libraries supplying those functions | 19 | 17 |
+
+The coordinator still has many dependencies. The useful change is
+where to look when an interaction fails. The multiplexer classifies
+the change of area, the scheduler chooses the comparison screen and
+the interaction library decides which reader owns a pending key.
+The same session code handles startup, final output, cancellation
+and replacement of a process. The [[file:ghostel.org::*Checks for a Ghostel upgrade][exit checks]] include a native pipe
+that closes normally even when its child fails.
 
 ** What changed with the process reader
 
@@ -950,6 +982,47 @@ coverage of terminal controls, redraws or recovery. The guard and
 multiplexer reader remain experimental. Only the separate redraw
 fix applies in normal Vterm.
 
+** Vterm with the shared collector
+
+The [[file:../../test/emacsvox-vterm-native.el][batch experiment]] uses Vterm 20260914.1641 and a separately built
+module linked to libvterm 0.3.3. It runs without EAT or Ghostel loaded.
+The replays drive the native grid, filter and keymap, with a pipe in
+place of the shell. One additional test runs a real Vterm shell. The
+test holds back a redraw until exit and checks for the final partial
+line, followed by the warning for status 7.
+
+Three observations affected the design.
+
+- Return bypasses the usual byte encoder. The adapter observes both
+  routes and excludes replies from the terminal itself. A cursor report
+  between a letter and Return produces exactly two input events.
+- The trial takes sole responsibility for redraw speech in its own
+  buffer. The ordinary Vterm speaker still reads another grid in the
+  same Emacs. Each test removes its temporary advice on exit.
+- Replacing the prompt row after =clear= moved the marker back to
+  the beginning and repeated the prompt. Ghostel's line mode can
+  replace rows too. The [[file:../../lisp/terminal/emacsvox-eat-render.el][shared collector]] now checks the marker,
+  position and a fingerprint of up to 512 preceding characters.
+  It also releases the ordinary output boundary only on entry to an
+  alternate display. Clearing it on every repaint lost progress and
+  wrapped replies in tmux.
+
+To repeat the comparison, prepare the [[file:ghostel.org::*Checks for a Ghostel upgrade][pinned dependencies and byte-code]].
+Point each variable at a local package directory containing its native
+module. Omit either assignment to compare just that package with EAT.
+
+#+begin_src sh
+make terminal-test GHOSTEL_DIR="$GHOSTEL_DIR" VTERM_DIR="$VTERM_DIR"
+#+end_src
+
+This checks portability. The experiment knows only the controls in
+the synthetic displays. An unsupported escape, including a split
+concealment sequence, cancels pending speech and clears the retained
+view. Vterm's own buffer remains available for review. The protected
+input test supplies the boundary explicitly. It cannot establish
+automatic password detection or safe handling of arbitrary programs.
+Normal Vterm retains its existing speech and keys.
+
 ** Comparing file panels in other terminals
 
 Two temporary adapters repeated the [[*Following two file panels][initial file panel experiment]]
@@ -1071,7 +1144,8 @@ No live EAT processing changed in this correction.
 - Listen to [[*A second terminal editor][Nano]] on a search, a save question and the first word
   movement after returning to a pane. Compare the title and current
   line on launch with the shorter pane announcement.
-- The [[*Vterm with its own keys and speech][Vterm trial]] still needs reliable concealment information and
-  a way to hand speech back to the shell or application in a pane.
+- The [[*Vterm with the shared collector][Vterm trial]] needs reliable screen and concealment information,
+  protected input detection and live checks of copy mode, focus and
+  recovery before enabling the shared reader in an ordinary session.
   Emacs Term still needs evidence of cursor visibility in choosers.
   Neither experiment enables multiplexer commands in those terminals.

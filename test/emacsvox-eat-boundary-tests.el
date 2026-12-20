@@ -90,7 +90,8 @@ points.  Their shared terminal functions follow the same boundary."
         (dolist (symbol symbols)
           (when (and (symbolp symbol)
                      (or (memq symbol '(emacsvox-eat--adapter emacsvox-ghostel--adapter))
-                         (string-match-p (rx bos (or "eat-" "ghostel-")) (symbol-name symbol)))
+                         (string-match-p (rx bos (or "eat-" "ghostel-" "vterm-"))
+                                         (symbol-name symbol)))
                      ;; These are the existing aural and diagnostic identifiers.
                      (not (memq symbol '(eat-output-decision eat-separator-content
                                          eat-separator-silent-content))))
