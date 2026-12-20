@@ -31,8 +31,8 @@ replay. Use only synthetic data for speech captures.
 ** Restart checkpoint for 20 December 2026
 
 Use =git worktree list= to locate =fix/speech-audit-2=. The
-[[*How to interpret hidden content][visibility review]] started from =16d388ac6=. The merge at
-=c2e120397= includes local master through =f02a5eee3=. Check
+[[*How to interpret hidden content][visibility review]] started from =16d388ac6=. The audit branch
+continued from local master at =0b17fb3e3=. Check
 =git status --short= and compare the branch tip with master.
 Read =AGENTS.md= and run =make check-emacs=. Run
 =make bytecode-check= before starting a fresh profile and
@@ -46,7 +46,7 @@ The [[*Visibility review checks][visibility review checks]] cover the changes th
 The [[*Limits and acceptance][listening checks]] remain open.
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Start with
-   [[file:speech-audit-priorities.org::*Completion and choice][Icomplete and Fido]] in everyday speech. Continue with documents
+   [[file:speech-audit-priorities.org::*Completion and choice][Corfu and Company]] after [[*Icomplete and Fido][Icomplete and Fido]]. Continue with documents
    and communication, then development tools, navigation and settings.
    Compare actual commands with speech plans, voices, sounds, queues
    and replay. Confirm new announcements, voices, tones, icons and
@@ -2172,6 +2172,67 @@ in plain Emacs 30.2 and 31.0.90 too. Emacs can also pad short lines
 when inserting a zero-width rectangle. Leave those edits to Emacs.
 
 * Completion
+
+** Icomplete and Fido
+
+Forced completion inserted a protected buffer title in full. A later
+line review could speak the marked part. Both completion paths now
+restore the same title masks. (=dd69e5f64=)
+
+Fido's ~C-k~ could ask about an empty buffer name, fail on an empty
+file list or speak protected text in the question. It now says
+“No match” and leaves an empty prompt open. A real removal names the
+buffer or file. A refusal says “Buffer still open”. Declining the
+question keeps the usual answer feedback. Inside the input, ~C-k~
+still cuts to the end of the line. (=7ce4ba093=)
+
+The confirmation also lost directory masks during file name expansion.
+Path abbreviation kept a marked directory out of speech while its
+name remained in diagnostics. Applying the masks before pronunciation
+protects the directory and leaves the file name readable.
+(=6313853a6=)
+
+Fido could accept a choice before you heard its name. It now reads
+the prompt and first highlighted choice together. Both readers follow
+the displayed selection. Movement reads it with the item sound. Typing
+reads a changed choice, repeats a sole match and gives “No match”
+once when the list empties. Cursor motion leaves the choice quiet.
+The selected position follows the scrolled list. A rotating list
+puts the new selection first. (=0aa732037=)
+
+~RET~ in Fido and ~C-j~ in Icomplete confirm the actual choice with
+one completion sound after the prompt closes. A fast key can arrive
+before the list appears. Emacs's completion callback identifies the
+choice in both cases. Raw input and cancellation keep Close. A refused
+choice repeats “No match” when a match is required. (=9a4a56f60=)
+
+~TAB~ can complete a common prefix. ~C-M-i~ can insert a whole choice.
+Each reads the edited input with the completion sound, shortening a
+file path to its current name. With no edit, check the highlighted
+choice or report “No match”. Reading follows the destination's
+visibility. With a folded prefix, Emacs 30 can extend the fold over
+new letters that Emacs 31 leaves visible. (=371f84606=)
+
+On entering a folder or going up, the selected choice can stay at
+=./=. The default pronunciation dictionary could also remove the
+directory. Fido now names it on entry and on changes, including
+when you omit the initial directory from the input. A distinct
+choice follows. Emacs still handles the files. With
+=insert-default-directory= off, ~RET~ on a relative directory can
+finish the prompt. (=f340d386d=)
+
+A Save prompt can give a full path as the default and offer the
+same file by name alone. An explicitly marked part was masked in
+the question but audible in choices and later review. Match the
+two forms in the same directory. A file in a different folder can
+have the same name and stays readable. (=32e52e302=)
+
+Emacs 30.2 and 31.0.90 passed the 19 graphical checks in
+=test/emacsvox-icomplete-tests.el=. They feed one command at a
+time because Icomplete skips setup in a keyboard macro. They also
+cover rapid Return before the list appears.
+Listen for overlapping typing echo and choices, the completion
+sound after Return and long paths with punctuation off.
 
 ** Auditioning a voice from the list
 

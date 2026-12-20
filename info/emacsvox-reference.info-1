@@ -657,6 +657,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-hideshow:: speech-enable hideshow.
 * emacsvox-hydra:: Speech-Enable hydra.
 * emacsvox-ibuffer:: speech-enable ibuffer.
+* emacsvox-icomplete:: Speech for Icomplete and Fido.
 * emacsvox-ido:: speech-enable ido.
 * emacsvox-iedit:: Speech-enable IEDIT.
 * emacsvox-indentation:: Indentation feedback menu.

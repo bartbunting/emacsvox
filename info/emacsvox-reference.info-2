@@ -5069,7 +5069,7 @@ Speech-enable package hydra.  Convenience hydras live in
      Toggle hydra-is-helpful
 
 
-File: emacsvox-reference.info,  Node: emacsvox-ibuffer,  Next: emacsvox-ido,  Prev: emacsvox-hydra,  Up: Emacsvox Commands And Options
+File: emacsvox-reference.info,  Node: emacsvox-ibuffer,  Next: emacsvox-icomplete,  Prev: emacsvox-hydra,  Up: Emacsvox Commands And Options
 
 2.233 emacsvox-ibuffer
 ======================
@@ -5087,9 +5087,18 @@ speech-enable ibuffer.el this is an alternative to buffer-menu
      Speak information about this buffer
 
 
-File: emacsvox-reference.info,  Node: emacsvox-ido,  Next: emacsvox-iedit,  Prev: emacsvox-ibuffer,  Up: Emacsvox Commands And Options
+File: emacsvox-reference.info,  Node: emacsvox-icomplete,  Next: emacsvox-ido,  Prev: emacsvox-ibuffer,  Up: Emacsvox Commands And Options
 
-2.234 emacsvox-ido
+2.234 emacsvox-icomplete
+========================
+
+Use the choices Emacs displays in the minibuffer.  Fido also lets you
+close a buffer or delete a file from the list.
+
+
+File: emacsvox-reference.info,  Node: emacsvox-ido,  Next: emacsvox-iedit,  Prev: emacsvox-icomplete,  Up: Emacsvox Commands And Options
+
+2.235 emacsvox-ido
 ==================
 
 speech-enable ido.el This is an interesting task since most of the
@@ -5107,7 +5116,7 @@ situations.
 
 File: emacsvox-reference.info,  Node: emacsvox-iedit,  Next: emacsvox-indentation,  Prev: emacsvox-ido,  Up: Emacsvox Commands And Options
 
-2.235 emacsvox-iedit
+2.236 emacsvox-iedit
 ====================
 
 IEDIT == Edit multiple regions This module speech-enables iedit.
@@ -5115,16 +5124,16 @@ IEDIT == Edit multiple regions This module speech-enables iedit.
 
 File: emacsvox-reference.info,  Node: emacsvox-indentation,  Next: emacsvox-info,  Prev: emacsvox-iedit,  Up: Emacsvox Commands And Options
 
-2.236 emacsvox-indentation
+2.237 emacsvox-indentation
 ==========================
 
 Choose indentation feedback, timing, and shared tone volume with
 Transient.
 
-2.236.1 Emacsvox-Indentation Commands
+2.237.1 Emacsvox-Indentation Commands
 -------------------------------------
 
-2.236.1.1 emacsvox-indentation
+2.237.1.1 emacsvox-indentation
 ..............................
 
  -- Command: emacsvox-indentation (&optional arg1)
@@ -5139,7 +5148,7 @@ Transient.
      Up/down selects a control; left/right changes sections.  Shift-left/right
      adjusts Volume by five percentage points.  Space previews the indentation settings.
 
-2.236.1.2 emacsvox-indentation-tone
+2.237.1.2 emacsvox-indentation-tone
 ...................................
 
  -- Command: emacsvox-indentation-tone
@@ -5149,36 +5158,36 @@ Transient.
 
 File: emacsvox-reference.info,  Node: emacsvox-info,  Next: emacsvox-interaction,  Prev: emacsvox-indentation,  Up: Emacsvox Commands And Options
 
-2.237 emacsvox-info
+2.238 emacsvox-info
 ===================
 
 This module speech-enables the Emacs Info Reader.
 
-2.237.1 Emacsvox-Info Commands
+2.238.1 Emacsvox-Info Commands
 ------------------------------
 
-2.237.1.1 emacsvox-info-next-section
+2.238.1.1 emacsvox-info-next-section
 ....................................
 
  -- Command: emacsvox-info-next-section
 
      Move forward to next section in this node.
 
-2.237.1.2 emacsvox-info-previous-section
+2.238.1.2 emacsvox-info-previous-section
 ........................................
 
  -- Command: emacsvox-info-previous-section
 
      Move backward to previous section in this node.
 
-2.237.1.3 emacsvox-info-speak-header
+2.238.1.3 emacsvox-info-speak-header
 ....................................
 
  -- Command: emacsvox-info-speak-header
 
      Speak info header line.
 
-2.237.1.4 emacsvox-info-wizard
+2.238.1.4 emacsvox-info-wizard
 ..............................
 
  -- Command: emacsvox-info-wizard (node-spec)
@@ -5193,7 +5202,7 @@ This module speech-enables the Emacs Info Reader.
 
      (fn NODE-SPEC)
 
-2.237.2 emacsvox-info Options
+2.238.2 emacsvox-info Options
 -----------------------------
 
  -- Variable: User Option emacsvox-info-select-node-speak-chunk
@@ -5210,17 +5219,17 @@ This module speech-enables the Emacs Info Reader.
 
 File: emacsvox-reference.info,  Node: emacsvox-interaction,  Next: emacsvox-ispell,  Prev: emacsvox-info,  Up: Emacsvox Commands And Options
 
-2.238 emacsvox-interaction
+2.239 emacsvox-interaction
 ==========================
 
 Scoped typing echo, point and message feedback, and global phonetic
 controls.  Changes apply immediately; saving startup defaults is
 explicit.
 
-2.238.1 Emacsvox-Interaction Commands
+2.239.1 Emacsvox-Interaction Commands
 -------------------------------------
 
-2.238.1.1 emacsvox-interaction
+2.239.1.1 emacsvox-interaction
 ..............................
 
  -- Command: emacsvox-interaction (&optional arg1)
@@ -5230,7 +5239,7 @@ explicit.
 
 File: emacsvox-reference.info,  Node: emacsvox-ispell,  Next: emacsvox-ivy,  Prev: emacsvox-interaction,  Up: Emacsvox Commands And Options
 
-2.239 emacsvox-ispell
+2.240 emacsvox-ispell
 =====================
 
 This module speech enables ispell.  Implementation note: This is hard
@@ -5245,7 +5254,7 @@ by default, so Vertico or another active completion frontend presents
 correction choices.  IDO, Popup, and Helm remain available as explicit
 alternatives.
 
-2.239.1 emacsvox-ispell Options
+2.240.1 emacsvox-ispell Options
 -------------------------------
 
  -- Variable: User Option emacsvox-ispell-max-choices
@@ -5261,7 +5270,7 @@ alternatives.
 
 File: emacsvox-reference.info,  Node: emacsvox-ivy,  Next: emacsvox-journalctl,  Prev: emacsvox-ispell,  Up: Emacsvox Commands And Options
 
-2.240 emacsvox-ivy
+2.241 emacsvox-ivy
 ==================
 
 IVY == One More Smart Completion Technique Speech-enable ivy-style
@@ -5270,7 +5279,7 @@ completion.  This is still experimental and preliminary.
 
 File: emacsvox-reference.info,  Node: emacsvox-journalctl,  Next: emacsvox-js2,  Prev: emacsvox-ivy,  Up: Emacsvox Commands And Options
 
-2.241 emacsvox-journalctl
+2.242 emacsvox-journalctl
 =========================
 
 JOURNALCTL == SystemD Journal From emacs See
@@ -5279,7 +5288,7 @@ https://github.com/SebastianMeisel/journalctl-mode
 
 File: emacsvox-reference.info,  Node: emacsvox-js2,  Next: emacsvox-keymap,  Prev: emacsvox-journalctl,  Up: Emacsvox Commands And Options
 
-2.242 emacsvox-js2
+2.243 emacsvox-js2
 ==================
 
 JS2-mode http://js2-mode.googlecode.com/svn/trunk is a new, powerful
@@ -5288,13 +5297,13 @@ Emacs mode for working with JavaScript.  This module speech-enables js2.
 
 File: emacsvox-reference.info,  Node: emacsvox-keymap,  Next: emacsvox-kmacro,  Prev: emacsvox-js2,  Up: Emacsvox Commands And Options
 
-2.243 emacsvox-keymap
+2.244 emacsvox-keymap
 =====================
 
 This module defines the emacsvox keybindings.  Note that the <fn> key
 found on laptops is denoted <fn>
 
-2.243.1 emacsvox-keymap Options
+2.244.1 emacsvox-keymap Options
 -------------------------------
 
  -- Variable: User Option emacsvox-alt-keys
@@ -5496,7 +5505,7 @@ found on laptops is denoted <fn>
 
 File: emacsvox-reference.info,  Node: emacsvox-kmacro,  Next: emacsvox-librivox,  Prev: emacsvox-keymap,  Up: Emacsvox Commands And Options
 
-2.244 emacsvox-kmacro
+2.245 emacsvox-kmacro
 =====================
 
 Introduction speech-enables kmacro -- a kbd macro interface
@@ -5506,14 +5515,14 @@ Introduction speech-enables kmacro -- a kbd macro interface
 
 File: emacsvox-reference.info,  Node: emacsvox-librivox,  Next: emacsvox-line-cues,  Prev: emacsvox-kmacro,  Up: Emacsvox Commands And Options
 
-2.245 emacsvox-librivox
+2.246 emacsvox-librivox
 =======================
 
 LIBRIVOX == <http://www.librivox.org> -- Free Audio Books.  API Info:
 <https://librivox.org/api/info> It provides a simple Web API This module
 implements an Emacsvox Librivox client.
 
-2.245.1 Usage
+2.246.1 Usage
 -------------
 
 main entry point is command ‘emacsvox-librivox’ bound to ‘C-; l’.  This
@@ -5527,10 +5536,10 @@ prompts with the following choices:
    Search results are displayed in a Web page that provides controls for
 accessing the book.
 
-2.245.2 Emacsvox-Librivox Commands
+2.246.2 Emacsvox-Librivox Commands
 ----------------------------------
 
-2.245.2.1 emacsvox-librivox
+2.246.2.1 emacsvox-librivox
 ...........................
 
  -- Command: emacsvox-librivox (search-type)
@@ -5541,7 +5550,7 @@ accessing the book.
 
      (fn SEARCH-TYPE)
 
-2.245.2.2 emacsvox-librivox-play
+2.246.2.2 emacsvox-librivox-play
 ................................
 
  -- Command: emacsvox-librivox-play (rss-url)
@@ -5550,7 +5559,7 @@ accessing the book.
 
      (fn RSS-URL)
 
-2.245.2.3 emacsvox-librivox-search-by-author
+2.246.2.3 emacsvox-librivox-search-by-author
 ............................................
 
  -- Command: emacsvox-librivox-search-by-author (author &optional
@@ -5562,7 +5571,7 @@ accessing the book.
 
      (fn AUTHOR &optional OFFSET)
 
-2.245.2.4 emacsvox-librivox-search-by-genre
+2.246.2.4 emacsvox-librivox-search-by-genre
 ...........................................
 
  -- Command: emacsvox-librivox-search-by-genre (genre &optional offset)
@@ -5572,7 +5581,7 @@ accessing the book.
 
      (fn GENRE &optional OFFSET)
 
-2.245.2.5 emacsvox-librivox-search-by-title
+2.246.2.5 emacsvox-librivox-search-by-title
 ...........................................
 
  -- Command: emacsvox-librivox-search-by-title (title &optional offset)
@@ -5583,7 +5592,7 @@ accessing the book.
 
      (fn TITLE &optional OFFSET)
 
-2.245.3 emacsvox-librivox Options
+2.246.3 emacsvox-librivox Options
 ---------------------------------
 
  -- Variable: User Option emacsvox-librivox-local-cache
@@ -5597,15 +5606,15 @@ accessing the book.
 
 File: emacsvox-reference.info,  Node: emacsvox-line-cues,  Next: emacsvox-lispy,  Prev: emacsvox-librivox,  Up: Emacsvox Commands And Options
 
-2.246 emacsvox-line-cues
+2.247 emacsvox-line-cues
 ========================
 
 Retain preview drafts and save only owned overrides in personal rules.
 
-2.246.1 Emacsvox-Line-Cues Commands
+2.247.1 Emacsvox-Line-Cues Commands
 -----------------------------------
 
-2.246.1.1 emacsvox-line-cues-edit
+2.247.1.1 emacsvox-line-cues-edit
 .................................
 
  -- Command: emacsvox-line-cues-edit (arg1)
@@ -5615,12 +5624,12 @@ Retain preview drafts and save only owned overrides in personal rules.
 
 File: emacsvox-reference.info,  Node: emacsvox-lispy,  Next: emacsvox-lua,  Prev: emacsvox-line-cues,  Up: Emacsvox Commands And Options
 
-2.247 emacsvox-lispy
+2.248 emacsvox-lispy
 ====================
 
 LISPY == smart Navigation Of Lisp code This module speech-enables lispy.
 
-2.247.1 Overview
+2.248.1 Overview
 ----------------
 
 Lispy editing keeps delimiters balanced and Lispy navigators reliably
@@ -5638,7 +5647,7 @@ following:
 
 File: emacsvox-reference.info,  Node: emacsvox-lua,  Next: emacsvox-m-player,  Prev: emacsvox-lispy,  Up: Emacsvox Commands And Options
 
-2.248 emacsvox-lua
+2.249 emacsvox-lua
 ==================
 
 LUA == lua-mode Speech-enable lua-mode.
@@ -5646,7 +5655,7 @@ LUA == lua-mode Speech-enable lua-mode.
 
 File: emacsvox-reference.info,  Node: emacsvox-m-player,  Next: emacsvox-magit,  Prev: emacsvox-lua,  Up: Emacsvox Commands And Options
 
-2.249 emacsvox-m-player
+2.250 emacsvox-m-player
 =======================
 
 Defines an Emacsvox front-end for interacting with ‘mplayer’.  Program
@@ -5654,7 +5663,7 @@ Defines an Emacsvox front-end for interacting with ‘mplayer’.  Program
 media formats.  This module provides complete access to all ‘mplayer’
 functionality from a convenient Emacs interface.
 
-2.249.1 Usage
+2.250.1 Usage
 -------------
 
 The main entry-point is command ‘emacsvox-multimedia’ bound to ‘C-e ;’.
@@ -5672,10 +5681,10 @@ prompts for and sets the volume; When not in the ‘*M-Player*’ buffer,
 you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 ‘*M-Player*’ buffer to list ‘m-player’ keybindings.
 
-2.249.2 Emacsvox-M-Player Commands
+2.250.2 Emacsvox-M-Player Commands
 ----------------------------------
 
-2.249.2.1 emacsvox-m-player
+2.250.2.1 emacsvox-m-player
 ...........................
 
  -- Command: emacsvox-m-player (resource &optional play-list)
@@ -5688,21 +5697,21 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn RESOURCE &optional PLAY-LIST)
 
-2.249.2.2 emacsvox-m-player-add-autopan
+2.250.2.2 emacsvox-m-player-add-autopan
 .......................................
 
  -- Command: emacsvox-m-player-add-autopan
 
      Add autopan effect.
 
-2.249.2.3 emacsvox-m-player-add-autosat
+2.250.2.3 emacsvox-m-player-add-autosat
 .......................................
 
  -- Command: emacsvox-m-player-add-autosat
 
      Add ZamAutoSat (auto saturation) effect.
 
-2.249.2.4 emacsvox-m-player-add-dynamic
+2.250.2.4 emacsvox-m-player-add-dynamic
 .......................................
 
  -- Command: emacsvox-m-player-add-dynamic (file)
@@ -5711,7 +5720,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn FILE)
 
-2.249.2.5 emacsvox-m-player-add-equalizer
+2.250.2.5 emacsvox-m-player-add-equalizer
 .........................................
 
  -- Command: emacsvox-m-player-add-equalizer (&optional reset)
@@ -5722,7 +5731,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn &optional RESET)
 
-2.249.2.6 emacsvox-m-player-add-filter
+2.250.2.6 emacsvox-m-player-add-filter
 ......................................
 
  -- Command: emacsvox-m-player-add-filter (filter-name &optional edit)
@@ -5732,7 +5741,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn FILTER-NAME &optional EDIT)
 
-2.249.2.7 emacsvox-m-player-add-ladspa
+2.250.2.7 emacsvox-m-player-add-ladspa
 ......................................
 
  -- Command: emacsvox-m-player-add-ladspa
@@ -5741,7 +5750,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
      Copies  invocation string to kill-ring so it can be added easily to
      our pre-defined filters if appropriate.
 
-2.249.2.8 emacsvox-m-player-add-loop
+2.250.2.8 emacsvox-m-player-add-loop
 ....................................
 
  -- Command: emacsvox-m-player-add-loop (&optional prompt)
@@ -5750,7 +5759,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn &optional PROMPT)
 
-2.249.2.9 emacsvox-m-player-alt-src-step
+2.250.2.9 emacsvox-m-player-alt-src-step
 ........................................
 
  -- Command: emacsvox-m-player-alt-src-step (step)
@@ -5759,7 +5768,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn STEP)
 
-2.249.2.10 emacsvox-m-player-amark-add
+2.250.2.10 emacsvox-m-player-amark-add
 ......................................
 
  -- Command: emacsvox-m-player-amark-add (name &optional
@@ -5771,21 +5780,21 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn NAME &optional PROMPT-POSITION)
 
-2.249.2.11 emacsvox-m-player-amark-jump
+2.250.2.11 emacsvox-m-player-amark-jump
 .......................................
 
  -- Command: emacsvox-m-player-amark-jump
 
      Jump to AMark.
 
-2.249.2.12 emacsvox-m-player-amark-save
+2.250.2.12 emacsvox-m-player-amark-save
 .......................................
 
  -- Command: emacsvox-m-player-amark-save
 
      Save amarks.
 
-2.249.2.13 emacsvox-m-player-apply-reverb
+2.250.2.13 emacsvox-m-player-apply-reverb
 .........................................
 
  -- Command: emacsvox-m-player-apply-reverb (preset)
@@ -5796,42 +5805,42 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn PRESET)
 
-2.249.2.14 emacsvox-m-player-backward-10min
+2.250.2.14 emacsvox-m-player-backward-10min
 ...........................................
 
  -- Command: emacsvox-m-player-backward-10min
 
      Move backward ten minutes.
 
-2.249.2.15 emacsvox-m-player-backward-10s
+2.250.2.15 emacsvox-m-player-backward-10s
 .........................................
 
  -- Command: emacsvox-m-player-backward-10s
 
      Move back 10 seconds.
 
-2.249.2.16 emacsvox-m-player-backward-1min
+2.250.2.16 emacsvox-m-player-backward-1min
 ..........................................
 
  -- Command: emacsvox-m-player-backward-1min
 
      Move back 1 minute.
 
-2.249.2.17 emacsvox-m-player-balance
+2.250.2.17 emacsvox-m-player-balance
 ....................................
 
  -- Command: emacsvox-m-player-balance
 
      Set left/right balance.
 
-2.249.2.18 emacsvox-m-player-balance-channels
+2.250.2.18 emacsvox-m-player-balance-channels
 .............................................
 
  -- Command: emacsvox-m-player-balance-channels
 
      Mono to stereo.
 
-2.249.2.19 emacsvox-m-player-bind-hotkey
+2.250.2.19 emacsvox-m-player-bind-hotkey
 ........................................
 
  -- Command: emacsvox-m-player-bind-hotkey (directory key)
@@ -5840,21 +5849,21 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn DIRECTORY KEY)
 
-2.249.2.20 emacsvox-m-player-browse-history
+2.250.2.20 emacsvox-m-player-browse-history
 ...........................................
 
  -- Command: emacsvox-m-player-browse-history
 
      Create a  media history browser from media-history.
 
-2.249.2.21 emacsvox-m-player-clear-filters
+2.250.2.21 emacsvox-m-player-clear-filters
 ..........................................
 
  -- Command: emacsvox-m-player-clear-filters
 
      Clear all filters
 
-2.249.2.22 emacsvox-m-player-command
+2.250.2.22 emacsvox-m-player-command
 ....................................
 
  -- Command: emacsvox-m-player-command (key)
@@ -5863,14 +5872,14 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn KEY)
 
-2.249.2.23 emacsvox-m-player-customize
+2.250.2.23 emacsvox-m-player-customize
 ......................................
 
  -- Command: emacsvox-m-player-customize
 
      Use Customize to set MPlayer options.
 
-2.249.2.24 emacsvox-m-player-delete-filter
+2.250.2.24 emacsvox-m-player-delete-filter
 ..........................................
 
  -- Command: emacsvox-m-player-delete-filter (filter)
@@ -5879,28 +5888,28 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn FILTER)
 
-2.249.2.25 emacsvox-m-player-delete-ladspa
+2.250.2.25 emacsvox-m-player-delete-ladspa
 ..........................................
 
  -- Command: emacsvox-m-player-delete-ladspa
 
      Delete plugin from  running MPlayer.
 
-2.249.2.26 emacsvox-m-player-display-percent
+2.250.2.26 emacsvox-m-player-display-percent
 ............................................
 
  -- Command: emacsvox-m-player-display-percent
 
      Display current percentage.
 
-2.249.2.27 emacsvox-m-player-double-speed
+2.250.2.27 emacsvox-m-player-double-speed
 .........................................
 
  -- Command: emacsvox-m-player-double-speed
 
      Scale speed by 2.0
 
-2.249.2.28 emacsvox-m-player-edit-reverb
+2.250.2.28 emacsvox-m-player-edit-reverb
 ........................................
 
  -- Command: emacsvox-m-player-edit-reverb
@@ -5909,14 +5918,14 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
        You need to use mplayer built with ladspa support, and have package
        tap-reverb already installed.
 
-2.249.2.29 emacsvox-m-player-end-track
+2.250.2.29 emacsvox-m-player-end-track
 ......................................
 
  -- Command: emacsvox-m-player-end-track
 
      Move to end.
 
-2.249.2.30 emacsvox-m-player-eq-controls
+2.250.2.30 emacsvox-m-player-eq-controls
 ........................................
 
  -- Command: emacsvox-m-player-eq-controls (v)
@@ -5926,7 +5935,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn V)
 
-2.249.2.31 emacsvox-m-player-eq-preset
+2.250.2.31 emacsvox-m-player-eq-preset
 ......................................
 
  -- Command: emacsvox-m-player-eq-preset (name)
@@ -5941,35 +5950,35 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn NAME)
 
-2.249.2.32 emacsvox-m-player-faster
+2.250.2.32 emacsvox-m-player-faster
 ...................................
 
  -- Command: emacsvox-m-player-faster
 
      Speed up  playback.
 
-2.249.2.33 emacsvox-m-player-forward-10min
+2.250.2.33 emacsvox-m-player-forward-10min
 ..........................................
 
  -- Command: emacsvox-m-player-forward-10min
 
      Move forward ten minutes.
 
-2.249.2.34 emacsvox-m-player-forward-10s
+2.250.2.34 emacsvox-m-player-forward-10s
 ........................................
 
  -- Command: emacsvox-m-player-forward-10s
 
      Move forward 10 seconds.
 
-2.249.2.35 emacsvox-m-player-forward-1min
+2.250.2.35 emacsvox-m-player-forward-1min
 .........................................
 
  -- Command: emacsvox-m-player-forward-1min
 
      Move forward by 1 minute.
 
-2.249.2.36 emacsvox-m-player-from-history
+2.250.2.36 emacsvox-m-player-from-history
 .........................................
 
  -- Command: emacsvox-m-player-from-history (&optional prefix)
@@ -5981,28 +5990,28 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn &optional PREFIX)
 
-2.249.2.37 emacsvox-m-player-get-length
+2.250.2.37 emacsvox-m-player-get-length
 .......................................
 
  -- Command: emacsvox-m-player-get-length
 
      Display length of track.
 
-2.249.2.38 emacsvox-m-player-half-speed
+2.250.2.38 emacsvox-m-player-half-speed
 .......................................
 
  -- Command: emacsvox-m-player-half-speed
 
      Scale speed by 0.5.
 
-2.249.2.39 emacsvox-m-player-left-channel
+2.250.2.39 emacsvox-m-player-left-channel
 .........................................
 
  -- Command: emacsvox-m-player-left-channel
 
      Play both channels on left.
 
-2.249.2.40 emacsvox-m-player-locate-media
+2.250.2.40 emacsvox-m-player-locate-media
 .........................................
 
  -- Command: emacsvox-m-player-locate-media (pattern)
@@ -6017,7 +6026,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn PATTERN)
 
-2.249.2.41 emacsvox-m-player-loop
+2.250.2.41 emacsvox-m-player-loop
 .................................
 
  -- Command: emacsvox-m-player-loop (&optional raw)
@@ -6028,7 +6037,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn &optional RAW)
 
-2.249.2.42 emacsvox-m-player-mode
+2.250.2.42 emacsvox-m-player-mode
 .................................
 
  -- Command: emacsvox-m-player-mode
@@ -6112,35 +6121,35 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
      run, this mode runs the hook ‘emacsvox-m-player-mode-hook’, as the
      final or penultimate step during initialization.
 
-2.249.2.43 emacsvox-m-player-mode-line
+2.250.2.43 emacsvox-m-player-mode-line
 ......................................
 
  -- Command: emacsvox-m-player-mode-line
 
      Mode-line for M-Player buffers.
 
-2.249.2.44 emacsvox-m-player-next-track
+2.250.2.44 emacsvox-m-player-next-track
 .......................................
 
  -- Command: emacsvox-m-player-next-track
 
      Next track.
 
-2.249.2.45 emacsvox-m-player-pan
+2.250.2.45 emacsvox-m-player-pan
 ................................
 
  -- Command: emacsvox-m-player-pan
 
      Pan from left to right   and back  one step at a time.
 
-2.249.2.46 emacsvox-m-player-pause
+2.250.2.46 emacsvox-m-player-pause
 ..................................
 
  -- Command: emacsvox-m-player-pause
 
      Pause or unpause.
 
-2.249.2.47 emacsvox-m-player-persist-process
+2.250.2.47 emacsvox-m-player-persist-process
 ............................................
 
  -- Command: emacsvox-m-player-persist-process (&optional name)
@@ -6150,7 +6159,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn &optional NAME)
 
-2.249.2.48 emacsvox-m-player-play-rss
+2.250.2.48 emacsvox-m-player-play-rss
 .....................................
 
  -- Command: emacsvox-m-player-play-rss (rss-url)
@@ -6159,7 +6168,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn RSS-URL)
 
-2.249.2.49 emacsvox-m-player-play-tree-up
+2.250.2.49 emacsvox-m-player-play-tree-up
 .........................................
 
  -- Command: emacsvox-m-player-play-tree-up (step)
@@ -6168,28 +6177,28 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn STEP)
 
-2.249.2.50 emacsvox-m-player-pop-to-player
+2.250.2.50 emacsvox-m-player-pop-to-player
 ..........................................
 
  -- Command: emacsvox-m-player-pop-to-player
 
      Pop to m-player buffer.
 
-2.249.2.51 emacsvox-m-player-previous-track
+2.250.2.51 emacsvox-m-player-previous-track
 ...........................................
 
  -- Command: emacsvox-m-player-previous-track
 
      Previous track.
 
-2.249.2.52 emacsvox-m-player-quit
+2.250.2.52 emacsvox-m-player-quit
 .................................
 
  -- Command: emacsvox-m-player-quit
 
      Quit.
 
-2.249.2.53 emacsvox-m-player-rem-history
+2.250.2.53 emacsvox-m-player-rem-history
 ........................................
 
  -- Command: emacsvox-m-player-rem-history (url)
@@ -6198,21 +6207,21 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn URL)
 
-2.249.2.54 emacsvox-m-player-reset-options
+2.250.2.54 emacsvox-m-player-reset-options
 ..........................................
 
  -- Command: emacsvox-m-player-reset-options
 
      Reset MPlayer options.
 
-2.249.2.55 emacsvox-m-player-reset-speed
+2.250.2.55 emacsvox-m-player-reset-speed
 ........................................
 
  -- Command: emacsvox-m-player-reset-speed
 
      Reset  speed.
 
-2.249.2.56 emacsvox-m-player-restore-process
+2.250.2.56 emacsvox-m-player-restore-process
 ............................................
 
  -- Command: emacsvox-m-player-restore-process
@@ -6220,14 +6229,14 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
      Restore emacsvox-m-player-process from current buffer.
      Check first if current buffer is in emacsvox-m-player-mode.
 
-2.249.2.57 emacsvox-m-player-right-channel
+2.250.2.57 emacsvox-m-player-right-channel
 ..........................................
 
  -- Command: emacsvox-m-player-right-channel
 
      Play on right channel.
 
-2.249.2.58 emacsvox-m-player-scale-speed
+2.250.2.58 emacsvox-m-player-scale-speed
 ........................................
 
  -- Command: emacsvox-m-player-scale-speed (factor)
@@ -6236,7 +6245,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn FACTOR)
 
-2.249.2.59 emacsvox-m-player-seek-absolute
+2.250.2.59 emacsvox-m-player-seek-absolute
 ..........................................
 
  -- Command: emacsvox-m-player-seek-absolute (pos)
@@ -6246,7 +6255,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn POS)
 
-2.249.2.60 emacsvox-m-player-seek-percentage
+2.250.2.60 emacsvox-m-player-seek-percentage
 ............................................
 
  -- Command: emacsvox-m-player-seek-percentage (pos)
@@ -6255,7 +6264,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn POS)
 
-2.249.2.61 emacsvox-m-player-seek-relative
+2.250.2.61 emacsvox-m-player-seek-relative
 ..........................................
 
  -- Command: emacsvox-m-player-seek-relative (offset)
@@ -6265,35 +6274,35 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn OFFSET)
 
-2.249.2.62 emacsvox-m-player-set-clip-end
+2.250.2.62 emacsvox-m-player-set-clip-end
 .........................................
 
  -- Command: emacsvox-m-player-set-clip-end
 
      Set end of clip mark.
 
-2.249.2.63 emacsvox-m-player-set-clip-start
+2.250.2.63 emacsvox-m-player-set-clip-start
 ...........................................
 
  -- Command: emacsvox-m-player-set-clip-start
 
      Set start of clip.
 
-2.249.2.64 emacsvox-m-player-show-data
+2.250.2.64 emacsvox-m-player-show-data
 ......................................
 
  -- Command: emacsvox-m-player-show-data
 
      Display metadata after refreshing it if needed.
 
-2.249.2.65 emacsvox-m-player-show-pos
+2.250.2.65 emacsvox-m-player-show-pos
 .....................................
 
  -- Command: emacsvox-m-player-show-pos
 
      Display current position in track.
 
-2.249.2.66 emacsvox-m-player-shuffle
+2.250.2.66 emacsvox-m-player-shuffle
 ....................................
 
  -- Command: emacsvox-m-player-shuffle
@@ -6301,7 +6310,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      M-Player with shuffle turned on.
 
-2.249.2.67 emacsvox-m-player-skip-tracks
+2.250.2.67 emacsvox-m-player-skip-tracks
 ........................................
 
  -- Command: emacsvox-m-player-skip-tracks (step)
@@ -6310,7 +6319,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn STEP)
 
-2.249.2.68 emacsvox-m-player-slave-command
+2.250.2.68 emacsvox-m-player-slave-command
 ..........................................
 
  -- Command: emacsvox-m-player-slave-command (command)
@@ -6319,28 +6328,28 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn COMMAND)
 
-2.249.2.69 emacsvox-m-player-slower
+2.250.2.69 emacsvox-m-player-slower
 ...................................
 
  -- Command: emacsvox-m-player-slower
 
      Slow down playback.
 
-2.249.2.70 emacsvox-m-player-start-track
+2.250.2.70 emacsvox-m-player-start-track
 ........................................
 
  -- Command: emacsvox-m-player-start-track
 
      Move to beginning.
 
-2.249.2.71 emacsvox-m-player-store-link
+2.250.2.71 emacsvox-m-player-store-link
 .......................................
 
  -- Command: emacsvox-m-player-store-link
 
      Store an org-link to currently playing stream at current position.
 
-2.249.2.72 emacsvox-m-player-stream-info
+2.250.2.72 emacsvox-m-player-stream-info
 ........................................
 
  -- Command: emacsvox-m-player-stream-info (&optional toggle-cue)
@@ -6350,14 +6359,14 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn &optional TOGGLE-CUE)
 
-2.249.2.73 emacsvox-m-player-toggle-extrastereo
+2.250.2.73 emacsvox-m-player-toggle-extrastereo
 ...............................................
 
  -- Command: emacsvox-m-player-toggle-extrastereo
 
      Toggle application of extrastereo filter to all streams.
 
-2.249.2.74 emacsvox-m-player-url
+2.250.2.74 emacsvox-m-player-url
 ................................
 
  -- Command: emacsvox-m-player-url (url &optional playlist-p)
@@ -6369,7 +6378,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn URL &optional PLAYLIST-P)
 
-2.249.2.75 emacsvox-m-player-using-hrtf
+2.250.2.75 emacsvox-m-player-using-hrtf
 .......................................
 
  -- Command: emacsvox-m-player-using-hrtf
@@ -6377,14 +6386,14 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
      Add af resample=48000,hrtf to startup options.
      This will work if the soundcard is set to 48000.
 
-2.249.2.76 emacsvox-m-player-using-openal
+2.250.2.76 emacsvox-m-player-using-openal
 .........................................
 
  -- Command: emacsvox-m-player-using-openal
 
      Use openal.
 
-2.249.2.77 emacsvox-m-player-volume-change
+2.250.2.77 emacsvox-m-player-volume-change
 ..........................................
 
  -- Command: emacsvox-m-player-volume-change (value)
@@ -6393,14 +6402,14 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn VALUE)
 
-2.249.2.78 emacsvox-m-player-volume-down
+2.250.2.78 emacsvox-m-player-volume-down
 ........................................
 
  -- Command: emacsvox-m-player-volume-down
 
      Volume down.
 
-2.249.2.79 emacsvox-m-player-volume-set
+2.250.2.79 emacsvox-m-player-volume-set
 .......................................
 
  -- Command: emacsvox-m-player-volume-set (&optional arg)
@@ -6409,21 +6418,21 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
      (fn &optional ARG)
 
-2.249.2.80 emacsvox-m-player-volume-up
+2.250.2.80 emacsvox-m-player-volume-up
 ......................................
 
  -- Command: emacsvox-m-player-volume-up
 
      Volume up.
 
-2.249.2.81 emacsvox-m-player-write-clip
+2.250.2.81 emacsvox-m-player-write-clip
 .......................................
 
  -- Command: emacsvox-m-player-write-clip
 
      Split selected range using SoX
 
-2.249.2.82 emacsvox-multimedia
+2.250.2.82 emacsvox-multimedia
 ..............................
 
  -- Command: emacsvox-multimedia
@@ -6505,7 +6514,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
      M-,		emacsvox-m-player-set-clip-start
      M-.		emacsvox-m-player-set-clip-end
 
-2.249.3 emacsvox-m-player Options
+2.250.3 emacsvox-m-player Options
 ---------------------------------
 
  -- Variable: User Option emacsvox-m-player-clips
@@ -6535,7 +6544,7 @@ you can achieve the same by pressing ‘C-e ; v’.  Press ‘C-h b’ in the
 
 File: emacsvox-reference.info,  Node: emacsvox-magit,  Next: emacsvox-magit-commit,  Prev: emacsvox-m-player,  Up: Emacsvox Commands And Options
 
-2.250 emacsvox-magit
+2.251 emacsvox-magit
 ====================
 
 MAGIT == Git interface in Emacs git clone
@@ -6546,7 +6555,7 @@ git://github.com/magit/magit.git
 
 File: emacsvox-reference.info,  Node: emacsvox-magit-commit,  Next: emacsvox-magit-rebase,  Prev: emacsvox-magit,  Up: Emacsvox Commands And Options
 
-2.251 emacsvox-magit-commit
+2.252 emacsvox-magit-commit
 ===========================
 
 Magit commit-message feedback.  Load through 'emacsvox-magit'.  The
@@ -6555,7 +6564,7 @@ facade owns activation.
 
 File: emacsvox-reference.info,  Node: emacsvox-magit-rebase,  Next: emacsvox-magit-repositories,  Prev: emacsvox-magit-commit,  Up: Emacsvox Commands And Options
 
-2.252 emacsvox-magit-rebase
+2.253 emacsvox-magit-rebase
 ===========================
 
 Magit rebase feedback.  Load through 'emacsvox-magit'.  The facade owns
@@ -6564,7 +6573,7 @@ activation.
 
 File: emacsvox-reference.info,  Node: emacsvox-magit-repositories,  Next: emacsvox-mail-quote-settings,  Prev: emacsvox-magit-rebase,  Up: Emacsvox Commands And Options
 
-2.253 emacsvox-magit-repositories
+2.254 emacsvox-magit-repositories
 =================================
 
 Magit repository-list feedback.  Load through 'emacsvox-magit'.  The
@@ -6573,16 +6582,16 @@ facade owns activation.
 
 File: emacsvox-reference.info,  Node: emacsvox-mail-quote-settings,  Next: emacsvox-mail-quotes,  Prev: emacsvox-magit-repositories,  Up: Emacsvox Commands And Options
 
-2.254 emacsvox-mail-quote-settings
+2.255 emacsvox-mail-quote-settings
 ==================================
 
 One depth per draft.  A session choice must be able to restore the
 shared sound even when a personal rule gives one reader its own voice.
 
-2.254.1 Emacsvox-Mail-Quote-Settings Commands
+2.255.1 Emacsvox-Mail-Quote-Settings Commands
 ---------------------------------------------
 
-2.254.1.1 emacsvox-mail-quote-settings
+2.255.1.1 emacsvox-mail-quote-settings
 ......................................
 
  -- Command: emacsvox-mail-quote-settings
@@ -6594,7 +6603,7 @@ shared sound even when a personal rule gives one reader its own voice.
 
 File: emacsvox-reference.info,  Node: emacsvox-mail-quotes,  Next: emacsvox-make-mode,  Prev: emacsvox-mail-quote-settings,  Up: Emacsvox Commands And Options
 
-2.255 emacsvox-mail-quotes
+2.256 emacsvox-mail-quotes
 ==========================
 
 Capture depth in the speech copy.  Gnus assigns colours to the prefixes
@@ -6604,7 +6613,7 @@ Neither reliably identifies how far back a reply goes.
 
 File: emacsvox-reference.info,  Node: emacsvox-make-mode,  Next: emacsvox-man,  Prev: emacsvox-mail-quotes,  Up: Emacsvox Commands And Options
 
-2.256 emacsvox-make-mode
+2.257 emacsvox-make-mode
 ========================
 
 This module speech enables make-mode
@@ -6612,22 +6621,22 @@ This module speech enables make-mode
 
 File: emacsvox-reference.info,  Node: emacsvox-man,  Next: emacsvox-marginalia,  Prev: emacsvox-make-mode,  Up: Emacsvox Commands And Options
 
-2.257 emacsvox-man
+2.258 emacsvox-man
 ==================
 
 Provide additional advice to man-mode
 
-2.257.1 Emacsvox-Man Commands
+2.258.1 Emacsvox-Man Commands
 -----------------------------
 
-2.257.1.1 emacsvox-man-browse-man-page
+2.258.1.1 emacsvox-man-browse-man-page
 ......................................
 
  -- Command: emacsvox-man-browse-man-page
 
      Browse the man page -read it a paragraph at a time
 
-2.257.1.2 emacsvox-man-speak-this-section
+2.258.1.2 emacsvox-man-speak-this-section
 .........................................
 
  -- Command: emacsvox-man-speak-this-section
@@ -6637,7 +6646,7 @@ Provide additional advice to man-mode
 
 File: emacsvox-reference.info,  Node: emacsvox-marginalia,  Next: emacsvox-markdown,  Prev: emacsvox-man,  Up: Emacsvox Commands And Options
 
-2.258 emacsvox-marginalia
+2.259 emacsvox-marginalia
 =========================
 
 MARGINALIA == Rich annotations for completion candidates.  Marginalia
@@ -6649,7 +6658,7 @@ faces to voice personalities.
 
 File: emacsvox-reference.info,  Node: emacsvox-markdown,  Next: emacsvox-maths,  Prev: emacsvox-marginalia,  Up: Emacsvox Commands And Options
 
-2.259 emacsvox-markdown
+2.260 emacsvox-markdown
 =======================
 
 Speech-enables markdown-mode with smart heading and structure
@@ -6666,10 +6675,10 @@ footnotes, horizontal rules, HTML comments, and escaped characters.
    Keybindings (active in markdown-mode): - C-c C-s h: Speak current
 heading with level - C-c C-s r: Toggle reading mode
 
-2.259.1 Emacsvox-Markdown Commands
+2.260.1 Emacsvox-Markdown Commands
 ----------------------------------
 
-2.259.1.1 emacsvox-markdown-reading-mode
+2.260.1.1 emacsvox-markdown-reading-mode
 ........................................
 
  -- Command: emacsvox-markdown-reading-mode (&optional arg)
@@ -6682,14 +6691,14 @@ heading with level - C-c C-s r: Toggle reading mode
 
      (fn &optional ARG)
 
-2.259.1.2 emacsvox-markdown-speak-heading
+2.260.1.2 emacsvox-markdown-speak-heading
 .........................................
 
  -- Command: emacsvox-markdown-speak-heading
 
      Speak the current heading with level information.
 
-2.259.2 emacsvox-markdown Options
+2.260.2 emacsvox-markdown Options
 ---------------------------------
 
  -- Variable: User Option emacsvox-markdown-auto-reading-mode
@@ -6703,16 +6712,16 @@ heading with level - C-c C-s r: Toggle reading mode
 
 File: emacsvox-reference.info,  Node: emacsvox-maths,  Next: emacsvox-mermaid,  Prev: emacsvox-markdown,  Up: Emacsvox Commands And Options
 
-2.260 emacsvox-maths
+2.261 emacsvox-maths
 ====================
 
-2.260.1 Setup
+2.261.1 Setup
 -------------
 
 Do not try what follows until you have read js/node/README.org and
 successfully set up nvm (Node Version Manager) as described there.
 
-2.260.2 Technical Overview
+2.261.2 Technical Overview
 --------------------------
 
 Spoken mathematics on the emacsvox audio desktop.  Use a NodeJS based
@@ -6748,24 +6757,24 @@ It is also displayed in a special buffer *Spoken Math*.  That buffer
 holds all previously generated output, And Emacs commands forward-page
 and backward-page can be used to move through each chunk of output.
 
-2.260.3 Emacsvox-Maths Commands
+2.261.3 Emacsvox-Maths Commands
 -------------------------------
 
-2.260.3.1 emacsvox-maths-depth
+2.261.3.1 emacsvox-maths-depth
 ..............................
 
  -- Command: emacsvox-maths-depth
 
      Move depth in current Math expression. (auto-generated)
 
-2.260.3.2 emacsvox-maths-down
+2.261.3.2 emacsvox-maths-down
 .............................
 
  -- Command: emacsvox-maths-down
 
      Move down in current Math expression. (auto-generated)
 
-2.260.3.3 emacsvox-maths-enter
+2.261.3.3 emacsvox-maths-enter
 ..............................
 
  -- Command: emacsvox-maths-enter (latex)
@@ -6775,56 +6784,56 @@ and backward-page can be used to move through each chunk of output.
 
      (fn LATEX)
 
-2.260.3.4 emacsvox-maths-enter-guess
+2.261.3.4 emacsvox-maths-enter-guess
 ....................................
 
  -- Command: emacsvox-maths-enter-guess
 
      Send the guessed  LaTeX expression to Maths server.
 
-2.260.3.5 emacsvox-maths-flush-output
+2.261.3.5 emacsvox-maths-flush-output
 .....................................
 
  -- Command: emacsvox-maths-flush-output
 
      Flush client buffer if things go out of sync.
 
-2.260.3.6 emacsvox-maths-left
+2.261.3.6 emacsvox-maths-left
 .............................
 
  -- Command: emacsvox-maths-left
 
      Move left in current Math expression. (auto-generated)
 
-2.260.3.7 emacsvox-maths-restart
+2.261.3.7 emacsvox-maths-restart
 ................................
 
  -- Command: emacsvox-maths-restart
 
      Restart Node math-server if running. Otherwise starts a new one.
 
-2.260.3.8 emacsvox-maths-right
+2.261.3.8 emacsvox-maths-right
 ..............................
 
  -- Command: emacsvox-maths-right
 
      Move right in current Math expression. (auto-generated)
 
-2.260.3.9 emacsvox-maths-root
+2.261.3.9 emacsvox-maths-root
 .............................
 
  -- Command: emacsvox-maths-root
 
      Move root in current Math expression. (auto-generated)
 
-2.260.3.10 emacsvox-maths-shutdown
+2.261.3.10 emacsvox-maths-shutdown
 ..................................
 
  -- Command: emacsvox-maths-shutdown
 
      Shutdown client and server processes.
 
-2.260.3.11 emacsvox-maths-speak-alt
+2.261.3.11 emacsvox-maths-speak-alt
 ...................................
 
  -- Command: emacsvox-maths-speak-alt
@@ -6832,7 +6841,7 @@ and backward-page can be used to move through each chunk of output.
      Speak alt text as Maths.
      For use on Wikipedia pages  for example.
 
-2.260.3.12 emacsvox-maths-spoken-mode
+2.261.3.12 emacsvox-maths-spoken-mode
 .....................................
 
  -- Command: emacsvox-maths-spoken-mode
@@ -6858,21 +6867,21 @@ and backward-page can be used to move through each chunk of output.
      run, this mode runs the hook ‘emacsvox-maths-spoken-mode-hook’, as the
      final or penultimate step during initialization.
 
-2.260.3.13 emacsvox-maths-start
+2.261.3.13 emacsvox-maths-start
 ...............................
 
  -- Command: emacsvox-maths-start
 
      Start Maths server bridge.
 
-2.260.3.14 emacsvox-maths-switch-to-output
+2.261.3.14 emacsvox-maths-switch-to-output
 ..........................................
 
  -- Command: emacsvox-maths-switch-to-output
 
      Switch to output buffer.
 
-2.260.3.15 emacsvox-maths-up
+2.261.3.15 emacsvox-maths-up
 ............................
 
  -- Command: emacsvox-maths-up
@@ -6882,7 +6891,7 @@ and backward-page can be used to move through each chunk of output.
 
 File: emacsvox-reference.info,  Node: emacsvox-mermaid,  Next: emacsvox-message,  Prev: emacsvox-maths,  Up: Emacsvox Commands And Options
 
-2.261 emacsvox-mermaid
+2.262 emacsvox-mermaid
 ======================
 
 Experimental flowchart explorer using Mermaid's pinned v13 language
@@ -6891,45 +6900,45 @@ parser.  Run 'make mermaid-deps' once with Node 20 or newer, then invoke
 Parsing is asynchronous.  All navigation uses a local graph snapshot.
 No renderer, browser, source callbacks or Omnivox changes are involved.
 
-2.261.1 Emacsvox-Mermaid Commands
+2.262.1 Emacsvox-Mermaid Commands
 ---------------------------------
 
-2.261.1.1 emacsvox-mermaid-all
+2.262.1.1 emacsvox-mermaid-all
 ..............................
 
  -- Command: emacsvox-mermaid-all
 
      Browse all nodes and groups, including disconnected components.
 
-2.261.1.2 emacsvox-mermaid-back
+2.262.1.2 emacsvox-mermaid-back
 ...............................
 
  -- Command: emacsvox-mermaid-back
 
      Restore the previous node, section and connection selection.
 
-2.261.1.3 emacsvox-mermaid-browse-explanation
+2.262.1.3 emacsvox-mermaid-browse-explanation
 .............................................
 
  -- Command: emacsvox-mermaid-browse-explanation
 
      Browse the explanation and expand individual paths without moving the explorer.
 
-2.261.1.4 emacsvox-mermaid-connections
+2.262.1.4 emacsvox-mermaid-connections
 ......................................
 
  -- Command: emacsvox-mermaid-connections
 
      Return to the combined connection list, outgoing first.
 
-2.261.1.5 emacsvox-mermaid-current
+2.262.1.5 emacsvox-mermaid-current
 ..................................
 
  -- Command: emacsvox-mermaid-current
 
      Speak the current node, its shape, connections and group membership.
 
-2.261.1.6 emacsvox-mermaid-explain
+2.262.1.6 emacsvox-mermaid-explain
 ..................................
 
  -- Command: emacsvox-mermaid-explain
@@ -6940,7 +6949,7 @@ No renderer, browser, source callbacks or Omnivox changes are involved.
      directions, bounded by ‘emacsvox-mermaid-explanation-path-limit’.  Use the
      connection speech limit when naming branches.
 
-2.261.1.7 emacsvox-mermaid-explore
+2.262.1.7 emacsvox-mermaid-explore
 ..................................
 
  -- Command: emacsvox-mermaid-explore
@@ -6949,56 +6958,56 @@ No renderer, browser, source callbacks or Omnivox changes are involved.
      Supports flowcharts through an optional, pinned Mermaid v13 alpha parser.
      Install it once with ‘make mermaid-deps’ in the Emacsvox checkout.
 
-2.261.1.8 emacsvox-mermaid-find
+2.262.1.8 emacsvox-mermaid-find
 ...............................
 
  -- Command: emacsvox-mermaid-find
 
      Find a node or group by label or ID using completion.
 
-2.261.1.9 emacsvox-mermaid-find-filtered
+2.262.1.9 emacsvox-mermaid-find-filtered
 ........................................
 
  -- Command: emacsvox-mermaid-find-filtered
 
      Choose a structural filter, then find a matching node or group.
 
-2.261.1.10 emacsvox-mermaid-follow
+2.262.1.10 emacsvox-mermaid-follow
 ..................................
 
  -- Command: emacsvox-mermaid-follow
 
      Follow the selected relation or open the selected node or group.
 
-2.261.1.11 emacsvox-mermaid-help
+2.262.1.11 emacsvox-mermaid-help
 ................................
 
  -- Command: emacsvox-mermaid-help
 
      Explain the explorer’s navigation and snapshot behaviour.
 
-2.261.1.12 emacsvox-mermaid-incoming
+2.262.1.12 emacsvox-mermaid-incoming
 ....................................
 
  -- Command: emacsvox-mermaid-incoming
 
      Summarize incoming connections and select the first without following it.
 
-2.261.1.13 emacsvox-mermaid-left
+2.262.1.13 emacsvox-mermaid-left
 ................................
 
  -- Command: emacsvox-mermaid-left
 
      Follow the sole incoming connection, or choose and follow an incoming item.
 
-2.261.1.14 emacsvox-mermaid-members
+2.262.1.14 emacsvox-mermaid-members
 ...................................
 
  -- Command: emacsvox-mermaid-members
 
      Browse the members of the current group.
 
-2.261.1.15 emacsvox-mermaid-mode
+2.262.1.15 emacsvox-mermaid-mode
 ................................
 
  -- Command: emacsvox-mermaid-mode
@@ -7046,7 +7055,7 @@ No renderer, browser, source callbacks or Omnivox changes are involved.
      <right>		emacsvox-mermaid-right
      <up>		emacsvox-mermaid-previous
 
-2.261.1.16 emacsvox-mermaid-next
+2.262.1.16 emacsvox-mermaid-next
 ................................
 
  -- Command: emacsvox-mermaid-next (&optional previous)
@@ -7055,56 +7064,56 @@ No renderer, browser, source callbacks or Omnivox changes are involved.
 
      (fn &optional PREVIOUS)
 
-2.261.1.17 emacsvox-mermaid-outgoing
+2.262.1.17 emacsvox-mermaid-outgoing
 ....................................
 
  -- Command: emacsvox-mermaid-outgoing
 
      Summarize outgoing connections and select the first without following it.
 
-2.261.1.18 emacsvox-mermaid-overview
+2.262.1.18 emacsvox-mermaid-overview
 ....................................
 
  -- Command: emacsvox-mermaid-overview
 
      Speak the diagram’s title, description and graph counts.
 
-2.261.1.19 emacsvox-mermaid-panel-activate
+2.262.1.19 emacsvox-mermaid-panel-activate
 ..........................................
 
  -- Command: emacsvox-mermaid-panel-activate
 
      Expand an explanation path or follow the next route step.
 
-2.261.1.20 emacsvox-mermaid-panel-back
+2.262.1.20 emacsvox-mermaid-panel-back
 ......................................
 
  -- Command: emacsvox-mermaid-panel-back
 
      Retrace one step followed through this route.
 
-2.261.1.21 emacsvox-mermaid-panel-current
+2.262.1.21 emacsvox-mermaid-panel-current
 .........................................
 
  -- Command: emacsvox-mermaid-panel-current
 
      Speak the selected explanation row or route step.
 
-2.261.1.22 emacsvox-mermaid-panel-expand
+2.262.1.22 emacsvox-mermaid-panel-expand
 ........................................
 
  -- Command: emacsvox-mermaid-panel-expand
 
      Extend only the selected explanation path, preserving global speech limits.
 
-2.261.1.23 emacsvox-mermaid-panel-help
+2.262.1.23 emacsvox-mermaid-panel-help
 ......................................
 
  -- Command: emacsvox-mermaid-panel-help
 
      Explain the companion buffer’s controls.
 
-2.261.1.24 emacsvox-mermaid-panel-mode
+2.262.1.24 emacsvox-mermaid-panel-mode
 ......................................
 
  -- Command: emacsvox-mermaid-panel-mode
@@ -7139,7 +7148,7 @@ No renderer, browser, source callbacks or Omnivox changes are involved.
      <right>		emacsvox-mermaid-panel-activate
      <up>		emacsvox-mermaid-panel-previous
 
-2.261.1.25 emacsvox-mermaid-panel-next
+2.262.1.25 emacsvox-mermaid-panel-next
 ......................................
 
  -- Command: emacsvox-mermaid-panel-next (&optional previous)
@@ -7148,14 +7157,14 @@ No renderer, browser, source callbacks or Omnivox changes are involved.
 
      (fn &optional PREVIOUS)
 
-2.261.1.26 emacsvox-mermaid-panel-previous
+2.262.1.26 emacsvox-mermaid-panel-previous
 ..........................................
 
  -- Command: emacsvox-mermaid-panel-previous
 
      Browse the preceding explanation row or route step.
 
-2.261.1.27 emacsvox-mermaid-panel-step
+2.262.1.27 emacsvox-mermaid-panel-step
 ......................................
 
  -- Command: emacsvox-mermaid-panel-step (&optional back)
@@ -7164,42 +7173,42 @@ No renderer, browser, source callbacks or Omnivox changes are involved.
 
      (fn &optional BACK)
 
-2.261.1.28 emacsvox-mermaid-parent
+2.262.1.28 emacsvox-mermaid-parent
 ..................................
 
  -- Command: emacsvox-mermaid-parent
 
      Visit a containing group, selecting the member being left.
 
-2.261.1.29 emacsvox-mermaid-previous
+2.262.1.29 emacsvox-mermaid-previous
 ....................................
 
  -- Command: emacsvox-mermaid-previous
 
      Select the previous relation without following it.
 
-2.261.1.30 emacsvox-mermaid-quit
+2.262.1.30 emacsvox-mermaid-quit
 ................................
 
  -- Command: emacsvox-mermaid-quit
 
      Dismiss the explorer with the standard close cue and destination feedback.
 
-2.261.1.31 emacsvox-mermaid-refresh
+2.262.1.31 emacsvox-mermaid-refresh
 ...................................
 
  -- Command: emacsvox-mermaid-refresh
 
      Parse the marked source again, preserving the current node if it remains.
 
-2.261.1.32 emacsvox-mermaid-right
+2.262.1.32 emacsvox-mermaid-right
 .................................
 
  -- Command: emacsvox-mermaid-right
 
      Follow the sole outgoing connection, or choose and follow an outgoing item.
 
-2.261.1.33 emacsvox-mermaid-route
+2.262.1.33 emacsvox-mermaid-route
 .................................
 
  -- Command: emacsvox-mermaid-route (&optional destination)
@@ -7210,21 +7219,21 @@ No renderer, browser, source callbacks or Omnivox changes are involved.
 
      (fn &optional DESTINATION)
 
-2.261.1.34 emacsvox-mermaid-source
+2.262.1.34 emacsvox-mermaid-source
 ..................................
 
  -- Command: emacsvox-mermaid-source
 
      Visit the current node’s source, refusing stale source offsets.
 
-2.261.1.35 emacsvox-mermaid-where
+2.262.1.35 emacsvox-mermaid-where
 .................................
 
  -- Command: emacsvox-mermaid-where
 
      Speak the current node, group context, section and selected connection.
 
-2.261.2 emacsvox-mermaid Options
+2.262.2 emacsvox-mermaid Options
 --------------------------------
 
  -- Variable: User Option emacsvox-mermaid-connection-speech-limit
@@ -7273,15 +7282,15 @@ No renderer, browser, source callbacks or Omnivox changes are involved.
 
 File: emacsvox-reference.info,  Node: emacsvox-message,  Next: emacsvox-mines,  Prev: emacsvox-mermaid,  Up: Emacsvox Commands And Options
 
-2.262 emacsvox-message
+2.263 emacsvox-message
 ======================
 
 advice for posting message commands
 
-2.262.1 Emacsvox-Message Commands
+2.263.1 Emacsvox-Message Commands
 ---------------------------------
 
-2.262.1.1 emacsvox-message-speak-compose-status
+2.263.1.1 emacsvox-message-speak-compose-status
 ...............................................
 
  -- Command: emacsvox-message-speak-compose-status
@@ -7291,7 +7300,7 @@ advice for posting message commands
 
 File: emacsvox-reference.info,  Node: emacsvox-mines,  Next: emacsvox-mu4e,  Prev: emacsvox-message,  Up: Emacsvox Commands And Options
 
-2.263 emacsvox-mines
+2.264 emacsvox-mines
 ====================
 
 MINES == Minesweeper game in emacs.  The game itself provides a fully
@@ -7312,24 +7321,24 @@ related cells -- neighbors are read left-to-right, top-to-bottom.
 Moving to the left/right edge of the board produces an appropriate
 auditory icon.
 
-2.263.1 Emacsvox-Mines Commands
+2.264.1 Emacsvox-Mines Commands
 -------------------------------
 
-2.263.1.1 emacsvox-mines-beginning-of-row
+2.264.1.1 emacsvox-mines-beginning-of-row
 .........................................
 
  -- Command: emacsvox-mines-beginning-of-row
 
      Move to beginning of row
 
-2.263.1.2 emacsvox-mines-end-of-row
+2.264.1.2 emacsvox-mines-end-of-row
 ...................................
 
  -- Command: emacsvox-mines-end-of-row
 
      Move to end of row
 
-2.263.1.3 emacsvox-mines-goto
+2.264.1.3 emacsvox-mines-goto
 .............................
 
  -- Command: emacsvox-mines-goto (index)
@@ -7338,7 +7347,7 @@ auditory icon.
 
      (fn INDEX)
 
-2.263.1.4 emacsvox-mines-jump-to-uncovered-cell
+2.264.1.4 emacsvox-mines-jump-to-uncovered-cell
 ...............................................
 
  -- Command: emacsvox-mines-jump-to-uncovered-cell (from-beginning)
@@ -7348,35 +7357,35 @@ auditory icon.
 
      (fn FROM-BEGINNING)
 
-2.263.1.5 emacsvox-mines-speak-board
+2.264.1.5 emacsvox-mines-speak-board
 ....................................
 
  -- Command: emacsvox-mines-speak-board
 
      Speak the board.
 
-2.263.1.6 emacsvox-mines-speak-cell
+2.264.1.6 emacsvox-mines-speak-cell
 ...................................
 
  -- Command: emacsvox-mines-speak-cell
 
      Speak current cell.
 
-2.263.1.7 emacsvox-mines-speak-mark-count
+2.264.1.7 emacsvox-mines-speak-mark-count
 .........................................
 
  -- Command: emacsvox-mines-speak-mark-count
 
      Count and speak number of marks.
 
-2.263.1.8 emacsvox-mines-speak-neighbors
+2.264.1.8 emacsvox-mines-speak-neighbors
 ........................................
 
  -- Command: emacsvox-mines-speak-neighbors
 
      Speak neighboring cells in sorted order.
 
-2.263.1.9 emacsvox-mines-speak-uncovered-count
+2.264.1.9 emacsvox-mines-speak-uncovered-count
 ..............................................
 
  -- Command: emacsvox-mines-speak-uncovered-count
@@ -7386,7 +7395,7 @@ auditory icon.
 
 File: emacsvox-reference.info,  Node: emacsvox-mu4e,  Next: emacsvox-muggles-core,  Prev: emacsvox-mines,  Up: Emacsvox Commands And Options
 
-2.264 emacsvox-mu4e
+2.265 emacsvox-mu4e
 ===================
 
 MU4E == mu4e: an Emacs front-end for the mu mail indexer/searcher.  This
@@ -7398,17 +7407,17 @@ covers the four main mu4e views: - Main view (dashboard) - Headers view
 
 File: emacsvox-reference.info,  Node: emacsvox-muggles-core,  Next: emacsvox-muggles-ui,  Prev: emacsvox-mu4e,  Up: Emacsvox Commands And Options
 
-2.265 emacsvox-muggles-core
+2.266 emacsvox-muggles-core
 ===========================
 
 Registration does not load a collection or install keys.  Session
 choices override configured defaults and legacy collection requests.
 Direct M-x entry remains available when managed bindings are disabled.
 
-2.265.1 Emacsvox-Muggles-Core Commands
+2.266.1 Emacsvox-Muggles-Core Commands
 --------------------------------------
 
-2.265.1.1 emacsvox-muggles-disable
+2.266.1.1 emacsvox-muggles-disable
 ..................................
 
  -- Command: emacsvox-muggles-disable (id)
@@ -7418,7 +7427,7 @@ Direct M-x entry remains available when managed bindings are disabled.
 
      (fn ID)
 
-2.265.1.2 emacsvox-muggles-enable
+2.266.1.2 emacsvox-muggles-enable
 .................................
 
  -- Command: emacsvox-muggles-enable (id)
@@ -7429,14 +7438,14 @@ Direct M-x entry remains available when managed bindings are disabled.
 
      (fn ID)
 
-2.265.1.3 emacsvox-muggles-info-summary/body
+2.266.1.3 emacsvox-muggles-info-summary/body
 ............................................
 
  -- Command: emacsvox-muggles-info-summary/body
 
      Open the Info navigation menu in an Info buffer.
 
-2.265.1.4 emacsvox-muggles-navigate/body
+2.266.1.4 emacsvox-muggles-navigate/body
 ........................................
 
  -- Command: emacsvox-muggles-navigate/body
@@ -7444,7 +7453,7 @@ Direct M-x entry remains available when managed bindings are disabled.
      Enter repeatable text navigation, moving down one line.
      Hydra is required.  Managed entry keys are optional.
 
-2.265.1.5 emacsvox-muggles-org-nav/body
+2.266.1.5 emacsvox-muggles-org-nav/body
 .......................................
 
  -- Command: emacsvox-muggles-org-nav/body
@@ -7452,7 +7461,7 @@ Direct M-x entry remains available when managed bindings are disabled.
      Navigate and speak Org headings.  Managed entry keys are optional.
      Load the optional Org navigation library on first use.  Hydra is required.
 
-2.265.1.6 emacsvox-muggles-org-table/body
+2.266.1.6 emacsvox-muggles-org-table/body
 .........................................
 
  -- Command: emacsvox-muggles-org-table/body
@@ -7460,7 +7469,7 @@ Direct M-x entry remains available when managed bindings are disabled.
      Edit and speak native Org table fields.  Hydra is required.
      Native movement may realign or extend the table.
 
-2.265.1.7 emacsvox-muggles-outliner/body
+2.266.1.7 emacsvox-muggles-outliner/body
 ........................................
 
  -- Command: emacsvox-muggles-outliner/body
@@ -7468,21 +7477,21 @@ Direct M-x entry remains available when managed bindings are disabled.
      Navigate and fold outlines, enabling Outline minor mode.
      Hydra is required.  Exit preserves Outline mode and completed folds.
 
-2.265.1.8 emacsvox-muggles-save
+2.266.1.8 emacsvox-muggles-save
 ...............................
 
  -- Command: emacsvox-muggles-save
 
      Save explicit session choices through Customize, preserving other entries.
 
-2.265.1.9 emacsvox-muggles-smartparens/body
+2.266.1.9 emacsvox-muggles-smartparens/body
 ...........................................
 
  -- Command: emacsvox-muggles-smartparens/body
 
      Edit balanced expressions with Smartparens mode already enabled.
 
-2.265.1.10 emacsvox-muggles-status
+2.266.1.10 emacsvox-muggles-status
 ..................................
 
  -- Command: emacsvox-muggles-status (id)
@@ -7492,7 +7501,7 @@ Direct M-x entry remains available when managed bindings are disabled.
 
      (fn ID)
 
-2.265.1.11 emacsvox-muggles-view/body
+2.266.1.11 emacsvox-muggles-view/body
 .....................................
 
  -- Command: emacsvox-muggles-view/body
@@ -7500,14 +7509,14 @@ Direct M-x entry remains available when managed bindings are disabled.
      Use View navigation and reading without enabling View mode.
      Hydra is required.  Managed entry keys are optional.
 
-2.265.1.12 emacsvox-muggles-yank-pop/body
+2.266.1.12 emacsvox-muggles-yank-pop/body
 .........................................
 
  -- Command: emacsvox-muggles-yank-pop/body
 
      Browse repeatable yank commands without inserting text.
 
-2.265.2 emacsvox-muggles-core Options
+2.266.2 emacsvox-muggles-core Options
 -------------------------------------
 
  -- Variable: User Option emacsvox-muggles-preferences
@@ -7529,16 +7538,16 @@ Direct M-x entry remains available when managed bindings are disabled.
 
 File: emacsvox-reference.info,  Node: emacsvox-muggles-ui,  Next: emacsvox-multiple-cursors,  Prev: emacsvox-muggles-core,  Up: Emacsvox Commands And Options
 
-2.266 emacsvox-muggles-ui
+2.267 emacsvox-muggles-ui
 =========================
 
 Inspect converted Muggles without loading their optional libraries.
 Session actions and explicit Customize saving retain the selected row.
 
-2.266.1 Emacsvox-Muggles-Ui Commands
+2.267.1 Emacsvox-Muggles-Ui Commands
 ------------------------------------
 
-2.266.1.1 emacsvox-muggles-browse
+2.267.1.1 emacsvox-muggles-browse
 .................................
 
  -- Command: emacsvox-muggles-browse
@@ -7548,7 +7557,7 @@ Session actions and explicit Customize saving retain the selected row.
      change its session choice, r runs it in the captured source, and W saves all
      session choices through Customize.  q keeps changes and returns.
 
-2.266.1.2 emacsvox-muggles-ui-details
+2.267.1.2 emacsvox-muggles-ui-details
 .....................................
 
  -- Command: emacsvox-muggles-ui-details
@@ -7556,7 +7565,7 @@ Session actions and explicit Customize saving retain the selected row.
      Explain the selected Muggle, its state, entry key and explicit actions.
      Help changes no settings; q returns to the exact list row and column.
 
-2.266.1.3 emacsvox-muggles-ui-disable
+2.267.1.3 emacsvox-muggles-ui-disable
 .....................................
 
  -- Command: emacsvox-muggles-ui-disable
@@ -7564,7 +7573,7 @@ Session actions and explicit Customize saving retain the selected row.
      Remove the selected Muggle’s managed keys and close it if active.
      Keep personal bindings, completed actions and direct M-x use; do not save.
 
-2.266.1.4 emacsvox-muggles-ui-enable
+2.267.1.4 emacsvox-muggles-ui-enable
 ....................................
 
  -- Command: emacsvox-muggles-ui-enable
@@ -7573,7 +7582,7 @@ Session actions and explicit Customize saving retain the selected row.
      Adopt only documented standard bindings; preserve personal replacements.
      This does not run the Muggle or save settings.
 
-2.266.1.5 emacsvox-muggles-ui-mode
+2.267.1.5 emacsvox-muggles-ui-mode
 ..................................
 
  -- Command: emacsvox-muggles-ui-mode
@@ -7594,14 +7603,14 @@ Session actions and explicit Customize saving retain the selected row.
      e		emacsvox-muggles-ui-enable
      r		emacsvox-muggles-ui-run
 
-2.266.1.6 emacsvox-muggles-ui-refresh
+2.267.1.6 emacsvox-muggles-ui-refresh
 .....................................
 
  -- Command: emacsvox-muggles-ui-refresh
 
      Refresh state without loading Muggles, changing choices or moving selection.
 
-2.266.1.7 emacsvox-muggles-ui-run
+2.267.1.7 emacsvox-muggles-ui-run
 .................................
 
  -- Command: emacsvox-muggles-ui-run
@@ -7610,7 +7619,7 @@ Session actions and explicit Customize saving retain the selected row.
      Run works even when managed keys are disabled or blocked.  It leaves the list
      and starts navigation; this is an action, not a preview or an enable request.
 
-2.266.1.8 emacsvox-muggles-ui-save
+2.267.1.8 emacsvox-muggles-ui-save
 ..................................
 
  -- Command: emacsvox-muggles-ui-save
@@ -7618,7 +7627,7 @@ Session actions and explicit Customize saving retain the selected row.
      Save all explicit session Muggle choices through Customize.
      Retain the selected row.  Failed saves leave session choices pending.
 
-2.266.1.9 emacsvox-muggles-ui-speak-current
+2.267.1.9 emacsvox-muggles-ui-speak-current
 ...........................................
 
  -- Command: emacsvox-muggles-ui-speak-current
@@ -7628,7 +7637,7 @@ Session actions and explicit Customize saving retain the selected row.
 
 File: emacsvox-reference.info,  Node: emacsvox-multiple-cursors,  Next: emacsvox-net-utils,  Prev: emacsvox-muggles-ui,  Up: Emacsvox Commands And Options
 
-2.267 emacsvox-multiple-cursors
+2.268 emacsvox-multiple-cursors
 ===============================
 
 MULTIPLE-CURSORS == multiple-cursors Speech-enable multiple-cursors for
@@ -7638,7 +7647,7 @@ removing, and skipping cursors.
 
 File: emacsvox-reference.info,  Node: emacsvox-net-utils,  Next: emacsvox-newsticker,  Prev: emacsvox-multiple-cursors,  Up: Emacsvox Commands And Options
 
-2.268 emacsvox-net-utils
+2.269 emacsvox-net-utils
 ========================
 
 This module speech enables net-utils
@@ -7646,7 +7655,7 @@ This module speech enables net-utils
 
 File: emacsvox-reference.info,  Node: emacsvox-newsticker,  Next: emacsvox-nm,  Prev: emacsvox-net-utils,  Up: Emacsvox Commands And Options
 
-2.269 emacsvox-newsticker
+2.270 emacsvox-newsticker
 =========================
 
 Newsticker provides a continuously updating newsticker using RSS
@@ -7657,7 +7666,7 @@ Provides functionality similar to amphetadesk -but in pure elisp
 
 File: emacsvox-reference.info,  Node: emacsvox-nm,  Next: emacsvox-notmuch,  Prev: emacsvox-newsticker,  Up: Emacsvox Commands And Options
 
-2.270 emacsvox-nm
+2.271 emacsvox-nm
 =================
 
 Author: Øyvind Stegard <oyvind.stegard@ifi.uio.no> License: Public
@@ -7675,7 +7684,7 @@ down.")))
 
 File: emacsvox-reference.info,  Node: emacsvox-notmuch,  Next: emacsvox-notmuch-events,  Prev: emacsvox-nm,  Up: Emacsvox Commands And Options
 
-2.271 emacsvox-notmuch
+2.272 emacsvox-notmuch
 ======================
 
 Speech access for Notmuch Hello, Search, Show and Tree workflows.  The
@@ -7694,7 +7703,7 @@ composition is speech-enabled separately by 'emacsvox-message'.  See
 https://notmuchmail.org/doc/latest/notmuch-emacs.html for Notmuch
 itself.
 
-2.271.1 emacsvox-notmuch Options
+2.272.1 emacsvox-notmuch Options
 --------------------------------
 
  -- Variable: User Option emacsvox-notmuch-automatic-field-byte-limit
@@ -7874,7 +7883,7 @@ itself.
 
 File: emacsvox-reference.info,  Node: emacsvox-notmuch-events,  Next: emacsvox-notmuch-operations,  Prev: emacsvox-notmuch,  Up: Emacsvox Commands And Options
 
-2.272 emacsvox-notmuch-events
+2.273 emacsvox-notmuch-events
 =============================
 
 Notmuch asynchronous search feedback.  Load through 'emacsvox-notmuch'.
@@ -7883,7 +7892,7 @@ The facade owns activation.
 
 File: emacsvox-reference.info,  Node: emacsvox-notmuch-operations,  Next: emacsvox-notmuch-search,  Prev: emacsvox-notmuch-events,  Up: Emacsvox Commands And Options
 
-2.273 emacsvox-notmuch-operations
+2.274 emacsvox-notmuch-operations
 =================================
 
 Notmuch tag and archive outcomes.  Load through 'emacsvox-notmuch'.  The
@@ -7892,16 +7901,16 @@ facade owns activation.
 
 File: emacsvox-reference.info,  Node: emacsvox-notmuch-search,  Next: emacsvox-notmuch-show,  Prev: emacsvox-notmuch-operations,  Up: Emacsvox Commands And Options
 
-2.274 emacsvox-notmuch-search
+2.275 emacsvox-notmuch-search
 =============================
 
 Notmuch search-result presentation.  Load through 'emacsvox-notmuch'.
 The facade owns activation.
 
-2.274.1 Emacsvox-Notmuch-Search Commands
+2.275.1 Emacsvox-Notmuch-Search Commands
 ----------------------------------------
 
-2.274.1.1 emacsvox-notmuch-speak-search-details
+2.275.1.1 emacsvox-notmuch-speak-search-details
 ...............................................
 
  -- Command: emacsvox-notmuch-speak-search-details (&optional result)
@@ -7913,7 +7922,7 @@ The facade owns activation.
 
      (fn &optional RESULT)
 
-2.274.1.2 emacsvox-notmuch-speak-search-result
+2.275.1.2 emacsvox-notmuch-speak-search-result
 ..............................................
 
  -- Command: emacsvox-notmuch-speak-search-result (&optional result)
@@ -7925,16 +7934,16 @@ The facade owns activation.
 
 File: emacsvox-reference.info,  Node: emacsvox-notmuch-show,  Next: emacsvox-nov,  Prev: emacsvox-notmuch-search,  Up: Emacsvox Commands And Options
 
-2.275 emacsvox-notmuch-show
+2.276 emacsvox-notmuch-show
 ===========================
 
 Notmuch message and attachment reading.  Load through
 'emacsvox-notmuch'.  The facade owns activation.
 
-2.275.1 Emacsvox-Notmuch-Show Commands
+2.276.1 Emacsvox-Notmuch-Show Commands
 --------------------------------------
 
-2.275.1.1 emacsvox-notmuch-speak-show-message
+2.276.1.1 emacsvox-notmuch-speak-show-message
 .............................................
 
  -- Command: emacsvox-notmuch-speak-show-message (&optional message
@@ -7945,21 +7954,21 @@ Notmuch message and attachment reading.  Load through
 
      (fn &optional MESSAGE BODY-LINE)
 
-2.275.1.2 emacsvox-notmuch-speak-show-position
+2.276.1.2 emacsvox-notmuch-speak-show-position
 ..............................................
 
  -- Command: emacsvox-notmuch-speak-show-position
 
      Speak thread position and complete details for the current Show item.
 
-2.275.1.3 emacsvox-notmuch-toggle-quotation
+2.276.1.3 emacsvox-notmuch-toggle-quotation
 ...........................................
 
  -- Command: emacsvox-notmuch-toggle-quotation
 
      Hide the quotation at point, or restore it from its quoted-text label.
 
-2.275.1.4 emacsvox-notmuch-toggle-quotations
+2.276.1.4 emacsvox-notmuch-toggle-quotations
 ............................................
 
  -- Command: emacsvox-notmuch-toggle-quotations
@@ -7969,7 +7978,7 @@ Notmuch message and attachment reading.  Load through
 
 File: emacsvox-reference.info,  Node: emacsvox-nov,  Next: emacsvox-nxml,  Prev: emacsvox-notmuch-show,  Up: Emacsvox Commands And Options
 
-2.276 emacsvox-nov
+2.277 emacsvox-nov
 ==================
 
 NOV == Yet Another EPub Reader Package nov.el is an alternative to
@@ -7982,16 +7991,16 @@ punctuation-mode among others.
 
 File: emacsvox-reference.info,  Node: emacsvox-nxml,  Next: emacsvox-ocr,  Prev: emacsvox-nov,  Up: Emacsvox Commands And Options
 
-2.277 emacsvox-nxml
+2.278 emacsvox-nxml
 ===================
 
 nxml-mode is a new XML mode for emacs by James Clark.  Package nxml is
 available from the Emacs package archive.
 
-2.277.1 Emacsvox-Nxml Commands
+2.278.1 Emacsvox-Nxml Commands
 ------------------------------
 
-2.277.1.1 emacsvox-nxml-summarize-outline
+2.278.1.1 emacsvox-nxml-summarize-outline
 .........................................
 
  -- Command: emacsvox-nxml-summarize-outline
@@ -8001,17 +8010,17 @@ available from the Emacs package archive.
 
 File: emacsvox-reference.info,  Node: emacsvox-ocr,  Next: emacsvox-omnivox-components,  Prev: emacsvox-nxml,  Up: Emacsvox Commands And Options
 
-2.278 emacsvox-ocr
+2.279 emacsvox-ocr
 ==================
 
 This module defines the Emacsvox front end to OCR. PaddleOCR
 PP-StructureV3 is the default engine and accepts images and PDFs.  SANE
 remains available as an optional image-acquisition route.
 
-2.278.1 Emacsvox-Ocr Commands
+2.279.1 Emacsvox-Ocr Commands
 -----------------------------
 
-2.278.1.1 emacsvox-ocr
+2.279.1.1 emacsvox-ocr
 ......................
 
  -- Command: emacsvox-ocr
@@ -8027,7 +8036,7 @@ remains available as an optional image-acquisition route.
      C-e C-o to launch emacsvox-ocr-mode, and press
      ‘?’ to display mode-specific help for emacsvox-ocr-mode.
 
-2.278.1.2 emacsvox-ocr-backward-page
+2.279.1.2 emacsvox-ocr-backward-page
 ....................................
 
  -- Command: emacsvox-ocr-backward-page (&optional count-ignored)
@@ -8036,14 +8045,14 @@ remains available as an optional image-acquisition route.
 
      (fn &optional COUNT-IGNORED)
 
-2.278.1.3 emacsvox-ocr-customize
+2.279.1.3 emacsvox-ocr-customize
 ................................
 
  -- Command: emacsvox-ocr-customize
 
      Customize OCR settings.
 
-2.278.1.4 emacsvox-ocr-flipflop-and-recognize-image
+2.279.1.4 emacsvox-ocr-flipflop-and-recognize-image
 ...................................................
 
  -- Command: emacsvox-ocr-flipflop-and-recognize-image
@@ -8055,7 +8064,7 @@ remains available as an optional image-acquisition route.
      transform the image.  Prompts for image file if file
      corresponding to the expected ‘current page’ is not found.
 
-2.278.1.5 emacsvox-ocr-forward-page
+2.279.1.5 emacsvox-ocr-forward-page
 ...................................
 
  -- Command: emacsvox-ocr-forward-page (&optional count-ignored)
@@ -8064,7 +8073,7 @@ remains available as an optional image-acquisition route.
 
      (fn &optional COUNT-IGNORED)
 
-2.278.1.6 emacsvox-ocr-mode
+2.279.1.6 emacsvox-ocr-mode
 ...........................
 
  -- Command: emacsvox-ocr-mode
@@ -8124,7 +8133,7 @@ remains available as an optional image-acquisition route.
      this mode runs the hook ‘emacsvox-ocr-mode-hook’, as the final or
      penultimate step during initialization.
 
-2.278.1.7 emacsvox-ocr-name-document
+2.279.1.7 emacsvox-ocr-name-document
 ....................................
 
  -- Command: emacsvox-ocr-name-document (name)
@@ -8134,28 +8143,28 @@ remains available as an optional image-acquisition route.
 
      (fn NAME)
 
-2.278.1.8 emacsvox-ocr-open-working-directory
+2.279.1.8 emacsvox-ocr-open-working-directory
 .............................................
 
  -- Command: emacsvox-ocr-open-working-directory
 
      Launch dired on OCR working directory.
 
-2.278.1.9 emacsvox-ocr-page
+2.279.1.9 emacsvox-ocr-page
 ...........................
 
  -- Command: emacsvox-ocr-page
 
      Move to specified page.
 
-2.278.1.10 emacsvox-ocr-read-current-page
+2.279.1.10 emacsvox-ocr-read-current-page
 .........................................
 
  -- Command: emacsvox-ocr-read-current-page
 
      Speaks current page.
 
-2.278.1.11 emacsvox-ocr-recognize-file
+2.279.1.11 emacsvox-ocr-recognize-file
 ......................................
 
  -- Command: emacsvox-ocr-recognize-file (input-file)
@@ -8164,14 +8173,14 @@ remains available as an optional image-acquisition route.
 
      (fn INPUT-FILE)
 
-2.278.1.12 emacsvox-ocr-recognize-image
+2.279.1.12 emacsvox-ocr-recognize-image
 .......................................
 
  -- Command: emacsvox-ocr-recognize-image
 
      Compatibility command that recognizes an image or PDF.
 
-2.278.1.13 emacsvox-ocr-save-current-page
+2.279.1.13 emacsvox-ocr-save-current-page
 .........................................
 
  -- Command: emacsvox-ocr-save-current-page
@@ -8179,7 +8188,7 @@ remains available as an optional image-acquisition route.
      Writes out recognized text from current page
      to an appropriately named file.
 
-2.278.1.14 emacsvox-ocr-scan-and-recognize
+2.279.1.14 emacsvox-ocr-scan-and-recognize
 ..........................................
 
  -- Command: emacsvox-ocr-scan-and-recognize
@@ -8189,7 +8198,7 @@ remains available as an optional image-acquisition route.
      steps of acquiring an image and running the OCR engine work
      correctly by themselves.
 
-2.278.1.15 emacsvox-ocr-scan-image
+2.279.1.15 emacsvox-ocr-scan-image
 ..................................
 
  -- Command: emacsvox-ocr-scan-image
@@ -8199,7 +8208,7 @@ remains available as an optional image-acquisition route.
      original with -uncompressed before its extension.  On processing failure,
      report the recovery path and leave the page number unchanged.
 
-2.278.1.16 emacsvox-ocr-scan-photo
+2.279.1.16 emacsvox-ocr-scan-photo
 ..................................
 
  -- Command: emacsvox-ocr-scan-photo (&optional metadata)
@@ -8209,7 +8218,7 @@ remains available as an optional image-acquisition route.
 
      (fn &optional METADATA)
 
-2.278.1.17 emacsvox-ocr-set-compress-image-options
+2.279.1.17 emacsvox-ocr-set-compress-image-options
 ..................................................
 
  -- Command: emacsvox-ocr-set-compress-image-options (setting)
@@ -8220,7 +8229,7 @@ remains available as an optional image-acquisition route.
 
      (fn SETTING)
 
-2.278.1.18 emacsvox-ocr-set-scan-image-options
+2.279.1.18 emacsvox-ocr-set-scan-image-options
 ..............................................
 
  -- Command: emacsvox-ocr-set-scan-image-options (setting)
@@ -8231,14 +8240,14 @@ remains available as an optional image-acquisition route.
 
      (fn SETTING)
 
-2.278.1.19 emacsvox-ocr-write-document
+2.279.1.19 emacsvox-ocr-write-document
 ......................................
 
  -- Command: emacsvox-ocr-write-document
 
      Writes out recognized text from all pages in current document.
 
-2.278.2 emacsvox-ocr Options
+2.279.2 emacsvox-ocr Options
 ----------------------------
 
  -- Variable: User Option emacsvox-ocr-compress-image
@@ -8429,38 +8438,38 @@ remains available as an optional image-acquisition route.
 
 File: emacsvox-reference.info,  Node: emacsvox-omnivox-components,  Next: emacsvox-org,  Prev: emacsvox-ocr,  Up: Emacsvox Commands And Options
 
-2.279 emacsvox-omnivox-components
+2.280 emacsvox-omnivox-components
 =================================
 
 Live engine discovery and required-runtime status.  The pinned WSL2
 release installer is an explicit separate view and keeps current speech
 running.
 
-2.279.1 Emacsvox-Omnivox-Components Commands
+2.280.1 Emacsvox-Omnivox-Components Commands
 --------------------------------------------
 
-2.279.1.1 emacsvox-omnivox-components-activate
+2.280.1.1 emacsvox-omnivox-components-activate
 ..............................................
 
  -- Command: emacsvox-omnivox-components-activate
 
      Open details for the selected engine.
 
-2.279.1.2 emacsvox-omnivox-components-help
+2.280.1.2 emacsvox-omnivox-components-help
 ..........................................
 
  -- Command: emacsvox-omnivox-components-help
 
      Display and speak engine details and navigation help.
 
-2.279.1.3 emacsvox-omnivox-components-install
+2.280.1.3 emacsvox-omnivox-components-install
 .............................................
 
  -- Command: emacsvox-omnivox-components-install
 
      Select the installed release, then download and install an optional engine.
 
-2.279.1.4 emacsvox-omnivox-components-mode
+2.280.1.4 emacsvox-omnivox-components-mode
 ..........................................
 
  -- Command: emacsvox-omnivox-components-mode
@@ -8481,7 +8490,7 @@ running.
      t		emacsvox-omnivox-components-test
      u		emacsvox-omnivox-components-uninstall
 
-2.279.1.5 emacsvox-omnivox-components-refresh
+2.280.1.5 emacsvox-omnivox-components-refresh
 .............................................
 
  -- Command: emacsvox-omnivox-components-refresh (&optional id)
@@ -8490,28 +8499,28 @@ running.
 
      (fn &optional ID)
 
-2.279.1.6 emacsvox-omnivox-components-speak-current
+2.280.1.6 emacsvox-omnivox-components-speak-current
 ...................................................
 
  -- Command: emacsvox-omnivox-components-speak-current
 
      Speak engine status and discovered voice count at point.
 
-2.279.1.7 emacsvox-omnivox-components-test
+2.280.1.7 emacsvox-omnivox-components-test
 ..........................................
 
  -- Command: emacsvox-omnivox-components-test
 
      Select the installed release, then check its engine’s runtime and voices.
 
-2.279.1.8 emacsvox-omnivox-components-uninstall
+2.280.1.8 emacsvox-omnivox-components-uninstall
 ...............................................
 
  -- Command: emacsvox-omnivox-components-uninstall
 
      Select the installed release, then confirm removal of an optional engine.
 
-2.279.1.9 emacsvox-omnivox-engine-details-mode
+2.280.1.9 emacsvox-omnivox-engine-details-mode
 ..............................................
 
  -- Command: emacsvox-omnivox-engine-details-mode
@@ -8532,14 +8541,14 @@ running.
      q		emacsvox-omnivox-components-details-back
      <backtab>	emacsvox-omnivox-components-details-previous-action
 
-2.279.1.10 emacsvox-omnivox-manage-components
+2.280.1.10 emacsvox-omnivox-manage-components
 .............................................
 
  -- Command: emacsvox-omnivox-manage-components
 
      Open Browse Voices for engine status, details and optional engines.
 
-2.279.2 emacsvox-omnivox-components Options
+2.280.2 emacsvox-omnivox-components Options
 -------------------------------------------
 
  -- Variable: User Option emacsvox-omnivox-component-installer
@@ -8564,17 +8573,17 @@ running.
 
 File: emacsvox-reference.info,  Node: emacsvox-org,  Next: emacsvox-org-srs,  Prev: emacsvox-omnivox-components,  Up: Emacsvox Commands And Options
 
-2.280 emacsvox-org
+2.281 emacsvox-org
 ==================
 
 Speech-enable org -- Org allows you to keep organized notes and todo
 lists.  Homepage: http://www.astro.uva.nl/~dominik/Tools/org/ or
 http://orgmode.org/
 
-2.280.1 Emacsvox-Org Commands
+2.281.1 Emacsvox-Org Commands
 -----------------------------
 
-2.280.1.1 emacsvox-org-amarks-play
+2.281.1.1 emacsvox-org-amarks-play
 ..................................
 
  -- Command: emacsvox-org-amarks-play
@@ -8583,7 +8592,7 @@ http://orgmode.org/
      Hit C-g to break out of the loop.
      Press ‘y’ to play to next amark.
 
-2.280.1.2 emacsvox-org-capture-link
+2.281.1.2 emacsvox-org-capture-link
 ...................................
 
  -- Command: emacsvox-org-capture-link (&optional open)
@@ -8598,14 +8607,14 @@ http://orgmode.org/
 
      (fn &optional OPEN)
 
-2.280.1.3 emacsvox-org-popup-input
+2.281.1.3 emacsvox-org-popup-input
 ..................................
 
  -- Command: emacsvox-org-popup-input
 
      Pops up an org input area.
 
-2.280.1.4 emacsvox-org-popup-input-buffer
+2.281.1.4 emacsvox-org-popup-input-buffer
 .........................................
 
  -- Command: emacsvox-org-popup-input-buffer (mode)
@@ -8614,63 +8623,63 @@ http://orgmode.org/
 
      (fn MODE)
 
-2.280.1.5 emacsvox-org-speak-item
+2.281.1.5 emacsvox-org-speak-item
 .................................
 
  -- Command: emacsvox-org-speak-item
 
      Speak the current Org item through one semantic presentation.
 
-2.280.1.6 emacsvox-org-table-speak-both-headers-and-element
+2.281.1.6 emacsvox-org-table-speak-both-headers-and-element
 ...........................................................
 
  -- Command: emacsvox-org-table-speak-both-headers-and-element
 
      Speak both headers and the current Org table cell.
 
-2.280.1.7 emacsvox-org-table-speak-column-header
+2.281.1.7 emacsvox-org-table-speak-column-header
 ................................................
 
  -- Command: emacsvox-org-table-speak-column-header
 
      Speak the current Org table column header.
 
-2.280.1.8 emacsvox-org-table-speak-column-header-and-element
+2.281.1.8 emacsvox-org-table-speak-column-header-and-element
 ............................................................
 
  -- Command: emacsvox-org-table-speak-column-header-and-element
 
      Speak the column header and current Org table cell.
 
-2.280.1.9 emacsvox-org-table-speak-coordinates
+2.281.1.9 emacsvox-org-table-speak-coordinates
 ..............................................
 
  -- Command: emacsvox-org-table-speak-coordinates
 
      Speak the current Org table coordinates.
 
-2.280.1.10 emacsvox-org-table-speak-current-element
+2.281.1.10 emacsvox-org-table-speak-current-element
 ...................................................
 
  -- Command: emacsvox-org-table-speak-current-element
 
      Speak the current Org table cell.
 
-2.280.1.11 emacsvox-org-table-speak-row-header
+2.281.1.11 emacsvox-org-table-speak-row-header
 ..............................................
 
  -- Command: emacsvox-org-table-speak-row-header
 
      Speak the current Org table row header.
 
-2.280.1.12 emacsvox-org-table-speak-row-header-and-element
+2.281.1.12 emacsvox-org-table-speak-row-header-and-element
 ..........................................................
 
  -- Command: emacsvox-org-table-speak-row-header-and-element
 
      Speak the row header and current Org table cell.
 
-2.280.2 emacsvox-org Options
+2.281.2 emacsvox-org Options
 ----------------------------
 
  -- Variable: User Option emacsvox-org-hotlist
@@ -8692,45 +8701,45 @@ http://orgmode.org/
 
 File: emacsvox-reference.info,  Node: emacsvox-org-srs,  Next: emacsvox-orgalist,  Prev: emacsvox-org,  Up: Emacsvox Commands And Options
 
-2.281 emacsvox-org-srs
+2.282 emacsvox-org-srs
 ======================
 
 Speak the question, revealed answer, rating result, and session
 lifecycle of Org-srs.  Confirmation is command based by default so
 screen-reader navigation does not accidentally reveal an answer.
 
-2.281.1 Emacsvox-Org-Srs Commands
+2.282.1 Emacsvox-Org-Srs Commands
 ---------------------------------
 
-2.281.1.1 emacsvox-org-srs-rate-again
+2.282.1.1 emacsvox-org-srs-rate-again
 .....................................
 
  -- Command: emacsvox-org-srs-rate-again
 
      Rate the current Org-srs item as again.
 
-2.281.1.2 emacsvox-org-srs-rate-easy
+2.282.1.2 emacsvox-org-srs-rate-easy
 ....................................
 
  -- Command: emacsvox-org-srs-rate-easy
 
      Rate the current Org-srs item as easy.
 
-2.281.1.3 emacsvox-org-srs-rate-good
+2.282.1.3 emacsvox-org-srs-rate-good
 ....................................
 
  -- Command: emacsvox-org-srs-rate-good
 
      Rate the current Org-srs item as good.
 
-2.281.1.4 emacsvox-org-srs-rate-hard
+2.282.1.4 emacsvox-org-srs-rate-hard
 ....................................
 
  -- Command: emacsvox-org-srs-rate-hard
 
      Rate the current Org-srs item as hard.
 
-2.281.1.5 emacsvox-org-srs-review-mode
+2.282.1.5 emacsvox-org-srs-review-mode
 ......................................
 
  -- Command: emacsvox-org-srs-review-mode (&optional arg)
@@ -8754,14 +8763,14 @@ screen-reader navigation does not accidentally reveal an answer.
 
      (fn &optional ARG)
 
-2.281.1.6 emacsvox-org-srs-speak-current
+2.282.1.6 emacsvox-org-srs-speak-current
 ........................................
 
  -- Command: emacsvox-org-srs-speak-current
 
      Repeat the current Org-srs question or revealed answer.
 
-2.281.2 emacsvox-org-srs Options
+2.282.2 emacsvox-org-srs Options
 --------------------------------
 
  -- Variable: User Option emacsvox-org-srs-announce-pending-count
@@ -8797,7 +8806,7 @@ screen-reader navigation does not accidentally reveal an answer.
 
 File: emacsvox-reference.info,  Node: emacsvox-orgalist,  Next: emacsvox-outline,  Prev: emacsvox-org-srs,  Up: Emacsvox Commands And Options
 
-2.282 emacsvox-orgalist
+2.283 emacsvox-orgalist
 =======================
 
 Speech-enable orgalist -- create org-like lists everywhere.
@@ -8805,15 +8814,15 @@ Speech-enable orgalist -- create org-like lists everywhere.
 
 File: emacsvox-reference.info,  Node: emacsvox-outline,  Next: emacsvox-output-settings,  Prev: emacsvox-orgalist,  Up: Emacsvox Commands And Options
 
-2.283 emacsvox-outline
+2.284 emacsvox-outline
 ======================
 
 Provide additional advice to outline-mode
 
-2.283.1 Emacsvox-Outline Commands
+2.284.1 Emacsvox-Outline Commands
 ---------------------------------
 
-2.283.1.1 emacsvox-outline-speak-backward-heading
+2.284.1.1 emacsvox-outline-speak-backward-heading
 .................................................
 
  -- Command: emacsvox-outline-speak-backward-heading
@@ -8821,7 +8830,7 @@ Provide additional advice to outline-mode
      Analogous to outline-backward-same-level
      except that the outline section is  spoken
 
-2.283.1.2 emacsvox-outline-speak-forward-heading
+2.284.1.2 emacsvox-outline-speak-forward-heading
 ................................................
 
  -- Command: emacsvox-outline-speak-forward-heading
@@ -8829,7 +8838,7 @@ Provide additional advice to outline-mode
      Analogous to outline-forward-same-level,
      except that the outline section is  spoken
 
-2.283.1.3 emacsvox-outline-speak-next-heading
+2.284.1.3 emacsvox-outline-speak-next-heading
 .............................................
 
  -- Command: emacsvox-outline-speak-next-heading
@@ -8837,7 +8846,7 @@ Provide additional advice to outline-mode
      Analogous to outline-next-visible-heading,
      except that the outline section is  spoken
 
-2.283.1.4 emacsvox-outline-speak-previous-heading
+2.284.1.4 emacsvox-outline-speak-previous-heading
 .................................................
 
  -- Command: emacsvox-outline-speak-previous-heading
@@ -8845,7 +8854,7 @@ Provide additional advice to outline-mode
      Analogous to outline-previous-visible-heading,
      except that the outline section is  spoken
 
-2.283.1.5 emacsvox-outline-speak-this-heading
+2.284.1.5 emacsvox-outline-speak-this-heading
 .............................................
 
  -- Command: emacsvox-outline-speak-this-heading
@@ -8855,15 +8864,15 @@ Provide additional advice to outline-mode
 
 File: emacsvox-reference.info,  Node: emacsvox-output-settings,  Next: emacsvox-package,  Prev: emacsvox-outline,  Up: Emacsvox Commands And Options
 
-2.284 emacsvox-output-settings
+2.285 emacsvox-output-settings
 ==============================
 
 Global output policy; live routing and persistence are separate actions.
 
-2.284.1 Emacsvox-Output-Settings Commands
+2.285.1 Emacsvox-Output-Settings Commands
 -----------------------------------------
 
-2.284.1.1 emacsvox-output-settings
+2.285.1.1 emacsvox-output-settings
 ..................................
 
  -- Command: emacsvox-output-settings
@@ -8873,7 +8882,7 @@ Global output policy; live routing and persistence are separate actions.
 
 File: emacsvox-reference.info,  Node: emacsvox-package,  Next: emacsvox-paths,  Prev: emacsvox-output-settings,  Up: Emacsvox Commands And Options
 
-2.285 emacsvox-package
+2.286 emacsvox-package
 ======================
 
 PACKAGE == package.el Manage Emacs packages.  This module speech-enables
@@ -8881,10 +8890,10 @@ package.el with a few convenience commands.
 
    Required modules:
 
-2.285.1 Emacsvox-Package Commands
+2.286.1 Emacsvox-Package Commands
 ---------------------------------
 
-2.285.1.1 emacsvox-package-next-line
+2.286.1.1 emacsvox-package-next-line
 ....................................
 
  -- Command: emacsvox-package-next-line
@@ -8892,7 +8901,7 @@ package.el with a few convenience commands.
      Move to the next package and read its summary.
      A prefix gives the number of rows to move.  Zero reviews the current row.
 
-2.285.1.2 emacsvox-package-previous-line
+2.286.1.2 emacsvox-package-previous-line
 ........................................
 
  -- Command: emacsvox-package-previous-line
@@ -8900,7 +8909,7 @@ package.el with a few convenience commands.
      Move to the previous package and read its summary.
      A prefix gives the number of rows to move.  Zero reviews the current row.
 
-2.285.1.3 emacsvox-package-summarize-line
+2.286.1.3 emacsvox-package-summarize-line
 .........................................
 
  -- Command: emacsvox-package-summarize-line
@@ -8910,7 +8919,7 @@ package.el with a few convenience commands.
 
 File: emacsvox-reference.info,  Node: emacsvox-paths,  Next: emacsvox-perl,  Prev: emacsvox-package,  Up: Emacsvox Commands And Options
 
-2.286 emacsvox-paths
+2.287 emacsvox-paths
 ====================
 
 Read the shared data-only directory registry without loading Emacsvox or
@@ -8921,7 +8930,7 @@ path.
 
 File: emacsvox-reference.info,  Node: emacsvox-perl,  Next: emacsvox-pipewire,  Prev: emacsvox-paths,  Up: Emacsvox Commands And Options
 
-2.287 emacsvox-perl
+2.288 emacsvox-perl
 ===================
 
 Provide additional advice to perl-mode
@@ -8929,7 +8938,7 @@ Provide additional advice to perl-mode
 
 File: emacsvox-reference.info,  Node: emacsvox-pipewire,  Next: emacsvox-popup,  Prev: emacsvox-perl,  Up: Emacsvox Commands And Options
 
-2.288 emacsvox-pipewire
+2.289 emacsvox-pipewire
 =======================
 
 PIPEWIRE == Pipewire Interaction from Emacs.
@@ -8937,7 +8946,7 @@ PIPEWIRE == Pipewire Interaction from Emacs.
 
 File: emacsvox-reference.info,  Node: emacsvox-popup,  Next: emacsvox-preamble,  Prev: emacsvox-pipewire,  Up: Emacsvox Commands And Options
 
-2.289 emacsvox-popup
+2.290 emacsvox-popup
 ====================
 
 POPUP == popup.el from MELPA
@@ -8945,7 +8954,7 @@ POPUP == popup.el from MELPA
 
 File: emacsvox-reference.info,  Node: emacsvox-preamble,  Next: emacsvox-proced,  Prev: emacsvox-popup,  Up: Emacsvox Commands And Options
 
-2.290 emacsvox-preamble
+2.291 emacsvox-preamble
 =======================
 
 Module that is preloaded by every emacsvox module.  1.  Defines key
@@ -8955,7 +8964,7 @@ executables.
 
 File: emacsvox-reference.info,  Node: emacsvox-proced,  Next: emacsvox-project,  Prev: emacsvox-preamble,  Up: Emacsvox Commands And Options
 
-2.291 emacsvox-proced
+2.292 emacsvox-proced
 =====================
 
 PROCED == Process Editor A new Task Manager for Emacs.  Proced is part
@@ -8963,10 +8972,10 @@ of emacs 23.
 
    Required modules:
 
-2.291.1 Emacsvox-Proced Commands
+2.292.1 Emacsvox-Proced Commands
 --------------------------------
 
-2.291.1.1 emacsvox-proced-jump-to-process
+2.292.1.1 emacsvox-proced-jump-to-process
 .........................................
 
  -- Command: emacsvox-proced-jump-to-process (name)
@@ -8975,42 +8984,42 @@ of emacs 23.
 
      (fn NAME)
 
-2.291.1.2 emacsvox-proced-next-field
+2.292.1.2 emacsvox-proced-next-field
 ....................................
 
  -- Command: emacsvox-proced-next-field
 
      Navigate to next field.
 
-2.291.1.3 emacsvox-proced-next-line
+2.292.1.3 emacsvox-proced-next-line
 ...................................
 
  -- Command: emacsvox-proced-next-line
 
      Move to the next process and speak a summary.
 
-2.291.1.4 emacsvox-proced-previous-field
+2.292.1.4 emacsvox-proced-previous-field
 ........................................
 
  -- Command: emacsvox-proced-previous-field
 
      Navigate to previous field.
 
-2.291.1.5 emacsvox-proced-previous-line
+2.292.1.5 emacsvox-proced-previous-line
 .......................................
 
  -- Command: emacsvox-proced-previous-line
 
      Move to the previous process and speak a summary.
 
-2.291.1.6 emacsvox-proced-speak-args
+2.292.1.6 emacsvox-proced-speak-args
 ....................................
 
  -- Command: emacsvox-proced-speak-args
 
      Speak command  invocation  for this process.
 
-2.291.1.7 emacsvox-proced-speak-field
+2.292.1.7 emacsvox-proced-speak-field
 .....................................
 
  -- Command: emacsvox-proced-speak-field (field-name)
@@ -9019,14 +9028,14 @@ of emacs 23.
 
      (fn FIELD-NAME)
 
-2.291.1.8 emacsvox-proced-speak-that-field
+2.292.1.8 emacsvox-proced-speak-that-field
 ..........................................
 
  -- Command: emacsvox-proced-speak-that-field
 
      Speak desired field via single keystroke.
 
-2.291.1.9 emacsvox-proced-speak-this-field
+2.292.1.9 emacsvox-proced-speak-this-field
 ..........................................
 
  -- Command: emacsvox-proced-speak-this-field (&optional position)
@@ -9038,7 +9047,7 @@ of emacs 23.
 
 File: emacsvox-reference.info,  Node: emacsvox-project,  Next: emacsvox-projectile,  Prev: emacsvox-proced,  Up: Emacsvox Commands And Options
 
-2.292 emacsvox-project
+2.293 emacsvox-project
 ======================
 
 Speech-enable project.el
@@ -9046,7 +9055,7 @@ Speech-enable project.el
 
 File: emacsvox-reference.info,  Node: emacsvox-projectile,  Next: emacsvox-pronounce,  Prev: emacsvox-project,  Up: Emacsvox Commands And Options
 
-2.293 emacsvox-projectile
+2.294 emacsvox-projectile
 =========================
 
 PROJECTILE == ‘M-x package-install projectile’.  Project management in
@@ -9055,7 +9064,7 @@ Emacs.
 
 File: emacsvox-reference.info,  Node: emacsvox-pronounce,  Next: emacsvox-py,  Prev: emacsvox-projectile,  Up: Emacsvox Commands And Options
 
-2.294 emacsvox-pronounce
+2.295 emacsvox-pronounce
 ========================
 
 This module implements user customizable pronunciation dictionaries for
@@ -9066,7 +9075,7 @@ implements the user interface to the custom dictionary as well as
 providing the internal API used by the rest of emacsvox in using the
 dictionary.
 
-2.294.1 Algorithm:
+2.295.1 Algorithm:
 ------------------
 
 The persistent dictionary is a hash table where the hash keys are
@@ -9075,17 +9084,17 @@ association lists defining the dictionary.  Users of this module can
 retrieve a dictionary made up of all applicable association lists for a
 given file.
 
-2.294.2 Emacsvox-Pronounce Commands
+2.295.2 Emacsvox-Pronounce Commands
 -----------------------------------
 
-2.294.2.1 emacsvox-pronounce-clear
+2.295.2.1 emacsvox-pronounce-clear
 ..................................
 
  -- Command: emacsvox-pronounce-clear
 
      Clear all current pronunciation dictionaries.
 
-2.294.2.2 emacsvox-pronounce-define-pronunciation
+2.295.2.2 emacsvox-pronounce-define-pronunciation
 .................................................
 
  -- Command: emacsvox-pronounce-define-pronunciation
@@ -9094,7 +9103,7 @@ given file.
      Default term to define is delimited by region.
      First loads any persistent dictionaries if not already loaded.
 
-2.294.2.3 emacsvox-pronounce-define-template-pronunciation
+2.295.2.3 emacsvox-pronounce-define-template-pronunciation
 ..........................................................
 
  -- Command: emacsvox-pronounce-define-template-pronunciation
@@ -9103,7 +9112,7 @@ given file.
      Default term to define is delimited by region.
      First loads any persistent dictionaries if not already loaded.
 
-2.294.2.4 emacsvox-pronounce-dispatch
+2.295.2.4 emacsvox-pronounce-dispatch
 .....................................
 
  -- Command: emacsvox-pronounce-dispatch
@@ -9111,7 +9120,7 @@ given file.
 
      Pronounce Frontend
 
-2.294.2.5 emacsvox-pronounce-edit-pronunciations
+2.295.2.5 emacsvox-pronounce-edit-pronunciations
 ................................................
 
  -- Command: emacsvox-pronounce-edit-pronunciations (key)
@@ -9121,7 +9130,7 @@ given file.
 
      (fn KEY)
 
-2.294.2.6 emacsvox-pronounce-load-dictionaries
+2.295.2.6 emacsvox-pronounce-load-dictionaries
 ..............................................
 
  -- Command: emacsvox-pronounce-load-dictionaries (&optional filename)
@@ -9132,7 +9141,7 @@ given file.
 
      (fn &optional FILENAME)
 
-2.294.2.7 emacsvox-pronounce-merge-dictionaries
+2.295.2.7 emacsvox-pronounce-merge-dictionaries
 ...............................................
 
  -- Command: emacsvox-pronounce-merge-dictionaries (from into)
@@ -9141,21 +9150,21 @@ given file.
 
      (fn FROM INTO)
 
-2.294.2.8 emacsvox-pronounce-refresh-pronunciations
+2.295.2.8 emacsvox-pronounce-refresh-pronunciations
 ...................................................
 
  -- Command: emacsvox-pronounce-refresh-pronunciations
 
      Refresh pronunciation table for current buffer.
 
-2.294.2.9 emacsvox-pronounce-save-dictionaries
+2.295.2.9 emacsvox-pronounce-save-dictionaries
 ..............................................
 
  -- Command: emacsvox-pronounce-save-dictionaries
 
      Saves  pronunciation dictionaries.
 
-2.294.2.10 emacsvox-pronounce-toggle-dictionaries
+2.295.2.10 emacsvox-pronounce-toggle-dictionaries
 .................................................
 
  -- Command: emacsvox-pronounce-toggle-dictionaries (&optional state)
@@ -9164,14 +9173,14 @@ given file.
 
      (fn &optional STATE)
 
-2.294.2.11 emacsvox-pronounce-toggle-voice
+2.295.2.11 emacsvox-pronounce-toggle-voice
 ..........................................
 
  -- Command: emacsvox-pronounce-toggle-voice
 
      Toggle use of pronunciation personality.
 
-2.294.3 emacsvox-pronounce Options
+2.295.3 emacsvox-pronounce Options
 ----------------------------------
 
  -- Variable: User Option emacsvox-pronounce-dictionaries-file
@@ -9223,7 +9232,7 @@ given file.
 
 File: emacsvox-reference.info,  Node: emacsvox-py,  Next: emacsvox-pydoc,  Prev: emacsvox-pronounce,  Up: Emacsvox Commands And Options
 
-2.295 emacsvox-py
+2.296 emacsvox-py
 =================
 
 This speech-enables python-mode available on sourceforge and ELPA
@@ -9231,7 +9240,7 @@ This speech-enables python-mode available on sourceforge and ELPA
 
 File: emacsvox-reference.info,  Node: emacsvox-pydoc,  Next: emacsvox-python,  Prev: emacsvox-py,  Up: Emacsvox Commands And Options
 
-2.296 emacsvox-pydoc
+2.297 emacsvox-pydoc
 ====================
 
 PYDOC == Python Documentation Viewer
@@ -9239,7 +9248,7 @@ PYDOC == Python Documentation Viewer
 
 File: emacsvox-reference.info,  Node: emacsvox-python,  Next: emacsvox-racket,  Prev: emacsvox-pydoc,  Up: Emacsvox Commands And Options
 
-2.297 emacsvox-python
+2.298 emacsvox-python
 =====================
 
 This speech-enables python-mode bundled with Emacs
@@ -9247,7 +9256,7 @@ This speech-enables python-mode bundled with Emacs
 
 File: emacsvox-reference.info,  Node: emacsvox-racket,  Next: emacsvox-re-builder,  Prev: emacsvox-python,  Up: Emacsvox Commands And Options
 
-2.298 emacsvox-racket
+2.299 emacsvox-racket
 =====================
 
 racket-mode implements an IDE for racket, a dialect of scheme.
@@ -9255,7 +9264,7 @@ racket-mode implements an IDE for racket, a dialect of scheme.
 
 File: emacsvox-reference.info,  Node: emacsvox-re-builder,  Next: emacsvox-reading-lines,  Prev: emacsvox-racket,  Up: Emacsvox Commands And Options
 
-2.299 emacsvox-re-builder
+2.300 emacsvox-re-builder
 =========================
 
 Speech-enable re-builder.  Will be used to advantage in efficiently
@@ -9267,14 +9276,14 @@ setting up outline regexp wizards
 
 File: emacsvox-reference.info,  Node: emacsvox-reading-lines,  Next: emacsvox-reading-settings,  Prev: emacsvox-re-builder,  Up: Emacsvox Commands And Options
 
-2.300 emacsvox-reading-lines
+2.301 emacsvox-reading-lines
 ============================
 
 Resolve explicit reading preferences and add continuation feedback to
 the existing cancellable presentation timeline.  Loading defines no
 hooks.
 
-2.300.1 emacsvox-reading-lines Options
+2.301.1 emacsvox-reading-lines Options
 --------------------------------------
 
  -- Variable: User Option emacsvox-reading-lines-defaults
@@ -9302,15 +9311,15 @@ hooks.
 
 File: emacsvox-reference.info,  Node: emacsvox-reading-settings,  Next: emacsvox-reftex,  Prev: emacsvox-reading-lines,  Up: Emacsvox Commands And Options
 
-2.301 emacsvox-reading-settings
+2.302 emacsvox-reading-settings
 ===============================
 
 Browse explained choices, preview drafts and apply or save explicitly.
 
-2.301.1 Emacsvox-Reading-Settings Commands
+2.302.1 Emacsvox-Reading-Settings Commands
 ------------------------------------------
 
-2.301.1.1 emacsvox-reading-settings
+2.302.1.1 emacsvox-reading-settings
 ...................................
 
  -- Command: emacsvox-reading-settings
@@ -9323,7 +9332,7 @@ Browse explained choices, preview drafts and apply or save explicitly.
 
 File: emacsvox-reference.info,  Node: emacsvox-reftex,  Next: emacsvox-related,  Prev: emacsvox-reading-settings,  Up: Emacsvox Commands And Options
 
-2.302 emacsvox-reftex
+2.303 emacsvox-reftex
 =====================
 
 This module speech-enables refteex - reftex is a minor mode that makes
@@ -9332,7 +9341,7 @@ navigation of TeX documents possible via a table of contents buffer.
 
 File: emacsvox-reference.info,  Node: emacsvox-related,  Next: emacsvox-rg,  Prev: emacsvox-reftex,  Up: Emacsvox Commands And Options
 
-2.303 emacsvox-related
+2.304 emacsvox-related
 ======================
 
 RELATED == Switch among related buffers (melpa).  Speech-enable
@@ -9341,7 +9350,7 @@ interactive commands.
 
 File: emacsvox-reference.info,  Node: emacsvox-rg,  Next: emacsvox-rmail,  Prev: emacsvox-related,  Up: Emacsvox Commands And Options
 
-2.304 emacsvox-rg
+2.305 emacsvox-rg
 =================
 
 RG == Emacs front-end to ripgrep (rg).
@@ -9349,22 +9358,22 @@ RG == Emacs front-end to ripgrep (rg).
 
 File: emacsvox-reference.info,  Node: emacsvox-rmail,  Next: emacsvox-rpm-spec,  Prev: emacsvox-rg,  Up: Emacsvox Commands And Options
 
-2.305 emacsvox-rmail
+2.306 emacsvox-rmail
 ====================
 
 emacsvox extensions to rmail
 
-2.305.1 Emacsvox-Rmail Commands
+2.306.1 Emacsvox-Rmail Commands
 -------------------------------
 
-2.305.1.1 emacsvox-rmail-speak-current-message-labels
+2.306.1.1 emacsvox-rmail-speak-current-message-labels
 .....................................................
 
  -- Command: emacsvox-rmail-speak-current-message-labels
 
      Speak labels of current message
 
-2.305.1.2 emacsvox-rmail-summarize-current-message
+2.306.1.2 emacsvox-rmail-summarize-current-message
 ..................................................
 
  -- Command: emacsvox-rmail-summarize-current-message
@@ -9374,7 +9383,7 @@ emacsvox extensions to rmail
 
 File: emacsvox-reference.info,  Node: emacsvox-rpm-spec,  Next: emacsvox-rst,  Prev: emacsvox-rmail,  Up: Emacsvox Commands And Options
 
-2.306 emacsvox-rpm-spec
+2.307 emacsvox-rpm-spec
 =======================
 
 speech-enable rpm-spec-mode -part of Emacs 21 on RH 7.3
@@ -9382,7 +9391,7 @@ speech-enable rpm-spec-mode -part of Emacs 21 on RH 7.3
 
 File: emacsvox-reference.info,  Node: emacsvox-rst,  Next: emacsvox-ruby,  Prev: emacsvox-rpm-spec,  Up: Emacsvox Commands And Options
 
-2.307 emacsvox-rst
+2.308 emacsvox-rst
 ==================
 
 RST == rst-mode for editing rst text files.  This module speech-enables
@@ -9391,7 +9400,7 @@ rst-mode.
 
 File: emacsvox-reference.info,  Node: emacsvox-ruby,  Next: emacsvox-rust-mode,  Prev: emacsvox-rst,  Up: Emacsvox Commands And Options
 
-2.308 emacsvox-ruby
+2.309 emacsvox-ruby
 ===================
 
 Provide additional advice to Ruby mode
@@ -9399,7 +9408,7 @@ Provide additional advice to Ruby mode
 
 File: emacsvox-reference.info,  Node: emacsvox-rust-mode,  Next: emacsvox-sage,  Prev: emacsvox-ruby,  Up: Emacsvox Commands And Options
 
-2.309 emacsvox-rust-mode
+2.310 emacsvox-rust-mode
 ========================
 
 Speech-enable rust-mode
@@ -9407,17 +9416,17 @@ Speech-enable rust-mode
 
 File: emacsvox-reference.info,  Node: emacsvox-sage,  Next: emacsvox-sdcv,  Prev: emacsvox-rust-mode,  Up: Emacsvox Commands And Options
 
-2.310 emacsvox-sage
+2.311 emacsvox-sage
 ===================
 
 Speech-enable ‘sage-shell-mode’.  This is a major mode for interacting
 with ‘sage’, <http://www.sagemath.org/> An Open-source Mathematical
 Software System.
 
-2.310.1 Emacsvox-Sage Commands
+2.311.1 Emacsvox-Sage Commands
 ------------------------------
 
-2.310.1.1 emacsvox-sage-describe-symbol
+2.311.1.1 emacsvox-sage-describe-symbol
 .......................................
 
  -- Command: emacsvox-sage-describe-symbol (s)
@@ -9426,21 +9435,21 @@ Software System.
 
      (fn S)
 
-2.310.1.2 emacsvox-sage-get-output
+2.311.1.2 emacsvox-sage-get-output
 ..................................
 
  -- Command: emacsvox-sage-get-output
 
      Return most recent Sage output
 
-2.310.1.3 emacsvox-sage-get-output-as-latex
+2.311.1.3 emacsvox-sage-get-output-as-latex
 ...........................................
 
  -- Command: emacsvox-sage-get-output-as-latex
 
      Return most recent Sage output as LaTeX markup.
 
-2.310.1.4 emacsvox-sage-speak-output
+2.311.1.4 emacsvox-sage-speak-output
 ....................................
 
  -- Command: emacsvox-sage-speak-output
@@ -9450,7 +9459,7 @@ Software System.
 
 File: emacsvox-reference.info,  Node: emacsvox-sdcv,  Next: emacsvox-ses,  Prev: emacsvox-sage,  Up: Emacsvox Commands And Options
 
-2.311 emacsvox-sdcv
+2.312 emacsvox-sdcv
 ===================
 
 SDCV == Stardict Dictionary Interface This module sets up Emacsvox for
@@ -9462,44 +9471,44 @@ module sdcv to use all the installed dictionaries found on the system.
 
 File: emacsvox-reference.info,  Node: emacsvox-ses,  Next: emacsvox-settings,  Prev: emacsvox-sdcv,  Up: Emacsvox Commands And Options
 
-2.312 emacsvox-ses
+2.313 emacsvox-ses
 ==================
 
 ses implements a simple spread sheet and is part of Emacs This module
 speech-enables ses
 
-2.312.1 Emacsvox-Ses Commands
+2.313.1 Emacsvox-Ses Commands
 -----------------------------
 
-2.312.1.1 emacsvox-ses-backward-column-and-summarize
+2.313.1.1 emacsvox-ses-backward-column-and-summarize
 ....................................................
 
  -- Command: emacsvox-ses-backward-column-and-summarize
 
      Move to previous column and summarize.
 
-2.312.1.2 emacsvox-ses-backward-row-and-summarize
+2.313.1.2 emacsvox-ses-backward-row-and-summarize
 .................................................
 
  -- Command: emacsvox-ses-backward-row-and-summarize
 
      Move to previous row  and summarize.
 
-2.312.1.3 emacsvox-ses-forward-column-and-summarize
+2.313.1.3 emacsvox-ses-forward-column-and-summarize
 ...................................................
 
  -- Command: emacsvox-ses-forward-column-and-summarize
 
      Move to next column and summarize.
 
-2.312.1.4 emacsvox-ses-forward-row-and-summarize
+2.313.1.4 emacsvox-ses-forward-row-and-summarize
 ................................................
 
  -- Command: emacsvox-ses-forward-row-and-summarize
 
      Move to next row and summarize.
 
-2.312.1.5 emacsvox-ses-summarize-cell
+2.313.1.5 emacsvox-ses-summarize-cell
 .....................................
 
  -- Command: emacsvox-ses-summarize-cell (cell-name)
@@ -9508,7 +9517,7 @@ speech-enables ses
 
      (fn CELL-NAME)
 
-2.312.1.6 emacsvox-ses-summarize-current-cell
+2.313.1.6 emacsvox-ses-summarize-current-cell
 .............................................
 
  -- Command: emacsvox-ses-summarize-current-cell (&rest ignore)
@@ -9520,29 +9529,29 @@ speech-enables ses
 
 File: emacsvox-reference.info,  Node: emacsvox-settings,  Next: emacsvox-settings-changes,  Prev: emacsvox-ses,  Up: Emacsvox Commands And Options
 
-2.313 emacsvox-settings
+2.314 emacsvox-settings
 =======================
 
 Search settings and action destinations with captured source context.
 
-2.313.1 Emacsvox-Settings Commands
+2.314.1 Emacsvox-Settings Commands
 ----------------------------------
 
-2.313.1.1 emacsvox-settings-buffer
+2.314.1.1 emacsvox-settings-buffer
 ..................................
 
  -- Command: emacsvox-settings-buffer
 
      Find settings relevant to the captured source buffer.
 
-2.313.1.2 emacsvox-settings-search
+2.314.1.2 emacsvox-settings-search
 ..................................
 
  -- Command: emacsvox-settings-search
 
      Find a focused setting and select its control without activating it.
 
-2.313.1.3 emacsvox-settings-search-actions
+2.314.1.3 emacsvox-settings-search-actions
 ..........................................
 
  -- Command: emacsvox-settings-search-actions
@@ -9554,23 +9563,23 @@ Search settings and action destinations with captured source context.
 
 File: emacsvox-reference.info,  Node: emacsvox-settings-changes,  Next: emacsvox-settings-integrations,  Prev: emacsvox-settings,  Up: Emacsvox Commands And Options
 
-2.314 emacsvox-settings-changes
+2.315 emacsvox-settings-changes
 ===============================
 
 A read-only snapshot of loaded Custom options and their separate draft
 stores.
 
-2.314.1 Emacsvox-Settings-Changes Commands
+2.315.1 Emacsvox-Settings-Changes Commands
 ------------------------------------------
 
-2.314.1.1 emacsvox-settings-changes
+2.315.1.1 emacsvox-settings-changes
 ...................................
 
  -- Command: emacsvox-settings-changes
 
      Review current values, saved defaults and drafts without changing them.
 
-2.314.1.2 emacsvox-settings-changes-mode
+2.315.1.2 emacsvox-settings-changes-mode
 ........................................
 
  -- Command: emacsvox-settings-changes-mode
@@ -9586,7 +9595,7 @@ stores.
      -----------------------------------------------------
      RET		emacsvox-settings-changes-speak
 
-2.314.1.3 emacsvox-settings-changes-refresh
+2.315.1.3 emacsvox-settings-changes-refresh
 ...........................................
 
  -- Command: emacsvox-settings-changes-refresh
@@ -9596,15 +9605,15 @@ stores.
 
 File: emacsvox-reference.info,  Node: emacsvox-settings-integrations,  Next: emacsvox-settings-workflows,  Prev: emacsvox-settings-changes,  Up: Emacsvox Commands And Options
 
-2.315 emacsvox-settings-integrations
+2.316 emacsvox-settings-integrations
 ====================================
 
 Discover actual integration options and invoke existing source controls.
 
-2.315.1 Emacsvox-Settings-Integrations Commands
+2.316.1 Emacsvox-Settings-Integrations Commands
 -----------------------------------------------
 
-2.315.1.1 emacsvox-settings-for-buffer
+2.316.1.1 emacsvox-settings-for-buffer
 ......................................
 
  -- Command: emacsvox-settings-for-buffer
@@ -9614,7 +9623,7 @@ Discover actual integration options and invoke existing source controls.
      Use its focused integration menu when available, otherwise general buffer
      settings.  Changes retain the scope shown by each control.
 
-2.315.1.2 emacsvox-settings-integrations
+2.316.1.2 emacsvox-settings-integrations
 ........................................
 
  -- Command: emacsvox-settings-integrations
@@ -9624,16 +9633,16 @@ Discover actual integration options and invoke existing source controls.
 
 File: emacsvox-reference.info,  Node: emacsvox-settings-workflows,  Next: emacsvox-setup,  Prev: emacsvox-settings-integrations,  Up: Emacsvox Commands And Options
 
-2.316 emacsvox-settings-workflows
+2.317 emacsvox-settings-workflows
 =================================
 
 Link focused menus to existing editors, retaining their persistence
 semantics.
 
-2.316.1 Emacsvox-Settings-Workflows Commands
+2.317.1 Emacsvox-Settings-Workflows Commands
 --------------------------------------------
 
-2.316.1.1 emacsvox-settings-diagnostics
+2.317.1.1 emacsvox-settings-diagnostics
 .......................................
 
  -- Command: emacsvox-settings-diagnostics
@@ -9641,7 +9650,7 @@ semantics.
      Inspect speech and presentation; only explicit actions change settings.
      Doctor offers individual repairs.  Logging includes complete spoken text.
 
-2.316.1.2 emacsvox-settings-dictionaries
+2.317.1.2 emacsvox-settings-dictionaries
 ........................................
 
  -- Command: emacsvox-settings-dictionaries
@@ -9650,14 +9659,14 @@ semantics.
      These dictionaries have their own Save file, separate from Customize and
      Omnivox punctuation.  Opening the menu changes nothing.
 
-2.316.1.3 emacsvox-settings-feedback
+2.317.1.3 emacsvox-settings-feedback
 ....................................
 
  -- Command: emacsvox-settings-feedback
 
      Explain and edit current or recent feedback, preserving source context.
 
-2.316.1.4 emacsvox-settings-history
+2.317.1.4 emacsvox-settings-history
 ...................................
 
  -- Command: emacsvox-settings-history
@@ -9665,14 +9674,14 @@ semantics.
      Manage retained feedback globally; lowering the limit deletes old records.
      Changes apply immediately.  Save defaults separately through Customize.
 
-2.316.1.5 emacsvox-settings-presentation
+2.317.1.5 emacsvox-settings-presentation
 ........................................
 
  -- Command: emacsvox-settings-presentation
 
      Manage presentation features and explicitly scoped rule drafts.
 
-2.316.1.6 emacsvox-settings-preview-labels
+2.317.1.6 emacsvox-settings-preview-labels
 ..........................................
 
  -- Command: emacsvox-settings-preview-labels
@@ -9680,7 +9689,7 @@ semantics.
      Choose physical voice comparison labels; navigation changes nothing.
      Enter applies the selected policy and returns.  Cancel retains the old policy.
 
-2.316.1.7 emacsvox-settings-reading
+2.317.1.7 emacsvox-settings-reading
 ...................................
 
  -- Command: emacsvox-settings-reading
@@ -9688,7 +9697,7 @@ semantics.
      Discover advanced reading defaults without changing them on entry.
      Each item opens Customize, where Apply and Save remain explicit.
 
-2.316.1.8 emacsvox-settings-reading-chunks
+2.317.1.8 emacsvox-settings-reading-chunks
 ..........................................
 
  -- Command: emacsvox-settings-reading-chunks
@@ -9696,7 +9705,7 @@ semantics.
      Choose source speech boundaries for this session, regardless of parent scope.
      Arrow navigation does not apply a choice. Use preview to compare phrasing.
 
-2.316.1.9 emacsvox-settings-reading-columns
+2.317.1.9 emacsvox-settings-reading-columns
 ...........................................
 
  -- Command: emacsvox-settings-reading-columns
@@ -9705,7 +9714,7 @@ semantics.
      Edited ranges are remembered by file or mode and saved on Emacs exit.
      Direction is session-only. Opening, preview and navigation do not edit the store.
 
-2.316.1.10 emacsvox-settings-reading-controls
+2.317.1.10 emacsvox-settings-reading-controls
 .............................................
 
  -- Command: emacsvox-settings-reading-controls
@@ -9714,7 +9723,7 @@ semantics.
      Menu feedback remains spoken while quiet is enabled. r restores source speech
      and the global default. These controls do not save startup settings.
 
-2.316.1.11 emacsvox-settings-reading-repeats
+2.317.1.11 emacsvox-settings-reading-repeats
 ............................................
 
  -- Command: emacsvox-settings-reading-repeats
@@ -9722,14 +9731,14 @@ semantics.
      Manage repeat cleanup globally for this session; no startup Save.
      Browsing leaves settings unchanged. Restore opening list reverses edits.
 
-2.316.1.12 emacsvox-settings-setups
+2.317.1.12 emacsvox-settings-setups
 ...................................
 
  -- Command: emacsvox-settings-setups
 
      Open saved setups or resume unfinished edits; each editor has its own Save.
 
-2.316.1.13 emacsvox-settings-switches
+2.317.1.13 emacsvox-settings-switches
 .....................................
 
  -- Command: emacsvox-settings-switches
@@ -9738,7 +9747,7 @@ semantics.
      Global Voice Lock and Caps Lock announcements have separate Customize saves.
      Other switches last for the session or buffer; Help explains each scope.
 
-2.316.1.14 emacsvox-settings-voice-presentation
+2.317.1.14 emacsvox-settings-voice-presentation
 ...............................................
 
  -- Command: emacsvox-settings-voice-presentation
@@ -9746,7 +9755,7 @@ semantics.
      Set comparison labels and overall Omnivox pitch contrast globally.
      Changes apply now; Save defaults explicitly to keep them across restarts.
 
-2.316.2 emacsvox-settings-workflows Options
+2.317.2 emacsvox-settings-workflows Options
 -------------------------------------------
 
  -- Variable: User Option emacsvox-caps-lock-mode

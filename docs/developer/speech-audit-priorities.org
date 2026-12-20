@@ -7,7 +7,7 @@
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 20 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
 Work through these three groups first, in order.
 
-- [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Start with [[*Completion and choice][Icomplete and Fido]]. Compare
+- [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Continue with [[*Completion and choice][Corfu and Company]]. Compare
   the visible choice with what ~TAB~ inserts and ~RET~ accepts. Check
   rapid repeats, interruptions and replay. Then cover files, prompts,
   editing, search, presentation rules, voices and sounds.
@@ -142,11 +142,13 @@ Also check =epa=, =forms=, =custom=, =aural-feedback-details=,
 
 ** Completion and choice
 
-Start with built-in Icomplete and Fido, then Corfu, Company, Consult,
-Helm and their annotations and actions. Check what Tab inserts, what
-Return accepts, what changed after typing, empty results, a single
-choice, marks, previews, dismissal, delayed updates and repeated
-movement. Recheck Vertico with Orderless in Doom.
+The [[file:speech-audit-2.org::*Icomplete and Fido][Icomplete and Fido checks]] cover opening, navigation, edits,
+acceptance, removal and explicit masks. Listen for timing and cues.
+Continue with Corfu, Company, Consult, Helm and their annotations
+and actions. Compare what Tab inserts with what Return accepts.
+Check typing, empty results, a single choice, marks, previews,
+dismissal, delayed updates and repeated movement. Recheck Vertico
+with Orderless in Doom.
 
 Recheck changes in =advice-completion=, =speak-completion=, =corfu=,
 =company=, =consult=, =ivy=, =vertico=, =ido=.
