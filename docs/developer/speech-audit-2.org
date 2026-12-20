@@ -46,7 +46,8 @@ The [[*Visibility review checks][visibility review checks]] cover the changes th
 The [[*Limits and acceptance][listening checks]] remain open.
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Start with
-   [[file:speech-audit-priorities.org::*Completion and choice][Corfu and Company]] after [[*Icomplete and Fido][Icomplete and Fido]]. Continue with documents
+   [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]]. Check how shared voices change on acceptance
+   and cycling, then try Consult and Helm. Continue with documents
    and communication, then development tools, navigation and settings.
    Compare actual commands with speech plans, voices, sounds, queues
    and replay. Confirm new announcements, voices, tones, icons and
@@ -529,6 +530,20 @@ Recent Feedback and diagnostics. Emacsvox now marks new text in a
 password field until EWW applies its own properties. Graphical
 checks covered typing, filling, pasting, character and word review
 and reading a copy on Emacs 30 and 31. (=9ac5516ae=)
+
+** Marked words in public EWW fields
+
+Repadding a field could drop the voice, mute or explicit secret mark
+on a word. EWW now keeps these properties as the field changes,
+including during the delay before Emacs 31 refreshes its display.
+Visible words in an ordinary field stay readable. (=a262376ae=)
+
+A field property on an ordinary letter can contain the entire value.
+~C-e M-p~ could read and copy a marked word elsewhere in the field.
+Help could also repeat the word. Both commands now mask just the
+marked parts when the stored value matches the field. If an edit leaves
+an old value in the property, they say “Update pending” for that value
+until EWW catches up. The form itself stays intact. (=287ad1964=)
 
 ** Requesting a password in an ordinary field
 
@@ -2432,6 +2447,51 @@ Return. The annotation and position come from the same choice.
 For a prefix that stays folded or muted, you hear the visible
 suffix. (=d02a85796=)
 
+** Restoring explicit voices on completion
+
+Ordinary completion and Corfu stripped a choice’s voice on insertion.
+A word you had muted could become audible on Tab or Return and on
+later review. Both readers keep explicit voices from the choice and
+from the letters you typed. A mute on either source wins where they
+overlap, including in Company. Faces still follow the document.
+(=697d394fa=, =3e434fab9=)
+
+** Corfu expansion and acceptance
+
+Corfu skipped confirmation when the choice itself supplied a secret
+mark. It now gives the completion sound and reads the public part with
+the mask in place. A password field stays quiet. (=6fcf7e461=)
+
+With a row highlighted, Meta Tab could say “apricot” and record an
+edit while leaving “ap” unchanged. It could also say “apple” for
+“appl”. It now reads a previewed choice on acceptance, the actual
+shared input on expansion or “No common expansion” and the count.
+When the popup has no matches, Tab and Meta Tab repeat the same
+“No completions” warning as Down. (=4bc785653=)
+
+Corfu now protects shared letters when any matching candidate marks
+them as secret. It uses the provider’s actual results, including from
+a function that supplies the list. Choosing a candidate clears masks
+that came only from other suggestions. (=0ab838cd5=)
+
+When the typed input has focus, Return can keep “ap”. Corfu used to
+say “apple”. It now identifies the input, reads it and gives the
+count. On opening, it adds the first suggestion. Speech rules see
+the input separately from the first selected row. (=390b2fd12=)
+
+With completion cycling enabled, Corfu could sound final on the first
+choice and give no selection on repeats. Each step reads the inserted
+choice and position with the item sound, including on wrapping.
+A secret mark on a previous choice stays out of the next insertion.
+(=fd2f59a33=)
+
+Graphical checks on this slice used Company, Corfu and ordinary
+completion in fresh Emacs processes. Emacs 31 passed 117 tests.
+Emacs 30 passed 116 and skipped the graphical column motion test.
+All 37 Corfu tests passed with verified Emacs 31 byte-code. EWW,
+Help and property checks passed 145 tests on each version.
+Listen to rapid cycling and to the selected input separately.
+
 ** Company and private fields
 
 A private Company candidate or its metadata could appear in speech or a
@@ -2446,6 +2506,29 @@ If insertion removes a fold, you hear the visible result. Company
 reinserts plain text, so Emacsvox restores masks and explicit voices
 on the letters kept from the prefix and the choice. Line review
 then agrees with the insertion. (=7d31fae11=)
+
+** Company expansion and repeated navigation
+
+Company can replace the whole prefix when you press Tab. This lost
+explicit voices and could expose a mark on the original input in
+speech, Recent Feedback and diagnostics. Company now keeps the
+input’s masks and voices when it expands shared letters. (=daedb08dc=)
+
+When only one suggestion marked a word as secret, a different order
+of the same choices could change whether review read that word.
+Shared input now combines the matching marks until you accept a
+specific choice. Marks on the letters you typed stay in force.
+(=acb8b2311=)
+
+When Tab expanded “a” to “ap”, speech could stay silent. Tab now
+gives the completion sound, the completed input and the choice count.
+Accepting the sole choice with Tab reads the word with Close as
+Return does. (=37c505291=)
+
+With message speech on, a deliberate Company step repeats the same
+choice if the selection cannot move. With only one candidate, Company
+may send Down back to the editor. The editor still handles that key.
+(=8cdc84be0=)
 
 ** Company documentation
 
