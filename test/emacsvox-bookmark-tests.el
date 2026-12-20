@@ -27,7 +27,6 @@
     bookmark-bmenu-delete-backwards
     bookmark-bmenu-1-window
     bookmark-bmenu-2-window
-    bookmark-bmenu-switch-other-window
     bookmark-bmenu-edit-annotation
     bookmark-bmenu-delete
     bookmark-bmenu-unmark
@@ -40,6 +39,7 @@
 
 (ert-deftest emacsvox-bookmark-advice-is-directly-registered ()
   "Bookmark advice is attached once to each current Emacs 31 target."
+  (should (advice-member-p #'emacsvox-bookmark--preview 'bookmark--jump-via))
   (dolist (target emacsvox-test--bookmark-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target)))
@@ -85,21 +85,6 @@
      (equal
       (nreverse events)
       '((icon open-object) (switch "*Bookmark List*") line)))))
-
-(ert-deftest emacsvox-bookmark-selection-feedback-is-target-aware ()
-  "Only the matching Bookmark selection command produces feedback."
-  (let ((ems--interactive-fn-name 'bookmark-bmenu-this-window)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda (&rest _) (push 'line events))))
-      (emacsvox--advice-bookmark-bmenu-select-after)
-      (emacsvox--advice-bookmark-bmenu-this-window-after))
-    (should
-     (equal
-      (nreverse events)
-      '(line (icon open-object))))))
 
 (ert-deftest emacsvox-bookmark-annotation-feedback-uses-current-command ()
   "Annotation confirmation feedback follows its current Emacs command."
@@ -188,6 +173,76 @@
                                                 (nth 1 out)))))
                      (should-not (string-search "/open-object." wire)))))))
          (kill-buffer draft))))))
+
+(ert-deftest emacsvox-bookmark-graphical-preview-follows-displayed-position ()
+  "Control o reads the location in the other window and leaves focus here."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--bookmark-menu
+   (lambda (target)
+     (let* ((origin (selected-window))
+            (preview (key-binding (kbd "C-o")))
+            (destination (bookmark-get-position "Market")))
+       (dolist (blocked '(t nil))
+         (let* ((display-buffer-overriding-action
+                 (when blocked '(display-buffer-no-window (allow-no-window . t))))
+                ;; The command loop restores the selected window's buffer
+                ;; between keys. Emacs 30 leaves the target current.
+                (out (with-current-buffer (window-buffer origin)
+                       (emacsvox-test--command-output preview)))
+                (wire (car out))
+                (plans (nth 1 out))
+                (window (get-buffer-window target)))
+           (should (eq origin (selected-window)))
+           (should (eq blocked (null window)))
+           (should-not (string-search "Market" wire))
+           (should (= (length plans) 1))
+           (let ((context (emacsvox-aural-concrete-plan-context (car plans))))
+             (should (eq 'bookmark (plist-get context :module)))
+             (if blocked
+                 (progn
+                   (should (string-search "No window opened" wire))
+                   (should-not (string-search "/open-object." wire)))
+               (should (= destination (window-point window)))
+               (should (string-search "Tasty pears" wire))
+               (should (string-search "/open-object." wire))
+               (should (eq 'inspection (plist-get context :occasion)))
+               (let ((id (list 'bookmark 'position destination))
+                     (record (car (read (nth 2 out)))))
+                 (should (equal id (emacsvox-aural-concrete-plan-object-id (car plans))))
+                 (should (equal id (emacsvox-aural-presentation-record-object-id record)))
+                 (should (equal (buffer-name target)
+                                (emacsvox-aural-presentation-record-source-buffer-name record))))))))))))
+
+(ert-deftest emacsvox-bookmark-graphical-selection-reports-the-final-line-once ()
+  "Read one landing after each selection, without a stop after the cue."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--bookmark-menu
+   (lambda (target)
+     (let ((use-dialog-box nil) (last-nonmenu-event ?j))
+       (dolist (cmd '(bookmark-bmenu-this-window bookmark-bmenu-1-window
+                      bookmark-bmenu-2-window bookmark-bmenu-select bookmark-jump))
+         (save-window-excursion
+           (let* ((jump (eq cmd 'bookmark-jump))
+                  (unread-command-events (when jump (append (kbd "M a r k e t RET") '(7))))
+                  (out (emacsvox-test--command-output cmd))
+                  (plans (cl-remove-if-not
+                          (lambda (p) (eq (plist-get (emacsvox-aural-concrete-plan-context p)
+                                                     :module) 'bookmark))
+                          (nth 1 out)))
+                  (wire (car out))
+                  (cue (if jump "/large-movement." "/open-object."))
+                  (start (string-search cue wire)))
+             (should (eq target (window-buffer)))
+             (should (= (window-point) (bookmark-get-position "Market")))
+             (should start)
+             (should-not (string-search "\ns\n" wire start))
+             (should (string-search "Tasty pears" wire start))
+             (should-not (string-search "Tasty pears" wire
+                                        (1+ (string-search "Tasty pears" wire))))
+             (should (= (length plans) 1))
+             (should (equal '(focus-entered)
+                            (plist-get (emacsvox-aural-concrete-plan-facts
+                                        (car plans)) :events))))))))))
 
 (provide 'emacsvox-bookmark-tests)
 ;;; emacsvox-bookmark-tests.el ends here

@@ -32,7 +32,8 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
-
+(require 'emacsvox-aural-source)
+(require 'emacsvox-aural-submission)
 (require 'bookmark)
 
 (defmacro emacsvox-bookmark--define-after-advice (target &rest body)
@@ -58,29 +59,48 @@
   (emacsvox-icon 'yank-object)
   (emacsvox-speak-line))
 
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(declare-function emacsvox--present-displayed-window "emacsvox-advice-windows")
+
+(defun emacsvox-bookmark--destination (icon &optional preview)
+  "Read the landed line with ICON.  A PREVIEW leaves focus in the list."
+  (let ((emacsvox-aural-submission-module 'bookmark)
+        (emacsvox-aural-submission-occasion (if preview 'inspection 'navigation))
+        (emacsvox-aural-submission-facts
+         (if preview '(:events (operation-completed)) '(:events (focus-entered)))))
+    (emacsvox-speak--present-physical-line
+     nil (list (emacsvox-aural-compatibility-icon icon))
+     (list 'bookmark 'position (point)))))
+
 (emacsvox-bookmark--define-after-advice bookmark-jump
-  (emacsvox-icon 'large-movement)
-  (emacsvox-speak-line))
+  (emacsvox-bookmark--destination 'large-movement))
 
 (emacsvox-bookmark--define-after-advice bookmark-bmenu-list
   (emacsvox-icon 'open-object)
   (switch-to-buffer "*Bookmark List*")
   (emacsvox-speak-line))
 
-(emacsvox-bookmark--define-after-advice bookmark-bmenu-this-window
-  (emacsvox-speak-line)
-  (emacsvox-icon 'open-object))
-
-(dolist
-    (target
-     '(bookmark-bmenu-select
-       bookmark-bmenu-1-window
-       bookmark-bmenu-2-window
-       bookmark-bmenu-switch-other-window))
+(dolist (target '(bookmark-bmenu-this-window bookmark-bmenu-select
+                   bookmark-bmenu-1-window bookmark-bmenu-2-window))
   (eval
    `(emacsvox-bookmark--define-after-advice ,target
-      (emacsvox-icon 'open-object)
-      (emacsvox-speak-line))))
+      (emacsvox-bookmark--destination 'open-object))))
+
+(defun emacsvox-bookmark--preview (original bookmark display)
+  "Follow DISPLAY's window after ORIGINAL places it at BOOKMARK."
+  (if (not (ems-interactive-p 'bookmark-bmenu-switch-other-window))
+      (funcall original bookmark display)
+    ;; Emacs 30 leaves the file current here and Emacs 31 leaves the
+    ;; list current. Both versions set window point after displaying it.
+    (let (window)
+      (prog1 (funcall original bookmark
+                      (lambda (buffer) (setq window (funcall display buffer))))
+        (if (window-live-p window)
+            (with-selected-window window
+              (emacsvox-bookmark--destination 'open-object t))
+          (emacsvox--present-displayed-window window 'bookmark))))))
+
+(advice-add 'bookmark--jump-via :around #'emacsvox-bookmark--preview)
 
 (emacsvox-bookmark--define-after-advice bookmark-bmenu-edit-annotation
   (emacsvox-icon 'open-object)
