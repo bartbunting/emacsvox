@@ -609,7 +609,7 @@ remain in that category. Names below omit =emacsvox-eat--=. The
   after layout and control resolution.
 - *Scheduler* owns =pending-window-origin=, =pending-screen-baseline=,
   =pending-screen-diff=, =quiescence-started-at=, =pending-automatic-p=
-  and =pending-follow-live-p=. Clock owns the seven timer slots and
+  and =pending-follow-live-p=. Clock owns the timer slots and
   validates each callback against its slot and origin.
 - *Interaction* owns =profile-suspended= (formerly =vim-suspended=),
   =mux-request= and =mux-prefix=. Action owns =interaction-interrupted=
@@ -629,6 +629,11 @@ remain in that category. Names below omit =emacsvox-eat--=. The
   releases its own markers when the evidence expires.
 - *Progress* owns =progress-tail=, =collected-meter-width= and
   =needs-meter-p=. It can suggest where to resume after a repaint.
+- *Program status* owns =emacsvox-terminal--program= and
+  =emacsvox-terminal--program-announced=. An adapter selects a task
+  and supplies its report to the [[file:../lisp/terminal/emacsvox-eat-program.el][shared reader]]. The scheduler can
+  use the report without waiting for visible output. Review includes
+  the program's message.
 - *Shell* owns =alternate-submission= for replies. A page turn
   has a separate action and cannot consume a pending shell reply.
 - *Activity* attaches the reader's field to the active view, applies

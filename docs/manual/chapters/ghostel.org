@@ -1,7 +1,7 @@
 * Speech access to Ghostel
 :PROPERTIES:
 :TEXINFO_NODE_NAME: Ghostel Terminal Access
-:DESCRIPTION: Start Ghostel and use the shared terminal speech and review commands.
+:DESCRIPTION: Start Ghostel, follow progress and use the shared terminal review commands.
 :END:
 
 #+cindex: Ghostel terminal emulator
@@ -77,6 +77,48 @@ To visit a previous or next marked prompt, use ~C-c M-p~ or
 and Emacsvox reads the row you reach. Press ~C-c C-j~ to type at the
 live prompt again. Automatic speech follows the live cursor or draft
 while the terminal has focus.
+
+** Follow progress and requests for input
+:PROPERTIES:
+:TEXINFO_NODE: no
+:END:
+
+#+cindex: progress, Ghostel
+#+cindex: requests for input, Ghostel
+#+kindex: C-e q t (Ghostel)
+
+Some programs report progress directly to Ghostel, even when the
+screen stays the same. For example, a long =cargo build= can report
+percentages. Press ~C-e q t~ to hear the latest report. “Working”
+means the program gave no percentage. If there is no report, this
+key reads the last status Emacsvox retained from the terminal.
+
+With foreground speech on at normal or verbose detail, you hear a
+percentage after an advance of at least ten percentage points.
+Emacsvox speaks at most one update every second and a half, using
+the latest figure. A final step to 100 percent can be smaller.
+An explicit result gives “Task completed” or “Task failed”.
+A progress bar can disappear when you cancel a command, so clearing
+the bar alone stays silent.
+
+When a program needs you, listen for a short cue and the reason,
+such as “Permission requested”. At terse detail you still hear
+requests and failures. If you hear “Progress paused”, press ~C-e q l~
+to check the cursor row for instructions.
+
+Press ~C-e q t~ to hear the program's message before you respond.
+This key sends nothing to the program. In [[info:emacsvox#EAT Screen Review][frozen review]], press ~t~
+to hear the report captured when you opened the copy. If speech
+logging includes text, it can record the message you review.
+
+Press ~C-e q m~ to toggle [[info:emacsvox#EAT Feedback Preferences][background monitoring]]. When it is on,
+a request or result can give a cue while you work in another buffer.
+When you return, you hear the unread count. Press ~C-e q t~ for details.
+Percentage reports alone give no background cue.
+
+Many programs only print text. A multiplexer such as tmux or GNU
+Screen can also filter out reports. Emacsvox still follows visible
+output and reads questions it recognises on the screen.
 
 ** Review output and work in a pane
 :PROPERTIES:
