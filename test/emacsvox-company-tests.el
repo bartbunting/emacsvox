@@ -380,6 +380,44 @@ With QUIET, disable message speech.  Capture the real post-command update."
                 (dolist (out reviews)
                   (should-not (string-search "Mango" (car out))))))))))))
 
+(ert-deftest emacsvox-company-voices-on-shared-letters-follow-the-accepted-word ()
+  "Check the Tab expansion, actual acceptance and later review in either order."
+  (save-window-excursion
+    (pcase-dolist (`(,first ,second ,shared ,pick)
+                   '((inaudible nil inaudible 1) (nil inaudible inaudible 0)
+                     (voice-animate nil nil 1) (nil voice-animate nil 1)
+                     (voice-animate voice-lighten nil 1)
+                     (voice-animate voice-animate animate 0)))
+      (ert-info ((format "First %s, second %s" first second))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (setq-local voice-lock-mode t)
+          (insert (propertize "red" 'personality 'voice-lighten))
+          (let* ((words (list (copy-sequence "redPearJam") (copy-sequence "redPearPie")))
+                 (keys (append '("TAB" "<f6>") (when (= pick 1) '("<down>"))
+                               '("RET" "<f6>"))))
+            (when first (put-text-property 3 7 'personality first (car words)))
+            (when second (put-text-property 3 7 'personality second (cadr words)))
+            (let* ((steps (emacsvox-test--company-keys keys words))
+                   (record (car (read (nth 2 (nth 2 steps)))))
+                   (run (cl-find "Pear" (emacsvox-aural-presentation-record-runs record)
+                                 :key #'cadr :test #'equal)))
+              (should run)
+              (let ((voice (emacsvox-aural-concrete-content-voice-request
+                            (emacsvox-aural-concrete-plan-content (car run)))))
+                (if shared (should (eq shared voice))
+                  (should-not (memq voice '(animate lighten inaudible)))))
+              (dolist (step (list (nth 1 steps) (nth 2 steps)))
+                (if (eq shared 'inaudible)
+                    (should-not (string-search "Pear" (car step)))
+                  (should (string-search "Pear" (car step)))))
+              (should (equal (buffer-string) (nth pick words)))
+              (should (eq (get-text-property 1 'personality) 'voice-lighten))
+              (should (eq (get-text-property 4 'personality)
+                          (get-text-property 3 'personality (nth pick words))))
+              (dolist (step (last steps 2))
+                (should (string-search "Pear" (car step)))))))))))
+
 (ert-deftest emacsvox-company-common-follows-all-choices-until-acceptance ()
   "Mask the shared part on Tab, then use only the accepted choice's marks."
   (save-window-excursion
