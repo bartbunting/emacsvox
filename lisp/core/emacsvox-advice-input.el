@@ -589,6 +589,8 @@ Match the strings Emacs printed without reading or evaluating the input."
 (declare-function emacsvox-ido--speak-directory-prompt "emacsvox-ido" (text))
 (declare-function emacsvox-ido--setting-refresh-p "emacsvox-ido" (&optional leaving))
 
+(declare-function emacsvox-icomplete--prepare-prompt "emacsvox-icomplete" ())
+
 (defun emacsvox-minibuffer-setup-hook ()
   "Actions to take when entering the minibuffer with emacsvox running."
   (let ((question (emacsvox--begin-prompt (minibuffer-prompt) 'all))
@@ -624,6 +626,8 @@ Match the strings Emacs printed without reading or evaluating the input."
       (emacsvox--prepare-minibuffer-default))
      ((and ido-directory (not question))
       (emacsvox-ido--speak-directory-prompt (emacsvox--minibuffer-prompt-text)))
+     ((and (not question) (fboundp 'emacsvox-icomplete--prepare-prompt)
+           (emacsvox-icomplete--prepare-prompt)))
      (t
       (tts-with-punctuations
        'all

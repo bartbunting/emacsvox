@@ -34,6 +34,10 @@
 (require 'icomplete)
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
+(require 'emacsvox-aural-source)
+
+(declare-function emacsvox--minibuffer-prompt-text "emacsvox-advice-input")
+(declare-function emacsvox--buffer-name-prompt-p "emacsvox-advice-input")
 
 (declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
@@ -55,6 +59,123 @@
    :facts '(:role candidate :completion-index -1 :events (operation-failed))
    :delivery-policy (unless tts-stop-immediately 'ordered)
    :interruption-policy (if tts-stop-immediately 'lane 'none)))
+
+(defvar-local emacsvox-icomplete--prompt nil
+  "Prompt awaiting Icomplete's first display.")
+
+(defvar-local emacsvox-icomplete--tick nil
+  "Input modification count at the last display.")
+
+(defvar-local emacsvox-icomplete--last nil
+  "Last displayed choice for speech, or `empty' for an empty list.")
+
+(defun emacsvox-icomplete--active-p ()
+  "Return non-nil when Icomplete owns this minibuffer's display."
+  (and (minibufferp) icomplete-mode
+       (memq #'icomplete-post-command-hook post-command-hook)
+       (not (bound-and-true-p vertico--input))
+       (not (emacsvox-aural--password-input-start))))
+
+(defun emacsvox-icomplete--prepare-prompt ()
+  "Save the prompt for a selection shown immediately on entry.
+The first post-command hook reads the prompt even if Icomplete
+skips computing its list because another key is waiting."
+  (when (and (emacsvox-icomplete--active-p) icomplete-show-matches-on-no-input)
+    (setq emacsvox-icomplete--prompt (emacsvox--minibuffer-prompt-text))))
+
+(defun emacsvox-icomplete--index ()
+  "Return the selected position in the displayed list.
+Horizontal rotation puts the new choice first."
+  (if (and icomplete-scroll
+           (eq completion-all-sorted-completions icomplete--scrolled-completions))
+      (length icomplete--scrolled-past)
+    0))
+
+(defun emacsvox-icomplete--facts (event index)
+  "Describe EVENT on the selected candidate at INDEX."
+  (list :role 'candidate :states '(selected) :events (list event)
+        :completion-index index))
+
+(defun emacsvox-icomplete--selected (name display)
+  "Apply the displayed voices and masks to the choice named NAME.
+Use the highlighted text in DISPLAY when it includes the whole name.
+Horizontal lists can show just a suffix."
+  (let* ((pos (and display (text-property-any 0 (length display)
+                                               'icomplete-selected t display)))
+         (label (if (and pos (eql pos (string-search name display pos)))
+                    (substring display pos (+ pos (length name)))
+                  name)))
+    (emacsvox-icomplete--choice label (when (emacsvox--buffer-name-prompt-p) 'buffer))))
+
+(defun emacsvox-icomplete--opening (prompt choice)
+  "Join PROMPT and CHOICE without repeating a value already read."
+  (let ((default (or (car-safe minibuffer-default) minibuffer-default)))
+    (cond
+     ((and (or (equal choice default)
+               (equal choice (minibuffer-contents-no-properties)))
+           (string-search choice prompt))
+      prompt)
+     ((string-blank-p prompt) choice)
+     (t (concat (string-trim-right prompt) " " choice)))))
+
+(defun emacsvox-icomplete--present (display prompt moved edited)
+  "Read the new choice in DISPLAY without calling the provider again.
+PROMPT is present on entry.  MOVED means explicit choice navigation
+and EDITED means the input changed since the previous display."
+  (let* ((all completion-all-sorted-completions)
+         (name (car-safe all))
+         (choice (and name (emacsvox-icomplete--selected name display)))
+         (key (or (emacsvox-aural--feedback-copy choice) 'empty))
+         (previous emacsvox-icomplete--last)
+         (index (emacsvox-icomplete--index)))
+    (setq emacsvox-icomplete--last key)
+    (cond
+     ((not choice)
+      (when (or moved (and edited (not (eq previous 'empty))))
+        (emacsvox-icomplete--no-match)))
+     ((or prompt moved
+          (and edited (or (not (equal key previous))
+                          (and (zerop index) (not (consp (cdr all)))))))
+      (emacsvox-aural-submit
+       (if prompt (emacsvox-icomplete--opening prompt choice) choice)
+       :module (if fido-mode 'fido 'icomplete) :occasion 'navigation
+       :facts (emacsvox-icomplete--facts 'focus-entered index)
+       :compatibility-actions (when moved (list (emacsvox-aural-compatibility-icon 'item)))
+       :delivery-policy (when (or prompt (not tts-stop-immediately)) 'ordered)
+       :interruption-policy (if (or prompt (not tts-stop-immediately)) 'none 'lane))))))
+
+(defun emacsvox-icomplete--display (original)
+  "Follow the choice ORIGINAL displays after a command in this minibuffer."
+  (if (not (emacsvox-icomplete--active-p))
+      (funcall original)
+    (let ((before (overlay-get icomplete-overlay 'after-string))
+          (prompt emacsvox-icomplete--prompt)
+          (previous emacsvox-icomplete--tick))
+      (setq emacsvox-icomplete--prompt nil)
+      (prog1 (funcall original)
+        (let* ((after (overlay-get icomplete-overlay 'after-string))
+               (display (and (eq (current-buffer) (overlay-buffer icomplete-overlay))
+                             (not (eq before after)) after))
+               (moved (and previous (memq real-this-command
+                                           '(icomplete-forward-completions
+                                             icomplete-backward-completions
+                                             icomplete-vertical-goto-first
+                                             icomplete-vertical-goto-last))))
+               (tick (buffer-chars-modified-tick))
+               (edited (and previous (/= tick previous)
+                            (not (memq real-this-command
+                                       '(icomplete-fido-kill minibuffer-complete
+                                         icomplete-force-complete))))))
+          (setq emacsvox-icomplete--tick tick)
+          (cond
+           ((and prompt (not (and display (car-safe completion-all-sorted-completions))))
+            (let ((tts-stop-immediately nil))
+              (tts-with-punctuations 'all (tts-speak prompt))))
+           ((or moved (and display (or prompt edited)))
+            (emacsvox-icomplete--present display prompt moved edited))
+           (edited (setq emacsvox-icomplete--last nil))))))))
+
+(advice-add 'icomplete-post-command-hook :around #'emacsvox-icomplete--display)
 
 (defun emacsvox-icomplete--removal-result (name buffer)
   "Report the result of trying to remove NAME, optionally a live BUFFER."

@@ -42,6 +42,8 @@ and abandons pending display work when another key is waiting."
                    (add-hook
                     'post-command-hook
                     (lambda ()
+                      ;; Let each choice reach the speech process before the next key.
+                      (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
                       (let ((key (if events (pop events) ?\C-g)))
                         (setq unread-command-events
                               (if (stringp key) (append (kbd key) nil) (list key)))))
@@ -148,7 +150,7 @@ and abandons pending display work when another key is waiting."
             (let* ((result (emacsvox-test--icomplete "J j j z z C-k M-j" reader))
                    (wire (cadr result)))
               (should (equal (file-name-nondirectory (car result)) "Jjjzz"))
-              (should (string-search "No match" wire))
+              (should (string-suffix-p "NomatchNomatch" (emacsvox-test--icomplete-words result)))
               (should-not (string-search "Wrong type" wire)))))
       (delete-directory dir))))
 
@@ -162,6 +164,104 @@ and abandons pending display work when another key is waiting."
     (should (equal (car result) "ap"))
     (should (equal (car kill-ring) "p"))
     (should-not (string-match-p "Closed\\|Deleted apple\\|No match" (cadr result)))))
+
+(defun emacsvox-test--icomplete-reader (&optional default initial require-match)
+  "Return a simple fruit reader with DEFAULT, INITIAL input and REQUIRE-MATCH."
+  (lambda ()
+    (completing-read "Choose: " '("apple" "apricot" "peach" "plum")
+                     nil require-match initial 'emacsvox-test--icomplete-history default)))
+
+(ert-deftest emacsvox-icomplete-graphical-prompt ()
+  "Read the choice that immediate Return takes, including a default only once."
+  (dolist (default '(nil "peach"))
+    (let ((result (emacsvox-test--icomplete
+                   "RET" (emacsvox-test--icomplete-reader default))))
+      (should (member (car result) '("apple" "apricot" "peach" "plum")))
+      (when default (should (equal (car result) default)))
+      (should (equal (emacsvox-test--icomplete-words result)
+                     (concat "Choose:" (car result))))))
+  (let ((result (emacsvox-test--icomplete
+                 "RET" (emacsvox-test--icomplete-reader "pear" "app"))))
+    (should (equal (car result) "apple"))
+    (should (equal (emacsvox-test--icomplete-words result)
+                   "Choose:app,defaultpearapple"))))
+
+(ert-deftest emacsvox-icomplete-graphical-choice ()
+  "Check voice output, selected position and navigation cues against Fido."
+  (let* ((result (emacsvox-test--icomplete
+                  "C-n C-n C-p RET" (emacsvox-test--icomplete-reader)))
+         (focus (cl-remove-if-not
+                 (lambda (plan)
+                   (memq 'focus-entered
+                         (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
+                 (emacsvox-test--icomplete-plans result)))
+         (items (cl-remove-if-not #'emacsvox-aural-concrete-plan-before focus)))
+    (should (string-suffix-p (car result) (emacsvox-test--icomplete-words result)))
+    (should (equal (mapcar (lambda (plan)
+                             (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+                               (should (memq 'selected (plist-get facts :states)))
+                               (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                                      :module) 'fido))
+                               (plist-get facts :completion-index)))
+                           items)
+                   '(1 2 1)))
+    (dolist (item items)
+      (should (equal (mapcar #'emacsvox-aural-concrete-action-cue
+                             (emacsvox-aural-concrete-plan-before item))
+                     '(item))))))
+
+(ert-deftest emacsvox-icomplete-graphical-typing ()
+  "Repeat a single choice for edits and movement, leaving cursor motion alone."
+  (dolist (mode '(fido-mode fido-vertical-mode))
+    (let* ((reader (emacsvox-test--icomplete-reader "plum"))
+           (result (emacsvox-test--icomplete "a p p l C-b C-. C-, RET" reader mode)))
+      (should (equal (car result) "apple"))
+      ;; The first a changes the choice.  The second p narrows the
+      ;; list to one.  The l and both navigation keys repeat it.
+      (should (equal (emacsvox-test--icomplete-words result)
+                     "Choose:plumappleappleappleappleapple")))
+    (let ((result (emacsvox-test--icomplete
+                   "x x C-. C-, M-j" (emacsvox-test--icomplete-reader "plum") mode)))
+      (should (equal (car result) "xx"))
+      (should (equal (emacsvox-test--icomplete-words result)
+                     "Choose:plumNomatchNomatchNomatch")))))
+
+(ert-deftest emacsvox-icomplete-graphical-plain ()
+  "Read the highlighted name while preserving Icomplete's raw Return."
+  (dolist (mode '(icomplete-mode icomplete-vertical-mode))
+    (let ((result (emacsvox-test--icomplete
+                   "a C-. RET" (emacsvox-test--icomplete-reader) mode)))
+      (should (equal (car result) "a"))
+      (should (equal (emacsvox-test--icomplete-words result) "Choose:appleapricot"))
+      (should (cl-every
+               (lambda (plan)
+                 (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                     'icomplete))
+               (emacsvox-test--icomplete-plans result))))))
+
+(ert-deftest emacsvox-icomplete-graphical-visibility ()
+  "Use the visible list independently of a fold and keep explicit secrets masked."
+  (dolist (kind '(fold secret mute))
+    (let* ((name (pcase kind
+                   ('secret (propertize "Caramel" 'secret t))
+                   ('mute (propertize "Caramel" 'personality 'inaudible))
+                   (_ "Caramel")))
+           (result (emacsvox-test--icomplete
+                    "C-n RET"
+                    (lambda ()
+                      (completing-read "Choose: " (list name) nil nil "Car"
+                                       'emacsvox-test--icomplete-history))
+                    nil
+                    (lambda ()
+                      (when (eq kind 'fold)
+                        (overlay-put (make-overlay (minibuffer-prompt-end) (point-max))
+                                     'invisible t))))))
+      (should (equal (car result) "Caramel"))
+      (if (eq kind 'fold)
+          (should (string-search "Caramel" (emacsvox-test--icomplete-words result)))
+        (should-not (string-search "Caramel" (emacsvox-test--icomplete-words result)))
+        (when (eq kind 'secret)
+          (should-not (string-search "Caramel" (prin1-to-string (cdr result)))))))))
 
 (provide 'emacsvox-icomplete-tests)
 ;;; emacsvox-icomplete-tests.el ends here
