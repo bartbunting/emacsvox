@@ -42,9 +42,6 @@
 (defvar emacsvox-eat-verbosity)
 (defvar emacsvox-eat-running-output)
 (defvar emacsvox-eat-monitor-background-output)
-(defconst emacsvox-eat--status-minimum-interval 1.5
-  "Minimum seconds between automatic in-progress terminal status updates.")
-
 (defconst emacsvox-eat--bell-minimum-interval 0.5
   "Minimum seconds between spoken bells from one EAT terminal.")
 

@@ -353,6 +353,27 @@
     (emacsvox-eat-speak-retained-status)
     (should (equal "No terminal status is retained" (car (last emacsvox-ghostel-test--speech))))))
 
+(ert-deftest emacsvox-ghostel-program-progress-options ()
+  "Use the selected interval and keep explicit review and attention independent."
+  (dolist (mode '(off milestones periodic detailed))
+    (emacsvox-ghostel-test--terminal
+      (setq-local emacsvox-eat-progress-feedback mode
+                  emacsvox-eat-progress-interval 10)
+      (emacsvox-ghostel-test--report 'working :progress 40)
+      (emacsvox-ghostel-test--settle-report)
+      (emacsvox-ghostel-test--report 'working :progress 42)
+      (if (memq mode '(off milestones))
+          (should-not emacsvox-terminal--program-timer)
+        (let ((interval (- (float-time (timer--time emacsvox-terminal--program-timer))
+                           emacsvox-eat--last-status-spoken-at)))
+          (should (< (abs (- interval (if (eq mode 'periodic) 10 0.5))) 0.1))))
+      (should (equal (emacsvox-eat--review-status) "42 percent"))
+      (emacsvox-ghostel-test--report 'blocked :kind 'permission)
+      (emacsvox-ghostel-test--settle-report)
+      (should (equal emacsvox-ghostel-test--speech
+                     (if (eq mode 'off) '("Permission requested")
+                       '("40 percent" "Permission requested")))))))
+
 (ert-deftest emacsvox-ghostel-program-milestones ()
   "Avoid repeating estimates, and allow a final step smaller than ten points."
   (emacsvox-ghostel-test--terminal

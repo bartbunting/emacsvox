@@ -418,8 +418,8 @@ QUIET updates a restored session without announcing earlier activity."
      ((not emacsvox-terminal--program-timer)
       (let ((delay (if (eq change 'progress)
                        (max emacsvox-eat--quiescence-delay
-                            (- emacsvox-eat--status-minimum-interval
-                               (- (float-time) emacsvox-eat--last-status-spoken-at)))
+                            (emacsvox-terminal--progress-delay
+                             (float-time) emacsvox-eat--last-status-spoken-at))
                      emacsvox-eat--quiescence-delay)))
         (emacsvox-eat--arm 'emacsvox-terminal--program-timer delay
                             #'emacsvox-terminal--cancel-program

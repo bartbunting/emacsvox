@@ -119,15 +119,41 @@ terminal."
 With foreground speech at normal or verbose detail, `groups' reads
 short groups of completed lines.  `latest' gives occasional updates
 from the newest line.  `all' queues observed lines in order and can
-fall behind.  Large bursts have safety limits and progress bars stay
-quiet.  In tmux and GNU Screen, output must also be enabled in a
-recognised window.  Prompt feedback is independent."
+fall behind.  Large bursts have safety limits.  To control percentage
+updates use `emacsvox-eat-progress-feedback'.  In tmux and GNU
+Screen, enable output in a recognised window as well.  Prompt
+feedback is independent."
   :type '(choice (const :tag "Short groups" groups)
                  (const :tag "Latest line" latest)
                  (const :tag "All lines in order" all))
   :group 'emacsvox-eat)
 
 (make-variable-buffer-local 'emacsvox-eat-running-output)
+
+(defcustom emacsvox-eat-progress-feedback 'milestones
+  "How often to read progress in this EAT or Ghostel terminal.
+With foreground speech at normal or verbose detail, `milestones'
+reads advances of ten percentage points and a final step to 100.
+Updates are at least 1.5 seconds apart.  `periodic' reads changed
+percentages at the interval in `emacsvox-eat-progress-interval'.
+`detailed' reads changes up to twice a second.  `off' leaves progress
+available for explicit review.  Questions and results are independent."
+  :type '(choice (const :tag "Off" off)
+                 (const :tag "Milestones" milestones)
+                 (const :tag "Periodic" periodic)
+                 (const :tag "Detailed" detailed))
+  :group 'emacsvox-eat)
+
+(make-variable-buffer-local 'emacsvox-eat-progress-feedback)
+
+(defcustom emacsvox-eat-progress-interval 5
+  "Minimum seconds between percentage updates in Periodic mode.
+Only a new reading can trigger an update.  The first positive reading
+does not have to wait for this interval."
+  :type '(choice (const 2) (const 5) (const 10) (const 30))
+  :group 'emacsvox-eat)
+
+(make-variable-buffer-local 'emacsvox-eat-progress-interval)
 
 (defcustom emacsvox-eat-monitor-background-output nil
   "Whether this terminal cues output received while it is unselected.

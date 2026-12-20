@@ -35,6 +35,12 @@
 (require 'emacsvox-eat-clock)
 (require 'emacsvox-eat-output)
 
+(defvar emacsvox-eat-progress-feedback)
+(defvar emacsvox-eat-progress-interval)
+
+(defconst emacsvox-eat--status-minimum-interval 1.5
+  "Minimum seconds between ordinary status or milestone updates.")
+
 (defconst emacsvox-terminal--progress-step 10
   "Percentage points between spoken progress updates.")
 
@@ -180,8 +186,19 @@ A prompt alone says nothing about whether the command succeeded."
   "Whether the current reading has advanced enough to be worth hearing."
   (when-let* ((percent (plist-get emacsvox-terminal--program :progress)))
     (let ((last (or emacsvox-terminal--program-announced 0)))
-      (or (>= (- percent last) emacsvox-terminal--progress-step)
-          (and (= percent 100) (< last 100))))))
+      (pcase emacsvox-eat-progress-feedback
+        ('off nil)
+        ((or 'periodic 'detailed) (and (> percent 0) (/= last percent)))
+        (_ (or (>= (- percent last) emacsvox-terminal--progress-step)
+               (and (= percent 100) (< last 100))))))))
+
+(defun emacsvox-terminal--progress-delay (now last)
+  "Return the remaining delay at NOW after the LAST spoken update."
+  (let ((interval (pcase emacsvox-eat-progress-feedback
+                    ('periodic emacsvox-eat-progress-interval)
+                    ('detailed 0.5)
+                    (_ emacsvox-eat--status-minimum-interval))))
+    (max 0.0 (- interval (max 0.0 (- now last))))))
 
 (defun emacsvox-terminal--program-presented ()
   "Remember the state or milestone just selected for speech."
