@@ -59,6 +59,9 @@
 (defvar-local emacsvox-eat--output-frontier nil
   "Owned marker at the first unfinished rendered output row.")
 
+(defvar-local emacsvox-terminal--redraw-boundary nil
+  "Marker, position and fingerprint of the last consumed output boundary.")
+
 (defvar-local emacsvox-eat--interrupted-row nil
   "Marker at the first cell of a row partly drawn before speech resumed.")
 
@@ -171,6 +174,7 @@ With KEEP-PASTE, keep only the evidence needed to exclude an input echo."
   (emacsvox-eat--cancel-submission)
   (unless keep-paste (emacsvox-eat--reset-paste))
   (setq emacsvox-eat--output-frontier nil
+        emacsvox-terminal--redraw-boundary nil
         emacsvox-eat--output-partial ""
         emacsvox-eat--output-partial-truncated-p nil))
 
@@ -311,6 +315,20 @@ The meter may finish rendering in a later chunk of the same burst."
       (cl-incf emacsvox-eat--collected-output-characters (1+ (length text)))
       (when truncated (setq emacsvox-eat--collected-output-truncated-p t)))))
 
+(defun emacsvox-terminal--boundary-fingerprint (position)
+  "Identify up to 512 characters before POSITION without retaining text."
+  (secure-hash 'sha256 (current-buffer) (max (point-min) (- position 512)) position t))
+
+(defun emacsvox-terminal--remember-boundary ()
+  "Keep evidence of consumed output if a redraw can erase the marker."
+  (when (emacsvox-terminal--property :replaces-rows)
+    (let ((end (and emacsvox-eat--output-frontier
+                    (marker-position emacsvox-eat--output-frontier))))
+      (setq emacsvox-terminal--redraw-boundary
+            (and end (> end (point-min))
+                 (list emacsvox-eat--output-frontier end
+                       (emacsvox-terminal--boundary-fingerprint end)))))))
+
 (defun emacsvox-eat--collect-unfinished-output (question)
   "Finish the cached row once, keeping a waiting QUESTION separate."
   (when emacsvox-eat--unfinished-output
@@ -326,7 +344,7 @@ The meter may finish rendering in a later chunk of the same burst."
         (emacsvox-eat--forget-progress-tail)
         (set-marker emacsvox-eat--output-frontier
                     (nth 2 emacsvox-eat--unfinished-output))
-        (emacsvox-terminal--call :remember-boundary)))
+        (emacsvox-terminal--remember-boundary)))
     (setq emacsvox-eat--output-partial ""
           emacsvox-eat--output-partial-truncated-p nil)
     (emacsvox-eat--clear-unfinished-output))
@@ -591,6 +609,16 @@ identify a progress bar and the limit of its repaint."
         emacsvox-eat--output-skip-row-p nil)
   (emacsvox-terminal--anchor position))
 
+(defun emacsvox-terminal--restore-boundary (limit)
+  "Recover a displaced marker before LIMIT only if its preceding text matches."
+  (when-let* ((saved emacsvox-terminal--redraw-boundary)
+              ((eq (car saved) emacsvox-eat--output-frontier))
+              (end (nth 1 saved))
+              ((< emacsvox-eat--output-frontier end))
+              ((<= end limit))
+              ((equal (nth 2 saved) (emacsvox-terminal--boundary-fingerprint end))))
+    (emacsvox-terminal--anchor end)))
+
 (defun emacsvox-terminal--skip-marked-input (limit marked-p)
   "Pass over command rows ending by LIMIT where MARKED-P identifies input.
 A bracketed paste or an Emacs draft can span several hard breaks.
@@ -642,6 +670,22 @@ before inspecting individual cells, even if a command has no line limit."
            (not (emacsvox-eat--matching-paste-p))
            (< emacsvox-eat--output-frontier limit))
       (emacsvox-terminal--cache-row limit)))))
+
+(defun emacsvox-terminal--observe-redraw (cursor width alternate &optional prompt marked-p)
+  "Collect text up to CURSOR on a grid of WIDTH columns that replaces rows.
+ALTERNATE hands output to the active application.  Only release the
+ordinary output boundary on entry, preserving subsequent pane replies.
+PROMPT and MARKED-P identify shell marks when the terminal supplies them."
+  (let ((previous (plist-get emacsvox-eat--screen-snapshot :alternate-screen)))
+    (cond
+     (alternate
+      (unless previous (emacsvox-eat--clear-output-frontier)))
+     ((emacsvox-eat--automatic-eligible-p)
+      (if (or previous (not emacsvox-eat--output-frontier))
+          (emacsvox-terminal--resume-redraw (or prompt cursor))
+        (emacsvox-terminal--restore-boundary (or prompt cursor))
+        (emacsvox-terminal--collect-redraw cursor width prompt (or marked-p #'ignore)))
+      (emacsvox-terminal--remember-boundary)))))
 
 (defun emacsvox-eat--discard-rendered-output (reason)
   "Discard a redraw for REASON, including its tail until the burst settles."

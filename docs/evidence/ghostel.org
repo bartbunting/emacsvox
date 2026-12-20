@@ -145,7 +145,7 @@ earlier work on the application readers.
   announce an identical prompt after =clear=. A resize can repaint
   an existing prompt without any command. With an Emacs-managed
   process, a mark can arrive just after its cells are painted.
-- Ghostel can replace the whole buffer in line mode. The adapter
+- Ghostel can replace the whole buffer in line mode. The shared collector
   checks the saved position against a fingerprint of the preceding
   characters before resuming. Two identical lines printed in
   succession are both eligible. An empty draft still has a live row

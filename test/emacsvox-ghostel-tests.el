@@ -218,6 +218,17 @@
       (emacsvox-ghostel-test--paint (concat (make-string 70 ?z) "\n"))
       (should (equal (make-string 70 ?z) (car (last emacsvox-ghostel-test--speech)))))))
 
+(ert-deftest emacsvox-ghostel-replaced-row-after-restart ()
+  "An unchanged redraw is quiet, but the next session owns its first row."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel-test--paint "first")
+    (emacsvox-ghostel-test--paint "first")
+    (emacsvox-ghostel-test--paint "other")
+    (emacsvox-ghostel--end-bridge)
+    (emacsvox-ghostel--bridge (current-buffer))
+    (emacsvox-ghostel-test--paint "other")
+    (should (equal '("first" "other" "other") emacsvox-ghostel-test--speech))))
+
 (ert-deftest emacsvox-ghostel-deferred-frame ()
   "Wait for the complete text when the emulator is holding a repaint."
   (emacsvox-ghostel-test--terminal

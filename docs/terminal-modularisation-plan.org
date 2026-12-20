@@ -69,9 +69,15 @@ The [[file:../lisp/terminal/emacsvox-eat-display.el][EAT]] and [[file:../lisp/te
 the selected window follows it, the active grid and which lines wrap.
 Interpret package face names here. Pass rows and their attributes to
 the readers so they can use the same evidence for a live or frozen
-screen. Keep track of where output ends in each terminal's collector.
-EAT can track inserted text with markers. Ghostel can replace whole
-rows, so it also checks the text before a saved boundary.
+screen.
+
+EAT can track inserted text with markers. For a terminal that replaces
+rows, set =:replaces-rows= and call =emacsvox-terminal--observe-redraw=
+before =emacsvox-terminal--update=. Pass the cursor position, width,
+alternate screen state and any shell marks. The [[file:../lisp/terminal/emacsvox-eat-render.el][output collector]]
+verifies the text before a saved boundary if the marker moved back.
+It releases the boundary when entering an application screen. A later
+repaint in a pane must preserve any pending shell reply.
 
 Wrap the emulator's key sender with =emacsvox-terminal--deliver-input=.
 It calls the sender once and commits the pending action after delivery
@@ -695,7 +701,8 @@ remain in that category. Names below omit =emacsvox-eat--=. The
   =recent-input=, =input-start-row=, =input-row-offset=,
   =input-row-anchor= and =alternate-multiline-input-p=.
 - *Rendered output collection* owns =output-frontier=, =output-skip-row-p=,
-  =submitted-menu= and the unfinished and completed output.
+  =emacsvox-terminal--redraw-boundary=, =submitted-menu= and the
+  unfinished and completed output.
 - *Marked prompt tracking* owns =prompt-ranges=, =pending-prompt=,
   =prompt-eligible-p= and the last prompt identity. *Paste* owns
   =paste-echo=, =paste-ended-at= and =submitted-paste=. Each library
