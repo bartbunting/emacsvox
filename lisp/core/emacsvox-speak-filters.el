@@ -83,6 +83,16 @@ current local  value to the result.")
             (add-text-properties start end hidden line)))))
     (when (and invert (< cursor limit))
       (add-text-properties cursor limit hidden line))
+    ;; The captured copy already contains stars in place of secrets.
+    ;; Expanding a mask to words discards filters, so omit the label
+    ;; when all its columns were skipped.  A partial mask keeps one label.
+    (let ((mask 'emacsvox-aural--masked-password)
+          (end 0) start)
+      (while (setq start (text-property-not-all end limit mask nil line))
+        (setq end (next-single-property-change start mask line limit))
+        (unless (text-property-not-all
+                 start end emacsvox-aural-source-invisible-property t line)
+          (remove-text-properties start end (list mask nil) line))))
     line))
 
 (defun emacsvox-speak-persist-filter-entry (k v)
