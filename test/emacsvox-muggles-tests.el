@@ -872,8 +872,15 @@
   (dolist (enabled '(nil t))
     (emacsvox-optional-module-test-load
      (concat "emacsvox-muggles-core" emacsvox-muggles-test--suffix)
-     '(progn (require 'ert) (require 'package) (package-initialize)
-             (require 'emacsvox-preamble) (require 'emacsvox-loaddefs))
+     '(progn
+        (require 'ert)
+        (require 'package)
+        ;; Emacs 30 loads Info when it registers another package's manual.
+        ;; Activate just the dependency needed for the deferred menu.
+        (package-initialize t)
+        (package-activate 'hydra)
+        (require 'emacsvox-preamble)
+        (require 'emacsvox-loaddefs))
      `(progn
         (should-not (featurep 'info))
         (emacsvox-muggles-enable 'info)
