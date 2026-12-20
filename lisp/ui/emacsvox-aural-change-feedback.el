@@ -105,10 +105,10 @@
                   (emacsvox-aural-inspection--voice-description
                    (emacsvox-aural-inspection--make-view :plans (list plan)))
                   ": "
-                  (propertize
+                  (emacsvox-aural-recent-feedback--voiced-text
+                   content
                    (emacsvox-aural-recent-feedback--clean-text
-                    (emacsvox-aural-inspection--part-text plan))
-                   'emacsvox-aural-recent-feedback-voice content))))))
+                    (emacsvox-aural-inspection--part-text plan))))))))
 
 (defun emacsvox-aural-change-feedback--select-part (number)
   "Select part NUMBER, retaining any draft for the previously selected part."

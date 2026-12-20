@@ -4396,6 +4396,89 @@
                 (should (equal emacsvox-aural-presentation-history (list record)))))))
       (delete-process tts-speaker-process))))
 
+(ert-deftest emacsvox-aural-tools-retained-content-on-ordinary-lines ()
+  "Line review in each feedback view keeps deliberate emphasis and silence."
+  (require 'emacsvox-test-speech)
+  (require 'emacsvox-aural-change-feedback)
+  (let ((emacsvox-aural-history-record-interface-presentations nil)
+        (emacsvox-aural-presentation-history-limit 8)
+        (emacsvox-aural-ui--inhibit-opening-feedback t)
+        record)
+    (emacsvox-test--command-output
+     (lambda ()
+       (interactive)
+       (let ((voice-lock-mode t))
+         (emacsvox-aural-submit
+          (concat "Green " (propertize "Apples" 'personality 'voice-animate)
+                  " " (propertize "Limes" 'personality 'inaudible))
+          :module 'core :occasion 'continuous)
+         (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+         (setq record (car emacsvox-aural-presentation-history)))))
+    (should record)
+    (cl-labels
+        ((read-at
+          (word)
+          (goto-char (point-min))
+          (should (search-forward word nil t))
+          (let* ((voice-lock-mode t)
+                 (emacsvox-aural-history-record-interface-presentations t)
+                 (out (emacsvox-test--command-output 'emacsvox-speak-line))
+                 (wire (car out))
+                 (plans (emacsvox-aural-presentation-record-effective-plans
+                         (car (read (nth 2 out))))))
+            (should-not (string-search "Limes" wire))
+            (when (equal word "Apples")
+              (should (string-search "Apples" wire))
+              (should
+               (cl-some
+                (lambda (plan)
+                  (let ((content (emacsvox-aural-concrete-plan-content plan)))
+                    (and (eq 'animate (emacsvox-aural-concrete-content-voice-request content))
+                         (equal "Apples" (emacsvox-aural-concrete-content-text content)))))
+                plans)))))
+         (review ()
+           (read-at "Apples")
+           (read-at "Limes")))
+      (with-temp-buffer
+        (emacsvox-aural-recent-feedback-mode)
+        (let ((emacsvox-aural-presentation-history (list record)))
+          (emacsvox-aural-recent-feedback-refresh))
+        (review))
+      (with-temp-buffer
+        (emacsvox-aural-feedback-details-mode)
+        (setq emacsvox-aural-feedback-details--record record
+              emacsvox-aural-feedback-details--expanded
+              (emacsvox-aural-feedback-details--groups record))
+        (emacsvox-aural-feedback-details--render)
+        (review))
+      (save-window-excursion
+        (let ((editor (emacsvox-aural-change-feedback record)))
+          (unwind-protect
+              (with-current-buffer editor (review))
+            (kill-buffer editor)))))))
+
+(ert-deftest emacsvox-aural-tools-fully-muted-feedback-keeps-its-label ()
+  "Keep deliberate muting separate from inspecting a suppression rule."
+  (require 'emacsvox-test-speech)
+  (dolist (voice '(inaudible default))
+    (let* ((emacsvox-aural-history-record-interface-presentations nil)
+           (emacsvox-aural-presentation-history-limit 8)
+           (content (emacsvox-aural--make-concrete-content
+                     :speak nil :voice-request voice :text "Limes"))
+           (plan (emacsvox-aural--make-concrete-plan
+                  :context (emacsvox-aural-capture-context 'core 'navigation)
+                  :facts '(:role field) :content content))
+           (emacsvox-aural-presentation-history nil))
+      (emacsvox-aural-record-presentation plan)
+      (with-temp-buffer
+        (emacsvox-aural-recent-feedback-mode)
+        (emacsvox-aural-recent-feedback-refresh)
+        (should (string-search "Limes" (buffer-string)))
+        (dolist (key '("." "SPC"))
+          (let ((wire (car (emacsvox-test--command-output (key-binding (kbd key))))))
+            (should (string-search "Content suppressed" wire))
+            (should (eq (eq voice 'default) (and (string-search "Limes" wire) t)))))))))
+
 (ert-deftest emacsvox-aural-tools-recent-feedback-one-review-per-entry ()
   "Recording interface speech keeps the reviewed object in a short history."
   (let* ((tts-speaker-process (make-pipe-process :name "interface" :noquery t))

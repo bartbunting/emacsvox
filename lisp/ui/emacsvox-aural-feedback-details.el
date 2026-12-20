@@ -427,8 +427,7 @@ The existing sound override editor owns its separate unsaved rule draft."
   (dolist (index indices)
     (let* ((plan (emacsvox-aural-feedback-details--plan index))
            (content (emacsvox-aural-concrete-plan-content plan)))
-      (insert (propertize (or (emacsvox-aural-concrete-content-text content) "")
-                          'emacsvox-aural-recent-feedback-voice content)))))
+      (insert (emacsvox-aural-recent-feedback--voiced-text content)))))
 
 (defun emacsvox-aural-feedback-details-toggle ()
   "Expand or collapse the selected field, including its voice spans."
@@ -995,8 +994,7 @@ the next visible action.  Press o to compare with the original report."
                             (lambda (index)
                               (let ((content (emacsvox-aural-concrete-plan-content
                                               (emacsvox-aural-feedback-details--plan index))))
-                                (propertize (or (emacsvox-aural-concrete-content-text content) "")
-                                            'emacsvox-aural-recent-feedback-voice content))) indices))))
+                                (emacsvox-aural-recent-feedback--voiced-text content))) indices))))
           (emacsvox-aural-ui--speak-control (concat label ". " text)))
       (emacsvox-aural-feedback-details-speak-line))))
 

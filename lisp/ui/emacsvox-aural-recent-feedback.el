@@ -88,28 +88,41 @@
         (truncate-string-to-width text width nil nil "...")
       text)))
 
+(defun emacsvox-aural-recent-feedback--voiced-text (content &optional text)
+  "Keep CONTENT's voice on TEXT for both interface and ordinary reading.
+Interface commands use the frozen content.  Voice Lock reads the
+voice request when reviewing a line or region of the same buffer."
+  (let* ((text (or text (emacsvox-aural-concrete-content-text content) ""))
+         (request (emacsvox-aural-concrete-content-voice-request content))
+         (voice (if (emacsvox-aural-voice-inaudible-p request) 'inaudible
+                  (unless (eq request 'default) request))))
+    (propertize text 'emacsvox-aural-recent-feedback-voice content
+                'personality (copy-tree voice))))
+
 (defun emacsvox-aural-recent-feedback--content (record)
   "Return a concise description of RECORD's retained content preview."
   (let* ((view (emacsvox-aural-inspection--record-view record))
          (contents (emacsvox-aural-inspection--contents view))
+         (spoken (cl-some #'emacsvox-aural-concrete-content-speak contents))
          (text
           (emacsvox-aural-recent-feedback--clean-text
            (mapconcat
             (lambda (content)
-              (propertize
-               (or (emacsvox-aural-concrete-content-text content) "")
-               'emacsvox-aural-recent-feedback-voice content))
+              ;; Keep text silenced by a rule available for inspection.
+              ;; Respect explicit mutes even on a wholly silent entry.
+              (if (or spoken (emacsvox-aural-voice-inaudible-p
+                              (emacsvox-aural-concrete-content-voice-request content)))
+                  (emacsvox-aural-recent-feedback--voiced-text content)
+                (substring-no-properties
+                 (or (emacsvox-aural-concrete-content-text content) ""))))
             contents
             "")
            72))
          (speech (emacsvox-aural-inspection--actions view 'speech)))
     (cond
-     ((and
-       (cl-some #'emacsvox-aural-concrete-content-speak contents)
-       (not (string-empty-p text)))
-      text)
+     ((and spoken (not (string-empty-p text))) text)
      ((not (string-empty-p text))
-      (format "Content suppressed: %s" (substring-no-properties text)))
+      (format "Content suppressed: %s" text))
      (speech
       (format
        "Speech: %s"
