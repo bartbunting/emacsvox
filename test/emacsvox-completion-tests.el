@@ -1358,6 +1358,46 @@ Return the inserted text and both queued utterances."
           (should (= 1 (cl-count "Pick: " reports :key #'car :test #'string-prefix-p)))
           (should (= 1 (cl-count 'completion reports :key #'cadr))))))))
 
+(ert-deftest emacsvox-completion-graphical-single-space ()
+  "Name a space inserted by completion only when it is readable."
+  (skip-unless (display-graphic-p))
+  (pcase-dolist (`(,property ,value ,audible)
+                 '((invisible nil t) (invisible inactive t) (invisible fold nil)
+                   (secret t nil) (personality inaudible nil)))
+    (ert-info ((format "%s %s" property value))
+      (let* ((completion-styles '(basic)) (unread-command-events nil)
+             answer applied
+             (output
+              (emacsvox-test--command-output
+               (lambda ()
+                 (interactive)
+                 (minibuffer-with-setup-hook
+                     (lambda ()
+                       (setq-local buffer-invisibility-spec '(fold) voice-lock-mode t)
+                       ;; Cover only the new character, leaving the prefix alone.
+                       (add-hook 'after-change-functions
+                                 (lambda (_beg end _old)
+                                   (when (equal (minibuffer-contents-no-properties) "red ")
+                                     (with-silent-modifications
+                                       (put-text-property (1- end) end property value))
+                                     (setq applied t)))
+                                 nil t)
+                       (setq unread-command-events '(32 13)))
+                   (setq answer (completing-read "Pick: " '("red apple") nil nil "red"))))))
+             (packets (split-string (car output) "\n")))
+        (should (equal answer "red "))
+        (should applied)
+        (should (= (if audible 1 0) (cl-count "q {space }" packets :test #'equal)))
+        (when audible
+          (let* ((plan (seq-find
+                        (lambda (p)
+                          (eq 'completion
+                              (plist-get (emacsvox-aural-concrete-plan-context p) :module)))
+                        (cadr output)))
+                 (facts (emacsvox-aural-concrete-plan-facts plan)))
+            (should (eq 'candidate (plist-get facts :role)))
+            (should (equal '(completion-input-updated) (plist-get facts :events)))))))))
+
 (ert-deftest emacsvox-completion-graphical-column-motion-speaks-the-selected-match ()
   "Read column changes from the minibuffer and from the completion window."
   (skip-unless (and (display-graphic-p) (fboundp 'minibuffer-next-column-completion)))

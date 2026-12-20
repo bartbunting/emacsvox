@@ -741,10 +741,15 @@ the original command's return value."
       (let ((start (minibuffer-prompt-end)))
         (when (and at-end (string-prefix-p before after))
           (cl-incf start (length before)))
-        (tts-with-punctuations 'all
-          (emacsvox-advice-completion--report-expansion
-           (emacsvox-aural-source-substring start (point-max))
-           'completion 'completion-input-updated))))
+        (let ((text (emacsvox-aural-source-substring start (point-max))))
+          ;; A lone space has no spoken content.  Keep its visibility and
+          ;; voice on the name so a fold or mute still applies.
+          (when (equal text " ")
+            (setq text (apply #'propertize (tts-char-to-speech ?\s)
+                              (text-properties-at 0 text))))
+          (tts-with-punctuations 'all
+            (emacsvox-advice-completion--report-expansion
+             text 'completion 'completion-input-updated)))))
      (status
       (emacsvox-aural-submit
        status :module 'completion :occasion 'state-change
