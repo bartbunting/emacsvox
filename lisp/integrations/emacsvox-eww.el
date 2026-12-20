@@ -1441,6 +1441,63 @@ For a TRANSIENT buffer release its generated HTML file after use."
         (with-silent-modifications
           (put-text-property start end 'emacsvox-aural--password-source t))))))
 
+(defconst emacsvox-eww--field-speech-properties
+  '(secret emacsvox-aural--password-source emacsvox--overlay-secret
+    personality emacsvox--overlay-personality)
+  "Properties that belong to individual words in an EWW input.")
+
+(defun emacsvox-eww--field-speech-runs (start end)
+  "Record speech properties from START to END across changes to field padding."
+  (let (runs)
+    (dolist (property emacsvox-eww--field-speech-properties)
+      (let ((pos start) from)
+        (while (setq from (text-property-not-all pos end property nil))
+          (setq pos (next-single-property-change from property nil end))
+          (push (list (copy-marker from t) (copy-marker pos)
+                      property (get-text-property from property))
+                runs))))
+    runs))
+
+(declare-function emacsvox--overlay-nonsticky "emacsvox-advice")
+
+(defun emacsvox-eww--refresh-text-input (original beg end old-length)
+  "Let ORIGINAL refresh an EWW field without copying one word's speech settings.
+EWW replaces all properties using a neighbouring character.  Emacs 30
+formats the entire field.  Emacs 31 formats the edit from BEG to END
+and can add padding if OLD-LENGTH was longer."
+  (let* ((tracked (bound-and-true-p eww--change-tracker-id))
+         (pos (and (integerp old-length)
+                   (if tracked
+                       (if (get-text-property end 'eww-form) end (max (point-min) (1- beg)))
+                     (field-beginning (point)))))
+         (form (and pos (get-text-property pos 'eww-form)))
+         (type (plist-get form :type)))
+    (if (or (equal type "password") (not (member type eww-text-input-types)))
+        (funcall original beg end old-length)
+      (let* ((start (max (point-min) (or (cdr (assq :start form)) (min beg pos))))
+             (limit (if tracked
+                        (next-single-property-change pos 'eww-form nil (point-max))
+                      (+ (or (cdr (assq :end form)) end) (max 0 (- end beg old-length)))))
+             (stop (min (point-max) (max limit end)))
+             (runs (emacsvox-eww--field-speech-runs start stop)))
+        (if (null runs)
+            (funcall original beg end old-length)
+          (let ((last (copy-marker stop t)))
+            (unwind-protect
+                (funcall original beg end old-length)
+              (with-silent-modifications
+                (remove-list-of-text-properties start last emacsvox-eww--field-speech-properties)
+                (pcase-dolist (`(,from ,to ,property ,value) runs)
+                  (when (< from to)
+                    (put-text-property from to property value)
+                    (emacsvox--overlay-nonsticky from to (list property))))))))))))
+
+(if (fboundp 'eww--process-text-input)
+    (advice-add 'eww--process-text-input :around #'emacsvox-eww--refresh-text-input
+                '((name . emacsvox)))
+  (advice-add 'eww-process-text-input :around #'emacsvox-eww--refresh-text-input
+              '((name . emacsvox))))
+
 (defun emacsvox-eww--local-field-inheritance (original &rest arguments)
   "Keep EWW field properties local while ORIGINAL starts the mode with ARGUMENTS.
 In Emacs 30, EWW replaces the default for every buffer.  A later insertion

@@ -2468,6 +2468,58 @@ With MULTI, supply a universal prefix.  Return speech and plans."
            (should-not (string-search (if (equal expected "Single") "Combined" "Single")
                                       (car result)))))))))
 
+(ert-deftest emacsvox-eww-field-refresh-keeps-masks-and-explicit-voices ()
+  "Pasted words retain their speech settings after EWW pads the field."
+  (require 'emacsvox-test-speech)
+  (let ((shr-width 70) (shr-use-fonts nil)
+        (select-enable-primary nil) (select-enable-clipboard nil)
+        (interprogram-paste-function nil))
+    (dolist (property '(secret emacsvox-aural--password-source))
+      (emacsvox-test--eww-filter-page
+       "<form><p>Fruit <input type='text' name='fruit' size='30'></p></form>"
+       (lambda ()
+         (let* ((start (text-property-any (point-min) (point-max) 'local-map eww-text-map))
+                (voice-lock-mode t)
+                (value (concat "Red " (propertize "Pear" property
+                                                 (if (eq property 'secret) t 'completion-prefix))
+                               " " (propertize "Lime" 'personality 'inaudible)
+                               " " (propertize "Jam" 'personality 'voice-animate)))
+                (kill-ring (list value))
+                (kill-ring-yank-pointer kill-ring))
+           (goto-char start)
+           (dolist (command '(yank self-insert-command))
+             (let ((last-command-event ?s))
+               (emacsvox-test--command-output command))
+             (when (bound-and-true-p eww--change-tracker-id)
+               (eww--track-changes eww--change-tracker-id))
+             (let* ((result (emacsvox-test--command-output #'emacsvox-speak-line))
+                    (wire (car result)))
+               (should (equal (buffer-substring-no-properties start (+ start (length value))) value))
+               (should (string-search "Red" wire))
+               (should (string-search "Jam" wire))
+               (should (string-search "hidden password" wire))
+               (should-not (string-search "Pear" (format "%S" result)))
+               (should-not (string-search "Lime" wire))
+               (should (eq (get-text-property (+ start 4) property)
+                           (get-text-property 4 property value)))
+               (should (eq (get-text-property (+ start 14) 'personality) 'voice-animate))))))))))
+
+(ert-deftest emacsvox-eww-field-refresh-keeps-the-mask-on-its-own-word ()
+  "Formatting taken from the first letter must not hide the rest of a field."
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--eww-filter-page
+   "<form><p>Fruit <input type='text' name='fruit' value='Pear Jam' size='20'></p></form>"
+   (lambda ()
+     (let ((start (text-property-any (point-min) (point-max) 'local-map eww-text-map)))
+       (goto-char (+ start 8))
+       (put-text-property start (+ start 4) 'secret t)
+       (when (bound-and-true-p eww--change-tracker-id)
+         (eww--track-changes eww--change-tracker-id))
+       (let ((result (emacsvox-test--command-output #'emacsvox-speak-line)))
+         (should (string-search "Jam" (car result)))
+         (should (string-search "hidden password" (car result)))
+         (should-not (string-search "Pear" (format "%S" result))))))))
+
 (ert-deftest emacsvox-eww-immediate-review-of-a-password-edit-is-masked ()
   "Review the line before EWW's next display update and after it."
   (let ((shr-width 70) (shr-use-fonts nil))
