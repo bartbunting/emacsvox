@@ -109,5 +109,40 @@ Use GROUPED filenames, JSON output and extra FLAGS.  Mute messages if QUIET."
       (should (string-search "code 1" (car out)))
       (should (string-search "/warn-user." (car out))))))
 
+(ert-deftest emacsvox-rg-save-speaks-only-the-renamed-result ()
+  "Save the last result from an unrelated buffer without changing focus."
+  (let* ((rg-buffer-name (make-temp-name "FruitSearch"))
+         (name (rg-buffer-name))
+         result)
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (setq-local header-line-format "Other task")
+            (should-not (cadr (emacsvox-test--command-output #'rg-save-search)))
+            (setq result (generate-new-buffer name))
+            (with-current-buffer result (rg-mode))
+            (let* ((out (emacsvox-test--command-output #'rg-save-search))
+                   (context (emacsvox-aural-concrete-plan-context (caadr out))))
+              (should-not (equal name (buffer-name result)))
+              (should (string-search rg-buffer-name (car out)))
+              (should-not (string-search "Other task" (car out)))
+              (should (string-search "/select-object." (car out)))
+              (should (eq (plist-get context :module) 'rg))
+              (should (equal (plist-get context :source-buffer-name)
+                             (buffer-name result)))
+              (should (eq (window-buffer) (current-buffer))))
+            (pop-to-buffer result)
+            (setq-local header-line-format (propertize "Peaches" 'secret t))
+            (let* ((save (lambda () (interactive)
+                           (funcall-interactively #'rg-save-search-as-name "Peaches")))
+                   (out (emacsvox-test--command-output save)))
+              (should (string-search "Peaches" (buffer-name)))
+              (should (string-search rg-buffer-name (car out)))
+              (dolist (part (list (car out) (nth 2 out) (nth 3 out)))
+                (should-not (string-search "Peaches" part)))
+              (should-not (cadr (emacsvox-test--command-output save))))))
+      (when (buffer-live-p result) (kill-buffer result)))))
+
 (provide 'emacsvox-rg-tests)
 ;;; emacsvox-rg-tests.el ends here

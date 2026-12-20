@@ -35,6 +35,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
 (require 'rg "rg" 'no-error)
 
 (defvar rg-cur-search)
@@ -99,14 +100,34 @@ A command edited at the confirmation prompt can use other exit codes."
  '(rg-next-file rg-prev-file)
  #'emacsvox-rg--file-feedback)
 
-(defun emacsvox-rg--save-feedback ()
-  "Speak after saving an rg search."
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-mode-line))
+(defun emacsvox-rg--save-around (original &rest args)
+  "Confirm the results buffer that ORIGINAL renames with ARGS."
+  (if (not (and (or (ems-interactive-p 'rg-save-search)
+                    (ems-interactive-p 'rg-save-search-as-name))
+                (fboundp 'rg-get-rename-target)))
+      (apply original args)
+    ;; The search can be saved from another window.  Capture rg's choice
+    ;; without evaluating a custom buffer name function a second time.
+    (let ((choose (symbol-function 'rg-get-rename-target)) buffer name)
+      (prog1
+          (cl-letf (((symbol-function 'rg-get-rename-target)
+                     (lambda ()
+                       (setq buffer (funcall choose)
+                             name (and buffer (buffer-name buffer)))
+                       buffer)))
+            (apply original args))
+        (when (and (buffer-live-p buffer) (not (equal name (buffer-name buffer))))
+          (with-current-buffer buffer
+            (emacsvox-aural-submit
+             (propertize (emacsvox-aural--feedback-buffer-name)
+                         emacsvox-aural-object-property 'rg-results)
+             :module 'rg :occasion 'state-change :facts '(:events (object-changed))
+             :compatibility-actions (list (emacsvox-aural-compatibility-icon 'select-object))
+             :delivery-policy 'replaceable :replacement-key 'speaker
+             :interruption-policy 'lane)))))))
 
-(emacsvox-rg--register-after-group
- '(rg-save-search-as-name rg-save-search)
- #'emacsvox-rg--save-feedback)
+(dolist (target '(rg-save-search-as-name rg-save-search))
+  (push (list target :around #'emacsvox-rg--save-around) emacsvox-rg--advice))
 
 (defun emacsvox-rg--install-advice ()
   "Install native advice after rg loads."
