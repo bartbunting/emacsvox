@@ -39,83 +39,74 @@
   (list 'bold 'italic   'bold-italic 'underlined)
   "List of font faces we voiceify")
 
+(defun emacsvox-enriched--fill-property (start end property value)
+  "Fill gaps in PROPERTY between START and END with VALUE."
+  (while (< start end)
+    (let ((next (next-single-property-change start property nil end)))
+      (unless (get-text-property start property)
+        (put-text-property start next property value))
+      (setq start next))))
+
+(defun emacsvox-enriched--alignment (start end)
+  "Keep the existing alignment cues within START and END."
+  (with-silent-modifications
+    (let ((lower start))
+      (save-excursion
+        (while (< start end)
+          (let ((alignment (get-text-property start 'justification))
+                (next (next-single-property-change start 'justification nil end)))
+            (when alignment
+              (goto-char start)
+              (emacsvox-enriched--fill-property
+               (max lower (line-beginning-position)) next
+               'auditory-icon alignment))
+            (setq start next)))))))
+
 (defun emacsvox-enriched-voiceify-faces (start end)
   "Map base fonts to voices.
 Useful in voiceifying rich text."
   (interactive "r")
-  
-  (set (make-local-variable 'voice-lock-mode) t)
+  (setq-local voice-lock-mode t)
+  (emacsvox-enriched--alignment start end)
   (with-silent-modifications
-    (save-excursion
-      (goto-char start)
-      (let ((face nil)
-            (orig start)
-            (pos nil)
-            (justification-type nil))
-        (unless (get-text-property (point) 'justification)
-          (goto-char
-           (or
-            (next-single-property-change (point) 'justification
-                                         (current-buffer) end)
-            end)))
-        (while (and  (not (eobp))
-                     (< start end))
-          (setq justification-type (get-text-property (point) 'justification))
-          (save-excursion
-            (beginning-of-line)
-            (setq pos (point)))
-          (goto-char
-           (or
-            (next-single-property-change (point) 'justification
-                                         (current-buffer) end)
-            end))
-          (when justification-type
-            (put-text-property pos (point)
-                               'auditory-icon
-                               justification-type))
-          (setq start (point)))
-        (goto-char orig)
-        (while (and  (not (eobp))
-                     (< start end))
-          (setq face (get-text-property (point) 'face))
-          (goto-char
-           (or
-            (next-single-property-change (point) 'face
-                                         (current-buffer) end)
-            end))
-          (when (listp face)
-            (setq face 
-                  (cl-loop for f in emacsvox-enriched-font-faces-to-voiceify
-                           thereis (cl-find f face))))
-          (when face 
-            (put-text-property start  (point)
-                               'personality
-                               (voice-setup-get-voice-for-face face))
-            (setq face nil))
-          (setq start (point))))))
+    (while (< start end)
+      (let* ((next (next-single-property-change start 'face nil end))
+             (faces (get-text-property start 'face))
+             (face (if (listp faces)
+                       (cl-find-if (lambda (f) (memq f faces))
+                                   emacsvox-enriched-font-faces-to-voiceify)
+                     faces))
+             (voice (and face (voice-setup-get-voice-for-face face))))
+        (when voice
+          (emacsvox-enriched--fill-property start next 'personality voice))
+        (setq start next))))
   (message "voicified faces"))
 
-;;;  advice enriched to automatically map faces to voices
+(defun emacsvox--advice-enriched-decode-around (decode from to)
+  "Add cues to the text DECODE produces from FROM to TO."
+  (let ((end (funcall decode from to)))
+    ;; Voice Lock follows face edits.  A stored personality would win
+    ;; over later formatting and could replace a deliberate mute.
+    (setq-local voice-lock-mode t)
+    (emacsvox-enriched--alignment from end)
+    end))
 
-(defun emacsvox--advice-enriched-decode-after (from to)
-  "Map faces to voices between FROM and TO."
-  (emacsvox-enriched-voiceify-faces from to))
-
-(advice-add 'enriched-decode :after
-            #'emacsvox--advice-enriched-decode-after)
+(advice-add 'enriched-decode :around
+            #'emacsvox--advice-enriched-decode-around)
 
 (defun emacsvox--advice-enriched-mode-after (&rest _)
-  "Map faces to voices in the current buffer."
-  (emacsvox-enriched-voiceify-faces (point-min) (point-max)))
+  "Use live face mappings and alignment cues when enabling Enriched mode."
+  (when enriched-mode
+    (setq-local voice-lock-mode t)
+    (emacsvox-enriched--alignment (point-min) (point-max))))
 
 (advice-add 'enriched-mode :after
             #'emacsvox--advice-enriched-mode-after)
 
-;;;  hooks
 (add-hook 'enriched-mode-hook
-          #'(lambda ()
-              (or emacsvox-audio-indentation
-                  (emacsvox-toggle-audio-indentation))))
+          (lambda ()
+            (when (and enriched-mode (not emacsvox-audio-indentation))
+              (emacsvox-toggle-audio-indentation))))
 
 (provide  'emacsvox-enriched)
 
