@@ -541,20 +541,39 @@ Match the strings Emacs printed without reading or evaluating the input."
         (emacsvox--protect-default-copies copy copies))
       (or copies short-copies))))
 
+(defun emacsvox--completion-default-form (value name)
+  "Return default VALUE in the same form as NAME in this prompt.
+File choices can omit the directory, as can the editable input.
+A name in another directory denotes a different file."
+  (if-let* (((stringp value))
+            ((stringp name))
+            ((minibufferp))
+            (offset (emacsvox--file-default-offset value))
+            ((not (file-name-directory name)))
+            (dir (or (file-name-directory (minibuffer-contents-no-properties))
+                     default-directory))
+            ((or (equal dir default-directory)
+                 (equal dir (substring value 0 offset))
+                 (equal dir (abbreviate-file-name default-directory)))))
+      (substring value offset)
+    value))
+
 (defun emacsvox--protect-default-choice (name)
   "Return NAME with the default's masks when it is the same choice."
-  (when (and emacsvox--protected-completion-default
-             (equal name emacsvox--protected-completion-default))
+  (when-let* ((source (emacsvox--completion-default-form
+                        emacsvox--protected-completion-default name))
+              ((equal name source)))
     (setq name (copy-sequence name))
-    (emacsvox--protect-default-copies emacsvox--protected-completion-default nil name))
+    (emacsvox--protect-default-copies source nil name))
   name)
 
 (defun emacsvox--protect-default-input (&optional partial)
   "Restore the default's masks on matching input, allowing a prefix if PARTIAL."
   (when-let* (((minibufferp))
-              (source emacsvox--protected-completion-default)
               (input (minibuffer-contents-no-properties))
               ((not (string-empty-p input)))
+              (source (emacsvox--completion-default-form
+                       emacsvox--protected-completion-default input))
               ((if partial (string-prefix-p input source) (equal input source))))
     (emacsvox--protect-default-copies (substring source 0 (length input))
                                        (list (minibuffer-prompt-end)) nil

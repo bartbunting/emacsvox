@@ -442,6 +442,47 @@ and abandons pending display work when another key is waiting."
       (dolist (path (list sub dir root))
         (when (file-directory-p path) (delete-directory path))))))
 
+(ert-deftest emacsvox-icomplete-graphical-file-default ()
+  "Protect a Save default in choices, inserted input and later review."
+  (let* ((dir (file-name-as-directory (make-temp-file "fido" t)))
+         (sub (expand-file-name "Kiwi" dir))
+         (name (concat (propertize "Caramel" 'secret t) ".txt"))
+         (file (expand-file-name "Caramel.txt" dir))
+         (other (expand-file-name "Caramel.txt" sub)))
+    (unwind-protect
+        (progn
+          (make-directory sub)
+          (dolist (path (list file other))
+            (write-region "Test" nil path nil 'quiet))
+          (let* ((insert-default-directory t)
+                 (result (emacsvox-test--icomplete
+                          "RET" (lambda () (read-file-name (format-prompt "Save" name) dir file)))))
+            (should (equal file (car result)))
+            (should (= 2 (length (split-string (emacsvox-test--icomplete-words result)
+                                               "hiddenpassword")))))
+          (dolist (insert-default-directory '(t nil))
+            (dolist (marked-prompt '(t nil))
+              (let* ((prompt (if marked-prompt (format-prompt "Save" name) "Save: "))
+                     (path (if marked-prompt file (concat dir name)))
+                     (result (emacsvox-test--icomplete
+                              '(?C ?a "C-M-i" "C-e l" "RET")
+                              (lambda () (read-file-name prompt dir path))))
+                     (words (emacsvox-test--icomplete-words result)))
+                (should (equal (expand-file-name (car result) dir) file))
+                (should (string-search "hiddenpassword.txt" words))
+                (should-not (string-search "Caramel" words))
+                (should-not (string-search "Caramel" (prin1-to-string (cdr result)))))))
+          (let* ((insert-default-directory t)
+                 (result (emacsvox-test--icomplete
+                          "K RET C a C-M-i RET"
+                          (lambda () (read-file-name "Save: " dir (concat dir name))))))
+            (should (equal (car result) other))
+            (should (string-suffix-p "Caramel.txtCaramel.txt"
+                                     (emacsvox-test--icomplete-words result)))))
+      (dolist (file (list file other)) (when (file-exists-p file) (delete-file file)))
+      (when (file-directory-p sub) (delete-directory sub))
+      (delete-directory dir))))
+
 (ert-deftest emacsvox-icomplete-graphical-directory-question ()
   "Protect the marked directory in the question and keep the file identifiable."
   (let* ((root (make-temp-file "fido" t))

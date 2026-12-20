@@ -41,6 +41,7 @@
 
 (declare-function emacsvox--completion-field-mask "emacsvox-advice-input")
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+(declare-function emacsvox--completion-default-form "emacsvox-advice-input")
 (declare-function emacsvox--protect-default-choice "emacsvox-advice-input")
 
 (defun emacsvox-icomplete--choice (name category)
@@ -155,11 +156,11 @@ Horizontal lists can show just a suffix."
   "Join PROMPT and CHOICE without repeating a value already read."
   (let ((default (or (car-safe minibuffer-default) minibuffer-default)))
     (cond
-     ((and (or (equal choice default)
-               (and emacsvox-icomplete--last-directory
-                    (stringp default) (equal choice (file-name-nondirectory default)))
+     ((and (or (equal choice (emacsvox--completion-default-form default choice))
                (equal choice (minibuffer-contents-no-properties)))
-           (string-search choice prompt))
+           (or (string-search choice prompt)
+               (string-search (emacsvox-aural--feedback-copy choice)
+                              (emacsvox-aural--feedback-copy prompt))))
       prompt)
      ((string-blank-p prompt) choice)
      (t (concat (string-trim-right prompt) " " choice)))))
