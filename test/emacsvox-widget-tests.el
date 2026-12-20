@@ -216,10 +216,11 @@
 (ert-deftest emacsvox-widget-button-press-calls-original-once ()
   "Ordinary button activation calls once, preserves args, and summarizes."
   (let ((calls 0)
+        (button-position (point))
         events)
     (cl-letf (((symbol-function 'widget-at)
                (lambda (pos)
-                 (when (= pos 7) 'pressed-widget)))
+                 (when (= pos button-position) 'pressed-widget)))
               ((symbol-function 'emacsvox-icon)
                (lambda (icon) (push (list 'icon icon) events)))
               ((symbol-function 'emacsvox-widget-summarize)
@@ -232,47 +233,45 @@
            (cl-incf calls)
            (push (list 'call arguments) events)
            'button-result)
-         7 'mouse-event))))
+         button-position 'mouse-event))))
     (should (= calls 1))
     (should
      (equal
       (nreverse events)
-      '((call (7 mouse-event))
+      `((call (,button-position mouse-event))
         (icon button)
         (summary pressed-widget))))))
 
 (ert-deftest emacsvox-widget-button-movement-speaks-destination ()
-  "Button movement cues a large move and falls back to the current line."
+  "Move to plain text with a previous message still in the echo area."
   (with-temp-buffer
-    (insert "button destination")
-    (goto-char (point-min))
-    (let ((calls 0)
-          events)
-      (cl-letf (((symbol-function 'widget-at)
-                 (lambda (pos)
-                   (when (= pos 1) 'source-widget)))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'emacsvox-widget-summarize)
-                 (lambda (widget)
-                   (push (list 'summary widget) events)
-                   nil))
-                ((symbol-function 'emacsvox-speak-line)
-                 (lambda (&rest _) (push 'line events))))
-        (should
-         (eq
-          'moved
-          (emacsvox--advice-widget-button-press-around
-           (lambda (&rest _)
-             (cl-incf calls)
-             (goto-char 8)
-             'moved)
-           1))))
-      (should (= calls 1))
-      (should
-       (equal
-        (nreverse events)
-        '((icon large-movement) (summary nil) line))))))
+    (use-local-map widget-keymap)
+    (let* ((calls 0)
+           (w (widget-create
+               'push-button :tag "Visit"
+               :action (lambda (&rest _)
+                         (cl-incf calls)
+                         (goto-char (point-max))
+                         (beginning-of-line)
+                         'moved))))
+      (widget-insert "\nDestination")
+      (widget-setup)
+      (goto-char (1+ (widget-get w :from)))
+      (let ((emacsvox-speak-messages nil)) (message "Old notice"))
+      (pcase-let ((`(,wire ,plans ,history ,log)
+                   (emacsvox-test--command-output 'widget-button-press)))
+        (should (= 1 calls))
+        (should (looking-at "Destination"))
+        (should-not (widget-at))
+        (dolist (text (list wire history log))
+          (should-not (string-search "Old notice" text))
+          (should (string-search "Destination" text)))
+        (should (= 1 (length plans)))
+        (let ((context (emacsvox-aural-concrete-plan-context (car plans))))
+          (should (eq 'widget (plist-get context :module)))
+          (should (eq 'navigation (plist-get context :occasion))))
+        (should (< (string-search "/large-movement." wire)
+                   (string-search "Destination" wire)))))))
 
 (ert-deftest emacsvox-widget-buffer-changing-button-defers-to-destination ()
   "A new buffer owns its feedback without a stale widget summary or nil line."

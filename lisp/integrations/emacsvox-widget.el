@@ -176,13 +176,13 @@ each marked word before copying anything to an echo area message."
     (cond
      ((emacsvox-widget--masked-p widget)
       (concat (emacsvox-widget-label widget) (emacsvox-widget--field-value widget)))
-     ((and help (fboundp help)) (funcall help widget))
-     (t (current-message)))))
+     ((and help (fboundp help)) (funcall help widget)))))
 
 (defun emacsvox-widget-summarize (widget)
   "Summarize specified widget."
   (ems-with-messages-silenced
-   (tts-speak (emacsvox-widget--summary widget))))
+   (when-let* ((text (and widget (emacsvox-widget--summary widget))))
+     (tts-speak text))))
 
 ;;;  advice activators 
 
@@ -601,6 +601,9 @@ interactive line kill, which already reports its own deletion."
 ;;;   activating widgets:
 ;; forward declaration:
 
+(defvar emacsvox-aural-submission-module)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
 (defun emacsvox--advice-widget-button-press-around
     (original pos &rest arguments)
   "Present same-buffer widget activation around ORIGINAL at POS.
@@ -624,11 +627,16 @@ Destination-specific feedback owns activation that changes buffers."
          ((not (eq old-buffer (current-buffer))))
          ((= old-position (point))
           (emacsvox-icon 'button)
-          (emacsvox-widget-summarize (widget-at pos)))
-         (t
+          (when (<= (point-min) pos (point-max))
+            (emacsvox-widget-summarize (widget-at pos))))
+         ((widget-at (point))
           (emacsvox-icon 'large-movement)
-          (or (emacsvox-widget-summarize (widget-at (point)))
-              (emacsvox-speak-line))))
+          (emacsvox-widget-summarize (widget-at (point))))
+         (t
+          (let ((emacsvox-aural-submission-module 'widget))
+            (emacsvox-speak--present-physical-line
+             nil (list (emacsvox-aural-compatibility-icon 'large-movement))
+             (list 'widget 'line (line-beginning-position))))))
         result)))))
 
 (advice-add
