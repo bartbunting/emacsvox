@@ -5,6 +5,7 @@
 (require 'package)
 (package-initialize)
 (require 'popup)
+(require 'emacsvox-test-speech)
 (load (expand-file-name "../lisp/integrations/emacsvox-popup.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
@@ -39,6 +40,45 @@
       (emacsvox--advice-popup-menu-read-key-sequence-before
        'keymap "Choose: " 2))
     (should (equal spoken "Choose: "))))
+
+(defvar emacsvox-test--popup-items nil)
+(defvar emacsvox-test--popup-options nil)
+(defvar emacsvox-test--popup-result nil)
+
+(defun emacsvox-test--popup-command ()
+  "Choose from a short Popup menu in the current buffer."
+  (interactive)
+  (setq emacsvox-test--popup-result
+        (apply #'popup-menu* emacsvox-test--popup-items
+               :height 3 :width 24 emacsvox-test--popup-options)))
+
+(defun emacsvox-test--popup (items keys &rest options)
+  "Run Popup with ITEMS, KEYS and OPTIONS.  Return the result and speech."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "Question\n")
+      (let* ((emacsvox-test--popup-items items)
+             (emacsvox-test--popup-options options)
+             (emacsvox-test--popup-result nil)
+             (unread-command-events (append (kbd keys) '(7 7)))
+             (out (emacsvox-test--command-output 'emacsvox-test--popup-command)))
+        (cons emacsvox-test--popup-result out)))))
+
+(ert-deftest emacsvox-popup-graphical-literal-labels-preserve-the-selection ()
+  "Choose items with percent signs and non-string values from a real menu."
+  (skip-unless (display-graphic-p))
+  (dolist (emacsvox-speak-messages '(t nil))
+    (pcase-dolist (`(,items ,choice ,word)
+                   '((("50% Red" "100%") "100%" "100")
+                     (("Apple" "Save %s now") "Save %s now" "Save")
+                     ((blue green) green "green")
+                     ((14 23) 23 "23")))
+      (ert-info ((format "%S, messages %S" items emacsvox-speak-messages))
+        (pcase-let ((`(,result ,wire . ,_) (emacsvox-test--popup items "C-n RET")))
+          (should (equal result choice))
+          (when emacsvox-speak-messages
+            (should (string-search word wire))))))))
 
 (provide 'emacsvox-popup-tests)
 ;;; emacsvox-popup-tests.el ends here

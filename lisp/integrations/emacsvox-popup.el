@@ -52,10 +52,14 @@
 
 ;;;  Interactive Commands:
 
+(declare-function popup-selected-item "ext:popup" (popup))
+(declare-function popup-x-to-string "ext:popup" (x))
+
 (defun emacsvox-popup-speak-item (popup)
-  "Speak current item."
-  (let ((msg (elt (popup-list popup) (popup-cursor popup))))
-    (message msg)))
+  "Speak the current item in POPUP."
+  (if-let* ((item (popup-selected-item popup)))
+      (message "%s" (popup-x-to-string item))
+    (message nil)))
 
 (defun emacsvox--advice-popup-menu-event-loop-around
     (orig-fun menu &rest args)
