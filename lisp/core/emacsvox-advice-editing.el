@@ -808,10 +808,10 @@ A temporary spelling highlight can cover the original voice."
 
 (declare-function emacsvox--refresh-overlay-secrets "emacsvox-advice")
 
-(defun emacsvox--yank-source (text)
-  "Leave temporary folds and voices behind before a paste filter sees TEXT.
-A filter can set the same property to the same value for a new reason.
-Restore the underlying properties on a copy.  Keep the kill ring intact."
+(defun emacsvox--text-for-insertion (text)
+  "Restore the properties beneath temporary overlays on a copy of TEXT.
+Do this before an insertion filter can set the same property to the
+same value for a new reason.  Leave the original string intact."
   (let ((size (length text)) copy)
     (pcase-dolist (`(,marker . ,property)
                    '((emacsvox--overlay-invisible . invisible)
@@ -846,7 +846,7 @@ Restore the underlying properties on a copy.  Keep the kill ring intact."
                         (memq 'emacsvox-aural--password-source yank-excluded-properties)
                         (text-property-not-all 0 (length string) 'yank-handler nil string))
                     (emacsvox-aural--mask-passwords string))))
-    (prog1 (funcall original (if (stringp string) (emacsvox--yank-source string) string))
+    (prog1 (funcall original (if (stringp string) (emacsvox--text-for-insertion string) string))
       (when (and mask (eq buffer (current-buffer)) (<= (point-min) start) (< start (point)))
         ;; Emacs can strip all properties after the insertion hook ran.
         (when (bound-and-true-p emacsvox--secret-overlays)

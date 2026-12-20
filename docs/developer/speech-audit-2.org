@@ -3279,7 +3279,7 @@ cell or title sounding hidden. Tab now uses the same display as
 immediate cell review. If Markdown alignment reveals “Pale Green”,
 you hear both words. An active fold still gets the configured cue
 and the folded state in Recent Feedback. A fold in an unrelated
-cell affects neither.
+cell affects neither. (=d7c106b3b=)
 
 ** Markdown column boundaries and transposition
 
@@ -3458,16 +3458,22 @@ success cue for a finished operation.  (=888decac8=)
 
 ** Occur listings
 
-Copied results and context lines could lose a source fold or password
-mask. Occur now carries that protection into the listing while keeping
-the characters Emacs needs for navigation.  (=55d4f964d=)
+Occur keeps password and secret marks on matches and context lines,
+including when it strips other properties. It retains the characters
+and targets Emacs needs for navigation. (=55d4f964d=)
+
+Treating a fold like a secret made a visible result say “hidden text”.
+The listing now follows its own visibility. If you keep an active
+fold in the listing, speech skips just that part. Visiting the match
+uses the original buffer’s display.
 
 ** Collecting matching text
 
-An Occur collection can contain just a captured part of a match. Its
-source protection could be lost in the substitution. The collection now
-respects the protected span and preserves the actual substitution.
-(=c9ce20215=)
+An Occur collection can reorder or repeat parts of a match. A secret
+in that match still protects the substitution. (=c9ce20215=)
+An ordinary overlay used to hide a copied word even in the new
+buffer. The overlay now stays with the source. A fold that Emacs
+retains on the captured text leaves the surrounding words audible.
 
 ** From Isearch to Occur
 

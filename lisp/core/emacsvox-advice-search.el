@@ -41,6 +41,7 @@
 
 (declare-function emacsvox-advice--navigation-facts "emacsvox-advice")
 (declare-function emacsvox--overlay-nonsticky "emacsvox-advice")
+(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing" (text))
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (declare-function emacsvox-speak--highlight-text "emacsvox-speak" (text start end voice))
 (defvar occur-mode-find-occurrence-hook)
@@ -61,6 +62,12 @@
 (defun emacsvox-search--private-p (string)
   "Return non-nil if STRING contains protected or hidden text."
   (not (equal-including-properties string (emacsvox-aural--feedback-copy string))))
+
+(defun emacsvox-search--masked-p (string)
+  "Return non-nil if a password or secret in STRING needs protection on copy."
+  (and (stringp string)
+       (text-property-not-all 0 (length string) 'emacsvox-aural--masked-password nil
+                              (emacsvox-aural--mask-passwords string))))
 
 (defun emacsvox-search--hidden-hit (start)
   "Identify a protected match at START without quoting any copy of it."
@@ -582,29 +589,30 @@ When LINES is a string, Occur substitutes captures instead of copying lines."
                 (if found 'open-object 'search-miss))))))))
 
 (defun emacsvox-occur--protect-collection (original replacement &rest args)
-  "Keep hidden matches out of speech when ORIGINAL expands REPLACEMENT."
+  "Keep masks when ORIGINAL expands REPLACEMENT for an Occur collection."
   (let ((text (apply original replacement args)))
-    (if (and emacsvox-occur--collection (eq replacement emacsvox-occur--collection)
-             (not args) (stringp text)
-             (or emacsvox-occur--private-query
-                 (save-match-data
-                   (emacsvox-search--private-p
-                    (emacsvox-aural-source-substring (match-beginning 0) (match-end 0))))))
+    (when (and emacsvox-occur--collection (eq replacement emacsvox-occur--collection)
+               (not args) (stringp text))
+      (setq text (emacsvox--text-for-insertion text))
+      (when (or emacsvox-occur--private-query
+                (save-match-data
+                  (emacsvox-search--masked-p
+                   (emacsvox-aural-source-substring (match-beginning 0) (match-end 0)))))
         ;; A pattern may reorder or repeat groups, changing their offsets.
-        (propertize text 'emacsvox-aural--password-source 'hidden)
-      text)))
+        (setq text (propertize text 'emacsvox-aural--password-source 'hidden))))
+    text))
 
 (defun emacsvox-occur--protect-line (original start end &rest args)
   "Keep speech protection when ORIGINAL copies START to END for Occur.
 Occur uses the text to find matches and map edits back to their source.
 Preserve its characters and offsets, even when copying without properties."
-  (let ((line (apply original start end args))
+  (let ((line (emacsvox--text-for-insertion (apply original start end args)))
         (pos start))
     (while (< pos end)
       (let ((next (next-char-property-change pos end)))
         (when (or emacsvox-occur--private-query
                   (emacsvox-aural--password-at-p pos)
-                  (get-char-property pos 'secret) (invisible-p pos))
+                  (get-char-property pos 'secret))
           (put-text-property (- pos start) (- next start)
                              'emacsvox-aural--password-source 'hidden line)
           (emacsvox--overlay-nonsticky
