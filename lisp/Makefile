@@ -655,7 +655,8 @@ terminal/emacsvox-terminal-commands.elc: terminal/emacsvox-terminal-settings.elc
 terminal/core/emacsvox-terminal-scheduler.elc
 terminal/input/emacsvox-terminal-input.elc: terminal/emacsvox-terminal-commands.elc
 terminal/core/emacsvox-terminal-process.elc: terminal/emacsvox-terminal-commands.elc
-terminal/review/emacsvox-terminal-explanation.elc: terminal/core/emacsvox-terminal-scheduler.elc
+terminal/review/emacsvox-terminal-explanation.elc: terminal/core/emacsvox-terminal-scheduler.elc \
+terminal/emacsvox-terminal-settings.elc
 terminal/review/emacsvox-terminal-review.elc: terminal/emacsvox-terminal-commands.elc \
 terminal/review/emacsvox-terminal-explanation.elc
 terminal/review/emacsvox-terminal-review-mode.elc: terminal/review/emacsvox-terminal-review.elc

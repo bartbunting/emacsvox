@@ -106,36 +106,53 @@
                                            eat-separator-silent-content))))
               (ert-fail (list library name 'uses-renderer symbol)))))))))
 
+(defun emacsvox-terminal-boundary--check-entry (form)
+  "Evaluate FORM in a clean Emacs with only the preamble loaded."
+  (let ((process-environment (copy-sequence process-environment)))
+    (setenv "EMACSLOADPATH" nil)
+    (setenv "TTS_PROGRAM" (expand-file-name "servers/log-null" emacsvox-terminal-test--root))
+    (with-temp-buffer
+      (unless (zerop (call-process
+                      (expand-file-name invocation-name invocation-directory) nil t nil
+                      "-Q" "--batch" "-L" emacsvox-terminal-test--lisp
+                      "-l" "emacsvox-preamble" "--eval" (prin1-to-string form)))
+        (ert-fail (buffer-string))))))
+
+(ert-deftest emacsvox-terminal-explanation-before-attachment ()
+  "Explain the configured policy before any adapter or review buffer exists."
+  (emacsvox-terminal-boundary--check-entry
+   '(progn
+      (require 'emacsvox-terminal-explanation)
+      (with-temp-buffer
+        (unless (stringp (emacsvox-terminal--explain-view))
+          (error "Missing initial explanation"))
+        (setq-local emacsvox-eat-autospeak nil)
+        (unless (string-match-p "Foreground output is off" (emacsvox-terminal--explain-view))
+          (error "Explanation missed the local output policy")))
+      (when (or (featurep 'emacsvox-terminal-review-mode)
+                (featurep 'emacsvox-eat) (featurep 'emacsvox-ghostel))
+        (error "Explanation loaded a review buffer or adapter")))))
+
 (ert-deftest emacsvox-terminal-adapters-load-independently ()
   "Load the engine and each adapter without the other adapters or packages."
   (let* ((adapters (emacsvox-terminal-boundary--adapters))
-         (entries (delete-dups (mapcar #'cdr adapters)))
-         (process-environment (copy-sequence process-environment)))
+         (entries (delete-dups (mapcar #'cdr adapters))))
     (should (memq 'emacsvox-eat entries))
     (should (memq 'emacsvox-ghostel entries))
-    (setenv "EMACSLOADPATH" nil)
-    (setenv "TTS_PROGRAM" (expand-file-name "servers/log-null" emacsvox-terminal-test--root))
     (dolist (entry (cons 'emacsvox-terminal entries))
       (ert-info ((symbol-name entry))
-        (with-temp-buffer
-          (let ((status
-                 (call-process
-                  (expand-file-name invocation-name invocation-directory) nil t nil
-                  "-Q" "--batch" "-L" emacsvox-terminal-test--lisp
-                  "-l" "emacsvox-preamble" "--eval"
-                  (prin1-to-string
-                   `(progn
-                      (require ',entry)
-                      (unless (and (featurep 'emacsvox-terminal)
-                                   (commandp 'emacsvox-eat-review-screen)
-                                   (commandp 'emacsvox-eat-toggle-autospeak))
-                        (error "Shared terminal commands missing"))
-                      (dolist (lib '(eat ghostel vterm))
-                        (when (featurep lib) (error "Loaded emulator %s" lib)))
-                      (dolist (pair ',adapters)
-                        (when (and (featurep (car pair)) (not (eq ',entry (cdr pair))))
-                          (error "Unexpected terminal dependency %s" (car pair)))))))))
-            (unless (eq status 0) (ert-fail (buffer-string)))))))))
+        (emacsvox-terminal-boundary--check-entry
+         `(progn
+            (require ',entry)
+            (unless (and (featurep 'emacsvox-terminal)
+                         (commandp 'emacsvox-eat-review-screen)
+                         (commandp 'emacsvox-eat-toggle-autospeak))
+              (error "Shared terminal commands missing"))
+            (dolist (lib '(eat ghostel vterm))
+              (when (featurep lib) (error "Loaded emulator %s" lib)))
+            (dolist (pair ',adapters)
+              (when (and (featurep (car pair)) (not (eq ',entry (cdr pair))))
+                (error "Unexpected terminal dependency %s" (car pair))))))))))
 
 (defconst emacsvox-terminal-boundary--contracts
   '((control

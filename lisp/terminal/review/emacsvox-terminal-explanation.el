@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-scheduler)
+(require 'emacsvox-terminal-settings)
 
 (defun emacsvox-terminal--decision-description (reason)
   "Describe a fixed REASON without including terminal text."
