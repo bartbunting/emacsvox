@@ -82,13 +82,17 @@ message area.  You can use command
 
 (defun emacsvox-notifications-truncate ()
   "Trim notifications cache."
-  (with-current-buffer emacsvox-notifications-buffer
-    (let ((lines (count-lines (point-min) (point-max)))
-          (inhibit-read-only t))
-      (when (> lines emacsvox-notifications-max)
-        (goto-char (point-min))
-        (forward-line (- lines emacsvox-notifications-max))
-        (delete-region (point-min) (point))))))
+  (when (buffer-live-p emacsvox-notifications-buffer)
+    (with-current-buffer emacsvox-notifications-buffer
+      (save-excursion
+        (save-restriction
+          (widen)
+          (let ((lines (count-lines (point-min) (point-max)))
+                (inhibit-read-only t))
+            (when (> lines emacsvox-notifications-max)
+              (goto-char (point-min))
+              (forward-line (- lines emacsvox-notifications-max))
+              (delete-region (point-min) (point)))))))))
 
 (defun emacsvox-log-notification (text)
   "Log a notification in our notifications buffer."
@@ -98,8 +102,14 @@ message area.  You can use command
   (let ((copy (emacsvox-aural--replay-copy text))
         (inhibit-read-only t))
     (with-current-buffer emacsvox-notifications-buffer
-      (goto-char (point-max))
-      (insert (format "%s\n" copy)))))
+      (save-restriction
+        (widen)
+        ;; Follow new arrivals only when already at the end of the log.
+        (let ((following (eobp)))
+          (save-excursion
+            (goto-char (point-max))
+            (insert (format "%s\n" copy)))
+          (when following (goto-char (point-max))))))))
 
 ;;;    quieten messages
 

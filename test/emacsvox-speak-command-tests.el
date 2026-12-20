@@ -113,6 +113,53 @@
       (when (buffer-live-p emacsvox-notifications-buffer)
         (kill-buffer emacsvox-notifications-buffer)))))
 
+(ert-deftest emacsvox-speak-notification-during-review-keeps-place ()
+  "New speech appends to the log, including during a narrowed review."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (special-mode)
+    (let ((emacsvox-notifications-buffer (current-buffer))
+          (emacsvox-last-message nil))
+      (emacsvox-log-notification "First")
+      (emacsvox-log-notification "Second")
+      (should (eobp))
+      (goto-char (point-min))
+      (forward-char)
+      (save-restriction
+        (narrow-to-region (point-min) (line-beginning-position 2))
+        (let ((out (emacsvox-test--command-output
+                    (lambda () (interactive) (tts-notify "Third")))))
+          (should (string-search "Third" (car out))))
+        (should (equal "First\n" (buffer-string)))
+        (should (= (point) 2))
+        (let ((wire (car (emacsvox-test--command-output 'emacsvox-speak-line))))
+          (should (string-search "First" wire))
+          (should-not (string-search "Third" wire))))
+      (should (equal (buffer-string) "First\nSecond\nThird\n"))
+      (emacsvox-log-notification "Fourth")
+      (should (= (point) 2))
+      (goto-char (point-max))
+      (emacsvox-log-notification "Fifth")
+      (should (eobp)))))
+
+(ert-deftest emacsvox-speak-notification-cleanup-keeps-retained-line ()
+  "Cleanup preserves review of retained text and tolerates a closed log."
+  (let ((emacsvox-notifications-buffer nil)
+        (emacsvox-notifications-max 3))
+    (with-temp-buffer
+      (setq emacsvox-notifications-buffer (current-buffer))
+      (insert "Old\nApples\nOranges\nPears\n")
+      (goto-char (point-min))
+      (search-forward "Ora")
+      (save-restriction
+        (narrow-to-region (pos-bol) (pos-eol))
+        (emacsvox-notifications-truncate)
+        (should (equal (buffer-string) "Oranges"))
+        (should (looking-at "nges")))
+      (should (equal "Apples\nOranges\nPears\n" (buffer-string))))
+    (emacsvox-notifications-truncate)
+    (should-not (buffer-live-p emacsvox-notifications-buffer))))
+
 (ert-deftest emacsvox-speak-message-cache-replay-preserves-text ()
   "Interactive cached replay also makes the text available for yanking."
   (let ((emacsvox-last-message "cached message")
