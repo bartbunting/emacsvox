@@ -9,6 +9,7 @@
 (require 'cl-lib)
 (require 'ert)
 (require 'emacsvox-advice)
+(require 'emacsvox-test-speech)
 
 (ert-deftest emacsvox-transpose-advice-is-directly-registered ()
   "The four transpose commands share interactive feedback."
@@ -50,17 +51,32 @@
               (should (equal spoken (list expected))))))))))
 
 (ert-deftest emacsvox-transpose-protects-a-unit-that-leaves-an-overlay ()
-  "Check both the source and destination even when only part was hidden."
-  (dolist (property '(invisible secret))
-    (with-temp-buffer
-      (insert "red blue")
-      (overlay-put (make-overlay 1 3) property t)
-      (goto-char 4)
-      (let ((emacsvox-use-icons nil) spoken)
-        (cl-letf (((symbol-function 'tts--speak) (lambda (text) (push text spoken))))
-          (call-interactively #'transpose-words)
-          (should (equal (buffer-string) "blue red"))
-          (should (equal spoken '("Moved hidden text"))))))))
+  "Read words released from a fold and keep explicit protection on a move."
+  (dolist (kind '(fold retained transient muted secret))
+    (ert-info ((format "%s" kind))
+      (with-temp-buffer
+        (setq-local voice-lock-mode t)
+        (insert "red blue")
+        (goto-char 4)
+        (cl-letf (((symbol-function 'tts-get-voice-for-face)
+                   (lambda (face) (and (eq face 'highlight) 'inaudible))))
+          (pcase kind
+            ('fold (overlay-put (make-overlay 1 3) 'invisible t))
+            ('retained (put-text-property 1 4 'invisible t))
+            ('transient (overlay-put (make-overlay 1 4) 'face 'highlight))
+            ('muted (put-text-property 1 4 'personality 'inaudible))
+            ('secret (overlay-put (make-overlay 1 3) 'secret t)))
+          (let* ((result (emacsvox-test--command-output 'transpose-words))
+                 (review (emacsvox-test--command-output 'emacsvox-speak-line)))
+            (should (equal (buffer-string) "blue red"))
+            (should (eq (and (invisible-p 6) t) (eq kind 'retained)))
+            (dolist (output (list result review))
+              (should (eq (and (string-search "red " (car output)) t)
+                          (and (memq kind '(fold transient)) t))))
+            (when (memq kind '(secret retained))
+              (should (string-search "Moved hidden text" (car result)))
+              (dolist (copy (append (cddr result) (cddr review)))
+                (should-not (string-search "\"red\"" copy))))))))))
 
 (ert-deftest emacsvox-transpose-is-quiet-on-errors-and-internal-calls ()
   "An unsuccessful or programmatic exchange must not claim a user edit."

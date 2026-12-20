@@ -41,7 +41,7 @@ Use isolated Emacs processes for tests. Leave running sessions,
 personal settings and unrelated changes alone. Keep commits local.
 Leave EAT, VTerm and Term to the terminal audit.
 
-1. Start with [[*Flashcard checks to finish][Org SRS]]. Then check [[*Temporary folds and voices on copied text][copied text]] before
+1. Resume the wider audit with [[*Flashcard checks to finish][Org SRS]] and
    [[*Orgalist checks to finish][Orgalist]]. Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]],
    [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the listening checks.
    The [[file:speech-audit-priorities.org][priority list]] covers the remaining areas. Compare actual
@@ -863,7 +863,7 @@ Word expansion, completion at point and symbol completion now follow
 the [[*How to interpret hidden content][visibility of the result]]. This also applies to Hippie Expand,
 shared prefixes and words copied after Space. Unchanged prompts,
 candidate previews and errors can quote the original text and still
-need their own checks.
+need their own checks. (=7681455e1=)
 
 ** Replacing a private choice in Ido
 
@@ -1337,24 +1337,21 @@ Compare the result with [[*Cycling a Markdown section][Markdown]].
 
 ** Temporary folds and voices on copied text
 
-In a program buffer, fold a function with Hideshow, duplicate it
-and show everything. The copy can still sound folded. Duplicate
-a word flagged by Flyspell and switch off Flyspell. The copy can
-keep the spelling voice. Moving Orgalist items and pasting text
-can also retain a temporary voice without its original overlay.
+Duplicating a function folded with Hideshow could hide the new body
+even after Show All. A duplicate of a word flagged by Flyspell could
+retain its spelling voice. Moving an Orgalist item or copying text
+to a fresh buffer could also leave a temporary mute on the copy.
 
-A trial removed stale copies of overlay properties and preserved
-explicit voices and masks. The 183 graphical tests passed on each
-Emacs version, including one rerun with Notmuch. The immediate edit
-announcement still needs to skip words that were folded or muted
-before the move. Later review should follow the destination.
+Emacsvox mirrors some overlay properties onto the text for older
+readers. After an edit, it rechecks those copies against the overlays
+at the destination. The underlying voice and any independent folds
+remain. This includes undo, paste and direct transfers between
+buffers. A secret mark continues to protect the words it covers.
 
-The trial is outside Git. If available, inspect the local patch
-=../speech-audit-notes/overlay-trial.patch= from the audit checkout.
-It rechecks copied properties after a change and after insertion
-into a buffer with no previous overlays. Test the immediate reading
-before adopting it. Cover moves, duplication, paste and undo with
-a temporary fold, a muted overlay and an explicit voice underneath.
+The [[*How to interpret hidden content][visibility rule]] also applies to the immediate confirmation.
+Transposing a word out of a fold used to say “Moved hidden text”.
+You now hear the word if it is visible. A mute attached directly to
+the text still applies after the move.
 
 ** Overlapping highlights
 

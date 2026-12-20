@@ -147,6 +147,7 @@ changes if the mirror has been replaced in the meantime."
                      source)))
     (cond
      ((and value (not (equal value original)))
+      (add-hook 'after-change-functions #'emacsvox--refresh-copied-overlays nil t)
       (add-text-properties
        start end (list property value marker (cons value original)))
       (emacsvox--overlay-nonsticky start end (list property marker)))
@@ -258,6 +259,50 @@ can be a password character and must never be copied."
               for face = (or (overlay-get overlay 'face)
                              (overlay-get overlay 'font-lock-face))
               thereis (and face (emacsvox--overlay-voice overlay face))))))
+
+(defun emacsvox--refresh-copied-overlay-runs (start end marker property refresh)
+  "Recheck runs of MARKER copied into START through END.
+Call REFRESH for PROPERTY where it still carries the mirrored value.
+An explicit change to the source property takes precedence."
+  (while (and (< start end)
+              (setq start (text-property-not-all start end marker nil)))
+    (let* ((record (get-text-property start marker))
+           (next (min (next-single-property-change start marker nil end)
+                      (next-single-property-change start property nil end))))
+      (if (and (consp record) (equal (car record) (get-text-property start property)))
+          (save-match-data
+            (if (and (eq property 'invisible) (derived-mode-p 'org-mode))
+                ;; Org manages visibility.  Undo the mirror alone.
+                (emacsvox--refresh-overlay-property
+                 (current-buffer) start next property marker #'ignore)
+              (funcall refresh (current-buffer) start next)))
+        (with-silent-modifications
+          (remove-list-of-text-properties start next (list marker))))
+      (setq start next))))
+
+(defun emacsvox--refresh-copied-overlays (start end _old)
+  "Keep temporary folds and highlights with their overlays after edits.
+Duplicating or transposing text can leave the original overlays
+behind.  Restore just the copies of their temporary properties
+between START and END.  Secret masks travel with their text."
+  (when (and ems--voiceify-overlays (< start end))
+    (emacsvox--refresh-copied-overlay-runs
+     start end 'emacsvox--overlay-invisible 'invisible #'ems--mirror-overlay-invisibility)
+    (emacsvox--refresh-copied-overlay-runs
+     start end 'emacsvox--overlay-personality 'personality #'emacsvox--mirror-overlay-voice)))
+
+(defun emacsvox--advice-insert-copy-around (original &rest arguments)
+  "Check text ORIGINAL inserts with ARGUMENTS in a fresh destination.
+Only buffers that have mirrored overlays already have the change hook."
+  (let ((buffer (current-buffer)) (start (point)))
+    (prog1 (apply original arguments)
+      (when (and (eq buffer (current-buffer)) (<= (point-min) start) (< start (point))
+                 (not (memq #'emacsvox--refresh-copied-overlays after-change-functions)))
+        (emacsvox--refresh-copied-overlays start (point) 0)))))
+
+(dolist (command '(insert-for-yank insert-buffer-substring))
+  (advice-add command :around #'emacsvox--advice-insert-copy-around
+              '((name . emacsvox-copy-overlays))))
 
 (defun emacsvox--advice-remove-overlays-around (original &rest arguments)
   "Clear only properties mirrored from the overlays ORIGINAL removes.

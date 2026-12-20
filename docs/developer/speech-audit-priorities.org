@@ -4,8 +4,7 @@
 
 * How to use this list
 
-Resume at the [[file:speech-audit-2.org::*Flashcard checks to finish][Org SRS checks]]. Next check how temporary folds
-and voices behave when copying text, then return to Orgalist.
+Resume at the [[file:speech-audit-2.org::*Flashcard checks to finish][Org SRS checks]], then return to Orgalist.
 Use the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]] for reading and editing. The
 [[file:speech-audit-2.org::*Restart checkpoint for 20 December 2026][restart checkpoint]] records completed work and listening checks
 for Org, Markdown, Notmuch, shell interaction and Flyspell.

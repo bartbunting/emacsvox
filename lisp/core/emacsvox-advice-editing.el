@@ -1015,6 +1015,8 @@ Use the count in ARGUMENTS even when Emacs inserts one newline at a time."
      (if (= count 1) "Inserted a line break" (format "Inserted %d line breaks" count))
      'edit 'line-created 'open-object)))
 
+(declare-function emacsvox-speak--visible-text-p "emacsvox-speak" (start end))
+
 (defun emacsvox--speak-transposition (command start text)
   "Report TEXT moved to START by COMMAND without moving point."
   (let ((emacsvox-aural-submission-module
@@ -1026,13 +1028,15 @@ Use the count in ARGUMENTS even when Emacs inserts one newline at a time."
         content)
     (save-excursion
       (cond
-       ;; A source overlay need not follow the text to its destination.
-       ((or (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
-            (text-property-not-all 0 (length text) emacsvox-aural-source-invisible-property nil text))
+       ;; The mask can replace letters, so check it before comparing the text.
+       ((text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text)
         (setq content "Moved hidden text"))
        ((not (and (<= (point-min) start end (point-max))
                   (equal text (buffer-substring-no-properties start end))))
         (setq content "Transposed"))
+       ((and (invisible-p start)
+             (not (save-match-data (emacsvox-speak--visible-text-p start end))))
+        (setq content "Moved hidden text"))
        (t
         (goto-char start)
         (pcase command
