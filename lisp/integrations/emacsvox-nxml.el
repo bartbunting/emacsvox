@@ -35,6 +35,8 @@
 (require 'emacsvox-preamble)
 (require 'nxml-mode)
 (require 'emacsvox-aural-submission)
+(require 'emacsvox-advice-editing)
+(require 'emacsvox-advice-input)
 
 ;;;  voice locking 
 (voice-setup-add-map
@@ -129,6 +131,51 @@
 
 ;;;  Advice interactive commands
 
+(defun emacsvox-nxml--opening-name (position)
+  "Get the name closed at POSITION with its explicit speech marks."
+  (save-match-data
+    (when (and (condition-case nil (nxml-scan-element-backward position t)
+                 (nxml-scan-error nil))
+               (eq xmltok-type 'start-tag))
+      (let* ((start (1+ xmltok-start))
+             (name (emacsvox--plain-yank-choice (buffer-substring start xmltok-name-end))))
+        (emacsvox--protect-default-copies name (list start) name)
+        name))))
+
+(defun emacsvox-nxml--restore-name (start name)
+  "Keep explicit masks and voices on the generated copy of NAME at START."
+  (let ((end (+ start (length name))))
+    (when (and (< end (point-max)) (eq (char-after end) ?>)
+               (equal name (buffer-substring-no-properties start end)))
+      (emacsvox--restore-inserted-masks start (emacsvox-aural--mask-passwords name))
+      (emacsvox--restore-inserted-voices start end name))))
+
+(defun emacsvox-nxml--end-tag (start &optional split)
+  "Restore the name in the generated end tag at START and any SPLIT copy."
+  (when-let* ((name (emacsvox-nxml--opening-name start)))
+    (emacsvox-nxml--restore-name (+ start 2) name)
+    (when split (emacsvox-nxml--restore-name (1+ split) name))))
+
+(defun emacsvox-nxml--finish (split)
+  "Find the tag just inserted, before any new start tag at SPLIT."
+  (save-excursion
+    (when split (goto-char split) (skip-chars-backward " \t\n"))
+    (save-match-data
+      (when (and (eq (char-before) ?>) (search-backward "</" (pos-bol) t))
+        (emacsvox-nxml--end-tag (point) split))))
+  split)
+
+(advice-add 'nxml-finish-element-1 :filter-return #'emacsvox-nxml--finish)
+
+(defun emacsvox-nxml--balance (_layout)
+  "Keep the speech marks on an inline or block end tag after point."
+  (save-excursion
+    (skip-chars-forward " \t\n")
+    (when (looking-at-p "</")
+      (emacsvox-nxml--end-tag (point)))))
+
+(advice-add 'nxml-balanced-close-start-tag :after #'emacsvox-nxml--balance)
+
 (defun emacsvox--advice-nxml-electric-slash-around (original &rest args)
   "Read what ORIGINAL inserts for ARGS, following any reindentation."
   (if (not (ems-interactive-p 'nxml-electric-slash))
@@ -138,6 +185,9 @@
       (unwind-protect
           (prog1 (apply original args)
             (when (< start (point))
+              (when (and (eq (char-before start) ?<) (eq (char-before) ?>)
+                         (> (- (point) start) 2))
+                (emacsvox-nxml--end-tag (1- start)))
               (emacsvox-aural-submit
                (emacsvox-aural-source-substring (marker-position start) (point))
                :module 'nxml :occasion 'edit :facts '(:events (object-changed))
@@ -199,14 +249,28 @@
   (emacsvox-icon 'large-movement)
   (emacsvox-speak-line))
 
+(defun emacsvox-nxml--closed (backward)
+  "Announce the end tag inserted after point or, for BACKWARD, before point."
+  (save-excursion
+    (save-match-data
+      (if backward
+          (search-backward "</" (pos-bol) t)
+        (skip-chars-forward " \t\n"))
+      (when (looking-at "</\\([^>]+\\)>")
+        (emacsvox-aural-submit
+         (concat "Closed " (emacsvox-aural-source-substring (match-beginning 1) (match-end 1)))
+         :module 'nxml :occasion 'edit :facts '(:events (object-changed))
+         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object)))))))
+
 (emacsvox-nxml--define-after-advice
-    (nxml-balanced-close-start-tag-block
-     nxml-finish-element
-     nxml-balanced-close-start-tag-inline)
+    (nxml-balanced-close-start-tag-block nxml-balanced-close-start-tag-inline)
     "Speak the closed element."
-  (emacsvox-icon 'close-object)
-  (tts-speak
-   (format "Closed %s" (xmltok-start-tag-qname))))
+  (emacsvox-nxml--closed nil))
+
+(emacsvox-nxml--define-after-advice
+    (nxml-finish-element)
+    "Speak the closed element."
+  (emacsvox-nxml--closed t))
 
 ;;;  speech enable outliner 
 

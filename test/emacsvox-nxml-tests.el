@@ -150,20 +150,69 @@
       '((icon large-movement) line)))))
 
 (ert-deftest emacsvox-nxml-close-feedback-names-element ()
-  "Closing an NXML element announces its qualified name."
-  (let ((ems--interactive-fn-name 'nxml-finish-element)
-        events)
-    (cl-letf (((symbol-function 'xmltok-start-tag-qname)
-               (lambda () "section"))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (emacsvox--advice-nxml-finish-element-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon close-object) (speak "Closed section"))))))
+  "The inserted end tag determines the confirmation, even beside another tag."
+  (require 'emacsvox-test-speech)
+  (dolist (command '(nxml-finish-element nxml-balanced-close-start-tag-inline
+                     nxml-balanced-close-start-tag-block))
+    (with-temp-buffer
+      (nxml-mode)
+      (insert "<root>\n  <fruit:pear")
+      (when (eq command 'nxml-finish-element) (insert ">"))
+      (save-excursion (insert "</root>"))
+      (let* ((out (emacsvox-test--command-output command))
+             (wire (car out))
+             (plan (car (cadr out))))
+        (should (string-search "</fruit:pear>" (buffer-string)))
+        (should (string-search "Closed fruit:pear" wire))
+        (should-not (string-search "root" wire))
+        (should (< (string-search "/close-object." wire) (string-search "Closed" wire)))
+        (should (eq 'nxml (plist-get (emacsvox-aural-concrete-plan-context plan) :module)))
+        (should (memq 'object-changed
+                      (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))))))
+
+(ert-deftest emacsvox-nxml-generated-names-keep-speech-marks ()
+  "Use only the corresponding opening name, including when splitting."
+  (require 'emacsvox-test-speech)
+  (dolist (case '((nxml-finish-element ">text")
+                  (nxml-split-element ">text")
+                  (nxml-electric-slash ">text<")
+                  (nxml-balanced-close-start-tag-block "")
+                  (nxml-balanced-close-start-tag-inline " role=\"test\"")))
+    (ert-info ((format "%S" case))
+      (with-temp-buffer
+        (nxml-mode)
+        (setq-local nxml-slash-auto-complete-flag t voice-lock-mode t)
+        (insert "<fruit:pearjam>\n  <" (propertize "fruit" 'personality 'voice-animate)
+                ":pear" (propertize "jam" 'personality 'inaudible) (cadr case))
+        (save-excursion
+          (search-backward "pear")
+          (overlay-put (make-overlay (point) (+ 4 (point))) 'secret t))
+        (let* ((last-command-event ?/)
+               (last-command nil)
+               (out (emacsvox-test--command-output (car case)))
+               (split (eq (car case) 'nxml-split-element)))
+          (unless split
+            (should (string-search "fruit" (car out)))
+            (should (string-search "hidden password" (car out)))
+            (should-not (string-search "jam" (car out)))
+            (dolist (part (list (car out) (nth 2 out) (nth 3 out)))
+              (should-not (string-search "pear" part))))
+          (goto-char (point-min))
+          (search-forward "</")
+          (dotimes (index (if split 2 1))
+            (when (> index 0) (search-forward "<"))
+            (should (looking-at-p "fruit:pearjam>"))
+            (should (eq 'voice-animate (get-text-property (point) 'personality)))
+            (let ((part (emacsvox-test--command-output
+                         (lambda () (interactive)
+                           (emacsvox-speak-region (point) (+ (point) 13))))))
+              (should (string-search "fruit" (car part)))
+              (should (string-search "hidden password" (car part)))
+              (should-not (string-search "jam" (car part)))
+              (should-not (string-search "pear" (car part)))))
+          (goto-char (point-min))
+          (should (string-search "pearjam" (car (emacsvox-test--command-output
+                                                #'emacsvox-speak-line)))))))))
 
 (ert-deftest emacsvox-nxml-outline-feedback-is-target-aware ()
   "Hide and show commands retain distinct target-aware feedback."
