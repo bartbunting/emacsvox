@@ -8,6 +8,7 @@
 (require 'helm-core)
 (require 'helm-mode)
 (require 'helm-net)
+(require 'emacsvox-test-speech)
 
 (load
  (expand-file-name
@@ -43,6 +44,74 @@
       (emacsvox--advice-helm-mode-after)
       (emacsvox--advice-helm-yank-selection-after))
     (should (equal (nreverse events) '(yank-object line)))))
+
+(defvar emacsvox-test--helm-sources nil)
+(defvar emacsvox-test--helm-accepted nil)
+
+(defun emacsvox-test--helm ()
+  "Use a normal Helm prompt and return the chosen value."
+  (interactive)
+  (setq emacsvox-test--helm-accepted
+        (helm :sources emacsvox-test--helm-sources
+              :buffer "*Helm test shelf*" :prompt "Choose fruit: ")))
+
+(defun emacsvox-test--helm-source (name choices &optional multiline)
+  "Return a test source NAME offering CHOICES, optionally MULTILINE."
+  `((name . ,name) (candidates . ,choices) (action . (("Take" . identity)))
+    ,@(when multiline '((multiline . t)))))
+
+(defun emacsvox-test--helm-run (sources keys)
+  "Run Helm on SOURCES with KEYS and capture the actual command output."
+  (let* ((emacsvox-test--helm-sources sources)
+         (unread-command-events (append (kbd keys) '(7 7)))
+         (helm-display-header-line t)
+         (helm-echo-input-in-header-line nil)
+         (helm-use-undecorated-frame-option nil)
+         (emacsvox-speak-messages nil)
+         (minibuffer-message-timeout 0)
+         (select-enable-clipboard nil) (select-enable-primary nil)
+         (interprogram-paste-function nil) (interprogram-cut-function nil))
+    (emacsvox-test--command-output 'emacsvox-test--helm)))
+
+(ert-deftest emacsvox-helm-graphical-copy-keeps-the-selected-words ()
+  "Keep a partial mask and explicit voices on the text that Helm actually copies."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (setq-local voice-lock-mode t)
+      (let* ((label (concat "Blue " (propertize "Oranges" 'secret t)
+                            " " (propertize "plum" 'personality 'inaudible)
+                            " " (propertize "pear" 'personality 'voice-animate)))
+             (item (cons label "Strawberry"))
+             (interprogram-paste-function nil) (interprogram-cut-function nil)
+             (helm-kill-real-or-display-selection 'display)
+             (kill-ring (list "Old item")) (kill-ring-yank-pointer kill-ring))
+        (pcase-dolist (`(,choice ,keys ,expected)
+                       `((,item "C-c C-y C-g" ,label)
+                         (,item "C-u C-c C-y C-g" "Strawberry")
+                         (,label "C-u C-c C-y C-g" ,label)
+                         (,label "C-u C-c C-k" ,label)
+                         (("Berry" . ,label) "C-u C-c C-y C-g" ,label)))
+          (ert-info ((format "Copy %s with %s" choice keys))
+            (erase-buffer)
+            (setq kill-ring (list "Old item") kill-ring-yank-pointer kill-ring)
+            (let* ((source (emacsvox-test--helm-source "Garden" (list choice)))
+                   (out (emacsvox-test--helm-run (list source) keys)))
+              (should (equal expected (car kill-ring)))
+              (dolist (part out)
+                (should-not (string-search "Oranges" (format "%S" part)))))
+            (let ((out (emacsvox-test--command-output 'yank)))
+              (should (equal expected (buffer-string)))
+              (dolist (review (list out (emacsvox-test--command-output 'emacsvox-speak-line)))
+                (should (string-search (if (eq expected label) "hidden password" expected)
+                                       (car review)))
+                (should-not (string-search "plum" (car review)))
+                (dolist (part review)
+                  (should-not (string-search "Oranges" (format "%S" part)))))
+              (when (eq expected label)
+                (should (eq (get-text-property (1- (point-max)) 'personality)
+                            'voice-animate))))))))))
 
 (provide 'emacsvox-helm-tests)
 ;;; emacsvox-helm-tests.el ends here

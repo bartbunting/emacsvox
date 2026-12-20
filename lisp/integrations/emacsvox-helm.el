@@ -103,6 +103,29 @@
 
 ;;;  Advice helm-yank-selection
 
+(defvar helm-selection-overlay)
+(declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
+(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
+
+(defun emacsvox-helm--selection-for-copy (value)
+  "Keep speech marks when Helm copies the displayed choice as plain VALUE.
+A prefix can request a distinct underlying value with its own marks."
+  (if-let* (((memq ems--interactive-fn-name
+                   '(helm-yank-selection helm-kill-selection-and-quit)))
+            ((stringp value))
+            (overlay (bound-and-true-p helm-selection-overlay))
+            (buffer (overlay-buffer overlay))
+            (start (overlay-start overlay))
+            ;; The selection overlay includes the terminating newline.
+            (end (1- (overlay-end overlay)))
+            ((= (- end start) (length value))))
+      (with-current-buffer buffer
+        (if (equal value (buffer-substring-no-properties start end))
+            (emacsvox--text-for-insertion
+             (emacsvox-advice-completion--typed-text value start end))
+          value))
+    value))
+
 (defun emacsvox--advice-helm-yank-selection-after (&rest _)
   "Speak minibuffer after yanking."
   (when (ems-interactive-p 'helm-yank-selection)
@@ -114,6 +137,7 @@
      emacsvox--advice-helm-google-suggest-before)
     (helm-recenter-top-bottom-other-window :after
      emacsvox--advice-helm-recenter-top-bottom-other-window-after)
+    (helm-get-selection :filter-return emacsvox-helm--selection-for-copy)
     (helm-yank-selection :after
      emacsvox--advice-helm-yank-selection-after))
   "Current Helm targets and their native advice functions.")
