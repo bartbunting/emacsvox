@@ -560,6 +560,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-eat-decision:: Choose feedback for settled terminal changes.
 * emacsvox-eat-deletion:: Verify terminal deletions.
 * emacsvox-eat-dialogue:: Read focused controls in EAT dialogues.
+* emacsvox-eat-display:: EAT display operations for terminal speech.
 * emacsvox-eat-editing:: Track terminal edits and navigation.
 * emacsvox-eat-editor:: Present ordered editor results.
 * emacsvox-eat-editor-text:: Compare visible editor text.
