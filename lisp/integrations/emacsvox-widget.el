@@ -138,12 +138,36 @@ Returns a string with appropriate personality."
       (emacsvox-widget--protected-field-p widget)
       (cl-some #'emacsvox-widget--masked-p (widget-get widget :children))))
 
+(defun emacsvox-widget--field-text (widget)
+  "Return the displayed value of WIDGET without its padding.
+The widget value reader removes text properties and can reconstruct
+a password from its mask.  Keep the display's voices and protect
+each marked word before copying anything to an echo area message."
+  (with-current-buffer (widget-field-buffer widget)
+    (save-restriction
+      (widen)
+      (let ((text (emacsvox-aural-source-substring
+                   (widget-field-start widget) (widget-field-text-end widget))))
+        (emacsvox-aural--replace-property-runs
+         (emacsvox-aural--replace-property-runs
+          text 'emacsvox-aural--masked-password (lambda (_ _length) "hidden value") t)
+         emacsvox-aural-source-invisible-property (lambda (_ _length) ""))))))
+
+(defun emacsvox-widget--field-value (widget)
+  "Return a value of WIDGET suitable for speech and the echo area."
+  (cond
+   ((null widget) "")
+   ((widget-get widget :secret) "hidden value")
+   ((widget-field-buffer widget) (emacsvox-widget--field-text widget))
+   ((emacsvox-widget--masked-p widget) "hidden value")
+   (t (widget-value widget))))
+
 (defun emacsvox-widget--summary (widget)
   "Describe WIDGET without expanding a masked field or its parent value."
   (let ((help (widget-get widget :emacsvox-help)))
     (cond
      ((emacsvox-widget--masked-p widget)
-      (concat (emacsvox-widget-label widget) "hidden value"))
+      (concat (emacsvox-widget-label widget) (emacsvox-widget--field-value widget)))
      ((and help (fboundp help)) (funcall help widget))
      (t (current-message)))))
 
@@ -182,7 +206,7 @@ Returns a string with appropriate personality."
 
 (defun emacsvox-widget-help-editable-field (widget)
   "Summarize an editable field"
-  (let* ((v  (widget-value widget))
+  (let* ((v (emacsvox-widget--field-value widget))
          (value (when v
                   (format " %s " v)))
          (help-echo (emacsvox-widget-help-echo widget))
@@ -496,13 +520,6 @@ Returns a string with appropriate personality."
 (advice-add
  'widget-echo-help :around #'emacsvox--advice-widget-echo-help-around
  '((name . emacsvox)))
-
-(defun emacsvox-widget--field-value (widget)
-  "Return the value of WIDGET suitable for the echo area."
-  (cond
-   ((null widget) "")
-   ((emacsvox-widget--masked-p widget) "hidden value")
-   (t (widget-value widget))))
 
 (defun emacsvox--advice-widget-beginning-of-line-after (&rest _)
   "speak"

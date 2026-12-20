@@ -506,5 +506,97 @@
             (should (or (get-char-property beg 'secret)
                         (emacsvox-aural--password-at-p beg)))))))))
 
+(require 'emacsvox-test-speech)
+
+(ert-deftest emacsvox-widget-field-review-reads-visible-parts ()
+  "Inspect a field with a marked word, a fold or a temporary display change."
+  (dolist (kind '(secret overlay paste folded visible))
+    (ert-info ((format "Field with %s" kind))
+      (with-temp-buffer
+        (use-local-map widget-keymap)
+        (let* ((name (widget-create 'editable-field :tag "Name" :value "Pear"))
+               (note (widget-create 'editable-field :tag "Note" :value "Blue Oranges Jam"))
+               (buffer-invisibility-spec '(fold)))
+          (widget-setup)
+          (goto-char (widget-field-start note))
+          (search-forward "Oranges")
+          (let ((start (match-beginning 0)) (end (point))
+                (inhibit-modification-hooks t))
+            (pcase kind
+              ('secret (put-text-property start end 'secret ?*))
+              ('overlay (overlay-put (make-overlay start end) 'secret ?*))
+              ('paste (emacsvox--protect-yanked-range start end t))
+              ('folded (overlay-put (make-overlay start end) 'invisible 'fold))
+              ('visible (put-text-property start end 'invisible 'other))))
+          (goto-char (widget-field-start name))
+          (dolist (cmd '(widget-forward emacsvox-widget-summarize-widget-under-point))
+            (pcase-let ((`(,wire ,_ ,history ,log)
+                         (emacsvox-test--command-output cmd)))
+              (should (eq note (widget-at (point))))
+              (should (string-search "Blue" wire))
+              (should (string-search "Jam" wire))
+              (if (eq kind 'visible)
+                  (should (string-search "Oranges" wire))
+                (dolist (output (list wire history log))
+                  (should-not (string-search "Oranges" output))))
+              (when (memq kind '(secret overlay paste))
+                (should (string-search "hidden value" wire)))))
+          (should (equal "Blue Oranges Jam" (widget-value note))))))))
+
+(ert-deftest emacsvox-widget-field-review-preserves-explicit-voices ()
+  "Review text with its own emphasis and mute, even in a padded field."
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (setq-local voice-lock-mode t)
+    (let ((w (widget-create 'editable-field :tag "Note" :size 30 :value "Blue Oranges Jam")))
+      (widget-setup)
+      (goto-char (widget-field-start w))
+      (let ((inhibit-modification-hooks t))
+        (search-forward "Blue")
+        (put-text-property (match-beginning 0) (point) 'personality 'voice-animate)
+        (search-forward "Oranges")
+        (put-text-property (match-beginning 0) (point) 'personality 'inaudible))
+      (pcase-let ((`(,wire ,_ ,history . ,_)
+                   (emacsvox-test--command-output 'emacsvox-widget-summarize-widget-under-point)))
+        (should (string-search "Blue" wire))
+        (should (string-search "Jam" wire))
+        (should-not (string-search "Oranges" wire))
+        (should (cl-loop for rec in (read history)
+                         thereis
+                         (cl-loop for (plan text) in (emacsvox-aural-presentation-record-runs rec)
+                                  thereis (and (stringp text) (string-search "Blue" text)
+                                               (eq 'animate
+                                                   (emacsvox-aural-concrete-content-voice-request
+                                                    (emacsvox-aural-concrete-plan-content
+                                                     plan)))))))))))
+
+(ert-deftest emacsvox-widget-field-ends-omit-only-the-protected-word ()
+  "Keep the two public words in boundary messages and in speech."
+  (skip-unless (display-graphic-p))
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (let ((w (widget-create 'editable-field :tag "Note" :value "Blue Oranges Jam"))
+          (emacsvox-speak-messages t))
+      (widget-setup)
+      (goto-char (widget-field-start w))
+      (search-forward "Oranges")
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret ?*)
+      (dolist (cmd '(widget-end-of-line widget-beginning-of-line))
+        (pcase-let ((`(,wire ,_ ,history ,log)
+                     (emacsvox-test--command-output cmd)))
+          (dolist (output (list wire history log (current-message)))
+            (should (string-search "Blue" output))
+            (should (string-search "Jam" output))
+            (should-not (string-search "Oranges" output)))))
+      (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil))
+        (dolist (prefix '(nil (4)))
+          (let ((wire (car (emacsvox-test--command-output
+                            'emacsvox-speak-message-again prefix))))
+            (dolist (copy (list wire (car kill-ring)))
+              (should (string-search "Blue" copy))
+              (should (string-search "Jam" copy))
+              (should-not (string-search "Oranges" copy)))))))))
+
 (provide 'emacsvox-widget-tests)
 ;;; emacsvox-widget-tests.el ends here
