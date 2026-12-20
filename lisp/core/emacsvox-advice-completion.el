@@ -176,14 +176,36 @@ masked edit feedback if the replacement is in a password field."
 
 (declare-function emacsvox--extract-kill "emacsvox-advice-editing")
 (declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
+(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
+(declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
+(declare-function emacsvox--overlay-nonsticky "emacsvox-advice")
+
+(defun emacsvox-advice-completion--typed-text (word start end)
+  "Keep masks and explicit voices from START through END on typed WORD."
+  (let ((copy (emacsvox--extract-kill (lambda (&rest _) word) start end)))
+    (when (and (<= (point-min) start end (point-max))
+               (= (length word) (- end start))
+               (text-property-not-all start end 'personality nil))
+      ;; Dabbrev can reuse this prefix and Hippie Expand can reinsert it.
+      ;; Leave the surrounding mode and temporary highlights in charge of faces.
+      (let ((source (emacsvox--text-for-insertion (buffer-substring start end))))
+        (pcase-dolist (`(,from ,to ,props) (object-intervals source))
+          (when-let* ((voice (plist-get props 'personality)))
+            (when (eq copy word) (setq copy (copy-sequence word)))
+            (put-text-property from to 'personality voice copy)
+            (emacsvox--overlay-nonsticky from to '(personality) copy)))))
+    copy))
+
+(defun emacsvox-advice-completion--restore-voices (prefix start end)
+  "Restore the voices on PREFIX if it starts the result at START through END."
+  (when (<= (point-min) start (+ start (length prefix)) end (point-max))
+    (emacsvox--restore-inserted-voices start (+ start (length prefix)) prefix)))
 
 (defun emacsvox-advice-completion--abbreviation (word)
-  "Keep source protection on the WORD Dabbrev quotes or restores.
-Dabbrev has already found the start, including any skipped punctuation.
-Use the same speech-only properties as a copy, leaving the letters intact."
+  "Keep masks and voices on the WORD Dabbrev quotes or restores.
+Dabbrev has already found the start, including any skipped punctuation."
   (save-match-data
-    (emacsvox--extract-kill
-     (lambda (&rest _) word) (- (point) (length word)) (point))))
+    (emacsvox-advice-completion--typed-text word (- (point) (length word)) (point))))
 
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 (declare-function emacsvox--restore-inserted-masks "emacsvox-advice-editing")
@@ -282,6 +304,7 @@ before replacing the space, including any intervening punctuation."
       (let ((end (- (point-max) tail)))
         (emacsvox-advice-completion--protect-prefix abbrev start end)
         (emacsvox-advice-completion--protect-prefix (or following word) start end)
+        (emacsvox-advice-completion--restore-voices abbrev start end)
         (when (eq (car emacsvox-advice-completion--dabbrev-edit) (current-buffer))
           (setq emacsvox-advice-completion--dabbrev-edit
                 (list (current-buffer) (cons start end) (point)
@@ -335,12 +358,13 @@ that protect the value.  The destination determines visibility."
   "Keep the marks on the text Hippie Expand can restore from BEG to END."
   (save-match-data
     (setq he-search-string
-          (emacsvox--extract-kill (lambda (&rest _) he-search-string) beg end))))
+          (emacsvox-advice-completion--typed-text he-search-string beg end))))
 
 (defun emacsvox-advice-completion--hippie-replace (word &rest _)
   "Keep the protection on both the original text and its replacement WORD."
   (emacsvox-advice-completion--protect-prefix he-search-string he-string-beg he-string-end)
-  (emacsvox-advice-completion--protect-prefix word he-string-beg he-string-end))
+  (emacsvox-advice-completion--protect-prefix word he-string-beg he-string-end)
+  (emacsvox-advice-completion--restore-voices he-search-string he-string-beg he-string-end))
 
 (defun emacsvox--dabbrev-around (target original arguments)
   "Report the word TARGET inserts through ORIGINAL with ARGUMENTS.
@@ -609,7 +633,7 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
                 (setq items nil)))))))))
 
 (defun emacsvox-advice-completion--restore-input (input start end)
-  "Restore masks on INPUT after completion replaces START through END."
+  "Restore masks and voices on INPUT after completion replaces START through END."
   (let ((size (length input)) (overlay 'emacsvox--overlay-secret))
     (when (text-property-not-all 0 size overlay nil input)
       ;; A case change can shrink a secret overlay.  Cover just the
@@ -624,7 +648,8 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
       (remove-list-of-text-properties 0 size (list overlay) input))
     ;; A provisional mask belongs to the previous shared choice.
     (emacsvox-advice-completion--clear-prefix 0 size input)
-    (emacsvox-advice-completion--protect-prefix input start end)))
+    (emacsvox-advice-completion--protect-prefix input start end)
+    (emacsvox-advice-completion--restore-voices input start end)))
 
 (defun emacsvox-advice-completion--protect-replacement (original beg end text)
   "Keep private parts of a completion masked after insertion.

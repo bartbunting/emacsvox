@@ -866,6 +866,7 @@ In Emacs 31, changing “Mango” to “MANGOZone” left the first letter
 under its secret overlay but exposed the second. Completion now
 checks the matching prefix for letters the overlay no longer covers.
 Removing an overlay still reveals the unchanged letters it covers.
+(=876480527=)
 
 ** Reviewing an expanded word after a fold changes
 
@@ -880,6 +881,14 @@ the [[*How to interpret hidden content][visibility of the result]]. This also ap
 shared prefixes and words copied after Space. Unchanged prompts,
 candidate previews and errors can quote the original text and still
 need their own checks. (=7681455e1=)
+
+** Voices on the letters you typed
+
+Replacing the typed prefix during completion could make deliberately
+muted letters audible. Dabbrev, Hippie Expand and standard completion
+now keep explicit voices on the matching letters, including when
+you cycle through words. The rest of the word uses the destination’s
+normal voices. Tests include a case change and Hippie Expand undo.
 
 ** Replacing a private choice in Ido
 
@@ -5571,6 +5580,7 @@ mask on the same letters could also be missed. Comint now checks
 both when the line is ready. Opening a fold restores the words if
 the same text remains there. An explicit mask still protects the
 pending words even if the filter has removed its overlay.
+(=33159165b=)
 
 ** Completions and input history
 

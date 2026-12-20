@@ -839,6 +839,43 @@
                   (should-not (string-search "Mango" text)))
               (should (equal text example)))))))))
 
+(ert-deftest emacsvox-expansion-keeps-the-typed-voice-on-reused-letters ()
+  "Retain deliberate voices and muting through replacement, cycling and undo."
+  (require 'dabbrev)
+  (require 'hippie-exp)
+  (dolist (command '(dabbrev-expand hippie-expand completion-at-point complete-symbol))
+    (dolist (voice '(inaudible voice-animate))
+      (ert-info ((format "%s %s" command voice))
+        (with-temp-buffer
+          (setq-local voice-lock-mode t)
+          (insert "pinwheel pineapple\npin")
+          (let* ((start (line-beginning-position))
+                 (dabbrev-check-other-buffers nil) (dabbrev-check-all-buffers nil)
+                 (hippie-expand-try-functions-list '(try-expand-dabbrev))
+                 (he-num -1) he-tried-table
+                 (he-string-beg (make-marker)) (he-string-end (make-marker))
+                 (completion-styles '(basic)) (completion-ignore-case t)
+                 (completion-at-point-functions (list (lambda () (list start (point) '("PINEAPPLE")))))
+                 (emacsvox-speak-messages nil) last-command)
+            (put-text-property start (+ start 2) 'personality voice)
+            (dolist (expected (pcase command
+                                ('dabbrev-expand '("pineapple" "pinwheel"))
+                                ('hippie-expand '("pineapple" "pinwheel" "pin"))
+                                (_ '("PINEAPPLE"))))
+              (let* ((undo (equal expected "pin"))
+                     (out (emacsvox-test--command-output command (when undo '(4))))
+                     (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+                (should (equal expected (buffer-substring-no-properties start (point))))
+                (should (eq voice (get-text-property start 'personality)))
+                (should-not (get-text-property (+ start 2) 'personality))
+                (dolist (wire (list (car out) (car review)))
+                  (if (eq voice 'inaudible)
+                      (progn
+                        (should-not (string-search expected wire))
+                        (should (string-search (substring expected 2) wire)))
+                    (should (string-search (substring expected 0 2) wire))))
+                (setq last-command command)))))))))
+
 (ert-deftest emacsvox-hippie-expand-reports-matches-restoration-and-undo ()
   "Use Hippie Expand's actual bounds and keep its failure and undo distinct."
   (require 'hippie-exp)
