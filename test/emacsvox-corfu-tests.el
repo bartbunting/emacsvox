@@ -781,6 +781,59 @@
         (should-not
          (string-search "Mango" (prin1-to-string emacsvox-aural-presentation-history)))))))
 
+(defun emacsvox-test--corfu-keys (keys input choices &optional preselect)
+  "Run KEYS against a real popup for INPUT and CHOICES with PRESELECT.
+Return a capture for each command.  Leave the final text for review."
+  (unless (display-graphic-p) (ert-skip "Needs a graphical Corfu popup"))
+  (let* ((completion-styles '(basic))
+         (completion-category-overrides nil)
+         (completion-cycle-threshold nil)
+         (completion-at-point-functions
+          (list (lambda () (list (point-min) (point) choices))))
+         (corfu-auto nil) (corfu-on-exact-match nil)
+         (corfu-preselect (or preselect 'first))
+         (corfu-cycle nil) (corfu-preview-current nil))
+    (insert input)
+    (use-local-map (make-sparse-keymap))
+    (local-set-key [f9] #'completion-at-point)
+    (corfu-mode 1)
+    (unwind-protect
+        (mapcar
+         (lambda (key)
+           (emacsvox-test--command-output
+            (lambda () (interactive) (execute-kbd-macro (kbd key)))))
+         (cons "<f9>" keys))
+      (when completion-in-region-mode (corfu-quit))
+      (corfu-mode -1))))
+
+(ert-deftest emacsvox-corfu-graphical-choice-voice ()
+  "Keep the choice's own voice or mute when accepting it and on review."
+  (save-window-excursion
+    (dolist (keys '(nil ("<down>" "TAB") ("<down>" "RET")))
+      (dolist (voice '(voice-animate inaudible))
+        (ert-info ((format "%S %s" keys voice))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (let* ((voice-lock-mode t)
+                   (word (concat "ap" (propertize "ricot" 'personality voice)))
+                   (steps (emacsvox-test--corfu-keys
+                           keys (if keys "ap" "apr") (if keys (list "apple" word) (list word))))
+                   (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+              (should (equal (buffer-string) word))
+              (should (eq (get-text-property 4 'personality) voice))
+              (dolist (out (list (car (last steps)) review))
+                (let* ((record (car (read (nth 2 out))))
+                       (run (cl-find "ricot" (emacsvox-aural-presentation-record-runs record)
+                                     :key #'cadr :test #'equal)))
+                  (should run)
+                  (should (eq (emacsvox-aural-concrete-content-voice-request
+                               (emacsvox-aural-concrete-plan-content (car run)))
+                              (if (eq voice 'inaudible) 'inaudible 'animate))))
+                (should (string-search "ap" (car out)))
+                (if (eq voice 'inaudible)
+                    (should-not (string-search "ricot" (car out)))
+                  (should (string-search "ricot" (car out))))))))))))
+
 (ert-deftest emacsvox-corfu-graphical-checks-the-whole-input ()
   "Follow Corfu's input through common expansion, navigation and acceptance."
   (skip-unless (display-graphic-p))

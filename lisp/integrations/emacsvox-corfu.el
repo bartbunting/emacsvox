@@ -98,10 +98,14 @@
     (length (and (boundp 'corfu--candidates) corfu--candidates))))
 
 (defun emacsvox-corfu--voice (text personality)
-  "Return a copy of TEXT spoken with PERSONALITY."
+  "Use PERSONALITY for the parts of TEXT without an explicit voice."
   (when (and (stringp text) (not (string-empty-p text)))
-    (let ((copy (copy-sequence text)))
-      (emacsvox-speak--highlight-text copy 0 (length copy) personality)
+    (let ((copy (copy-sequence text)) (start 0))
+      (while (< start (length text))
+        (let ((end (next-single-property-change start 'personality text (length text))))
+          (unless (get-text-property start 'personality text)
+            (emacsvox-speak--highlight-text copy start end personality))
+          (setq start end)))
       copy)))
 
 (defun emacsvox-corfu--metadata-function (property)

@@ -839,6 +839,26 @@
                   (should-not (string-search "Mango" text)))
               (should (equal text example)))))))))
 
+(ert-deftest emacsvox-completion-restores-the-completed-words-voice ()
+  "Check insertion and review after completion strips text properties."
+  (dolist (voice '(inaudible voice-animate))
+    (with-temp-buffer
+      (setq-local voice-lock-mode t)
+      (insert (propertize "ap" 'personality 'voice-lighten))
+      (let* ((word (concat "ap" (propertize "ricot" 'personality voice)))
+             (completion-at-point-functions
+              (list (lambda () (list 1 (point) (list word)))))
+             (out (emacsvox-test--command-output #'completion-at-point))
+             (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+        (should (equal (buffer-string) word))
+        (should (eq (get-text-property 1 'personality) 'voice-lighten))
+        (should (eq (get-text-property 5 'personality) voice))
+        (dolist (wire (list (car out) (car review)))
+          (should (string-search "ap" wire))
+          (if (eq voice 'inaudible)
+              (should-not (string-search "ricot" wire))
+            (should (string-search "ricot" wire))))))))
+
 (ert-deftest emacsvox-expansion-keeps-the-typed-voice-on-reused-letters ()
   "Retain deliberate voices and muting through replacement, cycling and undo."
   (require 'dabbrev)

@@ -673,6 +673,10 @@ ORIGINAL replaces BEG through END with TEXT and strips its properties."
             (emacsvox--protect-yanked-range start (point) mask))))
     (let ((input (and (not (minibufferp)) (< beg end) (buffer-substring beg end))))
       (prog1 (funcall original beg end text)
+        ;; Completion removes the choice's properties.  Keep its explicit
+        ;; voices in the document, then restore those on reused input.
+        (unless (minibufferp)
+          (emacsvox-advice-completion--restore-voices text beg (point)))
         (when input (emacsvox-advice-completion--restore-input input beg (point)))
         (emacsvox-advice-completion--restore-choice text beg)
         (when (and (minibufferp) (bound-and-true-p emacsvox--protected-completion-default))
