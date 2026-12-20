@@ -69,23 +69,6 @@
   (should-not
    (fboundp 'emacsvox--advice-bookmark-send-edited-annotation-after)))
 
-(ert-deftest emacsvox-bookmark-list-feedback-preserves-order ()
-  "Listing bookmarks selects the list before speaking its first line."
-  (let ((ems--interactive-fn-name 'bookmark-bmenu-list)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'switch-to-buffer)
-               (lambda (buffer &rest _)
-                 (push (list 'switch buffer) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda (&rest _) (push 'line events))))
-      (emacsvox--advice-bookmark-bmenu-list-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) (switch "*Bookmark List*") line)))))
-
 (ert-deftest emacsvox-bookmark-annotation-feedback-uses-current-command ()
   "Annotation confirmation feedback follows its current Emacs command."
   (let ((ems--interactive-fn-name 'bookmark-edit-annotation-confirm)
@@ -106,6 +89,7 @@
   (let* ((path (make-temp-file "Orchard" nil ".txt" "Welcome\nTasty pears\nMore fruit\n"))
          (target (find-file-noselect path))
          (bookmark-default-file (concat path ".marks"))
+         (bookmark-bmenu-buffer (generate-new-buffer-name "*Test bookmarks*"))
          (bookmark-save-flag nil) (bookmark-use-annotations nil)
          (bookmark-automatically-show-annotations nil) (bookmark-fringe-mark nil)
          (bookmark-alist nil) (bookmark-alist-modification-count 0)
@@ -121,12 +105,12 @@
           (forward-line)
           (bookmark-set "Shop")
           (goto-char (point-min))
-          (emacsvox-test--command-output 'bookmark-bmenu-list)
+          (emacsvox-test--command-output 'list-bookmarks)
           (should (derived-mode-p 'bookmark-bmenu-mode))
           (goto-char (point-min))
           (should (equal "Market" (bookmark-bmenu-bookmark)))
           (funcall function target))
-      (dolist (buffer (list target (get-buffer "*Bookmark List*")
+      (dolist (buffer (list target (get-buffer bookmark-bmenu-buffer)
                             (get-buffer "*Bookmark Annotation*")))
         (when (buffer-live-p buffer) (kill-buffer buffer)))
       (delete-file path))))
@@ -243,6 +227,23 @@
              (should (equal '(focus-entered)
                             (plist-get (emacsvox-aural-concrete-plan-facts
                                         (car plans)) :events))))))))))
+
+(ert-deftest emacsvox-bookmark-graphical-list-reads-the-chosen-buffer ()
+  "Keep the window on the actual list when its name differs from the default."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--bookmark-menu
+   (lambda (target)
+     (let ((list (current-buffer)))
+       (switch-to-buffer target)
+       (let* ((out (emacsvox-test--command-output 'bookmark-bmenu-list))
+              (wire (car out)) (plans (nth 1 out)))
+         (should (eq list (window-buffer)))
+         (should (equal "Market" (bookmark-bmenu-bookmark)))
+         (should (string-search "Market" wire))
+         (should (string-search "/open-object." wire))
+         (should (= 1 (length plans)))
+         (should (eq 'bookmark (plist-get (emacsvox-aural-concrete-plan-context (car plans))
+                                          :module))))))))
 
 (provide 'emacsvox-bookmark-tests)
 ;;; emacsvox-bookmark-tests.el ends here

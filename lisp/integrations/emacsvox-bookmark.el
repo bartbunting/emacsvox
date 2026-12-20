@@ -76,9 +76,7 @@
   (emacsvox-bookmark--destination 'large-movement))
 
 (emacsvox-bookmark--define-after-advice bookmark-bmenu-list
-  (emacsvox-icon 'open-object)
-  (switch-to-buffer "*Bookmark List*")
-  (emacsvox-speak-line))
+  (emacsvox-bookmark--destination 'open-object))
 
 (dolist (target '(bookmark-bmenu-this-window bookmark-bmenu-select
                    bookmark-bmenu-1-window bookmark-bmenu-2-window))
