@@ -264,5 +264,40 @@ Batch Emacs has no echo area.  Also check the original message in a frame."
     (should (string-search "orchard" (buffer-substring (mark) (point))))
     (emacsvox-bibtex-test--review-copy)))
 
+(ert-deftest emacsvox-bibtex-protects-field-source-url-and-cross-reference ()
+  "Use BibTeX's real From, Browse and completion messages in a frame."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (dolist (case '((bibtex-url "South" "Cider")
+                  (bibtex-pop-previous "orchard" "From")
+                  (completion-at-point "Pear" "Apple")))
+    (with-temp-buffer
+      (bibtex-mode)
+      (setq-local emacsvox-speak-messages t)
+      (insert "@Misc{orchard,\n  title = {Apple Pear Jam},\n"
+              "  author = {Chris North},\n  year = {2026},\n  url = {https://example.invalid/South/Cider}\n}\n\n"
+              "@Misc{market,\n  title = {Orange},\n  crossref = {orchard}\n}\n")
+      (goto-char (point-min))
+      (search-forward (nth 1 case))
+      (overlay-put (make-overlay (- (point) (length (nth 1 case))) (point))
+                   'secret t)
+      (pcase (car case)
+        ('bibtex-pop-previous (search-forward "Orange"))
+        ('completion-at-point (search-forward "orchard")))
+      (let ((blink-matching-delay 0) (emacsvox-last-message nil) address
+            (completion-styles '(basic)) (completion-cycle-threshold nil)
+            (last-command nil) (bibtex-files nil))
+        (cl-letf (((symbol-function 'browse-url)
+                   (lambda (url &rest _) (setq address url))))
+          (let ((out (emacsvox-test--command-output (car case))))
+            (when (eq (car case) 'bibtex-url)
+              (should (equal address "https://example.invalid/South/Cider")))
+            (when (eq (car case) 'bibtex-pop-previous)
+              (should (string-search "title = {Apple Pear Jam}" (thing-at-point 'line))))
+            (should (string-search (nth 2 case) (car out)))
+            (should (string-search "hidden password" (car out)))
+            (dolist (part (cons (car out) (cddr out)))
+              (should-not (string-search (nth 1 case) part)))))))))
+
 (provide 'emacsvox-bibtex-tests)
 ;;; emacsvox-bibtex-tests.el ends here

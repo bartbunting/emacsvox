@@ -192,9 +192,41 @@ Only supply properties if the result matches BibTeX's text."
                             (start (and date (string-search year date))))
                        (if start (substring date start (+ start (length year)))
                          year)))))))
-      (apply original args))))
+      ;; Only interactive browsing displays the URL or reports its absence.
+      (if (ems-interactive-p 'bibtex-url)
+          (apply #'funcall-interactively original args)
+        (apply original args)))))
 
-(advice-add 'bibtex-copy-summary-as-kill :around #'emacsvox-bibtex--summary-around)
+(defun emacsvox-bibtex--copy-summary (original &optional prefix)
+  "Cover custom formatters too when ORIGINAL copies a summary with PREFIX.
+The built-in formatter and the URL command handle their own source fields."
+  (if (or prefix (eq bibtex-summary-function #'bibtex-summary))
+      (funcall original prefix)
+    (emacsvox-bibtex--summary-around original prefix)))
+
+(advice-add 'bibtex-copy-summary-as-kill :around #'emacsvox-bibtex--copy-summary)
+(advice-add 'bibtex-summary :around #'emacsvox-bibtex--summary-around)
+(advice-add 'bibtex-url :around #'emacsvox-bibtex--summary-around)
+
+(defun emacsvox-bibtex--flash-head (original prompt)
+  "Keep speech marks if ORIGINAL prints the source entry after PROMPT.
+BibTeX moves to the start of the entry type, then either pauses there
+or prints the text through the key.  Only annotate that exact copy."
+  (let ((notify (symbol-function 'message))
+        (source (current-buffer)))
+    (cl-letf (((symbol-function 'message)
+               (lambda (control &rest args)
+                 (let ((text (cadr args)))
+                   (if (and (eq source (current-buffer))
+                            (equal control "%s%s") (equal prompt (car args))
+                            (stringp text) (<= (+ (point) (length text)) (point-max)))
+                       (funcall notify control prompt
+                                (emacsvox-bibtex--marked-text
+                                 text (point) (+ (point) (length text))))
+                     (apply notify control args))))))
+      (funcall original prompt))))
+
+(advice-add 'bibtex-flash-head :around #'emacsvox-bibtex--flash-head)
 
 ;;;  Advice record editing commands
 
