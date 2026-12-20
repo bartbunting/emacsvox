@@ -96,15 +96,22 @@
 (cl-loop
  for target in emacsvox-deadgrep--visit-targets
  for advice-function =
- (intern (format "emacsvox--advice-%s-after" target))
+ (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
-  `(defun ,advice-function (&rest _)
-     "Speak after visiting a Deadgrep result."
-     (when (ems-interactive-p ',target)
-       (emacsvox-icon 'select-object)
-       (emacsvox-speak-line)
-       (emacsvox-icon 'open-object)))))
+  `(defun ,advice-function (original &rest args)
+     "Speak when ORIGINAL with ARGS leaves the results for a file."
+     (if (not (ems-interactive-p ',target))
+         (apply original args)
+       (let ((source (current-buffer)))
+         (prog1 (apply original args)
+           (unless (eq source (current-buffer))
+             (let ((emacsvox-aural-submission-module 'deadgrep)
+                   (emacsvox-aural-submission-facts '(:events (focus-entered)))
+                   (context (emacsvox-aural-capture-context 'deadgrep 'navigation)))
+               (emacsvox-aural-present-legacy-icon 'select-object context)
+               (emacsvox-speak-line)
+               (emacsvox-aural-present-legacy-icon 'open-object context)))))))))
 
 (defconst emacsvox-deadgrep--movement-targets
   '(deadgrep-forward-match
@@ -167,12 +174,12 @@
                 #'emacsvox--advice-deadgrep-toggle-file-results-around
                 '((name . emacsvox))))
   (dolist (target emacsvox-deadgrep--advice-targets)
-    (let* ((movement (memq target emacsvox-deadgrep--movement-targets))
+    (let* ((around (not (eq target 'deadgrep)))
            (function (intern (format "emacsvox--advice-%s-%s" target
-                                     (if movement "around" "after")))))
+                                     (if around "around" "after")))))
       (when (and (fboundp target)
                  (not (advice-member-p function target)))
-        (advice-add target (if movement :around :after) function '((name . emacsvox)))))))
+        (advice-add target (if around :around :after) function '((name . emacsvox)))))))
 
 (with-eval-after-load 'deadgrep
   (emacsvox-deadgrep--install-advice))

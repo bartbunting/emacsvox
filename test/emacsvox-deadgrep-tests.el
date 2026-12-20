@@ -2,6 +2,7 @@
 
 ;;; Code:
 (require 'ert)
+(require 'ert-x)
 (require 'package)
 (package-initialize)
 (require 'deadgrep)
@@ -16,8 +17,7 @@
   (dolist (target emacsvox-deadgrep--advice-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-%s" target
-                           (if (memq target emacsvox-deadgrep--movement-targets)
-                               "around" "after")))))
+                           (if (eq target 'deadgrep) "after" "around")))))
       (should (fboundp target))
       (should (advice-member-p function target)))))
 
@@ -135,6 +135,44 @@
           (should (= end (point)))
           (should-error (emacsvox-test--command-output #'deadgrep-forward-filename)
                         :type 'end-of-buffer))))))
+
+(ert-deftest emacsvox-deadgrep-graphical-visit-needs-an-open-file ()
+  "Try both visit keys beside the results and on a real match."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (ert-with-temp-directory dir
+    (let* ((default-directory (file-name-as-directory dir))
+           (file (expand-file-name "Fruit.txt"))
+           (find-file-hook nil))
+      (with-temp-file file (insert "Lemon tart and Lemon pie\n"))
+      (unwind-protect
+          (save-window-excursion
+            (with-temp-buffer
+              (switch-to-buffer (current-buffer))
+              (emacsvox-deadgrep-test--results)
+              (let ((results (current-buffer)))
+                (dolist (key '("RET" "o"))
+                  (pop-to-buffer results)
+                  (goto-char 1)
+                  (let ((command (key-binding (kbd key))))
+                    (should (memq command emacsvox-deadgrep--visit-targets))
+                    (should-not (cadr (emacsvox-test--command-output command)))
+                    (should (eq results (window-buffer)))
+                    (goto-char (point-max))
+                    (should-not (cadr (emacsvox-test--command-output command)))
+                    (goto-char 1)
+                    (deadgrep-forward-match)
+                    (let ((out (emacsvox-test--command-output command)))
+                      (should (equal file (buffer-file-name (window-buffer))))
+                      (should (string-search "tart" (car out)))
+                      (should (cl-every
+                               (lambda (plan)
+                                 (eq 'deadgrep
+                                     (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                                :module)))
+                               (cadr out)))
+                      (should (string-search "/open-object." (car out)))))))))
+        (when-let* ((opened (find-buffer-visiting file))) (kill-buffer opened))))))
 
 (provide 'emacsvox-deadgrep-tests)
 ;;; emacsvox-deadgrep-tests.el ends here
