@@ -242,9 +242,57 @@ baseline.  The same buffer may still be selected in the other frame."
   (emacsvox-eat--cancel-submission)
   (setq emacsvox-eat--pending-window-origin nil))
 
-(defun emacsvox-eat--begin-destination (origin)
-  "Keep just the old location ORIGIN across a multi-step redraw."
-  (setq emacsvox-eat--pending-window-origin origin))
+(defun emacsvox-eat--retain-window-origin-p ()
+  "Whether the current interaction can announce a new location."
+  (and emacsvox-eat--alternate-screen-output
+       (not emacsvox-eat--interaction-interrupted)
+       (emacsvox-eat--automatic-eligible-p)))
+
+(defun emacsvox-eat--prepare-destination (old before new outer boundary)
+  "Return the baseline, location and motion still valid for NEW.
+OLD and BEFORE hold the active and outer views before this redraw.
+BOUNDARY distinguishes a pane change from a temporarily hidden caption."
+  (let* ((prior (plist-get old :mux-control))
+         (mux (emacsvox-eat--mux-update old new (emacsvox-eat--mux-current-request)))
+         (navigation (emacsvox-eat--current-navigation-intent))
+         ;; A split can expose an empty region before the shell starts.
+         (origin (and (plist-get mux :changed) (plist-get new :alternate-screen)
+                      (emacsvox-eat--retain-window-origin-p)
+                      (or emacsvox-eat--pending-window-origin (plist-get mux :origin)))))
+    ;; A failed move answers the key without leaving the current pane.
+    (when (emacsvox-eat--consume-motion-notice mux)
+      (setq navigation nil)
+      (when (emacsvox-eat--retain-window-origin-p)
+        (setq origin (or origin (emacsvox-eat--window-locations old before)))))
+    (when (eq boundary 'leave)
+      (when (and emacsvox-eat--alternate-screen-output
+                 (or emacsvox-eat--pending-window-origin
+                     (not emacsvox-eat--interaction-interrupted))
+                 (equal (plist-get old :generation) (plist-get new :generation))
+                 (emacsvox-eat--automatic-eligible-p))
+        (setq origin (or origin emacsvox-eat--pending-window-origin
+                         (emacsvox-eat--window-locations old before))))
+      ;; A switch away and back can fit inside one settling interval.
+      (emacsvox-eat--leave-display old before new outer)
+      (emacsvox-eat--cancel-quiescence)
+      (emacsvox-eat--diagnose-output 'discarded 'window-changed)
+      (emacsvox-eat--discard-prompt)
+      (emacsvox-eat--cancel-completion 'reset)
+      (emacsvox-eat--forget-input-row)
+      (emacsvox-eat--reset-feedback 'pane)
+      (setq old nil navigation nil))
+    (when (emacsvox-eat--resume-profile prior new outer)
+      (setq origin (or origin emacsvox-eat--pending-window-origin))
+      (emacsvox-eat--cancel-quiescence)
+      (setq old nil))
+    (when origin (setq emacsvox-eat--pending-window-origin origin))
+    ;; After protected input only independently collected replies can speak.
+    (when (or origin
+              (and (null old)
+                   (or emacsvox-eat--collected-output emacsvox-eat--unfinished-output
+                       emacsvox-eat--pending-prompt)))
+      (setq old new))
+    (list :baseline old :origin origin :navigation navigation)))
 
 (defun emacsvox-eat--check-burst-eligibility ()
   "Separate a fresh eligible update from an earlier discarded burst."
@@ -257,10 +305,23 @@ baseline.  The same buffer may still be selected in the other frame."
             emacsvox-eat--pending-alternate-screen-transitions nil
             emacsvox-eat--pending-user-input-p nil))))
 
-(defun emacsvox-eat--record-transition (new)
-  "Record which screen NEW entered even if it changes back before settling."
-  (push (not (null (plist-get new :alternate-screen)))
-        emacsvox-eat--pending-alternate-screen-transitions))
+(defun emacsvox-eat--record-transition (old new navigation)
+  "Record a change of grid from OLD to NEW, returning valid NAVIGATION.
+A background terminal can change applications.  Drop obsolete input
+even if neither the transition nor the final screen will be announced."
+  (if (or (not old) (eq (plist-get old :alternate-screen)
+                        (plist-get new :alternate-screen)))
+      navigation
+    (when-let* ((evidence (emacsvox-eat--profile-evidence))
+                ((not (or (plist-get evidence :resuming) (plist-get evidence :temporary)))))
+      (emacsvox-eat--profile-call :reset))
+    (push (not (null (plist-get new :alternate-screen)))
+          emacsvox-eat--pending-alternate-screen-transitions)
+    (emacsvox-eat--cancel-completion 'reset)
+    (emacsvox-eat--cancel-deletion)
+    (emacsvox-eat--reset-editing 'screen)
+    (emacsvox-eat--reset-feedback 'screen)
+    nil))
 
 (defun emacsvox-eat--aggregate-screen (old new navigation profile-input repeat)
   "Merge OLD to NEW and pending NAVIGATION into the current burst.

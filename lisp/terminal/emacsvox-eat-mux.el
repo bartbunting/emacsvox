@@ -125,6 +125,20 @@ Return nil for keys that pass through to ordinary input."
      (when (equal transitions '(nil))
        (emacsvox-eat--tmux-exit screen request)))))
 
+(defun emacsvox-eat--mux-boundary (old before new outer profile)
+  "Classify the change from OLD in BEFORE to NEW in OUTER.
+An inactive refresh leaves the key in the active pane.  A changed
+layout or confirmed destination requires a new baseline.  A missing
+caption alone obscures the window.  An editor PROFILE must also leave
+on that evidence so a later key cannot reach the wrong editor."
+  (cond
+   ((emacsvox-eat--inactive-refresh-p before old new outer) 'inactive)
+   ((and (plist-get old :alternate-screen) (plist-get new :alternate-screen)
+         (not (equal (plist-get old :layout) (plist-get new :layout))))
+    'leave)
+   ((emacsvox-eat--window-changed-p old new)
+    (if (or profile (emacsvox-eat--window-locations new outer)) 'leave 'obscured))))
+
 (defun emacsvox-eat--mux-update (old new request)
   "Identify control changes and motion replies in NEW since OLD for REQUEST.
 A changed control needs a position decision.  An unchanged motion

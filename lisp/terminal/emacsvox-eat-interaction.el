@@ -312,6 +312,16 @@ The surrounding list and preview may have changed independently."
   (setq emacsvox-eat--mux-prefix nil)
   (emacsvox-eat--reset-editing))
 
+(defun emacsvox-eat--consume-motion-notice (mux)
+  "Consume the movement answered by MUX, ignoring stale repeated notices."
+  (when (and (plist-get mux :motion)
+             (or (eq (plist-get mux :motion) 'new)
+                 (and emacsvox-eat--recent-input
+                      (<= (float-time) (caddr emacsvox-eat--recent-input)))
+                 (plist-get (emacsvox-eat--profile-evidence) :input)))
+    (emacsvox-eat--cancel-terminal-action)
+    t))
+
 (defun emacsvox-eat--observe-pane-change (old before new outer)
   "Track zoom and report whether NEW in OUTER left the pane in OLD and BEFORE."
   (let ((change (emacsvox-eat--mux-pane-change
@@ -436,6 +446,67 @@ survives a zoom in its own pane."
                  (emacsvox-eat--profile-call :visible new)))
     (setq emacsvox-eat--profile-suspended nil)
     t))
+
+(defun emacsvox-eat--prepare-profile (old new navigation)
+  "Release the old profile and its NAVIGATION on a return from OLD to NEW.
+An editor can exit even when its terminal is in the background."
+  (when (and (plist-get old :alternate-screen) (not (plist-get new :alternate-screen))
+             (not (plist-get (emacsvox-eat--profile-evidence) :temporary)))
+    (emacsvox-eat--leave-application)
+    (setq navigation nil))
+  (when (and (emacsvox-eat--profile-reader)
+             (not (and (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p))))
+    (emacsvox-eat--profile-call :reset))
+  navigation)
+
+(defun emacsvox-eat--discard-obscured-input (old new prior navigation)
+  "Cancel outstanding input when NEW loses the caption identified in OLD.
+Keep resize recovery evidence.  A control in PRIOR or NEW can hide a
+caption without covering the program permanently."
+  (when (and (eq emacsvox-eat-application-profile 'terminal)
+             (or emacsvox-eat--alternate-submission emacsvox-eat--completion-snapshot
+                 emacsvox-eat--activity-action
+                 emacsvox-eat--deletion-intent emacsvox-eat--pending-navigation-intent
+                 emacsvox-eat--input-start-row emacsvox-eat--recent-input navigation))
+    ;; An initial clear can erase the caption before the application
+    ;; appears.  Allow the next frame to identify the program independently.
+    (when (and (eq (plist-get emacsvox-eat--activity-action :operation) 'launch)
+               (equal (plist-get old :size) (plist-get new :size))
+               (not (or prior (plist-get new :mux-control)
+                        (plist-get (emacsvox-eat--application-area new) :window))))
+      (emacsvox-eat--cancel-activity-action))
+    (emacsvox-eat--cancel-terminal-action)
+    (emacsvox-eat--diagnose-output 'discarded 'window-changed)
+    (emacsvox-eat--forget-input-row)
+    t))
+
+(defun emacsvox-eat--reader-update (old new navigation boundary prior)
+  "Return (VIEW . MOTION) after assigning NEW and NAVIGATION to a reader.
+OLD is the comparison view after applying BOUNDARY.  PRIOR is the control
+from the previous display, even when the comparison starts afresh."
+  (setq new (emacsvox-eat--track-activity old new))
+  (when (and (eq boundary 'obscured)
+             (emacsvox-eat--discard-obscured-input old new prior navigation))
+    (setq navigation nil))
+  (setq navigation (emacsvox-eat--navigation-for-update old new navigation))
+  (when (eq emacsvox-eat-application-profile 'terminal)
+    (setq new (emacsvox-eat--observe-activity old new (emacsvox-eat--automatic-eligible-p)))
+    (when-let* ((question (emacsvox-eat--continue-question
+                           old new emacsvox-eat--alternate-submission)))
+      (setq new (plist-put new :reply-question question)))
+    (when (or (emacsvox-eat--capturing-activity new) (plist-get new :activity-exit))
+      ;; A partial-height list or field can repaint the main grid.
+      ;; Its content belongs to the application, including the last redraw.
+      (emacsvox-eat--clear-collected-output)
+      (setq navigation nil)
+      (emacsvox-eat--take-navigation)
+      (unless (plist-get old :activity)
+        (emacsvox-eat--cancel-completion)
+        (emacsvox-eat--cancel-deletion)
+        (emacsvox-eat--take-input-echo)))
+    (emacsvox-eat--follow-application old new)
+    (when (emacsvox-eat--profile-reader) (setq navigation nil)))
+  (cons new navigation))
 
 (defun emacsvox-eat--remember-profile-change (previous origin)
   "Remember PREVIOUS for a change of reader or move from ORIGIN."

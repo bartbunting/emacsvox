@@ -509,6 +509,23 @@
                             main area '(:rendered (4 "+++ b/wrong" "other" "-old" "+new")))
                            :file))))
 
+(ert-deftest emacsvox-eat-mux-redraw-boundaries ()
+  "Distinguish a lost caption from a move and a refresh outside the pane."
+  (let* ((old (emacsvox-eat-reader-test--view '("row" "" "[lab] 0:work*") 0))
+         (same (emacsvox-eat-reader-test--view '("new" "" "[lab] 0:work*") 0))
+         (other (emacsvox-eat-reader-test--view '("row" "" "[lab] 1:work*") 0))
+         (missing (emacsvox-eat-reader-test--view '("row" "" "") 0))
+         (main (plist-put (copy-sequence missing) :alternate-screen nil))
+         (copy (copy-tree (list old same other missing main))))
+    (should-not (emacsvox-eat--mux-boundary old nil same nil nil))
+    (should-not (emacsvox-eat--mux-boundary old nil main nil nil))
+    (should (eq 'obscured (emacsvox-eat--mux-boundary old nil missing nil nil)))
+    (should (eq 'leave (emacsvox-eat--mux-boundary old nil missing nil t)))
+    (should (eq 'leave (emacsvox-eat--mux-boundary old nil other nil nil)))
+    (should (eq 'inactive (emacsvox-eat--mux-boundary old old old same nil)))
+    (should-not (emacsvox-eat--mux-boundary old old old old nil))
+    (should (equal copy (list old same other missing main)))))
+
 (ert-deftest emacsvox-eat-mux-key-addresses-one-window ()
   "Only the addressed level can receive a forwarded prefix or its command."
   (let* ((outer '((tmux "outer" "1") (0 0 15 80) (0 0 7 80)))

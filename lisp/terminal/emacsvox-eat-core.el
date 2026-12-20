@@ -213,172 +213,64 @@ Other commands can interrupt speech internally while sending a key."
   (when (eq this-command 'tts-stop)
     (emacsvox-eat--interrupt-interaction)))
 
+(defun emacsvox-eat--apply-redraw (old before new outer boundary changed-origin)
+  "Publish NEW and OUTER and collect one update for the current reader.
+OLD and BEFORE are the previous active and outer views.  BOUNDARY
+classifies the pane change.  A CHANGED-ORIGIN prevents speech based
+on a comparison with a different frame or speech endpoint."
+  (let* ((profile (or emacsvox-eat--pending-profile-origin emacsvox-eat-application-profile))
+         (destination (emacsvox-eat--prepare-destination old before new outer boundary))
+         (baseline (plist-get destination :baseline))
+         (navigation (emacsvox-eat--prepare-profile
+                      baseline new (plist-get destination :navigation))))
+    (emacsvox-eat--check-burst-eligibility)
+    (let* ((update (emacsvox-eat--reader-update
+                    baseline new navigation boundary (plist-get old :mux-control)))
+           (view (car update)))
+      (emacsvox-eat--remember-profile-change profile (plist-get destination :origin))
+      (cl-incf emacsvox-eat--update-serial)
+      (emacsvox-eat--publish-views view outer)
+      (when emacsvox-eat--alternate-submission
+        (emacsvox-eat--check-alternate-display baseline view))
+      (let* ((motion (emacsvox-eat--record-transition baseline view (cdr update)))
+             (evidence (emacsvox-eat--profile-evidence)))
+        (emacsvox-eat--aggregate-screen (unless changed-origin baseline) view motion
+                             (plist-get evidence :input) (plist-get evidence :unchanged))))))
+
+(defun emacsvox-eat--capture-views (snapshot before)
+  "Locate the active and outer displays following SNAPSHOT and BEFORE."
+  (if (eq emacsvox-eat--output-skip-row-p 'protected)
+      ;; Never retain or classify a partially echoed password.
+      (progn (emacsvox-eat--cancel-quiescence) nil)
+    (let* ((previous (or before snapshot))
+           (activity (emacsvox-eat--current-activity snapshot))
+           (layout (emacsvox-eat--layout-views (emacsvox-eat--capture-screen)
+                                    (plist-get activity :direct) previous))
+           (views (emacsvox-eat--mux-view snapshot previous layout
+                               (emacsvox-eat--mux-current-request) (float-time))))
+      (when (plist-get views :drop-request) (emacsvox-eat--take-mux-request))
+      views)))
+
 (defun emacsvox-eat--observe-screen ()
-  "Capture and aggregate the current EAT screen without producing speech."
-  ;; An echo split across updates can look like a progress indicator.
-  ;; End the burst without retaining or classifying the protected row.
+  "Capture one completed display without presenting speech."
   (let* ((changed-origin (emacsvox-eat--check-origin))
          (before emacsvox-eat--outer-screen)
          (snapshot emacsvox-eat--screen-snapshot)
-         (activity (emacsvox-eat--current-activity snapshot))
-         (views (if (eq emacsvox-eat--output-skip-row-p 'protected)
-                    (progn (emacsvox-eat--cancel-quiescence) nil)
-                  (emacsvox-eat--mux-view
-                   snapshot (or before snapshot)
-                   (emacsvox-eat--layout-views (emacsvox-eat--capture-screen)
-                                  (plist-get activity :direct) (or before snapshot))
-                   (emacsvox-eat--mux-current-request) (float-time))))
-         (new (plist-get views :active))
+         (views (emacsvox-eat--capture-views snapshot before))
          (outer (plist-get views :outer))
-         (control (plist-get new :mux-control))
-         ;; A single redraw can both uncover a caption and move the
-         ;; application cursor. Validate the old window before comparing.
-         (old (or (and new before (not control) (not emacsvox-eat--pending-window-origin)
-                       (not (plist-get views :drop-request))
-                       (eq (plist-get (plist-get snapshot :mux-control) :kind) 'notice)
-                       (emacsvox-eat--resume-notice-motion (plist-get snapshot :mux-control) before new outer))
-                  snapshot))
-         (prior (plist-get old :mux-control))
-         (mux (and new (emacsvox-eat--mux-update
-                        old new (unless (plist-get views :drop-request) (emacsvox-eat--mux-current-request)))))
-         (navigation (and new (emacsvox-eat--current-navigation-intent)))
-         (window-changed (emacsvox-eat--window-changed-p old new))
-         (profile-origin (or emacsvox-eat--pending-profile-origin emacsvox-eat-application-profile))
-         (inactive (and new (emacsvox-eat--inactive-refresh-p before old new outer)
-                        (emacsvox-eat--automatic-eligible-p)))
-         origin)
-    (when (plist-get views :drop-request) (emacsvox-eat--take-mux-request))
-    (when inactive (emacsvox-eat--publish-views snapshot outer))
-    (when (and new (not inactive))
-      (when (and (plist-get mux :changed)
-                 (plist-get new :alternate-screen)
-                 emacsvox-eat--alternate-screen-output
-                 (not emacsvox-eat--interaction-interrupted)
-                 (emacsvox-eat--automatic-eligible-p))
-        ;; An empty Screen region already carries its new bounds. Keep
-        ;; the starting rectangle until its removal or split settles.
-        (setq origin (or emacsvox-eat--pending-window-origin (plist-get mux :origin))))
-      ;; A failed move consumes the key without leaving the current pane.
-      ;; Only repeat an identical notice in response to fresh input.
-      (when (and (plist-get mux :motion)
-                 (or (eq (plist-get mux :motion) 'new)
-                     (and emacsvox-eat--recent-input
-                          (<= (float-time) (caddr emacsvox-eat--recent-input)))
-                     (plist-get (emacsvox-eat--profile-evidence) :input)))
-        (emacsvox-eat--cancel-terminal-action)
-        (setq navigation nil)
-        (when (and emacsvox-eat--alternate-screen-output
-                   (not emacsvox-eat--interaction-interrupted)
-                   (emacsvox-eat--automatic-eligible-p))
-          (setq origin (or origin (emacsvox-eat--window-locations old before)))))
-      ;; Never compare the contents of two different panes.  A switch
-      ;; away and back can fit inside a single settling interval.
-      (when (and (plist-get old :alternate-screen)
-                 (plist-get new :alternate-screen)
-                 (or (not (equal (plist-get old :layout) (plist-get new :layout)))
-                     (and window-changed
-                          (or (emacsvox-eat--profile-reader)
-                              (emacsvox-eat--window-locations new outer)))))
-        (when (and emacsvox-eat--alternate-screen-output
-                   (or emacsvox-eat--pending-window-origin (not emacsvox-eat--interaction-interrupted))
-                   (equal (plist-get old :generation) (plist-get new :generation))
-                   (emacsvox-eat--automatic-eligible-p))
-          (setq origin (or origin emacsvox-eat--pending-window-origin
-                           (emacsvox-eat--window-locations old before))))
-        (emacsvox-eat--leave-display old before new outer)
-        (emacsvox-eat--cancel-quiescence)
-        (emacsvox-eat--diagnose-output 'discarded 'window-changed)
-        (emacsvox-eat--discard-prompt)
-        (setq old nil navigation nil window-changed nil)
-        (emacsvox-eat--cancel-completion 'reset)
-        (emacsvox-eat--forget-input-row)
-        (emacsvox-eat--reset-feedback 'pane))
-      (when (emacsvox-eat--resume-profile prior new outer)
-        ;; Start with this window's own baseline.  A mode change in a
-        ;; different window does not answer the key that changed windows.
-        (setq origin (or origin emacsvox-eat--pending-window-origin))
-        (emacsvox-eat--cancel-quiescence)
-        (setq old nil))
-      ;; Start a fresh burst from the destination.  Keep only the origin's
-      ;; geometry and window identity across a multi-step redraw.
-      (when origin
-        (emacsvox-eat--begin-destination origin)
-        (setq old new))
-      ;; Protected input drops the previous screen.  Use the new screen as
-      ;; its own baseline so only independently collected replies can speak.
-      (when (and (null old)
-                 (or emacsvox-eat--collected-output
-                     emacsvox-eat--unfinished-output
-                     emacsvox-eat--pending-prompt))
-        (setq old new))
-      ;; An application can exit while its terminal is in the background.
-      (when (and (plist-get old :alternate-screen)
-                 (not (plist-get new :alternate-screen))
-                 (not (plist-get (emacsvox-eat--profile-evidence) :temporary)))
-        (emacsvox-eat--leave-application)
-        (setq navigation nil))
-      (when (and (emacsvox-eat--profile-reader)
-                 (not (and (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p))))
-        (emacsvox-eat--profile-call :reset))
-      (emacsvox-eat--check-burst-eligibility)
-      (setq new (emacsvox-eat--track-activity old new))
-      ;; A temporary notice or a resize can hide a caption.  Cancel
-      ;; outstanding actions without losing the pager's recovery state.
-      (when (and window-changed
-                 (eq emacsvox-eat-application-profile 'terminal)
-                 (or emacsvox-eat--alternate-submission emacsvox-eat--completion-snapshot
-                     emacsvox-eat--activity-action
-                     emacsvox-eat--deletion-intent emacsvox-eat--pending-navigation-intent
-                     emacsvox-eat--input-start-row emacsvox-eat--recent-input navigation))
-        ;; An initial clear can erase the caption before the new display
-        ;; arrives.  Drop the caller without silencing an independently
-        ;; recognisable application on the next frame.
-        (when (and (eq (plist-get emacsvox-eat--activity-action :operation) 'launch)
-                   (equal (plist-get old :size) (plist-get new :size))
-                   (not (or control prior (plist-get (emacsvox-eat--application-area new) :window))))
-          (emacsvox-eat--cancel-activity-action))
-        (emacsvox-eat--cancel-terminal-action)
-        (emacsvox-eat--diagnose-output 'discarded 'window-changed)
-        (setq navigation nil)
-        (emacsvox-eat--forget-input-row))
-      (setq navigation (emacsvox-eat--navigation-for-update old new navigation))
-      (when (eq emacsvox-eat-application-profile 'terminal)
-        (setq new (emacsvox-eat--observe-activity old new (emacsvox-eat--automatic-eligible-p)))
-        (when-let* ((question (emacsvox-eat--continue-question old new emacsvox-eat--alternate-submission)))
-          (setq new (plist-put new :reply-question question)))
-        (when (or (emacsvox-eat--capturing-activity new) (plist-get new :activity-exit))
-          ;; Part-height applications draw in the main buffer. Never
-          ;; treat a preview, list or query redraw as shell output.
-          (emacsvox-eat--clear-collected-output)
-          (setq navigation nil)
-          (emacsvox-eat--take-navigation)
-          (unless (plist-get old :activity)
-            (emacsvox-eat--cancel-completion)
-            (emacsvox-eat--cancel-deletion)
-            (emacsvox-eat--take-input-echo)))
-        (emacsvox-eat--follow-application old new)
-        (when (emacsvox-eat--profile-reader) (setq navigation nil)))
-      (emacsvox-eat--remember-profile-change profile-origin origin)
-      (cl-incf emacsvox-eat--update-serial)
-      (emacsvox-eat--publish-views new outer)
-      (when emacsvox-eat--alternate-submission
-        (emacsvox-eat--check-alternate-display old new))
-      ;; Invalidate the old screen before deciding whether to announce
-      ;; the transition.  A background terminal can change applications.
-      (when (and old (not (eq (plist-get old :alternate-screen)
-                              (plist-get new :alternate-screen))))
-        (when-let* ((evidence (emacsvox-eat--profile-evidence))
-                    ((not (or (plist-get evidence :resuming) (plist-get evidence :temporary)))))
-          (emacsvox-eat--profile-call :reset))
-        (emacsvox-eat--record-transition new)
-        (emacsvox-eat--cancel-completion 'reset)
-        (emacsvox-eat--cancel-deletion)
-        (setq navigation nil)
-        (emacsvox-eat--reset-editing 'screen)
-        (emacsvox-eat--reset-feedback 'screen))
-      (let ((evidence (emacsvox-eat--profile-evidence)))
-        (emacsvox-eat--aggregate-screen (unless changed-origin old) new navigation
-                           (plist-get evidence :input) (plist-get evidence :unchanged))))))
+         (prior (plist-get snapshot :mux-control)))
+    (when-let* ((new (plist-get views :active)))
+      ;; A single redraw can uncover a caption and move the cursor.
+      (let* ((old (or (and before (not (plist-get new :mux-control))
+                           (not emacsvox-eat--pending-window-origin)
+                           (eq (plist-get prior :kind) 'notice)
+                           (emacsvox-eat--resume-notice-motion prior before new outer))
+                      snapshot))
+             (boundary (emacsvox-eat--mux-boundary old before new outer
+                                        (emacsvox-eat--profile-reader))))
+        (if (and (eq boundary 'inactive) (emacsvox-eat--automatic-eligible-p))
+            (emacsvox-eat--publish-views snapshot outer)
+          (emacsvox-eat--apply-redraw old before new outer boundary changed-origin))))))
 
 (defun emacsvox-eat--window-selection-changed (window)
   "Report unread terminal output when WINDOW selects this EAT buffer."
