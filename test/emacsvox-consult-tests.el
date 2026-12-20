@@ -50,6 +50,33 @@
     (should (= 1 (length results)))
     (car results)))
 
+(ert-deftest emacsvox-consult-graphical-buffer-choices-keep-title-masks ()
+  "Tab completes the real buffer name and reads the public part of the choice."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let ((consult-buffer-sources '(consult-source-buffer))
+          (consult-project-buffer-sources '(consult-source-project-buffer))
+          (consult-project-function (lambda (&optional _prompt) default-directory))
+          (source (current-buffer)))
+      (dolist (command '(consult-buffer consult-project-buffer consult-buffer-other-window))
+        (dolist (private '(nil t))
+          (with-temp-buffer
+            (rename-buffer "Report Oranges.md")
+            (setq-local header-line-format
+                        (concat (propertize "Oranges" 'secret private) " Notes"))
+            (let ((target (current-buffer)))
+              (switch-to-buffer source)
+              (let* ((out (emacsvox-test--consult-command command "R e p TAB RET"))
+                     (wire (car out)))
+                (should (eq target (window-buffer)))
+                (should (equal (buffer-name target) "Report Oranges.md"))
+                (if private
+                    (progn
+                      (should (string-search "ort hidden password.md" wire))
+                      (dolist (text (cons wire (cddr out)))
+                        (should-not (string-search "Oranges" text))))
+                  (should (string-search "ort Oranges.md" wire)))))))))))
+
 (ert-deftest emacsvox-consult-graphical-paste-reads-only-the-insertion ()
   "Confirm each kill ring choice once.  Never speak the surrounding text."
   (skip-unless (display-graphic-p))

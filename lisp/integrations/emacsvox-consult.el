@@ -101,6 +101,14 @@
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
 (declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
 
+(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+
+(defun emacsvox-consult--buffer-choice (pair)
+  "Keep explicit title masks on the name in Consult's buffer PAIR."
+  (if (and (stringp (car-safe pair)) (fboundp 'emacsvox--protect-buffer-name))
+      (cons (emacsvox--protect-buffer-name (car pair)) (cdr pair))
+    pair))
+
 (defun emacsvox-consult--line-choice (choice &optional start)
   "Keep speech marks from START or the current line on matching CHOICE.
 Consult can add a space for a mark at the end or an invisible suffix
@@ -275,6 +283,9 @@ Consult calls CALLBACK with each buffer's matches in turn."
     (when (fboundp target)
       (advice-add target :filter-return #'emacsvox-consult--line-choices
                   '((name . emacsvox)))))
+  (when (fboundp 'consult--buffer-pair)
+    (advice-add 'consult--buffer-pair :filter-return #'emacsvox-consult--buffer-choice
+                '((name . emacsvox))))
   (when (fboundp 'consult-compile--candidates)
     (advice-add 'consult-compile--candidates :filter-return #'emacsvox-consult--diagnostics
                 '((name . emacsvox))))
