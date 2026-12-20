@@ -79,11 +79,20 @@ each completed word or a whole line. Emacsvox also speaks prompts and
 errors.
 
 During completion you may hear the selected candidate and the text
-Emacs inserts. You can hear a choice in the list even when a fold
-hides the letters you typed in the document. If Company selects a
-candidate when it opens the list, you hear that candidate when message
-speech is on. As you narrow the Company list, Emacsvox avoids repeating
-the same selection if it stays in the same row.
+Emacs inserts. In a standard completion prompt, press ~SPC~ to complete
+one word. If the only new character is a visible space, you hear “space”.
+
+In Ido, ~SPC~ can insert a space within a name or try completion.
+When ~SPC~ or ~TAB~ completes part of the name, you hear the resulting
+input and the number of choices. For example, with =alpha= and =alpine=
+as choices, completing =al= gives “alp, 2 choices”. If Ido shows
+“No match”, either key repeats it.
+
+You can hear a choice in the list even when a fold hides the letters
+you typed in the document. If Company selects a candidate when it
+opens the list, you hear that candidate when message speech is on.
+As you narrow the Company list, Emacsvox avoids repeating the same
+selection if it stays in the same row.
 
 #+kindex: M-/
 #+findex: dabbrev-expand
