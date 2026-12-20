@@ -2285,6 +2285,34 @@ INITIAL inserts the default as editable input."
           (should (string-search "hidden password" (car step)))
           (should-not (string-search "Pear" (prin1-to-string step))))))))
 
+(ert-deftest emacsvox-completion-graphical-shared-prefix-voices ()
+  "Confirm the selected word’s own voice after a temporary shared mute."
+  (save-window-excursion
+    (dolist (muted '(0 1))
+      (dolist (pick '(0 1))
+        (ert-info ((format "Mute %d, pick %d" muted pick))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (setq-local voice-lock-mode t)
+            (let* ((words (list (copy-sequence "redPearJam") (copy-sequence "redPearPie")))
+                   (table (if (zerop muted) words
+                            (lambda (s p a) (complete-with-action a words s p))))
+                   (input (propertize "red" 'personality 'voice-lighten)))
+              (put-text-property 3 7 'personality 'inaudible (nth muted words))
+              (put-text-property 3 7 'personality 'voice-animate (nth (- 1 muted) words))
+              (let* ((steps (emacsvox-completion-test--popup
+                             (make-list (1+ pick) "M-<down>") input table)))
+                (should (equal (buffer-string) (nth pick words)))
+                (should (eq (get-text-property 1 'personality) 'voice-lighten))
+                (dolist (step (seq-take steps 2))
+                  (should (string-search "red" (car step)))
+                  (should-not (string-search "Pear" (car step))))
+                (should (eq (get-text-property 4 'personality)
+                            (if (= pick muted) 'inaudible 'voice-animate)))
+                (dolist (step (last steps 3))
+                  (if (= pick muted) (should-not (string-search "Pear" (car step)))
+                    (should (string-search "Pear" (car step)))))))))))))
+
 (ert-deftest emacsvox-completion-graphical-shared-choice-privacy ()
   "Mask a shared insertion in either order and restore public choices."
   (skip-unless (display-graphic-p))
