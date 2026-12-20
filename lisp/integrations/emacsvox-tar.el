@@ -32,16 +32,36 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-provider-workflows)
+(require 'emacsvox-aural-submission)
 (require 'tar-mode)
 
 ;;;  Helpers
 
+(defun emacsvox-tar--entry-facts (entry)
+  "Identify the type and deletion flag of the current Tar ENTRY."
+  (append
+   (list :role 'filesystem-entry
+         :entry-kind (pcase (tar-header-link-type entry)
+                       ((or 'nil 0) 'file)
+                       ((or 5 20) 'directory)
+                       (2 'symbolic-link)
+                       (_ 'other)))
+   (when (eq (char-after (line-beginning-position)) ?D)
+     '(:states (deletion-flagged)))))
+
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
 (defun emacsvox-tar-speak-line ()
-  "Speak line in tar mode intelligently"
-  (cond
-   ((= (following-char) 0)
-    (message "No file on this line"))
-   (t (emacsvox-speak-line))))
+  "Speak the current listing line with the member's identity."
+  (if-let* ((entry (tar-current-descriptor t)))
+      (let ((emacsvox-aural-submission-module 'tar)
+            (emacsvox-aural-submission-occasion 'navigation)
+            (emacsvox-aural-submission-facts
+             (append (emacsvox-tar--entry-facts entry) '(:events (focus-entered)))))
+        (emacsvox-speak--present-physical-line
+         nil nil (list 'tar 'position (line-beginning-position))))
+    (message "No file on this line")))
 
 ;;;  Advice
 

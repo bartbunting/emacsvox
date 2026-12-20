@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'tar-mode)
 
 (let ((module
@@ -104,6 +105,44 @@
                                     nil nil nil 0 0))))
         (should (equal (emacsvox-tar-speak-file-permissions)
                        (concat "Permissions " (cadr case))))))))
+
+(defun emacsvox-test--tar-listing (&rest names)
+  "Populate the current buffer with a Tar listing for NAMES."
+  (set-buffer-multibyte nil)
+  (dolist (name names)
+    (let ((header (tar-new-regular-file-header name 0 0)))
+      (when (directory-name-p name) (setf (tar-header-link-type header) ?5))
+      (insert (tar-header-serialize header t))))
+  (insert (make-string 1024 0))
+  (goto-char (point-min))
+  (tar-mode)
+  (setq buffer-read-only nil))
+
+(ert-deftest emacsvox-tar-member-facts-follow-navigation ()
+  "Read the row as usual and identify each member and its flags."
+  (with-temp-buffer
+    (emacsvox-test--tar-listing "Apple" "Red Citrus Pie" "Green/")
+    (let ((emacsvox-speak-messages nil))
+      (save-excursion
+        (let ((end (search-forward "Citrus")))
+          (put-text-property (- end 6) end 'secret t)))
+      (dolist (step '(("n" "Pie" file nil) ("d" "Green" directory nil)
+                      ("p" "Pie" file (deletion-flagged))))
+        (pcase-let* ((`(,wire ,plans ,history ,diagnostics)
+                      (emacsvox-test--command-output (key-binding (car step))))
+                     (plan (car (last plans)))
+                     (facts (emacsvox-aural-concrete-plan-facts plan)))
+          (should (string-search (cadr step) wire))
+          (should (string-search "rw-" wire))
+          (dolist (text (list wire history diagnostics))
+            (should-not (string-search "Citrus" text)))
+          (should (eq 'tar (plist-get (emacsvox-aural-concrete-plan-context plan) :module)))
+          (should (equal (emacsvox-aural-concrete-plan-object-id plan)
+                         (list 'tar 'position (line-beginning-position))))
+          (should (eq 'filesystem-entry (plist-get facts :role)))
+          (should (memq 'focus-entered (plist-get facts :events)))
+          (should (eq (nth 2 step) (plist-get facts :entry-kind)))
+          (should (equal (nth 3 step) (plist-get facts :states))))))))
 
 (provide 'emacsvox-tar-tests)
 ;;; emacsvox-tar-tests.el ends here
