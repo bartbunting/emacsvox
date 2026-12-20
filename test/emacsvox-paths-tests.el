@@ -39,7 +39,9 @@
   (emacsvox-paths-tests--with-tree
     (dolist (contents '("" "core\n.\n" ".\n.\n" ".\ncore\ncore\n"
                         ".\nCORE\n" ".\n../private\n" ".\n/private\n"
-                        ".\nC:/private\n" ".\ncore/old\n" ".\ncore\\old\n"
+                        ".\nC:/private\n" ".\ncore//old\n" ".\ncore/\n"
+                        ".\ncore/Old\n" ".\ncore/../old\n" ".\ncore/./old\n"
+                        ".\ncore/old\ncore/old\n" ".\ncore\\old\n"
                         ".\n(load \"private.el\")\n"))
       (with-temp-file (expand-file-name "etc/lisp-directories" root)
         (insert contents))
@@ -86,13 +88,15 @@
     (let* ((emacs (expand-file-name invocation-name invocation-directory))
            (default-directory (file-name-as-directory root))
            (process-environment (copy-sequence process-environment))
-           (nested (expand-file-name "integrations/" directory))
+           (nested (expand-file-name "terminal/adapters/demo/" directory))
            (source (expand-file-name "ev-layout-fixture.el" nested)))
       (setenv "HOME" root)
       (setenv "XDG_CONFIG_HOME" (expand-file-name "config" root))
       (setenv "XDG_DATA_HOME" (expand-file-name "data" root))
       (setenv "XDG_STATE_HOME" (expand-file-name "state" root))
-      (make-directory nested)
+      (write-region "terminal/adapters/demo\n" nil
+                    (expand-file-name "etc/lisp-directories" root) t 'silent)
+      (make-directory nested t)
       (copy-file (expand-file-name "VERSION" emacsvox-paths-tests--root)
                  (expand-file-name "VERSION" root))
       ;; Use the real core sources: the preamble intentionally loads the TTS
@@ -178,14 +182,16 @@
 (ert-deftest emacsvox-paths-moving-between-registered-directories ()
   "A stale compiled integration must never shadow a moved terminal reader."
   (emacsvox-paths-tests--with-tree
-    (let* ((old (expand-file-name "integrations/" directory))
-           (new (expand-file-name "terminal/" directory))
+    (with-temp-file (expand-file-name "etc/lisp-directories" root)
+      (insert ".\nterminal\nterminal/readers/editors\n"))
+    (let* ((old (expand-file-name "terminal/" directory))
+           (new (expand-file-name "terminal/readers/editors/" directory))
            (source (expand-file-name "ev-terminal-fixture.el" new))
            (obsolete (expand-file-name "ev-terminal-fixture.elc" old))
            (original load-path)
            (load-path original))
       (make-directory old)
-      (make-directory new)
+      (make-directory new t)
       (with-temp-file source
         (insert ";;; Fixture -*- lexical-binding: t; -*-\n"
                 "(provide 'ev-terminal-fixture)\n"))
@@ -229,14 +235,56 @@
       (should (file-exists-p owned))
       (should (file-exists-p outside)))))
 
+(ert-deftest emacsvox-paths-declared-leaves-only ()
+  "A structural parent and a private child supply no libraries or byte-code."
+  (emacsvox-paths-tests--with-tree
+    (with-temp-file (expand-file-name "etc/lisp-directories" root)
+      (insert ".\na/b/c\na/d\n"))
+    (dolist (path '("a/d" "a/b/c/private"))
+      (make-directory (expand-file-name path directory) t))
+    (dolist (path '("a/b/keep.elc" "a/b/c/private/keep.elc" "a/d/clean.elc"))
+      (with-temp-file (expand-file-name path directory) (insert "; fixture")))
+    (emacsvox-paths--clean-bytecode directory)
+    (should (file-exists-p (expand-file-name "a/b/keep.elc" directory)))
+    (should (file-exists-p (expand-file-name "a/b/c/private/keep.elc" directory)))
+    (should-not (file-exists-p (expand-file-name "a/d/clean.elc" directory)))
+    (let ((load-path load-path))
+      (emacsvox-paths--register directory)
+      (should (equal (seq-take load-path 3)
+                     (mapcar (lambda (name) (expand-file-name name directory))
+                             '("./" "a/b/c/" "a/d/")))))
+    (dolist (name '("a/b/file.elc" "a//d/name.elc" "a/d/../d/name.elc"))
+      (should-error (emacsvox-paths--validate-modules directory (list name))))))
+
+(ert-deftest emacsvox-paths-rejects-linked-intermediate-directory ()
+  (emacsvox-paths-tests--with-tree
+    (with-temp-file (expand-file-name "etc/lisp-directories" root)
+      (insert ".\na/b/c\n"))
+    (make-directory (expand-file-name "a" directory))
+    (make-directory (expand-file-name "outside/c" root) t)
+    (let ((outside (expand-file-name "outside/c/keep.elc" root)))
+      (with-temp-file outside (insert "; private"))
+      (condition-case nil
+          (make-symbolic-link (expand-file-name "outside" root)
+                              (expand-file-name "a/b" directory))
+        (file-error (ert-skip "Creating directory symlinks is unavailable")))
+      (should-error (emacsvox-paths--source-directories directory))
+      (should-error (emacsvox-paths--clean-bytecode directory))
+      (should (file-exists-p outside)))))
+
 (ert-deftest emacsvox-paths-windows-junction-cannot-redirect-cleanup ()
   (skip-unless (eq system-type 'windows-nt))
   (emacsvox-paths-tests--with-tree
+    (with-temp-file (expand-file-name "etc/lisp-directories" root)
+      (insert ".\na/integrations/reader\n"))
     (let* ((outside (expand-file-name "outside" root))
-           (child (expand-file-name "Integrations" directory))
-           (marker (expand-file-name "keep.elc" outside))
+           (parent (expand-file-name "a" directory))
+           (child (expand-file-name "Integrations" parent))
+           (target (expand-file-name "reader" outside))
+           (marker (expand-file-name "keep.elc" target))
            (command (expand-file-name "System32/cmd.exe" (getenv "SystemRoot"))))
-      (make-directory outside)
+      (make-directory target t)
+      (make-directory parent)
       (with-temp-file marker (insert "; preserve outside byte-code"))
       (unwind-protect
           (progn
@@ -249,10 +297,11 @@
             (should-error (emacsvox-paths--clean-bytecode directory))
             (should (file-exists-p marker))
             (delete-file marker)
+            (delete-directory target)
             (delete-directory outside)
             (should-error (emacsvox-paths--source-directories directory)))
         ;; CMD removes the junction itself, never its target or target files.
-        (when (assoc-string "integrations" (directory-files directory) t)
+        (when (assoc-string "integrations" (directory-files parent) t)
           (call-process command nil nil nil "/c" "rmdir"
                         (subst-char-in-string ?/ ?\\ child)))))))
 

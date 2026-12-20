@@ -130,15 +130,15 @@
 (ert-deftest emacsvox-self-document-nested-manifest-retains-module-identity ()
   (let* ((root (make-temp-file "emacsvox-reference-layout-" t))
          (self-document-lisp-directory (expand-file-name "lisp" root))
-         (self-document-files '("integrations/fixture.elc"))
+         (self-document-files '("terminal/adapters/demo/fixture.elc"))
          (self-document-map (make-hash-table :test #'equal)))
     (unwind-protect
         (progn
-          (make-directory (expand-file-name "integrations" self-document-lisp-directory) t)
+          (make-directory (expand-file-name "terminal/adapters/demo" self-document-lisp-directory) t)
           (make-directory (expand-file-name "etc" root))
           (with-temp-file (expand-file-name "etc/lisp-directories" root)
-            (insert ".\nintegrations\n"))
-          (with-temp-file (expand-file-name "integrations/fixture.elc" self-document-lisp-directory)
+            (insert ".\nterminal/adapters/demo\n"))
+          (with-temp-file (expand-file-name "terminal/adapters/demo/fixture.elc" self-document-lisp-directory)
             (insert "; fixture"))
           (cl-letf (((symbol-function 'process-lines) (lambda (&rest _) self-document-files)))
             (should (equal (self-document--manifest-files) self-document-files))
@@ -149,7 +149,7 @@
                     ((symbol-function 'self-document-map-symbol) #'ignore))
             (self-document-build-map))
           (should (gethash "fixture" self-document-map))
-          (should-not (gethash "integrations/fixture" self-document-map)))
+          (should-not (gethash "terminal/adapters/demo/fixture" self-document-map)))
       (delete-directory root t))))
 
 (ert-deftest emacsvox-self-document-isolated-load-finds-nested-dependencies ()
@@ -164,17 +164,17 @@
          (package-activated-list nil)
          (emacsvox-use-icons nil)
          (native-comp-jit-compilation nil)
-         (modules '("emacsvox-setup.elc" "integrations/ev-reference-adapter.elc"
+         (modules '("emacsvox-setup.elc" "terminal/adapters/demo/ev-reference-adapter.elc"
                     "core/ev-reference-dependency.elc")))
     (unwind-protect
         (progn
-          (dolist (directory '("etc" "lisp/core" "lisp/integrations"))
+          (dolist (directory '("etc" "lisp/core" "lisp/terminal/adapters/demo"))
             (make-directory (expand-file-name directory root) t))
           (with-temp-file (expand-file-name "etc/lisp-directories" root)
-            (insert ".\ncore\nintegrations\n"))
+            (insert ".\ncore\nterminal/adapters/demo\n"))
           (dolist (entry '(("core/ev-reference-dependency.el"
                            . "(defun ev-reference-dependency () 'nested)\n(provide 'ev-reference-dependency)\n")
-                          ("integrations/ev-reference-adapter.el"
+                          ("terminal/adapters/demo/ev-reference-adapter.el"
                            . "(require 'ev-reference-dependency)\n(provide 'ev-reference-adapter)\n")
                           ("emacsvox-setup.el" . "; Fixture bootstrap.\n")))
             (let* ((source (expand-file-name (car entry) self-document-lisp-directory))

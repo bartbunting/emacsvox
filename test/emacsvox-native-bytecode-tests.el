@@ -93,11 +93,13 @@
     (unwind-protect
         (progn
           (make-directory directory)
-          (emacsvox-native-tests--registry root)
-          (make-directory (expand-file-name "integrations" directory))
+          (make-directory (expand-file-name "etc" root))
+          (with-temp-file (expand-file-name "etc/lisp-directories" root)
+            (insert ".\nterminal/adapters/demo\n"))
+          (make-directory (expand-file-name "terminal/adapters/demo" directory) t)
           (with-temp-file (expand-file-name "Makefile" directory)
-            (insert "OBJECTS = integrations/app.elc middle.elc base.elc\n"
-                    "all: $(OBJECTS)\nintegrations/app.elc: middle.elc\nmiddle.elc: base.elc\n"
+            (insert "OBJECTS = terminal/adapters/demo/app.elc middle.elc base.elc\n"
+                    "all: $(OBJECTS)\nterminal/adapters/demo/app.elc: middle.elc\nmiddle.elc: base.elc\n"
                     "%.elc: %.el\n\t@touch $@\n"))
           (setenv "EMACSVOX_NATIVE_ROOT"
                   (base64-encode-string (encode-coding-string root 'utf-8) t))
@@ -117,7 +119,7 @@
                    (with-temp-file compiled
                      (insert ";;; in Emacs version " emacs-version "\n"))
                    (set-file-times compiled (seconds-to-time (+ 1000000000 age)))))
-               '("base" "middle" "integrations/app") (nth 1 case))
+               '("base" "middle" "terminal/adapters/demo/app") (nth 1 case))
               (pcase (nth 2 case)
                 ('missing (delete-file (expand-file-name "base.elc" directory)))
                 ('source (set-file-times (expand-file-name "base.el" directory)

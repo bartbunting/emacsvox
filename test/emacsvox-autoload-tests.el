@@ -128,14 +128,16 @@
           (set-file-times (expand-file-name "added.el" root) '(0 1 0 0))
           (configure)
           (verify '(and (commandp 'ev-added) (eq (ev-added) 'added)))
-          (make-directory (expand-file-name "integrations" root))
+          (write-region "terminal/adapters/demo\n" nil
+                        (expand-file-name "../etc/lisp-directories" root) t 'silent)
+          (make-directory (expand-file-name "terminal/adapters/demo" root) t)
           (rename-file (expand-file-name "example.el" root)
-                       (expand-file-name "integrations/example.el" root))
+                       (expand-file-name "terminal/adapters/demo/example.el" root))
           (configure)
           (verify '(and (eq (ev-fixture 'moved) 'moved)
-                        (string-match-p "/integrations/example.el"
+                        (string-match-p "/terminal/adapters/demo/example.el"
                                         (symbol-file 'ev-fixture))))
-          (delete-file (expand-file-name "integrations/example.el" root))
+          (delete-file (expand-file-name "terminal/adapters/demo/example.el" root))
           (configure)
           (verify '(and (not (fboundp 'ev-fixture))
                         (commandp 'ev-added) (eq (ev-added) 'added)))

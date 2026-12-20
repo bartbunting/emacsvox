@@ -36,7 +36,7 @@
 (defun emacsvox-paths--directory-names (directory)
   "Read declared relative directory names for Lisp root DIRECTORY.
 The registry is ../etc/lisp-directories.  It starts with a single dot for
-the root, followed by unique lowercase directory names, one per line.
+the root, followed by unique relative paths, one per line.
 Blank lines and lines beginning with # are ignored.  No data is evaluated."
   (let ((case-fold-search nil) names)
     (with-temp-buffer
@@ -46,7 +46,8 @@ Blank lines and lines beginning with # are ignored.  No data is evaluated."
         (let ((name (string-trim line)))
           (unless (or (string-empty-p name) (string-prefix-p "#" name))
             (unless (or (equal name ".")
-                        (string-match-p "\\`[a-z][a-z0-9-]*\\'" name))
+                        (string-match-p
+                         "\\`[a-z][a-z0-9-]*\\(?:/[a-z][a-z0-9-]*\\)*\\'" name))
               (error "Invalid Lisp directory name: %s" name))
             (when (member name names)
               (error "Duplicate Lisp directory name: %s" name))
@@ -71,8 +72,11 @@ Query native file attributes together, without retaining checkout state."
               (lambda (path)
                 (concat "'" (replace-regexp-in-string "'" "''" path t t) "'"))
               directories ",")
-             ")) { if ([IO.File]::GetAttributes($p) -band "
-             "[IO.FileAttributes]::ReparsePoint) { Write-Output $p; exit 1 } }")))
+             ")) { try { $a = [IO.File]::GetAttributes($p) } "
+             "catch [IO.FileNotFoundException],[IO.DirectoryNotFoundException] { continue } "
+             "if ($a -band "
+             ;; A final absent path leaves PowerShell's status false.
+             "[IO.FileAttributes]::ReparsePoint) { Write-Output $p; exit 1 } } exit 0")))
       (with-temp-buffer
         (unless (eq 0 (call-process
                        program nil t nil "-NoProfile" "-NonInteractive"
@@ -85,30 +89,31 @@ Query native file attributes together, without retaining checkout state."
   "Return existing declared source directories below Lisp root DIRECTORY.
 Return absolute directory names in registry order.  Absent subdirectories
 are allowed during migration.  Reject linked subdirectories and entries
-that exist as files.  Never traverse undeclared directories."
-  (let ((root (file-name-as-directory (expand-file-name directory)))
-        entries children result)
+that exist as files.  Only directories named in the registry supply files."
+  (let* ((root (file-name-as-directory (expand-file-name directory)))
+         (names (emacsvox-paths--directory-names root))
+         children result)
     (unless (file-directory-p root)
       (error "Missing Lisp root: %s" root))
-    ;; A dangling Windows junction is still a directory entry even when
-    ;; `file-exists-p' follows it to an absent target.
-    (setq entries (directory-files root nil nil t))
-    (dolist (name (emacsvox-paths--directory-names root))
-      (let ((path (expand-file-name name root)))
-        (when (and (not (equal name "."))
-                   (if (eq system-type 'windows-nt)
-                       (assoc-string name entries t)
-                     (member name entries)))
-          (push path children))
-        (when (and (not (equal name ".")) (file-symlink-p path))
-          (error "Linked Lisp directory is not supported: %s" path))
-        (when (file-exists-p path)
-          (unless (file-directory-p path)
-            (error "Lisp directory is a file: %s" path))
-          (push (file-name-as-directory path) result))))
-    (setq result (nreverse result))
+    ;; Check parents before visiting their children.  A grouping directory
+    ;; can occur in several paths without contributing libraries of its own.
+    (dolist (name (cdr names))
+      (let ((parent root))
+        (dolist (part (split-string name "/"))
+          (setq parent (expand-file-name part parent))
+          (unless (member parent children) (push parent children)))))
+    (setq children (nreverse children))
     (emacsvox-paths--check-native-directories children)
-    result))
+    (dolist (path children)
+      (when (file-symlink-p path)
+        (error "Linked Lisp directory is not supported: %s" path))
+      (when (and (file-exists-p path) (not (file-directory-p path)))
+        (error "Lisp directory is a file: %s" path)))
+    (dolist (name names)
+      (let ((path (expand-file-name name root)))
+        (when (file-directory-p path)
+          (push (file-name-as-directory path) result))))
+    (nreverse result)))
 
 (defun emacsvox-paths--files (directory suffix &optional include-hidden directories)
   "List regular files ending in SUFFIX in DIRECTORY's declared directories.
@@ -136,7 +141,7 @@ collisions.  Return MODULES unchanged."
     (dolist (module modules)
       (unless (and (stringp module)
                    (string-match-p
-                    "\\`\\(?:[a-z][a-z0-9-]*/\\)?[a-zA-Z0-9_-]+\\.elc\\'" module)
+                    "\\`\\(?:[a-z][a-z0-9-]*/\\)*[a-zA-Z0-9_-]+\\.elc\\'" module)
                    (member (or (and (file-name-directory module)
                                     (directory-file-name (file-name-directory module)))
                                ".") names))

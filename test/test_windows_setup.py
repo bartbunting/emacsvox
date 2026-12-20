@@ -44,6 +44,9 @@ class WindowsSetupTests(unittest.TestCase):
                 pins.write_text(pins.read_text().replace(old_hash, BUNDLE.sha256(path)))
         pins = self.root / 'etc/wsl-install.conf'
         pins.write_text(pins.read_text() + 'EMACSVOX_WSL_EMACS_VERSION=31.1\nEMACSVOX_WSL_OMNIVOX_VERSION=1.12.0\n')
+        (self.root / 'etc/lisp-directories').write_text('.\ncore\nintegrations\nterminal/adapters/test\n')
+        (self.root / 'lisp/terminal/adapters/test').mkdir(parents=True)
+        (self.root / 'lisp/terminal/adapters/test/view.el').write_text('; nested')
         (self.root / 'lisp/integrations').mkdir()
         (self.root / 'lisp/integrations/nested.el').write_text('; nested source')
         self.bundle = fixture.prepare()
@@ -64,6 +67,7 @@ class WindowsSetupTests(unittest.TestCase):
         deleted = (self.stage / 'setup-generated-uninstall.iss').read_text().splitlines()[1:]
         self.assertTrue(any('\\integrations\\nested.elc' in entry for entry in deleted))
         self.assertTrue(any('dirifempty' in entry and '\\integrations"' in entry for entry in deleted))
+        self.assertTrue(any(r'\terminal\adapters\test\view.elc' in entry for entry in deleted))
         for entry in deleted:
             self.assertTrue(entry.startswith(('Type: files; Name: "{app}\\Applications\\',
                                               'Type: dirifempty; Name: "{app}\\')) or

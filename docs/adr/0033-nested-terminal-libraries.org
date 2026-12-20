@@ -1,0 +1,57 @@
+#+title: ADR 0033: Nested Lisp directories and terminal libraries
+#+date: 2026-12-21
+#+startup: content
+
+* Status
+
+Accepted on 2026-12-21. This revises the depth and naming rules in
+[[file:0029-lisp-source-layout.org][ADR 0029]] and [[file:0032-terminal-source-directory.org][ADR 0032]]. The bootstrap, installation ownership and
+public interfaces remain unchanged.
+
+* Context
+
+EAT and Ghostel use the same application readers, speech decisions
+and review. Loading Ghostel alone brings in 41 libraries named for
+EAT, including three that also contain EAT hooks. A contributor
+looking for a pager or a screen reader cannot tell which parts
+belong to an emulator.
+
+* Decision
+
+Allow relative paths in [[file:../../etc/lisp-directories][the directory registry]]. Keep the initial
+dot and the existing component syntax. Separate components with a
+single forward slash. Each entry selects that directory's own files.
+An intermediate directory can group children without contributing
+libraries. Validate every component, including intermediate links and
+Windows junctions, before loading, packaging or cleaning. Preserve
+registry order, allow absent directories and reject duplicate names
+and case-insensitive library collisions.
+
+Keep [[file:../../lisp/Makefile][the Lisp Makefile]] authoritative for compilation and dependencies.
+Use the same registry for source loading, autoloads, the native build,
+reference, packaging and checks for obsolete byte-code. Recursive
+discovery could include private files and abandoned copies.
+
+Keep terminal accessibility together under =lisp/terminal/=.
+
+- Put emulator hooks, keys and display access in =adapters/=, grouped
+  by package. Each adapter may load the shared engine independently.
+- Give the engine separate homes for core services, screen data,
+  input, output, interaction, multiplexers, application readers,
+  speech and review. Keep the reader table independent of the adapters.
+- Give shared libraries and private symbols the =emacsvox-terminal-=
+  prefix. Keep package names for adapter code. The old public command,
+  mode, hook and option names still work, including saved settings.
+  Give every library one unique basename and matching feature.
+- Mirror responsibilities in the tests. Run the same interaction
+  scenarios through each supported adapter and keep emulator-specific
+  setup separate. A test adapter does not enable a package at startup.
+
+* Consequences
+
+A file move must update its consumers, including standalone tests.
+Verify compiler and package inventories, relocation, stale byte-code
+recovery and a native Windows checkout. Test the engine and each
+adapter in fresh processes before testing them together. A new
+checkout needs a full byte-code rebuild and a fresh Emacs after the
+migration. Existing profiles and optional dependencies stay intact.

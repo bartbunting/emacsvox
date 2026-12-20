@@ -4,6 +4,9 @@
 
 * Status
 
+[[file:0033-nested-terminal-libraries.org][ADR 0033]] extends the registry to nested paths and revises private
+terminal library names.
+
 Accepted on 2026-10-18 for staged implementation. The
 [[file:../lisp-layout-plan.org][migration plan]] records implementation, verification and remaining work.
 Production file moves follow infrastructure checks; the first slice adds

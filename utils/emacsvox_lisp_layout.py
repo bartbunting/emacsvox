@@ -14,7 +14,8 @@ def directory_names(contents):
         name = line.strip()
         if not name or name.startswith('#'):
             continue
-        if (name != '.' and not re.fullmatch(r'[a-z][a-z0-9-]*', name)) or name in names:
+        valid = name == '.' or re.fullmatch(r'[a-z][a-z0-9-]*(?:/[a-z][a-z0-9-]*)*', name)
+        if not valid or name in names:
             raise ValueError(f'Invalid or duplicate Lisp directory: {name}')
         names.append(name)
     if not names or names[0] != '.':
@@ -25,15 +26,22 @@ def directory_names(contents):
 def directories(root):
     """Validate declared parents without following child directory links."""
     names = directory_names((root / 'etc/lisp-directories').read_text())
+    lisp = root / 'lisp'
+    paths = {lisp: None}
     for name in names:
-        path = root / 'lisp' / name
+        path = lisp
+        for part in Path(name).parts:
+            path /= part
+            paths[path] = None
+    # Insertion order checks each parent before looking below it.
+    for path in paths:
         try:
             attributes = path.lstat()
         except FileNotFoundError:
-            if name == '.':
+            if path == lisp:
                 raise ValueError(f'Missing Lisp root: {path}') from None
             continue
-        if ((name != '.' and (stat.S_ISLNK(attributes.st_mode) or
+        if ((path != lisp and (stat.S_ISLNK(attributes.st_mode) or
                 getattr(attributes, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT))
                 or not path.is_dir()):
             raise ValueError(f'Invalid Lisp directory: {path}')

@@ -62,13 +62,14 @@ class WindowsBundleTests(unittest.TestCase):
     def test_source_only_payload_preserves_dirty_source_and_excludes_personal_state(self):
         source = self.root / 'lisp/emacsvox-setup.el'
         source.write_text('uncommitted change\n')
-        (self.root / 'etc/lisp-directories').write_text('.\ncore\nintegrations\n')
+        (self.root / 'etc/lisp-directories').write_text('.\ncore\nintegrations\nterminal/readers/editors\n')
         (self.root / 'lisp/emacsvox-paths.el').write_text('; path bootstrap\n')
         (self.root / 'lisp/emacsvox-setup.elc').write_bytes(b'private bytecode')
         (self.root / 'native-install.json').write_text('private settings')
         (self.root / 'local.mk').write_text('EMACS=private')
         for name in ('integrations/nested.el', 'integrations/nested.elc',
-                     'private/personal.el', 'integrations/deeper/hidden.el'):
+                     'terminal/readers/editors/view.el', 'terminal/readers/view.el',
+                     'terminal/readers/editors/private/old.el', 'private/personal.el', 'integrations/deeper/hidden.el'):
             path = self.root / 'lisp' / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('; fixture')
@@ -80,12 +81,15 @@ class WindowsBundleTests(unittest.TestCase):
             self.assertIn('Install.ps1', names)
             self.assertIn('Install.cmd', names)
             self.assertIn('Source/lisp/integrations/nested.el', names)
+            self.assertIn('Source/lisp/terminal/readers/editors/view.el', names)
+            self.assertNotIn('Source/lisp/terminal/readers/view.el', names)
+            self.assertNotIn('Source/lisp/terminal/readers/editors/private/old.el', names)
             self.assertNotIn('Source/lisp/private/personal.el', names)
             self.assertNotIn('Source/lisp/integrations/deeper/hidden.el', names)
             self.assertFalse(any(n.endswith(('.elc', 'local.mk', 'native-install.json')) for n in names))
             self.assertEqual(payload.read('Source/lisp/emacsvox-setup.el'), b'uncommitted change\n')
             self.assertEqual(payload.read('Source/etc/lisp-directories'),
-                             b'.\ncore\nintegrations\n')
+                             b'.\ncore\nintegrations\nterminal/readers/editors\n')
             self.assertEqual(payload.read('Source/lisp/emacsvox-paths.el'), b'; path bootstrap\n')
             manifest = json.loads(payload.read('bundle.json'))
             self.assertIn('-dev-', manifest['Build'])
@@ -97,7 +101,8 @@ class WindowsBundleTests(unittest.TestCase):
     def test_registry_rejects_invalid_names_and_case_collisions(self):
         registry = self.root / 'etc/lisp-directories'
         for text in ('', 'core\n.\n', '.\n.\n', '.\nCORE\n', '.\n../private\n',
-                     '.\n/absolute\n', '.\ncore/old\n', '.\ncore\\old\n',
+                     '.\n/absolute\n', '.\ncore//old\n', '.\ncore/\n', '.\na/b\na/b\n',
+                     '.\ncore/../old\n', '.\ncore/./old\n', '.\na/B\n', '.\ncore\\old\n',
                      '.\n(load "private.el")\n'):
             with self.subTest(registry=text):
                 registry.write_text(text)
@@ -108,6 +113,14 @@ class WindowsBundleTests(unittest.TestCase):
         nested.mkdir()
         (nested / 'EMACSVOX-SETUP.el').write_text('; collision')
         with self.assertRaisesRegex(ValueError, 'Duplicate Lisp library'):
+            self.prepare()
+
+    def test_intermediate_directory_link_is_rejected(self):
+        (self.root / 'etc/lisp-directories').write_text('.\na/b/c\n')
+        (self.root / 'lisp/a').mkdir()
+        (self.cache / 'c').mkdir()
+        (self.root / 'lisp/a/b').symlink_to(self.cache, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, 'Invalid Lisp directory'):
             self.prepare()
 
     def test_declared_directory_link_is_rejected(self):

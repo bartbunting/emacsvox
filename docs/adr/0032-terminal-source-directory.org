@@ -4,6 +4,9 @@
 
 * Status
 
+[[file:0033-nested-terminal-libraries.org][ADR 0033]] adds subdirectories and distinguishes shared terminal
+libraries from emulator adapters.
+
 Accepted on 2026-12-19. This extends the directory list in
 [[file:0029-lisp-source-layout.org][ADR 0029]]. The [[file:../terminal-modularisation-plan.org][terminal modularisation plan]] separates the move from
 the changes to reader responsibilities.
