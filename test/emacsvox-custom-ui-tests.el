@@ -62,20 +62,28 @@
   (should-not (fboundp 'emacsvox--advice-custom-set-after)))
 
 (ert-deftest emacsvox-custom-ui-customize-replaces-generic-feedback ()
-  "The feature-specific Customize feedback supersedes the core version."
-  (let ((ems--interactive-fn-name 'customize)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-custom-goto-group)
-               (lambda () (push 'group events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox-custom--advice-customize-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) group line)))))
+  "Open the top-level group once, without reading generic Help."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let* ((custom-buffer-verbose-help t)
+           (custom-buffer-style 'links)
+           (emacsvox-speak-messages nil)
+           (existing (buffer-list))
+           (out (emacsvox-test--command-output 'customize))
+           (wire (car out)))
+      (unwind-protect
+          (progn
+            (should (derived-mode-p 'Custom-mode))
+            (should (looking-at ".*Emacs group"))
+            (should (string-search "Emacs group" wire))
+            (should-not (string-search "Easy Customization" wire))
+            (should (= 1 (cl-count-if
+                          (lambda (plan)
+                            (eq 'custom (plist-get
+                                         (emacsvox-aural-concrete-plan-context plan)
+                                         :module)))
+                          (cadr out)))))
+        (unless (memq (current-buffer) existing) (kill-buffer (current-buffer)))))))
 
 (ert-deftest emacsvox-custom-ui-save-calls-original-once ()
   "A normal return without a write does not prove a successful save."
@@ -384,6 +392,60 @@ With MULTIPLE, display a second option so Customize asks before edits."
             (set-buffer-modified-p nil)
             (let ((kill-buffer-query-functions nil)) (kill-buffer buffer))))
         (unintern option obarray)))))
+
+(ert-deftest emacsvox-custom-ui-group-and-toolbar-find-the-displayed-widgets ()
+  "Open the group and visit the first action row with either layout."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let ((group (intern (make-temp-name "test-harvest-")))
+          (use-dialog-box nil)
+          (emacsvox-speak-messages nil)
+          buffer)
+      (unwind-protect
+          (progn
+            (put group 'custom-group '((fill-column custom-variable)))
+            (put group 'custom-tag "Orchard")
+            (put group 'group-documentation "Growing apples.")
+            (dolist (custom-buffer-style '(links tree))
+              (let* ((custom-buffer-verbose-help (eq custom-buffer-style 'links))
+                     (custom-reset-button-menu custom-buffer-verbose-help)
+                     (unread-command-events (append (symbol-name group) '(13 7 7)))
+                     (out (emacsvox-test--command-output 'customize-group))
+                     (wire (car out))
+                     (last-plan (car (last (cadr out)))))
+                (should (eq major-mode 'Custom-mode))
+                (setq buffer (current-buffer))
+                (should (looking-at ".*Orchard"))
+                (should (string-search "Orchard" wire))
+                (should-not (string-search "Easy Customization" wire))
+                (should (eq 'custom (plist-get
+                                     (emacsvox-aural-concrete-plan-context last-plan)
+                                     :module)))
+                (should (string-search "/open-object." wire
+                                       (or (string-search "/close-object." wire) 0)))
+                (let ((heading (point)))
+                  (setq wire (car (emacsvox-test--custom-press "M-t")))
+                  (should (looking-at ".*Apply"))
+                  (should (string-search "/large-movement." wire))
+                  (should (string-search "Apply" wire))
+                  (setq wire (car (emacsvox-test--custom-press "M-g")))
+                  (should (= (point) heading))
+                  (should (string-search "Orchard" wire))
+                  (should (string-search "/large-movement." wire)))
+                (kill-buffer buffer))))
+        (when (buffer-live-p buffer) (kill-buffer buffer))
+        (unintern group obarray)))))
+
+(ert-deftest emacsvox-custom-ui-single-option-has-a-group-jump ()
+  "Go to the option when this page has no group heading."
+  (emacsvox-test--with-custom-options
+   nil
+   (lambda (_option)
+     (goto-char (point-min))
+     (let ((wire (car (emacsvox-test--custom-press "M-g"))))
+       (should (looking-at ".*Blue"))
+       (should (string-search "Blue" wire))
+       (should (string-search "/large-movement." wire))))))
 
 (provide 'emacsvox-custom-ui-tests)
 ;;; emacsvox-custom-ui-tests.el ends here

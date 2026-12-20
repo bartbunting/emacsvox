@@ -157,9 +157,7 @@ you decline the question or save the settings."
 (defun emacsvox-custom--advice-customize-after (&rest _)
   "Open and speak the first group after interactive `customize'."
   (when (ems-interactive-p 'customize)
-    (emacsvox-icon 'open-object)
-    (emacsvox-custom-goto-group)
-    (emacsvox-speak-line)))
+    (emacsvox-custom--goto-section 'group 'open-object)))
 
 ;; Replace the generic core feedback carrying this same stable name.
 (advice-add
@@ -168,9 +166,7 @@ you decline the question or save the settings."
  '((name . emacsvox)))
 
 (emacsvox-custom--define-advice customize-group :after
-  (emacsvox-icon 'open-object)
-  (emacsvox-custom-goto-group)
-  (emacsvox-speak-line))
+  (emacsvox-custom--goto-section 'group 'open-object))
 
 (emacsvox-custom--define-advice customize-browse :after
   (emacsvox-icon 'open-object)
@@ -297,31 +293,50 @@ children include the comment, which is independent of the value."
   "^/-"
   "Pattern identifying start of custom group.")
 
-(defun emacsvox-custom-goto-group ()
-  "Jump to custom group when in a customization buffer."
-  (interactive)
-  
-  (when (eq major-mode 'custom-mode)
-    (goto-char (point-min))
-    (re-search-forward emacsvox-custom-group-regexp
-                       nil t)
-    (emacsvox-icon 'large-movement)
-    (emacsvox-speak-line)))
-
 (defvar emacsvox-custom-toolbar-regexp
   "^Operate on everything in this buffer:"
   "Pattern that identifies toolbar section.")
 
+(defun emacsvox-custom--first-widget (widgets)
+  "Return the first accessible start in WIDGETS in display order."
+  (let (first)
+    (dolist (widget widgets first)
+      (let ((start (widget-get widget :from)))
+        (when (and (markerp start) (eq (marker-buffer start) (current-buffer))
+                   (<= (point-min) start (point-max))
+                   (or (null first) (< start first)))
+          (setq first (marker-position start)))))))
+
+(defun emacsvox-custom--goto-section (section icon)
+  "Read SECTION with ICON, using Customize's widgets in either layout."
+  (when (derived-mode-p 'Custom-mode)
+    (let* ((toolbar (eq section 'toolbar))
+           (start (or (if toolbar
+                          (emacsvox-custom--first-widget custom-command-buttons)
+                        (or (emacsvox-custom--group-heading)
+                            (emacsvox-custom--first-widget custom-options)))
+                      (save-excursion
+                        (goto-char (point-min))
+                        (re-search-forward
+                         (if toolbar emacsvox-custom-toolbar-regexp
+                           emacsvox-custom-group-regexp) nil t))))
+           (emacsvox-aural-submission-module 'custom))
+      (when start
+        (goto-char start)
+        (beginning-of-line)
+        (emacsvox-speak--present-physical-line
+         nil (list (emacsvox-aural-compatibility-icon icon))
+         (list 'custom section (point)))))))
+
+(defun emacsvox-custom-goto-group ()
+  "Jump to custom group when in a customization buffer."
+  (interactive)
+  (emacsvox-custom--goto-section 'group 'large-movement))
+
 (defun emacsvox-custom-goto-toolbar ()
   "Jump to custom toolbar when in a customization buffer."
   (interactive)
-  
-  (when (eq major-mode 'custom-mode)
-    (goto-char (point-min))
-    (re-search-forward emacsvox-custom-toolbar-regexp nil
-                       t)
-    (emacsvox-icon 'large-movement)
-    (emacsvox-speak-line)))
+  (emacsvox-custom--goto-section 'toolbar 'large-movement))
 
 ;;;   bind emacsvox commands 
 
