@@ -1730,6 +1730,13 @@ Counting spaces could include the next line, part of a prompt or
 characters in a private field. Review now stays within the current field
 and protects counts that would reveal hidden input.  (=08929813b=)
 
+With an Org section collapsed, ~C-e v SPC~ said “Hidden text” for
+three visible spaces at the end of the heading. A folded label
+before a visible tab could hide its position too. The spacing
+commands now check the spaces and tabs in the run. A fold just
+outside it leaves the count intact. Inspecting the folded newline
+itself still gives “Hidden text”.
+
 ** Deletion beyond a buffer boundary
 
 With three characters left, =C-u 20 C-d= could freeze Emacs.

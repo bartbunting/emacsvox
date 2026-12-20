@@ -3029,7 +3029,9 @@ TARGET identifies the browse command, and ARGUMENTS are passed unchanged."
     (cycle-spacing just-one-space)
     "Speak the line and resulting whitespace after normalizing spaces."
   (emacsvox-speak-line)
-  (unless (emacsvox-aural--protected-input-p)
+  ;; At a fold boundary the edited spaces can still be visible.
+  (when (or (not (emacsvox-aural--protected-input-p))
+            (emacsvox-speak--spacing-description))
     (emacsvox-speak-spaces)))
 
 ;;; psession:

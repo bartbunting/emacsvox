@@ -9,6 +9,7 @@
 (require 'cl-lib)
 (require 'ert)
 (require 'emacsvox-advice)
+(require 'emacsvox-test-speech)
 
 (defconst emacsvox-test--formatting-direct-advice
   '((center-line :after emacsvox--advice-center-line-after)
@@ -160,6 +161,40 @@
       (goto-char (car case))
       (should (equal (call-interactively #'emacsvox-speak-spaces-at-point)
                      (cadr case))))))
+
+(ert-deftest emacsvox-spacing-count-stops-before-a-folded-org-body ()
+  "Count and normalise spaces at a visible heading without opening its body."
+  (require 'org)
+  (with-temp-buffer
+    (let ((org-mode-hook nil) (last-command nil)
+          (emacsvox-last-message nil) (emacsvox-speak-messages nil))
+      (org-mode)
+      (insert "* Market   \nPineapple\n* Travel\n")
+      (goto-char (point-min))
+      (org-fold-hide-subtree)
+      (end-of-line)
+      (should (invisible-p (point)))
+      (should-not (invisible-p (1- (point))))
+      (let ((wire (car (emacsvox-test--command-output #'emacsvox-speak-spaces))))
+        (should (string-search "q {3 spaces " wire))
+        (should (equal emacsvox-last-message "3 spaces")))
+      (should (equal (call-interactively #'emacsvox-speak-spaces-at-point) "Hidden text"))
+      (backward-char 1)
+      (let ((wire (car (emacsvox-test--command-output #'just-one-space))))
+        (should (equal (buffer-substring-no-properties 1 (line-end-position)) "* Market "))
+        (should (invisible-p (line-end-position)))
+        (should (string-search "q {1 space " wire))
+        (should-not (string-search "Pineapple" wire))))))
+
+(ert-deftest emacsvox-spacing-position-ignores-a-fold-before-the-run ()
+  "A folded label before a visible tab leaves its position readable."
+  (with-temp-buffer
+    (insert "Market\t  Value")
+    (goto-char 7)
+    (overlay-put (make-overlay 1 (point)) 'invisible t)
+    (should (equal (call-interactively #'emacsvox-speak-spaces-at-point) "Tab 1 of 3"))
+    (let ((wire (car (emacsvox-test--command-output #'emacsvox-speak-spaces))))
+      (should (string-search "2 spaces and 1 tab" wire)))))
 
 (ert-deftest emacsvox-spacing-review-conceals-protected-spacing ()
   "Space counts must not expose a password or folded range in replay."

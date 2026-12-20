@@ -273,7 +273,10 @@ Useful to do this before you listen to an entire buffer."
 (defun emacsvox-speak--spacing-description (&optional position)
   "Describe horizontal spacing in the current field or the POSITION in it.
 Return nil if the count could reveal protected text."
-  (unless (emacsvox-aural--protected-input-p)
+  ;; A fold just outside the run can cover the next newline.  That
+  ;; matters for inspecting the newline, but leaves the count intact.
+  (unless (or (emacsvox-aural--masked-input-p)
+              (and position (invisible-p (point))))
     (let* ((start (save-excursion
                     (skip-chars-backward " \t" (field-beginning))
                     (point)))
@@ -282,7 +285,8 @@ Return nil if the count could reveal protected text."
                   (point)))
            (run (emacsvox-aural-source-substring start end))
            (size (length run)))
-      (unless (or (text-property-not-all 0 size 'emacsvox-aural--masked-password nil run)
+      (unless (or (and (zerop size) (invisible-p (point)))
+                  (text-property-not-all 0 size 'emacsvox-aural--masked-password nil run)
                   (text-property-not-all 0 size emacsvox-aural-source-invisible-property nil run))
         (if position
             (cond
