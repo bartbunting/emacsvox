@@ -43,6 +43,7 @@
 ;;; Forward variable declarations:
 
 (defvar company-candidates)
+(defvar company-common)
 (defvar company-prefix)
 (defvar company-selection)
 (defvar emacsvox-last-message)
@@ -59,7 +60,11 @@
 (declare-function emacsvox-advice-completion--protect-prefix "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--restore-typed-voices "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--restore-input "emacsvox-advice-completion")
+(declare-function emacsvox-advice-completion--clear-prefix "emacsvox-advice-completion")
+(declare-function emacsvox-advice-completion--protect-choice "emacsvox-advice-completion")
+(declare-function emacsvox-advice-completion--may-have-mask-p "emacsvox-advice-completion")
 (declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
+(declare-function emacsvox--overlay-nonsticky "emacsvox-advice")
 (declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak"
                   (&optional arg compatibility-actions))
@@ -99,7 +104,7 @@
 
 (defun emacsvox-company--protected-p ()
   "Check the input before presenting a choice or its documentation."
-  (emacsvox-aural--masked-completion-p (emacsvox-company--prefix-start) (point)))
+  (emacsvox-aural--masked-completion-p (emacsvox-company--prefix-start) (point) t))
 
 (defun emacsvox-company--candidate-facts (event index)
   "Describe a Company candidate at INDEX for EVENT."
@@ -157,17 +162,64 @@
 (defvar emacsvox-company--common-input nil
   "Original input when Company is about to replace a shared prefix.")
 
-(defun emacsvox--advice-company--expand-common-before (prefix _suffix &optional refetch)
-  "Remember PREFIX after Company starts completion and before it edits.
+(defun emacsvox-company--typed-input (start)
+  "Capture input from START to point without a previous choice's masks."
+  (let ((input (buffer-substring start (point))))
+    ;; The ordinary extraction treats every mask as permanent.  For
+    ;; a partial choice keep only the typed marks on the buffer copy.
+    (if (or (text-property-any start (point) 'emacsvox-aural--password-source 'completion-prefix)
+            (text-property-any start (point) 'emacsvox-aural--password-source 'hidden-prefix))
+        (progn (emacsvox-advice-completion--clear-prefix 0 (length input) input)
+               input)
+      (emacsvox-advice-completion--abbreviation input))))
+
+(defun emacsvox-company--shared-prefix (text)
+  "Combine provisional candidate masks on the common part of TEXT.
+Company can take its text properties from just the first candidate.
+Leave the candidates intact for navigation and final acceptance."
+  (let* ((common (if (and (stringp company-common) (not (string-empty-p company-common))
+                          (string-suffix-p company-common text t))
+                     company-common text))
+         (size (length common)) (base (- (length text) size))
+         (property 'emacsvox-aural--masked-password)
+         (result text))
+    (when (> size 0)
+      (dolist (word company-candidates)
+        (when (and (<= size (length word))
+                   (emacsvox-advice-completion--may-have-mask-p word size)
+                   (string-prefix-p common word t))
+          (pcase-dolist (`(,from ,to ,props)
+                         (object-intervals (emacsvox-aural--mask-passwords
+                                            (substring word 0 size))))
+            (when-let* ((kind (plist-get props property))
+                        (start (+ base from)) (end (+ base to)))
+              (when (eq result text) (setq result (copy-sequence text)))
+              (remove-list-of-text-properties
+               start end '(secret emacsvox--overlay-secret emacsvox-aural--masked-password)
+               result)
+              (put-text-property start end 'emacsvox-aural--password-source
+                                 (if (eq kind 'hidden) 'hidden-prefix 'completion-prefix)
+                                 result)
+              (emacsvox--overlay-nonsticky start end '(emacsvox-aural--password-source)
+                                           result))))))
+    result))
+
+(defun emacsvox--advice-company--expand-common-around (original prefix suffix &optional refetch)
+  "Capture PREFIX before ORIGINAL computes new input for PREFIX and SUFFIX.
 Ignore separate REFETCH calls for the individual backends of a group."
-  (when (and (eq emacsvox-company--common-input 'pending)
-             (not refetch) (stringp prefix)
-             (<= (length prefix) (- (point) (point-min))))
-    (let ((start (- (point) (length prefix))))
-      (setq emacsvox-company--common-input
-            (list (current-buffer) start
-                  (emacsvox-advice-completion--abbreviation
-                   (buffer-substring-no-properties start (point))))))))
+  (if (or (not (eq emacsvox-company--common-input 'pending))
+          refetch (not (stringp prefix)) (> (length prefix) (- (point) (point-min))))
+      (funcall original prefix suffix refetch)
+    (let* ((buffer (current-buffer))
+           (start (- (point) (length prefix)))
+           (input (emacsvox-company--typed-input start))
+           (result (funcall original prefix suffix refetch)))
+      (when (and (eq buffer (current-buffer))
+                 (consp result) (stringp (car result)) (not (equal prefix (car result))))
+        (let ((text (emacsvox-company--shared-prefix (car result))))
+          (setq emacsvox-company--common-input (list buffer start input text))
+          (unless (eq text (car result)) (setq result (cons text (cdr result))))))
+      result)))
 
 (defun emacsvox--advice-company-complete-common-around (original)
   "Restore the typed prefix when ORIGINAL expands it without finishing."
@@ -175,11 +227,18 @@ Ignore separate REFETCH calls for the individual backends of a group."
         (tick (buffer-chars-modified-tick)))
     (prog1 (funcall original)
       (pcase emacsvox-company--common-input
-        (`(,buffer ,start ,input)
+        (`(,buffer ,start ,input ,prefix)
          (when (and (eq buffer (current-buffer))
                     (/= tick (buffer-chars-modified-tick))
                     (<= (point-min) start (point)))
-           (emacsvox-advice-completion--restore-input input start (point))))))))
+           ;; Apply permanent masks first.  A mode can strip properties
+           ;; during insertion, so check the actual result as well.
+           (emacsvox-advice-completion--clear-prefix start (point))
+           (emacsvox-advice-completion--restore-input input start (point))
+           (when (and (emacsvox-advice-completion--may-have-mask-p prefix (length prefix))
+                      (string-equal-ignore-case
+                       prefix (buffer-substring-no-properties start (point))))
+             (emacsvox-advice-completion--protect-choice prefix start t))))))))
 
 (defvar emacsvox-company--accepted-index nil
   "Index of the candidate being inserted during this completion.")
@@ -194,10 +253,10 @@ Ignore separate REFETCH calls for the individual backends of a group."
   "Remember CANDIDATE's index while ORIGINAL clears the list and runs hooks."
   (let* ((start (emacsvox-company--prefix-start))
          (emacsvox-company--private-completion
-          (emacsvox-aural--masked-completion-p start (point)))
+          (emacsvox-aural--masked-completion-p start (point) t))
          (emacsvox-company--input
           (when (and start (< start (point)))
-            (emacsvox-advice-completion--abbreviation (buffer-substring start (point)))))
+            (emacsvox-company--typed-input start)))
          (emacsvox-company--accepted-index
           (if (eq candidate (ems-company-current))
               company-selection
@@ -210,12 +269,13 @@ Ignore separate REFETCH calls for the individual backends of a group."
   (let* ((start (- (point) (length candidate)))
          (prefix emacsvox-company--input)
          (private (or emacsvox-company--private-completion
-                      (emacsvox-aural--masked-input-p))))
+                      (emacsvox-aural--masked-input-p t))))
     ;; Company inserts plain text.  Its finished hook runs before the backend
     ;; can change the result, including when a numbered choice was accepted.
     (if (and (<= (point-min) start) (< start (point))
              (string-equal-ignore-case candidate (buffer-substring-no-properties start (point))))
         (progn
+          (emacsvox-advice-completion--clear-prefix start (point))
           (emacsvox-advice-completion--protect-prefix candidate start (point))
           (emacsvox--restore-inserted-voices start (point) candidate)
           (when prefix
@@ -270,7 +330,7 @@ Ignore separate REFETCH calls for the individual backends of a group."
 
 (defconst emacsvox-company--advice
   '((company-complete-common :around emacsvox--advice-company-complete-common-around)
-    (company--expand-common :before emacsvox--advice-company--expand-common-before)
+    (company--expand-common :around emacsvox--advice-company--expand-common-around)
     (company-finish :around emacsvox--advice-company-finish-around)
     (company-show-doc-buffer :around
      emacsvox--advice-company-show-doc-buffer-around))

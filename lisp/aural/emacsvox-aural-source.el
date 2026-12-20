@@ -193,14 +193,18 @@ Treat unknown state as hidden."
    ((and (bound-and-true-p read-passwd-mode) (emacsvox--password-hidden-p))
     (minibuffer-prompt-end))))
 
-(defun emacsvox-aural--password-at-p (position &optional insertion-end)
+(defun emacsvox-aural--password-at-p (position &optional insertion-end separate-choices)
   "Return whether the character at POSITION belongs to a masked password.
 For newly inserted text, check the field at INSERTION-END or just before
 POSITION.  EWW uses those positions to identify the field when it updates
-the display, which may happen after the command has spoken."
+the display, which may happen after the command has spoken.
+For SEPARATE-CHOICES, ignore only provisional completion masks."
   (and (<= (point-min) position)
        (< position (point-max))
-       (or (get-text-property position 'emacsvox-aural--password-source)
+       (or (let ((mask (get-text-property position 'emacsvox-aural--password-source)))
+             (unless (and separate-choices
+                          (memq mask '(buffer-prefix completion-prefix hidden-prefix)))
+               mask))
            (get-text-property position 'emacsvox--overlay-secret)
            (when-let* ((start (emacsvox-aural--password-input-start)))
              (>= position start))
@@ -219,11 +223,7 @@ Use this for edits whose actual range supplies its own visibility."
   (or (emacsvox-aural--password-input-start)
       (cl-some (lambda (pos)
                  (and (<= (point-min) pos) (< pos (point-max))
-                      (or (let ((mask (emacsvox-aural--password-at-p pos)))
-                            (and mask
-                                 (not (and separate-choices
-                                           (memq mask '(buffer-prefix completion-prefix
-                                                        hidden-prefix))))))
+                      (or (emacsvox-aural--password-at-p pos nil separate-choices)
                           (get-char-property pos 'secret))))
                (list (point) (1- (point))))))
 
@@ -245,16 +245,17 @@ The previous completion can leave markers in another or a closed buffer."
            (and (markerp end) (eq (marker-buffer end) (current-buffer))))
        (<= (point-min) start end (point-max))))
 
-(defun emacsvox-aural--masked-completion-p (start end)
+(defun emacsvox-aural--masked-completion-p (start end &optional separate-choices)
   "Check the input from START to END for passwords and explicit secrets.
 The candidate list has its own visibility.  If the bounds are unknown,
-check the field around point."
-  (or (emacsvox-aural--masked-input-p)
+check the field around point.  SEPARATE-CHOICES checks the field
+independently of any provisional mask on a shared prefix."
+  (or (emacsvox-aural--masked-input-p separate-choices)
       (when (emacsvox-aural--completion-range-p start end)
         (catch 'masked
           (while (< start end)
             (when (or (get-char-property start 'secret)
-                      (emacsvox-aural--password-at-p start))
+                      (emacsvox-aural--password-at-p start nil separate-choices))
               (throw 'masked t))
             (setq start (next-char-property-change start end)))))))
 

@@ -309,6 +309,50 @@ Capture speech after each key, including the real post-command update."
                 (dolist (out reviews)
                   (should-not (string-search "Mango" (car out))))))))))))
 
+(ert-deftest emacsvox-company-common-follows-all-choices-until-acceptance ()
+  "Mask the shared part on Tab, then use only the accepted choice's marks."
+  (save-window-excursion
+    (dolist (marked '(0 1))
+      (dolist (pick '(0 1))
+        (ert-info ((format "Marked %s, picked %s" marked pick))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "red")
+            (let* ((words (list (copy-sequence "redPearJam") (copy-sequence "redPearPie")))
+                   (secret (nth marked words))
+                   (keys (append '("TAB" "<f6>") (when (= pick 1) '("<down>"))
+                                 '("RET" "<f6>"))))
+              (put-text-property 3 7 'secret t secret)
+              (let* ((steps (emacsvox-test--company-keys keys words))
+                     (common (nth 2 steps)))
+                (should (equal (buffer-string) (nth pick words)))
+                (should (string-search "hidden password" (car common)))
+                (should-not (string-search "Pear" (prin1-to-string (list (nth 1 steps) common))))
+                (should (get-text-property 3 'secret secret))
+                (dolist (out (last steps 2))
+                  (if (= marked pick)
+                      (progn
+                        (should (string-search "hidden password" (car out)))
+                        (should-not (string-search "Pear" (prin1-to-string out))))
+                    (should (string-search (nth pick words) (car out)))))))))))))
+
+(ert-deftest emacsvox-company-common-keeps-private-input-and-choice-separate ()
+  "A provisional mask must neither expose nor replace a mark on typed text."
+  (save-window-excursion
+    (dolist (start '(0 3))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert (propertize "Fig" 'secret t))
+        (let ((choice (copy-sequence "FigPearPie")))
+          (put-text-property start 7 'secret t choice)
+          (let ((steps (emacsvox-test--company-keys
+                        '("TAB" "<f6>" "RET" "<f6>") (list "FigPearJam" choice))))
+            (should (equal (buffer-string) "FigPearJam"))
+            (should-not (string-search "Fig" (prin1-to-string steps)))
+            (should-not (string-search "Pear" (prin1-to-string (nth 2 steps))))
+            (should (string-search "hidden password" (car (nth 2 steps))))
+            (should (string-search "hidden password PearJam" (car (car (last steps)))))))))))
+
 (ert-deftest emacsvox-company-graphical-visibility-of-the-inserted-word ()
   "Check selection, insertion and line review against the actual Company edit."
   (skip-unless (display-graphic-p))
