@@ -47,7 +47,14 @@
   "Keep input, title and default masks on a speech copy of NAME in CATEGORY."
   (let ((mask (emacsvox--completion-field-mask (point-max))))
     (cond
-     (mask (propertize name 'emacsvox-aural--password-source mask))
+     ((and mask
+           ;; A mark on the directory alone does not mask a public file.
+           (or (not minibuffer-completing-file-name)
+               (emacsvox-aural--masked-completion-p
+                (+ (minibuffer-prompt-end)
+                   (length (file-name-directory (minibuffer-contents-no-properties))))
+                (point-max))))
+      (propertize name 'emacsvox-aural--password-source mask))
      ((eq category 'buffer)
       (emacsvox--protect-buffer-name (emacsvox--protect-default-choice name)))
      (t (emacsvox--protect-default-choice name)))))
@@ -266,6 +273,34 @@ Free text bypasses the completion callback."
        (list (emacsvox-aural-compatibility-icon
               (if buffer 'close-object 'delete-object)))))))
 
+(declare-function emacsvox--protect-default-copies "emacsvox-advice-input")
+
+(defun emacsvox-icomplete--removal-question (prompt choice file)
+  "Protect CHOICE and the directory of a FILE in Fido's PROMPT.
+Emacs expands the path before asking, losing the input properties."
+  (let* ((end (if (string-suffix-p "? " prompt) (- (length prompt) 2) (length prompt)))
+         (pos (cl-search choice prompt :from-end t :end2 end))
+         (directory (and file (file-name-directory (minibuffer-contents-no-properties))))
+         (start (minibuffer-prompt-end))
+         (limit (+ start (length directory))))
+    (when pos
+      (setq prompt (concat (substring prompt 0 pos) choice
+                           (substring prompt (+ pos (length choice))))))
+    (when-let* ((mask (and directory (emacsvox--completion-field-mask limit))))
+      (if-let* ((from (cl-search directory prompt :from-end t :end2 (or pos end))))
+          (progn
+            (emacsvox--protect-default-copies
+             (emacsvox-aural-source-substring start limit) nil directory)
+            (setq prompt (concat (substring prompt 0 from) directory
+                                 (substring prompt (+ from (length directory))))))
+        ;; An abbreviated directory can expand into a different string.
+        ;; In that case only the path boundaries are reliable.
+        (setq prompt (copy-sequence prompt))
+        (put-text-property
+         (if (string-prefix-p "Delete file " prompt) (length "Delete file ") 0)
+         (or pos end) 'emacsvox-aural--password-source mask prompt)))
+    prompt))
+
 (defun emacsvox-icomplete--remove (original name category)
   "Confirm removal of NAME in CATEGORY and report how ORIGINAL finished."
   (let* ((buffer (and (eq category 'buffer) (get-buffer name)))
@@ -279,10 +314,9 @@ Free text bypasses the completion callback."
                (lambda (prompt)
                  (if asked (funcall ask prompt)
                    (setq asked t)
-                   (when-let* ((start (cl-search name prompt :from-end t)))
-                     (setq prompt (concat (substring prompt 0 start) choice
-                                          (substring prompt (+ start (length name))))))
-                   (setq accepted (funcall ask prompt))))))
+                   (setq accepted
+                         (funcall ask (emacsvox-icomplete--removal-question
+                                       prompt choice (not (eq category 'buffer)))))))))
       (prog1 (funcall original)
         (when accepted
           (emacsvox-icomplete--removal-result choice buffer))))))

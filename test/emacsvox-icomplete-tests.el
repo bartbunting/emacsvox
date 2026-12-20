@@ -402,5 +402,37 @@ and abandons pending display work when another key is waiting."
         (should (equal (emacsvox-test--icomplete-words result)
                        (if (car (last folded)) "Choose:apple" "Choose:applele")))))))
 
+(ert-deftest emacsvox-icomplete-graphical-directory-question ()
+  "Protect the marked directory in the question and keep the file identifiable."
+  (let* ((root (make-temp-file "fido" t))
+         (dir (file-name-as-directory (expand-file-name "ApricotGarden" root)))
+         (file (expand-file-name "Plum.txt" dir))
+         (use-short-answers nil) (insert-default-directory t))
+    (unwind-protect
+        (progn
+          (make-directory dir)
+          (write-region "Plum" nil file nil 'quiet)
+          (dolist (style '(property overlay))
+            (let* ((result
+                    (emacsvox-test--icomplete
+                     '(?P "C-k n o RET" "M-j")
+                     (lambda () (read-file-name "File: " dir)) nil
+                     (lambda ()
+                       (save-excursion
+                         (goto-char (minibuffer-prompt-end))
+                         (search-forward "ApricotGarden")
+                         (if (eq style 'property)
+                             (put-text-property (match-beginning 0) (point) 'secret t)
+                           (overlay-put (make-overlay (match-beginning 0) (point))
+                                        'secret t))))))
+                   (words (emacsvox-test--icomplete-words result)))
+              (should (equal (car result) (concat dir "P")))
+              (should (file-exists-p file))
+              (should (string-match-p "Deletefile.*hiddenpassword/Plum.txt" words))
+              (should-not (string-search "ApricotGarden" (prin1-to-string (cdr result)))))))
+      (when (file-exists-p file) (delete-file file))
+      (when (file-directory-p dir) (delete-directory dir))
+      (delete-directory root))))
+
 (provide 'emacsvox-icomplete-tests)
 ;;; emacsvox-icomplete-tests.el ends here
