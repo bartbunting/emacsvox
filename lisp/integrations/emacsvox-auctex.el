@@ -35,6 +35,7 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 
 ;;; Forward variable declarations:
 
@@ -91,10 +92,40 @@
   (when (ems-interactive-p 'LaTeX-find-matching-end)
     (emacsvox-speak-line)))
 
-(defun emacsvox--advice-LaTeX-close-environment-after (&rest _)
-  "Speak the inserted line. "
+(declare-function LaTeX-backward-up-environment "latex" (&optional arg))
+(declare-function LaTeX-environment-name-regexp "latex" ())
+
+(defun emacsvox-auctex--restore-environment (reopen)
+  "Carry explicit speech marks to a generated end name and optional REOPEN."
+  (save-match-data
+    (save-excursion
+      (let ((case-fold-search nil)
+            (next (pos-bol)))
+        ;; Use AUCTeX's nesting and comment rules.  Its default
+        ;; document environment may have no corresponding opening.
+        (when-let* ((close (search-backward "\\end{" (pos-bol 0) t))
+                    ((LaTeX-backward-up-environment 1))
+                    ((re-search-forward
+                      (concat "{" (LaTeX-environment-name-regexp) "}") close t))
+                    (from (match-beginning 1))
+                    (to (match-end 1))
+                    (name (buffer-substring from to))
+                    (mask (emacsvox-aural-source-substring from to)))
+          (goto-char close)
+          (dolist (tag (if reopen '("\\end{" "\\begin{") '("\\end{")))
+            (when (equal tag "\\begin{") (goto-char next))
+            (when (search-forward (concat tag name "}") (pos-eol) t)
+              (let* ((end (1- (point))) (start (- end (length name))))
+                (emacsvox--restore-inserted-masks start mask)
+                (emacsvox--restore-inserted-voices start end name)))))))))
+
+(defun emacsvox--advice-LaTeX-close-environment-after (&optional reopen)
+  "Read the inserted line and preserve marks if REOPEN repeats the name."
+  (emacsvox-auctex--restore-environment reopen)
   (when (ems-interactive-p 'LaTeX-close-environment)
-    (emacsvox-icon 'close-object) (emacsvox-read-previous-line)))
+    (save-excursion
+      (forward-line -1)
+      (emacsvox-auctex--edit 'LaTeX-close-environment nil 'close-object))))
 
 (cl-loop
  for target in
@@ -118,8 +149,8 @@
   (when (ems-interactive-p 'TeX-newline)
     (emacsvox-speak-line)))
 
-(defun emacsvox-auctex--edit (command &optional start)
-  "Read the edit by COMMAND from START to point or read the resulting line."
+(defun emacsvox-auctex--edit (command &optional start line-cue)
+  "Read the edit by COMMAND from START to point or the line with LINE-CUE."
   (let* ((facts (list :role 'code-construct :events '(object-changed)
                       :code-edit-kind command))
          (object (list command (or start (line-beginning-position))
@@ -134,7 +165,9 @@
       (let ((emacsvox-aural-submission-module 'auctex)
             (emacsvox-aural-submission-occasion 'edit)
             (emacsvox-aural-submission-facts facts))
-        (emacsvox-speak--present-physical-line nil nil object)))))
+        (emacsvox-speak--present-physical-line
+         nil (when line-cue (list (emacsvox-aural-compatibility-icon line-cue)))
+         object)))))
 
 (defun emacsvox--advice-LaTeX-insert-item-after (&rest _)
   "Read a new item once, including its text."

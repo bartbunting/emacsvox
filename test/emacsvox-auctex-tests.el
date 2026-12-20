@@ -127,5 +127,42 @@
         (should (string-search word (car out))))
       (emacsvox-auctex-test--edit out 'TeX-font))))
 
+(ert-deftest emacsvox-auctex-close-copies-only-the-matching-names-speech ()
+  "Read the generated end tag and check a reopened environment too."
+  (require 'emacsvox-test-speech)
+  (dolist (prefix '(nil (4)))
+    (with-temp-buffer
+      (let ((TeX-master t) (TeX-parse-self nil) (TeX-auto-save nil))
+        (LaTeX-mode))
+      (setq-local voice-lock-mode t emacsvox-speak-messages nil)
+      (insert "\\begin{fruitpearjam}\n\\begin{"
+              (propertize "fruit" 'personality 'voice-animate)
+              "pear" (propertize "jam" 'personality 'inaudible) "}\nOrange\n")
+      (save-excursion
+        (search-backward "pear")
+        (overlay-put (make-overlay (point) (+ 4 (point))) 'secret t)
+        (search-backward "fruit")
+        (overlay-put (make-overlay (point) (+ 5 (point))) 'invisible t))
+      (let* ((before (point))
+             (out (emacsvox-test--command-output 'LaTeX-close-environment prefix))
+             (results (list out)))
+        (should (string-search "/close-object." (car out)))
+        (goto-char before)
+        (dotimes (_ (if prefix 2 1))
+          (search-forward "fruit")
+          (should (looking-at "pearjam}"))
+          (should (eq 'voice-animate (get-text-property (1- (point)) 'personality)))
+          (push (emacsvox-test--command-output 'emacsvox-speak-line) results))
+        (dolist (result results)
+          (should (string-search "fruit" (car result)))
+          (should (string-search "hidden password" (car result)))
+          (should-not (string-search "jam" (car result)))
+          (dolist (part (cons (car result) (nthcdr 2 result)))
+            (should-not (string-search "pear" part))))
+        (goto-char 1)
+        (should (string-search "fruitpearjam"
+                               (car (emacsvox-test--command-output 'emacsvox-speak-line))))
+        (emacsvox-auctex-test--edit out 'LaTeX-close-environment)))))
+
 (provide 'emacsvox-auctex-tests)
 ;;; emacsvox-auctex-tests.el ends here
