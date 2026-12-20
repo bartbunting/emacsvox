@@ -90,9 +90,7 @@
 
 (dolist
     (target
-     '(rst-compile
-       rst-compile-alt-toolset
-       rst-adjust
+     '(rst-adjust
        rst-adjust-section-title
        rst-compile-find-conf
        rst-compile-pdf-preview

@@ -176,7 +176,7 @@ DOCSTRING and BODY define the feedback function for each command."
 (defun emacsvox-compile--started (_process)
   "Confirm an interactive launch once the process has started."
   (let ((command ems--interactive-fn-name))
-    (when (and (memq command '(compile recompile)) (ems-interactive-p command))
+    (when (and (memq command '(compile recompile rst-compile)) (ems-interactive-p command))
       (emacsvox-compile--report
        (let ((emacsvox-speak-messages nil)) (message "Launched compilation"))
        'operation-started))))

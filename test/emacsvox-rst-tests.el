@@ -22,8 +22,6 @@
     rst-forward-section
     rst-backward-section
     rst-forward-indented-block
-    rst-compile
-    rst-compile-alt-toolset
     rst-adjust
     rst-adjust-section-title
     rst-compile-find-conf
@@ -182,6 +180,59 @@
                           (should-not (string-search "Pearl" part)))))))
               (when (get-buffer rst-toc-buffer-name)
                 (kill-buffer rst-toc-buffer-name)))))))))
+
+(ert-deftest emacsvox-rst-compile-reports-the-converter-outcome ()
+  "Neither a direct launch nor reading a command line means success."
+  (skip-unless (and (display-graphic-p) (executable-find "sh")))
+  (require 'emacsvox-test-speech)
+  (require 'emacsvox-compile)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (rst-mode)
+      (let* ((default-directory temporary-file-directory)
+             (buffer-file-name (expand-file-name "test.rst"))
+             (shell-file-name (executable-find "sh"))
+             (compilation-buffer-name-function
+              (lambda (_) (generate-new-buffer-name "*Test reST*")))
+             (compilation-read-command nil)
+             (compilation-save-buffers-predicate #'ignore)
+             (compilation-last-buffer nil)
+             (next-error-last-buffer nil)
+             (old-directory (default-value 'compilation-directory))
+             (rst-compile-primary-toolset 'html)
+             (rst-compile-secondary-toolset 'xml)
+             (rst-compile-toolsets '((html "sh -c 'exit 3'" ".html" nil)
+                                     (xml "sh -c 'exit 0'" ".xml" nil))))
+        (insert "Original line")
+        (set-buffer-modified-p nil)
+        (unwind-protect
+            (dolist (command '(rst-compile rst-compile-alt-toolset))
+              (let* ((unread-command-events (and (eq command 'rst-compile-alt-toolset) '(13)))
+                     (out (emacsvox-test--command-output
+                           (lambda ()
+                             (interactive)
+                             (let* ((buffer (call-interactively command))
+                                    (proc (get-buffer-process buffer)))
+                               (unwind-protect
+                                   (with-timeout (5 (ert-fail "Conversion timed out"))
+                                     (while (and proc (memq proc compilation-in-progress))
+                                       (accept-process-output nil 0.05)))
+                                 (kill-buffer buffer))))))
+                     (success (eq command 'rst-compile-alt-toolset))
+                     (wire (car out)))
+                (should-not (string-search "Original line" wire))
+                (should (eq success (and (string-search "/task-done." wire) t)))
+                (should
+                 (equal (cl-loop for plan in (cadr out)
+                                 when (eq 'compile (plist-get
+                                                   (emacsvox-aural-concrete-plan-context plan)
+                                                   :module))
+                                 append (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                   :events))
+                        (list 'operation-started (if success 'operation-completed
+                                                    'operation-failed))))))
+          (setq-default compilation-directory old-directory))))))
 
 (provide 'emacsvox-rst-tests)
 ;;; emacsvox-rst-tests.el ends here
