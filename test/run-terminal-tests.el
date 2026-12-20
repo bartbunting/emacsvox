@@ -26,7 +26,7 @@
   "Load the suite for TERMINAL, checking the actual package in DIRECTORY."
   (pcase terminal
     ("eat"
-     (require 'emacsvox-eat-boundary-tests)
+     (require 'emacsvox-terminal-boundary-tests)
      (require 'emacsvox-eat-tests))
     ("ghostel"
      (setq ghostel-module-auto-install nil ghostel-module-directory directory)
@@ -75,6 +75,7 @@
     (load (expand-file-name "lisp/emacsvox-preamble.el" root) nil nil t)
     (setq-default emacsvox-speak-messages nil)
     (advice-add 'emacsvox-sounds-play-concrete-cue :override #'ignore)
+    (require 'emacsvox-terminal-test-paths)
     (emacsvox-terminal-test--load terminal directory)
     (let* ((compiled (emacsvox-terminal-test--check-load
                       'emacsvox-eat--observe-screen (expand-file-name "lisp/terminal/" root)))

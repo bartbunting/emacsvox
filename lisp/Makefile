@@ -279,72 +279,72 @@ integrations/emacsvox-dictionary.elc \
 integrations/emacsvox-diff-mode.elc \
 integrations/emacsvox-dired.elc \
 integrations/emacsvox-dumb-jump.elc \
-terminal/emacsvox-terminal-snapshot.elc \
-terminal/emacsvox-terminal-area.elc \
-terminal/emacsvox-terminal-coverage.elc \
-terminal/emacsvox-eat-screen.elc \
-terminal/emacsvox-eat-layout.elc \
-terminal/emacsvox-terminal-navigation.elc \
-terminal/emacsvox-eat-session.elc \
-terminal/emacsvox-eat-capture.elc \
-terminal/emacsvox-eat-clock.elc \
-terminal/emacsvox-eat-action.elc \
-terminal/emacsvox-eat-output.elc \
-terminal/emacsvox-eat-question.elc \
-terminal/emacsvox-eat-prompt.elc \
-terminal/emacsvox-eat-lifecycle.elc \
-terminal/emacsvox-eat-pager.elc \
-terminal/emacsvox-eat-shell.elc \
-terminal/emacsvox-eat-focus.elc \
-terminal/emacsvox-eat-feedback.elc \
-terminal/emacsvox-eat-marked-prompt.elc \
-terminal/emacsvox-eat-paste.elc \
-terminal/emacsvox-eat-progress.elc \
-terminal/emacsvox-terminal-render.elc \
-terminal/emacsvox-eat-render.elc \
-terminal/emacsvox-eat-display.elc \
-terminal/emacsvox-eat-finder.elc \
-terminal/emacsvox-eat-mixer.elc \
-terminal/emacsvox-eat-htop.elc \
-terminal/emacsvox-eat-mc-dialogue.elc \
-terminal/emacsvox-eat-mc.elc \
-terminal/emacsvox-eat-dialogue.elc \
-terminal/emacsvox-eat-patch.elc \
-terminal/emacsvox-eat-program.elc \
-terminal/emacsvox-eat-presentation.elc \
-terminal/emacsvox-eat-repl.elc \
-terminal/emacsvox-terminal-registry.elc \
-terminal/emacsvox-eat-activity.elc \
-terminal/emacsvox-eat-editing.elc \
-terminal/emacsvox-eat-completion.elc \
-terminal/emacsvox-eat-deletion.elc \
-terminal/emacsvox-eat-tmux.elc \
-terminal/emacsvox-eat-gnu-screen.elc \
-terminal/emacsvox-eat-mux.elc \
-terminal/emacsvox-eat-editor-text.elc \
-terminal/emacsvox-eat-nano-display.elc \
-terminal/emacsvox-eat-nano.elc \
-terminal/emacsvox-eat-vim-display.elc \
-terminal/emacsvox-eat-vim.elc \
-terminal/emacsvox-eat-editor.elc \
-terminal/emacsvox-eat-interaction.elc \
-terminal/emacsvox-eat-decision.elc \
-terminal/emacsvox-eat-scheduler.elc \
+terminal/screen/emacsvox-terminal-snapshot.elc \
+terminal/mux/emacsvox-terminal-area.elc \
+terminal/screen/emacsvox-terminal-coverage.elc \
+terminal/screen/emacsvox-terminal-comparison.elc \
+terminal/mux/emacsvox-terminal-layout.elc \
+terminal/mux/emacsvox-terminal-navigation.elc \
+terminal/core/emacsvox-terminal-session.elc \
+terminal/screen/emacsvox-terminal-capture.elc \
+terminal/core/emacsvox-terminal-clock.elc \
+terminal/interaction/emacsvox-terminal-action.elc \
+terminal/output/emacsvox-terminal-output.elc \
+terminal/output/emacsvox-terminal-question.elc \
+terminal/output/emacsvox-terminal-prompt.elc \
+terminal/core/emacsvox-terminal-lifecycle.elc \
+terminal/readers/emacsvox-terminal-pager.elc \
+terminal/output/emacsvox-terminal-shell.elc \
+terminal/screen/emacsvox-terminal-focus.elc \
+terminal/speech/emacsvox-terminal-feedback.elc \
+terminal/output/emacsvox-terminal-marked-prompt.elc \
+terminal/input/emacsvox-terminal-paste.elc \
+terminal/output/emacsvox-terminal-progress.elc \
+terminal/output/emacsvox-terminal-render.elc \
+terminal/adapters/eat/emacsvox-eat-render.elc \
+terminal/adapters/eat/emacsvox-eat-display.elc \
+terminal/readers/emacsvox-terminal-finder.elc \
+terminal/readers/emacsvox-terminal-mixer.elc \
+terminal/readers/emacsvox-terminal-process-viewer.elc \
+terminal/readers/emacsvox-terminal-midnight-commander-dialogue.elc \
+terminal/readers/emacsvox-terminal-midnight-commander.elc \
+terminal/readers/emacsvox-terminal-dialogue.elc \
+terminal/readers/emacsvox-terminal-git-patch.elc \
+terminal/output/emacsvox-terminal-program.elc \
+terminal/speech/emacsvox-terminal-presentation.elc \
+terminal/readers/emacsvox-terminal-repl.elc \
+terminal/interaction/emacsvox-terminal-registry.elc \
+terminal/interaction/emacsvox-terminal-activity.elc \
+terminal/input/emacsvox-terminal-editing.elc \
+terminal/input/emacsvox-terminal-completion.elc \
+terminal/input/emacsvox-terminal-deletion.elc \
+terminal/mux/emacsvox-terminal-tmux.elc \
+terminal/mux/emacsvox-terminal-gnu-screen.elc \
+terminal/mux/emacsvox-terminal-mux.elc \
+terminal/readers/editors/emacsvox-terminal-editor-text.elc \
+terminal/readers/editors/emacsvox-terminal-nano-display.elc \
+terminal/readers/editors/emacsvox-terminal-nano.elc \
+terminal/readers/editors/emacsvox-terminal-vim-display.elc \
+terminal/readers/editors/emacsvox-terminal-vim.elc \
+terminal/readers/editors/emacsvox-terminal-editor.elc \
+terminal/interaction/emacsvox-terminal-interaction.elc \
+terminal/interaction/emacsvox-terminal-decision.elc \
+terminal/core/emacsvox-terminal-scheduler.elc \
 terminal/emacsvox-terminal-settings.elc \
 terminal/emacsvox-terminal-commands.elc \
-terminal/emacsvox-terminal-input.elc \
-terminal/emacsvox-terminal-process.elc \
-terminal/emacsvox-terminal-explanation.elc \
-terminal/emacsvox-eat-review.elc \
-terminal/emacsvox-terminal-review-mode.elc \
+terminal/input/emacsvox-terminal-input.elc \
+terminal/core/emacsvox-terminal-process.elc \
+terminal/review/emacsvox-terminal-explanation.elc \
+terminal/review/emacsvox-terminal-review.elc \
+terminal/review/emacsvox-terminal-review-mode.elc \
 terminal/emacsvox-terminal.elc \
-terminal/emacsvox-eat-core.elc \
-terminal/emacsvox-eat-input.elc \
-terminal/emacsvox-eat-installation.elc \
-terminal/emacsvox-eat.elc \
-terminal/emacsvox-ghostel-display.elc \
-terminal/emacsvox-ghostel-input.elc \
-terminal/emacsvox-ghostel.elc \
+terminal/adapters/eat/emacsvox-eat-hooks.elc \
+terminal/adapters/eat/emacsvox-eat-input.elc \
+terminal/adapters/eat/emacsvox-eat-installation.elc \
+terminal/adapters/eat/emacsvox-eat.elc \
+terminal/adapters/ghostel/emacsvox-ghostel-display.elc \
+terminal/adapters/ghostel/emacsvox-ghostel-input.elc \
+terminal/adapters/ghostel/emacsvox-ghostel.elc \
 integrations/emacsvox-embark.elc \
 integrations/emacsvox-ebuku.elc \
 integrations/emacsvox-ediff.elc \
@@ -561,84 +561,118 @@ integrations/emacsvox-agent-shell-interaction.elc integrations/emacsvox-agent-sh
 integrations/emacsvox-agent-shell-tables.elc integrations/emacsvox-agent-shell-navigation.elc
 integrations/emacsvox-markdown.elc integrations/emacsvox-org.elc: core/emacsvox-table-reader.elc core/emacsvox-text-tree.elc
 
-terminal/emacsvox-terminal-area.elc: terminal/emacsvox-terminal-snapshot.elc
-terminal/emacsvox-terminal-coverage.elc: terminal/emacsvox-terminal-area.elc
-terminal/emacsvox-eat-screen.elc: terminal/emacsvox-terminal-snapshot.elc
-terminal/emacsvox-eat-layout.elc: terminal/emacsvox-terminal-area.elc
-terminal/emacsvox-terminal-navigation.elc: terminal/emacsvox-eat-layout.elc
-terminal/emacsvox-eat-capture.elc: terminal/emacsvox-eat-session.elc terminal/emacsvox-eat-layout.elc
-terminal/emacsvox-eat-clock.elc: terminal/emacsvox-eat-session.elc
-terminal/emacsvox-eat-action.elc: terminal/emacsvox-eat-clock.elc
-terminal/emacsvox-eat-output.elc: terminal/emacsvox-terminal-snapshot.elc
-terminal/emacsvox-eat-question.elc: terminal/emacsvox-eat-output.elc terminal/emacsvox-terminal-area.elc
-terminal/emacsvox-eat-prompt.elc: terminal/emacsvox-terminal-snapshot.elc
-terminal/emacsvox-eat-lifecycle.elc: terminal/emacsvox-eat-layout.elc terminal/emacsvox-terminal-coverage.elc \
-terminal/emacsvox-eat-prompt.elc
-terminal/emacsvox-eat-pager.elc: terminal/emacsvox-eat-screen.elc terminal/emacsvox-terminal-area.elc
-terminal/emacsvox-eat-shell.elc: terminal/emacsvox-eat-layout.elc terminal/emacsvox-eat-screen.elc \
-terminal/emacsvox-terminal-coverage.elc terminal/emacsvox-eat-prompt.elc terminal/emacsvox-eat-question.elc
-terminal/emacsvox-eat-focus.elc: terminal/emacsvox-eat-prompt.elc terminal/emacsvox-eat-screen.elc \
-terminal/emacsvox-eat-output.elc terminal/emacsvox-eat-layout.elc
-terminal/emacsvox-eat-feedback.elc: terminal/emacsvox-eat-capture.elc terminal/emacsvox-eat-focus.elc
-terminal/emacsvox-eat-marked-prompt.elc: terminal/emacsvox-eat-capture.elc terminal/emacsvox-eat-output.elc
-terminal/emacsvox-eat-paste.elc: terminal/emacsvox-eat-capture.elc
-terminal/emacsvox-eat-progress.elc: terminal/emacsvox-eat-capture.elc terminal/emacsvox-eat-output.elc
-terminal/emacsvox-terminal-render.elc: terminal/emacsvox-eat-feedback.elc terminal/emacsvox-eat-focus.elc \
-terminal/emacsvox-eat-capture.elc terminal/emacsvox-eat-action.elc terminal/emacsvox-eat-shell.elc \
-terminal/emacsvox-eat-marked-prompt.elc terminal/emacsvox-eat-paste.elc terminal/emacsvox-eat-progress.elc
-terminal/emacsvox-eat-render.elc: terminal/emacsvox-terminal-render.elc
-terminal/emacsvox-eat-display.elc: terminal/emacsvox-eat-render.elc terminal/emacsvox-eat-capture.elc
-terminal/emacsvox-eat-finder.elc: terminal/emacsvox-terminal-snapshot.elc
-terminal/emacsvox-eat-mixer.elc: terminal/emacsvox-terminal-snapshot.elc
-terminal/emacsvox-eat-htop.elc: terminal/emacsvox-terminal-snapshot.elc
-terminal/emacsvox-eat-mc-dialogue.elc: terminal/emacsvox-terminal-snapshot.elc
-terminal/emacsvox-eat-mc.elc: terminal/emacsvox-eat-screen.elc terminal/emacsvox-eat-mc-dialogue.elc
-terminal/emacsvox-eat-dialogue.elc: terminal/emacsvox-eat-prompt.elc terminal/emacsvox-eat-screen.elc \
-terminal/emacsvox-terminal-coverage.elc terminal/emacsvox-eat-output.elc
-terminal/emacsvox-eat-patch.elc: terminal/emacsvox-eat-prompt.elc terminal/emacsvox-terminal-coverage.elc
-terminal/emacsvox-eat-program.elc: terminal/emacsvox-eat-clock.elc terminal/emacsvox-eat-output.elc
-terminal/emacsvox-eat-presentation.elc: terminal/emacsvox-terminal-render.elc terminal/emacsvox-eat-focus.elc \
-terminal/emacsvox-eat-program.elc
-terminal/emacsvox-eat-repl.elc: terminal/emacsvox-eat-prompt.elc terminal/emacsvox-eat-shell.elc
-terminal/emacsvox-terminal-registry.elc: terminal/emacsvox-eat-session.elc terminal/emacsvox-eat-finder.elc \
-terminal/emacsvox-eat-mixer.elc terminal/emacsvox-eat-htop.elc terminal/emacsvox-eat-mc.elc \
-terminal/emacsvox-eat-dialogue.elc terminal/emacsvox-eat-patch.elc terminal/emacsvox-eat-pager.elc \
-terminal/emacsvox-eat-repl.elc
-terminal/emacsvox-eat-activity.elc: terminal/emacsvox-terminal-render.elc terminal/emacsvox-eat-presentation.elc \
-terminal/emacsvox-eat-lifecycle.elc terminal/emacsvox-terminal-registry.elc
-terminal/emacsvox-eat-editing.elc: terminal/emacsvox-eat-activity.elc
-terminal/emacsvox-eat-completion.elc: terminal/emacsvox-eat-editing.elc
-terminal/emacsvox-eat-deletion.elc: terminal/emacsvox-eat-editing.elc
-terminal/emacsvox-eat-tmux.elc: terminal/emacsvox-terminal-navigation.elc terminal/emacsvox-eat-focus.elc
-terminal/emacsvox-eat-gnu-screen.elc: terminal/emacsvox-terminal-navigation.elc terminal/emacsvox-eat-focus.elc
-terminal/emacsvox-eat-mux.elc: terminal/emacsvox-eat-tmux.elc terminal/emacsvox-eat-gnu-screen.elc
-terminal/emacsvox-eat-editor-text.elc: terminal/emacsvox-eat-output.elc
-terminal/emacsvox-eat-nano-display.elc: terminal/emacsvox-eat-editor-text.elc terminal/emacsvox-eat-focus.elc
-terminal/emacsvox-eat-nano.elc: terminal/emacsvox-eat-nano-display.elc terminal/emacsvox-eat-prompt.elc
-terminal/emacsvox-eat-vim-display.elc: terminal/emacsvox-eat-focus.elc terminal/emacsvox-eat-editor-text.elc
-terminal/emacsvox-eat-vim.elc: terminal/emacsvox-eat-vim-display.elc
-terminal/emacsvox-eat-editor.elc: terminal/emacsvox-eat-presentation.elc terminal/emacsvox-eat-editor-text.elc
-terminal/emacsvox-eat-interaction.elc: terminal/emacsvox-eat-mux.elc terminal/emacsvox-eat-activity.elc \
-terminal/emacsvox-eat-completion.elc terminal/emacsvox-eat-deletion.elc
-terminal/emacsvox-eat-decision.elc: terminal/emacsvox-eat-interaction.elc
-terminal/emacsvox-eat-scheduler.elc: terminal/emacsvox-eat-decision.elc
+terminal/mux/emacsvox-terminal-area.elc: terminal/screen/emacsvox-terminal-snapshot.elc
+terminal/screen/emacsvox-terminal-coverage.elc: terminal/mux/emacsvox-terminal-area.elc
+terminal/screen/emacsvox-terminal-comparison.elc: terminal/screen/emacsvox-terminal-snapshot.elc
+terminal/mux/emacsvox-terminal-layout.elc: terminal/mux/emacsvox-terminal-area.elc
+terminal/mux/emacsvox-terminal-navigation.elc: terminal/mux/emacsvox-terminal-layout.elc
+terminal/screen/emacsvox-terminal-capture.elc: terminal/core/emacsvox-terminal-session.elc \
+terminal/mux/emacsvox-terminal-layout.elc
+terminal/core/emacsvox-terminal-clock.elc: terminal/core/emacsvox-terminal-session.elc
+terminal/interaction/emacsvox-terminal-action.elc: terminal/core/emacsvox-terminal-clock.elc
+terminal/output/emacsvox-terminal-output.elc: terminal/screen/emacsvox-terminal-snapshot.elc
+terminal/output/emacsvox-terminal-question.elc: terminal/output/emacsvox-terminal-output.elc \
+terminal/mux/emacsvox-terminal-area.elc
+terminal/output/emacsvox-terminal-prompt.elc: terminal/screen/emacsvox-terminal-snapshot.elc
+terminal/core/emacsvox-terminal-lifecycle.elc: terminal/mux/emacsvox-terminal-layout.elc \
+terminal/screen/emacsvox-terminal-coverage.elc terminal/output/emacsvox-terminal-prompt.elc
+terminal/readers/emacsvox-terminal-pager.elc: terminal/screen/emacsvox-terminal-comparison.elc \
+terminal/mux/emacsvox-terminal-area.elc
+terminal/output/emacsvox-terminal-shell.elc: terminal/mux/emacsvox-terminal-layout.elc \
+terminal/screen/emacsvox-terminal-comparison.elc terminal/screen/emacsvox-terminal-coverage.elc \
+terminal/output/emacsvox-terminal-prompt.elc terminal/output/emacsvox-terminal-question.elc
+terminal/screen/emacsvox-terminal-focus.elc: terminal/output/emacsvox-terminal-prompt.elc \
+terminal/screen/emacsvox-terminal-comparison.elc terminal/output/emacsvox-terminal-output.elc \
+terminal/mux/emacsvox-terminal-layout.elc
+terminal/speech/emacsvox-terminal-feedback.elc: terminal/screen/emacsvox-terminal-capture.elc \
+terminal/screen/emacsvox-terminal-focus.elc
+terminal/output/emacsvox-terminal-marked-prompt.elc: terminal/screen/emacsvox-terminal-capture.elc \
+terminal/output/emacsvox-terminal-output.elc
+terminal/input/emacsvox-terminal-paste.elc: terminal/screen/emacsvox-terminal-capture.elc
+terminal/output/emacsvox-terminal-progress.elc: terminal/screen/emacsvox-terminal-capture.elc \
+terminal/output/emacsvox-terminal-output.elc
+terminal/output/emacsvox-terminal-render.elc: terminal/speech/emacsvox-terminal-feedback.elc \
+terminal/screen/emacsvox-terminal-focus.elc terminal/screen/emacsvox-terminal-capture.elc \
+terminal/interaction/emacsvox-terminal-action.elc terminal/output/emacsvox-terminal-shell.elc \
+terminal/output/emacsvox-terminal-marked-prompt.elc terminal/input/emacsvox-terminal-paste.elc \
+terminal/output/emacsvox-terminal-progress.elc
+terminal/adapters/eat/emacsvox-eat-render.elc: terminal/output/emacsvox-terminal-render.elc
+terminal/adapters/eat/emacsvox-eat-display.elc: terminal/adapters/eat/emacsvox-eat-render.elc \
+terminal/screen/emacsvox-terminal-capture.elc
+terminal/readers/emacsvox-terminal-finder.elc: terminal/screen/emacsvox-terminal-snapshot.elc
+terminal/readers/emacsvox-terminal-mixer.elc: terminal/screen/emacsvox-terminal-snapshot.elc
+terminal/readers/emacsvox-terminal-process-viewer.elc: terminal/screen/emacsvox-terminal-snapshot.elc
+terminal/readers/emacsvox-terminal-midnight-commander-dialogue.elc: \
+terminal/screen/emacsvox-terminal-snapshot.elc
+terminal/readers/emacsvox-terminal-midnight-commander.elc: terminal/screen/emacsvox-terminal-comparison.elc \
+terminal/readers/emacsvox-terminal-midnight-commander-dialogue.elc
+terminal/readers/emacsvox-terminal-dialogue.elc: terminal/output/emacsvox-terminal-prompt.elc \
+terminal/screen/emacsvox-terminal-comparison.elc terminal/screen/emacsvox-terminal-coverage.elc \
+terminal/output/emacsvox-terminal-output.elc
+terminal/readers/emacsvox-terminal-git-patch.elc: terminal/output/emacsvox-terminal-prompt.elc \
+terminal/screen/emacsvox-terminal-coverage.elc
+terminal/output/emacsvox-terminal-program.elc: terminal/core/emacsvox-terminal-clock.elc \
+terminal/output/emacsvox-terminal-output.elc
+terminal/speech/emacsvox-terminal-presentation.elc: terminal/output/emacsvox-terminal-render.elc \
+terminal/screen/emacsvox-terminal-focus.elc terminal/output/emacsvox-terminal-program.elc
+terminal/readers/emacsvox-terminal-repl.elc: terminal/output/emacsvox-terminal-prompt.elc \
+terminal/output/emacsvox-terminal-shell.elc
+terminal/interaction/emacsvox-terminal-registry.elc: terminal/core/emacsvox-terminal-session.elc \
+terminal/readers/emacsvox-terminal-finder.elc terminal/readers/emacsvox-terminal-mixer.elc \
+terminal/readers/emacsvox-terminal-process-viewer.elc \
+terminal/readers/emacsvox-terminal-midnight-commander.elc terminal/readers/emacsvox-terminal-dialogue.elc \
+terminal/readers/emacsvox-terminal-git-patch.elc terminal/readers/emacsvox-terminal-pager.elc \
+terminal/readers/emacsvox-terminal-repl.elc
+terminal/interaction/emacsvox-terminal-activity.elc: terminal/output/emacsvox-terminal-render.elc \
+terminal/speech/emacsvox-terminal-presentation.elc terminal/core/emacsvox-terminal-lifecycle.elc \
+terminal/interaction/emacsvox-terminal-registry.elc
+terminal/input/emacsvox-terminal-editing.elc: terminal/interaction/emacsvox-terminal-activity.elc
+terminal/input/emacsvox-terminal-completion.elc: terminal/input/emacsvox-terminal-editing.elc
+terminal/input/emacsvox-terminal-deletion.elc: terminal/input/emacsvox-terminal-editing.elc
+terminal/mux/emacsvox-terminal-tmux.elc: terminal/mux/emacsvox-terminal-navigation.elc \
+terminal/screen/emacsvox-terminal-focus.elc
+terminal/mux/emacsvox-terminal-gnu-screen.elc: terminal/mux/emacsvox-terminal-navigation.elc \
+terminal/screen/emacsvox-terminal-focus.elc
+terminal/mux/emacsvox-terminal-mux.elc: terminal/mux/emacsvox-terminal-tmux.elc \
+terminal/mux/emacsvox-terminal-gnu-screen.elc
+terminal/readers/editors/emacsvox-terminal-editor-text.elc: terminal/output/emacsvox-terminal-output.elc
+terminal/readers/editors/emacsvox-terminal-nano-display.elc: \
+terminal/readers/editors/emacsvox-terminal-editor-text.elc terminal/screen/emacsvox-terminal-focus.elc
+terminal/readers/editors/emacsvox-terminal-nano.elc: \
+terminal/readers/editors/emacsvox-terminal-nano-display.elc terminal/output/emacsvox-terminal-prompt.elc
+terminal/readers/editors/emacsvox-terminal-vim-display.elc: terminal/screen/emacsvox-terminal-focus.elc \
+terminal/readers/editors/emacsvox-terminal-editor-text.elc
+terminal/readers/editors/emacsvox-terminal-vim.elc: \
+terminal/readers/editors/emacsvox-terminal-vim-display.elc
+terminal/readers/editors/emacsvox-terminal-editor.elc: terminal/speech/emacsvox-terminal-presentation.elc \
+terminal/readers/editors/emacsvox-terminal-editor-text.elc
+terminal/interaction/emacsvox-terminal-interaction.elc: terminal/mux/emacsvox-terminal-mux.elc \
+terminal/interaction/emacsvox-terminal-activity.elc terminal/input/emacsvox-terminal-completion.elc \
+terminal/input/emacsvox-terminal-deletion.elc
+terminal/interaction/emacsvox-terminal-decision.elc: terminal/interaction/emacsvox-terminal-interaction.elc
+terminal/core/emacsvox-terminal-scheduler.elc: terminal/interaction/emacsvox-terminal-decision.elc
 terminal/emacsvox-terminal-commands.elc: terminal/emacsvox-terminal-settings.elc \
-terminal/emacsvox-eat-scheduler.elc
-terminal/emacsvox-terminal-input.elc: terminal/emacsvox-terminal-commands.elc
-terminal/emacsvox-terminal-process.elc: terminal/emacsvox-terminal-commands.elc
-terminal/emacsvox-terminal-explanation.elc: terminal/emacsvox-eat-scheduler.elc
-terminal/emacsvox-eat-review.elc: terminal/emacsvox-terminal-commands.elc \
-terminal/emacsvox-terminal-explanation.elc
-terminal/emacsvox-terminal-review-mode.elc: terminal/emacsvox-eat-review.elc
-terminal/emacsvox-terminal.elc: terminal/emacsvox-terminal-process.elc terminal/emacsvox-terminal-input.elc \
-terminal/emacsvox-terminal-review-mode.elc terminal/emacsvox-eat-editor.elc
-terminal/emacsvox-eat-core.elc: terminal/emacsvox-terminal.elc terminal/emacsvox-eat-display.elc
-terminal/emacsvox-eat-input.elc: terminal/emacsvox-eat-core.elc
-terminal/emacsvox-eat.elc: terminal/emacsvox-eat-core.elc terminal/emacsvox-eat-display.elc \
-terminal/emacsvox-eat-input.elc terminal/emacsvox-eat-installation.elc
-terminal/emacsvox-ghostel-display.elc: terminal/emacsvox-terminal-render.elc terminal/emacsvox-eat-program.elc
-terminal/emacsvox-ghostel-input.elc: terminal/emacsvox-terminal.elc terminal/emacsvox-ghostel-display.elc
-terminal/emacsvox-ghostel.elc: terminal/emacsvox-ghostel-input.elc
+terminal/core/emacsvox-terminal-scheduler.elc
+terminal/input/emacsvox-terminal-input.elc: terminal/emacsvox-terminal-commands.elc
+terminal/core/emacsvox-terminal-process.elc: terminal/emacsvox-terminal-commands.elc
+terminal/review/emacsvox-terminal-explanation.elc: terminal/core/emacsvox-terminal-scheduler.elc
+terminal/review/emacsvox-terminal-review.elc: terminal/emacsvox-terminal-commands.elc \
+terminal/review/emacsvox-terminal-explanation.elc
+terminal/review/emacsvox-terminal-review-mode.elc: terminal/review/emacsvox-terminal-review.elc
+terminal/emacsvox-terminal.elc: terminal/core/emacsvox-terminal-process.elc \
+terminal/input/emacsvox-terminal-input.elc terminal/review/emacsvox-terminal-review-mode.elc \
+terminal/readers/editors/emacsvox-terminal-editor.elc
+terminal/adapters/eat/emacsvox-eat-hooks.elc: terminal/emacsvox-terminal.elc \
+terminal/adapters/eat/emacsvox-eat-display.elc
+terminal/adapters/eat/emacsvox-eat-input.elc: terminal/adapters/eat/emacsvox-eat-hooks.elc
+terminal/adapters/eat/emacsvox-eat.elc: terminal/adapters/eat/emacsvox-eat-hooks.elc \
+terminal/adapters/eat/emacsvox-eat-display.elc terminal/adapters/eat/emacsvox-eat-input.elc \
+terminal/adapters/eat/emacsvox-eat-installation.elc
+terminal/adapters/ghostel/emacsvox-ghostel-display.elc: terminal/output/emacsvox-terminal-render.elc \
+terminal/output/emacsvox-terminal-program.elc
+terminal/adapters/ghostel/emacsvox-ghostel-input.elc: terminal/emacsvox-terminal.elc \
+terminal/adapters/ghostel/emacsvox-ghostel-display.elc
+terminal/adapters/ghostel/emacsvox-ghostel.elc: terminal/adapters/ghostel/emacsvox-ghostel-input.elc
 
 aural/emacsvox-aural-spatial.elc: aural/emacsvox-aural.elc
 aural/emacsvox-aural-rules.elc: aural/emacsvox-aural.elc aural/emacsvox-aural-spatial.elc

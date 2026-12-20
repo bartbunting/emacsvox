@@ -8,3 +8,15 @@ voices
 ui
 integrations
 terminal
+terminal/adapters/eat
+terminal/adapters/ghostel
+terminal/core
+terminal/screen
+terminal/input
+terminal/output
+terminal/interaction
+terminal/mux
+terminal/readers
+terminal/readers/editors
+terminal/speech
+terminal/review

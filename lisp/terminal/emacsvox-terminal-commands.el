@@ -34,7 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-settings)
-(require 'emacsvox-eat-scheduler)
+(require 'emacsvox-terminal-scheduler)
 
 (declare-function emacsvox-settings-integrations--eat-choose
                   "emacsvox-settings-integrations" (kind &optional context))

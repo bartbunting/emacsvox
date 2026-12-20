@@ -93,7 +93,7 @@ Interactive PREFIX arg means toggle  global default value. "
              (if emacsvox-comint-autospeak "on" "off")
              (if prefix "" " locally")))))
 
-(declare-function emacsvox-eat--terminal-buffer-p "emacsvox-eat-session" ())
+(declare-function emacsvox-eat--terminal-buffer-p "emacsvox-terminal-session" ())
 (declare-function emacsvox-eat-toggle-autospeak "emacsvox-terminal-commands" (&optional argument))
 
 ;;;###autoload

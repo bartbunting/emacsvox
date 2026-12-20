@@ -36,7 +36,7 @@
                 (unless (and (featurep 'emacsvox-sounds)
                              (featurep 'emacsvox-aural-validation)
                              (featurep 'emacsvox-dired)
-                             (featurep 'emacsvox-eat-output))
+                             (featurep 'emacsvox-terminal-output))
                   (error "Audit registries failed to load"))
                 (when (featurep 'eat)
                   (error "Registry audit loaded the optional terminal package"))

@@ -107,6 +107,7 @@
     ;; Keep real UI hooks (including minibuffer entry) silent as well. Tests
     ;; observe semantic cue submissions rather than physical sound playback.
     (advice-add 'emacsvox-sounds-play-concrete-cue :override #'ignore)
+    (require 'emacsvox-terminal-test-paths)
     ;; This order also covers core advice being installed after Agent Shell.
     (dolist (module '(emacsvox-agent-shell-render-tests
                       emacsvox-agent-shell-tests emacsvox-agent-shell-output-tests
