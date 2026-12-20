@@ -347,7 +347,16 @@ suppressed because the aural submission owns audible presentation."
 
 EVENT names an optional state change and EXTRA-STATES augments states inferred
 from the Dired marker column."
-  (let* ((filename (ignore-errors (dired-get-filename nil t)))
+  ;; Wdired stores the original path just before an edited name.
+  ;; The proposed name can already belong to a different entry.
+  (let* ((original
+          (when-let* (((eq major-mode 'wdired-mode))
+                      (pos (text-property-not-all
+                            (line-beginning-position) (line-end-position) 'old-name nil))
+                      (path (get-text-property pos 'old-name))
+                      ((stringp path)))
+            path))
+         (filename (or original (ignore-errors (dired-get-filename nil t))))
          (marker (char-after (line-beginning-position)))
          (kind
           (cond
