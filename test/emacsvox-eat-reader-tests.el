@@ -526,6 +526,22 @@
     (should-not (emacsvox-eat--mux-boundary old old old old nil))
     (should (equal copy (list old same other missing main)))))
 
+(ert-deftest emacsvox-eat-mux-entry-uses-the-outer-size ()
+  "A new pane can be smaller than its shell without resizing the terminal."
+  (let* ((main (plist-put (emacsvox-eat-reader-test--view '("host$ tmux" "" "" "" "") 0)
+                          :alternate-screen nil))
+         (outer (plist-put (emacsvox-eat-reader-test--view
+                            (list "upper" "" (make-string 40 ?─) "lower" "[lab] 0:work*") 0 0)
+                           :cursor-offset 0))
+         (pane (emacsvox-eat--active-screen outer))
+         (resized (plist-put (copy-sequence main) :size '(39 . 5)))
+         (previous (plist-put (copy-sequence main) :generation 1)))
+    (should (equal (plist-get pane :size) '(40 . 2)))
+    (should (eq 'enter (emacsvox-eat--mux-boundary main nil pane outer nil)))
+    (should-not (emacsvox-eat--mux-boundary resized nil pane outer nil))
+    (should-not (emacsvox-eat--mux-boundary previous nil pane outer nil))
+    (should-not (emacsvox-eat--mux-boundary main nil pane nil nil))))
+
 (ert-deftest emacsvox-eat-mux-key-addresses-one-window ()
   "Only the addressed level can receive a forwarded prefix or its command."
   (let* ((outer '((tmux "outer" "1") (0 0 15 80) (0 0 7 80)))

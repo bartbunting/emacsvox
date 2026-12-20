@@ -484,6 +484,11 @@ caption without covering the program permanently."
   "Return (VIEW . MOTION) after assigning NEW and NAVIGATION to a reader.
 OLD is the comparison view after applying BOUNDARY.  PRIOR is the control
 from the previous display, even when the comparison starts afresh."
+  ;; The launching shell is outside this pane.  Forget its row without
+  ;; treating a smaller application area as an interrupted resize.
+  (when (and (eq boundary 'enter)
+             (eq (plist-get emacsvox-eat--activity-action :operation) 'launch))
+    (emacsvox-eat--cancel-activity-action))
   (setq new (emacsvox-eat--track-activity old new))
   (when (and (eq boundary 'obscured)
              (emacsvox-eat--discard-obscured-input old new prior navigation))

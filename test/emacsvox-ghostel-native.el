@@ -28,6 +28,15 @@
   ;; Forcing a paint would bypass synchronized output.
   (ghostel--redraw-now (current-buffer)))
 
+(defun emacsvox-ghostel-test--password (dummy)
+  "Simulate the PTY echo flag and supply DUMMY to Ghostel's password handler."
+  (let ((ghostel-password-prompt-functions (list (lambda (_row) dummy))))
+    (cl-letf (((symbol-function 'ghostel--password-prompt-detected-p) #'always))
+      (ghostel--redraw-now (current-buffer) t)
+      (unwind-protect
+          (ghostel--prompt-password)
+        (ghostel--cancel-password-confirm-timer)))))
+
 (defun emacsvox-ghostel-test--replay (width height steps)
   "Replay STEPS on a WIDTH by HEIGHT native grid without starting a shell."
   (save-window-excursion
@@ -35,13 +44,15 @@
       (switch-to-buffer (current-buffer))
       (let (sent)
         (ghostel-make-terminal (current-buffer) :size (cons width height)
-                               :send (lambda (bytes) (push bytes sent)))
+                               :send (lambda (bytes) (push (copy-sequence bytes) sent)))
         (unwind-protect
             (emacsvox-terminal-test--replay
              steps #'emacsvox-ghostel-test--paint-grid
              (lambda (key) (execute-kbd-macro (vector key)))
              #'ghostel--paste-text
-             (lambda () (prog1 (apply #'concat (reverse sent)) (setq sent nil))))
+             (lambda () (prog1 (apply #'concat (reverse sent)) (setq sent nil)))
+             (lambda (cols rows) (ghostel-set-size (cons cols rows)))
+             #'emacsvox-ghostel-test--password)
           (ghostel-end-terminal)))))
   (should-not (or (featurep 'eat) (featurep 'emacsvox-eat)
                   (featurep 'emacsvox-eat-display))))

@@ -323,20 +323,28 @@ from the running list, returned to the bottom pane and scrolled again.
 
 The [[file:../../test/emacsvox-terminal-scenarios.el][shared suite]] sends synthetic application output through each
 terminal's renderer. It checks speech, cues, silence and the bytes sent back
-by the emulator. Eight scenarios run directly, in a tmux layout and
-in a GNU Screen layout. They cover =clear=, Tab and history, a finder,
-a pager, paste, =top=, progress and wrapped output. A ninth checks
-=top= in two split layouts. Right hides the PID column. Up and Down
-must still follow the process list, even when the cursor is hidden
-and the last update ends on the pane divider.
+by the emulator. Fifteen scenarios give 41 replays per terminal. They
+use no running shell or multiplexer. The [[file:../terminal-modularisation-plan.org::*Attaching a terminal][adapter notes]] explain how
+to add a scenario.
 
-A tenth scenario opens a confirmation with ~C-b x~ in tmux or ~C-a k~
-in Screen. A repaint stays quiet. Review with ~C-e q b~ repeats the
-question without sending an answer. The replay then checks that ~n~
-reaches the program once and Emacsvox announces the cancellation.
-
-That gives 28 replays per terminal. The [[file:../terminal-modularisation-plan.org::*Attaching a terminal][adapter notes]] explain how
-to add a scenario. These checks need no running shell or multiplexer.
+- Directly, in tmux and in GNU Screen, check =clear=, Tab and history,
+  a finder, a pager, paste, =top=, progress, wrapped output and the
+  [[file:../../test/emacsvox-terminal-sample.el][sample reader]]. Interrupt a pending selection with a resize or a stop
+  command. Only the next arrow should speak.
+- Start in a split layout in each multiplexer. The active pane is
+  smaller than the original shell. Comparing the outer dimensions
+  preserves the opening cue and announcement. In =top=, Right hides
+  the PID column. Up and Down must still follow the process list, even
+  when the cursor is hidden and the update ends on the pane divider.
+- Open a confirmation with ~C-b x~ in tmux or ~C-a k~ in Screen.
+  A repaint stays quiet. Review with ~C-e q b~ repeats the question.
+  Only ~n~ sends an answer. Check both nesting orders too, including
+  which program announces a window change.
+- Leave a Vim deletion unfinished, switch to Nano, then return to
+  Vim and the shell. Each destination owns the first movement.
+- Pass a dummy password through each terminal's protected input path.
+  A fragmented echo containing a percentage stays silent. Speech
+  resumes with the program's reply.
 
 The keyboard checks used fresh graphical Emacs sessions with EAT
 0.9.4 and Ghostel 0.69.0. Each ran Bash directly, in tmux and in

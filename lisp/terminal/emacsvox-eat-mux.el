@@ -127,12 +127,19 @@ Return nil for keys that pass through to ordinary input."
 
 (defun emacsvox-eat--mux-boundary (old before new outer profile)
   "Classify the change from OLD in BEFORE to NEW in OUTER.
-An inactive refresh leaves the key in the active pane.  A changed
+Entry into a pane can reduce its size while the terminal stays the
+same size.  An inactive refresh leaves the key in place.  A changed
 layout or confirmed destination requires a new baseline.  A missing
 caption alone obscures the window.  An editor PROFILE must also leave
 on that evidence so a later key cannot reach the wrong editor."
   (cond
    ((emacsvox-eat--inactive-refresh-p before old new outer) 'inactive)
+   ((and old outer (not (plist-get old :alternate-screen))
+         (plist-get new :alternate-screen)
+         (equal (plist-get old :generation) (plist-get new :generation))
+         (equal (plist-get old :size) (plist-get outer :size))
+         (emacsvox-eat--window-locations new outer))
+    'enter)
    ((and (plist-get old :alternate-screen) (plist-get new :alternate-screen)
          (not (equal (plist-get old :layout) (plist-get new :layout))))
     'leave)

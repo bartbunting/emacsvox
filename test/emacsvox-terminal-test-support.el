@@ -68,11 +68,14 @@ Check speech order, cues and exit metadata, including a final partial row."
         (_ (ert-fail (list 'unknown-reader-outcome result))))))
   result)
 
-(defun emacsvox-terminal-test--replay (steps render key paste take-input)
+(defun emacsvox-terminal-test--replay (steps render key paste take-input
+                                            &optional resize password)
   "Run STEPS in the selected terminal.
 RENDER writes a chunk of application output.  KEY delivers one event.
 PASTE sends text through the terminal's paste encoder.
 TAKE-INPUT returns and clears the bytes delivered to the application.
+RESIZE changes the actual grid.  PASSWORD submits a synthetic value
+through the emulator's protected input path.
 Advance reader timers explicitly in milliseconds.  Check speech, icons
 and input since the last corresponding expectation.  Functions can
 change the environment between updates."
@@ -129,6 +132,8 @@ change the environment between updates."
                  (funcall render step))
                 (`(:key ,event) (funcall key event))
                 (`(:paste ,text) (funcall paste text))
+                (`(:resize ,width ,height) (funcall resize width height))
+                (`(:password ,dummy) (funcall password dummy))
                 (`(:wait ,ms)
                  (let ((end (+ now (/ ms 1000.0))))
                    (while (and timers

@@ -147,7 +147,7 @@ has a verified boundary for automatic speech after a multiline paste."
              (append
               (emacsvox-terminal-test--enter layout)
               (list (concat "\e[?1049h" (pane '("host$ top")) "\e[6;1H" status "\e[1;10H")
-                    '(:wait 100) '(:speech) '(:key 13)
+                    '(:wait 100) '(:speech "Terminal application screen entered") '(:key 13)
                     (table first 0 46) '(:wait 120) '(:speech "Top, 30 tasks, 1 running. PID 21")
                     '(:key right) (table first 8 54) '(:wait 120) '(:speech "First column, User")
                     '(:key down) (table second 8 54) '(:wait 120) '(:speech "User user, CPU 2.0 percent")
@@ -235,6 +235,99 @@ Repainting a question must neither repeat the cue nor answer it."
            '(:key up) "\e[3;1H▌ \e[7mbeta\e[m\r\n▌ alpha\e[6;3H"
            '(:wait 120) '(:speech "beta") '(:sent "\e[A")))))
 
+(defun emacsvox-terminal-test--editor-switch (replay)
+  "Use REPLAY to move from the shell through Vim and Nano and back."
+  (let ((shell "\e[2J\e[9;1H[lab] 0:work* 1:vi 2:edit\e[Hhost$ ")
+        (vim (concat "\e[2J\e[Hone\e[2;1Htwo\e[8;23H1,1           All"
+                     "\e[9;1H[lab] 0:work 1:vi* 2:edit\e[H"))
+        (nano (concat "\e[2J\e[9;1H[lab] 0:work 1:vi 2:edit*"
+                      "\e[H GNU nano 8.7   demo.txt\e[2;1HAlpha beta\e[3;1HSecond field"
+                      "\e[7;1H^G Help  ^O Write Out\e[8;1H^X Exit  ^R Read File\e[2;1H")))
+    (funcall
+     replay 40 9
+     (append
+      (emacsvox-terminal-test--enter 'tmux)
+      (list (concat "\e[?1049h" shell) '(:wait 110)
+            '(:speech "Terminal application screen entered")
+            '(:key ?\C-b) '(:key ?n) vim '(:wait 120) '(:speech "Window 1, vi, Vim")
+            ;; Leave an unfinished Vim deletion behind.  Nano owns its first arrow.
+            '(:key ?d) '(:key ?\C-b) '(:key ?n) nano '(:wait 120)
+            '(:speech "Window 2, edit, Nano")
+            '(:key down) "\e[3;1H" '(:wait 120) '(:speech "Second field")
+            '(:key ?\C-b) '(:key ?p) vim '(:wait 120) '(:speech "Window 1, vi, Vim")
+            '(:key ?j) "\e[8;23H2,1\e[2;1H" '(:wait 120) '(:speech "two")
+            '(:key ?\C-b) '(:key ?p) shell '(:wait 120) '(:speech "Window 0, work, Shell")
+            '(:key up) "echo hello" '(:wait 1500) '(:speech "echo hello")
+            '(:sent "\C-bnd\C-bn\e[B\C-bpj\C-bp\e[A"))))))
+
+(defun emacsvox-terminal-test--nested (replay)
+  "Use REPLAY to address a question and change windows at both levels."
+  (dolist (outer '(tmux screen))
+    (ert-info ((format "Outer terminal %s" outer))
+      (let* ((tmux (eq outer 'tmux))
+             (prefix (if tmux ?\C-a ?\C-b))
+             (home (if tmux (format "\e[6;1H\e[7m%-40s\e[m\e[7;1H[lab] 0:work*" "0 shell")
+                     (format "\e[7;1H\e[7m%-40s\e[m\e[6;1H[lab] 0:shell*\e[K" "0 work"))))
+        (funcall
+         replay 40 7
+         (append
+          (emacsvox-terminal-test--enter outer)
+          (list (concat "\e[?1049hhost$ " home "\e[1;7H")
+                '(:wait 110) '(:speech "Terminal application screen entered") '(:icons open-object)
+                (list :key prefix) (list :key (if tmux ?k ?x))
+                (if tmux "\e[5;1H\e[7mReally kill this window [y/n]\e[m"
+                  (format "\e[6;1H\e[30;43m%-40s\e[m\e[6;20H" "kill-pane 0? (y/n)"))
+                '(:wait 110)
+                (list :speech (if tmux "Screen. Kill this window? y for yes, n for no."
+                                "tmux. Kill pane 0? Lowercase y for yes, n for no."))
+                (list :icons (if tmux 'ask-question 'ask-short-question))
+                '(:key ?n) (concat "\e[5;1H\e[K" home "\e[1;7H")
+                '(:wait 110) '(:speech "Cancelled") '(:icons n-answer)
+                (list :key prefix) '(:key ?n)
+                (if tmux (format "\e[6;1H\e[7m%-40s\e[m\e[1;7H" "2 build")
+                  "\e[6;1H[lab] 2:build*\e[K\e[1;7H")
+                '(:wait 110)
+                (list :speech (if tmux "Screen. Window 2, build" "tmux. Window 2, build"))
+                (list :key (if tmux ?\C-b ?\C-a)) '(:key ?p)
+                (if tmux "\e[7;1H[lab] 3:local*\e[K\e[1;7H"
+                  (format "\e[7;1H\e[7m%-40s\e[m\e[1;7H" "3 local"))
+                '(:wait 110)
+                (list :speech (if tmux "tmux. Window 3, local" "Screen. Window 3, local"))
+                (list :sent (if tmux "\C-akn\C-an\C-bp" "\C-bxn\C-bn\C-ap")))))))))
+
+(defun emacsvox-terminal-test--protected-input (replay)
+  "Use REPLAY to keep a delayed echo out of automatic speech and progress."
+  (funcall replay 48 7
+           '("Secure input> " (:wait 120) (:speech "Secure input> ")
+             (:password "sample 42%") (:sent "sample 42%\r") (:speech)
+             "sample " (:wait 100) "42%" (:wait 1200) (:speech)
+             "\r\nWelcome\r\n" (:wait 200) (:speech "Welcome")
+             "next\r\n" (:wait 200) (:speech "next") (:sent ""))))
+
+(defun emacsvox-terminal-test--interrupted-redraw (replay)
+  "Use REPLAY to cancel a move during a redraw and follow the next arrow."
+  (dolist (interrupt '(resize stop))
+    (ert-info ((format "Interruption %s" interrupt))
+      (emacsvox-terminal-test--command
+       replay "pick"
+       (lambda (status)
+         (let ((first "\e[3;1H▌ beta\r\n▌ \e[7malpha\e[m\e[6;3H")
+               (second "\e[3;1H▌ \e[7mbeta\e[m\r\n▌ alpha\e[6;3H"))
+           (list (concat (if status "\e[H\e[K" "\r\n\e[?1049h")
+                         first "\e[5;1H  2/2 ────────────\r\n\e[1m>\e[m ")
+                 '(:wait 120) '(:speech "alpha, 2 matches")
+                 '(:key up) "\e[Hpreview\e[6;3H" '(:wait 25) '(:speech)
+                 (if (eq interrupt 'resize)
+                     (list :resize 55 (if status 8 7))
+                   (lambda () (execute-kbd-macro (kbd "C-e s"))))
+                 (concat (when (and (eq interrupt 'resize) status
+                                    (not (string-prefix-p "[" status)))
+                           (format "\e[8;1H\e[7m%-55s\e[m" "0 shell"))
+                         second)
+                 '(:wait 1100) '(:speech)
+                 '(:key down) first '(:wait 120) '(:speech "alpha")
+                 '(:sent "\e[A\e[B"))))))))
+
 (defun emacsvox-terminal-test--extra-reader (replay)
   "Use REPLAY to exercise one additional reader with no terminal-specific code."
   (let* ((load-path (cons (file-name-directory (symbol-file #'emacsvox-terminal-test--extra-reader))
@@ -275,10 +368,14 @@ Repainting a question must neither repeat the cue nor answer it."
     '(emacsvox-terminal-test--clear
       emacsvox-terminal-test--confirmation
       emacsvox-terminal-test--editing
+      emacsvox-terminal-test--editor-switch
       emacsvox-terminal-test--extra-reader
       emacsvox-terminal-test--finder
+      emacsvox-terminal-test--interrupted-redraw
+      emacsvox-terminal-test--nested
       emacsvox-terminal-test--pager
       emacsvox-terminal-test--paste
+      emacsvox-terminal-test--protected-input
       emacsvox-terminal-test--top
       emacsvox-terminal-test--top-in-a-pane
       emacsvox-terminal-test--visible-progress
