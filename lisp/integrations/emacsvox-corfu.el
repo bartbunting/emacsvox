@@ -148,10 +148,15 @@ INDEX defaults to the current candidate.  Use just the total for COUNT-ONLY-P."
 A file completion can also include the directory before the candidate."
   (when choice
     (pcase-let* ((`(,candidate ,prefix ,suffix ,position) choice)
-                 (value (if (and inserted (string-suffix-p candidate inserted t)
-                                 (eq candidate (emacsvox-aural--mask-passwords candidate)))
-                            (substring inserted (- (length inserted) (length candidate)))
-                          candidate))
+                 (value (cond
+                         ((and inserted (text-property-not-all
+                                         0 (length inserted)
+                                         'emacsvox-aural--masked-password nil inserted))
+                          inserted)
+                         ((and inserted (string-suffix-p candidate inserted t)
+                               (eq candidate (emacsvox-aural--mask-passwords candidate)))
+                          (substring inserted (- (length inserted) (length candidate))))
+                         (t candidate)))
                  (parts (list (emacsvox-corfu--voice
                                (and prefix (string-trim prefix)) 'voice-annotate)
                               (emacsvox-corfu--voice value 'voice-bolden)
@@ -270,9 +275,10 @@ audible.  SNAPSHOT, when non-nil, is the already formatted candidate text."
              (eq (marker-buffer (car markers))
                  (marker-buffer (cadr markers))))
     (with-current-buffer (marker-buffer (car markers))
-      (emacsvox-aural-source-substring
-       (marker-position (car markers))
-       (marker-position (cadr markers))))))
+      (emacsvox-aural--mask-passwords
+       (emacsvox-aural-source-substring
+        (marker-position (car markers))
+        (marker-position (cadr markers)))))))
 
 (defun emacsvox-corfu--readable-result-p (markers)
   "Check the actual result at MARKERS after Corfu may have closed."
@@ -280,7 +286,20 @@ audible.  SNAPSHOT, when non-nil, is the already formatted candidate text."
       (not (emacsvox-aural--protected-input-p))
     (let ((start (car markers)) (end (cadr markers)))
       (and (emacsvox-aural--completion-range-p start end)
-           (not (emacsvox-aural--masked-completion-p start end))
+           (or (not (emacsvox-aural--masked-completion-p start end))
+               ;; The field was public before insertion.  A completed
+               ;; choice can supply its own mask.  Read the masked
+               ;; result without announcing password fields.
+               (and (not completion-in-region-mode)
+                    (not (emacsvox-aural--password-input-start))
+                    (text-property-any start end 'emacsvox-aural--password-source
+                                       'completion-default)
+                    (cl-loop for pos = start then (next-single-property-change
+                                                   pos 'eww-form nil end)
+                             while (< pos end)
+                             never (equal "password"
+                                          (plist-get (get-text-property pos 'eww-form)
+                                                     :type)))))
            (or (= start end) (not (emacsvox--insertion-invisible-p start end)))))))
 
 (defun emacsvox-corfu--clear-markers (markers)

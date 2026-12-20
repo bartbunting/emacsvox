@@ -834,6 +834,48 @@ Return a capture for each command.  Leave the final text for review."
                     (should-not (string-search "ricot" (car out)))
                   (should (string-search "ricot" (car out))))))))))))
 
+(ert-deftest emacsvox-corfu-graphical-accept-marked-choice ()
+  "Read the public parts and mask on insertion, including a sole completion."
+  (save-window-excursion
+    (dolist (keys '(nil ("<down>" "TAB") ("<down>" "RET")))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let* ((word (concat "ap" (propertize "ricot" 'secret t)))
+               (steps (emacsvox-test--corfu-keys
+                       keys (if keys "ap" "apr") (if keys (list "apple" word) (list word))))
+               (last (car (last steps)))
+               (plan (car (nth 1 last)))
+               (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+          (should (equal word (buffer-string)))
+          (should-not (string-search "ricot" (prin1-to-string (list steps review))))
+          (dolist (wire (list (car last) (car review)))
+            (should (string-search "ap" wire))
+            (should (string-search "hidden password" wire)))
+          (should (string-search "/complete." (car last)))
+          (should (equal '(accepted)
+                         (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))))))
+
+(ert-deftest emacsvox-corfu-graphical-choice-in-web-field ()
+  "A public field can accept a masked choice.  Keep password fields quiet."
+  (require 'eww)
+  (save-window-excursion
+    (dolist (type '("text" "password"))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (eww-form-text `(input ((type . ,type) (value . "ap") (size . "16"))))
+        (goto-char 3)
+        ;; Let the test's completion key reach the field.
+        (remove-text-properties (point-min) (point-max) '(local-map nil))
+        (let* ((word (concat "ap" (propertize "ricot" 'secret t)))
+               (steps (emacsvox-test--corfu-keys
+                       '("<down>" "RET") "" (list "apple" word)))
+               (last (car (last steps))))
+          (should (equal word (buffer-substring-no-properties 1 (point))))
+          (should-not (string-search "ricot" (prin1-to-string steps)))
+          (if (equal type "text")
+              (should (string-search "hidden password" (car last)))
+            (dolist (out steps) (should-not (nth 1 out)))))))))
+
 (ert-deftest emacsvox-corfu-graphical-checks-the-whole-input ()
   "Follow Corfu's input through common expansion, navigation and acceptance."
   (skip-unless (display-graphic-p))
