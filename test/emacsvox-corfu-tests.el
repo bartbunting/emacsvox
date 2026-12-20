@@ -796,6 +796,7 @@ Return a capture for each command.  Leave the final text for review."
     (insert input)
     (use-local-map (make-sparse-keymap))
     (local-set-key [f9] #'completion-at-point)
+    (local-set-key [f6] #'emacsvox-speak-line)
     (corfu-mode 1)
     (unwind-protect
         (mapcar
@@ -910,6 +911,53 @@ Return a capture for each command.  Leave the final text for review."
           (should (string-search "/complete." (car last)))
           (should (equal '(accepted)
                          (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))))))
+
+(ert-deftest emacsvox-corfu-graphical-shared-prefix-keeps-every-mask ()
+  "Protect shared letters until Corfu inserts the specific choice."
+  (save-window-excursion
+    (dolist (dynamic '(nil t))
+      (dolist (marked '(0 1))
+        (dolist (pick '(0 1))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (let* ((words (list (copy-sequence "redPearJam") (copy-sequence "redPearPie")))
+                   (table (if dynamic
+                              (lambda (s p a) (complete-with-action a words s p))
+                            words))
+                   (keys (if (zerop pick) '("<f6>" "RET") '("<f6>" "<down>" "RET"))))
+              (put-text-property 3 7 'secret t (nth marked words))
+              (let* ((steps (emacsvox-test--corfu-keys keys "red" table))
+                     (expansion (car steps)) (shared (cadr steps))
+                     (accepted (car (last steps)))
+                     (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+                (should (equal (buffer-string) (nth pick words)))
+                (should (string-search "2 completions" (car expansion)))
+                (dolist (output (list expansion shared))
+                  (should (string-search "hidden password" (car output)))
+                  (should-not (string-search "Pear" (prin1-to-string output))))
+                (dolist (output (list accepted review))
+                  (if (= marked pick)
+                      (progn
+                        (should (string-search "hidden password" (car output)))
+                        (should-not (string-search "Pear" (prin1-to-string output))))
+                    (should (string-search (nth pick words) (car output)))))))))))))
+
+(ert-deftest emacsvox-corfu-graphical-expands-masked-input-in-an-open-popup ()
+  "Filtering and expanding the open list must also consider later choices."
+  (save-window-excursion
+    (dolist (key '("TAB" "M-TAB"))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let* ((words (list "redPearJam" (concat "redP" (propertize "ear" 'secret t) "Pie")
+                            "redKiwi"))
+               (steps (emacsvox-test--corfu-keys
+                       (list "P" key "<f6>" "<down>" "RET") "red"
+                       (lambda (s p a) (complete-with-action a words s p)) 'prompt)))
+          (dolist (output (list (nth 2 steps) (nth 3 steps)))
+            (should (string-search "hidden password" (car output)))
+            (should-not (string-search "Pear" (prin1-to-string output))))
+          (should (equal (buffer-string) "redPearJam"))
+          (should (string-search "redPearJam" (car (car (last steps))))))))))
 
 (ert-deftest emacsvox-corfu-graphical-choice-in-web-field ()
   "A public field can accept a masked choice.  Keep password fields quiet."

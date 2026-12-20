@@ -71,13 +71,23 @@ the text up to each boundary to find the new position of the mark."
         (push form forms)))
     forms))
 
+(defun emacsvox-advice-completion--table ()
+  "Return the active completion table without changing what a provider sees.
+An in-buffer completion can supply its own table without setting
+the minibuffer variable."
+  (or minibuffer-completion-table
+      (and (not (minibufferp))
+           (eq (car emacsvox-advice-completion--provider) (current-buffer))
+           (cadr emacsvox-advice-completion--provider))))
+
 (defun emacsvox-advice-completion--observe-choices (original action items input predicate)
   "Keep the list ORIGINAL uses to complete INPUT with PREDICATE.
 Only the try-completion ACTION can return a shared string.  Keep ITEMS
 for this replacement so the provider never needs a second call."
   (if (not (and emacsvox-advice-completion--provider
                 (eq (car emacsvox-advice-completion--provider) (current-buffer))
-                (eq (cadr emacsvox-advice-completion--provider) minibuffer-completion-table)
+                (eq (cadr emacsvox-advice-completion--provider)
+                    (emacsvox-advice-completion--table))
                 (consp items) (not (functionp items))))
       (funcall original action items input predicate)
     (when (and emacsvox-advice-completion--word-masks
@@ -88,7 +98,8 @@ for this replacement so the provider never needs a second call."
     (let ((result (funcall original action items input predicate)))
       (when (and (null action) (stringp result))
         (setq emacsvox-advice-completion--provider
-              (list (current-buffer) minibuffer-completion-table (copy-sequence result) items)))
+              (list (current-buffer) (emacsvox-advice-completion--table)
+                    (copy-sequence result) items)))
       result)))
 
 (defun emacsvox-advice-completion--pcomplete-display ()
@@ -606,11 +617,12 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
              (<= (minibuffer-prompt-end) start (+ start (length text)) (point-max))
              (equal text (buffer-substring-no-properties start (+ start (length text)))))
     (let* ((provider emacsvox-advice-completion--provider)
+           (table (emacsvox-advice-completion--table))
            (observed (and (eq (car provider) (current-buffer))
-                          (eq (cadr provider) minibuffer-completion-table)
+                          (eq (cadr provider) table)
                           (equal (nth 2 provider) text)
                           (nth 3 provider)))
-           (items (or observed minibuffer-completion-table))
+           (items (or observed table))
            (static (and (consp items) (not (functionp items))))
            (exact (and static (emacsvox--completion-table-item text items)))
            (partial (and static (not exact)))

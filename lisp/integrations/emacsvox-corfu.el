@@ -39,6 +39,8 @@
 (defvar corfu--metadata)
 (defvar corfu--preselect)
 (defvar corfu--total)
+(defvar emacsvox-advice-completion--provider)
+(defvar emacsvox--completion-choice)
 
 ;;   Required modules:
 
@@ -173,7 +175,7 @@ A file completion can also include the directory before the candidate."
 (defun emacsvox-corfu--protected-p ()
   "Check for masks in the live completion range."
   (let ((data (bound-and-true-p completion-in-region--data)))
-    (emacsvox-aural--masked-completion-p (car data) (cadr data))))
+    (emacsvox-aural--masked-completion-p (car data) (cadr data) t)))
 
 (defun emacsvox-corfu--count-text (&optional prefix)
   "Return voiced candidate count, optionally preceded by PREFIX."
@@ -298,7 +300,7 @@ audible.  SNAPSHOT, when non-nil, is the already formatted candidate text."
       (not (emacsvox-aural--protected-input-p))
     (let ((start (car markers)) (end (cadr markers)))
       (and (emacsvox-aural--completion-range-p start end)
-           (or (not (emacsvox-aural--masked-completion-p start end))
+           (or (not (emacsvox-aural--masked-completion-p start end t))
                ;; The field was public before insertion.  A completed
                ;; choice can supply its own mask.  Read the masked
                ;; result without announcing password fields.
@@ -412,7 +414,9 @@ CHANGED-P is non-nil when common-prefix expansion changed the input."
          result)
     (unwind-protect
         (progn
-          (setq result (apply orig-fun args))
+          (let ((emacsvox-advice-completion--provider
+                 (list (current-buffer) (nth 2 (bound-and-true-p completion-in-region--data)))))
+            (setq result (apply orig-fun args)))
           (when (and interactive-p (emacsvox-corfu--readable-result-p markers))
             (let* ((after (emacsvox-corfu--marker-text markers))
                    (changed-p (and after (not (equal before after))))
@@ -475,6 +479,12 @@ CHANGED-P is non-nil when common-prefix expansion changed the input."
 
 ;;;  Internal advice:
 
+(defun emacsvox-corfu--insert-choice (original &rest arguments)
+  "Use only the chosen row's masks when ORIGINAL inserts it with ARGUMENTS."
+  (let ((emacsvox-advice-completion--provider nil)
+        (emacsvox--completion-choice 'pending))
+    (apply original arguments)))
+
 (defun emacsvox--advice-corfu--in-region-1-around
     (original beg end table pred)
   "Let Corfu own speech for an initial interactive completion.
@@ -482,12 +492,13 @@ Keep expanded input until the popup update can announce it with the new
 candidate count.  Consuming the interactive marker prevents generic
 `completion-at-point' feedback from being cut off by that update."
   (let* ((interactive-p (and (ems-interactive-p 'completion-at-point)
-                             (not (emacsvox-aural--masked-completion-p beg end))))
+                             (not (emacsvox-aural--masked-completion-p beg end t))))
          (markers (and interactive-p
                        (list (copy-marker beg) (copy-marker end t))))
          (before (emacsvox-corfu--marker-text markers)))
     (unwind-protect
-        (let ((result (funcall original beg end table pred)))
+        (let* ((emacsvox-advice-completion--provider (list (current-buffer) table))
+               (result (funcall original beg end table pred)))
           (when (and interactive-p result
                      (emacsvox-corfu--readable-result-p markers))
             (let ((after (emacsvox-corfu--marker-text markers)))
@@ -550,6 +561,7 @@ candidate count.  Consuming the interactive marker prevents generic
       emacsvox--advice-corfu-insert-separator-after)
      (corfu-complete :around emacsvox--advice-corfu-complete-around)
      (corfu-expand :around emacsvox--advice-corfu-expand-around)
+     (corfu--insert :around emacsvox-corfu--insert-choice)
      (corfu--in-region-1 :around emacsvox--advice-corfu--in-region-1-around)
      (corfu--update :after emacsvox--advice-corfu--update-after))
    (mapcar
