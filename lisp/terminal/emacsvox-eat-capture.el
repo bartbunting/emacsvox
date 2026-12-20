@@ -56,16 +56,16 @@
 
 (defun emacsvox-eat--normalize-face-value (value)
   "Return a stable, data-only terminal style signature for face VALUE."
-  (let (faces attributes)
+  (let ((plain (emacsvox-terminal--property :plain-face)) faces attributes)
     (cl-labels
         ((walk
           (item)
           (cond
            ((and (symbolp item) (facep item))
-            (unless (eq item 'eat-term-font-0) (push item faces)))
+            (unless (eq item plain) (push item faces)))
            ((and (stringp item) (facep item))
             (when-let* ((face (intern-soft item))
-                        ((not (eq face 'eat-term-font-0))))
+                        ((not (eq face plain))))
               (push face faces)))
            ((and (proper-list-p item) (keywordp (car item)))
             (walk (plist-get item :inherit))
@@ -101,17 +101,9 @@
          (default-background (face-background 'default nil t))
          traits)
     (dolist (named-face faces)
-      (pcase (or (alist-get named-face (emacsvox-terminal--property :face-aliases))
-                 named-face)
-        ((or 'bold 'eat-term-bold) (push 'bold traits))
-        ('eat-term-faint (push 'faint traits))
-        ((or 'italic 'eat-term-italic) (push 'italic traits))
-        ((or 'eat-term-slow-blink 'eat-term-fast-blink)
-         (push 'blink traits))
-        ((and (pred symbolp) name)
-         (when (string-match-p
-                "\\`eat-term-font-[1-9][0-9]*\\'" (symbol-name name))
-           (push 'alternate-font traits)))))
+      (when-let* ((trait (or (and (memq named-face '(bold italic)) named-face)
+                             (emacsvox-terminal--call :face-trait named-face))))
+        (push trait traits)))
     (pcase (alist-get :weight attributes)
       ((or 'semi-bold 'bold 'extra-bold 'ultra-bold) (push 'bold traits))
       ((or 'ultra-light 'extra-light 'light 'semi-light)

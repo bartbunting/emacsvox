@@ -105,6 +105,12 @@ interrupt when cancelling a draft.  Neither starts a command."
       ('line (and ghostel--line-input-start ghostel--line-input-end
                   (<= ghostel--line-input-start position ghostel--line-input-end))))))
 
+(defun emacsvox-ghostel--face-trait (face)
+  "Return the emphasis represented by Ghostel's named FACE."
+  (pcase face
+    ('ghostel-bold 'bold)
+    ('ghostel-italic 'italic)))
+
 (defun emacsvox-ghostel--wrap-p (newline _width)
   "Return the native renderer's soft break flag at NEWLINE."
   (get-text-property newline 'ghostel-wrap))
@@ -146,7 +152,7 @@ interrupt when cancelling a draft.  Neither starts a command."
     :alternate emacsvox-ghostel--alternate-p :capture emacsvox-ghostel--capture
     :wrap emacsvox-ghostel--wrap-p :replaces-rows t :paste-bounds emacsvox-ghostel--paste-bounds
     :remember-boundary emacsvox-ghostel--remember-boundary
-    :face-aliases ((ghostel-bold . bold) (ghostel-italic . italic)))
+    :face-trait emacsvox-ghostel--face-trait)
   "Operations for the shared terminal readers.")
 
 (defun emacsvox-ghostel--prompt-bounds (cursor)

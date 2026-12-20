@@ -35,6 +35,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-feedback)
+(require 'emacsvox-eat-focus)
 (require 'emacsvox-preamble)
 (require 'emacsvox-eat-capture)
 (require 'emacsvox-eat-action)
@@ -105,17 +106,26 @@ Each row holds text or (TEXT . CUT) while a possible meter is unconfirmed.")
 (defvar-local emacsvox-eat--submitted-menu nil
   "Question marker, expected rendered answer and deadline for a submitted menu.")
 
-(defun emacsvox-eat--expect-menu-echo (menu)
-  "Remember the expected answer to MENU at its rendered question marker."
-  (emacsvox-eat--forget-submitted-menu)
-  (save-excursion
-    (goto-char (eat-term-display-beginning eat-terminal))
-    (forward-line (plist-get menu :question-row))
-    (setq emacsvox-eat--submitted-menu
-          (list (point-marker)
-                (concat "✔ " (plist-get menu :question) " › "
-                        (nth (plist-get menu :index) (plist-get menu :choices)))
-                (+ (float-time) emacsvox-eat--navigation-timeout)))))
+(defun emacsvox-eat--remember-menu-submit ()
+  "Track EAT's expected menu confirmation at the rendered question marker."
+  (when-let* (((emacsvox-terminal--live-p))
+              ((not emacsvox-eat--secure-input-active-p))
+              (snapshot emacsvox-eat--screen-snapshot)
+              ((not (plist-get snapshot :alternate-screen)))
+              ((emacsvox-eat--automatic-eligible-p))
+              (menu (emacsvox-eat--question-menu
+                     (plist-get snapshot :rows) (plist-get snapshot :cursor-row)
+                     (car (plist-get snapshot :size))))
+              ((plist-get menu :expo)))
+    (emacsvox-eat--forget-submitted-menu)
+    (save-excursion
+      (goto-char (eat-term-display-beginning eat-terminal))
+      (forward-line (plist-get menu :question-row))
+      (setq emacsvox-eat--submitted-menu
+            (list (point-marker)
+                  (concat "✔ " (plist-get menu :question) " › "
+                          (nth (plist-get menu :index) (plist-get menu :choices)))
+                  (+ (float-time) emacsvox-eat--navigation-timeout))))))
 
 (defun emacsvox-eat--forget-submitted-menu ()
   "Release the marker for the last submitted terminal menu."

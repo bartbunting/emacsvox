@@ -50,8 +50,8 @@ Optional :display-end and :draft-start locate live editable boundaries.
 :replaces-rows indicates that a repaint can move an echo marker.
 :before-submit and :remember-boundary let collectors record evidence
 before a raw submission and after a settled output row, respectively.
-:face-aliases maps renderer face names to standard faces for trait
-detection.  Captured styles keep their original names.")
+:plain-face is the default font to ignore.  :face-trait interprets a
+renderer face for speech.  Captured styles keep their original names.")
 
 (defun emacsvox-terminal--attach (adapter)
   "Check ADAPTER once before attaching it to the current buffer."

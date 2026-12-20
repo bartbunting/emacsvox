@@ -574,9 +574,10 @@ terminal/emacsvox-eat-marked-prompt.elc: terminal/emacsvox-eat-capture.elc termi
 terminal/emacsvox-eat-paste.elc: terminal/emacsvox-eat-capture.elc
 terminal/emacsvox-eat-progress.elc: terminal/emacsvox-eat-capture.elc terminal/emacsvox-eat-output.elc
 terminal/emacsvox-eat-render.elc: terminal/emacsvox-eat-capture.elc terminal/emacsvox-eat-feedback.elc \
+terminal/emacsvox-eat-focus.elc \
 terminal/emacsvox-eat-action.elc terminal/emacsvox-eat-shell.elc terminal/emacsvox-eat-marked-prompt.elc \
 terminal/emacsvox-eat-paste.elc terminal/emacsvox-eat-progress.elc
-terminal/emacsvox-eat-display.elc: terminal/emacsvox-eat-render.elc terminal/emacsvox-eat-focus.elc
+terminal/emacsvox-eat-display.elc: terminal/emacsvox-eat-render.elc terminal/emacsvox-eat-capture.elc
 terminal/emacsvox-eat-finder.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-mixer.elc: terminal/emacsvox-eat-screen.elc
 terminal/emacsvox-eat-htop.elc: terminal/emacsvox-eat-screen.elc

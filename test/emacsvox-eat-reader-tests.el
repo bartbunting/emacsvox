@@ -563,9 +563,9 @@
                     description #'emacsvox-eat--bounded-review-output)
                    "first\nsecond"))
     (should-not (emacsvox-eat--pane-description raw))
-    (should (equal (emacsvox-eat--layout-description
-                    (plist-put (copy-sequence raw) :alternate-screen nil) nil "Terminal")
-                   "Terminal main screen."))))
+    (let ((main (plist-put (copy-sequence raw) :alternate-screen nil)))
+      (should (equal (emacsvox-eat--layout-description main nil) "Terminal main screen."))
+      (should (equal (emacsvox-eat--layout-description main nil "Lab") "Lab main screen.")))))
 
 (ert-deftest emacsvox-eat-reader-keeps-blank-and-unidentified-areas-distinct ()
   "Only a known, empty pane can be described as blank."

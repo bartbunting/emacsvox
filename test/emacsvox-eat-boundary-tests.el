@@ -20,7 +20,7 @@
   "Read terminal reader and adapter forms paired with their library."
   (let (forms)
     (dolist (file (directory-files emacsvox-eat-boundary--directory t
-                                   "\\`emacsvox-\\(?:eat\\|ghostel\\)\\(?:-[^.]+\\)?\\.el\\'"))
+                                   "\\`emacsvox-[^.]+\\.el\\'"))
       (let ((library (intern (file-name-base file))))
         (with-temp-buffer
           (insert-file-contents file)
@@ -68,6 +68,32 @@
     (maphash (lambda (name libraries)
                (when (cdr libraries) (ert-fail (list name 'written-in libraries))))
              writes)))
+
+(ert-deftest emacsvox-terminal-shared-code-uses-the-adapter ()
+  "Keep renderer symbols and adapter identity out of shared readers.
+The EAT hook and collector libraries still have emulator-specific entry
+points.  Their shared terminal functions follow the same boundary."
+  (dolist (item (emacsvox-eat-boundary--forms))
+    (let* ((library (car item))
+           (name (nth 2 item))
+           (symbols (flatten-tree (cdr item)))
+           (shared (and (symbolp name)
+                        (string-prefix-p "emacsvox-terminal--" (symbol-name name)))))
+      (when (and (not (eq library 'emacsvox-eat-session))
+                 (memq 'emacsvox-terminal--adapter symbols))
+        (ert-fail (list library name 'reads-adapter-directly)))
+      (when (or shared
+                (not (memq library '(emacsvox-eat emacsvox-eat-core emacsvox-eat-display
+                                     emacsvox-eat-input emacsvox-eat-installation
+                                     emacsvox-eat-render emacsvox-ghostel emacsvox-ghostel-display))))
+        (dolist (symbol symbols)
+          (when (and (symbolp symbol)
+                     (or (memq symbol '(emacsvox-eat--adapter emacsvox-ghostel--adapter))
+                         (string-match-p (rx bos (or "eat-" "ghostel-")) (symbol-name symbol)))
+                     ;; These are the existing aural and diagnostic identifiers.
+                     (not (memq symbol '(eat-output-decision eat-separator-content
+                                         eat-separator-silent-content))))
+            (ert-fail (list library name 'uses-renderer symbol))))))))
 
 (defconst emacsvox-eat-boundary--contracts
   '((control

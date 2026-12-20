@@ -742,8 +742,9 @@ enclosing pane.  Compare the path again before extracting any text."
 (defun emacsvox-eat--layout-description (screen details &optional terminal)
   "Describe visible windows in retained SCREEN with optional DETAILS.
 Only the selected path can expose a nested multiplexer.
-TERMINAL names the main screen or a direct application and defaults to EAT."
-  (let* ((size (plist-get screen :size))
+TERMINAL can name the emulator on the main screen or in a direct application."
+  (let* ((terminal (or terminal "Terminal"))
+         (size (plist-get screen :size))
          (control (plist-get screen :mux-control))
          (parents (plist-get control :parents))
          (local (and parents (emacsvox-eat--mux-inside screen parents)))
@@ -772,8 +773,8 @@ TERMINAL names the main screen or a direct application and defaults to EAT."
                  (when covered (list covered)))
          " Inside, ")))
      (t
-      (concat (cond ((not (plist-get screen :alternate-screen)) (concat (or terminal "EAT") " main screen"))
-                    (direct (concat "Direct " (or terminal "EAT") " application"))
+      (concat (cond ((not (plist-get screen :alternate-screen)) (concat terminal " main screen"))
+                    (direct (concat "Direct " terminal " application"))
                     ((eq (caar (plist-get view :layout)) 'multiplexer) "Multiplexer controls")
                     ((plist-get view :layout) "Layout uncertain")
                     (t "Unidentified alternate screen"))

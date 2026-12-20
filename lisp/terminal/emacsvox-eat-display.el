@@ -34,7 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-eat-render)
-(require 'emacsvox-eat-focus)
+(require 'emacsvox-eat-capture)
 (defvar eat--line-mode)
 (declare-function eat-term-beginning "eat" (terminal))
 (defvar eat-terminal)
@@ -95,6 +95,18 @@ EAT returns an integer on the last cell when a wrap is pending."
     (list (eat-term-beginning eat-terminal)
           (marker-position (eat-term-display-beginning eat-terminal))
           end)))
+
+(defun emacsvox-eat--face-trait (face)
+  "Interpret an EAT FACE without changing the name kept for review."
+  (pcase face
+    ('eat-term-bold 'bold)
+    ('eat-term-faint 'faint)
+    ('eat-term-italic 'italic)
+    ((or 'eat-term-slow-blink 'eat-term-fast-blink) 'blink)
+    ((pred symbolp)
+     (when (string-match-p (rx bos "eat-term-font-" (in "1-9") (* digit) eos)
+                           (symbol-name face))
+       'alternate-font))))
 
 (defun emacsvox-eat--wrap-p (newline width)
   "Return non-nil when the rendered row at NEWLINE wrapped at WIDTH.
@@ -199,24 +211,12 @@ No main-screen prompt annotation is inferred on ALTERNATE-SCREEN-P."
        (emacsvox-eat--capture-prompt-status beginning end cursor alternate-screen)
        (integerp cursor-marker)))))
 
-(defun emacsvox-eat--remember-menu-submit ()
-  "Remember the rendered confirmation expected from the current terminal menu."
-  (when-let* (((emacsvox-eat--live-p))
-              ((not emacsvox-eat--secure-input-active-p))
-              (snapshot emacsvox-eat--screen-snapshot)
-              ((not (plist-get snapshot :alternate-screen)))
-              ((emacsvox-eat--automatic-eligible-p))
-              (menu (emacsvox-eat--question-menu
-                     (plist-get snapshot :rows) (plist-get snapshot :cursor-row)
-                     (car (plist-get snapshot :size))))
-              ((plist-get menu :expo)))
-    (emacsvox-eat--expect-menu-echo menu)))
-
 (defconst emacsvox-eat--adapter
   '(:name "EAT" :owns-buffer emacsvox-eat--owns-buffer-p :live emacsvox-eat--live-p
     :cursor emacsvox-eat--cursor :cursor-end emacsvox-eat--cursor-end
     :following emacsvox-eat--following-p :alternate emacsvox-eat--alternate-p
     :capture emacsvox-eat--capture-display :wrap emacsvox-eat--wrap-p
+    :plain-face eat-term-font-0 :face-trait emacsvox-eat--face-trait
     :display-end emacsvox-eat--display-end :draft-start emacsvox-eat--draft-start
     :paste-bounds emacsvox-eat--paste-bounds :before-submit emacsvox-eat--remember-menu-submit)
   "Operations exposed by EAT and its Eshell integration.")

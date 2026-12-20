@@ -59,7 +59,8 @@
 
 (ert-deftest emacsvox-eat-style-traits-normalize-rendered-properties ()
   "Named and anonymous rendered faces produce stable semantic traits."
-  (cl-letf (((symbol-function 'face-foreground)
+  (cl-letf ((emacsvox-terminal--adapter emacsvox-eat--adapter)
+            ((symbol-function 'face-foreground)
              (lambda (&rest _) "default-fg"))
             ((symbol-function 'face-background)
              (lambda (&rest _) "default-bg")))
@@ -82,6 +83,15 @@
        '(:attributes ((:foreground . "same") (:background . "same")))
        nil nil)
       '(concealed foreground-color background-color)))))
+
+(ert-deftest emacsvox-eat-style-traits-need-a-matching-adapter ()
+  "An incidental EAT face does not supply emphasis in an unattached buffer."
+  (with-temp-buffer
+    (let ((face '(:faces (eat-term-bold eat-term-faint eat-term-font-2 italic))))
+      (should (equal '(italic) (emacsvox-eat--style-traits face nil nil)))
+      (emacsvox-terminal--attach emacsvox-eat--adapter)
+      (should (equal '(bold faint italic alternate-font)
+                     (emacsvox-eat--style-traits face nil nil))))))
 
 (ert-deftest emacsvox-eat-concealed-redaction-preserves-screen-coordinates ()
   "Concealed cells are blanked without changing offsets or row boundaries."
