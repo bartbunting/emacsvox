@@ -200,7 +200,7 @@ the actual completion supplies its own masks for the reading."
 (declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
 (declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
 (declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
-(declare-function emacsvox--overlay-nonsticky "emacsvox-advice")
+(declare-function emacsvox--overlay-nonsticky "emacsvox-advice-editing")
 
 (defun emacsvox-advice-completion--typed-text (word start end)
   "Keep masks and explicit voices from START through END on typed WORD."

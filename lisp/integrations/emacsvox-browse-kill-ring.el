@@ -35,10 +35,10 @@
 ;;; Code:
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
 
 (defvar browse-kill-ring-depropertize)
 (defvar browse-kill-ring-display-styles)
-(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
 
 (defun emacsvox--advice-browse-kill-ring-setup-around (original &rest arguments)
   "Let ORIGINAL filter entries before removing their properties for display.

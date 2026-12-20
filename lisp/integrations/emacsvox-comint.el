@@ -44,7 +44,7 @@
 (require 'comint)
 (require 'shell)
 
-(declare-function emacsvox--overlay-nonsticky "emacsvox-advice"
+(declare-function emacsvox--overlay-nonsticky "emacsvox-advice-editing"
                   (start end properties &optional object))
 
 (define-key comint-mode-map (kbd "C-o") #'switch-to-completions)

@@ -32,8 +32,7 @@
 (require 'hydra)
 (require 'emacsvox-hydra)
 (require 'ido)
-
-(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
+(require 'emacsvox-advice-editing)
 
 (defun emacsvox-muggles-ido-yank ()
   "Choose kill-ring text with Ido, replacing the last yank when appropriate.

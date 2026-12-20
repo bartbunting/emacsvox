@@ -1458,7 +1458,7 @@ For a TRANSIENT buffer release its generated HTML file after use."
                 runs))))
     runs))
 
-(declare-function emacsvox--overlay-nonsticky "emacsvox-advice")
+(declare-function emacsvox--overlay-nonsticky "emacsvox-advice-editing")
 
 (defun emacsvox-eww--refresh-text-input (original beg end old-length)
   "Let ORIGINAL refresh an EWW field without copying one word's speech settings.

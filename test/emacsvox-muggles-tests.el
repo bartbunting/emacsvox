@@ -955,6 +955,31 @@
               (should-not (get-text-property 27 'face))))
           (should (get-text-property 26 'invisible item)))))))
 
+(ert-deftest emacsvox-muggles-yank-ido-before-general-advice ()
+  "Opening the chooser first must preserve masks and voices on insertion."
+  (emacsvox-optional-module-test-load
+   (concat "emacsvox-muggle-yank" emacsvox-muggles-test--suffix)
+   '(progn
+      (require 'ert)
+      (require 'package)
+      (package-initialize t)
+      (package-activate 'hydra)
+      (require 'emacsvox-preamble)
+      (require 'emacsvox-loaddefs))
+   '(with-temp-buffer
+      (let ((kill-ring (list (propertize "Pear" 'secret t 'personality 'voice-animate)))
+            (last-command nil))
+        (cl-letf (((symbol-function 'ido-completing-read)
+                   (lambda (_prompt items &rest _) (car items))))
+          (emacsvox-muggles-ido-yank))
+        (should (equal (buffer-string) "Pear"))
+        (should (get-text-property 1 'emacsvox-aural--password-source))
+        (should (eq (get-text-property 1 'personality) 'voice-animate))
+        (insert-and-inherit "s")
+        (should-not (get-text-property 5 'personality))
+        (should-not (get-text-property 5 'emacsvox-aural--password-source))
+        (should-not (featurep 'emacsvox-advice))))))
+
 (ert-deftest emacsvox-muggles-yank-ido-cancel-preserves-text-and-undo ()
   (emacsvox-muggles-test--isolated
     (with-temp-buffer

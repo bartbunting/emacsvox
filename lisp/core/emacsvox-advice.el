@@ -51,6 +51,7 @@
 (declare-function emacsvox-speak--destination "emacsvox-speak-status" (icon &optional all))
 
 (require 'emacsvox-advice-input)
+(require 'emacsvox-advice-editing)
 
 (defvar emacsvox-speak--word-navigation-p)
 (defvar emacsvox-speak--passage-icon)
@@ -118,20 +119,6 @@ DOCSTRING and BODY define the feedback function for each command."
 ;;;  advice overlays
 
 ;;; Helpers:
-
-(defun emacsvox--overlay-nonsticky (start end properties &optional object)
-  "Keep mirrored PROPERTIES on START through END out of following text.
-Protect every character since the overlay may shrink before insertion.
-Preserve other stickiness choices in OBJECT."
-  (while (< start end)
-    (let ((next (next-single-property-change start 'rear-nonsticky object end))
-          (nonsticky (get-text-property start 'rear-nonsticky object)))
-      (unless (eq nonsticky t)
-        (let ((missing (cl-set-difference properties nonsticky)))
-          (when missing
-            (put-text-property start next 'rear-nonsticky
-                               (append missing nonsticky) object))))
-      (setq start next))))
 
 (defvar ems--voiceify-overlays t
   "Voicify overlays")
@@ -712,8 +699,6 @@ When on a close delimiter, speak matching delimiter after a small delay. "
       'personality 'voice-smoothen))))
 
 ;;;  Advise modify case commands to speak
-
-(require 'emacsvox-advice-editing)
 
 (advice-add
  'upcase-word :around #'emacsvox--advice-upcase-word-around
