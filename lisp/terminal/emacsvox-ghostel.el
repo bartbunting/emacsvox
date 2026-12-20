@@ -95,6 +95,19 @@
       (and (bound-and-true-p ghostel--password-handled-cursor)
            (equal ghostel--cursor-pos ghostel--password-handled-cursor))))
 
+(defun emacsvox-ghostel--anchor-row (cursor)
+  "Track new output from the beginning of the input row at CURSOR."
+  (emacsvox-terminal--anchor (save-excursion (goto-char cursor) (pos-bol))))
+
+(defun emacsvox-ghostel--after-password ()
+  "Restore the row boundary lost when the password minibuffer took focus."
+  (when (and emacsvox-ghostel--active
+             (eq emacsvox-eat--output-skip-row-p 'protected)
+             (not emacsvox-eat--output-frontier)
+             (emacsvox-ghostel--protected-p)
+             (emacsvox-eat--automatic-eligible-p))
+    (emacsvox-ghostel--anchor-row (emacsvox-ghostel--cursor))))
+
 (defun emacsvox-ghostel--after-redraw (buffer &optional _force)
   "Observe BUFFER only after its native paint and cursor anchoring finish."
   (when (buffer-live-p buffer)
@@ -111,7 +124,7 @@
                 ;; first reply row, keeping the question in scrollback.
                 (emacsvox-eat--cancel-quiescence)
                 (emacsvox-eat--forget-input-echo 'protected)
-                (emacsvox-terminal--anchor (save-excursion (goto-char cursor) (pos-bol))))
+                (emacsvox-ghostel--anchor-row cursor))
                ((not (emacsvox-ghostel--blank-resize-p cursor))
                 (emacsvox-ghostel--observe-output cursor)
                 (emacsvox-terminal--update))))))))))
@@ -122,7 +135,7 @@
   (when-let* (((not emacsvox-eat--output-frontier))
               ((not (ghostel-alt-screen-p)))
               (cursor (emacsvox-ghostel--cursor)))
-    (emacsvox-terminal--anchor (save-excursion (goto-char cursor) (pos-bol)))))
+    (emacsvox-ghostel--anchor-row cursor)))
 
 (defun emacsvox-ghostel--marked (kind _status)
   "Join a deferred shell mark of KIND to an already painted prompt.
@@ -203,6 +216,7 @@ requesting a paint, so its current screen can still show the old prompt."
   (advice-add 'ghostel-end-terminal :after #'emacsvox-ghostel--end-bridge)
   (advice-add 'ghostel--redraw-now :after #'emacsvox-ghostel--after-redraw)
   (advice-add 'ghostel--osc133-marker :after #'emacsvox-ghostel--marked)
+  (advice-add 'ghostel--prompt-password :after #'emacsvox-ghostel--after-password)
   (advice-add 'ghostel--paste-text :around #'emacsvox-ghostel--paste)
   (advice-add 'ghostel-line-mode-send-input :around #'emacsvox-ghostel--line-send)
   (dolist (command '(ghostel-line-mode-history-previous ghostel-line-mode-history-next))

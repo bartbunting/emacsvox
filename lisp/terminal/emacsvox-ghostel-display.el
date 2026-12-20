@@ -128,12 +128,14 @@ A delayed repaint may include text already typed after the prompt."
       (let ((start (ghostel--prompt-start edge)))
         (cons start (ghostel--prompt-end start))))))
 
-(defun emacsvox-ghostel--resizing-prompt-p ()
-  "Whether the current resize can be repainting an idle shell prompt."
+(defun emacsvox-ghostel--resizing-prompt-p (&optional end)
+  "Whether a resize can be repainting the current prompt.
+Fresh input after END can arrive while the shell redraws the prefix."
   (let ((old emacsvox-eat--screen-snapshot))
     (and emacsvox-ghostel--prompt emacsvox-eat--last-prompt
          (not (eq emacsvox-ghostel--status 'running))
-         (not emacsvox-eat--output-skip-row-p)
+         (or (not emacsvox-eat--output-skip-row-p)
+             (and end (get-text-property end 'ghostel-input)))
          (not (equal (plist-get old :size) (cons ghostel--term-cols ghostel--term-rows)))
          (equal (plist-get old :prompt-result-serial) emacsvox-eat--prompt-result-serial)
          (not (or (plist-get old :alternate-screen) (ghostel-alt-screen-p))))))
@@ -156,7 +158,7 @@ A fresh OSC 133 mark can restore identical cells after clear."
               ((not (eq id emacsvox-ghostel--prompt))))
     (let* ((text (emacsvox-terminal--prompt-text (car bounds) (cdr bounds)))
            (repaint (and (equal text emacsvox-eat--last-prompt)
-                         (emacsvox-ghostel--resizing-prompt-p))))
+                         (emacsvox-ghostel--resizing-prompt-p (cdr bounds)))))
       (setq emacsvox-ghostel--prompt id)
       (emacsvox-terminal--remember-prompt text (and eligible (not repaint))))))
 

@@ -116,6 +116,14 @@
       (setq emacsvox-ghostel-test--mark (list 'resize))
       (emacsvox-ghostel-test--paint prompt)
       (should (equal '("lab$ ") emacsvox-ghostel-test--speech))
+      ;; A key can land between the erased row and its replacement.
+      (setq ghostel--term-rows 6)
+      (emacsvox-ghostel-test--paint "     ")
+      (let ((last-command-event ?g))
+        (emacsvox-ghostel--input #'ignore))
+      (setq emacsvox-ghostel-test--mark (list 'resize-with-key))
+      (emacsvox-ghostel-test--paint (concat prompt (propertize "g" 'ghostel-input t)))
+      (should (equal '("lab$ ") emacsvox-ghostel-test--speech))
       (setq ghostel--term-rows 4 emacsvox-ghostel-test--mark (list 'clear))
       (emacsvox-ghostel--finished (current-buffer) 0)
       (emacsvox-ghostel-test--paint prompt)
@@ -190,6 +198,27 @@
     (setq ghostel--password-mode-p nil)
     (emacsvox-ghostel-test--paint "Password: \nWelcome\n")
     (should (equal '("Welcome") emacsvox-ghostel-test--speech))))
+
+(ert-deftest emacsvox-ghostel-password-minibuffer ()
+  "Restore the protected row on return from the password minibuffer."
+  (emacsvox-ghostel-test--terminal
+    (setq ghostel--password-mode-p t)
+    (emacsvox-ghostel-test--paint "Password: ")
+    (emacsvox-eat--discard-automatic-feedback)
+    (should-not emacsvox-eat--output-frontier)
+    (setq-local ghostel--password-mode-p nil
+                ghostel--password-handled-cursor ghostel--cursor-pos)
+    (save-window-excursion
+      (let ((source (current-buffer)))
+        (switch-to-buffer "*scratch*")
+        (with-current-buffer source
+          (emacsvox-ghostel--after-password)
+          (should-not emacsvox-eat--output-frontier))))
+    (emacsvox-ghostel--after-password)
+    (setq emacsvox-ghostel-test--mark (list 'new))
+    (emacsvox-ghostel-test--paint
+     (concat "Password: \nWelcome\n" (propertize "lab$ " 'ghostel-prompt t)))
+    (should (equal '("Welcome" "lab$ ") emacsvox-ghostel-test--speech))))
 
 (ert-deftest emacsvox-ghostel-repainted-paste ()
   "Two whole-row rewrites must not turn a paste into automatic output."
