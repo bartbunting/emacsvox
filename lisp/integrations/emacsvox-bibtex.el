@@ -111,25 +111,25 @@ fontification to the document that receives the copy."
 
 (defun emacsvox-bibtex--copy-entry (original &optional copy-only)
   "Keep speech marks in the entry ORIGINAL puts on the BibTeX ring."
-  (let* ((ring bibtex-entry-kill-ring)
-         ;; BibTeX pushes the entry before deleting it.  A copy leaves
-         ;; the source in place, so we can check it after the command.
-         (remember
-          (lambda (start end)
-            (when (and bibtex-entry-kill-ring (not (eq ring bibtex-entry-kill-ring))
-                       (<= end (point-max)))
-              (setcar bibtex-entry-kill-ring
-                      (emacsvox-bibtex--marked-text
-                       (car bibtex-entry-kill-ring) start end)))))
-         (before-change-functions
-          (if copy-only before-change-functions
-            (cons remember before-change-functions))))
-    (prog1 (funcall original copy-only)
-      (when copy-only
-        (save-excursion
-          (save-match-data
-            (let ((start (bibtex-beginning-of-entry)))
-              (funcall remember start (+ start (length (car bibtex-entry-kill-ring)))))))))))
+  ;; Include trailing space and comments up to the next entry, as
+  ;; BibTeX does.  A read-only error can follow an actual ring update
+  ;; before any change hooks have run.
+  (let ((ring bibtex-entry-kill-ring)
+        (entry
+         (save-match-data
+           (save-excursion
+             (let* ((case-fold-search t)
+                    (beg (bibtex-beginning-of-entry)))
+               (bibtex-end-of-entry)
+               (when (re-search-forward bibtex-any-entry-maybe-empty-head nil 'move)
+                 (goto-char (match-beginning 0)))
+               (emacsvox-bibtex--marked-text
+                (buffer-substring-no-properties beg (point)) beg (point)))))))
+    (unwind-protect
+        (funcall original copy-only)
+      (when (and (not (eq ring bibtex-entry-kill-ring))
+                 (equal entry (car bibtex-entry-kill-ring)))
+        (setcar bibtex-entry-kill-ring entry)))))
 
 (advice-add 'bibtex-kill-entry :around #'emacsvox-bibtex--copy-entry)
 

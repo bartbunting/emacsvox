@@ -246,5 +246,23 @@ Batch Emacs has no echo area.  Also check the original message in a frame."
         (should-not (string-search "South" (car out))))
       (should (get-text-property 24 'emacsvox-aural--password-source (car kill-ring))))))
 
+(ert-deftest emacsvox-bibtex-read-only-cut-keeps-the-saved-entry-protected ()
+  "BibTeX can save the entry before a deletion fails."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (emacsvox-bibtex-test--records)
+    (save-excursion
+      (search-forward "Orange")
+      (emacsvox-test--command-output 'bibtex-copy-entry-as-kill))
+    (let ((buffer-read-only t)
+          (before (buffer-string)))
+      (should-error (emacsvox-test--command-output 'bibtex-kill-entry)
+                    :type 'buffer-read-only)
+      (should (equal before (buffer-string))))
+    (search-forward "Orange")
+    (emacsvox-test--command-output 'bibtex-yank)
+    (should (string-search "orchard" (buffer-substring (mark) (point))))
+    (emacsvox-bibtex-test--review-copy)))
+
 (provide 'emacsvox-bibtex-tests)
 ;;; emacsvox-bibtex-tests.el ends here
