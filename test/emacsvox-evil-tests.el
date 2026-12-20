@@ -450,5 +450,94 @@ EXCLUDE-ALL asks the ordinary paste handler to strip text properties."
                   (forward-line 1))
                 (should (= copies (if (string-search "2 p" keys) 2 1)))))))))))
 
+(ert-deftest emacsvox-evil-movement-keeps-cue-and-destination-together ()
+  "Read the actual destination, including an empty last line, after the stop."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (text-mode)
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (insert "Red Apples\nGolden Pear\n")
+      (goto-char 1)
+      (dolist (entry '(("j" "Golden Pear") ("w" "Pear") ("0" "Golden Pear" select-object)
+                       ("$" "Golden Pear" select-object) ("g g" "Apple" large-movement)
+                       ("G" nil large-movement)))
+        (ert-info ((car entry))
+          (pcase-let* ((`(,keys ,words . ,icons) entry)
+                       (out (emacsvox-test--command-output
+                             (lambda () (interactive) (execute-kbd-macro (kbd keys)))))
+                       (wire (car out))
+                       (plan (car (nth 1 out)))
+                       (context (emacsvox-aural-concrete-plan-context plan)))
+            (should (= 1 (length (nth 1 out))))
+            (should (eq 'evil (plist-get context :module)))
+            (should (eq 'navigation (plist-get context :occasion)))
+            (when words (should (string-search words wire)))
+            (when (and words (not (equal "w" keys)))
+              (should (equal (list 'evil 'line (pos-bol))
+                             (emacsvox-aural-concrete-plan-object-id plan))))
+            (when icons
+              (let ((sound (string-search (format "/%s." (car icons)) wire)))
+                (should sound)
+                (should-not (string-match-p "^s$" (substring wire sound)))
+                (when words (should (< sound (string-search words wire))))))))))))
+
+(ert-deftest emacsvox-evil-movement-preserves-markdown-task ()
+  "A line command in Markdown reading mode should still identify the task."
+  (skip-unless (require 'markdown-mode nil t))
+  (require 'emacsvox-markdown)
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "# Fruit\n- [X] Red **Apple**\n")
+      (markdown-mode)
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (setq-local emacsvox-markdown-reading-mode t)
+      (goto-char 15)
+      (let* ((out (emacsvox-test--command-output
+                   (lambda () (interactive) (execute-kbd-macro (kbd "0")))))
+             (wire (car out))
+             (plan (car (nth 1 out))))
+        (should (= 1 (length (nth 1 out))))
+        (should (eq 'markdown
+                    (plist-get (emacsvox-aural-concrete-plan-context plan) :module)))
+        (should (equal (list 'markdown-list-item (pos-bol))
+                       (emacsvox-aural-concrete-plan-object-id plan)))
+        (should (memq 'checked
+                      (plist-get (emacsvox-aural-concrete-plan-facts plan) :states)))
+        (should (string-search "/select-object." wire))
+        (should (string-search "/mark-object." wire))
+        (should (string-search "checked:" wire))
+        (should (string-search "Apple" wire))))))
+
+(ert-deftest emacsvox-evil-scroll-reads-window-after-movement-cue ()
+  "A half-page movement should speak the window it reaches after the cue."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (text-mode)
+      (evil-local-mode 1)
+      (evil-normal-state)
+      (dotimes (n (* 3 (window-height))) (insert (format "Row %03d\n" n)))
+      (goto-char 1)
+      (redisplay t)
+      (let* ((out (emacsvox-test--command-output
+                   (lambda () (interactive) (execute-kbd-macro (kbd "C-d")))))
+             (wire (car out))
+             (top (save-excursion
+                    (goto-char (window-start))
+                    (buffer-substring (pos-bol) (pos-eol)))))
+        (should (> (window-start) 1))
+        (should (= 1 (length (nth 1 out))))
+        (should (string-search "/large-movement." wire))
+        (should (string-search top wire))
+        (should-not (string-search "Row 000" wire))))))
+
 (provide 'emacsvox-evil-tests)
 ;;; emacsvox-evil-tests.el ends here

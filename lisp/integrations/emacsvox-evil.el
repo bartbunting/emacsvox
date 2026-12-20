@@ -82,10 +82,45 @@
 
 ;;;  Structured  Motion:
 
+(declare-function emacsvox-speak--line-object "emacsvox-speak")
+(defvar emacsvox-speak--passage-icon)
+(defvar emacsvox-speak--word-navigation-p)
+
+(defun emacsvox-evil--read-line (&optional icon)
+  "Keep ICON together with the line chosen by the active reader.
+Markdown and Agent Shell supply their own text, facts and objects.
+Let the ordinary reader keep its line conditions and point cues."
+  (let* ((emacsvox-aural-module (or emacsvox-aural-module 'evil))
+         (buffer (current-buffer))
+         (line (list 'evil 'line (line-beginning-position)))
+         (submit (symbol-function 'emacsvox-aural-submit))
+         (actions (symbol-function 'emacsvox-aural-submit-actions)))
+    (cl-labels
+        ((movement (options)
+           (if (and icon (eq buffer (current-buffer))
+                    (eq (or (plist-get options :occasion)
+                            emacsvox-aural-submission-occasion) 'navigation))
+               (prog1 (plist-put options :compatibility-actions
+                                 (cons (emacsvox-aural-compatibility-icon icon)
+                                       (plist-get options :compatibility-actions)))
+                 (setq icon nil))
+             options)))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest options)
+                   (apply submit
+                          (if (and (eq buffer (current-buffer))
+                                   (eq (plist-get options :module) 'evil)
+                                   (eq (plist-get options :occasion) 'navigation))
+                              (emacsvox-speak--line-object text line)
+                            text)
+                          (movement options))))
+                ((symbol-function 'emacsvox-aural-submit-actions)
+                 (lambda (&rest options) (apply actions (movement options)))))
+        (emacsvox-speak-line)))))
+
 (defun emacsvox-evil--selected-line-feedback ()
   "Speak the selected Evil line."
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-line))
+  (emacsvox-evil--read-line 'select-object))
 
 (emacsvox-evil--register-after-group
  '(evil-beginning-of-line evil-end-of-line evil-ret evil-window-top)
@@ -95,7 +130,7 @@
 ;; auditory icons when they execute
 (defun emacsvox-evil--line-feedback ()
   "Speak the current line."
-  (emacsvox-speak-line))
+  (emacsvox-evil--read-line))
 
 (emacsvox-evil--register-after-group
  '(evil-next-line evil-previous-line)
@@ -104,7 +139,8 @@
 ;; read visual lines when moving in visual lines 
 (defun emacsvox-evil--visual-line-feedback ()
   "Speak the current visual line."
-  (emacsvox-speak-visual-line))
+  (let ((emacsvox-aural-module (or emacsvox-aural-module 'evil)))
+    (emacsvox-speak-visual-line)))
 
 (emacsvox-evil--register-after-group
  '(evil-next-visual-line evil-previous-visual-line)
@@ -113,8 +149,7 @@
 (defun emacsvox-evil--large-movement-feedback ()
   "Speak after a large Evil movement."
   (let ((emacsvox-show-point t))
-    (emacsvox-icon 'large-movement)
-    (emacsvox-speak-line)))
+    (emacsvox-evil--read-line 'large-movement)))
 
 (emacsvox-evil--register-after-group
  '(evil-goto-mark evil-goto-mark-line
@@ -132,8 +167,9 @@
 
 (defun emacsvox-evil--scroll-feedback ()
   "Speak the current window after an Evil scroll."
-  (emacsvox-icon 'large-movement)
-  (emacsvox-speak-current-window))
+  (let ((emacsvox-aural-module (or emacsvox-aural-module 'evil))
+        (emacsvox-speak--passage-icon 'large-movement))
+    (emacsvox-speak-current-window)))
 
 (emacsvox-evil--register-after-group
  '(evil-scroll-down evil-scroll-up)
@@ -143,7 +179,10 @@
 
 (defun emacsvox-evil--word-feedback ()
   "Speak the current word after Evil word motion."
-  (emacsvox-speak-word))
+  (let ((emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-aural-module (or emacsvox-aural-module 'evil))
+        (emacsvox-speak--word-navigation-p t))
+    (emacsvox-speak-word)))
 
 (emacsvox-evil--register-after-group
  '(evil-backward-word-begin evil-backward-word-end
