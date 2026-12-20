@@ -266,8 +266,7 @@ on a comparison with a different frame or speech endpoint."
                            (eq (plist-get prior :kind) 'notice)
                            (emacsvox-eat--resume-notice-motion prior before new outer))
                       snapshot))
-             (boundary (emacsvox-eat--mux-boundary old before new outer
-                                        (emacsvox-eat--profile-reader))))
+             (boundary (emacsvox-eat--redraw-boundary old before new outer)))
         (if (and (eq boundary 'inactive) (emacsvox-eat--automatic-eligible-p))
             (emacsvox-eat--publish-views snapshot outer)
           (emacsvox-eat--apply-redraw old before new outer boundary changed-origin))))))

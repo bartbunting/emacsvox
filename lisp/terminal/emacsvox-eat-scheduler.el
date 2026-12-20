@@ -248,6 +248,25 @@ baseline.  The same buffer may still be selected in the other frame."
        (not emacsvox-eat--interaction-interrupted)
        (emacsvox-eat--automatic-eligible-p)))
 
+(defun emacsvox-eat--redraw-boundary (old before new outer)
+  "Classify the change from OLD in BEFORE to NEW in OUTER.
+The first layout can arrive in the opening burst or after a blank
+screen has deferred its announcement to the launch action.  In the
+latter case return the announcement to the burst before the reader
+releases that action."
+  (let* ((deferred (and (plist-get emacsvox-eat--activity-action :entry)
+                        (eq (plist-get emacsvox-eat--activity-action :operation) 'launch)))
+         (opening (or deferred
+                      (and (car emacsvox-eat--pending-alternate-screen-transitions)
+                           emacsvox-eat--pending-automatic-p
+                           (equal (plist-get emacsvox-eat--pending-screen-baseline :size)
+                                  (plist-get old :size)))))
+         (boundary (emacsvox-eat--mux-boundary
+                    old before new outer (emacsvox-eat--profile-reader) opening)))
+    (when (and deferred (eq boundary 'enter))
+      (push t emacsvox-eat--pending-alternate-screen-transitions))
+    boundary))
+
 (defun emacsvox-eat--prepare-destination (old before new outer boundary)
   "Return the baseline, location and motion still valid for NEW.
 OLD and BEFORE hold the active and outer views before this redraw.

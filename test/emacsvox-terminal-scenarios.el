@@ -260,6 +260,41 @@ Repainting a question must neither repeat the cue nor answer it."
             '(:key up) "echo hello" '(:wait 1500) '(:speech "echo hello")
             '(:sent "\C-bnd\C-bn\e[B\C-bpj\C-bp\e[A"))))))
 
+(defun emacsvox-terminal-test--opening-layout (replay)
+  "Use REPLAY to attach to a split session painted after a blank grid."
+  (dolist (layout '(screen tmux))
+    (let* ((gnu (eq layout 'screen))
+           (split (concat "\e[Hupper\e[4;1H"
+                          (if gnu (format "\e[7m%-40s\e[m" "   0 shell") (make-string 40 ?─))
+                          "\e[5;1Hhost$ \e[8;1H"
+                          (if gnu (format "\e[7m%-40s\e[m" "   1 work") "[lab] 0:work*")
+                          "\e[5;7H"))
+           (description (if gnu
+                            "GNU Screen. 2 regions. Top region, window 0, shell. Bottom region, window 1, work, selected."
+                          "tmux window 0, work. 2 panes. Top pane. Bottom pane, selected."))
+           (opening '((:speech "Terminal application screen entered") (:icons open-object))))
+      (dolist (timing '(pending deferred expired stopped stopped-late reopened))
+        (ert-info ((format "%s, %s" layout timing))
+          (funcall
+           replay 40 8
+           (append
+            (emacsvox-terminal-test--enter layout)
+            '("\r\n" "\e[?1049h" (:wait 8) (:speech) (:icons))
+            (pcase timing
+              ('expired (cons '(:wait 2100) opening))
+              ((or 'deferred 'stopped-late 'reopened) '((:wait 100) (:speech) (:icons))))
+            (pcase timing
+              ('reopened '("\e[?1049l" "\e[?1049h"))
+              ((or 'stopped 'stopped-late) (list (lambda () (execute-kbd-macro (kbd "C-e s"))))))
+            (list split '(:wait 120))
+            (pcase timing
+              ((or 'pending 'deferred) opening)
+              ('reopened '((:speech "Terminal application screen exited" "Terminal application screen entered")
+                           (:icons close-object open-object)))
+              (_ '((:speech) (:icons))))
+            '((:wait 2200) (:speech) (:icons))
+            (list #'emacsvox-eat-describe-layout (list :speech description) '(:sent "")))))))))
+
 (defun emacsvox-terminal-test--nested (replay)
   "Use REPLAY to address a question and change windows at both levels."
   (dolist (outer '(tmux screen))
@@ -373,6 +408,7 @@ Repainting a question must neither repeat the cue nor answer it."
       emacsvox-terminal-test--finder
       emacsvox-terminal-test--interrupted-redraw
       emacsvox-terminal-test--nested
+      emacsvox-terminal-test--opening-layout
       emacsvox-terminal-test--pager
       emacsvox-terminal-test--paste
       emacsvox-terminal-test--protected-input

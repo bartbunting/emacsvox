@@ -125,17 +125,20 @@ Return nil for keys that pass through to ordinary input."
      (when (equal transitions '(nil))
        (emacsvox-eat--tmux-exit screen request)))))
 
-(defun emacsvox-eat--mux-boundary (old before new outer profile)
+(defun emacsvox-eat--mux-boundary (old before new outer profile &optional opening)
   "Classify the change from OLD in BEFORE to NEW in OUTER.
 Entry into a pane can reduce its size while the terminal stays the
-same size.  An inactive refresh leaves the key in place.  A changed
+same size.  During OPENING the first redraw can precede all captions.
+An inactive refresh leaves the key in place.  A changed
 layout or confirmed destination requires a new baseline.  A missing
 caption alone obscures the window.  An editor PROFILE must also leave
 on that evidence so a later key cannot reach the wrong editor."
   (cond
    ((emacsvox-eat--inactive-refresh-p before old new outer) 'inactive)
-   ((and old outer (not (plist-get old :alternate-screen))
-         (plist-get new :alternate-screen)
+   ((and old outer (plist-get new :alternate-screen)
+         (or (not (plist-get old :alternate-screen))
+             (and opening (not before) (not profile) (not (plist-get old :activity))
+                  (not (emacsvox-eat--window-locations old nil))))
          (equal (plist-get old :generation) (plist-get new :generation))
          (equal (plist-get old :size) (plist-get outer :size))
          (emacsvox-eat--window-locations new outer))
