@@ -761,6 +761,8 @@ the original command's return value."
        :facts (unless result '(:events (operation-failed)))))
      (t (emacsvox-speak-completions-if-available)))))
 
+(declare-function emacsvox-icomplete--completed "emacsvox-icomplete" (before &optional index))
+
 (defun emacsvox--minibuffer-completion-around
     (target original arguments)
   "Call ORIGINAL once and announce minibuffer completion by TARGET.
@@ -778,9 +780,12 @@ ARGUMENTS are passed to ORIGINAL unchanged."
                        (ems-with-messages-silenced (apply original arguments)))))
         ;; A repeated Tab scrolls or enters the existing list.  Switching
         ;; to it announces the selection in the destination buffer.
-        (when (and (eq source (current-buffer)) (not protected)
-                   (not (emacsvox-speak-completion--protected-field-p)))
-          (emacsvox-advice-completion--minibuffer-result before at-end result (cdr status)))
+        (when (and (eq source (current-buffer)) (not protected))
+          (unless (or (and (eq target 'minibuffer-complete)
+                           (fboundp 'emacsvox-icomplete--completed)
+                           (emacsvox-icomplete--completed before))
+                      (emacsvox-speak-completion--protected-field-p))
+            (emacsvox-advice-completion--minibuffer-result before at-end result (cdr status))))
         result)
     (apply original arguments)))
 

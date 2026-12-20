@@ -118,10 +118,11 @@ Horizontal lists can show just a suffix."
      ((string-blank-p prompt) choice)
      (t (concat (string-trim-right prompt) " " choice)))))
 
-(defun emacsvox-icomplete--present (display prompt moved edited)
+(defun emacsvox-icomplete--present (display prompt moved edited review)
   "Read the new choice in DISPLAY without calling the provider again.
 PROMPT is present on entry.  MOVED means explicit choice navigation
-and EDITED means the input changed since the previous display."
+and EDITED means the input changed since the previous display.
+REVIEW checks the choice after completion left the input alone."
   (let* ((all completion-all-sorted-completions)
          (name (car-safe all))
          (choice (and name (emacsvox-icomplete--selected name display)))
@@ -131,9 +132,9 @@ and EDITED means the input changed since the previous display."
     (setq emacsvox-icomplete--last key)
     (cond
      ((not choice)
-      (when (or moved (and edited (not (eq previous 'empty))))
+      (when (or moved review (and edited (not (eq previous 'empty))))
         (emacsvox-icomplete--no-match)))
-     ((or prompt moved
+     ((or prompt moved review
           (and edited (or (not (equal key previous))
                           (and (zerop index) (not (consp (cdr all)))))))
       (emacsvox-aural-submit
@@ -144,14 +145,52 @@ and EDITED means the input changed since the previous display."
        :delivery-policy (when (or prompt (not tts-stop-immediately)) 'ordered)
        :interruption-policy (if (or prompt (not tts-stop-immediately)) 'none 'lane))))))
 
+(defvar-local emacsvox-icomplete--review nil
+  "Input count for a completion key that left the input unchanged.")
+
+(declare-function emacsvox-advice-completion--protect-buffer-input
+                  "emacsvox-advice-completion" (&optional partial))
+
+(defun emacsvox-icomplete--completed (before &optional index)
+  "Read the result of completing BEFORE, or request the highlighted choice.
+INDEX is supplied when explicitly inserting a selected candidate."
+  (when (emacsvox-icomplete--active-p)
+    (if (equal before (minibuffer-contents-no-properties))
+        ;; Tab can invalidate the cache.  Follow the resulting display.
+        (setq emacsvox-icomplete--review num-input-keys)
+      (emacsvox-advice-completion--protect-buffer-input t)
+      (let* ((text (emacsvox-aural-source-substring (minibuffer-prompt-end) (point-max)))
+             (start (and minibuffer-completing-file-name
+                         (string-match "[^/]+/?\\'" text))))
+        (emacsvox-aural-submit
+         (if start (substring text start) text)
+         :module (if fido-mode 'fido 'icomplete) :occasion 'state-change
+         :facts (if index (emacsvox-icomplete--facts 'completion-input-updated index)
+                  '(:role candidate :events (completion-input-updated) :completion-index -1))
+         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'complete)))))
+    t))
+
+(defun emacsvox-icomplete--insert (original)
+  "Read what ORIGINAL inserted on a deliberate force-completion command."
+  (if (not (and (emacsvox-icomplete--active-p)
+                (ems-interactive-p 'icomplete-force-complete)))
+      (funcall original)
+    (let ((before (minibuffer-contents-no-properties))
+          (index (emacsvox-icomplete--index)))
+      (prog1 (funcall original)
+        (emacsvox-icomplete--completed before index)))))
+
+(advice-add 'icomplete-force-complete :around #'emacsvox-icomplete--insert)
+
 (defun emacsvox-icomplete--display (original)
   "Follow the choice ORIGINAL displays after a command in this minibuffer."
   (if (not (emacsvox-icomplete--active-p))
       (funcall original)
     (let ((before (overlay-get icomplete-overlay 'after-string))
           (prompt emacsvox-icomplete--prompt)
+          (review (eq num-input-keys emacsvox-icomplete--review))
           (previous emacsvox-icomplete--tick))
-      (setq emacsvox-icomplete--prompt nil)
+      (setq emacsvox-icomplete--prompt nil emacsvox-icomplete--review nil)
       (prog1 (funcall original)
         (let* ((after (overlay-get icomplete-overlay 'after-string))
                (display (and (eq (current-buffer) (overlay-buffer icomplete-overlay))
@@ -171,8 +210,8 @@ and EDITED means the input changed since the previous display."
            ((and prompt (not (and display (car-safe completion-all-sorted-completions))))
             (let ((tts-stop-immediately nil))
               (tts-with-punctuations 'all (tts-speak prompt))))
-           ((or moved (and display (or prompt edited)))
-            (emacsvox-icomplete--present display prompt moved edited))
+           ((or moved (and display (or prompt edited review)))
+            (emacsvox-icomplete--present display prompt moved edited review))
            (edited (setq emacsvox-icomplete--last nil))))))))
 
 (advice-add 'icomplete-post-command-hook :around #'emacsvox-icomplete--display)

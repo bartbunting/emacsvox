@@ -326,5 +326,81 @@ and abandons pending display work when another key is waiting."
     (should-not (string-search "NomatchNomatch" (emacsvox-test--icomplete-words result)))
     (emacsvox-test--icomplete-exit result)))
 
+(defun emacsvox-test--icomplete-edits (result)
+  "Find completed input changes in RESULT."
+  (cl-remove-if-not
+   (lambda (plan)
+     (memq 'completion-input-updated
+           (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
+   (emacsvox-test--icomplete-plans result)))
+
+(ert-deftest emacsvox-icomplete-graphical-insertion ()
+  "Read a shared prefix or the chosen name.  Cue only an actual edit."
+  (pcase-dolist
+      (`(,mode ,keys ,answer ,words ,index)
+       '((icomplete-mode "a TAB TAB RET" "ap" "Choose:appleapapple" -1)
+         (icomplete-mode "a C-. C-M-i RET" "apricot" "Choose:appleapricotapricot" 0)
+         (fido-vertical-mode "a p p TAB TAB M-j" "apple" "Choose:plumappleappleappleapple" -1)
+         (fido-vertical-mode "a p p C-M-i C-M-i M-j" "apple" "Choose:plumappleappleappleapple" 0)))
+    (let* ((result (emacsvox-test--icomplete keys (emacsvox-test--icomplete-reader) mode))
+           (edits (emacsvox-test--icomplete-edits result)))
+      (should (equal (car result) answer))
+      (should (equal (emacsvox-test--icomplete-words result) words))
+      (should (= (length edits) 1))
+      (should (= index (plist-get (emacsvox-aural-concrete-plan-facts (car edits))
+                                  :completion-index)))
+      (should (equal (mapcar #'emacsvox-aural-concrete-action-cue
+                             (emacsvox-aural-concrete-plan-before (car edits)))
+                     '(complete))))))
+
+(ert-deftest emacsvox-icomplete-graphical-empty-completion ()
+  "Tab and force completion each report failure without echoing the rejected input."
+  (dolist (mode '(icomplete-mode fido-vertical-mode))
+    (let* ((keys (if (eq mode 'icomplete-mode) "x TAB C-M-i RET" "x TAB C-M-i M-j"))
+           (result (emacsvox-test--icomplete keys (emacsvox-test--icomplete-reader) mode)))
+      (should (equal (car result) "x"))
+      (should (string-suffix-p "NomatchNomatchNomatch" (emacsvox-test--icomplete-words result)))
+      (should-not (emacsvox-test--icomplete-edits result))
+      (should-not (string-search "/complete." (cadr result))))))
+
+(ert-deftest emacsvox-icomplete-graphical-inserted-visibility ()
+  "Follow the inserted text, keeping a marked span out of review and diagnostics."
+  (dolist (keys '("TAB M-j" "C-M-i M-j"))
+    (let* ((name (concat "Pale" (propertize "Caramel" 'secret t)))
+           (result (emacsvox-test--icomplete
+                    keys (lambda ()
+                           (completing-read "Choose: " (list name) nil nil "Pal"
+                                            'emacsvox-test--icomplete-history)))))
+      (should (equal (car result) name))
+      (should (string-suffix-p "Palehiddenpassword" (emacsvox-test--icomplete-words result)))
+      (should-not (string-search "Caramel" (prin1-to-string (cdr result)))))
+    (dolist (kind '(text overlay advancing))
+      (let* (folded
+             (result
+              (emacsvox-test--icomplete
+               keys (emacsvox-test--icomplete-reader nil "app") nil
+               (lambda ()
+                 (let ((start (minibuffer-prompt-end)))
+                   (if (eq kind 'text)
+                       (put-text-property start (point-max) 'invisible t)
+                     (overlay-put (make-overlay start (point-max) nil nil (eq kind 'advancing))
+                                  'invisible t)))
+                 (add-hook
+                  'post-command-hook
+                  (lambda ()
+                    (setq folded
+                          (cl-loop for pos from (minibuffer-prompt-end) below (point-max)
+                                   collect (invisible-p pos))))
+                  80 t)))))
+        (should (equal (car result) "apple"))
+        ;; Emacs 30 can extend a text property over the new suffix.
+        ;; The two overlays exercise both outcomes on either version.
+        (pcase kind
+          ('overlay (should (equal folded '(t t t nil nil))))
+          ('advancing (should (equal folded '(t t t t t))))
+          ('text (should (member folded '((t t t nil nil) (t t t t t))))))
+        (should (equal (emacsvox-test--icomplete-words result)
+                       (if (car (last folded)) "Choose:apple" "Choose:applele")))))))
+
 (provide 'emacsvox-icomplete-tests)
 ;;; emacsvox-icomplete-tests.el ends here
