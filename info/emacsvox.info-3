@@ -429,6 +429,12 @@ When Emacsvox recognises the pager, it reads the visible page.  Press
 ‘<RET>’ for one more line, ‘<SPC>’ for the next page or ‘q’ to quit.
 Press ‘C-e q b’ to hear the active page, pane or question again.
 
+   Run ‘top’ on GNU/Linux to hear the task counts and first visible
+process.  Press Down to scroll by one row and hear the process now at
+the top.  In ‘htop’ the arrows move a highlight, and you hear the
+selected process.  Both programs stay quiet during automatic refreshes.
+Press ‘C-e q b’ for the visible command and figures or ‘q’ to quit.
+
    In tmux, split with ‘C-b "’ (double quote) and move to the next pane
 with ‘C-b o’.  Listen for the position and window name.  Press ‘C-e q w’
 to check the layout and the selected pane.  Recognition depends on
@@ -5315,7 +5321,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * Agent Shell, hearing a conversation on two devices: Agent Shell Speech And Privacy.
                                                               (line  36)
 * alsamixer, EAT:                        EAT Full-screen Applications.
-                                                              (line 574)
+                                                              (line 582)
 * alternate screen, EAT:                 EAT Full-screen Applications.
                                                               (line   6)
 * application feedback, unexpected:      Feedback Differs Between Buffers.
@@ -5337,7 +5343,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * audio formatting:                      Context-Sensitive Interaction.
                                                               (line  15)
 * audio mixer, EAT:                      EAT Full-screen Applications.
-                                                              (line 574)
+                                                              (line 582)
 * auditory icon, meaning:                Presentation Resource Terms.
                                                               (line   6)
 * Aural Doctor:                          Presentation Troubleshooting.
@@ -5373,7 +5379,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * character speech rate:                 Reading Scope And Punctuation.
                                                               (line  43)
 * checklists, EAT:                       EAT Full-screen Applications.
-                                                              (line 520)
+                                                              (line 528)
 * clipboard security, EAT:               EAT Clipboard Trust. (line   6)
 * clipboard, exchanging text:            Copying Through The Clipboard.
                                                               (line   6)
@@ -5426,7 +5432,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * diagrams, following a flowchart:       Browsing Structure.  (line  53)
 * dialog, EAT:                           EAT Full-screen Applications.
-                                                              (line 520)
+                                                              (line 528)
 * did my change succeed:                 Unconfirmed Speech Changes.
                                                               (line   6)
 * directories, browsing:                 Working With Files.  (line   6)
@@ -5445,7 +5451,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * EAT input modes:                       EAT Input Modes.     (line   6)
 * EAT patch warning:                     EAT Full-screen Applications.
-                                                              (line 653)
+                                                              (line 661)
 * EAT review commands:                   EAT Screen Review.   (line   6)
 * EAT shell integration:                 EAT Shell Integration.
                                                               (line   6)
@@ -5473,7 +5479,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * file modification time:                Browsing Files With Dired.
                                                               (line   6)
 * file panels, EAT:                      EAT Full-screen Applications.
-                                                              (line 471)
+                                                              (line 479)
 * file size, hearing:                    Browsing Files With Dired.
                                                               (line   6)
 * filenames, entering:                   Filenames And Example Commands.
@@ -5503,7 +5509,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * Ghostel terminal emulator:             Ghostel Terminal Access.
                                                               (line   6)
 * git add -p, EAT:                       EAT Full-screen Applications.
-                                                              (line 552)
+                                                              (line 560)
 * glossary:                              Emacsvox Terminology.
                                                               (line   6)
 * GNU nano, EAT:                         Nano in EAT.         (line   6)
@@ -5568,7 +5574,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * mark, meaning:                         Editing Terms.       (line   6)
 * mc, EAT:                               EAT Full-screen Applications.
-                                                              (line 471)
+                                                              (line 479)
 * menu items, reading by word or character: Returning From Settings.
                                                               (line  89)
 * Mermaid flowcharts:                    Browsing Structure.  (line  53)
@@ -5577,7 +5583,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * messaging:                             Messaging.           (line   6)
 * Meta, key notation:                    Emacs Key Notation.  (line   6)
 * Midnight Commander, EAT:               EAT Full-screen Applications.
-                                                              (line 471)
+                                                              (line 479)
 * MIME parts, Notmuch:                   Notmuch Messages And Attachments.
                                                               (line   6)
 * minibuffer:                            Answering Emacs Prompts.
@@ -5810,7 +5816,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line  65)
 * SSH, EAT:                              EAT Input Modes.     (line   6)
 * staging changes, EAT:                  EAT Full-screen Applications.
-                                                              (line 552)
+                                                              (line 560)
 * starting Notmuch:                      Starting Notmuch.    (line   6)
 * startup palette:                       Saving And Startup.  (line   6)
 * startup selection:                     Speech And Settings Terms.
@@ -5869,6 +5875,8 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * too much talking <1>:                  Finding Problem Tasks.
                                                               (line   6)
+* top, EAT:                              EAT Full-screen Applications.
+                                                              (line 442)
 * Transient Mark mode, meaning:          Editing Terms.       (line   6)
 * Transient menu review:                 Returning From Settings.
                                                               (line  89)
@@ -5893,7 +5901,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * unwanted sound:                        Finding Voice Tasks. (line   6)
 * upgrading EAT:                         EAT Full-screen Applications.
-                                                              (line 653)
+                                                              (line 661)
 * uppercase keys:                        Emacs Key Notation.  (line   6)
 * Vim command results:                   Vim search and command results.
                                                               (line   6)
@@ -5936,7 +5944,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * which voice setting to change:         Choosing A Presentation Change.
                                                               (line   6)
 * whiptail, EAT:                         EAT Full-screen Applications.
-                                                              (line 520)
+                                                              (line 528)
 * why did it paste a filename:           Finding Problem Tasks.
                                                               (line   6)
 * widgets, Notmuch Hello:                Notmuch Hello And Searches.

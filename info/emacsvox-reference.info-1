@@ -567,7 +567,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-eat-finder:: Read the current EAT finder selection.
 * emacsvox-eat-focus:: EAT focus inference and navigation feedback.
 * emacsvox-eat-gnu-screen:: Follow GNU Screen controls in EAT.
-* emacsvox-eat-htop:: Follow the selected process in EAT.
+* emacsvox-eat-htop:: Read top and htop process tables.
 * emacsvox-eat-input:: EAT interactive input feedback.
 * emacsvox-eat-installation:: Check managed EAT packages.
 * emacsvox-eat-interaction:: Coordinate terminal interactions.
