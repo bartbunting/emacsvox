@@ -64,5 +64,46 @@
             (kill-buffer first))
           (when (buffer-live-p second) (kill-buffer second)))))))
 
+(ert-deftest emacsvox-filtertext-reviews-visible-result-with-its-voices ()
+  "The plain result keeps speech marks on the copy and after revert."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((emacsvox-aural-presentation-history-limit 6) output)
+        (unwind-protect
+            (progn
+              (insert "Public " (propertize "Oranges" 'secret t)
+                      " " (propertize "Plums" 'personality 'inaudible)
+                      " " (propertize "Red" 'personality 'voice-animate)
+                      " " (propertize "Mango" 'invisible t)
+                      "\nAnother row")
+              (push-mark 1 t)
+              (emacsvox-test--command-output 'emacsvox-filtertext)
+              (setq output (current-buffer))
+              (let ((voice-lock-mode t))
+                (dotimes (pass 2)
+                  (when (= pass 1)
+                    (delete-region 1 (point-max))
+                    (emacsvox-test--command-output 'emacsvox-filtertext-revert)
+                    (goto-char 1))
+                  (should (equal (buffer-substring-no-properties 1 (pos-eol))
+                                 "Public Oranges Plums Red Mango"))
+                  (should-not (invisible-p (1- (pos-eol))))
+                  (let* ((out (emacsvox-test--command-output 'emacsvox-speak-line))
+                         (plans (emacsvox-aural-presentation-record-effective-plans
+                                 (car (read (nth 2 out))))))
+                    (should (string-search "Mango" (car out)))
+                    (should (string-search "hidden password" (car out)))
+                    (should-not (string-search "Plums" (car out)))
+                    (should-not (string-search "Oranges" (prin1-to-string out)))
+                    (should
+                     (cl-some
+                      (lambda (plan)
+                        (let ((c (emacsvox-aural-concrete-plan-content plan)))
+                          (and (eq 'animate (emacsvox-aural-concrete-content-voice-request c))
+                               (equal "Red" (emacsvox-aural-concrete-content-text c)))))
+                      plans))))))
+          (when (buffer-live-p output) (kill-buffer output)))))))
+
 (provide 'emacsvox-filtertext-tests)
 ;;; emacsvox-filtertext-tests.el ends here

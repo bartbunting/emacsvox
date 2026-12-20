@@ -46,6 +46,9 @@
 
 (require 'emacsvox-preamble)
 
+(declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
+(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
+
 ;;; Forward variable declarations:
 
 (defvar case-fold-search)
@@ -97,7 +100,12 @@
 (defun emacsvox-filtertext(start end)
   "Copy over text in region to special filtertext buffer to  filter text. "
   (interactive "r")
-  (let ((this (buffer-substring-no-properties start end))
+  ;; The result is plain text with its own visibility.  Keep only the
+  ;; explicit speech marks that belong to the selected words.
+  (let ((this (emacsvox--text-for-insertion
+               (emacsvox-advice-completion--typed-text
+                (buffer-substring-no-properties start end)
+                (min start end) (max start end))))
         (source (current-buffer))
         (buffer (emacsvox-filtertext--result-buffer)))
     (save-current-buffer
