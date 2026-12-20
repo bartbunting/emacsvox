@@ -39,7 +39,6 @@
 (declare-function ghostel--viewport-start "ghostel" ())
 (declare-function ghostel--prompt-start "ghostel-shell" (pos))
 (declare-function ghostel--prompt-end "ghostel-shell" (pos))
-(defvar ghostel--term)
 (defvar ghostel--term-rows)
 (defvar ghostel--term-cols)
 (defvar ghostel--cursor-style)
@@ -90,11 +89,11 @@ interrupt when cancelling a draft.  Neither starts a command."
 
 (defun emacsvox-ghostel--cursor ()
   "Return the live grid cursor, even when point is reviewing scrollback."
-  (and (bound-and-true-p ghostel--term) (ghostel-cursor-point)))
+  (and (fboundp 'ghostel-cursor-point) (ghostel-cursor-point)))
 
 (defun emacsvox-ghostel--alternate-p ()
-  "Check the alternate grid only while Ghostel has a terminal."
-  (and (bound-and-true-p ghostel--term) (ghostel-alt-screen-p)))
+  "Ask Ghostel whether an alternate grid is active."
+  (and (fboundp 'ghostel-alt-screen-p) (ghostel-alt-screen-p)))
 
 (defun emacsvox-ghostel--following-p ()
   "Check that the selected window is accepting terminal input at point."

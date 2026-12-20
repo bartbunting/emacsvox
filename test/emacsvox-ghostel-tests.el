@@ -33,7 +33,7 @@
              emacsvox-ghostel-test--alternate emacsvox-ghostel-test--mark
              emacsvox-ghostel-test--speech)
          (setq-local major-mode 'ghostel-mode
-                     ghostel--term t ghostel--term-cols 40 ghostel--term-rows 4
+                     ghostel--term-cols 40 ghostel--term-rows 4
                      ghostel--cursor-pos '(0 . 0) ghostel--cursor-style 'box
                      ghostel--input-mode 'semi-char ghostel--pending-redraw nil
                      ghostel-program-status-functions nil
@@ -304,7 +304,7 @@
 (ert-deftest emacsvox-ghostel-before-first-grid ()
   "Keep the speech controls available while a Ghostel grid is absent."
   (with-temp-buffer
-    (setq-local major-mode 'ghostel-mode ghostel--term nil)
+    (setq-local major-mode 'ghostel-mode)
     (emacsvox-ghostel--setup)
     (should (emacsvox-terminal--attached-p emacsvox-ghostel--adapter))
     (should (emacsvox-eat--terminal-buffer-p))

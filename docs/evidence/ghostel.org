@@ -446,14 +446,44 @@ compare =ghostel-compile= with ordinary compilation-mode at the
 handover from a live terminal to a list of diagnostics. Check for
 duplicate announcements before considering wider use.
 
-The largest maintenance risk is the private redraw and key handling
-code. The [[https://github.com/dakra/ghostel/blob/3bfc0ccba4e882d72e82bd319484700f1bdffddd/lisp/ghostel.el][tested Ghostel source]] exposes many public hooks, but the
-reader still relies on =ghostel--redraw-now= and related details.
-Useful upstream additions would be a hook after a successful paint,
-a public view of the rendered grid and cursor visibility, a semantic
-key event after delivery and a way to recognise concealed cells.
-A public paint hook should also report when fresh shell marks refer
-to an already painted frame.
+** Which Ghostel interfaces matter most
+
+The [[https://github.com/dakra/ghostel/blob/3bfc0ccba4e882d72e82bd319484700f1bdffddd/lisp/ghostel.el][tested Ghostel source]] already exposes hooks for startup, exit, bells,
+shell commands and program reports. The public cursor and alternate
+screen queries handle a missing grid. Emacs identifies the native
+event pipe by its process type.
+
+The [[file:../../test/emacsvox-ghostel-native.el][upgrade check]] covers ten private functions and fifteen buffer-local
+variables in the two adapter files. It compares function arguments
+before installing advice, checks the scope of state and flags new
+dependencies. A matching signature cannot tell whether a callback now
+runs earlier. Repeat the display and keyboard checks after an upgrade.
+
+These additions would reduce the most fragile dependencies.
+
+1. A hook after a successful paint, after the cursor and any line
+   draft are restored. Include the rendered dimensions, viewport
+   bounds, cursor cell and visibility, and whether a cell is
+   concealed. =ghostel-terminal-size= can return a requested size
+   before the buffer reflects it. An inhibited or synchronised redraw
+   can leave the previous display intact.
+2. A public indication of protected input, including the row that can
+   still receive an echo after the minibuffer closes. This is separate
+   from concealed cell attributes.
+3. A hook for delivered keys and paste, with the input mode, event
+   and result. Distinguish terminal replies from keyboard events and
+   report a paste without copying its contents. The current adapter
+   has to follow self insertion, encoded keys, direct control commands
+   and the paste encoder separately.
+4. A prompt identifier and its rendered bounds associated with the
+   paint, including late shell marks, wrapped prompts and the editable
+   part of line mode. Today the native child can report a mark before
+   a paint. An Emacs process can report it after the same paint.
+
+The exit hook would also benefit from a structured child result that
+distinguishes a signal from an ordinary exit with the same numeric
+code. These are proposed upstream changes. No Ghostel patch is needed
+to run the tests.
 
 * Listening checklist
 

@@ -12,15 +12,83 @@
 
 (require 'ert)
 (require 'cl-lib)
-(require 'emacsvox-ghostel)
-(let ((load-path (cons (file-name-directory (or load-file-name buffer-file-name))
-                       load-path)))
-  (require 'emacsvox-terminal-scenarios))
 (defvar ghostel-module-auto-install)
 (let ((ghostel-module-auto-install nil))
   (require 'ghostel)
   (unless (fboundp 'ghostel--new)
     (error "The native Ghostel tests require an installed, compatible module")))
+
+(defconst emacsvox-ghostel-test--calls
+  '((ghostel--line-mode-input-text 0 . 0)
+    (ghostel--osc133-marker 2 . 2)
+    (ghostel--paste-text 1 . 1)
+    (ghostel--prompt-end 1 . 1)
+    (ghostel--prompt-password 0 . 0)
+    (ghostel--prompt-start 1 . 1)
+    (ghostel--redraw-now 1 . 2)
+    (ghostel--self-insert 0 . 0)
+    (ghostel--send-event 0 . 0)
+    (ghostel--viewport-start 0 . 0))
+  "Private functions with the minimum and maximum arguments reviewed.")
+
+(defconst emacsvox-ghostel-test--state
+  '(ghostel--cursor-pos ghostel--cursor-style ghostel--input-mode
+    ghostel--line-input-start ghostel--line-input-end ghostel--osc-title
+    ghostel--password-handled-cursor ghostel--password-mode-p
+    ghostel--password-prompt-active ghostel--pending-redraw ghostel--process
+    ghostel--redraw-timer ghostel--term-cols ghostel--term-rows ghostel-status--title)
+  "Private state that must still belong to an individual terminal.")
+
+;; Inspect the real definitions before installing Emacsvox advice.  Advice
+;; can have a wider signature and can even be added to an absent function.
+(defconst emacsvox-ghostel-test--originals
+  (mapcar (lambda (entry)
+            (let ((name (car entry)))
+              (cons name (and (fboundp name) (func-arity name)))))
+          emacsvox-ghostel-test--calls))
+
+(defun emacsvox-ghostel-test--private-symbols ()
+  "Return Ghostel internals referenced by the two adapter libraries."
+  (let (names)
+    (dolist (library '("emacsvox-ghostel" "emacsvox-ghostel-display"))
+      (with-temp-buffer
+        (insert-file-contents (locate-library (concat library ".el") t))
+        (goto-char (point-min))
+        (condition-case nil
+            (while t
+              (dolist (name (flatten-tree (read (current-buffer))))
+                (when (and (symbolp name)
+                           (string-match-p (rx bos "ghostel" (* "-" (+ alnum)) "--")
+                                           (symbol-name name)))
+                  (cl-pushnew name names))))
+          (end-of-file nil))))
+    (sort names #'string<)))
+
+(ert-deftest emacsvox-ghostel-native-adapter-contract ()
+  "Flag unreviewed private dependencies and incompatible package upgrades."
+  (dolist (entry emacsvox-ghostel-test--calls)
+    (should (equal entry (assq (car entry) emacsvox-ghostel-test--originals))))
+  (dolist (name emacsvox-ghostel-test--state)
+    (should (boundp name))
+    (should (local-variable-if-set-p name)))
+  (should (equal (emacsvox-ghostel-test--private-symbols)
+                 (sort (append (mapcar #'car emacsvox-ghostel-test--calls)
+                               (copy-sequence emacsvox-ghostel-test--state))
+                       #'string<))))
+
+(require 'emacsvox-ghostel)
+(let ((load-path (cons (file-name-directory (or load-file-name buffer-file-name))
+                       load-path)))
+  (require 'emacsvox-terminal-scenarios))
+
+(ert-deftest emacsvox-ghostel-native-before-grid ()
+  "The public cursor and grid queries are safe before the first paint."
+  (with-temp-buffer
+    (ghostel-mode)
+    (should (emacsvox-terminal--attached-p emacsvox-ghostel--adapter))
+    (should-not (emacsvox-terminal--cursor))
+    (should-not (emacsvox-terminal--alternate-p))
+    (should-not (emacsvox-eat--capture-screen))))
 
 (defun emacsvox-ghostel-test--paint-grid (text)
   "Write TEXT to the native grid and request an ordinary paint."

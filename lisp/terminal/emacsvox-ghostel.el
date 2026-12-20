@@ -99,6 +99,10 @@ of 128 plus that signal are indistinguishable."
         (cons 'exit (string-to-number (match-string 1 event))))
        (t '(unknown))))))
 
+(defun emacsvox-ghostel--event-pipe-p (process)
+  "Whether PROCESS carries events from a native child."
+  (and process (eq (process-type process) 'pipe)))
+
 (defun emacsvox-ghostel--exit (buffer event)
   "Finish the child in BUFFER using its status or the native pipe EVENT."
   (when (buffer-live-p buffer)
@@ -107,7 +111,7 @@ of 128 plus that signal are indistinguishable."
                   ((and emacsvox-ghostel--active (not (process-live-p process)))))
         (emacsvox-terminal--confirm-process process)
         (emacsvox-terminal--finish-process
-         process (when (eq (process-type process) 'pipe)
+         process (when (emacsvox-ghostel--event-pipe-p process)
                    (emacsvox-ghostel--pipe-result event)))))))
 
 (defun emacsvox-ghostel--protected-p ()
@@ -217,8 +221,7 @@ requesting a paint, so its current screen can still show the old prompt."
   (when (and emacsvox-ghostel--active (equal kind "A"))
     (emacsvox-ghostel--prompt-started)
     (unless (or ghostel--pending-redraw ghostel--redraw-timer
-                (and ghostel--process
-                     (process-get ghostel--process 'ghostel--native-child)))
+                (emacsvox-ghostel--event-pipe-p ghostel--process))
       (emacsvox-ghostel--after-redraw (current-buffer)))))
 
 (defun emacsvox-ghostel--input (original &rest args)
