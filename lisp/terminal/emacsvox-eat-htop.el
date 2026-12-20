@@ -77,17 +77,18 @@ When the pane cuts through a branch there is no visible program yet."
             (match-string 0 word))
         word))))
 
-(defun emacsvox-eat--process-row (line row columns &optional tree)
+(defun emacsvox-eat--process-row (line row columns &optional tree label)
   "Read a process LINE at ROW using COLUMNS from its heading.
 Require each field whose heading is visible.  Keep the command
-position after any TREE connectors for review."
+position after any TREE connectors for review.  LABEL identifies
+the first field when neither the command nor the PID is visible."
   (pcase-let* ((`(,pid-end ,cpu-end ,memory-end ,command) columns)
                (pid (and pid-end (emacsvox-eat--process-number line pid-end)))
                (cpu (and cpu-end (emacsvox-eat--process-number line cpu-end)))
                (memory (and memory-end (emacsvox-eat--process-number line memory-end)))
                (index (and command (emacsvox-eat--process-command-index line command tree)))
-               (name (and index (emacsvox-eat--process-name line index))))
-    (when (and (or name pid)
+               (name (if index (emacsvox-eat--process-name line index) label)))
+    (when (and (or name pid cpu memory)
                (or (not pid-end) (and pid (string-match-p (rx string-start (+ digit) string-end) pid)))
                (or (not cpu-end) cpu)
                (or (not memory-end) memory)
@@ -186,23 +187,40 @@ Following a PID across a sort or an update never counts as a move."
       (*? nonl) (group "COMMAND") (or blank string-end))
   "Process headings in the usual English procps top display.")
 
-(defconst emacsvox-eat--top-partial-headings
-  (rx string-start (* blank)
-      (? (group "PID") (+ blank))
-      (* (or "USER" "PR" "NI" "VIRT" "RES" "SHR" "S") (+ blank))
-      (? (group "%CPU") (+ blank))
-      (? (group "%MEM") (+ blank))
-      (or (seq (? "TIME+" (+ blank)) (group "COMMAND") (* blank))
-          (seq "TIME+" (* blank)))
-      string-end)
-  "Visible fields when top scrolls sideways or drops COMMAND for lack of space.")
-
 (defconst emacsvox-eat--top-column-names
   '(("PID" . "PID") ("USER" . "User") ("PR" . "Priority") ("NI" . "Nice")
     ("VIRT" . "Virtual memory") ("RES" . "Resident memory") ("SHR" . "Shared memory")
     ("S" . "State") ("%CPU" . "CPU percent") ("%MEM" . "Memory percent")
     ("TIME+" . "CPU time") ("COMMAND" . "Command"))
-  "Spoken names of the leading column after scrolling in top.")
+  "Default column order in top and the spoken name of each column.")
+
+(defun emacsvox-eat--top-columns (line)
+  "Locate the process fields in LINE, allowing a slice of the usual table.
+Right can hide PID at the same time as the pane width hides COMMAND."
+  (or (emacsvox-eat--process-columns line emacsvox-eat--top-headings)
+      (let ((titles (split-string line)))
+        (when (and (or (cdr titles) (equal titles '("COMMAND")))
+                   (cl-loop with names = (mapcar #'car emacsvox-eat--top-column-names)
+                            for title in titles for rest = (member title names)
+                            always (prog1 rest (setq names (cdr rest)))))
+          (list (and (string-match "PID" line) (match-end 0))
+                (and (string-match "%CPU" line) (match-end 0))
+                (and (string-match "%MEM" line) (match-end 0))
+                (string-search "COMMAND" line))))))
+
+(defun emacsvox-eat--top-row (line row columns heading)
+  "Identify the process in LINE at ROW under HEADING with COLUMNS.
+Without a command, each heading needs one value.  The last number
+can end at the pane edge without its usual trailing space."
+  (if (nth 3 columns)
+      (emacsvox-eat--process-row line row columns)
+    (let ((titles (split-string heading)) (values (split-string line)))
+      (when (= (length titles) (length values))
+        (emacsvox-eat--process-row
+         (concat line " ") row columns nil
+         (unless (member (car titles) '("PID" "%CPU" "%MEM"))
+           (concat (cdr (assoc (car titles) emacsvox-eat--top-column-names))
+                   " " (car values))))))))
 
 (defun emacsvox-eat--top-counts (line)
   "Read the total and running counts from a top summary LINE."
@@ -232,14 +250,13 @@ cursor and summary at the top of the area to exclude batch output."
                                  (car rows)))
                 (counts (emacsvox-eat--top-counts (cadr rows))))
       (cl-loop for (line first) on (cddr rows) for row from (+ top 3) below bottom
-               for columns = (or (emacsvox-eat--process-columns line emacsvox-eat--top-headings)
-                                 (emacsvox-eat--process-columns line emacsvox-eat--top-partial-headings))
-               when (or (car columns) (nth 3 columns))
+               for columns = (emacsvox-eat--top-columns line)
+               when columns
                return (append (list :kind 'top :exit-row (1- bottom)
                                     :first-column (car (split-string line))) counts
                               (cond
                                ((plist-get counts :empty) '(:selection-id empty))
-                               ((and first (emacsvox-eat--process-row first row columns)))
+                               ((and first (emacsvox-eat--top-row first row columns line)))
                                ;; With only COMMAND left, Right scrolls its text.
                                ((and (eq (nth 3 columns) 0) first (string-blank-p first))
                                 '(:selection-id blank :no-command "No command text visible"))
@@ -262,7 +279,7 @@ receives a fresh display for the key and stays quiet on idle refreshes."
       (concat "First column, " (cdr (assoc (plist-get after :first-column) emacsvox-eat--top-column-names))))
      ((plist-get after :empty) (plist-get after :counts))
      ((plist-get after :no-command))
-     ((or (plist-get after :pid) (plist-get after :name))
+     ((plist-get after :row)
       (concat (when (eq operation 'open) (concat (plist-get after :counts) ". "))
               (emacsvox-eat--process-summary after (plist-get after :name)))))))
 

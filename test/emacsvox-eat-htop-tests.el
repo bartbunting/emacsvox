@@ -86,6 +86,28 @@
            '(:key up) (emacsvox-eat-test--top "first" "" nil "COMMAND")
            '(:wait 120) '(:speech "first")))))
 
+(ert-deftest emacsvox-eat-top-clipped-at-both-edges ()
+  "Track a table too narrow to show either PID or COMMAND after Right."
+  (let* ((header emacsvox-eat-test--top-header)
+         (first (emacsvox-eat-test--top-row 21 "12.3" "first"))
+         (second (emacsvox-eat-test--top-row 22 "2.0" "second"))
+         (start (emacsvox-eat-test--top (substring first 0 48) "" nil (substring header 0 48)))
+         (middle (substring header 8 54)))
+    (emacsvox-eat-test--replay
+     96 10
+     (list "host$ top" '(:wait 100) '(:speech "host$ top") '(:key 13)
+           start '(:wait 120) '(:speech "Top, 30 tasks, 1 running. PID 21")
+           '(:key right) (emacsvox-eat-test--top (substring first 8 54) "" nil middle)
+           '(:wait 120) '(:speech "First column, User")
+           '(:key down) (emacsvox-eat-test--top "user" "" nil middle)
+           '(:wait 120) '(:speech)
+           (emacsvox-eat-test--top (substring second 8 54) "" nil middle)
+           '(:wait 120) '(:speech "User user, CPU 2.0 percent")
+           #'emacsvox-eat-speak-active-area (list :speech (substring second 8 54))
+           '(:key up) (emacsvox-eat-test--top (substring first 8 54) "" nil middle)
+           '(:wait 120) '(:speech "User user, CPU 12.3 percent")
+           '(:key left) start '(:wait 120) '(:speech "First column, PID")))))
+
 (ert-deftest emacsvox-eat-top-only-the-first-row ()
   "Wait for a complete first row and never substitute the process below it."
   (let ((first (emacsvox-eat-test--top-row 21 "12.3" "first"))

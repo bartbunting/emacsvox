@@ -401,7 +401,12 @@
       (should (equal (emacsvox-eat--top-result nil activity 'open)
                      "Top, 1 thread, 1 running. job, PID 42, CPU 124,5 percent, memory 0,4 percent"))
       (should-not (string-search "arg" (prin1-to-string activity))))
-    (dolist (replacement '((0 "host$ top -b") (1 "unrelated") (2 "    PID  %CPU %MEM COMM")))
+    (let ((short (plist-put (copy-sequence screen) :rows
+                            (append (seq-take rows 2) '(" %CPU %MEM" "124,5  0,4")))))
+      (should (equal (emacsvox-eat--top-result nil (emacsvox-eat--top-display short area nil) 'open)
+                     "Top, 1 thread, 1 running. CPU 124,5 percent, memory 0,4 percent")))
+    (dolist (replacement '((0 "host$ top -b") (1 "unrelated") (2 "    PID  %CPU %MEM COMM")
+                           (2 "    PID  PID") (2 " %CPU  PID")))
       (let ((lines (copy-sequence rows)))
         (setf (nth (car replacement) lines) (cadr replacement))
         (should-not (emacsvox-eat--top-display (plist-put (copy-sequence screen) :rows lines) area nil))))
