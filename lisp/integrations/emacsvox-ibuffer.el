@@ -226,15 +226,39 @@ can then shorten the printed name from either end."
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
-(defun emacsvox--advice-ibuffer-do-save-after (&rest _)
-  "Report interactively saving marked buffers."
-  (when (ems-interactive-p 'ibuffer-do-save)
-    (message "Saving marked buffers.")
-    (emacsvox-icon 'save-object)))
+(defvar emacsvox--batch-save-observer)
+(defvar emacsvox--message-presenter)
 
-(advice-add
- 'ibuffer-do-save :after #'emacsvox--advice-ibuffer-do-save-after
- '((name . emacsvox)))
+(defun emacsvox--advice-ibuffer-do-save-around (original &rest arguments)
+  "Count completed saves when ORIGINAL processes ARGUMENTS.
+Ibuffer includes unchanged buffers in its final message.  A save hook
+may also modify a buffer again immediately after the write."
+  (if (not (ems-interactive-p 'ibuffer-do-save))
+      (apply original arguments)
+    (let* ((source (current-buffer))
+           (targets (or (ibuffer-get-marked-buffers) (list (ibuffer-current-buffer))))
+           saved
+           (emacsvox--batch-save-observer
+            (lambda ()
+              (when (memq (current-buffer) targets)
+                (cl-pushnew (current-buffer) saved))))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args text)
+              (or (and (eq source (current-buffer))
+                       (equal (car args) "Operation finished; saved %s %s"))
+                  (and outer (funcall outer args text))))))
+      (prog1 (apply original arguments)
+        (emacsvox-aural-submit-notification
+         (when (and emacsvox-speak-messages (not inhibit-message))
+           (format "Saved %d %s" (length saved) (if (= 1 (length saved)) "buffer" "buffers")))
+         :module 'ibuffer :occasion 'state-change
+         :facts (and saved '(:events (operation-completed)))
+         :compatibility-actions
+         (and saved (list (emacsvox-aural-compatibility-icon 'save-object))))))))
+
+(advice-add 'ibuffer-do-save :around #'emacsvox--advice-ibuffer-do-save-around
+            '((name . emacsvox)))
 
 (cl-loop
  for (target icon) in

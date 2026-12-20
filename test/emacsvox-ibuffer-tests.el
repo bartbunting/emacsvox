@@ -55,11 +55,12 @@
     ibuffer-visit-buffer-other-frame
     ibuffer-diff-with-file
     ibuffer-do-view ibuffer-do-view-horizontally
-    ibuffer-do-view-other-frame ibuffer-do-save)
+    ibuffer-do-view-other-frame)
   "Ibuffer entry and navigation commands with direct after advice.")
 
 (ert-deftest emacsvox-ibuffer-entry-navigation-advice-is-directly-registered ()
   "Ibuffer entry and navigation advice uses native advice directly."
+  (should (advice-member-p #'emacsvox--advice-ibuffer-do-save-around 'ibuffer-do-save))
   (dolist (target emacsvox-test--ibuffer-entry-navigation-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -519,6 +520,85 @@
               (with-current-buffer target
                 (setq-local header-line-format (list (propertize "Oranges" 'secret t))))
               (when (get-buffer list-name) (kill-buffer list-name)))))))))
+
+(ert-deftest emacsvox-ibuffer-graphical-save-counts-only-completed-saves ()
+  "Save a mixed selection twice and check the file as well as the result."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let ((path (make-temp-file "ibuffer-save-"))
+          (list-name (generate-new-buffer-name "*Test Ibuffer*"))
+          (make-backup-files nil))
+      (unwind-protect
+          (with-temp-buffer
+            (rename-buffer "Save Sample First" t)
+            (let ((first (current-buffer)))
+              (with-temp-buffer
+                (rename-buffer "Save Sample Second" t)
+                (setq-local buffer-file-name path)
+                (set-visited-file-modtime)
+                (insert "Pears")
+                (let ((second (current-buffer)))
+                  (ibuffer nil list-name '((name . "^Save Sample ")))
+                  (setq-local emacsvox-speak-messages t)
+                  (emacsvox-test--ibuffer-row first)
+                  (ibuffer-set-mark ibuffer-marked-char)
+                  (emacsvox-test--ibuffer-row second)
+                  (ibuffer-set-mark ibuffer-marked-char)
+                  (should (= (ibuffer-count-marked-lines) 2))
+                  (dolist (changed '(t nil))
+                    (let* ((out (emacsvox-test--command-output (key-binding "S")))
+                           (wire (car out))
+                           (plans (cl-remove-if-not
+                                   (lambda (p)
+                                     (eq (plist-get (emacsvox-aural-concrete-plan-context p)
+                                                    :module) 'ibuffer))
+                                   (nth 1 out))))
+                      (should (equal (with-temp-buffer (insert-file-contents path)
+                                                       (buffer-string))
+                                     "Pears"))
+                      (should-not (string-search "saved 2" wire))
+                      (should-not (string-search "Saving marked buffers" wire))
+                      (should (string-match-p
+                               (if changed "saved 1 buffer" "saved 0 buffers") wire))
+                      (should (= (length plans) 1))
+                      (should (equal (and changed '(operation-completed))
+                                     (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                                :events)))
+                      (should (= (if changed 1 0)
+                                 (1- (length (split-string wire "/save-object\\.")))))))))))
+        (when (get-buffer list-name) (kill-buffer list-name))
+        (delete-file path)))))
+
+(ert-deftest emacsvox-ibuffer-graphical-save-current-file-with-messages-off ()
+  "Save at point without marks.  Ignore a later edit by a save hook."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let ((path (make-temp-file "ibuffer-save-current-"))
+          (list-name (generate-new-buffer-name "*Test Ibuffer*"))
+          (make-backup-files nil))
+      (unwind-protect
+          (with-temp-buffer
+            (rename-buffer "Save Current Oranges" t)
+            (setq-local buffer-file-name path emacsvox-speak-messages nil)
+            (set-visited-file-modtime)
+            (insert "Fruit")
+            (add-hook 'after-save-hook (lambda () (insert " again")) nil t)
+            (let ((target (current-buffer)))
+              (ibuffer nil list-name '((name . "^Save Current ")))
+              (setq-local emacsvox-speak-messages nil)
+              (emacsvox-test--ibuffer-row target)
+              (should (zerop (ibuffer-count-marked-lines)))
+              (let ((wire (car (emacsvox-test--command-output 'ibuffer-do-save))))
+                (should (= 1 (1- (length (split-string wire "/save-object\\.")))))
+                (should-not (string-search "Saving marked buffers" wire))
+                (should (equal "Fruit" (with-temp-buffer (insert-file-contents path)
+                                                         (buffer-string))))
+                (with-current-buffer target
+                  (should (buffer-modified-p))
+                  (should (equal (buffer-string) "Fruit again"))
+                  (set-buffer-modified-p nil)))))
+        (when (get-buffer list-name) (kill-buffer list-name))
+        (delete-file path)))))
 
 (provide 'emacsvox-ibuffer-tests)
 ;;; emacsvox-ibuffer-tests.el ends here
