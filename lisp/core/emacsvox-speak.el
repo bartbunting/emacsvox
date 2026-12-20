@@ -681,7 +681,10 @@ interruption so native submissions can apply their complete delivery policy."
             (setq
              line
              (emacsvox-speak--annotate-indentation
-              line (emacsvox-speak--indentation-facts indent))))
+              ;; A mask expands to fresh words.  Put the cue on the
+              ;; description so it precedes the entire spoken line.
+              (emacsvox-aural--describe-passwords line)
+              (emacsvox-speak--indentation-facts indent))))
           (when linenum
             (setq linenum (format "%d" linenum))
             (setq linenum (propertize linenum 'personality 'voice-lighten))

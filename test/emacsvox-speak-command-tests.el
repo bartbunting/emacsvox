@@ -568,6 +568,41 @@
             (should (pos-visible-in-window-p (point))))
         (kill-buffer buffer)))))
 
+(ert-deftest emacsvox-speak-indentation-precedes-visible-words-and-masks ()
+  "Keep the column and tone before the first word the line reader presents."
+  (require 'emacsvox-test-speech)
+  (dolist (kind '(fold filter secret partial ordinary))
+    (ert-info ((format "%s" kind))
+      (with-temp-buffer
+        (insert "    Apples and Pears")
+        (goto-char 7)
+        (setq-local emacsvox-audio-indentation t
+                    emacsvox-indentation-presentation 'spoken-duration-tone
+                    emacsvox-show-point nil)
+        (pcase kind
+          ('fold (overlay-put (make-overlay 5 11) 'invisible t))
+          ('filter (setq-local emacsvox-speak-line-column-filter '((4 10))))
+          ('secret (put-text-property 5 11 'secret t))
+          ('partial (put-text-property 5 7 'secret t)))
+        (let* ((out (emacsvox-test--command-output #'emacsvox-speak-line))
+               (wire (car out))
+               (anchor (pcase kind
+                         ((or 'fold 'filter) "and")
+                         ((or 'secret 'partial) "hidden")
+                         (_ "Apples"))))
+          (should (string-search "Pears" wire))
+          (should (string-search anchor wire))
+          (unless (eq kind 'ordinary)
+            (should-not (string-search "Apples" (prin1-to-string out))))
+          (when (eq kind 'partial) (should (string-search "ples" wire)))
+          ;; A fold leaves the space after Apples in the indentation.
+          ;; A speech filter leaves the displayed columns alone.
+          (dolist (cue (if (eq kind 'fold) '("indent 5" "t 250 150")
+                         '("indent 4" "t 250 130")))
+            (ert-info ((format "%s in %s" cue wire))
+              (should (= 1 (1- (length (split-string wire cue)))))
+              (should (< (string-search cue wire) (string-search anchor wire))))))))))
+
 (ert-deftest emacsvox-speak-navigation-graphical-wrapped-row-identity ()
   "Rendered rows have the same identity from either direction and column."
   (skip-unless (display-graphic-p))
