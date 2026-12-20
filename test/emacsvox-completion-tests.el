@@ -546,6 +546,31 @@
                                         (emacsvox-aural-source-substring start (point))))
                              expected)))))))))
 
+(ert-deftest emacsvox-dabbrev-keeps-other-masking-checks-active ()
+  "Read a visible expansion with a two-argument field check installed.
+Let that check detect a concealed field even under a temporary prefix."
+  (with-temp-buffer
+    (let* ((dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
+           (emacsvox-speak-messages nil) last-command
+           (concealed nil)
+           (check (lambda (position &optional _end) (eq position concealed))))
+      (insert "pineapple\npin")
+      (overlay-put (make-overlay 1 10) 'invisible t)
+      (unwind-protect
+          (progn
+            (advice-add 'emacsvox-aural--password-at-p :after-until check)
+            (let ((wire (car (emacsvox-test--command-output 'dabbrev-expand))))
+              (should (equal "pineapple" (buffer-substring-no-properties 11 (point))))
+              (should (string-search "q {pineapple " wire)))
+            (put-text-property 11 (point) 'emacsvox-aural--password-source
+                               'completion-prefix)
+            (should-not (emacsvox-aural--masked-completion-p 11 (point) t))
+            (setq concealed 11)
+            (should (emacsvox-aural--masked-completion-p 11 (point) t))
+            (setq concealed (1- (point)))
+            (should (emacsvox-aural--masked-input-p 'confirmed)))
+        (advice-remove 'emacsvox-aural--password-at-p check)))))
+
 (ert-deftest emacsvox-dabbrev-queues-the-visible-word-next-to-a-fold ()
   "A collapsed source or the next hidden newline cannot silence the new word."
   (dolist (where '(source neighbour private still-folded))

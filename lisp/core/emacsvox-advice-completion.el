@@ -174,7 +174,7 @@ the actual completion supplies its own masks for the reading."
   (let ((source (and inserted 'confirmed)))
     (or (and changed
              (or (not inserted)
-                 (emacsvox-aural--password-at-p (1- (point)) (point) source))
+                 (emacsvox-aural--completion-password-at-p (1- (point)) (point) source))
              (emacsvox-speak--password-edit (1- (point)) (point)))
         protected
         (if changed (emacsvox-aural--masked-input-p source)

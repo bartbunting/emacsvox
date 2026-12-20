@@ -193,20 +193,23 @@ Treat unknown state as hidden."
    ((and (bound-and-true-p read-passwd-mode) (emacsvox--password-hidden-p))
     (minibuffer-prompt-end))))
 
-(defun emacsvox-aural--password-at-p (position &optional insertion-end separate-choices)
+(defvar emacsvox-aural--separate-choice-masks nil
+  "How to separate a candidate's own masks from a field check.
+Non-nil ignores a provisional mask on a common prefix.  The value
+`confirmed' also ignores the mask of the accepted choice.  The
+inserted text still supplies its own masks.")
+
+(defun emacsvox-aural--password-at-p (position &optional insertion-end)
   "Return whether the character at POSITION belongs to a masked password.
 For newly inserted text, check the field at INSERTION-END or just before
 POSITION.  EWW uses those positions to identify the field when it updates
-the display, which may happen after the command has spoken.
-For SEPARATE-CHOICES, ignore provisional completion masks.  The
-value `confirmed' also ignores a mask from an accepted choice while
-checking the field.  The inserted text still supplies its own masks."
+the display, which may happen after the command has spoken."
   (and (<= (point-min) position)
        (< position (point-max))
        (or (let ((mask (get-text-property position 'emacsvox-aural--password-source)))
-             (unless (and separate-choices
+             (unless (and emacsvox-aural--separate-choice-masks
                           (or (memq mask '(buffer-prefix completion-prefix hidden-prefix))
-                              (and (eq separate-choices 'confirmed)
+                              (and (eq emacsvox-aural--separate-choice-masks 'confirmed)
                                    (eq mask 'completion-default))))
                mask))
            (get-text-property position 'emacsvox--overlay-secret)
@@ -219,6 +222,13 @@ checking the field.  The inserted text still supplies its own masks."
                            (get-text-property position 'eww-form))))
              (equal (plist-get form :type) "password")))))
 
+(defun emacsvox-aural--completion-password-at-p (position insertion-end separate-choices)
+  "Check POSITION and INSERTION-END with SEPARATE-CHOICES for this call only.
+Other integrations extend the two-argument password check to detect
+concealed characters, including those under a completion mask."
+  (let ((emacsvox-aural--separate-choice-masks separate-choices))
+    (emacsvox-aural--password-at-p position insertion-end)))
+
 (defun emacsvox-aural--masked-input-p (&optional separate-choices)
   "Return non-nil for a protected field or mark on either side of point.
 For SEPARATE-CHOICES each candidate has its own masks.  Ignore a
@@ -227,7 +237,7 @@ Use this for edits whose actual range supplies its own visibility."
   (or (emacsvox-aural--password-input-start)
       (cl-some (lambda (pos)
                  (and (<= (point-min) pos) (< pos (point-max))
-                      (or (emacsvox-aural--password-at-p pos nil separate-choices)
+                      (or (emacsvox-aural--completion-password-at-p pos nil separate-choices)
                           (get-char-property pos 'secret))))
                (list (point) (1- (point))))))
 
@@ -259,7 +269,7 @@ independently of any provisional mask on a shared prefix."
         (catch 'masked
           (while (< start end)
             (when (or (get-char-property start 'secret)
-                      (emacsvox-aural--password-at-p start nil separate-choices))
+                      (emacsvox-aural--completion-password-at-p start nil separate-choices))
               (throw 'masked t))
             (setq start (next-char-property-change start end)))))))
 
