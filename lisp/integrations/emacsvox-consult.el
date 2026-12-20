@@ -90,8 +90,6 @@
   consult-narrow-help
   consult-preview-at-point
   consult-preview-at-point-mode
-  consult-project-buffer
-  consult-recent-file
   consult-register-store
   consult-theme
   )
@@ -251,11 +249,15 @@ Consult calls CALLBACK with each buffer's matches in turn."
        (emacsvox-icon 'select-object)
        (emacsvox-speak-line)))))
 
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+
 (defconst emacsvox-consult--open-targets
   '(consult-buffer
     consult-buffer-other-frame
     consult-buffer-other-tab
     consult-buffer-other-window
+    consult-project-buffer
+    consult-recent-file
     consult-find
     consult-fd)
   "Consult commands that open a buffer or file.")
@@ -269,8 +271,8 @@ Consult calls CALLBACK with each buffer's matches in turn."
   `(defun ,advice-function (&rest _)
      "Speak after opening a Consult selection."
      (when (ems-interactive-p ',target)
-       (emacsvox-icon 'open-object)
-       (emacsvox-speak-mode-line)))))
+       (let ((emacsvox-aural-submission-module 'consult))
+         (emacsvox-speak--destination 'open-object 'all))))))
 
 (defconst emacsvox-consult--advice-targets
   (append emacsvox-consult--selection-targets

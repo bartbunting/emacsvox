@@ -9,6 +9,7 @@
 (require 'emacsvox-test-speech)
 (require 'consult-compile)
 (require 'consult-register)
+(require 'recentf)
 (load (expand-file-name "../lisp/integrations/emacsvox-consult.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
       nil nil)
@@ -20,18 +21,6 @@
            (intern (format "emacsvox--advice-%s-after" target))))
       (should (fboundp target))
       (should (advice-member-p function target)))))
-
-(ert-deftest emacsvox-consult-feedback-is-target-aware ()
-  "Only the matching interactive Consult command speaks."
-  (let ((ems--interactive-fn-name 'consult-buffer-other-window)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'mode-line events))))
-      (emacsvox--advice-consult-buffer-other-frame-after)
-      (emacsvox--advice-consult-buffer-other-window-after))
-    (should (equal (nreverse events) '(open-object mode-line)))))
 
 (defun emacsvox-test--consult-command (command keys &optional prefix)
   "Run COMMAND with KEYS for its prompt and optional PREFIX."
@@ -49,6 +38,42 @@
           (cadr out))))
     (should (= 1 (length results)))
     (car results)))
+
+(ert-deftest emacsvox-consult-graphical-open-reads-the-selected-buffer-once ()
+  "Report the destination after Return, including commands that call consult-buffer."
+  (skip-unless (display-graphic-p))
+  (ert-with-temp-directory directory
+    (save-window-excursion
+      (let* ((default-directory (file-name-as-directory directory))
+             (file (expand-file-name "BlueAlbum.txt" directory))
+             (recentf-list (list file))
+             (consult-buffer-sources '(consult-source-buffer))
+             (consult-project-buffer-sources '(consult-source-project-buffer))
+             (consult-project-function (lambda (&optional _prompt) default-directory))
+             (source (current-buffer)))
+        (with-temp-file file (insert "Unrelated line\n"))
+        (let ((target (find-file-noselect file)))
+          (unwind-protect
+              (progn
+                (with-current-buffer target (setq-local header-line-format "Garden notes"))
+                (dolist (command '(consult-buffer consult-project-buffer
+                                   consult-buffer-other-window consult-recent-file))
+                  (switch-to-buffer source)
+                  (let* ((keys (if (eq command 'consult-recent-file) "TAB RET"
+                                 "B l u e A l b u m . t x t RET"))
+                         (out (emacsvox-test--consult-command command keys))
+                         (wire (car out))
+                         (final (car (last (split-string wire "/close-object\\.")))))
+                    (should (eq target (window-buffer)))
+                    (should (= 2 (length (split-string final "/open-object\\."))))
+                    (should (= 2 (length (split-string final "BlueAlbum\\.txt"))))
+                    (should (string-search "Garden notes" final))
+                    (should (< (string-search "BlueAlbum.txt" final)
+                               (string-search "Garden notes" final)))
+                    (should (eq 'consult
+                                (plist-get (emacsvox-aural-concrete-plan-context
+                                            (car (last (cadr out)))) :module))))))
+            (kill-buffer target)))))))
 
 (ert-deftest emacsvox-consult-graphical-buffer-choices-keep-title-masks ()
   "Tab completes the real buffer name and reads the public part of the choice."
