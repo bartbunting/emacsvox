@@ -643,38 +643,31 @@ Destination-specific feedback owns activation that changes buffers."
 Optional interactive prefix specifies how many levels to go up from current
 widget before summarizing."
   (interactive "P")
-  (let ((widget (widget-at (point))))
-    (when(and widget  level)
-      (cl-loop for i from 1 to level
-               do
-               (setq widget (widget-get  widget :parent))))
-    (cond
-     (widget (emacsvox-widget-summarize widget))
-     (t (message "No widget under point")))))
+  (let ((widget (widget-at (point)))
+        (steps (if level (prefix-numeric-value level) 0)))
+    (while (and widget (> steps 0))
+      (setq widget (widget-get widget :parent))
+      (cl-decf steps))
+    (if widget (emacsvox-widget-summarize widget)
+      (message "No widget under point"))))
 
 (defun emacsvox-widget-browse-widget-interactively ()
   "Allows you to browse a widget"
   (interactive)
-  (let ((level nil)
-        (key nil)
+  (let ((level 0)
         (continue t))
     (emacsvox-widget-summarize-widget-under-point)
-    (while  continue
-      (setq key (read-char))
-      (cond
-       ((= key ?q) (setq continue nil)
-        (message "exiting widget browser"))
-       ((= key ?.) nil)
-       ((= key ?u)
-        (if (numberp level)
-            (cl-incf level)
-          (setq level 1)))
-       ((= key ?d)
-        (if (> level  0)
-            (cl-decf level)
-          (message "Leaf widget")))
-       (t (read-key-sequence "Press any key to continue")))
-      (emacsvox-widget-summarize-widget-under-point level))))
+    (while continue
+      (pcase (read-char)
+        (?q (setq continue nil)
+            (message "exiting widget browser"))
+        (?u (emacsvox-widget-summarize-widget-under-point (cl-incf level)))
+        (?d (if (zerop level)
+                (message "Leaf widget")
+              (emacsvox-widget-summarize-widget-under-point (cl-decf level))))
+        (key
+         (unless (eq key ?.) (read-key-sequence "Press any key to continue"))
+         (emacsvox-widget-summarize-widget-under-point level))))))
 
 ;;;  work around widget problems
 

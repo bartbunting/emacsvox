@@ -720,5 +720,45 @@
         (should (eq 'voice-animate (get-text-property 0 'personality spoken)))
         (should (eq 'voice-lighten (get-text-property 12 'personality spoken)))))))
 
+(ert-deftest emacsvox-widget-review-interprets-raw-prefixes ()
+  "Compare numerical and raw prefix forms on a nested field."
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (let* ((first (widget-create
+                   '(group :tag "Market"
+                           (group :tag "Produce"
+                                  (group :tag "Basket"
+                                         (group :tag "Fruit" (editable-field :tag "Name")))))
+                   :value '(((("Pears"))))))
+           (field first)
+           (cmd 'emacsvox-widget-summarize-widget-under-point))
+      (widget-setup)
+      (dotimes (_ 4) (setq field (car (widget-get field :children))))
+      (goto-char (widget-field-start field))
+      (dolist (prefix '(nil - -1 0 1))
+        (let ((wire (car (emacsvox-test--command-output cmd prefix))))
+          (should (string-search (if (eq prefix 1) "Fruit" "Name") wire))
+          (should (string-search "Pears" wire))))
+      (dolist (prefix '(4 (4)))
+        (should (string-search "Market" (car (emacsvox-test--command-output cmd prefix)))))
+      (should (eq field (widget-at))))))
+
+(ert-deftest emacsvox-widget-browser-stops-at-the-leaf-and-on-exit ()
+  "Follow real browser keys without replaying a field over its boundary."
+  (skip-unless (display-graphic-p))
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (let ((emacsvox-speak-messages t)
+          (group (widget-create '(group :tag "Fruit" (editable-field :tag "Name"))
+                                :value '("Pears"))))
+      (widget-setup)
+      (goto-char (widget-field-start (car (widget-get group :children))))
+      (let* ((unread-command-events (append (kbd "d u d . q") '(7)))
+             (wire (car (emacsvox-test--command-output
+                         'emacsvox-widget-browse-widget-interactively))))
+        (should (string-match-p "Name\\(?:.\\|\n\\)*Leaf widget\\(?:.\\|\n\\)*Fruit" wire))
+        (should (= 3 (1- (length (split-string wire "Name")))))
+        (should (string-search "exiting widget browser" wire))))))
+
 (provide 'emacsvox-widget-tests)
 ;;; emacsvox-widget-tests.el ends here
