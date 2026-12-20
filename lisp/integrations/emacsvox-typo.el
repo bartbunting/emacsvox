@@ -47,23 +47,61 @@
     typo-cycle-right-single-quotation-mark typo-cycle-spaces)
   "Current Typo commands that receive native advice.")
 
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-last-message)
+(declare-function emacsvox--protect-logged-message "emacsvox-advice-messages")
+
+(defun emacsvox-typo--cycle-around (original &rest args)
+  "Keep a protected character out of Typo's cycling hint during ORIGINAL."
+  (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+         (emacsvox--message-presenter
+          (lambda (arguments result)
+            (cond
+             ((and (stringp result)
+                   (equal (car arguments) "(Inserted %s; type %s for other options)")
+                   (emacsvox-aural--password-at-p (1- (point)) (point)))
+              ;; Both the character name and the repeat key identify the input.
+              (when message-log-max
+                (emacsvox--protect-logged-message (propertize result 'secret t)))
+              t)
+             (outer (funcall outer arguments result))))))
+    (apply original args)))
+
+(defun emacsvox-typo--around (target original args)
+  "Echo the character from TARGET once when ORIGINAL edits text with ARGS."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let* ((tick (buffer-chars-modified-tick))
+           (previous (bound-and-true-p emacsvox-last-message))
+           delegated
+           (post-self-insert-hook
+            (cons (lambda () (setq delegated t)) post-self-insert-hook)))
+      (prog1 (apply original args)
+        (unless (or delegated (= tick (buffer-chars-modified-tick))
+                    ;; The spoken hint already named the final choice.
+                    (and (not (eq previous (bound-and-true-p emacsvox-last-message)))
+                         (stringp emacsvox-last-message)
+                         (string-prefix-p "(Inserted " emacsvox-last-message)))
+          (let ((last-command-event (preceding-char)))
+            (emacsvox-post-self-insert-hook)))))))
+
 (dolist (target emacsvox-typo--advice-targets)
   (let ((advice-function
-         (intern (format "emacsvox--advice-%s-after" target))))
+         (intern (format "emacsvox--advice-%s-around" target))))
     (eval
-     `(defun ,advice-function (&rest _)
-        ,(format "Speak the character inserted by `%s'." target)
-        (when (ems-interactive-p ',target)
-          (emacsvox-speak-this-char (preceding-char)))))))
+     `(defun ,advice-function (original &rest args)
+        ,(format "Echo the edit made by `%s'." target)
+        (emacsvox-typo--around ',target original args)))))
 
 (defun emacsvox-typo--install-advice ()
   "Install native advice after Typo loads."
+  (when (and (fboundp 'typo-insert-cycle)
+             (not (advice-member-p #'emacsvox-typo--cycle-around 'typo-insert-cycle)))
+    (advice-add 'typo-insert-cycle :around #'emacsvox-typo--cycle-around))
   (dolist (target emacsvox-typo--advice-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (when (and (fboundp target)
-                 (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox)))))))
+    (let ((function (intern (format "emacsvox--advice-%s-around" target))))
+      (when (and (fboundp target) (not (advice-member-p function target)))
+        (advice-add target :around function '((name . emacsvox)))))))
 
 (with-eval-after-load 'typo
   (emacsvox-typo--install-advice))
