@@ -103,6 +103,44 @@ characters so escapes and repeated words keep their own marks."
             (setq from at)))
         copy)))))
 
+(defun emacsvox-marginalia--nested-values (value label)
+  "Restore speech marks on strings printed inside VALUE in LABEL.
+The printer puts text before its properties, which can be cut off.
+Follow the printed order so equally named items stay distinct.
+Bound list traversal by Marginalia's print limits, including cycles."
+  (let ((pos 0) (limit marginalia-field-width) path)
+    (cl-labels
+        ((visit
+          (part depth)
+          (cond
+           ((>= pos (length label)) nil)
+           ((and (stringp part) (or (text-properties-at 0 part) (next-property-change 0 part)))
+            (let* ((size (length part))
+                   (quoted (emacsvox-marginalia--quoted part size))
+                   (at (string-search (concat "#(" quoted) label pos)))
+              (when at
+                (let* ((start (+ at 2))
+                       (end (+ start (length quoted)))
+                       (text (substring label start end))
+                       ;; Only top-level strings are clipped before printing.
+                       (marginalia-field-width size)
+                       (copy (emacsvox-marginalia--string-value part text)))
+                  (unless (eq text copy)
+                    (setq label (concat (substring label 0 start) copy (substring label end))))
+                  (setq pos (or (string-search "#(\"" label end) (length label)))))))
+           ((and (consp part) (< depth 3))
+            (let ((left limit))
+              (while (and (> left 0) (consp part))
+                (visit (car part) (1+ depth))
+                (setq left (1- left) part (cdr part)))
+              (unless (listp part) (visit part (1+ depth)))))
+           ((and (vectorp part) (not (memq part path)))
+            (push part path)
+            (dotimes (i (min limit (length part))) (visit (aref part i) (1+ depth)))
+            (pop path)))))
+      (visit value 0))
+    label))
+
 (defun emacsvox-marginalia--variable-value (original symbol)
   "Protect the value of SYMBOL in speech, keeping ORIGINAL's visible text."
   (let ((label (funcall original symbol)))
@@ -117,6 +155,8 @@ characters so escapes and repeated words keep their own marks."
          ((and (stringp value) (eq (get-text-property 0 'face label) 'marginalia-string)
                (or (text-properties-at 0 value) (next-property-change 0 value)))
           (emacsvox-marginalia--string-value value label))
+         ((and (or (consp value) (vectorp value)) (string-search "#(\"" label))
+          (emacsvox-marginalia--nested-values value label))
          (t label))))))
 
 ;;;  Advice Interactive Commands:

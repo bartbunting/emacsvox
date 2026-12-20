@@ -136,5 +136,34 @@
     (should (eq 'inaudible (get-text-property (string-search "Pear" label) 'personality label)))
     (should (string-suffix-p "Pear hidden password\"" (emacsvox-aural--feedback-copy label)))))
 
+(ert-deftest emacsvox-marginalia-graphical-variable-rows-protect-nested-values ()
+  "Review lists and vectors that print the string before its text properties."
+  (skip-unless (display-graphic-p))
+  (let ((item (concat "Red " (propertize "Oranges" 'secret t))))
+    (dolist (value (list (list item) (vector item) (list (cons 'a item))))
+      (let* ((emacsvox-test--marginalia-label value)
+             (out (emacsvox-test--marginalia-row 'emacsvox-test--marginalia-label)))
+        ;; A narrow window can clip the last letters on the dotted pair.
+        (should (string-search "Orang" (car out)))
+        (should (string-search "Red" (cadr out)))
+        (should (string-search "hidden password" (cadr out)))
+        (dolist (part (cdr out))
+          (should-not (string-search "Orang" (format "%S" part))))))))
+
+(ert-deftest emacsvox-marginalia-printed-values-follow-order-and-cutoffs ()
+  "Only mask the protected occurrence, including with repeated strings."
+  (let* ((visible (propertize "Pear" 'invisible t))
+         (private (propertize "Pear" 'secret t))
+         (emacsvox-test--marginalia-label (list visible private visible))
+         (sym 'emacsvox-test--marginalia-label)
+         (text (emacsvox-aural--feedback-copy (marginalia--variable-value sym))))
+    (should (= 3 (length (split-string text "Pear"))))
+    (should (string-search "hidden password" text (string-search "Pear" text)))
+    (should (string-search "Pear" text (string-search "hidden password" text)))
+    (let* ((marginalia-field-width 1)
+           (short (emacsvox-aural--feedback-copy (marginalia--variable-value sym))))
+      (should (string-search "Pear" short))
+      (should-not (string-search "hidden" short)))))
+
 (provide 'emacsvox-marginalia-tests)
 ;;; emacsvox-marginalia-tests.el ends here
