@@ -591,7 +591,6 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
       (when (eq action 'submit) (emacsvox-eat--interrupt-for-submit))
       (let ((activity (plist-get emacsvox-eat--screen-snapshot :activity)))
         (unless (and (not emacsvox-eat--secure-input-active-p) (emacsvox-eat--foreground-p)
-                     (emacsvox-eat--following-live-p)
                      (eq (emacsvox-eat--activity-key activity event action direction count) 'edit)
                      (or (plist-get activity :direct) (emacsvox-eat--alternate-editing-p))
                      (not action) (characterp event) (>= event 32)

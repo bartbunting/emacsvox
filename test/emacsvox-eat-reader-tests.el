@@ -388,6 +388,25 @@
     (plist-put view :styles (list (list start (+ start 10) style)
                                   (list (+ start 10) end style)))))
 
+(ert-deftest emacsvox-eat-top-reader-requires-interactive-display ()
+  "Leave batch listings, clipped headings and uncertain areas unclaimed."
+  (let* ((rows '("top - 01:23:45 up 2 days" "Threads: 1 total, 1 running"
+                 "    PID  %CPU %MEM COMMAND" "     42 124,5  0,4 /bin/job arg"))
+         (screen (emacsvox-eat-reader-test--view rows))
+         (area (emacsvox-eat--application-area screen)))
+    (setf (plist-get screen :alternate-screen) nil)
+    (should-not (emacsvox-eat--top-display screen area nil))
+    (setf (plist-get screen :cursor-type) :invisible)
+    (let ((activity (emacsvox-eat--top-display screen area nil)))
+      (should (equal (emacsvox-eat--top-result nil activity 'open)
+                     "Top, 1 thread, 1 running. job, PID 42, CPU 124,5 percent, memory 0,4 percent"))
+      (should-not (string-search "arg" (prin1-to-string activity))))
+    (dolist (replacement '((0 "host$ top -b") (1 "unrelated") (2 "    PID  %CPU %MEM COMM")))
+      (let ((lines (copy-sequence rows)))
+        (setf (nth (car replacement) lines) (cadr replacement))
+        (should-not (emacsvox-eat--top-display (plist-put (copy-sequence screen) :rows lines) area nil))))
+    (should-not (emacsvox-eat--top-display screen (plist-put area :layout '((uncertain))) nil))))
+
 (ert-deftest emacsvox-eat-htop-reader-uses-rendered-columns ()
   "Read a coloured row across style runs. Never retain the argument in focus."
   (dolist (header '("    PID+ CPU% MEM% Command" "    PID  CPU%▽MEM% Command"
@@ -398,7 +417,7 @@
       (should (equal (emacsvox-eat--htop-result nil activity 'open)
                      "app, PID 123, CPU 124.5 percent, memory 0.4 percent"))
       (should-not (string-search "payload" (prin1-to-string activity)))
-      (should (equal (plist-get (emacsvox-eat--htop-describe activity screen) :rows)
+      (should (equal (plist-get (emacsvox-eat--process-describe activity screen) :rows)
                      '("/bin/app payload, PID 123, CPU 124.5 percent, memory 0.4 percent"))))))
 
 (ert-deftest emacsvox-eat-htop-reader-tree-command ()
@@ -409,14 +428,14 @@
                     (concat "    123 124.5  0.4 " prefix "/bin/app data") t))
            (process (emacsvox-eat--htop-display screen (emacsvox-eat--application-area screen) nil)))
       (should (equal (plist-get process :name) "app"))
-      (should (equal (plist-get (emacsvox-eat--htop-describe process screen) :rows)
+      (should (equal (plist-get (emacsvox-eat--process-describe process screen) :rows)
                      '("/bin/app data, PID 123, CPU 124.5 percent, memory 0.4 percent")))))
   (dolist (prefix '("│  │" "   └" "│  ├─" "   `- " "|  |    "))
     (let* ((screen (emacsvox-eat-reader-test--process-list
                     "    PID  CPU% MEM% Command" (concat "    123 124.5  0.4 " prefix) t))
            (process (emacsvox-eat--htop-display screen (emacsvox-eat--application-area screen) nil)))
       (should (plist-get process :incomplete))
-      (should-not (emacsvox-eat--htop-describe process screen))))
+      (should-not (emacsvox-eat--process-describe process screen))))
   (let* ((screen (emacsvox-eat-reader-test--process-list
                   "    PID  CPU% MEM% Command" "    123 124.5  0.4 ├─ argument"))
          (process (emacsvox-eat--htop-display screen (emacsvox-eat--application-area screen) nil)))
@@ -443,7 +462,7 @@
       (let ((activity (emacsvox-eat--htop-display screen (emacsvox-eat--application-area screen) nil)))
         (should (plist-get activity :incomplete))
         (should-not (emacsvox-eat--htop-result nil activity 'open))
-        (should-not (emacsvox-eat--htop-describe activity screen))))))
+        (should-not (emacsvox-eat--process-describe activity screen))))))
 
 (ert-deftest emacsvox-eat-htop-reader-confirms-the-view ()
   "A command name, table header or status line alone cannot establish focus."

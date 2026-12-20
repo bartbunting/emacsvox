@@ -88,6 +88,12 @@ When Emacsvox recognises the pager, it reads the visible page.
 Press ~RET~ for one more line, ~SPC~ for the next page or ~q~ to quit.
 Press ~C-e q b~ to hear the active page, pane or question again.
 
+Run =top= on GNU/Linux to hear the task counts and first visible
+process. Press Down to scroll by one row and hear the process now at
+the top. In =htop= the arrows move a highlight, and you hear the
+selected process. Both programs stay quiet during automatic refreshes.
+Press ~C-e q b~ for the visible command and figures or ~q~ to quit.
+
 In tmux, split with ~C-b "~ (double quote) and move to the next pane
 with ~C-b o~. Listen for the position and window name. Press ~C-e q w~
 to check the layout and the selected pane. Recognition depends on

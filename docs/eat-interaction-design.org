@@ -6,7 +6,7 @@
 
 The goal is equivalent speech in ordinary EAT, tmux and GNU Screen.
 The Terminal profile follows shells, interactive Python and psql,
-=less=, =fzf=, =htop=, Midnight Commander, =alsamixer=, dialogue
+=less=, =fzf=, =top=, =htop=, Midnight Commander, =alsamixer=, dialogue
 controls and Git staging questions.
 Each uses the active area in a recognised window, including split
 and nested layouts.
@@ -18,8 +18,9 @@ Editing and output have independent
 Down in a pager should read the line that came into view. Down in an
 editor should read the line under the cursor. Down in a menu should read the
 selected choice, even if the cursor never moves. Down on a volume
-control should read the new level. In a process list it should read
-the newly selected process, even if the list keeps refreshing.
+control should read the new level. In =htop= it should read the
+newly selected process. In =top= it should read the first visible
+process after the list scrolls.
 
 The profile interprets the interaction. All profiles share display
 bounds, safety checks, review and the usual ways of speaking results.
@@ -853,6 +854,23 @@ Opening frozen review can briefly clip the function keys. When the same
 control redraws after the resize, resume navigation on the next key.
 Discard the old movement and row positions. On exit, confirm the exact
 prompt on the main screen before reading it.
+
+* Scroll the process list in top
+
+Linux [[https://man7.org/linux/man-pages/man1/top.1.html][top]] usually redraws the main screen. Recognise the hidden
+cursor, clock, task or thread counts and table headings together at
+the start of the active area. A printed listing with a visible cursor
+remains ordinary output. Read the counts and first visible process
+on entry. If the count is zero, read just the counts. Wait for a
+partially drawn first row even if the next process is visible.
+
+The [[file:../lisp/terminal/emacsvox-eat-htop.el][two process readers]] share column measurements, spoken fields and
+explicit review of visible arguments. Each defines its own evidence
+for movement. In =top=, a scroll can bring the same PID back to the
+first row as the table sorts. Read that row once after a delivered
+scroll key and a fresh observation. A repaint already waiting to be
+spoken when the key arrived cannot confirm the result. Refreshes
+alone stay quiet.
 
 * Follow files in Midnight Commander
 

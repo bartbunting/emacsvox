@@ -112,8 +112,12 @@
            :explanations ((mixer-control . "Control selected for speech")))
     (htop :label "htop" :reason process-selection :prompt-only t
           :observe emacsvox-eat--htop-display :key emacsvox-eat--htop-key
-          :result emacsvox-eat--htop-result :describe emacsvox-eat--htop-describe
+          :result emacsvox-eat--htop-result :describe emacsvox-eat--process-describe
           :explanations ((process-selection . "Selected process confirmed")))
+    (top :label "top" :reason process-table :prompt-only t
+         :observe emacsvox-eat--top-display :key emacsvox-eat--top-key
+         :result emacsvox-eat--top-result :describe emacsvox-eat--process-describe
+         :explanations ((process-table . "Process table confirmed")))
     (mc :label "Midnight Commander" :reason file-selection :prompt-only t :field-feedback t
         :observe emacsvox-eat--mc-display :key emacsvox-eat--mc-key
         :result emacsvox-eat--mc-result :describe emacsvox-eat--mc-describe
@@ -408,21 +412,28 @@ Release the input field when a child takes over or the caller exits."
 (defun emacsvox-eat--activity-key (activity event action direction count)
   "Classify COUNT copies of EVENT with ACTION and DIRECTION in ACTIVITY."
   (let* ((method (emacsvox-eat--reader-property activity :key))
-         (operation (and method (funcall method activity event action direction))))
+         (operation (and method (funcall method activity event action direction)))
+         (navigation (memq operation '(move cancel))))
     ;; Sending can run timers. Stop the old result before it can interrupt
     ;; this key, but defer the new action until delivery succeeds.
     (emacsvox-eat--cancel-activity-action)
-    (when operation
+    ;; After line review, sending the first arrow can restore the live
+    ;; cursor. Check navigation on delivery. Field edits need live input
+    ;; before the key so we can compare the field with its previous value.
+    (when (and operation (or navigation (emacsvox-eat--following-live-p)))
       (emacsvox-eat--stage-input
-       #'emacsvox-eat--begin-activity-action (list activity operation :edit action :count count)
-       (when-let* (((memq operation '(move cancel)))
-                   (token (plist-get activity :selection-token)))
+       (lambda ()
+         (when (or (not navigation)
+                   (and (not emacsvox-eat--secure-input-active-p)
+                        (emacsvox-eat--automatic-eligible-p)))
+           (emacsvox-eat--begin-activity-action activity operation :edit action :count count)))
+       nil
+       (when-let* ((navigation) (token (plist-get activity :selection-token)))
          (lambda ()
            (and (not emacsvox-eat--interaction-interrupted)
-                (emacsvox-eat--automatic-eligible-p)
                 (eq token (plist-get (emacsvox-eat--capturing-activity emacsvox-eat--screen-snapshot)
-                                     :selection-token)))))))
-    operation))
+                                     :selection-token))))))
+      operation)))
 
 (defun emacsvox-eat--commit-submission (screen prompt input &optional echo-pending)
   "Begin the reply to a delivered command in SCREEN.

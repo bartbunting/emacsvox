@@ -169,6 +169,39 @@ between Vim and a shell in different tmux panes. A check with
 =ghostel-use-native-pty= disabled exercised the Emacs process path
 locally. No remote host was involved.
 
+** Following process lists
+
+The same [[file:../../lisp/terminal/emacsvox-eat-htop.el][process table code]] read Linux =top= from procps 4.0.4 and
+=htop= 3.4.1 in both terminals. In =top= the first process follows
+the scroll position. In =htop= the highlight identifies the selected
+process. Neither reader needs access to the process table on the host.
+
+Plain =top= ran in 58 rows at 210 columns in EAT and 211 in Ghostel.
+Each opening, scroll and active review reported the PID visible just
+below the headings. This included Down, Up, End, Home, Page Down and
+Page Up. Sorting sometimes kept the same PID first even as the list
+scrolled. Timed refreshes alone stayed quiet. In separate tmux and
+GNU Screen runs, sorting 20 test processes by PID gave a repeatable
+sequence for two Down keys and one Up. Opening frozen review briefly
+resized the list. Closing review and quitting still produced the
+original prompt.
+
+The [[file:../../test/emacsvox-eat-htop-tests.el][process replays]] also cover a refresh that arrived before Down
+but settled afterwards. Speech waits for a newer observation. The
+character mode checks used ~c~ in =top= to display the command line.
+~C-e q b~ then read the same visible arguments in live and frozen
+review. A filter matching no processes produced the zero counts.
+Batch output from =top -b= remained ordinary shell output. All 52
+process and count readings across these compiled =top= runs reached
+Omnivox, produced speech frames and completed on the null device.
+
+In a separate check, Up in line mode moved point in Emacs. After
+~C-c C-j~, the first Down scrolled =top= in both terminals. EAT
+restored the live cursor while sending Down. Checking the cursor
+after delivery allowed that result through while keeping speech quiet
+when point stayed in scrollback. The split tmux check switched away
+from the running list, returned to the bottom pane and scrolled again.
+
 ** Replaying application screens
 
 Four existing EAT scenarios also ran through Ghostel's native
@@ -221,11 +254,12 @@ directories. Run this from the repository root with current byte-code.
   -f ert-run-tests-batch-and-exit
 #+end_src
 
-Both native tests passed on Emacs 30.2 and 31.0.90. They use Ghostel's
+All three native tests passed on Emacs 30.2 and 31.0.90. They use Ghostel's
 process-free terminal and disable module installation. The first
 checks key encoding, literal Control-e, shell marks, synchronised
 output, a hidden cursor, review, resize, line mode and buffer reuse.
 The second checks the first finder result and movement with Up.
+The third follows =top= through the opening, an idle refresh and Down.
 Repeat the keyboard checks when changing the redraw or input path.
 
 * Integration opportunities
@@ -278,9 +312,12 @@ to an already painted frame.
    history without submitting anything.
 2. Run =less /etc/services=. Press ~RET~, ~SPC~, then ~q~.
    Listen for the one new line and the new page without the footer.
-3. In a disposable tmux session, split with ~C-b "~. Switch with
+3. Run =top= and listen for the counts and first process. Wait
+   through a refresh, then press Down and Up. Check the first
+   visible process with ~C-e q b~ and quit with ~q~.
+4. In a disposable tmux session, split with ~C-b "~. Switch with
    ~C-b o~ and check ~C-e q w~. Open Vim in one pane and listen for
    the change between Shell and Vim when switching panes.
-4. Open ~C-e S~, check the shared menu name and leave with ~q~.
+5. Open ~C-e S~, check the shared menu name and leave with ~q~.
    Check the same controls in EAT. Use Save only to change the
    defaults for both packages.

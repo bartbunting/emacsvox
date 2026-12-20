@@ -122,6 +122,31 @@
         (should-not (plist-get current :parent))
         (should (= 2 (emacsvox-eat--stable-selection-since '(:operation open) current)))))))
 
+(ert-deftest emacsvox-eat-lifecycle-move-needs-a-redraw ()
+  "The pre-key display cannot confirm a move, even to a list boundary."
+  (let* ((view (emacsvox-eat-lifecycle-test--view 6))
+         (reading '(:kind table :selection-id 7))
+         (history (emacsvox-eat--control-history view view nil nil 10 1))
+         (before (plist-get (emacsvox-eat--control-transition history reading 10) :activity))
+         (action (list :operation 'move :before before))
+         (next (emacsvox-eat--control-history view view before action 11 1))
+         (after (plist-get (emacsvox-eat--control-transition next reading 11) :activity)))
+    (should (eq 'waiting (plist-get (emacsvox-eat--selection-outcome action before) :outcome)))
+    (should-not (emacsvox-eat--selection-outcome action after))))
+
+(ert-deftest emacsvox-eat-lifecycle-resize-stays-on-same-screen ()
+  "A main screen resize can retain a prompt, but entering another screen cannot."
+  (let* ((full (plist-put (emacsvox-eat-lifecycle-test--view 8) :alternate-screen nil))
+         (short (plist-put (emacsvox-eat-lifecycle-test--view 5) :alternate-screen nil))
+         (other (emacsvox-eat-lifecycle-test--view 5))
+         (prior (list :kind 'table :direct t :area (emacsvox-eat--application-area full)
+                      :parent '(:prompt "lab$ " :row 1 :fingerprint "old")))
+         (resize (emacsvox-eat--control-history full short prior nil 10 1))
+         (hint (plist-get resize :hint)))
+    (should (equal (plist-get hint :parent) '(:prompt "lab$ ")))
+    (should-not (plist-get (emacsvox-eat--control-history full other prior nil 10 1) :hint))
+    (should-not (plist-get (emacsvox-eat--control-history other full prior nil 10 1) :hint))))
+
 (ert-deftest emacsvox-eat-lifecycle-direct-resize ()
   "Keep only the prompt while an application redraws at a new size."
   (let* ((full (emacsvox-eat-lifecycle-test--view 8))

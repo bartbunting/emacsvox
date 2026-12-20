@@ -116,5 +116,31 @@
           (should (equal (reverse speech) '("alpha, 2 matches" "beta")))
           (ghostel-end-terminal))))))
 
+(ert-deftest emacsvox-ghostel-native-top ()
+  "Follow top on the main grid without reading the whole changing screen."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((emacsvox-eat-autospeak t) (emacsvox-eat-verbosity 'normal) speech)
+        (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                   (lambda (text &rest _) (push text speech))))
+          (ghostel-make-terminal (current-buffer) :size '(48 . 6) :send #'ignore)
+          (emacsvox-ghostel-test--render "host$ top")
+          (execute-kbd-macro (kbd "RET"))
+          (setq speech nil)
+          (emacsvox-ghostel-test--render
+           (concat "\r\n\e[?25l\e[Htop - 09:18:24 up 2 days\e[K\r\n"
+                   "Tasks: 30 total, 1 running\r\n\r\n"
+                   "\e[7m    PID  %CPU %MEM COMMAND\e[m\r\n"
+                   "     42 124.5  0.4 /bin/one arg\r\n     26   1.2  0.5 two"))
+          (should (equal speech '("Top, 30 tasks, 1 running. one, PID 42, CPU 124.5 percent, memory 0.4 percent")))
+          (setq speech nil)
+          (emacsvox-ghostel-test--render "\e[5;1H     42   4.3  0.4 /bin/one arg\e[6;1H")
+          (should-not speech)
+          (execute-kbd-macro (kbd "<down>"))
+          (emacsvox-ghostel-test--render "\e[5;1H     26   1.2  0.5 two\e[K\e[6;1H\e[K")
+          (should (equal speech '("two, PID 26, CPU 1.2 percent, memory 0.5 percent")))
+          (ghostel-end-terminal))))))
+
 (provide 'emacsvox-ghostel-native)
 ;;; emacsvox-ghostel-native.el ends here

@@ -242,7 +242,7 @@ This chapter documents a total of 1792 commands and 279 options.
 * emacsvox-eat-finder:: Read the current EAT finder selection.
 * emacsvox-eat-focus:: EAT focus inference and navigation feedback.
 * emacsvox-eat-gnu-screen:: Follow GNU Screen controls in EAT.
-* emacsvox-eat-htop:: Follow the selected process in EAT.
+* emacsvox-eat-htop:: Read top and htop process tables.
 * emacsvox-eat-input:: EAT interactive input feedback.
 * emacsvox-eat-installation:: Check managed EAT packages.
 * emacsvox-eat-interaction:: Coordinate terminal interactions.
@@ -10016,7 +10016,7 @@ Lifecycle checks selection changes, resizes and returns to a caller.
 Render collects marked prompts and ordinary output.  Shell compares
 visible replies.  Both use the prompt, question and output helpers.
 Repl identifies interactive Python and psql fields from visible input.
-The pager, finder, mixer, htop, Midnight Commander, dialogue and patch
+The pager, finder, mixer, process, Midnight Commander, dialogue and patch
 readers supply results and review content.  Vim and Nano each load
 their display detector before the command interpreter.  They share
 text comparisons, input deadlines and editor feedback.
@@ -10345,9 +10345,9 @@ Commands arrive through EAT.  Never send input or query a server.
 @node emacsvox-eat-htop
 @section emacsvox-eat-htop
 
-The process cursor is a rendered highlight. The terminal cursor is
-hidden and the order and measurements can change on every refresh.
-Read the displayed columns without querying processes on either host.
+htop highlights one process. In top, scrolling changes the first
+visible process. Both tables can reorder on a timer. Read their
+displayed columns without querying processes on either host.
 
 @node emacsvox-eat-input
 @section emacsvox-eat-input
@@ -30634,6 +30634,7 @@ Stop  speech on notification stream.
 @item C-e d =
 @kindex C-e d =
 @end table
+
 @findex tts-rate-adjust
 
 @format
