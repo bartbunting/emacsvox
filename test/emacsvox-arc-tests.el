@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'arc-mode)
 
 (let ((module
@@ -115,6 +116,80 @@
                        '("two words.txt" "File: two words.txt" "Size: 5"
                          "Modified on 4-Mar-2020 05:06:00"
                          "Permissions -rw-r--r--")))))))
+
+(defun emacsvox-test--arc-listing (&rest names)
+  "Set up an Archive listing in the current buffer with NAMES."
+  (setq major-mode 'archive-mode)
+  (use-local-map archive-mode-map)
+  (setq-local archive-files
+              (archive--summarize-descs
+               (mapcar (lambda (name)
+                         (archive--file-desc name name #o644 5 "4-Mar-2020 05:06:00"))
+                       names)))
+  (goto-char archive-file-list-start))
+
+(ert-deftest emacsvox-arc-read-the-displayed-name-with-its-speech-marks ()
+  "Compare motion and explicit inspection with the selected archive member."
+  (dolist (kind '(secret overlay mute emphasis))
+    (with-temp-buffer
+      (let ((emacsvox-speak-messages nil)
+            (archive-hidden-columns '(Mode Date&Time))
+            (name "Red Citrus Pie"))
+        (emacsvox-test--arc-listing "Apple" name)
+        (setq-local voice-lock-mode t)
+        (let* ((end (search-forward "Citrus"))
+               (start (- end 6)))
+          (pcase kind
+            ('secret (put-text-property start end 'secret t))
+            ('overlay (overlay-put (make-overlay start end) 'secret t))
+            ('mute (put-text-property start end 'personality 'inaudible))
+            ('emphasis (put-text-property start end 'personality 'voice-animate))))
+        (goto-char archive-file-list-start)
+        (dolist (key '("n" "."))
+          (ert-info ((format "%s %s" kind key))
+            (pcase-let* ((`(,wire ,plans ,history ,diagnostics)
+                          (emacsvox-test--command-output (key-binding key)))
+                         (runs (emacsvox-aural-presentation-record-runs (car (read history)))))
+              (should (equal name (archive--file-desc-int-file-name (archive-get-descr))))
+              (should (string-search "Red" wire))
+              (should (string-search "Pie" wire))
+              (when (memq kind '(secret overlay))
+                (dolist (text (list history diagnostics))
+                  (should-not (string-search "Citrus" text))))
+              (if (eq kind 'emphasis)
+                  (let ((run (cl-find "Citrus" runs :key #'cadr :test #'equal)))
+                    (should run)
+                    (should (eq 'animate
+                                (emacsvox-aural-concrete-content-voice-request
+                                 (emacsvox-aural-concrete-plan-content (car run))))))
+                (should-not (string-search "Citrus" wire)))
+              (should plans)
+              (dolist (plan plans)
+                (should (equal (emacsvox-aural-concrete-plan-object-id plan)
+                               (list 'arc 'position (line-beginning-position))))))))))))
+
+(ert-deftest emacsvox-arc-revisit-marked-members ()
+  "A member keeps its identity and state when revisited and inspected."
+  (with-temp-buffer
+    (let ((emacsvox-speak-messages nil))
+      (emacsvox-test--arc-listing "Blue" "Green")
+      (dolist (step '(("m" marked) ("d" deletion-flagged) ("u" nil)))
+        (emacsvox-test--command-output (key-binding (car step)))
+        (should (equal "Green" (archive--file-desc-int-file-name (archive-get-descr))))
+        (dolist (key '("p" "z"))
+          (pcase-let* ((`(,wire ,plans ,_ ,_)
+                        (emacsvox-test--command-output (key-binding key)))
+                       (plan (car plans))
+                       (facts (emacsvox-aural-concrete-plan-facts plan)))
+            (should (string-search (if (equal key "p") "Blue" "Size") wire))
+            (should (equal (emacsvox-aural-concrete-plan-object-id plan)
+                           (list 'arc 'position (marker-position archive-file-list-start))))
+            (should (eq (plist-get facts :entry-kind) 'file))
+            (should (equal (plist-get facts :states) (delq nil (list (cadr step)))))
+            (if (equal key "p")
+                (should (memq 'focus-entered (plist-get facts :events)))
+              (should (memq 'entry-inspected (plist-get facts :events)))
+              (should (eq (plist-get facts :entry-inspection-kind) 'size)))))))))
 
 (provide 'emacsvox-arc-tests)
 ;;; emacsvox-arc-tests.el ends here

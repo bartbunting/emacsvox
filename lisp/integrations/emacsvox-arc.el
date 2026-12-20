@@ -35,17 +35,49 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
+(require 'emacsvox-aural-source)
 (require 'arc-mode)
 
 ;;;  Helpers
 
+(defun emacsvox-arc--name (entry)
+  "Keep speech properties on the displayed name of ENTRY.
+The descriptor itself lacks the listing's voices and masks.  Match
+the name from the end so optional fields and wide characters work."
+  (let* ((name (archive--file-desc-int-file-name entry))
+         (end (line-end-position))
+         (start (- end (length name))))
+    (if (and (>= start (line-beginning-position))
+             (equal name (buffer-substring-no-properties start end)))
+        (emacsvox-aural--describe-passwords
+         (emacsvox-aural-source-substring start end))
+      name)))
+
+(defun emacsvox-arc--present (entry text &optional field)
+  "Present TEXT for ENTRY, identifying a requested FIELD on inspection."
+  (let* ((mode (or (archive--file-desc-mode entry) 0))
+         (kind (pcase (logand mode #o170000)
+                 ((or 0 #o100000) 'file)
+                 (#o120000 'symbolic-link)
+                 (_ 'other)))
+         (states (pcase (char-after (line-beginning-position))
+                   (?* '(marked))
+                   (?D '(deletion-flagged)))))
+    (emacsvox-aural-submit
+     (propertize text emacsvox-aural-object-property
+                 (list 'arc 'position (line-beginning-position)))
+     :module 'arc :occasion (if field 'inspection 'navigation)
+     :facts (append
+             (list :role 'filesystem-entry :entry-kind kind
+                   :events (if field '(entry-inspected) '(focus-entered)))
+             (when states (list :states states))
+             (when (and field (not (eq field 'name)))
+               (list :entry-inspection-kind field))))))
+
 (defun emacsvox-archive-speak-line ()
-  "Speak line in archive mode intelligently"
+  "Speak the member at point or the listing line outside a member."
   (if-let* ((entry (archive-get-descr t)))
-      (emacsvox-aural-submit
-       (archive--file-desc-int-file-name entry)
-       :module 'arc :occasion 'navigation
-       :facts '(:role filesystem-entry :events (focus-entered)))
+      (emacsvox-arc--present entry (emacsvox-arc--name entry))
     (emacsvox-speak-line)))
 
 ;;;  fix interactive commands that need fixing 
@@ -163,7 +195,7 @@ first initializing it if necessary."
   (if-let* ((entry (archive-get-descr t)))
       (let* ((value
               (pcase field
-                ('name (archive--file-desc-int-file-name entry))
+                ('name (emacsvox-arc--name entry))
                 ('size (archive--file-desc-size entry))
                 ('modification-time (archive--file-desc-time entry))
                 ('permissions
@@ -180,11 +212,7 @@ first initializing it if necessary."
                         value))))
         (let ((emacsvox-speak-messages nil))
           (message "%s" text))
-        (emacsvox-aural-submit
-         text :module 'arc :occasion 'inspection
-         :facts (append '(:role filesystem-entry :events (entry-inspected))
-                        (unless (eq field 'name)
-                          (list :entry-inspection-kind field)))))
+        (emacsvox-arc--present entry text field))
     (message "No file on this line")))
 
 (defun emacsvox-arc-speak-file-name ()
