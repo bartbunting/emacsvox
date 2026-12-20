@@ -184,6 +184,40 @@
         (should-not (string-search "Pear" (prin1-to-string out)))
         (should-not (string-search "Red" (car out)))))))
 
+(ert-deftest emacsvox-register-filters-preserve-masks-without-carrying-folds ()
+  "Plain text copies keep secrets and leave the original fold at the source."
+  (require 'emacsvox-speak)
+  (emacsvox-test--with-register-output
+    (dolist (command '(copy-to-register append-to-register prepend-to-register))
+      (ert-info ((symbol-name command))
+        (let ((calls 0) (register-separator nil) (register-alist nil))
+          (set-register ?p "Old ")
+          (with-temp-buffer
+            (insert "Fruit Lime Mango Pie")
+            (overlay-put (make-overlay 7 11) 'invisible t)
+            (put-text-property 12 17 'secret t)
+            (setq-local filter-buffer-substring-function
+                        (lambda (start end _delete)
+                          (cl-incf calls)
+                          (buffer-substring-no-properties start end)))
+            (set-mark (point-min))
+            (activate-mark)
+            (emacsvox-test--register-command command ?p))
+          (should (= 1 calls))
+          (should (equal (get-register ?p)
+                         (pcase command
+                           ('copy-to-register "Fruit Lime Mango Pie")
+                           ('append-to-register "Old Fruit Lime Mango Pie")
+                           ('prepend-to-register "Fruit Lime Mango PieOld "))))
+          (with-temp-buffer
+            (let ((out (emacsvox-test--register-command 'insert-register ?p)))
+              (should (equal (buffer-string) (get-register ?p)))
+              (should (string-search "Fruit Lime" (car out)))
+              (should-not (string-search "Mango" (prin1-to-string out)))))
+          (let ((out (emacsvox-test--register-command 'view-register ?p)))
+            (should (string-search "Fruit Lime" (car out)))
+            (should-not (string-search "Mango" (prin1-to-string out)))))))))
+
 (ert-deftest emacsvox-view-register-never-replays-stale-output ()
   "An empty register has no output buffer to read or announce as open."
   (emacsvox-test--with-register-output

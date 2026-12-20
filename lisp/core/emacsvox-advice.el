@@ -1311,7 +1311,8 @@ Pass ARGUMENTS through to the composer."
  'delete-region :around #'emacsvox--advice-delete-region-around
  '((name . emacsvox)))
 
-(dolist (cmd '(kill-region copy-region-as-kill))
+(dolist (cmd '(kill-region copy-region-as-kill
+               copy-to-register append-to-register prepend-to-register))
   (advice-add cmd :around #'emacsvox--advice-protect-kill-around
               '((name . emacsvox-kill-protection))))
 
