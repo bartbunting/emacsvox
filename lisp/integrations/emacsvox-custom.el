@@ -214,9 +214,26 @@ you decline the question or save the settings."
   (forward-line 0)
   (emacsvox-speak-line))
 
+(defun emacsvox-custom--group-heading ()
+  "Find the displayed group heading after any parent links."
+  (when-let* ((widget (cl-find 'custom-group custom-options :key #'widget-type))
+              (sample (widget-get widget :sample-overlay))
+              ((eq (overlay-buffer sample) (current-buffer)))
+              (start (overlay-start sample))
+              ((<= (point-min) start (point-max))))
+    start))
+
 (emacsvox-custom--define-advice Custom-goto-parent :after
-  (emacsvox-icon 'large-movement)
-  (emacsvox-speak-line))
+  ;; Customize restores the calling buffer while the window shows the parent.
+  (unless (eq (current-buffer) (window-buffer))
+    (with-current-buffer (window-buffer)
+      (when (derived-mode-p 'Custom-mode)
+        (save-excursion
+          (when-let* ((start (emacsvox-custom--group-heading))) (goto-char start))
+          (let ((emacsvox-aural-submission-module 'custom))
+            (emacsvox-speak--present-physical-line
+             nil (list (emacsvox-aural-compatibility-icon 'large-movement))
+             (list 'custom 'group (line-beginning-position)))))))))
 
 (emacsvox-custom--define-advice Custom-newline :after
   (emacsvox-icon 'button))

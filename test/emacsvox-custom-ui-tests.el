@@ -305,5 +305,42 @@ With MULTIPLE, display a second option so Customize asks before edits."
       (unintern option obarray)
       (delete-file custom-file))))
 
+(ert-deftest emacsvox-custom-ui-parent-reads-the-group-in-the-window ()
+  "Read the displayed parent once and avoid a false movement at the root."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let* ((parent (intern (downcase (make-temp-name "testgarden"))))
+           (child (intern (downcase (make-temp-name "testherbs"))))
+           (custom-buffer-style 'links)
+           origin destination)
+      (unwind-protect
+          (progn
+            (put parent 'custom-group (list (list child 'custom-group)))
+            (put parent 'group-documentation "Herbs and peppers.")
+            (customize-group child)
+            (setq origin (current-buffer))
+            (let* ((out (emacsvox-test--command-output 'Custom-goto-parent))
+                   (wire (car out)))
+              (setq destination (window-buffer))
+              (should-not (eq origin destination))
+              (should (string-search "Herbs and peppers" wire))
+              (should-not (string-search "Easy Customization" wire))
+              (should (string-search "/large-movement." wire))
+              ;; Building a group can issue progress cues before the heading.
+              (let ((context (emacsvox-aural-concrete-plan-context
+                              (car (last (cadr out))))))
+                (should (eq 'custom (plist-get context :module)))
+                (should (equal (buffer-name destination)
+                               (plist-get context :source-buffer-name)))))
+            (with-current-buffer destination
+              (let ((wire (car (emacsvox-test--command-output 'Custom-goto-parent))))
+                (should (eq (window-buffer) destination))
+                (should-not (string-search "/large-movement." wire))
+                (should-not (string-search "Easy Customization" wire)))))
+        (dolist (buffer (list origin destination))
+          (when (buffer-live-p buffer) (kill-buffer buffer)))
+        (unintern parent obarray)
+        (unintern child obarray)))))
+
 (provide 'emacsvox-custom-ui-tests)
 ;;; emacsvox-custom-ui-tests.el ends here
