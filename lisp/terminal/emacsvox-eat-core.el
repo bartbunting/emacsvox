@@ -58,7 +58,6 @@
 (eval-when-compile  (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-eat-scheduler)
-(eval-when-compile (require 'eat "eat" 'no-error))
 (declare-function eat-term-display-cursor "eat" (terminal))
 (declare-function eat-term-end "eat" (terminal))
 (declare-function eat-term-live-p "eat" (object))
@@ -398,6 +397,14 @@ A process RESET also releases content-free records such as bell timing."
   (setq emacsvox-eat--generation (1+ emacsvox-eat--generation))
   emacsvox-eat--generation)
 
+(defun emacsvox-terminal--bell ()
+  "Record the terminal bell after the emulator handles it.
+A bell can be the entire response to a deletion at the input boundary.
+Do not also echo the character at point."
+  (emacsvox-eat--take-input-echo)
+  (emacsvox-eat--cancel-deletion)
+  (emacsvox-eat--present-bell (emacsvox-eat--retain-bell)))
+
 (defun emacsvox-eat--observe-bell (terminal)
   "Record and, when appropriate, announce a bell from TERMINAL.
 The terminal's original bell callback has already run."
@@ -407,11 +414,7 @@ The terminal's original bell callback has already run."
               ((buffer-live-p buffer)))
     (with-current-buffer buffer
       (when (eq terminal eat-terminal)
-        ;; The bell can be the entire response to a deletion at the
-        ;; input boundary. Do not also echo the character at point.
-        (emacsvox-eat--take-input-echo)
-        (emacsvox-eat--cancel-deletion)
-        (emacsvox-eat--present-bell (emacsvox-eat--retain-bell))))))
+        (emacsvox-terminal--bell)))))
 
 (defun emacsvox-eat--ring-bell (terminal)
   "Preserve TERMINAL's original bell callback, then notify Emacsvox safely."
@@ -558,7 +561,8 @@ Ignore a stale or duplicate exit after another process has become active."
   (dolist (buffer (buffer-list))
     (when (buffer-live-p buffer)
       (with-current-buffer buffer
-        (when (local-variable-p 'emacsvox-eat--generation)
+        (when (and (not emacsvox-terminal--adapter)
+                   (local-variable-p 'emacsvox-eat--generation))
           (emacsvox-eat--advance-generation))))))
 
 (defun emacsvox--advice-eat-reset-before (&rest _)
@@ -598,6 +602,10 @@ use the same protected text, including when inspecting scrollback."
           (emacsvox-eat--redact-concealed-text
            text (emacsvox-eat--style-runs (min start end) (max start end)))
         text))))
+
+(advice-add 'emacsvox-speak--line-condition :around #'emacsvox-eat--line-condition)
+(advice-add 'emacsvox-aural--password-at-p :after-until #'emacsvox-eat--concealed-character-p)
+(advice-add 'emacsvox-aural-source-substring :around #'emacsvox-eat--protect-source)
 
 (defun emacsvox-terminal--setup ()
   "Initialize session and focus tracking for this terminal buffer."

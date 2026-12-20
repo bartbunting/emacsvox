@@ -267,9 +267,11 @@ padding keeps string widths aligned with the rendered terminal columns."
     (list text styles cursor-offset)))
 
 (defun emacsvox-eat--rendered-cursor-end (cursor)
-  "Return the buffer position after the text preceding EAT's CURSOR.
-At a pending wrap the integer cursor still points at the last cell."
-  (if (integerp cursor) (1+ cursor) (marker-position cursor)))
+  "Return the buffer position after the text preceding CURSOR.
+Only EAT uses an integer for a pending wrap on the last cell."
+  (cond ((markerp cursor) (marker-position cursor))
+        (emacsvox-terminal--adapter cursor)
+        (t (1+ cursor))))
 
 (defun emacsvox-eat--visible-output (begin end room)
   "Return (TEXT . TRUNCATED) for at most ROOM visible characters in BEGIN..END.
@@ -474,7 +476,8 @@ OUTER is nil when the application occupies the full captured display."
 (defun emacsvox-eat--review-buffer-for-source ()
   "Find or create the frozen review belonging to this terminal."
   (unless (buffer-live-p emacsvox-eat--review-buffer)
-    (setq emacsvox-eat--review-buffer (generate-new-buffer (format "*EAT Review: %s*" (buffer-name)))))
+    (setq emacsvox-eat--review-buffer
+          (generate-new-buffer (format "*%s Review: %s*" (emacsvox-terminal--name) (buffer-name)))))
   emacsvox-eat--review-buffer)
 
 (defun emacsvox-eat--kill-review-buffer (&optional closing)

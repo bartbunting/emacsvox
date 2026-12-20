@@ -327,6 +327,8 @@ terminal/emacsvox-eat-input.elc \
 terminal/emacsvox-eat-review.elc \
 terminal/emacsvox-eat-installation.elc \
 terminal/emacsvox-eat.elc \
+terminal/emacsvox-ghostel-display.elc \
+terminal/emacsvox-ghostel.elc \
 integrations/emacsvox-embark.elc \
 integrations/emacsvox-ebuku.elc \
 integrations/emacsvox-ediff.elc \
@@ -594,6 +596,9 @@ terminal/emacsvox-eat-review.elc: terminal/emacsvox-eat-core.elc
 terminal/emacsvox-eat.elc: \
 terminal/emacsvox-eat-installation.elc \
 terminal/emacsvox-eat-core.elc terminal/emacsvox-eat-input.elc terminal/emacsvox-eat-review.elc
+terminal/emacsvox-ghostel-display.elc: terminal/emacsvox-eat-render.elc
+terminal/emacsvox-ghostel.elc: terminal/emacsvox-ghostel-display.elc \
+terminal/emacsvox-eat-input.elc terminal/emacsvox-eat-review.elc
 
 aural/emacsvox-aural-spatial.elc: aural/emacsvox-aural.elc
 aural/emacsvox-aural-rules.elc: aural/emacsvox-aural.elc aural/emacsvox-aural-spatial.elc

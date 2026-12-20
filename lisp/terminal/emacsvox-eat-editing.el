@@ -295,15 +295,16 @@ Do nothing when an input start is already known for the current prompt."
                (re-search-forward "[\r\n]" nil t)))
     (setq emacsvox-eat--alternate-multiline-input-p t)))
 
-(defun emacsvox-eat--observe-paste (terminal text)
-  "Record a paste of TEXT for echo exclusion in TERMINAL."
+(defun emacsvox-terminal--observe-paste (text)
+  "Record a paste of TEXT for echo exclusion in the current terminal."
   (when (and (stringp text) (string-match-p "[\r\n]" text)
              (not emacsvox-eat--secure-input-active-p)
              (not (eq emacsvox-eat--output-skip-row-p 'protected)))
-    (if (eat-term-in-alternative-display-p terminal)
+    (if (emacsvox-terminal--alternate-p)
         (setq emacsvox-eat--alternate-multiline-input-p t)
-      (emacsvox-eat--remember-paste-echo
-       text (emacsvox-eat--rendered-cursor-end (eat-term-display-cursor terminal))))))
+      (when-let* ((cursor (emacsvox-terminal--cursor)))
+        (emacsvox-eat--remember-paste-echo
+         text (emacsvox-eat--rendered-cursor-end cursor) emacsvox-terminal--adapter)))))
 
 (defun emacsvox-eat--navigation-intent-current-p (intent)
   "Return non-nil when content-free navigation INTENT is still current."
@@ -571,7 +572,7 @@ Leave an isolated character to the standard character reader."
                 ;; wrap, or Bash can force the wrap and return to column
                 ;; zero. In both cases the last cell holds the echo.
                 (index (cond
-                        ((integerp cursor) offset)
+                        ((plist-get snapshot :cursor-past-margin) offset)
                         ((and (> offset 1) (eq (char-before cursor) ?\n)
                               (emacsvox-eat--output-wrap-p
                                (1- cursor) (car (plist-get snapshot :size))))

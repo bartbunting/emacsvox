@@ -82,9 +82,12 @@
 
 (defun emacsvox-eat--present-history-input ()
   "Present the editable input selected by explicit EAT history navigation."
+  (emacsvox-terminal--present-history (emacsvox-eat--line-input-content)))
+
+(defun emacsvox-terminal--present-history (content)
+  "Read the bounded editable CONTENT selected by terminal history navigation."
   (emacsvox-eat--submit
-   (or (emacsvox-eat--line-input-content)
-       "Empty terminal history input")
+   (or content "Empty terminal history input")
    (emacsvox-eat--facts
     'command-input 'focus-entered 'history-navigation
     '(:command-input-origin history))
@@ -174,18 +177,22 @@ the recalled input's navigation presentation.  Other messages remain audible."
     (eat-mouse-yank-secondary . "Pasted secondary selection"))
   "Human fallback feedback for EAT terminal paste commands.")
 
+(defun emacsvox-terminal--prepare-paste (text)
+  "End pending edits and identify the expected echo of pasted TEXT."
+  (emacsvox-eat--profile-call :cancel)
+  (emacsvox-eat--output-input-boundary nil t)
+  (emacsvox-terminal--observe-paste text)
+  (emacsvox-eat--resolve-deletion-as-cue)
+  (emacsvox-eat--cancel-completion)
+  (emacsvox-eat--remember-input-row-offset)
+  (emacsvox-eat--reset-editing))
+
 (defun emacsvox-eat--before-terminal-paste (terminal text)
   "Invalidate input feedback in the buffer receiving a paste to TERMINAL.
 Mouse paste commands select their destination just before sending."
   (when (eq terminal eat-terminal)
     (emacsvox-eat--check-origin)
-    (emacsvox-eat--profile-call :cancel)
-    (emacsvox-eat--output-input-boundary nil t)
-    (emacsvox-eat--observe-paste terminal text)
-    (emacsvox-eat--resolve-deletion-as-cue)
-    (emacsvox-eat--cancel-completion)
-    (emacsvox-eat--remember-input-row-offset)
-    (emacsvox-eat--reset-editing)))
+    (emacsvox-terminal--prepare-paste text)))
 
 (defun emacsvox-eat--present-terminal-paste (target &optional text)
   "Present a paste by TARGET, reading bounded TEXT for keyboard yank."

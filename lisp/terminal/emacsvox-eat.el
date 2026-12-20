@@ -63,10 +63,6 @@
 (require 'emacsvox-eat-review)
 (require 'emacsvox-eat-installation)
 
-(advice-add 'emacsvox-speak--line-condition :around #'emacsvox-eat--line-condition)
-(advice-add 'emacsvox-aural--password-at-p :after-until #'emacsvox-eat--concealed-character-p)
-(advice-add 'emacsvox-aural-source-substring :around #'emacsvox-eat--protect-source)
-
 (with-eval-after-load 'eat
   (emacsvox-eat--install-advice)
   (emacsvox-eat--check-installation))

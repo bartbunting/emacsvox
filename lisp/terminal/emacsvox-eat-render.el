@@ -166,14 +166,20 @@ With KEEP-PASTE, keep only the evidence needed to exclude an input echo."
 
 (defun emacsvox-eat--submitted-paste-boundary ()
   "Return the input boundary when a verified paste ends at the live cursor."
-  (when (and (bound-and-true-p eat-terminal) (emacsvox-eat--paste-input-p))
+  (when (and (emacsvox-eat--paste-input-p)
+             (or emacsvox-terminal--adapter (bound-and-true-p eat-terminal)))
     (save-restriction
       (widen)
-      (let ((end (emacsvox-eat--rendered-cursor-end (eat-term-display-cursor eat-terminal))))
-        (when (= end (eat-term-end eat-terminal))
-          (emacsvox-eat--submit-paste
-           (eat-term-beginning eat-terminal) (marker-position (eat-term-display-beginning eat-terminal))
-           end emacsvox-eat--output-skip-row-p))))))
+      (if emacsvox-terminal--adapter
+          (when-let* ((end (emacsvox-terminal--cursor))
+                      (display (plist-get emacsvox-eat--screen-snapshot :display-beginning))
+                      ((<= (point-min) display end (point-max))))
+            (emacsvox-eat--submit-paste (point-min) display end emacsvox-eat--output-skip-row-p))
+        (let ((end (emacsvox-eat--rendered-cursor-end (eat-term-display-cursor eat-terminal))))
+          (when (= end (eat-term-end eat-terminal))
+            (emacsvox-eat--submit-paste
+             (eat-term-beginning eat-terminal) (marker-position (eat-term-display-beginning eat-terminal))
+             end emacsvox-eat--output-skip-row-p)))))))
 
 (defun emacsvox-eat--begin-input-echo (&optional submit insert)
   "Exclude the current input row from output collection.
@@ -570,6 +576,70 @@ identify a progress bar and the limit of its repaint."
                              (zerop emacsvox-eat--collected-output-lines)))
               (emacsvox-eat--collect-output-row begin end wrapped))))
         (set-marker emacsvox-eat--output-frontier (point))))))
+
+(defun emacsvox-terminal--anchor (position)
+  "Track new main-screen output from POSITION through repaint and scrolling."
+  (unless emacsvox-eat--output-frontier
+    (setq emacsvox-eat--output-frontier (make-marker)))
+  (set-marker emacsvox-eat--output-frontier position))
+
+(defun emacsvox-terminal--resume-redraw (position)
+  "Resume ordinary output collection at POSITION after a break in observation."
+  (setq emacsvox-eat--output-observed-p t
+        emacsvox-eat--output-skip-row-p nil)
+  (emacsvox-terminal--anchor position))
+
+(defun emacsvox-terminal--skip-marked-input (limit marked-p)
+  "Pass over command rows ending by LIMIT where MARKED-P identifies input.
+A bracketed paste or an Emacs draft can span several hard breaks.
+Leave an unfinished input row anchored until its echo is complete."
+  (save-excursion
+    (goto-char emacsvox-eat--output-frontier)
+    (while (and (< (point) limit)
+                (funcall marked-p (point)))
+      (if (search-forward "\n" limit 'move)
+          (progn
+            (emacsvox-terminal--anchor (point))
+            (setq emacsvox-eat--output-skip-row-p nil))
+        (setq emacsvox-eat--output-skip-row-p t)))))
+
+(defconst emacsvox-terminal--scan-limit (* 32 1024)
+  "Characters to examine per burst before sampling the last complete rows.
+Ordered output scales this budget with its larger speech queue.")
+
+(defun emacsvox-terminal--collect-redraw (cursor width prompt marked-p)
+  "Collect completed rows from a whole-screen repaint up to CURSOR.
+Use WIDTH to join wraps.  Exclude the PROMPT start and any input rows
+identified by MARKED-P at their first character.
+A single native redraw can replace all of scrollback.  Bound the work
+before inspecting individual cells, even if a command has no line limit."
+  (let ((limit (or prompt cursor))
+        (from (marker-position emacsvox-eat--output-frontier)))
+    (setq emacsvox-eat--output-observed-p t)
+    (emacsvox-eat--clear-unfinished-output)
+    (when (< limit from)
+      (emacsvox-terminal--anchor limit))
+    (when (> (- limit from) (emacsvox-eat--burst-limit emacsvox-terminal--scan-limit))
+      (save-excursion
+        (goto-char limit)
+        (forward-line (- (emacsvox-eat--burst-limit emacsvox-eat--maximum-output-lines)))
+        (when (> (point) from)
+          (setq emacsvox-eat--collected-output-truncated-p t
+                emacsvox-eat--output-skip-row-p nil
+                emacsvox-eat--output-partial "")
+          (emacsvox-terminal--anchor (point)))))
+    (when-let* ((end (emacsvox-terminal--repainted-paste-end emacsvox-eat--output-frontier limit)))
+      (emacsvox-terminal--anchor end))
+    (emacsvox-eat--clear-submitted-paste)
+    (unless (emacsvox-eat--matching-paste-p)
+      (emacsvox-terminal--skip-marked-input limit marked-p))
+    (emacsvox-terminal--collect-rows limit width t)
+    (cond
+     (prompt (emacsvox-terminal--resume-redraw prompt))
+     ((and (not emacsvox-eat--output-skip-row-p)
+           (not (emacsvox-eat--matching-paste-p))
+           (< emacsvox-eat--output-frontier limit))
+      (emacsvox-terminal--cache-row limit)))))
 
 (defun emacsvox-eat--discard-rendered-output (reason)
   "Discard a redraw for REASON, including its tail until the burst settles."

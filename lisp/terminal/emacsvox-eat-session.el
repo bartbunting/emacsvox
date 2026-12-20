@@ -45,10 +45,15 @@
 ;; observations here.  The readers retain ordinary data across redraws.
 (defvar-local emacsvox-terminal--adapter nil
   "Buffer-local terminal operations, or nil for the original EAT accessors.
-:cursor returns the live buffer position or nil, :following tests whether
+:name identifies the emulator in review.  :cursor returns the live
+buffer position or nil, :following tests whether
 the selected window tracks it and :alternate tests the active grid.
 :capture returns a complete view and :wrap checks a newline and optional
 width.  A nil width asks only for a recorded soft break.")
+
+(defun emacsvox-terminal--name ()
+  "Return the selected emulator's name for explicit review."
+  (or (plist-get emacsvox-terminal--adapter :name) "EAT"))
 
 (defun emacsvox-terminal--live-p ()
   "Whether this buffer can still accept terminal input."

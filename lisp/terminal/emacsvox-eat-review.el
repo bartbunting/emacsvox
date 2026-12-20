@@ -39,6 +39,9 @@
 
 ;;;  Snapshot Review:
 
+(defvar-local emacsvox-eat-review--terminal-name nil
+  "Name of the terminal at the time the review was opened.")
+
 (defvar-local emacsvox-eat-review--source-buffer nil
   "Live EAT buffer from which this frozen review was explicitly copied.")
 
@@ -316,7 +319,7 @@ session names and application text."
          (place
           (cond
            ((null screen) "No retained screen")
-           (direct "Direct EAT")
+           (direct (concat "Direct " (emacsvox-terminal--name)))
            (locations (mapconcat #'emacsvox-eat--location-description (reverse locations) " inside "))
            (control (concat (emacsvox-eat--mux-name (plist-get control :tool)) " controls"))
            ((eq (caar layout) 'multiplexer) "Multiplexer controls")
@@ -397,7 +400,9 @@ rows and columns.  In frozen review describe the captured screen."
                   (emacsvox-eat--ensure-review-context)
                   (or emacsvox-eat--outer-screen emacsvox-eat--screen-snapshot))))
     (emacsvox-eat--submit-review
-     (emacsvox-eat--bounded-review-output (list (emacsvox-eat--layout-description screen details)))
+     (emacsvox-eat--bounded-review-output
+      (list (emacsvox-eat--layout-description
+             screen details (or emacsvox-eat-review--terminal-name (emacsvox-terminal--name)))))
      'output-navigation)))
 
 (defun emacsvox-eat-speak-current-row ()
@@ -1036,6 +1041,7 @@ The command never captures mutable live terminal-buffer text."
          "No terminal screen snapshot is available" 'output-navigation)
         nil)
     (let* ((source (current-buffer))
+           (name (emacsvox-terminal--name))
            (control (plist-get emacsvox-eat--screen-snapshot :mux-control))
            (placement (emacsvox-eat--mux-review-placement control))
            (snapshot
@@ -1058,6 +1064,8 @@ The command never captures mutable live terminal-buffer text."
       (with-current-buffer buffer
         (emacsvox-eat-review-mode)
         (setq-local emacsvox-eat-review--source-buffer source
+                    emacsvox-eat-review--terminal-name name
+                    mode-name (concat name "-Review")
                     emacsvox-eat-review--snapshot snapshot
                     emacsvox-eat-review--active-area active
                     emacsvox-eat-review--explanation explanation
