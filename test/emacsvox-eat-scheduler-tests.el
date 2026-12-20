@@ -9,7 +9,7 @@
 (ert-deftest emacsvox-eat-screen-observer-coalesces-an-update-burst ()
   "Successive chunks produce one aggregate diff after quiescence."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           delivered
           final-timer)
       (unwind-protect
@@ -63,7 +63,7 @@
           (delete-other-windows)
           (switch-to-buffer buffer)
           (with-current-buffer buffer
-            (let ((eat-terminal (eat-term-make buffer (point-min))))
+            (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
               (unwind-protect
                   (progn
                     (eat-term-resize eat-terminal 30 4)
@@ -246,7 +246,7 @@
       ((observe-chunks
         (chunks)
         (with-temp-buffer
-          (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+          (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
             (unwind-protect
                 (cl-letf (((symbol-function
                             'emacsvox-eat--selected-buffer-p)
@@ -268,15 +268,16 @@
               (emacsvox-eat--cancel-quiescence)
               (when (eat-term-live-p eat-terminal)
                 (eat-term-delete eat-terminal)))))))
-    (should
-     (equal
-      (observe-chunks '("\e[1mBold\e[0m\r\nsecond"))
-      (observe-chunks '("\e[1" "mBo" "ld\e[0" "m\r" "\nsec" "ond")))))) ; codespell:ignore ond
+    (let ((whole (observe-chunks '("\e[1mBold\e[0m\r\nsecond"))))
+      (should (equal (nth 1 whole) '("prompt" "Bold" "second")))
+      (should (nth 2 whole))
+      (should (equal whole
+                     (observe-chunks '("\e[1" "mBo" "ld\e[0" "m\r" "\nsec" "ond"))))))) ; codespell:ignore ond
 
 (ert-deftest emacsvox-eat-screen-observer-discards-focus-lost-delivery ()
   "A selected update that loses focus before quiescence stays silent."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           (selected-p t)
           delivered
           pending-timer)
@@ -312,7 +313,7 @@
 (ert-deftest emacsvox-eat-screen-observer-classifies-repaint-and-resize ()
   "Real unchanged, resize-only, and reflow updates remain distinguishable."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
       (unwind-protect
           (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
                      (lambda () t)))
@@ -348,7 +349,7 @@
 (ert-deftest emacsvox-eat-screen-observer-classifies-alternate-transitions ()
   "Real alternate-screen entry and exit retain their semantic boundary."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
       (unwind-protect
           (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
                      (lambda () t)))
@@ -382,7 +383,7 @@
 (ert-deftest emacsvox-eat-screen-observer-reset-starts-a-fresh-baseline ()
   "A real EAT reset cancels pending delivery before observing its new screen."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           (emacsvox-eat--generation 2))
       (unwind-protect
           (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
@@ -411,7 +412,7 @@
 (ert-deftest emacsvox-eat-reset-invalidates-before-terminal-update ()
   "Reset advances its generation before EAT runs the update hook."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           (emacsvox-eat--generation 3)
           (emacsvox-eat--completion-snapshot '(1 . "~/stale"))
           observed-generation)
@@ -438,9 +439,11 @@
     (unwind-protect
         (progn
           (with-current-buffer first
+            (emacsvox-terminal--attach emacsvox-eat--adapter)
             (setq-local emacsvox-eat--generation 2
                         emacsvox-eat--completion-snapshot '(1 . "first")))
           (with-current-buffer second
+            (emacsvox-terminal--attach emacsvox-eat--adapter)
             (setq-local emacsvox-eat--generation 9
                         emacsvox-eat--completion-snapshot '(1 . "second")))
           (emacsvox-eat--invalidate-all-buffer-state)
@@ -459,7 +462,7 @@
 (ert-deftest emacsvox-eat-screen-snapshot-accepts-right-margin-cursor ()
   "Output ending exactly at the right margin still has a readable snapshot."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
       (unwind-protect
           (progn
             (eat-term-resize eat-terminal 40 5)
@@ -649,8 +652,8 @@
 (ert-deftest emacsvox-eat-autospeak-toggle-is-local-and-independent ()
   "Foreground control leaves verbosity, monitoring and explicit reading intact."
   (with-temp-buffer
-    (let ((major-mode 'eat-mode)
-          (emacsvox-eat-verbosity 'verbose)
+    (emacsvox-eat-test--review-source)
+    (let ((emacsvox-eat-verbosity 'verbose)
           (emacsvox-eat-monitor-background-output t)
           spoken)
       (cl-letf (((symbol-function 'emacsvox-eat--submit)
@@ -711,13 +714,16 @@
                       (fundamental-mode . silence)))
         (with-temp-buffer
           (setq major-mode (car case))
+          (when (eq major-mode 'eat-mode)
+            (emacsvox-terminal--attach emacsvox-eat--adapter))
           (emacsvox-toggle-inaudible-or-comint-autospeak)
           (should (eq called (cdr case)))))
       (with-temp-buffer
         (let ((major-mode 'eshell-mode)
               (eat-terminal (eat-term-make (current-buffer) (point-min))))
           (unwind-protect
-              (progn (emacsvox-toggle-inaudible-or-comint-autospeak)
+              (progn (emacsvox-terminal--attach emacsvox-eat--adapter)
+                     (emacsvox-toggle-inaudible-or-comint-autospeak)
                      (should (eq called 'eat)))
             (eat-term-delete eat-terminal)))))))
 
@@ -725,7 +731,7 @@
   "Focus loss and off/on cannot replay output collected before the boundary."
   (dolist (boundary '(toggle focus toggle-immediate focus-immediate))
     (with-temp-buffer
-      (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let ((eat-terminal (emacsvox-eat-test--make-terminal))
             (major-mode 'eat-mode)
             (foreground t)
             spoken)
@@ -803,7 +809,7 @@
   (dolist (boundary '(focus toggle))
     (dolist (hidden '(nil "echo " "echo result\r\n"))
       (with-temp-buffer
-        (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+        (let ((eat-terminal (emacsvox-eat-test--make-terminal))
               (major-mode 'eat-mode)
               (foreground t)
               spoken)

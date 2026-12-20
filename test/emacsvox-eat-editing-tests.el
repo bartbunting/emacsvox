@@ -302,7 +302,7 @@ the simulated clock by that many seconds."
 (ert-deftest emacsvox-eat-prompt-navigation-reads-only-visible-text ()
   "A prompt reached in scrollback cannot disclose concealed cells."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           (ems--interactive-fn-name 'eat-previous-shell-prompt)
           speech)
       (unwind-protect
@@ -323,10 +323,12 @@ the simulated clock by that many seconds."
   "Process output without recent input waits for semantic quiesced delivery."
   (with-temp-buffer
     (insert "background result")
+    (emacsvox-terminal--attach emacsvox-eat--adapter)
     (let ((eat-terminal 'terminal)
           (emacsvox-eat--pending-screen-diff '(:changes (text)))
           events)
-      (cl-letf (((symbol-function 'emacsvox-eat--observe-screen) #'ignore)
+      (cl-letf (((symbol-function 'emacsvox-eat--live-p) #'always)
+                ((symbol-function 'emacsvox-eat--observe-screen) #'ignore)
                 ((symbol-function 'emacsvox-eat--selected-buffer-p)
                  (lambda () t))
                 ((symbol-function 'eat-term-display-cursor)
@@ -341,6 +343,7 @@ the simulated clock by that many seconds."
 (ert-deftest emacsvox-eat-input-recording-excludes-submit-and-completion ()
   "Raw actions and Tab clear echo state; printable input remains correlated."
   (with-temp-buffer
+    (emacsvox-terminal--attach emacsvox-eat--adapter)
     (let ((eat-terminal 'terminal))
       (emacsvox--advice-eat-self-input-before 1 ?x)
       (should (= (cadr emacsvox-eat--recent-input) ?x))
@@ -350,7 +353,8 @@ the simulated clock by that many seconds."
         (setq emacsvox-eat--recent-input '(0 ?x 9999999999.0))
         (emacsvox--advice-eat-self-input-before 1 event)
         (should-not emacsvox-eat--recent-input))
-      (cl-letf (((symbol-function 'eat-term-display-cursor)
+      (cl-letf (((symbol-function 'emacsvox-eat--live-p) #'always)
+                ((symbol-function 'eat-term-display-cursor)
                  (lambda (_terminal) nil)))
         (emacsvox--advice-eat-self-input-before 1 ?\t))
       (should-not emacsvox-eat--recent-input))))
@@ -505,6 +509,7 @@ the simulated clock by that many seconds."
 (ert-deftest emacsvox-eat-raw-input-feedback-requires-safe-main-screen ()
   "Raw key feedback requires selected live-follow, main, and nonsecure state."
   (with-temp-buffer
+    (emacsvox-terminal--attach emacsvox-eat--adapter)
     (let ((eat-terminal 'terminal)
           selected-p live-p alternate-p following-p)
       (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)

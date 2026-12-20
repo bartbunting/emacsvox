@@ -36,11 +36,6 @@
 (require 'emacsvox-eat-activity)
 (eval-when-compile (require 'cl-lib))
 
-(defvar eat-terminal)
-(declare-function eat-term-live-p "eat" (object))
-(declare-function eat-term-end "eat" (terminal))
-(declare-function eat-term-display-cursor "eat" (terminal))
-(declare-function eat-term-in-alternative-display-p "eat" (terminal))
 (defvar emacsvox-character-echo)
 (defvar emacsvox-word-echo)
 
@@ -172,9 +167,8 @@ Check rendered wraps before a key can change the display."
     (save-excursion
       (goto-char cursor)
       (if forward
-          (let ((end (if emacsvox-terminal--adapter
-                         (or (plist-get screen :display-end) (point-max))
-                       (eat-term-end eat-terminal))))
+          (let ((end (or (emacsvox-terminal--call :display-end)
+                         (plist-get screen :display-end) (point-max))))
             (while (and (< (pos-eol) end)
                         (emacsvox-eat--output-wrap-p (pos-eol) width))
               (forward-line 1)
@@ -273,12 +267,11 @@ Do nothing when an input start is already known for the current prompt."
            (command "clear")
            (input (emacsvox-eat--alternate-shell-input screen))
            (prompt
-            (if (bound-and-true-p eat--line-mode)
-                (let ((start (eat-term-end eat-terminal)))
-                  (when (and (= (- (point-max) start) (length command))
-                             (equal (buffer-substring-no-properties start (point-max))
-                                    command))
-                    (emacsvox-eat--alternate-prompt screen)))
+            (if-let* ((start (emacsvox-terminal--call :draft-start)))
+                (when (and (= (- (point-max) start) (length command))
+                           (equal (buffer-substring-no-properties start (point-max))
+                                  command))
+                  (emacsvox-eat--alternate-prompt screen))
               (emacsvox-eat--alternate-prompt screen command))))
       (emacsvox-eat--when-delivered
        #'emacsvox-eat--commit-submission screen prompt input
@@ -286,14 +279,14 @@ Do nothing when an input start is already known for the current prompt."
   (setq emacsvox-eat--alternate-multiline-input-p nil))
 
 (defun emacsvox-eat--check-line-draft ()
-  "Exclude a multiline draft before EAT sends the first input row."
-  (when (and eat-terminal (bound-and-true-p eat--line-mode)
-             (plist-get emacsvox-eat--screen-snapshot :alternate-screen)
-             (<= (eat-term-end eat-terminal) (point))
-             (save-excursion
-               (goto-char (eat-term-end eat-terminal))
-               (re-search-forward "[\r\n]" nil t)))
-    (setq emacsvox-eat--alternate-multiline-input-p t)))
+  "Exclude a multiline draft before the terminal sends its first row."
+  (when-let* ((start (emacsvox-terminal--call :draft-start))
+              ((plist-get emacsvox-eat--screen-snapshot :alternate-screen))
+              ((<= start (point))))
+    (save-excursion
+      (goto-char start)
+      (when (re-search-forward "[\r\n]" nil t)
+        (setq emacsvox-eat--alternate-multiline-input-p t)))))
 
 (defun emacsvox-terminal--observe-paste (text)
   "Record a paste of TEXT for echo exclusion in the current terminal."
@@ -304,7 +297,8 @@ Do nothing when an input start is already known for the current prompt."
         (setq emacsvox-eat--alternate-multiline-input-p t)
       (when-let* ((cursor (emacsvox-terminal--cursor)))
         (emacsvox-eat--remember-paste-echo
-         text (emacsvox-eat--rendered-cursor-end cursor) emacsvox-terminal--adapter)))))
+         text (emacsvox-eat--rendered-cursor-end cursor)
+         (emacsvox-terminal--property :replaces-rows))))))
 
 (defun emacsvox-eat--navigation-intent-current-p (intent)
   "Return non-nil when content-free navigation INTENT is still current."

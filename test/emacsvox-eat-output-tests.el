@@ -44,6 +44,7 @@
 (ert-deftest emacsvox-eat-return-interrupts-main-only ()
   "Return stops main speech and its pending work without touching notifications."
   (with-temp-buffer
+    (emacsvox-terminal--attach emacsvox-eat--adapter)
     (let ((eat-terminal t)
           (tts-speaker-process 'main)
           (tts-notify-process 'notifications)
@@ -53,7 +54,8 @@
         (puthash owner (emacsvox-aural--make-pending-delivery
                         :owner owner :sequence 1)
                  emacsvox-aural--pending-deliveries))
-      (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () t))
+      (cl-letf (((symbol-function 'eat-term-live-p) #'identity)
+                ((symbol-function 'emacsvox-eat--foreground-p) (lambda () t))
                 ((symbol-function 'tts--interrupt-process)
                  (lambda (owner &rest _) (push owner stopped))))
         (dolist (event '(13 10 return linefeed))
@@ -65,8 +67,10 @@
 (ert-deftest emacsvox-eat-return-does-not-stop-for-background-or-empty-input ()
   "Background input, absent terminals and zero repeats do not stop speech."
   (with-temp-buffer
+    (emacsvox-terminal--attach emacsvox-eat--adapter)
     (let ((eat-terminal t) foreground stopped)
-      (cl-letf (((symbol-function 'emacsvox-eat--foreground-p)
+      (cl-letf (((symbol-function 'eat-term-live-p) #'identity)
+                ((symbol-function 'emacsvox-eat--foreground-p)
                  (lambda () foreground))
                 ((symbol-function 'tts-stop) (lambda (&rest _) (setq stopped t))))
         (emacsvox--advice-eat-self-input-before 1 13)
@@ -80,8 +84,10 @@
   "Line input interrupts when sending a newline, not when editing scrollback."
   (with-temp-buffer
     (insert "old\ndraft")
+    (emacsvox-terminal--attach emacsvox-eat--adapter)
     (let ((eat-terminal t) (foreground t) (stops 0))
-      (cl-letf (((symbol-function 'emacsvox-eat--foreground-p)
+      (cl-letf (((symbol-function 'eat-term-live-p) #'identity)
+                ((symbol-function 'emacsvox-eat--foreground-p)
                  (lambda () foreground))
                 ((symbol-function 'eat-term-end) (lambda (_) 5))
                 ((symbol-function 'tts-stop)
@@ -377,7 +383,7 @@
 (ert-deftest emacsvox-eat-screen-snapshot-captures-public-prompt-overlay ()
   "The latest visible EAT-faced margin overlay becomes data-only status."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           overlay)
       (unwind-protect
           (progn
@@ -488,7 +494,7 @@
 (ert-deftest emacsvox-eat-real-prompt-overlay-failure-follows-observer-path ()
   "A public EAT-faced overlay change yields one semantic failure transaction."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           overlay
           submissions)
       (unwind-protect
@@ -674,7 +680,7 @@
 (ert-deftest emacsvox-eat-real-carriage-return-is-status-not-output ()
   "A real EAT carriage-return rewrite is retained as a status row."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
       (unwind-protect
           (progn
             (eat-term-resize eat-terminal 30 3)
@@ -696,7 +702,7 @@
 (ert-deftest emacsvox-eat-real-multiline-output-is-one-quiesced-transaction ()
   "A real terminal screen presents complete result rows and omits its prompt."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           submissions
           pending-timer)
       (unwind-protect
@@ -747,7 +753,7 @@
   "Real carriage-return progress is replaceable, throttled, and final-aware."
   (with-temp-buffer
     (setq major-mode 'eat-mode)
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           (now 100.0)
           submissions)
       (unwind-protect
@@ -928,8 +934,8 @@ Each chunk settles separately.  ANNOTATIONS enables EAT's status indicators."
 (ert-deftest emacsvox-eat-prompt-manual-reading-and-secure-cleanup ()
   "Explicit prompt reading ignores automatic preferences and secure entry erases it."
   (with-temp-buffer
-    (let ((major-mode 'eat-mode)
-          (emacsvox-eat-autospeak nil)
+    (emacsvox-eat-test--review-source)
+    (let ((emacsvox-eat-autospeak nil)
           (emacsvox-eat-prompt-feedback 'silent)
           (emacsvox-eat--last-prompt "host$ ")
           spoken facts)

@@ -301,6 +301,19 @@
             (should (equal "Ghostel main screen." (car (last emacsvox-ghostel-test--speech)))))
         (when (buffer-live-p review) (kill-buffer review))))))
 
+(ert-deftest emacsvox-ghostel-before-first-grid ()
+  "Keep the speech controls available while a Ghostel grid is absent."
+  (with-temp-buffer
+    (setq-local major-mode 'ghostel-mode ghostel--term nil)
+    (emacsvox-ghostel--setup)
+    (should (emacsvox-terminal--attached-p emacsvox-ghostel--adapter))
+    (should (emacsvox-eat--terminal-buffer-p))
+    (should-not (emacsvox-terminal--live-p))
+    (should-not (emacsvox-terminal--cursor))
+    (should-not (emacsvox-terminal--alternate-p))
+    (should-not (emacsvox-eat--capture-screen))
+    (should-not (emacsvox-terminal--call :paste-bounds))))
+
 (ert-deftest emacsvox-ghostel-independent-sessions ()
   "An EAT reload preserves Ghostel, and a new bridge drops old results."
   (emacsvox-ghostel-test--terminal

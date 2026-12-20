@@ -1634,7 +1634,8 @@
     (with-current-buffer source
       (setq major-mode 'eshell-mode)
       (setq-local eat-terminal (eat-term-make source (point-min))
-                  emacsvox-eat-autospeak t))
+                  emacsvox-eat-autospeak t)
+      (emacsvox-eat--eshell-process-started))
     (unwind-protect
         (progn
           (execute-kbd-macro (kbd "j c s"))

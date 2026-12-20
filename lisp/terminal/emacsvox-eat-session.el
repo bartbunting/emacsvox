@@ -33,49 +33,64 @@
 
 ;;; Code:
 
-(defvar eat-terminal)
-(defvar eat--line-mode)
 (defvar emacsvox-eat-autospeak)
-(declare-function eat-term-display-cursor "eat" (terminal))
-(declare-function eat-term-end "eat" (terminal))
-(declare-function eat-term-live-p "eat" (object))
-(declare-function eat-term-in-alternative-display-p "eat" (terminal))
 
-;; The session owns no terminal objects.  An adapter supplies only live
-;; observations here.  The readers retain ordinary data across redraws.
 (defvar-local emacsvox-terminal--adapter nil
-  "Buffer-local terminal operations, or nil for the original EAT accessors.
-:name identifies the emulator in review.  :cursor returns the live
-buffer position or nil, :following tests whether
-the selected window tracks it and :alternate tests the active grid.
-:capture returns a complete view and :wrap checks a newline and optional
-width.  A nil width asks only for a recorded soft break.
-:remember-boundary optionally preserves the new output position
-when a settled row advances it between paints.
+  "Operations supplied by the attached terminal, or nil outside a session.
+:name identifies the emulator in review.  :owns-buffer reports whether
+terminal commands apply here, including after exit.  :live tests input
+availability.  :cursor returns a position, :cursor-end converts that
+position to the boundary after the last rendered character.  :following
+tests whether the selected window tracks live input and :alternate
+identifies the alternate grid.  :capture returns a data-only view.
+:wrap checks a newline at a given width, or a recorded wrap for nil width.
+
+Optional :display-end and :draft-start locate live editable boundaries.
+:paste-bounds returns (BEGIN DISPLAY END) for a verifiable submission.
+:replaces-rows indicates that a repaint can move an echo marker.
+:before-submit and :remember-boundary let collectors record evidence
+before a raw submission and after a settled output row, respectively.
 :face-aliases maps renderer face names to standard faces for trait
 detection.  Captured styles keep their original names.")
 
+(defun emacsvox-terminal--attach (adapter)
+  "Check ADAPTER once before attaching it to the current buffer."
+  (unless (stringp (plist-get adapter :name))
+    (error "Missing terminal adapter name"))
+  (dolist (key '(:owns-buffer :live :cursor :cursor-end :following :alternate :capture :wrap))
+    (unless (functionp (plist-get adapter key))
+      (error "Missing %s terminal operation %s" (plist-get adapter :name) key)))
+  (setq-local emacsvox-terminal--adapter adapter))
+
+(defun emacsvox-terminal--attached-p (&optional adapter)
+  "Whether this buffer has a terminal adapter, specifically ADAPTER if given."
+  (if adapter (eq emacsvox-terminal--adapter adapter)
+    (not (null emacsvox-terminal--adapter))))
+
+(defun emacsvox-terminal--property (key)
+  "Return the attached terminal's property KEY."
+  (plist-get emacsvox-terminal--adapter key))
+
+(defun emacsvox-terminal--call (operation &rest args)
+  "Call the current terminal's OPERATION with ARGS if available."
+  (when-let* ((fn (emacsvox-terminal--property operation)))
+    (apply fn args)))
+
 (defun emacsvox-terminal--name ()
   "Return the selected emulator's name for explicit review."
-  (or (plist-get emacsvox-terminal--adapter :name) "EAT"))
+  (or (emacsvox-terminal--property :name) "Terminal"))
 
 (defun emacsvox-terminal--live-p ()
   "Whether this buffer can still accept terminal input."
-  (if emacsvox-terminal--adapter
-      (funcall (plist-get emacsvox-terminal--adapter :cursor))
-    (and (bound-and-true-p eat-terminal) (eat-term-live-p eat-terminal))))
+  (emacsvox-terminal--call :live))
 
 (defun emacsvox-terminal--cursor ()
   "Read the rendered cursor independently of input eligibility."
-  (if emacsvox-terminal--adapter
-      (funcall (plist-get emacsvox-terminal--adapter :cursor))
-    (and (bound-and-true-p eat-terminal) (eat-term-display-cursor eat-terminal))))
+  (emacsvox-terminal--call :cursor))
 
 (defun emacsvox-terminal--alternate-p ()
   "Whether the live terminal is displaying the alternate screen."
-  (if emacsvox-terminal--adapter
-      (funcall (plist-get emacsvox-terminal--adapter :alternate))
-    (eat-term-in-alternative-display-p eat-terminal)))
+  (emacsvox-terminal--call :alternate))
 
 (defvar-local emacsvox-eat--generation 0
   "Monotonic identity for the current EAT terminal presentation.")
@@ -129,10 +144,7 @@ detection.  Captured styles keep their original names.")
 
 (defun emacsvox-eat--terminal-buffer-p ()
   "Whether the current buffer owns a terminal reader session."
-  (or (not (null emacsvox-terminal--adapter)) (derived-mode-p 'eat-mode)
-      (and (derived-mode-p 'eshell-mode)
-           (bound-and-true-p eat-terminal)
-           (eat-term-live-p eat-terminal))))
+  (emacsvox-terminal--call :owns-buffer))
 
 (defun emacsvox-eat--selected-buffer-p ()
   "Return non-nil when the current EAT buffer is selected."
@@ -149,16 +161,7 @@ On displays reporting unknown focus, selected-window ownership suffices."
 (defun emacsvox-eat--following-live-p ()
   "Whether the selected terminal follows its live cursor or editable draft."
   (and (emacsvox-eat--selected-buffer-p)
-       (if emacsvox-terminal--adapter
-           (funcall (plist-get emacsvox-terminal--adapter :following))
-         (and (bound-and-true-p eat-terminal) (eat-term-live-p eat-terminal)
-              (if emacsvox-eat--exit-follow-window
-                  (eq emacsvox-eat--exit-follow-window (selected-window))
-                (or (= (eat-term-display-cursor eat-terminal)
-                       (window-point (selected-window)))
-                    (and (bound-and-true-p eat--line-mode)
-                         (>= (window-point (selected-window))
-                             (eat-term-end eat-terminal)))))))))
+       (emacsvox-terminal--call :following)))
 
 (defun emacsvox-eat--automatic-eligible-p ()
   "Return non-nil when new automatic terminal feedback is eligible."
@@ -179,8 +182,7 @@ During shutdown EAT drains queued output without synchronizing window
 point.  A later chunk can also move the cursor back onto a review point."
   (when (and (not emacsvox-eat--exit-follow-window)
              (processp emacsvox-eat--active-process)
-             (memq (process-status emacsvox-eat--active-process) '(exit signal))
-             (derived-mode-p 'eat-mode))
+             (memq (process-status emacsvox-eat--active-process) '(exit signal)))
     (setq emacsvox-eat--exit-follow-window
           (if (and (emacsvox-eat--foreground-p) (emacsvox-eat--following-live-p))
               (selected-window)

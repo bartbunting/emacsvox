@@ -370,7 +370,7 @@ reaches this advice."
 
 (defun emacsvox-eat--interrupt-for-submit ()
   "Stop main speech before submitting foreground terminal input."
-  (when (and (or emacsvox-terminal--adapter (bound-and-true-p eat-terminal))
+  (when (and (emacsvox-terminal--live-p)
              (not emacsvox-eat--interpretation-paused) (emacsvox-eat--foreground-p))
     ;; Output chunks remain ordered.  The input boundary, rather than every
     ;; arriving chunk, makes the preceding response obsolete.
@@ -530,19 +530,6 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
   (when (fboundp 'eat-self-input)
     (advice-remove 'eat-self-input #'emacsvox--advice-eat-self-input-before)))
 
-(defun emacsvox-eat--remember-menu-submit ()
-  "Remember the rendered confirmation expected from the current terminal menu."
-  (when-let* ((eat-terminal)
-              ((not emacsvox-eat--secure-input-active-p))
-              (snapshot emacsvox-eat--screen-snapshot)
-              ((not (plist-get snapshot :alternate-screen)))
-              ((emacsvox-eat--automatic-eligible-p))
-              (menu (emacsvox-eat--question-menu
-                     (plist-get snapshot :rows) (plist-get snapshot :cursor-row)
-                     (car (plist-get snapshot :size))))
-              ((plist-get menu :expo)))
-    (emacsvox-eat--expect-menu-echo menu)))
-
 (defun emacsvox--advice-eat-self-input-before (count &optional event)
   "Record the context for COUNT copies of EVENT before EAT sends them."
   (emacsvox-terminal--prepare-input count (or event last-command-event)))
@@ -596,7 +583,7 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
                      (not action) (characterp event) (>= event 32)
                      (emacsvox-eat--record-input event))
           (emacsvox-eat--take-input-echo))))
-     ((and tab-p (or emacsvox-terminal--adapter (bound-and-true-p eat-terminal))
+     ((and tab-p (emacsvox-terminal--live-p)
            (or (not alternate-screen-p)
                (and (emacsvox-eat--alternate-editing-p)
                     (emacsvox-eat--raw-input-feedback-eligible-p)
@@ -633,7 +620,7 @@ Keep existing explicit bindings and leave the ASCII Meta prefix available."
         (when (> (or count 1) 0)
           (emacsvox-eat--interrupt-for-submit)
           (when (= (or count 1) 1) (emacsvox-eat--remember-alternate-submit))
-          (unless emacsvox-terminal--adapter (emacsvox-eat--remember-menu-submit)))
+          (emacsvox-terminal--call :before-submit))
         (emacsvox-eat--forget-input-row))
       (emacsvox-eat--reset-editing))
      (t

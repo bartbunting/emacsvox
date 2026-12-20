@@ -34,8 +34,8 @@
 ;; local patch record once when EAT loads.
 ;;
 ;; Core coordinates observation and process changes.  Session identifies
-;; the process, frame and speech endpoint.  Capture reads EAT and redacts
-;; the display.  Screen, layout and focus compare those views.  Mux asks
+;; the adapter, process, frame and speech endpoint.  Display reads EAT.
+;; Capture redacts the grid.  Screen, layout and focus compare views.  Mux asks
 ;; the tmux and GNU Screen readers which control owns the active area.
 ;;
 ;; Input delivers keys, including physical Escape.  Editing, completion
@@ -59,13 +59,26 @@
 ;;; Code:
 
 (require 'emacsvox-eat-core)
+(require 'emacsvox-eat-display)
 (require 'emacsvox-eat-input)
 (require 'emacsvox-eat-review)
 (require 'emacsvox-eat-installation)
 
+(defun emacsvox-eat--attach-existing ()
+  "Attach quietly to a buffer that was already open when speech loaded."
+  (when (and (not (emacsvox-terminal--attached-p))
+             (emacsvox-eat--owns-buffer-p))
+    (if (derived-mode-p 'eshell-mode)
+        (emacsvox-eat--eshell-process-started)
+      (emacsvox-eat-mode-setup)
+      (when (emacsvox-eat--live-p)
+        (emacsvox-eat--process-started (get-buffer-process (current-buffer)) 'quiet)))))
+
 (with-eval-after-load 'eat
   (emacsvox-eat--install-advice)
-  (emacsvox-eat--check-installation))
+  (emacsvox-eat--check-installation)
+  (dolist (buffer (buffer-list))
+    (with-current-buffer buffer (emacsvox-eat--attach-existing))))
 
 (add-hook 'eat-mode-hook #'emacsvox-eat-mode-setup)
 (add-hook 'eat-update-hook #'emacsvox-eat-update-hook)

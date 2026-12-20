@@ -119,7 +119,7 @@
   ;; Captured from a disposable configuration, without starting authentication.
   (dolist (width '(100 40))
     (with-temp-buffer
-      (let ((eat-terminal (eat-term-make (current-buffer) (point-min))) spoken)
+      (let ((eat-terminal (emacsvox-eat-test--make-terminal)) spoken)
         (unwind-protect
             (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () t))
                       ((symbol-function 'emacsvox-eat--following-live-p) (lambda () t))
@@ -156,7 +156,7 @@
   "Speak the Expo choice once, even after an intermediate terminal resize."
   (dolist (width '(40 120))
     (with-temp-buffer
-      (let ((eat-terminal (eat-term-make (current-buffer) (point-min))) spoken)
+      (let ((eat-terminal (emacsvox-eat-test--make-terminal)) spoken)
         (unwind-protect
             (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () t))
                       ((symbol-function 'emacsvox-eat--following-live-p) (lambda () t))
@@ -223,7 +223,7 @@
                                    (substring confirmation 3) output prompt))
                      (_ (list (concat clear confirmation output prompt))))))
       (with-temp-buffer
-        (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+        (let ((eat-terminal (emacsvox-eat-test--make-terminal))
               (emacsvox-eat-prompt-feedback 'earcon) spoken)
           (unwind-protect
               (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () t))
@@ -355,7 +355,7 @@
                   ("123456789" "tail" t protected "tail\nreply")))
     (pcase-let ((`(,first ,second ,wrap ,skip ,expected) case))
       (with-temp-buffer
-        (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+        (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
           (unwind-protect
               (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) #'always))
                 (eat-term-resize eat-terminal 10 5)

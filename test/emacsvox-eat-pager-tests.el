@@ -699,7 +699,7 @@ The next deliberate page turn must still work."
   "Follow one exposed row above a pager prompt on either display."
   (dolist (alternate '(t nil))
     (with-temp-buffer
-      (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let ((eat-terminal (emacsvox-eat-test--make-terminal))
             speech actions)
         (unwind-protect
             (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p) #'always)
@@ -746,7 +746,7 @@ The next deliberate page turn must still work."
   "A less-shaped repaint stays quiet but remains explicitly reviewable."
   (with-temp-buffer
     (setq major-mode 'eat-mode)
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           submissions)
       (unwind-protect
           (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
@@ -800,7 +800,7 @@ The next deliberate page turn must still work."
   "A less-shaped search match is silent automatically but frozen with style."
   (with-temp-buffer
     (setq major-mode 'eat-mode)
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           submissions)
       (unwind-protect
           (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)

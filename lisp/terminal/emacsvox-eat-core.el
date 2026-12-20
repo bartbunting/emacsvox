@@ -49,6 +49,7 @@
 (defvar eat-mode-map)
 (defvar eat-semi-char-mode-map)
 (defvar eat-terminal)
+(defvar emacsvox-eat--adapter)
 (defvar eat-trace-mode)
 (defvar eshell-parent-buffer)
 (defvar emacsvox-eat-review--source-buffer)
@@ -589,7 +590,8 @@ Ignore a stale or duplicate exit after another process has become active."
   (dolist (buffer (buffer-list))
     (when (buffer-live-p buffer)
       (with-current-buffer buffer
-        (when (and (not emacsvox-terminal--adapter)
+        (when (and (boundp 'emacsvox-eat--adapter)
+                   (emacsvox-terminal--attached-p emacsvox-eat--adapter)
                    (local-variable-p 'emacsvox-eat--generation))
           (emacsvox-eat--advance-generation))))))
 
@@ -635,8 +637,9 @@ use the same protected text, including when inspecting scrollback."
 (advice-add 'emacsvox-aural--password-at-p :after-until #'emacsvox-eat--concealed-character-p)
 (advice-add 'emacsvox-aural-source-substring :around #'emacsvox-eat--protect-source)
 
-(defun emacsvox-terminal--setup ()
-  "Initialize session and focus tracking for this terminal buffer."
+(defun emacsvox-terminal--setup (adapter)
+  "Attach ADAPTER and start session and focus tracking for this buffer."
+  (emacsvox-terminal--attach adapter)
   (unless (local-variable-p 'emacsvox-eat--generation)
     (setq-local emacsvox-eat--generation 0
                 emacsvox-eat--active-process
@@ -655,7 +658,8 @@ use the same protected text, including when inspecting scrollback."
 
 (defun emacsvox-eat--setup-buffer-state ()
   "Install session tracking and EAT's bell and prefix bindings."
-  (emacsvox-terminal--setup)
+  (require 'emacsvox-eat-display)
+  (emacsvox-terminal--setup emacsvox-eat--adapter)
   (emacsvox-eat--install-bell-observer)
   (cl-loop
    for map-symbol in

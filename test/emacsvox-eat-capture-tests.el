@@ -9,7 +9,7 @@
 (ert-deftest emacsvox-eat-screen-snapshot-uses-public-visible-state ()
   "A screen snapshot captures visible text, cursor, style, and metadata."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           (emacsvox-eat--generation 6))
       (unwind-protect
           (progn
@@ -202,7 +202,7 @@
 (ert-deftest emacsvox-eat-real-concealed-output-is-never-retained-or-spoken ()
   "A real EAT conceal sequence cannot disclose its underlying characters."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           (secret "terminal-secret-sentinel")
           submissions)
       (unwind-protect
@@ -238,7 +238,7 @@
 (ert-deftest emacsvox-eat-real-inverse-move-is-a-likely-highlight ()
   "A real EAT SGR inverse transfer is classified from public snapshots."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
       (unwind-protect
           (progn
             (eat-term-resize eat-terminal 30 4)
@@ -268,7 +268,7 @@
 (ert-deftest emacsvox-eat-real-navigation-speaks-one-replaceable-highlight ()
   "A real input/update/quiescence path presents one inferred highlight."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           submissions
           pending-timer)
       (unwind-protect
@@ -314,7 +314,7 @@
   "A whiptail-shaped style transfer speaks one selected row."
   (with-temp-buffer
     (setq major-mode 'eat-mode)
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           submissions)
       (unwind-protect
           (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
@@ -354,7 +354,7 @@
 (ert-deftest emacsvox-eat-real-sgr-styles-have-normalized-traits ()
   "Every recoverable EAT SGR category has a data-only semantic trait."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
       (unwind-protect
           (progn
             (eat-term-resize eat-terminal 120 4)
@@ -424,7 +424,7 @@
 (ert-deftest emacsvox-eat-real-title-snapshot-is-bounded ()
   "A long OSC title is bounded in the public EAT screen snapshot."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
       (unwind-protect
           (progn
             (eat-term-process-output
@@ -442,7 +442,7 @@
 (ert-deftest emacsvox-eat-screen-snapshot-excludes-scrollback ()
   "A screen snapshot begins at EAT's public visible-display boundary."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
       (unwind-protect
           (progn
             (eat-term-resize eat-terminal 12 2)
@@ -465,7 +465,7 @@
 (ert-deftest emacsvox-eat-screen-snapshot-tracks-alternate-display ()
   "A screen snapshot records alternate-screen state without private data."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
       (unwind-protect
           (progn
             (eat-term-resize eat-terminal 20 4)

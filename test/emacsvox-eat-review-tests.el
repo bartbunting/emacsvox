@@ -257,8 +257,9 @@
 (ert-deftest emacsvox-eat-explain-and-review-guarded-input ()
   "Do not inspect or report protected content, even with an old decision."
   (with-temp-buffer
-    (setq major-mode 'eat-mode)
+    (emacsvox-eat-test--review-source)
     (let ((emacsvox-eat--secure-input-active-p t) (emacsvox-eat--screen-snapshot '(:rows ("PRIVATE"))))
+      (should (emacsvox-eat--terminal-buffer-p))
       (should-error (emacsvox-eat-explain-speech) :type 'user-error)
       (should-error (emacsvox-eat-describe-layout t) :type 'user-error)
       (should-error (emacsvox-eat-speak-active-area) :type 'user-error))))
@@ -452,7 +453,7 @@
 (ert-deftest emacsvox-eat-current-row-review-uses-only-retained-snapshot ()
   "Current-row review cannot read later mutable terminal-buffer content."
   (with-temp-buffer
-    (setq major-mode 'eat-mode)
+    (emacsvox-eat-test--review-source)
     (insert "LIVE-BUFFER-SECRET")
     (let ((emacsvox-eat--screen-snapshot
            '(:text "First\nSnapshot row"
@@ -479,7 +480,7 @@
 (ert-deftest emacsvox-eat-last-change-review-presents-retained-row-window ()
   "Last-change review presents all bounded new rows and their location."
   (with-temp-buffer
-    (setq major-mode 'eat-mode)
+    (emacsvox-eat-test--review-source)
     (let ((emacsvox-eat--last-screen-diff
            '(:text-changed t :row-change
              (:start 1 :old-rows nil :new-rows ("first" "second"))))
@@ -498,7 +499,7 @@
 (ert-deftest emacsvox-eat-last-change-review-locates-style-only-change ()
   "A retained style-only change is described by its rendered row range."
   (with-temp-buffer
-    (setq major-mode 'eat-mode)
+    (emacsvox-eat-test--review-source)
     (let ((emacsvox-eat--last-screen-diff
            '(:style-changed t
              :style-change (:start 4 :old-end 7 :new-end 7)))
@@ -515,7 +516,7 @@
 (ert-deftest emacsvox-eat-likely-focus-review-labels-uncertainty ()
   "Explicit focus review exposes kind, confidence, row, and retained text."
   (with-temp-buffer
-    (setq major-mode 'eat-mode)
+    (emacsvox-eat-test--review-source)
     (let ((emacsvox-eat--last-likely-focus
            '(:kind highlight :text "Possible choice" :confidence medium
              :score 8 :row-start 2 :row-end 2))
@@ -531,7 +532,7 @@
 (ert-deftest emacsvox-eat-completion-review-preserves-retained-layout ()
   "Candidate review uses exact retained rows and an honest visible count."
   (with-temp-buffer
-    (setq major-mode 'eat-mode)
+    (emacsvox-eat-test--review-source)
     (let ((emacsvox-eat--last-completion-output
            '(:layout items :items ("pull" "push") :item-count 2
              :row-count 1 :confidence unanchored :rows ("pull  push")))
@@ -555,7 +556,7 @@
 (ert-deftest emacsvox-eat-visible-screen-review-is-a-frozen-copy ()
   "Visible-screen review presents retained rows, never later live text."
   (with-temp-buffer
-    (setq major-mode 'eat-mode)
+    (emacsvox-eat-test--review-source)
     (insert "UNRETAINED-LIVE-CONTENT")
     (let ((emacsvox-eat--screen-snapshot
            '(:text "Menu\nSelected"
@@ -574,7 +575,7 @@
 (ert-deftest emacsvox-eat-review-reports-absent-state-accessibly ()
   "Review commands submit an explicit no-data result instead of failing."
   (with-temp-buffer
-    (setq major-mode 'eat-mode)
+    (emacsvox-eat-test--review-source)
     (let (contents)
       (cl-letf (((symbol-function 'emacsvox-eat--submit)
                  (lambda (content &rest _) (push content contents))))
@@ -599,7 +600,7 @@
 (ert-deftest emacsvox-eat-review-is-blocked-during-secure-input ()
   "No explicit review command can expose state inside a secure-input scope."
   (with-temp-buffer
-    (setq major-mode 'eat-mode)
+    (emacsvox-eat-test--review-source)
     (let ((emacsvox-eat--secure-input-active-p t)
           (emacsvox-eat--screen-snapshot
            '(:text "DO-NOT-SPEAK" :rows ("DO-NOT-SPEAK") :cursor-row 0))
@@ -626,7 +627,7 @@
     (unwind-protect
         (save-window-excursion
           (switch-to-buffer source)
-          (setq major-mode 'eat-mode)
+          (emacsvox-eat-test--review-source)
           (insert "UNRETAINED-LIVE-CONTENT")
           (goto-char 7)
           (setq source-point (point)
@@ -679,7 +680,7 @@
   (save-window-excursion
     (with-temp-buffer
       (setq major-mode 'eat-mode)
-      (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let ((eat-terminal (emacsvox-eat-test--make-terminal))
             review)
         (unwind-protect
             (progn
@@ -710,8 +711,8 @@
     (unwind-protect
         (save-window-excursion
           (switch-to-buffer source)
-          (setq major-mode 'eat-mode
-                emacsvox-eat--screen-snapshot
+          (emacsvox-eat-test--review-source)
+          (setq emacsvox-eat--screen-snapshot
                 '(:text "One\nTwo\n" :rows ("One" "Two" "")
                   :styles nil :cursor-row 1 :alternate-screen nil))
           (cl-letf (((symbol-function 'emacsvox-eat--submit)
@@ -786,8 +787,8 @@
     (unwind-protect
         (save-window-excursion
           (switch-to-buffer source)
-          (setq major-mode 'eat-mode
-                emacsvox-eat--screen-snapshot
+          (emacsvox-eat-test--review-source)
+          (setq emacsvox-eat--screen-snapshot
                 '(:text "One" :rows ("One") :styles nil
                   :cursor-row 0 :alternate-screen nil))
           (cl-letf (((symbol-function 'emacsvox-eat--submit)
@@ -818,8 +819,8 @@
     (unwind-protect
         (save-window-excursion
           (switch-to-buffer source)
-          (setq major-mode 'eat-mode
-                emacsvox-eat--screen-snapshot
+          (emacsvox-eat-test--review-source)
+          (setq emacsvox-eat--screen-snapshot
                 '(:text "Header\nItem 42\nFooter"
                   :rows ("Header" "Item 42" "Footer")
                   :styles
@@ -874,8 +875,8 @@
     (unwind-protect
         (save-window-excursion
           (switch-to-buffer source)
-          (setq major-mode 'eat-mode
-                emacsvox-eat--screen-snapshot
+          (emacsvox-eat-test--review-source)
+          (setq emacsvox-eat--screen-snapshot
                 '(:text "$ git pu" :rows ("$ git pu") :styles nil
                   :cursor-row 0 :alternate-screen nil)
                 emacsvox-eat--last-completion-output
@@ -916,8 +917,8 @@
         (save-window-excursion
           (with-current-buffer collision (insert "KEEP-THIS-CONTENT"))
           (switch-to-buffer source)
-          (setq major-mode 'eat-mode
-                emacsvox-eat--screen-snapshot
+          (emacsvox-eat-test--review-source)
+          (setq emacsvox-eat--screen-snapshot
                 '(:text "SCREEN" :rows ("SCREEN") :styles nil
                   :cursor-row 0 :alternate-screen nil))
           (cl-letf (((symbol-function 'emacsvox-eat--submit) #'ignore))
@@ -941,7 +942,7 @@
     (unwind-protect
         (save-window-excursion
           (switch-to-buffer source)
-          (setq major-mode 'eat-mode)
+          (emacsvox-eat-test--review-source)
           (insert "LIVE")
           (goto-char 3)
           (setq source-point (point)
@@ -971,8 +972,8 @@
     (unwind-protect
         (save-window-excursion
           (switch-to-buffer source)
-          (setq major-mode 'eat-mode
-                emacsvox-eat--screen-snapshot
+          (emacsvox-eat-test--review-source)
+          (setq emacsvox-eat--screen-snapshot
                 '(:text "PRIVATE" :rows ("PRIVATE") :styles nil
                   :cursor-row 0 :alternate-screen nil))
           (cl-letf (((symbol-function 'emacsvox-eat--submit) #'ignore))
@@ -1007,7 +1008,7 @@
 (ert-deftest emacsvox-eat-verbosity-command-cycles-buffer-local-policy ()
   "The explicit control cycles all three policies with semantic feedback."
   (with-temp-buffer
-    (setq major-mode 'eat-mode)
+    (emacsvox-eat-test--review-source)
     (let (submissions)
       (cl-letf (((symbol-function 'emacsvox-eat--submit)
                  (lambda (&rest arguments) (push arguments submissions))))
@@ -1044,9 +1045,9 @@
     (unwind-protect
         (save-window-excursion
           (switch-to-buffer source)
+          (emacsvox-eat-test--review-source)
           (setq status (copy-sequence "Progress 40%")
                 title (copy-sequence "Router")
-                major-mode 'eat-mode
                 emacsvox-eat--screen-snapshot
                 '(:text "Progress 40%" :rows ("Progress 40%") :styles nil
                   :cursor-row 0 :alternate-screen nil)

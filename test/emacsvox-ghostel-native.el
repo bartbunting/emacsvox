@@ -41,7 +41,8 @@
              #'ghostel--paste-text
              (lambda () (prog1 (apply #'concat (reverse sent)) (setq sent nil))))
           (ghostel-end-terminal)))))
-  (should-not (or (featurep 'eat) (featurep 'emacsvox-eat))))
+  (should-not (or (featurep 'eat) (featurep 'emacsvox-eat)
+                  (featurep 'emacsvox-eat-display))))
 
 (defun emacsvox-ghostel-test--render (text)
   "Render TEXT through the real bridge, then settle any speech burst."

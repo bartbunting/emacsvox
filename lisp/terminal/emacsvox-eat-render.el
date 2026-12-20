@@ -166,20 +166,12 @@ With KEEP-PASTE, keep only the evidence needed to exclude an input echo."
 
 (defun emacsvox-eat--submitted-paste-boundary ()
   "Return the input boundary when a verified paste ends at the live cursor."
-  (when (and (emacsvox-eat--paste-input-p)
-             (or emacsvox-terminal--adapter (bound-and-true-p eat-terminal)))
+  (when (emacsvox-eat--paste-input-p)
     (save-restriction
       (widen)
-      (if emacsvox-terminal--adapter
-          (when-let* ((end (emacsvox-terminal--cursor))
-                      (display (plist-get emacsvox-eat--screen-snapshot :display-beginning))
-                      ((<= (point-min) display end (point-max))))
-            (emacsvox-eat--submit-paste (point-min) display end emacsvox-eat--output-skip-row-p))
-        (let ((end (emacsvox-eat--rendered-cursor-end (eat-term-display-cursor eat-terminal))))
-          (when (= end (eat-term-end eat-terminal))
-            (emacsvox-eat--submit-paste
-             (eat-term-beginning eat-terminal) (marker-position (eat-term-display-beginning eat-terminal))
-             end emacsvox-eat--output-skip-row-p)))))))
+      (pcase (emacsvox-terminal--call :paste-bounds)
+        (`(,begin ,display ,end)
+         (emacsvox-eat--submit-paste begin display end emacsvox-eat--output-skip-row-p))))))
 
 (defun emacsvox-eat--begin-input-echo (&optional submit insert)
   "Exclude the current input row from output collection.
@@ -256,10 +248,7 @@ INSERT means more input may extend the last pasted row."
              (not emacsvox-eat--output-skip-row-p)
              (not (eat-term-in-alternative-display-p eat-terminal)))
     (let* ((cursor (eat-term-display-cursor eat-terminal))
-           ;; At a pending wrap EAT reports an integer on the last cell.
-           ;; Include that cell before advancing the spoken boundary.
-           (end (if (integerp cursor) (min (1+ cursor) (eat-term-end eat-terminal))
-                  cursor)))
+           (end (min (emacsvox-eat--rendered-cursor-end cursor) (eat-term-end eat-terminal))))
       (when (and (<= (eat-term-beginning eat-terminal)
                      emacsvox-eat--output-frontier end)
                  (or (< emacsvox-eat--output-frontier end)
@@ -327,8 +316,7 @@ The meter may finish rendering in a later chunk of the same burst."
         (emacsvox-eat--forget-progress-tail)
         (set-marker emacsvox-eat--output-frontier
                     (nth 2 emacsvox-eat--unfinished-output))
-        (when-let* ((remember (plist-get emacsvox-terminal--adapter :remember-boundary)))
-          (funcall remember))))
+        (emacsvox-terminal--call :remember-boundary)))
     (setq emacsvox-eat--output-partial ""
           emacsvox-eat--output-partial-truncated-p nil)
     (emacsvox-eat--clear-unfinished-output))
@@ -675,7 +663,8 @@ Screen replacements cannot establish a new output boundary."
       (funcall original terminal output)
     (save-restriction
       (widen)
-      (emacsvox-eat--remember-exit-position)
+      (when (derived-mode-p 'eat-mode)
+        (emacsvox-eat--remember-exit-position))
       (let* ((end (+ 0 (eat-term-end terminal)))
              (display-cursor (eat-term-display-cursor terminal))
              ;; A shell can move up to remove paste highlighting in pieces.

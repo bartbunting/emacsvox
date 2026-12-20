@@ -9,7 +9,7 @@
 (ert-deftest emacsvox-eat-speaks-same-line-directory-completion ()
   "A quiesced terminal completion speaks its final path component."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           submissions)
       (unwind-protect
           (progn
@@ -49,9 +49,11 @@
   "A candidate listing does not trigger arbitrary immediate cursor speech."
   (with-temp-buffer
     (insert "$ ~/sr")
+    (emacsvox-terminal--attach emacsvox-eat--adapter)
     (let ((eat-terminal 'terminal)
           events)
-      (cl-letf (((symbol-function 'eat-term-display-cursor)
+      (cl-letf (((symbol-function 'emacsvox-eat--live-p) #'always)
+                ((symbol-function 'eat-term-display-cursor)
                  (lambda (_terminal) (point-marker)))
                 ((symbol-function 'emacsvox-eat--capture-screen)
                  (lambda () '(:generation 0 :rows ("$ ~/sr"))))
@@ -93,12 +95,14 @@
 (ert-deftest emacsvox-eat-alternate-screen-tab-records-navigation-not-completion ()
   "Tab on an application screen is navigation, not shell completion."
   (with-temp-buffer
+    (emacsvox-terminal--attach emacsvox-eat--adapter)
     (let ((eat-terminal 'terminal)
           (emacsvox-eat--generation 4)
           (emacsvox-eat--screen-snapshot
            '(:generation 4 :alternate-screen t
              :cursor-row 2 :cursor-column 7)))
-      (emacsvox--advice-eat-self-input-before 1 'tab)
+      (cl-letf (((symbol-function 'emacsvox-eat--live-p) #'always))
+        (emacsvox--advice-eat-self-input-before 1 'tab))
       (should-not emacsvox-eat--completion-snapshot)
       (should-not emacsvox-eat--recent-input)
       (should
@@ -175,9 +179,11 @@
 (ert-deftest emacsvox-eat-terminal-tab-does-not-require-private-mode-state ()
   "Any Tab delivered by `eat-self-input' starts terminal completion tracking."
   (with-temp-buffer
+    (emacsvox-terminal--attach emacsvox-eat--adapter)
     (let ((eat-terminal 'terminal)
           captured-cursor)
-      (cl-letf (((symbol-function 'eat-term-display-cursor)
+      (cl-letf (((symbol-function 'emacsvox-eat--live-p) #'always)
+                ((symbol-function 'eat-term-display-cursor)
                  (lambda (_terminal) 'cursor))
                 ((symbol-function 'emacsvox-eat--capture-completion)
                  (lambda (cursor) (setq captured-cursor cursor))))
@@ -187,7 +193,7 @@
 (ert-deftest emacsvox-eat-completion-captures-bounded-public-screen-state ()
   "Pre-Tab state includes generation, deadline, cursor facts, and screen data."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           (emacsvox-eat--generation 6))
       (unwind-protect
           (progn
@@ -346,7 +352,7 @@
 (ert-deftest emacsvox-eat-real-split-candidate-output-waits-for-prompt ()
   "Real EAT candidate chunks classify only after the input is redrawn."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
       (unwind-protect
           (progn
             (eat-term-resize eat-terminal 40 6)
@@ -769,7 +775,7 @@
 (ert-deftest emacsvox-eat-real-overflowing-list-reports-a-visible-lower-bound ()
   "A list that scrolls away its anchor does not claim a false total count."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
       (unwind-protect
           (progn
             (eat-term-resize eat-terminal 40 6)
@@ -827,7 +833,7 @@
                   ("$ 1234~/sr" "c/" "src/")))
     (pcase-let ((`(,initial ,suffix ,expected) case))
       (with-temp-buffer
-        (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+        (let ((eat-terminal (emacsvox-eat-test--make-terminal))
               spoken)
           (unwind-protect
               (cl-letf (((symbol-function 'emacsvox-eat--submit)
@@ -849,7 +855,7 @@
 (ert-deftest emacsvox-eat-real-wrapped-inline-completion-is-one-result ()
   "Public EAT rows reconstruct a completion that crosses a visual wrap."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min))))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
       (unwind-protect
           (progn
             (eat-term-resize eat-terminal 10 4)

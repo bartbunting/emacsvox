@@ -37,6 +37,7 @@
                   "terminal/emacsvox-eat-paste.el"
                   "terminal/emacsvox-eat-progress.el"
                   "terminal/emacsvox-eat-render.el"
+                  "terminal/emacsvox-eat-display.el"
                   "terminal/emacsvox-eat-finder.el"
                   "terminal/emacsvox-eat-mixer.el"
                   "terminal/emacsvox-eat-htop.el"
@@ -76,6 +77,16 @@
           nil nil t)))
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-terminal-test-support)
+
+(defun emacsvox-eat-test--make-terminal ()
+  "Create a renderer with the EAT adapter but no mode or process hooks."
+  (emacsvox-terminal--attach emacsvox-eat--adapter)
+  (eat-term-make (current-buffer) (point-min)))
+
+(defun emacsvox-eat-test--review-source ()
+  "Set up EAT review of a retained display without a live terminal."
+  (setq major-mode 'eat-mode)
+  (emacsvox-terminal--attach emacsvox-eat--adapter))
 
 (defun emacsvox-eat-test--screen (text &optional width generation)
   "Return a minimal public-screen fixture ending at the cursor in TEXT."
@@ -461,7 +472,7 @@ Override the Item header with ITEM for a partial redraw."
   (declare (indent 0) (debug t))
   `(with-temp-buffer
      (setq major-mode 'eat-mode)
-     (let ((eat-terminal (eat-term-make (current-buffer) (point-min))) speech)
+     (let ((eat-terminal (emacsvox-eat-test--make-terminal)) speech)
        (unwind-protect
            (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p) #'always)
                      ((symbol-function 'emacsvox-eat--following-live-p) #'always)
@@ -489,7 +500,7 @@ INITIAL defaults to a submitted command.  Collection uses actual EAT markers;
 only window eligibility and the final speech sink are stubbed here.
 A nil element in CHUNKS allows the current burst and its timers to settle."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           (eat-term-scrollback-size scrollback)
           spoken)
       (unwind-protect

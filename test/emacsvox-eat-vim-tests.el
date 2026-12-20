@@ -10,7 +10,7 @@
   "A Vim-shaped cursor move speaks its row and retains a status rewrite."
   (with-temp-buffer
     (setq major-mode 'eat-mode)
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           submissions)
       (unwind-protect
           (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
@@ -53,7 +53,7 @@
 (ert-deftest emacsvox-eat-vim-profile-reads-motion-and-echoes-visible-insert ()
   "The same key reads a destination or echoes an insertion with a live ruler."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           speech)
       (unwind-protect
           (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p) #'always)
@@ -94,7 +94,7 @@
 (ert-deftest emacsvox-eat-vim-profile-works-on-an-ordinary-ssh-screen ()
   "A Vim drawing on the main screen only gets row speech in the selected profile."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min))) speech)
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal)) speech)
       (unwind-protect
           (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p) #'always)
                     ((symbol-function 'emacsvox-eat--following-live-p) #'always)
@@ -119,7 +119,7 @@
 (ert-deftest emacsvox-eat-vim-profile-scroll-and-background-exit ()
   "Read a scrolling destination and restore ordinary speech on an unseen exit."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           (foreground t) speech)
       (unwind-protect
           (cl-letf (((symbol-function 'emacsvox-eat--foreground-p) (lambda () foreground))

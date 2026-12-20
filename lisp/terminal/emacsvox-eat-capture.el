@@ -28,24 +28,14 @@
 
 ;;; Commentary:
 
-;; Read terminal accessors and rendered buffer properties here.  Layout
-;; and application readers only need redacted displays.
+;; Convert rendered buffer properties and adapter observations to data.
+;; Layout and application readers only need redacted displays.
 
 ;;; Code:
 
 (require 'emacsvox-eat-session)
 (require 'emacsvox-eat-layout)
 (eval-when-compile (require 'cl-lib))
-
-(defvar eat-terminal)
-(declare-function eat-term-live-p "eat" (object))
-(declare-function eat-term-display-beginning "eat" (terminal))
-(declare-function eat-term-end "eat" (terminal))
-(declare-function eat-term-display-cursor "eat" (terminal))
-(declare-function eat-term-in-alternative-display-p "eat" (terminal))
-(declare-function eat-term-size "eat" (terminal))
-(declare-function eat-term-title "eat" (terminal))
-(declare-function eat-term-cursor-type "eat" (terminal))
 
 (defconst emacsvox-eat--face-attributes
   '(:foreground :background :weight :slant :underline :strike-through
@@ -63,12 +53,6 @@
 
 (defvar-local emacsvox-eat--prompt-result-serial 0
   "Number of shell results followed by a complete prompt in this session.")
-
-(defconst emacsvox-eat--prompt-status-faces
-  '((eat-shell-prompt-annotation-running . running)
-    (eat-shell-prompt-annotation-success . success)
-    (eat-shell-prompt-annotation-failure . failure))
-  "Public EAT prompt annotation faces and their semantic status.")
 
 (defun emacsvox-eat--normalize-face-value (value)
   "Return a stable, data-only terminal style signature for face VALUE."
@@ -117,7 +101,7 @@
          (default-background (face-background 'default nil t))
          traits)
     (dolist (named-face faces)
-      (pcase (or (alist-get named-face (plist-get emacsvox-terminal--adapter :face-aliases))
+      (pcase (or (alist-get named-face (emacsvox-terminal--property :face-aliases))
                  named-face)
         ((or 'bold 'eat-term-bold) (push 'bold traits))
         ('eat-term-faint (push 'faint traits))
@@ -268,11 +252,9 @@ padding keeps string widths aligned with the rendered terminal columns."
     (list text styles cursor-offset)))
 
 (defun emacsvox-eat--rendered-cursor-end (cursor)
-  "Return the buffer position after the text preceding CURSOR.
-Only EAT uses an integer for a pending wrap on the last cell."
-  (cond ((markerp cursor) (marker-position cursor))
-        (emacsvox-terminal--adapter cursor)
-        (t (1+ cursor))))
+  "Return the boundary after the text preceding CURSOR.
+An observer working on plain buffer positions needs no conversion."
+  (or (emacsvox-terminal--call :cursor-end cursor) (+ 0 cursor)))
 
 (defun emacsvox-eat--visible-output (begin end room)
   "Return (TEXT . TRUNCATED) for at most ROOM visible characters in BEGIN..END.
@@ -298,28 +280,7 @@ A piece of ordinary output stays within one row.  Prompts can span rows."
 
 (defun emacsvox-eat--output-wrap-p (newline width)
   "Does NEWLINE mark a soft wrap at WIDTH in this terminal?"
-  (if emacsvox-terminal--adapter
-      (funcall (plist-get emacsvox-terminal--adapter :wrap) newline width)
-    (emacsvox-eat--wrap-p newline width)))
-
-(defun emacsvox-eat--wrap-p (newline width)
-  "Return non-nil when the rendered row at NEWLINE wrapped at WIDTH.
-EAT can retain an old wrap property when a menu erases and rewrites a
-shorter row. Its rendered buffer uses one position per terminal cell."
-  (and (get-text-property newline 'eat--t-wrap-line)
-       (or (null width)
-           (save-excursion
-             (goto-char newline)
-             ;; EAT marks existing text as a field between updates.  The
-             ;; newly appended part alone can be shorter than the row.
-             (let ((room (- width (- newline (pos-bol)))))
-               (or (<= room 0)
-                   ;; EAT wraps early if the next glyph cannot fit. The
-                   ;; invisible leading cells carry its full display width.
-                   (and (< (1+ newline) (point-max))
-                        (get-text-property (1+ newline) 'invisible)
-                        (> (or (get-text-property (1+ newline) 'eat--t-char-width) 1)
-                           room))))))))
+  (emacsvox-terminal--call :wrap newline width))
 
 (defun emacsvox-eat--forward-output-line (limit width)
   "Move past one hard line break by LIMIT, ignoring soft wraps at WIDTH.
@@ -336,63 +297,6 @@ Return non-nil if a complete line was found."
       (save-excursion
         (goto-char cursor)
         (cons (1- (line-number-at-pos cursor)) (current-column))))))
-
-(defun emacsvox-eat--prompt-status-in-display (value &optional depth)
-  "Return an EAT prompt status represented inside display VALUE.
-DEPTH bounds traversal of standard face, string-property, list, and vector
-display data.  Only EAT's public prompt annotation faces are recognized."
-  (let ((depth (or depth 0)))
-    (when (< depth 8)
-      (cond
-       ((symbolp value)
-        (alist-get value emacsvox-eat--prompt-status-faces))
-       ((stringp value)
-        (let ((position 0)
-              (length (length value))
-              status)
-          (while (and (< position length) (null status))
-            (setq status
-                  (or
-                   (emacsvox-eat--prompt-status-in-display
-                    (get-text-property position 'face value) (1+ depth))
-                   (emacsvox-eat--prompt-status-in-display
-                    (get-text-property position 'font-lock-face value)
-                    (1+ depth))
-                   (emacsvox-eat--prompt-status-in-display
-                    (get-text-property position 'display value) (1+ depth))))
-            (setq position
-                  (or (next-property-change position value length)
-                      length)))
-          status))
-       ((consp value)
-        (or
-         (emacsvox-eat--prompt-status-in-display (car value) (1+ depth))
-         (emacsvox-eat--prompt-status-in-display (cdr value) (1+ depth))))
-       ((vectorp value)
-        (seq-some
-         (lambda (item)
-           (emacsvox-eat--prompt-status-in-display item (1+ depth)))
-         value))))))
-
-(defun emacsvox-eat--capture-prompt-status
-    (beginning end cursor alternate-screen-p)
-  "Return the latest public EAT prompt status in BEGINNING through END.
-CURSOR bounds the search to annotations at or before the terminal cursor.
-No main-screen prompt annotation is inferred on ALTERNATE-SCREEN-P."
-  (unless alternate-screen-p
-    (let ((limit (or cursor end))
-          best-position
-          best-status)
-      (dolist (overlay (overlays-in beginning end))
-        (when-let* ((position (overlay-start overlay))
-                    ((<= beginning position limit))
-                    (status
-                     (emacsvox-eat--prompt-status-in-display
-                      (overlay-get overlay 'before-string))))
-          (when (or (null best-position) (>= position best-position))
-            (setq best-position position
-                  best-status status))))
-      best-status)))
 
 (defun emacsvox-terminal--snapshot
     (beginning end cursor coordinates size shape alternate title status
@@ -424,30 +328,7 @@ STATUS and whether the cursor is PAST-MARGIN without retaining markers."
 
 (defun emacsvox-eat--capture-screen ()
   "Capture a data-only view through the current terminal adapter."
-  (if emacsvox-terminal--adapter
-      (funcall (plist-get emacsvox-terminal--adapter :capture))
-    (emacsvox-eat--capture-display)))
-
-(defun emacsvox-eat--capture-display ()
-  "Read the rendered EAT display through public terminal accessors."
-  (when (and eat-terminal (eat-term-live-p eat-terminal))
-    (let* ((beginning
-            (marker-position (eat-term-display-beginning eat-terminal)))
-           (end (marker-position (eat-term-end eat-terminal)))
-           (cursor-marker (eat-term-display-cursor eat-terminal))
-           ;; EAT returns an integer when its logical cursor is past the
-           ;; right margin, and a marker at other positions.
-           (cursor (and cursor-marker (+ 0 cursor-marker)))
-           (alternate-screen
-            (not (null (eat-term-in-alternative-display-p eat-terminal))))
-           (size (eat-term-size eat-terminal)))
-      (emacsvox-terminal--snapshot
-       beginning end cursor
-       (emacsvox-eat--cursor-coordinates cursor beginning end)
-       size (eat-term-cursor-type eat-terminal) alternate-screen
-       (eat-term-title eat-terminal)
-       (emacsvox-eat--capture-prompt-status beginning end cursor alternate-screen)
-       (integerp cursor-marker)))))
+  (emacsvox-terminal--call :capture))
 
 (defvar-local emacsvox-eat--outer-screen nil
   "Redacted full display for explicit review when automatic speech uses a pane.")

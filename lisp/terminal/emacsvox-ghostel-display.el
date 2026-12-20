@@ -90,7 +90,11 @@ interrupt when cancelling a draft.  Neither starts a command."
 
 (defun emacsvox-ghostel--cursor ()
   "Return the live grid cursor, even when point is reviewing scrollback."
-  (and ghostel--term (ghostel-cursor-point)))
+  (and (bound-and-true-p ghostel--term) (ghostel-cursor-point)))
+
+(defun emacsvox-ghostel--alternate-p ()
+  "Check the alternate grid only while Ghostel has a terminal."
+  (and (bound-and-true-p ghostel--term) (ghostel-alt-screen-p)))
 
 (defun emacsvox-ghostel--following-p ()
   "Check that the selected window is accepting terminal input at point."
@@ -129,10 +133,18 @@ interrupt when cancelling a draft.  Neither starts a command."
        alternate (if (bound-and-true-p ghostel-status--title) ghostel--osc-title ghostel-title)
        (unless alternate emacsvox-ghostel--status)))))
 
+(defun emacsvox-ghostel--paste-bounds ()
+  "Locate the visible input in a repainted, possibly scrollable grid."
+  (when-let* ((end (emacsvox-ghostel--cursor))
+              (display (plist-get emacsvox-eat--screen-snapshot :display-beginning))
+              ((<= (point-min) display end (point-max))))
+    (list (point-min) display end)))
+
 (defconst emacsvox-ghostel--adapter
-  '(:name "Ghostel" :cursor emacsvox-ghostel--cursor :following emacsvox-ghostel--following-p
-    :alternate ghostel-alt-screen-p :capture emacsvox-ghostel--capture
-    :wrap emacsvox-ghostel--wrap-p
+  '(:name "Ghostel" :owns-buffer always :live emacsvox-ghostel--cursor
+    :cursor emacsvox-ghostel--cursor :cursor-end identity :following emacsvox-ghostel--following-p
+    :alternate emacsvox-ghostel--alternate-p :capture emacsvox-ghostel--capture
+    :wrap emacsvox-ghostel--wrap-p :replaces-rows t :paste-bounds emacsvox-ghostel--paste-bounds
     :remember-boundary emacsvox-ghostel--remember-boundary
     :face-aliases ((ghostel-bold . bold) (ghostel-italic . italic)))
   "Operations for the shared terminal readers.")

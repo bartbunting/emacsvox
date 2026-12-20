@@ -34,15 +34,16 @@
       (switch-to-buffer (current-buffer))
       (insert "lab\n$ ")
       (let ((eat-terminal nil)
-            (emacsvox-terminal--adapter
-             (list :cursor #'point :following #'always :alternate #'ignore
+            (adapter
+             (list :name "Test" :owns-buffer #'always :live #'always
+                   :cursor #'point :cursor-end #'identity :following #'always :alternate #'ignore
                    :wrap (lambda (newline _width) (= newline 4))
                    :capture (lambda ()
                               (emacsvox-terminal--snapshot
                                1 (point-max) (point) '(1 . 2) '(3 . 2)
                                'box nil nil nil))))
             (sent 0))
-        (emacsvox-terminal--setup)
+        (emacsvox-terminal--setup adapter)
         (should (emacsvox-eat--following-live-p))
         (should (equal '("lab" "$ ")
                        (plist-get (emacsvox-eat--capture-view) :rows)))
@@ -54,6 +55,73 @@
         (should (= 1 sent))
         (should (eq 'up (plist-get emacsvox-eat--recent-navigation-intent
                                    :direction)))))))
+
+(ert-deftest emacsvox-eat-no-implicit-terminal ()
+  "An unregistered buffer cannot observe an incidental EAT object."
+  (with-temp-buffer
+    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+          (major-mode 'eat-mode))
+      (unwind-protect
+          (progn
+            (should-not (emacsvox-terminal--attached-p))
+            (should-not (emacsvox-eat--terminal-buffer-p))
+            (should-not (emacsvox-terminal--live-p))
+            (should-not (emacsvox-terminal--cursor))
+            (should-not (emacsvox-terminal--alternate-p))
+            (should-not (emacsvox-eat--capture-screen))
+            (should (equal "Terminal" (emacsvox-terminal--name)))
+            (should (= 1 (emacsvox-eat--rendered-cursor-end 1)))
+            (should-error (emacsvox-terminal--setup '(:name "Incomplete" :cursor point)))
+            (should-not (emacsvox-terminal--attached-p))
+            (should-not (local-variable-p 'emacsvox-eat--generation)))
+        (eat-term-delete eat-terminal)))))
+
+(ert-deftest emacsvox-eat-attach-after-mode ()
+  "A pre-existing terminal supports immediate review without replaying output."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((eat-mode-hook nil)) (eat-mode))
+      (setq-local buffer-read-only nil
+                  eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (unwind-protect
+          (let (spoken)
+            (cl-letf (((symbol-function 'emacsvox-eat--submit)
+                       (lambda (text &rest _) (push text spoken))))
+              (eat-semi-char-mode)
+              (eat-term-resize eat-terminal 40 8)
+              (let ((eat-update-hook nil))
+                (emacsvox-eat-test--deliver-queued-output "older output\r\nhost$ "))
+              (should-not (emacsvox-terminal--attached-p))
+              (emacsvox-eat--attach-existing)
+              (should (emacsvox-terminal--attached-p emacsvox-eat--adapter))
+              (should (equal "EAT" (emacsvox-terminal--name)))
+              (should (equal '("older output" "host$ ")
+                             (plist-get emacsvox-eat--screen-snapshot :rows)))
+              (let ((generation emacsvox-eat--generation))
+                (emacsvox-eat--attach-existing)
+                (should (= generation emacsvox-eat--generation)))
+              (should-not spoken)
+              (emacsvox-eat-test--deliver-queued-output "\r\nfresh output\r\n")
+              (should (equal '("fresh output") spoken))))
+        (eat-term-delete eat-terminal)))))
+
+(ert-deftest emacsvox-eat-attached-eshell-releases-control ()
+  "Only an active embedded EAT terminal takes over Eshell review."
+  (with-temp-buffer
+    (let ((major-mode 'eshell-mode)
+          (eat-terminal (eat-term-make (current-buffer) (point-min))))
+      (unwind-protect
+          (progn
+            (emacsvox-eat--attach-existing)
+            (should (emacsvox-eat--terminal-buffer-p))
+            (should (emacsvox-terminal--live-p)))
+        (eat-term-delete eat-terminal))
+      (should-not (emacsvox-eat--terminal-buffer-p))
+      (should-not (emacsvox-terminal--live-p))
+      (should-not (emacsvox-terminal--cursor))
+      (should-not (emacsvox-terminal--alternate-p))
+      (should-not (emacsvox-terminal--call :paste-bounds)))))
 
 (ert-deftest emacsvox-eat-installation-warning ()
   "Only changes to a managed package produce a warning, once per session."
@@ -251,8 +319,8 @@
   (should-not
    (default-value 'emacsvox-eat-monitor-background-output))
   (with-temp-buffer
-    (let ((major-mode 'eat-mode)
-          submissions)
+    (emacsvox-eat-test--review-source)
+    (let (submissions)
       (cl-letf (((symbol-function 'emacsvox-eat--submit)
                  (lambda (&rest arguments) (push arguments submissions))))
         (should (emacsvox-eat-toggle-background-monitoring))
@@ -286,6 +354,7 @@
   "An EAT resize while another buffer is selected produces no speech."
   (with-temp-buffer
     (insert "shell-prompt$ ")
+    (emacsvox-terminal--attach emacsvox-eat--adapter)
     (let ((eat-terminal 'terminal)
           (emacsvox-eat--completion-snapshot '(1 . "~/sr"))
           (emacsvox-eat--deletion-intent
@@ -411,7 +480,7 @@
 (ert-deftest emacsvox-eat-real-background-monitor-never-speaks-output ()
   "A real background EAT update cues once and reports only its burst count."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           (emacsvox-eat-monitor-background-output t)
           selected-p
           pending-timer
@@ -458,7 +527,7 @@
 (ert-deftest emacsvox-eat-empty-terminal-update-is-safe ()
   "An empty EAT terminal update is quiet and does not signal."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           events)
       (unwind-protect
           (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
@@ -475,7 +544,7 @@
 (ert-deftest emacsvox-eat-empty-terminal-reset-completes-feedback ()
   "Resetting an empty EAT terminal reaches its explicit feedback."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           (ems--interactive-fn-name 'eat-reset)
           submissions)
       (unwind-protect
@@ -504,7 +573,7 @@
 (ert-deftest emacsvox-eat-empty-alternate-screen-updates-are-safe ()
   "Empty alternate-screen entry and exit are quiet and do not signal."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           events)
       (unwind-protect
           (cl-letf (((symbol-function 'emacsvox-eat--selected-buffer-p)
@@ -528,7 +597,7 @@
 (ert-deftest emacsvox-eat-bell-wrapper-preserves-and-deduplicates ()
   "EAT's bell remains audible while content-free semantic feedback is throttled."
   (with-temp-buffer
-    (let* ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let* ((eat-terminal (emacsvox-eat-test--make-terminal))
            (now 10.0)
            (original-calls 0)
            (original
@@ -592,7 +661,7 @@
   "A real bell submission is silent unless a rule adds a spoken label."
   (dolist (spoken '(nil t))
     (with-temp-buffer
-      (let* ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+      (let* ((eat-terminal (emacsvox-eat-test--make-terminal))
              (emacsvox-aural-active-scheme 'default)
              (emacsvox-aural-enabled-feature-fragments nil)
              (emacsvox-aural-user-rules nil)
@@ -643,7 +712,7 @@
 (ert-deftest emacsvox-eat-background-bell-keeps-eat-behavior-without-speech ()
   "A background terminal still invokes EAT's bell but discloses no feedback."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           original-called
           submissions)
       (unwind-protect
@@ -711,7 +780,7 @@
 (ert-deftest emacsvox-eat-real-alternate-screen-repaint-is-one-boundary ()
   "A real entry, repaint, and resize produce one application boundary."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           submissions
           pending-timer)
       (unwind-protect
@@ -766,7 +835,7 @@
 (ert-deftest emacsvox-eat-rapid-alternate-screen-round-trip-keeps-boundaries ()
   "Entry and exit before quiescence are retained even if text is restored."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           submissions
           pending-timer)
       (unwind-protect
@@ -1025,7 +1094,7 @@
 (ert-deftest emacsvox-eat-process-start-seeds-the-first-public-screen ()
   "A normal EAT process makes its first rendered output comparable."
   (with-temp-buffer
-    (let ((eat-terminal (eat-term-make (current-buffer) (point-min)))
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal))
           (process (make-symbol "seeded-process"))
           submissions)
       (unwind-protect
