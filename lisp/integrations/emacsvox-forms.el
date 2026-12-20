@@ -36,10 +36,16 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
 
+(declare-function emacsvox--restore-inserted-masks "emacsvox-advice-editing")
+(declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
+(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
+(declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
+
 ;;; Forward variable declarations:
 
 (defvar forms--current-record)
 (defvar forms--markers)
+(defvar forms--elements)
 (defvar forms--dyntexts)
 (defvar forms--mode-setup)
 (defvar forms--the-record-list)
@@ -103,6 +109,56 @@ rendered for computed labels so that review cannot run the code again."
                        (prog1 (aref forms--dyntexts dynamic) (cl-incf dynamic)))))
           (cl-incf (aref widths field) (if (characterp label) 1 (length label))))))
     widths))
+
+(defun emacsvox-forms--record-text (start end)
+  "Copy START to END with its explicit voices and masks."
+  (emacsvox--text-for-insertion
+   (emacsvox-advice-completion--typed-text
+    (buffer-substring-no-properties start end) start end)))
+
+(defun emacsvox-forms--carry-fields (&optional to-data)
+  "Keep masks and deliberate voices on corresponding fields.
+Forms discards properties in both directions.  TO-DATA transfers them
+from the form to its record, otherwise use the rendered form as target.
+A field may move or be omitted in the display."
+  (let* ((values (vconcat forms--the-record-list))
+         (offsets (make-vector (length values) nil))
+         (pos (with-current-buffer forms--file-buffer (line-beginning-position)))
+         (source (if to-data (current-buffer) forms--file-buffer))
+         (target (if to-data forms--file-buffer (current-buffer)))
+         (sep (and forms-multi-line (string-to-char forms-multi-line))))
+    (dotimes (i (length values))
+      (aset offsets i pos)
+      (cl-incf pos (+ (length (aref values i)) (length forms-field-sep))))
+    (dotimes (i (length forms--markers))
+      (let* ((index (aref forms--elements i))
+             (size (length (aref values index)))
+             (displayed (marker-position (aref forms--markers i)))
+             (stored (aref offsets index))
+             (from (if to-data displayed stored))
+             (to (if to-data stored displayed)))
+        (when-let* (((> size 0))
+                    (copy (with-current-buffer source
+                            (when (<= (point-min) from (+ from size) (point-max))
+                              (emacsvox-forms--record-text from (+ from size))))))
+          (when sep
+            (subst-char-in-string (if to-data ?\n sep) (if to-data sep ?\n) copy t))
+          (with-current-buffer target
+            (when (and (<= (point-min) to (+ to size) (point-max))
+                       (equal copy (buffer-substring-no-properties to (+ to size))))
+              (emacsvox--restore-inserted-masks to (emacsvox-aural--mask-passwords copy))
+              (emacsvox--restore-inserted-voices to (+ to size) copy))))))))
+
+(defun emacsvox-forms--displayed-record (_record)
+  "Restore speech marks after Forms has applied its own formatting."
+  (emacsvox-forms--carry-fields))
+
+(defun emacsvox-forms--updated-record ()
+  "Keep the edited fields' speech marks on the in-memory record."
+  (emacsvox-forms--carry-fields t))
+
+(advice-add 'forms--show-record :after #'emacsvox-forms--displayed-record)
+(advice-add 'forms--update :after #'emacsvox-forms--updated-record)
 
 (defun emacsvox-forms--text (start end voice)
   "Read START through END with VOICE on ordinary text."
@@ -328,7 +384,9 @@ Forms checks the range here, including after recounting the records."
     (condition-case err
         (with-current-buffer data
           (buffer-disable-undo)
-          (if (bufferp source) (insert-buffer-substring source)
+          (if (bufferp source)
+              (insert (with-current-buffer source
+                        (emacsvox-forms--record-text (point-min) (point-max))))
             (insert-file-contents source))
           (goto-char (point-min))
           (set-buffer-modified-p nil)
@@ -449,13 +507,14 @@ The original form, its data buffer and any unsaved edits stay intact."
             (progn
               ;; Include an edit still in the form without committing it
               ;; or running the control's update hook.
-              (when (and (buffer-modified-p) (not forms-read-only))
-                (with-current-buffer data
-                  (forward-line (1- record)))
+              (when (> forms--total-records 0)
+                (with-current-buffer data (forward-line (1- record)))
                 (let ((forms--file-buffer data)
                       (forms--the-record-list forms--the-record-list)
                       (forms-modified-record-filter nil) (inhibit-read-only t))
-                  (save-excursion (forms--update))))
+                  (if (and (buffer-modified-p) (not forms-read-only))
+                      (save-excursion (forms--update))
+                    (emacsvox-forms--carry-fields t))))
               (emacsvox-forms--exclude data pattern)
               (emacsvox-forms--view data)
               (setq data nil)

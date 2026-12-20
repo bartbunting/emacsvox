@@ -536,5 +536,66 @@
           (insert-file-contents file)
           (should (equal "Apple\t\t\n" (buffer-string))))))))
 
+(ert-deftest emacsvox-forms-keep-speech-marks-across-filtering ()
+  "Match values in field order, including edits, without copying folds."
+  (skip-unless (display-graphic-p))
+  (dolist (plain '(t nil))
+    (emacsvox-test--with-forms
+        (:format-list '("Colour: " 2 "\nPlace: " 3 "\nFruit: " 1 "\n")
+         :no-properties plain
+         :records "Apple\tBlue Oranges Jam Fresh\tNorth\nPear\tA Berries test\tMarket\n")
+      (let ((original (current-buffer)) view)
+        (unwind-protect
+            (progn
+              (with-current-buffer forms--file-buffer
+                (save-excursion
+                  (search-forward "Berries")
+                  (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)))
+              (let ((wire (car (emacsvox-test--command-output 'forms-next-record))))
+                (should-not (string-search "Berries" wire))
+                (should (string-search "test" wire)))
+              (emacsvox-test--command-output 'forms-prev-record)
+              (insert "New ")
+              (save-excursion
+                (search-forward "Blue")
+                (put-text-property (match-beginning 0) (point) 'personality 'voice-animate)
+                (search-forward "Oranges")
+                (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+                (search-forward "Jam")
+                (put-text-property (match-beginning 0) (point) 'personality 'inaudible)
+                (search-forward "Fresh")
+                (overlay-put (make-overlay (match-beginning 0) (point)) 'invisible t))
+              (let ((unread-command-events (append (kbd "Z RET") '(7))))
+                (emacsvox-test--command-output 'emacsvox-forms-rerun-filter))
+              (setq view (current-buffer))
+              (should-not (eq view original))
+              (should (looking-at "New Blue Oranges Jam Fresh"))
+              (setq-local voice-lock-mode t)
+              (dolist (command '(emacsvox-forms-speak-field forms-next-record
+                                 forms-prev-record))
+                (pcase-let ((`(,wire ,_ ,history ,log)
+                             (emacsvox-test--command-output command)))
+                  (dolist (output (list wire history log))
+                    (should-not (string-search "Berries" output))
+                    (should-not (string-search "Oranges" output)))
+                  (should (string-search "hidden password" wire))
+                  (if (eq command 'forms-next-record)
+                      (should (string-search "test" wire))
+                    (should (string-search "Blue" wire))
+                    (should (string-search "voice-animate" history))
+                    (should-not (string-search "Jam" wire))
+                    (should (string-search "Fresh" wire)))))
+              (should-not (buffer-modified-p forms--file-buffer))
+              (should-not (buffer-modified-p))
+              (switch-to-buffer original)
+              (should (buffer-modified-p))
+              (emacsvox-test--command-output 'forms-next-record)
+              (let ((wire (car (emacsvox-test--command-output 'forms-prev-record))))
+                (should (string-search "Fresh" wire))
+                (should-not (string-search "Jam" wire))
+                (should (string-search "hidden password" wire))))
+          (when (and (buffer-live-p view) (not (eq view original)))
+            (kill-buffer view)))))))
+
 (provide 'emacsvox-forms-tests)
 ;;; emacsvox-forms-tests.el ends here
