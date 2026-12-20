@@ -37,40 +37,53 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-provider-workflows)
+(require 'emacsvox-aural-submission)
 (require 'multiple-cursors nil 'noerror)
 
-(defvar mc/num-cursors)
+(declare-function mc/num-cursors "multiple-cursors-core" ())
 
 (defvar emacsvox-multiple-cursors--advice nil
   "Current multiple-cursors targets and native advice functions.")
 (setq emacsvox-multiple-cursors--advice nil)
 
-(defun emacsvox-multiple-cursors--register-after-group (targets icon)
-  "Define and register after advice for TARGETS using ICON."
-  (dolist (target targets)
-    (let ((advice-function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (eval
-       `(defun ,advice-function (&rest _)
-          ,(format "Report cursor count after `%s'." target)
-          (when (ems-interactive-p ',target)
-            (tts-speak (format "%s cursors" mc/num-cursors))
-            (emacsvox-icon ',icon))))
-      (push (list target :after advice-function)
-            emacsvox-multiple-cursors--advice))))
+(defun emacsvox-multiple-cursors--around (target original args)
+  "Report the result of interactive TARGET after calling ORIGINAL with ARGS."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let* ((before (mc/num-cursors))
+           (result (apply original args))
+           (count (mc/num-cursors))
+           (icon
+            (cond
+             ((> count before) 'mark-object)
+             ((< count before) 'deselect-object)
+             ((or (memq target '(mc/skip-to-next-like-this mc/skip-to-previous-like-this))
+                  (and (memq target '(mc/mark-next-like-this mc/mark-previous-like-this))
+                       (eq 0 (car args))))
+              'select-object))))
+      ;; An empty search returns the package's cancellation message.
+      (unless (and (eq target 'mc/mark-all-in-region) (equal result "Mark aborted"))
+        (emacsvox-aural-submit
+         (if (= count 1) "1 cursor" (format "%d cursors" count))
+         :module 'multiple-cursors :occasion (if icon 'state-change 'inspection)
+         :facts (and icon '(:events (operation-completed)))
+         :compatibility-actions
+         (and icon (list (emacsvox-aural-compatibility-icon icon 'after)))))
+      result)))
 
-(emacsvox-multiple-cursors--register-after-group
- '(mc/mark-next-like-this mc/mark-previous-like-this
-   mc/mark-all-like-this mc/mark-all-in-region mc/edit-lines)
- 'mark-object)
-
-(emacsvox-multiple-cursors--register-after-group
- '(mc/unmark-next-like-this mc/unmark-previous-like-this)
- 'deselect-object)
-
-(emacsvox-multiple-cursors--register-after-group
- '(mc/skip-to-next-like-this mc/skip-to-previous-like-this)
- 'select-object)
+(dolist (target '(mc/mark-next-like-this mc/mark-previous-like-this
+                  mc/mark-all-like-this mc/mark-all-in-region mc/edit-lines
+                  mc/unmark-next-like-this mc/unmark-previous-like-this
+                  mc/skip-to-next-like-this mc/skip-to-previous-like-this))
+  (let ((advice-function
+         (intern (format "emacsvox--advice-%s-around" target))))
+    (eval
+     `(defun ,advice-function (original &rest args)
+        ,(format "Report the cursor count after `%s'." target)
+        (emacsvox-multiple-cursors--around ',target original args)))
+    (push (list target :around advice-function)
+          emacsvox-multiple-cursors--advice)))
 
 (defun emacsvox-multiple-cursors--install-advice ()
   "Install native advice after multiple-cursors loads."
