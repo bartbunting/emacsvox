@@ -1037,6 +1037,73 @@
                 :states (marked))))))
       (delete-directory directory t))))
 
+(ert-deftest emacsvox-dired-navigation-keeps-voices-within-the-filename ()
+  "Compare the active filename with its queued words and recorded voices."
+  (let* ((directory (make-temp-file "emacsvox-dired-" t))
+         (first (expand-file-name "Apple" directory))
+         (file (expand-file-name "Red Citrus Pie" directory))
+         (emacsvox-speak-messages nil)
+         buffer)
+    (unwind-protect
+        (save-window-excursion
+          (dolist (path (list first file)) (write-region "fruit" nil path nil 'silent))
+          (dolist (switches '("-al" "-alb"))
+            (switch-to-buffer (setq buffer (dired-noselect directory switches)))
+            (setq-local voice-lock-mode t)
+            (should (dired-goto-file file))
+            (font-lock-ensure (line-beginning-position) (line-end-position))
+            (let* ((start (point))
+                   (end (search-forward "Citrus" (line-end-position)))
+                   (middle (make-overlay (- end 6) end))
+                   (inhibit-read-only t))
+              (dolist (kind '(middle first emphasis face secret marked))
+                (remove-text-properties start end '(personality nil secret nil))
+                (overlay-put middle 'face nil)
+                (pcase kind
+                  ('middle (put-text-property (- end 6) end 'personality 'inaudible))
+                  ('first (put-text-property start (+ start 3) 'personality 'inaudible))
+                  ('face (overlay-put middle 'face 'dired-symlink))
+                  (_ (put-text-property (- end 6) end 'personality 'voice-animate)
+                     (when (eq kind 'secret)
+                       (put-text-property start (+ start 3) 'secret t))))
+                (when (eq kind 'marked)
+                  (should (dired-goto-file file))
+                  (dired-mark 1))
+                (should (dired-goto-file first))
+                (ert-info ((format "%s %s" switches kind))
+                  (pcase-let* ((`(,wire ,_plans ,history ,diagnostics)
+                                (emacsvox-test--command-output #'dired-next-line))
+                               (runs (emacsvox-aural-presentation-record-runs (car (read history)))))
+                    (should (equal file (dired-get-filename)))
+                    (should (string-search "Pie" wire))
+                    (if (memq kind '(first secret))
+                        (should-not (string-search "Red" wire))
+                      (should (string-search "Red" wire)))
+                    (if (eq kind 'middle)
+                        (should-not (string-search "Citrus" wire))
+                      (should (string-search "Citrus" wire)))
+                    (when (eq kind 'secret)
+                      (should-not (string-search "Red" history))
+                      (should-not (string-search "Red" diagnostics)))
+                    (when (eq kind 'marked)
+                      (should (= 1 (cl-count-if
+                                    (lambda (line) (string-search "/mark-object." line))
+                                    (split-string wire "\n")))))
+                    (should (= 1 (length (delete-dups
+                                           (mapcar (lambda (run)
+                                                     (emacsvox-aural-concrete-plan-object-id
+                                                      (car run)))
+                                                   runs)))))
+                    (when (memq kind '(face emphasis secret marked))
+                      (let ((run (cl-find "Citrus" runs :key #'cadr :test #'equal)))
+                        (should run)
+                        (should (eq 'animate
+                                    (emacsvox-aural-concrete-content-voice-request
+                                     (emacsvox-aural-concrete-plan-content (car run)))))))))))
+            (kill-buffer buffer)))
+      (when (buffer-live-p buffer) (kill-buffer buffer))
+      (delete-directory directory t))))
+
 (ert-deftest emacsvox-dired-marked-files-have-distinct-voice ()
   "The whole marked filename, not only its marker, has a distinct voice."
   (should

@@ -167,9 +167,36 @@ its original character offsets no longer identify the protected part."
       (emacsvox-dired--transfer-masks decoded text)
     (emacsvox-dired--changed-name decoded text)))
 
-(defun emacsvox-dired--protected-filename (&optional target decoded)
+(defun emacsvox-dired--entry-voices (text)
+  "Keep voices and face origins in TEXT without copying Dired actions."
+  (let ((name (substring-no-properties text)))
+    (pcase-dolist (`(,start ,end ,properties) (object-intervals text))
+      (dolist (property (list 'personality 'face 'font-lock-face
+                              'emacsvox--overlay-personality
+                              emacsvox-aural-source-faces-property))
+        (when-let* ((value (plist-get properties property)))
+          (put-text-property start end property value name))))
+    name))
+
+(defun emacsvox-dired--voiced-name (filename text)
+  "Match the displayed TEXT to FILENAME before carrying its voices.
+If decoding changed the offsets, use the displayed spelling for
+separately voiced words.  Leave plain filenames decoded as usual."
+  (let ((label (emacsvox-dired--entry-voices text)))
+    (when (and (not (string-suffix-p label filename))
+               (stringp dired-actual-switches)
+               (dired-switches-escape-p dired-actual-switches))
+      (setq label (replace-regexp-in-string (rx (group "\\\\") " ") "" label t t 1)))
+    (cond
+     ((string-suffix-p label filename)
+      (concat (substring filename 0 (- (length filename) (length label))) label))
+     ((next-property-change 0 label) label)
+     (t (propertize filename 'personality (tts-get-style))))))
+
+(defun emacsvox-dired--protected-filename (&optional target decoded spoken)
   "Return a safe name when Dired's filename or link TARGET has hidden spans.
-With DECODED, mark the name for speech while retaining its characters."
+With DECODED, mark the name for speech while retaining its characters.
+With SPOKEN, preserve the voices of that filename during navigation."
   ;; `dired-get-filename' decodes escapes and strips all properties.
   ;; Offsets in the decoded filename need not match the displayed name.
   (save-excursion
@@ -189,23 +216,25 @@ With DECODED, mark the name for speech while retaining its characters."
              (replace (lambda (_ _size) " hidden text ")))
         (when (and (not target) dired-filename-display-length)
           (emacsvox-dired--expand-ellipsis text start end))
-        (when (emacsvox-dired--masked-p text)
+        (cond
+         ((emacsvox-dired--masked-p text)
           (if decoded
               (emacsvox-dired--protect-decoded decoded text start end)
-            (string-trim
-             (substring-no-properties
-              (emacsvox-aural--replace-property-runs
-               (emacsvox-aural--replace-property-runs text hidden replace)
-               'emacsvox-aural--masked-password replace)))))))))
+            (let ((label
+                   (string-trim
+                    (emacsvox-aural--replace-property-runs
+                     (emacsvox-aural--replace-property-runs text hidden replace)
+                     'emacsvox-aural--masked-password replace))))
+              (if spoken (emacsvox-dired--entry-voices label)
+                (substring-no-properties label)))))
+         (spoken (emacsvox-dired--voiced-name spoken text)))))))
 
 (defun emacsvox-dired--current-entry-content ()
   "Return voice-preserving speech content for the current Dired entry."
-  (let ((filename
-         (dired-get-filename (if (eq major-mode 'locate-mode) nil 'no-dir) t))
-        (personality (tts-get-style)))
-    (when filename
-      (propertize (or (emacsvox-dired--protected-filename) filename)
-                  'personality personality))))
+  (when-let* ((filename
+               (dired-get-filename (if (eq major-mode 'locate-mode) nil 'no-dir) t)))
+    (or (emacsvox-dired--protected-filename nil nil filename)
+        (propertize filename 'personality (tts-get-style)))))
 
 (defun emacsvox-dired--speak-line-compatibility ()
   "Speak the Dired line intelligently.
