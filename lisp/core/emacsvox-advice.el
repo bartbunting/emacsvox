@@ -1988,24 +1988,53 @@ can prevent COMMAND from exposing the whole buffer."
          ((equal text "\n") "Pasted a line break")
          (t (format "Pasted %d whitespace characters" size))))))))
 
-(emacsvox-advice--define-interactive-after-advice
-    (yank yank-pop yank-from-kill-ring yank-in-context)
-    "Speak the text inserted by an interactive yank command."
+(defun emacsvox--rectangle-yank-text (rows)
+  "Describe only the pieces in ROWS, in the order Emacs inserted them.
+Apply the paste limit to the combined size, excluding padding."
+  (let ((size (cl-loop for (_ start end) in rows sum (- end start))))
+    (if (>= size ems--large-text-size)
+        (if (cl-some (lambda (row) (apply #'emacsvox--selection-private-p (cdr row))) rows)
+            "Pasted text includes hidden content"
+          (format "Pasted %d characters" size))
+      (let ((parts
+             (cl-loop for (_ start end) in rows
+                      unless (emacsvox--insertion-invisible-p start end)
+                      collect (emacsvox--yank-text start end))))
+        (if parts (string-join parts "\n") "Pasted hidden text")))))
+
+(defun emacsvox--present-yank (rows)
+  "Read an ordinary paste between point and mark or its separate ROWS."
   (let* ((other (or (mark t) (point)))
          (start (min other (point))) (end (max other (point))))
     (cond
-     ((= start end) (emacsvox--speak-region-result "Nothing pasted"))
+     ;; A zero-width rectangle can move point to another line.
+     ((or (= start end) (and (cdr rows) (cl-loop for (_ a b) in rows always (= a b))))
+      (emacsvox--speak-region-result "Nothing pasted"))
      ;; The password reader supplies its own edit echo.
      ((emacsvox-aural--password-input-start) (emacsvox-icon 'yank-object))
      (t
       (emacsvox-aural-submit
-       (emacsvox--yank-text start end)
+       (if (cdr rows) (emacsvox--rectangle-yank-text rows)
+         (emacsvox--yank-text start end))
        :module (or emacsvox-aural-submission-module emacsvox-aural-module 'core)
        :occasion 'edit
        :facts '(:events (object-changed))
        :compatibility-actions (list (emacsvox-aural-compatibility-icon 'yank-object))
        :delivery-policy 'replaceable :replacement-key 'speaker
        :interruption-policy 'lane)))))
+
+(defconst emacsvox--yank-commands '(yank yank-pop yank-from-kill-ring yank-in-context))
+
+(defun emacsvox--advice-yank-around (original &rest arguments)
+  "Collect the rows of an interactive paste and report the result once."
+  (if (not (cl-some #'ems-interactive-p emacsvox--yank-commands))
+      (apply original arguments)
+    (let ((emacsvox--yank-rows (list (current-buffer))))
+      (prog1 (apply original arguments)
+        (emacsvox--present-yank (nreverse (cdr emacsvox--yank-rows)))))))
+
+(dolist (command emacsvox--yank-commands)
+  (advice-add command :around #'emacsvox--advice-yank-around '((name . emacsvox))))
 
 ;;;  advice non-incremental searchers
 

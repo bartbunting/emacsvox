@@ -17,7 +17,6 @@
 (defconst emacsvox-test--position-after-targets
   '(beginning-of-line move-beginning-of-line
     end-of-line move-end-of-line
-    yank yank-pop
     line-number-mode column-number-mode)
   "Point-editing commands using generated native after advice.")
 
@@ -27,6 +26,8 @@
 
 (ert-deftest emacsvox-position-advice-is-directly-registered ()
   "Migrated point and display advice uses native advice directly."
+  (dolist (target '(yank yank-pop yank-from-kill-ring yank-in-context))
+    (should (advice-member-p #'emacsvox--advice-yank-around target)))
   (dolist (target emacsvox-test--position-before-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-before" target))))
@@ -149,6 +150,92 @@
      (equal
       (nreverse events)
       '((icon button) speak-mode-line)))))
+
+(ert-deftest emacsvox-yank-rectangle-reads-only-inserted-pieces ()
+  "Read a rectangle in row order, excluding existing words and padding."
+  (require 'rect)
+  (require 'emacsvox-test-speech)
+  (let ((kill-ring nil) (kill-ring-yank-pointer nil) (last-command nil)
+        (interprogram-cut-function nil) (interprogram-paste-function nil)
+        (select-active-regions nil) (transient-mark-mode t)
+        (emacsvox-speak-messages nil))
+    (with-temp-buffer
+      (insert "aLimeb\ncPeard\nePlumf")
+      (goto-char 2)
+      (push-mark 20 t t)
+      (rectangle-mark-mode 1)
+      (emacsvox-test--command-output (key-binding (kbd "M-w"))))
+    (dolist (kind '(plain prefix partial folded large))
+      (ert-info ((symbol-name kind))
+        (with-temp-buffer
+          (insert "WestEast\nWestEast\nW")
+          (goto-char 5)
+          (buffer-enable-undo)
+          ;; Folding the original columns would also change where Emacs
+          ;; inserts a rectangle.  Fold the new text as it arrives.
+          (when (memq kind '(partial folded))
+            (setq-local yank-excluded-properties nil
+                        yank-transform-functions
+                        (list (lambda (row)
+                                (if (and (length= row 4)
+                                         (or (eq kind 'folded) (equal row "Pear")))
+                                    (propertize row 'invisible t)
+                                  row)))))
+          (let* ((ems--large-text-size (if (eq kind 'large) 12 13))
+                 (prefix (and (eq kind 'prefix) '(4)))
+                 (out (emacsvox-test--command-output (key-binding (kbd "C-y")) prefix))
+                 (wire (car out)))
+            (should (equal (buffer-string) "WestLimeEast\nWestPearEast\nW   Plum"))
+            (should (= (if prefix (mark) (point)) (point-max)))
+            (should (= (if prefix (point) (mark)) 5))
+            (should (= 1 (length (cadr out))))
+            (should (string-search "/yank-object." wire))
+            (dolist (text (cons wire (cddr out)))
+              (should-not (string-match-p "West\\|East" text)))
+            (pcase kind
+              ('large (should (string-search "Pasted 12 characters" wire)))
+              ('folded (should (string-search "Pasted hidden text" wire)))
+              (_ (should (string-search "Lime" wire))
+                 (should (string-search "Plum" wire))
+                 (should (< (string-search "Lime" wire) (string-search "Plum" wire)))
+                 (should (eq (not (string-search "Pear" wire)) (eq kind 'partial)))))))))))
+
+(ert-deftest emacsvox-yank-rectangle-rotation-uses-the-current-pieces ()
+  "A rectangle can move point without inserting text or replace an earlier paste."
+  (require 'rect)
+  (require 'emacsvox-test-speech)
+  (dolist (width '(0 4))
+    (let* ((kill-ring (list "Other")) (kill-ring-yank-pointer kill-ring)
+           (yank-undo-function nil) (yank-window-start 1) (last-command nil)
+           (interprogram-cut-function nil) (interprogram-paste-function nil)
+           (select-active-regions nil) (transient-mark-mode t)
+           (emacsvox-speak-messages nil))
+      (with-temp-buffer
+        (insert "aLimeb\ncPeard\nePlumf")
+        (goto-char 2)
+        (push-mark (+ 16 width) t t)
+        (rectangle-mark-mode 1)
+        (emacsvox-test--command-output 'kill-ring-save))
+      (with-temp-buffer
+        (buffer-enable-undo)
+        (insert "WestEast\nWestEast\nWestEast")
+        (goto-char 5)
+        (undo-boundary)
+        (let ((wire (car (emacsvox-test--command-output 'yank))))
+          (if (zerop width)
+              (progn
+                (should (equal (buffer-string) "WestEast\nWestEast\nWestEast"))
+                (should (string-search "Nothing pasted" wire))
+                (should-not (string-search "/yank-object." wire)))
+            (setq last-command 'yank)
+            (undo-boundary)
+            (should (string-search "Other" (car (emacsvox-test--command-output 'yank-pop))))
+            (should (equal (buffer-string) "WestOtherEast\nWestEast\nWestEast"))
+            (undo-boundary)
+            (let ((again (car (emacsvox-test--command-output 'yank-pop))))
+              (should (equal (buffer-string) "WestLimeEast\nWestPearEast\nWestPlumEast"))
+              (should (string-search "Lime Pear Plum" again))
+              (should-not (string-match-p "Other\\|West\\|East" again)))))))))
 
 (ert-deftest emacsvox-yank-graphical-large-paste-respects-other-windows ()
   "A large paste leaves other windows open and never reads the following row."
