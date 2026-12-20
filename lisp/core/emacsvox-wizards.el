@@ -565,7 +565,8 @@ Leave the kill ring unchanged for protected values."
       (t (message "No property set at point ")
          nil))))
   (when property
-    (let ((value (get-text-property (point) property)))
+    (let ((value (emacsvox-aural--field-property-copy
+                  property (get-text-property (point) property))))
       (cond
        ;; Widget stores the original character in `secret'.  EWW puts
        ;; the password itself in two properties, even on padding.

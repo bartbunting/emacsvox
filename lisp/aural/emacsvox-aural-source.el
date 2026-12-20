@@ -705,6 +705,51 @@ without changing BUFFER."
       (emacsvox-aural--mark-list-bullets text start)
       (emacsvox-aural--mask-passwords text start))))
 
+(defun emacsvox-aural--field-value (text start end)
+  "Match EWW's stored TEXT to the field from START to END.
+Return its protected wording or nil during a pending edit.  EWW
+pads each line of a text area to the requested width."
+  (save-excursion
+    (goto-char start)
+    (catch 'mismatch
+      (let (parts)
+        (dolist (line (split-string text "\n"))
+          (when parts
+            (skip-chars-forward " " end)
+            (unless (and (< (point) end) (eq (char-after) ?\n))
+              (throw 'mismatch nil))
+            (forward-char 1))
+          (let ((to (+ (point) (length line))))
+            (unless (and (<= to end) (equal line (buffer-substring-no-properties (point) to)))
+              (throw 'mismatch nil))
+            (push (emacsvox-aural-source-substring (point) to) parts)
+            (goto-char to)))
+        (skip-chars-forward " \n" end)
+        (when (= (point) end)
+          (substring-no-properties
+           (emacsvox-aural--describe-passwords (string-join (nreverse parts) "\n"))))))))
+
+(defun emacsvox-aural--field-property-copy (property value)
+  "Protect marked words in a copy of an EWW field PROPERTY's VALUE.
+Both field properties include the entire input without its text
+properties, even when you inspect a public letter or padding."
+  (if-let* (((memq property '(field eww-form)))
+            ((consp value))
+            (type (plist-get value :type))
+            ((and (not (equal type "password"))
+                  (member type (bound-and-true-p eww-text-input-types))))
+            (text (plist-get value :value))
+            ((stringp text)))
+      (save-restriction
+        (widen)
+        (if-let* ((start (text-property-any (point-min) (point-max) 'eww-form value))
+                  (end (next-single-property-change start 'eww-form nil (point-max)))
+                  (safe (or (emacsvox-aural--field-value text start end) "Update pending"))
+                  ((not (equal safe text))))
+            (plist-put (copy-sequence value) :value safe)
+          value))
+    value))
+
 (defun emacsvox-aural--string-face-snapshot (text position)
   "Return authoritative source-face records for TEXT at POSITION."
   (or

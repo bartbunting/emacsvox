@@ -165,6 +165,7 @@ code point, nearby display text and even masked widget properties."
 
 (defun emacsvox--help-property-value (property value)
   "Return VALUE fit for display when Help describes PROPERTY."
+  (setq value (emacsvox-aural--field-property-copy property value))
   (cond
    ;; A widget keeps the actual character in `secret'.  EWW stores the
    ;; same password in two properties, even on the padding of a field.
