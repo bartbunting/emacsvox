@@ -46,8 +46,9 @@ The [[*Visibility review checks][visibility review checks]] cover the changes th
 The [[*Limits and acceptance][listening checks]] remain open.
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Start with
-   [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][files, buffers and bookmarks]]. Check bookmarks and file actions.
-   Revisit the open choices for [[*Ibuffer names and copies][Ibuffer]], [[*BS and Buffer Menu][BS and Buffer Menu]].
+   [[file:speech-audit-priorities.org::*Files, buffers and bookmarks][files, buffers and bookmarks]]. Continue with archives.
+   Revisit the open choices for [[*Bookmark windows and prompts][bookmarks]], [[*Dired names and file operations][Dired]], [[*Editing a Dired listing][Wdired]],
+   [[*Ibuffer names and copies][Ibuffer]] and [[*BS and Buffer Menu][BS and Buffer Menu]].
    In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], revisit [[*Embark results][Embark actions]], [[*Popup menus][Popup]],
    [[*Marginalia annotations][Marginalia]], [[*Helm decisions to revisit][Helm marks and actions]] and [[*Reading Consult choices and destinations][Consult previews]]. Continue
    with everyday speech, documents and communication, then
@@ -3086,6 +3087,24 @@ the three entry commands. ~M-x buffer-menu~ claims a different
 window even when it uses the current one. Speech bindings depend
 on whether you opened the list with ~C-x C-b~ earlier.
 
+** Bookmark windows and prompts
+
+The annotation command could read a previous note or an unrelated
+window. Preview could read the list or a file Emacs declined to
+display. Follow the actual windows for ~a~ and ~C-o~. Keep each
+landing and its opening sound together. Use the list Emacs selected,
+even when it has a custom name. (=a449136cc=, =2192da58b=, =f4ac1b6d1=)
+
+~C-w~ in the name prompt now keeps explicit protection, voices and
+muting. A word visible in the prompt stays readable if the source
+was folded. Eight graphical tests passed on Emacs 30.2 and 31.0.90
+and with Emacs 31 byte-code. (=20342bf1f=)
+
+Decide how to announce a missing note, an empty list, new names
+and jumps in other windows and frames. Recheck both list aliases.
+Emacs stores the name as plain text. Decide separately whether to
+retain explicit speech marks in a saved name.
+
 ** Declining to close a buffer
 
 Declining a request to kill the current buffer could still produce
@@ -3169,6 +3188,42 @@ the listing folded.  (=1887dd313=)
 Crossing the fields of a single marked file could repeat its mark sound
 nine times. Entering the row now owns that cue. Field review retains its
 own focus and the existing voice on the value.  (=cf05b4023=)
+
+** Dired names and file operations
+
+Dired can skip a file, even after a positive answer to an earlier
+question. Check the command result and Dired's failure summary.
+A declined deletion, skipped rename or copy over the same file no
+longer gets a success cue. (=3a336bbeb=)
+
+Follow explicitly protected spans from the listing into single
+and multiple file questions, error reports, logs and replay.
+An ordinary fold in the listing still allows the prompt to read a
+visible word. The files keep their original names. (=3905d717b=,
+=2b9509036=)
+
+Preserve voices and muting within a filename, including escaped
+spaces. Keep the marked entry's sound and identity across the
+voiced parts. Recheck other escapes and remote names. (=cd2cf9273=)
+
+** Editing a Dired listing
+
+An unchanged listing could get Save and a completed event.
+Use Wdired's actual result even when it repeats. A successful abort
+gets Close. An edited name can refer to a different file or to
+nothing. Read the proposed spelling with the original entry's type.
+(=b0d2bcbdf=, =209eb6d4f=)
+
+Confirm a case or permission edit only when it changed the listing.
+Test zero, negative and repeated arguments. (=075611f73=)
+
+On both Emacs versions all 91 graphical tests passed. Batch ran
+71 Dired and 11 Wdired tests with nine display skips. Emacs 31
+also passed the graphical tests with rebuilt byte-code.
+
+Decide what to say after an unchanged edit and when clearing a
+name merely flags the file for deletion. Check mixed edits, failed
+renames, mouse permission changes and virtual listings.
 
 ** Dired confirmations
 
