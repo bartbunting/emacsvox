@@ -100,7 +100,7 @@
          (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
          (actions (list (emacsvox-aural-compatibility-icon 'search-hit 'after)))
          (text (cond
-                ((emacsvox-search--private-p query) (emacsvox-search--hidden-hit start))
+                ((emacsvox-search--masked-p query) (emacsvox-search--hidden-hit start))
                 ;; Preserve mode-specific line presentation and column filtering.
                 ((and (not emacsvox-speak-line-column-filter)
                       (not emacsvox-speak--reading-transform-function)
@@ -236,7 +236,7 @@ even when replacing backwards."
          (emacsvox-replace--saved-matches (when query (make-hash-table :test #'eql)))
          (emacsvox-replace--prompt-state
           (cond ((not query) 'automatic)
-                ((emacsvox-search--private-p (car arguments)) 'private-query)
+                ((emacsvox-search--masked-p (car arguments)) 'private-query)
                 (t 'query)))
          (emacsvox--replacement-status
           (when (and (memq command '(query-replace query-replace-regexp
@@ -299,7 +299,7 @@ This path builds the resumed query without calling `isearch-yank-string'."
 (defun emacsvox-isearch--selected-kill (text)
   "Remember whether TEXT needs protection before Isearch transforms it."
   (when emacsvox-isearch--ring-start
-    (setq emacsvox-isearch--private-yank (emacsvox-search--private-p text)))
+    (setq emacsvox-isearch--private-yank (emacsvox-search--masked-p text)))
   text)
 
 (defun emacsvox-isearch--protect-resumed-query (query)
@@ -318,7 +318,7 @@ JUMP runs at the actual yank position, even in failed or reverse searches."
              (lambda ()
                (let* ((start (point)) (end (funcall jump)))
                  (setq emacsvox-isearch--private-yank
-                       (emacsvox-search--private-p
+                       (emacsvox-search--masked-p
                         (emacsvox-aural-source-substring start end)))
                  end)))))
 
@@ -326,13 +326,13 @@ JUMP runs at the actual yank position, even in failed or reverse searches."
   "Carry protection through case conversion and regexp quoting in ORIGINAL."
   (let ((emacsvox-isearch--private-yank
          (or emacsvox-isearch--private-yank
-             (emacsvox-search--private-p string)
+             (emacsvox-search--masked-p string)
              ;; These commands copy the text at point without properties.
              (and (memq this-command '(isearch-forward-symbol-at-point
                                        isearch-forward-thing-at-point))
                   (let ((end (+ (point) (length string))))
                     (and (<= end (point-max))
-                         (emacsvox-search--private-p
+                         (emacsvox-search--masked-p
                           (emacsvox-aural-source-substring (point) end))))))))
     (funcall original string)))
 
@@ -352,7 +352,7 @@ With ELLIPSIS in ARGS, ORIGINAL displays a prompt before trying the query."
   (let ((emacsvox-speak-messages (and emacsvox-speak-messages (not (cadr args))
                                       (not emacsvox-isearch--query-cue)))
         (isearch-message
-         (if (emacsvox-search--private-p isearch-string)
+         (if (emacsvox-search--masked-p isearch-string)
              (propertize isearch-message 'emacsvox-aural--password-source 'hidden)
            isearch-message)))
     (apply original args)))
@@ -430,11 +430,21 @@ it ends, even when point has advanced to the following line."
     (if text (apply #'emacsvox-aural-submit text options)
       (apply #'emacsvox-aural-submit-actions options))))
 
+(defun emacsvox-isearch--spoken-query ()
+  "Emphasise the query as shown by Isearch, keeping masks and muted text.
+Isearch displays the characters of a kill even when the search string
+retains its original folds.  Leave the search string and history intact."
+  (let ((text (copy-sequence isearch-string)))
+    (remove-list-of-text-properties
+     0 (length text) (list 'invisible emacsvox-aural-source-invisible-property) text)
+    (emacsvox-speak--highlight-text text 0 (length text) 'voice-bolden)
+    text))
+
 (defun emacsvox--isearch-speak-hit ()
   "Present a single hit with its cue, or just the cue during rapid input."
   (if (not (sit-for 0.1))
       (emacsvox-isearch--present nil 'search-hit 'focus-entered)
-    (let* ((private (emacsvox-search--private-p isearch-string))
+    (let* ((private (emacsvox-search--masked-p isearch-string))
            (text (if private
                      (emacsvox-search--hidden-hit
                       (min (point) (or isearch-other-end (point))))
@@ -444,7 +454,7 @@ it ends, even when point has advanced to the following line."
                          'whitespace-only))))
       (when (and emacsvox-isearch--query-cue (not blank))
         (unless (or private (equal text isearch-string))
-          (setq text (concat text ", " (propertize isearch-string 'personality 'voice-bolden))))
+          (setq text (concat text ", " (emacsvox-isearch--spoken-query))))
         (when isearch-lazy-count
           (setq text (concat (isearch-lazy-count-format) text
                              (isearch-lazy-count-format t)))))
@@ -462,7 +472,7 @@ already includes the query and failure when match counting is enabled."
                          (isearch-error "Search error")
                          ((not emacsvox-use-icons) "No match")))
            (query (when (and review (not (string-empty-p isearch-string)))
-                    (propertize isearch-string 'personality 'voice-bolden))))
+                    (emacsvox-isearch--spoken-query))))
       (emacsvox-isearch--present
        (unless emacsvox-speak-messages
          (if (and status query) (concat status ", " query) (or status query)))
@@ -527,7 +537,7 @@ Extending a reverse match can skip `isearch-search' altogether."
   "Speak the restored query and match after undo or failure recovery."
   (unless (emacsvox-isearch--report-nonmatch t)
     (unless emacsvox-speak-messages
-      (tts-speak (propertize isearch-string 'personality 'voice-bolden)))
+      (tts-speak (emacsvox-isearch--spoken-query)))
     (emacsvox--isearch-speak-hit)))
 
 (defun emacsvox--advice-isearch-toggle-case-fold-after (&rest _)
@@ -546,7 +556,7 @@ Extending a reverse match can skip `isearch-search' altogether."
   "Restore protection lost when Isearch quoted its query for Occur in ARGS.
 The regexp is also saved in the results buffer for later refreshes."
   (if (and (eq ems--interactive-fn-name 'isearch-occur)
-           (emacsvox-search--private-p isearch-string))
+           (emacsvox-search--masked-p isearch-string))
       (cons (propertize (car args) 'emacsvox-aural--password-source 'hidden)
             (cdr args))
     args))
@@ -561,7 +571,7 @@ The regexp is also saved in the results buffer for later refreshes."
   "Track query protection while ORIGINAL gathers matches for REGEXP.
 When LINES is a string, Occur substitutes captures instead of copying lines."
   (let* ((emacsvox-occur--collection (and (stringp lines) lines))
-         (emacsvox-occur--private-query (emacsvox-search--private-p regexp))
+         (emacsvox-occur--private-query (emacsvox-search--masked-p regexp))
          (command ems--interactive-fn-name)
          result found
          (emacsvox--message-presenter
@@ -625,7 +635,7 @@ Preserve its characters and offsets, even when copying without properties."
   (and (buffer-live-p buffer)
        (with-current-buffer buffer
          (and (derived-mode-p 'occur-mode)
-              (emacsvox-search--private-p (car occur-revert-arguments))))))
+              (emacsvox-search--masked-p (car occur-revert-arguments))))))
 
 (defun emacsvox-occur--present-target (private cue)
   "Announce an Occur destination and CUE, giving only the position if PRIVATE."

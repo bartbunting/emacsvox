@@ -530,7 +530,7 @@
                                   (buffer-string)))
                           (should (string-match-p "submission" diagnostics))
                           (should emacsvox-aural-presentation-history)
-                          (if kind
+                          (if (memq kind '(secret private-kill))
                               (progn
                                 (should (string-match-p "hidden" (apply #'concat packets)))
                                 (dolist (output (list packets emacsvox-last-message diagnostics
@@ -541,6 +541,51 @@
                       (when isearch-mode (isearch-done))
                       (delete-file emacsvox-aural-diagnostic-log-file))))))))
       (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-isearch-graphical-folded-source-visible-query ()
+  "Read the visible query and its destination after a yank from a fold."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (cmd '(isearch-yank-word isearch-yank-kill isearch-yank-from-kill-ring))
+      (ert-info ((symbol-name cmd))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "Folded Apples First\nPublic Apples Second\n")
+          (goto-char 8)
+          (if (eq cmd 'isearch-yank-kill)
+              (put-text-property 8 14 'invisible t)
+            (overlay-put (make-overlay 8 14) 'invisible t))
+          (setq-local emacsvox-speak-messages t)
+          (let* ((isearch-invisible nil) (isearch-lazy-highlight nil) (isearch-lazy-count nil)
+                 (search-upper-case nil) (case-fold-search t)
+                 (search-ring nil) (regexp-search-ring nil)
+                 (interprogram-cut-function nil) (interprogram-paste-function nil)
+                 (kill-ring nil) (kill-ring-yank-pointer nil)
+                 (unread-command-events nil) (last-command nil))
+            (copy-region-as-kill 8 14)
+            (let ((before (copy-sequence (car kill-ring))))
+              (unwind-protect
+                  (progn
+                    (isearch-mode t)
+                    (let ((out (if (eq cmd 'isearch-yank-from-kill-ring)
+                                   (minibuffer-with-setup-hook
+                                       (lambda () (setq unread-command-events
+                                                        (append (kbd "M-p RET") nil)))
+                                     (emacsvox-test--command-output cmd))
+                                 (emacsvox-test--command-output cmd))))
+                      (should isearch-success)
+                      (should (equal isearch-string "Apples"))
+                      (should (invisible-p 8))
+                      (should (= 2 (line-number-at-pos)))
+                      (should (string-search "Public" (car out)))
+                      (should (string-search "Second" (car out)))
+                      (should-not (string-search "Hidden match" (car out)))
+                      (when (eq cmd 'isearch-yank-kill)
+                        ;; The query follows the hit in its own voice.
+                        (should (string-search "Apples" (car out)
+                                               (string-search "Second" (car out)))))
+                      (should (equal-including-properties (car kill-ring) before))))
+                (when isearch-mode (isearch-done))))))))))
 
 (ert-deftest emacsvox-isearch-graphical-protects-kill-ring-selection ()
   "Select a private kill while Isearch is suspended, then recall the query."
@@ -1142,7 +1187,7 @@
                                    (buffer-string))))
                         (should (string-search "submission" log))
                         (should emacsvox-aural-presentation-history)
-                        (if kind
+                        (if (eq kind 'secret)
                             (progn
                               (dolist (output (list sent log emacsvox-aural-presentation-history))
                                 (should-not (string-match-p "samplephrase" (format "%S" output))))

@@ -3358,6 +3358,14 @@ history recall. Search feedback now retains protection through case
 conversion and regular expression quoting in both directions. Emacs
 still searches for the real string.  (=00295c5b1=)
 
+An ordinary fold could make Isearch say “Hidden match” for a visible
+result on another line. Search now carries passwords and secret marks
+across queries. It reads a visible query even when its source is folded.
+This applies to yanking a word or a kill, recalling the query, starting
+Query Replace and listing matches with Occur. The match itself follows
+the display of its own line. A replacement preview still respects a
+fold on the text you are about to change.
+
 ** Selecting an older search term
 
 Using Meta-Y to choose an earlier kill during incremental search could
@@ -3465,7 +3473,7 @@ and targets Emacs needs for navigation. (=55d4f964d=)
 Treating a fold like a secret made a visible result say “hidden text”.
 The listing now follows its own visibility. If you keep an active
 fold in the listing, speech skips just that part. Visiting the match
-uses the original buffer’s display.
+uses the original buffer’s display. (=902a691d6=)
 
 ** Collecting matching text
 
@@ -3474,6 +3482,7 @@ in that match still protects the substitution. (=c9ce20215=)
 An ordinary overlay used to hide a copied word even in the new
 buffer. The overlay now stays with the source. A fold that Emacs
 retains on the captured text leaves the surrounding words audible.
+(=902a691d6=)
 
 ** From Isearch to Occur
 
