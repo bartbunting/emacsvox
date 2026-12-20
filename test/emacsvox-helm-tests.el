@@ -37,12 +37,14 @@
 
 (defvar emacsvox-test--helm-sources nil)
 (defvar emacsvox-test--helm-accepted nil)
+(defvar emacsvox-test--helm-preselect nil)
 
 (defun emacsvox-test--helm ()
   "Use a normal Helm prompt and return the chosen value."
   (interactive)
   (setq emacsvox-test--helm-accepted
         (helm :sources emacsvox-test--helm-sources
+              :preselect emacsvox-test--helm-preselect
               :buffer "*Helm test shelf*" :prompt "Choose fruit: ")))
 
 (defun emacsvox-test--helm-source (name choices &optional multiline)
@@ -179,6 +181,71 @@
               (should (string-search "Red apple" wire))
               (should (= (length (split-string wire "Garden keys")) (if enabled 2 1)))
               (should (eq enabled (and (string-search "Leaving the garden" (nth 3 out)) t))))))))))
+
+(defun emacsvox-test--helm-candidates (output)
+  "Get delivered candidate plans from command OUTPUT."
+  (seq-filter
+   (lambda (plan)
+     (eq (plist-get (emacsvox-aural-concrete-plan-facts plan) :role) 'candidate))
+   (nth 1 output)))
+
+(ert-deftest emacsvox-helm-graphical-position-follows-the-selected-label ()
+  "Check the actual action, queued words and identity across sources."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let* ((fruit (emacsvox-test--helm-source "Fruit" '("Pear" "Apple" "Plum")))
+           (recipes (emacsvox-test--helm-source "Recipes" '(("Blue\nPie" . "Oranges")
+                                                           "Petite\nTart") t))
+           (one (emacsvox-test--helm-source "Garden" '("Lemon")))
+           (emacsvox-test--helm-accepted nil))
+      (pcase-dolist
+          (`(,sources ,keys ,label ,action ,position ,index)
+           `(((,one) "RET" "Lemon" "Lemon" "1 of 1" 0)
+             ((,fruit) "C-n RET" "Apple" "Apple" "2 of 3" 1)
+             ((,recipes) "C-n RET" "Tart" "Petite\nTart" "2 of 2" 1)
+             ((,fruit ,recipes) "C-o RET" "Pie" "Oranges" "4 of 5" 3)))
+        (ert-info ((format "Find %s with %s" label keys))
+          (let* (;; Wait for the last preview as you would when inspecting
+                 ;; a choice before pressing Return.
+                 (helm-move-selection-after-hook
+                  (append helm-move-selection-after-hook
+                          (list (lambda ()
+                                  (emacsvox-aural-flush-pending-deliveries
+                                   tts-speaker-process)))))
+                 (out (emacsvox-test--helm-run sources keys))
+                 (wire (car out))
+                 (plan (car (last (emacsvox-test--helm-candidates out)))))
+            (should (equal action emacsvox-test--helm-accepted))
+            (should (string-search label wire))
+            (should (string-search position wire (string-search label wire)))
+            (dolist (part out)
+              (should-not (string-search "Oranges" (format "%S" part))))
+            (should plan)
+            (let ((facts (emacsvox-aural-concrete-plan-facts plan))
+                  (context (emacsvox-aural-concrete-plan-context plan)))
+              (should (eq (plist-get context :module) 'helm))
+              (should (eq (plist-get context :occasion) 'navigation))
+              (should (memq 'focus-entered (plist-get facts :events)))
+              (should (memq 'selected (plist-get facts :states)))
+              (should (equal (plist-get facts :completion-index) index))
+              (should (equal (emacsvox-aural-concrete-plan-object-id plan)
+                             (list 'helm-candidate index))))))))))
+
+(ert-deftest emacsvox-helm-graphical-preselection-is-the-opening-choice ()
+  "Return accepts Plum directly.  The first unselected row should stay quiet."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let* ((emacsvox-test--helm-accepted nil)
+           (emacsvox-test--helm-preselect "Plum")
+           (source (emacsvox-test--helm-source "Fruit" '("Pear" "Apple" "Plum")))
+           (out (emacsvox-test--helm-run (list source) "RET"))
+           (wire (car out)))
+      (should (equal emacsvox-test--helm-accepted "Plum"))
+      (should-not (string-search "Pear" wire))
+      (should (string-search "Choose fruit" wire))
+      (should (string-search "Plum" wire (string-search "Choose fruit" wire)))
+      (should (string-search "3 of 3" wire))
+      (should (length= (emacsvox-test--helm-candidates out) 1)))))
 
 (provide 'emacsvox-helm-tests)
 ;;; emacsvox-helm-tests.el ends here

@@ -62,21 +62,63 @@
   "Restore Emacsvox's minibuffer setup hook."
   (add-hook 'minibuffer-setup-hook #'emacsvox-minibuffer-setup-hook))
 
-(defun emacsvox-helm-cue-update ()
-  " Cue update."
-  (let ((inhibit-read-only t)
-        (line (buffer-substring (line-beginning-position) (line-end-position)))
-        (count-msg nil))
-    (setq count-msg
-          (concat
-           (propertize
-            (format "%d of %d"
-                    (- (line-number-at-pos) 2)
-                    (- (count-lines(point-min) (point-max))2))
-            'personality 'voice-bolden)))
-    (when (and line count-msg)
-      (tts-speak (concat line count-msg)))))
+(defvar helm-selection-overlay)
 
+(defun emacsvox-helm--position (start)
+  "Return the zero-based index at START and total number of choices.
+Helm numbers candidates separately in each source.  Each number
+covers a whole label, including its continuation lines."
+  (let ((pos (point-min)) (count 0) index)
+    (while (< pos (point-max))
+      (when (get-text-property pos 'helm-cand-num)
+        (when (= pos start) (setq index count))
+        (cl-incf count))
+      (setq pos (next-single-property-change pos 'helm-cand-num nil (point-max))))
+    (and index (cons index count))))
+
+(defun emacsvox-helm--present-choice (&optional opening)
+  "Read the selected label in Helm, following the prompt on OPENING."
+  (when-let* ((overlay (and (overlayp helm-selection-overlay) helm-selection-overlay))
+              ((eq (current-buffer) (overlay-buffer overlay)))
+              (start (overlay-start overlay))
+              (end (1- (overlay-end overlay)))
+              ((< start end)))
+    (let* ((label (emacsvox-aural--feedback-copy (emacsvox-aural-source-substring start end)))
+           (position (emacsvox-helm--position start))
+           (index (car position))
+           (content
+            (if index
+                (propertize
+                 (concat label " "
+                         (propertize (format "%d of %d" (1+ index) (cdr position))
+                                     'personality 'voice-bolden))
+                 emacsvox-aural-object-property (list 'helm-candidate index))
+              label)))
+      (emacsvox-aural-submit
+       content :module 'helm :occasion 'navigation
+       :facts (append '(:role candidate :states (selected) :events (focus-entered))
+                      (when index (list :completion-index index)))
+       :delivery-policy (when (or opening (not tts-stop-immediately)) 'ordered)
+       :interruption-policy (if (or opening (not tts-stop-immediately)) 'none 'lane)))))
+
+(defun emacsvox-helm--open ()
+  "Read the initial choice after Helm applies preselection and the prompt runs."
+  (remove-hook 'post-command-hook #'emacsvox-helm--open t)
+  (with-current-buffer (helm-buffer-get)
+    (emacsvox-helm--present-choice t)))
+
+(defun emacsvox-helm--setup ()
+  "Wait for the first display of this Helm minibuffer."
+  (add-hook 'post-command-hook #'emacsvox-helm--open 90 t))
+
+(defun emacsvox-helm-cue-update ()
+  "Speak the current Helm choice and its position."
+  ;; Helm moves to a temporary first choice before entering the minibuffer.
+  (when-let* ((window (active-minibuffer-window))
+              ((buffer-local-value 'helm--minor-mode (window-buffer window))))
+    (emacsvox-helm--present-choice)))
+
+(add-hook 'helm-minibuffer-set-up-hook #'emacsvox-helm--setup)
 (add-hook 'helm-move-selection-after-hook #'emacsvox-helm-cue-update 'at-end)
 (add-hook 'helm-after-action-hook #'emacsvox-speak-mode-line 'at-end)
 
@@ -103,7 +145,6 @@
 
 ;;;  Advice helm-yank-selection
 
-(defvar helm-selection-overlay)
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
 (declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
