@@ -1354,6 +1354,30 @@
         (when (get-buffer "*Completions*") (kill-buffer "*Completions*"))
         (when old-name (with-current-buffer old (rename-buffer "*Completions*")))))))
 
+(ert-deftest emacsvox-speak-graphical-message-visibility-follows-the-chosen-view ()
+  "Distinguish the original announcement from a visible Messages entry."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (let* ((message-log-max 300) (inhibit-message nil) (emacsvox-speak-messages t)
+         (emacsvox-last-message nil) (kill-ring nil) (kill-ring-yank-pointer nil)
+         (interprogram-cut-function nil) (interprogram-paste-function nil)
+         (label (concat "Fruit " (propertize "Lemon" 'invisible t)
+                        " from " (propertize "Orchard" 'secret t)))
+         (notice (emacsvox-test--command-output
+                  (lambda () (interactive) (message "%s" label))))
+         (cached (emacsvox-test--command-output #'emacsvox-speak-message-again '(4)))
+         (copy (car kill-ring))
+         (logged (emacsvox-test--command-output #'emacsvox-speak-message-again)))
+    (dolist (out (list notice cached logged))
+      (should (string-search "Fruit" (car out)))
+      (should-not (string-search "Orchard" (prin1-to-string out))))
+    (should-not (string-search "Lemon" (car notice)))
+    (should-not (string-search "Lemon" (car cached)))
+    (should-not (string-search "Lemon" copy))
+    (should (string-search "Fruit Lemon" (car logged)))
+    (should (equal (car kill-ring) "Fruit Lemon from hidden password"))
+    (should-not (string-search "Orchard" (prin1-to-string kill-ring)))))
+
 (ert-deftest emacsvox-speak-message-repeat-respects-folds-and-truncated-logs ()
   "A surviving line of a message retains protection when Emacs drops its prefix."
   (let* ((old (messages-buffer))
@@ -1361,9 +1385,9 @@
          (emacsvox-speak-messages nil) (inhibit-message nil)
          (kill-ring nil) (interprogram-cut-function nil) (interprogram-paste-function nil)
          (buffer-invisibility-spec '(fold))
-         (cases (list (list (propertize "Folded" 'invisible 'fold) "hidden text")
+         (cases (list (list (propertize "Folded" 'invisible 'fold) "Folded")
                       (list (propertize "Captured" 'emacsvox-aural-source-invisible t)
-                            "hidden text")
+                            "Captured")
                       (list (propertize "Shown" 'invisible 'other) "Shown")
                       (list (propertize "Visible" 'invisible 'fold
                                         'emacsvox-aural--source-visibility-captured t)

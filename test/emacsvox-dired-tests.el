@@ -2306,10 +2306,6 @@
                       (should (string-search "ext" (format "%S" packets)))
                       (when marked (should (string-search "Alpha" (format "%S" packets)))))
                     (call-interactively #'emacsvox-speak-current-kill)
-                    (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
-                    ;; Repeating a message puts a new entry on the kill ring.
-                    (let (kill-ring kill-ring-yank-pointer)
-                      (call-interactively #'emacsvox-speak-message-again))
                     (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
                   (should emacsvox-aural-presentation-history)
                   (let ((case-fold-search t))
@@ -2321,6 +2317,13 @@
                                          (with-temp-buffer
                                            (insert-file-contents emacsvox-aural-diagnostic-log-file)
                                            (buffer-string)))))))
+                  ;; The visible log and the folded listing are separate views.
+                  (let* ((kill-ring nil) (kill-ring-yank-pointer nil)
+                         (repeat (emacsvox-test--command-output #'emacsvox-speak-message-again))
+                         (case-fold-search t))
+                    (if (eq kind 'invisible)
+                        (should (string-match-p "privatepart" (car repeat)))
+                      (should-not (string-match-p "privatepart" (format "%S" repeat)))))
                   (with-temp-buffer
                     (let* ((last-command nil)
                            (paste (emacsvox-test--command-output #'yank))

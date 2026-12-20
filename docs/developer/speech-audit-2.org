@@ -1041,6 +1041,13 @@ log. The mask could then land on the wrong characters. Emacsvox now
 matches the retained part of the new entry and protects it at the
 correct offset.  (=3d30f1d1d=)
 
+An ordinary fold on an echo area notice could leave a permanent
+speech mask on visible words in Messages. The cached announcement
+still omits the folded words. When you press ~C-e a~ to read and
+copy the last log line, you get the words visible there. Both
+forms keep explicit masks. Checks include a copied filename, the
+sample Emacs shows after copying a long region and a truncated log.
+
 ** Minibuffer overlays
 
 A field hidden by an overlay could be read on entry, recall or
@@ -2361,6 +2368,7 @@ public. PComplete then read the whole candidate. Its list now
 checks the parsed argument. PComplete and standard completion also
 check the typed text before a provider can quote it in an error.
 An ordinary fold over the prefix leaves visible candidates readable.
+(=74f3f74c1=)
 
 * Prompts and messages
 

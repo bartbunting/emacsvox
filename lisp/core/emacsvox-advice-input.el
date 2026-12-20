@@ -371,7 +371,7 @@ Pass ARGS and the original prompt through without changing the display."
 (declare-function emacsvox-vertico--owns-minibuffer-content-p
                   "emacsvox-vertico" nil)
 
-(declare-function emacsvox--logged-message-mask "emacsvox-advice-messages")
+(declare-function emacsvox--mask-source-folds "emacsvox-advice-messages")
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 
 (defun emacsvox--prompt-default-copies (value)
@@ -411,7 +411,7 @@ whose protection can be replaced when the choice is known.
 Each copy has its own visibility.  Use KEEP-FOLDS when describing the
 original object, as in Help for a button label."
   (let ((size (length value)) (property 'emacsvox-aural--masked-password)
-        (protect (if keep-folds #'emacsvox--logged-message-mask
+        (protect (if keep-folds #'emacsvox--mask-source-folds
                    #'emacsvox-aural--mask-passwords)))
     (dolist (source (cons nil copies))
       (let ((mask (funcall protect (if source
