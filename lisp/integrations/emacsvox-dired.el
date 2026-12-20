@@ -717,6 +717,29 @@ Use OPERATION, ICON and FALLBACK for the usual direction of the change."
        (emacsvox-dired-operation-facts operation) 'state-change icon)))
     result))
 
+(defvar emacsvox--message-presenter)
+
+(defun emacsvox-dired--run-operation (original arguments fallback)
+  "Return the result of ORIGINAL with ARGUMENTS and its final report.
+Capture Dired's own reports even if the same text was already on display.
+Use FALLBACK when there is no fresh report."
+  (let* ((prior (current-message))
+         (source (current-buffer))
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (emacsvox-speak-messages nil)
+         report
+         (emacsvox--message-presenter
+          (lambda (args value)
+            (if (and (eq source (current-buffer)) (stringp value)
+                     (member (car args)
+                             '("(No changes to be performed)" "(No changes need to be saved)"
+                               "Changes aborted" "%sdone" "%s--type ? for details"
+                               "%s--type ? for details (%s)")))
+                (setq report value)
+              (and outer (funcall outer args value)))))
+         (result (apply original arguments)))
+    (cons result (or (emacsvox-dired--new-current-message prior) report fallback))))
+
 (defun emacsvox-dired--operation-around
     (orig-fun arguments target operation icon fallback)
   "Call ORIG-FUN with ARGUMENTS and present a Dired operation result.
@@ -733,22 +756,20 @@ spoken when Dired did not produce a new result message."
                       flag-regexp flag-garbage-files clean-directory))
     (emacsvox-dired--bulk-marks orig-fun arguments operation icon fallback))
    (t
-    (let* ((prior-message (current-message))
-           (context
-            (emacsvox-aural-capture-context 'dired 'state-change))
-           result text failed)
-      (let ((emacsvox-speak-messages nil))
-        (setq result (apply orig-fun arguments)))
-      (setq
-       text (or (emacsvox-dired--new-current-message prior-message)
-                fallback)
-       failed (emacsvox-dired--failed-result-message-p text))
-      (let ((emacsvox-aural-submission-context context))
-        (emacsvox-dired--submit-message
-         text
-         (emacsvox-dired-operation-facts operation failed)
-         'state-change
-         (if failed 'warn-user icon)))
+    (pcase-let* ((context (emacsvox-aural-capture-context 'dired 'state-change))
+                 (`(,result . ,text)
+                  (emacsvox-dired--run-operation orig-fun arguments fallback))
+                 (unchanged (and (eq operation 'wdired-commit)
+                                 (equal text "(No changes to be performed)")))
+                 (failed (emacsvox-dired--failed-result-message-p text))
+                 (emacsvox-aural-submission-context context))
+      (emacsvox-dired--submit-message
+       text
+       (if unchanged
+           (list :role 'filesystem-operation :filesystem-operation-kind operation)
+         (emacsvox-dired-operation-facts operation failed))
+       'state-change
+       (cond (failed 'warn-user) (unchanged nil) (t icon)))
       result))))
 
 (defmacro emacsvox-dired--define-operation-advice (&rest specifications)

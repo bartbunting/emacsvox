@@ -120,7 +120,7 @@ Each specification is (TARGET OPERATION ICON FALLBACK)."
         specifications)))
 
 (emacsvox-wdired--define-operation-advice
-  (wdired-abort-changes wdired-abort close-object "Canceled Wdired changes")
+  (wdired-abort-changes wdired-abort close-object "Changes aborted")
   (wdired-finish-edit wdired-commit save-object "Committed Wdired changes")
   (wdired-exit wdired-exit close-object "Exited writable Dired"))
 
