@@ -2128,6 +2128,7 @@ A hidden newline just after a visible abbreviation could suppress the
 entire expansion. In a collapsed Org heading, expanding “ny” now reads
 “New York”. The body stays folded. A replacement entirely within a
 fold stays quiet. Password fields retain their own edit feedback.
+(=ca617bf93=)
 
 ** Hippie Expand
 
@@ -3271,11 +3272,14 @@ a graphical frame. (=4684a7878=)
 Alignment and column swaps rebuilt rows from plain text. A protected
 or muted word could then be read aloud. Emacsvox restores explicit
 speech marks to the same values and leaves unchanged overlays alone.
-If the edit removes a fold, only the announcement for that key skips
-the previously folded words. Later review follows the document.
-Checks compared 240 edits with protected and voiced text and 264
-edits with folds on each Emacs version, including Undo.
-(=f758911cb=, =c68a9f3fc=)
+The original checks included Undo. (=f758911cb=, =c68a9f3fc=)
+
+Keeping a removed fold for the first reading could leave a visible
+cell or title sounding hidden. Tab now uses the same display as
+immediate cell review. If Markdown alignment reveals “Pale Green”,
+you hear both words. An active fold still gets the configured cue
+and the folded state in Recent Feedback. A fold in an unrelated
+cell affects neither.
 
 ** Markdown column boundaries and transposition
 
