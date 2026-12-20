@@ -186,5 +186,65 @@
         (narrow-to-region (pos-bol) (pos-eol))
         (emacsvox-bibtex-test--review-copy)))))
 
+(defun emacsvox-bibtex-test--summary-readings (&optional prefix)
+  "Copy with PREFIX and review the saved text in a separate command.
+Batch Emacs has no echo area.  Also check the original message in a frame."
+  (let* ((interprogram-paste-function nil) (emacsvox-last-message nil)
+         (out (emacsvox-test--command-output 'bibtex-copy-summary-as-kill prefix))
+         (review (emacsvox-test--command-output 'emacsvox-speak-current-kill)))
+    (if noninteractive (list review) (list out review))))
+
+(ert-deftest emacsvox-bibtex-summary-retains-marks-through-formatting ()
+  "Abbreviated titles, names and the year keep their own speech marks."
+  (require 'emacsvox-test-speech)
+  (dolist (item '(("Apricot" "Apric") ("North" "North") ("1997" "1997")))
+    (with-temp-buffer
+      (bibtex-mode)
+      (setq-local voice-lock-mode t emacsvox-speak-messages t)
+      (insert "@Misc{orchard,\n  title = {Apple } # \"Pear Apricot Jam\",\n"
+              "  author = {Chris North},\n  year = {1997}\n}\n")
+      (goto-char 1)
+      (search-forward "Jam")
+      (put-text-property (- (point) 3) (point) 'personality 'inaudible)
+      (goto-char 1)
+      (search-forward "Pear")
+      (put-text-property (- (point) 4) (point) 'personality 'voice-animate)
+      (goto-char 1)
+      (search-forward (car item))
+      (overlay-put (make-overlay (- (point) (length (car item))) (point)) 'secret t)
+      (let* ((kill-ring nil) (kill-ring-yank-pointer nil)
+             (interprogram-cut-function nil) (kill-transform-function nil)
+             (readings (emacsvox-bibtex-test--summary-readings))
+             (text (car kill-ring)))
+        (should (string-search "North 1997: Apple Pear Apric Jam" text))
+        (should (eq (get-text-property (string-search "Pear" text) 'personality text)
+                    'voice-animate))
+        (dolist (out readings)
+          (should (string-search "Apple" (car out)))
+          (should (string-search "hidden password" (car out)))
+          (should-not (string-search "Jam" (car out)))
+          (dolist (part (cons (car out) (cddr out)))
+            (should-not (string-search (cadr item) part))))))))
+
+(ert-deftest emacsvox-bibtex-copy-url-retains-the-chosen-address ()
+  "The prefix copy puts the usable URL on the ring with a partial mask."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (bibtex-mode)
+    (setq-local emacsvox-speak-messages t)
+    (insert "@Misc{market,\n  title = {South},\n"
+            "  url = {https://example.invalid/South/Cider}\n}\n")
+    (search-backward "South")
+    (overlay-put (make-overlay (point) (+ 5 (point))) 'secret t)
+    (let* ((kill-ring nil) (kill-ring-yank-pointer nil)
+           (kill-transform-function nil) (interprogram-cut-function nil)
+           (readings (emacsvox-bibtex-test--summary-readings '(4))))
+      (should (equal "https://example.invalid/South/Cider" (car kill-ring)))
+      (dolist (out readings)
+        (should (string-search "hidden password" (car out)))
+        (should (string-search "Cider" (car out)))
+        (should-not (string-search "South" (car out))))
+      (should (get-text-property 24 'emacsvox-aural--password-source (car kill-ring))))))
+
 (provide 'emacsvox-bibtex-tests)
 ;;; emacsvox-bibtex-tests.el ends here

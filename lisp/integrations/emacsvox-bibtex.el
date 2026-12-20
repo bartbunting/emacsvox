@@ -133,6 +133,69 @@ fontification to the document that receives the copy."
 
 (advice-add 'bibtex-kill-entry :around #'emacsvox-bibtex--copy-entry)
 
+(defun emacsvox-bibtex--summary-value (value start end)
+  "Keep speech marks on the pieces of VALUE copied from START to END.
+BibTeX can concatenate quoted strings, braced strings and constants.
+Only supply properties if the result matches BibTeX's text."
+  (let ((raw (emacsvox-bibtex--marked-text
+              (buffer-substring-no-properties start end) start end)))
+    (cond
+     ((equal raw value) raw)
+     ((not (object-intervals raw)) value)
+     (t
+      (save-excursion
+        (save-match-data
+          (goto-char start)
+          (let (parts)
+            (catch 'unmatched
+              (while (< (point) end)
+                (if-let* ((span (bibtex-parse-field-string)))
+                    (progn
+                      (push (substring raw (- (1+ (car span)) start)
+                                       (- (1- (cdr span)) start))
+                            parts)
+                      (goto-char (cdr span)))
+                  (unless (looking-at bibtex-field-const)
+                    (throw 'unmatched value))
+                  (let ((word (substring raw (- (point) start) (- (match-end 0) start))))
+                    (goto-char (match-end 0))
+                    (push (or (and bibtex-expand-strings
+                                   (cdr (assoc-string word (bibtex-strings) t)))
+                              word)
+                          parts)))
+                (re-search-forward "\\=[ \t\n]*#[ \t\n]*" end t))
+              (let ((joined (apply #'concat (nreverse parts))))
+                (if (equal joined value) joined value))))))))))
+
+(defun emacsvox-bibtex--summary-around (original &rest args)
+  "Retain speech marks through ORIGINAL's summary and address formatting."
+  (let ((source (current-buffer))
+        (read-text (symbol-function 'bibtex-text-in-field-bounds))
+        (read-year (symbol-function 'bibtex-autokey-get-year))
+        (read-field (symbol-function 'bibtex-autokey-get-field)))
+    (cl-letf (((symbol-function 'bibtex-text-in-field-bounds)
+               (lambda (bounds &optional expand)
+                 (let ((text (funcall read-text bounds expand)))
+                   (if (not (and expand (eq source (current-buffer)))) text
+                     (emacsvox-bibtex--summary-value
+                      text (bibtex-start-of-text-in-field bounds)
+                      (bibtex-end-of-text-in-field bounds))))))
+              ;; ISO date conversion builds a fresh number string.  Keep
+              ;; the digits only when the date field contains that year.
+              ((symbol-function 'bibtex-autokey-get-year)
+               (lambda ()
+                 (let (date)
+                   (cl-letf (((symbol-function 'bibtex-autokey-get-field)
+                              (lambda (&rest arguments)
+                                (setq date (apply read-field arguments)))))
+                     (let* ((year (funcall read-year))
+                            (start (and date (string-search year date))))
+                       (if start (substring date start (+ start (length year)))
+                         year)))))))
+      (apply original args))))
+
+(advice-add 'bibtex-copy-summary-as-kill :around #'emacsvox-bibtex--summary-around)
+
 ;;;  Advice record editing commands
 
 (emacsvox-bibtex--define-after-advice bibtex-remove-OPT-or-ALT
