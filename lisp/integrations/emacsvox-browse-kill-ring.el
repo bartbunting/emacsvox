@@ -36,6 +36,33 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 
+(defvar browse-kill-ring-depropertize)
+(defvar browse-kill-ring-display-styles)
+(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
+(declare-function emacsvox--filter-kill "emacsvox-advice-editing")
+
+(defun emacsvox-browse-kill-ring--plain-item (text)
+  "Strip formatting from TEXT while retaining explicit speech masks."
+  (emacsvox--filter-kill 0 (length text) (lambda () (substring-no-properties text))
+                         (emacsvox--text-for-insertion text)))
+
+(defun emacsvox--advice-browse-kill-ring-setup-around (original &rest arguments)
+  "Let ORIGINAL filter entries before removing their properties for display.
+Each display function uses its copy for review, editing and insertion.
+Two equal entries may have different masks.  Leave the kill ring alone."
+  (if (not (bound-and-true-p browse-kill-ring-depropertize))
+      (apply original arguments)
+    (let ((browse-kill-ring-depropertize nil)
+          (browse-kill-ring-display-styles
+           (mapcar
+            (lambda (style)
+              (cons (car style)
+                    (lambda (items)
+                      (funcall (cdr style)
+                               (mapcar #'emacsvox-browse-kill-ring--plain-item items)))))
+            browse-kill-ring-display-styles)))
+      (apply original arguments))))
+
 ;;;  speech-enable interactive commands
 
 (defun emacsvox--advice-browse-kill-ring-undo-other-window-after (&rest _)
@@ -110,7 +137,8 @@
     (emacsvox-speak-line) (emacsvox-icon 'select-object)))
 
 (defconst emacsvox-browse-kill-ring--advice
-  '((browse-kill-ring-undo-other-window
+  '((browse-kill-ring-setup emacsvox--advice-browse-kill-ring-setup-around :around)
+    (browse-kill-ring-undo-other-window
      emacsvox--advice-browse-kill-ring-undo-other-window-after)
     (browse-kill-ring-insert
      emacsvox--advice-browse-kill-ring-insert-after)
@@ -142,10 +170,10 @@
 (defun emacsvox-browse-kill-ring--install-advice ()
   "Install Browse Kill Ring advice after the optional package loads."
   (dolist (entry emacsvox-browse-kill-ring--advice)
-    (pcase-let ((`(,target ,function) entry))
+    (pcase-let ((`(,target ,function . ,where) entry))
       (when (and (fboundp target)
                  (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox)))))))
+        (advice-add target (or (car where) :after) function '((name . emacsvox)))))))
 
 (with-eval-after-load 'browse-kill-ring
   (emacsvox-browse-kill-ring--install-advice))
