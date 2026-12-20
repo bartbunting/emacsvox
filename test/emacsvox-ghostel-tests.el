@@ -134,6 +134,40 @@
                    emacsvox-ghostel-test--speech))
     (should (eq 'failure (plist-get emacsvox-eat--screen-snapshot :prompt-status)))))
 
+(ert-deftest emacsvox-ghostel-trimmed-draft ()
+  "Read a completed line while the cursor is on an empty draft below it."
+  (emacsvox-ghostel-test--terminal
+    (insert "history\nvisible\n")
+    (setq ghostel--input-mode 'line
+          ghostel--cursor-pos '(0 . 1)
+          emacsvox-ghostel-test--cursor (point))
+    (let ((view (emacsvox-eat--capture-screen)))
+      (should (equal "visible\n" (plist-get view :text)))
+      (should (= (length "visible\n") (plist-get view :cursor-offset))))))
+
+(ert-deftest emacsvox-ghostel-full-redraw ()
+  "Keep completed rows across a full repaint and read real repetitions."
+  (emacsvox-ghostel-test--terminal
+    (let* ((prompt (propertize "lab$ " 'ghostel-prompt t))
+           (run (concat prompt (propertize "greet" 'ghostel-input t) "\nalpha\n")))
+      (setq-local ghostel--input-mode 'line
+                  ghostel--line-input-start 1 ghostel--line-input-end 200)
+      (emacsvox-ghostel-test--paint run)
+      (setq emacsvox-ghostel-test--mark (list 'first))
+      (emacsvox-ghostel-test--paint (concat run prompt))
+      (emacsvox-ghostel-test--paint (concat run prompt))
+      (emacsvox-ghostel-test--paint (concat run run))
+      (emacsvox-ghostel-test--paint (concat run run "alpha\n"))
+      (setq emacsvox-ghostel-test--mark (list 'second))
+      (emacsvox-ghostel-test--paint (concat run run "alpha\n" prompt))
+      (setq ghostel--input-mode 'semi-char)
+      (emacsvox-ghostel-test--paint (concat run run "alpha\n" prompt))
+      (should (equal '("alpha" "lab$ " "alpha" "alpha" "lab$ ")
+                     emacsvox-ghostel-test--speech))
+      ;; A replacement with different preceding rows resets the boundary.
+      (emacsvox-ghostel-test--paint (concat (make-string 70 ?z) "\n"))
+      (should (equal (make-string 70 ?z) (car (last emacsvox-ghostel-test--speech)))))))
+
 (ert-deftest emacsvox-ghostel-deferred-frame ()
   "Wait for the complete text when the emulator is holding a repaint."
   (emacsvox-ghostel-test--terminal

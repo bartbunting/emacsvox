@@ -52,10 +52,13 @@
   "Last opaque Ghostel shell mark observed in this session.")
 (defvar-local emacsvox-ghostel--status nil
   "Status of the most recent command reported by the shell.")
+(defvar-local emacsvox-ghostel--boundary nil
+  "Marker, position and fingerprint of the last completed output boundary.")
 
 (defun emacsvox-ghostel--reset-display ()
   "Forget all shell evidence from the previous display."
   (setq emacsvox-ghostel--prompt nil
+        emacsvox-ghostel--boundary nil
         emacsvox-ghostel--status nil))
 
 (defun emacsvox-ghostel--started (buffer)
@@ -89,11 +92,19 @@
 (defun emacsvox-ghostel--capture ()
   "Capture only the grid, excluding history and its final row terminator."
   (when-let* ((cursor (emacsvox-ghostel--cursor))
-              (begin (ghostel--viewport-start))
-              (end (if (eq (char-before (point-max)) ?\n)
+              (position ghostel--cursor-pos)
+              ;; Line mode trims the blank rows below the draft.  Use
+              ;; the grid cursor to exclude history even on a blank row.
+              (begin (if (eq ghostel--input-mode 'line)
+                         (save-excursion
+                           (goto-char cursor)
+                           (forward-line (- (cdr position)))
+                           (point))
+                       (ghostel--viewport-start)))
+              (end (if (and (< cursor (point-max))
+                            (eq (char-before (point-max)) ?\n))
                        (1- (point-max)) (point-max)))
-              ((<= begin cursor end))
-              (position ghostel--cursor-pos))
+              ((<= begin cursor end)))
     (let ((alternate (ghostel-alt-screen-p)))
       (emacsvox-terminal--snapshot
        begin end cursor (cons (cdr position) (car position))
@@ -154,6 +165,31 @@ A fresh OSC 133 mark can restore identical cells after clear."
   (or (get-text-property position 'ghostel-input)
       (get-text-property position 'ghostel-prompt)))
 
+(defun emacsvox-ghostel--fingerprint (position)
+  "Identify up to 512 characters just before POSITION without retaining text."
+  (secure-hash 'sha256 (current-buffer) (max (point-min) (- position 512)) position t))
+
+(defun emacsvox-ghostel--remember-boundary ()
+  "Keep a verified position across a full replacement of the grid."
+  (let ((end (and emacsvox-eat--output-frontier
+                  (marker-position emacsvox-eat--output-frontier))))
+    (setq emacsvox-ghostel--boundary
+          (and end (> end (point-min))
+               (list emacsvox-eat--output-frontier end
+                     (emacsvox-ghostel--fingerprint end))))))
+
+(defun emacsvox-ghostel--restore-boundary (limit)
+  "Recover the next unread row before LIMIT if Ghostel erased its marker.
+Line mode replaces the buffer on every paint.  A marker can move back
+to the start even when the same rows precede the new output."
+  (when-let* ((saved emacsvox-ghostel--boundary)
+              ((eq (car saved) emacsvox-eat--output-frontier))
+              (end (nth 1 saved))
+              ((< emacsvox-eat--output-frontier end))
+              ((<= end limit))
+              ((equal (nth 2 saved) (emacsvox-ghostel--fingerprint end))))
+    (emacsvox-terminal--anchor end)))
+
 (defun emacsvox-ghostel--observe-output (cursor)
   "Record shell evidence at CURSOR before the readers settle the frame."
   (let ((alternate (ghostel-alt-screen-p))
@@ -168,10 +204,12 @@ A fresh OSC 133 mark can restore identical cells after clear."
         (emacsvox-ghostel--observe-prompt bounds eligible)
         (cond
          ((and eligible (not previous))
+          (emacsvox-ghostel--restore-boundary (or (car bounds) cursor))
           (emacsvox-terminal--collect-redraw
            cursor ghostel--term-cols (car bounds) #'emacsvox-ghostel--input-p))
          ((emacsvox-eat--automatic-eligible-p)
-          (emacsvox-terminal--resume-redraw (or (car bounds) cursor)))))))))
+          (emacsvox-terminal--resume-redraw (or (car bounds) cursor))))
+        (emacsvox-ghostel--remember-boundary))))))
 
 (provide 'emacsvox-ghostel-display)
 ;;; emacsvox-ghostel-display.el ends here

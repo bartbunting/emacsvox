@@ -38,6 +38,8 @@
 (require 'emacsvox-ghostel-display)
 (defvar ghostel-password-prompt-functions)
 (defvar ghostel--pending-redraw)
+(defvar ghostel--redraw-timer)
+(defvar ghostel--process)
 (defvar ghostel--password-mode-p)
 (defvar ghostel--password-prompt-active)
 (defvar ghostel--password-handled-cursor)
@@ -122,6 +124,17 @@
               (cursor (emacsvox-ghostel--cursor)))
     (emacsvox-terminal--anchor (save-excursion (goto-char cursor) (pos-bol)))))
 
+(defun emacsvox-ghostel--marked (kind _status)
+  "Join a deferred shell mark of KIND to an already painted prompt.
+An Emacs process or bridge can paint immediately, then report OSC 133
+on the next event loop turn.  The native PTY delivers marks before
+requesting a paint, so its current screen can still show the old prompt."
+  (when (and emacsvox-ghostel--active (equal kind "A")
+             (not (or ghostel--pending-redraw ghostel--redraw-timer
+                      (and ghostel--process
+                           (process-get ghostel--process 'ghostel--native-child)))))
+    (emacsvox-ghostel--after-redraw (current-buffer))))
+
 (defun emacsvox-ghostel--input (original &rest args)
   "Let ORIGINAL send ARGS once, associating its key with the rendered result."
   (if (or (not emacsvox-ghostel--active) (emacsvox-ghostel--protected-p)
@@ -189,6 +202,7 @@
   (advice-add 'ghostel-make-terminal :filter-return #'emacsvox-ghostel--bridge)
   (advice-add 'ghostel-end-terminal :after #'emacsvox-ghostel--end-bridge)
   (advice-add 'ghostel--redraw-now :after #'emacsvox-ghostel--after-redraw)
+  (advice-add 'ghostel--osc133-marker :after #'emacsvox-ghostel--marked)
   (advice-add 'ghostel--paste-text :around #'emacsvox-ghostel--paste)
   (advice-add 'ghostel-line-mode-send-input :around #'emacsvox-ghostel--line-send)
   (dolist (command '(ghostel-line-mode-history-previous ghostel-line-mode-history-next))
