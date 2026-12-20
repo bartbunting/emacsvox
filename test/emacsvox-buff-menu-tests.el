@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'emacsvox-test-speech)
 
 (let ((module
        (expand-file-name
@@ -228,6 +229,32 @@
       (when (buffer-live-p plain) (kill-buffer plain))
       (when (buffer-live-p dired) (kill-buffer dired))
       (delete-directory directory t))))
+
+(ert-deftest emacsvox-buff-menu-graphical-target-name-and-mode ()
+  "The menu renders names unchanged and reads the target's mode label."
+  (skip-unless (display-graphic-p))
+  (let ((target (generate-new-buffer "Test Oranges.md")) menu)
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer target)
+          (text-mode)
+          (setq-local mode-name '("Fruit" " Salad")
+                      header-line-format (list (propertize "Oranges" 'secret t)))
+          (switch-to-buffer (setq menu (list-buffers-noselect nil (list target))))
+          (goto-char (point-min))
+          (should (search-forward "Test Oranges.md" nil t))
+          (should (eq (Buffer-menu-buffer t) target))
+          (dolist (cmd '(emacsvox-list-buffers-speak-buffer-line
+                         emacsvox-list-buffers-speak-name emacsvox-speak-line))
+            (let* ((out (emacsvox-test--command-output cmd))
+                   (wire (car out)))
+              (should (string-match-p "Test" wire))
+              (unless (eq cmd 'emacsvox-list-buffers-speak-name)
+                (should (string-search "Fruit Salad" wire)))
+              (dolist (s (list wire (nth 2 out) (nth 3 out)))
+                (should-not (string-search "Oranges" s))))))
+      (when (buffer-live-p menu) (kill-buffer menu))
+      (kill-buffer target))))
 
 (provide 'emacsvox-buff-menu-tests)
 ;;; emacsvox-buff-menu-tests.el ends here

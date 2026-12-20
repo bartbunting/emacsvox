@@ -43,7 +43,18 @@
    (buffer-menu-buffer voice-bolden)
    ))
 
-;;;   list buffers 
+;;;   list buffers
+
+(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+(declare-function emacsvox-speak--format-status "emacsvox-speak-status")
+
+(defun emacsvox-buff-menu--protect-name (name)
+  "Keep the displayed NAME and its mouse properties with any title masks."
+  (if (fboundp 'emacsvox--protect-buffer-name)
+      (emacsvox--protect-buffer-name name)
+    name))
+
+(advice-add 'Buffer-menu--pretty-name :filter-return #'emacsvox-buff-menu--protect-name)
 
 (defun emacsvox-list-buffers-speak-name ()
   "Speak the name of the buffer on this line"
@@ -52,7 +63,7 @@
     (user-error "This command can be used only in buffer menus"))
   (let ((buffer (Buffer-menu-buffer t)))
     (emacsvox-aural-submit
-     (buffer-name buffer) :module 'buff-menu :occasion 'inspection
+     (emacsvox-aural--feedback-buffer-name buffer) :module 'buff-menu :occasion 'inspection
      :facts (emacsvox-aural--buffer-entry-facts buffer))))
 
 (defun emacsvox-buff-menu--present-row (&optional icon phase)
@@ -63,8 +74,12 @@
           (with-current-buffer buffer
             (let ((file (or buffer-file-name (bound-and-true-p list-buffers-directory))))
               (format "%s, a %s%s buffer%s with size %s"
-                      (buffer-name) (if buffer-read-only "read-only " "")
-                      mode-name (if file (format " visiting %s" file) "")
+                      (emacsvox-aural--feedback-buffer-name)
+                      (if buffer-read-only "read-only " "")
+                      (if (and noninteractive (stringp mode-name))
+                          mode-name
+                        (emacsvox-speak--format-status mode-name))
+                      (if file (format " visiting %s" file) "")
                       (buffer-size))))))
     (emacsvox-aural-submit
      summary :module 'buff-menu :occasion 'navigation :facts facts

@@ -71,19 +71,37 @@
        :occasion occasion
        :compatibility-actions actions))))
 
+(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+(declare-function emacsvox-speak--format-status "emacsvox-speak-status")
+
+(defun emacsvox-bs--protect-name (name)
+  "Keep the displayed NAME and its mouse properties with any title masks."
+  (if (fboundp 'emacsvox--protect-buffer-name)
+      (emacsvox--protect-buffer-name name)
+    name))
+
+(advice-add 'bs--get-name :filter-return #'emacsvox-bs--protect-name)
+
+(defun emacsvox-bs--mode-label ()
+  "Format the mode label in the target buffer."
+  (if (and noninteractive (stringp mode-name))
+      mode-name
+    (emacsvox-speak--format-status mode-name)))
+
 (defun emacsvox-bs--buffer-summary ()
   "Return a concise voice-preserving summary of the selected buffer."
-  (concat
-   (propertize (buffer-name) 'personality 'voice-lighten-medium)
-   ", "
-   (propertize
-    (downcase
-     (or
-      (and (stringp mode-name) mode-name)
-      (and (listp mode-name) (cl-find-if #'stringp mode-name))
-      (replace-regexp-in-string
-       "-mode\\'" "" (symbol-name major-mode))))
-    'personality 'voice-animate)))
+  (let ((mode (downcase (emacsvox-aural--feedback-copy (emacsvox-bs--mode-label))))
+        (start 0))
+    (while (< start (length mode))
+      (let ((end (next-property-change start mode (length mode))))
+        (unless (or (get-text-property start 'personality mode)
+                    (emacsvox-aural--string-style
+                     mode start (emacsvox-aural--string-face-snapshot mode start)))
+          (put-text-property start end 'personality 'voice-animate mode))
+        (setq start end)))
+    (concat
+     (propertize (emacsvox-aural--feedback-buffer-name) 'personality 'voice-lighten-medium)
+     ", " mode)))
 
 (defun emacsvox-bs--submit-current-buffer (icon)
   "Submit the selected buffer summary with leading compatibility ICON."
@@ -107,36 +125,16 @@ Optional ICON precedes the row in the same native transaction."
   (let ((buffer (bs--current-buffer)))
     (cond
      ((get-buffer buffer)
-      (let ((with (propertize "with size " 'personality 'voice-smoothen))
-            (name (buffer-name buffer))
-            (file (buffer-file-name buffer))
-            this-buffer-read-only this-buffer-modified-p
-            this-buffer-size
-            this-buffer-directory)
-        (save-current-buffer
-          (set-buffer buffer)
-          (setq this-buffer-read-only buffer-read-only)
-          (setq this-buffer-modified-p (buffer-modified-p))
-          (setq this-buffer-size (buffer-size))
-          (or file
-              ;; No visited file.  Check local value of
-              ;; list-buffers-directory.
-              (if (and (boundp 'list-buffers-directory)
-                       list-buffers-directory)
-                  (setq this-buffer-directory list-buffers-directory))))
+      (let ((summary
+             (with-current-buffer buffer
+               (let ((file (or buffer-file-name (bound-and-true-p list-buffers-directory))))
+                 (concat
+                  (emacsvox-aural--feedback-buffer-name) " " (emacsvox-bs--mode-label)
+                  (when file (format " visiting %s" file))
+                  (propertize " with size " 'personality 'voice-smoothen)
+                  (number-to-string (buffer-size)))))))
         (emacsvox-bs--submit
-         (concat 
-          name " "
-          (format-mode-line mode-name)
-          (if (or file this-buffer-directory)
-              (format " visiting %s "
-                      (or file this-buffer-directory))
-            "")
-          with
-          (format " %s " this-buffer-size))
-         (emacsvox-bs--buffer-facts
-          this-buffer-modified-p this-buffer-read-only)
-         'navigation icon)))
+         summary (emacsvox-aural--buffer-entry-facts buffer) 'navigation icon)))
      (t
       (emacsvox-bs--submit
        (buffer-substring

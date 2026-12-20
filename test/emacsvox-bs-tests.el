@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'bs)
 
 (let ((module
@@ -138,7 +139,7 @@
   "Leaving BS combines the transition cue and selected-buffer summary."
   (with-temp-buffer
     (rename-buffer " *emacsvox-bs-selected*" t)
-    (setq buffer-read-only t)
+    (setq buffer-read-only t mode-name "Fruit")
     (set-buffer-modified-p t)
     (let (submitted)
       (cl-letf
@@ -150,6 +151,8 @@
        (string-match-p
         (regexp-quote (buffer-name))
         (substring-no-properties (car submitted))))
+      (should (eq 'voice-animate (get-text-property (1- (length (car submitted)))
+                                                   'personality (car submitted))))
       (should
        (equal
         (plist-get (cdr submitted) :facts)
@@ -205,6 +208,43 @@
      (equal
       (nreverse events)
       '((select-object nil))))))
+
+(ert-deftest emacsvox-bs-graphical-target-name-and-mode ()
+  "Row navigation, line review and selection describe the same buffer."
+  (skip-unless (display-graphic-p))
+  (let* ((target (generate-new-buffer "Test Oranges.md"))
+         (bs--buffer-coming-from target)
+         (bs--marked-buffers nil)
+         bs-current-list menu)
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer target)
+          (text-mode)
+          (setq-local voice-lock-mode t
+                      mode-name (list "Fruit" " Salad" (propertize " Recipe" 'personality 'inaudible))
+                      header-line-format (list (propertize "Oranges" 'secret t)))
+          (bs-show-in-buffer (list target))
+          (setq menu (current-buffer))
+          (should (eq target (bs--current-buffer)))
+          (should (search-forward "Test Oranges.md" (pos-eol) t))
+          (dolist (cmd '(bs-down emacsvox-speak-line bs-select))
+            (let* ((out (emacsvox-test--command-output cmd))
+                   (wire (car out)))
+              (should (string-match-p "Test" wire))
+              (should (string-match-p "Fruit Salad" wire))
+              (should-not (string-match-p "Recipe" wire))
+              (should-not (string-search "Buffer-Selection-Menu" wire))
+              (dolist (s (list wire (nth 2 out) (nth 3 out)))
+                (should-not (string-search "Oranges" s)))
+              (unless (eq cmd 'emacsvox-speak-line)
+                (should (equal '(buffer-entry)
+                               (mapcar (lambda (plan)
+                                         (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                                    :role))
+                                       (nth 1 out)))))))
+          (should (eq target (current-buffer))))
+      (when (buffer-live-p menu) (kill-buffer menu))
+      (kill-buffer target))))
 
 (provide 'emacsvox-bs-tests)
 ;;; emacsvox-bs-tests.el ends here
