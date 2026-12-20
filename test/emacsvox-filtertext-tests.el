@@ -84,8 +84,13 @@
                 (dotimes (pass 2)
                   (when (= pass 1)
                     (delete-region 1 (point-max))
-                    (emacsvox-test--command-output 'emacsvox-filtertext-revert)
-                    (goto-char 1))
+                    (let* ((emacsvox-speak-messages nil)
+                           (out (emacsvox-test--command-output 'emacsvox-filtertext-revert)))
+                      (should (= 1 (point)))
+                      (should (string-search "Mango" (car out)))
+                      (should (string-search "hidden password" (car out)))
+                      (should-not (string-search "Oranges" (prin1-to-string out)))
+                      (should-not (string-search "Plums" (car out)))))
                   (should (equal (buffer-substring-no-properties 1 (pos-eol))
                                  "Public Oranges Plums Red Mango"))
                   (should-not (invisible-p (1- (pos-eol))))
@@ -104,6 +109,52 @@
                                (equal "Red" (emacsvox-aural-concrete-content-text c)))))
                       plans))))))
           (when (buffer-live-p output) (kill-buffer output)))))))
+
+(ert-deftest emacsvox-filtertext-keeps-edited-and-filtered-results ()
+  "Reuse an untouched result only.  Preserve an old result even after C-x ~."
+  (dolist (change '(edited filtered marked-clean untouched))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let ((source (current-buffer)) first second)
+          (unwind-protect
+              (progn
+                (insert "Garden\nMarket\n")
+                (push-mark 1 t)
+                (emacsvox-test--command-output 'emacsvox-filtertext)
+                (setq first (current-buffer))
+                (pcase change
+                  ('edited (insert "Extra "))
+                  ('filtered (keep-lines "Garden" (point-min) (point-max)))
+                  ('marked-clean
+                   (flush-lines "Garden" (point-min) (point-max))
+                   (set-buffer-modified-p nil)))
+                (let ((text (buffer-string)) (pos (point)) (dirty (buffer-modified-p)))
+                  (switch-to-buffer source)
+                  (goto-char 1)
+                  (push-mark (pos-eol) t)
+                  (emacsvox-test--command-output 'emacsvox-filtertext)
+                  (setq second (current-buffer))
+                  (should (equal "Garden" (buffer-string)))
+                  (if (eq change 'untouched)
+                      (should (eq first second))
+                    (should-not (eq first second))
+                    (with-current-buffer first
+                      (should (equal text (buffer-string)))
+                      (should (eq dirty (buffer-modified-p)))
+                      (should (= pos (point)))
+                      (let* ((emacsvox-speak-messages t)
+                             (out (emacsvox-test--command-output (key-binding "r")))
+                             (wire (car out)))
+                        (should (equal "Garden\nMarket\n" (buffer-string)))
+                        (should (= 1 (point)))
+                        (should (string-search "/unmodified-object." wire))
+                        (should (string-search "Garden" wire))
+                        (should-not (string-search "Market" wire))
+                        (should-not (string-search "Reverted filtered text" wire))
+                        (should (= 1 (length (cadr out)))))))))
+            (dolist (buffer (list first second))
+              (when (buffer-live-p buffer) (kill-buffer buffer)))))))))
 
 (provide 'emacsvox-filtertext-tests)
 ;;; emacsvox-filtertext-tests.el ends here
