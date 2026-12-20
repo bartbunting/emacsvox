@@ -244,8 +244,8 @@ cancelled suggestion. Recheck Query Replace after a speech restart.
 
 Recheck changes in =advice-search=.
 
-Also check =re-builder=, =rg=, =deadgrep=, =ispell=,
-=dictionary=, =sdcv=.
+Check =ispell=. Follow up [[file:speech-audit-2.org::*RE Builder][RE Builder]], [[file:speech-audit-2.org::*Ripgrep results][rg]], [[file:speech-audit-2.org::*Folding a file in Deadgrep][Deadgrep]],
+[[file:speech-audit-2.org::*Dictionary lookups][Dictionary]] and [[file:speech-audit-2.org::*SDCV lookups][SDCV]].
 
 * 3. Other documents and communication
 

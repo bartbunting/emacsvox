@@ -45,9 +45,9 @@ Leave EAT, VTerm and Term to the terminal audit.
 The [[*Visibility review checks][visibility review checks]] cover the changes through =a65749b25=.
 The [[*Limits and acceptance][listening checks]] remain open.
 
-1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Check search
-   results and dictionaries. Continue with documents, communication
-   and development tools. Review [[*Character ranges and indentation][filter saves]] and [[*Evil paste][Evil paste]].
+1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Check Query
+   Replace and Ispell. Continue with documents, communication and
+   development tools. Review [[*Character ranges and indentation][filter saves]] and [[*Evil paste][Evil paste]].
    Follow up
    [[*Reviewing recorded voices][Recent Feedback and recording]], [[*Editing repeated matches][editing repeated matches]],
    [[*Templates, typing and keyboard macros][templates and macros]], [[*File choosers and Ebuku][file choosers]], [[*Browse Kill Ring][Browse Kill Ring]],
@@ -4429,6 +4429,75 @@ on the first character after a mark. Search and mark feedback now apply
 the highlight to audible spans only. Query Replace still uses its
 configured voice for the match.  (=b47dfa273=)
 
+** RE Builder
+
+The pattern editor could print a marked word into the kill ring and
+a copy notice, then expose it again on reopening. It keeps protected
+offsets with the accepted expression. If changing syntax or quoting
+makes the offsets ambiguous, the printed expression is protected as
+a unit. An ordinary fold in the old view still allows reading a
+visible copy. The actual regexp stays intact. (=e7e2b2967=)
+
+Forward and backward steps now announce a reached match and preserve
+its highlight. A protected query gives location feedback. A failed
+step no longer claims a move. Entering the builder keeps its opening
+cue. Edits use the current count without replaying old messages or
+the repeat count from Messages. (=bd628979a=, =4e86d30af=)
+
+Recheck forced updates and captured group highlighting. Decide when
+to announce invalid expressions and the end of the matches with
+messages off. Copy still uses the paste sound, including after a copy
+filter refuses the pattern. Settle the copy and refusal feedback.
+
+** Ripgrep results
+
+The rg command could give the completion sound before ripgrep even
+started and again on exit. Speech identifies rg as its source and
+announces the result once. A generated search with no matches can
+exit with status one. A custom command can use that status for
+failure. Checks covered plain and JSON output, errors and reruns. (=14c40b65f=)
+
+Saving a search names the result that was actually renamed, even
+from another buffer. Moving between files keeps the movement cue
+with the reached row and identifies the match. A backward step can
+reach a different part of the file with grouping off. Check whether
+to name the file first and give words at a quiet boundary.
+(=e881db9e1=, =c177756ea=)
+
+** Dictionary lookups
+
+The connection cleanup hook ran before Dictionary had restored the
+windows. Quitting now names the real destination and keeps the close
+cue. The dictionary and strategy choosers read their headings on
+entry. They used to announce a selection before one was made.
+Tests used synthetic server responses. (=eb9f87f70=, =90b2cd378=)
+
+Decide what a lookup should read for definitions and suggestions.
+Check custom display functions, the history key and confirmation
+after a choice when message speech is off.
+
+** SDCV lookups
+
+Starting a popup while a full lookup ran could replace the word in
+the result message. The pending lookup keeps its query. Explicit
+voices, muting and protection follow whole copies of the query in
+the result. An ordinary source fold does not hide a visible result.
+The characters sent to the dictionary stay intact. (=1a652c5d8=)
+
+Quitting reads the restored buffer name and distinct header. Moving
+between dictionaries keeps the cue, heading and identity together.
+At either end the old heading no longer cuts off the native message.
+Line movement keeps the selection cue for steps across wrapped rows.
+Checks included two local StarDict dictionaries and an asynchronous
+test process on both Emacs versions. (=debdc568d=, =4dee5f5fa=)
+
+Two simultaneous full lookups can still mix results in one buffer.
+Check the premature completion sound, empty results and the popup’s
+handling of spaces in dictionary names. SDCV’s optional external
+pronunciation receives the real word, including a protected one.
+The tests intercepted this separate audio path. Decide how to handle
+it before relying on protection for that output.
+
 ** Restarting speech during Query Replace
 
 The match voice changed from Animate to Bolden after a speech restart.
@@ -4558,6 +4627,19 @@ after the keypress. A change sends the sound and filename together,
 with the same heading identity and the new visibility. Graphical
 checks used real ripgrep output, with and without overlay mirroring
 and with hiding disabled. (=b721672b0=)
+
+Moving to a result could cancel its movement cue. Rows now carry
+the cue and focus event together. Two matches on the same line
+have distinct identities. Visiting a file heading reports its
+current visibility with the same identity used by Tab. Return and
+=o= on settings or beside the results no longer announce a file.
+(=cebb37a52=, =1b25e7d6a=)
+
+A real ripgrep search exposed a separate issue. After Tab folds
+a file, =n= can land inside an invisible result. Emacs moves point
+out again after the command. The movement sound remains and the
+hidden match stays silent. Decide how to handle the resulting
+visible destination and which cues should accompany file visits.
 
 ** Occur listings
 
@@ -4838,6 +4920,12 @@ An explicit protection mark on a title also covers the same phrase
 before a file extension. For example, if the header protects “Oranges”,
 quitting Help keeps the name private in “Oranges.md” while leaving the
 extension audible. Ordinary file names have no such mark. (=2f7647322=)
+
+Direct masks in a buffer name work before a header is ever read.
+A public header no longer clears those marks. Protected words in a
+header also cover the same words at the edge of a special buffer
+name such as =*rg Orchard*<2>=. A word inside a longer word remains
+audible. (=7083c144c=, =f1002a1a7=)
 
 ** The first line in a protected buffer
 
