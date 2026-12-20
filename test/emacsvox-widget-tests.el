@@ -635,7 +635,66 @@
           (dolist (output (list wire (car kill-ring)))
             (should-not (string-search "Oranges" output))
             (should (string-search "Public notice" output))))
+        (let* ((emacsvox-speak-messages t)
+               (out (emacsvox-test--command-output (key-binding (kbd "M-h")))))
+          (should (= 1 calls))
+          (should (string-search "hidden value" (car out)))
+          (dolist (output (list (car out) (nth 2 out) (nth 3 out) (current-message)))
+            (should-not (string-search "Oranges" output))))
         (should (equal "Blue Oranges Jam" (widget-value note)))))))
+
+(ert-deftest emacsvox-widget-help-reads-literal-and-computed-descriptions ()
+  "Use the widget Help key, including descriptions computed on demand."
+  (skip-unless (display-graphic-p))
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (let ((emacsvox-speak-messages t)
+          (rate (widget-create 'editable-field :tag "Rate" :value "5"
+                               :help-echo "Amount as % of total"))
+          (name (widget-create 'editable-field :tag "Pear" :value "Juice"
+                               :help-echo (lambda (w) (concat "Use " (widget-get w :tag))))))
+      (widget-create '(editable-list (integer :tag "Number")) :value '(1 2))
+      (widget-setup)
+      (goto-char (widget-field-start rate))
+      (should (eq 'emacsvox-widget-help (key-binding (kbd "M-h"))))
+      (should (string-search "total" (car (emacsvox-test--command-output
+                                         (key-binding (kbd "M-h"))))))
+      (should (equal "Amount as % of total" (current-message)))
+      (goto-char (widget-field-start name))
+      (should (string-search "Use Pear" (car (emacsvox-test--command-output
+                                             (key-binding (kbd "M-h"))))))
+      (widget-forward 1)
+      (should (eq 'insert-button (widget-type (widget-at))))
+      (dotimes (_ 2)
+        (let* ((out (emacsvox-test--command-output 'emacsvox-widget-help))
+               (context (emacsvox-aural-concrete-plan-context (car (last (cadr out))))))
+          (should (string-search "Insert a new item" (car out)))
+          (should (eq 'widget (plist-get context :module)))
+          (should (eq 'inspection (plist-get context :occasion))))))))
+
+(ert-deftest emacsvox-widget-help-keeps-original-text-and-voices ()
+  "The default label and Help styles must leave marked words alone."
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (setq-local voice-lock-mode t)
+    (let* ((help (concat "Use " (propertize "Oranges" 'personality 'inaudible)
+                         " " (propertize "Jam" 'personality 'voice-lighten)))
+           (original (copy-sequence help))
+           (tag (concat "Blue " (propertize "Pears" 'personality 'inaudible)))
+           (field (widget-create 'editable-field :tag tag :help-echo help :value "Green")))
+      (widget-setup)
+      (goto-char (widget-field-start field))
+      (let ((wire (car (emacsvox-test--command-output
+                        'emacsvox-widget-summarize-widget-under-point))))
+        (should (string-search "Blue" wire))
+        (should (string-search "Use" wire))
+        (should (string-search "Jam" wire))
+        (should-not (string-search "Pears" wire))
+        (should-not (string-search "Oranges" wire)))
+      (should (equal-including-properties original help))
+      (let ((spoken (emacsvox-widget-help-echo field)))
+        (should (eq 'voice-animate (get-text-property 0 'personality spoken)))
+        (should (eq 'voice-lighten (get-text-property 12 'personality spoken)))))))
 
 (provide 'emacsvox-widget-tests)
 ;;; emacsvox-widget-tests.el ends here

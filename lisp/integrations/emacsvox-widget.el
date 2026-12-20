@@ -58,56 +58,64 @@
 
 ;;;   helpers 
 
+(defun emacsvox-widget--styled (text voice)
+  "Apply VOICE to ordinary words in a copy of TEXT."
+  (let ((copy (copy-sequence text))
+        (pos 0))
+    (while (< pos (length copy))
+      (let ((next (next-property-change pos copy (length copy)))
+            (faces (get-text-property pos emacsvox-aural-source-faces-property copy)))
+        (unless (or (get-text-property pos 'personality copy)
+                    (emacsvox-aural--string-style copy pos faces))
+          (put-text-property pos next 'personality voice copy))
+        (setq pos next)))
+    copy))
+
 (defun emacsvox-widget-label (w)
   "Construct a label for a widget.
 Returns a string with appropriate personality."
-  (let ((inhibit-read-only t)
-        (type   (widget-type w))
-        (tag (widget-get w :tag)))
-    (setq tag     
-          (format " %s "
-                  (or tag type)))
-    (put-text-property 0 (length tag)
-                       'personality 'emacsvox-widget-button-personality tag)
-    tag))
+  (emacsvox-widget--styled
+   (format " %s " (or (widget-get w :tag) (widget-type w)))
+   'emacsvox-widget-button-personality))
+
+(defun emacsvox-widget--help-text (widget &optional explicit)
+  "Return Help for WIDGET.  Resolve anonymous functions on EXPLICIT review."
+  (when widget
+    (let ((help (widget-get widget :help-echo)))
+      (cond
+       ((stringp help) help)
+       ((and (or explicit (symbolp help)) (functionp help))
+        (if (emacsvox-widget--masked-p widget)
+            (emacsvox-widget--field-value widget)
+          (let ((text (widget-apply widget :help-echo)))
+            (when (stringp text) text))))))))
 
 (defun emacsvox-widget-help-echo (w)
   "Return help-echo with appropriate personality."
-  
-  (let ((inhibit-read-only t)
-        (h (widget-get w :help-echo))
-        (help nil))
-    (setq help
-          (cond
-           ((and h
-                 (symbolp h)
-                 (fboundp h))
-            (widget-apply w :help-echo))
-           ((and h (stringp h)) h)
-           (t nil)))
-    (when help
-      (put-text-property 0 (length help)
-                         'personality 'voice-animate help)
-      help)))
+  (when-let* ((help (emacsvox-widget--help-text w)))
+    (emacsvox-widget--styled help 'voice-animate)))
 
 ;;;   define summarizer
+
+(defvar emacsvox-last-message)
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
+                  (module text facts occasion &optional icon))
 
 (defun emacsvox-widget-help ()
   "Speak help for widget under point."
   (interactive)
   (let* ((w (widget-at (point)))
-         (tag (widget-get w :tag))
-         (type (widget-type w))
-         (help-echo (when w (widget-get w :help-echo)))
-         (p (widget-get w :parent))
-         (parent-help (when  p (widget-get  p :help-echo))))
-    (cond
-     (help-echo (message help-echo))
-     (parent-help (message " %s to %s "
-                           (or tag type)
-                           parent-help))
-     (w (message (format " %s " type)))
-     (t (message " Not on a widget. ")))))
+         (text
+          (if (not w) " Not on a widget. "
+            (or (emacsvox-widget--help-text w t)
+                (when-let* ((parent (widget-get w :parent))
+                            (help (emacsvox-widget--help-text parent t)))
+                  (format " %s to %s " (or (widget-get w :tag) (widget-type w)) help))
+                (format " %s " (widget-type w))))))
+    (if (equal (string-trim text) (bound-and-true-p emacsvox-last-message))
+        (let ((emacsvox-last-message nil))
+          (emacsvox-speak--echo-result 'widget text nil 'inspection))
+      (emacsvox-speak--echo-result 'widget text nil 'inspection))))
 
 (defun emacsvox-widget-summarize-parent ()
   "Summarize parent of widget at point."
