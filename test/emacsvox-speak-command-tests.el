@@ -1286,6 +1286,89 @@
        (t (should (equal (car spoken) (concat "Review " input)))))
       (should-not (string-search "TrialValue" (prin1-to-string kill-ring))))))
 
+(ert-deftest emacsvox-speak-selective-display-follows-each-line ()
+  "Read past a fold and exclude hidden words even from partial requests."
+  (require 'emacsvox-test-speech)
+  (dolist (mode '(t 2))
+    (with-temp-buffer
+      (setq selective-display mode tab-width 4)
+      (let ((emacsvox-speak-messages t) (emacsvox-last-message nil)
+            (voice-lock-mode t) (transient-mark-mode t))
+        (insert "  Apple" (if (eq mode t) "\r  " "\n  ") "Berries\n"
+                (propertize "Vines" 'secret t)
+                (if (eq mode t) "\r" "\n\t") "Oranges\nPears")
+        (goto-char (point-min))
+        (push-mark (point-max) t t)
+        (let ((out (emacsvox-test--command-output 'emacsvox-speak-region)))
+          (emacsvox-test--check-live-only out "Vines")
+          (should (string-search "Apple" (car out)))
+          (should (string-search "Pears" (car out)))
+          (should-not (string-match-p "Berries\\|Oranges" (prin1-to-string out))))
+        (deactivate-mark)
+        (search-forward "Berries")
+        (goto-char (match-beginning 0))
+        (dolist (command '(emacsvox-speak-char what-cursor-position))
+          (let ((wire (car (emacsvox-test--command-output command))))
+            (should (string-search "Hidden text" wire))
+            (should-not (string-match-p "Bravo\\|66, " wire))))
+        (dolist (command '(emacsvox-speak-word emacsvox-speak-line))
+          (let ((out (emacsvox-test--command-output command 1)))
+            (should-not (string-search "Berries" (prin1-to-string out)))))
+        (let ((part (emacsvox-aural-source-substring (point) (point-max))))
+          (should (equal "Vines\nPears"
+                         (string-trim (emacsvox-aural--feedback-copy part t)))))
+        ;; Narrowing can make the folded line the first accessible one.
+        (narrow-to-region (point) (point-max))
+        (let ((out (emacsvox-test--command-output 'emacsvox-speak-line)))
+          (should (string-search "Berries" (car out))))))))
+
+(ert-deftest emacsvox-speak-selective-display-across-buffers ()
+  "Use the fold sound only for a real fold and resume on the next line."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (insert "Green\rOrchard\nPears")
+    (let ((visible (emacsvox-aural-source-substring (point-min) (point-max)))
+          (selective-display t))
+      (dolist (mode '(visible folded raw mixed))
+        (let ((text (pcase mode
+                      ('visible visible)
+                      ('folded (emacsvox-aural-source-substring (point-min) (point-max)))
+                      ('raw "Green\rOrchard\nPears")
+                      ('mixed (concat "Red\rBerries " visible))))
+              icons)
+          (cl-letf (((symbol-function 'emacsvox-icon)
+                     (lambda (name &rest _) (push name icons))))
+            (let ((wire (car (emacsvox-test--command-output
+                              (lambda () (interactive) (tts-speak text))))))
+              (should (string-search "Pears" wire))
+              (should (string-search "Green" wire))
+              (should-not (string-search "Berries" wire))
+              (should (eq (and (string-search "Orchard" wire) t)
+                          (and (memq mode '(visible mixed)) t)))
+              (should (= (cl-count 'ellipses icons)
+                         (if (eq mode 'visible) 0 1))))))))))
+
+(ert-deftest emacsvox-speak-graphical-selective-display ()
+  "Compare copied visibility with where Emacs actually draws the characters."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (mode '(t 2 0 nil))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (setq selective-display mode)
+        (insert "  Apple\n  Pears\nVines\rGarden\nLemon\n")
+        (goto-char 1)
+        (redisplay t)
+        (let ((visible (emacsvox-aural--feedback-copy
+                        (emacsvox-aural-source-substring (point-min) (point-max)) t)))
+          (dolist (word '("Apple" "Pears" "Vines" "Garden" "Lemon"))
+            (search-forward word)
+            (let* ((pos (match-beginning 0))
+                   (xy (posn-x-y (posn-at-point pos)))
+                   (hit (posn-at-x-y (car xy) (cdr xy) (selected-window))))
+              (should (eq (= pos (posn-point hit))
+                          (and (string-search word visible) t))))))))))
+
 (ert-deftest emacsvox-speak-current-kill-previews-the-same-yank-prefix ()
   "Read the entry a real yank with that prefix would select, without rotating."
   (dolist (prefix '(nil 1 2 (4) - -1 0 9))

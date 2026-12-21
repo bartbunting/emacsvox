@@ -1466,6 +1466,33 @@ Return the reader's result and the speech and stop events in order."
                                    (car review)))
             (should-not (string-match-p "Pear\\|slice" (prin1-to-string (cdr review))))))))))
 
+(ert-deftest emacsvox-input-selective-display-on-copy-and-paste ()
+  "Review the captured fold, then use the visibility of each destination."
+  (require 'emacsvox-test-speech)
+  (dolist (mode '(t 2))
+    (let ((kill-ring nil) (kill-ring-yank-pointer nil) (last-command nil)
+          (interprogram-cut-function nil) (interprogram-paste-function nil)
+          (select-active-regions nil) (global-mark-ring nil))
+      (with-temp-buffer
+        (setq selective-display mode)
+        (insert "Red" (if (eq mode t) "\r" "\n  ")
+                (propertize "Berries" 'secret t) "\nGreen")
+        (copy-region-as-kill (point-min) (point-max)))
+      (with-temp-buffer
+        (let ((out (emacsvox-test--command-output 'emacsvox-speak-current-kill)))
+          (should (string-search "Red" (car out)))
+          (should (string-search "Green" (car out)))
+          (should-not (string-search "Berries" (prin1-to-string out))))
+        (emacsvox-test--check-live-only
+         (emacsvox-test--command-output 'yank) "Berries"))
+      (with-temp-buffer
+        (setq selective-display mode)
+        (insert "Apple" (if (eq mode t) "\r" "\n  "))
+        (let* ((kill-ring (list "Pear")) (kill-ring-yank-pointer kill-ring)
+               (wire (car (emacsvox-test--command-output 'yank))))
+          (should (string-search "Pasted hidden text" wire))
+          (should-not (string-search "Pear" wire)))))))
+
 (ert-deftest emacsvox-input-yank-distinguishes-current-folds-and-secrets ()
   "Check visibility after insertion with an active, inactive or new fold."
   (require 'emacsvox-test-speech)

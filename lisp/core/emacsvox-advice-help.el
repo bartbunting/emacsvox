@@ -64,7 +64,7 @@
   (let ((kind (get-char-property position 'emacsvox-aural--password-source)))
     (cond ((or emacsvox-aural--private-completions (eq kind 'completion))
            "hidden completion")
-          ((or (invisible-p position) (eq kind 'hidden)) "Hidden text")
+          ((or (emacsvox-aural--hidden-at-p position) (eq kind 'hidden)) "Hidden text")
           (t "hidden password"))))
 
 (defun emacsvox--brief-help-message (original arguments)
@@ -100,7 +100,8 @@ code point, nearby display text and even masked widget properties."
    ((or (emacsvox-aural--concealed-at-p (point))
         ;; Property inspection can explain why a fold is active without
         ;; announcing the code point underneath it.
-        (and (not (eq command 'describe-text-properties)) (invisible-p (point))))
+        (and (not (eq command 'describe-text-properties))
+             (emacsvox-aural--hidden-at-p (point))))
     (let* ((label (emacsvox--masked-character-label (point)))
            (cursor (eq command 'what-cursor-position))
            (mask-echo (and cursor (emacsvox-aural--concealed-at-p (point))))

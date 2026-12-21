@@ -2204,7 +2204,8 @@ Use MODULE when the command identifies the source of the paste."
                 (not (or (emacsvox-aural--concealed-at-p pos)
                          (invisible-p pos))))
       (setq pos (next-char-property-change pos end)))
-    (< pos end)))
+    (or (< pos end)
+        (and selective-display (emacsvox-aural--selective-ranges start end) t))))
 
 (defun emacsvox--marked-lines-after (target object)
   "Announce the extent of OBJECT marked by TARGET."

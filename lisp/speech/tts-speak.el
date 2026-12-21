@@ -2703,6 +2703,28 @@ by the audio device's buffering latency."
     (emacsvox-aural-call-with-delivery-transaction
      tts-speaker-process #'tts--speak-transaction text)))
 
+(defun tts--selective-display-text (text)
+  "Apply carriage-return folding to raw spans of TEXT.
+Captured spans already carry the source buffer's visibility.  A visible
+carriage return there does not indicate a fold in the current buffer."
+  (save-match-data
+    (let ((captured emacsvox-aural--source-visibility-captured-property)
+          (start 0) (keep 0) pos cue parts)
+      (while (setq pos (string-match "\r" text start))
+        (if (get-text-property pos captured text)
+            (progn
+              (when (get-text-property pos emacsvox-aural-source-invisible-property text)
+                (setq cue t))
+              (setq start (1+ pos)))
+          (push (substring text keep pos) parts)
+          (setq cue t
+                start (next-single-property-change
+                       pos captured text
+                       (or (string-match "\n" text pos) (length text)))
+                keep start)))
+      (when cue (emacsvox-icon 'ellipses))
+      (if parts (apply #'concat (nreverse (cons (substring text keep) parts))) text))))
+
 (defun tts--speak-transaction (text)
   "Prepare and queue one complete speech transaction for TEXT."
   (unless (emacsvox-aural-prepared-text-p text)
@@ -2719,10 +2741,8 @@ by the audio device's buffering latency."
     (if tts--current-preparation
         (setf (tts--preparation-legacy-stop tts--current-preparation) t)
       (tts-stop)))
-  (when selective-display
-    (let ((ctrl-m (string-match "\015" text)))
-      (and ctrl-m (setq text (substring text 0 ctrl-m))
-           (emacsvox-icon 'ellipses))))
+  (when (eq selective-display t)
+    (setq text (tts--selective-display-text text)))
   (let (                                ;snapshot relevant state
         (orig-mode major-mode)
         (char-alias  char-property-alias-alist)

@@ -687,6 +687,12 @@ text from a previous cut.  Capture ranges before either filter runs."
          (pos (if source start (max (point-min) start)))
          (stop (if source limit (min (point-max) limit)))
          ranges fallback)
+    ;; A copy can span many lines with identical text properties.  Keep
+    ;; selective display separately so it can overlap a redaction mark.
+    ;; A changed filter result no longer has these source positions.
+    (when (and (not source) selective-display (< pos stop))
+      (pcase-dolist (`(,from . ,to) (emacsvox-aural--selective-ranges pos stop))
+        (push (list (- from start) (- to start) 'folded) ranges)))
     (while (< pos stop)
       (let ((next (if source (next-property-change pos source stop)
                     (next-char-property-change pos stop)))
@@ -1022,8 +1028,8 @@ text it inserts itself.  Point can move across unrelated text.")
 
 (defun emacsvox--insertion-invisible-p (start end)
   "Check the whole insertion from START to END before speech masks replace text."
-  (while (and (< start end) (invisible-p start))
-    (setq start (next-char-property-change start end)))
+  (while-let ((next (emacsvox-aural--hidden-end start end)))
+    (setq start next))
   (= start end))
 
 (defun emacsvox--password-yank-p (start end)
@@ -1180,7 +1186,7 @@ Use the count in ARGUMENTS even when Emacs inserts one newline at a time."
        ((not (and (<= (point-min) start end (point-max))
                   (equal text (buffer-substring-no-properties start end))))
         (setq content "Transposed"))
-       ((and (invisible-p start)
+       ((and (emacsvox-aural--hidden-at-p start)
              (not (save-match-data (emacsvox-speak--visible-text-p start end))))
         (setq content "Moved hidden text"))
        (t

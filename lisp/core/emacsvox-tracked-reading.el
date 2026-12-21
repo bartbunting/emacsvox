@@ -46,6 +46,7 @@
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 (declare-function emacsvox-aural-source-substring "emacsvox-aural-source"
                   (start end &optional buffer))
+(declare-function emacsvox-aural--hidden-end "emacsvox-aural-source" (position limit))
 
 (declare-function emacsvox-frame-speech-call "emacsvox-frame-speech")
 (declare-function emacsvox-frame-speech-endpoint "emacsvox-frame-speech")
@@ -273,9 +274,8 @@ happened only once, at the start of the reading."
           ;; marker.  Leave point at the saved reading limit.
           (goto-char (min next limit))
           (skip-chars-forward " \t\r\n" limit)
-          (while (and (< (point) limit) (invisible-p (point)))
-            (goto-char
-             (next-single-char-property-change (point) 'invisible nil limit))
+          (while-let ((next (emacsvox-aural--hidden-end (point) limit)))
+            (goto-char next)
             (skip-chars-forward " \t\r\n" limit))
           (let ((generation (emacsvox--tracked-reading-session-generation session)))
             (if (>= (point) limit)

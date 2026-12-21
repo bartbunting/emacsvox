@@ -295,7 +295,7 @@ not schedule descriptions.  This mode is enabled by default."
    ((< position (point-min)) "Beginning of buffer")
    ((>= position (point-max)) "End of buffer")
    ((emacsvox-aural--concealed-at-p position) "dot")
-   ((invisible-p position) "Hidden text")))
+   ((emacsvox-aural--hidden-at-p position) "Hidden text")))
 
 (defun emacsvox-speak--protected-insertion ()
   "Handle a protected character just inserted before point and return non-nil."

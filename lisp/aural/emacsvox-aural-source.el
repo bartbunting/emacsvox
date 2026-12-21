@@ -163,9 +163,8 @@ This setting leaves copying and ordinary line reading unchanged."
   'emacsvox-aural-source-invisible
   "Text property recording effective source invisibility.
 
-The value is non-nil only when `invisible-p' was non-nil in the source buffer.
-It lets later TTS cleanup preserve that decision without depending on another
-buffer's `buffer-invisibility-spec'.")
+A non-nil value records text hidden by an effective invisible property
+or selective display.  The decision survives a change of buffer.")
 
 (defconst emacsvox-aural--source-visibility-captured-property
   'emacsvox-aural--source-visibility-captured
@@ -308,6 +307,50 @@ independently of any provisional mask on a shared prefix."
 A visible mark can travel with the text for redaction during recording."
   (let ((emacsvox-aural--concealment-check t))
     (emacsvox-aural--masked-completion-p start end)))
+
+(defun emacsvox-aural--selective-ranges (start end)
+  "Return spans hidden by selective display in START through END.
+A carriage return can hide the start of the requested range.  Numeric
+selective display folds lines after a newline, so the first accessible
+line stays visible even when indented."
+  (save-excursion
+    (save-match-data
+      (let (ranges)
+        (goto-char start)
+        (forward-line 0)
+        (cond
+         ((eq selective-display t)
+          (while (search-forward "\r" end t)
+            (let ((from (max start (1- (point)))) (to (min end (pos-eol))))
+              (when (< from to) (push (cons from to) ranges))
+              (goto-char to))))
+         ((and (integerp selective-display) (> selective-display 0))
+          (while (< (point) end)
+            (let ((from (point))
+                  (folded (and (not (bobp))
+                               (>= (current-indentation) selective-display))))
+              (forward-line 1)
+              (when folded
+                (push (cons (max start from) (min end (point))) ranges))))))
+        (nreverse ranges)))))
+
+(defun emacsvox-aural--hidden-end (position limit)
+  "Return a position to skip to if text at POSITION is hidden.
+Stop at the next visibility change or LIMIT.  Adjacent hidden ranges
+can have different causes, so check again there."
+  (when (< position limit)
+    (cond
+     ((invisible-p position)
+      (next-single-char-property-change position 'invisible nil limit))
+     (selective-display
+      (let* ((end (save-excursion (goto-char position) (min limit (pos-bol 2))))
+             (range (car (emacsvox-aural--selective-ranges position end))))
+        (when (and range (= (car range) position)) (cdr range)))))))
+
+(defun emacsvox-aural--hidden-at-p (position)
+  "Whether a property or selective display hides POSITION in this buffer."
+  (and (< position (point-max))
+       (emacsvox-aural--hidden-end position (1+ position)) t))
 
 (defun emacsvox-aural--invisible-value-p (value)
   "Check whether an `invisible' property VALUE hides text in this buffer.
@@ -734,9 +777,14 @@ without changing BUFFER."
     (when (> start end) (cl-rotatef start end))
     (let ((text (buffer-substring start end))
           (position start)
+          (folded (and selective-display
+                       (emacsvox-aural--selective-ranges start end)))
           previous-snapshot previous-button button-cued)
       (while (< position end)
-        (let* ((next (next-char-property-change position end))
+        (when (and folded (>= position (cdar folded))) (pop folded))
+        (let* ((inside (and folded (>= position (caar folded))))
+               (limit (cond (inside (cdar folded)) (folded (caar folded)) (t end)))
+               (next (next-char-property-change position limit))
                (snapshot
                 (emacsvox-aural-capture-source-faces position))
                (frozen-snapshot
@@ -748,7 +796,7 @@ without changing BUFFER."
                  (t
                   (setq previous-snapshot (copy-tree snapshot)))))
                (invisible (get-char-property position 'invisible))
-               (effectively-invisible (invisible-p position))
+               (effectively-invisible (or inside (invisible-p position)))
                (icon (get-char-property position 'auditory-icon))
                (secret (get-char-property position 'secret))
                (button (emacsvox-aural--live-button position))

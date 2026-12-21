@@ -276,7 +276,7 @@ Return nil for concealed input and keep marked counts out of records."
   ;; A fold just outside the run can cover the next newline.  That
   ;; matters for inspecting the newline, but leaves the count intact.
   (unless (or (emacsvox-aural--concealed-input-p)
-              (and position (invisible-p (point))))
+              (and position (emacsvox-aural--hidden-at-p (point))))
     (let* ((start (save-excursion
                     (skip-chars-backward " \t" (field-beginning))
                     (point)))
@@ -289,7 +289,8 @@ Return nil for concealed input and keep marked counts out of records."
                   (emacsvox-aural--feedback-copy source t)))
            (size (length run)))
       ;; Distinguish an empty run from one with no visible characters.
-      (when (or (> size 0) (and (= start end) (not (invisible-p (point)))))
+      (when (or (> size 0)
+                (and (= start end) (not (emacsvox-aural--hidden-at-p (point)))))
         (let ((description
                (if position
                    (cond
@@ -883,8 +884,8 @@ folded by this command does not count as a change."
     (catch 'visible
       (while (re-search-forward "[^[:space:]]" end t)
         (let ((position (match-beginning 0)))
-          (if (invisible-p position)
-              (goto-char (min end (next-char-property-change position end)))
+          (if-let* ((next (emacsvox-aural--hidden-end position end)))
+              (goto-char next)
             (throw 'visible t))))
       nil)))
 
