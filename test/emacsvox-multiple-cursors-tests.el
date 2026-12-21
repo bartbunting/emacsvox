@@ -92,5 +92,48 @@
           (should-not (string-search "cursor" wire))
           (should (= 1 (mc/num-cursors))))))))
 
+(ert-deftest emacsvox-multiple-cursors-remaining-after-failed-skip ()
+  "An unsuccessful skip can remove a cursor before the search fails."
+  (let ((transient-mark-mode t))
+    (dolist (backward '(nil t))
+      (with-temp-buffer
+        (emacsvox-mc-test--select "red red red" (if backward 9 1) (if backward 12 4))
+        (let ((add (if backward 'mc/mark-previous-like-this 'mc/mark-next-like-this))
+              (skip (if backward 'mc/skip-to-previous-like-this 'mc/skip-to-next-like-this)))
+          (emacsvox-mc-test--check add 2 "mark-object")
+          (emacsvox-mc-test--check add 3 "mark-object")
+          (let ((err (should-error (emacsvox-test--command-output add) :type 'user-error)))
+            (should-not (string-search "remaining" (error-message-string err))))
+          (let ((err (should-error (emacsvox-test--command-output skip) :type 'user-error)))
+            (should (= 2 (mc/num-cursors)))
+            (should (string-search "more matches" (error-message-string err)))
+            (should (string-search "2 cursors remaining" (error-message-string err)))))))))
+
+(ert-deftest emacsvox-multiple-cursors-word-and-symbol-selections ()
+  "Read one count for each word or symbol command, including nested calls."
+  (let ((transient-mark-mode t))
+    (dolist (pair '((mc/mark-next-like-this-word mc/mark-previous-like-this-word)
+                    (mc/mark-next-like-this-symbol mc/mark-previous-like-this-symbol)
+                    (mc/mark-next-word-like-this mc/mark-previous-word-like-this)
+                    (mc/mark-next-symbol-like-this mc/mark-previous-symbol-like-this)))
+      (dolist (command pair)
+        (let ((start (if (eq command (car pair)) 1 9)))
+          (with-temp-buffer
+            (emacsvox-mc-test--select "red red red" start (+ start 3))
+            (emacsvox-mc-test--check command 2 "mark-object")
+            (emacsvox-mc-test--check command 2 "select-object" 0)
+            (let ((err (should-error (emacsvox-test--command-output command 0)
+                                     :type 'user-error)))
+              (should (= 1 (mc/num-cursors)))
+              (should (string-search "1 cursor remaining" (error-message-string err))))))))
+    (dolist (command '(mc/mark-all-words-like-this mc/mark-all-symbols-like-this
+                       mc/mark-all-like-this-in-defun mc/mark-all-like-this-dwim
+                       mc/mark-all-words-like-this-in-defun
+                       mc/mark-all-symbols-like-this-in-defun))
+      (with-temp-buffer
+        (emacs-lisp-mode)
+        (emacsvox-mc-test--select "(defun red () red red)" 8 11)
+        (emacsvox-mc-test--check command 3 "mark-object")))))
+
 (provide 'emacsvox-multiple-cursors-tests)
 ;;; emacsvox-multiple-cursors-tests.el ends here
