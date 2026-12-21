@@ -21,7 +21,7 @@
   "Popup event-loop advice calls its original once and returns its value."
   (let ((calls 0))
     (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
-              ((symbol-function 'emacsvox-popup-speak-item) #'ignore))
+              ((symbol-function 'emacsvox-popup--present) #'ignore))
       (should
        (eq 'selected
            (emacsvox--advice-popup-menu-event-loop-around
@@ -31,15 +31,6 @@
             'popup 'keymap 'fallback)))
       (should (= calls 1)))))
 
-(ert-deftest emacsvox-popup-prompt-uses-native-argument ()
-  "Popup prompt advice speaks its explicit PROMPT argument."
-  (let (spoken)
-    (cl-letf (((symbol-function 'sit-for) (lambda (&rest _) t))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (setq spoken text))))
-      (emacsvox--advice-popup-menu-read-key-sequence-before
-       'keymap "Choose: " 2))
-    (should (equal spoken "Choose: "))))
 
 (defvar emacsvox-test--popup-items nil)
 (defvar emacsvox-test--popup-options nil)
@@ -66,6 +57,69 @@
              (out (emacsvox-test--command-output 'emacsvox-test--popup-command)))
         (cons emacsvox-test--popup-result out)))))
 
+(defun emacsvox-test--popup-cues (plans)
+  "Return the sounds attached to PLANS in delivery order."
+  (cl-loop for plan in plans
+           append (mapcar #'emacsvox-aural-concrete-action-cue
+                          (emacsvox-aural-concrete-plan-before plan))))
+
+(ert-deftest emacsvox-popup-graphical-prompt-and-moves ()
+  "Read the opening prompt once and deliver each choice before closing."
+  (skip-unless (display-graphic-p))
+  (dolist (emacsvox-speak-messages '(t nil))
+    (pcase-let ((`(,item ,wire ,plans . ,_)
+                 (emacsvox-test--popup
+                  '("Apple" "Pear" "Lemon") "<down> <up> RET" :prompt "Choose fruit")))
+      (should (equal item "Apple"))
+      (should (equal (emacsvox-test--popup-cues plans)
+                     '(open-object select-object select-object close-object)))
+      (should (= 2 (length (split-string wire "Choose fruit"))))
+      (should (= 3 (length (split-string wire "Apple"))))
+      (should (= 2 (length (split-string wire "Pear"))))
+      (should-not (string-search "key " wire))
+      (should (< (string-search "Choose fruit" wire) (string-search "Apple" wire)
+                 (string-search "Pear" wire))))
+    (pcase-let ((`(,item ,wire ,plans . ,_)
+                 (emacsvox-test--popup '("Apple") "C-p RET")))
+      (should (equal item "Apple"))
+      (should (= 3 (length (split-string wire "Apple"))))
+      (should (equal (emacsvox-test--popup-cues plans)
+                     '(open-object select-object close-object))))))
+
+(ert-deftest emacsvox-popup-graphical-page-reads-only-the-destination ()
+  "Skip intermediate rows during opening and both page turns."
+  (skip-unless (display-graphic-p))
+  (dolist (emacsvox-speak-messages '(nil t))
+    (pcase-let ((`(,item ,wire ,plans . ,_)
+                 (emacsvox-test--popup
+                  '("Apple" "Pear" "Lemon" "Plum" "Peach")
+                  "<next> <prior> RET" :initial-index 2)))
+      (should (equal item "Lemon"))
+      (should (equal (emacsvox-test--popup-cues plans)
+                     '(open-object scroll scroll close-object)))
+      (should (equal (mapcar (lambda (plan)
+                               (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                          :completion-index))
+                             plans)
+                     '(2 4 2 nil)))
+      (should-not (string-match-p "Apple\\|Pear\\|Plum" wire))
+      (should (= 3 (length (split-string wire "Lemon"))))
+      (should (= 2 (length (split-string wire "Peach")))))))
+
+(ert-deftest emacsvox-popup-graphical-choice-keeps-visible-marks ()
+  "Read the displayed name with its mute, keeping the action value separate."
+  (skip-unless (display-graphic-p))
+  (let* ((emacsvox-speak-messages nil)
+         (item (popup-make-item
+                (concat "Blue " (propertize "Oranges" 'secret t)
+                        " " (propertize "Peach" 'personality 'inaudible))
+                :value 'chosen))
+         (result (emacsvox-test--popup (list "Apple" item) "C-n RET")))
+    (should (eq 'chosen (car result)))
+    (emacsvox-test--check-live-only (cdr result) "Oranges")
+    (should (string-search "Blue" (cadr result)))
+    (should-not (string-match-p "Peach\\|chosen" (cadr result)))))
+
 (ert-deftest emacsvox-popup-graphical-literal-labels-preserve-the-selection ()
   "Choose items with percent signs and non-string values from a real menu."
   (skip-unless (display-graphic-p))
@@ -78,8 +132,7 @@
       (ert-info ((format "%S, messages %S" items emacsvox-speak-messages))
         (pcase-let ((`(,result ,wire . ,_) (emacsvox-test--popup items "C-n RET")))
           (should (equal result choice))
-          (when emacsvox-speak-messages
-            (should (string-search word wire))))))))
+          (should (string-search word wire)))))))
 
 (ert-deftest emacsvox-popup-graphical-help-reads-the-displayed-document-once ()
   "Read dynamic documentation before the next key while it is on screen."
@@ -115,6 +168,8 @@
                         (lambda (plan)
                           (and (eq (plist-get (emacsvox-aural-concrete-plan-context plan)
                                               :module) 'popup)
+                               (eq (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                              :occasion) 'inspection)
                                (equal 0 (plist-get (emacsvox-aural-concrete-plan-facts plan)
                                                    :completion-index))))
                         plans)))

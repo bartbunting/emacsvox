@@ -55,52 +55,73 @@
 (declare-function popup-selected-item "ext:popup" (popup))
 (declare-function popup-x-to-string "ext:popup" (x))
 
+(declare-function popup-cursor "ext:popup" (popup))
+(declare-function popup-list "ext:popup" (popup))
+(defvar emacsvox-last-message)
+(defvar emacsvox-read-char-prompt-cache)
+
+(defvar emacsvox-popup--moving-silently nil
+  "Non-nil during initial positioning and the steps of a page turn.")
+(defvar emacsvox-popup--keymap nil
+  "Keymap whose prompt has already been announced with the menu.")
+
+(defun emacsvox-popup--present (popup icon &optional prompt)
+  "Read PROMPT and the selected item in POPUP together with ICON."
+  (let* ((item (popup-selected-item popup))
+         (label (when item (popup-x-to-string item)))
+         (text (string-join (delq nil (list prompt label)) " ")))
+    (if (string-empty-p text)
+        (when icon (emacsvox-icon icon))
+      (emacsvox-aural-submit
+       text :module 'popup :occasion 'navigation
+       ;; The menu reads several keys inside one command.  Deliver the
+       ;; choice before it waits and before the final close sound.
+       :delivery-policy 'ordered
+       :interruption-policy (if tts-stop-immediately 'lane 'none)
+       :facts (when item (list :role 'candidate :states '(selected)
+                              :completion-index (popup-cursor popup)))
+       :compatibility-actions (when icon (list (emacsvox-aural-compatibility-icon icon)))))))
+
 (defun emacsvox-popup-speak-item (popup)
   "Speak the current item in POPUP."
-  (if-let* ((item (popup-selected-item popup)))
-      (message "%s" (popup-x-to-string item))
-    (message nil)))
+  (emacsvox-popup--present popup nil))
+
+(defun emacsvox-popup--prepare (original &rest args)
+  "Let ORIGINAL position the initial selection from ARGS without reading each step."
+  (let ((emacsvox-popup--moving-silently t))
+    (apply original args)))
 
 (defun emacsvox--advice-popup-menu-event-loop-around
     (orig-fun menu &rest args)
-  "Speak MENU around ORIG-FUN while preserving its return value."
-  (emacsvox-icon 'open-object)
-  (emacsvox-popup-speak-item menu)
-  (unwind-protect
-      (apply orig-fun menu args)
-    (emacsvox-icon 'close-object)))
+  "Read MENU on entry to ORIG-FUN and leave its result intact."
+  (let ((emacsvox-popup--moving-silently nil)
+        (emacsvox-popup--keymap (car args)))
+    (emacsvox-popup--present menu 'open-object (plist-get (cddr args) :prompt))
+    (unwind-protect
+        (apply orig-fun menu args)
+      (emacsvox-icon 'close-object))))
 
-(defun emacsvox--advice-popup-menu-read-key-sequence-before
-    (_keymap &optional prompt _timeout)
-  "Speak our prompt."
-  (when (sit-for 2) (tts-speak (or prompt "Menu:"))))
+(defun emacsvox-popup--read-key (original keymap &rest args)
+  "Leave the visible prompt to ORIGINAL with KEYMAP and ARGS.
+Popup restores the echo area after reading an unprompted key.
+Neither that restoration nor the generic key prompt is a new choice."
+  (if (not (and emacsvox-popup--keymap (eq keymap emacsvox-popup--keymap)))
+      (apply original keymap args)
+    (let ((emacsvox-speak-messages nil)
+          emacsvox-last-message emacsvox-read-char-prompt-cache)
+      (apply original keymap args))))
 
-(defun emacsvox-popup--register-movement-group (targets icon)
-  "Define native after advice for TARGETS using ICON."
-  (dolist (target targets)
-    (let ((advice-function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (eval
-       `(defun ,advice-function (popup &rest _)
-          ,(format "Speak the Popup item selected by `%s'." target)
-          (emacsvox-icon ',icon)
-          (emacsvox-popup-speak-item popup))))))
+(defun emacsvox-popup--step (popup &rest _)
+  "Read the highlighted choice after a single step in POPUP."
+  (unless emacsvox-popup--moving-silently
+    (emacsvox-popup--present popup 'select-object)))
 
-(defconst emacsvox-popup--selection-targets
-  '(popup-next popup-previous)
-  "Popup commands that select an adjacent item.")
+(defun emacsvox-popup--page (original popup &rest args)
+  "Read the final choice after ORIGINAL turns a page in POPUP with ARGS."
+  (prog1 (let ((emacsvox-popup--moving-silently t))
+           (apply original popup args))
+    (emacsvox-popup--present popup 'scroll)))
 
-(defconst emacsvox-popup--page-targets
-  '(popup-page-next popup-page-previous)
-  "Popup commands that select another page.")
-
-(emacsvox-popup--register-movement-group
- emacsvox-popup--selection-targets 'select-object)
-(emacsvox-popup--register-movement-group
- emacsvox-popup--page-targets 'scroll)
-
-(declare-function popup-cursor "ext:popup" (popup))
-(declare-function popup-list "ext:popup" (popup))
 (defvar emacsvox-popup--help-request nil
   "Function to run after Popup opens Help, before its first key.")
 
@@ -144,19 +165,15 @@ the buffer Popup displays and leave its window rules in place."
           (tts-speak "helpless"))))))
 
 (defconst emacsvox-popup--advice
-  (append
-   '((popup-menu-event-loop :around
-      emacsvox--advice-popup-menu-event-loop-around)
-     (popup-menu-read-key-sequence :before
-      emacsvox--advice-popup-menu-read-key-sequence-before)
-     (popup-menu-show-help :around emacsvox-popup--show-help)
-     (popup-item-show-help-1 :filter-return emacsvox-popup--help-ready))
-   (mapcar
-    (lambda (target)
-      (list target :after
-            (intern (format "emacsvox--advice-%s-after" target))))
-    (append emacsvox-popup--selection-targets
-            emacsvox-popup--page-targets)))
+  '((popup-menu* :around emacsvox-popup--prepare)
+    (popup-menu-event-loop :around emacsvox--advice-popup-menu-event-loop-around)
+    (popup-menu-read-key-sequence :around emacsvox-popup--read-key)
+    (popup-next :after emacsvox-popup--step)
+    (popup-previous :after emacsvox-popup--step)
+    (popup-page-next :around emacsvox-popup--page)
+    (popup-page-previous :around emacsvox-popup--page)
+    (popup-menu-show-help :around emacsvox-popup--show-help)
+    (popup-item-show-help-1 :filter-return emacsvox-popup--help-ready))
   "Current Popup targets and their native advice functions.")
 
 (defun emacsvox-popup--install-advice ()
