@@ -371,6 +371,47 @@
     (should
      (equal notifications '(("Quit" dont-log))))))
 
+(ert-deftest emacsvox-display-message-or-buffer-reads-a-marked-notice-once ()
+  "A short notice already goes through `message'.  Keep one live reading."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (dolist (ending '("" "\n"))
+    (let* ((emacsvox-last-message nil)
+           (emacsvox-speak-messages t)
+           (notice (concat "Red " (propertize "Pear" 'secret t) " Pie" ending))
+           (out (emacsvox-test--command-output
+                 (lambda () (interactive) (display-message-or-buffer notice)))))
+      (emacsvox-test--check-live-only out "Pear")
+      (should-not (string-search "Pear" (car out) (1+ (string-search "Pear" (car out)))))
+      (should-not (string-search "Pear" emacsvox-last-message))
+      (should (equal (current-message) "Red Pear Pie")))))
+
+(ert-deftest emacsvox-display-message-or-buffer-follows-the-window ()
+  "A long notice leaves the earlier echo-area text unrelated to the display."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (let* ((name (generate-new-buffer-name "*Fruit Notices*"))
+           (buffer (get-buffer-create name)) (emacsvox-last-message nil)
+           (resize-mini-windows nil)
+           result)
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer
+              (insert "Red\nGreen\nBlue\n")
+              (setq-local header-line-format (list (propertize "Fruit" 'secret t) " Notices")))
+            (dolist (emacsvox-speak-messages '(t nil))
+              (let ((emacsvox-speak-messages nil)) (message "Earlier notice"))
+              (let ((out (emacsvox-test--command-output
+                          (lambda () (interactive)
+                            (setq result (display-message-or-buffer buffer))))))
+                (should (eq (window-buffer result) buffer))
+                (should-not (string-search "Earlier notice" (car out)))
+                (if emacsvox-speak-messages
+                    (emacsvox-test--check-live-only out "Fruit")
+                  (should-not (nth 1 out))))))
+        (kill-buffer buffer)))))
+
 (ert-deftest emacsvox-display-message-or-buffer-announces-buffer-result ()
   "A displayed buffer is announced after one call and returned unchanged."
   (let ((buffer (generate-new-buffer " *emacsvox-message-result*"))

@@ -386,11 +386,19 @@ both conversions discard protection on strings inside containers."
 
 (defun emacsvox--advice-display-message-or-buffer-around
     (original &rest arguments)
-  "Call ORIGINAL and speak its message or displayed buffer."
-  (let ((result (emacsvox--message-around original arguments)))
-    (when (bufferp result)
-      (emacsvox--announce-message
-       (format "Displayed message in buffer  %s" (nth 1 arguments))))
+  "Let `message' read a short notice and announce a buffer shown by ORIGINAL.
+Pass ARGUMENTS through and return the original result."
+  ;; Looking at the echo area again repeats a redacted notice or
+  ;; replays an unrelated message when Emacs displayed a window.
+  (let* ((result (apply original arguments))
+         (name (cond
+                ((and (window-live-p result) emacsvox-speak-messages
+                      (not inhibit-message))
+                 (emacsvox-aural--spoken-buffer-name (window-buffer result)))
+                ((bufferp result)
+                 (or (nth 1 arguments) (emacsvox-aural--spoken-buffer-name result))))))
+    (when name
+      (emacsvox--announce-message (format "Displayed message in buffer  %s" name)))
     result))
 
 (defvar emacsvox--last-docs nil
