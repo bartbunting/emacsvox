@@ -54,6 +54,10 @@
 (defvar emacsvox-curl)
 (defvar emacsvox-xslt)
 (defvar g-curl-options)
+(defvar eww-data)
+(defvar emacsvox-eww-post-hook)
+(defvar emacsvox-we-xsl-p)
+(defvar emacsvox-we-url-executor)
 
 ;;   Required modules:
 
@@ -63,6 +67,8 @@
 (require 'dom-addons)
 (require 'g-utils)
 (declare-function emacsvox-xslt-get "emacsvox-xslt" (style))
+(declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
+(declare-function emacsvox-eww-run-post-process-hook "emacsvox-eww")
 
 ;;;  Variables:
 
@@ -161,8 +167,33 @@
     (emacsvox-librivox-display-authors (g-json-get 'authors book))
     (when desc (insert "<p>" desc "</p>\n\n"))))
 
+(defvar-local emacsvox-librivox--results-page nil
+  "Non-nil while LibriVox handles links on this EWW page.")
+
+(defun emacsvox-librivox--restore-page (&rest _)
+  "Keep the player with its search results through EWW history."
+  (let ((results (plist-get eww-data :emacsvox-librivox)))
+    (cond
+     (results (setq-local emacsvox-we-url-executor #'emacsvox-librivox-play))
+     ((and emacsvox-librivox--results-page
+           (eq emacsvox-we-url-executor #'emacsvox-librivox-play))
+      (setq emacsvox-we-url-executor nil)))
+    (setq emacsvox-librivox--results-page results)))
+
+(add-hook 'eww-after-render-hook #'emacsvox-librivox--restore-page -20)
+(advice-add 'eww-restore-history :after #'emacsvox-librivox--restore-page)
+
+(defun emacsvox-librivox--read-page ()
+  "Install playback and read the first window of the requested results."
+  (setq eww-data (plist-put eww-data :emacsvox-librivox t))
+  (emacsvox-librivox--restore-page)
+  (let ((emacsvox-eww-post-hook nil))
+    (emacsvox-eww-autospeak)
+    (emacsvox-eww-run-post-process-hook)))
+
 (defun emacsvox-librivox--render (title books offset)
-  "render results page. "
+  "Open BOOKS under TITLE, numbering the first result after OFFSET."
+  (require 'emacsvox-eww)
   (with-temp-buffer
     (insert "<title>" title "</title>\n")
     (insert "<h1>" title "</h1>\n")
@@ -182,7 +213,9 @@ book.</p>")
         "Re-execute this command with an interactive prefix argument and
 specify offset %s to get more results."
         (+ offset emacsvox-librivox-results-limit))))
-    (browse-url-of-buffer)))
+    (let ((emacsvox-we-xsl-p nil))
+      (emacsvox-eww--browse-with-reader
+       #'emacsvox-librivox--read-page nil 'transient))))
 
 (defun emacsvox-librivox-search (pattern &optional  offset)
   "Search for books.
@@ -203,15 +236,9 @@ Optional arg `offset' (default 0) is used for getting more results."
                    "%s  %s '%s'"
                    emacsvox-curl g-curl-options url)))
          (books (g-json-get 'books result)))
-    (unless books (message "No results."))
-    (emacsvox-icon 'task-done)
-    (when books
-      (emacsvox-eww-autospeak)
-      (add-hook
-       'emacsvox-eww-post-hook
-       #'(lambda ()
-           
-           (setq emacsvox-we-url-executor 'emacsvox-librivox-play)))
+    (if (seq-empty-p books)
+        (progn (message "No results.") nil)
+      (emacsvox-icon 'task-done)
       (emacsvox-librivox--render title books offset))))
 
 (defvar emacsvox-librivox-genre-list
