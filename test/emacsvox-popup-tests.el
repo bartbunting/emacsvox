@@ -40,8 +40,10 @@
   "Choose from a short Popup menu in the current buffer."
   (interactive)
   (setq emacsvox-test--popup-result
-        (apply #'popup-menu* emacsvox-test--popup-items
-               :height 3 :width 24 emacsvox-test--popup-options)))
+        (condition-case nil
+            (apply #'popup-menu* emacsvox-test--popup-items
+                   :height 3 :width 24 emacsvox-test--popup-options)
+          (quit 'quit))))
 
 (defun emacsvox-test--popup (items keys &rest options)
   "Run Popup with ITEMS, KEYS and OPTIONS.  Return the result and speech."
@@ -105,6 +107,66 @@
       (should-not (string-match-p "Apple\\|Pear\\|Plum" wire))
       (should (= 3 (length (split-string wire "Lemon"))))
       (should (= 2 (length (split-string wire "Peach")))))))
+
+(defun emacsvox-test--popup-words (result)
+  "Join queued words in RESULT across the highlighted part of a match."
+  (replace-regexp-in-string
+   "[[:space:]]+" ""
+   (mapconcat (lambda (line)
+                (when (string-match "^q {\\(.*\\)}$" line) (match-string 1 line)))
+              (split-string (cadr result) "\n") "")))
+
+(ert-deftest emacsvox-popup-graphical-filter-reads-pattern-choice-and-count ()
+  "Read each redraw once, even with automatic messages off."
+  (skip-unless (display-graphic-p))
+  (dolist (emacsvox-speak-messages '(t nil))
+    (dolist (search '(nil t))
+      (let* ((fruit (mapcar #'copy-sequence '("Apple" "Pear" "Lemon" "Plum")))
+             (result (emacsvox-test--popup
+                      fruit (if search "m o RET" "C-s m o RET")
+                      :prompt "Choose fruit" :isearch search)))
+        (should (equal "Lemon" (car result)))
+        (should (equal (emacsvox-test--popup-words result)
+                       "ChoosefruitApplemLemon2matchesmoLemon1match"))
+        (should (equal (emacsvox-test--popup-cues (nth 2 result))
+                       '(open-object close-object)))))
+    (let* ((fruit (mapcar #'copy-sequence '("Apple" "Pear")))
+           (result (emacsvox-test--popup fruit "C-s z <down> RET")))
+      (should-not (car result))
+      (should (equal (emacsvox-test--popup-words result) "AppleNomatchNomatch"))
+      (should (equal (emacsvox-test--popup-cues (nth 2 result))
+                     '(open-object close-object))))))
+
+(ert-deftest emacsvox-popup-graphical-filter-reset-and-quit ()
+  "Distinguish deleting the last letter, cancelling a filter and quitting."
+  (skip-unless (display-graphic-p))
+  (pcase-dolist
+      (`(,keys ,auto ,choice ,words ,cues)
+       '(("C-s z DEL RET" nil "Apple" "AppleNomatchApple2matches"
+          (open-object close-object))
+         ("C-s m C-g RET" nil "Apple" "ApplemLemon1matchApple"
+          (open-object select-object close-object))
+         ("C-s m C-b RET" nil "Apple" "ApplemLemon1matchApple"
+          (open-object select-object close-object))
+         ("m C-g" t quit "ApplemLemon1match" (open-object close-object))))
+    (let ((result (emacsvox-test--popup (mapcar #'copy-sequence '("Apple" "Lemon"))
+                                        keys :isearch auto)))
+      (should (equal (car result) choice))
+      (should (equal (emacsvox-test--popup-words result) words))
+      (should (equal (emacsvox-test--popup-cues (nth 2 result)) cues)))))
+
+(ert-deftest emacsvox-popup-graphical-yanked-filter-stays-out-of-records ()
+  "Carry the pattern's marks onto the initial and subsequent choices."
+  (skip-unless (display-graphic-p))
+  (let* ((fruit (mapcar #'copy-sequence '("Apple" "Blue Oranges" "Red Oranges")))
+         (kill-ring (list (propertize "Oranges" 'secret t)))
+         (result (emacsvox-test--popup fruit "C-s C-y <down> RET")))
+    (should (equal "Red Oranges" (car result)))
+    (should (equal (emacsvox-test--popup-words result)
+                   "AppleOrangesBlueOranges2matchesRedOranges"))
+    (emacsvox-test--check-live-only (cdr result) "Oranges")
+    (should (string-search "Red" (nth 3 result)))
+    (should-not (emacsvox-aural--marked-string-p (car result)))))
 
 (ert-deftest emacsvox-popup-graphical-choice-keeps-visible-marks ()
   "Read the displayed name with its mute, keeping the action value separate."

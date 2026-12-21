@@ -35,6 +35,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-search)
 (require 'popup "popup" 'no-error)
 
 ;;;  Map Faces:
@@ -57,6 +58,8 @@
 
 (declare-function popup-cursor "ext:popup" (popup))
 (declare-function popup-list "ext:popup" (popup))
+(declare-function popup-pattern "ext:popup" (popup))
+(declare-function popup-parent "ext:popup" (popup))
 (defvar emacsvox-last-message)
 (defvar emacsvox-read-char-prompt-cache)
 
@@ -64,12 +67,27 @@
   "Non-nil during initial positioning and the steps of a page turn.")
 (defvar emacsvox-popup--keymap nil
   "Keymap whose prompt has already been announced with the menu.")
+(defvar emacsvox-popup--menu nil
+  "Menu that owns the current filtering session.")
+(defvar emacsvox-popup--options nil
+  "Options passed to the current Popup event loop.")
+(defvar emacsvox-popup--filter-command nil
+  "Binding of the key that changed the filter in the current menu.")
 
-(defun emacsvox-popup--present (popup icon &optional prompt)
-  "Read PROMPT and the selected item in POPUP together with ICON."
+(defun emacsvox-popup--present (popup icon &optional prompt matches)
+  "Read PROMPT and the selected item in POPUP together with ICON.
+During a search, include the number of MATCHES for the current pattern."
   (let* ((item (popup-selected-item popup))
-         (label (when item (popup-x-to-string item)))
-         (text (string-join (delq nil (list prompt label)) " ")))
+         (pattern (popup-pattern popup))
+         (empty (and pattern (null (popup-list popup))))
+         (label (and item
+                     (emacsvox-search--mark-result
+                      (popup-x-to-string item) (emacsvox-search--query-mask pattern))))
+         (count (when matches
+                  (if (= matches 1) "1 match" (format "%d matches" matches))))
+         (text (if empty "No match"
+                 (string-join (delq nil (list prompt label count)) " "))))
+    (when empty (setq icon nil))
     (if (string-empty-p text)
         (when icon (emacsvox-icon icon))
       (emacsvox-aural-submit
@@ -78,8 +96,10 @@
        ;; choice before it waits and before the final close sound.
        :delivery-policy 'ordered
        :interruption-policy (if tts-stop-immediately 'lane 'none)
-       :facts (when item (list :role 'candidate :states '(selected)
-                              :completion-index (popup-cursor popup)))
+       :facts (cond (item (list :role 'candidate :states '(selected)
+                                :completion-index (popup-cursor popup)))
+                    (empty '(:role candidate :completion-index -1
+                             :events (operation-failed))))
        :compatibility-actions (when icon (list (emacsvox-aural-compatibility-icon icon)))))))
 
 (defun emacsvox-popup-speak-item (popup)
@@ -95,8 +115,11 @@
     (orig-fun menu &rest args)
   "Read MENU on entry to ORIG-FUN and leave its result intact."
   (let ((emacsvox-popup--moving-silently nil)
-        (emacsvox-popup--keymap (car args)))
-    (emacsvox-popup--present menu 'open-object (plist-get (cddr args) :prompt))
+        (emacsvox-popup--keymap (car args))
+        (emacsvox-popup--menu menu)
+        (emacsvox-popup--options (cddr args))
+        emacsvox-popup--filter-command)
+    (emacsvox-popup--present menu 'open-object (plist-get emacsvox-popup--options :prompt))
     (unwind-protect
         (apply orig-fun menu args)
       (emacsvox-icon 'close-object))))
@@ -105,11 +128,29 @@
   "Leave the visible prompt to ORIGINAL with KEYMAP and ARGS.
 Popup restores the echo area after reading an unprompted key.
 Neither that restoration nor the generic key prompt is a new choice."
-  (if (not (and emacsvox-popup--keymap (eq keymap emacsvox-popup--keymap)))
-      (apply original keymap args)
-    (let ((emacsvox-speak-messages nil)
-          emacsvox-last-message emacsvox-read-char-prompt-cache)
-      (apply original keymap args))))
+  (let ((search (and keymap
+                     (eq keymap (plist-get emacsvox-popup--options :isearch-keymap)))))
+    (if (not (or search (and keymap (eq keymap emacsvox-popup--keymap))))
+        (apply original keymap args)
+      (let* ((emacsvox-speak-messages nil)
+             emacsvox-last-message emacsvox-read-char-prompt-cache
+             (key (apply original keymap args)))
+        (setq emacsvox-popup--filter-command (and search key (lookup-key keymap key)))
+        key))))
+
+(defun emacsvox-popup--filtered (popup _filter pattern &rest _)
+  "Read the choice in POPUP after it redraws for PATTERN."
+  (when (eq popup emacsvox-popup--menu)
+    (pcase emacsvox-popup--filter-command
+      ;; Left exits a submenu but leaves a top-level menu open.
+      ('popup-isearch-close
+       (unless (popup-parent popup) (emacsvox-popup--present popup 'select-object)))
+      ('popup-isearch-cancel
+       ;; In a menu opened in search mode, cancelling quits the menu.
+       (unless (plist-get emacsvox-popup--options :isearch)
+         (emacsvox-popup--present popup 'select-object)))
+      (_ (emacsvox-popup--present popup nil (unless (equal pattern "") pattern)
+                                  (length (popup-list popup)))))))
 
 (defun emacsvox-popup--step (popup &rest _)
   "Read the highlighted choice after a single step in POPUP."
@@ -168,6 +209,7 @@ the buffer Popup displays and leave its window rules in place."
   '((popup-menu* :around emacsvox-popup--prepare)
     (popup-menu-event-loop :around emacsvox--advice-popup-menu-event-loop-around)
     (popup-menu-read-key-sequence :around emacsvox-popup--read-key)
+    (popup-isearch-update :after emacsvox-popup--filtered)
     (popup-next :after emacsvox-popup--step)
     (popup-previous :after emacsvox-popup--step)
     (popup-page-next :around emacsvox-popup--page)
