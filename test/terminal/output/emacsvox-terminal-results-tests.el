@@ -57,6 +57,23 @@
              (concat "\e[?1049h" (emacsvox-eat-test--pane layout '("host$ ") "new session")) '(:wait 150)
              (lambda () (should-not (emacsvox-terminal--result-views))))))))
 
+(ert-deftest emacsvox-eat-results-joined-pane-prompt ()
+  "Follow a prompt sharing its row with output after using another pane."
+  (dolist (layout '(tmux-h screen-h))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" (emacsvox-eat-test--pane layout '("host$ task") "other"))
+           '(:wait 120) '(:key 13)
+           (emacsvox-eat-test--pane layout '("host$ task" "onehost$ ") "other") '(:wait 150)
+           (emacsvox-eat-test--pane layout '("host$ other") "first" t) '(:wait 150) '(:key 13)
+           (emacsvox-eat-test--pane layout '("host$ other" "two" "host$ ") "first" t) '(:wait 150)
+           (emacsvox-eat-test--pane layout '("host$ task" "onehost$ more") "other") '(:wait 150) '(:key 13)
+           (emacsvox-eat-test--pane layout '("host$ task" "onehost$ more" "next" "host$ ") "other")
+           '(:wait 150)
+           (lambda ()
+             (should (equal (mapcar (lambda (v) (plist-get v :rows)) (emacsvox-terminal--result-views))
+                            '(("next") ("one")))))))))
+
 (ert-deftest emacsvox-eat-results-status-change-at-bottom ()
   "A clock change below the input row cannot prove a scroll."
   (emacsvox-eat-test--replay

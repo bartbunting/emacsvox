@@ -84,7 +84,33 @@ STEPS receives the visible status row, or nil for the ordinary grid."
            (lambda ()
              (should (equal (mapcar (lambda (v) (plist-get v :rows)) (emacsvox-terminal--result-views))
                             '(("hello") ("short")))))
-           '(:sent "\r")))))
+           "printf more" '(:wait 100) '(:key 13) "\r\nmorehost$ " '(:wait 120)
+           '(:key 13) "\r\nhost$ " '(:wait 120)
+           (lambda ()
+             (let ((views (emacsvox-terminal--result-views)))
+               (should (= 3 (length views)))
+               (should (equal (plist-get (car views) :rows) '("more")))))
+           '(:sent "\r\r\r")))))
+
+(defun emacsvox-terminal-test--results-wrapped (replay)
+  "Keep a wrapped final line when the prompt follows it without a newline."
+  (dolist (length '(53 48 46))
+    (ert-info ((format "Final line length %d" length))
+      (let ((text (make-string length ?a)))
+        (funcall replay 48 8
+                 (list "host$ task" '(:wait 150) '(:key 13)
+                       (concat "\r\nfirst\r\n" text) '(:wait 150)
+                       "host$ " '(:wait 150)
+                       (lambda ()
+                         (let ((view (car (emacsvox-terminal--result-views))))
+                           (should (equal (plist-get view :rows) (list "first" text)))
+                           (should-not (plist-get view :running))))
+                       "echo next" '(:wait 150) '(:key 13) "\r\nnext\r\nhost$ " '(:wait 150)
+                       (lambda ()
+                         (let ((view (car (emacsvox-terminal--result-views))))
+                           (should (equal (plist-get view :rows) '("next")))
+                           (should-not (plist-get view :running))))
+                       '(:sent "\r\r")))))))
 
 (defun emacsvox-terminal-test--results-while-paused (replay)
   "Review a reply with REPLAY when Return precedes the echo and speech is paused."
@@ -647,6 +673,7 @@ Repainting a question must neither repeat the cue nor answer it."
       emacsvox-terminal-test--results-no-newline
       emacsvox-terminal-test--results-protected
       emacsvox-terminal-test--results-while-paused
+      emacsvox-terminal-test--results-wrapped
       emacsvox-terminal-test--review-and-output
       emacsvox-terminal-test--stop-and-output
       emacsvox-terminal-test--top

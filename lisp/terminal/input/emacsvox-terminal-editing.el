@@ -264,7 +264,7 @@ DRAFT locates an editable line.  PENDING allows a delayed key echo."
            (draft (and (< draft (point-max))
                        (save-excursion (goto-char draft) (not (re-search-forward "[\r\n]" nil t)))))
            (t (or pending (not (emacsvox-terminal--alternate-prompt screen)))))
-      (emacsvox-terminal--result-prompt screen))))
+      (emacsvox-terminal--result-prompt screen (or emacsvox-terminal--submitted-draft draft pending)))))
 
 (defun emacsvox-terminal--remember-alternate-submit (&optional unpainted)
   "Remember eligible alternate replies and commands that replace the display.

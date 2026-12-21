@@ -47,7 +47,9 @@
   "Maximum characters retained per command, including line breaks.")
 
 (cl-defstruct (emacsvox-terminal--result (:constructor emacsvox-terminal--make-result) (:copier nil))
-  "One shell result.  A nil row marks a gap in the observed output."
+  "One shell result.  A nil row marks a gap in the observed output.
+When a prompt shares the final line, JOINED pairs the character
+count on the last display row with the prompt itself."
   scope-id (lines (make-ring emacsvox-terminal--result-line-limit))
   (size 0) truncated joined)
 
@@ -180,25 +182,38 @@ Remember only the question as shown before the first answer key."
       (setf (plist-get emacsvox-terminal--result-pending :skip) t)
       marker))))
 
-(defun emacsvox-terminal--result-prompt (screen)
-  "Identify the visible prefix before a submitted shell command in SCREEN."
+(defun emacsvox-terminal--joined-prompt (screen line)
+  "Return the prompt end in LINE and the prompt sharing this shell's last reply.
+Compare only the end visible on this row, even when the prompt wraps."
+  (when-let* ((scope (emacsvox-terminal--result-scope screen))
+              (last (cl-find scope emacsvox-terminal--result-history
+                             :key #'emacsvox-terminal--result-scope-id :test #'equal))
+              (joined (emacsvox-terminal--result-joined last))
+              (lines (emacsvox-terminal--result-lines last))
+              ((not (ring-empty-p lines)))
+              (tail (ring-ref lines 0))
+              (end (car joined))
+              (prompt (cdr joined))
+              ((<= 1 end (+ (length tail) (length prompt))))
+              (prefix (substring (concat tail prompt) (- end)))
+              ((string-prefix-p prefix line))
+              ((emacsvox-terminal--visible-cursor-p screen))
+              ((>= (plist-get screen :cursor-column) (string-width prefix))))
+    joined))
+
+(defun emacsvox-terminal--result-prompt (screen unpainted)
+  "Identify the prompt before a submitted command in SCREEN.
+UNPAINTED means a draft or delivered key can supply unseen input."
   (when-let* ((row (plist-get screen :cursor-row))
-              (line (nth row (plist-get screen :rows))))
-    (or (when-let* ((last (car emacsvox-terminal--result-history))
-                    ((emacsvox-terminal--result-joined last))
-                    ((equal (emacsvox-terminal--result-scope-id last) (emacsvox-terminal--result-scope screen)))
-                    (tail (ring-ref (emacsvox-terminal--result-lines last) 0))
-                    ((string-prefix-p tail line))
-                    (start (length tail))
-                    (offset (emacsvox-terminal--shell-input-start
-                             (cons :shell-start (cons (list start) screen)))))
-          (substring line start offset))
-        (and (not (plist-get screen :alternate-screen))
-             emacsvox-terminal--last-prompt
-             (let ((prefix (car (last (split-string emacsvox-terminal--last-prompt "\n")))))
-               (and (not (string-blank-p prefix)) (string-prefix-p prefix line) prefix)))
-        (when-let* ((offset (emacsvox-terminal--shell-input-start screen)))
-          (substring line (or (car (plist-get screen :shell-start)) 0) offset)))))
+              (line (emacsvox-terminal--shell-command-line screen row)))
+    (if-let* ((joined (emacsvox-terminal--joined-prompt screen line)))
+        (and (or unpainted (< (car joined) (length line))) (cdr joined))
+      (or (and (not (plist-get screen :alternate-screen))
+               emacsvox-terminal--last-prompt
+               (let ((prefix (car (last (split-string emacsvox-terminal--last-prompt "\n")))))
+                 (and (not (string-blank-p prefix)) (string-prefix-p prefix line) prefix)))
+          (when-let* ((offset (emacsvox-terminal--shell-input-start screen)))
+            (substring line (or (car (plist-get screen :shell-start)) 0) offset))))))
 
 (defun emacsvox-terminal--begin-result (screen prompt clear)
   "Start a result after PROMPT on SCREEN.  CLEAR can erase its own echo."
@@ -261,6 +276,26 @@ Hold back its whole first row until the shell closes an open mark."
       (if open (save-excursion (goto-char begin) (cons (pos-bol) nil))
         (cons (marker-position begin) t)))))
 
+(defun emacsvox-terminal--wrapped-result (screen begin end ready)
+  "Join the soft wraps in BEGIN..END to a returned prompt on SCREEN.
+READY holds output on the cursor row.  The prompt itself may also
+straddle a wrap.  Leave the unfinished line alone until it matches."
+  (let* ((prompt (plist-get emacsvox-terminal--result-pending :prompt))
+         (line (emacsvox-terminal--shell-command-line screen (plist-get screen :cursor-row))))
+    (when (or ready
+              (and (emacsvox-terminal--visible-cursor-p screen) line (not (string-empty-p line))
+                   (= (string-width line) (plist-get screen :cursor-column))
+                   (string-suffix-p line prompt)))
+      (let* ((from (max begin (- end (* 2 emacsvox-terminal--result-character-limit))))
+             (prefix (car (emacsvox-terminal--visible-output from end (- end from))))
+             (text (if ready (concat prefix ready)
+                     (let ((full (concat prefix line)))
+                       (when (string-suffix-p prompt full)
+                         (string-remove-suffix prompt full))))))
+        (when (and text (> from begin))
+          (setf (emacsvox-terminal--result-truncated (car emacsvox-terminal--result-history)) t))
+        text))))
+
 (defun emacsvox-terminal--main-result (screen ready)
   "Read fresh output on the scrolling display in SCREEN up to READY."
   (let* ((request emacsvox-terminal--result-pending)
@@ -278,15 +313,22 @@ Hold back its whole first row until the shell closes an open mark."
         (unless (plist-get request :skip)
           (let* ((mark (emacsvox-terminal--result-prompt-boundary (point) (or (emacsvox-terminal--cursor) limit)))
                  (end (or (car mark) limit)))
-            ;; A continuation at the cursor still belongs to the previous
-            ;; line. Leave it for the next complete paint.
-            (while (and (> end (point)) (emacsvox-terminal--output-wrap-p (1- end) width))
+            ;; A confirmed prompt mark ends the line even at a soft wrap.
+            (while (and (not (cdr mark)) (> end (point))
+                        (emacsvox-terminal--output-wrap-p (1- end) width))
               (setq end (save-excursion (goto-char (1- end)) (pos-bol))))
             (emacsvox-terminal--collect-result-lines (point) end)
-            (when mark
+            (cond
+             (mark
               (setq ready (and (cdr mark) ""))
-              (when (and ready (save-excursion (goto-char end) (not (bolp))))
-                (setf (emacsvox-terminal--result-joined (car emacsvox-terminal--result-history)) t)))
+              (when (and ready emacsvox-terminal--last-prompt (not (plist-get request :answer))
+                         (> end limit) (not (string-search "\n" emacsvox-terminal--last-prompt)))
+                (let ((row (car (emacsvox-terminal--display-content limit end nil))))
+                  (setf (emacsvox-terminal--result-joined (car emacsvox-terminal--result-history))
+                        (cons (+ (length row) (length emacsvox-terminal--last-prompt))
+                              emacsvox-terminal--last-prompt)))))
+             ((< end limit)
+              (setq ready (emacsvox-terminal--wrapped-result screen end limit ready))))
             (emacsvox-terminal--set-result-anchor end)))))))
   (and (not (plist-get emacsvox-terminal--result-pending :skip)) ready))
 
@@ -346,7 +388,9 @@ common line.  In that case keep the visible end with an explicit gap."
           (when (and done emacsvox-terminal--result-pending)
             (unless (string-empty-p done)
               (unless (plist-get emacsvox-terminal--result-pending :answer)
-                (setf (emacsvox-terminal--result-joined (car emacsvox-terminal--result-history)) t))
+                (let ((line (emacsvox-terminal--shell-command-line screen (plist-get screen :cursor-row))))
+                  (setf (emacsvox-terminal--result-joined (car emacsvox-terminal--result-history))
+                        (cons (length line) (plist-get emacsvox-terminal--result-pending :prompt)))))
               (emacsvox-terminal--result-line done))
             (emacsvox-terminal--finish-result))))))))
 
