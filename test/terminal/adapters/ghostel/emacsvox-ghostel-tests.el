@@ -218,6 +218,31 @@
       (emacsvox-ghostel-test--paint (concat (make-string 70 ?z) "\n"))
       (should (equal (make-string 70 ?z) (car (last emacsvox-ghostel-test--speech)))))))
 
+(ert-deftest emacsvox-ghostel-focus-before-first-paint ()
+  "Finishing the command that opened an empty terminal preserves the first prompt."
+  (emacsvox-ghostel-test--terminal
+    (setq emacsvox-ghostel-test--cursor nil)
+    (emacsvox-terminal--check-foreground)
+    (should-not (emacsvox-terminal--cursor))
+    (emacsvox-ghostel-test--paint "lab$ ")
+    (emacsvox-ghostel-test--paint "lab$ ")
+    (should (equal emacsvox-ghostel-test--speech '("lab$ ")))))
+
+(ert-deftest emacsvox-ghostel-first-paint-in-background ()
+  "An opening prompt received in the background stays quiet on return."
+  (emacsvox-ghostel-test--terminal
+    (setq emacsvox-ghostel-test--cursor nil)
+    (let ((source (current-buffer)))
+      (save-window-excursion
+        (switch-to-buffer "*scratch*")
+        (with-current-buffer source
+          (emacsvox-terminal--check-foreground)
+          (emacsvox-ghostel-test--paint "old$ "))))
+    (emacsvox-ghostel-test--paint "old$ ")
+    (should-not emacsvox-ghostel-test--speech)
+    (emacsvox-ghostel-test--paint "old$ \nnew$ ")
+    (should (equal emacsvox-ghostel-test--speech '("new$ ")))))
+
 (ert-deftest emacsvox-ghostel-replaced-row-after-restart ()
   "An unchanged redraw is quiet, but the next session owns its first row."
   (emacsvox-ghostel-test--terminal

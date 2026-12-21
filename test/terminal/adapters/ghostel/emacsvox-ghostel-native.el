@@ -85,6 +85,7 @@
     (ghostel-mode)
     (should (emacsvox-terminal--attached-p emacsvox-ghostel--adapter))
     (should-not (emacsvox-terminal--cursor))
+    (should-not (emacsvox-terminal--following-live-p))
     (should-not (emacsvox-terminal--alternate-p))
     (should-not (emacsvox-terminal--capture-screen))))
 

@@ -93,13 +93,18 @@ interrupt when cancelling a draft.  Neither starts a command."
   (and (fboundp 'ghostel-alt-screen-p) (ghostel-alt-screen-p)))
 
 (defun emacsvox-ghostel--following-p ()
-  "Check that the selected window is accepting terminal input at point."
-  (when-let* ((cursor (emacsvox-ghostel--cursor))
-              (position (window-point (selected-window))))
-    (pcase ghostel--input-mode
-      ((or 'semi-char 'char) (= position cursor))
-      ('line (and ghostel--line-input-start ghostel--line-input-end
-                  (<= ghostel--line-input-start position ghostel--line-input-end))))))
+  "Whether the selected window follows the live display or editable draft."
+  (if-let* ((cursor (emacsvox-ghostel--cursor))
+            (position (window-point (selected-window))))
+      (pcase ghostel--input-mode
+        ((or 'semi-char 'char) (= position cursor))
+        ('line (and ghostel--line-input-start ghostel--line-input-end
+                    (<= ghostel--line-input-start position ghostel--line-input-end))))
+    ;; A focus check can precede the first paint.  There is no scrollback
+    ;; to review yet, so retain the starting position for the first prompt.
+    (and (memq ghostel--input-mode '(semi-char char line))
+         (zerop (buffer-size))
+         (eq (plist-get emacsvox-terminal--screen-snapshot :cursor-type) :unknown))))
 
 (defun emacsvox-ghostel--face-trait (face)
   "Return the emphasis represented by Ghostel's named FACE."
