@@ -4123,8 +4123,8 @@ This module provides Feeds support for Emacsvox required modules
 
  -- Command: emacsvox-feeds-archive-feeds
 
-     Archive list of subscribed fees to personal resource directory.
-     Archiving is useful when synchronizing feeds across multiple machines.
+     Save your feed subscriptions in ‘emacsvox-feeds-archive-file’.
+     Skip the save if the archive has unsaved edits.
 
 2.204.1.3 emacsvox-feeds-atom-display
 .....................................
@@ -4161,10 +4161,8 @@ This module provides Feeds support for Emacsvox required modules
 
  -- Command: emacsvox-feeds-fastload-feeds
 
-     Fast load list of feeds from archive.
-     This directly updates emacsvox-feeds from the archive, rather
-     than adding those entries to the current set of subscribed
-     feeds.
+     Replace your subscriptions in archive order and offer to save the setting.
+     If you have the archive open, read its current contents.
 
 2.204.1.7 emacsvox-feeds-opml-display
 .....................................
@@ -4181,8 +4179,8 @@ This module provides Feeds support for Emacsvox required modules
 
  -- Command: emacsvox-feeds-restore-feeds
 
-     Restore list of subscribed fees from  personal resource directory.
-     Archiving is useful when synchronizing feeds across multiple machines.
+     Replace your subscriptions with the archived feeds, sorted by title.
+     If you have the archive open, read its current contents.
 
 2.204.1.9 emacsvox-feeds-rss-display
 ....................................

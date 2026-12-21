@@ -44,6 +44,8 @@
 (require 'eww)
 (require 'browse-url)
 (declare-function emacsvox-eww-autospeak "emacsvox-eww" ())
+(declare-function emacsvox--save-generated-settings "emacsvox-speak" (file generate))
+(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing" (text))
 
 ;;;   feed cache
 
@@ -55,16 +57,11 @@
   "Hash table to enable efficient feed look up when adding feeds.")
 
 (defun emacsvox-feeds-cache-feeds (&optional feeds)
-  "Cache feeds in  `feeds' in a hash table."
-  
-  (or feeds (setq feeds emacsvox-feeds))
-  (cl-loop
-   for f in feeds
-   do
-   (set-text-properties 0 (length (cl-second f)) nil (cl-second f))
-   (puthash
-    (cl-second f)                       ; URL is the key
-    f emacsvox-feeds-feeds-table)))
+  "Index FEEDS or the current subscriptions by URL."
+  (dolist (feed (or feeds emacsvox-feeds))
+    ;; Keep the original URL's speech properties for the feed reader.
+    (puthash (substring-no-properties (cl-second feed)) feed
+             emacsvox-feeds-feeds-table)))
 
 (defcustom emacsvox-feeds
   '(
@@ -99,14 +96,20 @@ The feed list is persisted to file saved-feeds on exit."
       (emacsvox-feeds-cache-feeds val))
   :group 'emacsvox-feeds)
 
+(defun emacsvox-feeds--archive-entries ()
+  "Keep speech marks on feed names and URLs without saving live objects."
+  (require 'emacsvox-advice-editing)
+  (cl-loop for (title url . rest) in emacsvox-feeds
+           collect (cons (emacsvox--plain-yank-choice title)
+                         (cons (emacsvox--plain-yank-choice url) rest))))
+
 (add-hook
  'kill-emacs-hook
- #'(lambda nil
-     (when (bound-and-true-p emacsvox-feeds)
+ (lambda ()
+   (when (and (not noninteractive) (bound-and-true-p emacsvox-feeds))
+     (let ((emacsvox-feeds (emacsvox-feeds--archive-entries)))
        (emacsvox--persist-variable
-        'emacsvox-feeds
-        (expand-file-name "saved-feeds"
-                          emacsvox-user-directory)))))
+        'emacsvox-feeds (expand-file-name "saved-feeds" emacsvox-user-directory))))))
 
 (defun emacsvox-feeds-added-p (feed-url)
   "Check if this feed has been added before."
@@ -149,51 +152,53 @@ The feed list is persisted to file saved-feeds on exit."
   "Feed archive.")
 
 (defun emacsvox-feeds-archive-feeds ()
-  "Archive list of subscribed fees to personal resource directory.
-Archiving is useful when synchronizing feeds across multiple machines."
+  "Save your feed subscriptions in `emacsvox-feeds-archive-file'.
+Skip the save if the archive has unsaved edits."
   (interactive)
-  (let ((buffer (find-file-noselect emacsvox-feeds-archive-file))
-        (print-level nil)
-        (print-length nil))
-    (with-current-buffer buffer
-      (erase-buffer)
-      (ems-with-messages-silenced (cl-prettyprint emacsvox-feeds))
-      (save-buffer)
+  (require 'emacsvox-speak)
+  (let ((feeds (emacsvox-feeds--archive-entries)))
+    (when (eq t (emacsvox--save-generated-settings
+                 emacsvox-feeds-archive-file
+                 (lambda () (ems-with-messages-silenced (cl-prettyprint feeds)))))
       (emacsvox-icon 'save-object)
-      (message "Archived emacsvox-feeds containing %d feeds in %s"
-               (length emacsvox-feeds)
+      (message "Archived %d %s in %s" (length feeds)
+               (if (= (length feeds) 1) "feed" "feeds")
                emacsvox-feeds-archive-file))))
 
+(defun emacsvox-feeds--read-archive ()
+  "Read the complete feed list without disturbing an open archive."
+  (if-let* ((editor (find-buffer-visiting emacsvox-feeds-archive-file)))
+      (with-current-buffer editor
+        (save-excursion
+          (save-restriction
+            (widen)
+            (goto-char (point-min))
+            (read (current-buffer)))))
+    (with-temp-buffer
+      (insert-file-contents emacsvox-feeds-archive-file)
+      (read (current-buffer)))))
+
 (defun emacsvox-feeds-restore-feeds ()
-  "Restore list of subscribed fees from  personal resource directory.
-Archiving is useful when synchronizing feeds across multiple machines."
+  "Replace your subscriptions with the archived feeds, sorted by title.
+If you have the archive open, read its current contents."
   (interactive)
-  
   (unless (file-exists-p emacsvox-feeds-archive-file)
     (user-error "No archived feeds to restore. "))
-  (with-current-buffer (find-file-noselect emacsvox-feeds-archive-file)
-    (goto-char (point-min))
-    (setq emacsvox-feeds (read (current-buffer))))
-  (emacsvox-feeds-cache-feeds)
-  (setopt emacsvox-feeds emacsvox-feeds))
+  (setopt emacsvox-feeds (emacsvox-feeds--read-archive)))
 
 (defun emacsvox-feeds-fastload-feeds ()
-  "Fast load list of feeds from archive.
-This directly updates emacsvox-feeds from the archive, rather
-than adding those entries to the current set of subscribed
-feeds."
+  "Replace your subscriptions in archive order and offer to save the setting.
+If you have the archive open, read its current contents."
   (interactive)
-  
   (unless (file-exists-p emacsvox-feeds-archive-file)
     (error "No archived feeds to restore. "))
-  (let ((buffer (find-file-noselect emacsvox-feeds-archive-file)))
-    (setq emacsvox-feeds (read buffer))
-    (kill-buffer buffer)
-    (when
-        (y-or-n-p
+  (setq emacsvox-feeds (emacsvox-feeds--read-archive))
+  (clrhash emacsvox-feeds-feeds-table)
+  (emacsvox-feeds-cache-feeds)
+  (when (y-or-n-p
          (format "After restoring  we have a total of %d feeds. Save? "
                  (length emacsvox-feeds)))
-      (customize-save-variable 'emacsvox-feeds emacsvox-feeds))))
+    (customize-save-variable 'emacsvox-feeds emacsvox-feeds)))
 
 ;;;  display  feeds:
 ;;;###autoload

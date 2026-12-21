@@ -14461,8 +14461,8 @@ Add specified feed to our feed store.
 @findex emacsvox-feeds-archive-feeds
 
 @format
-Archive list of subscribed fees to personal resource directory.
-Archiving is useful when synchronizing feeds across multiple machines.
+Save your feed subscriptions in ‘emacsvox-feeds-archive-file’.
+Skip the save if the archive has unsaved edits.
 @end format
 @end deffn
 
@@ -14516,10 +14516,8 @@ Delete specified feed from our feed store.
 @findex emacsvox-feeds-fastload-feeds
 
 @format
-Fast load list of feeds from archive.
-This directly updates emacsvox-feeds from the archive, rather
-than adding those entries to the current set of subscribed
-feeds.
+Replace your subscriptions in archive order and offer to save the setting.
+If you have the archive open, read its current contents.
 @end format
 @end deffn
 
@@ -14544,8 +14542,8 @@ Display OPML feed.
 @findex emacsvox-feeds-restore-feeds
 
 @format
-Restore list of subscribed fees from  personal resource directory.
-Archiving is useful when synchronizing feeds across multiple machines.
+Replace your subscriptions with the archived feeds, sorted by title.
+If you have the archive open, read its current contents.
 @end format
 @end deffn
 
@@ -22731,6 +22729,7 @@ Speak and return  range at point
 @subsubsection emacsvox-speak-skim-buffer
 @deffn {Command} emacsvox-speak-skim-buffer
 @findex emacsvox-speak-skim-buffer
+
 @format
 Skim the current buffer  a paragraph at a time.
 @end format
@@ -29351,6 +29350,7 @@ This function has :after advice: ‘emacsvox--advice-gmaps-walking-directions-af
 (fn ORIGIN DESTINATION)
 @end format
 @end deffn
+
 @subsection gmaps Options
 
 @defvar {User Option} gmaps-api-key

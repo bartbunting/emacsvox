@@ -188,6 +188,7 @@
   (require 'emacsvox-org-srs-tests)
   (require 'emacsvox-outline-tests)
   (require 'emacsvox-eww-tests)
+  (require 'emacsvox-feeds-tests)
   (require 'emacsvox-reading-dom-tests)
   (require 'emacsvox-epub-tests)
   (require 'emacsvox-gnus-tests)

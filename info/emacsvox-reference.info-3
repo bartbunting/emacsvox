@@ -1279,6 +1279,7 @@ activation in its established order.
 .....................................
 
  -- Command: emacsvox-speak-skim-buffer
+
      Skim the current buffer  a paragraph at a time.
 
 
@@ -8828,7 +8829,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-, b:                                 sox-gen.            (line   90)
 * C-, C-d:                               emacsvox-dbus.      (line   40)
 * C-, p:                                 emacsvox-wizards.   (line  734)
-* C-, r:                                 emacsvox-feeds.     (line   92)
+* C-, r:                                 emacsvox-feeds.     (line   90)
 * C-, s:                                 emacsvox-wizards.   (line  994)
 * C-, SPC:                               emacsvox-eww.       (line  891)
 * C-, t:                                 emacsvox-wizards.   (line  982)
@@ -9176,7 +9177,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
                                                              (line   20)
 * C-e V:                                 emacsvox-speak.     (line  349)
 * C-e v a:                               emacsvox-xslt.      (line   27)
-* C-e v o:                               emacsvox-feeds.     (line   74)
+* C-e v o:                               emacsvox-feeds.     (line   72)
 * C-e v r:                               emacsvox-xslt.      (line   57)
 * C-e v SPC:                             emacsvox-speak.     (line  326)
 * C-e v x:                               emacsvox-xslt.      (line   37)
@@ -9268,7 +9269,7 @@ File: emacsvox-reference.info,  Node: Key Index,  Next: Function Index,  Prev: R
 * C-x @ a b:                             sox-gen.            (line   91)
 * C-x @ a C-d:                           emacsvox-dbus.      (line   41)
 * C-x @ a p:                             emacsvox-wizards.   (line  735)
-* C-x @ a r:                             emacsvox-feeds.     (line   93)
+* C-x @ a r:                             emacsvox-feeds.     (line   91)
 * C-x @ a s:                             emacsvox-wizards.   (line  995)
 * C-x @ a SPC:                           emacsvox-eww.       (line  892)
 * C-x @ a t:                             emacsvox-wizards.   (line  983)
