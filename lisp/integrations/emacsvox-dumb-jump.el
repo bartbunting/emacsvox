@@ -34,12 +34,11 @@
 
 ;;   Required modules:
 
-(eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 
 ;;;  Interactive Commands:
 
-(defconst emacsvox-dumb-jump--advice-targets
+(defconst emacsvox-dumb-jump--commands
   '(dumb-jump-back
     dumb-jump-go
     dumb-jump-go-current-window
@@ -49,30 +48,18 @@
     dumb-jump-go-prompt)
   "Current Dumb Jump commands that receive speech feedback.")
 
-(cl-loop
- for target in emacsvox-dumb-jump--advice-targets
- for advice-function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,advice-function (&rest _)
-     ,(format "Speak after `%s'." target)
-     (when (ems-interactive-p ',target)
-       (let ((emacsvox-show-point t))
-         (emacsvox-speak-line))
-       (emacsvox-icon 'large-movement)))))
+(defun emacsvox-dumb-jump--destination ()
+  "Read the destination of an interactive jump or return."
+  (let ((command ems--interactive-fn-name))
+    (when (and (memq command emacsvox-dumb-jump--commands)
+               (ems-interactive-p command))
+      (let ((emacsvox-show-point t))
+        (emacsvox-speak-line))
+      (emacsvox-icon 'large-movement))))
 
-(defun emacsvox-dumb-jump--install-advice ()
-  "Install native advice after the optional Dumb Jump package loads."
-  (dolist (target emacsvox-dumb-jump--advice-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (when (and (fboundp target)
-                 (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox)))))))
-
+;; The same commands can also preview a result or refuse a visit.
 (with-eval-after-load 'dumb-jump
-  (emacsvox-dumb-jump--install-advice))
+  (add-hook 'dumb-jump-after-jump-hook #'emacsvox-dumb-jump--destination))
 
 (provide 'emacsvox-dumb-jump)
 

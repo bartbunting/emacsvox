@@ -36,18 +36,18 @@
 
 ;;;   Advise key helpers:
 
-(defun emacsvox--advice-gud-display-line-after (&rest _)
-  "Speak the error line"
-  
-  (let ((marker gud-overlay-arrow-position))
-    (emacsvox-icon 'large-movement)
-    (and marker (marker-buffer marker) (marker-position marker)
-         (save-current-buffer
-           (set-buffer (marker-buffer marker))
-           (goto-char (marker-position marker)) (emacsvox-speak-line)))))
+(defun emacsvox-gud--displayed-line (result)
+  "Read the source marker returned by this display and preserve RESULT.
+When GUD cannot find a file, its previous arrow may still be live."
+  (when (and (markerp result) (marker-buffer result))
+    (with-current-buffer (marker-buffer result)
+      (save-excursion
+        (goto-char result)
+        (emacsvox-icon 'large-movement)
+        (emacsvox-speak-line))))
+  result)
 
-(advice-add 'gud-display-line :after
-            #'emacsvox--advice-gud-display-line-after)
+(advice-add 'gud-display-line :filter-return #'emacsvox-gud--displayed-line)
 
 (defconst emacsvox-gud--command-targets
   '(gud-break
