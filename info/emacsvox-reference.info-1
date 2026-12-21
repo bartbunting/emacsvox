@@ -420,7 +420,7 @@ useful in understanding how emacsvox works with a given package; thus,
 when learning to use the Emacs Web Browser (EWW), read the *Note
 (emacs)EWW:: documentation, then *Note emacsvox-eww::.
 
-   This chapter documents a total of 1792 commands and 282 options.
+   This chapter documents a total of 1797 commands and 282 options.
 
 * Menu:
 
@@ -787,6 +787,8 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-registry:: Register terminal readers and editor profiles.
 * emacsvox-terminal-render:: Collect output across appends and repaints.
 * emacsvox-terminal-repl:: Interactive Python and psql.
+* emacsvox-terminal-result-review:: Read and browse shell replies.
+* emacsvox-terminal-results:: Retain recent shell output for review.
 * emacsvox-terminal-review:: Inspect a terminal view.
 * emacsvox-terminal-review-mode:: Browse a frozen terminal snapshot.
 * emacsvox-terminal-scheduler:: Bound foreground and background update bursts.
