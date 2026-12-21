@@ -50,10 +50,6 @@
 
 (defconst emacsvox-test--epa-after-targets
   '(epa-delete-keys
-    epa-mail-mode
-    epa-global-mail-mode
-    epa-file-disable
-    epa-file-enable
     epa-list-keys
     epa-list-secret-keys)
   "Current Emacs 31 EPA commands using direct after advice.")
@@ -69,6 +65,8 @@
   (should (advice-member-p #'emacsvox--advice-epa-exit-buffer-around 'epa-exit-buffer))
   (dolist (target '(epa-mark-key epa-unmark-key))
     (should (advice-member-p (intern (format "emacsvox--advice-%s-around" target)) target)))
+  (dolist (target '(epa-mail-mode epa-global-mail-mode epa-file-disable epa-file-enable))
+    (should (advice-member-p #'emacsvox-epa--switch target)))
   (dolist (target emacsvox-test--epa-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -175,6 +173,24 @@
           (should (string-search "Fruit notes" wire))
           (should (string-search "Current draft" wire)))))))
 
+(ert-deftest emacsvox-epa-explicit-list-replaces-marked-and-empty-results ()
+  "Changing the search at a later row must replace all earlier results."
+  (emacsvox-test--with-epa-list
+    (epa-list-secret-keys)
+    (goto-char (point-min))
+    (epa-mark-key)
+    (should (eq ?* (char-after (point-min))))
+    (let ((results (list (emacsvox-test--epa-entry "DDD" "Dates Fig"))))
+      (cl-letf (((symbol-function 'epg-list-keys) (lambda (&rest _) results)))
+        (emacsvox-test--command-output 'epa-list-keys)
+        (should (search-forward "Dates Fig" nil t))
+        (should-not (string-match-p "Apple\\|Blue" (buffer-string)))
+        (setq results nil)
+        (dotimes (_ 2)
+          (emacsvox-test--command-output 'epa-list-keys)
+          (should-not (text-property-not-all (point-min) (point-max) 'epa-key nil))
+          (should (= 1 (count-matches "The letters" (point-min) (point-max)))))))))
+
 (defun emacsvox-test--epa-choose ()
   "Display the built-in chooser and accept immediately."
   (interactive)
@@ -211,6 +227,13 @@
         (should (eq marked (eq ?* (char-after (point-min)))))
         (should (= 2 (line-number-at-pos)))
         (should (string-search "Blue Berry" wire))
+        (should-not (string-search "/button." wire))
+        (if cue
+            (progn
+              (should (string-search (if marked "Marked" "Unmarked") wire))
+              (should (< (string-search "Apple Pear" wire)
+                         (string-search "Blue Berry" wire))))
+          (should-not (string-search "Apple Pear" wire)))
         (should (eq 'epa (plist-get (emacsvox-aural-concrete-plan-context
                                      (car (last (cadr out)))) :module)))
         (dolist (icon '(mark-object unmark-object))
@@ -221,7 +244,21 @@
     (let ((wire (car (emacsvox-test--command-output 'epa-mark-key))))
       (should (eobp))
       (should (string-search "/mark-object." wire))
-      (should-not (string-search "Blue Berry" wire)))))
+      (should (string-search "Marked" wire))
+      (should (string-search "Blue Berry" wire)))))
+
+(ert-deftest emacsvox-epa-mark-masks-only-marked-words ()
+  "The full entry object must stay out of review and diagnostics."
+  (emacsvox-test--with-epa-list
+    (epa-list-secret-keys)
+    (let ((inhibit-read-only t))
+      (search-forward "Apple")
+      (put-text-property (- (point) 5) (point) 'secret t))
+    (pcase-let ((`(,wire ,_ ,history ,log) (emacsvox-test--command-output 'epa-mark-key)))
+      (dolist (result (list wire history log))
+        (should (string-search "Pear" result))
+        (should-not (string-search "Apple" result)))
+      (should (string-search "hidden password" wire)))))
 
 (ert-deftest emacsvox-epa-mode-feedback-keeps-the-command-result ()
   "File and mail settings must not read a line from the current draft."
@@ -245,12 +282,17 @@
                                (_ (and (memq epa-file-handler file-name-handler-alist) t)))))
               (dolist (output (list wire history log))
                 (should-not (string-search "Unrelated draft" output)))
-              (should (string-search "/button." wire))
-              ;; Emacs does not update the echo area in batch.
-              (when (and messages (not noninteractive))
-                (let ((start (string-search (if on "enabled" "disabled") wire)))
-                  (should start)
-                  (should-not (string-search "\ns\n" wire start)))))))))))
+              (let* ((label (pcase command
+                              ('epa-mail-mode "EasyPG mail")
+                              ('epa-global-mail-mode "EasyPG global mail")
+                              (_ "EasyPG file support")))
+                     (state (if on "on" "off"))
+                     (announcement (concat label " " state)))
+                (should (string-search (concat "/" state ".") wire))
+                (should (string-search announcement wire))
+                (should (= 2 (length (split-string wire announcement))))
+                (should-not (string-search "/button." wire))
+                (should-not (string-match-p "enabled\\|disabled" wire))))))))))
 
 (provide 'emacsvox-epa-tests)
 ;;; emacsvox-epa-tests.el ends here
