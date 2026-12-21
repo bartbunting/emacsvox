@@ -465,6 +465,7 @@
     (require 'emacsvox-advice)
     (let* ((options '(tts-speech-rate-base tts-speech-rate-step
                       tts-punctuation-mode-policy-alist emacsvox-emoji-naming-enabled
+                      emacsvox-emoji-greek-letters
                       emacsvox-emoji-approved-sequences emacsvox-emoji-maximum-count
                       emacsvox-emoji-custom-names tts-unicode-untouched-charsets
                       tts-unicode-character-replacement-alist
@@ -478,6 +479,13 @@
         (execute-kbd-macro (kbd (car entry)))
         (should (derived-mode-p 'Custom-mode))
         (should (string-search (cdr entry) (buffer-name)))
+        (when (equal (car entry) "e")
+          (goto-char (point-min))
+          (should (search-forward "Emoji Greek Letters" nil t))
+          (beginning-of-line)
+          (when (looking-at "Show Value")
+            (widget-button-press (point)))
+          (should (string-search "Always name" (buffer-string))))
         (execute-kbd-macro (kbd "q"))
         (should (eq (oref transient--prefix command) 'emacsvox-settings-reading))
         (should (eq (emacsvox-aural-menu--source (emacsvox-aural-menu--context)) source))

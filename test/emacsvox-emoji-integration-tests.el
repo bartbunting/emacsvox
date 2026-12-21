@@ -121,8 +121,9 @@
                    "✨ prediction"))
     (should (plist-get (emacsvox-aural-concrete-plan-context (caar proposal)) :emoji-naming))))
 
-(ert-deftest emacsvox-emoji-normal-and-notification-speech-match-preview ()
-  (let ((emacsvox-emoji-naming-enabled t)
+(defun emacsvox-emoji-test--check-speech-and-preview (text expected)
+  "Check both speech lanes and preview against EXPECTED and return the preview text."
+  (let ((original (copy-sequence text))
         (tts-stop-immediately nil) (tts-handle-unicode nil)
         (emacsvox-pronounce-table nil) (emacsvox-pronounce-personality nil)
         (tts-speaker-process 'main) (tts-notify-process 'notification)
@@ -134,14 +135,29 @@
                  (push (list tts-speaker-process (buffer-substring start end)) observed)))
               ((symbol-function 'tts-notify-process) (lambda () 'notification))
               ((symbol-function 'tts--speak) #'tts--speak-transaction))
-      (tts-speak "Forecast 🔮")
-      (tts-notify "Forecast 🔮" t))
+      (tts-speak text)
+      (tts-notify text t))
     (dolist (lane '(main notification))
       (should (equal (mapconcat #'cadr (reverse (cl-remove-if-not
                                                (lambda (entry) (eq (car entry) lane)) observed)) "")
-                     "Forecast crystal ball")))
-    (should (equal (plist-get (car (tts--emoji-preview-entries '((:text "Forecast 🔮")))) :text)
-                   "Forecast crystal ball"))))
+                     expected)))
+    (let ((preview (car (tts--emoji-preview-entries (list (list :text text))))))
+      (should (equal (plist-get preview :text) expected))
+      (should (equal-including-properties text original))
+      (plist-get preview :text))))
+
+(ert-deftest emacsvox-emoji-normal-and-notification-speech-match-preview ()
+  (let ((emacsvox-emoji-naming-enabled t))
+    (emacsvox-emoji-test--check-speech-and-preview
+     "Alpha café βήτα world 🔮" "Alpha café beta eta tau alpha world crystal ball")))
+
+(ert-deftest emacsvox-emoji-narrow-no-break-space-in-mail ()
+  "Narrow spaces alone must not force fallback, even with naming off."
+  (dolist (emacsvox-emoji-naming-enabled '(nil t))
+    (let* ((text (concat "Thank you" (propertize "\u202f" 'face 'bold) "for 1\u202f000 replies"))
+           (preview (emacsvox-emoji-test--check-speech-and-preview
+                     text "Thank you for 1 000 replies")))
+      (should (eq (get-text-property 9 'face preview) 'bold)))))
 
 (ert-deftest emacsvox-emoji-mail-seedling-reaches-speech-as-ascii-by-default ()
   (let ((tts-stop-immediately nil) (tts-handle-unicode nil)

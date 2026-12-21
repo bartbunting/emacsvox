@@ -3597,7 +3597,7 @@ Troubleshooting.
 * Change feedback and manage rules: Adjusting Presentation.  Preview, scope, save, and undo presentation changes.
 * Choose And Manage Voice Palettes: Voices And Routing.  Understand named voices, standard inheritance, and personal palettes.
 * Edit A Named Voice: Editing Named Voices.  Adjust a voice, compare it, and save the complete result.
-* Name Occasional Emoji In Speech: Emoji Speech Names.  Keep occasional decoration from forcing a different speech engine.
+* Name emoji, symbols and Greek letters in speech: Emoji Speech Names.  Choose which characters to read by name before voice selection.
 * Browse Installed Voices And Choose Engines: Installed Voices And Engines.  Find physical voices and configure shared engine preferences.
 * Sounds And Space::             Audition sound packs and inspect spatial fallback.
 * Speech Output And Notifications: Aural Speech Output.  Set speech rate and understand foreground and background output.
@@ -5358,18 +5358,41 @@ Maintenance. describes representation and compatibility.
 
 File: emacsvox.info,  Node: Emoji Speech Names,  Next: Installed Voices And Engines,  Prev: Editing Named Voices,  Up: Aural Presentation
 
-8.8 Name Occasional Emoji In Speech
-===================================
+8.8 Name emoji, symbols and Greek letters in speech
+===================================================
 
-An emoji can require fallback from a voice such as Eloquence.  Naming
-transforms speech text before engine selection: ‘Forecast 🔮’ becomes
-‘Forecast crystal ball’, while source text stays intact.  This can keep
-the preferred voice when the remaining text is compatible; normal
-repertoire checks still decide.
+One character that your voice cannot speak can cause a whole line to
+switch engines.  Emacsvox can read that character by name before Omnivox
+chooses an engine.  For example, ‘Forecast 🔮’ becomes _Forecast crystal
+ball_.  This can keep the line in your preferred voice if it supports
+the remaining text.  The buffer and exact character inspection stay
+unchanged.
 
-   Naming is enabled by default.  Use ‘M-x customize-group <RET>
-emacsvox-emoji <RET>’.  Disable ‘emacsvox-emoji-naming-enabled’ globally
-or only in a source buffer:
+   Press ‘C-e H s A e’ or use ‘M-x customize-group <RET> emacsvox-emoji
+<RET>’.  Find _Emacsvox Emoji Greek Letters_
+(‘emacsvox-emoji-greek-letters’).  If the value is hidden, press ‘<RET>’
+on _Show Value_.  Open _Value Menu_ to choose how to read Greek letters.
+
+   • _Always name_ is the default.  You hear ‘ΔΣ’ as _delta sigma_ and
+     ‘βήτα’ as _beta eta tau alpha_.  Letter names omit case and
+     accents.
+   • _Isolated letters only_ names ‘π’ in ‘2π’ and leaves adjacent Greek
+     letters together.  This preserves both ‘βήτα’ and ‘ΔΣ’ for the
+     speech engine.  Emacsvox checks the neighbouring letters without
+     trying to recognise words.
+   • _Original text_ leaves even single Greek letters for the speech
+     engine.  Choose this when reading Greek prose.  You may hear a
+     fallback voice.
+
+   Use _Apply_ to try a choice or _Save_ to keep it.  Press ‘q’ to
+return to the menu, then read the line again.  To preserve Greek text in
+just the current buffer, evaluate the following form there.
+
+     (setq-local emacsvox-emoji-greek-letters 'original)
+
+   The shared switch ‘emacsvox-emoji-naming-enabled’ is on by default.
+Turn it off to disable automatic naming of emoji, arrows, box drawings
+and Greek letters together.  To do this in one buffer, use
 
      (setq-local emacsvox-emoji-naming-enabled nil)
 
@@ -5378,7 +5401,7 @@ or only in a source buffer:
      (add-hook 'org-mode-hook
                (lambda () (setq-local emacsvox-emoji-naming-enabled nil)))
 
-   All four options support buffer-local values, which override global
+   All five options support buffer-local values, which override global
 defaults.  Aural previews use the remembered source policy, and
 contextual previews its captured policy.  Changes during playback do not
 change an already submitted sample.
@@ -5397,16 +5420,17 @@ unknown joined or accented sequences remain unchanged.  Box-drawing
 characters use Unicode names too: ‘│’ becomes _box drawings light
 vertical_.  Light, heavy, double, rounded, dashed, and junction forms
 follow the same naming settings and limits; custom names can shorten
-frequent ones.  Foreign-language letters and unrelated symbols retain
-normal fallback, and exact character inspection is unchanged.
+frequent ones.  Letters in other scripts and unrelated symbols retain
+normal fallback.
 
-   ‘emacsvox-emoji-maximum-count’ defaults to 64 occurrences, counting
-repetition.  ‘🤔Dinner? 🍕🍕🍕’ becomes _thinking face Dinner?  pizza
-pizza pizza_ without fallback caused by those four emoji.  Above the
-limit, naming is skipped for the whole item.  One captured presentation
-can contain several voice runs; a standalone preview is one item.
-Transport chunk sizes do not change this limit.  Sequences crossing
-style or positioned-cue boundaries remain unchanged.
+   ‘emacsvox-emoji-maximum-count’ defaults to 64 occurrences.  Each
+eligible Greek letter counts separately, as does each repeated symbol.
+‘🤔Dinner? 🍕🍕🍕’ becomes _thinking face Dinner?  pizza pizza pizza_
+without fallback caused by those four emoji.  Above the limit, naming is
+skipped for the whole item.  One captured presentation can contain
+several voice runs; a standalone preview is one item.  Transport chunk
+sizes do not change this limit.  Sequences crossing style or
+positioned-cue boundaries remain unchanged.
 
    Names come from Emacs's bundled emoji/Unicode data and may vary with
 its version.  Arrows prefer emoji names where available; the four plain
@@ -5966,32 +5990,3 @@ File: emacsvox.info,  Node: Sound Pack Walkthrough,  Next: Changing One Sound,  
 
    For a different recording on one cue, assign from the library below.
 To suppress the cue or change when it plays, use its feedback rule.
-
-
-File: emacsvox.info,  Node: Changing One Sound,  Next: Changing Tones,  Prev: Sound Pack Walkthrough,  Up: Sounds And Space
-
-8.10.4 Walkthrough: Silence One Cue
------------------------------------
-
-  1. Repeat the action producing the cue, then open ‘C-e H f h’.  Select
-     the record and ‘<RET>’ to explain it.  Identify cue name and
-     before/after phase.
-  2. Return to the list and press ‘C’ for _Change this feedback_.
-     Select the relevant part if needed, then ‘c’, _Suppress one
-     component_, and the cue.
-  3. Press ‘O’ for the original and ‘P’ for the preview.  Listen for the
-     same speech and other cues with only the selected sound missing.
-     Check the matching criteria with ‘m’, then press ‘l’ and choose
-     _This Emacs session_.
-  4. Apply with ‘a’ and repeat the source action.  Matching feedback
-     should omit that cue; other identities or unmatched contexts remain
-     unchanged.
-  5. Open ‘C-e H r o’, find the session rule, and disable with ‘t’ or
-     delete with ‘d’.  It also expires when Emacs exits.
-
-   To add a missing cue, choose _Add a sound_, _Before content_ or
-_After content_, then a registered cue.  Preview and review
-criteria/lifetime.  Adding and later removing use the same rule
-workflow.  For an existing cue, _Change sound timing_ offers playback
-before, alongside or after speech; see *note Make a guided feedback
-change: (emacsvox)Guided Feedback Changes.

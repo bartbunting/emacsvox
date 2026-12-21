@@ -14,6 +14,35 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: Changing One Sound,  Next: Changing Tones,  Prev: Sound Pack Walkthrough,  Up: Sounds And Space
+
+8.10.4 Walkthrough: Silence One Cue
+-----------------------------------
+
+  1. Repeat the action producing the cue, then open ‘C-e H f h’.  Select
+     the record and ‘<RET>’ to explain it.  Identify cue name and
+     before/after phase.
+  2. Return to the list and press ‘C’ for _Change this feedback_.
+     Select the relevant part if needed, then ‘c’, _Suppress one
+     component_, and the cue.
+  3. Press ‘O’ for the original and ‘P’ for the preview.  Listen for the
+     same speech and other cues with only the selected sound missing.
+     Check the matching criteria with ‘m’, then press ‘l’ and choose
+     _This Emacs session_.
+  4. Apply with ‘a’ and repeat the source action.  Matching feedback
+     should omit that cue; other identities or unmatched contexts remain
+     unchanged.
+  5. Open ‘C-e H r o’, find the session rule, and disable with ‘t’ or
+     delete with ‘d’.  It also expires when Emacs exits.
+
+   To add a missing cue, choose _Add a sound_, _Before content_ or
+_After content_, then a registered cue.  Preview and review
+criteria/lifetime.  Adding and later removing use the same rule
+workflow.  For an existing cue, _Change sound timing_ offers playback
+before, alongside or after speech; see *note Make a guided feedback
+change: (emacsvox)Guided Feedback Changes.
+
+
 File: emacsvox.info,  Node: Changing Tones,  Next: Spatial Presentation Controls,  Prev: Changing One Sound,  Up: Sounds And Space
 
 8.10.5 Change A Blank-Line Tone

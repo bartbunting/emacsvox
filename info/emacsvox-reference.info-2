@@ -515,8 +515,8 @@ a sequence.
 
  -- Variable: User Option emacsvox-emoji-approved-sequences
      Complete sequences eligible for automatic speech naming.
-     The default t uses Emacs’s emoji table, Unicode arrow, harpoon and box-drawing
-     names, and custom names.  A list of strings restricts naming to those complete
+     The default t uses Emacs’s emoji table, Unicode arrow, harpoon, box-drawing
+     and Greek letter names, and custom names.  A list restricts naming to complete
      sequences; inclusion does not imply that this Emacs version supplies a name.
 
      Default Value:
@@ -532,18 +532,27 @@ a sequence.
 
      nil
 
+ -- Variable: User Option emacsvox-emoji-greek-letters
+     How to read Greek letters when emoji and symbol naming is enabled.
+     English letter names omit case and accents.  The approved sequences and
+     occurrence limit still apply.  Set this locally for a buffer or mode.
+
+     Default Value:
+
+     always
+
  -- Variable: User Option emacsvox-emoji-maximum-count
      Maximum eligible occurrences per speech object or preview sample.
      Accepts zero through 64; repetitions count separately.  The default 64 allows
      ordinary decorated messages to retain their preferred speech engine.
-     Above this limit, the entire item retains its emoji, arrows and box drawings.
+     Above this limit, the entire item retains its original symbols and letters.
 
      Default Value:
 
      64
 
  -- Variable: User Option emacsvox-emoji-naming-enabled
-     Whether speech names occasional emoji, regardless of engine.
+     Whether speech names emoji, arrows, box drawings and Greek letters.
      This option and the other emoji options can be set buffer-locally or in a
      mode hook.  Source buffers keep their original text.
 
@@ -9012,6 +9021,7 @@ persist settings.
 .....................................
 
  -- Command: emacsvox-sound-library-next
+
      Move to the next recording and use the Library preview setting.
 
 2.282.1.9 emacsvox-sound-library-open-directory

@@ -1615,20 +1615,47 @@ and explanation. Context changes are saved as rules, not as a palette entry
 containing the combined result. The
 [[info:emacsvox#Integration Maintenance][Developer Guide]] describes representation and compatibility.
 
-** Name Occasional Emoji In Speech
+** Name emoji, symbols and Greek letters in speech
 :PROPERTIES:
 :TEXINFO_NODE_NAME: Emoji Speech Names
-:ALT_TITLE: Name Occasional Emoji In Speech
-:DESCRIPTION: Keep occasional decoration from forcing a different speech engine.
+:ALT_TITLE: Name emoji, symbols and Greek letters in speech
+:DESCRIPTION: Choose which characters to read by name before voice selection.
 :END:
 
-An emoji can require fallback from a voice such as Eloquence. Naming transforms
-speech text before engine selection: =Forecast 🔮= becomes =Forecast crystal
-ball=, while source text stays intact. This can keep the preferred voice when
-the remaining text is compatible; normal repertoire checks still decide.
+#+cindex: Greek letters, reading by name
+#+cindex: emoji, reading by name
 
-Naming is enabled by default. Use ~M-x customize-group RET emacsvox-emoji RET~.
-Disable =emacsvox-emoji-naming-enabled= globally or only in a source buffer:
+One character that your voice cannot speak can cause a whole line to switch
+engines. Emacsvox can read that character by name before Omnivox chooses an
+engine. For example, =Forecast 🔮= becomes /Forecast crystal ball/. This can
+keep the line in your preferred voice if it supports the remaining text.
+The buffer and exact character inspection stay unchanged.
+
+Press ~C-e H s A e~ or use ~M-x customize-group RET emacsvox-emoji RET~.
+Find /Emacsvox Emoji Greek Letters/ (=emacsvox-emoji-greek-letters=).
+If the value is hidden, press ~RET~ on /Show Value/. Open /Value Menu/
+to choose how to read Greek letters.
+
+- /Always name/ is the default. You hear =ΔΣ= as /delta sigma/ and =βήτα=
+  as /beta eta tau alpha/. Letter names omit case and accents.
+- /Isolated letters only/ names =π= in =2π= and leaves adjacent Greek
+  letters together. This preserves both =βήτα= and =ΔΣ= for the speech
+  engine. Emacsvox checks the neighbouring letters without trying to
+  recognise words.
+- /Original text/ leaves even single Greek letters for the speech engine.
+  Choose this when reading Greek prose. You may hear a fallback voice.
+
+Use /Apply/ to try a choice or /Save/ to keep it. Press ~q~ to return to
+the menu, then read the line again. To preserve Greek text in just the
+current buffer, evaluate the following form there.
+
+#+begin_src emacs-lisp
+(setq-local emacsvox-emoji-greek-letters 'original)
+#+end_src
+
+The shared switch =emacsvox-emoji-naming-enabled= is on by default. Turn
+it off to disable automatic naming of emoji, arrows, box drawings and Greek
+letters together. To do this in one buffer, use
 
 #+begin_src emacs-lisp
 (setq-local emacsvox-emoji-naming-enabled nil)
@@ -1641,7 +1668,7 @@ For Org buffers in your configuration:
           (lambda () (setq-local emacsvox-emoji-naming-enabled nil)))
 #+end_src
 
-All four options support buffer-local values, which override global defaults.
+All five options support buffer-local values, which override global defaults.
 Aural previews use the remembered source policy, and contextual previews its
 captured policy. Changes during playback do not change an already submitted
 sample.
@@ -1659,10 +1686,11 @@ names. Text/emoji selectors are supported; unknown joined or accented sequences
 remain unchanged. Box-drawing characters use Unicode names too: =│= becomes
 /box drawings light vertical/. Light, heavy, double, rounded, dashed, and
 junction forms follow the same naming settings and limits; custom names can
-shorten frequent ones. Foreign-language letters and unrelated symbols retain
-normal fallback, and exact character inspection is unchanged.
+shorten frequent ones. Letters in other scripts and unrelated symbols retain
+normal fallback.
 
-=emacsvox-emoji-maximum-count= defaults to 64 occurrences, counting repetition.
+=emacsvox-emoji-maximum-count= defaults to 64 occurrences. Each eligible
+Greek letter counts separately, as does each repeated symbol.
 =🤔Dinner? 🍕🍕🍕= becomes /thinking face Dinner? pizza pizza pizza/ without
 fallback caused by those four emoji. Above the limit, naming is skipped for
 the whole item. One captured presentation can contain several voice runs;

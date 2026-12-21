@@ -99,7 +99,7 @@
 
 @include intro-docs.texi
 
-This chapter documents a total of 1792 commands and 281 options.
+This chapter documents a total of 1792 commands and 282 options.
 
 @menu
 * amixer:: Set Audio Volume from Emacs.
@@ -10206,8 +10206,8 @@ helper, which can fall back to naming the first character of a sequence.
 @defvar {User Option} emacsvox-emoji-approved-sequences
 @verbatim
 Complete sequences eligible for automatic speech naming.
-The default t uses Emacs’s emoji table, Unicode arrow, harpoon and box-drawing
-names, and custom names.  A list of strings restricts naming to those complete
+The default t uses Emacs’s emoji table, Unicode arrow, harpoon, box-drawing
+and Greek letter names, and custom names.  A list restricts naming to complete
 sequences; inclusion does not imply that this Emacs version supplies a name.
 @end verbatim
 
@@ -10234,12 +10234,27 @@ nil
 
 @end defvar
 
+@defvar {User Option} emacsvox-emoji-greek-letters
+@verbatim
+How to read Greek letters when emoji and symbol naming is enabled.
+English letter names omit case and accents.  The approved sequences and
+occurrence limit still apply.  Set this locally for a buffer or mode.
+@end verbatim
+
+Default Value:
+
+@verbatim
+always
+@end verbatim
+
+@end defvar
+
 @defvar {User Option} emacsvox-emoji-maximum-count
 @verbatim
 Maximum eligible occurrences per speech object or preview sample.
 Accepts zero through 64; repetitions count separately.  The default 64 allows
 ordinary decorated messages to retain their preferred speech engine.
-Above this limit, the entire item retains its emoji, arrows and box drawings.
+Above this limit, the entire item retains its original symbols and letters.
 @end verbatim
 
 Default Value:
@@ -10252,7 +10267,7 @@ Default Value:
 
 @defvar {User Option} emacsvox-emoji-naming-enabled
 @verbatim
-Whether speech names occasional emoji, regardless of engine.
+Whether speech names emoji, arrows, box drawings and Greek letters.
 This option and the other emoji options can be set buffer-locally or in a
 mode hook.  Source buffers keep their original text.
 @end verbatim
@@ -20299,6 +20314,7 @@ u		emacsvox-sound-library-unassigned
 @subsubsection emacsvox-sound-library-next
 @deffn {Command} emacsvox-sound-library-next
 @findex emacsvox-sound-library-next
+
 @format
 Move to the next recording and use the Library preview setting.
 @end format

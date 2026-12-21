@@ -8,6 +8,14 @@ Maintained by Emacsvox Contributors.
 
 Released notes are preserved in [[file:NEWS-2026.11.0][NEWS for Emacsvox 2026.11.0]].
 
+** Choose how to hear Greek letters
+
+Emacsvox now reads Greek letters by name, even in words. For example,
+you hear /delta sigma/ for =ΔΣ=. This can keep a line in your usual
+voice. Press ~C-e H s A e~ and choose /Isolated letters only/ to preserve
+adjacent Greek letters or /Original text/ to leave all Greek to the
+speech engine.
+
 ** Hear which Emacs window is selected
 
 Press ~C-x o~ to hear the selected window's position before its usual

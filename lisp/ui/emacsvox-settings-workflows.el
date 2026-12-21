@@ -1390,13 +1390,14 @@ buffers to re-evaluate it. q returns to this menu."
    "*Customize Punctuation Policy*" 'emacsvox-settings-workflows--reading-punctuation))
 
 (defun emacsvox-settings-workflows--reading-emoji ()
-  "Customize global emoji naming, approved sequences, limits and names.
-Buffer-local or mode-hook settings still take precedence. Source text stays
-unchanged. Use Customize's Apply or Save; q returns to this menu."
+  "Choose how speech names Greek letters, emoji, arrows and box drawings.
+The naming switch, list of approved sequences and limit apply to all four.
+Buffer-local settings take precedence. Use Apply or Save, then q to return."
   (interactive)
   (require 'emacsvox-emoji)
   (emacsvox-settings-workflows--reading-options
-   '(emacsvox-emoji-naming-enabled emacsvox-emoji-approved-sequences
+   '(emacsvox-emoji-naming-enabled emacsvox-emoji-greek-letters
+     emacsvox-emoji-approved-sequences
      emacsvox-emoji-maximum-count emacsvox-emoji-custom-names)
    "*Customize Emoji Speech*" 'emacsvox-settings-workflows--reading-emoji))
 
@@ -1430,7 +1431,7 @@ Each item opens Customize, where Apply and Save remain explicit."
   ["Advanced reading defaults (Customize)"
    ("r" "Predefined speech-rate base and step" emacsvox-settings-workflows--reading-rates :transient transient--do-suspend)
    ("p" "Automatic punctuation by major mode" emacsvox-settings-workflows--reading-punctuation :transient transient--do-suspend)
-   ("e" "Emoji names, sequences and limits" emacsvox-settings-workflows--reading-emoji :transient transient--do-suspend)
+   ("e" "Emoji names, Greek letters and limits" emacsvox-settings-workflows--reading-emoji :transient transient--do-suspend)
    ("u" "Unicode exceptions, replacements and names" emacsvox-settings-workflows--reading-unicode :transient transient--do-suspend)
    ("m" "Message exclusions and tooltip speech" emacsvox-settings-workflows--reading-messages :transient transient--do-suspend)]
   ["Finish"

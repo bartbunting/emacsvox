@@ -2777,7 +2777,8 @@ by the audio device's buffering latency."
                 (when (get-text-property (match-beginning 0) 'emacsvox-list-bullet)
                   (tts--replace-match-preserving-aural-plan "bullet" t t)))
               (let* ((original (buffer-string))
-                     (prepared (emacsvox-aural--prepare-emoji-text original)))
+                     (prepared (tts--normalize-narrow-spaces
+                                (emacsvox-aural--prepare-emoji-text original))))
                 (unless (eq original prepared)
                   (erase-buffer)
                   (insert prepared)))

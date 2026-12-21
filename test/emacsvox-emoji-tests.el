@@ -163,6 +163,38 @@
                            :text)
                  "implies")))
 
+(ert-deftest emacsvox-emoji-greek-letter-names ()
+  "Name both cases, final sigma and accented letters without changing source."
+  (let ((policy (emacsvox-emoji--snapshot))
+        (names "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega"))
+    (dolist (alphabet '("αβγδεζηθικλμνξοπρστυφχψω" "ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ"))
+      (should (equal (plist-get (emacsvox-emoji--prepare alphabet policy) :text) names)))
+    (dolist (pair '(("ή ή ς ϕ" . "eta eta sigma phi")
+                    ("xπ2" . "x pi 2")
+                    ("α‍🚀 β️ α⃗ µ ∑ 日本語" . "α‍🚀 β️ α⃗ µ ∑ 日本語")))
+      (should (equal (plist-get (emacsvox-emoji--prepare (car pair) policy) :text)
+                     (cdr pair))))))
+
+(ert-deftest emacsvox-emoji-greek-source-policy-and-limits ()
+  "Count only eligible letters, using the policy captured in the source."
+  (let ((text "π αβ ΔΣ βήτα ής →")
+        (emacsvox-emoji-maximum-count 2)
+        policy)
+    (with-temp-buffer
+      (setq-local emacsvox-emoji-greek-letters 'isolated)
+      (setq policy (emacsvox-emoji--item-policy text (emacsvox-emoji--snapshot))))
+    (should (equal (plist-get (emacsvox-emoji--prepare text policy) :text)
+                   "pi αβ ΔΣ βήτα ής right arrow"))
+    (let ((emacsvox-emoji-greek-letters 'original))
+      (should (equal (plist-get (emacsvox-emoji--prepare text (emacsvox-emoji--snapshot)) :text)
+                     "π αβ ΔΣ βήτα ής right arrow")))
+    (should (plist-get (emacsvox-emoji--item-policy "βήτα" (emacsvox-emoji--snapshot))
+                       :count-exceeded))
+    (let ((emacsvox-emoji-approved-sequences '("π"))
+          (emacsvox-emoji-custom-names '(("π" . "pie"))))
+      (should (equal (plist-get (emacsvox-emoji--prepare "π α" (emacsvox-emoji--snapshot)) :text)
+                     "pie α")))))
+
 (ert-deftest emacsvox-emoji-disabled-and-count-threshold ()
   (let ((original (propertize "Forecast 🔮" 'face 'bold)))
     (should (eq original (plist-get (emacsvox-emoji--prepare original nil) :text)))

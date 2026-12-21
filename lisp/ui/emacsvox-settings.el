@@ -49,7 +49,7 @@
     ("Speech chunking and whitespace boundaries" emacsvox-settings-workflows emacsvox-settings-reading-chunks "w")
     ("Advanced speech chunk separator syntax" emacsvox-settings-workflows emacsvox-settings-reading-chunks "e")
     ("Automatic punctuation policy by major mode" emacsvox-settings-workflows emacsvox-settings-reading "p")
-    ("Emoji names, approved sequences and limits" emacsvox-settings-workflows emacsvox-settings-reading "e")
+    ("Emoji names, Greek letters, approved sequences and limits" emacsvox-settings-workflows emacsvox-settings-reading "e")
     ("Unicode exceptions, replacements and names" emacsvox-settings-workflows emacsvox-settings-reading "u")
     ("Message exclusions and tooltip speech" emacsvox-settings-workflows emacsvox-settings-reading "m")
     ("Muggles: enable, disable and save navigation menus" emacsvox-aural-menu emacsvox-aural-menu "m")

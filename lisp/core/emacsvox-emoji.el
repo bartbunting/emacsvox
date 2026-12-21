@@ -36,6 +36,43 @@
 
 (defvar emoji--names)
 
+(declare-function ucs-normalize-NFC-string "ucs-normalize" (str))
+
+(defun emacsvox-emoji--greek-letter-p (char)
+  "Whether CHAR is a letter in the Greek or Greek Extended block."
+  (and (or (<= #x370 char #x3ff) (<= #x1f00 char #x1fff))
+       (eq (aref char-script-table char) 'greek)
+       (memq (get-char-code-property char 'general-category) '(Lu Ll Lt))))
+
+(defun emacsvox-emoji--greek-data (sequence)
+  "Name a complete Greek letter SEQUENCE, ignoring case and accents.
+Only accept sequences that compose to one letter.  Preserve unknown marks,
+presentation selectors and joined sequences."
+  (when (and (<= 1 (length sequence) 4)
+             (emacsvox-emoji--greek-letter-p (aref sequence 0)))
+    (let ((letter (if (= (length sequence) 1) sequence
+                    (require 'ucs-normalize)
+                    (ucs-normalize-NFC-string sequence))))
+      (when (= (length letter) 1)
+        (let* ((char (aref letter 0))
+               (name (get-char-code-property char 'name))
+               ;; Variant forms such as ϕ decompose to the standard letter.
+               (parts (get-char-code-property char 'decomposition))
+               (base (if (eq (car parts) 'compat)
+                         (get-char-code-property (cadr parts) 'name)
+                       name)))
+          (when base
+            (let* ((stem (car (split-string base " WITH ")))
+                   (spoken (downcase
+                            (string-remove-suffix
+                             " SYMBOL"
+                             (replace-regexp-in-string
+                              "^GREEK \\(?:SMALL \\|CAPITAL \\)?\\(?:LETTER \\)?\\(?:FINAL \\)?"
+                              "" stem)))))
+              (list :name (if (equal spoken "lamda") "lambda" spoken)
+                    :source 'unicode-greek :unicode-name name
+                    :emacs-version emacs-version))))))))
+
 (defun emacsvox-emoji--arrow-data (sequence)
   "Return Unicode evidence for a complete arrow or harpoon SEQUENCE.
 Accept a single symbol, optionally followed by a text or emoji presentation
@@ -92,24 +129,38 @@ Failures are data, never speech errors.  No network or display is involved."
                       :emacs-version emacs-version
                       :data-file (symbol-file 'emoji--names 'defvar))
               (or arrow (emacsvox-emoji--box-drawing-data sequence)
+                  (emacsvox-emoji--greek-data sequence)
                   (list :diagnostic 'missing-name))))
         (list :diagnostic 'unavailable-data))
     (error (list :diagnostic 'unavailable-data))))
 
 (defgroup emacsvox-emoji nil
-  "Optional names for occasional emoji in speech."
+  "Optional names for emoji, symbols and Greek letters in speech."
   :group 'emacsvox)
 
 (defcustom emacsvox-emoji-naming-enabled t
-  "Whether speech names occasional emoji, regardless of engine.
+  "Whether speech names emoji, arrows, box drawings and Greek letters.
 This option and the other emoji options can be set buffer-locally or in a
 mode hook.  Source buffers keep their original text."
   :type 'boolean :group 'emacsvox-emoji)
 
+(defcustom emacsvox-emoji-greek-letters 'always
+  "How to read Greek letters when emoji and symbol naming is enabled.
+English letter names omit case and accents.  The approved sequences and
+occurrence limit still apply.  Set this locally for a buffer or mode."
+  :type '(choice
+          (const :tag "Always name"
+                 :doc "Spell out even whole Greek words by letter name." always)
+          (const :tag "Isolated letters only"
+                 :doc "Leave adjacent Greek letters together for the speech engine." isolated)
+          (const :tag "Original text"
+                 :doc "Send Greek letters unchanged, allowing engine fallback." original))
+  :group 'emacsvox-emoji)
+
 (defcustom emacsvox-emoji-approved-sequences t
   "Complete sequences eligible for automatic speech naming.
-The default t uses Emacs's emoji table, Unicode arrow, harpoon and box-drawing
-names, and custom names.  A list of strings restricts naming to those complete
+The default t uses Emacs's emoji table, Unicode arrow, harpoon, box-drawing
+and Greek letter names, and custom names.  A list restricts naming to complete
 sequences; inclusion does not imply that this Emacs version supplies a name."
   :type '(choice (const :tag "All named emoji" t)
                  (repeat :tag "Only these sequences" string))
@@ -119,7 +170,7 @@ sequences; inclusion does not imply that this Emacs version supplies a name."
   "Maximum eligible occurrences per speech object or preview sample.
 Accepts zero through 64; repetitions count separately.  The default 64 allows
 ordinary decorated messages to retain their preferred speech engine.
-Above this limit, the entire item retains its emoji, arrows and box drawings."
+Above this limit, the entire item retains its original symbols and letters."
   :type 'natnum :group 'emacsvox-emoji)
 
 (defcustom emacsvox-emoji-custom-names nil
@@ -138,6 +189,7 @@ names are invalid; use an explicit pronunciation to omit a symbol."
 (defun emacsvox-emoji--snapshot ()
   "Copy the current source's naming policy for one operation."
   (list :enabled emacsvox-emoji-naming-enabled
+        :greek emacsvox-emoji-greek-letters
         :approved (emacsvox-emoji--copy-policy-value emacsvox-emoji-approved-sequences)
         :maximum emacsvox-emoji-maximum-count
         :names (emacsvox-emoji--copy-policy-value emacsvox-emoji-custom-names)))
@@ -209,14 +261,23 @@ Keep unknown joined sequences intact without depending on font composition."
            (cl-incf position))
          valid)))
 
-(defun emacsvox-emoji--eligible-p (sequence policy)
-  "Whether complete SEQUENCE is eligible for naming under POLICY.
-The full-table policy requires an emoji, Unicode arrow, box-drawing or custom
-name, never a name for part of a sequence or an unrelated Unicode character."
-  (if (eq (plist-get policy :approved) t)
-      (or (assoc sequence (plist-get policy :names))
-          (plist-get (emacsvox-emoji--lookup sequence) :name))
-    (member sequence (plist-get policy :approved))))
+(defun emacsvox-emoji--isolated-greek-p (text start end)
+  "Whether the Greek letter at START through END has no Greek neighbour in TEXT."
+  (while (and (> start 0) (emacsvox-emoji--extension-p (aref text (1- start))))
+    (cl-decf start))
+  (not (or (and (> start 0) (emacsvox-emoji--greek-letter-p (aref text (1- start))))
+           (and (< end (length text)) (emacsvox-emoji--greek-letter-p (aref text end))))))
+
+(defun emacsvox-emoji--eligible-p (text start end sequence policy)
+  "Whether SEQUENCE at START through END in TEXT qualifies under POLICY."
+  (and (or (not (emacsvox-emoji--greek-letter-p (aref text start)))
+           (pcase (plist-get policy :greek)
+             ('always t)
+             ('isolated (emacsvox-emoji--isolated-greek-p text start end))))
+       (if (eq (plist-get policy :approved) t)
+           (or (assoc sequence (plist-get policy :names))
+               (plist-get (emacsvox-emoji--lookup sequence) :name))
+         (member sequence (plist-get policy :approved)))))
 
 (defun emacsvox-emoji--item-policy (text policy)
   "Freeze the original eligible occurrence limit for TEXT under POLICY."
@@ -224,7 +285,8 @@ name, never a name for part of a sequence or an unrelated Unicode character."
     (when (and (plist-get policy :enabled) (emacsvox-emoji--valid-policy-p policy))
       (while (and (< position (length text)) (<= count (plist-get policy :maximum)))
         (let ((end (emacsvox-emoji--sequence-end text position)))
-          (when (emacsvox-emoji--eligible-p (substring-no-properties text position end) policy)
+          (when (emacsvox-emoji--eligible-p
+                 text position end (substring-no-properties text position end) policy)
             (cl-incf count))
           (setq position end)))
       (setq policy (plist-put policy :count-exceeded (> count (plist-get policy :maximum)))))
@@ -250,7 +312,7 @@ Unknown sequences and mixed-property candidates remain intact."
       (while (< position (length text))
         (let* ((end (emacsvox-emoji--sequence-end text position))
                (sequence (substring-no-properties text position end)))
-          (when (and (emacsvox-emoji--eligible-p sequence policy)
+          (when (and (emacsvox-emoji--eligible-p text position end sequence policy)
                      (not (get-text-property position 'emacsvox-emoji-pronounced text))
                      (not (get-text-property position 'emacsvox-emoji-prepared text)))
             (cl-incf count)
