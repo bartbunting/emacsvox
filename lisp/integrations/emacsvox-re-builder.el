@@ -129,7 +129,26 @@ offsets no longer apply, protect the converted expression as a unit."
                     ((not marks) (funcall transform text))
                     (t (emacsvox--filter-kill
                         0 (length text) (lambda () (funcall transform text)) text)))))))
-    (funcall original)))
+    (if (not (ems-interactive-p 'reb-copy))
+        (funcall original)
+      ;; RE Builder confirms its input even if a filter changed or
+      ;; declined it.  Defer that notice until we know what Emacs saved.
+      (let* ((notify (symbol-function 'message))
+             (notice "Copied regexp `%s' to kill-ring")
+             (outcome
+              (cl-letf (((symbol-function 'message)
+                         (lambda (format-string &rest args)
+                           (if (equal format-string notice)
+                               (apply #'format-message format-string args)
+                             (apply notify format-string args)))))
+                (emacsvox--observe-copy original nil nil 'declined)))
+             (saved (cdr outcome)))
+        (when saved
+          (let ((emacsvox-speak-messages nil))
+            (if (stringp saved) (message notice saved)
+              (message "Nothing copied")))
+          (emacsvox--present-copy 're-builder saved))
+        (car outcome)))))
 
 (advice-add 'reb-copy :around #'emacsvox-re-builder--copy-around)
 
@@ -171,7 +190,7 @@ offsets no longer apply, protect the converted expression as a unit."
             #'emacsvox--advice-reb-quit-after)
 
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak"
-                  (&optional arg compatibility-actions object hint))
+                  (&optional arg compatibility-actions object hint lead-in))
 
 (defun emacsvox-re-builder--present-match (start end private)
   "Present START through END, describing a PRIVATE hit by location."
@@ -222,13 +241,27 @@ updates also show a match, without requesting a pause."
 (advice-add 'reb-toggle-case :after
             #'emacsvox--advice-reb-toggle-case-after)
 
-(defun emacsvox--advice-reb-copy-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'reb-copy)
-    (emacsvox-icon 'yank-object)))
+(defun emacsvox-re-builder--step (original)
+  "Repeat a boundary reported by ORIGINAL even with messages off.
+Successful steps already have the position supplied by `reb-show-subexp'."
+  (let ((command ems--interactive-fn-name))
+    (if (not (memq command '(reb-prev-match reb-next-match)))
+        (funcall original)
+      (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+             missing
+             (emacsvox--message-presenter
+              (lambda (args result)
+                (if (equal (car args) "No more matches")
+                    (setq missing t)
+                  (and outer (funcall outer args result))))))
+        (prog1 (funcall original)
+          (when (and missing (ems-interactive-p command))
+            (emacsvox-aural-submit
+             "No more matches" :module 're-builder :occasion 'navigation
+             :facts '(:events (operation-failed)))))))))
 
-(advice-add 'reb-copy :after
-            #'emacsvox--advice-reb-copy-after)
+(advice-add 'reb-next-match :around #'emacsvox-re-builder--step)
+(advice-add 'reb-prev-match :around #'emacsvox-re-builder--step)
 
 (defun emacsvox--advice-reb-enter-subexp-mode-after (&rest _)
   "speak."
@@ -246,11 +279,21 @@ updates also show a match, without requesting a pause."
 (advice-add 'reb-quit-subexp-mode :after
             #'emacsvox--advice-reb-quit-subexp-mode-after)
 
+(defun emacsvox-re-builder--cue-matches (&rest _)
+  "Keep match cues after typing, forcing an update or choosing a group."
+  (when (buffer-live-p reb-target-buffer)
+    (with-current-buffer reb-target-buffer
+      (dolist (overlay reb-overlays)
+        (overlay-put overlay 'auditory-icon 'item)))))
+
+(advice-add 'reb-update-overlays :after #'emacsvox-re-builder--cue-matches)
+
 (defun emacsvox--advice-reb-auto-update-around (original &rest arguments)
-  "Speak only the count produced by ORIGINAL for this edit in ARGUMENTS.
+  "Read the count or first invalid expression after ORIGINAL edits with ARGUMENTS.
 An incomplete expression can produce no message at all.  The last line
 of Messages can belong to another command or include a repeat counter."
   (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+         (was-valid (string-empty-p reb-valid-string))
          count
          (emacsvox--message-presenter
           (lambda (args result)
@@ -258,15 +301,16 @@ of Messages can belong to another command or include a repeat counter."
                 (setq count result)
               (and outer (funcall outer args result))))))
     (prog1 (apply original arguments)
-      (when (buffer-live-p reb-target-buffer)
-        (with-current-buffer reb-target-buffer
-          (dolist (overlay reb-overlays)
-            (overlay-put overlay 'auditory-icon 'item))))
-      (when (and count (not emacsvox-re-builder--opening)
-                 (string-empty-p reb-valid-string))
+      (when-let* (((not emacsvox-re-builder--opening))
+                  (text (if (string-empty-p reb-valid-string)
+                            count
+                          (and was-valid "Invalid regexp"))))
         (emacsvox-aural-submit
-         (propertize count emacsvox-aural-object-property '(re-builder matches))
-         :module 're-builder :occasion 'state-change :facts '(:events (state-changed))
+         (propertize text emacsvox-aural-object-property '(re-builder matches))
+         :module 're-builder :occasion 'state-change
+         :facts (if (string-empty-p reb-valid-string)
+                    '(:events (state-changed))
+                  '(:events (operation-failed)))
          :delivery-policy 'replaceable :replacement-key 'speaker
          :interruption-policy (if tts-stop-immediately 'lane 'none))))))
 

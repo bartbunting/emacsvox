@@ -19,7 +19,6 @@
 (defconst emacsvox-test--re-builder-after-targets
   '(reb-quit
     reb-toggle-case
-    reb-copy
     reb-enter-subexp-mode
     reb-quit-subexp-mode)
   "Current Emacs 31 Re Builder targets using direct after advice.")
@@ -27,6 +26,9 @@
 (ert-deftest emacsvox-re-builder-advice-is-directly-registered ()
   "Re Builder advice is attached directly to current Emacs 31 targets."
   (should (advice-member-p #'emacsvox-re-builder--show-around 'reb-show-subexp))
+  (should (advice-member-p #'emacsvox-re-builder--copy-around 'reb-copy))
+  (dolist (step '(reb-next-match reb-prev-match))
+    (should (advice-member-p #'emacsvox-re-builder--step step)))
   (should (advice-member-p #'emacsvox--advice-re-builder-around 're-builder))
   (should (advice-member-p #'emacsvox--advice-reb-auto-update-around 'reb-auto-update))
   (dolist (target emacsvox-test--re-builder-after-targets)
@@ -59,7 +61,8 @@
          (when (eq kind 'protected)
            (overlay-put (make-overlay (- (point) 5) (point)) 'secret t))
          (dolist (step '(("C-c C-s" 3 "Gold") ("C-c C-s" 3 nil)
-                         ("C-c C-r" 1 "Red") ("C-c C-r" 1 nil)))
+                         ("C-c C-s" 3 nil)
+                         ("C-c C-r" 1 "Red") ("C-c C-r" 1 nil) ("C-c C-r" 1 nil)))
            (pcase-let* ((`(,keys ,line ,word) step)
                         (out (emacsvox-test--command-output
                               (lambda () (interactive) (execute-kbd-macro (kbd keys)))))
@@ -73,7 +76,8 @@
                  (progn
                    (should-not (string-search "/large-movement." wire))
                    (should-not (string-search "Pears" wire))
-                   (should-not (string-search "Hidden match" wire)))
+                   (should-not (string-search "Hidden match" wire))
+                   (should (= 2 (length (split-string wire "No more matches")))))
                (let* ((plan (car (nth 1 out)))
                       (context (emacsvox-aural-concrete-plan-context plan)))
                  (should (eq 're-builder (plist-get context :module)))
@@ -128,7 +132,36 @@
                    (lambda () (interactive) (execute-kbd-macro (kbd "["))))))
          (should-not (string-empty-p reb-valid-string))
          (should-not (string-search "Unrelated" (prin1-to-string out)))
-         (should-not (string-search "2 matches" (car out))))))))
+         (should-not (string-search "2 matches" (car out)))
+         (should (= 2 (length (split-string (car out) "Invalid regexp")))))
+       (let ((again (emacsvox-test--command-output
+                     (lambda () (interactive) (insert "z")))))
+         (should-not (string-empty-p reb-valid-string))
+         (should-not (string-search "Invalid regexp" (car again))))
+       (let ((valid (emacsvox-test--command-output
+                     (lambda () (interactive) (insert "]")))))
+         (should (string-empty-p reb-valid-string))
+         (should (string-search "No matches" (car valid))))
+       (should (string-search "Invalid regexp"
+                              (car (emacsvox-test--command-output
+                                    (lambda () (interactive) (insert "["))))))))))
+
+(ert-deftest emacsvox-re-builder-match-sounds-survive-refresh-and-group-selection ()
+  "Check the new overlays on both the whole match and its capture."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-re-builder
+   'string
+   (lambda ()
+     (insert "P\\(ear\\)s")
+     (dolist (group '(nil 1))
+       (if group (reb-display-subexp group) (reb-force-update))
+       (with-current-buffer reb-target-buffer
+         (should (= (length reb-overlays) (if group 2 4)))
+         (dolist (overlay reb-overlays)
+           (should (eq (overlay-get overlay 'auditory-icon) 'item))
+           (when group
+             (should (equal "ear" (buffer-substring-no-properties
+                                   (overlay-start overlay) (overlay-end overlay)))))))))))
 
 (ert-deftest emacsvox-re-builder-open-reflects-the-window ()
   "Play Open once for a new editor and keep the pattern after its cue."
@@ -192,6 +225,9 @@
                   (message (emacsvox-test--command-output #'emacsvox-speak-message-again)))
              (should (equal (reb-target-value 'reb-regexp) "Red Pears"))
              (should (equal (cadr kill-ring) "\"Red Pears\""))
+             (should (string-search "/mark-object." (car copy)))
+             (should (string-search "Red" (car copy)))
+             (should-not (string-search "/yank-object." (car copy)))
              (should (string-search "Red" (car message)))
              (if (eq kind 'public)
                  (should (string-search "Pears" (car message)))
@@ -206,6 +242,32 @@
                  (should (string-search "Pears" (car out)))
                (should-not (string-search "Pears" (prin1-to-string out)))
                (should (string-search "hidden password" (car out)))))))))))
+
+(ert-deftest emacsvox-re-builder-copy-reports-the-accepted-value ()
+  "Speech and the log must agree with the copy filter."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--with-re-builder
+   'read
+   (lambda ()
+     (insert "Pears")
+     (dolist (speak '(t nil))
+       (let ((emacsvox-speak-messages speak)
+             (kill-ring (list "Unrelated"))
+             (interprogram-paste-function (lambda () (ert-fail "Read the clipboard"))))
+         (dolist (accepted '(nil "Apples"))
+           (let* ((kill-transform-function (lambda (_) accepted))
+                  (out (emacsvox-test--command-output 'reb-copy))
+                  (wire (car out))
+                  (result (or accepted "Nothing copied")))
+             (should (equal (car kill-ring) (or accepted "Unrelated")))
+             (should (= 2 (length (split-string wire result))))
+             (should (eq (and accepted t) (and (string-search "/mark-object." wire) t)))
+             (should-not (string-match-p "Unrelated\\|Pears\\|/yank-object" wire))
+             (with-current-buffer (messages-buffer)
+               (save-excursion
+                 (goto-char (point-max))
+                 (forward-line -1)
+                 (should (search-forward result (pos-eol) t)))))))))))
 
 (ert-deftest emacsvox-re-builder-rechecks-overlays-before-quitting ()
   "An overlay can appear after the last update without editing the query."
