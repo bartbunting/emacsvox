@@ -4469,7 +4469,7 @@ WEBSPACE == Smart Web Gadgets For The Emacsvox Desktop
 
  -- Command: emacsvox-webspace-yank-link
 
-     Yank link under point into kill ring.
+     Copy the link at point to the kill ring.
 
 2.373.2 emacsvox-webspace Options
 ---------------------------------

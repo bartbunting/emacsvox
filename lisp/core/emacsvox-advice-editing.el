@@ -945,6 +945,23 @@ folds, transient highlights and properties that can change the paste."
         (setq pos next)))
     copy))
 
+(defun emacsvox--observe-choice-copy (original arguments source)
+  "Observe ORIGINAL with ARGUMENTS and reapply speech marks from SOURCE.
+SOURCE is the result of `emacsvox--plain-yank-choice'.  Give filters
+the usual input and retain voices only when the saved text matches."
+  (let* ((transform kill-transform-function)
+         (kill-transform-function
+          (lambda (text)
+            (let* ((kill-transform-function transform)
+                   (saved (if transform (funcall transform text) text)))
+              (if (and interprogram-cut-function (equal source saved))
+                  (let ((copy (copy-sequence saved)))
+                    (pcase-dolist (`(,from ,to ,props) (object-intervals source))
+                      (when props (add-text-properties from to props copy)))
+                    copy)
+                saved)))))
+    (emacsvox--observe-copy original arguments source 'declined)))
+
 (defvar emacsvox--yank-rows nil
   "During a rectangle insertion, the target buffer followed by its rows.
 Each entry has the form (STRING START END), most recent first.")

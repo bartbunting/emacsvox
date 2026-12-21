@@ -16,8 +16,8 @@ Indirect:
 emacsvox-reference.info-1: 397
 emacsvox-reference.info-2: 300451
 emacsvox-reference.info-3: 605064
-emacsvox-reference.info-4: 906741
-emacsvox-reference.info-5: 1281919
+emacsvox-reference.info-4: 906744
+emacsvox-reference.info-5: 1281922
 
 Tag Table:
 (Indirect)
@@ -407,72 +407,72 @@ Node: emacsvox-wdired725553
 Node: emacsvox-we725804
 Node: emacsvox-websearch738499
 Node: emacsvox-webspace742549
-Node: emacsvox-welcome745319
-Node: emacsvox-which-key748474
-Node: emacsvox-widget749360
-Node: emacsvox-windmove750848
-Node: emacsvox-windows-speech751183
-Node: emacsvox-wizards755361
-Node: emacsvox-woman787950
-Node: emacsvox-xkcd788178
-Node: emacsvox-xref788788
-Node: emacsvox-xslt789087
-Node: emacsvox-yaml790783
-Node: emacsvox-yasnippet791039
-Node: espeak-voices791283
-Node: g-utils791902
-Node: gm-nnir792356
-Node: gmaps792999
-Node: gweb798314
-Node: ladspa798643
-Node: light800522
-Node: mac-voices801608
-Node: omaps802017
-Node: omnivox-audio-channels802249
-Node: omnivox-audio-devices802601
-Node: omnivox-catalogue803040
-Node: omnivox-choice-codec803392
-Node: omnivox-control-codec803812
-Node: omnivox-discovery804391
-Node: omnivox-engine-configuration804970
-Node: omnivox-engine-settings805355
-Node: omnivox-espeak-variants805849
-Node: omnivox-inventory806223
-Node: omnivox-language806659
-Node: omnivox-library808542
-Node: omnivox-library-apply808954
-Node: omnivox-library-runtime809619
-Node: omnivox-native-codec810144
-Node: omnivox-native-guard810583
-Node: omnivox-output-devices811013
-Node: omnivox-parameters811380
-Node: omnivox-parameters-codec811818
-Node: omnivox-preferences812186
-Node: omnivox-preview812546
-Node: omnivox-punctuation812965
-Node: omnivox-punctuation-profiles813399
-Node: omnivox-remote813777
-Node: omnivox-voices814192
-Node: outloud-voices814677
-Node: pip815275
-Node: plain-voices817036
-Node: soundscape817394
-Node: sox822060
-Node: sox-gen824718
-Node: swiftmac-voices831027
-Node: tetris831273
-Node: tts-lifecycle831430
-Node: tts-queue-state832255
-Node: tts-speak832585
-Node: tts-voice-api852229
-Node: voice-defs852840
-Node: voice-setup858493
-Node: xbacklight861642
-Node: URL Templates862817
-Node: Reference Concept Index868116
-Node: Key Index868300
-Node: Function Index906741
-Node: Variable Index1281919
+Node: emacsvox-welcome745322
+Node: emacsvox-which-key748477
+Node: emacsvox-widget749363
+Node: emacsvox-windmove750851
+Node: emacsvox-windows-speech751186
+Node: emacsvox-wizards755364
+Node: emacsvox-woman787953
+Node: emacsvox-xkcd788181
+Node: emacsvox-xref788791
+Node: emacsvox-xslt789090
+Node: emacsvox-yaml790786
+Node: emacsvox-yasnippet791042
+Node: espeak-voices791286
+Node: g-utils791905
+Node: gm-nnir792359
+Node: gmaps793002
+Node: gweb798317
+Node: ladspa798646
+Node: light800525
+Node: mac-voices801611
+Node: omaps802020
+Node: omnivox-audio-channels802252
+Node: omnivox-audio-devices802604
+Node: omnivox-catalogue803043
+Node: omnivox-choice-codec803395
+Node: omnivox-control-codec803815
+Node: omnivox-discovery804394
+Node: omnivox-engine-configuration804973
+Node: omnivox-engine-settings805358
+Node: omnivox-espeak-variants805852
+Node: omnivox-inventory806226
+Node: omnivox-language806662
+Node: omnivox-library808545
+Node: omnivox-library-apply808957
+Node: omnivox-library-runtime809622
+Node: omnivox-native-codec810147
+Node: omnivox-native-guard810586
+Node: omnivox-output-devices811016
+Node: omnivox-parameters811383
+Node: omnivox-parameters-codec811821
+Node: omnivox-preferences812189
+Node: omnivox-preview812549
+Node: omnivox-punctuation812968
+Node: omnivox-punctuation-profiles813402
+Node: omnivox-remote813780
+Node: omnivox-voices814195
+Node: outloud-voices814680
+Node: pip815278
+Node: plain-voices817039
+Node: soundscape817397
+Node: sox822063
+Node: sox-gen824721
+Node: swiftmac-voices831030
+Node: tetris831276
+Node: tts-lifecycle831433
+Node: tts-queue-state832258
+Node: tts-speak832588
+Node: tts-voice-api852232
+Node: voice-defs852843
+Node: voice-setup858496
+Node: xbacklight861645
+Node: URL Templates862820
+Node: Reference Concept Index868119
+Node: Key Index868303
+Node: Function Index906744
+Node: Variable Index1281922
 
 End Tag Table
 

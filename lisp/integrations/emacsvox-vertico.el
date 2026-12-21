@@ -313,7 +313,7 @@ currently highlighted candidate."
     result))
 
 (declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
-(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--observe-choice-copy "emacsvox-advice-editing")
 (declare-function emacsvox--present-copy "emacsvox-advice-editing")
 
 (defun emacsvox-vertico--copy-source ()
@@ -329,21 +329,8 @@ currently highlighted candidate."
   (if (or (not (ems-interactive-p 'vertico-save))
           (use-region-p) (not transient-mark-mode))
       (apply original args)
-    (let* ((source (emacsvox-vertico--copy-source))
-           (transform kill-transform-function)
-           ;; Give a user filter the same plain text as Vertico.  Restore
-           ;; speech marks only where the original offsets still apply.
-           (kill-transform-function
-            (lambda (text)
-              (let* ((kill-transform-function transform)
-                     (saved (if transform (funcall transform text) text)))
-                (if (and interprogram-cut-function (equal source saved))
-                    (let ((copy (copy-sequence saved)))
-                      (pcase-dolist (`(,from ,to ,props) (object-intervals source))
-                        (when props (add-text-properties from to props copy)))
-                      copy)
-                  saved))))
-           (copy (emacsvox--observe-copy original args source 'declined)))
+    (let ((copy (emacsvox--observe-choice-copy
+                 original args (emacsvox-vertico--copy-source))))
       (when (cdr copy)
         (emacsvox-vertico--note-minibuffer-content-presented)
         (emacsvox--present-copy 'vertico (cdr copy)))

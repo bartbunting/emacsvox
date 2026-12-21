@@ -26880,7 +26880,7 @@ Open headline at point by following its link property.
 @findex emacsvox-webspace-yank-link
 
 @format
-Yank link under point into kill ring.
+Copy the link at point to the kill ring.
 @end format
 @end deffn
 

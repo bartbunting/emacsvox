@@ -87,18 +87,25 @@
         (apply action link args)
       (message "No link under point."))))
 
+(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
+(declare-function emacsvox--observe-choice-copy "emacsvox-advice-editing")
+(declare-function emacsvox--present-copy "emacsvox-advice-editing")
+
 (defun emacsvox-webspace-yank-link ()
-  "Yank link under point into kill ring."
+  "Copy the link at point to the kill ring."
   (interactive)
-  (let ((button (button-at (point))))
-    (cond
-     (button (emacsvox-icon 'yank-object)
-             (message "%s"
-                      (kill-new
-                       (or (cl-second (button-get button 'feed))
-                           (button-get button 'link)
-                           (button-get button 'url)))))
-     (t (error "No link under point")))))
+  (let* ((button (button-at (point)))
+         (link (and button
+                    (or (cl-second (button-get button 'feed))
+                        (button-get button 'link)
+                        (button-get button 'url)))))
+    (unless (stringp link) (error "No link under point"))
+    (require 'emacsvox-advice-editing)
+    (let ((saved (cdr (emacsvox--observe-choice-copy
+                       #'kill-new (list link) (emacsvox--plain-yank-choice link)))))
+      (emacsvox--present-copy 'webspace saved)
+      (let ((emacsvox-speak-messages nil))
+        (message "%s" (if (stringp saved) saved "Nothing copied"))))))
 
 (defun emacsvox-webspace-open ()
   "Open headline at point by following its link property."
