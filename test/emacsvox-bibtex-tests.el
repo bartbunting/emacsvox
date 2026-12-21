@@ -19,7 +19,8 @@
 (defconst emacsvox-test--bibtex-after-targets
   '(bibtex-remove-OPT-or-ALT
     bibtex-empty-field
-    bibtex-kill-field
+    bibtex-yank
+    bibtex-yank-pop
     bibtex-clean-entry
     bibtex-Unpublished
     bibtex-String
@@ -127,7 +128,7 @@
 
 (ert-deftest emacsvox-bibtex-editing-feedback-is-target-aware ()
   "BibTeX field deletion and cleanup retain distinct feedback."
-  (let ((ems--interactive-fn-name 'bibtex-kill-field)
+  (let ((ems--interactive-fn-name 'bibtex-empty-field)
         events)
     (cl-letf (((symbol-function 'emacsvox-icon)
                (lambda (icon) (push (list 'icon icon) events)))
@@ -139,7 +140,7 @@
                   (list 'message (apply #'format format-string arguments))
                   events))))
       (emacsvox--advice-bibtex-clean-entry-after)
-      (emacsvox--advice-bibtex-kill-field-after))
+      (emacsvox--advice-bibtex-empty-field-after))
     (should
      (equal
       (nreverse events)
@@ -191,6 +192,58 @@
       (should-not (string-search "Pear" part)))
     (should (eq 'voice-animate (get-text-property (point) 'personality)))))
 
+(defun emacsvox-bibtex-test--paste (out)
+  "Check one reading of the inserted title in OUT."
+  (should (string-search "/yank-object." (car out)))
+  (should (string-search "title" (car out)))
+  (should (string-search "Apple" (car out)))
+  (should (string-search "hidden password" (car out)))
+  (should-not (string-match-p "Orange\\|Jam\\|OtherClipboard" (car out)))
+  (dolist (part (cons (car out) (cddr out)))
+    (should-not (string-search "Pear" part)))
+  (should (= 1 (length (nth 1 out)))))
+
+(ert-deftest emacsvox-bibtex-history-names-and-empty-entries ()
+  "Keep private parts of the name out of speech and skip empty transfers."
+  (require 'emacsvox-test-speech)
+  (dolist (command '(bibtex-copy-entry-as-kill bibtex-kill-entry
+                     bibtex-copy-field-as-kill bibtex-kill-field))
+    (with-temp-buffer
+      (emacsvox-bibtex-test--records)
+      (let ((name (if (memq command '(bibtex-copy-field-as-kill bibtex-kill-field))
+                      "title" "orchard")))
+        (save-excursion
+          (goto-char (point-min))
+          (search-forward name)
+          (overlay-put (make-overlay (match-beginning 0) (- (point) 2)) 'secret t))
+        (let ((out (emacsvox-test--command-output command)))
+          (should (string-search "hidden password" (car out)))
+          (dolist (part (cons (car out) (cddr out)))
+            (should-not (string-search name part)))))))
+  (with-temp-buffer
+    (bibtex-mode)
+    (setq-local bibtex-entry-kill-ring nil bibtex-entry-kill-ring-yank-pointer nil
+                bibtex-last-kill-command nil)
+    (dolist (command '(bibtex-kill-entry bibtex-copy-entry-as-kill))
+      (should-not (nth 1 (emacsvox-test--command-output command))))))
+
+(ert-deftest emacsvox-bibtex-repeated-paste-follows-the-selected-field ()
+  "Read only the pasted field and apply the usual size limit."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (emacsvox-bibtex-test--records)
+    (emacsvox-test--command-output 'bibtex-copy-field-as-kill)
+    (search-forward "2026")
+    (emacsvox-test--command-output 'bibtex-copy-field-as-kill)
+    (search-forward "Orange")
+    (let* ((ems--large-text-size 8)
+           (out (emacsvox-test--command-output 'bibtex-yank)))
+      (should (string-search (format "Pasted %d characters" (- (point) (mark))) (car out)))
+      (should-not (string-search "2026" (car out))))
+    (let ((last-command 'bibtex-yank))
+      (emacsvox-bibtex-test--paste (emacsvox-test--command-output 'bibtex-yank-pop))
+      (should (string-search "Apple" (buffer-substring (mark) (point)))))))
+
 (ert-deftest emacsvox-bibtex-yank-keeps-only-deliberate-marks ()
   "Check both BibTeX rings and both ways of copying without deleting."
   (require 'emacsvox-test-speech)
@@ -199,11 +252,22 @@
                   (bibtex-copy-field-as-kill) (bibtex-copy-entry-as-kill)))
     (with-temp-buffer
       (emacsvox-bibtex-test--records)
-      (let ((kill-ring '("OtherClipboard")))
-        (apply #'emacsvox-test--command-output args)
+      (let* ((kill-ring '("OtherClipboard"))
+             (field (memq (car args) '(bibtex-kill-field bibtex-copy-field-as-kill)))
+             (cut (member args '((bibtex-kill-field) (bibtex-kill-entry))))
+             (out (apply #'emacsvox-test--command-output args))
+             (action (if cut "Cut" "Copied")))
+        (should (string-search (concat action (if field " field title" " entry orchard"))
+                               (car out)))
+        (should (string-search (if cut "/delete-object." "/mark-object.") (car out)))
+        (should-not (string-search "Apple" (car out)))
+        (should (= 1 (length (nth 1 out))))
+        (should (eq (if cut 'cut 'copy)
+                    (plist-get (emacsvox-aural-concrete-plan-facts (car (nth 1 out)))
+                               :kill-ring-result)))
         (goto-char (point-min))
         (search-forward "Orange")
-        (emacsvox-test--command-output 'bibtex-yank)
+        (emacsvox-bibtex-test--paste (emacsvox-test--command-output 'bibtex-yank))
         (should (equal kill-ring '("OtherClipboard")))
         (emacsvox-bibtex-test--review-copy)))))
 
@@ -218,7 +282,9 @@
         (insert "@Misc{other,\n  title = {Orange}\n}\n\n")
         (goto-char (point-min)))
       (search-forward "Orange")
-      (emacsvox-test--command-output command)
+      (let ((out (emacsvox-test--command-output command)))
+        (emacsvox-bibtex-test--paste out)
+        (should-not (string-search "From" (car out))))
       (should (save-excursion (beginning-of-line) (search-forward "Apple" (pos-eol) t)))
       (save-restriction
         (narrow-to-region (pos-bol) (pos-eol))
@@ -331,7 +397,10 @@ Batch Emacs has no echo area.  Also check the original message in a frame."
             (when (eq (car case) 'bibtex-url)
               (should (equal address "https://example.invalid/South/Cider")))
             (when (eq (car case) 'bibtex-pop-previous)
-              (should (string-search "title = {Apple Pear Jam}" (thing-at-point 'line))))
+              (should (string-search "title = {Apple Pear Jam}" (thing-at-point 'line)))
+              (should (string-search "/yank-object." (car out)))
+              (should (string-search "Apple" (car out)))
+              (should (= 1 (length (nth 1 out)))))
             (should (string-search (nth 2 case) (car out)))
             (should (string-search "hidden password" (car out)))
             (dolist (part (cons (car out) (cddr out)))

@@ -69,12 +69,12 @@
        (list 'bibtex (pos-bol) (pos-eol)))
      hint)))
 
-(defun emacsvox-bibtex--with-help (original args finish)
-  "Read the field Help from ORIGINAL with ARGS as part of FINISH.
-Capture only the Help which passed the normal message filters.
+(defun emacsvox-bibtex--with-hint (original args command finish)
+  "Pass the hint from COMMAND during ORIGINAL with ARGS to FINISH.
+Capture only hints which passed the normal message filters.
 Leave the displayed text, the log and unrelated messages alone."
-  (let ((help (symbol-function 'bibtex-print-help-message)) hint)
-    (cl-letf (((symbol-function 'bibtex-print-help-message)
+  (let ((help (symbol-function command)) hint)
+    (cl-letf (((symbol-function command)
                (lambda (&rest values)
                  (cl-letf (((symbol-function 'emacsvox--announce-message)
                             (lambda (text &optional _echo)
@@ -107,8 +107,8 @@ Leave the displayed text, the log and unrelated messages alone."
                   (when (and emacsvox-speak-messages (not inhibit-message))
                     (setq emacsvox-last-message nil)))
                 (and outer (funcall outer arguments text)))))
-        (emacsvox-bibtex--with-help
-         original args
+        (emacsvox-bibtex--with-hint
+         original args 'bibtex-print-help-message
          (lambda (hint)
            (unless missed
              (let ((moved (/= start (point))))
@@ -189,6 +189,72 @@ fontification to the document that receives the copy."
         (setcar bibtex-entry-kill-ring entry)))))
 
 (advice-add 'bibtex-kill-entry :around #'emacsvox-bibtex--copy-entry)
+
+(defun emacsvox-bibtex--history (&optional copy-only &rest _)
+  "Name the new history item after a cut or COPY-ONLY operation.
+Both dedicated copy commands call the corresponding kill command."
+  (let ((command ems--interactive-fn-name))
+    (when (and (or (memq command '(bibtex-kill-field bibtex-copy-field-as-kill))
+                   (and (memq command '(bibtex-kill-entry bibtex-copy-entry-as-kill))
+                        ;; An empty buffer gives BibTeX an empty ring item.
+                        (not (string-empty-p (car bibtex-entry-kill-ring)))))
+               (ems-interactive-p command))
+      (let* ((field (memq command '(bibtex-kill-field bibtex-copy-field-as-kill)))
+             (name (if field (caar bibtex-field-kill-ring)
+                     (save-match-data
+                       (let ((entry (car bibtex-entry-kill-ring))
+                             (case-fold-search t))
+                         (when (string-match bibtex-any-entry-maybe-empty-head entry)
+                           (match-string bibtex-key-in-head entry))))))
+             (label (concat (if copy-only "Copied " "Cut ")
+                            (if field "field" "entry")
+                            (when (and name (not (string-empty-p name)))
+                              (concat " " name)))))
+        (emacsvox-aural-submit
+         label :module 'bibtex :occasion (if copy-only 'state-change 'edit)
+         :facts (append (unless copy-only '(:edit-operation deletion))
+                        (emacsvox--kill-ring-facts (if copy-only 'copy 'cut)))
+         :compatibility-actions
+         (list (emacsvox-aural-compatibility-icon
+                (if copy-only 'mark-object 'delete-object)))
+         :delivery-policy 'replaceable :replacement-key 'speaker
+         :interruption-policy 'lane)))))
+
+(advice-add 'bibtex-kill-field :after #'emacsvox-bibtex--history)
+(advice-add 'bibtex-kill-entry :after #'emacsvox-bibtex--history)
+
+(declare-function emacsvox--present-yank "emacsvox-advice")
+(declare-function emacsvox--yank-text "emacsvox-advice")
+
+(emacsvox-bibtex--define-after-advice bibtex-yank
+  (emacsvox--present-yank nil 'bibtex))
+
+(emacsvox-bibtex--define-after-advice bibtex-yank-pop
+  (emacsvox--present-yank nil 'bibtex))
+
+(defun emacsvox-bibtex--fill-field (original &rest args)
+  "Read the field filled by ORIGINAL with ARGS and any source hint."
+  (let ((command ems--interactive-fn-name))
+    (if (not (and (memq command '(bibtex-pop-previous bibtex-pop-next))
+                  (ems-interactive-p command)))
+        (apply original args)
+      (emacsvox-bibtex--with-hint
+       original args 'bibtex-flash-head
+       (lambda (hint)
+         (let* ((bounds (save-match-data (bibtex-enclosing-field t)))
+                (text (emacsvox--yank-text (bibtex-start-of-name-in-field bounds)
+                                           (bibtex-end-of-text-in-field bounds))))
+           (require 'emacsvox-aural-provider-workflows)
+           (emacsvox-aural-submit
+            (if hint (concat text ". " hint) text)
+            :module 'bibtex :occasion 'state-change
+            :facts '(:role field :field-kind bibtex :events (object-changed))
+            :compatibility-actions (list (emacsvox-aural-compatibility-icon 'yank-object))
+            :delivery-policy 'replaceable :replacement-key 'speaker
+            :interruption-policy 'lane)))))))
+
+(advice-add 'bibtex-pop-previous :around #'emacsvox-bibtex--fill-field)
+(advice-add 'bibtex-pop-next :around #'emacsvox-bibtex--fill-field)
 
 (defun emacsvox-bibtex--summary-value (value start end)
   "Keep speech marks on the pieces of VALUE copied from START to END.
@@ -291,11 +357,9 @@ or prints the text through the key.  Only annotate that exact copy."
   (emacsvox-icon 'button)
   (emacsvox-speak-line))
 
-(dolist (target '(bibtex-empty-field bibtex-kill-field))
-  (eval
-   `(emacsvox-bibtex--define-after-advice ,target
-      (emacsvox-icon 'delete-object)
-      (emacsvox-speak-line))))
+(emacsvox-bibtex--define-after-advice bibtex-empty-field
+  (emacsvox-icon 'delete-object)
+  (emacsvox-speak-line))
 
 (emacsvox-bibtex--define-after-advice bibtex-clean-entry
   (emacsvox-icon 'task-done)
