@@ -1338,6 +1338,43 @@
                                           (:events (operation-failed)))))))
           (_ (should-not speech)))))))
 
+(ert-deftest emacsvox-expand-abbrev-reads-visible-results-and-redacts-records ()
+  "Use the visible replacement even beside a mark or on a marked shortcut."
+  (require 'abbrev)
+  (require 'emacsvox-test-speech)
+  (dolist (kind '(shortcut adjacent marked muted missed))
+    (ert-info ((symbol-name kind))
+      (with-temp-buffer
+        (setq-local voice-lock-mode t)
+        (let ((local-abbrev-table (make-abbrev-table))
+              (global-abbrev-table (make-abbrev-table))
+              (abbrev-suggest nil)
+              last-abbrev last-abbrev-text last-abbrev-location)
+          (unless (eq kind 'missed)
+            (define-abbrev local-abbrev-table "fr"
+              (concat "Red Pear "
+                      (pcase kind
+                        ('marked (propertize "Oranges" 'secret t))
+                        ('muted (propertize "Oranges" 'personality 'inaudible))
+                        (_ "Oranges")))))
+          (insert "Home " (if (eq kind 'shortcut) (propertize "fr" 'secret t) "fr"))
+          (save-excursion (insert " Fresh"))
+          (when (memq kind '(adjacent missed))
+            (overlay-put (make-overlay (point) (1+ (point)) nil t nil) 'secret t))
+          (let* ((out (emacsvox-test--command-output 'expand-abbrev))
+                 (wire (car out)))
+            (should-not (string-match-p "Home\\|Fresh" wire))
+            (if (eq kind 'missed)
+                (should (string-search "No abbreviation to expand" wire))
+              (should (equal "Home Red Pear Oranges Fresh" (buffer-string)))
+              (should (string-search "Red Pear" wire))
+              (pcase kind
+                ('marked
+                 (emacsvox-test--check-live-only out "Oranges")
+                 (should (string-search "Red Pear" (nth 2 out))))
+                ('muted (should-not (string-search "Oranges" wire)))
+                (_ (should (string-search "Oranges" wire)))))))))))
+
 (ert-deftest emacsvox-expand-abbrev-at-a-folded-heading ()
   "Read an expanded heading up to the start of its collapsed body."
   (require 'abbrev)

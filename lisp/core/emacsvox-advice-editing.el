@@ -1245,16 +1245,17 @@ and mark, which can leave point on either boundary."
   (if (not (ems-interactive-p 'expand-abbrev))
       (apply original arguments)
     (let ((start (save-excursion (backward-word 1) (point-marker)))
-          (protected (emacsvox-aural--masked-input-p))
+          (concealed (emacsvox-aural--concealed-input-p))
           (tick (buffer-chars-modified-tick)))
       (unwind-protect
           (let ((result (apply original arguments)))
             (when (and (eq (marker-buffer start) (current-buffer))
                        (not (and result (emacsvox-speak--password-edit
                                          (1- (point)) (point))))
-                       (not protected)
-                       (not (if result (emacsvox-aural--masked-input-p)
-                              (emacsvox-aural--protected-input-p))))
+                       ;; The result carries its own marks.  A refusal
+                       ;; names the operation without quoting the input.
+                       (not concealed)
+                       (not (emacsvox-aural--concealed-input-p)))
               (cond
                ((not result)
                 (emacsvox-aural-submit
