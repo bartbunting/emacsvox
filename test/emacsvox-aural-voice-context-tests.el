@@ -147,11 +147,12 @@
 
 (ert-deftest emacsvox-aural-voice-context-open-keeps-captured-source-position ()
   (emacsvox-test--with-voice-editor
-   (let ((source (generate-new-buffer " *voice-context-open*")) view
+   (let ((source (generate-new-buffer "Red Juniper.md")) view
          (rules (plist-get (emacsvox-test--voice-context-input '(base bolden)) :rules)))
      (unwind-protect
          (progn
            (switch-to-buffer source)
+           (setq-local header-line-format (propertize "Juniper" 'secret t))
            (insert (propertize "Heading" emacsvox-aural-facts-property '(:role heading)))
            (insert "\nOther line") (goto-char (point-min))
            (emacsvox-aural-voice-editor-open 'reading-owned 'bolden source)
@@ -167,6 +168,11 @@
            (should (eq (plist-get (plist-get emacsvox-aural-voice-context--input :facts) :role) 'heading))
            (should (equal (plist-get (emacsvox-aural-voice-context--current) :preset) 'bolden))
            (should-not callbacks)
+           (save-excursion
+             (goto-char (point-min))
+             (let ((title (buffer-substring (point-min) (line-end-position))))
+               (should (string-search "Juniper" title))
+               (should-not (string-search "Juniper" (emacsvox-aural--feedback-copy title)))))
            (with-current-buffer source (should (= (point) (point-max))))
            (with-current-buffer (marker-buffer emacsvox-aural-voice-context--origin)
              (emacsvox-aural-voice-editor-refresh))

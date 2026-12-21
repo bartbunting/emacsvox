@@ -217,6 +217,62 @@
     (with-current-buffer "*Emacsvox Aural*"
       (should (= (emacsvox-aural-inspection-call-in-source #'point) 1)))))
 
+(ert-deftest emacsvox-aural-tools-editor-and-help-keep-source-name-marks ()
+  "Read a buffer name live in the rule editor and Help and redact it in records."
+  (require 'emacsvox-test-speech)
+  (let ((speak (symbol-function 'tts-speak)))
+    (emacsvox-test--with-home-context
+      (setq emacsvox-aural-history-record-interface-presentations t)
+      (with-current-buffer source
+        (rename-buffer "Red Juniper.md" t)
+        (setq-local header-line-format (propertize "Juniper" 'secret t))
+        (setq-local emacsvox-aural-buffer-rules
+                    '((:id heading-voice :match (:role heading)
+                       :render (:content (:voice smoothen))))))
+      (let* ((name (format "*Aural Editor: buffer %s*" (buffer-name source)))
+             (other (generate-new-buffer name))
+             (editor (emacsvox-edit-aural-rules 'buffer nil source)))
+        (should-not (eq editor other))
+        (should (string-prefix-p name (buffer-name editor)))
+        (should-not (string-search "Juniper" (emacsvox-aural--feedback-buffer-name editor)))
+        (with-current-buffer editor
+          (goto-char (point-min))
+          (cl-letf (((symbol-function 'tts-speak) speak))
+            (dolist (key '(emacsvox-speak-line emacsvox-aural-editor--panel-speak))
+              (let ((out (emacsvox-test--command-output key)))
+                (should (string-search "Juniper" (car out)))
+                ;; The live plan references the editor buffer itself.
+                (dolist (record (cddr out))
+                  (should-not (string-search "Juniper" record))))))))
+      (emacsvox-aural-list-overrides source)
+      (with-current-buffer "*Aural Feedback Rules*"
+        (emacsvox-aural-overrides-describe))
+      (with-current-buffer (help-buffer)
+        (goto-char (point-min))
+        (search-forward "Red Juniper.md")
+        (cl-letf (((symbol-function 'tts-speak) speak))
+          (emacsvox-test--check-live-only
+           (emacsvox-test--command-output #'emacsvox-speak-line) "Juniper"))))))
+
+(ert-deftest emacsvox-aural-tools-lifetime-keeps-source-name-marks ()
+  "Keep source name marks in the confirmation of a buffer-local voice mapping."
+  (require 'emacsvox-test-speech)
+  (require 'emacsvox-aural-change-feedback)
+  (let ((speak (symbol-function 'tts-speak)))
+    (emacsvox-test--with-home-context
+      (setq emacsvox-aural-history-record-interface-presentations t)
+      (switch-to-buffer source)
+      (rename-buffer "Red Juniper.md" t)
+      (setq-local header-line-format (propertize "Juniper" 'secret t))
+      (put-text-property (point-min) (point-max) 'face 'font-lock-keyword-face)
+      (emacsvox-aural-change-feedback--remap-at-point)
+      (cl-letf (((symbol-function 'tts-speak) speak)
+                ((symbol-function 'completing-read)
+                 (lambda (&rest _) "Current buffer, until it is killed")))
+        (emacsvox-test--check-live-only
+         (emacsvox-test--command-output #'emacsvox-aural-change-feedback-lifetime)
+         "Juniper")))))
+
 (ert-deftest emacsvox-aural-tools-editor-reentry-keeps-buffer-owned-drafts ()
   "Reopening and renaming sources preserve separate buffer-scoped drafts."
   (emacsvox-test--with-home-context

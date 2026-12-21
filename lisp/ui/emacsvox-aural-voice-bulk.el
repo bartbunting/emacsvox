@@ -236,10 +236,13 @@
       (princ (format "\nSource: %s\nDestination: %s\nAffected descendants: %s\n"
                      (plist-get context :source) (plist-get context :destination) (or impact "none")))
       (when row
-        (princ (format "\n%s — known uses: %s\nOriginal choices:\n%S\nProposed choices:\n%S\n"
-                       name (or (emacsvox-aural-voice-palettes--known-uses name) "none")
-                       (plist-get (plist-get row :original) :choices)
-                       (plist-get (plist-get row :proposed) :choices))))
+        (let ((uses (emacsvox-aural-voice-palettes--known-uses name)))
+          (with-current-buffer standard-output
+            (insert (format "\n%s — known uses: " name)
+                    (if uses (concat "(" (string-join uses " ") ")") "none")
+                    (format "\nOriginal choices:\n%S\nProposed choices:\n%S\n"
+                            (plist-get (plist-get row :original) :choices)
+                            (plist-get (plist-get row :proposed) :choices))))))
       (when-let* ((result (plist-get context :preview-result)))
         (princ (concat "\n" (emacsvox-aural-voice-editor--preview-status result) "\n")))
       (when-let* ((proposal (emacsvox-aural-voice-draft-proposal (plist-get context :draft))))

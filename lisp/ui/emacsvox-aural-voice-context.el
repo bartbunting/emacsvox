@@ -177,7 +177,9 @@ Keep requested nil distinct from the ACSS transport's no-reset behavior."
          (field (get-text-property (point) 'voice-field))
          (inhibit-read-only t))
     (erase-buffer)
-    (insert (format "Voice in captured context — %s\n" (buffer-name (plist-get emacsvox-aural-voice-context--input :source))))
+    (insert (format "Voice in captured context — %s\n"
+                    (emacsvox-aural--spoken-buffer-name
+                     (plist-get emacsvox-aural-voice-context--input :source))))
     (insert "Simulation using captured facts and rules; not a report of current playback.\nVoice only: cues and spatial placement are omitted. Temporary routes are excluded.\n")
     (insert (format "Base preset: %s. Matching rules: %s.\n"
                     (or (plist-get result :preset) "adapter default") (plist-get result :matched)))

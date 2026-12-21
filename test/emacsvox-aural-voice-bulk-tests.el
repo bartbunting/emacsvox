@@ -31,6 +31,43 @@
   (emacsvox-aural-voice-bulk--open 'reading-owned (if copy 'bulk-copy 'reading-owned)
                                  emacsvox-test--bulk-selector "English US plus Max" (current-buffer)))
 
+(ert-deftest emacsvox-aural-voice-bulk-known-uses-keep-buffer-name-marks ()
+  "Preserve selected parts of a source name in both voice usage reports."
+  (require 'emacsvox-test-speech)
+  (let ((speak (symbol-function 'tts-speak))
+        (emacsvox-aural-history-record-interface-presentations t))
+    (emacsvox-test--with-bulk
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (rename-buffer "Red Juniper.md" t)
+          (setq-local header-line-format (propertize "Juniper" 'secret t))
+          (setq-local emacsvox-aural-buffer-rules
+                      '((:id heading-voice :match (:role heading)
+                         :render (:content (:voice voice-bolden)))))
+          (setq-local voice-setup-local-map (make-hash-table :test #'eq))
+          (puthash 'fixture-face 'voice-bolden voice-setup-local-map)
+          (let ((source (current-buffer)))
+            (cl-flet ((review ()
+                        (with-current-buffer (help-buffer)
+                          (goto-char (point-min))
+                          (dotimes (_ 2)
+                            (search-forward "Red Juniper.md")
+                            (cl-letf (((symbol-function 'tts-speak) speak))
+                              (emacsvox-test--check-live-only
+                               (emacsvox-test--command-output #'emacsvox-speak-line)
+                               "Juniper"))))))
+              (emacsvox-aural-voice-palettes-where-used 'source-base 'bolden)
+              (review)
+              (switch-to-buffer source)
+              (emacsvox-test--bulk-open)
+              (goto-char (point-min))
+              (while (and (not (eobp)) (not (eq (tabulated-list-get-id) 'bolden)))
+                (forward-line))
+              (should (eq (tabulated-list-get-id) 'bolden))
+              (emacsvox-aural-voice-bulk-details)
+              (review))))))))
+
 (ert-deftest emacsvox-aural-voice-bulk-promotes-first-match-with-complete-tuning ()
   (let* ((native (emacsvox-test--native-choices))
          (before (append (list (car (last native))) (butlast native)))

@@ -868,7 +868,7 @@
     ('session "this Emacs session, across matching buffers")
     ('buffer (format "all matching items in buffer %s, until it is killed"
                      (if-let* ((source (emacsvox-aural-change-feedback--source)))
-                         (buffer-name source) "that has been killed")))
+                         (emacsvox-aural--spoken-buffer-name source) "that has been killed")))
     (_ "not chosen")))
 
 (defun emacsvox-aural-change-feedback--summary ()
