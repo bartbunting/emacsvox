@@ -36,8 +36,8 @@
      :after emacsvox--advice-widget-beginning-of-line-after)
     (widget-end-of-line
      :after emacsvox--advice-widget-end-of-line-after)
-    (widget-forward :after emacsvox--advice-widget-forward-after)
-    (widget-backward :after emacsvox--advice-widget-backward-after)
+    (widget-forward :around emacsvox--advice-widget-forward-around)
+    (widget-backward :around emacsvox--advice-widget-backward-around)
     (widget-kill-line :around emacsvox--advice-widget-kill-line-around)
     (widget-setup :after emacsvox--advice-widget-setup-after))
   "Directly migrated Widget motion and setup advice.")
@@ -99,8 +99,8 @@
                (lambda (icon) (push (list 'icon icon) events)))
               ((symbol-function 'emacsvox-widget--present)
                (lambda (widget cue) (push (list 'summary widget cue) events))))
-      (emacsvox--advice-widget-backward-after)
-      (emacsvox--advice-widget-forward-after))
+      (emacsvox--advice-widget-backward-around #'ignore)
+      (emacsvox--advice-widget-forward-around #'ignore))
     (should
      (equal
       (nreverse events)
@@ -680,6 +680,71 @@
             (emacsvox-test--check-live-only out "Oranges"))
           (should-not (string-search "Oranges" (current-message))))
         (should (equal "Blue Oranges Jam" (widget-value note)))))))
+
+(ert-deftest emacsvox-widget-only-target-and-explicit-help ()
+  "Give a single explanation when there is nowhere else to go."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (use-local-map widget-keymap)
+      (widget-insert "Fruit\n")
+      (let ((w (widget-create 'editable-field :tag "Colour" :value "Red"
+                              :help-echo (concat "Mix " (propertize "Oranges" 'secret t)))))
+        (widget-setup)
+        (goto-char (1+ (widget-field-start w)))
+        (dolist (enabled '(nil t))
+          (setq-local emacsvox-speak-messages enabled)
+          (dolist (cmd '(widget-forward widget-backward))
+            (let* ((out (emacsvox-test--command-output cmd))
+                   (wire (car out)))
+              (should (eq (widget-at) w))
+              (should (string-search "Only one field or button" wire))
+              (should (string-search "Red" wire))
+              (should-not (string-match-p "/item\\.\\|Only one tabable" wire))
+              (emacsvox-test--check-live-only out "Oranges")))
+          (dolist (key '("M-h" "M-p"))
+            (dotimes (_ 2)
+              (let* ((out (emacsvox-test--command-output (key-binding (kbd key))))
+                     (wire (car out)))
+                (if (equal key "M-p")
+                    (should (string-search "has no parent" wire))
+                  (should (string-search "Mix" wire))
+                  (emacsvox-test--check-live-only out "Oranges")
+                  (should-not (string-search "Oranges" (or (current-message) ""))))
+                (should (eq enabled emacsvox-speak-messages))))))))))
+
+(defvar emacsvox-test--widget-hints 0)
+
+(defun emacsvox-test--widget-hint (_)
+  "Return a changing widget hint, including a muted word and a recording mark."
+  (concat (if (= (cl-incf emacsvox-test--widget-hints) 1) "First " "Repeated ")
+          (propertize "Oranges" 'secret t) " " (propertize "Lemons" 'personality 'inaudible)))
+
+(ert-deftest emacsvox-widget-movement-uses-the-original-help-answer ()
+  "Both directions use the hint that Emacs already computed, even for a closure."
+  (dolist (hint (list #'emacsvox-test--widget-hint
+                      (lambda (w) (emacsvox-test--widget-hint w))))
+    (with-temp-buffer
+      (use-local-map widget-keymap)
+      (setq-local voice-lock-mode t)
+      (let ((emacsvox-speak-messages nil)
+            (first (widget-create 'editable-field :tag "Size" :value "Small"))
+            (middle (widget-create 'editable-field :tag "Colour" :value "Red" :help-echo hint))
+            (last (widget-create 'editable-field :tag "Shape" :value "Round")))
+        (widget-setup)
+        (dolist (command '(widget-forward widget-backward))
+          (goto-char (widget-field-start (if (eq command 'widget-forward) first last)))
+          (let* ((emacsvox-test--widget-hints 0)
+                 (out (emacsvox-test--command-output command))
+                 (wire (car out)))
+            (should (eq (widget-at) middle))
+            (should (= 1 emacsvox-test--widget-hints))
+            (should (string-search "Colour" wire))
+            (should (string-search "First" wire))
+            (should (string-search "Red" wire))
+            (should-not (string-match-p "Lemons\\|Repeated" wire))
+            (emacsvox-test--check-live-only out "Oranges")))))))
 
 (ert-deftest emacsvox-widget-help-reads-literal-and-computed-descriptions ()
   "Use the widget Help key, including descriptions computed on demand."
