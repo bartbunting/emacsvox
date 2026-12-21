@@ -9,6 +9,7 @@
 (require 'emacsvox-test-speech)
 (require 'consult-compile)
 (require 'consult-register)
+(require 'consult-xref)
 (require 'recentf)
 (require 'bookmark)
 (load (expand-file-name "../lisp/integrations/emacsvox-consult.el"
@@ -317,6 +318,64 @@ the choice, even when a timer runs during a later command."
             (if public
                 (should (string-search "Oranges" (car out)))
               (emacsvox-test--check-live-only out "Oranges"))))))))
+
+(ert-deftest emacsvox-consult-xref-choices-follow-open-source-lines ()
+  "Retain the marks of one line split between hits, even outside a narrowing."
+  (ert-with-temp-directory dir
+    (with-temp-buffer
+      (let* ((file (expand-file-name "Orchard.txt" dir))
+             (other (expand-file-name "Missing.txt" dir))
+             (buffer-file-name file)
+             (items (list (xref-make-match "Apple Pear " (xref-make-file-location file 2 0) 5)
+                          (xref-make-match "Apple Plum" (xref-make-file-location file 2 11) 5)
+                          (xref-make "Berry" (xref-make-file-location other 1 0))))
+             (consult-xref--fetcher (lambda () items)))
+        (insert "Start\nApple Pear Apple Plum\n")
+        (goto-char (point-min))
+        (search-forward "Pear")
+        (overlay-put (make-overlay (- (point) 4) (point)) 'secret t)
+        (overlay-put (make-overlay 7 11) 'invisible t)
+        (search-forward "Plum")
+        (put-text-property (- (point) 4) (point) 'personality 'inaudible)
+        (narrow-to-region 1 6)
+        (goto-char 3)
+        (set-buffer-modified-p nil)
+        (with-temp-buffer
+          (pcase-let ((`(,first ,second ,third) (consult-xref--candidates)))
+            (should (eq (car items) (get-text-property 0 'consult-xref first)))
+            (should (string-suffix-p "Apple Pear " first))
+            (should (string-suffix-p "Apple Plum" second))
+            (should (string-suffix-p "Berry" third))
+            (should-not (get-file-buffer other))
+            (insert first " " second)
+            (goto-char 1)
+            (let* ((voice-lock-mode t)
+                   (out (emacsvox-test--command-output #'emacsvox-speak-line)))
+              (emacsvox-test--check-live-only out "Pear")
+              (should (string-search "Orchard" (car out)))
+              (should (string-search "Apple" (car out)))
+              (should-not (string-search "Plum" (car out))))))
+        (should (= 3 (point)))
+        (should (= 6 (point-max)))
+        (should-not (buffer-modified-p))))))
+
+(ert-deftest emacsvox-consult-xref-match-before-restoring-voices ()
+  "Respect an existing mute, and skip stale or incomplete summaries."
+  (with-temp-buffer
+    (insert (propertize "Blue" 'personality 'voice-animate) " "
+            (propertize "Jam" 'personality 'inaudible))
+    (let* ((location (xref-make-buffer-location (current-buffer) 2))
+           (items (mapcar (lambda (text) (xref-make text location))
+                          (list "Blue Jam" (concat (propertize "Blue" 'personality 'inaudible) " Jam")
+                                "Blue Red" "Blue")))
+           (consult-xref--fetcher (lambda () items)))
+      (pcase-let ((`(,ordinary ,muted ,stale ,short) (consult-xref--candidates)))
+        (should (eq 'voice-animate (get-text-property (string-search "Blue" ordinary)
+                                                      'personality ordinary)))
+        (should (eq 'inaudible (get-text-property (string-search "Blue" muted)
+                                                   'personality muted)))
+        (dolist (choice (list stale short))
+          (should-not (text-property-not-all 0 (length choice) 'personality nil choice)))))))
 
 (ert-deftest emacsvox-consult-grep-choices-follow-verified-open-lines ()
   "Keep voices and redaction on matching rows, including truncated context."

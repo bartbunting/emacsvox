@@ -58,10 +58,19 @@ matches usually arrive in order, so resume from the last line."
                  (<= (point-min) pos (point-max)))
         (goto-char pos)))))
 
-(defun emacsvox-xref--source-line (location files)
-  "Return speech marks and voices for a line in an open buffer.
+(defun emacsvox-xref--open-files ()
+  "Index open files and the last source line checked in each."
+  (let ((files (make-hash-table :test #'equal)))
+    (dolist (buffer (buffer-list))
+      (when-let* ((file (buffer-file-name buffer)))
+        (puthash file (list buffer 1 1) files)))
+    files))
+
+(defun emacsvox-xref--source-line (location files &optional reader)
+  "Return the marked source line for LOCATION in an open buffer.
 LOCATION can name a buffer directly or a file in FILES.  Never ask a
-backend to visit a location just to read a results list."
+backend to visit a location just to read a results list.  When given,
+call READER with the line bounds in that buffer to prepare the result."
   (let* ((file (and (xref-file-location-p location)
                     (gethash (xref-file-location-file location) files)))
          (source (if file (car file)
@@ -78,14 +87,11 @@ backend to visit a location just to read a results list."
                           (text-property-not-all beg end 'emacsvox-aural--password-source nil)
                           (text-property-not-all beg end 'secret nil)
                           (cl-some (lambda (ov) (overlay-get ov 'secret)) (overlays-in beg end)))
-                  (emacsvox-aural-source-substring beg end))))))))))
+                  (funcall (or reader #'emacsvox-aural-source-substring) beg end))))))))))
 
 (defun emacsvox-xref--protect-results ()
   "Keep explicit source marks on matching Xref rows, leaving folds local."
-  (let ((files (make-hash-table :test #'equal)) (inhibit-field-text-motion t))
-    (dolist (buffer (buffer-list))
-      (when-let* ((file (buffer-file-name buffer)))
-        (puthash file (list buffer 1 1) files)))
+  (let ((files (emacsvox-xref--open-files)) (inhibit-field-text-motion t))
     (save-excursion
       (goto-char (point-min))
       (while (not (eobp))

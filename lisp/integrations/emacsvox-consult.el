@@ -39,7 +39,7 @@
 
 ;;   Required modules
 
-(eval-when-compile  (require 'cl-lib))
+(eval-when-compile (require 'cl-lib) (require 'xref))
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-source)
 (require 'emacsvox-aural-submission)
@@ -117,6 +117,11 @@ to distinguish duplicate lines.  The choice has its own visibility."
       (let* ((line (substring choice 0 len))
              (copy (emacsvox-advice-completion--typed-text line start end)))
         (if (eq copy line) choice
+          ;; A voice in the document must not override a mute on a choice.
+          (pcase-dolist (`(,from ,to ,props) (object-intervals line))
+            (when-let* ((voice (plist-get props 'personality))
+                        ((emacsvox-aural-voice-inaudible-p voice)))
+              (put-text-property from to 'personality voice copy)))
           (concat (emacsvox--text-for-insertion copy) (substring choice len)))))))
 
 (defun emacsvox-consult--marked-buffer-p ()
@@ -205,6 +210,67 @@ filename property since a name can itself contain a colon or a dash."
      formatter
      (consult--async-transform
       (lambda (rows) (emacsvox-consult--grep-rows rows base))))))
+
+(declare-function xref-item-location "xref")
+(declare-function xref-item-summary "xref")
+(declare-function emacsvox-xref--open-files "emacsvox-xref")
+(declare-function emacsvox-xref--source-line "emacsvox-xref")
+
+(defun emacsvox-consult--xref-key (choice)
+  "Identify the file and source line of an Xref CHOICE."
+  (when-let* ((item (get-text-property 0 'consult-xref choice))
+              (location (xref-item-location item))
+              ((xref-file-location-p location)))
+    (cons (xref-file-location-file location) (xref-file-location-line location))))
+
+(defun emacsvox-consult--xref-row (first rest start end)
+  "Match the choices from FIRST up to REST against START to END.
+Consecutive hits on one line can supply a piece each.  Other
+backends repeat the whole line for each hit."
+  (let* ((pos start)
+         (pieces
+          (and (not (eq (cdr first) rest))
+               (equal (buffer-substring-no-properties start end)
+                      (cl-loop for tail on first until (eq tail rest)
+                               concat (xref-item-summary
+                                       (get-text-property 0 'consult-xref (car tail))))))))
+    (while (not (eq first rest))
+      (let* ((choice (car first))
+             (item (get-text-property 0 'consult-xref choice))
+             (summary (xref-item-summary item))
+             (size (length summary))
+             (beg (if (= size (- end start)) start pos)))
+        (when (and (or pieces (= size (- end start))) (string-suffix-p summary choice))
+          (let* ((offset (- (length choice) size))
+                 (line (substring choice offset))
+                 (copy (emacsvox-consult--line-choice line beg (+ beg size))))
+            (unless (eq copy line)
+              (setcar first (concat (substring choice 0 offset) copy)))))
+        (setq pos (+ beg size) first (cdr first))))))
+
+(defun emacsvox-consult--xref-choices (choices)
+  "Keep current marks on Xref CHOICES matching an open source line."
+  (let ((files (emacsvox-xref--open-files)) (inhibit-field-text-motion t)
+        (rest choices))
+    (while rest
+      (let* ((first rest)
+             (item (get-text-property 0 'consult-xref (car first)))
+             (key (emacsvox-consult--xref-key (car first))))
+        (setq rest (cdr rest))
+        (while (and key rest (equal key (emacsvox-consult--xref-key (car rest))))
+          (setq rest (cdr rest)))
+        (when item
+          (emacsvox-xref--source-line
+           (xref-item-location item) files
+           (lambda (start end)
+             (emacsvox-consult--xref-row first rest start end)))))))
+  choices)
+
+(with-eval-after-load 'consult-xref
+  (when (fboundp 'consult-xref--candidates)
+    (require 'emacsvox-xref)
+    (advice-add 'consult-xref--candidates :filter-return #'emacsvox-consult--xref-choices
+                '((name . emacsvox)))))
 
 (defun emacsvox-consult--diagnostics (choices)
   "Keep the marks from each compilation message on its entry in CHOICES."
