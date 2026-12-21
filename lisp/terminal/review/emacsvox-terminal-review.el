@@ -60,6 +60,9 @@
 (defvar-local emacsvox-terminal-review--status nil
   "Immutable terminal status copied for this review buffer.")
 
+(defvar-local emacsvox-terminal-review--results nil
+  "Command results retained in the active shell when the screen was frozen.")
+
 (defvar-local emacsvox-terminal-review--selection nil
   "Visible Vim selection rows copied when opening this review.")
 

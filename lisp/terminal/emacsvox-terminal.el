@@ -37,7 +37,7 @@
 
 (require 'emacsvox-terminal-process)
 (require 'emacsvox-terminal-input)
-(require 'emacsvox-terminal-review-mode)
+(require 'emacsvox-terminal-result-review)
 
 (defun emacsvox-terminal--before-command ()
   "Cancel pending feedback on an explicit Stop in this terminal.
@@ -232,6 +232,7 @@ use the same protected text, including when inspecting scrollback."
 (define-key emacsvox-eat-review-map (kbd "a") #'emacsvox-eat-select-application-profile)
 (define-key emacsvox-eat-review-map (kbd "b") #'emacsvox-eat-speak-active-area)
 (define-key emacsvox-eat-review-map (kbd "e") #'emacsvox-eat-explain-speech)
+(define-key emacsvox-eat-review-map (kbd "o") #'emacsvox-terminal-review-output)
 (define-key emacsvox-eat-review-map (kbd "w") #'emacsvox-eat-describe-layout)
 (define-key emacsvox-eat-review-map (kbd "z") #'emacsvox-eat-toggle-interpretation-pause)
 (define-key emacsvox-eat-review-map (kbd "x") #'emacsvox-eat-speak-vim-selection)

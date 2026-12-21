@@ -43,6 +43,7 @@
     (should (and path (file-in-directory-p path dir) (string-suffix-p ".elc" path))))
   (should (equal (emacsvox-terminal--name) (if (eq package 'eat) "EAT" "Ghostel")))
   (should (eq (key-binding (kbd "C-e q w")) 'emacsvox-eat-describe-layout))
+  (should (eq (key-binding (kbd "C-e q o")) 'emacsvox-terminal-review-output))
   (setq-local emacsvox-eat-prompt-feedback 'text))
 
 (defun emacsvox-terminal-test--paint (text)

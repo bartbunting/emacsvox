@@ -350,6 +350,7 @@ terminal/core/emacsvox-terminal-process.elc \
 terminal/review/emacsvox-terminal-explanation.elc \
 terminal/review/emacsvox-terminal-review.elc \
 terminal/review/emacsvox-terminal-review-mode.elc \
+terminal/review/emacsvox-terminal-result-review.elc \
 terminal/emacsvox-terminal.elc \
 terminal/adapters/eat/emacsvox-eat-hooks.elc \
 terminal/adapters/eat/emacsvox-eat-input.elc \
@@ -699,8 +700,10 @@ terminal/emacsvox-terminal-settings.elc
 terminal/review/emacsvox-terminal-review.elc: terminal/emacsvox-terminal-commands.elc \
 terminal/review/emacsvox-terminal-explanation.elc
 terminal/review/emacsvox-terminal-review-mode.elc: terminal/review/emacsvox-terminal-review.elc
+terminal/review/emacsvox-terminal-result-review.elc: terminal/review/emacsvox-terminal-review-mode.elc \
+terminal/output/emacsvox-terminal-results.elc
 terminal/emacsvox-terminal.elc: terminal/core/emacsvox-terminal-process.elc \
-terminal/input/emacsvox-terminal-input.elc terminal/review/emacsvox-terminal-review-mode.elc \
+terminal/input/emacsvox-terminal-input.elc terminal/review/emacsvox-terminal-result-review.elc \
 terminal/readers/editors/emacsvox-terminal-editor.elc
 terminal/adapters/eat/emacsvox-eat-hooks.elc: terminal/emacsvox-terminal.elc \
 terminal/adapters/eat/emacsvox-eat-display.elc

@@ -41,6 +41,11 @@
 (defvar-local emacsvox-terminal-review--navigation-delivery-key nil
   "Replacement key used to interrupt stale frozen-row announcements.")
 
+(defun emacsvox-terminal-review--attach (source key)
+  "Connect the review to SOURCE and use KEY for its movement announcements."
+  (setq-local emacsvox-terminal-review--source-buffer source
+              emacsvox-terminal-review--navigation-delivery-key key))
+
 (defun emacsvox-terminal-review--forget-source ()
   "Clear the source terminal's reference when this review buffer is killed."
   (let ((source emacsvox-terminal-review--source-buffer)
@@ -515,6 +520,7 @@ The command never captures mutable live terminal-buffer text."
              emacsvox-terminal--last-completion-output))
            (focus (emacsvox-terminal--freeze-focus emacsvox-terminal--screen-snapshot emacsvox-terminal--last-likely-focus))
            (status (emacsvox-terminal-review--copy-data (emacsvox-terminal--review-status)))
+           (results (emacsvox-terminal--result-views))
            (selection (emacsvox-terminal--profile-selection))
            (metadata
             (emacsvox-terminal-review--copy-data
@@ -524,8 +530,8 @@ The command never captures mutable live terminal-buffer text."
            (buffer (emacsvox-terminal--review-buffer-for-source)))
       (with-current-buffer buffer
         (emacsvox-eat-review-mode)
-        (setq-local emacsvox-terminal-review--source-buffer source
-                    emacsvox-terminal-review--terminal-name name
+        (emacsvox-terminal-review--attach source navigation-delivery-key)
+        (setq-local emacsvox-terminal-review--terminal-name name
                     mode-name (concat name "-Review")
                     emacsvox-terminal-review--snapshot snapshot
                     emacsvox-terminal-review--active-area active
@@ -533,10 +539,9 @@ The command never captures mutable live terminal-buffer text."
                     emacsvox-terminal-review--completion completion
                     emacsvox-terminal-review--focus focus
                     emacsvox-terminal-review--status status
+                    emacsvox-terminal-review--results results
                     emacsvox-terminal-review--selection selection
-                    emacsvox-terminal-review--metadata metadata
-                    emacsvox-terminal-review--navigation-delivery-key
-                    navigation-delivery-key)
+                    emacsvox-terminal-review--metadata metadata)
         (emacsvox-terminal-review--render 'screen)
         (emacsvox-terminal-review--goto-row
          (or (plist-get placement :row) (plist-get snapshot :cursor-row) 0)))

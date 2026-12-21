@@ -627,6 +627,7 @@
            '(("l" . emacsvox-eat-speak-current-row)
              ("b" . emacsvox-eat-speak-active-area)
              ("e" . emacsvox-eat-explain-speech)
+             ("o" . emacsvox-terminal-review-output)
              ("w" . emacsvox-eat-describe-layout)
              ("z" . emacsvox-eat-toggle-interpretation-pause)
              ("d" . emacsvox-eat-speak-last-change)

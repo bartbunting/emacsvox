@@ -401,20 +401,31 @@ an artificial blank row for review before it draws anything."
 (defvar-local emacsvox-terminal--review-buffer nil
   "Read-only buffer holding this terminal's explicitly frozen screen review.")
 
-(defun emacsvox-terminal--review-buffer-for-source ()
-  "Find or create the frozen review belonging to this terminal."
-  (unless (buffer-live-p emacsvox-terminal--review-buffer)
-    (setq emacsvox-terminal--review-buffer
-          (generate-new-buffer (format "*%s Review: %s*" (emacsvox-terminal--name) (buffer-name)))))
-  emacsvox-terminal--review-buffer)
+(defvar-local emacsvox-terminal--output-review-buffer nil
+  "Read-only buffer holding this terminal's frozen command output.")
+
+(defun emacsvox-terminal--review-buffer-for-source (&optional output)
+  "Find or create this terminal's screen review or OUTPUT browser."
+  (let ((buffer (if output emacsvox-terminal--output-review-buffer emacsvox-terminal--review-buffer)))
+    (if (buffer-live-p buffer) buffer
+      (let ((new (generate-new-buffer
+                  (format "*%s %s: %s*" (emacsvox-terminal--name) (if output "Output" "Review") (buffer-name)))))
+        (if output (setq emacsvox-terminal--output-review-buffer new)
+          (setq emacsvox-terminal--review-buffer new))))))
 
 (defun emacsvox-terminal--kill-review-buffer (&optional closing)
-  "Release and kill this terminal's review when its display is discarded.
+  "Release and kill this terminal's reviews when its display is discarded.
 If CLOSING is already being killed, detach just that review."
-  (when (or (not closing) (eq closing emacsvox-terminal--review-buffer))
-    (let ((review emacsvox-terminal--review-buffer))
-      (setq emacsvox-terminal--review-buffer nil)
-      (when (and (not closing) (buffer-live-p review)) (kill-buffer review)))))
+  (let (buffers)
+    (when (or (not closing) (eq closing emacsvox-terminal--review-buffer))
+      (push emacsvox-terminal--review-buffer buffers)
+      (setq emacsvox-terminal--review-buffer nil))
+    (when (or (not closing) (eq closing emacsvox-terminal--output-review-buffer))
+      (push emacsvox-terminal--output-review-buffer buffers)
+      (setq emacsvox-terminal--output-review-buffer nil))
+    (unless closing
+      (dolist (review buffers)
+        (when (buffer-live-p review) (kill-buffer review))))))
 
 (provide 'emacsvox-terminal-capture)
 ;;; emacsvox-terminal-capture.el ends here

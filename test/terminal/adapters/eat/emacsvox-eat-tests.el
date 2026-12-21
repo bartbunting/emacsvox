@@ -37,6 +37,7 @@
 (require 'emacsvox-terminal-render-tests)
 (require 'emacsvox-terminal-results-tests)
 (require 'emacsvox-terminal-review-tests)
+(require 'emacsvox-terminal-result-review-tests)
 (require 'emacsvox-terminal-scheduler-tests)
 
 (provide 'emacsvox-eat-tests)
