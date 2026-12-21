@@ -35,6 +35,7 @@
 ;;; Code:
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
+(require 'emacsvox-advice-editing)
 (require 'cursor-sensor)
 (require 'ses)
 
@@ -71,14 +72,65 @@
    (car (ses-sym-rowcol cell-name))
    (cdr (ses-sym-rowcol cell-name))))
 
+(defun emacsvox-ses--print-range (name)
+  "Find NAME in the print area, excluding the space or newline between cells."
+  (let ((coord (ses-sym-rowcol name)))
+    (save-excursion
+      (ses-goto-print (car coord) (cdr coord))
+      (when (eq name (emacsvox-ses-current-cell-symbol))
+        (cons (point) (1- (next-single-property-change
+                           (point) 'cursor-intangible nil (point-max))))))))
+
+(defun emacsvox-ses--marked-value-p (value)
+  "Return non-nil if VALUE carries a speech mark SES removes on printing."
+  (and (stringp value)
+       (or (text-property-not-all 0 (length value) 'personality nil value)
+           (emacsvox-aural--marked-string-p value))))
+
+(defun emacsvox--advice-ses-print-cell-after (row col)
+  "Restore speech marks in the printed cell at ROW and COL."
+  (let ((value (ses-cell-value row col)))
+    (when (emacsvox-ses--marked-value-p value)
+      (when-let* ((range (emacsvox-ses--print-range (ses-cell-symbol row col))))
+        (with-silent-modifications
+          (emacsvox--mark-printed-value (car range) (cdr range) value))))))
+
+(advice-add 'ses-print-cell :after #'emacsvox--advice-ses-print-cell-after)
+
+(defun emacsvox--advice-ses-setup-after ()
+  "Retain speech marks when SES rebuilds its read-only print area."
+  (let ((pos (point-min)) name)
+    (with-silent-modifications
+      (while (setq name (get-text-property pos 'cursor-intangible))
+        (let ((end (next-single-property-change pos 'cursor-intangible nil (point-max)))
+              (value (symbol-value name)))
+          (when (emacsvox-ses--marked-value-p value)
+            (emacsvox--mark-printed-value pos (1- end) value))
+          (setq pos end))))))
+
+(advice-add 'ses-setup :after #'emacsvox--advice-ses-setup-after)
+
 ;;;  emacsvox ses summarizers 
+
+(defun emacsvox-ses--value-text (name)
+  "Read NAME's complete value with the printed cell's voices and marks."
+  (let* ((value (format "%s" (emacsvox-ses-get-cell-value-by-name name)))
+         (range (emacsvox-ses--print-range name)))
+    (or (when range
+          (let* ((printed (emacsvox-aural-source-substring (car range) (cdr range)))
+                 (start (string-search value printed)))
+            (cond
+             (start (substring printed start (+ start (length value))))
+             ;; A number or custom print format can change the spelling.
+             ((emacsvox-aural--marked-string-p printed)
+              (propertize value 'emacsvox-aural--password-source t)))))
+        value)))
 
 (defun emacsvox-ses--present (cell-name &optional icon)
   "Read CELL-NAME and its value with an optional ICON."
   (if (not (and (derived-mode-p 'ses-mode) (ses-is-cell-sym-p cell-name)))
       (message "No cell here")
-    (let ((text (format "%s: %s" cell-name
-                        (emacsvox-ses-get-cell-value-by-name cell-name))))
+    (let ((text (format "%s: %s" cell-name (emacsvox-ses--value-text cell-name))))
       (if icon
           (emacsvox-aural-submit
            text :module 'ses

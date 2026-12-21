@@ -29,6 +29,47 @@
   (ses-goto-print 0 0)
   (ses-set-curcell))
 
+(ert-deftest emacsvox-ses-printed-cells-keep-their-own-speech-marks ()
+  "Line reading follows marked and muted values after a print or reload."
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-ses-test--sheet)
+      (let ((saved (save-restriction (widen) (buffer-substring-no-properties
+                                              (point-min) (point-max)))))
+        (dotimes (reload 2)
+          (when (= reload 1)
+            (ses-cleanup)
+            (erase-buffer)
+            (insert saved)
+            (set-buffer-modified-p nil)
+            (ses-mode)
+            (setq-local voice-lock-mode t)
+            (should-not (buffer-modified-p)))
+          (ses-goto-print 0 0)
+          (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+            (emacsvox-test--check-live-only out "Pears")
+            (should (string-search "11" (car out)))
+            (should-not (string-search "Lime" (car out))))
+          (should (equal saved (save-restriction
+                                 (widen) (buffer-substring-no-properties
+                                          (point-min) (point-max))))))))))
+
+(ert-deftest emacsvox-ses-cell-summary-respects-printed-overlays ()
+  "Keep a visible marked word out of records and a muted one out of speech."
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-ses-test--sheet)
+      (ses-cell-set-formula 0 0 "FigJam")
+      (ses-command-hook)
+      (ses-goto-print 0 0)
+      (save-excursion
+        (search-forward "FigJam")
+        (overlay-put (make-overlay (- (point) 6) (- (point) 3)) 'secret t)
+        (overlay-put (make-overlay (- (point) 3) (point)) 'personality 'inaudible))
+      (let ((out (emacsvox-test--command-output #'emacsvox-ses-summarize-current-cell)))
+        (emacsvox-test--check-live-only out "Fig")
+        (should-not (string-search "Jam" (car out)))))))
+
 (ert-deftest emacsvox-ses-tab-reads-the-cell-after-redisplay ()
   "Read the cell selected by SES, once.  A zero count makes no move."
   (skip-unless (display-graphic-p))
