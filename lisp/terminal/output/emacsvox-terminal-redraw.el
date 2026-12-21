@@ -39,11 +39,10 @@
 (defun emacsvox-terminal--restore-boundary (limit)
   "Recover a displaced marker before LIMIT only if its preceding text matches."
   (when-let* ((saved emacsvox-terminal--redraw-boundary)
-              ((eq (car saved) emacsvox-terminal--output-frontier))
-              (end (nth 1 saved))
+              ((eq (emacsvox-terminal--boundary-marker saved) emacsvox-terminal--output-frontier))
+              (end (emacsvox-terminal--boundary-position saved))
               ((< emacsvox-terminal--output-frontier end))
-              ((<= end limit))
-              ((equal (nth 2 saved) (emacsvox-terminal--boundary-fingerprint end))))
+              ((emacsvox-terminal--verified-boundary saved end limit)))
     (emacsvox-terminal--anchor end)))
 
 (defun emacsvox-terminal--skip-marked-input (limit marked-p)

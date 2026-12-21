@@ -49,8 +49,13 @@
 (defvar-local emacsvox-terminal--output-frontier nil
   "Owned marker at the first unfinished rendered output row.")
 
+(cl-defstruct (emacsvox-terminal--boundary (:constructor emacsvox-terminal--make-boundary) (:copier nil))
+  "A borrowed MARKER, its saved POSITION and a fingerprint of preceding text.
+Speech and command review can advance independently across the same redraw."
+  marker position proof)
+
 (defvar-local emacsvox-terminal--redraw-boundary nil
-  "Marker, position and fingerprint of the last consumed output boundary.")
+  "Last rendered boundary consumed by automatic feedback.")
 
 (defvar-local emacsvox-terminal--interrupted-row nil
   "Marker at the first cell of a row partly drawn before speech resumed.")
@@ -81,15 +86,27 @@ The value `protected' also excludes delayed echo from screen observation.")
   "Identify up to 512 characters before POSITION without retaining text."
   (secure-hash 'sha256 (current-buffer) (max (point-min) (- position 512)) position t))
 
+(defun emacsvox-terminal--capture-boundary (marker)
+  "Record the position and preceding context of the caller's MARKER."
+  (let ((position (marker-position marker)))
+    (emacsvox-terminal--make-boundary
+     :marker marker :position position :proof (emacsvox-terminal--boundary-fingerprint position))))
+
+(defun emacsvox-terminal--verified-boundary (saved position limit)
+  "Return POSITION up to LIMIT if it preserves the context of SAVED.
+A replacement can displace the marker while preserving its old position.
+Scrollback trimming can preserve the marker at a different position."
+  (and position (eq (marker-buffer (emacsvox-terminal--boundary-marker saved)) (current-buffer))
+       (<= (point-min) position (min limit (point-max)))
+       (equal (emacsvox-terminal--boundary-proof saved) (emacsvox-terminal--boundary-fingerprint position))
+       position))
+
 (defun emacsvox-terminal--remember-boundary ()
   "Keep evidence of consumed output if a redraw can erase the marker."
   (when (emacsvox-terminal--property :replaces-rows)
-    (let ((end (and emacsvox-terminal--output-frontier
-                    (marker-position emacsvox-terminal--output-frontier))))
-      (setq emacsvox-terminal--redraw-boundary
-            (and end (> end (point-min))
-                 (list emacsvox-terminal--output-frontier end
-                       (emacsvox-terminal--boundary-fingerprint end)))))))
+    (setq emacsvox-terminal--redraw-boundary
+          (and emacsvox-terminal--output-frontier (> emacsvox-terminal--output-frontier (point-min))
+               (emacsvox-terminal--capture-boundary emacsvox-terminal--output-frontier)))))
 
 (defun emacsvox-terminal--anchor-input-row (cursor)
   "Exclude input from the start of CURSOR's row even if a repaint moves it."

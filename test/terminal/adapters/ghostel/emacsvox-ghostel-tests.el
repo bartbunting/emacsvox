@@ -218,6 +218,25 @@
       (emacsvox-ghostel-test--paint (concat (make-string 70 ?z) "\n"))
       (should (equal (make-string 70 ?z) (car (last emacsvox-ghostel-test--speech)))))))
 
+(ert-deftest emacsvox-ghostel-reply-replacement ()
+  "Only extend a reply past a replaced marker when its context survives."
+  (dolist (row '("alpha" "other"))
+    (emacsvox-ghostel-test--terminal
+      (emacsvox-ghostel-test--paint "lab$ job")
+      (let ((last-command-event ?\r)) (emacsvox-ghostel--input #'ignore))
+      (setq emacsvox-ghostel-test--speech nil)
+      (emacsvox-ghostel-test--paint "lab$ job\nalpha\n")
+      (emacsvox-ghostel-test--paint "lab$ job\nalpha\n")
+      (should (equal emacsvox-ghostel-test--speech '("alpha")))
+      (emacsvox-ghostel-test--paint (concat "lab$ job\n" row "\nbeta\nlab$ "))
+      (let ((view (car (emacsvox-terminal--result-views))))
+        (should-not (plist-get view :running))
+        (if (equal row "alpha")
+            (progn
+              (should (equal (plist-get view :rows) '("alpha" "beta")))
+              (should (equal emacsvox-ghostel-test--speech '("alpha" "beta\nlab$ "))))
+          (should (equal (plist-get view :rows) '("alpha" nil))))))))
+
 (ert-deftest emacsvox-ghostel-focus-before-first-paint ()
   "Finishing the command that opened an empty terminal preserves the first prompt."
   (emacsvox-ghostel-test--terminal

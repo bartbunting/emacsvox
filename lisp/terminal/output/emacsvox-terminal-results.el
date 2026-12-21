@@ -171,8 +171,8 @@ Remember only the question as shown before the first answer key."
                   (previous (plist-get emacsvox-terminal--result-pending :screen))
                   (display (or screen (and (plist-get previous :running-prompt) previous))))
         (emacsvox-terminal--remember-shell scope display (car (emacsvox-terminal--result-joined result)))))
-    (when-let* ((anchor (plist-get emacsvox-terminal--result-pending :marker)))
-      (set-marker anchor nil))
+    (when-let* ((saved (plist-get emacsvox-terminal--result-pending :boundary)))
+      (set-marker (emacsvox-terminal--boundary-marker saved) nil))
     (when interrupted (setq emacsvox-terminal--result-resident nil))
     (setq emacsvox-terminal--result-pending nil)))
 
@@ -201,24 +201,20 @@ Another session can reuse the same numbers."
 
 (defun emacsvox-terminal--set-result-anchor (position)
   "Track POSITION through trimming or replacement of rendered rows."
-  (let* ((request emacsvox-terminal--result-pending)
-         (marker (or (plist-get request :marker) (make-marker))))
+  (let* ((saved (plist-get emacsvox-terminal--result-pending :boundary))
+         (marker (if saved (emacsvox-terminal--boundary-marker saved) (make-marker))))
     (set-marker marker position)
-    (setf (plist-get request :marker) marker
-          (plist-get request :position) position
-          (plist-get request :proof) (emacsvox-terminal--boundary-fingerprint position))
-    (setq emacsvox-terminal--result-pending request)))
+    (setf (plist-get emacsvox-terminal--result-pending :boundary) (emacsvox-terminal--capture-boundary marker))))
 
 (defun emacsvox-terminal--result-anchor (limit)
   "Find the last confirmed boundary before LIMIT, allowing a repaint."
   (let* ((request emacsvox-terminal--result-pending)
-         (marker (marker-position (plist-get request :marker)))
-         (position
-          (seq-find (lambda (pos)
-                      (and pos (<= (point-min) pos limit)
-                           (equal (emacsvox-terminal--boundary-fingerprint pos)
-                                  (plist-get request :proof))))
-                    (list marker (plist-get request :position)))))
+         (saved (plist-get request :boundary))
+         (marker (marker-position (emacsvox-terminal--boundary-marker saved)))
+         (original (emacsvox-terminal--boundary-position saved))
+         (position (or (emacsvox-terminal--verified-boundary saved marker limit)
+                       (and (not (eql marker original))
+                            (emacsvox-terminal--verified-boundary saved original limit)))))
     ;; A marker at the beginning has no preceding cells to verify.
     ;; Scrollback trimming can leave just the end of a different line.
     (cond
