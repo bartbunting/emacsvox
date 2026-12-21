@@ -6,6 +6,7 @@
 (require 'cl-lib)
 (require 'tts-speak)
 (require 'emacsvox-frame-speech)
+(require 'emacsvox-tracked-reading)
 
 (ert-deftest emacsvox-frame-speech-replacement-expires-captured-work ()
   (let* ((main (make-pipe-process :name "Frame speech A" :noquery t))
@@ -131,6 +132,69 @@
           (should (equal omnivox-available-voices '("desktop voice"))))
       (emacsvox-frame-speech-detach frame)
       (delete-process main))))
+
+(ert-deftest emacsvox-frame-speech-tracked-reading-stays-on-its-connection ()
+  "Keep subsequent sentences and interruptions on the original worker.
+An expired attachment must not deliver the next sentence anywhere."
+  (dolist (scenario '(attached desktop interrupt detach replace recover restart))
+    (ert-info ((format "%s" scenario))
+      (let* ((frame (selected-frame))
+             (desktop (make-pipe-process :name "Reading desktop" :noquery t))
+             (worker (make-pipe-process :name "Reading frame" :noquery t))
+             (tts-speaker-process desktop) (tts-notify-process nil)
+             (tts-program "log-null") (tts-quiet nil) (tts-stopped-hook nil)
+             (tts-get-voice-command (lambda (_voice) ""))
+             (emacsvox-use-icons nil) (emacsvox--tracked-reading-session nil)
+             (emacsvox-aural-presentation-history nil)
+             (attached (emacsvox-frame-speech-attach frame worker))
+             (local (memq scenario '(desktop restart)))
+             (source (if local desktop worker))
+             writes)
+        (unwind-protect
+            (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
+                      ((symbol-function 'process-send-string)
+                       (lambda (process text)
+                         (cond
+                          ((string-search "Apples" text) (push (cons process 'first) writes))
+                          ((string-search "Pears" text) (push (cons process 'next) writes))
+                          ((string-prefix-p "s\n" text) (push (cons process 'stop) writes))))))
+              (process-put source tts--tracked-playback-completion-property t)
+              (with-temp-buffer
+                (insert "Apples came first.  Pears came next.")
+                (goto-char (point-min))
+                (emacsvox-frame-speech-call
+                 (unless local attached) #'emacsvox-speak-rest-of-buffer)
+                (should (equal writes (list (cons source 'first) (cons source 'stop))))
+                (let ((id (emacsvox--tracked-reading-session-identifier
+                           emacsvox--tracked-reading-session)))
+                  (setq writes nil)
+                  (pcase scenario
+                    ('interrupt (emacsvox-frame-speech-call
+                                 nil #'emacsvox--tracked-reading-pre-command))
+                    ('detach (emacsvox-frame-speech-detach frame))
+                    ('replace (emacsvox-frame-speech-attach frame desktop))
+                    ('recover (emacsvox-frame-speech-attach frame desktop nil nil nil attached))
+                    ('restart (setq tts-speaker-process worker)))
+                  ;; Deliver the original status while another connection is active.
+                  (emacsvox-frame-speech-call
+                   (and (eq scenario 'desktop) attached)
+                   (lambda ()
+                     (tts--complete-tracked-dispatch
+                      source (format "%s %d completed" tts--tracked-status-prefix id))
+                     (tts--dispatch-drain source))))
+                (pcase scenario
+                  ((or 'attached 'desktop)
+                   (should (looking-at "Pears"))
+                   (should (equal writes (list (cons source 'next)))))
+                  (_
+                   (should (= (point) (point-min)))
+                   (should-not emacsvox--tracked-reading-session)
+                   (should (equal writes (unless (memq scenario '(recover restart))
+                                           (list (cons source 'stop)))))))))
+          (emacsvox--tracked-reading-cancel)
+          (emacsvox-frame-speech-detach frame)
+          (delete-process desktop)
+          (delete-process worker))))))
 
 (provide 'emacsvox-frame-speech-tests)
 ;;; emacsvox-frame-speech-tests.el ends here
