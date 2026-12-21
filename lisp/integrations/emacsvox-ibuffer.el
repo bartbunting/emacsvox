@@ -46,20 +46,30 @@
 
 (declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
 
-(defun emacsvox-ibuffer--name (buffer label)
-  "Keep BUFFER's title masks on its printed LABEL before clipping."
+(defun emacsvox-ibuffer--name (buffer label &optional file)
+  "Keep BUFFER's title marks on its printed LABEL before clipping.
+For a FILE label, match the final component and leave the directory alone."
   (when (and (buffer-live-p buffer) (fboundp 'emacsvox--protect-buffer-name))
     (let* ((name (buffer-name buffer))
            (source (emacsvox--protect-buffer-name name)))
       (unless (eq source name)
         ;; The standard name column prints a newline as ^J.
-        (let ((display (string-replace "\n" "^J" source)))
-          (when (equal display label)
-            (setq label (copy-sequence label))
-            (pcase-dolist (`(,start ,end ,props) (object-intervals display))
-              (when-let* ((kind (plist-get props 'emacsvox-aural--password-source)))
-                (put-text-property start end 'emacsvox-aural--password-source kind label))))))))
+        (let ((display (if file source (string-replace "\n" "^J" source))))
+          (when (equal display (if file (file-name-nondirectory label) label))
+            (let ((offset (- (length label) (length display))))
+              (setq label (copy-sequence label))
+              (pcase-dolist (`(,start ,end ,props) (object-intervals display))
+                (when-let* ((kind (plist-get props 'emacsvox-aural--password-source)))
+                  (put-text-property (+ offset start) (+ offset end)
+                                     'emacsvox-aural--password-source kind label)))))))))
   label)
+
+(defun emacsvox-ibuffer--filename-column (original buffer mark)
+  "Retain marks before Ibuffer clips the filename column for BUFFER and MARK."
+  (emacsvox-ibuffer--name buffer (funcall original buffer mark) t))
+
+(advice-add 'ibuffer-make-column-filename :around
+            #'emacsvox-ibuffer--filename-column '((name . emacsvox)))
 
 (defun emacsvox-ibuffer--compile-format (original format)
   "Have ORIGINAL keep title masks when compiling the name column of FORMAT.
@@ -560,6 +570,7 @@ may also modify a buffer again immediately after the write."
  '((name . emacsvox)))
 
 (declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--present-copy "emacsvox-advice-editing")
 (declare-function emacsvox--announce-new-message "emacsvox-advice-messages")
 (declare-function emacsvox--protect-logged-message "emacsvox-advice-messages")
 
@@ -569,46 +580,70 @@ may also modify a buffer again immediately after the write."
       (ibuffer--near-buffers arg)
     (or (ibuffer-get-marked-buffers) (list (ibuffer-current-buffer)))))
 
-(defun emacsvox--advice-ibuffer-copy-buffername-as-kill-around (original &rest arguments)
-  "Preserve title masks when ORIGINAL copies buffer names with ARGUMENTS."
+(defun emacsvox-ibuffer--copy-file (buffer arg)
+  "Return BUFFER's filename with the directory selected by prefix ARG."
+  (when-let* ((name (with-current-buffer buffer (ibuffer-buffer-file-name))))
+    (emacsvox-ibuffer--name
+     buffer (cond ((eql arg 0) name)
+                  ((consp arg)
+                   (file-relative-name name (or ibuffer-default-directory default-directory)))
+                  (t (file-name-nondirectory name)))
+     t)))
+
+(defun emacsvox-ibuffer--copy (command original arguments)
+  "Let ORIGINAL copy with ARGUMENTS and report the text saved by COMMAND."
   (if (not (and (derived-mode-p 'ibuffer-mode) (fboundp 'emacsvox--observe-copy)))
       (apply original arguments)
-    (let* ((targets (emacsvox-ibuffer--copy-targets (car arguments)))
-           (names (mapconcat (lambda (buf) (emacsvox--protect-buffer-name (buffer-name buf)))
-                             targets " "))
-           (prefix (and (eq last-command 'kill-region) (car kill-ring)))
-           (source (if prefix (concat prefix names) names))
-           (outer (bound-and-true-p emacsvox--message-presenter))
-           (emacsvox--message-presenter
-            (lambda (args text)
-              (or (and (equal (car args) "%s") (equal text names))
-                  (and outer (funcall outer args text)))))
-           (copy (emacsvox--observe-copy original arguments source 'declined))
-           (result (car copy))
-           (saved (cdr copy)))
-      (when (and message-log-max (equal result names))
-        (emacsvox--protect-logged-message names))
-      (when (and emacsvox-speak-messages (not inhibit-message)
+    (let* ((announce (ems-interactive-p command))
+           (arg (car arguments))
+           (targets (emacsvox-ibuffer--copy-targets arg)))
+      (if (not (cl-some #'buffer-live-p targets))
+          ;; On a heading the native fallback can copy the list's own
+          ;; name or try to visit a nil buffer.
+          (if announce (progn (emacsvox--present-copy 'ibuffer 'declined) nil)
+            (apply original arguments))
+        (let* ((files (eq command 'ibuffer-copy-filename-as-kill))
+               (names (string-join
+                       (delq nil
+                             (mapcar (lambda (buf)
+                                       (if files (emacsvox-ibuffer--copy-file buf arg)
+                                         (emacsvox--protect-buffer-name (buffer-name buf))))
+                                     targets))
+                       " "))
+               (prefix (and (eq last-command 'kill-region) (car kill-ring)))
+               (source (if prefix (concat prefix names) names))
+               (outer (bound-and-true-p emacsvox--message-presenter))
+               (emacsvox--message-presenter
+                (lambda (args text)
+                  (or (and (equal (car args) "%s") (equal text names))
+                      (and outer (funcall outer args text)))))
+               (copy (emacsvox--observe-copy original arguments source 'declined))
+               (result (car copy))
+               (saved (cdr copy)))
+          (when (and message-log-max (equal result names))
+            (emacsvox--protect-logged-message names))
+          (when (and prefix (stringp saved) (string-prefix-p prefix saved))
+            (setq saved (substring saved (length prefix))))
+          (cond
+           (announce (emacsvox--present-copy 'ibuffer (or saved 'declined)))
+           ((and emacsvox-speak-messages (not inhibit-message)
                  (stringp saved) (equal result names))
-        (emacsvox--announce-new-message
-         (if (and prefix (string-prefix-p prefix saved))
-             (substring saved (length prefix)) saved)))
-      result)))
+            (emacsvox--announce-new-message saved)))
+          result)))))
+
+(defun emacsvox--advice-ibuffer-copy-buffername-as-kill-around (original &rest arguments)
+  "Preserve title marks when ORIGINAL copies buffer names with ARGUMENTS."
+  (emacsvox-ibuffer--copy 'ibuffer-copy-buffername-as-kill original arguments))
+
+(defun emacsvox--advice-ibuffer-copy-filename-as-kill-around (original &rest arguments)
+  "Preserve title marks when ORIGINAL copies file names with ARGUMENTS."
+  (emacsvox-ibuffer--copy 'ibuffer-copy-filename-as-kill original arguments))
 
 (advice-add 'ibuffer-copy-buffername-as-kill :around
             #'emacsvox--advice-ibuffer-copy-buffername-as-kill-around '((name . emacsvox)))
 
-(defun emacsvox--advice-ibuffer-copy-filename-as-kill-after (&rest _)
-  "Report how many filenames were copied interactively."
-  (when (ems-interactive-p 'ibuffer-copy-filename-as-kill)
-    (emacsvox-icon 'delete-object)
-    (tts-speak
-     (format "copied %s filenames." (ibuffer-count-marked-lines)))))
-
-(advice-add
- 'ibuffer-copy-filename-as-kill :after
- #'emacsvox--advice-ibuffer-copy-filename-as-kill-after
- '((name . emacsvox)))
+(advice-add 'ibuffer-copy-filename-as-kill :around
+            #'emacsvox--advice-ibuffer-copy-filename-as-kill-around '((name . emacsvox)))
 
 (defun emacsvox--advice-ibuffer-pop-filter-after (&rest _)
   "Cue and speak after interactively popping an Ibuffer filter."
