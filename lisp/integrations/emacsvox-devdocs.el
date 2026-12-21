@@ -56,10 +56,22 @@
   '(devdocs-first-page
     devdocs-go-back devdocs-go-forward
     devdocs-goto-page devdocs-goto-target
-    devdocs-last-page devdocs-lookup devdocs-peruse
+    devdocs-last-page devdocs-peruse
     devdocs-next-entry devdocs-next-page
-    devdocs-previous-entry devdocs-previous-page devdocs-search)
+    devdocs-previous-entry devdocs-previous-page)
   "Current DevDocs commands that receive speech feedback.")
+
+(defun emacsvox-devdocs--read-page (target)
+  "Read TARGET's displayed page once, including a lookup in another window.
+DevDocs goes to the target while rendering, then visits it again in
+the window it displayed.  Only the visible visit can own the reading."
+  (when (and (eq (current-buffer) (window-buffer))
+             (derived-mode-p 'devdocs-mode)
+             (or (ems-interactive-p target)
+                 (and (eq target 'devdocs-goto-target)
+                      (ems-interactive-p 'devdocs-lookup))))
+    (emacsvox-icon 'open-object)
+    (emacsvox-speak-line)))
 
 (cl-loop
  for target in emacsvox-devdocs--advice-targets
@@ -69,9 +81,7 @@
  (eval
   `(defun ,advice-function (&rest _)
      ,(format "Speak after `%s'." target)
-     (when (ems-interactive-p ',target)
-       (emacsvox-icon 'open-object)
-       (emacsvox-speak-line)))))
+      (emacsvox-devdocs--read-page ',target))))
 
 (defun emacsvox-devdocs--install-advice ()
   "Install native advice after the optional DevDocs package loads."
