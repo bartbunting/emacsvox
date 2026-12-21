@@ -1060,10 +1060,11 @@ stay out of speech. (=de46b7aa8=)
 
 ** Protected buffer names in Vertico
 
-The preview, Tab and Return could send a private title to speech and
-diagnostics. Vertico now checks the full name before shortening
-it for speech. The formatted default and the editable answer keep
-the same protection, including after history recall.  (=7c5056a01=)
+Vertico checks the full name before shortening it for speech.
+The formatted default and the editable answer retain the same
+redaction marks, including after history recall. Check the visible
+title in live speech and its redacted form in Recent Feedback after
+preview, Tab and Return. (=7c5056a01=)
 
 ** Protected completion fields in Vertico
 
@@ -1077,7 +1078,24 @@ review and both ways of accepting input.  (=297cb5ff0=)
 The speech code ran the match check a second time. One confirmation
 could leave the prompt open after announcing success. Vertico now
 checks the answer once. A refusal keeps the original explanation
-and carries no acceptance.  (=edc66bd1c=)
+and carries no acceptance. (=edc66bd1c=)
+
+With a required match and no results, press Return twice, then
+request the typed input. Each refusal reads “Match required” even
+with message speech off. Confirm that the original question stays
+open and that a custom validator still runs just once. (=306f541f0=)
+
+** Copying a Vertico choice
+
+~M-w~ used to drop explicit voices, muting and redaction. Copy a
+choice containing a visible word marked for redaction and a muted
+word. Listen for Copy with the saved text. Paste and review it.
+The marked word should reach live speech only and the muted word
+should stay silent. With no highlighted choice, Vertico can copy the
+typed input. A copy filter receives plain text. A refusal now says
+“Nothing copied” without the sound. An active selection still uses
+the ordinary region command. All 45 graphical checks passed on
+Emacs 30 and 31 and with Emacs 31 byte-code. (=306f541f0=)
 
 ** Defaults in Vertico
 
@@ -1086,11 +1104,10 @@ while a distinct fallback could go unmentioned. The first announcement
 now reads a formatted default once and labels a separate default
 when the editable text is the current choice.  (=cfe0f0f05=)
 
-An earlier test assumed that the private file came first and
-that Emacs always expanded the home directory. The test now
-checks both orders, the actual choice and the queued words.
-The protected name must stay out of the plan and the speech
-in either order. (=24bdc80c3=)
+Test a marked default filename with two directory sort orders.
+Compare the actual selection and the queued words. Read the visible
+filename live and keep its marked text out of the saved plan in
+either order. (=24bdc80c3=)
 
 ** Replacing text with Tab in Vertico
 
@@ -2011,11 +2028,25 @@ on Emacs 30.2 and 31.0.90. All 11 Consult tests passed with Emacs 31
 byte-code. Listen for prompt closure, the destination cue and the
 first words of the line.
 
-One decision remains for automatic previews. With ~consult-preview-key~
-set to ~any~, ~M-x consult-mark~ followed by Tab and Return can read
-the preview line, the numbered choice and the destination line.
-Check ordinary completion and Vertico separately. Keep explicit
-preview available when deciding which automatic reading to omit.
+With ~consult-preview-key~ set to ~any~, automatic previews can
+interrupt the numbered choice. Consult still moves the visual
+preview. Speech now reads the prompt and choices, then the
+destination on Return. Compare ~M-x consult-mark~ with ordinary
+completion and Vertico. Try a separate preview key and a delayed
+preview. An explicit preview still reads its line. With
+~M-x consult-goto-line~, typing a number reads the line as the
+number changes. All 13 Consult checks passed on graphical Emacs
+30.2 and 31.0.90, including Emacs 31 byte-code. (=f9f143612=)
+
+In ~M-x consult-grep~, search for two hits in an open file. Mark
+a word on one line for redaction and mute a word on the other.
+With previews on and off, check the first result and move between
+the hits. The list lost both marks because the process returned
+plain text. For a matching file, line and displayed text, the
+visible marked word now reaches live speech only. The muted word
+stays silent. Include a narrowed buffer and a shortened context
+line. Results from unrelated or unopened files stay as returned.
+The check leaves point and narrowing intact. (=cd816d7e3=)
 
 ** Helm selection and copying
 
@@ -7354,9 +7385,17 @@ result and resume keys as the buffer and region commands. Thirty
 tests passed in graphical Emacs 31.0.90 from source and byte-code.
 Emacs 30.2 passed 29 and skipped the unsupported saved abbreviation
 case. (=8a7a0548a=)
-Check =ispell-message= separately. In a draft, =x= can leave one
-region and continue to another. =X= aborts sending. Use a disposable
-draft and call the spelling command directly. No delivery is needed.
+With ~M-x ispell-message~, check a disposable draft containing
+misspellings in the subject, body and quoted text. The command
+checks the first two and leaves the quote alone. A complete
+check gives Done once. Press ~x~ in either part to skip the
+remainder. Listen for the number of sections skipped after the
+last check, even when the body was corrected. No Done should
+follow. ~X~ preserves the “Message send aborted” error. Run the
+command directly without sending. Automatic checks during
+sending keep their own behaviour. All 31 graphical checks passed
+on Emacs 31 from source and byte-code. Emacs 30 passed 30 and
+skipped the unsupported saved abbreviation case. (=f0ba4430c=)
 
 ** Folds during spelling correction
 
