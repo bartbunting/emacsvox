@@ -22,7 +22,7 @@
 (ert-deftest emacsvox-flycheck-advice-is-directly-registered ()
   "Flycheck advice uses native advice directly."
   (dolist (entry emacsvox-flycheck--advice)
-    (pcase-let ((`(,target ,function) entry))
+    (pcase-let ((`(,target ,function . ,_) entry))
       (should (advice-member-p function target))))
   (dolist (command '(flycheck-next-error flycheck-previous-error flycheck-first-error))
     (should (commandp command))
@@ -104,6 +104,93 @@
                        (string-search "Lime" wire) (string-search "Pear" wire)))
             (should-not (string-match "^s$" wire (string-search "/large-movement." wire)))
             (should-not (string-search "Lime" wire (1+ (string-search "Lime" wire))))))))))
+
+(ert-deftest emacsvox-flycheck-only-signals-a-completed-check ()
+  "Check the actual status of explicit, automatic and interrupted checks."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (text-mode)
+      (insert "Orchard.\n")
+      (let* ((checker (make-symbol "fruit-check"))
+             (flycheck-checkers (list checker))
+             (flycheck-check-syntax-automatically nil)
+             (flycheck-auto-display-errors-after-checking nil)
+             (emacsvox-speak-messages nil)
+             callback immediate
+             (finish (lambda () (interactive) (funcall callback 'finished nil))))
+        (flycheck-define-generic-checker
+         checker "Report a synthetic status."
+         :start (lambda (_ cb)
+                  (setq callback cb)
+                  (pcase immediate
+                    ('finished (funcall cb 'finished nil))
+                    ('errored (funcall cb 'errored "Check failed"))))
+         :interrupt #'ignore :modes '(text-mode))
+        (flycheck-mode 1)
+        (let* ((flycheck-checkers nil)
+               (out (emacsvox-test--command-output #'flycheck-buffer)))
+          (should (eq flycheck-last-status-change 'no-checker))
+          (should-not (string-match-p "/task-done\\.\\|Checking buffer" (car out))))
+        (let ((wire (car (emacsvox-test--command-output #'flycheck-buffer))))
+          (should (flycheck-running-p))
+          (should (string-search "Checking buffer" wire))
+          (should-not (string-search "/task-done." wire)))
+        (should (string-search "/task-done." (car (emacsvox-test--command-output finish))))
+        (should (eq flycheck-last-status-change 'finished))
+        (emacsvox-test--command-output #'flycheck-buffer)
+        (flycheck-stop)
+        (flycheck-buffer)
+        (should-not (string-search "/task-done." (car (emacsvox-test--command-output finish))))
+        (emacsvox-test--command-output #'flycheck-buffer)
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (should-not (string-search "/task-done." (car (emacsvox-test--command-output finish))))))
+        (dolist (status '(finished errored))
+          (setq immediate status)
+          (let ((wire (car (emacsvox-test--command-output #'flycheck-buffer))))
+            (should (eq flycheck-last-status-change status))
+            (should-not (string-search "Checking buffer" wire))
+            (should (eq (eq status 'finished) (and (string-search "/task-done." wire) t)))))))))
+
+(ert-deftest emacsvox-flycheck-clear-reports-an-actual-change ()
+  "Keep the sound and words together only on a real clear."
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-flycheck-test--setup)
+      (let ((out (emacsvox-test--command-output #'flycheck-clear)))
+        (should-not flycheck-current-errors)
+        (should (= 1 (length (nth 1 out))))
+        (should (string-search "/task-done." (car out)))
+        (should (string-search "Cleared errors" (car out))))
+      (should-not (nth 1 (emacsvox-test--command-output #'flycheck-clear))))))
+
+(ert-deftest emacsvox-flycheck-list-respects-the-display-action ()
+  "Distinguish an error list in this window, another window and no window."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-flycheck-test--setup)
+      (let ((source (current-buffer))
+            (flycheck-error-list-buffer (generate-new-buffer-name "*Fruit Errors*")))
+        (unwind-protect
+            (dolist (flycheck-error-list-display-buffer-action
+                     '((display-buffer-same-window)
+                       (display-buffer-no-window (allow-no-window . t))
+                       (display-buffer-pop-up-window)))
+              (switch-to-buffer source)
+              (delete-other-windows)
+              (let* ((wire (car (emacsvox-test--command-output #'flycheck-list-errors)))
+                     (window (get-buffer-window flycheck-error-list-buffer)))
+                (if window
+                    (progn
+                      (should (string-search "Displayed error listing" wire))
+                      (should (eq (not (eq window (selected-window)))
+                                  (and (string-search "other window" wire) t))))
+                  (should-not (string-match-p "Displayed error listing\\|/task-done\\." wire)))))
+          (when-let* ((list-buffer (get-buffer flycheck-error-list-buffer)))
+            (kill-buffer list-buffer)))))))
 
 (provide 'emacsvox-flycheck-tests)
 ;;; emacsvox-flycheck-tests.el ends here

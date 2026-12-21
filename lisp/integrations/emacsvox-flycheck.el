@@ -59,26 +59,63 @@
        'flycheck original arguments 'flycheck-error 'flycheck-eldoc-function)
     (apply original arguments)))
 
+(defvar flycheck-error-list-buffer)
+
+(defun emacsvox-flycheck--confirmed (text)
+  "Read TEXT together with the completion cue."
+  (emacsvox-aural-submit
+   text :module 'flycheck :occasion 'state-change :facts '(:events (operation-completed))
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon 'task-done))))
+
 (defun emacsvox--advice-flycheck-list-errors-after (&rest _)
-  "speak."
+  "Identify the displayed listing without assuming a window layout."
   (when (ems-interactive-p 'flycheck-list-errors)
-    (emacsvox-icon 'task-done)
-    (tts-speak "Displayed error listing in other window.")))
+    (when-let* ((window (get-buffer-window flycheck-error-list-buffer t)))
+      (emacsvox-flycheck--confirmed
+       (if (eq window (selected-window)) "Displayed error listing."
+         "Displayed error listing in other window.")))))
+
+(defun emacsvox-flycheck--status (status)
+  "Report a successful explicit check once, at its final STATUS.
+Flycheck reports running again for a chained checker.  A new check
+clears the previous results with a not-checked status first."
+  (unless (eq status 'running)
+    (remove-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--status t)
+    (when (and (eq status 'finished) (eq (current-buffer) (window-buffer)))
+      ;; A feedback failure must leave Flycheck free to finish updating.
+      (condition-case err
+          (emacsvox-aural-submit-notification
+           nil :module 'flycheck :facts '(:events (operation-completed))
+           :delivery-policy 'ordered
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'task-done)))
+        (error
+         (emacsvox-aural-diagnostic-log-event
+          'flycheck-feedback-error :condition (car err)))))))
 
 (defun emacsvox--advice-flycheck-buffer-after (&rest _)
-  "speak."
+  "Distinguish a running check from an immediate result or refusal."
   (when (ems-interactive-p 'flycheck-buffer)
-    (emacsvox-icon 'task-done) (tts-speak "Checking buffer.")))
+    (pcase (bound-and-true-p flycheck-last-status-change)
+      ('running
+       ;; A deferred request has not yet started its own check.
+       (unless (bound-and-true-p flycheck-deferred-syntax-check)
+         (add-hook 'flycheck-status-changed-functions #'emacsvox-flycheck--status nil t))
+       (tts-speak "Checking buffer."))
+      ('finished (emacsvox-icon 'task-done)))))
 
-(defun emacsvox--advice-flycheck-clear-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'flycheck-clear)
-    (emacsvox-icon 'task-done) (tts-speak "Cleared errors")))
+(defun emacsvox--advice-flycheck-clear-around (original &rest arguments)
+  "Confirm errors cleared by ORIGINAL with ARGUMENTS."
+  (let ((report (and (ems-interactive-p 'flycheck-clear)
+                     (or (bound-and-true-p flycheck-current-errors)
+                         (bound-and-true-p flycheck-overlays-to-delete)))))
+    (prog1 (apply original arguments)
+      (when (and report (not (bound-and-true-p flycheck-current-errors)))
+        (emacsvox-flycheck--confirmed "Cleared errors")))))
 
 (defun emacsvox--advice-flycheck-compile-after (&rest _)
-  "speak."
+  "Report the launch.  Compilation's own exit hook handles the result."
   (when (ems-interactive-p 'flycheck-compile)
-    (emacsvox-icon 'task-done) (tts-speak "Compiling buffer")))
+    (tts-speak "Compiling buffer")))
 
 (defun emacsvox--advice-flycheck-error-list-refresh-after (&rest _)
   "speak."
@@ -89,7 +126,7 @@
   '((flycheck-list-errors
      emacsvox--advice-flycheck-list-errors-after)
     (flycheck-buffer emacsvox--advice-flycheck-buffer-after)
-    (flycheck-clear emacsvox--advice-flycheck-clear-after)
+    (flycheck-clear emacsvox--advice-flycheck-clear-around :around)
     (flycheck-compile emacsvox--advice-flycheck-compile-after)
     (flycheck-error-list-refresh
      emacsvox--advice-flycheck-error-list-refresh-after))
@@ -102,10 +139,10 @@
       (advice-add command :around (apply-partially #'emacsvox-flycheck--navigate command)
                   '((name . emacsvox)))))
   (dolist (entry emacsvox-flycheck--advice)
-    (pcase-let ((`(,target ,function) entry))
+    (pcase-let ((`(,target ,function . ,where) entry))
       (when (and (fboundp target)
                  (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox)))))))
+        (advice-add target (or (car where) :after) function '((name . emacsvox)))))))
 
 (with-eval-after-load 'flycheck
   (emacsvox-flycheck--install-advice))
