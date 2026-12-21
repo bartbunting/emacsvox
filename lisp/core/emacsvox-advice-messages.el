@@ -404,15 +404,76 @@ Pass ARGUMENTS through and return the original result."
 (defvar emacsvox--last-docs nil
   "Last docs considered in `emacsvox-speak-eldoc'.")
 
+(defvar emacsvox--eldoc-presenter nil
+  "Function to reserve an explicit ElDoc reading for the current command.")
+
 (defun emacsvox-speak-eldoc (docs interactive)
   "Speak eldoc.  Intended for `eldoc-display-functions'."
-  (with-current-buffer (get-buffer-create " *emacsvox-eldoc*")
-    (erase-buffer)
-    (insert (mapconcat #'car docs "\n"))
-    (unless (equal docs emacsvox--last-docs)
-      (emacsvox-icon 'doc))
-    (when interactive (tts-notify  (buffer-string))))
+  (unless (and interactive emacsvox--eldoc-presenter
+               (funcall emacsvox--eldoc-presenter docs))
+    (with-current-buffer (get-buffer-create " *emacsvox-eldoc*")
+      (erase-buffer)
+      (insert (mapconcat #'car docs "\n"))
+      (unless (equal docs emacsvox--last-docs)
+        (emacsvox-icon 'doc))
+      (when interactive (tts-notify (buffer-string)))))
   (setq emacsvox--last-docs docs))
+
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox--present-diagnostic-line (module diagnostic new-doc)
+  "Read MODULE's DIAGNOSTIC then the line, keeping the cue for NEW-DOC."
+  (let ((cue (list (emacsvox-aural-compatibility-icon 'large-movement))))
+    ;; Keep the diagnostic even when the destination uses only a line tone.
+    (when diagnostic
+      (when new-doc
+        (push (emacsvox-aural-compatibility-icon 'doc) cue))
+      (setq emacsvox-last-message (emacsvox-aural--replay-copy diagnostic))
+      (tts-with-punctuations 'all
+        (emacsvox-aural-submit
+         diagnostic :module module :occasion 'navigation
+         :compatibility-actions cue))
+      (setq cue nil))
+    (emacsvox-aural-call-with-submission
+     #'emacsvox-speak--present-physical-line
+     :arguments (list nil cue) :module module :occasion 'navigation
+     :facts '(:events (focus-entered))
+     :delivery-policy (when diagnostic 'ordered)
+     :interruption-policy (when diagnostic 'none))))
+
+(defun emacsvox--navigate-diagnostic (module original args property &optional origin)
+  "Visit MODULE's diagnostic with ORIGINAL and ARGS.
+PROPERTY identifies the overlay at the destination.  Keep its echoed
+message or explicit ElDoc reading from ORIGIN with the line."
+  (let* ((outer emacsvox--message-presenter)
+         (prior emacsvox--eldoc-presenter)
+         diagnostic new-doc
+         (doc-presenter
+          (if (not origin) prior
+            (lambda (docs)
+              (or (and prior (funcall prior docs))
+                  (when (cl-some (lambda (doc) (eq (plist-get (cdr doc) :origin) origin))
+                                 docs)
+                    ;; Explicit ElDoc readings also work with messages off.
+                    (setq diagnostic (mapconcat #'car docs "\n")
+                          new-doc (not (equal docs emacsvox--last-docs)))
+                    t)))))
+         (presenter
+          (lambda (arguments result)
+            (or (and outer (funcall outer arguments result))
+                (when (and property (equal (car arguments) "%s")
+                           (get-char-property (point) property)
+                           (stringp result))
+                  (when (and emacsvox-speak-messages (not inhibit-message)
+                             (not (and (bound-and-true-p ems--message-filter)
+                                       (string-match-p ems--message-filter result))))
+                    (let ((text (emacsvox-aural--feedback-copy result t)))
+                      (unless (string-blank-p text) (setq diagnostic text))))
+                  t)))))
+    (prog1 (let ((emacsvox--message-presenter presenter)
+                 (emacsvox--eldoc-presenter doc-presenter))
+             (apply original args))
+      (emacsvox--present-diagnostic-line module diagnostic new-doc))))
 
 (defun emacsvox--eldoc-echo-around (original docs interactive)
   "Display DOCS with ORIGINAL, leaving an explicit reading uninterrupted.
@@ -423,9 +484,10 @@ same list.  Keep a different echo, such as one naming the symbol."
     (let* ((outer emacsvox--message-presenter)
            (emacsvox--message-presenter
             (lambda (args result)
-              (or (and outer (funcall outer args result))
-                  (and (equal (car args) "%s")
-                       (equal result (mapconcat #'car docs "\n")))))))
+              (or (and (equal (car args) "%s") (stringp result)
+                       ;; A shortened echo must not replace the full reading.
+                       (string-prefix-p result (mapconcat #'car docs "\n")))
+                  (and outer (funcall outer args result))))))
       (funcall original docs interactive))))
 
 (defvar ange-ftp-last-percent)

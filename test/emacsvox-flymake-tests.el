@@ -78,7 +78,7 @@
         (should-not (string-search "Melon" wire))))
     (let ((ems--interactive-fn-name 'flymake-goto-prev-error)
           (emacsvox-speak-messages nil))
-      (cl-letf (((symbol-function 'emacsvox-flymake--present) (lambda (_) (ert-fail "Nested move"))))
+      (cl-letf (((symbol-function 'emacsvox--present-diagnostic-line) (lambda (&rest _) (ert-fail "Nested move"))))
         (flymake-goto-next-error)
         (should (= (point) 21))
         (should (eq ems--interactive-fn-name 'flymake-goto-prev-error))))))

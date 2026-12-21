@@ -34,6 +34,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-messages)
 
 ;;;  Map faces
 
@@ -51,18 +52,12 @@
 
 ;;;  Advice interactive commands.
 
-(cl-loop
- for target in
- '(flycheck-next-error flycheck-previous-error flycheck-first-error)
- for function =
- (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(defun ,function (&rest _)
-     "speak."
-     (when (ems-interactive-p ',target)
-       (emacsvox-icon 'large-movement)
-       (emacsvox-speak-line)))))
+(defun emacsvox-flycheck--navigate (command original &rest arguments)
+  "Read the diagnostic displayed by COMMAND running ORIGINAL with ARGUMENTS."
+  (if (ems-interactive-p command)
+      (emacsvox--navigate-diagnostic
+       'flycheck original arguments 'flycheck-error 'flycheck-eldoc-function)
+    (apply original arguments)))
 
 (defun emacsvox--advice-flycheck-list-errors-after (&rest _)
   "speak."
@@ -91,13 +86,7 @@
     (emacsvox-icon 'task-done) (tts-speak "Refreshed errors")))
 
 (defconst emacsvox-flycheck--advice
-  '((flycheck-next-error
-     emacsvox--advice-flycheck-next-error-after)
-    (flycheck-previous-error
-     emacsvox--advice-flycheck-previous-error-after)
-    (flycheck-first-error
-     emacsvox--advice-flycheck-first-error-after)
-    (flycheck-list-errors
+  '((flycheck-list-errors
      emacsvox--advice-flycheck-list-errors-after)
     (flycheck-buffer emacsvox--advice-flycheck-buffer-after)
     (flycheck-clear emacsvox--advice-flycheck-clear-after)
@@ -108,6 +97,10 @@
 
 (defun emacsvox-flycheck--install-advice ()
   "Install advice after the optional Flycheck package loads."
+  (dolist (command '(flycheck-next-error flycheck-previous-error flycheck-first-error))
+    (when (and (fboundp command) (not (advice-member-p 'emacsvox command)))
+      (advice-add command :around (apply-partially #'emacsvox-flycheck--navigate command)
+                  '((name . emacsvox)))))
   (dolist (entry emacsvox-flycheck--advice)
     (pcase-let ((`(,target ,function) entry))
       (when (and (fboundp target)

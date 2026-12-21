@@ -34,7 +34,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
-(require 'emacsvox-aural-submission)
+(require 'emacsvox-advice-messages)
 (require 'flymake)
 
 ;;;  Map Faces:
@@ -47,53 +47,13 @@
 
 ;;;  Interactive Commands:
 
-(defvar emacsvox--message-presenter)
-(defvar emacsvox-last-message)
-(defvar ems--message-filter)
-(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
-
-(defun emacsvox-flymake--present (diagnostic)
-  "Read DIAGNOSTIC and the destination line on the same speech connection."
-  (let ((cue (list (emacsvox-aural-compatibility-icon 'large-movement))))
-    ;; Keep the diagnostic even when the destination uses only a line tone.
-    (when diagnostic
-      (setq emacsvox-last-message (emacsvox-aural--replay-copy diagnostic))
-      (tts-with-punctuations 'all
-        (emacsvox-aural-submit
-         diagnostic :module 'flymake :occasion 'navigation
-         :compatibility-actions cue))
-      (setq cue nil))
-    (emacsvox-aural-call-with-submission
-     #'emacsvox-speak--present-physical-line
-     :arguments (list nil cue) :module 'flymake :occasion 'navigation
-     :facts '(:events (focus-entered))
-     :delivery-policy (when diagnostic 'ordered)
-     :interruption-policy (when diagnostic 'none))))
-
 (defun emacsvox-flymake--navigate (command original &rest arguments)
   "Read the diagnostic displayed by COMMAND running ORIGINAL with ARGUMENTS."
-  (if (not (ems-interactive-p command))
-      (apply original arguments)
-    (let* ((outer (bound-and-true-p emacsvox--message-presenter))
-           diagnostic
-           (presenter
-            (lambda (args result)
-              (or (and outer (funcall outer args result))
-                  ;; The two source commands display the diagnostic overlay's
-                  ;; help text.  Keep unrelated messages on their usual path.
-                  (when (and (not (eq command 'flymake-goto-diagnostic))
-                             (equal (car args) "%s")
-                             (get-char-property (point) 'flymake-diagnostic)
-                             (stringp result))
-                    (when (and emacsvox-speak-messages (not inhibit-message)
-                               (not (and (bound-and-true-p ems--message-filter)
-                                         (string-match-p ems--message-filter result))))
-                      (let ((text (emacsvox-aural--feedback-copy result t)))
-                        (unless (string-blank-p text) (setq diagnostic text))))
-                    t)))))
-      (prog1 (let ((emacsvox--message-presenter presenter))
-               (apply original arguments))
-        (emacsvox-flymake--present diagnostic)))))
+  (if (ems-interactive-p command)
+      (emacsvox--navigate-diagnostic
+       'flymake original arguments
+       (unless (eq command 'flymake-goto-diagnostic) 'flymake-diagnostic))
+    (apply original arguments)))
 
 (dolist (command '(flymake-goto-diagnostic flymake-goto-next-error flymake-goto-prev-error))
   (advice-add command :around (apply-partially #'emacsvox-flymake--navigate command)
