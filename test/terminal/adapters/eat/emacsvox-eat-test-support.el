@@ -243,7 +243,8 @@ expectation.  Functions can change the environment between updates."
              (lambda (text) (eat-term-send-string-as-yank eat-terminal text))
              (lambda () (prog1 (apply #'concat (reverse input)) (setq input nil)))
              (lambda (cols rows)
-               (eat-term-resize eat-terminal cols rows)
+               ;; EAT's window callback can trim rendered, read-only rows.
+               (let ((inhibit-read-only t)) (eat-term-resize eat-terminal cols rows))
                (emacsvox-eat-test--process-chunks '("")))
              (lambda (dummy)
                (cl-letf (((symbol-function 'read-passwd)
@@ -304,11 +305,13 @@ the status above the shell."
 
 (defun emacsvox-eat-test--pane (layout active neighbor &optional second)
   "Draw ACTIVE and NEIGHBOR in LAYOUT and put the cursor after ACTIVE.
-SECOND selects the bottom or right region.  Each region has five rows."
+SECOND selects the bottom or right region.  Each region has five rows.
+NEIGHBOR can be a list of rows or a label for the sample inactive pane."
   (let* ((vertical (memq layout '(tmux-v screen-v)))
          (gnu (memq layout '(screen-h screen-v)))
          (width (if vertical 20 41))
-         (other (list (concat "INACTIVE " neighbor) "more text" "remote$ " "" ":"))
+         (other (if (listp neighbor) neighbor
+                  (list (concat "INACTIVE " neighbor) "more text" "remote$ " "" ":")))
          (top (if second other active))
          (bottom (if second active other))
          (bar (if gnu "\e[7m \e[m" "│"))

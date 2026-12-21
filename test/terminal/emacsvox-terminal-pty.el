@@ -278,6 +278,21 @@
                        (concat number " " name))
                      emacsvox-terminal-pty--caption))))))))
 
+(defun emacsvox-terminal-pty--check-reply (expected others &optional previous)
+  "Read EXPECTED and PREVIOUS without borrowing OTHERS from a different shell."
+  (setq emacsvox-terminal-pty--events nil)
+  (execute-kbd-macro (kbd "C-e q o"))
+  (should (equal (cadar emacsvox-terminal-pty--events) expected))
+  (execute-kbd-macro (kbd "C-u C-e q o"))
+  (should (derived-mode-p 'emacsvox-terminal-output-review-mode))
+  (should (looking-at expected))
+  (dolist (other others)
+    (should-not (string-search other (buffer-string))))
+  (when previous
+    (execute-kbd-macro (kbd "M-p"))
+    (should (looking-at previous)))
+  (execute-kbd-macro (kbd "q")))
+
 (defun emacsvox-terminal-pty--window-results (layout)
   "Keep replies separate across the two panes or windows in LAYOUT."
   (dolist (step '(("first" "C-a n") ("second" "C-a p")))
@@ -290,12 +305,30 @@
     (execute-kbd-macro (kbd (if (eq layout 'tmux) "C-b o" (cadr step))))
     (emacsvox-terminal-pty--await
      'destination (lambda () (assq 'navigation emacsvox-terminal-pty--events))))
-  (execute-kbd-macro (kbd "C-e q o"))
-  (should (equal (cadar emacsvox-terminal-pty--events) "first"))
-  (execute-kbd-macro (kbd "C-u C-e q o"))
-  (should (looking-at "first"))
-  (should-not (string-search "second" (buffer-string)))
-  (execute-kbd-macro (kbd "q")))
+  (emacsvox-terminal-pty--check-reply "first" '("second"))
+  ;; Exchange the two positions.  Confirm the new address on the real
+  ;; display independently of the answers chosen for review.
+  (let ((tmux (eq layout 'tmux)))
+    (execute-kbd-macro (kbd (if tmux "C-b }" "C-a : n u m b e r SPC 1 RET")))
+    (emacsvox-terminal-pty--await
+     'exchanged
+     (lambda ()
+       (let ((rows (plist-get (emacsvox-terminal--retained-display) :rows)))
+         (and (not emacsvox-terminal--quiescence-timer)
+              (if tmux (equal "first" (nth 1 rows))
+                (equal "1 shell" (string-trim (or (car (last rows)) ""))))))))
+    (emacsvox-terminal-pty--check-reply "first" '("second"))
+    (setq emacsvox-terminal-pty--events nil)
+    (emacsvox-terminal-pty--command "echo third")
+    (emacsvox-terminal-pty--hear "host$ ")
+    (emacsvox-terminal-pty--check-reply "third" '("second") "first")
+    (execute-kbd-macro (kbd (if tmux "C-b o" "C-a n")))
+    (emacsvox-terminal-pty--await
+     'displaced
+     (lambda ()
+       (and (not emacsvox-terminal--quiescence-timer)
+            (member "second" (plist-get emacsvox-terminal--screen-snapshot :rows)))))
+    (emacsvox-terminal-pty--check-reply "second" '("first" "third"))))
 
 (ert-deftest emacsvox-terminal-pty-direct-review ()
   (emacsvox-terminal-pty--run 'direct 'review))

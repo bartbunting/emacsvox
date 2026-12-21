@@ -57,6 +57,135 @@
              (concat "\e[?1049h" (emacsvox-eat-test--pane layout '("host$ ") "new session")) '(:wait 150)
              (lambda () (should-not (emacsvox-terminal--result-views))))))))
 
+(ert-deftest emacsvox-eat-results-follow-rotated-and-resized-panes ()
+  "Follow the reply through a rotation at the same coordinates and a new split."
+  (let ((left '("host$ task" "alpha" "host$ "))
+        (right '("host$ task" "bravo" "host$ ")))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" (emacsvox-eat-test--pane 'tmux-h '("host$ task") "waiting"))
+           '(:wait 100) '(:key 13) (emacsvox-eat-test--pane 'tmux-h left "waiting") '(:wait 100)
+           (emacsvox-eat-test--pane 'tmux-h '("host$ task") "left" t)
+           '(:wait 100) '(:key 13) (emacsvox-eat-test--pane 'tmux-h right "left" t) '(:wait 100)
+           (lambda () (setq-local emacsvox-eat-autospeak nil))
+           '(:key ?\C-b) '(:key ?\C-o)
+           (emacsvox-eat-test--pane 'tmux-h left "right" t) '(:wait 100)
+           (lambda () (should (equal '("alpha") (plist-get (car (emacsvox-terminal--result-views)) :rows))))
+           (emacsvox-eat-test--pane 'tmux-h right "left") '(:wait 100)
+           (lambda () (should (equal '("bravo") (plist-get (car (emacsvox-terminal--result-views)) :rows))))
+           '(:resize 41 6) (emacsvox-eat-test--pane 'tmux-v left "right" t) '(:wait 100)
+           (lambda () (should (equal '("alpha") (plist-get (car (emacsvox-terminal--result-views)) :rows))))
+           "more" '(:wait 100) '(:key 13)
+           (emacsvox-eat-test--pane 'tmux-v '("host$ task" "alpha" "host$ more" "again" "host$ ") "right" t)
+           '(:wait 120)
+           (lambda ()
+             (should (equal '(("again") ("alpha"))
+                            (mapcar (lambda (v) (plist-get v :rows)) (emacsvox-terminal--result-views)))))))))
+
+(ert-deftest emacsvox-eat-results-reused-window ()
+  "A fresh shell in the old window must not inherit previous output."
+  (dolist (layout '(screen-h tmux-h))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" (emacsvox-eat-test--pane layout '("host$ demo") "other"))
+           '(:wait 100) '(:key 13)
+           (emacsvox-eat-test--pane layout '("host$ demo" "prior" "host$ ") "other") '(:wait 100)
+           (emacsvox-eat-test--pane layout '("host$ ") "away" t) '(:wait 100)
+           (emacsvox-eat-test--pane layout '("host$ ") "other") '(:wait 100)
+           (lambda () (should-not (emacsvox-terminal--result-views)))
+           "demo" '(:wait 100) '(:key 13)
+           (emacsvox-eat-test--pane layout '("host$ demo" "new" "host$ ") "other") '(:wait 100)
+           (lambda ()
+             (should (equal '(("new"))
+                            (mapcar (lambda (v) (plist-get v :rows)) (emacsvox-terminal--result-views)))))))))
+
+(ert-deftest emacsvox-eat-results-single-known-pane ()
+  "A swap can displace a pane in which no command has been run."
+  (dolist (layout '(tmux-h tmux-v))
+    (let ((first '("host$ job" "original" "host$ ")) (empty '("host$ ")))
+      (emacsvox-eat-test--replay
+       41 (if (eq layout 'tmux-v) 6 12)
+       (list (concat "\e[?1049h" (emacsvox-eat-test--pane layout '("host$ job") empty))
+             '(:wait 100) '(:key 13) (emacsvox-eat-test--pane layout first empty) '(:wait 120)
+             '(:key ?\C-b) '(:key ?}) (emacsvox-eat-test--pane layout first empty t) '(:wait 120)
+             (lambda () (should (equal '("original") (plist-get (car (emacsvox-terminal--result-views)) :rows))))
+             (emacsvox-eat-test--pane layout empty first) '(:wait 120)
+             (lambda () (should-not (emacsvox-terminal--result-views))))))))
+
+(ert-deftest emacsvox-eat-results-identical-panes ()
+  "Seeing the same two rows in a neighbor cannot transfer earlier replies."
+  (dolist (layout '(tmux-h tmux-v screen-h screen-v))
+    (ert-info ((symbol-name layout))
+      (let ((same '("host$ check" "ok" "host$ ")))
+        (emacsvox-eat-test--replay
+         41 (if (memq layout '(tmux-v screen-v)) 6 12)
+         (list (concat "\e[?1049h" (emacsvox-eat-test--pane layout '("host$ first") "other"))
+               '(:wait 100) '(:key 13)
+               (emacsvox-eat-test--pane layout '("host$ first" "earlier" "host$ ") "other") '(:wait 100)
+               "check" '(:wait 100) '(:key 13)
+               (emacsvox-eat-test--pane layout '("host$ first" "earlier" "host$ check" "ok" "host$ ") "other")
+               '(:wait 100)
+               (emacsvox-eat-test--pane layout same same t) '(:wait 100)
+               (lambda () (should-not (emacsvox-terminal--result-views)))
+               "check" '(:wait 100) '(:key 13)
+               (emacsvox-eat-test--pane layout '("host$ check" "ok" "host$ check" "ok" "host$ ") same t)
+               '(:wait 100)
+               (lambda ()
+                 (should (equal '(("ok"))
+                                (mapcar (lambda (v) (plist-get v :rows)) (emacsvox-terminal--result-views)))))
+               (emacsvox-eat-test--pane layout same same) '(:wait 100)
+               (lambda () (should-not (emacsvox-terminal--result-views)))))))))
+
+(ert-deftest emacsvox-eat-results-visible-duplicate ()
+  "An old reply still visible elsewhere cannot prove a swap."
+  (dolist (layout '(tmux-h tmux-v screen-h screen-v))
+    (ert-info ((symbol-name layout))
+      (let ((first '("host$ job" "alpha" "host$ "))
+            (second '("host$ job" "bravo" "host$ ")))
+        (emacsvox-eat-test--replay
+         41 (if (memq layout '(tmux-v screen-v)) 6 12)
+         (list (concat "\e[?1049h" (emacsvox-eat-test--pane layout '("host$ job") "other"))
+               '(:wait 100) '(:key 13) (emacsvox-eat-test--pane layout first "other") '(:wait 120)
+               (emacsvox-eat-test--pane layout '("host$ job") first t) '(:wait 100) '(:key 13)
+               (emacsvox-eat-test--pane layout second first t) '(:wait 100)
+               (emacsvox-eat-test--pane layout first first t) '(:wait 100)
+               (lambda () (should-not (emacsvox-terminal--result-views)))))))))
+
+(ert-deftest emacsvox-eat-results-interrupted-pane ()
+  "Keep proven lines and mark the break when leaving a running command."
+  (dolist (layout '(tmux-h screen-h))
+    (let ((running '("host$ task" "started" "")))
+      (emacsvox-eat-test--replay
+       41 12
+       (list (concat "\e[?1049h" (emacsvox-eat-test--pane layout '("host$ task") "other"))
+             '(:wait 100) '(:key 13) (emacsvox-eat-test--pane layout running "other") '(:wait 100)
+             (emacsvox-eat-test--pane layout '("host$ ") running t) '(:wait 100)
+             (lambda () (should-not (emacsvox-terminal--result-views)))
+             (emacsvox-eat-test--pane layout running "other") '(:wait 100)
+             (lambda ()
+               (let ((view (car (emacsvox-terminal--result-views))))
+                 (should (equal '("started" nil) (plist-get view :rows)))
+                 (should-not (plist-get view :running)))))))))
+
+(ert-deftest emacsvox-eat-results-interrupted-rotation ()
+  "A different shell at the same coordinates cannot own a running reply."
+  (let ((running '("host$ task" "started" ""))
+        (ready '("host$ check" "other" "host$ ")))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" (emacsvox-eat-test--pane 'tmux-h '("host$ check") "other"))
+           '(:wait 100) '(:key 13) (emacsvox-eat-test--pane 'tmux-h ready "other") '(:wait 120)
+           (emacsvox-eat-test--pane 'tmux-h '("host$ task") ready t) '(:wait 120)
+           '(:key 13) (emacsvox-eat-test--pane 'tmux-h running ready t) '(:wait 100)
+           '(:key ?\C-b) '(:key ?\C-o)
+           (emacsvox-eat-test--pane 'tmux-h ready running t) '(:wait 120)
+           (lambda ()
+             (let ((view (car (emacsvox-terminal--result-views))))
+               (should (equal '("other") (plist-get view :rows)))
+               (should-not (plist-get view :running))))
+           (emacsvox-eat-test--pane 'tmux-h running ready) '(:wait 100)
+           (lambda () (should (equal '("started" nil) (plist-get (car (emacsvox-terminal--result-views)) :rows))))))))
+
 (ert-deftest emacsvox-eat-results-joined-pane-prompt ()
   "Follow a prompt sharing its row with output after using another pane."
   (dolist (layout '(tmux-h screen-h))
