@@ -30,11 +30,6 @@
     reftex-toc-toggle-labels
     reftex-toc-toggle-file-boundary
     reftex-toc-toggle-context
-    reftex-index-next
-    reftex-index-previous
-    reftex-index-goto-entry
-    reftex-index-goto-entry-and-hide
-    reftex-index-view-entry
     reftex-index-toggle-follow
     reftex-index-toggle-context
     reftex-display-index
@@ -125,8 +120,8 @@
       (should (eq 'inaudible (get-text-property 13 'personality)))
       (should-not (buffer-modified-p)))))
 
-(defun emacsvox-test--reftex-contents (document prepare check)
-  "Open a real RefTeX contents list for DOCUMENT.
+(defun emacsvox-test--reftex-contents (document prepare check &optional index)
+  "Open the RefTeX contents list for DOCUMENT, or its index if INDEX.
 Run PREPARE in the LaTeX source and CHECK in the list with the source buffer."
   (unless (and (display-graphic-p) (not (get-buffer "*toc*")))
     (ert-skip "Requires a graphical frame and an unused RefTeX contents buffer"))
@@ -139,7 +134,11 @@ Run PREPARE in the LaTeX source and CHECK in the list with the source buffer."
            (reftex-toc-include-index-entries nil)
            (reftex-toc-include-labels nil)
            (reftex-last-toc-master nil)
-           (source (find-file-noselect file)))
+           (reftex-index-follow-mode nil)
+           (reftex-index-include-context nil)
+           (reftex-support-index t)
+           (source (find-file-noselect file))
+           listing)
       (unwind-protect
           (progn
             (switch-to-buffer source)
@@ -149,11 +148,12 @@ Run PREPARE in the LaTeX source and CHECK in the list with the source buffer."
             (with-silent-modifications (funcall prepare))
             (goto-char (point-min))
             (search-forward "Orchard")
-            (emacsvox-test--command-output 'reftex-toc)
-            (should (derived-mode-p 'reftex-toc-mode))
+            (emacsvox-test--command-output (if index 'reftex-display-index 'reftex-toc))
+            (should (derived-mode-p (if index 'reftex-index-mode 'reftex-toc-mode)))
+            (setq listing (current-buffer))
             (setq-local voice-lock-mode t)
             (funcall check source))
-        (when (get-buffer "*toc*") (kill-buffer "*toc*"))
+        (when (buffer-live-p listing) (kill-buffer listing))
         (when (buffer-live-p source) (kill-buffer source))
         (delete-file file)))))
 
@@ -234,6 +234,46 @@ Run PREPARE in the LaTeX source and CHECK in the list with the source buffer."
            (should (= 1 (length (cadr out))))
            (should (string-search (cadr step) wire))
            (should (= (if (nth 2 step) 2 1) (length (split-string wire "/item\\."))))))))))
+
+(ert-deftest emacsvox-reftex-graphical-index-visits-and-steps ()
+  "Index commands read the selected entry and the source RefTeX chose."
+  (let ((emacsvox-speak-messages nil) (reftex-highlight-selection 'both))
+    (dolist (key '("SPC" "TAB" "RET"))
+      (emacsvox-test--reftex-contents
+       (concat "\\documentclass{article}\n\\begin{document}\n\\section{Orchard}\n"
+               "Apples \\index{Apple}\nPears \\index{Berry Jam}\n\\end{document}\n")
+       (lambda ()
+         (goto-char 1)
+         (search-forward "Berry")
+         (put-text-property (- (point) 5) (point) 'secret t)
+         (search-forward "Jam")
+         (put-text-property (- (point) 3) (point) 'personality 'inaudible))
+       (lambda (source)
+         (let ((index (selected-window)))
+           (goto-char (point-min))
+           (dolist (step '(("n" "Apple" t) ("p" "First entry") ("n" "Berry" t)))
+             (let* ((out (emacsvox-test--command-output (key-binding (kbd (car step)))))
+                    (wire (car out)))
+               (should (= 1 (length (cadr out))))
+               (should (string-search (cadr step) wire))
+               (should (= (if (nth 2 step) 2 1) (length (split-string wire "/item\\."))))))
+           (let* ((out (emacsvox-test--command-output (key-binding (kbd key))))
+                  (wire (car out)))
+             (should (= 1 (length (cadr out))))
+             (should (= 2 (length (split-string wire "/large-movement\\."))))
+             (should (string-search "Pears" wire))
+             (should-not (string-match-p "Restriction\\|Jam\\|Apples" wire))
+             (emacsvox-test--check-live-only out "Berry"))
+           (should (get-buffer-window source))
+           (should (eq (selected-window)
+                       (if (equal key "SPC") index (get-buffer-window source))))
+           (should (eq (window-live-p index) (not (equal key "RET"))))
+           (when (equal key "SPC")
+             (let* ((out (emacsvox-test--command-output (key-binding (kbd "n"))))
+                    (wire (car out)))
+               (should (string-search "Last entry" wire))
+               (should-not (string-search "/item." wire))))))
+       t))))
 
 (provide 'emacsvox-reftex-tests)
 ;;; emacsvox-reftex-tests.el ends here

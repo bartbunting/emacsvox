@@ -118,26 +118,28 @@
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (defvar reftex-highlight-overlays)
 (defvar emacsvox-reftex--preview nil
-  "Window selected by RefTeX during an explicit contents preview.")
+  "Window selected by RefTeX during an explicit contents or index preview.")
 
-(defun emacsvox-reftex--toc-line (icon)
+(defun emacsvox-reftex--entry-line (icon)
   "Read the current line once with ICON."
   (let ((emacsvox-aural-submission-module 'reftex)
         (emacsvox-aural-submission-occasion 'navigation))
     (emacsvox-speak--present-physical-line
      nil (list (emacsvox-aural-compatibility-icon icon)))))
 
-(defun emacsvox-reftex--toc-step (original &rest args)
+(defun emacsvox-reftex--entry-step (original &rest args)
   "Read the entry reached by ORIGINAL with ARGS, or name the boundary."
-  (let ((next (ems-interactive-p 'reftex-toc-next)))
-    (if (not (or next (ems-interactive-p 'reftex-toc-previous)))
+  (let ((next (or (ems-interactive-p 'reftex-toc-next)
+                  (ems-interactive-p 'reftex-index-next))))
+    (if (not (or next (ems-interactive-p 'reftex-toc-previous)
+                 (ems-interactive-p 'reftex-index-previous)))
         (apply original args)
       (let ((start (get-text-property (point) :data)))
         (prog1 (apply original args)
           ;; At the end RefTeX can move one character within the same row.
           (let ((entry (get-text-property (point) :data)))
             (cond
-             ((and entry (not (eq start entry))) (emacsvox-reftex--toc-line 'item))
+             ((and entry (not (eq start entry))) (emacsvox-reftex--entry-line 'item))
              ;; Previous can return from the middle of an entry to its start.
              ((and (not next) entry (text-property-not-all (point-min) (point) :data nil))
               (emacsvox-speak--present-physical-line))
@@ -145,19 +147,23 @@
                  (if next "Last entry" "First entry")
                  :module 'reftex :occasion 'navigation)))))))))
 
-(dolist (command '(reftex-toc-next reftex-toc-previous))
-  (advice-add command :around #'emacsvox-reftex--toc-step))
+(dolist (command '(reftex-toc-next reftex-toc-previous
+                   reftex-index-next reftex-index-previous))
+  (advice-add command :around #'emacsvox-reftex--entry-step))
 
-(defun emacsvox-reftex--toc-visit (original &rest args)
+(defun emacsvox-reftex--entry-visit (original &rest args)
   "Read the source window reached by ORIGINAL with ARGS, keeping focus."
-  (let ((preview (ems-interactive-p 'reftex-toc-view-line)))
+  (let ((preview (or (ems-interactive-p 'reftex-toc-view-line)
+                     (ems-interactive-p 'reftex-index-view-entry))))
     (if (not (or preview (ems-interactive-p 'reftex-toc-goto-line)
-                 (ems-interactive-p 'reftex-toc-goto-line-and-hide)))
+                 (ems-interactive-p 'reftex-toc-goto-line-and-hide)
+                 (ems-interactive-p 'reftex-index-goto-entry)
+                 (ems-interactive-p 'reftex-index-goto-entry-and-hide)))
         (apply original args)
       (let* ((entry (get-text-property (point) :data))
              (emacsvox-reftex--preview (and preview t)))
         (prog1 (apply original args)
-          ;; A preview returns to the contents.  File boundaries are the
+          ;; A preview returns to the list.  File boundaries are the
           ;; only entries RefTeX visits without highlighting a source line.
           (when-let* ((window
                        (cond
@@ -168,11 +174,13 @@
                            (get-buffer-window source t)))))
                       ((window-live-p window)))
             (with-selected-window window
-              (emacsvox-reftex--toc-line 'large-movement))))))))
+              (emacsvox-reftex--entry-line 'large-movement))))))))
 
 (dolist (command '(reftex-toc-view-line reftex-toc-goto-line
-                   reftex-toc-goto-line-and-hide))
-  (advice-add command :around #'emacsvox-reftex--toc-visit))
+                   reftex-toc-goto-line-and-hide
+                   reftex-index-view-entry reftex-index-goto-entry
+                   reftex-index-goto-entry-and-hide))
+  (advice-add command :around #'emacsvox-reftex--entry-visit))
 
 (defun emacsvox--advice-reftex-select-previous-after (&rest _)
   "Speech enable  by speaking toc entry."
@@ -237,50 +245,6 @@
 (advice-add 'reftex-toc-toggle-context :after
             #'emacsvox--advice-reftex-toc-toggle-context-after)
 
-(defun emacsvox--advice-reftex-index-next-after (&rest _)
-  "Speech enable  by speaking  entry."
-  (when (ems-interactive-p 'reftex-index-next)
-    (emacsvox-speak-line) (emacsvox-icon 'item)))
-
-(advice-add 'reftex-index-next :after #'emacsvox--advice-reftex-index-next-after)
-
-(defun emacsvox--advice-reftex-index-previous-after (&rest _)
-  "Speech enable  by speaking  entry."
-  (when (ems-interactive-p 'reftex-index-previous)
-    (emacsvox-speak-line) (emacsvox-icon 'item)))
-
-(advice-add 'reftex-index-previous :after
-            #'emacsvox--advice-reftex-index-previous-after)
-
-(defun emacsvox--advice-reftex-index-goto-entry-after (&rest _)
-  "Speech enable  by speaking index entry."
-  (when (ems-interactive-p 'reftex-index-goto-entry)
-    (emacsvox-icon 'large-movement) (recenter 0)
-    (cond (outline-minor-mode (emacsvox-outline-speak-this-heading))
-          (t (emacsvox-speak-predefined-window 1)))))
-
-(advice-add 'reftex-index-goto-entry :after
-            #'emacsvox--advice-reftex-index-goto-entry-after)
-
-(defun emacsvox--advice-reftex-index-goto-entry-and-hide-after (&rest _)
-  "Speech enable  by speaking toc entry."
-  (when (ems-interactive-p 'reftex-index-goto-entry-and-hide)
-    (emacsvox-icon 'large-movement)
-    (if outline-minor-mode (emacsvox-outline-speak-this-heading)
-      (emacsvox-speak-line))))
-
-(advice-add 'reftex-index-goto-entry-and-hide :after
-            #'emacsvox--advice-reftex-index-goto-entry-and-hide-after)
-
-(defun emacsvox--advice-reftex-index-view-entry-after (&rest _)
-  "Speech enable  by speaking index entry."
-  (when (ems-interactive-p 'reftex-index-view-entry)
-    (emacsvox-icon 'large-movement) (other-window 1) (recenter 0)
-    (other-window 1) (emacsvox-speak-predefined-window 2)))
-
-(advice-add 'reftex-index-view-entry :after
-            #'emacsvox--advice-reftex-index-view-entry-after)
-
 (defun emacsvox--advice-reftex-index-toggle-follow-after (&rest _)
   "speak."
   (when (ems-interactive-p 'reftex-index-toggle-follow)
@@ -329,7 +293,7 @@
 (defun emacsvox-reftex--highlight (index _begin _end &optional _buffer)
   "Give RefTeX overlay INDEX a temporary voice for ordinary text.
 RefTeX highlights the target in its source window before returning
-to the contents window.  Remember it for an explicit preview."
+to the list.  Remember it for an explicit preview."
   (when (and (zerop index) emacsvox-reftex--preview)
     (setq emacsvox-reftex--preview (selected-window)))
   (overlay-put (aref reftex-highlight-overlays index)
