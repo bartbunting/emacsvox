@@ -6,6 +6,33 @@
 
 (require 'emacsvox-eat-test-support)
 
+(ert-deftest emacsvox-eat-results-tmux-zoom ()
+  "Follow the zoomed pane without confusing it with a former single pane."
+  (let ((normal "\e[2J\e[12;1H[0] 0:bash*\e[H")
+        (zoom "\e[2J\e[12;1H[0] 0:bash*Z\e[H"))
+    (emacsvox-eat-test--replay
+     41 12
+     (list (concat "\e[?1049h" normal "host$ task") '(:wait 150) '(:key 13)
+           "\r\nbefore split\r\nhost$ " '(:wait 150)
+           '(:key ?\C-b) '(:key ?\")
+           (emacsvox-eat-test--pane 'tmux-h '("host$ task") "top" t) '(:wait 150)
+           '(:key 13) (emacsvox-eat-test--pane 'tmux-h '("host$ task" "bottom" "host$ ") "top" t)
+           '(:wait 150) '(:key ?\C-b) '(:key ?z)
+           (concat zoom "host$ task\r\nbottom\r\nhost$ ") '(:wait 150)
+           (lambda ()
+             (should (equal '("bottom") (plist-get (car (emacsvox-terminal--result-views)) :rows))))
+           "other" '(:wait 150) '(:key 13) "\r\nzoomed\r\nhost$ " '(:wait 150)
+           '(:key ?\C-b) '(:key ?z)
+           (emacsvox-eat-test--pane 'tmux-h '("host$ other" "zoomed" "host$ ") "top" t) '(:wait 150)
+           (lambda ()
+             (should (equal (mapcar (lambda (v) (plist-get v :rows)) (emacsvox-terminal--result-views))
+                            '(("zoomed") ("bottom")))))
+           '(:key ?\C-b) '(:key ?z) (concat zoom "host$ ") '(:wait 150)
+           (lambda () (should (equal '("zoomed") (plist-get (car (emacsvox-terminal--result-views)) :rows))))
+           "\e[?1049lhost$ " '(:wait 150)
+           (concat "\e[?1049h" zoom "host$ ") '(:wait 150)
+           (lambda () (should-not (emacsvox-terminal--result-scope emacsvox-terminal--screen-snapshot)))))))
+
 (ert-deftest emacsvox-eat-results-per-pane ()
   "Follow visible shells across pane changes without borrowing nearby output."
   (dolist (layout '(tmux-h tmux-v screen-h screen-v))

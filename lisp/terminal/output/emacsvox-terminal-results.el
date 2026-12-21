@@ -62,20 +62,7 @@
   (when (and (plist-get screen :size)
              (not (or (plist-get screen :review-only) (plist-get screen :mux-control))))
     (if (not (plist-get screen :alternate-screen)) 'main
-      (let* ((area (emacsvox-terminal--application-area screen))
-             (window (plist-get area :window)))
-        (when (emacsvox-terminal--alternate-feedback-p 'automatic area)
-          ;; Screen can show one window in several regions and resize
-          ;; them as focus moves.  A tmux window can contain distinct
-          ;; shells, so keep its pane bounds as well as its identity.
-          (append
-           (mapcar (lambda (layer)
-                     (if (and (eq (car layer) 'screen)
-                              (emacsvox-terminal--identified-window-p (cadr layer)))
-                         (cadr layer)
-                       layer))
-                   (plist-get area :layout))
-           (when window (list window))))))))
+      (emacsvox-terminal--shell-location screen emacsvox-terminal--outer-screen))))
 
 (defun emacsvox-terminal--result-views (&optional latest)
   "Return the active location's results, newest first, or just the LATEST.

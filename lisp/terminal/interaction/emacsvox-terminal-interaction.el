@@ -55,9 +55,6 @@
 (defvar-local emacsvox-terminal--profile-scope 0
   "Identity of the pane or application to which a menu choice applies.")
 
-(defvar-local emacsvox-terminal--unzoomed-location nil
-  "Last pane geometry before zoom, without terminal text or window titles.")
-
 (defvar-local emacsvox-terminal--profile-caller nil
   "Detected profile and any known fingerprints of its calling shell.
 Keep this through a Terminal override.  Omit the prompt and command.")
