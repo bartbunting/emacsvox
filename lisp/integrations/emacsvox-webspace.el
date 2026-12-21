@@ -130,8 +130,11 @@ Infolets use the same structure as mode-line-format and header-line-format.
 Generates auditory and visual display."
   
   (setq header-line-format infolet)
-  (tts-speak (format-mode-line header-line-format))
-  (emacsvox-icon 'progress))
+  (emacsvox-aural-submit
+   (format-mode-line header-line-format)
+   :module 'webspace :occasion 'state-change :lane 'main
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon 'progress))
+   :delivery-policy 'replaceable :replacement-key 'speaker :interruption-policy 'lane))
 
 ;;;###autoload
 (define-prefix-command 'emacsvox-webspace 'emacsvox-webspace-keymap)
@@ -214,12 +217,15 @@ Newly found headlines are inserted into the ring within our feedstore."
          (emacsvox-webspace-fs-next emacsvox-webspace-headlines))
       (error nil))))
 
-(defun emacsvox-webspace-headlines-refresh ()
-  "Update headlines."
-  
+(defun emacsvox-webspace--fetch-next ()
+  "Fetch from the next ticker feed if it is due for an update."
   (with-local-quit
     (emacsvox-webspace-headlines-fetch
-     (emacsvox-webspace-fs-next emacsvox-webspace-headlines)))
+     (emacsvox-webspace-fs-next emacsvox-webspace-headlines))))
+
+(defun emacsvox-webspace-headlines-refresh ()
+  "Update headlines."
+  (emacsvox-webspace--fetch-next)
   (emacsvox-icon 'progress)
   t)
 
@@ -246,13 +252,13 @@ Updated headlines found in emacsvox-webspace-headlines."
   "Return next headline to display."
   
   (let ((titles (emacsvox-webspace-fs-titles emacsvox-webspace-headlines)))
-    (cond
-     ((ring-empty-p titles)
-      (emacsvox-webspace-headlines-refresh)
-      "No News Is Good News")
-     (t (let ((h (ring-remove titles 0)))
-          (ring-insert-at-beginning titles h)
-          (cl-first h))))))
+    (when (ring-empty-p titles)
+      (emacsvox-webspace--fetch-next))
+    (if (ring-empty-p titles)
+        "No News Is Good News"
+      (let ((headline (ring-remove titles 0)))
+        (ring-insert-at-beginning titles headline)
+        (car headline)))))
 (defcustom emacsvox-webspace-feeds
   nil
   "Feeds to use in Headline Ticker."
@@ -271,7 +277,7 @@ Updated headlines found in emacsvox-webspace-headlines."
           (make-emacsvox-webspace-fs
            :feeds
            (apply #'vector emacsvox-webspace-feeds)
-           :titles (make-ring (* 10 (length emacsvox-feeds)))
+           :titles (make-ring (* 10 (length emacsvox-webspace-feeds)))
            :index 0)))
   (unless (emacsvox-webspace-fs-timer emacsvox-webspace-headlines)
     (call-interactively 'emacsvox-webspace-headlines-update))

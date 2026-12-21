@@ -94,5 +94,39 @@
                 (should-not (string-search "Mint" speech))
                 (emacsvox-test--check-live-only out "Pears")))))))))
 
+(ert-deftest emacsvox-webspace-ticker-reads-the-first-fetch ()
+  "The ticker has its own subscriptions and reads a fresh headline immediately."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (has-news '(nil t))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let* ((emacsvox-feeds nil)
+               (emacsvox-webspace-feeds
+                (list (copy-sequence "https://example.invalid/ticker")))
+               (emacsvox-webspace-headlines nil)
+               (headline (concat "Lemon " (propertize "Apricot" 'secret t)))
+               (requests 0))
+          (cl-letf (((symbol-function 'emacsvox-webspace-headlines-update)
+                     (lambda () (interactive)))
+                    ((symbol-function 'emacsvox-webspace-feed-titles)
+                     (lambda (url)
+                       (should (equal url (car emacsvox-webspace-feeds)))
+                       (cl-incf requests)
+                       (when has-news (list (list headline "https://example.invalid/item"))))))
+            (let* ((out (emacsvox-test--command-output 'emacsvox-webspace-headlines))
+                   (speech (car out))
+                   (header (format-mode-line header-line-format)))
+              (setq header-line-format nil)
+              (should (= 1 requests))
+              (should (= 1 (1- (length (split-string speech "progress")))))
+              (if has-news
+                  (progn
+                    (should (equal header headline))
+                    (should-not (string-search "No News" speech))
+                    (emacsvox-test--check-live-only out "Apricot"))
+                (should (equal header "No News Is Good News"))
+                (should (string-search header speech))))))))))
+
 (provide 'emacsvox-webspace-tests)
 ;;; emacsvox-webspace-tests.el ends here
