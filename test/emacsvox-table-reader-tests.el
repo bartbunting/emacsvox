@@ -113,6 +113,36 @@
                   (dolist (record (list history log))
                     (should-not (string-search "PrivateWord" record))))))))))))
 
+(ert-deftest emacsvox-table-reader-copy-keeps-voices-at-the-destination ()
+  "Copies retain explicit voices and marks while folds follow the view."
+  (require 'emacsvox-test-speech)
+  (dolist (mode '(org-mode markdown-mode))
+    (with-temp-buffer
+      (delay-mode-hooks (funcall mode))
+      (insert "| Key | Name |\n"
+              (if (eq mode 'org-mode) "|-----+------|\n" "|---|---|\n")
+              "| Red | " (propertize "Apple" 'personality 'voice-animate) " "
+              (propertize "Berries" 'secret t) " "
+              (propertize "Plum" 'personality 'inaudible) " Oranges |\n")
+      (search-backward "Oranges")
+      (overlay-put (make-overlay (point) (match-end 0)) 'invisible t)
+      (search-backward "Apple")
+      (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil))
+        (emacsvox-test--command-output 'emacsvox-table-reader-copy-cell)
+        (should (equal (car kill-ring) "Apple Berries Plum Oranges"))
+        (with-temp-buffer
+          (let ((voice-lock-mode t) (last-command 'ignore))
+            (dolist (command '(emacsvox-speak-current-kill yank emacsvox-speak-line))
+              (let ((out (emacsvox-test--command-output command)))
+                (emacsvox-test--check-live-only out "Berries")
+                (should (string-search "Apple" (car out)))
+                (should-not (string-search "Plum" (car out)))
+                (if (eq command 'emacsvox-speak-current-kill)
+                    (should-not (string-search "Oranges" (car out)))
+                  (should (string-search "Oranges" (car out))))))
+            (should (eq (get-text-property 1 'personality) 'voice-animate))))))))
+
 (ert-deftest emacsvox-table-reader-copy-keeps-masks-on-decoded-org-links ()
   "An unlabeled Org link can change length when Org unescapes its brackets."
   (require 'emacsvox-test-speech)

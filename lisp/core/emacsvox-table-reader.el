@@ -411,17 +411,24 @@ Capture only the cells we read, leaving rendered adapters alone."
                  entries))
     (string-join (nreverse entries) " ")))
 
-(declare-function emacsvox--plain-copy-source "emacsvox-advice-editing")
+(declare-function emacsvox--filter-kill "emacsvox-advice-editing")
+(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
 
 (defun emacsvox-table-reader--plain-cell (cell row column data)
-  "Get plain DATA for copying ROW and COLUMN in CELL, retaining speech masks."
+  "Get plain DATA for copying ROW and COLUMN in CELL, keeping voices and marks."
   (if-let* ((clean (plist-get cell :source-clean))
             (span (nth column (aref (plist-get cell :source-spans) row))))
       (save-match-data
         ;; Follow protected characters through markup removal.  A spoken
         ;; description of a password cannot substitute for the copied value.
-        (funcall clean (string-trim (emacsvox--plain-copy-source (car span) (cdr span)))))
-    (substring-no-properties (string-trim (or data "")))))
+        (let ((start (car span)) (end (cdr span)))
+          (funcall clean
+                   (string-trim
+                    (emacsvox--filter-kill
+                     start end
+                     (lambda ()
+                       (emacsvox--plain-yank-choice (buffer-substring start end))))))))
+    (emacsvox--plain-yank-choice (string-trim (or data "")))))
 
 (defun emacsvox-table-reader--exit-destination (region direction)
   "Return a useful point outside table REGION in DIRECTION."
@@ -807,6 +814,7 @@ With QUIET, let the following movement submit the single entry announcement."
 
 (defun emacsvox-table-reader--copy (object)
   "Copy the logical table OBJECT and confirm the result once."
+  (require 'emacsvox-advice-editing)
   (let* ((cell (emacsvox-table-reader--cell))
          (text (emacsvox-table-reader--copy-text cell object))
          (copy (emacsvox--observe-copy #'kill-new (list text) t 'declined)))
