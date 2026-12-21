@@ -214,20 +214,23 @@ A large count can still reach a heading at the edge of the buffer."
       (goto-char (point-min))
       (or (outline-on-heading-p t) (outline-next-heading)))))
 
+(defun emacsvox-outline--buffer-view (&optional level)
+  "Return the whole view's name and visibility after cycling to LEVEL."
+  (cond
+   (level (cons (format "Showing headings through level %d" level) 'folded))
+   ((eq outline--cycle-buffer-state 'top-level) '("Top level headings" . folded))
+   ((eq outline--cycle-buffer-state 'all-heading) '("All headings" . expanded))
+   (t '("All text" . expanded))))
+
 (defun emacsvox--advice-outline-cycle-buffer-around (original &rest args)
   "Describe the whole view selected by ORIGINAL with ARGS."
   (if (not (ems-interactive-p 'outline-cycle-buffer)) (apply original args)
     (prog1 (let ((emacsvox-speak-messages nil)) (apply original args))
       (if (not (emacsvox-outline--has-heading-p)) (emacsvox-outline--no-heading)
-        (let* ((level (car args))
-               (top (eq outline--cycle-buffer-state 'top-level))
-               (view (cond (level (format "Showing headings through level %d" level))
-                           (top "Top level headings")
-                           ((eq outline--cycle-buffer-state 'all-heading) "All headings")
-                           (t "All text"))))
+        (pcase-let ((`(,view . ,visibility) (emacsvox-outline--buffer-view (car args))))
           (emacsvox-outline--submit-view
            view '(:events (visibility-changed))
-           (if (or top level) 'close-object 'open-object)))))))
+           (if (eq visibility 'folded) 'close-object 'open-object)))))))
 
 ;; A more specific integration such as Notmuch Tree can own the command.
 (advice-add
@@ -254,6 +257,13 @@ Org can fold the entire subtree without using Outline's overlays."
             (cons (point) (emacsvox-outline--local-view)))
         (outline-before-first-heading nil)))))
 
+(defun emacsvox-outline--view-description (view changed)
+  "Name the local VIEW, distinguishing an empty heading when nothing CHANGED."
+  (pcase view
+    ('hide-all "Folded")
+    ('headings-only "Child headings")
+    ('show-all (if changed "All text" "No content"))))
+
 (defun emacsvox-outline--present-cycle (heading)
   "Read HEADING and the view reached there in a single submission."
   (if (not heading) (emacsvox-outline--no-heading)
@@ -269,10 +279,7 @@ Org can fold the entire subtree without using Outline's overlays."
                           (emacsvox-org-heading-facts event event)
                         (emacsvox-outline--heading-facts event view)))
                (icon (and changed (if (eq view 'hide-all) 'close-object 'open-object)))
-               (description (pcase view
-                              ('hide-all "Folded")
-                              ('headings-only "Child headings")
-                              ('show-all (if changed "All text" "No content")))))
+               (description (emacsvox-outline--view-description view changed)))
           (if-let* ((title (and (eq module 'markdown)
                                 (fboundp 'emacsvox-markdown--get-heading-info)
                                 (emacsvox-markdown--get-heading-info))))
