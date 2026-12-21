@@ -40,6 +40,8 @@
 (require 'emacsvox-google)
 (require 'emacsvox-preamble)
 (declare-function helm-buffer-get "ext:helm-lib" ())
+(declare-function emacsvox--mark-printed-value "emacsvox-advice-editing"
+                  (start end value &optional sensitive))
 
 ;;;  Setup Helm Hooks:
 
