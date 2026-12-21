@@ -90,6 +90,94 @@
 
 (advice-add 'reftex-insert-docstruct :after #'emacsvox-reftex--toc-titles)
 
+(defvar reftex-index-level-re)
+(defvar reftex-index-include-context)
+(declare-function reftex-nearest-match "reftex" (regexp &optional max-length))
+
+(defun emacsvox-reftex--index-copy (start end)
+  "Copy START through END only when the index can use a speech mark."
+  (let ((pos start))
+    ;; Most index entries have only ordinary document highlighting.
+    (while (and (< pos end)
+                (not (or (emacsvox-aural--marked-at-p pos)
+                         (get-char-property pos 'field)
+                         (get-text-property pos 'personality)
+                         (get-text-property pos 'emacsvox--overlay-personality))))
+      (setq pos (next-char-property-change pos end)))
+    (when (< pos end)
+      (emacsvox--plain-yank-choice (emacsvox-aural-source-substring start end)))))
+
+(defun emacsvox-reftex--index-context (entry source)
+  "Recover ENTRY's literal context with speech marks from its live SOURCE."
+  (with-current-buffer source
+    (save-restriction
+      (widen)
+      (save-excursion
+        (let* ((context (nth 2 entry))
+               (regexp (regexp-quote context))
+               (case-fold-search nil))
+          ;; As in `reftex-index-show-entry', the stored position is at
+          ;; the macro.  The literal can also include the preceding word.
+          (goto-char (or (nth 4 entry) (point-min)))
+          (when (or (save-excursion
+                      (skip-chars-backward "^ \t\r\n")
+                      (looking-at regexp))
+                    (reftex-nearest-match regexp (length context)))
+            (emacsvox-reftex--index-copy (match-beginning 0) (match-end 0))))))))
+
+(defun emacsvox-reftex--index-part (part limit)
+  "Keep explicit voices and marks on the next copy of PART before LIMIT."
+  (when (and (not (string-empty-p part)) (search-forward part limit t))
+    (let ((start (- (point) (length part))))
+      (pcase-dolist (`(,from ,to ,props) (object-intervals part))
+        (when props
+          (add-text-properties (+ start from) (+ start to) props))))))
+
+(defun emacsvox-reftex--index-row (entry context end)
+  "Restore speech marks on ENTRY up to END using its marked CONTEXT."
+  (let* ((case-fold-search nil)
+         (arg (nth 5 entry))
+         (key (nth 6 entry))
+         (split (nth 9 entry))
+         (raw (substring arg 0 split)))
+    ;; RefTeX can add a prefix to the key, space out subentries and
+    ;; display the attribute separately.  Reproduce just these changes.
+    (when-let* (((string-suffix-p raw key))
+                (from (string-match (concat "[[{]" (regexp-quote arg)) context))
+                (copy (substring context (1+ from) (+ 1 from (length arg))))
+                (full (concat (substring key 0 (- (length key) (length raw)))
+                              (substring copy 0 split)))
+                (label (string-join (split-string full reftex-index-level-re) " ! "))
+                ((equal label (nth 7 entry))))
+      (emacsvox-reftex--index-part label end)
+      (when split (emacsvox-reftex--index-part (substring copy split) end)))
+    (when reftex-index-include-context
+      (emacsvox-reftex--index-part context end))))
+
+(defun emacsvox-reftex--index-titles (_docstruct _tag &optional update-one _remark)
+  "Annotate the displayed index, or just the replacement row for UPDATE-ONE."
+  (when (derived-mode-p 'reftex-index-mode)
+    (save-excursion
+      (save-match-data
+        (with-silent-modifications
+          (let ((end (point)) pos)
+            (goto-char (if (and update-one (> end (point-min)))
+                           (previous-single-property-change end :data nil (point-min))
+                         (point-min)))
+            (while (setq pos (text-property-not-all (point) end :data nil))
+              (goto-char pos)
+              (let* ((entry (get-text-property (point) :data))
+                     (limit (next-single-property-change (point) :data nil end)))
+                (when-let* (((eq (car-safe entry) 'index))
+                            (file (nth 3 entry))
+                            (source (if (stringp file) (get-file-buffer file) file))
+                            ((buffer-live-p source))
+                            (context (emacsvox-reftex--index-context entry source)))
+                  (emacsvox-reftex--index-row entry context limit))
+                (goto-char limit)))))))))
+
+(advice-add 'reftex-insert-index :after #'emacsvox-reftex--index-titles)
+
 ;;;  advice interactive commands
 
 (defun emacsvox--advice-reftex-select-previous-heading-after (&rest _)

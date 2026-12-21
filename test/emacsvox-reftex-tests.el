@@ -120,14 +120,15 @@
       (should (eq 'inaudible (get-text-property 13 'personality)))
       (should-not (buffer-modified-p)))))
 
-(defun emacsvox-test--reftex-contents (document prepare check &optional index)
+(defun emacsvox-test--reftex-contents (document prepare check &optional index buffer-only)
   "Open the RefTeX contents list for DOCUMENT, or its index if INDEX.
-Run PREPARE in the LaTeX source and CHECK in the list with the source buffer."
+Run PREPARE in the LaTeX source and CHECK in the list.
+When BUFFER-ONLY is set, use a source buffer without a visiting file."
   (unless (and (display-graphic-p) (not (get-buffer "*toc*")))
     (ert-skip "Requires a graphical frame and an unused RefTeX contents buffer"))
   (require 'emacsvox-test-speech)
   (save-window-excursion
-    (let* ((file (make-temp-file "test-guide" nil ".tex" document))
+    (let* ((file (unless buffer-only (make-temp-file "test-guide" nil ".tex" document)))
            (reftex-save-parse-info nil)
            (reftex-toc-follow-mode nil)
            (reftex-toc-include-file-boundaries nil)
@@ -135,13 +136,15 @@ Run PREPARE in the LaTeX source and CHECK in the list with the source buffer."
            (reftex-toc-include-labels nil)
            (reftex-last-toc-master nil)
            (reftex-index-follow-mode nil)
-           (reftex-index-include-context nil)
+           (reftex-index-include-context (eq index 'context))
            (reftex-support-index t)
-           (source (find-file-noselect file))
+           (source (if file (find-file-noselect file)
+                     (generate-new-buffer "*RefTeX guide*")))
            listing)
       (unwind-protect
           (progn
             (switch-to-buffer source)
+            (when buffer-only (with-silent-modifications (insert document)))
             (latex-mode)
             (reftex-mode 1)
             (setq-local voice-lock-mode t)
@@ -155,7 +158,7 @@ Run PREPARE in the LaTeX source and CHECK in the list with the source buffer."
             (funcall check source))
         (when (buffer-live-p listing) (kill-buffer listing))
         (when (buffer-live-p source) (kill-buffer source))
-        (delete-file file)))))
+        (when file (delete-file file))))))
 
 (ert-deftest emacsvox-reftex-graphical-contents-keep-each-title-distinct ()
   "Match both titles to their own source with RefTeX's space and label handling."
@@ -256,6 +259,9 @@ Run PREPARE in the LaTeX source and CHECK in the list with the source buffer."
                     (wire (car out)))
                (should (= 1 (length (cadr out))))
                (should (string-search (cadr step) wire))
+               (when (equal "Berry" (cadr step))
+                 (should-not (string-search "Jam" wire))
+                 (emacsvox-test--check-live-only out "Berry"))
                (should (= (if (nth 2 step) 2 1) (length (split-string wire "/item\\."))))))
            (let* ((out (emacsvox-test--command-output (key-binding (kbd key))))
                   (wire (car out)))
@@ -274,6 +280,45 @@ Run PREPARE in the LaTeX source and CHECK in the list with the source buffer."
                (should (string-search "Last entry" wire))
                (should-not (string-search "/item." wire))))))
        t))))
+
+(ert-deftest emacsvox-reftex-graphical-index-entries-retain-their-own-marks ()
+  "The index key, cross-reference and context come from one source occurrence."
+  (let ((reftex-highlight-selection nil))
+    (dolist (buffer-only (if (fboundp 'reftex--get-buffer-identifier) '(nil t) '(nil)))
+      (emacsvox-test--reftex-contents
+       (concat "\\documentclass{article}\n\\begin{document}\n\\section{Orchard}\n"
+               "Green\\index{Fruit!Berry Jam|see{Oranges}}.\n"
+               "Blue\\index{Fruit!Berry Jam|see{Oranges}}.\n\\end{document}\n")
+       (lambda ()
+         (goto-char 1)
+         (search-forward "Berry")
+         (overlay-put (make-overlay (- (point) 5) (point)) 'invisible t)
+         (search-forward "Fruit")
+         (put-text-property (- (point) 5) (point) 'personality 'voice-animate)
+         (search-forward "Berry")
+         (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+         (search-forward "Jam")
+         (put-text-property (- (point) 3) (point) 'personality 'inaudible)
+         (search-forward "Oranges")
+         (put-text-property (- (point) 7) (point) 'secret t))
+       (lambda (_source)
+         (goto-char 1)
+         (search-forward "Fruit ! Berry Jam")
+         (let ((out (emacsvox-test--command-output 'emacsvox-speak-line)))
+           (should (string-search "Berry" (car out)))
+           (should (string-search "Jam" (car out)))
+           (should (string-search "Berry" (nth 3 out))))
+         (search-forward "Fruit ! Berry Jam")
+         (dotimes (_ 2)
+           (beginning-of-line)
+           (search-forward "Fruit" (pos-eol))
+           (should (eq 'voice-animate (get-text-property (1- (point)) 'personality)))
+           (let ((out (emacsvox-test--command-output 'emacsvox-speak-line)))
+             (should-not (string-search "Jam" (car out)))
+             (emacsvox-test--check-live-only out "Berry")
+             (emacsvox-test--check-live-only out "Oranges"))
+           (forward-line 1)))
+       'context buffer-only))))
 
 (provide 'emacsvox-reftex-tests)
 ;;; emacsvox-reftex-tests.el ends here
