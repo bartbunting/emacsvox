@@ -48,11 +48,12 @@
         (should (= calls 1))
         (should (equal spoken "t"))))))
 
-(defun emacsvox-bbdb-test--draft (text check)
-  "Complete TEXT in a disposable draft and call CHECK with the speech output."
+(defun emacsvox-bbdb-test--database (check)
+  "Run CHECK with three synthetic contacts and no saved database."
   (let* ((directory (make-temp-file "bbdb-draft-" t))
          (bbdb-file (expand-file-name "records" directory))
          (bbdb-file-remote nil) (bbdb-buffer nil)
+         (bbdb-buffer-name (generate-new-buffer-name "*BBDB test*"))
          (bbdb-hashtable (make-hash-table :test 'equal))
          (bbdb-records nil) (bbdb-complete-mail-hook nil)
          (bbdb-completion-display-record nil)
@@ -66,16 +67,78 @@
                                ("Orchard South" "south@example.invalid")
                                ("Blake West" "west@example.invalid")))
               (bbdb-create-internal :name (car contact) :mail (cdr contact))))
-          (with-temp-buffer
-            (switch-to-buffer (current-buffer))
-            (setq-local voice-lock-mode t)
-            (insert "To: " text "\nSubject: Unrelated\n\n")
-            (goto-char (+ 5 (length text)))
-            (funcall check (emacsvox-test--command-output #'bbdb-complete-mail))))
+          (funcall check))
+      (when (get-buffer bbdb-buffer-name) (kill-buffer bbdb-buffer-name))
       (when (buffer-live-p bbdb-buffer)
         (with-current-buffer bbdb-buffer (set-buffer-modified-p nil))
         (kill-buffer bbdb-buffer))
       (delete-directory directory t))))
+
+(defun emacsvox-bbdb-test--draft (text check)
+  "Complete TEXT in a disposable draft and call CHECK with the speech output."
+  (emacsvox-bbdb-test--database
+   (lambda ()
+     (with-temp-buffer
+       (switch-to-buffer (current-buffer))
+       (setq-local voice-lock-mode t)
+       (insert "To: " text "\nSubject: Unrelated\n\n")
+       (goto-char (+ 5 (length text)))
+       (funcall check (emacsvox-test--command-output #'bbdb-complete-mail))))))
+
+(defun emacsvox-bbdb-test--contacts ()
+  "Put point on the contact with two mail addresses."
+  (let ((tts-quiet t)) (bbdb-display-records (bbdb-records) 'multi-line nil t))
+  (switch-to-buffer bbdb-buffer-name)
+  (goto-char (point-min))
+  (search-forward "Orchard North")
+  (beginning-of-line))
+
+(defun emacsvox-bbdb-test--cues (out)
+  "Collect leading cues from command output OUT."
+  (cl-loop for plan in (cadr out)
+           append (mapcar #'emacsvox-aural-concrete-action-cue
+                          (emacsvox-aural-concrete-plan-before plan))))
+
+(ert-deftest emacsvox-bbdb-declined-deletion-and-empty-omission ()
+  "Reserve Delete and Close for changes to the database and list respectively."
+  (emacsvox-bbdb-test--database
+   (lambda ()
+     (emacsvox-bbdb-test--contacts)
+     (let ((answer nil) (delete #'bbdb-delete-field-or-record) (omit #'bbdb-omit-record))
+       (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) answer)))
+         (should-not (cadr (emacsvox-test--command-output delete)))
+         (should-not (cadr (emacsvox-test--command-output omit 0)))
+         (setq answer t)
+         (let ((out (emacsvox-test--command-output delete)))
+           (should (equal '(delete-object) (emacsvox-bbdb-test--cues out)))
+           (should-not (string-search "Orchard North" (buffer-string))))
+         (let ((out (emacsvox-test--command-output omit 1)))
+           (should (equal '(close-object) (emacsvox-bbdb-test--cues out)))
+           (should (= 2 (length (bbdb-records))))))))))
+
+(ert-deftest emacsvox-bbdb-mail-confirms-the-selected-address ()
+  "Confirm the second address only, or both when BBDB selects both."
+  (dolist (prefix '(2 (4)))
+    (emacsvox-bbdb-test--database
+     (lambda ()
+       (emacsvox-bbdb-test--contacts)
+       (let ((emacsvox-speak-messages t) to)
+         (with-temp-buffer
+           (let ((draft (current-buffer)))
+             (set-buffer bbdb-buffer-name)
+             (cl-letf (((symbol-function 'compose-mail)
+                        (lambda (address &rest _)
+                          (setq to address)
+                          (switch-to-buffer draft)
+                          (insert "Subject: "))))
+               (let* ((out (emacsvox-test--command-output #'bbdb-mail prefix))
+                      (wire (car out)))
+                 (should (= 1 (cl-count 'open-object (emacsvox-bbdb-test--cues out))))
+                 (should (string-search "n@e.invalid" to))
+                 (should (string-search "n@e.invalid" wire))
+                 (dolist (text (list to wire))
+                   (should (eq (consp prefix)
+                               (and (string-search "north@example.invalid" text) t)))))))))))))
 
 (ert-deftest emacsvox-bbdb-completion-reads-the-replaced-address ()
   "Read the new address even if it is shorter than the original."
