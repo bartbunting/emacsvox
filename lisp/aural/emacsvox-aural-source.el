@@ -764,6 +764,19 @@ button marker at every change of face."
          (not (get-char-property position 'emacsvox-aural--inhibit-button-cue))
          button)))
 
+(defun emacsvox-aural--overlay-voice-properties (position)
+  "Capture an explicit overlay voice at POSITION in the speech copy.
+Keep the underlying voice for muting and for edits that retain text
+after the overlay goes away.  Face mappings are resolved separately."
+  (when-let* ((overlay (cdr (get-char-property-and-overlay position 'personality)))
+              (voice (overlay-get overlay 'personality)))
+    (let* ((current (emacsvox-aural-source-text-property position 'personality))
+           (mirror (get-text-property position 'emacsvox--overlay-personality))
+           (original (if (and (consp mirror) (equal current (car mirror)))
+                         (cdr mirror)
+                       current)))
+      (list 'personality voice 'emacsvox--overlay-personality (cons voice original)))))
+
 (defun emacsvox-aural-source-substring (start end &optional buffer)
   "Copy START through END from BUFFER with source presentation snapshots.
 
@@ -802,6 +815,7 @@ without changing BUFFER."
                (button (emacsvox-aural--live-button position))
                (properties
                 (append
+                 (emacsvox-aural--overlay-voice-properties position)
                  (when frozen-snapshot
                    (list
                     emacsvox-aural-source-faces-property

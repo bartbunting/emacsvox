@@ -1008,20 +1008,29 @@ use independent first, middle and last cues in the same speech transaction."
   "Records position of the last word spoken  .
 Local to each buffer.  Used to decide if we  spell or speak the word. ")
 
+(defun emacsvox-speak--spelled-letter (word index)
+  "Space out one letter at INDEX in WORD, retaining voice and redaction."
+  (let* ((char (aref word index))
+         (letter (format "%c " char))
+         (voice (or (emacsvox-aural--string-style
+                     word index (emacsvox-aural--string-face-snapshot word index))
+                    (and (char-uppercase-p char) 'voice-animate)))
+         (mark (get-text-property index 'emacsvox-aural--password-source word)))
+    (when voice (put-text-property 0 1 'personality voice letter))
+    (when mark (put-text-property 0 2 'emacsvox-aural--password-source mark letter))
+    letter))
+
 (defun emacsvox-speak-spell-word (word)
   "Spell WORD."
+  (when word (setq word (emacsvox-aural--mask-passwords word nil t)))
   (if (and word (text-property-not-all
                  0 (length word) 'emacsvox-aural--masked-password nil word))
       (tts-speak word)
     (let ((letters
-           (cl-loop for char across word
-                    for index from 0
+           (cl-loop for index below (length word)
                     unless (get-text-property
                             index emacsvox-aural-source-invisible-property word)
-                    collect (let ((letter (format "%c " char)))
-                              (when (char-uppercase-p char)
-                                (put-text-property 0 1 'personality 'voice-animate letter))
-                              letter))))
+                    collect (emacsvox-speak--spelled-letter word index))))
       (when letters (tts-speak (apply #'concat letters))))))
 
 (defun emacsvox-speak-spell-current-word ()

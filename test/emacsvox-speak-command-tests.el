@@ -905,6 +905,78 @@
             (should (equal (buffer-string) "zvqwritten")))
           (should (zerop (buffer-size buffer))))))))
 
+(ert-deftest emacsvox-speak-overlay-mute-follows-the-current-range ()
+  "A temporary mute applies to review and deletion without changing the text."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (insert "Fig " (propertize "Pears" 'personality 'animate) " Apple")
+    (setq-local voice-lock-mode t)
+    (goto-char 5)
+    (let ((overlay (make-overlay 5 10)))
+      (overlay-put overlay 'personality 'inaudible)
+      (dolist (command '(emacsvox-speak-line emacsvox-speak-word emacsvox-speak-char))
+        (let ((wire (car (emacsvox-test--command-output command))))
+          (when (eq command 'emacsvox-speak-line)
+            (should (string-search "Fig" wire))
+            (should (string-search "Apple" wire)))
+          (should-not (string-search "Pears" wire))
+          (should-not (string-search "l {P}" wire))))
+      (let ((wire (car (emacsvox-test--command-output #'delete-char))))
+        (should (string-match-p "^t " wire))
+        (should-not (string-search "l {P}" wire)))
+      (should (eq 'animate (get-text-property 5 'personality)))
+      (delete-overlay overlay)
+      (should (eq 'animate
+                  (get-text-property 0 'personality (emacsvox-aural-source-substring 5 9))))
+      (should (string-search "ears" (car (emacsvox-test--command-output
+                                        #'emacsvox-speak-line)))))))
+
+(ert-deftest emacsvox-speak-overlay-voice-keeps-an-underlying-mute ()
+  "An overlay voice must not bring back a word muted with Voice Lock."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (insert "Red " (propertize "Pears" 'personality 'inaudible))
+    (overlay-put (make-overlay 1 (point)) 'personality 'animate)
+    (goto-char 1)
+    (setq-local voice-lock-mode t)
+    (let ((wire (car (emacsvox-test--command-output #'emacsvox-speak-line))))
+      (should (string-search "Red" wire))
+      (should-not (string-search "Pears" wire)))
+    (setq-local voice-lock-mode nil)
+    (should (string-search "Pears" (car (emacsvox-test--command-output
+                                         #'emacsvox-speak-line))))))
+
+(ert-deftest emacsvox-speak-spelling-protects-visible-marked-letters ()
+  "Spell a visible value live and keep its letters out of saved feedback."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (insert "red" (propertize "pears" 'secret t) "jam")
+    (goto-char 1)
+    (dolist (command (if (display-graphic-p)
+                         '(emacsvox-speak-spell-current-word emacsvox-speak-word)
+                       '(emacsvox-speak-spell-current-word)))
+      (let* ((emacsvox-speak-last-spoken-word-position (point))
+             (out (emacsvox-test--command-output command)))
+        (emacsvox-test--check-live-only out "p e a r s")
+        (should (string-search "r e d" (nth 2 out)))
+        (should (string-search "j a m" (nth 2 out)))))))
+
+(ert-deftest emacsvox-speak-spelling-respects-voice-lock ()
+  "Spelling keeps an explicit mute, including on a capital."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (insert "red" (propertize "Pears" 'personality 'inaudible) "jam")
+    (goto-char 1)
+    (setq-local voice-lock-mode t)
+    (let ((wire (car (emacsvox-test--command-output #'emacsvox-speak-spell-current-word))))
+      (should (string-search "r e d" wire))
+      (should (string-search "j a m" wire))
+      (should-not (string-search "P" wire))
+      (should-not (string-search "e a r s" wire)))
+    (setq-local voice-lock-mode nil)
+    (should (string-search "e a r s" (car (emacsvox-test--command-output
+                                           #'emacsvox-speak-spell-current-word))))))
+
 (ert-deftest emacsvox-speak-block-preserves-voices-and-muted-words ()
   "The fold voice must leave marked text alone during and after review."
   (require 'emacsvox-hide)
