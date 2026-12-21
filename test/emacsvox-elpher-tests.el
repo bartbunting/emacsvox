@@ -60,5 +60,57 @@
             (should-not (string-search "button.ogg" wire))
             (emacsvox-test--check-live-only out "Pears")))))))
 
+(ert-deftest emacsvox-elpher-copy-follows-the-saved-url ()
+  "Keep marked URL components across escaping, filtering and later review."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (elpher-mode)
+      (setq-local voice-lock-mode t)
+      (let* ((inhibit-read-only t)
+             (interprogram-cut-function nil) (interprogram-paste-function nil)
+             (url (concat "gemini://example.invalid/" (propertize "Green Péars" 'secret t)
+                          "/" (propertize "Mint" 'personality 'inaudible) "/Apple")))
+        (elpher-insert-index-record "Fruit" (elpher-address-from-url url))
+        (setq-local elpher-current-page (elpher-page-from-url url))
+        (goto-char (point-min))
+        (search-forward "Fruit")
+        (backward-char)
+        (dolist (cmd '(elpher-copy-link-url elpher-copy-current-url))
+          (dolist (emacsvox-speak-messages '(t nil))
+            (dolist (filter '(plain shorter decline))
+              (let* ((kill-ring (list "Earlier")) (kill-ring-yank-pointer kill-ring)
+                     (emacsvox-last-message nil)
+                     (kill-transform-function
+                      (pcase filter
+                        ('plain #'substring-no-properties)
+                        ('shorter (lambda (_) "Plum"))
+                        ('decline #'ignore)))
+                     (out (emacsvox-test--command-output cmd))
+                     (wire (car out)))
+                (should-not (string-search "Earlier" wire))
+                (should-not (string-search "Mint" wire))
+                (should-not (string-search "key.ogg" wire))
+                (if (eq filter 'decline)
+                    (progn
+                      (should (equal kill-ring '("Earlier")))
+                      (should (string-search "Nothing copied" wire))
+                      (should-not (string-search "mark-object" wire)))
+                  (should (string-search "mark-object" wire)))
+                (pcase filter
+                  ('plain
+                   (should (equal (car kill-ring)
+                                  "gemini://example.invalid/Green%20P%C3%A9ars/Mint/Apple"))
+                   (should (string-search "Apple" wire))
+                   (should (eq (get-text-property (string-search "Mint" (car kill-ring))
+                                                  'personality (car kill-ring))
+                               'inaudible))
+                   (emacsvox-test--check-live-only out "Green")
+                   (should-not (string-search "A9ars" (prin1-to-string (cdr out)))))
+                  ('shorter
+                   (should (equal (car kill-ring) "Plum"))
+                   (should (string-search "Plum" wire))))
+                (unless (eq filter 'plain) (should-not (string-search "Green" wire)))))))))))
+
 (provide 'emacsvox-elpher-tests)
 ;;; emacsvox-elpher-tests.el ends here
