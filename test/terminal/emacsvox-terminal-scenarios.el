@@ -19,13 +19,14 @@
           (list :speech (format "lab$ %s" layout))
           '(:key ?\r) '(:sent "\r"))))
 
-(defun emacsvox-terminal-test--shell (replay steps)
+(defun emacsvox-terminal-test--shell (replay steps &optional layouts)
   "Run STEPS with REPLAY directly, in tmux and in GNU Screen.
-STEPS receives the visible status row, or nil for the ordinary grid."
+STEPS receives the visible status row, or nil for the ordinary grid.
+Use LAYOUTS to check a subset of the displays."
   (let ((emacsvox-eat-autospeak t)
         (emacsvox-eat-prompt-feedback 'text)
         (emacsvox-eat-verbosity 'normal))
-    (dolist (layout '(direct tmux screen))
+    (dolist (layout (or layouts '(direct tmux screen)))
       (ert-info ((format "Layout %s" layout))
         (let ((status (pcase layout
                         ('tmux "[0] 0:shell*")
@@ -72,6 +73,53 @@ STEPS receives the visible status row, or nil for the ordinary grid."
                (should-not (plist-get (car views) :running))
                (should-not (plist-get (car views) :rows))))
            '(:sent "y\r\r")))))
+
+(defun emacsvox-terminal-test--results-mixed (replay)
+  "Stop at further input in one repaint, with or without earlier output."
+  (dolist (running '(nil t))
+    (emacsvox-terminal-test--shell
+     replay
+     (lambda (_status)
+       (append
+        '("task" (:wait 130) (:key 13) "\r\n")
+        (when running '("started\r\n" (:wait 400) (:speech "started")))
+        (list "one\r\nhost$ further input\r\nunrelated\r\nhost$ "
+              '(:wait 400) '(:speech)
+              (lambda ()
+                (let ((view (car (emacsvox-terminal--result-views))))
+                  (should-not (plist-get view :running))
+                  (should (equal (plist-get view :rows)
+                                 (if running '("started" "one" nil) '("one" nil))))
+                  ;; Ordinary screen review still has every visible row.
+                  (should (member "unrelated" (plist-get emacsvox-terminal--screen-snapshot :rows)))))
+              "next" '(:wait 130) '(:key 13)
+              ;; At the bottom, repaint the seven rows above the status.
+              (if running
+                  (concat "\e[H\e[Kstarted\r\n\e[Kone\r\n\e[Khost$ further input\r\n"
+                          "\e[Kunrelated\r\n\e[Khost$ next\r\n\e[Kconfirmed\r\n\e[Khost$ ")
+                "\r\nconfirmed\r\nhost$ ")
+              '(:wait 300)
+              '(:speech "confirmed" "host$ ")
+              (lambda ()
+                (should (equal '("confirmed") (plist-get (car (emacsvox-terminal--result-views)) :rows))))
+              '(:sent "\r\r"))))
+     '(tmux screen))))
+
+(defun emacsvox-terminal-test--results-after-gap (replay)
+  "Keep the visible tail for REPLAY without speaking an unverified redraw."
+  (emacsvox-terminal-test--shell
+   replay
+   (lambda (_status)
+     (list "task" '(:wait 120) '(:key 13)
+           "\r\nstarted\r\n" '(:wait 400) '(:speech "started")
+           "\e[H\e[K1\r\n\e[K2\r\n3\r\n4\r\n5\r\n6\r\nhost$ "
+           '(:wait 400) '(:speech)
+           (lambda ()
+             (let ((view (car (emacsvox-terminal--result-views))))
+               (should-not (plist-get view :running))
+               (should (equal (plist-get view :rows) '("started" nil "1" "2" "3" "4" "5" "6")))))
+           '(:sent "\r")))
+   '(tmux screen)))
 
 (defun emacsvox-terminal-test--results-no-newline (replay)
   "Keep the next reply separate after a result with no final line break."
@@ -670,6 +718,8 @@ Repainting a question must neither repeat the cue nor answer it."
       emacsvox-terminal-test--protected-input
       emacsvox-terminal-test--question-and-progress
       emacsvox-terminal-test--results
+      emacsvox-terminal-test--results-after-gap
+      emacsvox-terminal-test--results-mixed
       emacsvox-terminal-test--results-no-newline
       emacsvox-terminal-test--results-protected
       emacsvox-terminal-test--results-while-paused

@@ -32,7 +32,8 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-prompt)
-(require 'emacsvox-terminal-shell)
+(require 'emacsvox-terminal-question)
+(require 'emacsvox-terminal-reply)
 (eval-when-compile (require 'cl-lib))
 
 (defun emacsvox-terminal--repl-command (input)

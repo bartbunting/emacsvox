@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-frontier)
+(require 'emacsvox-terminal-reply)
 (require 'emacsvox-terminal-shell-identity)
 (require 'ring)
 (eval-when-compile (require 'cl-lib))
@@ -391,47 +392,34 @@ straddle a wrap.  Leave the unfinished line alone until it matches."
   (and (not (plist-get emacsvox-terminal--result-pending :skip)) ready))
 
 (defun emacsvox-terminal--pane-result (screen ready)
-  "Collect the part of SCREEN below the confirmed pane reply boundary.
-READY identifies the final prompt.  A full scroll can remove every
-common line.  In that case keep the visible end with an explicit gap."
+  "Collect the confirmed rows of the current pane's reply from SCREEN.
+READY identifies the final prompt.  Keep a visible tail after a complete
+scroll and mark the break.  Never take later input as part of the reply."
   (let* ((request emacsvox-terminal--result-pending)
          (before (plist-get request :screen))
-         (area (emacsvox-terminal--application-area screen))
-         (top (plist-get area :top))
-         (end (plist-get screen :cursor-row))
-         (rows (plist-get screen :rows))
-         (row (or (emacsvox-terminal--reply-boundary before screen area)
-                  (and (not (plist-get before :running-prompt))
-                       (emacsvox-terminal--confirmed-echo-p before screen area top) top)))
-         (gap (and (not row) (= end (1- (plist-get area :bottom)))
-                   (emacsvox-terminal--compatible-coverage-p before screen)
-                   (emacsvox-terminal--same-area-p (emacsvox-terminal--application-area before) area)
-                   (let ((old (emacsvox-terminal--reply-history before top (plist-get before :cursor-row)))
-                         (new (emacsvox-terminal--reply-history screen top end)))
-                     (and (not (equal old new))
-                          (zerop (emacsvox-terminal--shell-history-overlap old new))))))
-         (start (cond (gap top) ((and row (< row end)) (1+ row)))))
+         (prompt (plist-get request :prompt))
+         (span (emacsvox-terminal--reply-span before screen (emacsvox-terminal--application-area screen) prompt))
+         (source (plist-get span :source))
+         (gap (eq source 'gap))
+         (mixed (plist-get span :mixed)))
     (cond
      ;; Rotation can replace the shell without moving the cursor to
      ;; another pane.  Check for a known replacement before admitting a gap.
-     ((and (not row)
+     ((and (or (not span) gap)
            (when-let* ((address (emacsvox-terminal--shell-id-address emacsvox-terminal--result-resident))
                        (shell (emacsvox-terminal--previous-shell screen address)))
              (not (eq shell emacsvox-terminal--result-resident))))
-      (emacsvox-terminal--finish-result t)
-      nil)
-     ((and start (<= top start end) (< end (plist-get area :bottom)))
-      (let ((body (emacsvox-terminal--list-slice rows start end)))
-        (unless (or (emacsvox-terminal--divided-area-p screen area body)
-                    (and gap (seq-some (lambda (line)
-                                         (string-prefix-p (plist-get request :prompt) line))
-                                       body)))
-          (emacsvox-terminal--confirm-result)
-          (when gap (emacsvox-terminal--append-result-row nil))
-          (mapc #'emacsvox-terminal--result-line body)
-          (setf (plist-get request :screen)
-                (append (list :running-prompt (plist-get request :prompt)) screen))
-          ready))))))
+      (emacsvox-terminal--finish-result t))
+     ((or (not span) (eq source 'waiting)) nil)
+     ((and gap (or mixed (plist-get request :unconfirmed)))
+      (emacsvox-terminal--finish-result t))
+     (t
+      (emacsvox-terminal--confirm-result)
+      (when gap (emacsvox-terminal--append-result-row nil))
+      (mapc #'emacsvox-terminal--result-line (plist-get span :rows))
+      (if mixed (emacsvox-terminal--finish-result t screen)
+        (setf (plist-get request :screen) (append (list :running-prompt prompt) screen))
+        ready)))))
 
 (defun emacsvox-terminal--observe-result (screen boundary)
   "Collect identified command output from SCREEN across a display BOUNDARY.

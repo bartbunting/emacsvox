@@ -422,7 +422,8 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
          (lambda (form)
            (when (and (or (memq library observers) (memq library readers)
                           (eq (gethash library routes) 'emacsvox-terminal-mux)
-                          (memq library '(emacsvox-terminal-lifecycle emacsvox-terminal-mux
+                          (memq library '(emacsvox-terminal-lifecycle emacsvox-terminal-reply
+                                          emacsvox-terminal-mux
                                           emacsvox-terminal-multiplexers)))
                       (or (memq (car form) '(run-at-time run-with-timer run-with-idle-timer))
                           (and (memq (car form) '(current-time float-time)) (null (cdr form)))))
@@ -457,8 +458,18 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                                    emacsvox-terminal-coverage emacsvox-terminal-focus
                                    emacsvox-terminal-area emacsvox-terminal-layout
                                    emacsvox-terminal-output emacsvox-terminal-prompt
-                                   emacsvox-terminal-question emacsvox-terminal-shell)))
+                                   emacsvox-terminal-question emacsvox-terminal-reply)))
           (ert-fail (list reader 'depends-on target)))))
+    ;; Speech and review compare the same shell evidence.  The comparison
+    ;; cannot call either consumer or start another observation.
+    (dolist (consumer '(emacsvox-terminal-shell emacsvox-terminal-results))
+      (should (memq 'emacsvox-terminal-reply (gethash consumer edges))))
+    (dolist (target (gethash 'emacsvox-terminal-reply edges))
+      (unless (memq target '(emacsvox-terminal-snapshot emacsvox-terminal-comparison
+                             emacsvox-terminal-coverage emacsvox-terminal-area
+                             emacsvox-terminal-layout emacsvox-terminal-output
+                             emacsvox-terminal-prompt))
+        (ert-fail (list 'emacsvox-terminal-reply 'depends-on target))))
     ;; Each observer accepts buffer positions and returns evidence.
     ;; Keep the line budget independent of terminal markers and adapters.
     (should (memq 'emacsvox-terminal-lines (gethash 'emacsvox-terminal-partial edges)))

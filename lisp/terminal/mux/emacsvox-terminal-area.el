@@ -169,12 +169,14 @@ bell.  The cursor follows the message.  All rows above it must match OLD."
                       (or (seq (+ digit) blank (not blank)) (seq "--" (* blank) string-end)))
                   caption))
 
-(defun emacsvox-terminal--divided-area-p (screen area rows)
-  "Check for multiple panes in ROWS starting at the top of AREA in SCREEN.
+(defun emacsvox-terminal--divided-area-p (screen area rows &optional start)
+  "Check for multiple panes in ROWS from AREA in SCREEN.
+START is the first row number, defaulting to the top of the area.
 GNU Screen stacks captions between regions or puts several numbered
 titles on the same inverse row.  Its vertical border can be a space."
-  (let* ((offset (if (zerop (plist-get area :top)) 0
-                   (1+ (length (car (plist-get screen :rows))))))
+  (let* ((offset (or (and start (emacsvox-terminal--snapshot-row-start screen start))
+                     (if (zerop (plist-get area :top)) 0
+                       (1+ (length (car (plist-get screen :rows)))))))
          (caption (and (eq (car (plist-get area :window)) 'screen)
                        (emacsvox-terminal--area-status-row screen area))))
     (or (and caption (emacsvox-terminal--shared-caption-p caption))
