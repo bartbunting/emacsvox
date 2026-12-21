@@ -163,6 +163,35 @@
                                       :level)))))
       (should (equal-including-properties before (buffer-string))))))
 
+(ert-deftest emacsvox-posting-message-visible-marked-quote-depth ()
+  "Count visible quote markers even when that part of the reply is private."
+  (dolist (kind '(property overlay concealed))
+    (with-temp-buffer
+      (let ((message-auto-save-directory nil)) (message-mode))
+      (insert "Subject: Orchard\n" mail-header-separator "\n")
+      (let* ((start (point))
+             (end (progn (insert ">> Pears") (point)))
+             (masked (eq kind 'concealed)))
+        (font-lock-ensure)
+        (pcase kind
+          ('property (put-text-property start end 'secret t))
+          ('overlay (overlay-put (make-overlay (1+ start) end) 'secret t))
+          ('concealed (put-text-property (1+ start) (+ start 2)
+                                         'emacsvox-aural--password-source 'concealed)))
+        (set-buffer-modified-p nil)
+        (goto-char start)
+        (let* ((word (emacsvox-aural-source-substring (+ start 3) end))
+               (plan (emacsvox-aural-concrete-plan-at 0 (emacsvox-aural-prepare-text word))))
+          (should (equal (if masked 1 2)
+                         (plist-get (emacsvox-aural-concrete-plan-facts plan) :level)))
+          (should (eq (if masked 'bolden-medium 'lighten)
+                      (emacsvox-aural-concrete-content-voice-request
+                       (emacsvox-aural-concrete-plan-content plan))))
+          (unless masked
+            (emacsvox-test--check-live-only
+             (emacsvox-test--command-output 'emacsvox-speak-line) "Pears"))
+          (should-not (buffer-modified-p)))))))
+
 (ert-deftest emacsvox-posting-message-speech-returns-to-the-draft-voice ()
   "Read a quoted line, its marked value and an ordinary reply in one draft."
   (save-window-excursion
