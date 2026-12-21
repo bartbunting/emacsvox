@@ -43,6 +43,7 @@
 (defvar emacsvox-comint-autospeak)
 (defvar emacsvox-last-message)
 (defvar emacsvox--message-leading-icon)
+(defvar emacsvox--message-presenter)
 (defvar emacsvox-speak-messages)
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 (declare-function which-function "which-func" ())
@@ -497,6 +498,32 @@ the sound before the server starts it.  A nil ICON reviews unchanged status."
                (emacsvox-speak--destination-text))))
         (when icon (emacsvox-icon icon))
         (emacsvox-speak-mode-line)))))
+
+(defun emacsvox-speak--file-visit (module visit misses destination)
+  "Report an interactive file search for MODULE and return the result of VISIT.
+MISSES lists the messages returned by a failed search.  Otherwise call
+DESTINATION with the result to find the window to announce, if any."
+  (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+         (result
+          (let ((emacsvox--message-presenter
+                 (lambda (args value)
+                   (or (member value misses)
+                       (and outer (funcall outer args value))))))
+            (funcall visit))))
+    (if (member result misses)
+        (emacsvox-aural-submit
+         result :module module :occasion 'state-change
+         :facts '(:events (operation-failed)) :interruption-policy 'lane)
+      (when-let* ((window (funcall destination result))
+                  ((window-live-p window)))
+        (with-selected-window window
+          (tts-stop 'all)
+          (emacsvox-aural-submit
+           (emacsvox-speak--destination-text)
+           :module module :occasion 'navigation :facts '(:events (focus-entered))
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'open-object))
+           :interruption-policy 'none))))
+    result))
 
 (defun emacsvox-speak--window-destination (icon &optional split)
   "Announce the selected window and its usual status with ICON.

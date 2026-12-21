@@ -17,7 +17,7 @@
   (load module nil nil))
 
 (defconst emacsvox-test--ffap-targets
-  '(ffap ffap-alternate-file ffap-alternate-file-other-window ffap-at-mouse
+  '(find-file-at-point ffap ffap-alternate-file ffap-alternate-file-other-window ffap-at-mouse
     ffap-dired-other-frame ffap-dired-other-window
     ffap-list-directory ffap-literally
     ffap-next ffap-next-url
@@ -52,15 +52,26 @@
     (with-temp-buffer
       (switch-to-buffer (current-buffer))
       (rename-buffer "FruitList" t)
-      (let ((emacsvox-speak-messages nil)
-            (source (current-buffer)))
+      (let ((source (current-buffer)))
         (dolist (command '(ffap-next ffap-next-url))
           (dolist (prefix '(nil (4) (16) (64)))
-            (let ((out (emacsvox-test--command-output command prefix 2)))
+            (let* ((emacsvox-speak-messages (null prefix))
+                   ;; In batch ffap-next-url calls ffap-next without
+                   ;; reading its interactive prefix.
+                   (wrap (and (member prefix '((16) (64)))
+                              (or (not noninteractive) (eq command 'ffap-next))))
+                   (expected (if wrap "No files or URLs found"
+                               "No more files or URLs found"))
+                   (out (emacsvox-test--command-output command prefix 2)))
               (should (eq source (window-buffer)))
+              (should (= (length (cadr out)) 2))
+              (should (string-search expected (car out)))
               (should-not (string-search "/open-object." (car out)))
               (should-not (string-search "FruitList" (car out)))
-              (should-not (string-search "FruitList" (nth 2 out))))))))))
+              (dolist (plan (cadr out))
+                (should (equal expected
+                               (emacsvox-aural-concrete-content-text
+                                (emacsvox-aural-concrete-plan-content plan))))))))))))
 
 (ert-deftest emacsvox-ffap-browser-does-not-open-source ()
   "An external URL handoff can succeed without selecting a buffer."
@@ -73,7 +84,7 @@
              (source (current-buffer)))
         (insert "See " url)
         (cl-letf (((symbol-function 'ffap-prompter) (lambda (&rest _) url)))
-          (dolist (command '(ffap ffap-next-url ffap-other-window ffap-read-only))
+          (dolist (command '(find-file-at-point ffap ffap-next-url ffap-other-window ffap-read-only))
             (goto-char 1)
             (let ((out (emacsvox-test--command-output command)))
               (should (equal (pop calls) url))
@@ -94,7 +105,7 @@
         (unwind-protect
             (progn
               (insert "Fruit " file "\nSee " url)
-              (dolist (command '(ffap ffap-next ffap-next-url))
+              (dolist (command '(find-file-at-point ffap ffap-next ffap-next-url))
                 (switch-to-buffer source)
                 (goto-char 1)
                 (cl-letf (((symbol-function 'ffap-prompter)
@@ -106,6 +117,7 @@
                     (should (eq (window-buffer) target))
                     (should cue)
                     (should (string-search "KiwiNotes" wire cue))
+                    (should-not (string-search "fundamental" wire cue))
                     (should-not (string-search "/open-object." wire (1+ cue)))))))
           (kill-buffer target)
           (delete-file file))))))
@@ -117,12 +129,15 @@
     (unwind-protect
         (save-window-excursion
           (write-region "Fruit" nil file nil 'silent)
+          (when (display-graphic-p)
+            (with-current-buffer (find-file-noselect file)
+              (setq-local header-line-format "Citrus header")))
           (with-temp-buffer
             (switch-to-buffer (current-buffer))
             (insert "See " file)
             (let ((source (current-buffer)))
               (cl-letf (((symbol-function 'ffap-prompter) (lambda (&rest _) file)))
-                (dolist (command '(ffap ffap-other-window ffap-next ffap-read-only))
+                (dolist (command '(find-file-at-point ffap ffap-other-window ffap-next ffap-read-only))
                   (switch-to-buffer source)
                   (goto-char 1)
                   (let* ((out (emacsvox-test--command-output command))
@@ -131,6 +146,9 @@
                     (should (equal file buffer-file-name))
                     (should cue)
                     (should (string-search "Peaches" wire cue))
+                    (when (display-graphic-p)
+                      (should (string-search "Citrus header" wire
+                                             (string-search "Peaches" wire cue))))
                     (should-not (string-search "/open-object." wire (1+ cue)))
                     (should-not (string-search "\ns\n" wire cue))
                     (should (eq 'ffap

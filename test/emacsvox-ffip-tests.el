@@ -12,7 +12,7 @@
 (ert-deftest emacsvox-ffip-advice-is-current-and-direct ()
   "Current FFIP targets use native advice directly."
   (dolist (target emacsvox-ffip--advice-targets)
-    (let ((function (intern (format "emacsvox--advice-%s-after" target))))
+    (let ((function (intern (format "emacsvox--advice-%s-around" target))))
       (should (fboundp target))
       (should (advice-member-p function target)))))
 
@@ -26,19 +26,35 @@
       (rename-buffer "FruitList" t)
       (insert "missing.txt")
       (goto-char 2)
-      (let ((source (current-buffer))
-            (emacsvox-speak-messages nil))
+      (let ((source (current-buffer)))
         (cl-letf (((symbol-function 'ffip-project-search)
                    (lambda (&rest _) nil))
                   ((symbol-function 'ffip-read-keyword) (lambda () "missing")))
           (dolist (command '(ffip find-file-in-project
                              find-file-in-project-by-selected
                              find-file-in-project-at-point))
-            (let ((out (emacsvox-test--command-output command nil 2)))
+            (let* ((emacsvox-speak-messages (eq command 'ffip))
+                   (out (emacsvox-test--command-output command nil 2)))
               (should (eq source (window-buffer)))
+              (should (= (length (cadr out)) 2))
+              (should (string-search "Nothing found" (car out)))
               (should-not (string-search "/open-object." (car out)))
               (should-not (string-search "FruitList" (car out)))
-              (should-not (string-search "FruitList" (nth 2 out))))))))))
+              (dolist (plan (cadr out))
+                (should (equal "Nothing found!"
+                               (emacsvox-aural-concrete-content-text
+                                (emacsvox-aural-concrete-plan-content plan))))))))))))
+
+(ert-deftest emacsvox-ffip-needs-a-filename-at-point ()
+  "An explicitly missing input has a different result from an empty search."
+  (with-temp-buffer
+    (let ((emacsvox-speak-messages nil))
+      (cl-letf (((symbol-function 'ffip-guess-file-name-at-point) (lambda () nil)))
+        (dotimes (_ 2)
+          (let ((wire (car (emacsvox-test--command-output
+                            #'find-file-in-project-at-point))))
+            (should (string-search "No file name is provided" wire))
+            (should-not (string-search "/open-object." wire))))))))
 
 (ert-deftest emacsvox-ffip-opens-the-selected-file-once ()
   "A single match opens immediately and can return nil on success."
@@ -49,6 +65,9 @@
     (unwind-protect
         (save-window-excursion
           (write-region "Fruit" nil file nil 'silent)
+          (when (display-graphic-p)
+            (with-current-buffer (find-file-noselect file)
+              (setq-local header-line-format "Citrus header")))
           (with-temp-buffer
             (switch-to-buffer (current-buffer))
             (setq default-directory (file-name-as-directory root))
@@ -69,6 +88,9 @@
                     (should cue)
                     (should-not (string-search "/open-object." wire (1+ cue)))
                     (should (string-search "Blueberry" wire cue))
+                    (when (display-graphic-p)
+                      (should (string-search "Citrus header" wire
+                                             (string-search "Blueberry" wire cue))))
                     (should-not (string-search "\ns\n" wire cue))
                     (should (nth 1 out))
                     (should (cl-every

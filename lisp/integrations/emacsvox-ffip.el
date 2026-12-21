@@ -38,8 +38,8 @@
 
 ;;;  Interactive Commands:
 
-(declare-function emacsvox-speak--destination "emacsvox-speak-status")
-(defvar emacsvox-speak--header-leading-icon)
+(declare-function emacsvox-speak--file-visit "emacsvox-speak-status"
+                  (module visit misses destination))
 
 (defconst emacsvox-ffip--advice-targets
   '(find-file-in-project ffip
@@ -47,31 +47,21 @@
     find-file-in-project-by-selected)
   "Current FFIP commands that receive native advice.")
 
-(dolist (target emacsvox-ffip--advice-targets)
-  (let ((advice-function
-         (intern (format "emacsvox--advice-%s-after" target))))
-    (eval
-     `(defun ,advice-function (result)
-        ,(format "Announce a successful visit by `%s' and pass on RESULT." target)
-        ;; A single match can return nil after visiting the file.  Failures
-        ;; return the search message, even when message speech is off.
-        (when (and (ems-interactive-p ',target)
-                   (not (member result '("Nothing found!" "No file name is provided."))))
-          (let ((emacsvox-aural-submission-module 'ffip))
-            (if header-line-format
-                (let ((emacsvox-speak--header-leading-icon 'open-object))
-                  (emacsvox-speak-mode-line))
-              (emacsvox-speak--destination 'open-object 'all))))
-        result))))
-
 (defun emacsvox-ffip--install-advice ()
   "Install native advice after FFIP loads."
   (dolist (target emacsvox-ffip--advice-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (when (and (fboundp target)
-                 (not (advice-member-p function target)))
-        (advice-add target :filter-return function '((name . emacsvox)))))))
+    (let ((function (intern (format "emacsvox--advice-%s-around" target))))
+      (when (and (fboundp target) (not (advice-member-p function target)))
+        (eval
+         `(defun ,function (original &rest arguments)
+            ,(format "Announce the result of an interactive `%s'." target)
+            (if (not (ems-interactive-p ',target)) (apply original arguments)
+              ;; A single match can return nil after visiting the file.
+              (emacsvox-speak--file-visit
+               'ffip (lambda () (apply original arguments))
+               '("Nothing found!" "No file name is provided.")
+               (lambda (_) (selected-window))))))
+        (advice-add target :around function '((name . emacsvox)))))))
 
 (with-eval-after-load 'find-file-in-project
   (emacsvox-ffip--install-advice))
