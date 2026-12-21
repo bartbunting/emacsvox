@@ -119,7 +119,8 @@
                        (emacsvox-terminal-pty--prompts)
                        (emacsvox-terminal-pty--results))
               ('switch (emacsvox-terminal-pty--switch layout))
-              ('windows (emacsvox-terminal-pty--windows layout))))
+              ('windows (emacsvox-terminal-pty--windows layout)
+                        (emacsvox-terminal-pty--window-results layout))))
         (when (and process (process-live-p process)) (delete-process process))
         (when (buffer-live-p buffer) (kill-buffer buffer))))))
 
@@ -274,6 +275,25 @@
                      (if (eq layout 'tmux) (concat number ":" name "*")
                        (concat number " " name))
                      emacsvox-terminal-pty--caption))))))))
+
+(defun emacsvox-terminal-pty--window-results (layout)
+  "Keep replies separate across the two panes or windows in LAYOUT."
+  (dolist (step '(("first" "C-a n") ("second" "C-a p")))
+    (setq emacsvox-terminal-pty--events nil)
+    (emacsvox-terminal-pty--command (concat "echo " (car step)))
+    (emacsvox-terminal-pty--hear "host$ ")
+    (execute-kbd-macro (kbd "C-e q o"))
+    (should (equal (cadar emacsvox-terminal-pty--events) (car step)))
+    (setq emacsvox-terminal-pty--events nil)
+    (execute-kbd-macro (kbd (if (eq layout 'tmux) "C-b o" (cadr step))))
+    (emacsvox-terminal-pty--await
+     'destination (lambda () (assq 'navigation emacsvox-terminal-pty--events))))
+  (execute-kbd-macro (kbd "C-e q o"))
+  (should (equal (cadar emacsvox-terminal-pty--events) "first"))
+  (execute-kbd-macro (kbd "C-u C-e q o"))
+  (should (looking-at "first"))
+  (should-not (string-search "second" (buffer-string)))
+  (execute-kbd-macro (kbd "q")))
 
 (ert-deftest emacsvox-terminal-pty-direct-review ()
   (emacsvox-terminal-pty--run 'direct 'review))
