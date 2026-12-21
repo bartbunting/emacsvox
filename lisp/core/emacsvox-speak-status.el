@@ -495,8 +495,7 @@ the marked name and remaining detail, or nil without a whole field."
 The caller supplies the event and its cue, and owns interruption."
   (if header-line-format
       (emacsvox-speak--destination-header (emacsvox-speak--formatted-header))
-    (propertize (emacsvox-aural--spoken-buffer-name)
-                'personality 'voice-lighten-medium
+    (propertize (emacsvox-aural--spoken-buffer-name nil 'voice-lighten-medium)
                 emacsvox-aural-object-property 'destination-buffer)))
 
 (defun emacsvox-speak--destination (icon &optional all)
@@ -638,8 +637,7 @@ Interactive prefix arg speaks buffer info."
              emacsvox-speak--window-context
              autospeak
              dir-info
-             (propertize (emacsvox-aural--spoken-buffer-name) 'personality
-                         'voice-lighten-medium)
+             (emacsvox-aural--spoken-buffer-name nil 'voice-lighten-medium)
              (string-trim (emacsvox-get-current-percentage-verbosely))
              (when window-count
                (propertize window-count 'personality 'voice-smoothen))
@@ -863,7 +861,8 @@ Only a field shown in this title can replace its mask from PRIOR."
                          'destination-header detail)
       (unless (get-text-property 0 'auditory-icon detail)
         (put-text-property 0 1 'auditory-icon 'item detail)))
-    (unless label (setq title (propertize title 'personality 'voice-lighten-medium)))
+    (setq title (emacsvox-aural--voice-buffer-name
+                 title (unless label 'voice-lighten-medium)))
     (concat
      (propertize (if (or (string-empty-p title) (string-empty-p detail))
                      title (concat title " "))
@@ -952,7 +951,7 @@ With separate speakers the sounds stay on the main speaker."
 (defun emacsvox-speak--brief-buffer-status ()
   "Return the protected buffer name and the configured short time."
   (emacsvox-speak--join-status-fields
-   (propertize (emacsvox-aural--spoken-buffer-name) 'personality 'voice-smoothen)
+   (emacsvox-aural--spoken-buffer-name nil 'voice-smoothen)
    (string-trim (format-time-string emacsvox-speak-time-brief-format))))
 
 (defun emacsvox-speak-header-line ()

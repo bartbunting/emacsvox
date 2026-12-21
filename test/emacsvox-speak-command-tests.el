@@ -2806,6 +2806,38 @@
           (should (equal "hidden password: Writer"
                          (emacsvox-aural--feedback-buffer-name source))))))))
 
+(ert-deftest emacsvox-speak-status-keeps-buffer-name-voices ()
+  "A status or destination voice respects explicit voices and mutes in the name."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (marked '(nil t))
+      (with-temp-buffer
+        (rename-buffer
+         (concat "Summer " (propertize "Pears" 'personality 'voice-animate 'secret marked)
+                 " " (propertize "Mint" 'personality 'inaudible)))
+        (switch-to-buffer (current-buffer))
+        (setq-local voice-lock-mode t header-line-format nil frame-title-format nil)
+        (let ((out (emacsvox-test--command-output #'emacsvox-speak-mode-line)))
+          (should (string-search "Pears" (car out)))
+          (should-not (string-search "Mint" (car out)))
+          (when marked
+            (should-not (string-search "Pears" (nth 2 out)))
+            (should-not (string-search "Pears" (nth 3 out)))))
+        (dolist (header (list nil "More" (substring-no-properties (buffer-name))))
+          (setq-local header-line-format header)
+          (dolist (summary (list (emacsvox-speak--destination-text)
+                                 (emacsvox-speak--brief-buffer-status)
+                                 (emacsvox-aural--spoken-buffer-name)))
+            (should (eq 'voice-animate (get-text-property 7 'personality summary)))
+            (should (eq 'inaudible (get-text-property 13 'personality summary)))))
+        (setq-local header-line-format
+                    (propertize (substring-no-properties (buffer-name))
+                                'personality 'voice-bolden))
+        (let ((text (emacsvox-speak--destination-text)))
+          (should (eq 'voice-bolden (get-text-property 0 'personality text)))
+          (should (eq 'inaudible (get-text-property 13 'personality text))))
+        (should-not (get-text-property 0 'personality (buffer-name)))))))
+
 (ert-deftest emacsvox-speak-status-masks-the-buffer-name-itself ()
   "Direct name marks apply to feedback even without a matching title."
   (require 'emacsvox-test-speech)

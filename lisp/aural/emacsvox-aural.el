@@ -68,9 +68,33 @@ Ignore an earlier label after a rename."
   "Return the source label safe to keep for BUFFER or the current buffer."
   (emacsvox-aural--source-name buffer nil))
 
-(defun emacsvox-aural--spoken-buffer-name (&optional buffer)
-  "Return the name to read for BUFFER, retaining marks for redaction."
-  (emacsvox-aural--source-name buffer t))
+(defun emacsvox-aural--voice-buffer-name (text fallback &optional buffer)
+  "Give TEXT the voices of BUFFER's name and use FALLBACK on plain words.
+A matching header or a name prepared for redaction can have different
+properties.  Keep an explicit mute from either source."
+  (let* ((name (buffer-name buffer))
+         (size (length text))
+         (voices (and (not (eq name text)) (equal name text)
+                      (text-property-not-all 0 size 'personality nil name))))
+    (if (not (or fallback voices)) text
+      (let ((copy (copy-sequence text)) (start 0))
+        (while (< start size)
+          (let* ((current (get-text-property start 'personality text))
+                 (direct (and voices (get-text-property start 'personality name)))
+                 (voice (if (emacsvox-aural-voice-inaudible-p direct) direct
+                          (or current direct fallback)))
+                 (end (next-single-property-change start 'personality text size)))
+            (when voices
+              (setq end (next-single-property-change start 'personality name end)))
+            (unless (eq current voice)
+              (put-text-property start end 'personality voice copy))
+            (setq start end)))
+        copy))))
+
+(defun emacsvox-aural--spoken-buffer-name (&optional buffer fallback)
+  "Return BUFFER's spoken name with its marks and optional FALLBACK voice."
+  (emacsvox-aural--voice-buffer-name
+   (emacsvox-aural--source-name buffer t) fallback buffer))
 
 (defcustom emacsvox-aural-face-presentation-enabled t
   "Whether rules selected by explicit visual faces participate.

@@ -327,7 +327,7 @@ suppressed because the aural submission owns audible presentation."
 (defun emacsvox-dired--buffer-summary ()
   "Return a concise voice-preserving summary of the selected Dired buffer."
   (concat
-   (propertize (emacsvox-aural--spoken-buffer-name) 'personality 'voice-lighten-medium)
+   (emacsvox-aural--spoken-buffer-name nil 'voice-lighten-medium)
    ", "
    (propertize
     (downcase

@@ -100,7 +100,7 @@
           (put-text-property start end 'personality 'voice-animate mode))
         (setq start end)))
     (concat
-     (propertize (emacsvox-aural--spoken-buffer-name) 'personality 'voice-lighten-medium)
+     (emacsvox-aural--spoken-buffer-name nil 'voice-lighten-medium)
      ", " mode)))
 
 (defun emacsvox-bs--submit-current-buffer (icon)
