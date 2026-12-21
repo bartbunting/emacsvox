@@ -119,27 +119,90 @@
     (emacsvox-icon 'large-movement)
     (emacsvox-speak-line)))
 
+(declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
+(declare-function emacsvox-advice-completion--restore-input "emacsvox-advice-completion")
+(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+
+(defun emacsvox-bbdb--input (beg end)
+  "Keep the marks and voices of the address BBDB is completing."
+  (when (and (emacsvox-aural--completion-range-p beg end) (< beg end))
+    (let ((text (emacsvox-advice-completion--typed-text
+                 (buffer-substring-no-properties beg end) beg end)))
+      (when (or (emacsvox-aural--marked-string-p text)
+                (text-property-not-all 0 (length text) 'personality nil text))
+        text))))
+
+(defun emacsvox-bbdb--restore-input (input beg end)
+  "Keep marked INPUT where BBDB reuses it in the address from BEG to END."
+  (when input
+    (save-match-data
+      (let* ((case-fold-search t)
+             (address (buffer-substring-no-properties beg end))
+             (offset (string-match (regexp-quote input) address)))
+        ;; An address can gain a display name.  Cycling can replace
+        ;; the mail address while keeping the same display name.
+        (if offset
+            (emacsvox-advice-completion--restore-input
+             (copy-sequence input) (+ beg offset) end)
+          (let ((shared (1- (abs (compare-strings input nil nil address nil nil t)))))
+            (when (> shared 0)
+              (emacsvox-advice-completion--restore-input
+               (substring input 0 shared) beg (+ beg shared)))
+            (when (emacsvox-aural--marked-string-p (substring input shared))
+              (emacsvox--protect-yanked-range beg end 'completion))))))))
+
+(defun emacsvox-bbdb--prepare-choices ()
+  "Preserve the typed name on BBDB's separate list of replacements."
+  (when-let* ((buffer (and (bufferp standard-output) standard-output))
+              (bounds (bound-and-true-p completion-base-position))
+              ((consp bounds))
+              (input (emacsvox-bbdb--input (car bounds) (cadr bounds))))
+    (with-current-buffer buffer
+      (let ((pos (point-min)) from)
+        (while (setq from (text-property-not-all pos (point-max) 'completion--string nil))
+          (setq pos (next-single-property-change from 'completion--string nil (point-max)))
+          (emacsvox-bbdb--restore-input input from pos))))))
+
 (defun emacsvox--advice-bbdb-complete-mail-around (original &rest arguments)
-  "Speak the completion produced by ORIGINAL with ARGUMENTS."
-  (let* ((prior (point))
-         (buffer (current-buffer))
-         (completion-ignore-case t)
-         (result (apply original arguments)))
-    (when (ems-interactive-p 'bbdb-complete-mail)
-      (let ((completions (get-buffer "*Completions*")))
-        (if (and completions
-                 (window-live-p (get-buffer-window completions)))
+  "Read the address replaced by ORIGINAL with ARGUMENTS."
+  (let ((completion-ignore-case t))
+    (if (not (ems-interactive-p 'bbdb-complete-mail))
+        (apply original arguments)
+      ;; The input is removed before the new address is inserted.
+      ;; Follow both ends even if BBDB wraps a long header afterwards.
+      (let* ((buffer (current-buffer))
+             (start (point-marker))
+             (finish (copy-marker (point) t))
+             (private (emacsvox-aural--concealed-input-p))
+             input result)
+        (unwind-protect
             (progn
-              (switch-to-completions)
-              (setq completion-reference-buffer buffer)
-              (unless (get-text-property (point) 'mouse-face)
-                (goto-char
-                 (next-single-property-change (point) 'mouse-face)))
-              (tts-speak (emacsvox-get-current-completion)))
-          (tts-speak
-           (with-current-buffer buffer
-             (buffer-substring prior (point)))))))
-    result))
+              (let ((before-change-functions
+                     (cons (lambda (beg end)
+                             (when (and (eq (current-buffer) buffer)
+                                        (= end start finish) (< beg end))
+                               (setq input (emacsvox-bbdb--input beg end))))
+                           before-change-functions))
+                    (completion-setup-hook
+                     (cons #'emacsvox-bbdb--prepare-choices completion-setup-hook)))
+                (setq result (apply original arguments)))
+              (cond
+               ((and (memq result '(choose cycle-choose))
+                     (get-buffer-window "*Completions*"))
+                (switch-to-completions)
+                (setq completion-reference-buffer buffer)
+                (unless private
+                  (when-let* ((choice (emacsvox-get-current-completion)))
+                    (tts-speak choice))))
+               ((and (eq buffer (current-buffer))
+                     (emacsvox-aural--completion-range-p start finish)
+                     (< start finish))
+                (emacsvox-bbdb--restore-input input start finish)
+                (unless (or private (emacsvox-aural--concealed-input-p start finish))
+                  (tts-speak (emacsvox-aural-source-substring start finish)))))
+              result)
+          (set-marker start nil)
+          (set-marker finish nil))))))
 
 ;;;   Advice mail-ua specific hooks
 
