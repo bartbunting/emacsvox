@@ -69,9 +69,13 @@ These figures cover the six migration steps, before the new
 Core calls fewer functions across more files. Following a reply can
 still mean opening several libraries. The [[file:../terminal-modularisation-plan.org::*State ownership inventory][ownership list]] identifies
 which one may change each field. The [[file:../../test/terminal/emacsvox-terminal-boundary-tests.el][boundary tests]] check direct
-assignments, dependency cycles and deferred loading. They cannot
-prove ownership of indirect mutations. Replays check cancellation
-and stale callbacks at runtime.
+assignments, dependency cycles and deferred loading. They also check
+quoted reader names and references to private definitions under
+=readers/=, including editor detectors and helper libraries. A
+reader can compare supplied rows and interpret shell evidence. The
+shared code owns scheduling and speech. Static checks cannot prove
+ownership of indirect mutations. Replays check cancellation and
+stale callbacks at runtime.
 
 Reader operations live in the [[file:../../lisp/terminal/interaction/emacsvox-terminal-registry.el][private table]]. A change to what counts
 as a page belongs in the pager and its tests. Start a new interaction
@@ -107,6 +111,19 @@ coordinator alone left both adapters unloaded. Two more sessions
 opened both packages through the launcher, in opposite orders.
 Switching buffers preserved the display, the local verbosity and
 the binding for ~C-e q w~ in each.
+
+The [[file:../../test/terminal/emacsvox-terminal-coexistence.el][two-terminal test]] now loads the second package while the first
+terminal has a prompt pending. It checks that a quick switch away
+and back discards the old prompt. Nano stays active in one buffer
+while the other follows its shell. Each frozen review gets its own
+identifier for replacing pending speech. Clearing the editor state
+leaves the shell review available.
+
+This test exposed a missed first prompt in Ghostel alone. A focus
+check could run after the grid was created but before the cursor
+was available. The [[file:../../lisp/terminal/adapters/ghostel/emacsvox-ghostel-display.el][Ghostel adapter]] now preserves the initial output
+position while the selected grid is still empty. An opening prompt
+drawn in the background stays quiet when you return.
 
 Emacs 30.2 and 31.0.90 each passed 1,470 integration checks and
 37 graphical checks from source and again from byte-code. The

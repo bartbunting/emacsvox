@@ -4,7 +4,7 @@
 
 ;;; Commentary:
 
-;; Optional offline check.  Run each emulator alone in a fresh Emacs.
+;; Run each emulator alone, then EAT and Ghostel together in both orders.
 ;; Use pinned EAT and Compat with a supplied Ghostel or Vterm installation.
 ;; The regular graphical integration gate covers EAT's frame tests.
 
@@ -22,21 +22,26 @@
     (message "Loaded %s" file)
     file))
 
-(defun emacsvox-terminal-test--load (terminal directory)
-  "Load the suite for TERMINAL, checking the actual package in DIRECTORY."
+(defun emacsvox-terminal-test--load (terminal)
+  "Load the suite for TERMINAL."
   (pcase terminal
     ("eat"
      (require 'emacsvox-terminal-boundary-tests)
      (require 'emacsvox-eat-tests))
     ("ghostel"
-     (setq ghostel-module-auto-install nil ghostel-module-directory directory)
      (require 'emacsvox-ghostel-native)
      (message "Ghostel native version %s" (ghostel--module-version)))
+    ((or "eat-ghostel" "ghostel-eat")
+     (require 'emacsvox-terminal-coexistence)
+     (emacsvox-terminal-test--prepare-pair (split-string terminal "-")))
     ("vterm"
      ;; Require the module first so Vterm cannot offer to build one.
      (require 'vterm-module)
      (require 'emacsvox-vterm-native))
-    (_ (error "Unknown terminal %s" terminal)))
+    (_ (error "Unknown terminal %s" terminal))))
+
+(defun emacsvox-terminal-test--check-package (terminal directory)
+  "Verify the loaded TERMINAL against its package in DIRECTORY."
   (unless (equal terminal "eat")
     (unless (and (featurep (intern (concat terminal "-module")))
                  (module-function-p (symbol-function (intern (concat terminal "--new")))))
@@ -47,16 +52,23 @@
     (message "Testing %s %s on Emacs %s" terminal
              (or (lm-header "package-version") (lm-version)) emacs-version)))
 
-(defun emacsvox-terminal-test--run (root terminal deps)
-  "Run TERMINAL tests in ROOT with verified packages from DEPS."
+(defun emacsvox-terminal-test--directory (root terminal deps)
+  "Locate TERMINAL under ROOT or DEPS without building or installing it."
   (let ((directory (if (equal terminal "eat") (expand-file-name "eat" deps)
-                     (expand-file-name (getenv (concat (upcase terminal) "_DIR")) root)))
-        (test-dir (expand-file-name "test/" root)))
+                     (expand-file-name (getenv (concat (upcase terminal) "_DIR")) root))))
     (unless (equal terminal "eat")
       (let ((module (expand-file-name (concat terminal "-module" module-file-suffix) directory)))
         (unless (and module-file-suffix (file-readable-p module))
           (error "%s needs an installed native module in %s" terminal directory))
         (message "Native module %s" module)))
+    directory))
+
+(defun emacsvox-terminal-test--run (root terminal deps)
+  "Run TERMINAL tests in ROOT with verified packages from DEPS."
+  (let* ((test-dir (expand-file-name "test/" root))
+         (packages (mapcar (lambda (name)
+                             (cons name (emacsvox-terminal-test--directory root name deps)))
+                           (split-string terminal "-"))))
     (add-to-list 'load-path test-dir)
     (require 'emacsvox-test-audio)
     (emacsvox-test--silence-audio root)
@@ -69,14 +81,17 @@
         (error "Integration dependencies failed verification\n%s" (buffer-string))))
     (setq package-user-dir deps package-directory-list nil load-prefer-newer nil)
     (setenv "EMACSVOX_EAT_TEST_LOAD" "compiled")
-    (dolist (dir (list "compat" "cond-let" directory))
+    (when-let* ((directory (cdr (assoc "ghostel" packages))))
+      (setq ghostel-module-auto-install nil ghostel-module-directory directory))
+    (dolist (dir (append '("compat" "cond-let") (mapcar #'cdr packages)))
       (add-to-list 'load-path (expand-file-name dir deps)))
     (add-to-list 'load-path (expand-file-name "lisp/" root))
     (load (expand-file-name "lisp/emacsvox-preamble.el" root) nil nil t)
     (setq-default emacsvox-speak-messages nil)
     (advice-add 'emacsvox-sounds-play-concrete-cue :override #'ignore)
     (require 'emacsvox-terminal-test-paths)
-    (emacsvox-terminal-test--load terminal directory)
+    (emacsvox-terminal-test--load terminal)
+    (emacsvox-terminal-test--check-package (caar packages) (cdar packages))
     (let* ((compiled (emacsvox-terminal-test--check-load
                       'emacsvox-terminal--observe-screen (expand-file-name "lisp/terminal/" root)))
            (graphical "^emacsvox-eat-graphical-")
@@ -86,8 +101,11 @@
       (when (> excluded 0)
         (message "%d frame tests belong to make graphical-integration-test" excluded))
       (let ((stats (ert-run-tests-batch (list 'not graphical))))
+        ;; The second adapter starts while the first terminal is open.
+        (dolist (entry (cdr packages))
+          (emacsvox-terminal-test--check-package (car entry) (cdr entry)))
         (dolist (other '("eat" "ghostel" "vterm"))
-          (when (and (not (equal terminal other))
+          (when (and (not (assoc other packages))
                      (or (featurep (intern other))
                          (featurep (intern (concat "emacsvox-" other)))))
             (error "Unexpected %s in the %s run" other terminal)))

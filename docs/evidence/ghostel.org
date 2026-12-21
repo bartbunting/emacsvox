@@ -428,10 +428,11 @@ make terminal-test GHOSTEL_DIR="$GHOSTEL_DIR"
 #+end_src
 
 The [[file:../../test/run-terminal-tests.el][runner]] verifies the pinned packages and uses their copy of Compat.
-It loads each terminal separately, reports versions and paths and
-fails on a missing module, a failed check or a skipped batch test.
-It never installs a module. Run =make graphical-integration-test=
-separately for EAT's frame and focus checks.
+It loads each terminal separately, then [[file:terminal-modularisation.org::*Where the adapters meet][tests them together]] in both
+startup orders. It reports versions and paths and fails on a missing
+module, a failed check or a skipped batch test. It never installs a
+module. Run =make graphical-integration-test= separately for EAT's
+frame and focus checks.
 
 The display tests use the process-free terminal and require an
 installed module. Alongside the [[*Replaying application screens][shared scenarios]], they check key
