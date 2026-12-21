@@ -216,18 +216,21 @@ cell, not to an additional logical row."
       (when (and (integerp row) (integerp column))
         (emacsvox-table-goto-cell emacsvox-table row column)))))
 
+(defun emacsvox-table-ui--current-spans ()
+  "Return the displayed cell bounds if the view still has its original text."
+  (when (eq emacsvox-table-ui--render-tick (buffer-chars-modified-tick))
+    emacsvox-table-ui--spans))
+
 (defun emacsvox-table-ui--snapshot ()
   "Return a shared-reader cell from the browser's logical data."
   (emacsvox-table-ui--sync-point)
   (let* ((row (emacsvox-table-current-row emacsvox-table))
          (column (emacsvox-table-current-column emacsvox-table))
          (values (nth row emacsvox-table-ui--rows))
-         (headers (emacsvox-table-column-header emacsvox-table)))
+         (headers (emacsvox-table-column-header emacsvox-table))
+         (spans (emacsvox-table-ui--current-spans)))
     (list :data (nth column values) :rows emacsvox-table-ui--rows
-          :source-spans emacsvox-table-ui--spans
-          :source-clean (and (eq emacsvox-table-ui--render-tick
-                                 (buffer-chars-modified-tick))
-                             #'identity)
+          :source-spans spans :source-clean (and spans #'identity)
           :row-title (car values)
           :column-title (and headers (nth column (car emacsvox-table-ui--rows)))
           :row-index row :column-index column :column-titles-p (and headers t)
@@ -1083,22 +1086,40 @@ match, makes the matching row or column current."
 
 ;;;  cutting and pasting tables:
 
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--present-copy "emacsvox-advice-editing")
+
+(defun emacsvox-table-ui--copy-text ()
+  "Return all the text of the current element with its active speech marks."
+  (require 'emacsvox-advice-editing)
+  (if-let* ((spans (emacsvox-table-ui--current-spans))
+            (row (emacsvox-table-current-row emacsvox-table))
+            (column (emacsvox-table-current-column emacsvox-table))
+            (span (nth column (aref spans row))))
+      (emacsvox-table-reader--copy-span (car span) (cdr span))
+    (format "%s" (emacsvox-table-current-element emacsvox-table))))
+
 (defun emacsvox-table-copy-current-element-to-kill-ring ()
   "Copy current table element to kill ring."
   (interactive)
   
   (cl-assert  (boundp 'emacsvox-table) nil "No table here")
-  (kill-new  (emacsvox-table-current-element emacsvox-table))
-  (when (called-interactively-p 'interactive) 
-    (emacsvox-icon 'yank-object)
-    (message "Copied element to kill ring")))
+  (let* ((text (emacsvox-table-ui--copy-text))
+         (copy (emacsvox--observe-copy #'kill-new (list text) t 'declined)))
+    (when (called-interactively-p 'interactive)
+      (if (eq (cdr copy) 'declined)
+          (emacsvox--present-copy 'table-ui 'declined)
+        (emacsvox-icon 'yank-object)
+        (message "Copied element to kill ring")))))
+
 (defun emacsvox-table-copy-current-element-to-register (register)
   "Copy current table element to specified register."
   (interactive (list (register-read-with-preview "Copy to register: ")))
   
   (cl-assert  (boundp 'emacsvox-table) nil "No table here")
-  (set-register register (emacsvox-table-current-element
-                          emacsvox-table))
+  (let ((value (emacsvox-table-current-element emacsvox-table)))
+    (set-register register
+                  (if (stringp value) (emacsvox-table-ui--copy-text) value)))
   (when (called-interactively-p 'interactive)
     (emacsvox-icon 'select-object)
     (message "Copied element to register %c" register)))
@@ -1206,6 +1227,48 @@ table markup.")
 
 ;;;  copy and paste tables
 
+(declare-function emacsvox--overlay-nonsticky "emacsvox-advice-editing")
+
+(defun emacsvox-table-ui--transfer-value (value text)
+  "Carry only explicit voices and redaction from displayed TEXT onto VALUE.
+Keep unrelated display properties, including existing folds, intact."
+  (let (copy)
+    (pcase-dolist (`(,start ,end ,props) (object-intervals text))
+      (dolist (property '(personality emacsvox-aural--password-source))
+        (when-let* ((mark (plist-get props property)))
+          (unless copy
+            (setq copy (if (stringp value) (copy-sequence value) text)))
+          (put-text-property start end property mark copy)
+          (emacsvox--overlay-nonsticky start end (list property) copy))))
+    (or copy value)))
+
+(defun emacsvox-table-ui--transfer-table ()
+  "Keep current speech marks with their own cells on paste and sort.
+The read-only browser can acquire new voices or marked overlays
+after rendering.  Use one snapshot and preserve the original types
+and properties of ordinary values."
+  (save-restriction
+    (widen)
+    (let ((table emacsvox-table))
+      (when-let* ((spans (emacsvox-table-ui--current-spans))
+                  (text (emacsvox-table-ui--view-text (point-min) (point-max)))
+                  ((or (text-properties-at 0 text) (next-property-change 0 text))))
+        (cl-labels
+            ((element (value span)
+               (emacsvox-table-ui--transfer-value
+                value (substring text (1- (car span)) (1- (cdr span)))))
+             (row (values ranges)
+               (cl-map 'vector #'element values ranges)))
+          (setq table
+                (emacsvox-table-make-table
+                 (cl-map 'vector #'row (emacsvox-table-elements table) spans)))
+          (unless (emacsvox-table-column-header emacsvox-table)
+            (setf (emacsvox-table-column-header table) nil))
+          (emacsvox-table-goto-cell
+           table (emacsvox-table-current-row emacsvox-table)
+           (emacsvox-table-current-column emacsvox-table))))
+      table)))
+
 (defun emacsvox-table-copy-to-clipboard ()
   "Copy table in current buffer to the table clipboard.
 Current buffer must be in emacsvox-table mode."
@@ -1213,7 +1276,7 @@ Current buffer must be in emacsvox-table mode."
   
   (cl-assert (eq   major-mode 'emacsvox-table-mode)  nil "Not in table mode.")
   (cl-assert  (boundp 'emacsvox-table) nil "No table here")
-  (setq emacsvox-table-clipboard emacsvox-table)
+  (setq emacsvox-table-clipboard (emacsvox-table-ui--transfer-table))
   (message "Copied current table to emacsvox table clipboard."))
 
 (defun emacsvox-table-paste-from-clipboard ()
@@ -1286,7 +1349,8 @@ markup to use."
          (column-filter emacsvox-table-speak-column-filter)
          (titles emacsvox-table-reader-titles)
          (data-position emacsvox-table-reader-data-position)
-         (rows (append (emacsvox-table-elements emacsvox-table) nil))
+         (rows (append (emacsvox-table-elements
+                        (emacsvox-table-ui--transfer-table)) nil))
          (header (and (emacsvox-table-column-header emacsvox-table) (pop rows)))
          (sorted (sort rows :key (lambda (row) (emacsvox-table-ui--sort-key (aref row column)))
                        :lessp (lambda (a b)

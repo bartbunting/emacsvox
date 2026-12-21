@@ -350,6 +350,34 @@
     (should (eq (key-binding "q") 'quit-window))
     (should-not emacsvox-table-reader-mode)))
 
+(ert-deftest emacsvox-table-ui-element-copies-preserve-values ()
+  "Preserve surrounding spaces, marked text and numeric registers."
+  (emacsvox-table-ui-test--with-view [["Key" "Count"] [" Red Pear " 112]]
+    (let ((interprogram-cut-function nil) (interprogram-paste-function nil)
+          (register-alist nil))
+      (emacsvox-table-ui-next-row)
+      (save-excursion
+        (search-forward "Pear")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+      (emacsvox-table-copy-current-element-to-register ?r)
+      (emacsvox-table-copy-current-element-to-kill-ring)
+      (dolist (text (list (get-register ?r) (car kill-ring)))
+        (should (equal text " Red Pear "))
+        (should (get-text-property 5 'emacsvox-aural--password-source text)))
+      (emacsvox-table-ui-next-column)
+      (emacsvox-table-copy-current-element-to-register ?n)
+      (should (equal (get-register ?n) 112))
+      (call-interactively #'emacsvox-table-copy-current-element-to-kill-ring)
+      (should (equal (car kill-ring) "112"))
+      (emacsvox-table-ui-previous-column)
+      (let ((noninteractive nil)
+            (kill-transform-function (lambda (_) nil)))
+        (setq spoken nil)
+        (call-interactively #'emacsvox-table-copy-current-element-to-kill-ring)
+        (should (equal (car kill-ring) "112"))
+        (should (equal (mapcar #'car spoken) '("Nothing copied")))
+        (should-not (plist-get (cdar spoken) :compatibility-actions))))))
+
 (ert-deftest emacsvox-table-ui-percent-values-are-literal ()
   "Direct and filtered reviews display percent signs without formatting."
   (emacsvox-table-ui-test--with-view
@@ -364,6 +392,49 @@
                          emacsvox-table-speak-current-element
                          emacsvox-table-speak-column-header-and-element))
         (should (string-search "10% gain, 50%%" (call-interactively command)))))))
+
+(ert-deftest emacsvox-table-ui-sorting-and-pasting-keep-marks ()
+  "Keep live marks with their own cells in a new table or pasted text."
+  (emacsvox-table-ui-test--with-view
+      (vector ["Name" "Value"]
+              (vector "Red" (concat "Apple Berries" (propertize "!" 'invisible t)))
+              ["Blue" "Apple Berries!"])
+    (let ((emacsvox-table-clipboard nil)
+          (sorted (generate-new-buffer " *table-order*")))
+      (unwind-protect
+          (progn
+            (emacsvox-table-ui-next-row)
+            (save-excursion
+              (search-forward "Apple")
+              (with-silent-modifications
+                (put-text-property (match-beginning 0) (point) 'personality 'inaudible))
+              (search-forward "Berries")
+              (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+            (emacsvox-table-copy-to-clipboard)
+            (with-temp-buffer
+              (emacsvox-table-paste-from-clipboard)
+              (goto-char (point-min))
+              (search-forward "Apple")
+              (should (eq (get-text-property (match-beginning 0) 'personality)
+                          'inaudible))
+              (search-forward "Berries")
+              (should (get-text-property (match-beginning 0)
+                                         'emacsvox-aural--password-source))
+              (search-forward "Berries")
+              (should-not (get-text-property (match-beginning 0)
+                                             'emacsvox-aural--password-source)))
+            (cl-letf (((symbol-function 'emacsvox-table-ui--display)
+                       (lambda (table &rest _)
+                         (emacsvox-table-prepare-table-buffer table sorted))))
+              (emacsvox-table-sort-on-current-column))
+            (let ((first (emacsvox-table-this-element emacsvox-table 1 1))
+                  (last (emacsvox-table-this-element emacsvox-table 2 1)))
+              (should (equal first last))
+              (should (get-text-property 13 'invisible last))
+              (should-not (get-text-property 6 'emacsvox-aural--password-source first))
+              (should (get-text-property 6 'emacsvox-aural--password-source last))
+              (should (eq (get-text-property 0 'personality last) 'inaudible))))
+        (when (buffer-live-p sorted) (kill-buffer sorted))))))
 
 (ert-deftest emacsvox-table-ui-search-filters-and-sort-after-motion ()
   "Retained tools use the current cell after character motion and re-rendering."
