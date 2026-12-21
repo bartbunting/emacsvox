@@ -54,8 +54,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    [[*Editing repeated matches][editing repeated matches]], [[*Templates, typing and keyboard macros][templates and macros]] and [[*Partly protected fields][widget Help]].
    Retest the [[*Archive members][Archive extraction guard]], [[*EasyPG choices][EasyPG lists]] and [[*File choosers and Ebuku][Ebuku]] after upgrades.
    Listen to [[*Ibuffer names and copies][Ibuffer]], [[*BS and Buffer Menu][BS and Buffer Menu]], [[*Dired names and file operations][Dired]] and [[*Editing a Dired listing][Wdired]].
-   In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], revisit [[*Popup menus][Popup]], [[*Helm decisions to revisit][Helm marks and actions]] and
-   [[*Reading Consult choices and destinations][Consult previews]]. Check timing in [[*Embark results][Embark]] and [[*Marginalia annotations][Marginalia]].
+   In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], check [[*Helm decisions to revisit][Helm sources and actions]] and
+   [[*Reading Consult choices and destinations][Consult previews]]. Listen to [[*Popup menus][Popup]] filters, [[*Embark results][Embark]] and [[*Marginalia annotations][Marginalia]].
    Compare actual commands with speech plans, voices, sounds, queues
    and replay. Confirm new announcements, voices, tones, icons and
    rule fields before adding them.
@@ -680,17 +680,16 @@ checks cover both real masked fields and ordinary text.  (=862d718b8=)
 
 ** Partly protected fields
 
-When only part of a field was marked secret, Tab and the field boundary
-commands could read the entire value. The widget reader discarded the
-protection, and moving the value into an ordinary minibuffer could erase
-it on Return. Emacsvox checks the field and its children before asking
-for a value. Edit protected spans directly in the field. Ordinary
-password widgets still use a password prompt.  (=1a1069cf9=)
+Moving a partly marked value to an ordinary minibuffer could
+erase its marks on Return. Emacsvox checks the field and its
+children before asking for a value. Edit marked spans directly
+in the field. Password widgets use a password prompt. (=1a1069cf9=)
 
-Read the displayed field so that a mark on one word masks just that
-word. Tab, boundary commands, explicit review and replay keep the
-surrounding words and their voices. Omit active folds. A password
-field stays masked throughout. (=bcd79eb06=)
+Tab, boundary commands and explicit review read the visible field,
+including words marked for redaction. Omit active folds. Keep the
+marked words out of replay and diagnostics and preserve the voices
+of the surrounding words. A masked password stays masked in live
+speech as well. (=bcd79eb06=, =f53142bc4=)
 
 The Forms, EasyPG and widget suites passed in fresh graphical Emacs
 30.2 and 31, and with compiled Emacsvox on 31. Test Notmuch Hello
@@ -712,15 +711,17 @@ summary together after stopping old speech. Check the field or
 button role, visibility, focus, module and the last of several fast
 moves. (=49c8891b0=, =cc968b3a4=, =418e5985a=, =90c57a5e9=)
 
-An ordinary field reads the visible words around an explicit
-mask. Parent review keeps the group masked if it contains protected
-text. Labels use the widget button mapping, including local overrides,
+Parent review keeps a group masked if it includes protected text.
+Labels use the widget button mapping, including local overrides,
 without replacing emphasis or muting. In a multiline field, the end
 key reads the line at point. In a single-line field, it reads the
 field with one end cue. All 34 graphical tests passed on both Emacs
 versions and with compiled Emacs 31. (=c5d39f12d=)
 
-Check inline Help functions on Tab and a single reachable widget.
+With a computed Help function on an ordinary field, compare Tab’s
+hint with the value Emacs obtained. On Emacs 30 and 31 the function
+could run twice, or the hint could be silent. Check one reachable
+widget and explicit Help and parent review with message speech off.
 
 ** Customize commands
 
@@ -881,6 +882,11 @@ A punctuation key could disappear when speech punctuation was off.
 Both commands now name such keys. Checks included a comma used as a
 key next to commas separating several bindings. Character choice
 prompts keep their existing notation. (=0c87857ce=)
+
+Insert the answer with ~C-u C-h c~ or ~C-u C-h w~. Listen for the
+spoken key names, including punctuation and modifiers. The expanded
+name keeps the original key’s voice, mute or recording mark. Check a
+visible marked key live and in Recent Feedback. (=09897f33b=)
 
 ** Which-Key popup review
 
@@ -2013,11 +2019,40 @@ underlying value keeps its own marks. Protect buffer names before Helm
 adds details or shortens them. A public name stays readable.
 (=5250818aa=, =859a6536a=, =ee233adcb=)
 
-In Helm Help each arrow repeated the key hint over the new line.
-Leaving Help also changed message speech. Retain the first hint when
-messages are on. Leave the setting alone. (=bd6e70c8d=)
+An empty list could replace a search with “nil” or copy “nil” and
+quit. Wait until the source has enough input and any search has
+finished. Say “No match” when the list becomes empty and on each
+deliberate move there. Leave the prompt and kill ring intact on
+~C-c C-y~ or ~C-c C-k~ without a choice. Check the first result from
+a delayed source and a search that exits without output. (=403f9f86c=)
 
-All ten Helm tests passed in graphical Emacs 30.2 and 31.0.90 with
+With ~C-c C-i~, read the text inserted into the destination up to
+the paste limit. With a prefix or ~C-c C-k~, read what was saved.
+If there is no target, keep the prompt open. A filter can hide a
+marked row that Helm still uses. ~C-c C-y~ reads the new search
+input with Paste. If a copy filter refused the text, say “Nothing
+copied” after any input change. (=f1efff547=)
+
+~C-SPC~ can mark Pear and leave Apple selected. Name the change
+and affected label first, then read the selection and total marked.
+On a later visit, say “Marked” before a marked choice. A counted
+toggle can mark some rows and unmark others. Give both counts with
+one change sound. ~M-a~ gives the total and plays Mark only when
+something changed. (=ea8df5708=)
+
+Empty results could give an empty mark or a Lisp error. Keep the
+prompt and say “No match” when there is no target. Test ~C-SPC~,
+~M-a~ and ~M-m~. Mark one row, filter out all rows and press ~M-m~.
+With helm-core 20261218.639 the toggle tries to mark an empty list.
+Use Helm’s clear command for those retained marks. Recheck the
+toggle with Emacsvox unloaded after a Helm upgrade. (=ea8df5708=)
+
+In Help each arrow repeated the key hint over the line. Leaving Help
+also changed message speech. Give Open and read the first line after
+Helm fills the page. Append the hint once when messages are on.
+Leave the setting alone. (=bd6e70c8d=, =c3c9892fe=)
+
+All 16 Helm tests passed in graphical Emacs 30.2 and 31.0.90 with
 Helm 20261218.1959 and helm-core 20261218.639, and with Emacs 31
 byte-code. With Down twice 35 milliseconds apart, only the final row
 reached the test connection. Listen again with slower keys, a filter,
@@ -2025,17 +2060,15 @@ Help and a multiline choice.
 
 *** Helm decisions to revisit
 
-- Decide whether to name each source and count within it. The current
-  count spans all sources. Check a source that adds matches in batches.
-- ~C-SPC~ can mark Pear then select Apple. A command can use either
-  the marks or the selection. Decide which mark changes, totals and
-  sounds to give and what to read on opening Help.
-- With no selection, ~C-c C-y~ can replace the pattern with “nil” and
-  ~C-c C-k~ can copy “nil” and quit. Decide whether to prevent both.
-  Check the wording for an empty list and for explicit movement.
-- A successful action can read the mode line over its own result.
-  Check destination feedback separately from insertion and copying.
-  Include declined copies and the text after ~C-c C-y~.
+- Switch between two sources with the same choice. The selection
+  gives the position across both sources. Decide when to name the
+  source and whether to count within it. Include a source that adds
+  matches in batches.
+- A command run through Helm can give its result and then lose it to
+  the mode line. Decide whether the command should own that result
+  even when silent.
+- With a custom header a buffer switch can omit the buffer name.
+  Compare the shared destination reading in Consult.
 
 ** Popup menus
 
@@ -2049,9 +2082,18 @@ showed one answer and returned a different one to speech after
 Help closed. Read the actual page once while it is open. Five
 graphical tests passed with Popup 20251231.1622. (=71aec3259=)
 
-Check the first choice, the prompt with message speech off, page
-turns and filtering. Decide how to announce the opening and whether
-to give one scroll sound with the final selection on each page turn.
+Opening a menu repeated the choice and could say “key” after each
+move. Page Down read the intervening entries. Read the prompt and
+choice once when the menu opens, even with message speech off. Read
+the highlighted item on a step. Give one scroll sound and the final
+item for a page turn. (=c557d1009=)
+
+~C-s~ could keep saying the first choice after the filter removed it.
+Read the pattern, highlighted item and match count, or “No match”.
+If ~C-g~ restores the list and keeps it open, give the selection
+sound with the restored choice. Keep marked letters out of records.
+All ten graphical tests passed on Emacs 30 and 31 and with compiled
+Emacs 31. (=2c0f613ed=)
 
 ** Marginalia annotations
 
@@ -3092,6 +3134,13 @@ entire expansion. In a collapsed Org heading, expanding “ny” now reads
 fold stays quiet. Password fields retain their own edit feedback.
 (=ca617bf93=)
 
+With ~C-x '~ a recording mark on the shortcut, the final word or
+the following space could also silence a visible expansion. Read
+the visible result and redact its marked words from records. Check
+an undefined shortcut beside a marked space. All 125 input and core
+migration tests passed in graphical Emacs 30 and 31 and with
+compiled Emacs 31. (=3293ff46a=)
+
 ** Hippie Expand
 
 Cycling through candidates, restoring the original text and failing to
@@ -3200,6 +3249,11 @@ focus.  (=c8ea2b651=)
 A replaced or cleared overlay could leave the previous status audible
 one command late. The message hooks now present the current status when
 it is displayed.  (=02ce4f5d1=)
+
+A fold or a mark in the input could silence a separate visible
+message. Read that message as displayed. If it quotes marked input,
+redact the quoted span in records too. Password prompts stay quiet.
+(=ad992fff0=)
 
 ** Tab results
 
