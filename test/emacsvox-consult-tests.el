@@ -207,6 +207,55 @@
               (emacsvox-test--command-output 'yank-pop 2)
               (should (string-match-p "\\`West\\(Blue\\|Yellow\\)Eastward\\'" (buffer-string))))))))))
 
+(ert-deftest emacsvox-consult-graphical-choice-keeps-its-preview-on-screen ()
+  "Read an explicit preview, a typed line number and the real destination.
+An automatic preview in a list still visits the line without interrupting
+the choice, even when a timer runs during a later command."
+  (skip-unless (display-graphic-p))
+  (dolist (case '((consult-mark any "2 TAB <f8> RET" 1)
+                  (consult-mark (:debounce 0.02 any) "2 TAB <f8> RET" 1)
+                  (consult-mark "<f9>" "2 TAB <f9> <f8> RET" 2)
+                  (consult-mark (:debounce 0.02 any "<f9>") "2 TAB <f9> <f8> RET" 2)
+                  (consult-goto-line any "2 <f8> RET" 2)))
+    (ert-info ((format "%S" case))
+      (save-window-excursion
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "Red\nBlue pear\nGreen\n")
+          (goto-char 1)
+          (let* ((mark-ring (list (copy-marker 5)))
+                 (completion-styles '(basic)) (emacsvox-speak-messages t)
+                 (consult-preview-key (nth 1 case))
+                 (unread-command-events (append (kbd (nth 2 case)) '(7 7)))
+                 (minibuffer-message-timeout 0)
+                 preview
+                 (consult-after-jump-hook
+                  (cons (lambda ()
+                          (when (active-minibuffer-window)
+                            (setq preview (line-number-at-pos))))
+                        consult-after-jump-hook)))
+            (minibuffer-with-setup-hook
+                (lambda ()
+                  (use-local-map (copy-keymap (current-local-map)))
+                  (local-set-key
+                   (kbd "<f8>")
+                   (lambda ()
+                     (interactive)
+                     (with-timeout (1 nil)
+                       (while (not preview) (sleep-for 0.01)))
+                     (emacsvox-aural-flush-pending-deliveries tts-speaker-process))))
+              (let* ((out (emacsvox-test--command-output (car case)))
+                     (plans (cl-count-if
+                             (lambda (plan)
+                               (eq 'consult
+                                   (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                              :module)))
+                             (cadr out))))
+                (should (eq 2 preview))
+                (should (= 2 (line-number-at-pos)))
+                (should (= (nth 3 case) plans))
+                (should (string-search "Blue pear" (car out)))))))))))
+
 (ert-deftest emacsvox-consult-graphical-location-choices-keep-source-speech ()
   "Protect marked words in the choice as well as at the destination."
   (skip-unless (display-graphic-p))

@@ -326,11 +326,30 @@ Consult calls CALLBACK with each buffer's matches in turn."
          (and (ems-interactive-p 'consult-compile-error) (minibuffer-depth))))
     (apply original args)))
 
+(defvar-local emacsvox-consult--automatic-preview nil
+  "Non-nil in a list prompt when Consult schedules an automatic preview.")
+
+(defun emacsvox-consult--preview-keys (keys)
+  "Remember how Consult requested the preview when it resolves KEYS.
+A delayed preview can run during a different command.  Use the keys
+Consult already resolved, without calling its predicate a second time."
+  (when-let* ((window (active-minibuffer-window)))
+    (with-current-buffer (window-buffer window)
+      (when (and minibuffer-completion-table (bound-and-true-p consult--preview-function))
+        (cond
+         ((assoc (this-single-command-keys) keys)
+          (setq emacsvox-consult--automatic-preview nil))
+         ((assq 'any keys)
+          (setq emacsvox-consult--automatic-preview t))))))
+  keys)
+
 (defun emacsvox-consult--after-jump ()
-  "Read a successful Consult jump once, including the compiler selection cue."
-  ;; Consult also runs this hook for previews inside the prompt.
-  (emacsvox-consult--location
-   (when (eq emacsvox-consult--compile-depth (minibuffer-depth)) 'select-object)))
+  "Read a Consult destination, an explicit preview or a line number preview."
+  ;; Automatic previews in a completion list would interrupt the choice.
+  (unless (when-let* ((window (active-minibuffer-window)))
+            (buffer-local-value 'emacsvox-consult--automatic-preview (window-buffer window)))
+    (emacsvox-consult--location
+     (when (eq emacsvox-consult--compile-depth (minibuffer-depth)) 'select-object))))
 
 (with-eval-after-load 'consult
   (add-hook 'consult-after-jump-hook #'emacsvox-consult--after-jump))
@@ -370,6 +389,9 @@ Consult calls CALLBACK with each buffer's matches in turn."
     (when (fboundp target)
       (advice-add target :filter-return #'emacsvox-consult--line-choices
                   '((name . emacsvox)))))
+  (when (fboundp 'consult--preview-key-normalize)
+    (advice-add 'consult--preview-key-normalize :filter-return #'emacsvox-consult--preview-keys
+                '((name . emacsvox))))
   (when (and (fboundp 'consult--grep-format) (fboundp 'consult--async-transform)
              (fboundp 'consult--async-pipeline))
     (advice-add 'consult--grep-format :filter-return #'emacsvox-consult--grep-format
