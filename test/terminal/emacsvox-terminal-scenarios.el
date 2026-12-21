@@ -115,6 +115,24 @@ STEPS receives the visible status row, or nil for the ordinary grid."
            '(:wait 120) '(:speech "First column, PID")
            '(:sent "\e[B\e[C\e[A\e[D")))))
 
+(defun emacsvox-terminal-test--question-and-progress (replay)
+  "Use REPLAY to keep a new question ahead of a delayed progress reading."
+  (emacsvox-terminal-test--command
+   replay "build"
+   (lambda (status)
+     (list "\r\nProgress 10%" '(:wait 350) '(:speech "10 percent")
+           "\rProgress 70%" '(:wait 120) '(:speech)
+           "\r\e[KFinished check\r\nContinue? " '(:wait 160)
+           (list :speech (concat "Finished check\nContinue?" (unless status " ")))
+           (if status '(:icons open-object ask-question) '(:icons))
+           ;; Let the progress timer expire before any review or key can cancel it.
+           '(:wait 1900) '(:speech) '(:icons)
+           (lambda ()
+             (should (string-suffix-p "Question. Question or choice selected for speech"
+                                      (emacsvox-terminal--explain-view))))
+           '(:key ?\r) "\r\nResumed\r\n" '(:wait 450) '(:speech "Resumed")
+           "host$ " '(:wait 1900) '(:speech "host$ ") '(:sent "\r")))))
+
 (defun emacsvox-terminal-test--visible-progress (replay)
   "Use REPLAY to check milestones, review and an intervening question."
   (emacsvox-terminal-test--command
@@ -301,14 +319,18 @@ Repainting a question must neither repeat the cue nor answer it."
            '(:key ?\s) "\e[Ha\e[K\r\nb\e[K\r\nc\e[K\r\nd\e[K\r\ne\e[K\r\nf\e[K\r\n:"
            '(:wait 100) '(:speech "a\nb\nc\nd\ne\nf") '(:sent "\r ")))))
 
+(defconst emacsvox-terminal-test--two-matches
+  (concat "\e[3;1H▌ beta\r\n▌ \e[7malpha\e[m"
+          "\r\n  2/2 ────────────\r\n\e[1m>\e[m ")
+  "Finder with alpha selected and two rows available for a preview.")
+
 (defun emacsvox-terminal-test--finder (replay)
   "Use REPLAY to recognise a styled query and follow the selected result."
   (emacsvox-terminal-test--command
    replay "pick"
    (lambda (status)
      (list (concat (if status "\e[H\e[K" "\r\n\e[?1049h")
-                   "\e[3;1H▌ beta\r\n▌ \e[7malpha\e[m"
-                   "\r\n  2/2 ────────────\r\n\e[1m>\e[m ")
+                   emacsvox-terminal-test--two-matches)
            '(:wait 120) '(:speech "alpha, 2 matches")
            '(:key up) "\e[3;1H▌ \e[7mbeta\e[m\r\n▌ alpha\e[6;3H"
            '(:wait 120) '(:speech "beta") '(:sent "\e[A")))))
@@ -321,8 +343,7 @@ Repainting a question must neither repeat the cue nor answer it."
        replay "pick"
        (lambda (_status)
          (list "\r\nStarting search\r\n" '(:wait 300) '(:speech "Starting search")
-               (concat "\e[3;1H▌ beta\r\n▌ \e[7malpha\e[m"
-                       "\r\n  2/2 ────────────\r\n\e[1m>\e[m ")
+               emacsvox-terminal-test--two-matches
                '(:wait 120) '(:speech "alpha, 2 matches")
                '(:key ?\r)
                (concat (when replace "\e[2;1HNew result\e[K")
@@ -331,6 +352,22 @@ Repainting a question must neither repeat the cue nor answer it."
                "\r\nhost$ " '(:wait 450)
                (list :speech (if replace "New result\nactual answer" "actual answer") "host$ ")
                '(:sent "\r")))))))
+
+(defun emacsvox-terminal-test--finder-preview (replay)
+  "Use REPLAY to hear only the selection when a preview changes around it."
+  (emacsvox-terminal-test--command
+   replay "pick"
+   (lambda (status)
+     (list (concat (if status "\e[H\e[K" "\r\n\e[?1049h")
+                   emacsvox-terminal-test--two-matches)
+           '(:wait 120) '(:speech "alpha, 2 matches")
+           '(:key up) "\e[Hpreview of beta\e[6;3H" '(:wait 120) '(:speech)
+           "\e[3;1H▌ \e[7mbeta\e[m\r\n▌ alpha\e[6;3H"
+           '(:wait 180) '(:speech "beta")
+           (lambda ()
+             (should (string-suffix-p "Finder. Current match selected for speech"
+                                      (emacsvox-terminal--explain-view))))
+           "\e[Hupdated preview\e[6;3H" '(:wait 1100) '(:speech) '(:sent "\e[A")))))
 
 (defun emacsvox-terminal-test--editor-switch (replay)
   "Use REPLAY to move from the shell through Vim and Nano and back."
@@ -518,6 +555,7 @@ Repainting a question must neither repeat the cue nor answer it."
       emacsvox-terminal-test--extra-reader
       emacsvox-terminal-test--finder
       emacsvox-terminal-test--finder-after-output
+      emacsvox-terminal-test--finder-preview
       emacsvox-terminal-test--focus-return
       emacsvox-terminal-test--interrupted-redraw
       emacsvox-terminal-test--nested
@@ -526,6 +564,7 @@ Repainting a question must neither repeat the cue nor answer it."
       emacsvox-terminal-test--pane-with-output
       emacsvox-terminal-test--paste
       emacsvox-terminal-test--protected-input
+      emacsvox-terminal-test--question-and-progress
       emacsvox-terminal-test--review-and-output
       emacsvox-terminal-test--stop-and-output
       emacsvox-terminal-test--top
