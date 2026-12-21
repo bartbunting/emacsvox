@@ -86,7 +86,7 @@ synchronised output alone if Ghostel still holds the new frame."
 (defun emacsvox-ghostel--line-send (original input)
   "Observe Return when ORIGINAL actually submits the editable INPUT."
   (if (emacsvox-ghostel--input-ready-p)
-      (emacsvox-terminal--deliver-input 1 ?\r (lambda () (funcall original input)))
+      (emacsvox-terminal--deliver-line input (lambda () (funcall original input)))
     (funcall original input)))
 
 (defun emacsvox-ghostel--history ()

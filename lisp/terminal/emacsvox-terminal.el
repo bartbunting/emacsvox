@@ -62,6 +62,9 @@ on a comparison with a different frame or speech endpoint."
       (emacsvox-terminal--remember-profile-change profile (plist-get destination :origin))
       (cl-incf emacsvox-terminal--update-serial)
       (emacsvox-terminal--publish-views view outer)
+      (when (and (plist-get old :alternate-screen) (not (plist-get view :alternate-screen)))
+        (emacsvox-terminal--leave-result-panes))
+      (emacsvox-terminal--observe-result view)
       (when emacsvox-terminal--alternate-submission
         (emacsvox-terminal--check-alternate-display baseline view))
       (let* ((motion (emacsvox-terminal--record-transition baseline view (cdr update)))
@@ -90,6 +93,7 @@ on a comparison with a different frame or speech endpoint."
             (plist-get emacsvox-terminal--screen-snapshot :review-only))
         ;; Never follow an old pane across a gap.  The first reliable
         ;; paint starts a new comparison without replaying the gap.
+        (emacsvox-terminal--finish-result t)
         (emacsvox-terminal--discard-display-feedback 'screen)
         (if-let* ((reason (plist-get raw :review-only)))
             (progn

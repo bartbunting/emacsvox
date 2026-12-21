@@ -304,6 +304,7 @@ terminal/output/emacsvox-terminal-progress.elc \
 terminal/output/emacsvox-terminal-lines.elc \
 terminal/output/emacsvox-terminal-partial.elc \
 terminal/output/emacsvox-terminal-frontier.elc \
+terminal/output/emacsvox-terminal-results.elc \
 terminal/output/emacsvox-terminal-redraw.elc \
 terminal/output/emacsvox-terminal-render.elc \
 terminal/adapters/eat/emacsvox-eat-render.elc \
@@ -612,6 +613,7 @@ terminal/output/emacsvox-terminal-frontier.elc: terminal/output/emacsvox-termina
 terminal/speech/emacsvox-terminal-feedback.elc terminal/interaction/emacsvox-terminal-action.elc \
 terminal/output/emacsvox-terminal-shell.elc terminal/input/emacsvox-terminal-paste.elc \
 terminal/output/emacsvox-terminal-marked-prompt.elc terminal/output/emacsvox-terminal-progress.elc
+terminal/output/emacsvox-terminal-results.elc: terminal/output/emacsvox-terminal-frontier.elc
 terminal/output/emacsvox-terminal-redraw.elc: terminal/output/emacsvox-terminal-frontier.elc
 terminal/output/emacsvox-terminal-render.elc: terminal/output/emacsvox-terminal-redraw.elc \
 terminal/output/emacsvox-terminal-frontier.elc
@@ -647,7 +649,8 @@ terminal/readers/emacsvox-terminal-repl.elc
 terminal/interaction/emacsvox-terminal-activity.elc: terminal/output/emacsvox-terminal-render.elc \
 terminal/speech/emacsvox-terminal-presentation.elc terminal/core/emacsvox-terminal-lifecycle.elc \
 terminal/interaction/emacsvox-terminal-registry.elc
-terminal/input/emacsvox-terminal-editing.elc: terminal/interaction/emacsvox-terminal-activity.elc
+terminal/input/emacsvox-terminal-editing.elc: terminal/interaction/emacsvox-terminal-activity.elc \
+terminal/output/emacsvox-terminal-results.elc
 terminal/input/emacsvox-terminal-completion.elc: terminal/input/emacsvox-terminal-editing.elc
 terminal/input/emacsvox-terminal-deletion.elc: terminal/input/emacsvox-terminal-editing.elc
 terminal/mux/emacsvox-terminal-tmux.elc: terminal/mux/emacsvox-terminal-navigation.elc \

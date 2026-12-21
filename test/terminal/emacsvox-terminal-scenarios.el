@@ -51,6 +51,41 @@ STEPS receives the visible status row, or nil for the ordinary grid."
                    '(:key ?\r) (list :sent (concat command "\r")))
              (funcall steps status)))))
 
+(defun emacsvox-terminal-test--results (replay)
+  "Check output history with REPLAY, including a question and a clear."
+  (emacsvox-terminal-test--command
+   replay "build"
+   (lambda (_status)
+     (list "\r\nready\r\nContinue? " '(:wait 300)
+           '(:key ?y) "y" '(:wait 100) '(:key 13) "\r\ncompleted\r\nhost$ " '(:wait 300)
+           (lambda ()
+             (let ((views (emacsvox-terminal--result-views)))
+               (should (= 1 (length views)))
+               (should-not (plist-get (car views) :running))
+               (should (equal (plist-get (car views) :rows) '("ready" "Continue?" "completed")))))
+           "clear" '(:wait 100) '(:key 13)
+           "\e[H\e[2Khost$ \e[2;1H\e[2K\e[3;1H\e[2K\e[4;1H\e[2K\e[5;1H\e[2K\e[1;7H"
+           '(:wait 200)
+           (lambda ()
+             (let ((views (emacsvox-terminal--result-views)))
+               (should (= 2 (length views)))
+               (should-not (plist-get (car views) :running))
+               (should-not (plist-get (car views) :rows))))
+           '(:sent "y\r\r")))))
+
+(defun emacsvox-terminal-test--results-no-newline (replay)
+  "Keep the next reply separate after a result with no final line break."
+  (emacsvox-terminal-test--command
+   replay "printf short"
+   (lambda (_status)
+     (list "\r\nshort" '(:wait 120) "host$ " '(:wait 120)
+           "echo hello" '(:wait 100) '(:key 13)
+           "\r\nhello\r\nhost$ " '(:wait 300)
+           (lambda ()
+             (should (equal (mapcar (lambda (v) (plist-get v :rows)) (emacsvox-terminal--result-views))
+                            '(("hello") ("short")))))
+           '(:sent "\r")))))
+
 (defun emacsvox-terminal-test--review-and-output (replay)
   "Use REPLAY to inspect a running command without losing its next lines."
   (emacsvox-terminal-test--command
@@ -580,6 +615,8 @@ Repainting a question must neither repeat the cue nor answer it."
       emacsvox-terminal-test--paste
       emacsvox-terminal-test--protected-input
       emacsvox-terminal-test--question-and-progress
+      emacsvox-terminal-test--results
+      emacsvox-terminal-test--results-no-newline
       emacsvox-terminal-test--review-and-output
       emacsvox-terminal-test--stop-and-output
       emacsvox-terminal-test--top

@@ -161,6 +161,7 @@ the display and desktop backend intact while the reader owns speech."
                 ;; Protect the row even when Ghostel has no password
                 ;; source. Resume at the first independent reply.
                 (emacsvox-terminal--cancel-quiescence)
+                (emacsvox-terminal--forget-results)
                 (emacsvox-terminal--clear-program)
                 (emacsvox-terminal--forget-input-echo 'protected)
                 (emacsvox-terminal--anchor-input-row cursor))

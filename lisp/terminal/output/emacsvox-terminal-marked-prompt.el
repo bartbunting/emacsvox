@@ -124,9 +124,12 @@ An unfinished prompt has a nil end marker.")
   "Mark the next view as a new command result, even for identical cells."
   (cl-incf emacsvox-terminal--prompt-result-serial))
 
-(defun emacsvox-terminal--remember-prompt (text eligible)
-  "Retain the latest marked prompt TEXT and queue it when ELIGIBLE."
-  (setq emacsvox-terminal--last-prompt text)
+(defun emacsvox-terminal--remember-prompt (text eligible begin)
+  "Retain marked prompt TEXT starting at BEGIN and queue it when ELIGIBLE."
+  (when emacsvox-terminal--prompt-identity
+    (set-marker (car emacsvox-terminal--prompt-identity) nil))
+  (setq emacsvox-terminal--prompt-identity (cons (copy-marker begin) text)
+        emacsvox-terminal--last-prompt text)
   (when eligible (setq emacsvox-terminal--pending-prompt (or text ""))))
 
 (defun emacsvox-terminal--end-marked-prompt (eligible)
@@ -143,11 +146,8 @@ needs the boundary to exclude input echo."
            (repeated (and emacsvox-terminal--prompt-identity
                           (= begin (car emacsvox-terminal--prompt-identity))
                           (equal text (cdr emacsvox-terminal--prompt-identity)))))
-      (when emacsvox-terminal--prompt-identity
-        (set-marker (car emacsvox-terminal--prompt-identity) nil))
-      (setq emacsvox-terminal--prompt-identity (cons (copy-marker begin) text))
       (emacsvox-terminal--remember-prompt
-       text (and (not repeated) emacsvox-terminal--prompt-eligible-p eligible)))
+       text (and (not repeated) emacsvox-terminal--prompt-eligible-p eligible) begin))
     'end))
 
 (defun emacsvox-terminal--observe-prompt-command (command frontier eligible)

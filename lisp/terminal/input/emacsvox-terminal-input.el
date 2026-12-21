@@ -74,6 +74,7 @@ Start at the current input row before sending anything to the program."
 (defun emacsvox-terminal--prepare-paste (text)
   "End pending edits and identify the expected echo of pasted TEXT."
   (emacsvox-terminal--resume-input)
+  (emacsvox-terminal--finish-result t)
   (emacsvox-terminal--profile-call :cancel)
   (emacsvox-terminal--output-input-boundary nil t)
   (emacsvox-terminal--observe-paste text)
@@ -201,6 +202,15 @@ Keep the terminal's encoder, return value and error handling intact."
       (funcall send)
     (emacsvox-terminal--track-input count event send)))
 
+(defun emacsvox-terminal--deliver-line (input send)
+  "Observe a line that SEND submits with Return, without retaining INPUT."
+  (let ((emacsvox-terminal--submitted-draft
+         (cond ((string-match-p "[\n\r]" input) 'multiline)
+               ((string-blank-p input) 'empty)
+               ((equal input "clear") 'clear)
+               (t 'command))))
+    (emacsvox-terminal--deliver-input 1 ?\r send)))
+
 (defun emacsvox-terminal--track-input (count event send)
   "Track COUNT copies of EVENT around SEND on an identified screen."
   (let* ((action (emacsvox-terminal--raw-input-action event))
@@ -214,6 +224,10 @@ Keep the terminal's encoder, return value and error handling intact."
                 completed t))
       (if (and completed (not (emacsvox-terminal--check-origin)))
           (progn
+            (when (and emacsvox-terminal--result-pending (not emacsvox-terminal--mux-prefix)
+                       (or (eq action 'submit)
+                           (and (characterp event) (>= event 32))))
+              (emacsvox-terminal--result-input))
             (emacsvox-terminal--commit-deletion serial)
             (when-let* ((path (emacsvox-terminal--delivered-control-key event action count)))
               (emacsvox-terminal--mux-await-result path)))

@@ -34,6 +34,7 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-activity)
+(require 'emacsvox-terminal-results)
 (eval-when-compile (require 'cl-lib))
 
 (defvar emacsvox-character-echo)
@@ -245,6 +246,22 @@ Do nothing when an input start is already known for the current prompt."
                       (point-marker)))))))))
   emacsvox-terminal--input-row-offset)
 
+(defvar emacsvox-terminal--submitted-draft nil
+  "Kind of line input supplied by a sender that owns its draft.
+Only the distinction between empty, clear, command and multiline is needed.")
+
+(defun emacsvox-terminal--submission-prompt (screen draft pending)
+  "Identify a single shell command on SCREEN, excluding questions and pastes.
+DRAFT locates an editable line.  PENDING allows a delayed key echo."
+  (unless (or emacsvox-terminal--submitted-paste (emacsvox-terminal--paste-input-p)
+              (plist-get screen :reader-field) (plist-get screen :reply-question))
+    (when (cond
+           (emacsvox-terminal--submitted-draft (memq emacsvox-terminal--submitted-draft '(command clear)))
+           (draft (and (< draft (point-max))
+                       (save-excursion (goto-char draft) (not (re-search-forward "[\r\n]" nil t)))))
+           (t (or pending (not (emacsvox-terminal--alternate-prompt screen)))))
+      (emacsvox-terminal--result-prompt screen))))
+
 (defun emacsvox-terminal--remember-alternate-submit ()
   "Remember eligible alternate replies and commands that replace the display."
   (when (and (eq emacsvox-eat-application-profile 'terminal)
@@ -257,25 +274,32 @@ Do nothing when an input start is already known for the current prompt."
              (eq emacsvox-eat-application-profile 'terminal)
              (not (plist-get emacsvox-terminal--screen-snapshot :activity))
              (not (emacsvox-terminal--protected-row-p))
-             (not emacsvox-terminal--secure-input-active-p)
-             (emacsvox-terminal--automatic-eligible-p)
-             (or (not (plist-get emacsvox-terminal--screen-snapshot :alternate-screen))
-                 (emacsvox-terminal--display-policy-p emacsvox-terminal--alternate-screen-output emacsvox-terminal--screen-snapshot)))
+             (not emacsvox-terminal--secure-input-active-p))
     ;; Line mode keeps the draft outside the display.  Remember only the
     ;; visible prompt when the single command will erase its own row.
     (let* ((screen (emacsvox-terminal--uncovered-view emacsvox-terminal--screen-snapshot))
+           (automatic (and (emacsvox-terminal--automatic-eligible-p)
+                           (or (not (plist-get emacsvox-terminal--screen-snapshot :alternate-screen))
+                               (emacsvox-terminal--display-policy-p emacsvox-terminal--alternate-screen-output emacsvox-terminal--screen-snapshot))))
            (command "clear")
            (input (emacsvox-terminal--alternate-shell-input screen))
+           (pending (and emacsvox-terminal--recent-input (<= (float-time) (caddr emacsvox-terminal--recent-input))))
+           (draft (emacsvox-terminal--call :draft-start))
+           (result (emacsvox-terminal--submission-prompt screen draft pending))
            (prompt
-            (if-let* ((start (emacsvox-terminal--call :draft-start)))
-                (when (and (= (- (point-max) start) (length command))
-                           (equal (buffer-substring-no-properties start (point-max))
-                                  command))
-                  (emacsvox-terminal--alternate-prompt screen))
-              (emacsvox-terminal--alternate-prompt screen command))))
-      (emacsvox-terminal--when-delivered
-       #'emacsvox-terminal--commit-submission screen prompt input
-       (and emacsvox-terminal--recent-input (<= (float-time) (caddr emacsvox-terminal--recent-input))))))
+            (cond
+             ((eq emacsvox-terminal--submitted-draft 'clear) (emacsvox-terminal--alternate-prompt screen))
+             (draft
+              (when (and (= (- (point-max) draft) (length command))
+                         (equal (buffer-substring-no-properties draft (point-max)) command))
+                (emacsvox-terminal--alternate-prompt screen)))
+             (t (emacsvox-terminal--alternate-prompt screen command)))))
+      (when (or automatic result emacsvox-terminal--result-pending)
+        (emacsvox-terminal--when-delivered
+         (lambda ()
+           (if result (emacsvox-terminal--begin-result screen result prompt)
+             (emacsvox-terminal--result-input))
+           (when automatic (emacsvox-terminal--commit-submission screen prompt input pending)))))))
   (setq emacsvox-terminal--alternate-multiline-input-p nil))
 
 (defun emacsvox-terminal--check-line-draft ()

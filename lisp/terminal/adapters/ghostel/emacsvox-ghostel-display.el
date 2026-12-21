@@ -218,7 +218,7 @@ A fresh OSC 133 mark can restore identical cells after clear."
            (repaint (and (equal text emacsvox-terminal--last-prompt)
                          (emacsvox-ghostel--resizing-prompt-p (cdr bounds)))))
       (setq emacsvox-ghostel--prompt id)
-      (emacsvox-terminal--remember-prompt text (and eligible (not repaint))))))
+      (emacsvox-terminal--remember-prompt text (and eligible (not repaint)) (car bounds)))))
 
 (defun emacsvox-ghostel--input-p (position)
   "Whether POSITION belongs to the marked prompt or command."

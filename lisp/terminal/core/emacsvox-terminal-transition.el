@@ -254,6 +254,7 @@ A screen of uncertain origin leaves an existing frozen review intact."
 A process RESET also releases content-free records such as bell timing."
   (emacsvox-terminal--discard-display-feedback (if reset 'process 'protected))
   (emacsvox-terminal--release-origin)
+  (emacsvox-terminal--forget-results)
   (emacsvox-terminal--kill-review-buffer)
   (emacsvox-terminal--publish-views nil nil)
   (emacsvox-terminal--reset-display-scope protected))
