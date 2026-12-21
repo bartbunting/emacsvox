@@ -178,6 +178,7 @@ highest-ranked corrections and announces the total."
 (declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
 (declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
 (declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
+(declare-function emacsvox-advice-completion--report-expansion "emacsvox-advice-completion")
 
 (defun emacsvox-ispell--protect-insertion (start end _old)
   "Restore the voice and speech mask on a correction from START to END."
@@ -193,6 +194,12 @@ highest-ranked corrections and announces the total."
              (position (and fragment
                             (string-match-p (regexp-quote fragment)
                                             (buffer-substring-no-properties start end)))))
+        (when fragment
+          ;; A typed replacement can start a second spelling check.  Follow
+          ;; the inserted word until that check has finished.
+          (setq emacsvox-ispell--correction
+                (plist-put emacsvox-ispell--correction :inserted
+                           (cons start (copy-marker end t)))))
         ;; A completion can retain the typed letters inside a longer word.
         ;; Keep surrounding public letters available for review.
         (cond
@@ -212,11 +219,21 @@ Watch for the actual insertion so the spell checker, abbreviations and
 other occurrences in a query replacement keep their original strings."
   (if (not (memq target '(ispell-word ispell-region ispell-complete-word)))
       (apply original arguments)
-    (let ((emacsvox-ispell--correction
-           (list :buffer (current-buffer) :completion (eq target 'ispell-complete-word)))
-          (after-change-functions (cons #'emacsvox-ispell--protect-insertion
-                                        after-change-functions)))
-      (apply original arguments))))
+    (let* ((completion (eq target 'ispell-complete-word))
+           (report (and completion
+                        (or (ems-interactive-p 'ispell-complete-word)
+                            (ems-interactive-p 'ispell-complete-word-interior-frag))))
+           (emacsvox-ispell--correction (list :buffer (current-buffer) :completion completion))
+           (after-change-functions (cons #'emacsvox-ispell--protect-insertion
+                                         after-change-functions)))
+      (prog1 (apply original arguments)
+        (when-let* (report
+                    (bounds (plist-get emacsvox-ispell--correction :inserted))
+                    (start (car bounds)) (end (cdr bounds))
+                    ((eq (current-buffer) (marker-buffer end)))
+                    ((and (<= (point-min) start) (< start end) (<= end (point-max)))))
+          (emacsvox-advice-completion--report-expansion
+           (emacsvox-aural-source-substring start end) 'ispell 'accepted 'complete))))))
 
 (defun emacsvox-ispell--completion-word (result)
   "Keep explicit speech marks on the word in a completion lookup RESULT.
@@ -483,6 +500,12 @@ waits for a correction key, but its visual prompt remains available."
  '((name . emacsvox)))
 
 ;;;   Advice top-level ispell commands:
+
+(defun emacsvox--advice-ispell-around (original)
+  "Report the check that ORIGINAL dispatches to the region or buffer."
+  (emacsvox--ispell-call-with-completion-feedback 'ispell original nil))
+
+(advice-add 'ispell :around #'emacsvox--advice-ispell-around '((name . emacsvox)))
 
 (defun emacsvox--advice-ispell-buffer-around (original)
   "Suppress chatter from interactive whole-buffer spell checking."

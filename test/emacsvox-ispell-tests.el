@@ -21,6 +21,7 @@
   '((ispell-command-loop (miss guess word start end))
     (ispell-comments-and-strings (&optional start end))
     (ispell-comment-or-string-at-point nil)
+    (ispell nil)
     (ispell-continue nil)
     (ispell-complete-word (&optional interior-frag))
     (ispell-get-word (following &optional extra-otherchars))
@@ -44,6 +45,7 @@
      :around emacsvox--advice-ispell-comments-and-strings-around)
     (ispell-comment-or-string-at-point
      :around emacsvox--advice-ispell-comment-or-string-at-point-around)
+    (ispell :around emacsvox--advice-ispell-around)
     (ispell-continue :around emacsvox--advice-ispell-continue-around)
     (ispell-buffer :around emacsvox--advice-ispell-buffer-around)
     (ispell-buffer-with-debug :around emacsvox--advice-ispell-buffer-with-debug-around)
@@ -384,7 +386,8 @@
   "Keep the original call and return value for Lisp and interactive callers."
   (pcase-dolist
       (`(,target ,advice ,arguments)
-       '((ispell-region emacsvox--advice-ispell-region-around (1 9 t 2))
+       '((ispell emacsvox--advice-ispell-around nil)
+         (ispell-region emacsvox--advice-ispell-region-around (1 9 t 2))
          (ispell-word emacsvox--advice-ispell-word-around (t nil nil t))
          (ispell-comment-or-string-at-point
           emacsvox--advice-ispell-comment-or-string-at-point-around nil)
@@ -456,7 +459,7 @@ If supplied, call CHECK in the source buffer after the command."
             (goto-char 8)
             (when (and (eq command 'ispell-continue) (not (equal keys "")))
               (set-marker ispell-region-end (point-max)))
-            (when (eq command 'ispell-region)
+            (when (or (eq command 'ispell-region) (eq kind 'selection))
               (goto-char 1)
               (push-mark (point-max) t t)
               (setq mark-active t transient-mark-mode t))
@@ -566,7 +569,7 @@ If supplied, call CHECK in the source buffer after the command."
 
 (ert-deftest emacsvox-ispell-stop-is-not-completion ()
   "Exercise exit and suspension through all interactive entry points."
-  (dolist (command '(ispell-word ispell-buffer ispell-buffer-with-debug ispell-region
+  (dolist (command '(ispell ispell-word ispell-buffer ispell-buffer-with-debug ispell-region
                      ispell-comments-and-strings ispell-comment-or-string-at-point
                      ispell-continue))
     (dolist (key '("X" "x" "C-g"))
@@ -614,7 +617,7 @@ If supplied, call CHECK in the source buffer after the command."
 
 (ert-deftest emacsvox-ispell-finishes-buffer-comment-and-resumed-checks ()
   "A completed check has one completion cue, including on a correction."
-  (dolist (command '(ispell-buffer ispell-buffer-with-debug
+  (dolist (command '(ispell ispell-buffer ispell-buffer-with-debug
                      ispell-comment-or-string-at-point ispell-continue))
     (pcase-let ((`(,_ ,packets ,events ,end ,_)
                  (emacsvox-test--ispell-result
@@ -623,6 +626,20 @@ If supplied, call CHECK in the source buffer after the command."
       (should-not end)
       (should (string-search "/task-done." packets))
       (should (equal events '(operation-completed spelling-error-located))))))
+
+(ert-deftest emacsvox-ispell-dispatches-to-the-selection-once ()
+  "A selection checked with M-x ispell gives one result, even on exit."
+  (dolist (key '("0" "x" "X"))
+    (pcase-let ((`(,speech ,packets ,events ,end ,_)
+                 (emacsvox-test--ispell-result 'ispell key 'selection)))
+      (if (equal key "0")
+          (progn
+            (should (string-search "/task-done." packets))
+            (should (equal events '(operation-completed spelling-error-located))))
+        (should-not (string-search "/task-done." packets))
+        (should (equal events '(activity-ended spelling-error-located)))
+        (should (eq (not (null end)) (equal key "X")))
+        (should (string-search (if end "control u meta dollar to resume" "Exited") speech))))))
 
 (ert-deftest emacsvox-ispell-word-advice-is-directly-registered ()
   "Ispell word advice uses native advice directly."
@@ -712,6 +729,42 @@ If supplied, call CHECK in the source buffer after the command."
            (when (memq kind '(voice-animate inaudible))
              (should-not (text-property-not-all 6 11 'personality kind))
              (should-not (get-text-property 11 'personality)))))))))
+
+(ert-deftest emacsvox-ispell-confirms-only-an-inserted-completion ()
+  "Read the actual completion after the choices, including interior fragments."
+  (pcase-dolist
+      (`(,command ,word ,kind ,key ,expected)
+       '((ispell-complete-word "pea" plain ?1 "pear")
+         (ispell-complete-word "PEA" plain ?1 "PEAR")
+         (ispell-complete-word "pea" fold ?2 "pearl")
+         (ispell-complete-word "pea" partial ?2 "rl")
+         (ispell-complete-word "pea" inaudible ?2 silent)
+         (ispell-complete-word-interior-frag "earl" overlay ?0 "p hidden")
+         (ispell-complete-word "pea" plain ?\s nil)
+         (ispell-complete-word "pea" plain ?x nil)
+         (ispell-complete-word "peazz" plain nil nil)))
+    (ert-info ((format "%s %s %s %s" command word kind key))
+      (emacsvox-test--ispell-complete
+       word command kind key
+       (lambda (out _review)
+         (let* ((parts (split-string (car out) "/complete\\."))
+                (answer (cadr parts))
+                (accepted
+                 (cl-count-if
+                  (lambda (plan)
+                    (memq 'accepted (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                               :events)))
+                  (nth 1 out))))
+           (should (= (if expected 1 0) accepted))
+           (should (= (if expected 2 1) (length parts)))
+           (when expected
+             (should-not (string-match-p "here\\|Some\\|Choose by key" answer))
+             (if (eq expected 'silent)
+                 (should-not (string-search "pearl" answer))
+               (should (string-search expected answer)))
+             (when (memq kind '(partial overlay))
+               (should (string-search "hidden" answer))
+               (should-not (string-search word answer))))))))))
 
 (ert-deftest emacsvox-ispell-completion-identifies-the-visible-choices ()
   "Completing a word does not establish a spelling error."
