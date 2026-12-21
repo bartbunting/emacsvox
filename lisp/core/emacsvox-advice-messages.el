@@ -150,6 +150,38 @@ the operation owns the announcement.")
         (emacsvox--announce-new-message (current-message))))
     result))
 
+(defun emacsvox--mark-status-quote (copy word kind)
+  "Restore KIND on occurrences of the nonempty WORD in status COPY.
+Keep any stronger concealment from a password field description."
+  (let ((mark 'emacsvox-aural--password-source)
+        (pos 0) start)
+    (while (setq start (string-search word copy pos))
+      (setq pos (+ start (length word)))
+      (while (setq start (text-property-any start pos mark nil copy))
+        (let ((limit (next-single-property-change start mark copy pos)))
+          (put-text-property start limit mark kind copy)
+          (setq start limit))))))
+
+(defun emacsvox--minibuffer-status (text)
+  "Return TEXT for live inline feedback, retaining marks on quoted input.
+A visible status has its own display even beside a folded prefix.
+Some callers build it from the plain minibuffer contents.  Restore
+marks on runs that occur in the status without modifying the prompt."
+  (let ((beg (minibuffer-prompt-end)) (end (point-max)))
+    (when (and (stringp text) (not (emacsvox-aural--concealed-input-p beg end)))
+      (if (not (emacsvox-aural--masked-completion-p beg end))
+          text
+        (let* ((source (emacsvox-aural-source-substring beg end))
+               (mask (emacsvox-aural--mask-passwords source))
+               (prop 'emacsvox-aural--masked-password)
+               (copy (copy-sequence text))
+               (to 0) from)
+          (while (setq from (text-property-not-all to (length mask) prop nil mask))
+            (setq to (next-single-property-change from prop mask (length mask)))
+            (emacsvox--mark-status-quote
+             copy (substring-no-properties source from to) (get-text-property from prop mask)))
+          copy)))))
+
 (defvar emacsvox--minibuffer-completion-status nil
   "Input buffer and last inline status while a completion owns the feedback.")
 
@@ -160,16 +192,18 @@ the operation owns the announcement.")
     ;; Outside the minibuffer Emacs delegates to `message'.  Inside it the
     ;; transient overlay may already have been removed when Emacs returns.
     (let ((capture (eq (car emacsvox--minibuffer-completion-status) (current-buffer))))
-      (when (and (or capture (and emacsvox-speak-messages (not inhibit-message)))
-                 (minibufferp (current-buffer) t)
-                 (not (emacsvox-aural--protected-input-p)))
-        (let ((text (if (cdr arguments)
-                        (apply #'format-message (car arguments)
-                               (mapcar #'emacsvox-aural--feedback-argument (cdr arguments)))
-                      (car arguments))))
-          (if capture
-              (setcdr emacsvox--minibuffer-completion-status text)
-            (emacsvox--announce-new-message text)))))))
+      (when-let* (((or capture (and emacsvox-speak-messages (not inhibit-message))))
+                  ((minibufferp (current-buffer) t))
+                  (text (emacsvox--minibuffer-status
+                         (if (cdr arguments)
+                             (apply #'format-message
+                                    (emacsvox--protect-message-format
+                                     (car arguments) (cdr arguments))
+                                    (cdr arguments))
+                           (car arguments)))))
+        (if capture
+            (setcdr emacsvox--minibuffer-completion-status text)
+          (emacsvox--announce-new-message text))))))
 
 (defun emacsvox--advice-set-minibuffer-message-around
     (original &rest arguments)
@@ -180,10 +214,11 @@ the operation owns the announcement.")
     (when (and (or displayed
                    (and emacsvox-frame-speech--prefix-echo
                         (eq (car arguments) emacsvox-frame-speech--prefix-echo)))
-               emacsvox-speak-messages (not inhibit-message)
-               (not (and (minibufferp (current-buffer) t)
-                         (emacsvox-aural--protected-input-p))))
-      (emacsvox--announce-new-message (car arguments)))
+               emacsvox-speak-messages (not inhibit-message))
+      (when-let* ((text (if (minibufferp (current-buffer) t)
+                            (emacsvox--minibuffer-status (car arguments))
+                          (car arguments))))
+        (emacsvox--announce-new-message text)))
     displayed))
 
 (defun emacsvox--mask-source-folds (text)
@@ -269,7 +304,7 @@ both conversions discard protection on strings inside containers."
   (let ((start 0) (index 0) copy
         (private (or (eq (current-buffer) (bound-and-true-p emacsvox--private-completion-source))
                      (and (minibufferp (current-buffer) t)
-                          (emacsvox-aural--protected-input-p)))))
+                          (emacsvox-aural--masked-input-p)))))
     ;; The character, numeric codes and display name come from a
     ;; single marked letter.  Its position is independent of the text.
     (when (and emacsvox--marked-cursor-report (string-prefix-p "Char: " control))
@@ -326,7 +361,9 @@ both conversions discard protection on strings inside containers."
                        '("Replaced %d occurrence%s" "Replaced %d occurrences%s")))
       (setq emacsvox--replacement-status (cons (cadr arguments) result)))
     (when (and message-log-max (stringp result))
-      (emacsvox--protect-logged-message result))
+      (emacsvox--protect-logged-message
+       (or (and (minibufferp (current-buffer) t) (emacsvox--minibuffer-status result))
+           result)))
     result))
 
 (defun emacsvox--line-report-around (command original arguments)

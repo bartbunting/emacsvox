@@ -736,9 +736,9 @@
           (should (eq (car spoken) 'notification)))))))
 
 (ert-deftest emacsvox-message-graphical-minibuffer-status-tracks-the-current-message ()
-  "Speak current transient and persistent status once, keeping private input out."
+  "Speak visible status once, even beside a fold.  Keep passwords quiet."
   (skip-unless (display-graphic-p))
-  (dolist (kind '(plain password hidden))
+  (dolist (kind '(plain marked password hidden))
     (let ((emacsvox-last-message nil) (emacsvox-speak-messages t)
           (inhibit-message nil) (ems--message-filter "Filtered")
           (minibuffer-message-timeout 0.01) (emacsvox-use-icons nil)
@@ -750,14 +750,16 @@
         (minibuffer-with-setup-hook
             (lambda ()
               (pcase kind
-                ('password (put-text-property (minibuffer-prompt-end) (point-max)
-                                              'emacsvox-aural--password-source t))
+                ((or 'marked 'password)
+                 (put-text-property (minibuffer-prompt-end) (point-max)
+                                    'emacsvox-aural--password-source
+                                    (if (eq kind 'password) 'concealed t)))
                 ('hidden (overlay-put (make-overlay (minibuffer-prompt-end) (point-max))
                                       'invisible t)))
               (setq events nil emacsvox-last-message nil)
               (minibuffer-message "No match")
               (minibuffer-message "Missing %s" "Mango")
-              (minibuffer-message "Check %S" (propertize "Pear" 'secret ?*))
+              (minibuffer-message "Check %s" (propertize "Pear" 'secret ?*))
               (minibuffer-message "At 75%")
               (set-minibuffer-message "First result")
               (set-minibuffer-message "Second result")
@@ -774,17 +776,61 @@
               (minibuffer-message "Try again")
               (setq cache emacsvox-last-message unread-command-events '(13)))
           (read-from-minibuffer "Pick: " "Mango")))
-      (if (eq kind 'plain)
+      (if (not (eq kind 'password))
           (progn
             (should (equal cache "Try again"))
-            (should (equal logged "Echo Mango"))
+            (should (equal logged (if (eq kind 'marked) "Echo hidden text" "Echo Mango")))
             (should (equal (nreverse events)
-                           '("No match" "Missing Mango" "Check \"hidden password\""
+                           '("No match" "Missing Mango" "Check Pear"
                              "At 75%" "First result"
                              "Second result" "Echo Mango" "Next status" "Try again"))))
         (should (equal logged "Echo hidden text"))
         (should-not cache)
         (should-not events)))))
+
+(ert-deftest emacsvox-message-graphical-inline-words-follow-the-status ()
+  "Speak the visible status and carry marks into records even after formatting."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (let ((unread-command-events nil)
+        (minibuffer-message-timeout 0.01)
+        (ems--message-filter "Filtered")
+        (inhibit-message nil) out logged cached)
+    (minibuffer-with-setup-hook
+        (lambda ()
+          (let ((emacsvox-speak-messages t)
+                (emacsvox-last-message nil)
+                (start (+ 4 (minibuffer-prompt-end))))
+            (put-text-property start (+ start 5) 'secret t)
+            (setq out
+                  (emacsvox-test--command-output
+                   (lambda ()
+                     (interactive)
+                     (minibuffer-message "Check %s" (propertize "Indigo" 'secret t))
+                     (minibuffer-message "Found %S" (propertize "Lime" 'secret t))
+                     (minibuffer-message
+                      "Masked %s" (propertize "Mango" 'emacsvox-aural--password-source 'concealed))
+                     (set-minibuffer-message
+                      (concat "Showing " (minibuffer-contents-no-properties)))
+                     (message (concat "Echo " (minibuffer-contents-no-properties)))))
+                  cached emacsvox-last-message
+                  logged (with-current-buffer (messages-buffer)
+                           (save-excursion
+                             (goto-char (point-max)) (forward-line -1)
+                             (ems--this-line)))))
+          (setq unread-command-events '(13)))
+      (read-from-minibuffer "Pick: " "Red Mango Jam"))
+    (dolist (word '("Indigo" "Lime" "Mango"))
+      (emacsvox-test--check-live-only out word))
+    (should (string-search "Showing Red Mango Jam" (car out)))
+    (should (string-search "Echo Red Mango Jam" (car out)))
+    (should-not (string-search "Masked Mango" (car out)))
+    (should (= 3 (length (split-string (car out) "Mango"))))
+    (should (string-search "Red Mango Jam" logged))
+    (dolist (record (list (emacsvox-aural--feedback-copy logged) cached))
+      (should (string-search "Red " record))
+      (should (string-search " Jam" record))
+      (should-not (string-search "Mango" record)))))
 
 (ert-deftest emacsvox-message-printed-values-stay-protected-during-replay ()
   "Keep actual password fields masked and visible printouts out of replay."
