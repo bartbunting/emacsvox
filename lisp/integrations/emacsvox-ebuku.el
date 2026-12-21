@@ -38,6 +38,7 @@
 (require 'emacsvox-aural-submission)
 (require 'emacsvox-aural-source)
 (require 'ebuku nil t)
+(defvar ebuku-results-limit)
 ;;;  Map Faces:
 
 (voice-setup-add-map
@@ -53,15 +54,14 @@
 ;;;  Interactive Commands:
 
 (defun emacsvox--advice-ebuku--search-helper-filter-args (args)
-  "Return ARGS with the optional exclude term disabled."
-  (let ((result
-         (append args (make-list (max 0 (- 4 (length args))) nil))))
-    (setf (nth 3 result) "")
-    result))
+  "Skip the extra prompt while retaining any exclusion supplied in ARGS."
+  (if (nth 3 args) args
+    (list (nth 0 args) (nth 1 args) (nth 2 args) "")))
 
 (defconst emacsvox-ebuku--search-targets
   '(ebuku-search-on-any ebuku-search-on-all
-    ebuku-search ebuku-search-on-reg ebuku-search-on-tag)
+    ebuku-search ebuku-search-on-reg ebuku-search-on-tag
+    ebuku-search-on-recent ebuku-show-all ebuku-refresh)
   "Ebuku search commands that receive speech feedback.")
 
 (defun emacsvox-ebuku--result-count ()
@@ -94,12 +94,25 @@ The heading sometimes omits the count or reports only the limit."
     (remove-list-of-text-properties 0 (length text) '(data) text)
     (emacsvox-aural--describe-passwords text)))
 
+(defun emacsvox-ebuku--at-bookmark (original &rest args)
+  "Call ORIGINAL on ARGS from just inside the first bookmark.
+Ebuku scans backward for a property change.  At the first character
+there is no earlier change to find."
+  (let ((index (get-text-property (point) 'buku-index)))
+    (if (and index (not (previous-single-property-change (point) 'buku-index))
+             (equal index (get-text-property (1+ (point)) 'buku-index)))
+        (save-excursion (forward-char) (apply original args))
+      (apply original args))))
+
+(declare-function emacsvox--present-copy "emacsvox-advice-editing")
 (declare-function emacsvox--observe-copy "emacsvox-advice-editing")
 (declare-function emacsvox--plain-copy-source "emacsvox-advice-editing")
 
 (defun emacsvox--advice-ebuku--copy-component-around (original component)
   "Keep speech masks when ORIGINAL copies COMPONENT from plain bookmark data."
-  (let* ((bounds (emacsvox-ebuku--component-bounds component))
+  (let* ((requested (seq-some #'ems-interactive-p
+                              '(ebuku-copy-title ebuku-copy-url ebuku-copy-index)))
+         (bounds (emacsvox-ebuku--component-bounds component))
          (source (and bounds (emacsvox--plain-copy-source (car bounds) (cdr bounds))))
          (notify (symbol-function 'message))
          confirmation
@@ -111,17 +124,24 @@ The heading sometimes omits the count or reports only the limit."
                        (if (equal format-string "Copied: %s")
                            (setq confirmation (apply #'format-message format-string args))
                          (apply notify format-string args)))))
-            (emacsvox--observe-copy original (list component) source 'declined))))
+            (emacsvox--observe-copy
+             (if requested #'emacsvox-ebuku--at-bookmark original)
+             (if requested (list original component) (list component))
+             source 'declined))))
     (when (and confirmation (stringp (cdr outcome)))
-      (message "Copied: %s" (cdr outcome)))
+      (let ((emacsvox-speak-messages (and (not requested) emacsvox-speak-messages)))
+        (message "Copied: %s" (cdr outcome))))
+    (when (and requested (cdr outcome))
+      (emacsvox--present-copy 'ebuku (cdr outcome)))
     (car outcome)))
 
 (defun emacsvox-ebuku--present (&optional count)
   "Read the selected bookmark and include COUNT after a search."
   (let* ((index (get-text-property (point) 'buku-index))
          (title (and index (emacsvox-ebuku--title)))
-         (text (string-join (delq nil (list (and count (number-to-string count)) title))
-                            ". ")))
+         (text (if (eq count 0) "No bookmarks"
+                 (string-join (delq nil (list (and count (number-to-string count)) title))
+                              ". "))))
     (unless (string-empty-p text)
       (emacsvox-aural-submit
        (if index (propertize text emacsvox-aural-object-property (list 'ebuku 'index index))
@@ -137,11 +157,6 @@ The heading sometimes omits the count or reports only the limit."
     (when (seq-some #'ems-interactive-p emacsvox-ebuku--search-targets)
       (emacsvox-ebuku--present (emacsvox-ebuku--result-count)))))
 
-(defun emacsvox--advice-ebuku-show-all-after (&rest _)
-  "Speak after showing every bookmark."
-  (when (ems-interactive-p 'ebuku-show-all)
-    (tts-speak "Showing all bookmarks")))
-
 (defun emacsvox--advice-ebuku-toggle-results-limit-after (&rest _)
   "Report the new Ebuku results limit."
   (when (ems-interactive-p 'ebuku-toggle-results-limit)
@@ -149,14 +164,22 @@ The heading sometimes omits the count or reports only the limit."
     (emacsvox-icon 'button)))
 
 (defun emacsvox-ebuku--move (target original args)
-  "Report an interactive TARGET only when ORIGINAL with ARGS reached a URL."
+  "Report the bookmark or boundary reached by interactive TARGET with ARGS."
   (if (not (ems-interactive-p target))
       (apply original args)
     (let ((start (point)))
       (prog1 (apply original args)
-        (when (and (/= (point) start)
-                   (eq (get-text-property (point) 'face) 'ebuku-url-face))
-          (emacsvox-ebuku--present))))))
+        (if (and (/= (point) start)
+                 (eq (get-text-property (point) 'face) 'ebuku-url-face))
+            (emacsvox-ebuku--present)
+          (emacsvox-aural-submit
+           (cond
+            ((not (text-property-not-all (point-min) (point-max) 'buku-index nil))
+             "No bookmarks")
+            ((eq target 'ebuku-next-bookmark) "Last bookmark")
+            (t "First bookmark"))
+           :module 'ebuku :occasion 'navigation :facts '(:events (operation-failed))
+           :interruption-policy 'lane))))))
 
 (defun emacsvox--advice-ebuku-next-bookmark-around (original &rest args)
   "Read the bookmark reached by ORIGINAL with ARGS."
@@ -166,10 +189,11 @@ The heading sometimes omits the count or reports only the limit."
   "Read the bookmark reached by ORIGINAL with ARGS."
   (emacsvox-ebuku--move 'ebuku-previous-bookmark original args))
 
-(defun emacsvox--advice-ebuku-open-url-after (&rest _)
-  "Play a button icon after opening an Ebuku URL."
-  (when (ems-interactive-p 'ebuku-open-url)
-    (emacsvox-icon 'button)))
+(defun emacsvox--advice-ebuku-open-url-around (original &rest args)
+  "Open the bookmark under point with ORIGINAL and ARGS."
+  (if (not (ems-interactive-p 'ebuku-open-url)) (apply original args)
+    (prog1 (apply #'emacsvox-ebuku--at-bookmark original args)
+      (emacsvox-icon 'button))))
 
 (defun emacsvox--advice-ebuku-after (&rest _)
   "Speak after opening Ebuku."
@@ -181,9 +205,8 @@ The heading sometimes omits the count or reports only the limit."
     (ebuku--copy-component :around emacsvox--advice-ebuku--copy-component-around)
     (ebuku-next-bookmark :around emacsvox--advice-ebuku-next-bookmark-around)
     (ebuku-previous-bookmark :around emacsvox--advice-ebuku-previous-bookmark-around)
-    (ebuku-show-all :after emacsvox--advice-ebuku-show-all-after)
     (ebuku-toggle-results-limit :after emacsvox--advice-ebuku-toggle-results-limit-after)
-    (ebuku-open-url :after emacsvox--advice-ebuku-open-url-after)
+    (ebuku-open-url :around emacsvox--advice-ebuku-open-url-around)
     (ebuku :after emacsvox--advice-ebuku-after))
   "Current Ebuku native advice specifications.")
 

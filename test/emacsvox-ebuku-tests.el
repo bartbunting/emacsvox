@@ -29,7 +29,7 @@
       (should (advice-member-p function target)))))
 
 (ert-deftest emacsvox-ebuku-search-helper-disables-exclude-prompt ()
-  "The argument filter supplies an empty exclude term."
+  "Skip the extra prompt and retain an existing exclusion."
   (should
    (equal
     (emacsvox--advice-ebuku--search-helper-filter-args
@@ -39,7 +39,7 @@
    (equal
     (emacsvox--advice-ebuku--search-helper-filter-args
      '("--sany" "Keyword? " "term" "old"))
-    '("--sany" "Keyword? " "term" ""))))
+    '("--sany" "Keyword? " "term" "old"))))
 
 (defvar emacsvox-test--ebuku-titles nil)
 
@@ -96,7 +96,7 @@
     (let* ((emacsvox-test--ebuku-titles nil)
            (unread-command-events '(?x 13 7))
            (wire (car (emacsvox-test--command-output (key-binding "/")))))
-      (should (string-search "q {0 " wire))
+      (should (string-search "No bookmarks" wire))
       (should-not (string-search "Blue" wire))
       (dolist (key '("n" "p"))
         (should-not (string-search "/select-object."
@@ -133,8 +133,62 @@
       (should (equal '(ebuku index "12")
                      (emacsvox-aural-concrete-plan-object-id (car plans)))))
     (should (string-search "Apple" (car (emacsvox-test--command-output (key-binding "p")))))
-    (should-not (string-search "/select-object."
-                               (car (emacsvox-test--command-output (key-binding "p")))))))
+    (let ((wire (car (emacsvox-test--command-output (key-binding "p")))))
+      (should (string-search "First bookmark" wire))
+      (should-not (string-search "/select-object." wire)))
+    (dotimes (_ 2) (ebuku-next-bookmark))
+    (let ((wire (car (emacsvox-test--command-output (key-binding "n")))))
+      (should (string-search "Last bookmark" wire))
+      (should-not (string-search "/select-object." wire)))))
+
+(ert-deftest emacsvox-ebuku-first-character-uses-the-same-bookmark ()
+  "Opening and copying at the start of a bookmark leave point intact."
+  (emacsvox-test--with-ebuku
+    (let ((start (point)) visits)
+      (should (equal "11" (get-text-property start 'buku-index)))
+      (should-not (get-text-property (1- start) 'buku-index))
+      (cl-letf (((symbol-function 'browse-url-at-point)
+                 (lambda (&rest _) (push (get-text-property (point) 'data) visits))))
+        (dolist (position (list start (1+ start)))
+          (goto-char position)
+          (pcase-dolist (`(,key ,value) '(("I" "11") ("T" "Apple")
+                                         ("C" "https://example.invalid/11")))
+            (let* ((command (key-binding key))
+                   (out (emacsvox-test--check-copy 'ebuku command value)))
+              (should (string-search value (car out)))
+              (should (= position (point)))
+              (emacsvox-test--check-copy 'ebuku command nil)
+              (should (= position (point)))))
+          (let ((out (emacsvox-test--command-output (key-binding (kbd "RET")))))
+            (should (string-search "/button." (car out)))
+            (should (= position (point))))))
+      (should (equal visits '("https://example.invalid/11" "https://example.invalid/11"))))))
+
+(ert-deftest emacsvox-ebuku-result-commands-report-the-displayed-rows ()
+  "Follow the selected bookmark across a refresh, even with a lower limit."
+  (emacsvox-test--with-ebuku
+    (search-forward "Blue Pear")
+    (let ((ebuku-results-limit 1)
+          (ebuku--last-search '("--sany" "Keyword? " "Fruit" "Lemon"))
+          sent)
+      (cl-letf (((symbol-function 'ebuku--call-buku)
+                 (lambda (args)
+                   (setq sent args)
+                   (emacsvox-test--buku-results args))))
+        (dolist (command '(ebuku-refresh ebuku-show-all ebuku-search-on-recent))
+          (let ((wire (car (emacsvox-test--command-output command))))
+            (should (string-search "q {3." wire))
+            (should (string-search "Blue Pear Jam" wire))
+            (should-not (string-search "Showing all" wire))
+            (when (eq command 'ebuku-refresh)
+              (should (equal '("--sany" "Fruit" "--exclude" "Lemon") sent))
+              (should (equal "Lemon" (nth 3 ebuku--last-search)))))))
+      (let ((emacsvox-test--ebuku-titles nil))
+        (dolist (command '(ebuku-show-all ebuku-search-on-recent ebuku-refresh
+                           ebuku-next-bookmark ebuku-previous-bookmark))
+          (let ((wire (car (emacsvox-test--command-output command))))
+            (should (string-search "No bookmarks" wire))
+            (should-not (string-search "/select-object." wire))))))))
 
 (ert-deftest emacsvox-ebuku-copy-keeps-protection-and-observes-the-filter ()
   "Check a title, URL and index without consulting an external clipboard."
