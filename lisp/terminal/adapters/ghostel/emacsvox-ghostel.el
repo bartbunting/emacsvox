@@ -35,7 +35,6 @@
 
 (require 'emacsvox-ghostel-input)
 
-(defvar ghostel-password-prompt-functions)
 (defvar ghostel-program-status)
 (defvar ghostel-status-inhibit-notify)
 (defvar emacsvox-speak-messages)
@@ -162,9 +161,9 @@ the display and desktop backend intact while the reader owns speech."
             (when-let* ((cursor (emacsvox-ghostel--cursor)))
               (emacsvox-terminal--check-origin)
               (cond
-               ((and (emacsvox-ghostel--protected-p) ghostel-password-prompt-functions)
-                ;; Ghostel owns the password question.  Resume at the
-                ;; first reply row, keeping the question in scrollback.
+               ((emacsvox-ghostel--protected-p)
+                ;; Protect the row even when Ghostel has no password
+                ;; source. Resume at the first independent reply.
                 (emacsvox-terminal--cancel-quiescence)
                 (emacsvox-terminal--clear-program)
                 (emacsvox-terminal--forget-input-echo 'protected)

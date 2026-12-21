@@ -126,6 +126,27 @@
   (should-not (or (featurep 'eat) (featurep 'emacsvox-eat)
                   (featurep 'emacsvox-eat-display))))
 
+(ert-deftest emacsvox-ghostel-native-no-password-source ()
+  "A confirmed question without a minibuffer gets one content-free cue."
+  (dolist (automatic '(t nil))
+    (let ((ghostel-password-prompt-functions nil))
+      (emacsvox-ghostel-test--replay
+       48 7
+       (list "lab$ " '(:wait 150) '(:speech "lab$ ")
+             (lambda ()
+               (setq-local emacsvox-eat-autospeak automatic)
+               (cl-letf (((symbol-function 'ghostel--password-prompt-detected-p) #'always))
+                 (unwind-protect
+                     (progn
+                       (emacsvox-ghostel-test--paint-grid "\r\nPassword: ")
+                       (ghostel--prompt-password))
+                   (ghostel--cancel-password-confirm-timer))))
+             '(:wait 200)
+             (if automatic '(:speech "Protected input requested") '(:speech))
+             (if automatic '(:icons ask-short-question) '(:icons))
+             "\r\nWelcome\r\n" '(:wait 200)
+             (if automatic '(:speech "Welcome") '(:speech)) '(:sent ""))))))
+
 (ert-deftest emacsvox-ghostel-native-first-held-frame ()
   "An empty comparison baseline cannot stand in for a completed screen."
   (emacsvox-ghostel-test--replay

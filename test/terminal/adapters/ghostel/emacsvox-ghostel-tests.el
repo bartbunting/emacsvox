@@ -301,6 +301,19 @@
     (emacsvox-ghostel-test--paint "Password: \nWelcome\n")
     (should (equal '("Welcome") emacsvox-ghostel-test--speech))))
 
+(ert-deftest emacsvox-ghostel-protected-row-without-a-source ()
+  "Exclude the whole protected row even if no password source is installed."
+  (emacsvox-ghostel-test--terminal
+    (emacsvox-ghostel-test--paint "lab$ ")
+    (setq emacsvox-ghostel-test--speech nil
+          ghostel-password-prompt-functions nil ghostel--password-mode-p t)
+    (emacsvox-ghostel-test--paint "lab$ run\nPassword: ")
+    (emacsvox-ghostel-test--paint "lab$ run\nPassword: DUMMY")
+    (should-not emacsvox-ghostel-test--speech)
+    (setq ghostel--password-mode-p nil)
+    (emacsvox-ghostel-test--paint "lab$ run\nPassword: DUMMY\nWelcome\n")
+    (should (equal '("Welcome") emacsvox-ghostel-test--speech))))
+
 (ert-deftest emacsvox-ghostel-password-minibuffer ()
   "Restore the protected row on return from the password minibuffer."
   (emacsvox-ghostel-test--terminal

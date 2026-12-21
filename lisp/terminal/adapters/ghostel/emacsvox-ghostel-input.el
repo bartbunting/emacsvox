@@ -35,6 +35,7 @@
 
 (defvar ghostel--input-mode)
 (defvar ghostel--pending-redraw)
+(defvar ghostel-password-prompt-functions)
 
 (declare-function ghostel-alt-screen-p "ghostel" ())
 (declare-function ghostel--redraw-now "ghostel" (buffer &optional force))
@@ -47,13 +48,19 @@
   "Speech prefix ahead of Ghostel's character mode map.")
 
 (defun emacsvox-ghostel--after-password ()
-  "Restore the row boundary lost when the password minibuffer took focus."
+  "Restore the input boundary and cue a confirmed request with no source."
   (when (and emacsvox-ghostel--active
              (eq emacsvox-terminal--output-skip-row-p 'protected)
-             (not emacsvox-terminal--output-frontier)
              (emacsvox-ghostel--protected-p)
              (emacsvox-terminal--automatic-eligible-p))
-    (emacsvox-terminal--anchor-input-row (emacsvox-ghostel--cursor))))
+    ;; A password minibuffer can take focus and release the anchor.
+    (unless emacsvox-terminal--output-frontier
+      (emacsvox-terminal--anchor-input-row (emacsvox-ghostel--cursor)))
+    (unless ghostel-password-prompt-functions
+      (emacsvox-terminal--submit
+       "Protected input requested"
+       (emacsvox-terminal--facts 'command-interaction 'state-changed)
+       'state-change 'ask-short-question))))
 
 (defun emacsvox-ghostel--input-ready-p ()
   "Check for protected input and finish any deferred background paint.
