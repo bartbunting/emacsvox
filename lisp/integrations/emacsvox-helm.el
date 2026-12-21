@@ -70,6 +70,37 @@
 (defvar-local emacsvox-helm--result nil
   "Last state of this list, either `waiting', `empty' or `selected'.")
 
+(defvar-local emacsvox-helm--last-source nil
+  "Position of the last source read in a list with multiple sources.")
+
+(defun emacsvox-helm--source-title (start)
+  "Return the visible heading when the choice at START enters a source."
+  ;; A process source is a copy with extra bookkeeping for each batch.
+  (let* ((source (get-text-property start 'helm-cur-source))
+         (index (and (cdr helm-sources)
+                     (cl-position (assq 'name source) helm-sources
+                                  :key (lambda (item) (assq 'name item))
+                                  :test #'equal)))
+         (previous emacsvox-helm--last-source))
+    (setq emacsvox-helm--last-source index)
+    (when-let* (((and index (not (eq previous index))))
+                (end (previous-single-property-change start 'helm-header))
+                (beg (previous-single-property-change end 'helm-header nil (point-min)))
+                ((get-text-property beg 'helm-header)))
+      ;; Helm can replace the header with a string computed for this
+      ;; display.  Don't call the source's header function a second time.
+      (let ((display (get-char-property beg 'display))
+            (title (emacsvox-aural-source-substring beg end)))
+        (when (stringp display)
+          (setq title
+                (if (string-search title display)
+                    (with-temp-buffer
+                      (insert display)
+                      (emacsvox--mark-printed-value (point-min) (point-max) title)
+                      (buffer-string))
+                  display)))
+        (concat (emacsvox-aural--feedback-copy title t) ". ")))))
+
 (defun emacsvox-helm--selection ()
   "Return the live selection overlay in this results buffer, if any."
   (and (overlayp helm-selection-overlay)
@@ -86,7 +117,7 @@
 
 (defun emacsvox-helm--no-match (&optional opening)
   "Announce the empty list, preserving the prompt on OPENING."
-  (setq emacsvox-helm--result 'empty)
+  (setq emacsvox-helm--result 'empty emacsvox-helm--last-source nil)
   (emacsvox-aural-submit
    "No match" :module 'helm :occasion 'navigation
    :facts '(:role candidate :completion-index -1 :events (operation-failed))
@@ -134,7 +165,8 @@ When the selection MOVED, give the position and total with the destination."
               ((< start end)))
     (setq emacsvox-helm--result 'selected)
     (let* ((marked (cl-some (lambda (o) (overlay-get o 'visible-mark)) (overlays-at start)))
-           (label (concat (when marked "Marked ") (emacsvox-helm--label overlay)))
+           (label (concat (emacsvox-helm--source-title start)
+                          (when marked "Marked ") (emacsvox-helm--label overlay)))
            (position (emacsvox-helm--position start))
            (marks (or total (and helm-marked-candidates (length helm-marked-candidates)))))
       (emacsvox-aural-submit
@@ -201,6 +233,7 @@ source can select its first match without running the movement hook."
   "Read the initial choice after Helm applies preselection and the prompt runs."
   (remove-hook 'post-command-hook #'emacsvox-helm--open t)
   (with-current-buffer (helm-buffer-get)
+    (setq emacsvox-helm--last-source nil)
     (emacsvox-helm--check-results 'opening)))
 
 (defun emacsvox-helm--setup ()

@@ -377,7 +377,9 @@
              (send (symbol-function 'process-send-string))
              worker finished
              (source
-              `((name . "Fruit")
+              `((name . ,(propertize "Harvest" 'secret t))
+                (header-name . ,(lambda (name)
+                                 (concat (substring-no-properties name) " list")))
                 (candidates-process .
                  ,(lambda (&rest _)
                     (setq worker
@@ -399,16 +401,53 @@
                         (while (not finished) (accept-process-output nil 0.05)))
                       (emacsvox-test--helm-flush)))
         (unwind-protect
-            (let ((wire (car (emacsvox-test--helm-run
-                              (list source) (if rows "<f8> RET" "<f8> C-g")))))
+            (let* ((sources (list source (emacsvox-test--helm-source "Other" nil)))
+                   (out (emacsvox-test--helm-run sources (if rows "<f8> RET" "<f8> C-g")))
+                   (wire (car out)))
               (should finished)
               (if rows
                   (progn
+                    (emacsvox-test--check-live-only out "Harvest")
+                    (should (= 2 (length (split-string wire "Harvest"))))
                     (should (equal "Apples" emacsvox-test--helm-accepted))
                     (should (= 2 (length (split-string wire "Apples"))))
                     (should-not (string-match-p "No match\\|Pear" wire)))
                 (should (= 2 (length (split-string wire "No match"))))))
           (when (and worker (process-live-p worker)) (delete-process worker)))))))
+
+(ert-deftest emacsvox-helm-graphical-source-follows-the-selection ()
+  "Use the visible heading once per source and count across the list."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let* ((helm-map (copy-keymap helm-map))
+           (first (emacsvox-test--helm-source "Orchard" '("Apple" "Pear")))
+           (second (cons '(header-name . emacsvox-test--helm-recipe-title)
+                         (emacsvox-test--helm-source "Cookbook" '("Pear" "Plum"))))
+           (emacsvox-test--helm-accepted nil) calls)
+      (define-key helm-map (kbd "<f8>") #'emacsvox-test--helm-flush)
+      (cl-letf (((symbol-function 'emacsvox-test--helm-recipe-title)
+                 (lambda (_name)
+                   (push 'header calls)
+                   (propertize "Recipes" 'secret t))))
+        (let* ((out (emacsvox-test--helm-run
+                     (list first second)
+                     "<f8> C-n <f8> C-o <f8> C-n <f8> C-o <f8> RET"))
+               (wire (car out)) (start 0))
+          (should (= 1 (length calls)))
+          (should (equal "Apple" emacsvox-test--helm-accepted))
+          (emacsvox-test--check-live-only out "Recipes")
+          (should-not (string-search "Cookbook" wire))
+          (should (= 3 (length (split-string wire "Orchard"))))
+          (should (= 2 (length (split-string wire "Recipes"))))
+          (dolist (word '("Orchard" "Apple" "1 of 4" "Pear" "2 of 4"
+                          "Recipes" "Pear" "3 of 4" "Plum" "4 of 4"
+                          "Orchard" "Apple" "1 of 4"))
+            (setq start (string-search word wire start))
+            (should start)
+            (cl-incf start (length word)))))
+      (let ((wire (car (emacsvox-test--helm-run (list first) "<f8> RET"))))
+        (should (string-search "Apple" wire))
+        (should-not (string-search "Orchard" wire))))))
 
 (ert-deftest emacsvox-helm-graphical-position-follows-the-selected-label ()
   "Check the actual action, queued words and identity across sources."
