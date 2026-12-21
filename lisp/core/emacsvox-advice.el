@@ -488,23 +488,9 @@ beginning or end of a physical line produces an  auditory icon."
       (apply original arguments)
     (let ((result (ems-with-messages-silenced (apply original arguments))))
       (when-let* ((button (and result (button-at (point)))))
-        (let* ((start (button-start button))
-               (end (button-end button))
-               (label (emacsvox-aural--feedback-copy
-                       (emacsvox-aural-source-substring start end) t))
-               (facts '(:role button :events (focus-entered)))
-               (cues (list (emacsvox-aural-compatibility-icon 'large-movement))))
-          (if (string-empty-p label)
-              (emacsvox-aural-submit-actions
-               :module 'core :occasion 'navigation :facts facts :compatibility-actions cues)
-            ;; Group the visible label for one movement.  The movement cue
-            ;; already identifies the button, even across voice changes.
-            (remove-text-properties 0 (length label) '(auditory-icon nil) label)
-            (put-text-property 0 (length label) emacsvox-aural-object-property
-                               (list 'button start end) label)
-            (emacsvox-aural-submit
-             label :module 'core :occasion 'navigation
-             :facts facts :compatibility-actions cues))))
+        (emacsvox-aural--submit-button-movement
+         (button-start button) (button-end button) 'core
+         '(:role button :events (focus-entered))))
       result)))
 
 (defun emacsvox--advice-forward-button-around (original &rest arguments)

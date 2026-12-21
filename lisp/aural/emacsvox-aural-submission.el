@@ -736,6 +736,22 @@ cue-specific adapter policy."
            (emacsvox-aural--diagnostic-elapsed-ms work-start finished-at))))
       submission)))
 
+(defun emacsvox-aural--submit-button-movement (start end module facts)
+  "Read the button at START through END with MODULE and FACTS."
+  (let ((label (emacsvox-aural--feedback-copy
+                (emacsvox-aural-source-substring start end) t))
+        (cues (list (emacsvox-aural-compatibility-icon 'large-movement))))
+    (if (string-empty-p label)
+        (emacsvox-aural-submit-actions
+         :module module :occasion 'navigation :facts facts :compatibility-actions cues)
+      ;; The movement cue identifies the button across changes of voice.
+      (remove-text-properties 0 (length label) '(auditory-icon nil) label)
+      (put-text-property 0 (length label) emacsvox-aural-object-property
+                         (list 'button start end) label)
+      (emacsvox-aural-submit
+       label :module module :occasion 'navigation
+       :facts facts :compatibility-actions cues))))
+
 (defun emacsvox-aural--submit-passage (text &optional icon)
   "Read source TEXT with optional ICON as one continuous presentation.
 ICON may also be a list of cues to play in order before the text.

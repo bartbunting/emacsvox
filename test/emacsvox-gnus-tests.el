@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'emacsvox-test-speech)
 
 (let ((module
        (expand-file-name
@@ -172,52 +173,46 @@
       (nreverse events)
       '((icon select-object) speak-line)))))
 
+(defun emacsvox-test--gnus-insert-rows (mark &rest subjects)
+  "Populate the temporary summary with SUBJECTS bearing MARK."
+  ;; Gnus inlines its subject and mark accessors in compiled callers.
+  (setq-local gnus-newsgroup-data
+              (cl-loop for subject in subjects
+                       for number from 1
+                       for start = (point)
+                       do (insert (propertize (format "%d. %s\n" number subject)
+                                             'gnus-number number))
+                       collect (gnus-data-make
+                                number mark start
+                                (and subject (make-full-mail-header number subject))
+                                0)))
+  (goto-char (point-min)))
+
 (ert-deftest emacsvox-gnus-message-facts-express-mail-state ()
   "Gnus maps portable marks and explicit operations to message facts."
-  (let ((gnus-unread-mark ?u)
-        (gnus-ticked-mark ?!)
-        (gnus-dormant-mark ??)
-        (gnus-replied-mark ?A)
-        (gnus-forwarded-mark ?F))
-    (cl-letf (((symbol-function 'gnus-summary-article-mark)
-               (lambda () ?u)))
+  (dolist (pair `((,gnus-unread-mark unread)
+                  (,gnus-replied-mark replied)
+                  (,gnus-forwarded-mark forwarded)))
+    (with-temp-buffer
+      (emacsvox-test--gnus-insert-rows (car pair) "Subject")
       (should
-       (equal
-        (emacsvox-gnus-message-facts
-         'message-marked '(marked))
-        '(:role message
-          :events (message-marked)
-          :states (marked unread)))))
-    (cl-letf (((symbol-function 'gnus-summary-article-mark)
-               (lambda () ?A)))
-      (should
-       (equal
-        (emacsvox-gnus-message-facts)
-        '(:role message :states (replied)))))
-    (cl-letf (((symbol-function 'gnus-summary-article-mark)
-               (lambda () ?F)))
-      (should
-       (equal
-        (emacsvox-gnus-message-facts)
-        '(:role message :states (forwarded)))))))
+       (equal (emacsvox-gnus-message-facts 'message-marked '(marked))
+              (list :role 'message :events '(message-marked)
+                    :states (list 'marked (cadr pair))))))))
 
 (ert-deftest emacsvox-gnus-subject-feedback-uses-one-native-submission ()
   "Gnus subject content and cue share one semantic submission."
   (let ((subject (propertize "Subject" 'personality 'voice-lighten))
         calls)
     (cl-letf
-        (((symbol-function 'emacsvox-gnus-message-facts)
-          (lambda (&rest _)
-            '(:role message :states (unread)
-              :events (focus-entered))))
-         ((symbol-function 'gnus-summary-article-subject)
-          (lambda () subject))
-         ((symbol-function 'emacsvox-aural-submit)
+        (((symbol-function 'emacsvox-aural-submit)
           (lambda (content &rest arguments)
             (push (cons content arguments) calls)
             'submission)))
-      (emacsvox-gnus-present-subject
-       'select-object 'navigation 'focus-entered))
+      (with-temp-buffer
+        (emacsvox-test--gnus-insert-rows gnus-unread-mark subject)
+        (emacsvox-gnus-present-subject
+         'select-object 'navigation 'focus-entered)))
     (should (= (length calls) 1))
     (pcase-let* ((`(,content . ,arguments) (car calls))
                  (actions (plist-get arguments :compatibility-actions))
@@ -228,8 +223,8 @@
       (should
        (equal
         (plist-get arguments :facts)
-        '(:role message :states (unread)
-          :events (focus-entered))))
+        '(:role message :events (focus-entered)
+          :states (unread))))
       (should (eq (plist-get arguments :module) 'gnus))
       (should (eq (plist-get arguments :occasion) 'navigation))
       (should (= (length actions) 1))
@@ -242,16 +237,14 @@
   "A missing subject still cues before passing nil to legacy speech."
   (let (events)
     (cl-letf
-        (((symbol-function 'emacsvox-gnus-message-facts)
-          (lambda (&rest _) '(:role message)))
-         ((symbol-function 'gnus-summary-article-subject)
-          (lambda () nil))
-         ((symbol-function 'emacsvox-icon)
+        (((symbol-function 'emacsvox-icon)
           (lambda (icon) (push (list 'icon icon) events)))
          ((symbol-function 'tts-speak)
           (lambda (content) (push (list 'text content) events))))
-      (emacsvox-gnus-present-subject
-       'select-object 'navigation 'focus-entered))
+      (with-temp-buffer
+        (emacsvox-test--gnus-insert-rows gnus-unread-mark nil)
+        (emacsvox-gnus-present-subject
+         'select-object 'navigation 'focus-entered)))
     (should
      (equal
       (nreverse events) '((icon select-object) (text nil))))))
@@ -276,14 +269,7 @@
           events
           submission)
       (cl-letf
-          (((symbol-function 'emacsvox-gnus-message-facts)
-            (lambda (&rest _)
-              '(:role message :states (unread)
-                :events (focus-entered))))
-           ((symbol-function 'gnus-summary-article-subject)
-            (lambda ()
-              (propertize "Subject" 'personality 'voice-lighten)))
-           ((symbol-function 'tts-speak)
+          (((symbol-function 'tts-speak)
             (lambda (prepared)
               (with-temp-buffer
                 (insert prepared)
@@ -296,10 +282,13 @@
            ((symbol-function 'tts--protocol-queue-text)
             (lambda (text) (push (list 'text text) events)))
            ((symbol-function 'tts--protocol-silence) #'ignore))
-        (setq
-         submission
-         (emacsvox-gnus-present-subject
-          'select-object 'navigation 'focus-entered)))
+        (with-temp-buffer
+          (emacsvox-test--gnus-insert-rows
+           gnus-unread-mark (propertize "Subject" 'personality 'voice-lighten))
+          (setq
+           submission
+           (emacsvox-gnus-present-subject
+            'select-object 'navigation 'focus-entered))))
       (should (emacsvox-aural-submission-p submission))
       (should
        (equal
@@ -430,15 +419,12 @@
 (ert-deftest emacsvox-gnus-summary-marking-calls-original-once ()
   "Summary marking preserves one original call, result, and feedback."
   (with-temp-buffer
-    (insert "first\nsecond\n")
-    (goto-char (point-min))
+    (emacsvox-test--gnus-insert-rows gnus-unread-mark "First" "Second subject")
     (let ((ems--interactive-fn-name 'gnus-summary-clear-mark-forward)
           (calls 0)
           events)
       (cl-letf (((symbol-function 'emacsvox-icon)
                  (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'gnus-summary-article-subject)
-                 (lambda () "Second subject"))
                 ((symbol-function 'emacsvox-aural-submit)
                  (lambda (_content &rest arguments)
                    (dolist
@@ -469,15 +455,12 @@
 (ert-deftest emacsvox-gnus-summary-subject-calls-original-once ()
   "Subject movement preserves one original call and its result."
   (with-temp-buffer
-    (insert "first\nsecond\n")
-    (goto-char (point-min))
+    (emacsvox-test--gnus-insert-rows gnus-unread-mark "First" "Second subject")
     (let ((ems--interactive-fn-name 'gnus-summary-next-subject)
           (calls 0)
           events)
       (cl-letf (((symbol-function 'emacsvox-icon)
                  (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'gnus-summary-article-subject)
-                 (lambda () "Second subject"))
                 ((symbol-function 'emacsvox-aural-submit)
                  (lambda (content &rest arguments)
                    (dolist
@@ -615,9 +598,7 @@
   "Only matching interactive thread movement cues and speaks."
   (let ((ems--interactive-fn-name 'gnus-summary-down-thread)
         events)
-    (cl-letf (((symbol-function 'gnus-summary-article-subject)
-               (lambda () "Thread subject"))
-              ((symbol-function 'emacsvox-aural-submit)
+    (cl-letf (((symbol-function 'emacsvox-aural-submit)
                (lambda (_content &rest arguments)
                  (dolist
                      (action
@@ -628,8 +609,10 @@
                      (emacsvox-aural-compatibility-action-value action))
                     events))
                  (push 'speak-subject events))))
-      (emacsvox--advice-gnus-summary-up-thread-after)
-      (emacsvox--advice-gnus-summary-down-thread-after))
+      (with-temp-buffer
+        (emacsvox-test--gnus-insert-rows gnus-unread-mark "Thread subject")
+        (emacsvox--advice-gnus-summary-up-thread-after)
+        (emacsvox--advice-gnus-summary-down-thread-after)))
     (should
      (equal
       (nreverse events)
@@ -1107,7 +1090,7 @@
 (defconst emacsvox-test--gnus-article-after-targets
   '(gnus-article-show-summary
     gnus-article-next-page gnus-article-prev-page
-    gnus-summary-button-forward
+    gnus-summary-button-forward gnus-summary-button-backward
     gnus-article-goto-prev-page gnus-article-goto-next-page)
   "Current Gnus article commands with direct after advice.")
 
@@ -1130,7 +1113,7 @@
       (should (advice-member-p function target))))
   (should
    (advice-member-p
-    #'emacsvox--advice-gnus-article-press-button-before
+    #'emacsvox--advice-gnus-article-press-button-around
     'gnus-article-press-button))
   (should
    (advice-member-p
@@ -1142,27 +1125,68 @@
   (should-not (fboundp 'gnus-article-next-button))
   (should-not (fboundp 'gnus-server-edit-buffer)))
 
-(ert-deftest emacsvox-gnus-button-navigation-uses-current-command ()
-  "Current Gnus button navigation cues and identifies its button."
+(ert-deftest emacsvox-gnus-summary-buttons-read-the-article-choice ()
+  "Tab and Backtab read the reached article button once, even with messages off."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--gnus-with-page
+   (lambda (window)
+     (let ((summary (selected-window)))
+       (with-current-buffer (window-buffer window)
+         (let ((inhibit-read-only t))
+           (goto-char (point-max))
+           (dolist (label '("Open Pear jam" "Apple pie"))
+             (let ((start (point)))
+               (insert label)
+               (gnus-article-add-button start (point) #'ignore)
+               (insert "\n")))
+           (search-backward "Pear")
+           (overlay-put (make-overlay (point) (+ 4 (point))) 'secret t)
+           (goto-char (point-min))
+           (set-window-point window (point))))
+       (dolist (step '(("TAB" "Pear" nil) ("TAB" "Apple" t)
+                       ("<backtab>" "Pear" nil)))
+         (select-window summary)
+         (let* ((emacsvox-speak-messages (nth 2 step))
+                (out (emacsvox-test--command-output
+                      (lambda () (interactive) (execute-kbd-macro (kbd (car step))))))
+                (plan (car (cadr out)))
+                (facts (emacsvox-aural-concrete-plan-facts plan)))
+           (should (eq window (selected-window)))
+           (should (= 1 (length (cadr out))))
+           (should (equal '(large-movement)
+                          (mapcar #'emacsvox-aural-concrete-action-cue
+                                  (emacsvox-aural-concrete-plan-before plan))))
+           (should (eq 'button (plist-get facts :message-part-kind)))
+           (should (eq 'select (plist-get facts :mail-action-kind)))
+           (if (equal (cadr step) "Pear")
+               (emacsvox-test--check-live-only out "Pear")
+             (should (string-search (cadr step) (car out))))))))))
+
+(ert-deftest emacsvox-gnus-article-press-requires-a-callback ()
+  "A successful callback can return nil.  On plain text there is no button."
   (with-temp-buffer
-    (insert-text-button "Open link" 'action #'ignore)
-    (goto-char (point-min))
-    (let ((ems--interactive-fn-name 'gnus-summary-button-forward)
-          events)
-      (cl-letf (((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'message)
-                 (lambda (format-string &rest arguments)
-                   (push
-                    (list
-                     'message
-                     (apply #'format format-string arguments))
-                    events))))
-        (emacsvox--advice-gnus-summary-button-forward-after))
-      (should
-       (equal
-        (nreverse events)
-        '((icon large-movement) (message "Open link")))))))
+    (gnus-article-mode)
+    (let ((inhibit-read-only t) (last-nonmenu-event nil)
+          (emacsvox-speak-messages nil) (hits 0))
+      (insert "Link plain")
+      (gnus-article-add-button 1 5 (lambda (_) (cl-incf hits) nil))
+      (goto-char 1)
+      (let* ((out (emacsvox-test--command-output #'gnus-article-press-button))
+             (plan (car (cadr out))))
+        (should (= hits 1))
+        (should (equal '(button)
+                       (mapcar #'emacsvox-aural-concrete-action-cue
+                               (emacsvox-aural-concrete-plan-before plan))))
+        (should (equal '(operation-completed)
+                       (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))
+      (goto-char 7)
+      (let* ((out (emacsvox-test--command-output #'gnus-article-press-button))
+             (plan (car (cadr out))))
+        (should (= hits 1))
+        (should (string-search "No button here" (car out)))
+        (should-not (emacsvox-aural-concrete-plan-before plan))
+        (should (equal '(operation-failed)
+                       (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))))))
 
 (ert-deftest emacsvox-gnus-article-page-feedback-is-target-aware ()
   "Only matching article page movement speaks the current window."
