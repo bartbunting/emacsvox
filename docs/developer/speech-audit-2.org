@@ -42,10 +42,10 @@ Use isolated Emacs processes for tests. Leave running sessions,
 personal settings and unrelated changes alone. Keep commits local.
 Leave EAT, VTerm and Term to the terminal audit.
 
-Start with [[*How to interpret hidden content][visible text and recorded feedback]]. The policy changed on
-21 December 2026. Older checks of *live* speech against marked text
-need review. The [[*Visibility review checks][earlier checks]] through =a65749b25= and the
-[[*Limits and acceptance][listening checks]] remain useful for folds and actual password masks.
+Start with [[*How to interpret hidden content][visible text and recorded feedback]]. Since 21 December
+2026, Emacsvox reads a visible marked value live and redacts it in
+records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
+[[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Check Query
    Replace and Ispell decisions under [[*Pasting a replacement][replacement prompts]] and
@@ -53,9 +53,9 @@ need review. The [[*Visibility review checks][earlier checks]] through =a65749b2
    communication and development tools. Review [[*Evil paste][Evil paste]],
    [[*Editing repeated matches][editing repeated matches]], [[*Templates, typing and keyboard macros][templates and macros]] and [[*Partly protected fields][widget Help]].
    Retest the [[*Archive members][Archive extraction guard]], [[*EasyPG choices][EasyPG lists]] and [[*File choosers and Ebuku][Ebuku]] after upgrades.
-   Finish the [[*Ibuffer names and copies][Ibuffer copy checks]]. Listen to [[*BS and Buffer Menu][BS and Buffer Menu]], [[*Dired names and file operations][Dired]] and [[*Editing a Dired listing][Wdired]].
-   In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], revisit [[*Embark results][Embark actions]], [[*Popup menus][Popup]],
-   [[*Marginalia annotations][Marginalia]], [[*Helm decisions to revisit][Helm marks and actions]] and [[*Reading Consult choices and destinations][Consult previews]].
+   Listen to [[*Ibuffer names and copies][Ibuffer]], [[*BS and Buffer Menu][BS and Buffer Menu]], [[*Dired names and file operations][Dired]] and [[*Editing a Dired listing][Wdired]].
+   In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], revisit [[*Popup menus][Popup]], [[*Helm decisions to revisit][Helm marks and actions]] and
+   [[*Reading Consult choices and destinations][Consult previews]]. Check timing in [[*Embark results][Embark]] and [[*Marginalia annotations][Marginalia]].
    Compare actual commands with speech plans, voices, sounds, queues
    and replay. Confirm new announcements, voices, tones, icons and
    rule fields before adding them.
@@ -63,17 +63,22 @@ need review. The [[*Visibility review checks][earlier checks]] through =a65749b2
    Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]], [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the
    listening checks. Then work through the specialist tools.
 3. Reconcile the manual with the Vertico sole match setting, Shell,
-   EWW, EPUB, Markdown, Notmuch and spelling. Include the
-   [[*Reviewing recorded voices][recorder status tip]] and check the generated reference.
+   EWW, EPUB, Markdown, Notmuch and spelling. The manual covers
+   live speech, record redaction and the [[*Reviewing recorded voices][recorder status tip]].
    Run the full unit, integration, graphical and documentation
    checks on the finished branch. Run the listening checks separately.
 
-The Emacs 31 unit run at =ee81a2c05= passed 6,207 tests and skipped
-645. One EAT test, =emacsvox-eat-mc-unconfirmed-file=, failed. All
+The Emacs 31 batch run at =f53142bc4= passed 6,336 tests and skipped
+725. One EAT test, =emacsvox-eat-mc-unconfirmed-file=, failed. All
 15 Midnight Commander tests passed in isolation on the baseline and
 the audit source. Loading =test/run-tests.el= and limiting the run
 to those 15 tests reproduced the same failure at =0b17fb3e3= and
 =b8002de1c=. Recheck the full run with the terminal work.
+
+For the visibility changes, all 1,445 batch and 37 graphical
+integration checks passed. The graphical speech, menu and voice
+suites passed 122, 316 and 42 checks respectively. These counts
+cover automated execution. Listening remains separate.
 
 Resume from the tracked tests and this record. Temporary test profiles,
 captures and scripts can disappear when the host restarts.
@@ -88,10 +93,11 @@ Test ~M-/~ with =pin= in an editable Agent Shell draft below a
 collapsed reply containing =pineapple=. Put =pinwheel= earlier in
 the buffer. A fresh graphical Emacs 31 sent “pineapple” on the first
 press and “pinwheel” on the second. The reply stayed folded. A fold
-over the result suppressed it. A secret mark on the middle of the
-word kept those letters out of speech and replay. These four checks
-passed with Agent Shell 1.0.5 from the pinned dependencies and the
-installed 1.0.10 package, version 20261219.1346.
+over the result suppressed it. The original checks used the pinned
+Agent Shell 1.0.5 and the installed 1.0.10, version 20261219.1346.
+For a mark in the middle of the word, expect the full visible word
+live. The completion regression checks its beginning, middle and end
+separately for redaction in history and diagnostics. (=3df94e575=)
 
 A broader graphical run found an expansion failure after a package
 installed a two-argument field check. Keep that calling convention
@@ -99,12 +105,18 @@ while distinguishing provisional completion marks. Recheck ~M-/~
 with the adapter loaded. The 37 graphical and 1,444 batch integration
 checks passed on Emacs 31 after the fix. (=484c6d87f=)
 
-For ~C-e a~, hide a word in an echo area message and leave its copy
-visible in =*Messages*=. Then reverse the two views. Check the spoken
-words and the copy in the kill ring. ~C-e a~ followed the log and
-~C-u C-e a~ followed the original announcement in both cases. A marked
-secret stayed masked. The replay has a dispatch ID even when it has
-no submission ID.
+For ~C-e a~, hide a word in the echo area and leave its copy visible
+in =*Messages*=. Then reverse the two views. Check both speech and
+the kill ring against the log line. A visible marked word is spoken
+and copied with its mark. ~C-u C-e a~ repeats the cached announcement
+with that word redacted. (=3df94e575=)
+
+Check ~C-e M-p~ twice with message speech off. An ordinary tooltip
+or EWW field should be spoken and copied with its marks. With a
+refusing copy filter, expect the property followed by “Nothing
+copied”. Paste to check that the previous entry is still available.
+A stale form value says “Update pending”. A password field stays
+masked even in a description of its properties. (=3df94e575=)
 
 The native checks used Omnivox 1.19.2 with eSpeak on Linux. Both
 connections acknowledged voice registration. Compare the Emacs plan,
@@ -256,6 +268,12 @@ Emacs 30 and 31, including a separate fixture rerun on Emacs 30.
 Each version also passed 63 destination and Help checks. The
 compiled checks passed on Emacs 31. Listen for Close, the name
 and the header on leaving nested settings.
+
+On quitting a Transient menu, the name and mode are read together.
+A marked part of the name stays out of Recent Feedback and the
+diagnostic log. Check a header marking “Indigo” in a buffer called
+“Audit Indigo.md”. All 57 graphical checks passed on both versions
+and with compiled Emacs 31. (=ccbaa74d7=)
 
 ** How to interpret hidden content
 
@@ -726,10 +744,12 @@ skip the movement sound at the root. (=919055b8f=)
 On entry and Meta g, Customize now selects the group heading or the
 first option on a page without a group. Meta t selects the first
 action row. Check Open on entry and movement on the shortcuts.
-The Bookshare and Google API keys remain editable on screen. Their
-values stay out of speech, Recent Feedback and diagnostics. Use
-dummy values to retest. All 13 graphical tests passed on both
-versions and compiled Emacs 31. (=b76e960d4=, =964e1a0f3=)
+The Bookshare and Google API keys remain editable. With dummy
+values, compare the live reading with the displayed text in
+Customize and Help. Check that neither value enters Recent Feedback
+or diagnostics. Try the speech prefix in an editable widget after
+Customize copies the keymap. (=b76e960d4=, =964e1a0f3=, =ff7140462=,
+=3df94e575=)
 
 ** Reviewing recorded voices
 
@@ -2039,9 +2059,9 @@ Keep Marginalia’s own display, including any masking it already
 applies. A visible Google key should be readable live. A Bookshare
 key displayed as stars should stay masked. In records, redact the
 value of a sensitive setting and just the marked span of an ordinary
-string. Check quotes, a narrow window, nested lists and vectors, and
-visible words from a folded source. The older tests cover the
-recording boundary but also expect live masking. (=89901727a=, =2e1d6a5db=)
+string. Tests cover quotes, a narrow window, nested lists and vectors,
+and visible words from a folded source. Check the live words and
+the records separately. (=89901727a=, =2e1d6a5db=, =3df94e575=)
 
 Toggling the mode spoke twice. Cycling could interrupt the
 annotator name and suggest a change even with only one choice.
@@ -2057,12 +2077,12 @@ Check the original target, mode line, source labels, Recent Feedback
 and diagnostics. Five graphical tests passed with Embark 20260610.302.
 (=f3f7016cf=)
 
-Collect from an existing list can name the source. From a prompt
-both commands can finish silently after the prompt exits. After
-the deferred action, give Open and “Collected into” with the new
-name. For a real export, use Done and “Exported to”. A fallback
-to Collect should describe the list created. Check cancellation
-and repeats.
+Collect from an existing list could name the source. From a prompt
+both commands could finish silently after the prompt closed. After
+the deferred action, Open and “Collected into” identify the new
+list. A real export gives Done and “Exported to”. A fallback to
+Collect describes the list created. Seven graphical tests passed
+on both versions and compiled Emacs 31. (=6c37561f7=)
 
 ** Combobulate positions
 
@@ -3374,16 +3394,14 @@ appending to a kill, a copy filter, marked rows and both directions
 of a numeric prefix. All 26 Ibuffer tests passed on Emacs 30.2
 and 31.0.90 and with Emacs 31 byte-code. (=0f77fa701=)
 
-Check both name copy commands. ~w~ counts marks even if a marked
-buffer has no file. It can say zero after copying a filename and
-play Delete on a copy. Read the names actually saved with Copy.
-Keep marks on an identical filename in the path column and in the
-copy, following the [[*How to interpret hidden content][visibility policy]]. Check signed counts.
-
-On a group heading with no target, plain Ibuffer can copy its own
-name or fail to copy a filename. Leave the kill ring alone and say
-“Nothing copied” without a sound. Use the same feedback if a copy
-filter refuses the text.
+The two copy commands read the names actually saved with Copy.
+Check a mixed selection of file and non-file buffers, signed counts
+and a marked name matching the filename in the path column. Keep
+the filename on the clipboard and read it live. Redact the marked
+word in both records. With no target on a group heading or a
+refused copy, expect “Nothing copied” without a sound and the
+previous kill ring entry intact. All 29 graphical checks passed on
+both versions and compiled Emacs 31. (=621d94c4b=)
 
 ~S~ reports the actual number saved or “No buffers saved” even
 with message speech off. Check a save with no marks. Ibuffer can
@@ -4683,11 +4701,13 @@ the source should leave a visible title readable. Six graphical
 tests passed on both versions and with Emacs 31 byte-code.
 (=eb971f1c9=)
 
-Check Space, Tab and Return for one movement sound and the actual
-source line, preserving RefTeX’s choice of window and focus. At the
-ends, ~p~ and ~n~ should give “First entry” and “Last entry” without
-a movement sound. Keep Bolden on ordinary text only while the
-highlight is active. A highlight should add no speech or delay.
+Space, Tab and Return give one movement sound and read the source
+line. Space leaves focus in the list. At the ends, ~p~ and ~n~ give
+“First entry” and “Last entry” without a movement sound. The last
+step can still move a character within the same row. Bolden is
+temporary and leaves explicit voices and mutes intact. Highlighting
+adds no speech or delay. Eight graphical checks passed on both
+versions and compiled Emacs 31. (=b9bb9b80f=)
 
 ** BibTeX
 

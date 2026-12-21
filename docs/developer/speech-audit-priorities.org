@@ -22,7 +22,7 @@ Then return to [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][gro
 Follow with [[*5. Specialist tools][specialist tools]] and [[*6. Final verification and listening][final verification]]. Move any risk
 to data or privacy to the top. Run focused tests with each fix.
 
-/Estimated progress on 20 December 2026/
+/Estimated progress on 21 December 2026/
 
 The audit is about 60% complete. Allow a range of 50–70% for planning.
 The five areas in group 1 are further along, roughly 75–85% complete.
@@ -111,8 +111,8 @@ Check =flyspell=.
 
 ** Files, buffers and bookmarks
 
-The [[file:speech-audit-2.org::*Ibuffer names and copies][Ibuffer checks]] cover title masks, mark changes and save counts.
-Finish the two copy commands, including a heading with no marks.
+The [[file:speech-audit-2.org::*Ibuffer names and copies][Ibuffer checks]] cover marked names, saves and both copy commands.
+Check the result on a group heading with no marks.
 Listen to the [[file:speech-audit-2.org::*BS and Buffer Menu][buffer list checks]] for marks, pending saves, refusals and empty lists.
 The [[file:speech-audit-2.org::*Bookmark windows and prompts][bookmark checks]] cover names, annotations, opening and jumps.
 Listen to the confirmation before reopening a saved plain name.
@@ -166,7 +166,7 @@ The [[file:speech-audit-2.org::*Reading Consult choices and destinations][Consul
 and buffer commands. Revisit automatic preview and try delayed
 searches. The [[file:speech-audit-2.org::*Helm selection and copying][Helm checks]] cover selection, positions, Help and
 copying. Check asynchronous updates, marks and actions. Revisit
-[[file:speech-audit-2.org::*Popup menus][Popup menus]], [[file:speech-audit-2.org::*Marginalia annotations][annotations]] and [[file:speech-audit-2.org::*Embark results][Embark results]]. Compare Tab and Return.
+[[file:speech-audit-2.org::*Popup menus][Popup menus]]. Listen to [[file:speech-audit-2.org::*Marginalia annotations][annotations]] and [[file:speech-audit-2.org::*Embark results][Embark results]]. Compare Tab and Return.
 The [[file:speech-audit-2.org::*Browse Kill Ring][Browse Kill Ring checks]] cover masks, Return and list movement.
 Check typing, empty results, a single choice, marks, previews,
 dismissal, delayed updates and repeated movement. Recheck Vertico
@@ -265,7 +265,7 @@ review of hidden material. Include XML, TeX and text tables.
 Listen to the [[file:speech-audit-2.org::*Structured documents][reStructuredText, XML, SGML and HTML checks]].
 Review Texinfo insertion, including the text that survives reindentation.
 Listen to [[file:speech-audit-2.org::*AUCTeX][AUCTeX and Wizards]], [[file:speech-audit-2.org::*BibTeX][BibTeX]] and [[file:speech-audit-2.org::*Enriched text][Enriched text]].
-Finish the [[file:speech-audit-2.org::*RefTeX contents][RefTeX contents]] checks.
+Listen to [[file:speech-audit-2.org::*RefTeX contents][RefTeX previews and jumps]]. Check the separate index view.
 Continue with =denote=, =annotate=, =folding=, =hide-lines=,
 =hideshow=, =gridtext=, =table-reader=, =table-ui=, =table=,
 =table-settings=, =tabulate=, =text-tree=, =etable=, =ses=.
