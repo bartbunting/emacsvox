@@ -218,7 +218,12 @@ the selection.  A counted move visits each intermediate row."
 (add-hook 'helm-minibuffer-set-up-hook #'emacsvox-helm--setup)
 (add-hook 'helm-move-selection-after-hook #'emacsvox-helm-cue-update 'at-end)
 (add-hook 'helm-after-update-hook #'emacsvox-helm--check-results 'at-end)
-(add-hook 'helm-after-action-hook #'emacsvox-speak-mode-line 'at-end)
+(defun emacsvox-helm--after-action ()
+  "Leave insertion and copy results to the commands that made the edit."
+  (unless (memq this-command '(helm-kill-selection-and-quit helm-insert-or-copy))
+    (emacsvox-speak-mode-line)))
+
+(add-hook 'helm-after-action-hook #'emacsvox-helm--after-action 'at-end)
 
 ;;;  Advice helm-google-suggest to filter results:
 
@@ -254,6 +259,63 @@ the selection.  A counted move visits each intermediate row."
     args))
 
 (defvar emacsvox-helm--copying nil)
+(defvar emacsvox-helm--exit-edit nil
+  "Edit a Helm command has asked to run after the prompt exits.")
+(defvar helm-current-buffer)
+(defvar emacsvox--message-presenter)
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--present-copy "emacsvox-advice-editing")
+(declare-function emacsvox--yank-text "emacsvox-advice")
+(declare-function emacsvox--present-yank "emacsvox-advice")
+
+(defun emacsvox-helm--copy (function args)
+  "Report what FUNCTION actually saves with ARGS after Helm exits."
+  (let* ((outer emacsvox--message-presenter)
+         (emacsvox--message-presenter
+          (lambda (args text)
+            (or (equal (car args) "Saved to kill-ring: %s")
+                (and outer (funcall outer args text)))))
+         (copy (emacsvox--observe-copy function args t 'declined)))
+    (when (cdr copy) (emacsvox--present-copy 'helm (cdr copy)))
+    (car copy)))
+
+(defun emacsvox-helm--insert (function args)
+  "Read the range inserted by FUNCTION with ARGS in the original buffer."
+  (let* ((buffer (if (buffer-live-p helm-current-buffer)
+                     helm-current-buffer (current-buffer)))
+         (start (with-current-buffer buffer (point))))
+    (prog1 (apply function args)
+      (when (buffer-live-p buffer)
+        (with-current-buffer buffer
+          (save-mark-and-excursion
+            (set-marker (mark-marker) start)
+            (emacsvox--present-yank nil 'helm)))))))
+
+(defun emacsvox-helm--after-exit (original function &rest args)
+  "Wrap FUNCTION only for an interactive copy or insertion via ORIGINAL.
+Helm computes ARGS in the prompt and runs the edit after restoring
+the destination.  A filtered list may still supply marked values."
+  (cond
+   ((not emacsvox-helm--exit-edit) (apply original function args))
+   ((and (null (car args)) (emacsvox-helm--refuse-empty)) nil)
+   (t
+    (let ((edit emacsvox-helm--exit-edit))
+      (apply original (lambda (&rest values) (funcall edit function values)) args)))))
+
+(defun emacsvox-helm--set-input (original args)
+  "Read the pattern set by ORIGINAL with ARGS, including a refused copy."
+  (let* ((copy (emacsvox--observe-copy original args t 'declined))
+         (declined (eq (cdr copy) 'declined))
+         (text (emacsvox--yank-text (minibuffer-prompt-end) (point-max))))
+    (emacsvox-aural-submit
+     (if declined (concat text ". Nothing copied") text)
+     :module 'helm :occasion 'edit
+     :facts (list :events '(object-changed)
+                  :kill-ring-result (if declined 'copy-declined 'copy))
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'yank-object))
+     ;; A second key can close this prompt before the idle queue runs.
+     :delivery-policy 'ordered :interruption-policy 'lane)
+    (car copy)))
 
 (defun emacsvox-helm--refuse-empty ()
   "Report an empty selection in the active menu.  Return non-nil on refusal."
@@ -264,15 +326,20 @@ the selection.  A counted move visits each intermediate row."
         t))))
 
 (defun emacsvox-helm--copy-around (original &rest args)
-  "Protect the selection ORIGINAL copies with ARGS during an interactive command."
-  (let ((emacsvox-helm--copying
-         (memq ems--interactive-fn-name '(helm-yank-selection helm-kill-selection-and-quit))))
-    (if (and emacsvox-helm--copying (emacsvox-helm--refuse-empty))
-        nil
-      (prog1 (apply original args)
-        (when (ems-interactive-p 'helm-yank-selection)
-          (emacsvox-icon 'yank-object)
-          (emacsvox-speak-line))))))
+  "Follow the selection ORIGINAL uses with ARGS for an interactive edit."
+  (let* ((command ems--interactive-fn-name)
+         (emacsvox-helm--copying
+          (memq command '(helm-yank-selection helm-kill-selection-and-quit)))
+         (emacsvox-helm--exit-edit
+          (pcase command
+            ('helm-insert-or-copy
+             (if (car args) #'emacsvox-helm--copy #'emacsvox-helm--insert))
+            ('helm-kill-selection-and-quit #'emacsvox-helm--copy))))
+    (cond
+     ((and emacsvox-helm--copying (emacsvox-helm--refuse-empty)) nil)
+     ((ems-interactive-p 'helm-yank-selection)
+      (emacsvox-helm--set-input original args))
+     (t (apply original args)))))
 
 (defun emacsvox-helm--selection-for-copy (value)
   "Keep speech marks when Helm formats VALUE as text for the kill ring."
@@ -355,6 +422,8 @@ interrupts the line just reached.  Keep other questions audible."
     (helm-marked-candidates :filter-return emacsvox-helm--values-for-insertion)
     (helm-get-selection :filter-return emacsvox-helm--selection-for-copy)
     (helm-buffer--show-details :filter-args emacsvox-helm--buffer-label)
+    (helm-run-after-exit :around emacsvox-helm--after-exit)
+    (helm-insert-or-copy :around emacsvox-helm--copy-around)
     (helm-yank-selection :around emacsvox-helm--copy-around)
     (helm-kill-selection-and-quit :around emacsvox-helm--copy-around))
   "Current Helm targets and their native advice functions.")
