@@ -300,6 +300,10 @@ terminal/speech/emacsvox-terminal-feedback.elc \
 terminal/output/emacsvox-terminal-marked-prompt.elc \
 terminal/input/emacsvox-terminal-paste.elc \
 terminal/output/emacsvox-terminal-progress.elc \
+terminal/output/emacsvox-terminal-lines.elc \
+terminal/output/emacsvox-terminal-partial.elc \
+terminal/output/emacsvox-terminal-frontier.elc \
+terminal/output/emacsvox-terminal-redraw.elc \
 terminal/output/emacsvox-terminal-render.elc \
 terminal/adapters/eat/emacsvox-eat-render.elc \
 terminal/adapters/eat/emacsvox-eat-display.elc \
@@ -593,11 +597,17 @@ terminal/output/emacsvox-terminal-output.elc
 terminal/input/emacsvox-terminal-paste.elc: terminal/screen/emacsvox-terminal-capture.elc
 terminal/output/emacsvox-terminal-progress.elc: terminal/screen/emacsvox-terminal-capture.elc \
 terminal/output/emacsvox-terminal-output.elc
-terminal/output/emacsvox-terminal-render.elc: terminal/speech/emacsvox-terminal-feedback.elc \
-terminal/screen/emacsvox-terminal-focus.elc terminal/screen/emacsvox-terminal-capture.elc \
-terminal/interaction/emacsvox-terminal-action.elc terminal/output/emacsvox-terminal-shell.elc \
-terminal/output/emacsvox-terminal-marked-prompt.elc terminal/input/emacsvox-terminal-paste.elc \
-terminal/output/emacsvox-terminal-progress.elc
+terminal/output/emacsvox-terminal-lines.elc: terminal/output/emacsvox-terminal-output.elc \
+terminal/output/emacsvox-terminal-progress.elc terminal/screen/emacsvox-terminal-comparison.elc
+terminal/output/emacsvox-terminal-partial.elc: terminal/output/emacsvox-terminal-lines.elc \
+terminal/screen/emacsvox-terminal-capture.elc terminal/output/emacsvox-terminal-marked-prompt.elc
+terminal/output/emacsvox-terminal-frontier.elc: terminal/output/emacsvox-terminal-partial.elc \
+terminal/speech/emacsvox-terminal-feedback.elc terminal/interaction/emacsvox-terminal-action.elc \
+terminal/output/emacsvox-terminal-shell.elc terminal/input/emacsvox-terminal-paste.elc \
+terminal/output/emacsvox-terminal-marked-prompt.elc terminal/output/emacsvox-terminal-progress.elc
+terminal/output/emacsvox-terminal-redraw.elc: terminal/output/emacsvox-terminal-frontier.elc
+terminal/output/emacsvox-terminal-render.elc: terminal/output/emacsvox-terminal-redraw.elc \
+terminal/output/emacsvox-terminal-frontier.elc
 terminal/adapters/eat/emacsvox-eat-render.elc: terminal/output/emacsvox-terminal-render.elc
 terminal/adapters/eat/emacsvox-eat-display.elc: terminal/adapters/eat/emacsvox-eat-render.elc \
 terminal/screen/emacsvox-terminal-capture.elc

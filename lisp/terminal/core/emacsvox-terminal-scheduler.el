@@ -259,8 +259,7 @@ result even when the last key left the visible cells unchanged."
              (not (plist-get emacsvox-terminal--alternate-submission :clear-prompt))
              ;; A yank or explicit redraw can leave every cell unchanged.
              (not repeat)
-             (zerop emacsvox-terminal--collected-output-lines)
-             (null emacsvox-terminal--unfinished-output)
+             (not (emacsvox-terminal--output-pending-p))
              (null emacsvox-terminal--pending-prompt)
              (null emacsvox-terminal--pending-window-origin)
              (null emacsvox-terminal--pending-alternate-screen-transitions))

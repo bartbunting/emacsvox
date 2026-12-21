@@ -1,0 +1,114 @@
+;;; emacsvox-terminal-redraw.el --- Recover output after terminal repaints  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 1995 -- 2024, T. V. Raman
+;; Copyright (c) 1994, 1995 by Digital Equipment Corporation.
+;; Copyright (C) 2026 Emacsvox contributors
+;; All Rights Reserved.
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;; Author: T. V. Raman <tv.raman.tv@gmail.com>
+;; Maintainer: Emacsvox contributors
+;; Keywords: accessibility, terminals
+;; URL: https://github.com/bartbunting/emacsvox
+
+;; This file is part of Emacsvox.
+;;
+;; Emacsvox is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation; either version 2, or (at your option)
+;; any later version.
+;;
+;; Emacsvox is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with Emacsvox.  If not, see <https://www.gnu.org/licenses/>.
+
+;;; Commentary:
+
+;; A full redraw can displace a live marker. Check its earlier context
+;; before recovering it, then scan a bounded number of new rows. Let the
+;; shared output boundary exclude input and advance through complete lines.
+
+;;; Code:
+
+(require 'emacsvox-terminal-frontier)
+
+(defun emacsvox-terminal--restore-boundary (limit)
+  "Recover a displaced marker before LIMIT only if its preceding text matches."
+  (when-let* ((saved emacsvox-terminal--redraw-boundary)
+              ((eq (car saved) emacsvox-terminal--output-frontier))
+              (end (nth 1 saved))
+              ((< emacsvox-terminal--output-frontier end))
+              ((<= end limit))
+              ((equal (nth 2 saved) (emacsvox-terminal--boundary-fingerprint end))))
+    (emacsvox-terminal--anchor end)))
+
+(defun emacsvox-terminal--skip-marked-input (limit marked-p)
+  "Pass over command rows ending by LIMIT where MARKED-P identifies input.
+A bracketed paste or an Emacs draft can span several hard breaks.
+Leave an unfinished input row anchored until its echo is complete."
+  (save-excursion
+    (goto-char emacsvox-terminal--output-frontier)
+    (while (and (< (point) limit)
+                (funcall marked-p (point)))
+      (if (search-forward "\n" limit 'move)
+          (emacsvox-terminal--resume-redraw (point))
+        (emacsvox-terminal--await-row-end)))))
+
+(defconst emacsvox-terminal--scan-limit (* 32 1024)
+  "Characters to examine per burst before sampling the last complete rows.
+Ordered output scales this budget with its larger speech queue.")
+
+(defun emacsvox-terminal--collect-redraw (cursor width prompt marked-p)
+  "Collect completed rows from a whole-screen repaint up to CURSOR.
+Use WIDTH to join wraps.  Exclude the PROMPT start and any input rows
+identified by MARKED-P at their first character.
+A single native redraw can replace all of scrollback.  Bound the work
+before inspecting individual cells, even if a command has no line limit."
+  (let ((limit (or prompt cursor))
+        (from (marker-position emacsvox-terminal--output-frontier)))
+    (emacsvox-terminal--begin-redraw)
+    (when (< limit from)
+      (emacsvox-terminal--anchor limit))
+    (when (> (- limit from) (emacsvox-terminal--burst-limit emacsvox-terminal--scan-limit))
+      (save-excursion
+        (goto-char limit)
+        (forward-line (- (emacsvox-terminal--burst-limit emacsvox-terminal--maximum-output-lines)))
+        (when (> (point) from)
+          (emacsvox-terminal--mark-output-truncated)
+          (emacsvox-terminal--forget-wrap)
+          (emacsvox-terminal--resume-redraw (point)))))
+    (when-let* ((end (emacsvox-terminal--repainted-paste-end emacsvox-terminal--output-frontier limit)))
+      (emacsvox-terminal--anchor end))
+    (emacsvox-terminal--clear-submitted-paste)
+    (unless (emacsvox-terminal--matching-paste-p)
+      (emacsvox-terminal--skip-marked-input limit marked-p))
+    (emacsvox-terminal--collect-rows limit width t)
+    (cond
+     (prompt (emacsvox-terminal--resume-redraw prompt))
+     ((and (not emacsvox-terminal--output-skip-row-p)
+           (not (emacsvox-terminal--matching-paste-p))
+           (< emacsvox-terminal--output-frontier limit))
+      (emacsvox-terminal--preview-through limit)))))
+
+(defun emacsvox-terminal--observe-redraw (cursor width alternate &optional prompt marked-p)
+  "Collect text up to CURSOR on a grid of WIDTH columns that replaces rows.
+ALTERNATE hands output to the active application.  Only release the
+ordinary output boundary on entry, preserving subsequent pane replies.
+PROMPT and MARKED-P identify shell marks when the terminal supplies them."
+  (let ((previous (plist-get emacsvox-terminal--screen-snapshot :alternate-screen)))
+    (cond
+     (alternate
+      (unless previous (emacsvox-terminal--clear-output-frontier)))
+     ((emacsvox-terminal--automatic-eligible-p)
+      (if (or previous (not emacsvox-terminal--output-frontier))
+          (emacsvox-terminal--resume-redraw (or prompt cursor))
+        (emacsvox-terminal--restore-boundary (or prompt cursor))
+        (emacsvox-terminal--collect-redraw cursor width prompt (or marked-p #'ignore)))
+      (emacsvox-terminal--remember-boundary)))))
+
+(provide 'emacsvox-terminal-redraw)
+;;; emacsvox-terminal-redraw.el ends here

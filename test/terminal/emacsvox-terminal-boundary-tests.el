@@ -404,9 +404,17 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                                    emacsvox-terminal-question emacsvox-terminal-shell)))
           (ert-fail (list reader 'depends-on target)))))
     ;; Each observer accepts buffer positions and returns evidence.
-    ;; Only the collector can coordinate two observations of the same row.
+    ;; Keep the line budget independent of terminal markers and adapters.
+    (should (memq 'emacsvox-terminal-lines (gethash 'emacsvox-terminal-partial edges)))
+    (should (memq 'emacsvox-terminal-partial (gethash 'emacsvox-terminal-frontier edges)))
+    (should (memq 'emacsvox-terminal-frontier (gethash 'emacsvox-terminal-redraw edges)))
+    (dolist (target (gethash 'emacsvox-terminal-lines edges))
+      (unless (memq target '(emacsvox-terminal-output emacsvox-terminal-progress emacsvox-terminal-comparison
+                             emacsvox-terminal-snapshot))
+        (ert-fail (list 'emacsvox-terminal-lines 'depends-on target))))
+    ;; Both display strategies pass through the shared output boundary.
     (dolist (observer observers)
-      (should (memq observer (gethash 'emacsvox-terminal-render edges)))
+      (should (memq observer (gethash 'emacsvox-terminal-frontier edges)))
       (dolist (target (gethash observer edges))
         (unless (memq target '(emacsvox-terminal-capture emacsvox-terminal-output emacsvox-terminal-snapshot))
           (ert-fail (list observer 'depends-on target)))))

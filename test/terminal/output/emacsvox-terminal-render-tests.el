@@ -6,6 +6,62 @@
 
 (require 'emacsvox-eat-test-support)
 
+(ert-deftest emacsvox-eat-collector-revises-an-unfinished-wrap-once ()
+  "Join a soft wrap to the final preview, even if the first preview was wrong."
+  (with-temp-buffer
+    (let ((emacsvox-eat-running-output 'latest))
+      (insert "prefix-old")
+      (emacsvox-terminal--retain-output-row "first" nil)
+      (emacsvox-terminal--collect-output-row 1 8 t)
+      (emacsvox-terminal--cache-row 8 (point-max))
+      (should (equal (emacsvox-terminal--unfinished-text) "prefix-old"))
+      (should (equal (emacsvox-terminal--rendered-rows) '(1 "first")))
+      (emacsvox-terminal--clear-unfinished-output)
+      (delete-region 8 (point-max))
+      (insert "new")
+      (emacsvox-terminal--cache-row 8 (point-max))
+      (emacsvox-terminal--finish-preview nil)
+      (emacsvox-terminal--finish-preview nil)
+      (should (equal (emacsvox-terminal--rendered-rows) '(2 "first" "prefix-new")))
+      (should (equal (emacsvox-terminal--latest-completed-row) "prefix-new"))
+      (should-not (emacsvox-terminal--unfinished-end))
+      (should-not (emacsvox-terminal--partial-output-p)))))
+
+(ert-deftest emacsvox-eat-collector-question-has-its-own-budget ()
+  "Preserve the question after a capped reply and start the next burst fresh."
+  (with-temp-buffer
+    (let ((emacsvox-eat-running-output 'latest))
+      (dotimes (index (+ 2 emacsvox-terminal--maximum-output-lines))
+        (emacsvox-terminal--retain-output-row (number-to-string index) nil))
+      (insert "Continue? ")
+      (emacsvox-terminal--cache-row (point-min) (point-max))
+      (let ((question (emacsvox-terminal--unfinished-text)))
+        (emacsvox-terminal--finish-preview 'separate)
+        (should (string-suffix-p "2 additional lines not spoken\nContinue? "
+                                 (emacsvox-terminal--collected-output-text question))))
+      (should (equal (emacsvox-terminal--latest-completed-row)
+                     (number-to-string (1+ emacsvox-terminal--maximum-output-lines))))
+      (emacsvox-terminal--clear-collected-output)
+      (should-not (emacsvox-terminal--output-pending-p))
+      (should-not (emacsvox-terminal--latest-completed-row))
+      (emacsvox-terminal--retain-output-row "next" nil)
+      (should (equal (emacsvox-terminal--collected-output-text) "next")))))
+
+(ert-deftest emacsvox-eat-collector-repaint-requires-identical-context ()
+  "Only recover a displaced output boundary when the earlier cells match."
+  (dolist (pair '(("old" . 4) ("new" . 1)))
+    (with-temp-buffer
+      (let ((emacsvox-terminal--adapter '(:replaces-rows t)))
+        (insert "old")
+        (emacsvox-terminal--anchor (point))
+        (emacsvox-terminal--remember-boundary)
+        (erase-buffer)
+        (insert (car pair) "\nresult")
+        (emacsvox-terminal--restore-boundary (point-max))
+        (should (= emacsvox-terminal--output-frontier (cdr pair)))
+        (emacsvox-terminal--clear-output-frontier)
+        (should-not emacsvox-terminal--output-frontier)))))
+
 (ert-deftest emacsvox-eat-rendered-output-survives-screen-and-scrollback ()
   "A multi-screen burst remains bounded and useful even with zero scrollback."
   (let ((output (concat "\r\n"

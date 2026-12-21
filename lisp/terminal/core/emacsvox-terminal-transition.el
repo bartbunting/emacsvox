@@ -55,7 +55,7 @@
   "Discard only this terminal's locally pending automatic feedback.
 Ordered output has already been sent.  Never stop a shared speech process."
   (when (or emacsvox-terminal--pending-automatic-p emacsvox-terminal--pending-prompt
-            emacsvox-terminal--collected-output emacsvox-terminal--unfinished-output)
+            (emacsvox-terminal--output-pending-p))
     (emacsvox-terminal--diagnose-output 'discarded 'automatic-feedback-boundary))
   (emacsvox-terminal--take-mux-request 'discard-prefix)
   (emacsvox-terminal--cancel-program)
@@ -203,7 +203,7 @@ BOUNDARY distinguishes a pane change from a temporarily hidden caption."
     ;; After protected input only independently collected replies can speak.
     (when (or origin
               (and (null old)
-                   (or emacsvox-terminal--collected-output emacsvox-terminal--unfinished-output
+                   (or (emacsvox-terminal--output-pending-p)
                        emacsvox-terminal--pending-prompt)))
       (setq old new))
     (list :baseline old :origin origin :navigation navigation)))
