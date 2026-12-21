@@ -19,8 +19,10 @@
 (defconst emacsvox-test--rst-after-targets
   '(rst-shift-region
     rst-goto-section
-    rst-forward-section
-    rst-backward-section
+    rst-toc-follow-link
+    rst-toc-mode-follow-link-kill
+    rst-toc-mode-return
+    rst-toc-mode-return-kill
     rst-forward-indented-block
     rst-adjust
     rst-adjust-section-title
@@ -30,9 +32,6 @@
     rst-toc-quit-window
     rst-force-fill-paragraph
     rst-mark-section
-    rst-bullet-list-region
-    rst-convert-bullets-to-enumeration
-    rst-enumerate-region
     rst-insert-list
     rst-insert-list-new-item
     rst-toc-insert
@@ -64,7 +63,7 @@
                (lambda (icon) (push (list 'icon icon) events)))
               ((symbol-function 'emacsvox-speak-line)
                (lambda (&rest _) (push 'line events))))
-      (emacsvox--advice-rst-forward-section-after)
+      (should (= 2 (emacsvox-rst--section #'identity 2)))
       (emacsvox--advice-rst-shift-region-after))
     (should
      (equal
@@ -72,38 +71,15 @@
       '((icon large-movement) line)))))
 
 (ert-deftest emacsvox-rst-task-and-list-feedback-is-target-aware ()
-  "RST task and list operations retain distinct feedback."
-  (let ((ems--interactive-fn-name 'rst-adjust)
-        events)
+  "A programmatic list operation leaves the interactive task in charge."
+  (let ((ems--interactive-fn-name 'rst-adjust) events)
     (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
+               (lambda (icon) (push icon events)))
               ((symbol-function 'emacsvox-speak-line)
-               (lambda (&rest _) (push 'line events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (list 'message (apply #'format format-string arguments))
-                  events))))
-      (emacsvox--advice-rst-bullet-list-region-after)
+               (lambda (&rest _) (push 'line events))))
+      (should (equal '(2 4 t) (emacsvox-rst--list #'list 2 4 t)))
       (emacsvox--advice-rst-adjust-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon task-done) line)))
-    (setq ems--interactive-fn-name 'rst-bullet-list-region
-          events nil)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (list 'message (apply #'format format-string arguments))
-                  events))))
-      (emacsvox--advice-rst-bullet-list-region-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon item) (message "Bulletized. "))))))
+    (should (equal (nreverse events) '(task-done line)))))
 
 (ert-deftest emacsvox-rst-toc-and-mark-feedback-is-target-aware ()
   "RST TOC and mark commands retain their distinct spoken context."
@@ -121,6 +97,110 @@
      (equal
       (nreverse events)
       '((icon open-object) mode-line)))))
+
+(ert-deftest emacsvox-rst-section-reports-the-heading-or-the-edge ()
+  "Observe RST's point even at the first title or after the last title."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (rst-mode)
+      (setq-local voice-lock-mode t emacsvox-speak-messages nil)
+      (insert "Orchard\n=======\n\nPick apples\n\nMarket " (propertize "Pearl" 'secret t)
+              " and " (propertize "Mango" 'personality 'inaudible)
+              "\n----------------------\n\nPick pears.\n")
+      (goto-char (point-min))
+      (forward-line 1)
+      (pcase-dolist
+          (`(,cmd ,arg ,line ,words ,success)
+           '((rst-backward-section nil 1 "No previous heading" nil)
+             (rst-forward-section -1 1 "No previous heading" nil)
+             (rst-forward-section 0 1 "Orchard" nil)
+             (rst-backward-section -1 6 "Market" t)
+             (rst-forward-section nil 10 "No next heading" nil)
+             (rst-forward-section nil 10 "No next heading" nil)
+             (rst-backward-section nil 6 "Market" t)
+             (rst-backward-section nil 1 "Orchard" t)))
+        (let* ((out (emacsvox-test--command-output cmd arg))
+               (wire (car out)))
+          (should (= line (line-number-at-pos)))
+          (should (string-match-p words wire))
+          (should (= (if success 1 0) (1- (length (split-string wire "/section\\.")))))
+          (when (= line 6)
+            (should (string-search "hidden password" wire))
+            (should-not (string-search "Mango" wire))
+            (dolist (part (list wire (nth 2 out) (nth 3 out)))
+              (should-not (string-search "Pearl" part)))))))))
+
+(ert-deftest emacsvox-rst-list-conversion-reports-edits-only ()
+  "Count a changed list once, even when RST rewrites several items."
+  (require 'emacsvox-test-speech)
+  (pcase-dolist
+      (`(,key ,input ,expected ,response)
+       '(("C-b" "A\n\nB" "* A\n\n* B" "Bulleted list")
+         ("C-e" "A\n\nB" "1. A\n\n2. B" "Numbered list")
+         ("C-c" "- A\n\n- B" "1. A\n\n2. B" "Numbered list")
+         ("C-c" "1. A\n\n2. B" "1. A\n\n2. B" "List unchanged")
+         ("C-c" "A\n\nB" "A\n\nB" "List unchanged")))
+    (with-temp-buffer
+      (rst-mode)
+      (setq-local emacsvox-speak-messages nil)
+      (let ((rst-preferred-bullets '(?*)))
+        (insert input)
+        (goto-char 1)
+        (push-mark (point-max) t t)
+        (let* ((cmd (key-binding (kbd (concat "C-c C-l " key))))
+               (wire (car (emacsvox-test--command-output cmd))))
+          (should (equal expected (buffer-string)))
+          (should (string-match-p response wire))
+          (should (= (if (equal input expected) 0 1)
+                     (1- (length (split-string wire "/item\\."))))))))))
+
+(ert-deftest emacsvox-rst-graphical-contents-jump-and-return ()
+  "Read the link destination or the buffer restored by the two quit keys."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (rename-buffer "Orchard Guide" t)
+      (rst-mode)
+      (setq-local voice-lock-mode t emacsvox-speak-messages nil)
+      (let ((source (current-buffer))
+            (rst-toc-buffer-name (generate-new-buffer-name "*Test Contents*")))
+        (insert "Orchard\n=======\n\nPick apples\n\nMarket "
+                (propertize "Pearl" 'secret t) "\n------------\n\nPick pears.\n")
+        (unwind-protect
+            (dolist (key '("RET" "f" rst-toc-follow-link "q" "z"))
+              (goto-char (point-min))
+              (forward-line 3)
+              (setq-local header-line-format (and (equal key "q") "Fruit Notes"))
+              (let ((origin (point))
+                    (quit (member key '("q" "z"))))
+                (emacsvox-test--command-output 'rst-toc)
+                (should (derived-mode-p 'rst-toc-mode))
+                (goto-char (point-min))
+                (search-forward "Market")
+                (let* ((command (if (symbolp key) key (key-binding (kbd key))))
+                       (out (emacsvox-test--command-output command))
+                       (wire (car out))
+                       (cue (if quit "/close-object\\." "/large-movement\\.")))
+                  (should (eq source (current-buffer)))
+                  (should (eq source (window-buffer)))
+                  (should (= 1 (1- (length (split-string wire cue)))))
+                  (if quit
+                      (progn
+                        (should (= origin (point)))
+                        (should (= 1 (1- (length (split-string wire "Orchard Guide")))))
+                        (should-not (string-match-p "line [0-9]" wire))
+                        (when header-line-format (should (string-search "Fruit Notes" wire))))
+                    (should (looking-at "Market"))
+                    (should (= 1 (1- (length (split-string wire "Market")))))
+                    (should (string-search "hidden password" wire))
+                    (dolist (part (list wire (nth 2 out) (nth 3 out)))
+                      (should-not (string-search "Pearl" part)))))))
+          (when (get-buffer rst-toc-buffer-name)
+            (kill-buffer rst-toc-buffer-name)))))))
 
 (ert-deftest emacsvox-rst-contents-follow-their-own-headings ()
   "Keep each title readable with its own masks, voices and working link."
