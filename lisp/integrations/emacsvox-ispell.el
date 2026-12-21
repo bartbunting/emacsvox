@@ -278,6 +278,9 @@ the word.  Pass REFRESH through to ORIGINAL on colour displays."
 (defvar emacsvox-ispell--outcome nil
   "Outcome of the interactive check that owns the current choices.")
 
+(defvar emacsvox-ispell--skipped-sections nil
+  "Number of sections skipped in an explicit message check, or nil outside one.")
+
 (defvar emacsvox-ispell--choice nil
   "Waiting for one word, or its bounds, original spelling and mute status.")
 
@@ -325,6 +328,10 @@ waits for a correction key, but its visual prompt remains available."
       ;; A region resets this flag before returning.  Only a numeric
       ;; position leaves a region that the resume command can visit.
       (when (and emacsvox-ispell--outcome (bound-and-true-p ispell-quit))
+        ;; In a draft, x ends the current section.  Ispell can go on
+        ;; to check the body after the subject.
+        (when (and emacsvox-ispell--skipped-sections (eq ispell-quit t))
+          (cl-incf emacsvox-ispell--skipped-sections))
         (setq emacsvox-ispell--outcome
               (if (numberp ispell-quit) 'suspended 'exited))))))
 
@@ -416,6 +423,7 @@ waits for a correction key, but its visual prompt remains available."
                  (not (and (nth 3 arguments) (use-region-p)))
                  'waiting))
            (emacsvox-ispell--outcome 'checking)
+           (emacsvox-ispell--skipped-sections (and (eq target 'ispell-message) 0))
            (outer (bound-and-true-p emacsvox--message-presenter))
            text abbrev
            ;; Capture a fresh result, including one identical to the last.
@@ -437,6 +445,10 @@ waits for a correction key, but its visual prompt remains available."
                (stringp result))
           (setq emacsvox-ispell--outcome 'failed
                 text (emacsvox-ispell--resume-refusal result)))
+         ((and emacsvox-ispell--skipped-sections (> emacsvox-ispell--skipped-sections 0))
+          (setq text (format (if (= 1 emacsvox-ispell--skipped-sections)
+                                 "%d section skipped" "%d sections skipped")
+                             emacsvox-ispell--skipped-sections)))
          ((memq emacsvox-ispell--outcome '(exited suspended))
           (setq text (emacsvox-ispell--end-text source)))
          ((consp emacsvox-ispell--choice)
@@ -494,6 +506,13 @@ waits for a correction key, but its visual prompt remains available."
   (emacsvox--ispell-call-with-completion-feedback 'ispell original nil))
 
 (advice-add 'ispell :around #'emacsvox--advice-ispell-around '((name . emacsvox)))
+
+(defun emacsvox--advice-ispell-message-around (original)
+  "Report the whole draft when ORIGINAL was requested interactively."
+  (emacsvox--ispell-call-with-completion-feedback 'ispell-message original nil))
+
+(advice-add 'ispell-message :around #'emacsvox--advice-ispell-message-around
+            '((name . emacsvox)))
 
 (defun emacsvox--advice-ispell-buffer-around (original)
   "Suppress chatter from interactive whole-buffer spell checking."

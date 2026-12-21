@@ -9,6 +9,7 @@
 (require 'ert)
 (require 'ispell)
 (defvar ispell-save-corrections-as-abbrevs)
+(defvar message-auto-save-directory)
 
 (let ((module
        (expand-file-name
@@ -27,6 +28,7 @@
     (ispell-get-word (following &optional extra-otherchars))
     (ispell-help nil)
     (ispell-buffer nil)
+    (ispell-message nil)
     (ispell-buffer-with-debug (&optional append))
     (ispell-region (reg-start reg-end &optional recheckp shift))
     (ispell-word (&optional following quietly continue region)))
@@ -48,6 +50,7 @@
     (ispell :around emacsvox--advice-ispell-around)
     (ispell-continue :around emacsvox--advice-ispell-continue-around)
     (ispell-buffer :around emacsvox--advice-ispell-buffer-around)
+    (ispell-message :around emacsvox--advice-ispell-message-around)
     (ispell-buffer-with-debug :around emacsvox--advice-ispell-buffer-with-debug-around)
     (ispell-region :around emacsvox--advice-ispell-region-around))
   "Directly migrated Ispell session advice.")
@@ -388,6 +391,7 @@
   (pcase-dolist
       (`(,target ,advice ,arguments)
        '((ispell emacsvox--advice-ispell-around nil)
+         (ispell-message emacsvox--advice-ispell-message-around nil)
          (ispell-region emacsvox--advice-ispell-region-around (1 9 t 2))
          (ispell-word emacsvox--advice-ispell-word-around (t nil nil t))
          (ispell-comment-or-string-at-point
@@ -443,11 +447,18 @@ If supplied, call CHECK in the source buffer after the command."
         (save-window-excursion
           (with-temp-buffer
             (switch-to-buffer (current-buffer))
-            (if (memq command '(ispell-comments-and-strings
-                                ispell-comment-or-string-at-point))
-                (progn (emacs-lisp-mode) (insert ";; Some mispeled text.\n"))
+            (cond
+             ((eq command 'ispell-message)
+              (let ((message-auto-save-directory nil)) (message-mode))
+              (setq-local buffer-offer-save nil)
+              (insert "To: Example <reader@example.invalid>\nSubject: mispeled\n"
+                      mail-header-separator "\nSome mispeled text.\n\n"
+                      "> A mistayke in a quote.\n"))
+             ((memq command '(ispell-comments-and-strings ispell-comment-or-string-at-point))
+              (emacs-lisp-mode) (insert ";; Some mispeled text.\n"))
+             (t
               (text-mode)
-              (insert (if (equal keys "") "Some xylophone text." "Some mispeled text.")))
+              (insert (if (equal keys "") "Some xylophone text." "Some mispeled text."))))
             (setq-local voice-lock-mode t)
             (when (memq kind '(voice-animate inaudible))
               (put-text-property 6 14 'personality kind))
@@ -628,6 +639,35 @@ If supplied, call CHECK in the source buffer after the command."
       (should-not end)
       (should (string-search "/task-done." packets))
       (should (equal events '(operation-completed spelling-error-located))))))
+
+(ert-deftest emacsvox-ispell-message-checks-report-the-whole-draft ()
+  "Exiting one part need not end the check.  A skipped part stays skipped."
+  (pcase-dolist (`(,keys ,text)
+                 '(("0 0" nil) ("x 0" "1 section skipped")
+                   ("0 x" "1 section skipped") ("x x" "2 sections skipped")))
+    (ert-info ((format "Message check with %s" keys))
+      (pcase-let ((`(,speech ,packets ,events ,end ,results)
+                   (emacsvox-test--ispell-result
+                    'ispell-message keys nil
+                    (lambda ()
+                      (goto-char (point-min))
+                      (search-forward (if (string-prefix-p "0" keys)
+                                          "Subject: misspelled" "Subject: mispeled"))
+                      (search-forward (if (string-suffix-p "0" keys)
+                                          "Some misspelled text." "Some mispeled text."))
+                      (search-forward "> A mistayke in a quote.")))))
+        (should-not end)
+        (should (= 2 (cl-count 'spelling-error-located events)))
+        (if text
+            (progn
+              (should (string-search text speech))
+              (should-not (string-search "/task-done." packets))
+              (should (memq 'activity-ended events))
+              (should (equal results '(exited))))
+          (should (= 2 (length (split-string packets "/task-done\\."))))
+          (should (memq 'operation-completed events))))))
+  (let ((err (should-error (emacsvox-test--ispell-result 'ispell-message "X"))))
+    (should (equal "Message send aborted" (error-message-string err)))))
 
 (ert-deftest emacsvox-ispell-dispatches-to-the-selection-once ()
   "A selection checked with M-x ispell gives one result, even on exit."
