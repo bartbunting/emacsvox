@@ -51,7 +51,7 @@ The [[*Limits and acceptance][listening checks]] remain open.
    communication and development tools. Review [[*Evil paste][Evil paste]],
    [[*Editing repeated matches][editing repeated matches]], [[*Templates, typing and keyboard macros][templates and macros]] and [[*Partly protected fields][widget Help]].
    Retest the [[*Archive members][Archive extraction guard]], [[*EasyPG choices][EasyPG lists]] and [[*File choosers and Ebuku][Ebuku]] after upgrades.
-   Continue with [[*Ibuffer names and copies][Ibuffer]], [[*BS and Buffer Menu][BS and Buffer Menu]], [[*Dired names and file operations][Dired]] and [[*Editing a Dired listing][Wdired]].
+   Finish the [[*Ibuffer names and copies][Ibuffer copy checks]]. Listen to [[*BS and Buffer Menu][BS and Buffer Menu]], [[*Dired names and file operations][Dired]] and [[*Editing a Dired listing][Wdired]].
    In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], revisit [[*Embark results][Embark actions]], [[*Popup menus][Popup]],
    [[*Marginalia annotations][Marginalia]], [[*Helm decisions to revisit][Helm marks and actions]] and [[*Reading Consult choices and destinations][Consult previews]].
    Compare actual commands with speech plans, voices, sounds, queues
@@ -3362,7 +3362,16 @@ identical to a protected buffer name.
 
 On a group heading with no marks, plain Ibuffer can copy its own
 name or fail to copy a filename. Decide how to handle that case.
-Revisit mark totals and the wording for a save with no writes.
+
+~S~ reports the actual number saved or “No buffers saved” even
+with message speech off. Check a save with no marks. Ibuffer can
+leave that buffer marked, so a later ~m~ only moves. The mark
+commands report the changed buffer before the destination and
+count each buffer once even if a prefix wraps. Toggle a mixture
+of ordinary and deletion marks with ~t~. It leaves deletion marks
+alone. Listen for one change sound and both counts. ~U~ clears
+all marks. All 27 tests passed graphically on Emacs 30.2 and
+31.0.90 and with Emacs 31 byte-code. (=19c994ab8=)
 
 ** BS and Buffer Menu
 
@@ -3383,13 +3392,21 @@ deleting the final BS entry could raise a speech error. All 24
 tests passed in graphical Emacs 30.2 and 31.0.90 and with Emacs
 31 byte-code. (=82946f58d=)
 
-Decide on empty and boundary messages and how to identify the
-buffer marked before point moves. A Buffer Menu mark for saving
-or deletion still sounds like the completed action. Recheck ~x~
-when saving does nothing or a buffer refuses to close. Compare
-the three entry commands. ~M-x buffer-menu~ claims a different
-window even when it uses the current one. Speech bindings depend
-on whether you opened the list with ~C-x C-b~ earlier.
+Try ~C-x C-b~, ~M-x buffer-menu~ and ~M-x buffer-menu-other-window~
+in fresh sessions. All three give Open with the current row or
+“No buffers” and make ~n~, ~p~, comma and ~l~ available. Check
+“First buffer” and “Last buffer” and the original window layout.
+BS retains its own wrapping. (=648ee8c16=, =e47602d35=)
+
+Marking names the operation and affected buffer before reading
+the destination. Multiple changes give totals. Listen for Mark
+or Unmark only when marks change. Check Backspace on the first
+Buffer Menu row. Emacs 30 can leave it marked where 31 unmarks it.
+Try ~x~ on an edited file, a buffer that closes and one that
+refuses. Repeat with message speech off. The counts distinguish
+saves, closes and buffers still open. Done needs a real change.
+All 28 tests passed graphically on both versions and with Emacs
+31 byte-code. (=73a021c45=, =e47602d35=)
 
 ** Bookmark windows and prompts
 
@@ -4498,15 +4515,16 @@ own heading. Try two titles with the same wording. Mark part of one
 and fold part of the other. The visible copy of the folded word is
 readable. Navigation still uses the original markers. (=4f243d09c=)
 
-On both Emacs versions, =RET= and =f= follow a contents link silently.
-The two quit commands are silent too. Restore the movement sound and
-line on the current commands and give Close with the destination on
-quit. Check a zero count and both directions. A failed heading step
-should say “No previous heading” or “No next heading” without a cue.
+=RET= and =f= now read the destination with the movement sound.
+=q= and =z= give Close with the buffer name and any distinct header.
+Check both heading directions with a negative count and with zero.
+A failed step says “No previous heading” or “No next heading” even
+when Emacs moves to the start of the title or the end of the buffer.
 
-=C-c C-l C-e= and =C-c C-l C-c= can describe numbering as adding
-bullets. Check “Numbered list”, “Bulleted list” and “List unchanged”,
-with the item sound only on a change.
+The three list commands say “Numbered list”, “Bulleted list” or
+“List unchanged”. Renumber an already numbered list to check that
+the item sound requires a change. All 13 tests passed graphically
+on Emacs 30.2 and 31.0.90 and with Emacs 31 byte-code. (=a5617da6f=)
 
 ** reStructuredText conversion
 
@@ -4520,9 +4538,9 @@ only when Emacs finds one. PDF and slide previews no longer announce
 success on launch. Their final status can describe temporary file
 cleanup. (=5d52c73b7=)
 
-Use Progress on launch and “Preview requested” with messages on.
-An explicit configuration lookup should read the path or say
-“No configuration file”.
+A preview request gives Progress and, with message speech on,
+“Preview requested”. The explicit configuration lookup reads
+the path or “No configuration file” on every request. (=0fb8dba9b=)
 
 ** XML end tags
 
@@ -4541,11 +4559,12 @@ partial and an exact end name. The last bracket alone could trigger
 a reading of the complete unprotected name. The accepted choice
 now keeps the speech marks and preserves a mute on input. (=8bf05bc4d=)
 
-In a real XML outline, hiding a section or reading its first line
-can give you only “less than”. The summary misses the title when it
-starts on another source line. Check the element and visible title
-on hiding, line review and summary, keeping the fold cue on review.
-Repeating Show All can play Open although nothing changed.
+Folding, reviewing the line and summarising an XML heading now
+read the element name and visible title even if the title starts
+on another line. Test a qualified name, an empty title and a
+separately folded span. Line review gives the ellipses cue.
+Open and Close require a real change. All 11 tests passed
+graphically on both versions and with Emacs 31 byte-code. (=b2d87a684=)
 
 ** SGML and HTML edits
 
@@ -4562,12 +4581,16 @@ Automatic and direct closing now carry explicit speech marks from
 the matching opening name. Test two nested tags with identical names,
 attributes, and a mask over just part of the inner name. (=32ab02277=)
 
-With =sgml-quick-keys= set to =close=, slash can insert a whole
-end tag while saying only “greater than”. Check the inserted text
-with Close. =C-c C-i= should say “Tags shown” or “Tags hidden”,
-using Open or Close only on a change. Check “No previous tag” and
-“No next tag” without a movement cue. The direct close command is
-silent. The line reader respects tag visibility in both modes.
+Set =sgml-quick-keys= to =close=. Automatic slash and =C-c /= now
+give Close and the inserted text, including a comment ending.
+Check reindentation and a direct close on plain text. It says
+“Nothing to close”. An automatic miss stays quiet.
+
+=C-c C-i= says “Tags shown” or “Tags hidden” and gives Open or
+Close only on a change. A zero prefix can hide tags in Emacs 30
+and show them in Emacs 31. Check “No previous tag” and “No next
+tag” without a movement cue. All 10 tests passed graphically on
+both versions and with Emacs 31 byte-code. (=c9b1798ae=)
 
 ** Texinfo insertions
 

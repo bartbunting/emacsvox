@@ -21817,6 +21817,7 @@ before-string, or after-string) is indicated with auditory icon
 ‘left’, ‘right’, or ‘more’ as appropriate.  These can then be
 spoken using command C-e M-l.
 
+This function has :around advice: ‘emacsvox-nxml--line’.
 This function has :around advice: ‘emacsvox--advice-emacsvox-speak-line-notmuch-around’.
 This function has :around advice: ‘emacsvox--advice-markdown-speak-line-around’.
 

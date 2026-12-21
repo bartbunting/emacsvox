@@ -110,8 +110,9 @@ Check =flyspell=.
 
 ** Files, buffers and bookmarks
 
-The [[file:speech-audit-2.org::*Ibuffer names and copies][Ibuffer checks]] cover title masks, name copies and save counts.
-The [[file:speech-audit-2.org::*BS and Buffer Menu][buffer list checks]] cover rows, previews, cycling and empty lists.
+The [[file:speech-audit-2.org::*Ibuffer names and copies][Ibuffer checks]] cover title masks, mark changes and save counts.
+Finish the two copy commands, including a heading with no marks.
+Listen to the [[file:speech-audit-2.org::*BS and Buffer Menu][buffer list checks]] for marks, pending saves, refusals and empty lists.
 The [[file:speech-audit-2.org::*Bookmark windows and prompts][bookmark checks]] cover names, annotations, opening and jumps.
 Listen to the confirmation before reopening a saved plain name.
 The [[file:speech-audit-2.org::*Dired names and file operations][Dired checks]] cover refusals, filename voices and prompts.
@@ -259,7 +260,8 @@ Check nested headings, collapsing, table headers, cell coordinates,
 row and column movement, prefix arguments, links, export messages and
 review of hidden material. Include XML, TeX and text tables.
 
-Review the [[file:speech-audit-2.org::*Structured documents][reStructuredText, XML, SGML, HTML and Texinfo checks]].
+Listen to the [[file:speech-audit-2.org::*Structured documents][reStructuredText, XML, SGML and HTML checks]].
+Review Texinfo insertion, including the text that survives reindentation.
 Listen to [[file:speech-audit-2.org::*AUCTeX][AUCTeX]] and [[file:speech-audit-2.org::*BibTeX][BibTeX]]. Check the separate Wizards commands
 and [[file:speech-audit-2.org::*Enriched text][Enriched text]].
 Continue with =reftex=, =denote=, =annotate=, =folding=, =hide-lines=,
