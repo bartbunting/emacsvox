@@ -36,6 +36,7 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-editing)
+(require 'emacsvox-aural-submission)
 
 ;;;  Map Faces
 
@@ -102,6 +103,21 @@
 ;; operation removes a temporary file, so even a failed conversion
 ;; can return status zero.  Leave regular builds to compilation-mode.
 
+(defun emacsvox-rst--preview-started (process)
+  "Confirm a request once Emacs returns the preview PROCESS."
+  (when (and (or (ems-interactive-p 'rst-compile-pdf-preview)
+                 (ems-interactive-p 'rst-compile-slides-preview))
+             (processp process))
+    (emacsvox-aural-submit-notification
+     (and emacsvox-speak-messages (not inhibit-message) "Preview requested")
+     :module 'rst :occasion 'state-change
+     :facts '(:events (operation-started))
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'progress))))
+  process)
+
+(dolist (command '(rst-compile-pdf-preview rst-compile-slides-preview))
+  (advice-add command :filter-return #'emacsvox-rst--preview-started))
+
 (defun emacsvox-rst--preview-result (status)
   "Confirm the pseudo-XML conversion only on a successful STATUS."
   (when (and (ems-interactive-p 'rst-compile-pseudo-region) (equal status 0))
@@ -111,9 +127,11 @@
 (advice-add 'rst-compile-pseudo-region :filter-return #'emacsvox-rst--preview-result)
 
 (defun emacsvox-rst--config-result (file)
-  "Confirm an explicit configuration file search only when it found FILE."
-  (when (and (ems-interactive-p 'rst-compile-find-conf) file)
-    (emacsvox-icon 'task-done))
+  "Report FILE or a miss for an explicit configuration search."
+  (when (ems-interactive-p 'rst-compile-find-conf)
+    (emacsvox-aural-submit
+     (or file "No configuration file") :module 'rst :occasion 'navigation
+     :compatibility-actions (and file (list (emacsvox-aural-compatibility-icon 'task-done)))))
   file)
 
 (advice-add 'rst-compile-find-conf :filter-return #'emacsvox-rst--config-result)
