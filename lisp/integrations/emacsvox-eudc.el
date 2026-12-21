@@ -45,18 +45,27 @@
 
 ;;;  speech enable interactive commands 
 
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox-eudc--read-destination ()
+  "Read the current line and reserve the selection cue for a record."
+  (let ((emacsvox-aural-submission-module 'eudc))
+    (emacsvox-speak--present-physical-line
+     nil (when (get-char-property (point) 'eudc-record)
+           (list (emacsvox-aural-compatibility-icon 'select-object))))))
+
 (defun emacsvox--advice-eudc-move-to-next-record-after (&rest _)
-  "speak. "
+  "Read the line reached by moving to the next directory record."
   (when (ems-interactive-p 'eudc-move-to-next-record)
-    (emacsvox-icon 'select-object) (emacsvox-speak-line)))
+    (emacsvox-eudc--read-destination)))
 
 (advice-add 'eudc-move-to-next-record :after
             #'emacsvox--advice-eudc-move-to-next-record-after)
 
 (defun emacsvox--advice-eudc-move-to-previous-record-after (&rest _)
-  "speak. "
+  "Read the line reached by moving to the previous directory record."
   (when (ems-interactive-p 'eudc-move-to-previous-record)
-    (emacsvox-icon 'select-object) (emacsvox-speak-line)))
+    (emacsvox-eudc--read-destination)))
 
 (advice-add 'eudc-move-to-previous-record :after
             #'emacsvox--advice-eudc-move-to-previous-record-after)
@@ -67,7 +76,8 @@
   "Provides emacsvox help for eudc widgets. "
   (cond
    ((eq (widget-type widget) 'editable-field)
-    (concat (ems--this-line) "Edit "))
+    (concat (emacsvox-widget-label widget)
+            (emacsvox-widget--field-value widget) " Edit "))
    ((eq (widget-type widget) 'push-button)
     (concat "Push button "
             (widget-value widget)))
@@ -75,28 +85,29 @@
 
 (defun emacsvox-eudc-widgets-add-emacsvox-help ()
   "Adds emacsvox widget help to all EUDC widgets. "
-  (save-excursion 
+  (save-excursion
     (goto-char (point-min))
-    (while  (not (eobp))
+    (while (not (eobp))
       (goto-char (next-overlay-change (point)))
-      (when (widget-at (point))
-        (widget-put (widget-at (point))
-                    :emacsvox-help 
-                    'emacsvox-eudc-widget-help)
-        (forward-line 1)))))
+      (when-let* ((widget (widget-at (point))))
+        (widget-put widget :emacsvox-help 'emacsvox-eudc-widget-help)
+        ;; EUDC prints the label just outside the editable field.  Keep
+        ;; it available to the shared reader, including on marked values.
+        (when (and (eq (widget-type widget) 'editable-field)
+                   (not (widget-get widget :tag)))
+          (let ((inhibit-field-text-motion t))
+            (widget-put widget :tag
+                        (string-trim
+                         (emacsvox-aural-source-substring
+                          (line-beginning-position) (widget-field-start widget))
+                         nil ":[ \t]*"))))))))
 
 (defun emacsvox--advice-eudc-query-form-after (&rest _)
-  "Attach emacsvox help to all EUDC widgets.\nSummarize the form to welcome the user. "
-  
+  "Read the directory server and initial field together."
   (emacsvox-eudc-widgets-add-emacsvox-help)
-  (emacsvox-icon 'open-object)
-  (let
-      ((server (propertize "Server " 'personality 'voice-smoothen))
-       (host eudc-server))
-    (tts-speak
-     (concat server " " host " "
-             (when (widget-at (point))
-               (emacsvox-eudc-widget-help (widget-at (point))))))))
+  (emacsvox-widget--present
+   (widget-at (point)) 'open-object
+   (concat (propertize "Server " 'personality 'voice-smoothen) eudc-server " ")))
 
 (advice-add 'eudc-query-form :after
             #'emacsvox--advice-eudc-query-form-after)
@@ -134,15 +145,18 @@
 
 (defun emacsvox--advice-eudc-print-attribute-value-around
     (orig-fun &rest args)
-  "voiceify attribute values"
+  "Give ordinary parts of the inserted attribute their directory voice."
   (if (not emacsvox-eudc-attribute-value-personality)
       (apply orig-fun args)
     (let ((start (point)))
-      (let ((result (apply orig-fun args)))
+      (prog1 (apply orig-fun args)
         (with-silent-modifications
-          (put-text-property start (point) 'personality
-                             emacsvox-eudc-attribute-value-personality))
-        result))))
+          (while (< start (point))
+            (let ((next (next-single-property-change start 'personality nil (point))))
+              (unless (get-text-property start 'personality)
+                (put-text-property start next 'personality
+                                   emacsvox-eudc-attribute-value-personality))
+              (setq start next))))))))
 
 (advice-add 'eudc-print-attribute-value :around
             #'emacsvox--advice-eudc-print-attribute-value-around)
