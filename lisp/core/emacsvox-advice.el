@@ -256,7 +256,7 @@ can be a password character and must never be copied."
      (cl-loop for overlay in (overlays-at position t)
               for face = (or (overlay-get overlay 'face)
                              (overlay-get overlay 'font-lock-face))
-              thereis (and face (emacsvox--overlay-voice overlay face))))))
+              thereis (and face (emacsvox--overlay-voice overlay face position))))))
 
 (defun emacsvox--refresh-copied-overlay-runs (start end marker property refresh)
   "Recheck runs of MARKER copied into START through END.
@@ -337,8 +337,10 @@ property.  Emacs may split a matching overlay into two surviving pieces."
  'remove-overlays :around #'emacsvox--advice-remove-overlays-around
  '((name . emacsvox)))
 
-(defun emacsvox--overlay-voice (overlay face)
+(defun emacsvox--overlay-voice (overlay face &optional position)
   "Return the voice to mirror for FACE on OVERLAY.
+For a highlight with a fallback voice, keep the explicit voice at
+POSITION.  Without a position, just check for a voiced overlay.
 Selection and search highlights already reach the speech copy.
 Mirroring them in the buffer would overwrite existing voices and
 carry the temporary highlight into the kill ring."
@@ -348,7 +350,15 @@ carry the temporary highlight into the kill ring."
               (memq face '(isearch isearch-fail lazy-highlight))
               (and (symbolp face)
                    (string-prefix-p "isearch-group-" (symbol-name face))))
-    (tts-get-voice-for-face face)))
+    (let ((voice (tts-get-voice-for-face face))
+          (fallback (overlay-get overlay 'emacsvox--fallback-voice)))
+      (if (or (not fallback) (emacsvox-aural-voice-inaudible-p voice))
+          voice
+        (unless (and position
+                     (let ((current (get-text-property position 'personality))
+                           (mirror (get-text-property position 'emacsvox--overlay-personality)))
+                       (if (and mirror (equal current (car mirror))) (cdr mirror) current)))
+          fallback)))))
 
 (defun emacsvox--advice-relocate-overlay-around (original overlay &rest arguments)
   "Transfer the mirrored properties of OVERLAY after a successful move or deletion.

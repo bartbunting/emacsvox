@@ -23,11 +23,6 @@
   '(reftex-select-previous-heading
     reftex-select-next-heading
     reftex-toc-quit
-    reftex-toc-previous
-    reftex-toc-next
-    reftex-toc-goto-line
-    reftex-toc-goto-line-and-hide
-    reftex-toc-view-line
     reftex-select-previous
     reftex-select-next
     reftex-select-accept
@@ -44,8 +39,7 @@
     reftex-index-toggle-context
     reftex-display-index
     reftex-index-quit
-    reftex-index-quit-and-kill
-    reftex-highlight)
+    reftex-index-quit-and-kill)
   "Current Emacs 31 RefTeX targets using direct after advice.")
 
 (ert-deftest emacsvox-reftex-advice-is-directly-registered ()
@@ -102,24 +96,34 @@
       (nreverse events)
       '((icon on) (message "Turned on labels. "))))))
 
-(ert-deftest emacsvox-reftex-highlight-uses-native-range-arguments ()
-  "RefTeX highlighting voices the native BEGIN to END range."
+(ert-deftest emacsvox-reftex-highlight-follows-the-overlay ()
+  "Highlight the right buffer briefly without replacing explicit voices."
+  (require 'emacsvox-test-speech)
   (with-temp-buffer
-    (insert "abcdef")
-    (let (events)
-      (cl-letf (((symbol-function 'emacsvox-speak-line)
-                 (lambda (&rest _) (push 'line events)))
-                ((symbol-function 'sit-for)
-                 (lambda (seconds &rest _)
-                   (push (list 'sit-for seconds) events))))
-        (emacsvox--advice-reftex-highlight-after 0 2 5 nil))
-      (should
-       (eq (get-text-property 2 'personality) 'voice-bolden))
-      (should-not (get-text-property 5 'personality))
-      (should
-       (equal
-        (nreverse events)
-        '(line (sit-for 2)))))))
+    (let* ((source (current-buffer))
+           (highlight (make-overlay 1 1))
+           (reftex-highlight-overlays (vector highlight))
+           (voice-lock-mode t))
+      (overlay-put highlight 'face 'highlight)
+      (insert "Orchard " (propertize "Red" 'personality 'voice-animate)
+              " " (propertize "Pear" 'personality 'inaudible))
+      (set-buffer-modified-p nil)
+      (with-temp-buffer
+        (let ((out (emacsvox-test--command-output
+                    (lambda () (interactive)
+                      (reftex-highlight 0 1 17 source)))))
+          (should-not (cadr out))))
+      (should (eq 'voice-bolden (get-text-property 1 'personality)))
+      (should (eq 'voice-animate (get-text-property 9 'personality)))
+      (should (eq 'inaudible (get-text-property 13 'personality)))
+      (reftex-highlight 0 2 4)
+      (should-not (get-text-property 1 'personality))
+      (should (eq 'voice-bolden (get-text-property 2 'personality)))
+      (reftex-unhighlight 0)
+      (should-not (get-text-property 2 'personality))
+      (should (eq 'voice-animate (get-text-property 9 'personality)))
+      (should (eq 'inaudible (get-text-property 13 'personality)))
+      (should-not (buffer-modified-p)))))
 
 (defun emacsvox-test--reftex-contents (document prepare check)
   "Open a real RefTeX contents list for DOCUMENT.
@@ -184,6 +188,52 @@ Run PREPARE in the LaTeX source and CHECK in the list with the source buffer."
          (should (string-search "More" wire))
          (should-not (string-search "Jam" wire))
          (emacsvox-test--check-live-only out "Berry"))))))
+
+(ert-deftest emacsvox-reftex-graphical-contents-visit-source ()
+  "Preview, visit and hide all read the actual source, preserving focus."
+  (let ((reftex-highlight-selection 'both))
+    (dolist (key '("SPC" "TAB" "RET"))
+      (emacsvox-test--reftex-contents
+       (concat "\\documentclass{article}\n\\begin{document}\n\\section{Orchard}\n"
+               "\\section{More Berry Jam}\nPears\n\\end{document}\n")
+       (lambda ()
+         (goto-char 1)
+         (search-forward "Berry")
+         (put-text-property (- (point) 5) (point) 'secret t)
+         (search-forward "Jam")
+         (put-text-property (- (point) 3) (point) 'personality 'inaudible))
+       (lambda (source)
+         (let ((contents (selected-window)))
+           (emacsvox-test--command-output 'reftex-toc-next)
+           (reftex-toc-post-command-hook)
+           (let* ((out (emacsvox-test--command-output (key-binding (kbd key))))
+                  (wire (car out)))
+             (should (= 2 (length (split-string wire "/large-movement\\."))))
+             (should (= 2 (length (split-string wire "section"))))
+             (should-not (string-match-p "TABLE-OF-CONTENTS\\|Jam\\|Orchard" wire))
+             (emacsvox-test--check-live-only out "Berry"))
+           (should (get-buffer-window source))
+           (should (eq (selected-window)
+                       (if (equal key "SPC") contents (get-buffer-window source))))
+           (should (eq (window-live-p contents) (not (equal key "RET"))))))))))
+
+(ert-deftest emacsvox-reftex-graphical-contents-steps ()
+  "A character within the last entry is not a new item."
+  (let ((emacsvox-speak-messages nil))
+    (emacsvox-test--reftex-contents
+     (concat "\\documentclass{article}\n\\begin{document}\n\\section{Orchard}\n"
+             "\\section{Market}\nPears\n\\end{document}\n")
+     #'ignore
+     (lambda (_source)
+       (dolist (step '(("p" "First entry") ("n" "Market" t) ("n" "Last entry")
+                       ("n" "Last entry") ("p" "Market") ("p" "Orchard" t)
+                       ("p" "First entry")))
+         (let* ((out (emacsvox-test--command-output
+                      (lambda () (interactive) (execute-kbd-macro (kbd (car step))))))
+                (wire (car out)))
+           (should (= 1 (length (cadr out))))
+           (should (string-search (cadr step) wire))
+           (should (= (if (nth 2 step) 2 1) (length (split-string wire "/item\\."))))))))))
 
 (provide 'emacsvox-reftex-tests)
 ;;; emacsvox-reftex-tests.el ends here
