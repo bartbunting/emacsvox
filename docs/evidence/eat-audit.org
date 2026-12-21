@@ -732,7 +732,7 @@ the updater and recovery paths in a disposable package tree.
 
 *** Check an upgrade
 
-The [[file:../../lisp/terminal/emacsvox-eat-installation.el][installation check]] runs once per Emacs session when both EAT and
+The [[file:../../lisp/terminal/adapters/eat/emacsvox-eat-installation.el][installation check]] runs once per Emacs session when both EAT and
 its speech integration are loaded. It uses the location of the loaded
 EAT library. Without a record in that package root it stays quiet.
 A missing or changed file or an unreadable record produces one message

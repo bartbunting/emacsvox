@@ -1,11 +1,11 @@
-#+title: Terminal speech after the EAT library move
+#+title: Shared terminal speech and review
 #+date: 2026-12-21
 #+startup: content
 
 The six steps in the [[file:../terminal-modularisation-plan.org][terminal modularisation plan]] are implemented.
-The public entry point is still =emacsvox-eat=. The [[file:../../lisp/terminal/emacsvox-eat.el][entry library]]
-explains where to start when changing input, a reader or speech. No
-additional terminal, interpreter or system package is required.
+The [[file:../../lisp/terminal/adapters/eat/emacsvox-eat.el][EAT adapter]] and [[file:../../lisp/terminal/adapters/ghostel/emacsvox-ghostel.el][Ghostel adapter]] now load independently.
+Both use the [[file:../../lisp/terminal/emacsvox-terminal.el][shared coordinator]]. The [[file:../terminal-modularisation-plan.org::*Finding a terminal library][library guide]] explains where
+to change input, a reader or speech. The move adds no dependencies.
 See [[*What remains][what remains]] for listening and the limits of the experiments.
 The [[*Three terminal adapters][three terminal comparison]] checks the current design with a
 third renderer and an additional reader.
@@ -19,20 +19,20 @@ third renderer and an additional reader.
    =terminal= under [[file:../adr/0032-terminal-source-directory.org][ADR 0032]].
    Commit =39088366b= moved all 17 libraries unchanged. All 1,273
    integration and 35 graphical tests then passed in both runs.
-2. *Extract the pager.* The [[file:../../lisp/terminal/emacsvox-eat-pager.el][pager]] compares the starting rows with
+2. *Extract the pager.* The [[file:../../lisp/terminal/readers/emacsvox-terminal-pager.el][pager]] compares the starting rows with
    each redraw and supplies the same document for active review. A
    launch can return a shell error. A page turn leaves any pending
    shell reply alone. Tests cover partial pages at 10 and 120 ms with
    the prompt present and erased, one-line movement, search, short
    files, clipping, resizing, cancellation and changes of pane.
-3. *Check a second reader and share scheduling.* The [[file:../../lisp/terminal/emacsvox-eat-finder.el][finder]] handles
+3. *Check a second reader and share scheduling.* The [[file:../../lisp/terminal/readers/emacsvox-terminal-finder.el][finder]] handles
    field edits, motion, preview repaints and returning to the caller.
-   The [[file:../../lisp/terminal/emacsvox-eat-action.el][action]] holds the original view and deadline. The [[file:../../lisp/terminal/emacsvox-eat-clock.el][clock]] owns
+   The [[file:../../lisp/terminal/interaction/emacsvox-terminal-action.el][action]] holds the original view and deadline. The [[file:../../lisp/terminal/core/emacsvox-terminal-clock.el][clock]] owns
    all seven timer slots. Replacing a timer invalidates its callback
    even if two requests have the same screen serial. A delayed result
    stays with the frame and speech endpoint that initiated it.
-4. *Separate shell output and the other readers.* The [[file:../../lisp/terminal/emacsvox-eat-render.el][EAT collector]]
-   follows text before scrollback is trimmed. The [[file:../../lisp/terminal/emacsvox-eat-shell.el][shell reader]] follows
+4. *Separate shell output and the other readers.* The [[file:../../lisp/terminal/output/emacsvox-terminal-render.el][output collector]]
+   follows text before scrollback is trimmed. The [[file:../../lisp/terminal/output/emacsvox-terminal-shell.el][shell reader]] follows
    replies in a visible pane. Prompt recognition, questions, running
    output and speech policy are separate. The mixer, dialogue and Git
    readers each own their display evidence and active review.
@@ -43,7 +43,7 @@ third renderer and an additional reader.
    separately from the command interpreter. Tests cover the first
    movement after Escape, temporary controls, switches between programs
    and between two editors, selection, search and returning to the shell.
-6. *Test extension without adding applications.* A [[file:../../test/emacsvox-eat-interpreter-tests.el][test reader]] handles
+6. *Test extension without adding applications.* A [[file:../../test/terminal/readers/emacsvox-terminal-repl-tests.el][test reader]] handles
    Python and psql prompt pairs in ordinary EAT, tmux and GNU Screen.
    It distinguishes continuation, error, ordinary prompt-like text
    and a confirmed ready prompt. A query can open a pager and return.
@@ -68,27 +68,74 @@ These figures cover the six migration steps, before the new
 
 Core calls fewer functions across more files. Following a reply can
 still mean opening several libraries. The [[file:../terminal-modularisation-plan.org::*State ownership inventory][ownership list]] identifies
-which one may change each field. The [[file:../../test/emacsvox-eat-boundary-tests.el][boundary tests]] check direct
+which one may change each field. The [[file:../../test/terminal/emacsvox-terminal-boundary-tests.el][boundary tests]] check direct
 assignments, dependency cycles and deferred loading. They cannot
 prove ownership of indirect mutations. Replays check cancellation
 and stale callbacks at runtime.
 
-Reader operations live in the [[file:../../lisp/terminal/emacsvox-eat-activity.el][private table]]. A change to what counts
+Reader operations live in the [[file:../../lisp/terminal/interaction/emacsvox-terminal-registry.el][private table]]. A change to what counts
 as a page belongs in the pager and its tests. Start a new interaction
 with a positive example, a false match and an interrupted redraw in
-the [[file:../../test/emacsvox-eat-reader-tests.el][standalone tests]]. Then verify actual input, speech, silence, cues
+the [[file:../../test/terminal/readers/emacsvox-terminal-reader-tests.el][standalone tests]]. Then verify actual input, speech, silence, cues
 and review in the EAT replays. The interpreter experiment exposed a
 missing handoff for ordered output and prompt results. One change to
 presentation lets readers return both. Input, timing and review stay
 independent of the interpreter.
 
+** Where the adapters meet
+
+Before the [[file:../adr/0033-nested-terminal-libraries.org][directory change]], loading the Ghostel adapter brought in
+41 libraries named for EAT. Three also contained EAT hooks. Separating
+those hooks lets either adapter start on its own.
+
+| Source or startup check | Before | After |
+|-------------------------+--------+-------|
+| Libraries under =lisp/terminal/= | 52 | 66 |
+| Lines including headers and comments | 21,227 | 21,783 |
+| Buffer-local variables and options | 144 | 144 |
+| EAT libraries loaded by the Ghostel adapter | 41 | 0 |
+
+Of the 57 shared libraries, 51 load with the coordinator. The six
+editor libraries load on demand. The EAT adapter adds six libraries
+and Ghostel adds three. The existing commands, options and review
+keys still work under their original names.
+
+Four fresh graphical sessions tested both startup orders for each
+package. Each session installed the mode hook once and loaded the
+right compiled adapter. In a separate test, loading the shared
+coordinator alone left both adapters unloaded. Two more sessions
+opened both packages through the launcher, in opposite orders.
+Switching buffers preserved the display, the local verbosity and
+the binding for ~C-e q w~ in each.
+
+Emacs 30.2 and 31.0.90 each passed 1,470 integration checks and
+37 graphical checks from source and again from byte-code. The
+compiled comparison on 31.0.90 passed 865 EAT checks, 24 native
+Ghostel checks and 20 checks with the Vterm test adapter. The
+installed EAT 0.9.4 also passed all 865 checks. These counts overlap.
+Windows Emacs 31.1 built and verified the same 448 modules, including
+all 66 terminal libraries. All nine boundary checks passed there.
+
+We repeated the [[*Cost of a redraw][redraw comparison]] with the installed EAT and Ghostel
+packages and the compiled libraries before and after the move. For
+each of the fourteen cases, the median change across 64 paired trials
+was within 16 microseconds per event. The middle half of each set of
+differences included zero. The replays checked speech submissions.
+Audio was disconnected, so these times exclude playback.
+
+The [[file:../../etc/docs-reference-aliases.txt][former reference names]] still open their new sections. Tests
+followed all 45 moved links in Info on both Linux builds and in
+split HTML. A [[file:../../test/emacsvox-self-document-tests.el][regression test]] opens an old bookmark after several
+option descriptions. The generator keeps blank lines outside literal
+blocks so removing trailing spaces leaves the bookmark in place.
+
 ** Three terminal adapters
 
-The [[file:../../test/emacsvox-terminal-scenarios.el][same sixteen scenarios]] now pass on EAT, Ghostel and the
+The [[file:../../test/terminal/emacsvox-terminal-scenarios.el][same sixteen scenarios]] now pass on EAT, Ghostel and the
 [[*Vterm with the shared collector][Vterm test adapter]]. Each renderer runs 53 replays. The same keys, speech,
 silence, cues and bytes sent back to the application are checked in
 all three. Application recognition, speech policy and review have no
-Vterm branches. The [[file:../../test/emacsvox-terminal-sample.el][sample list reader]] recognises a selection, waits for a partial
+Vterm branches. The [[file:../../test/terminal/readers/emacsvox-terminal-sample.el][sample list reader]] recognises a selection, waits for a partial
 redraw and supports explicit review in all three terminals through
 one registration.
 
@@ -117,7 +164,7 @@ across two redraws.
 *** Cost of a redraw
 
 The table gives median CPU microseconds per event before and after
-the changes above. The [[file:../../test/emacsvox-terminal-test-support.el][replay driver]] checked each response. The
+the changes above. The [[file:../../test/terminal/emacsvox-terminal-test-support.el][replay driver]] checked each response. The
 times include the driver and exclude audible playback.
 
 | Event | EAT before | EAT after | Ghostel before | Ghostel after |
@@ -164,10 +211,10 @@ the new reader and shared transitions.
 | Distinct sibling functions called by core | 78 | 78 |
 | Distinct sibling functions called by activity | 26 | 29 |
 
-The [[file:../../lisp/terminal/emacsvox-eat-htop.el][process reader]] uses three helpers from the screen library.
+The [[file:../../lisp/terminal/readers/emacsvox-terminal-process-viewer.el][process reader]] uses helpers from the [[file:../../lisp/terminal/screen/emacsvox-terminal-snapshot.el][snapshot library]].
 The screen library is also the pager's only EAT dependency.
 The interpreter no longer calls the pager. At this stage the
-[[file:../../lisp/terminal/emacsvox-eat-activity.el][activity coordinator]] remembered the caller and confirmed a return,
+[[file:../../lisp/terminal/interaction/emacsvox-terminal-activity.el][activity coordinator]] remembered the caller and confirmed a return,
 even when the next key arrived before speech. It also tracked the
 selection during refreshes. The coordinator grew by 212 lines,
 including registration and the callback contract.
@@ -175,14 +222,14 @@ The scheduler now asks how long the selection has been stable.
 The reader supplies the identity. The scheduler and input handler
 remain independent of =htop=.
 
-The [[file:../../test/emacsvox-eat-boundary-tests.el][boundary tests]] check callback arguments for the three [[file:../terminal-modularisation-plan.org::*Adding a reader][reader families]],
+The [[file:../../test/terminal/emacsvox-terminal-boundary-tests.el][boundary tests]] check callback arguments for the three [[file:../terminal-modularisation-plan.org::*Adding a reader][reader families]],
 including deferred editor code. Two deliberately misplaced calls
 passed the cycle check. The new dependency check rejected both,
 one from the interpreter to the pager and one from the scheduler
-to the process reader. The [[file:../../test/emacsvox-eat-test-support.el][replay helper]] checks each reader's result
+to the process reader. The [[file:../../test/terminal/adapters/eat/emacsvox-eat-test-support.el][replay helper]] checks each reader's result
 before presentation can discard an invalid one.
 
-A [[file:../../test/emacsvox-eat-scheduler-tests.el][sample reader]] exposed a problem when a progress row disappeared.
+A [[file:../../test/terminal/core/emacsvox-terminal-scheduler-tests.el][sample reader]] exposed a problem when a progress row disappeared.
 Adding a new property can replace the head of a Lisp list. The
 timer still held the original list and missed the observation.
 Each action now has its own copy of the plan. Updating it preserves
@@ -191,17 +238,17 @@ reuse the plan without inheriting the earlier progress.
 
 ** Separating lifecycle decisions
 
-The [[file:../../lisp/terminal/emacsvox-eat-lifecycle.el][lifecycle library]] answers two questions. Is this still the
+The [[file:../../lisp/terminal/core/emacsvox-terminal-lifecycle.el][lifecycle library]] answers two questions. Is this still the
 same selection? Can this application return to the original prompt?
 Both decisions use ordinary Lisp data and an observation time.
 Activity calls the readers and applies the decisions. The scheduler
 still decides when to deliver feedback.
 
-- For a control, =emacsvox-eat--control-history= checks the old and
+- For a control, =emacsvox-terminal--control-history= checks the old and
   new displays, the previous control and the pending key. A change
   of process or size invalidates the key. A resize can leave a brief
   hint about the selection. It cannot preserve old coordinates.
-- After recognition, =emacsvox-eat--control-transition= determines
+- After recognition, =emacsvox-terminal--control-transition= determines
   whether to open, continue or leave the control. A redraw can change
   a CPU reading without restarting the wait for a selected process.
   Losing the highlight breaks that continuity. A control can own
@@ -229,14 +276,15 @@ bodies. The boundary tests also check the table of callbacks.
 
 The extra library makes the decisions independently testable. It
 also adds a dependency for activity. Lifecycle calls nine functions
-in screen, layout and prompt. The [[file:../../test/emacsvox-eat-boundary-tests.el][boundary tests]] reject a call to
-another EAT library or a direct clock read there. A fresh Emacs
-runs the [[file:../../test/emacsvox-eat-lifecycle-tests.el][transition tests]] with just the terminal directory added to
-its load path. From the project root, use Emacs 30.2 or later.
+in screen, layout and prompt. The [[file:../../test/terminal/emacsvox-terminal-boundary-tests.el][boundary tests]] restrict its dependencies
+and reject a direct clock read. Run the lifecycle check from the
+project root with Emacs 30.2 or later. It starts a clean Emacs
+with just the registered terminal directories on its load path.
 
 #+begin_src sh
-emacs -Q --batch -L lisp/terminal -l test/emacsvox-eat-lifecycle-tests.el \
-  -f ert-run-tests-batch-and-exit
+emacs -Q --batch -L test -l emacsvox-terminal-test-paths \
+  -l emacsvox-terminal-boundary-tests \
+  --eval "(ert-run-tests-batch-and-exit 'emacsvox-eat-standalone-lifecycle)"
 #+end_src
 
 A separate comparison held time fixed and replayed 3,500 combinations
@@ -246,7 +294,7 @@ selection, caller, pending actions, prompt and output with both source
 and compiled code. Ten prompt-only results carried an explicit empty
 output field. The speech code reads the same value either way.
 
-Two runs measured =emacsvox-eat--observe-activity= in Emacs 31.0.90.
+Two runs measured =emacsvox-terminal--observe-activity= in Emacs 31.0.90.
 Each alternated the compiled coordinators over 12 pairs of 1,600
 observations per display. After discarding two warm-up pairs, the
 median cost per observation rose by 0.33 to 0.57 microseconds for a
@@ -441,7 +489,7 @@ shell prompt. The package names were synthetic.
   the end of the row gave the same distinction. With a newline before
   the third line it was read, though the final percentage could repeat.
 
-The [[file:../../lisp/terminal/emacsvox-eat-render.el][main-screen collector]] now checks the previous status against the
+The [[file:../../lisp/terminal/output/emacsvox-terminal-render.el][main-screen collector]] now checks the previous status against the
 visible row at the output boundary. A plain percentage can identify
 that row only. Markers follow the first cell and the old right edge
 through partial writes. The new line can be shorter or longer than
@@ -480,7 +528,7 @@ prompt in all three layouts.
 
 ** Interactive Python and psql
 
-The [[file:../../lisp/terminal/emacsvox-eat-repl.el][new reader]] follows a visible launch and prompt. It shares the
+The [[file:../../lisp/terminal/readers/emacsvox-terminal-repl.el][new reader]] follows a visible launch and prompt. It shares the
 ordinary reply collectors, editing, pager and speech policy. The
 [[file:../manual/chapters/eat.org::*Work at a Python or psql prompt][manual exercises]] use the same prompts as these checks.
 
@@ -556,7 +604,7 @@ the selection on entry, arrows, Home, End and page movement. Leave
 the display idle and let the selected job finish. Check ~C-e q b~
 against the new selection and ~q~ against the returning prompt.
 
-The [[file:../../test/emacsvox-eat-htop-tests.el][replays]] and live checks exposed problems with timing, tree view
+The [[file:../../test/terminal/readers/emacsvox-terminal-process-viewer-tests.el][replays]] and live checks exposed problems with timing, tree view
 and returning from review.
 
 - With a refresh every 100 ms, ten of 88 moves were silent in an
@@ -602,7 +650,7 @@ were 9.7 to 10.3 ms for typing and 69.9 to 70.6 ms for Left.
 
 ** Checks after adding htop
 
-All 726 original EAT test names remain. The [[file:../../test/emacsvox-eat-tests.el][suite entry point]]
+All 726 original EAT test names remain. The [[file:../../test/terminal/adapters/eat/emacsvox-eat-tests.el][suite entry point]]
 loads 18 focused suites and the standalone readers. Running each
 focused suite in its own Emacs caught a missing dependency on line
 navigation. All 721 batch cases now pass independently. With 24
@@ -629,14 +677,14 @@ named =alpha=. The cursor stayed on the command line while the
 highlight moved. The Copy dialogue left a highlight visible behind
 it. A test reader for these directories passed 107 checks across
 ordinary EAT, tmux and GNU Screen, including horizontal splits.
-The [[file:../../test/emacsvox-eat-lifecycle-tests.el][panel and dialogue test]] retains the transitions. The file panels,
+The [[file:../../test/terminal/core/emacsvox-terminal-lifecycle-tests.el][panel and dialogue test]] retains the transitions. The file panels,
 dialogue, menu and viewer belong to one application. The shell
 remains its caller.
 
-The [[file:../../lisp/terminal/emacsvox-eat-mc.el][file reader]] now uses visible headings, borders and a single
-highlight. The [[file:../../lisp/terminal/emacsvox-eat-mc-dialogue.el][dialogue reader]] checks the question and focused
+The [[file:../../lisp/terminal/readers/emacsvox-terminal-midnight-commander.el][file reader]] now uses visible headings, borders and a single
+highlight. The [[file:../../lisp/terminal/readers/emacsvox-terminal-midnight-commander-dialogue.el][dialogue reader]] checks the question and focused
 control before the selection behind them. Both use the screen
-library. One entry in the [[file:../../lisp/terminal/emacsvox-eat-activity.el][reader table]] connects these views to
+library. One entry in the [[file:../../lisp/terminal/interaction/emacsvox-terminal-registry.el][reader table]] connects these views to
 automatic speech and active review. The [[file:../terminal-modularisation-plan.org::*Adding a reader][control contract]] gained
 three optional behaviours.
 
@@ -649,7 +697,7 @@ three optional behaviours.
   A different intervening command invalidates that evidence.
 
 Scheduling, delivery and review use the same operations for all
-controls. The [[file:../../test/emacsvox-eat-mc-tests.el][replays]] exercise the same keys with complete,
+controls. The [[file:../../test/terminal/readers/emacsvox-terminal-midnight-commander-tests.el][replays]] exercise the same keys with complete,
 ambiguous and partial displays. To repeat the graphical checks, use
 a disposable pair of directories with an identical text filename in
 each. Include a subdirectory, a link, two long names with the same
@@ -739,16 +787,16 @@ same input, feedback and review path as Vim. The comparison covers
 | Lines in the two Nano libraries | 0 | 525 |
 | Lines in shared editor libraries | 246 | 427 |
 
-The [[file:../../lisp/terminal/emacsvox-eat-editor-text.el][text comparisons]] distinguish cell columns from string offsets,
+The [[file:../../lisp/terminal/readers/editors/emacsvox-terminal-editor-text.el][text comparisons]] distinguish cell columns from string offsets,
 remove a verified number margin and compare insertion, indentation,
-deletion, joins, splits and scrolling. The [[file:../../lisp/terminal/emacsvox-eat-editor.el][editor driver]] shares the
+deletion, joins, splits and scrolling. The [[file:../../lisp/terminal/readers/editors/emacsvox-terminal-editor.el][editor driver]] shares the
 existing timers and presents results in order through the usual
 speech and edit preferences. Both editors can follow a single
-highlight during replacement. The [[file:../../test/emacsvox-eat-boundary-tests.el][boundary tests]] check deferred
+highlight during replacement. The [[file:../../test/terminal/emacsvox-terminal-boundary-tests.el][boundary tests]] check deferred
 loading, callback arguments, dependency cycles and ownership of state.
 
-The [[file:../../lisp/terminal/emacsvox-eat-nano-display.el][display reader]] identifies the title, document and footer. The
-[[file:../../lisp/terminal/emacsvox-eat-nano.el][command interpreter]] holds one buffer-local value for input awaiting
+The [[file:../../lisp/terminal/readers/editors/emacsvox-terminal-nano-display.el][display reader]] identifies the title, document and footer. The
+[[file:../../lisp/terminal/readers/editors/emacsvox-terminal-nano.el][command interpreter]] holds one buffer-local value for input awaiting
 a visible result. It needs no new timer, shell query or multiplexer
 command. The input adapter checks the profile's extra key list.
 Vim takes physical Escape and the word arrows. Nano takes the word
@@ -758,9 +806,9 @@ registering the reader.
 
 ** Checks after adding Nano
 
-The [[file:../../test/emacsvox-eat-nano-tests.el][terminal replays]] cover typing preferences, a scroll during Return,
+The [[file:../../test/terminal/readers/editors/emacsvox-terminal-nano-tests.el][terminal replays]] cover typing preferences, a scroll during Return,
 search, repeated matches, write prompts, cancellation, help and
-switches between Vim, Nano and a shell. The [[file:../../test/emacsvox-eat-reader-tests.el][display tests]] cover
+switches between Vim, Nano and a shell. The [[file:../../test/terminal/readers/emacsvox-terminal-reader-tests.el][display tests]] cover
 short titles, wide cells, delayed text, a highlighted number and
 ambiguous matches.
 
@@ -772,7 +820,7 @@ in ordinary EAT, tmux and GNU Screen.
 
 In GNU Screen, the first shell command after leaving Nano could
 stay silent. Scrolling sometimes erased spaces from a blank row
-or the end of a line left by the editor. The [[file:../../lisp/terminal/emacsvox-eat-shell.el][shell reader]] retries
+or the end of a line left by the editor. The [[file:../../lisp/terminal/output/emacsvox-terminal-shell.el][shell reader]] retries
 alignment without trailing spaces when an exact comparison fails.
 At least one nonblank row of history must survive this comparison.
 If all surviving text has lost padding, the submitted command must
@@ -824,27 +872,27 @@ grew by 310 lines. The collector now handles fewer decisions.
 | Lines in the main screen collector | 1,280 | 698 |
 | Buffer-local variables in that collector | 29 | 16 |
 
-The [[file:../../lisp/terminal/emacsvox-eat-mux.el][multiplexer reader]] routes a delivered prefix, checks its window
+The [[file:../../lisp/terminal/mux/emacsvox-terminal-mux.el][multiplexer reader]] routes a delivered prefix, checks its window
 path and asks the appropriate reader to interpret the next key.
 Interaction owns the pending request. The reader can report when to
 wait or what a completed redraw means. It has no timer of its own.
 Interaction, decision and review previously referred to 13 distinct
-functions in the two program libraries. The [[file:../../test/emacsvox-eat-boundary-tests.el][boundary tests]] check
+functions in the two program libraries. The [[file:../../test/terminal/emacsvox-terminal-boundary-tests.el][boundary tests]] check
 calls and function references, including the one previously used to
 format a GNU Screen help row in review.
 
-The [[file:../../lisp/terminal/emacsvox-eat-render.el][collector]] still decides which output is new. Three libraries took
+The [[file:../../lisp/terminal/output/emacsvox-terminal-render.el][collector]] still decides which output is new. Three libraries took
 over 13 buffer-local variables. Seven track marked prompts, three
-track paste echoes and three track progress rows. The [[file:../../test/emacsvox-eat-observer-tests.el][buffer tests]]
+track paste echoes and three track progress rows. The [[file:../../test/terminal/output/emacsvox-terminal-observer-tests.el][buffer tests]]
 repaint a prompt at the same position, cancel a partial paste, replace
 the display and overwrite a percentage. Each library can report what
 it found without moving the collector's marker. The ownership check
 now includes direct calls to =set-marker=. It cannot detect every
 change through an alias.
 
-The [[file:../../lisp/terminal/emacsvox-eat-layout.el][layout library]] describes the selected pane and the whole layout
-from display data. The [[file:../../lisp/terminal/emacsvox-eat-output.el][output library]] applies the limits for explicit
-review. The [[file:../../test/emacsvox-eat-reader-tests.el][standalone examples]] distinguish blank, covered and uncertain
+The [[file:../../lisp/terminal/mux/emacsvox-terminal-navigation.el][navigation library]] describes the selected pane and the whole layout
+from display data. The [[file:../../lisp/terminal/output/emacsvox-terminal-output.el][output library]] applies the limits for explicit
+review. The [[file:../../test/terminal/readers/emacsvox-terminal-reader-tests.el][standalone examples]] distinguish blank, covered and uncertain
 panes. A known pane excludes adjacent content and the status bar.
 Loading these readers leaves the EAT commands and keymap unloaded.
 The [[*Vterm with its own keys and speech][Vterm trial]] used this separation for active and layout review.
@@ -905,8 +953,8 @@ mode. Use the following keys. Each ~C-b~ goes to tmux.
 4. ~C-b [~, Up, ~q~, ~C-b z~ twice, ~C-b c~, ~C-b p~, ~C-b n~, ~C-b 0~.
 
 For each display, supply the delivered action, previous layout and
-current views to =emacsvox-eat--mux-view=. Compare the resulting
-control, text and intended cue from =emacsvox-eat--mux-feedback=.
+current views to =emacsvox-terminal--mux-view=. Compare the resulting
+control, text and intended cue from =emacsvox-terminal--mux-feedback=.
 This first comparison bypassed the terminal's own bindings, timers
 and speech. It left both integrations unchanged.
 
@@ -940,8 +988,8 @@ After =vterm--redraw=, the adapter read the terminal rows at the end
 of the buffer, excluding scrollback and the final newline. It used
 cursor visibility, cell coordinates and the styles of rendered text.
 A wide character occupied two columns. The adapter kept the last
-layout and delivered request for =emacsvox-eat--mux-view= and
-=emacsvox-eat--mux-feedback=. The trial allowed 67 ms of quiet after
+layout and delivered request for =emacsvox-terminal--mux-view= and
+=emacsvox-terminal--mux-feedback=. The trial allowed 67 ms of quiet after
 a redraw, or 155 ms for a command with no redraw. These timings only
 describe the test.
 
@@ -1022,7 +1070,7 @@ fix applies in normal Vterm.
 
 ** Vterm with the shared collector
 
-The [[file:../../test/emacsvox-vterm-native.el][batch experiment]] uses Vterm 20260914.1641 and a separately built
+The [[file:../../test/terminal/adapters/vterm/emacsvox-vterm-native.el][batch experiment]] uses Vterm 20260914.1641 and a separately built
 module linked to libvterm 0.3.3. It runs without EAT or Ghostel loaded.
 The replays drive the native grid, filter and keymap, with a pipe in
 place of the shell. One additional test runs a real Vterm shell. The
@@ -1039,7 +1087,7 @@ Three observations affected the design.
   same Emacs. Each test removes its temporary advice on exit.
 - Replacing the prompt row after =clear= moved the marker back to
   the beginning and repeated the prompt. Ghostel's line mode can
-  replace rows too. The [[file:../../lisp/terminal/emacsvox-eat-render.el][shared collector]] now checks the marker,
+  replace rows too. The [[file:../../lisp/terminal/output/emacsvox-terminal-render.el][shared collector]] now checks the marker,
   position and a fingerprint of up to 512 preceding characters.
   It also releases the ordinary output boundary only on entry to an
   alternate display. Clearing it on every repaint lost progress and
@@ -1118,8 +1166,8 @@ Each value is the median of the six process medians.
 
 Capture and comparison used the same 80 by 24 display with 1,288
 visible characters. Fill the scrollback with 55 letters per line.
-Call =emacsvox-eat--screen-diff= on the original snapshot and each
-new =emacsvox-eat--capture-screen= result.
+Call =emacsvox-terminal--screen-diff= on the original snapshot and each
+new =emacsvox-terminal--capture-screen= result.
 
 For input, use =emacsvox-eat-test--replay= with a 160 by 6 display.
 Type =x= at an empty prompt or start after 101 copies of =a= and

@@ -315,22 +315,22 @@ Node: Speech And Settings Terms770606
 Node: Copyright772448
 Node: Acknowledgments773031
 Node: Developer Guide774057
-Node: Documentation Maintenance776818
-Node: Speech Server Protocols782532
-Ref: Testing A Direct Legacy Server793750
-Ref: Commands That Queue Output794309
-Ref: Commands That Set State797541
-Node: Integration Maintenance800012
-Ref: Background startup ownership and failure recovery810952
-Ref: Supported Emacs versions814105
-Ref: Native Windows builds817342
-Ref: Offline Windows development bundle819558
-Ref: Public Windows installer previews828579
-Ref: Remote preview validation831643
-Ref: Internal ownership and renderer tests856541
-Ref: Upstream contract layers860152
-Node: Authoring Sound Packs890402
-Node: Concept Index894575
+Node: Documentation Maintenance777529
+Node: Speech Server Protocols783634
+Ref: Testing A Direct Legacy Server794852
+Ref: Commands That Queue Output795411
+Ref: Commands That Set State798643
+Node: Integration Maintenance801114
+Ref: Background startup ownership and failure recovery812054
+Ref: Supported Emacs versions815207
+Ref: Native Windows builds818444
+Ref: Offline Windows development bundle820660
+Ref: Public Windows installer previews829681
+Ref: Remote preview validation832745
+Ref: Internal ownership and renderer tests857643
+Ref: Upstream contract layers861254
+Node: Authoring Sound Packs891504
+Node: Concept Index895677
 
 End Tag Table
 

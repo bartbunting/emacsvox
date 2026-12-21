@@ -121,14 +121,13 @@ in all four cases, so the results show no clear change in cost.
 
 * How the integration works
 
-The [[file:../../lisp/terminal/emacsvox-ghostel.el][Ghostel adapter]] and its [[file:../../lisp/terminal/emacsvox-ghostel-display.el][display reader]] translate terminal events and
+The [[file:../../lisp/terminal/adapters/ghostel/emacsvox-ghostel.el][Ghostel adapter]] and its [[file:../../lisp/terminal/adapters/ghostel/emacsvox-ghostel-display.el][display reader]] translate terminal events and
 rendered cells into the same observations that EAT supplies. The
-shared libraries keep their =emacsvox-eat-= names, the existing
-presentation rules and one owner for each piece of session state.
-Ghostel can use them without loading the EAT package or installing
-EAT's mode hooks. Only the adapter knows how Ghostel sends keys or
-represents a redraw. The [[file:terminal-modularisation.org][terminal modularisation notes]] cover the
-earlier work on the application readers.
+shared libraries use =emacsvox-terminal-= names. Existing commands
+and saved settings keep their public names. Ghostel can use them
+without loading the EAT package or its adapter. The [[file:../../lisp/terminal/adapters/ghostel/emacsvox-ghostel-input.el][input adapter]]
+handles key delivery. The [[file:../terminal-modularisation-plan.org::*Finding a terminal library][library guide]] covers shared output,
+application readers and review.
 
 - The terminal sends each key once. The reader relates the key to
   the visible result. This supports history, completion and movement
@@ -207,7 +206,7 @@ parses OSC 9;4 progress and OSC 7501 program status. A test listener
 received an ordinary OSC 777 notification. Once OSC 7501 reporting
 began, Ghostel suppressed a duplicate notice and competing OSC 9;4
 progress. The adapter keeps a child task's question available while
-its parent reports progress. The [[file:../../lisp/terminal/emacsvox-eat-program.el][shared reader]] combines that report
+its parent reports progress. The [[file:../../lisp/terminal/output/emacsvox-terminal-program.el][shared reader]] combines that report
 with visible progress, questions and the shell's result. It keeps
 one task for the active display. A visible question can replace a
 generic request for input. The program's message remains available
@@ -232,7 +231,7 @@ stayed silent.
 In all six sessions a second command left “10%” above “Done” as the
 prompt returned. With progress off, speech gave “Done” and the prompt
 once. With Milestones it also gave the percentage once. The
-[[file:../../test/emacsvox-eat-shell-tests.el][shell replays]] cover both settings.
+[[file:../../test/terminal/output/emacsvox-terminal-shell-tests.el][shell replays]] cover both settings.
 
 In direct Ghostel, a program reported “Working” and printed
 “Downloading 15%”. Speech gave “Downloading, 15 percent”. The next
@@ -258,7 +257,7 @@ pending result and discards outstanding percentages or questions.
 
 ** Following process lists
 
-The same [[file:../../lisp/terminal/emacsvox-eat-htop.el][process table code]] read Linux =top= from procps 4.0.4 and
+The same [[file:../../lisp/terminal/readers/emacsvox-terminal-process-viewer.el][process table code]] read Linux =top= from procps 4.0.4 and
 =htop= 3.4.1 in both terminals. In =top= the first process follows
 the scroll position. In =htop= the highlight identifies the selected
 process. Neither reader needs access to the process table on the host.
@@ -303,7 +302,7 @@ to the limit of 1,024. The clock disappeared and the list emptied
 even though the jobs were still running. Repeating the same keys
 without the PID filter kept the count at eight.
 
-The [[file:../../test/emacsvox-eat-htop-tests.el][process replays]] also cover a refresh that arrived before Down
+The [[file:../../test/terminal/readers/emacsvox-terminal-process-viewer-tests.el][process replays]] also cover a refresh that arrived before Down
 but settled afterwards. Speech waits for a newer observation. The
 character mode checks used ~c~ in =top= to display the command line.
 ~C-e q b~ then read the same visible arguments in live and frozen
@@ -321,7 +320,7 @@ from the running list, returned to the bottom pane and scrolled again.
 
 ** Replaying application screens
 
-The [[file:../../test/emacsvox-terminal-scenarios.el][shared suite]] sends synthetic application output through each
+The [[file:../../test/terminal/emacsvox-terminal-scenarios.el][shared suite]] sends synthetic application output through each
 terminal's renderer. It checks speech, cues, silence and the bytes sent back
 by the emulator. Sixteen scenarios give 53 replays per terminal. They
 use no running shell or multiplexer. The [[file:../terminal-modularisation-plan.org::*Attaching a terminal][adapter notes]] explain how
@@ -329,7 +328,7 @@ to add a scenario.
 
 - Directly, in tmux and in GNU Screen, check =clear=, Tab and history,
   a finder, a pager, paste, =top=, progress, wrapped output and the
-  [[file:../../test/emacsvox-terminal-sample.el][sample reader]]. Interrupt a pending selection with a resize or a stop
+  [[file:../../test/terminal/readers/emacsvox-terminal-sample.el][sample reader]]. Interrupt a pending selection with a resize or a stop
   command. Only the next arrow should speak.
 - Open a split session in each multiplexer. Check for one opening
   announcement and cue whether the captions arrive immediately or
@@ -384,13 +383,13 @@ and balance of speech and cues.
 An earlier comparison ran four additional EAT scenarios through
 Ghostel's native renderer. The 17 cases covered these interactions.
 
-- The [[file:../../test/emacsvox-eat-control-tests.el][finder and mixer scenarios]] check filtering and selecting an fzf
+- The [[file:../../test/terminal/readers/emacsvox-terminal-control-tests.el][finder and mixer scenarios]] check filtering and selecting an fzf
   match, excluding preview changes, moving between channels, adjusting
   volume and toggling mute. They exercise separate left and right
   levels without accessing an audio device.
-- The [[file:../../test/emacsvox-eat-htop-tests.el][htop scenario]] checks the process name, PID, CPU and memory on
+- The [[file:../../test/terminal/readers/emacsvox-terminal-process-viewer-tests.el][htop scenario]] checks the process name, PID, CPU and memory on
   movement and the visible arguments on explicit review.
-- The [[file:../../test/emacsvox-eat-mc-tests.el][Midnight Commander scenario]] changes panels with the same filename
+- The [[file:../../test/terminal/readers/emacsvox-terminal-midnight-commander-tests.el][Midnight Commander scenario]] changes panels with the same filename
   selected, then checks the details of a link and its target.
 
 For the earlier comparison, a temporary runner replaced the terminal in
@@ -418,8 +417,8 @@ remote program handles its input.
 
 ** Checks for a Ghostel upgrade
 
-Run the [[file:../../test/emacsvox-ghostel-tests.el][ordinary adapter tests]] with the unit suite. They use neither
-terminal package. To compare the [[file:../../test/emacsvox-ghostel-native.el][native tests]] with EAT, prepare the
+Run the [[file:../../test/terminal/adapters/ghostel/emacsvox-ghostel-tests.el][ordinary adapter tests]] with the unit suite. They use neither
+terminal package. To compare the [[file:../../test/terminal/adapters/ghostel/emacsvox-ghostel-native.el][native tests]] with EAT, prepare the
 pinned dependencies with =make test-deps= and build current byte-code.
 Set =GHOSTEL_DIR= to the directory containing =ghostel.el= and its
 installed native module, then run this from the repository root.
@@ -441,7 +440,7 @@ hidden cursor, review, resize, line mode and buffer reuse. They also
 cover a simultaneous question and report, both status protocols,
 child tasks and acknowledgement of results.
 
-The [[file:../../test/emacsvox-terminal-test-support.el][process test]] runs three short commands in the same buffer. EAT
+The [[file:../../test/terminal/emacsvox-terminal-test-support.el][process test]] runs three short commands in the same buffer. EAT
 and both Ghostel backends submitted the final line before reporting
 exit codes 7, 0 and 143. Only zero gave the normal closing cue. The
 native pipe closes normally in all three cases. The exit event carries
@@ -475,7 +474,7 @@ shell commands and program reports. The public cursor and alternate
 screen queries handle a missing grid. Emacs identifies the native
 event pipe by its process type.
 
-The [[file:../../test/emacsvox-ghostel-native.el][upgrade check]] covers ten private functions and fifteen buffer-local
+The [[file:../../test/terminal/adapters/ghostel/emacsvox-ghostel-native.el][upgrade check]] covers ten private functions and fifteen buffer-local
 variables in the two adapter files. It compares function arguments
 before installing advice, checks the scope of state and flags new
 dependencies. A matching signature cannot tell whether a callback now

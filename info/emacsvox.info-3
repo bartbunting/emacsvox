@@ -3118,24 +3118,39 @@ of Emacsvox it serves.
    • ‘speech/’ connects to speech engines and handles transport.
    • ‘voices/’ defines logical voices.
    • ‘ui/’ contains settings menus and editors.
-   • ‘integrations/’ adapts packages for speech.
+   • ‘integrations/’ adapts packages for speech, including Vterm and
+     Term.
+   • ‘terminal/’ provides the shared readers and speech controls for EAT
+     and Ghostel.
 
-   Use the existing file names, features and commands to load a module.
+   In ‘lisp/terminal/’, start with ‘adapters/eat/’ or
+‘adapters/ghostel/’ for package hooks, display access and key delivery.
+For a program running inside either terminal, start with ‘readers/’ or,
+for Vim and Nano, ‘readers/editors/’.  The ‘mux/’ libraries identify the
+active pane and interpret tmux and GNU Screen controls.  Tests follow
+the same layout in ‘test/terminal/’.
+
+   Shared libraries use the ‘emacsvox-terminal-’ prefix.  The existing
+commands and options retain their public names, including those that
+begin with ‘emacsvox-eat-’.
 
    When adding a module, use its owning directory and update
-‘lisp/Makefile’.  That file remains the compilation and dependency
+‘lisp/Makefile’.  Keep it as the single compilation and dependency
 inventory.  The data-only ‘etc/lisp-directories’ declares the
 directories used by bootstrap, builds, autoload discovery and
-distribution checks; do not add a recursive scan or a second module
-list.  Keep optional Muggles targets separate from the ordinary compiled
+distribution checks.  List every directory that supplies Lisp files.  A
+parent such as ‘terminal/adapters/’ can group directories without
+supplying files itself.
+
+   Keep optional Muggles targets separate from the ordinary compiled
 inventory.  The source template remains ‘lisp/.skeleton.el’.
 
    After changing source locations, rebuild with ‘make bytecode-rebuild’
 and run ‘make bytecode-check’ before starting a fresh Emacs.  The
-rebuild removes owned obsolete byte-code; copying new sources over old
-compiled files is insufficient.  A directory does not establish an
-independent dependency layer: preserve feature names, initialisation
-order and deferred integration loading.
+rebuild removes obsolete byte-code.  Copying sources over old compiled
+files can leave obsolete libraries on the load path.  Preserve public
+feature names, initialisation order and deferred integration loading
+across moves.
 
 * Menu:
 
@@ -3178,6 +3193,13 @@ installed ‘emacsvox-reference.info’ manual.  The audit tool
 ‘etc/aural-presentation-reference.org’.  Leave these generated files to
 their tools.  Selected historical chapters form a separate manual,
 ‘emacsvox-heritage.info’.
+
+   When you rename a documented library, preserve its Info and HTML
+bookmarks in ‘etc/docs-reference-aliases.txt’.  On one line, list the
+former node name and its new destination, separated by a space.  If a
+section has split, list the other destinations on the same line.  Use
+current node names for all destinations.  The generator checks them and
+adds links to the related sections.
 
 21.1.2 Use the fast authoring workflow
 --------------------------------------

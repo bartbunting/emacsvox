@@ -29,16 +29,16 @@ automated evidence from listening still to do. The [[*Editing in GNU nano][Nano 
 shows which editing behaviour transfers from Vim.
 
 The [[file:terminal-modularisation-plan.org][terminal modularisation plan]] and [[file:evidence/terminal-modularisation.org][implementation report]] describe
-how the readers share timing, speech and review. The terminal libraries
-live in =lisp/terminal/=.
+how the readers share timing, speech and review. The [[file:terminal-modularisation-plan.org::*Finding a terminal library][library guide]]
+separates adapter hooks, shared screen data and application readers.
 
 ** First experiment
 
-The [[file:../lisp/terminal/emacsvox-eat-capture.el][EAT adapter]] keeps the redacted outer display and the active view
+The [[file:../lisp/terminal/screen/emacsvox-terminal-capture.el][capture library]] keeps the redacted outer display and the active view
 together. A change to the clock on a status line leaves the action
 pending. A confirmed window change cancels it.
 
-The [[file:../lisp/terminal/emacsvox-eat-pager.el][pager]] uses the same document rows for opening a file, changing
+The [[file:../lisp/terminal/readers/emacsvox-terminal-pager.el][pager]] uses the same document rows for opening a file, changing
 pages and scrolling by one line. It compares the result with the
 display at the key press, even when the prompt disappears between
 updates. Enter and Down both request one line at the navigation
@@ -67,7 +67,7 @@ check for two distinct matching document rows at the start and the
 return of the navigation prompt in the same area. New input or expiry
 ends this check. A match restores navigation without replaying the key.
 
-The [[file:../test/emacsvox-eat-tests.el][replays]] give one complete page in all four timing cases.
+The [[file:../test/terminal/adapters/eat/emacsvox-eat-tests.el][replays]] give one complete page in all four timing cases.
 The original [[file:evidence/eat-audit.org::*Shell and pager comparisons][shell and pager comparisons]] used a single window.
 That version withheld pages on detecting a split. Subsequent work
 isolates the active pane before comparing document rows. An unmarked
@@ -81,10 +81,10 @@ A shell, a pager and an editor can all occupy the same alternate screen
 in succession inside tmux. Opening a pager directly can switch screens.
 The screen alone cannot identify what you are doing.
 
-In the original prototype, [[file:../lisp/terminal/emacsvox-eat-input.el][input handling]] looked for a direct =less= command.
-[[file:../lisp/terminal/emacsvox-eat-pager.el][Page recognition]] checked the command again and expected a status bar when
-the previous display was already alternate. [[file:../lisp/terminal/emacsvox-eat-focus.el][Arrow handling]] independently
-expected the pager prompt on the last terminal row. [[file:../lisp/terminal/emacsvox-eat-core.el][Core]] remembered the
+In the original prototype, [[file:../lisp/terminal/adapters/eat/emacsvox-eat-input.el][input handling]] looked for a direct =less= command.
+[[file:../lisp/terminal/readers/emacsvox-terminal-pager.el][Page recognition]] checked the command again and expected a status bar when
+the previous display was already alternate. [[file:../lisp/terminal/screen/emacsvox-terminal-focus.el][Arrow handling]] independently
+expected the pager prompt on the last terminal row. [[file:../lisp/terminal/emacsvox-terminal.el][Core]] remembered the
 pager and arranged for the first page to follow the screen announcement.
 
 Three synthetic replays used the same four document rows in semi-character
@@ -162,7 +162,7 @@ slower redraw.
 
 ** Give applications one view of the active area
 
-The [[file:../lisp/terminal/emacsvox-eat-layout.el][layout code]] works from the redacted screen. It keeps the complete
+The [[file:../lisp/terminal/mux/emacsvox-terminal-layout.el][layout code]] works from the redacted screen. It keeps the complete
 display for explicit review and identifies the part receiving input.
 
 - *Ordinary EAT.* Start with the visible terminal display. Preserve the
@@ -180,7 +180,7 @@ half-open bounds in rows and display columns. Repeatedly narrow the
 view at complete borders and adjacent status lines. Refuse an invalid
 cut through a wide cell, an ambiguous shared caption or more than eight
 layers. A recognised outer status line can remain in the view. Use
-=emacsvox-eat--application-area= to exclude it from the application.
+=emacsvox-terminal--application-area= to exclude it from the application.
 Vim's own splits and status lines belong inside these bounds.
 
 In a numbered tmux window, a hidden cursor can land on the vertical
@@ -226,7 +226,7 @@ with the application that owns the keys.
 
 ** Follow tmux controls while they own input
 
-The [[file:../lisp/terminal/emacsvox-eat-tmux.el][tmux reader]] uses the displayed result and the last key EAT sent.
+The [[file:../lisp/terminal/mux/emacsvox-terminal-tmux.el][tmux reader]] uses the displayed result and the last key EAT sent.
 It never connects to a tmux server. The default prefix and a delivered
 key can identify an expected interaction. A complete question can also
 identify itself in the row occupied by a numbered status bar. Require
@@ -265,7 +265,7 @@ on fresh input, interruption or a change of context. See the
 
 ** Follow controls in a GNU Screen region
 
-The [[file:../lisp/terminal/emacsvox-eat-gnu-screen.el][Screen reader]] shares delivered key tracking, interruption, field
+The [[file:../lisp/terminal/mux/emacsvox-terminal-gnu-screen.el][Screen reader]] shares delivered key tracking, interruption, field
 editing and the settling timer with tmux. A recognised outer window
 can contain another multiplexer. Keep its number and bounds through
 a covered caption. Discard a pending action when focus, generation or
@@ -306,7 +306,7 @@ See the [[file:evidence/eat-screen-commands.org][Screen command checks]] for the
 
 Each program identifies its copy view and interprets its own movement,
 marking and search keys. Keep the cursor in the original pane or region
-after an opening message disappears. Give the [[file:../lisp/terminal/emacsvox-eat-focus.el][shared movement reader]]
+after an opening message disappears. Give the [[file:../lisp/terminal/screen/emacsvox-terminal-focus.el][shared movement reader]]
 the visible line, column and unit to read. A forward word in Emacs
 ends after the word. A vi end motion lands on its final character.
 Use the standard character reader for a single character.
@@ -406,10 +406,10 @@ recognise a complete result and what ends the interaction. Turning a page
 completes one action. The pager remains active for the next. Keep the
 interface private while testing these choices.
 
-The [[file:../lisp/terminal/emacsvox-eat-activity.el][reader table]] connects the [[file:../lisp/terminal/emacsvox-eat-repl.el][interpreter]], [[file:../lisp/terminal/emacsvox-eat-pager.el][pager]], [[file:../lisp/terminal/emacsvox-eat-finder.el][finder]], [[file:../lisp/terminal/emacsvox-eat-mixer.el][mixer]],
-[[file:../lisp/terminal/emacsvox-eat-htop.el][process list]], [[file:../lisp/terminal/emacsvox-eat-mc.el][file manager]], [[file:../lisp/terminal/emacsvox-eat-dialogue.el][dialogue]] and [[file:../lisp/terminal/emacsvox-eat-patch.el][Git staging]] readers to the
+The [[file:../lisp/terminal/interaction/emacsvox-terminal-registry.el][reader table]] connects the [[file:../lisp/terminal/readers/emacsvox-terminal-repl.el][interpreter]], [[file:../lisp/terminal/readers/emacsvox-terminal-pager.el][pager]], [[file:../lisp/terminal/readers/emacsvox-terminal-finder.el][finder]], [[file:../lisp/terminal/readers/emacsvox-terminal-mixer.el][mixer]],
+[[file:../lisp/terminal/readers/emacsvox-terminal-process-viewer.el][process list]], [[file:../lisp/terminal/readers/emacsvox-terminal-midnight-commander.el][file manager]], [[file:../lisp/terminal/readers/emacsvox-terminal-dialogue.el][dialogue]] and [[file:../lisp/terminal/readers/emacsvox-terminal-git-patch.el][Git staging]] readers to the
 same input and review operations. Vim and Nano share the
-[[file:../lisp/terminal/emacsvox-eat-editor.el][editor driver]]. Each interprets its own keys and prompts.
+[[file:../lisp/terminal/readers/editors/emacsvox-terminal-editor.el][editor driver]]. Each interprets its own keys and prompts.
 
 The opening command can still produce a shell error. A query in
 =psql= can open a pager. Once the page is confirmed, a page turn
@@ -418,10 +418,10 @@ keeps the calling field and checks for its return in the same area.
 This works even if you press the next key before the first page is
 spoken. See [[file:terminal-modularisation-plan.org::*Adding a reader][adding a reader]] for the private interfaces and checks.
 
-The [[file:../lisp/terminal/emacsvox-eat-scheduler.el][scheduler]] collects changes. The [[file:../lisp/terminal/emacsvox-eat-clock.el][timer checks]] reject a callback
+The [[file:../lisp/terminal/core/emacsvox-terminal-scheduler.el][scheduler]] collects changes. The [[file:../lisp/terminal/core/emacsvox-terminal-clock.el][timer checks]] reject a callback
 if its timer has been replaced or the frame or its speech endpoint
-has changed. The [[file:../lisp/terminal/emacsvox-eat-decision.el][decision code]] orders results for [[file:../lisp/terminal/emacsvox-eat-presentation.el][presentation]]. The
-[[file:../lisp/terminal/emacsvox-eat-review.el][review commands]] use the same active area. Frozen review keeps the bounds
+has changed. The [[file:../lisp/terminal/interaction/emacsvox-terminal-decision.el][decision code]] orders results for [[file:../lisp/terminal/speech/emacsvox-terminal-presentation.el][presentation]]. The
+[[file:../lisp/terminal/review/emacsvox-terminal-review.el][review commands]] use the same active area. [[file:../lisp/terminal/review/emacsvox-terminal-review-mode.el][Frozen review]] keeps the bounds
 and result captured when you opened it.
 
 To add an interaction, first specify the evidence that distinguishes
@@ -660,7 +660,7 @@ name and the wording of the warning play no part in detecting a question.
 
 ** Interactive Python and psql
 
-The [[file:../lisp/terminal/emacsvox-eat-repl.el][interpreter reader]] checks a simple [[https://docs.python.org/3/tutorial/interpreter.html][Python]] or [[https://www.postgresql.org/docs/18/app-psql.html][psql]] command and a
+The [[file:../lisp/terminal/readers/emacsvox-terminal-repl.el][interpreter reader]] checks a simple [[https://docs.python.org/3/tutorial/interpreter.html][Python]] or [[https://www.postgresql.org/docs/18/app-psql.html][psql]] command and a
 matching field at the visible cursor. Use the full command echo even
 if it arrives after Return. A filename can turn what looked like an
 interactive launch into a script. A matching row printed in the middle
@@ -726,7 +726,7 @@ application again.
 
 * Vim as a test of the design
 
-Keep [[file:../lisp/terminal/emacsvox-eat-vim.el][Vim's command interpreter]] behind the [[file:manual/chapters/eat.org::*Vim in EAT][Vim profile]]. A single screen comparison
+Keep [[file:../lisp/terminal/readers/editors/emacsvox-terminal-vim.el][Vim's command interpreter]] behind the [[file:manual/chapters/eat.org::*Vim in EAT][Vim profile]]. A single screen comparison
 cannot reconstruct a command such as =3dd=. Vim tracks keys, mode evidence,
 selection anchors, partial replies and timeouts.
 
@@ -833,7 +833,7 @@ it ran. Never infer a shell result from the expiry of a timer.
 
 * Adjustable controls in an audio mixer
 
-The [[file:../lisp/terminal/emacsvox-eat-mixer.el][mixer recogniser]] matches the English item header, the bracketed
+The [[file:../lisp/terminal/readers/emacsvox-terminal-mixer.el][mixer recogniser]] matches the English item header, the bracketed
 control name and the value or switch in its column. It can wait for
 the label and slider to agree across updates.
 
@@ -894,7 +894,7 @@ remains ordinary output. Read the counts and first visible process
 on entry. If the count is zero, read just the counts. Wait for a
 partially drawn first row even if the next process is visible.
 
-The [[file:../lisp/terminal/emacsvox-eat-htop.el][two process readers]] share column measurements, spoken fields and
+The [[file:../lisp/terminal/readers/emacsvox-terminal-process-viewer.el][two process readers]] share column measurements, spoken fields and
 explicit review of visible arguments. Each defines its own evidence
 for movement. In =top=, a scroll can bring the same PID back to the
 first row as the table sorts. Read that row once after a delivered
@@ -934,7 +934,7 @@ the file just marked or unmarked before the new selection. ~C-e q b~
 adds the visible link target, marked total and command field.
 Use only what the terminal displays. A path can be remote.
 
-Check for [[file:../lisp/terminal/emacsvox-eat-mc-dialogue.el][a dialogue or menu]] before reading a file behind it. Read
+Check for [[file:../lisp/terminal/readers/emacsvox-terminal-midnight-commander-dialogue.el][a dialogue or menu]] before reading a file behind it. Read
 the question and focused control together, then follow focus. A
 pull-down in a short pane can cover the function keys. Read a
 visible choice only when its highlight matches the menu heading.
@@ -961,7 +961,7 @@ margin, status and shortcut rows during ordinary motion. Keep the
 visible document available through [[file:manual/chapters/eat.org::*Edit with GNU nano][active review]] and the
 shortcut legend through frozen review.
 
-The [[file:../lisp/terminal/emacsvox-eat-nano.el][Nano interpreter]] follows the field while editing a search or file
+The [[file:../lisp/terminal/readers/editors/emacsvox-terminal-nano.el][Nano interpreter]] follows the field while editing a search or file
 name. Read the label and existing value when the field opens. Later
 typing uses the same echo preferences as document text. A search
 can return to the line just read. A second match on that line needs
@@ -1055,7 +1055,7 @@ frozen review as a reliable way to inspect a busy or unfamiliar application.
 
 ** Start with reproducible replays
 
-Before changing recognition, use the [[file:../test/emacsvox-eat-tests.el][EAT tests]] to replay synthetic
+Before changing recognition, use the [[file:../test/terminal/adapters/eat/emacsvox-eat-tests.el][EAT tests]] to replay synthetic
 displays, delivered keys, timed redraws and focus changes. Record the
 baseline separately from the expected result. Check speech
 and silence at each step, retained review and any input sent to the

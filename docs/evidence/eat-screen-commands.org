@@ -5,7 +5,7 @@
 * What was checked
 
 The [[file:../manual/chapters/eat.org::*Use GNU Screen prompts, lists and help][EAT guide]] gives the everyday keys. The [[file:../eat-interaction-design.org::*Follow controls in a GNU Screen region][interaction design]] explains
-when the [[file:../../lisp/terminal/emacsvox-eat-gnu-screen.el][Screen reader]] follows a question, field, list or page in place
+when the [[file:../../lisp/terminal/mux/emacsvox-terminal-gnu-screen.el][Screen reader]] follows a question, field, list or page in place
 of the application in a region.
 
 GNU Screen 4.09.01 ran inside EAT 0.9.4 in a fresh graphical Emacs
@@ -142,7 +142,7 @@ There was no question to answer. Help still gave the page keys when
 the page count was clipped. The display list showed a plain dollar
 sign at the end of the highlighted row.
 
-The [[file:../../test/emacsvox-eat-tests.el][regression tests]] replay delayed updates, concealed and partial
+The [[file:../../test/terminal/adapters/eat/emacsvox-eat-tests.el][regression tests]] replay delayed updates, concealed and partial
 prompts, interruptions, independent editing and output choices,
 copy mode and layout changes. The inventory covers the prefix list.
 It leaves some keys inside modes, custom bindings, translated prompts

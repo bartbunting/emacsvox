@@ -14861,23 +14861,38 @@ from there. To find a module@comma{} start with the part of Emacsvox it serves.
 @item
 @code{ui/} contains settings menus and editors.
 @item
-@code{integrations/} adapts packages for speech.
+@code{integrations/} adapts packages for speech@comma{} including Vterm and Term.
+@item
+@code{terminal/} provides the shared readers and speech controls for
+EAT and Ghostel.
 @end itemize
 
-Use the existing file names@comma{} features and commands to load a module.
+In @code{lisp/terminal/}@comma{} start with @code{adapters/eat/} or @code{adapters/ghostel/}
+for package hooks@comma{} display access and key delivery. For a program
+running inside either terminal@comma{} start with @code{readers/} or@comma{} for Vim
+and Nano@comma{} @code{readers/editors/}. The @code{mux/} libraries identify the active
+pane and interpret tmux and GNU Screen controls. Tests follow the
+same layout in @code{test/terminal/}.
+
+Shared libraries use the @code{emacsvox-terminal-} prefix. The existing
+commands and options retain their public names@comma{} including those that
+begin with @code{emacsvox-eat-}.
 
 When adding a module@comma{} use its owning directory and update @code{lisp/Makefile}.
-That file remains the compilation and dependency inventory. The data-only
+Keep it as the single compilation and dependency inventory. The data-only
 @code{etc/lisp-directories} declares the directories used by bootstrap@comma{} builds@comma{}
-autoload discovery and distribution checks; do not add a recursive scan or
-a second module list. Keep optional Muggles targets separate from the ordinary
-compiled inventory. The source template remains @code{lisp/.skeleton.el}.
+autoload discovery and distribution checks. List every directory that
+supplies Lisp files. A parent such as @code{terminal/adapters/} can group
+directories without supplying files itself.
+
+Keep optional Muggles targets separate from the ordinary compiled inventory.
+The source template remains @code{lisp/.skeleton.el}.
 
 After changing source locations@comma{} rebuild with @code{make bytecode-rebuild} and run
-@code{make bytecode-check} before starting a fresh Emacs. The rebuild removes owned
-obsolete byte-code; copying new sources over old compiled files is insufficient.
-A directory does not establish an independent dependency layer: preserve
-feature names@comma{} initialisation order and deferred integration loading.
+@code{make bytecode-check} before starting a fresh Emacs. The rebuild removes
+obsolete byte-code. Copying sources over old compiled files can leave
+obsolete libraries on the load path. Preserve public feature names@comma{}
+initialisation order and deferred integration loading across moves.
 
 @menu
 * Documentation Maintenance::    Author, validate, and publish Emacsvox documentation.
@@ -14915,6 +14930,13 @@ Edit Lisp documentation at its source. The reference generator builds
 @code{etc/aural-presentation-reference.org}. Leave these generated files
 to their tools. Selected historical chapters form a separate manual@comma{}
 @code{emacsvox-heritage.info}.
+
+When you rename a documented library@comma{} preserve its Info and HTML
+bookmarks in @code{etc/docs-reference-aliases.txt}. On one line@comma{} list the
+former node name and its new destination@comma{} separated by a space. If a
+section has split@comma{} list the other destinations on the same line. Use
+current node names for all destinations. The generator checks them
+and adds links to the related sections.
 
 @subsection Use the fast authoring workflow
 

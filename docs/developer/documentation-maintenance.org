@@ -35,6 +35,13 @@ Edit Lisp documentation at its source. The reference generator builds
 to their tools. Selected historical chapters form a separate manual,
 =emacsvox-heritage.info=.
 
+When you rename a documented library, preserve its Info and HTML
+bookmarks in =etc/docs-reference-aliases.txt=. On one line, list the
+former node name and its new destination, separated by a space. If a
+section has split, list the other destinations on the same line. Use
+current node names for all destinations. The generator checks them
+and adds links to the related sections.
+
 ** Use the fast authoring workflow
 :PROPERTIES:
 :TEXINFO_NODE: no
