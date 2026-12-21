@@ -330,6 +330,22 @@ Repainting a question must neither repeat the cue nor answer it."
                 (list :speech (if tmux "tmux. Window 3, local" "Screen. Window 3, local"))
                 (list :sent (if tmux "\C-akn\C-an\C-bp" "\C-bxn\C-bn\C-ap")))))))))
 
+(defun emacsvox-terminal-test--focus-return (replay)
+  "Use REPLAY to separate background output from the first reply or paste."
+  (dolist (paste '(nil t))
+    (ert-info ((if paste "Paste and Return" "Return"))
+      (funcall
+       replay 48 7
+       (append
+        '("\e[?2004hlab$ " (:wait 120) (:speech "lab$ ")
+          (:away "\r\nbackground\r\nother$ ") (:wait 200) (:speech))
+        (when paste
+          '((:paste "first\nsecond") (:sent "\e[200~first\nsecond\e[201~")
+            "first\r\nsecond" (:wait 150) (:speech)))
+        '((:key ?\r) (:sent "\r")
+          "\r\nfresh\r\n" (:wait 200) (:speech "fresh")
+          (:wait 1000) (:speech)))))))
+
 (defun emacsvox-terminal-test--protected-input (replay)
   "Use REPLAY to keep a delayed echo out of automatic speech and progress."
   (funcall replay 48 7
@@ -404,6 +420,7 @@ Repainting a question must neither repeat the cue nor answer it."
       emacsvox-terminal-test--editor-switch
       emacsvox-terminal-test--extra-reader
       emacsvox-terminal-test--finder
+      emacsvox-terminal-test--focus-return
       emacsvox-terminal-test--interrupted-redraw
       emacsvox-terminal-test--nested
       emacsvox-terminal-test--opening-layout

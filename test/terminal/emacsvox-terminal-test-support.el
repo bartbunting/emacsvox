@@ -76,6 +76,7 @@ PASTE sends text through the terminal's paste encoder.
 TAKE-INPUT returns and clears the bytes delivered to the application.
 RESIZE changes the actual grid.  PASSWORD submits a synthetic value
 through the emulator's protected input path.
+An :away step renders a chunk while another buffer has focus.
 Advance reader timers explicitly in milliseconds.  Check speech, icons
 and input since the last corresponding expectation.  Functions can
 change the environment between updates."
@@ -130,6 +131,13 @@ change the environment between updates."
               (pcase step
                 ((pred stringp)
                  (funcall render step))
+                (`(:away ,text)
+                 (let ((source (current-buffer)))
+                   (save-window-excursion
+                     (switch-to-buffer "*scratch*")
+                     (with-current-buffer source
+                       (emacsvox-terminal--check-foreground)
+                       (funcall render text)))))
                 (`(:key ,event) (funcall key event))
                 (`(:paste ,text) (funcall paste text))
                 (`(:resize ,width ,height) (funcall resize width height))

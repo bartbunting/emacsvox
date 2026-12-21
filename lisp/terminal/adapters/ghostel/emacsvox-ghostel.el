@@ -168,7 +168,7 @@ the display and desktop backend intact while the reader owns speech."
                 (emacsvox-terminal--cancel-quiescence)
                 (emacsvox-terminal--clear-program)
                 (emacsvox-terminal--forget-input-echo 'protected)
-                (emacsvox-ghostel--anchor-row cursor))
+                (emacsvox-terminal--anchor-input-row cursor))
                ((not (emacsvox-ghostel--blank-resize-p cursor))
                 (emacsvox-ghostel--observe-output cursor)
                 (emacsvox-terminal--update))))))))))

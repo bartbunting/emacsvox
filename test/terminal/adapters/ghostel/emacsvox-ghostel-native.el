@@ -124,6 +124,19 @@
   (should-not (or (featurep 'eat) (featurep 'emacsvox-eat)
                   (featurep 'emacsvox-eat-display))))
 
+(ert-deftest emacsvox-ghostel-native-input-during-held-frame ()
+  "Return reaches the program once without exposing an incomplete redraw."
+  (emacsvox-ghostel-test--replay
+   48 7
+   '("lab$ " (:wait 120) (:speech "lab$ ")
+     (:away "\e[?2026h\r\nincomplete\r\nother$ ")
+     (:key ?\r) (:sent "\r") (:wait 120) (:speech)
+     (lambda ()
+       (should ghostel--pending-redraw)
+       (should-not (string-search "incomplete" (buffer-string))))
+     "\e[?2026l" (:wait 200) (:speech)
+     (:key ?\r) (:sent "\r") "\r\nfresh\r\n" (:wait 200) (:speech "fresh"))))
+
 (defun emacsvox-ghostel-test--render (text)
   "Render TEXT through the real bridge, then settle any speech burst."
   (emacsvox-ghostel-test--paint-grid text)

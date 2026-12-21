@@ -576,6 +576,11 @@ identify a progress bar and the limit of its repaint."
     (setq emacsvox-terminal--output-frontier (make-marker)))
   (set-marker emacsvox-terminal--output-frontier position))
 
+(defun emacsvox-terminal--anchor-input-row (cursor)
+  "Exclude input from the start of CURSOR's row even if a repaint moves it."
+  (emacsvox-terminal--anchor (save-excursion (goto-char cursor) (pos-bol)))
+  (emacsvox-terminal--remember-boundary))
+
 (defun emacsvox-terminal--resume-redraw (position)
   "Resume ordinary output collection at POSITION after a break in observation."
   (setq emacsvox-terminal--output-observed-p t

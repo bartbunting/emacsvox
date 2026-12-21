@@ -106,6 +106,13 @@ verifies the text before a saved boundary if the marker moved back.
 It releases the boundary when entering an application screen. A later
 repaint in a pane must preserve any pending shell reply.
 
+After a buffer switch, the first key or paste can arrive before
+the emulator paints background output. Let the adapter finish an
+ordinary pending redraw first. If the program has suspended drawing,
+pass the key through once and leave the partial display alone.
+The shared reader uses the current input row to separate the next
+reply from earlier output, even when a repaint replaces every row.
+
 Wrap the emulator's key sender with =emacsvox-terminal--deliver-input=.
 It calls the sender once and commits the pending action after delivery
 if the origin still matches. A failed send cancels the action.

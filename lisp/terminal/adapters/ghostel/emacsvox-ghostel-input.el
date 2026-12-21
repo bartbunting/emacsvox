@@ -38,8 +38,11 @@
 (defvar ghostel--password-handled-cursor)
 (defvar ghostel--cursor-pos)
 (defvar ghostel--input-mode)
+(defvar ghostel--pending-redraw)
+(defvar ghostel--redraw-timer)
 
 (declare-function ghostel-alt-screen-p "ghostel" ())
+(declare-function ghostel--redraw-now "ghostel" (buffer &optional force))
 
 (declare-function ghostel--line-mode-input-text "ghostel-line-mode" ())
 
@@ -55,10 +58,6 @@
       (and (bound-and-true-p ghostel--password-handled-cursor)
            (equal ghostel--cursor-pos ghostel--password-handled-cursor))))
 
-(defun emacsvox-ghostel--anchor-row (cursor)
-  "Track new output from the beginning of the input row at CURSOR."
-  (emacsvox-terminal--anchor (save-excursion (goto-char cursor) (pos-bol))))
-
 (defun emacsvox-ghostel--after-password ()
   "Restore the row boundary lost when the password minibuffer took focus."
   (when (and emacsvox-ghostel--active
@@ -66,31 +65,34 @@
              (not emacsvox-terminal--output-frontier)
              (emacsvox-ghostel--protected-p)
              (emacsvox-terminal--automatic-eligible-p))
-    (emacsvox-ghostel--anchor-row (emacsvox-ghostel--cursor))))
+    (emacsvox-terminal--anchor-input-row (emacsvox-ghostel--cursor))))
 
-(defun emacsvox-ghostel--before-input ()
-  "Establish a fresh boundary for a key sent after a focus change."
-  (emacsvox-terminal--check-origin)
-  (when-let* (((not emacsvox-terminal--output-frontier))
-              ((not (ghostel-alt-screen-p)))
-              (cursor (emacsvox-ghostel--cursor)))
-    (emacsvox-ghostel--anchor-row cursor)))
+(defun emacsvox-ghostel--input-ready-p ()
+  "Check for protected input and finish any deferred background paint.
+Input can beat the first redisplay after switching buffers.  Leave
+synchronised output alone if Ghostel still holds the new frame."
+  (when (and emacsvox-ghostel--active (not (emacsvox-ghostel--protected-p)))
+    (if (and (not emacsvox-terminal--output-frontier)
+             (or ghostel--pending-redraw (bound-and-true-p ghostel--redraw-timer))
+             (not (ghostel-alt-screen-p)) (emacsvox-terminal--foreground-p))
+        (progn
+          (ghostel--redraw-now (current-buffer))
+          (not (or ghostel--pending-redraw (emacsvox-ghostel--protected-p))))
+      t)))
 
 (defun emacsvox-ghostel--input (original &rest args)
   "Let ORIGINAL send ARGS once, associating its key with the rendered result."
-  (if (or (not emacsvox-ghostel--active) (emacsvox-ghostel--protected-p)
-          (not (memq ghostel--input-mode '(semi-char char))))
-      (apply original args)
-    (emacsvox-ghostel--before-input)
-    (emacsvox-terminal--deliver-input 1 last-command-event
-                                      (lambda () (apply original args)))))
+  (if (and (memq ghostel--input-mode '(semi-char char))
+           (emacsvox-ghostel--input-ready-p))
+      (emacsvox-terminal--deliver-input 1 last-command-event
+                                         (lambda () (apply original args)))
+    (apply original args)))
 
 (defun emacsvox-ghostel--line-send (original input)
   "Observe Return when ORIGINAL actually submits the editable INPUT."
-  (if (or (not emacsvox-ghostel--active) (emacsvox-ghostel--protected-p))
-      (funcall original input)
-    (emacsvox-ghostel--before-input)
-    (emacsvox-terminal--deliver-input 1 ?\r (lambda () (funcall original input)))))
+  (if (emacsvox-ghostel--input-ready-p)
+      (emacsvox-terminal--deliver-input 1 ?\r (lambda () (funcall original input)))
+    (funcall original input)))
 
 (defun emacsvox-ghostel--history ()
   "Read the new line-mode input after an explicit history command."
@@ -109,10 +111,9 @@
 
 (defun emacsvox-ghostel--paste (original text)
   "Observe ORIGINAL pasting TEXT without retaining a clipboard copy."
-  (if (or (not emacsvox-ghostel--active) (emacsvox-ghostel--protected-p)
-          (not (stringp text)) (string-empty-p text))
+  (if (or (not (stringp text)) (string-empty-p text)
+          (not (emacsvox-ghostel--input-ready-p)))
       (funcall original text)
-    (emacsvox-ghostel--before-input)
     (emacsvox-terminal--prepare-paste text)
     (prog1 (funcall original text)
       (when (and (emacsvox-terminal--foreground-p)

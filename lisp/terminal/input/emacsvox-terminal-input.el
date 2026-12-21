@@ -60,8 +60,20 @@
      'navigation 'item 'replaceable
      (emacsvox-terminal--delivery-key 'prompt-navigation))))
 
+(defun emacsvox-terminal--resume-input ()
+  "Restore the output boundary for a key or paste after a focus change.
+A renderer that replaces whole rows may next show the complete reply.
+Start at the current input row before sending anything to the program."
+  (emacsvox-terminal--check-origin)
+  (when-let* (((emacsvox-terminal--property :replaces-rows))
+              ((not emacsvox-terminal--output-frontier))
+              ((not (emacsvox-terminal--alternate-p)))
+              (cursor (emacsvox-terminal--cursor)))
+    (emacsvox-terminal--anchor-input-row cursor)))
+
 (defun emacsvox-terminal--prepare-paste (text)
   "End pending edits and identify the expected echo of pasted TEXT."
+  (emacsvox-terminal--resume-input)
   (emacsvox-terminal--profile-call :cancel)
   (emacsvox-terminal--output-input-boundary nil t)
   (emacsvox-terminal--observe-paste text)
@@ -98,7 +110,7 @@
          (alternate-screen-p
           (plist-get emacsvox-terminal--screen-snapshot :alternate-screen))
          reply-key plan)
-    (emacsvox-terminal--check-origin)
+    (emacsvox-terminal--resume-input)
     (emacsvox-terminal--accept-pending-activity emacsvox-terminal--screen-snapshot)
     (setq reply-key (and (not emacsvox-terminal--mux-prefix)
                          (emacsvox-terminal--reply-key-p emacsvox-terminal--screen-snapshot event count)

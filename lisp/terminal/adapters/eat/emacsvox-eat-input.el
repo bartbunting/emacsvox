@@ -157,7 +157,6 @@ the recalled input's navigation presentation.  Other messages remain audible."
   "Invalidate input feedback in the buffer receiving a paste to TERMINAL.
 Mouse paste commands select their destination just before sending."
   (when (eq terminal eat-terminal)
-    (emacsvox-terminal--check-origin)
     (emacsvox-terminal--prepare-paste text)))
 
 (defun emacsvox-eat--present-terminal-paste (target &optional text)

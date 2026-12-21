@@ -322,7 +322,7 @@ from the running list, returned to the bottom pane and scrolled again.
 
 The [[file:../../test/terminal/emacsvox-terminal-scenarios.el][shared suite]] sends synthetic application output through each
 terminal's renderer. It checks speech, cues, silence and the bytes sent back
-by the emulator. Sixteen scenarios give 53 replays per terminal. They
+by the emulator. Seventeen scenarios give 55 replays per terminal. They
 use no running shell or multiplexer. The [[file:../terminal-modularisation-plan.org::*Attaching a terminal][adapter notes]] explain how
 to add a scenario.
 
@@ -330,6 +330,11 @@ to add a scenario.
   a finder, a pager, paste, =top=, progress, wrapped output and the
   [[file:../../test/terminal/readers/emacsvox-terminal-sample.el][sample reader]]. Interrupt a pending selection with a resize or a stop
   command. Only the next arrow should speak.
+- Switch away while output arrives, return and submit another command.
+  Repeat with a multiline paste. Only the new reply should speak.
+  Ghostel can defer a hidden buffer's redraw. Let it finish before
+  locating the input row. If the program is still holding a frame
+  open, send the key once and leave the incomplete display quiet.
 - Open a split session in each multiplexer. Check for one opening
   announcement and cue whether the captions arrive immediately or
   after a blank redraw. Stop cancels a pending announcement. Once

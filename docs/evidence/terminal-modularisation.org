@@ -148,8 +148,8 @@ blocks so removing trailing spaces leaves the bookmark in place.
 
 ** Three terminal adapters
 
-The [[file:../../test/terminal/emacsvox-terminal-scenarios.el][same sixteen scenarios]] now pass on EAT, Ghostel and the
-[[*Vterm with the shared collector][Vterm test adapter]]. Each renderer runs 53 replays. The same keys, speech,
+The [[file:../../test/terminal/emacsvox-terminal-scenarios.el][same seventeen scenarios]] now pass on EAT, Ghostel and the
+[[*Vterm with the shared collector][Vterm test adapter]]. Each renderer runs 55 replays. The same keys, speech,
 silence, cues and bytes sent back to the application are checked in
 all three. Application recognition, speech policy and review have no
 Vterm branches. The [[file:../../test/terminal/readers/emacsvox-terminal-sample.el][sample list reader]] recognises a selection, waits for a partial
@@ -1094,7 +1094,7 @@ place of the shell. One additional test runs a real Vterm shell. The
 test holds back a redraw until exit and checks for the final partial
 line, followed by the warning for status 7.
 
-Three observations affected the design.
+Four observations affected the design.
 
 - Return bypasses the usual byte encoder. The adapter observes both
   routes and excludes replies from the terminal itself. A cursor report
@@ -1109,6 +1109,11 @@ Three observations affected the design.
   It also releases the ordinary output boundary only on entry to an
   alternate display. Clearing it on every repaint lost progress and
   wrapped replies in tmux.
+- Switching buffers clears pending output. On return, Vterm missed
+  the first reply and Ghostel repeated background output. Before a
+  key or paste, the shared reader now records the current input row
+  for terminals that replace rows. Ghostel first finishes any
+  [[file:ghostel.org::*Replaying application screens][deferred redraw]]. EAT already sees the grid before each write.
 
 To repeat the comparison, prepare the [[file:ghostel.org::*Checks for a Ghostel upgrade][pinned dependencies and byte-code]].
 Point each variable at a local package directory containing its native

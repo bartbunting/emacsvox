@@ -243,6 +243,22 @@
     (emacsvox-ghostel-test--paint "old$ \nnew$ ")
     (should (equal emacsvox-ghostel-test--speech '("new$ ")))))
 
+(ert-deftest emacsvox-ghostel-replace-grid-after-switch ()
+  "Read just the reply when the first line submission repaints every row."
+  (emacsvox-ghostel-test--terminal
+    (setq-local ghostel--input-mode 'line
+                ghostel--line-input-start 1 ghostel--line-input-end 200)
+    (emacsvox-ghostel-test--paint "lab$ ")
+    (let ((source (current-buffer)))
+      (save-window-excursion
+        (switch-to-buffer "*scratch*")
+        (with-current-buffer source
+          (emacsvox-terminal--check-foreground)
+          (emacsvox-ghostel-test--paint "lab$ \nbackground\nother$ "))))
+    (should (equal "run" (emacsvox-ghostel--line-send #'identity "run")))
+    (emacsvox-ghostel-test--paint "lab$ \nbackground\nother$ run\nfresh\n")
+    (should (equal '("lab$ " "fresh") emacsvox-ghostel-test--speech))))
+
 (ert-deftest emacsvox-ghostel-replaced-row-after-restart ()
   "An unchanged redraw is quiet, but the next session owns its first row."
   (emacsvox-ghostel-test--terminal
