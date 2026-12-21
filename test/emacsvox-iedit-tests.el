@@ -103,5 +103,67 @@
               (should-not (string-search "hidden password" wire)))
             (emacsvox-test--command-output 'iedit-mode)))))))
 
+(ert-deftest emacsvox-iedit-speaks-the-literal-and-keeps-a-real-pattern ()
+  "Say the chosen text while leaving the generated pattern in the log."
+  (skip-unless (display-graphic-p))
+  (let ((inhibit-message nil) (message-log-max 200)
+        (iedit-auto-save-occurrence-in-kill-ring nil)
+        (iedit-use-symbol-boundaries t) (iedit-last-occurrence-global nil)
+        (iedit-occurrence-type-global nil) (iedit-last-initial-string-global nil)
+        (emacsvox-last-message nil))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (setq-local emacsvox-speak-messages t)
+        (insert "Pear A\nPear B\nPear C\nPeary\n")
+        (goto-char 1)
+        (let ((wire (car (emacsvox-test--command-output 'iedit-mode))))
+          (should (string-search "3 matches for Pear" wire))
+          (should-not (string-search "backslash" wire))
+          (should (string-search "\\_<Pear\\_>" (current-message))))
+        (let ((wire (car (emacsvox-test--command-output 'iedit-toggle-case-sensitive))))
+          (should (string-search "3 matches for Pear" wire))
+          (should-not (string-search "backslash" wire)))
+        (emacsvox-test--command-output 'iedit-mode)
+        (setq-local iedit-default-occurrence-local
+                    (lambda () (setq iedit-occurrence-type-local 'regexp) "P.ar"))
+        (let ((wire (car (emacsvox-test--command-output 'iedit-mode))))
+          (should (string-search "P.ar" wire))
+          (should (= 4 (length iedit-occurrences-overlays))))
+        (emacsvox-test--command-output 'iedit-mode)))))
+
+(ert-deftest emacsvox-iedit-stops-before-wrapping ()
+  "Only a real step gets movement, even with message speech off."
+  (let ((iedit-auto-save-occurrence-in-kill-ring nil)
+        (iedit-occurrence-type-global nil) (iedit-last-initial-string-global nil)
+        (iedit-last-occurrence-global nil) (inhibit-message nil))
+    (save-window-excursion
+      (dolist (messages '(t nil))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (setq-local emacsvox-speak-messages messages)
+          (insert "Pear first\nPear middle\nPear last\n")
+          (goto-char 1)
+          (emacsvox-test--command-output 'iedit-mode)
+          (cl-labels
+              ((step (arg expected moved)
+                 (let* ((out (emacsvox-test--command-output 'iedit-next-occurrence arg))
+                        (wire (car out)))
+                   (should (string-search expected wire))
+                   (should (= 1 (length (cadr out))))
+                   (if moved
+                       (should (string-search "large-movement" wire))
+                     (should-not (string-search "large-movement" wire))
+                     (should-not (string-search "Pear" wire)))
+                   wire)))
+            (step 2 "last" t)
+            (step 1 "last occurrence" nil)
+            (should (string-search "Wrapped" (step 1 "first" t)))
+            (step -1 "first occurrence" nil)
+            (should (string-search "Wrapped" (step -1 "last" t)))
+            (should-not (string-search "Wrapped" (step -1 "middle" t)))
+            (should-not (cadr (emacsvox-test--command-output 'iedit-prev-occurrence 0))))
+          (emacsvox-test--command-output 'iedit-mode))))))
+
 (provide 'emacsvox-iedit-tests)
 ;;; emacsvox-iedit-tests.el ends here
