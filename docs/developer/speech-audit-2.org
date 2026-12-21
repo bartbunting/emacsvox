@@ -6584,6 +6584,31 @@ and leaves the search parameters alone.  (=db5a80de2=)
 
 * Reading and writing mail
 
+** Completing and choosing BBDB addresses
+
+BBDB replaces the typed address. Measuring from the old end could
+read only a suffix, a neighbouring field or an invalid range. The
+reading now follows the replacement, including a shorter address.
+A name in a separate completions list keeps explicit voices, mutes
+and marks for redaction through Return and later line review.
+(=f2f6c44b4=)
+
+A numeric prefix can select a different address. Emacsvox used to
+announce the first one before BBDB made its choice. The composer
+now opens the draft once. With message speech on you also hear the
+addresses it received. A declined deletion gives no Delete sound.
+Omitting a contact gives Close only if the list changes. Check both
+commands with disposable contacts. Omitting a contact leaves it in
+the database.  (=79eda8ddb=)
+
+** Directory forms and results
+
+Tab could say just “Edit” for two different fields. The EUDC form now
+uses the labels printed before the fields and reads the first one with
+the server. Results keep muted words and explicit voices. Only a record
+gets the selection sound. The Previous command in Emacs 30.2 and
+31.0.90 can land on a separator. Speech follows that line.  (=2775c94e6=)
+
 ** Finding the article body in Gnus
 
 A short article could raise an error on a server without playback
@@ -6600,6 +6625,14 @@ then be interrupted itself. Emacsvox now stops old speech first. The
 opening identifies the message and its mark. The body has its own role,
 and automatic folding gives a count only when it hid something. Asking
 to fold text explicitly still reports zero.  (=49733cc36=)
+
+** Gnus article buttons
+
+From a summary, Tab could play only the movement sound with message
+speech off. Backtab was silent. Both now read the button in the article
+window with one movement sound. The Gnus button command confirms a
+successful callback even if it returns nil. Without a callback it says
+“No button here”.  (=db5c54d9b=)
 
 ** Moving between article pages
 
@@ -7551,6 +7584,12 @@ regular expression error. Whole nicknames now use IRC comparison,
 excluding the sender label. Mentions, selected participants and the
 whole room work independently, so turning off one option leaves the
 others usable.  (=47ff9c7c2=)
+
+** Ignored chat input
+
+Return on an empty ERC prompt could play the selection sound. Feedback
+now follows ERC’s input completion hook. The sound indicates that ERC
+processed the input. A server may still reject it.  (=3aaadc9e6=)
 
 ** ERC notices
 

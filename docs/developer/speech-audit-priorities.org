@@ -282,10 +282,11 @@ sending outcomes and background notices. Compare quote levels,
 emphasis, scroll boundaries and search destinations. Use local
 synthetic mail and chat.
 
-Recheck changes in =gnus=, =message=, =mail-quotes=,
-=mail-quote-settings=, =erc=.
+Listen to [[file:speech-audit-2.org::*Gnus article buttons][Gnus article buttons]], [[file:speech-audit-2.org::*Completing and choosing BBDB addresses][BBDB addresses]], [[file:speech-audit-2.org::*Directory forms and results][EUDC forms]] and
+[[file:speech-audit-2.org::*Ignored chat input][ERC input]]. Check ERC nicknames, actions and monitoring separately.
 
-Also check =mu4e=, =rmail=, =supercite=, =gm-nnir=, =bbdb=, =eudc=.
+Continue with =message=, =mail-quotes=, =mail-quote-settings=,
+=mu4e=, =rmail=, =supercite= and =gm-nnir=.
 
 ** Web pages, feeds, reading and libraries
 
