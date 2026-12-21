@@ -710,6 +710,29 @@ An already visited source buffer and any unsaved edits are preserved."
                  (not (buffer-modified-p buffer)))
         (kill-buffer buffer)))))
 
+(declare-function emacsvox--filter-kill "emacsvox-advice-editing")
+(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
+
+(defun emacsvox-table-ui--view-text (start end)
+  "Copy START to END for display, keeping explicit voices and redaction.
+Capture marked overlays while the source is available.  The new view
+controls its own folds, highlighting and key bindings."
+  (require 'emacsvox-advice-editing)
+  (emacsvox--plain-yank-choice
+   (emacsvox--filter-kill start end (lambda () (buffer-substring start end)))))
+
+(defun emacsvox-table-ui--csv-quote (source offset)
+  "Decode a doubled quote in SOURCE at OFFSET with marks from either half."
+  (let* ((decoded (substring source offset (1+ offset)))
+         (voice (get-text-property (1+ offset) 'personality source)))
+    (when (and voice (or (eq voice 'inaudible)
+                         (not (get-text-property 0 'personality decoded))))
+      (put-text-property 0 1 'personality voice decoded))
+    (when (get-text-property (1+ offset)
+                             'emacsvox-aural--password-source source)
+      (put-text-property 0 1 'emacsvox-aural--password-source t decoded))
+    decoded))
+
 (defun emacsvox-table-ui--csv-records ()
   "Return accessible CSV records as a vector of field vectors.
 Decode quoted fields and doubled quotes, retaining embedded line breaks.
@@ -717,47 +740,54 @@ Ignore blank records outside quoted fields.  Reject malformed quoting and
 empty input without changing source text, point, or the modified state."
   (save-excursion
     (goto-char (point-min))
-    (let (records fields characters state record-present)
+    (let* ((base (point))
+           (source (emacsvox-table-ui--view-text base (point-max)))
+           (start 0) records fields pieces state record-present)
       (cl-labels
-          ((finish-field ()
-             (push (concat (nreverse characters)) fields)
-             (setq characters nil state nil))
-           (finish-record ()
-             (finish-field)
+          ((finish-field (end)
+             (when (eq state 'closed) (cl-decf end))
+             (let ((part (substring source start end)))
+               (when pieces
+                 (setq part (apply #'concat (nreverse (cons part pieces)))))
+               (push part fields))
+             (setq pieces nil state nil start (- (point) base)))
+           (finish-record (end)
+             (finish-field end)
              (when record-present (push (vconcat (nreverse fields)) records))
              (setq fields nil record-present nil)))
         (while (not (eobp))
-          (let ((character (char-after)))
+          (let ((offset (- (point) base)) (character (char-after)))
             (forward-char)
             (cond
              ((eq state 'quoted)
-              (if (= character ?\")
-                  (if (eq (char-after) ?\")
-                      (progn (push ?\" characters) (forward-char))
-                    (setq state 'closed))
-                (push character characters)))
+              (when (= character ?\")
+                (if (eq (char-after) ?\")
+                    (progn
+                      (push (substring source start offset) pieces)
+                      (push (emacsvox-table-ui--csv-quote source offset) pieces)
+                      (forward-char)
+                      (setq start (+ offset 2)))
+                  (setq state 'closed))))
              ((= character ?,)
               (setq record-present t)
-              (finish-field))
+              (finish-field offset))
              ((memq character '(?\n ?\r))
               (when (and (= character ?\r) (eq (char-after) ?\n))
                 (forward-char))
-              (finish-record))
+              (finish-record offset))
              ((eq state 'closed)
               (user-error "Unexpected character after quoted CSV field at line %d"
                           (line-number-at-pos)))
              ((= character ?\")
-              (when characters
+              (when (> offset start)
                 (user-error "Unexpected quote in CSV field at line %d"
                             (line-number-at-pos)))
-              (setq state 'quoted record-present t))
-             (t
-              (push character characters)
-              (unless (memq character '(?\s ?\t))
-                (setq record-present t))))))
+              (setq state 'quoted record-present t start (1+ offset)))
+             ((not (memq character '(?\s ?\t)))
+              (setq record-present t)))))
         (when (eq state 'quoted)
           (user-error "Unterminated quoted CSV field"))
-        (when (or record-present fields characters state) (finish-record)))
+        (when record-present (finish-record (- (point) base))))
       (unless records (user-error "No CSV records to browse"))
       (vconcat (nreverse records)))))
 

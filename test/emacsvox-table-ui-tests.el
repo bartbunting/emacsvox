@@ -69,6 +69,45 @@
         (when (buffer-live-p view) (kill-buffer view))
         (when (buffer-live-p source) (kill-buffer source))))))
 
+(ert-deftest emacsvox-table-ui-csv-keeps-speech-marks-on-decoded-fields ()
+  "Keep explicit voices and marks, using the visibility of the CSV view."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (let ((source (generate-new-buffer " *csv-speech*")) view
+          (kill-ring nil) (kill-ring-yank-pointer nil)
+          (interprogram-cut-function nil) (interprogram-paste-function nil))
+      (unwind-protect
+          (progn
+            (with-current-buffer source
+              (insert "Key,Name\r\nRed,\""
+                      (propertize "Apple" 'personality 'voice-animate)
+                      ", \"" (propertize "\"" 'secret t) "Berries\"\"\n"
+                      (propertize "Plum" 'personality 'inaudible) " "
+                      (propertize "Oranges" 'invisible t) "\"\r\n")
+              (search-backward "Berries")
+              (overlay-put (make-overlay (point) (match-end 0)) 'secret t))
+            (cl-letf (((symbol-function 'emacsvox-aural-submit) #'ignore))
+              (emacsvox-table-view-csv-buffer source))
+            (setq view (current-buffer))
+            (emacsvox-table-goto-cell emacsvox-table 1 1)
+            (emacsvox-table-synchronize-display)
+            (let* ((voice-lock-mode t)
+                   (out (emacsvox-test--command-output
+                         'emacsvox-table-reader-speak-cell)))
+              (emacsvox-test--check-live-only out "Berries")
+              (should (string-search "Oranges" (car out)))
+              (should-not (string-search "Plum" (car out))))
+            (emacsvox-test--command-output 'emacsvox-table-reader-copy-cell)
+            (let ((text (car kill-ring)))
+              (should (equal text "Apple, \"Berries\"\nPlum Oranges"))
+              (should (eq (get-text-property 0 'personality text) 'voice-animate))
+              (should (get-text-property 7 'emacsvox-aural--password-source text))
+              (should (eq (get-text-property (string-search "Plum" text)
+                                             'personality text)
+                          'inaudible))))
+        (when (buffer-live-p view) (kill-buffer view))
+        (when (buffer-live-p source) (kill-buffer source))))))
+
 (ert-deftest emacsvox-table-ui-csv-rejects-empty-and-malformed-input ()
   "Invalid input reports a user error before creating or replacing a view."
   (dolist (text '("" " \n\t\r\n" "a,\"unfinished" "a,\"closed\"extra\n"
