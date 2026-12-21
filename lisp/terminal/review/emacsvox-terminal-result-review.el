@@ -38,6 +38,9 @@
 (defvar-local emacsvox-terminal-review--entries nil
   "Vector of (HEADING . RESULT) pairs in reading order for this browser.")
 
+(defvar-local emacsvox-terminal-review--screen-window nil
+  "Window borrowed from frozen screen review, if any.")
+
 (defconst emacsvox-terminal-review--gap "Some output was missed"
   "Mark a break between observed lines of a command result.")
 
@@ -122,7 +125,11 @@
    "Output review closed"
    (emacsvox-terminal--facts 'command-interaction 'operation-completed)
    'state-change 'close-object 'urgent)
-  (quit-window t))
+  ;; Only the frozen screen owns the return path in a borrowed window.
+  ;; On Emacs 30 quitting that window here would discard its history.
+  (if (eq emacsvox-terminal-review--screen-window (selected-window))
+      (kill-buffer (current-buffer))
+    (quit-window t)))
 
 (defvar emacsvox-terminal-output-review-mode-map
   (let ((map (make-sparse-keymap)))
@@ -174,7 +181,10 @@ C-s and C-r.  C-e q o reads the result at point.  Type q to return."
     (if (and (derived-mode-p 'emacsvox-eat-review-mode)
              (eq (current-buffer) (window-buffer))
              (not (window-dedicated-p)))
-        (progn (set-window-buffer nil buffer) (set-buffer buffer))
+        (progn
+          (set-window-buffer nil buffer)
+          (set-buffer buffer)
+          (setq-local emacsvox-terminal-review--screen-window (selected-window)))
       (pop-to-buffer-same-window buffer))
     (emacsvox-terminal--submit
      (concat "Output review. " description)

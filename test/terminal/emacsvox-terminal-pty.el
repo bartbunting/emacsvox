@@ -160,7 +160,7 @@
 
 (defun emacsvox-terminal-pty--results ()
   "Browse results after clear, search through them and try a line-mode draft."
-  (let ((shell (current-buffer)) (eat (featurep 'eat)))
+  (let ((shell (current-buffer)) (origin (selected-window)) (eat (featurep 'eat)))
     (execute-kbd-macro (kbd "C-e q o"))
     (should (equal (cadar emacsvox-terminal-pty--events) "No command output"))
     (execute-kbd-macro (kbd "C-u C-e q o"))
@@ -181,14 +181,16 @@
     (if eat (eat-char-mode) (ghostel-char-mode))
     (should-not (eq (key-binding (kbd "C-u")) 'universal-argument))
     (execute-kbd-macro (kbd "C-e q r"))
-    (let ((frozen (current-buffer)))
+    (let ((frozen (current-buffer)) (screen-window (selected-window)))
       (should (derived-mode-p 'emacsvox-eat-review-mode))
       (execute-kbd-macro (kbd "C-u C-e q o"))
       (should (looking-at "No command output"))
       (execute-kbd-macro (kbd "q"))
       (should (eq frozen (current-buffer)))
+      (should (eq screen-window (selected-window)))
       (execute-kbd-macro (kbd "q"))
-      (should (eq shell (current-buffer))))
+      (should (eq shell (current-buffer)))
+      (should (eq origin (selected-window))))
     (if eat (eat-semi-char-mode) (ghostel-semi-char-mode))
     (emacsvox-terminal-pty--await
      'prompt-after-review
