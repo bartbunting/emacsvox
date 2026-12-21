@@ -116,17 +116,31 @@ that late change to an unsolicited announcement.  Independent streaming
 output remains eligible."
   (emacsvox-terminal--cancel-program)
   (emacsvox-terminal--take-mux-request 'discard-prefix)
-  (when (or emacsvox-terminal--alternate-submission emacsvox-terminal--activity-action
-            (plist-get (emacsvox-terminal--profile-evidence) :input)
-            emacsvox-terminal--completion-snapshot emacsvox-terminal--deletion-intent
-            emacsvox-terminal--pending-user-input-p emacsvox-terminal--recent-input
-            emacsvox-terminal--recent-navigation-intent emacsvox-terminal--pending-alternate-screen-transitions
-            emacsvox-terminal--pending-window-origin)
-    (emacsvox-terminal--interrupt-activity-action 'force)
-    (emacsvox-terminal--cancel-quiescence)
-    (emacsvox-terminal--discard-automatic-feedback)
-    (emacsvox-terminal--diagnose-output 'discarded 'interrupted))
-  (emacsvox-terminal--cancel-terminal-action))
+  ;; A possible launch can still identify a caller after output starts.
+  ;; Release that hint without interrupting the command itself.
+  (when (and (eq (plist-get emacsvox-terminal--activity-action :operation) 'launch)
+             (plist-get emacsvox-terminal--activity-action :streaming)
+             (not (plist-get emacsvox-terminal--activity-action :entry)))
+    (emacsvox-terminal--cancel-activity-action))
+  ;; A pane can retain the input marker for the entire command.  Once
+  ;; output starts, its saved screen marks the last completed line.
+  (let* ((running (plist-get emacsvox-terminal--alternate-submission :running-prompt))
+         (pending (or (and (not running)
+                           (or emacsvox-terminal--alternate-submission
+                               emacsvox-terminal--pending-user-input-p))
+                      emacsvox-terminal--activity-action
+                      (plist-get (emacsvox-terminal--profile-evidence) :input)
+                      emacsvox-terminal--completion-snapshot emacsvox-terminal--deletion-intent
+                      emacsvox-terminal--recent-input emacsvox-terminal--recent-navigation-intent
+                      emacsvox-terminal--pending-alternate-screen-transitions
+                      emacsvox-terminal--pending-window-origin)))
+    (when pending
+      (emacsvox-terminal--interrupt-activity-action 'force)
+      (emacsvox-terminal--cancel-quiescence)
+      (emacsvox-terminal--discard-automatic-feedback)
+      (emacsvox-terminal--diagnose-output 'discarded 'interrupted))
+    (when (or pending (not running))
+      (emacsvox-terminal--cancel-terminal-action))))
 
 (defun emacsvox-terminal--interrupt-for-pause ()
   "End the active interaction on pause or resume.  Keep the selected profile."

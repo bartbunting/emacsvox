@@ -51,6 +51,46 @@ STEPS receives the visible status row, or nil for the ordinary grid."
                    '(:key ?\r) (list :sent (concat command "\r")))
              (funcall steps status)))))
 
+(defun emacsvox-terminal-test--review-and-output (replay)
+  "Use REPLAY to inspect a running command without losing its next lines."
+  (emacsvox-terminal-test--command
+   replay "build"
+   (lambda (status)
+     (append
+      (list "\r\nfirst\r\n" '(:wait 300) '(:speech "first")
+            (lambda () (execute-kbd-macro (kbd "C-e q b")))
+            '(:speech "host$ build\nfirst")
+            "second\r\n" '(:wait 15))
+      ;; Review the cursor row while the pane is still receiving output.
+      (when status
+        (list (lambda () (execute-kbd-macro (kbd "C-e q l")))
+              '(:speech "Current terminal row 4 of 8 is blank")))
+      (list "third\r\n" '(:wait 400) '(:speech "second\nthird")
+            '(:wait 2100) '(:speech)
+            (lambda () (execute-kbd-macro (kbd "C-e q b")))
+            '(:speech "host$ build\nfirst\nsecond\nthird")
+            "last\r\n" '(:wait 400) '(:speech "last")
+            "host$ " '(:wait 400) '(:speech "host$ ")
+            '(:wait 1700) '(:speech) '(:sent ""))))))
+
+(defun emacsvox-terminal-test--stop-and-output (replay)
+  "Use REPLAY to distinguish a pending first reply from new output after Stop."
+  (emacsvox-terminal-test--command
+   replay "build"
+   (lambda (_status)
+     (list "\r\nContinue? " '(:wait 15)
+           (lambda () (execute-kbd-macro (kbd "C-e s")))
+           '(:wait 2400) '(:speech) '(:sent ""))))
+  (emacsvox-terminal-test--command
+   replay "build"
+   (lambda (status)
+     (list "\r\nfirst\r\n" '(:wait 300) '(:speech "first")
+           (lambda () (execute-kbd-macro (kbd "C-e s")))
+           '(:wait 150) '(:speech)
+           "second\r\n" '(:wait 400) '(:speech "second")
+           "Continue? " '(:wait 400) (list :speech (if status "Continue?" "Continue? "))
+           '(:sent "")))))
+
 (defun emacsvox-terminal-test--top (replay)
   "Use REPLAY to follow top even after Right hides the PID."
   (emacsvox-terminal-test--command
@@ -273,6 +313,25 @@ Repainting a question must neither repeat the cue nor answer it."
            '(:key up) "\e[3;1H▌ \e[7mbeta\e[m\r\n▌ alpha\e[6;3H"
            '(:wait 120) '(:speech "beta") '(:sent "\e[A")))))
 
+(defun emacsvox-terminal-test--finder-after-output (replay)
+  "Use REPLAY to hear a result and prompt once after an introductory message."
+  (dolist (replace '(nil t))
+    (ert-info ((format "Replace introduction %s" replace))
+      (emacsvox-terminal-test--command
+       replay "pick"
+       (lambda (_status)
+         (list "\r\nStarting search\r\n" '(:wait 300) '(:speech "Starting search")
+               (concat "\e[3;1H▌ beta\r\n▌ \e[7malpha\e[m"
+                       "\r\n  2/2 ────────────\r\n\e[1m>\e[m ")
+               '(:wait 120) '(:speech "alpha, 2 matches")
+               '(:key ?\r)
+               (concat (when replace "\e[2;1HNew result\e[K")
+                       "\e[3;1H\e[Kactual answer\e[4;1H\e[K\e[5;1H\e[K\e[6;1H\e[K\e[3;14H")
+               '(:wait 120) '(:speech)
+               "\r\nhost$ " '(:wait 450)
+               (list :speech (if replace "New result\nactual answer" "actual answer") "host$ ")
+               '(:sent "\r")))))))
+
 (defun emacsvox-terminal-test--editor-switch (replay)
   "Use REPLAY to move from the shell through Vim and Nano and back."
   (let ((shell "\e[2J\e[9;1H[lab] 0:work* 1:vi 2:edit\e[Hhost$ ")
@@ -458,6 +517,7 @@ Repainting a question must neither repeat the cue nor answer it."
       emacsvox-terminal-test--editor-switch
       emacsvox-terminal-test--extra-reader
       emacsvox-terminal-test--finder
+      emacsvox-terminal-test--finder-after-output
       emacsvox-terminal-test--focus-return
       emacsvox-terminal-test--interrupted-redraw
       emacsvox-terminal-test--nested
@@ -466,6 +526,8 @@ Repainting a question must neither repeat the cue nor answer it."
       emacsvox-terminal-test--pane-with-output
       emacsvox-terminal-test--paste
       emacsvox-terminal-test--protected-input
+      emacsvox-terminal-test--review-and-output
+      emacsvox-terminal-test--stop-and-output
       emacsvox-terminal-test--top
       emacsvox-terminal-test--top-in-a-pane
       emacsvox-terminal-test--visible-progress

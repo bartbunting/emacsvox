@@ -219,6 +219,25 @@ Check the complete selection before suppressing a repeated reading."
               ((equal prompt (plist-get caller :prompt))))
     (list :outcome 'results :results (list (list 'prompt 'ready prompt)))))
 
+(defun emacsvox-terminal--reply-fingerprint (rows start end)
+  "Identify the completed ROWS from START up to END without keeping their text."
+  (secure-hash 'sha256 (string-join (emacsvox-terminal--list-slice rows start end) "\n")))
+
+(defun emacsvox-terminal--launch-after-output (launch screen)
+  "Keep the shell in LAUNCH if a control opens after output on SCREEN.
+Mark the completed rows to avoid repeating them when the control closes."
+  (if-let* ((parent (plist-get launch :parent))
+            (row (plist-get parent :row))
+            (end (plist-get screen :cursor-row))
+            ((< (1+ row) end))
+            (rows (plist-get screen :rows))
+            (line (nth row rows))
+            ((equal (secure-hash 'sha256 line) (plist-get parent :fingerprint)))
+            (mark (cons end (emacsvox-terminal--reply-fingerprint rows (1+ row) end))))
+      (plist-put (copy-sequence launch) :parent
+                 (plist-put (copy-sequence parent) :reported mark))
+    launch))
+
 (defun emacsvox-terminal--control-reply (activity screen operation)
   "Find output from ACTIVITY before the returning prompt in SCREEN.
 When the calling row no longer matches after an accept OPERATION,
@@ -231,7 +250,11 @@ offer the line above the prompt to the reader for confirmation."
            (rows (plist-get screen :rows)))
       (cond
        ((equal (secure-hash 'sha256 (nth row rows)) (plist-get parent :fingerprint))
-        (list :rows (emacsvox-terminal--list-slice rows (1+ row) end)))
+        (let ((start (1+ row)) (mark (plist-get parent :reported)))
+          (when (and mark (<= (car mark) end)
+                     (equal (cdr mark) (emacsvox-terminal--reply-fingerprint rows start (car mark))))
+            (setq start (car mark)))
+          (list :rows (emacsvox-terminal--list-slice rows start end))))
        ((eq operation 'accept)
         (when-let* ((answer (and (> end 0) (nth (1- end) rows))))
           (list :candidate (string-trim-right (emacsvox-terminal--application-tail answer)))))))))

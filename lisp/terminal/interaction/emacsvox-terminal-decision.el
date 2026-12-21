@@ -194,7 +194,12 @@ owner claims the change without allowing another reader to repeat it."
     (unless response
       (emacsvox-terminal--retain-screen-change diff snapshot)
       (let ((ordinary (emacsvox-terminal--ordinary-response diff snapshot)))
-        (setq progress (car ordinary) response (cdr ordinary))))
+        (setq progress (car ordinary) response (cdr ordinary)))
+      ;; A pane can confirm completed lines above the unfinished cursor row.
+      (when (and (eq (car response) 'command)
+                 (or (plist-get diff :running-output)
+                     (not (plist-get diff :unfinished-output-only))))
+        (emacsvox-terminal--note-launch-output snapshot)))
     (emacsvox-terminal--deliver-response response diff snapshot)
     (when (and emacsvox-eat-autospeak emacsvox-terminal--automatic-feedback-allowed-p)
       (let ((entering (plist-get diff :alternate-screen-changed)))

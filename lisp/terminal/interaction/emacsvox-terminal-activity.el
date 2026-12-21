@@ -280,6 +280,15 @@ With ECHO-PENDING keep the redacted view until the command can be checked."
              :before (list :area (emacsvox-terminal--application-area screen) :parent parent
                            :direct (not (plist-get screen :alternate-screen))))))))
 
+(defun emacsvox-terminal--note-launch-output (screen)
+  "Mark the command as running after completed lines on SCREEN.
+Keep its caller and original deadline in case a control opens next."
+  (when-let* ((action emacsvox-terminal--activity-action)
+              ((eq (plist-get action :operation) 'launch))
+              (launch (plist-get action :before)))
+    (emacsvox-terminal--record-action-evidence
+     action (list :streaming t :before (emacsvox-terminal--launch-after-output launch screen)))))
+
 (defun emacsvox-terminal--field-candidate (old new activity operation)
   "Ask ACTIVITY where a cancel OPERATION can restore a prompt over OLD in NEW."
   (when-let* (((eq operation 'cancel))
