@@ -31,14 +31,14 @@ speech behaviour. Many smaller integrations still need command tests.
 Listening and a final manual review also remain. Reassess after
 group 2.
 
-At =2ad9a92b1= the 27 areas below account for 393 of the 446 tracked
+At =730bfb111= the 27 areas below account for 393 of the 446 tracked
 Lisp files. The [[*Terminal integrations][terminal audit]] covers the other 53. Each file has one
 main area here. Some commands use several of them. Short names omit
 the directory, the usual =emacsvox-= prefix and the =.el= suffix.
 The two Tetris files keep their distinct names.
 
-The changes from =0b17fb3e3= to =2ad9a92b1= touch 116 Lisp files,
-including 76 integrations, plus 120 test files and a shared test
+The changes from =0b17fb3e3= to =730bfb111= touch 123 Lisp files,
+including 82 integrations, plus 126 test files and a shared test
 helper. Earlier audit fixes are already in that starting point.
 These counts measure the size of the current branch. A check can
 pass without an edit.
@@ -275,9 +275,11 @@ Listen to the [[file:speech-audit-2.org::*Structured documents][reStructuredText
 Review Texinfo insertion, including the text that survives reindentation.
 Listen to [[file:speech-audit-2.org::*AUCTeX][AUCTeX and Wizards]], [[file:speech-audit-2.org::*BibTeX][BibTeX]] and [[file:speech-audit-2.org::*Enriched text][Enriched text]].
 Listen to [[file:speech-audit-2.org::*RefTeX contents and index][RefTeX previews, jumps and index entries]].
-Continue with =denote=, =annotate=, =folding=, =hide-lines=,
-=hideshow=, =gridtext=, =table-reader=, =table-ui=, =table=,
-=table-settings=, =tabulate=, =text-tree=, =etable=, =ses=.
+Listen to [[file:speech-audit-2.org::*Hideshow and Hide Lines][Hideshow and Hide Lines]] and [[file:speech-audit-2.org::*Folding mode commands][Folding mode]]. Recheck
+[[file:speech-audit-2.org::*Reading selective display and saving folded files][selective display and saved line breaks]] after an Emacs upgrade.
+Continue with =denote=, =annotate=, =gridtext=, =table-reader=,
+=table-ui=, =table=, =table-settings=, =tabulate=, =text-tree=,
+=etable= and =ses=.
 
 ** Mail, contacts and chat
 
@@ -324,8 +326,9 @@ stale destinations and automatic jumps. Recheck [[file:speech-audit-2.org::*Mark
 
 Recheck [[file:speech-audit-2.org::*Source visits and debugger stops][source visits]] in =eglot=, =dumb-jump= and =gud=. Follow up
 [[file:speech-audit-2.org::*Project commands][project commands]] in =project=, =projectile= and =related=.
-Also check =elisp-refs=, =smartparens=, =muggle-smartparens=,
-=speedbar= and =devdocs=.
+Listen to [[file:speech-audit-2.org::*Elisp Refs, DevDocs and Speedbar][Elisp Refs, DevDocs and Speedbar]]. Check Speedbar's side
+window and list boundaries. Continue with =smartparens= and
+=muggle-smartparens=.
 
 ** Languages and interactive evaluation
 

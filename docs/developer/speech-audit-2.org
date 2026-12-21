@@ -1059,7 +1059,8 @@ With “Old” marked, the separate default could go silent. Check
 the visibility and recording marks of each value independently.
 Give the available default once, even if the last letters of the
 initial input are folded. A folded default and a masked password
-stay out of speech. (=de46b7aa8=)
+stay out of speech. Test with distinct words so the public default
+cannot be mistaken for a marked history entry. (=de46b7aa8=, =7375c44ee=)
 
 ** Protected buffer names in Vertico
 
@@ -1810,6 +1811,51 @@ Opening or moving a fold could reveal text that was independently
 hidden. Emacsvox now preserves the original visibility and the remaining
 overlays, including at insertion boundaries and with inactive
 invisibility categories.  (=6a4227bd1=)
+
+** Reading selective display and saving folded files
+
+With =selective-display= set to =t=, a carriage return hides the rest
+of that line. With a positive number, indentation determines which
+following lines are hidden. The first accessible line stays visible.
+Reading now checks the display in the source buffer. It can start
+inside a fold and resume on a later visible line. Continuous reading
+skips whole hidden passages before requesting playback. Recheck
+character Help, spacing, partial line review and a marked word
+copied from a fold into visible text.  (=d268b63db=)
+
+In Folding mode, changing the setting with ~C-e C-c~ could leave
+carriage returns in the saved file. The command now refuses the
+change just as ~C-x $~ does. On upgrades, use a disposable file.
+Fold it, try both commands, save after an edit and compare the
+line breaks with the original.  (=2f93ec260=)
+
+** Hideshow and Hide Lines
+
+Both compare the ranges actually hidden before and after a command.
+A repeated fold or an empty range gets no success cue. Hideshow
+leaves progress visible and reports the change once. Hide Lines
+reads the line at the visible cursor, even when point stays in
+the hidden text. Check both directions and a final line with no
+newline. Test =hs-cycle= separately on Emacs 31.
+(=527c0e722=, =04b07f903=)
+
+** Folding mode commands
+
+In Folding 20250120.1132 a nested mode change could speak before
+setup finished. Now the final mode line follows the button sound.
+Creating a fold keeps the opening cue with its naming hint.
+Check a prefix on =folding-show-current-subtree=, which closes
+the subtree, and repeat the command. A failed heading search and
+an unchanged fold get no success cue. Try entering a fold and
+returning to the whole file.  (=730bfb111=)
+
+On Emacs 30 and 31, run =font-lock-ensure= on a fold marker in
+Emacs Lisp mode with Folding alone. It can signal an unbound
+=font-lock-reference-face=. Recheck this after an upgrade. For a
+separate speech check, set the two Folding marker faces to
+=font-lock-keyword-face= in a disposable session. The experimental
+overlay option can leave text hidden after an open command.
+Inspect the displayed lines before judging the sound.
 
 ** Outline subtrees
 
@@ -5426,6 +5472,24 @@ source line and keeps the file prefix on each choice. Retest with
 two matches on one line and a voice on the second one. Include
 a narrowed source buffer, a stale result and a list with its own
 muted words.  (=2ad9a92b1=)
+
+** Elisp Refs, DevDocs and Speedbar
+
+Elisp Refs copies text before formatting matches. It now keeps
+explicit voices, muting and redaction when a passage still matches
+the open source. Try a source line with tabs and a marked word,
+then change the source and check the stale result.  (=f53baf6b7=)
+
+DevDocs can open a page in another window and keep focus in the
+editor. Speech follows the documentation window to the requested
+section. Try both window settings and a browser search.  (=b21f2129a=)
+
+In Speedbar, selecting a tag could move one more line and interrupt
+the destination. Check ~RET~ on a file and a tag, then expand and
+collapse a directory twice. Only an actual change gets the cue.
+With a side window on Emacs 31, ~q~ can leave it open. The close
+sound now requires a real exit. Recheck ~SPC~ and ~RET~ at the end
+of the list, where plain Emacs could signal an error.  (=3be0be84d=)
 
 ** Project commands
 
