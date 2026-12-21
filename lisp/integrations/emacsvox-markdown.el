@@ -243,6 +243,26 @@ For LINE reading, identify a Setext underline without repeating its title."
             (get-text-property start emacsvox-aural-facts-property text) entry)
            text)
           (setq start next)))))
+  ;; A tree can announce entry, depth or exit before the label.
+  ;; Only the label can carry Markdown fields.  Give each indicator
+  ;; its own object so its actions and the label's rules all run.
+  (when (and (> (length text) 0)
+             (eq (plist-get (get-text-property 0 emacsvox-aural-facts-property text)
+                            :role)
+                 'tree-indicator))
+    (setq text (copy-sequence text))
+    (let ((pos 0))
+      (while (< pos (length text))
+        (let ((local (get-text-property pos emacsvox-aural-facts-property text))
+              (end (next-single-property-change
+                    pos emacsvox-aural-facts-property text (length text))))
+          (if (eq (plist-get local :role) 'tree-indicator)
+              (put-text-property pos end emacsvox-aural-object-property
+                                 (list 'tree-indicator pos) text)
+            (put-text-property pos end emacsvox-aural-facts-property
+                               (emacsvox-aural-merge-facts facts local) text))
+          (setq pos end))))
+    (setq facts nil))
   (let ((emacsvox-aural-submission-facts facts))
     (emacsvox-aural-submit
      text :facts facts :module 'markdown :occasion occasion :context context
@@ -733,12 +753,16 @@ FOOTNOTE distinguishes note text from a URL with an optional title."
   "Read CODE literally, using the presentation rules for whole fences.
 ARG restricts the source range as for `emacsvox-speak-line'."
   (let ((facts (emacsvox-markdown--code-facts code 'focus-entered (unless arg 'line))))
-    (cond
-     ((or arg (not emacsvox-markdown-reading-mode) (eq (car code) 'body))
-      (emacsvox-markdown--present-current-line facts 'navigation arg))
-     ((and (eq (car code) 'opening) (cdr code))
-      (emacsvox-markdown--submit-text (cdr code) facts 'navigation))
-     (t (emacsvox-markdown--submit-actions facts 'navigation)))))
+    (if (or arg (not emacsvox-markdown-reading-mode) (eq (car code) 'body))
+        (emacsvox-markdown--present-current-line facts 'navigation arg)
+      ;; Reading mode omits the fence itself.  Give its actions a span
+      ;; after an exit announcement even if the fence has no label.
+      (let* ((language (and (eq (car code) 'opening) (cdr code)))
+             (exit (emacsvox-text-tree--document-line
+                    (or language " ") (pos-bol) (pos-eol))))
+        (if (or exit language)
+            (emacsvox-markdown--submit-text (or exit language) facts 'navigation)
+          (emacsvox-markdown--submit-actions facts 'navigation))))))
 
 (defun emacsvox--advice-markdown-speak-line-around (original &rest arguments)
   "Present a Markdown line natively or call ORIGINAL with ARGUMENTS elsewhere.
