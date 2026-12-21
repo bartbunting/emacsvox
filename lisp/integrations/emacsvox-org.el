@@ -2387,7 +2387,7 @@ FALLBACK is used when neither provides useful content."
       (beginning-of-line)
       (when (looking-at org-list-full-item-re)
         (pcase (match-string-no-properties 3)
-          ("[X]" 'checked)
+          ((or "[X]" "[x]") 'checked)
           ("[ ]" 'unchecked)
           ("[-]" 'partial)
           (_ 'absent))))))
@@ -2413,17 +2413,21 @@ FALLBACK is used when neither provides useful content."
                  (emacsvox-aural-source-substring body (line-end-position))
                  (ems--display-props-get)))))))
 
-(defun emacsvox-org--present-checkbox (before state radio)
-  "Describe a checkbox or RADIO choice that went from BEFORE to STATE."
+(defun emacsvox-org--present-checkbox (before state radio &optional module)
+  "Describe a checkbox or RADIO choice that went from BEFORE to STATE.
+MODULE identifies the list integration, defaulting to Org."
   (let* ((changed (not (eq before state)))
          (action (if radio 'radio-button-toggled 'checkbox-toggled)))
-    (emacsvox-org--submit-text
+    (emacsvox-aural-submit
      (if (and (eq state 'absent) (not changed)) "No checkbox"
        (emacsvox-org--checkbox-text state))
-     (append (emacsvox-org--feedback-facts
-              'org-item (and changed 'state-changed) (and changed action))
-             (list :org-checkbox-state state))
-     (if changed 'state-change 'inspection) (and changed 'button))))
+     :module (or module 'org)
+     :facts (append (emacsvox-org--feedback-facts
+                     'org-item (and changed 'state-changed) (and changed action))
+                    (list :org-checkbox-state state))
+     :occasion (if changed 'state-change 'inspection)
+     :compatibility-actions
+     (when changed (list (emacsvox-aural-compatibility-icon 'button))))))
 
 (defun emacsvox-org--checkbox-selection ()
   "Return the items targeted by a region or heading checkbox command."

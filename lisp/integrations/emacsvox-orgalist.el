@@ -32,18 +32,69 @@
 
 ;;   Required modules:
 
-(eval-when-compile (require 'cl-lib))
+(require 'cl-lib)
+(require 'subr-x)
 (require 'emacsvox-preamble)
 
 ;;;  Interactive Commands:
 
+(defvar orgalist--item-re)
+(defvar org-list-full-item-re)
+(declare-function emacsvox-org--checkbox-state "emacsvox-org")
+(declare-function emacsvox-org--present-checkbox "emacsvox-org")
+(declare-function emacsvox-org--feedback-facts "emacsvox-org")
+
 (defconst emacsvox-orgalist--advice-targets
-  '(orgalist--cycle-indentation orgalist-check-item orgalist-cycle-bullet
-    orgalist-indent-item orgalist-indent-item-tree orgalist-insert-item
-    orgalist-insert-radio-list orgalist-move-item-down orgalist-move-item-up
-    orgalist-next-item orgalist-outdent-item orgalist-outdent-item-tree
+  '(orgalist-cycle-bullet orgalist-insert-item orgalist-insert-radio-list
+    orgalist-move-item-down orgalist-move-item-up orgalist-next-item
     orgalist-previous-item)
-  "Current Orgalist commands that receive native advice.")
+  "Orgalist commands that read the resulting line.")
+
+(defconst emacsvox-orgalist--indent-commands
+  '(orgalist--cycle-indentation orgalist-indent-item orgalist-indent-item-tree
+    orgalist-outdent-item orgalist-outdent-item-tree)
+  "Commands that change the indentation of an Orgalist item.")
+
+(defun emacsvox--advice-orgalist-check-item-around (original &rest args)
+  "Report the actual checkbox change made by ORIGINAL with ARGS."
+  (if (not (ems-interactive-p 'orgalist-check-item))
+      (apply original args)
+    ;; Both item expressions put the box and description in groups 3 and 4.
+    ;; Use Orgalist's syntax only while reading, leaving its edit alone.
+    (let ((before (let ((org-list-full-item-re orgalist--item-re))
+                    (emacsvox-org--checkbox-state))))
+      (prog1 (apply original args)
+        (let ((org-list-full-item-re orgalist--item-re))
+          (emacsvox-org--present-checkbox
+           before (emacsvox-org--checkbox-state) nil 'orgalist))))))
+
+(defun emacsvox-orgalist--indentation-text ()
+  "Read the new column and the item body, omitting the bullet."
+  (save-excursion
+    (save-match-data
+      (beginning-of-line)
+      (let ((body (if (looking-at orgalist--item-re)
+                      (or (match-beginning 4) (match-end 0))
+                    (point))))
+        (string-trim-right
+         (concat (format "Indent %d " (current-indentation))
+                 (emacsvox-aural-source-substring body (line-end-position))
+                 (ems--display-props-get)))))))
+
+(defun emacsvox--advice-orgalist-indent-around (original &rest args)
+  "Give the changed indentation and item text after ORIGINAL with ARGS."
+  (if (not (cl-some #'ems-interactive-p emacsvox-orgalist--indent-commands))
+      (apply original args)
+    (let ((before (current-indentation)))
+      (prog1 (apply original args)
+        (unless (= before (current-indentation))
+          (emacsvox-aural-submit
+           (emacsvox-orgalist--indentation-text)
+           :module 'orgalist :occasion 'state-change
+           :facts (emacsvox-org--feedback-facts
+                   'org-item 'state-changed 'list-style-changed)
+           :compatibility-actions
+           (list (emacsvox-aural-compatibility-icon 'select-object))))))))
 
 (dolist (target emacsvox-orgalist--advice-targets)
   (let ((advice-function
@@ -57,6 +108,13 @@
 
 (defun emacsvox-orgalist--install-advice ()
   "Install native advice after Orgalist loads."
+  (require 'emacsvox-org)
+  (advice-add 'orgalist-check-item :around #'emacsvox--advice-orgalist-check-item-around
+              '((name . emacsvox)))
+  (dolist (target emacsvox-orgalist--indent-commands)
+    (when (fboundp target)
+      (advice-add target :around #'emacsvox--advice-orgalist-indent-around
+                  '((name . emacsvox)))))
   (dolist (target emacsvox-orgalist--advice-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
