@@ -233,9 +233,9 @@ Recheck changes in =advice=, =advice-editing=, =speak=,
 =speak-navigation=, =hide=, =evil=.
 
 Recheck [[file:speech-audit-2.org::*Character ranges and indentation][column filters and indentation]], [[file:speech-audit-2.org::*Screen row identity][screen row position]] and [[file:speech-audit-2.org::*Evil paste][Evil paste]].
-Check the filter save path and the remaining Evil commands.
-Follow up [[file:speech-audit-2.org::*Editing repeated matches][Multiple Cursors, Iedit and FilterText]], [[file:speech-audit-2.org::*Browse Kill Ring][both kill ring choosers]],
-[[file:speech-audit-2.org::*Templates, typing and keyboard macros][keyboard macros, Tempo, Typo and Yasnippet]].
+Check Evil search and paging, then [[file:speech-audit-2.org::*Templates, typing and keyboard macros][Tempo, Typo and Yasnippet]].
+Include [[file:speech-audit-2.org::*Editing repeated matches][Multiple Cursors, Iedit and FilterText]], [[file:speech-audit-2.org::*Browse Kill Ring][both kill ring choosers]]
+and [[file:speech-audit-2.org::*Templates, typing and keyboard macros][keyboard macro recording]] in listening checks.
 
 ** Search, spelling and dictionaries
 
@@ -247,8 +247,8 @@ The match voice remained Bolden after two speech restarts on both
 Emacs versions. Listen with a speech engine. Review the follow-ups
 for [[file:speech-audit-2.org::*Ispell completion and message checks][spelling checks]] and [[file:speech-audit-2.org::*Occur listings][Occur listings]].
 
-Follow up [[file:speech-audit-2.org::*RE Builder][RE Builder]], [[file:speech-audit-2.org::*Ripgrep results][rg]] and [[file:speech-audit-2.org::*Folding a file in Deadgrep][Deadgrep]].
-Include [[file:speech-audit-2.org::*Dictionary lookups][Dictionary]] and [[file:speech-audit-2.org::*SDCV lookups][SDCV]] in listening checks.
+Listen to [[file:speech-audit-2.org::*RE Builder][RE Builder]], [[file:speech-audit-2.org::*Ripgrep results][rg]], [[file:speech-audit-2.org::*Folding a file in Deadgrep][Deadgrep]], [[file:speech-audit-2.org::*Dictionary lookups][Dictionary]] and [[file:speech-audit-2.org::*SDCV lookups][SDCV]].
+Check repeated navigation and the first result after a new search.
 
 * 3. Other documents and communication
 

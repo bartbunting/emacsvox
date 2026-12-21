@@ -1439,21 +1439,19 @@ and compiled Emacs 31. (=7682148ce=)
 
 ** Editing repeated matches
 
-Multiple Cursors computes its count with a function. Reading it
-as a variable raised an error after the edit. Check the counts
-after additions, removals, skips, zero and negative prefixes. Check
-the result and cue in the same plan. A skip at the edge may remove
-a cursor before signalling an error. Include the remaining count
-in the error. Check selection sounds and counts for word and symbol
-commands too. (=58db4d91c=)
+Multiple Cursors reports the number of cursors after a step, a
+skip or a selection. Word and symbol commands use the same cues.
+A skip can remove a cursor before the search fails. In that case
+the error includes the remaining count. Check both directions and
+zero and negative prefixes. (=58db4d91c=, =b7d05a36a=)
 
-Iedit dropped speech marks while quoting the selected text and
-copying it for reuse. Check a literal plus sign, case changes,
+Iedit reads the literal and match count while keeping the generated
+pattern in Messages. Deliberate regexps retain their syntax. The
+first step at an edge names the boundary. The next reads “Wrapped”
+with the destination. Test a literal plus sign, case changes,
 searching invisible text, copying on exit and an identical public
-occurrence. Read a literal word with the match count, preserving a
-deliberately entered regexp. Name the boundary, then identify the
-wrap with the destination on the next step. Check exit and unchanged
-matches. (=4341cc516=)
+occurrence. Check exit and unchanged matches separately.
+(=4341cc516=, =892d7bdd3=)
 
 FilterText could overwrite an unrelated draft with the same name.
 Check the source and the result buffer before reuse. Keep masks
@@ -1484,12 +1482,12 @@ speech, log review and the kill ring. (=2fc0d8239=, =0290ff1ab=)
 The keyboard macro repeat command could announce playback while
 ending a recording. An unavailable macro could sound as if it ran.
 Check the recording state, counter and inserted text, including a
-prefix that selects the second macro. Six tests passed in batch and
-graphical Emacs 30 and 31, and with compiled Emacsvox on 31.
-With message speech on, use Open with “Recording keyboard macro” or
-“Appending to keyboard macro” and Close with “Empty macro ignored”
-when there are no keys.
-(=b01e32ebd=)
+prefix that selects the second macro. With message speech on,
+listen for Open with “Recording keyboard macro” or “Appending to
+keyboard macro” and Close with “Empty macro ignored” when there
+are no keys. Check both function keys and the =C-x= commands.
+All seven tests passed in batch and graphical Emacs 30 and 31,
+and with compiled Emacsvox on 31. (=b01e32ebd=, =98cdbe486=)
 
 Tempo's old string hook no longer runs in Emacs 30 or 31. Inserting
 a template moved to the first mark silently. At a boundary or with
@@ -2322,15 +2320,16 @@ and a Markdown task in reading mode. (=ea61ba71f=, =37bccf770=)
 ** Evil paste
 
 Character paste could strip masks and voices. Line and block paste
-could apply the mask to neighbouring text. Keep each protected span
-on the inserted text, even after filtering properties. Test both
-directions, counts, visual replacement and named registers. All 20
-Evil tests passed graphically in Emacs 30 and 31 and with compiled
-Emacsvox on 31. (=07283c1e8=, =4779f7c8c=)
+could apply a mask to neighbouring text. Check both directions,
+counts, Visual replacement and named registers. The =p=, =P=, =gp=
+and =gP= commands now read what was inserted, including transformed
+text. The usual size limit applies to the combined pieces, excluding
+block padding and intervening text. (=07283c1e8=, =4779f7c8c=)
 
-Check =p= and =P= with the usual paste confirmation and size limit.
-For =m a=, put the mark sound, line and marker name together in that
-order. Check page movement and search.
+For =m a=, listen for the mark sound, the line or its blank cue,
+then “Marker a” in one reading. All 22 Evil tests passed graphically
+in Emacs 30 and 31 and with compiled Emacsvox on 31. Check page
+movement and search separately. (=ad9d9e32a=)
 
 ** Evil deletion
 
@@ -4660,10 +4659,12 @@ step no longer claims a move. Entering the builder keeps its opening
 cue. Edits use the current count without replaying old messages or
 the repeat count from Messages. (=bd628979a=, =4e86d30af=)
 
-Recheck forced updates and captured group highlighting. Use “Invalid
-regexp” once when the expression becomes invalid and “No more matches”
-on each failed step. Copy still uses the paste sound, even on refusal.
-Use Copy with the saved expression or “Nothing copied” without a cue.
+Forced updates and capture group selection keep the item sound on
+the new highlights. “Invalid regexp” marks entry into an error.
+“No more matches” follows each failed step. Copy reads the saved
+expression or says “Nothing copied” without a cue when a filter
+declines it. All 11 tests passed graphically on Emacs 30 and 31
+and with compiled Emacsvox on 31. (=077f4983d=)
 
 ** Ripgrep results
 
@@ -4679,9 +4680,10 @@ with the reached row and identifies the match. A backward step can
 reach a different part of the file with grouping off.
 (=e881db9e1=, =c177756ea=)
 
-In grouped results, include the file before its first match. When
-rg gives no error and stays put, use “No next file”, “No previous
-file” or “No matches”.
+A grouped file step reads the file before its first match. Check
+two files with the same matching line, with grouping on and off.
+When rg gives no error and stays put, speech says “No next file”,
+“No previous file” or “No matches”. (=4d9ccec3f=)
 
 ** Dictionary lookups
 
@@ -4884,12 +4886,12 @@ current visibility with the same identity used by Tab. Return and
 =o= on settings or beside the results no longer announce a file.
 (=cebb37a52=, =1b25e7d6a=)
 
-A real ripgrep search exposed a separate issue. After Tab folds
-a file, =n= can land inside an invisible result. Emacs moves point
-out again after the command. The movement sound remains and the
-hidden match stays silent. Keep the movement and read the visible
-destination. For Return and =o=, use Open with the destination line
-or “No result here” without the sound.
+After Tab folds a file, =n= can land inside an invisible result.
+Emacs moves point out again after the command. Speech waits for
+the visible destination. Retest with real keystrokes and ripgrep
+output, including a quick change of direction. Return and =o=
+use Open with the destination line or say “No result here” without
+a sound. (=0971ce4be=)
 
 ** Occur listings
 
