@@ -31,12 +31,17 @@
 
 ;;; Code:
 
-(require 'emacsvox-terminal-tmux)
-(require 'emacsvox-terminal-gnu-screen)
+(require 'emacsvox-terminal-multiplexers)
+(require 'emacsvox-terminal-navigation)
 (eval-when-compile (require 'cl-lib))
 
-(defconst emacsvox-terminal--mux-prefix-keys '((?\C-a . screen) (?\C-b . tmux))
-  "Default prefix events and the programs that consume them.")
+(dolist (reader emacsvox-terminal--multiplexers)
+  (require (plist-get (cdr reader) :library)))
+
+(defun emacsvox-terminal--mux-call (tool operation &rest arguments)
+  "Ask the reader for TOOL to perform OPERATION on ARGUMENTS."
+  (when-let* ((method (emacsvox-terminal--mux-option tool operation)))
+    (apply method arguments)))
 
 (defun emacsvox-terminal--mux-input-control (screen)
   "Return the visible control that consumes ordinary input in SCREEN."
@@ -45,9 +50,7 @@
 
 (defun emacsvox-terminal--mux-control-action (control event)
   "Return the next state of CONTROL, request label and any wait after EVENT."
-  (pcase (plist-get control :tool)
-    ('screen (emacsvox-terminal--gnu-screen-control-action control event))
-    ('tmux (emacsvox-terminal--tmux-control-action control event))))
+  (emacsvox-terminal--mux-call (plist-get control :tool) :action control event))
 
 (defun emacsvox-terminal--mux-claim-prefix (tool available start generation)
   "Address the first TOOL in AVAILABLE at or below START in GENERATION."
@@ -60,38 +63,27 @@
 Take evidence from SCREEN and OUTER before the command can change it."
   (let* ((origin (nthcdr (length parents) path))
          (tool (caaar origin))
-         (command (cadr binding)))
-    (append (list :tool tool :key event :command command :label (nth 2 binding)
-                  :parents parents :origin origin)
-            (pcase tool
-              ('screen
-               (list :wait-until (emacsvox-terminal--gnu-screen-wait-until screen command event now)))
-              ('tmux
-               (list :notice (and (plist-get screen :tmux-notice) t)
-                     :mark (when (eq command 'mark)
-                             (emacsvox-terminal--tmux-mark
-                              (emacsvox-terminal--mux-inside (or outer screen) parents)))))))))
+         (request (list :tool tool :key event :command (cadr binding) :label (nth 2 binding)
+                        :parents parents :origin origin)))
+    (append request (emacsvox-terminal--mux-call tool :prepare request screen outer now))))
 
 (defun emacsvox-terminal--mux-key (event prefix generation screen outer now)
   "Route a delivered prefix or following EVENT through SCREEN and OUTER at NOW.
 Return a new prefix, a request, or the key forwarded to a visible
 control.  A stale PREFIX cannot address another window or GENERATION.
 Return nil for keys that pass through to ordinary input."
-  (when-let* (((or prefix (assq event emacsvox-terminal--mux-prefix-keys)))
+  (when-let* ((owner (or prefix (emacsvox-terminal--mux-prefix-tool event)))
               (path (or (emacsvox-terminal--mux-path (plist-get screen :mux-control))
                         (emacsvox-terminal--window-locations screen outer))))
     (let* ((control (emacsvox-terminal--mux-input-control screen))
            (available (if control (plist-get control :parents) path))
            (tool (and prefix (emacsvox-terminal--mux-prefix-current-p prefix generation available)
                       (caaar (last prefix))))
-           (binding (pcase tool
-                      ('screen (emacsvox-terminal--gnu-screen-binding event))
-                      ('tmux (emacsvox-terminal--tmux-binding event))))
+           (binding (and tool (emacsvox-terminal--mux-call tool :binding event)))
            (forward (and (eq (cadr binding) 'send-prefix)
-                         (car (rassq tool emacsvox-terminal--mux-prefix-keys)))))
+                         (emacsvox-terminal--mux-option tool :prefix))))
       (cond
-       ((not prefix)
-        (emacsvox-terminal--mux-claim-prefix (alist-get event emacsvox-terminal--mux-prefix-keys) available 0 generation))
+       ((not prefix) (emacsvox-terminal--mux-claim-prefix owner available 0 generation))
        ((not binding) '(:consumed t))
        ;; A prefix can pass through another copy of the same program.
        ((and forward (emacsvox-terminal--mux-claim-prefix tool available (length (cdr prefix)) generation)))
@@ -101,29 +93,24 @@ Return nil for keys that pass through to ordinary input."
 
 (defun emacsvox-terminal--mux-opening-hint (request reason)
   "Retain only the evidence needed for a late reply to REQUEST after REASON."
-  (pcase reason
-    ('tmux-request (emacsvox-terminal--tmux-opening-hint request (caar (plist-get request :origin))))
-    ('screen-request (emacsvox-terminal--gnu-screen-opening-hint request))))
+  (when-let* ((tool (plist-get request :tool))
+              (reason)
+              ((eq reason (emacsvox-terminal--mux-reason tool 'request))))
+    (emacsvox-terminal--mux-call tool :opening request)))
 
 (defun emacsvox-terminal--mux-wait-until (request serial screen)
   "Return the hold time if REQUEST still awaits a reply at SERIAL in SCREEN."
   (when (and (plist-get request :wait-until)
              (or (equal serial (plist-get request :serial))
-                 ;; Escape may arrive before Screen's key timeout expires.
-                 (and (memq (plist-get request :key) '(escape 27))
+                 ;; A timed key can outlive an intervening redraw.
+                 (and (memq (plist-get request :key)
+                            (emacsvox-terminal--mux-option (plist-get request :tool) :timed-keys))
                       (not (plist-get screen :mux-control)))))
     (plist-get request :wait-until)))
 
 (defun emacsvox-terminal--mux-exit (screen request transitions)
   "Describe a return to SCREEN following REQUEST and alternate screen TRANSITIONS."
-  (pcase (plist-get request :tool)
-    ('screen
-     (when (or (equal transitions '(nil))
-               (and (equal transitions '(nil t)) (eq (plist-get request :command) 'lock)))
-       (emacsvox-terminal--gnu-screen-exit screen request)))
-    ('tmux
-     (when (equal transitions '(nil))
-       (emacsvox-terminal--tmux-exit screen request)))))
+  (emacsvox-terminal--mux-call (plist-get request :tool) :exit screen request transitions))
 
 (defun emacsvox-terminal--mux-boundary (old before new outer profile &optional opening)
   "Classify the change from OLD in BEFORE to NEW in OUTER.
@@ -155,20 +142,20 @@ A changed control needs a position decision.  An unchanged motion
 notice consumes a key only if the caller has fresh input evidence."
   (let* ((prior (plist-get old :mux-control))
          (control (plist-get new :mux-control))
-         (notice (plist-get new :tmux-notice))
-         (changed (or (plist-get new :screen-notice)
+         (key (emacsvox-terminal--mux-notice-key new :motion-notice))
+         (notice (and key (plist-get new key)))
+         (changed (or (emacsvox-terminal--mux-notice-key new :status-notice)
                       (and (or prior control) (not (equal prior control))
                            (or (not (eq (plist-get prior :kind) (plist-get control :kind))) request)))))
     (when (or changed notice)
       (list :changed (and changed t)
             :origin (when changed (or (emacsvox-terminal--mux-path (or prior control))
                                       (emacsvox-terminal--mux-path request)))
-            :motion (when notice (if (equal notice (plist-get old :tmux-notice)) 'repeat 'new))))))
+            :motion (when notice (if (equal notice (plist-get old key)) 'repeat 'new))))))
 
 (defun emacsvox-terminal--mux-resume-motion (prior before new outer)
   "Recover the display behind PRIOR in BEFORE if NEW and OUTER confirm it."
-  (when (eq (plist-get prior :tool) 'screen)
-    (emacsvox-terminal--gnu-screen-resume prior before new outer)))
+  (emacsvox-terminal--mux-call (plist-get prior :tool) :resume prior before new outer))
 
 (defun emacsvox-terminal--mux-pane-change (old before new outer unzoomed request)
   "Compare OLD in BEFORE with NEW in OUTER after REQUEST.
@@ -176,8 +163,8 @@ Return whether the active pane changed and the UNZOOMED geometry to
 retain.  A control may have temporarily hidden the previous location."
   (let* ((prior (plist-get old :mux-control))
          (from (or (emacsvox-terminal--mux-path prior) (emacsvox-terminal--window-locations old before)))
-         (closing (and (eq (plist-get prior :tool) 'tmux)
-                       (or (equal (plist-get prior :target) "pane") (eq (plist-get prior :kind) 'pane-menu))))
+         (tool (plist-get prior :tool))
+         (closing (emacsvox-terminal--mux-call tool :closing prior))
          (to (emacsvox-terminal--window-locations new outer closing))
          (kind (car (emacsvox-terminal--window-transition from to))))
     ;; A single command can restore the split and select another pane.
@@ -190,16 +177,22 @@ retain.  A control may have temporarily hidden the previous location."
              unzoomed nil)))
     (list :unzoomed unzoomed
           :left (and (or (memq kind '(window pane split))
-                         (and closing (emacsvox-terminal--tmux-pane-closed-p prior from (car to))))
+                         (and closing (emacsvox-terminal--mux-call tool :closed prior from (car to))))
                      t))))
 
 (defun emacsvox-terminal--mux-read-level (old before views request now)
   "Read the control at one level of VIEWS in response to REQUEST at NOW.
-OLD and BEFORE are the previous active and complete displays at this level."
-  (let ((prior (plist-get old :mux-control)))
-    (if (eq (or (plist-get request :tool) (plist-get prior :tool)) 'screen)
-        (emacsvox-terminal--gnu-screen-view views before (or prior (plist-get request :control)) request now)
-      (emacsvox-terminal--tmux-view old before views request))))
+OLD and BEFORE are the previous active and complete displays at this level.
+Only probe passive readers if neither a request nor a control owns the level."
+  (if-let* ((tool (or (plist-get request :tool)
+                      (plist-get (plist-get old :mux-control) :tool))))
+      (or (emacsvox-terminal--mux-call tool :view old before views request now) views)
+    (or (cl-loop for (reader . options) in emacsvox-terminal--multiplexers
+                 thereis (when (plist-get options :passive)
+                           (let ((result (emacsvox-terminal--mux-call
+                                          reader :view old before views request now)))
+                             (unless (eq result views) result))))
+        views)))
 
 (defun emacsvox-terminal--mux-inner-view (old before views request parents now)
   "Check VIEWS inside PARENTS against OLD and BEFORE following REQUEST at NOW.
@@ -219,26 +212,24 @@ can replace the active view, even when it temporarily covers a bar."
                (local-before (if continued
                                  (plist-put (copy-sequence previous) :mux-control (plist-get metadata :local))
                                previous))
-               (notice (emacsvox-terminal--tmux-window-notice local-before current))
                (local (emacsvox-terminal--mux-read-level
                        local-old local-before
                        (list :active (emacsvox-terminal--active-screen current) :outer current)
                        request now))
                (result (plist-get local :active))
                (geometry (plist-get (plist-get local :outer) :mux-control)))
-          (if-let* ((control
-                     (or (plist-get result :mux-control)
-                         (and notice (eq (plist-get request :tool) 'tmux)
-                              (list :tool 'tmux :kind 'notice :notice notice :text (nth 2 notice)
-                                    :window (nth 1 notice) :row (car notice)
-                                    :origin (or (plist-get request :origin) (plist-get prior :origin)))))))
+          (if-let* ((control (or (plist-get result :mux-control)
+                                 (emacsvox-terminal--mux-call
+                                  (plist-get request :tool) :inner-notice
+                                  local-before current request prior))))
               (emacsvox-terminal--control-views
                raw (plist-put (copy-sequence control) :parents parents)
                (list :tool (plist-get control :tool) :kind (plist-get control :kind)
                      :parents parents
-                     :local (or geometry (list :row (car notice) :window (nth 1 notice)))))
-            (if-let* ((status (plist-get result :screen-notice)))
-                (emacsvox-terminal--with-view-property views :screen-notice status)
+                     :local (or geometry (list :row (plist-get control :row)
+                                               :window (plist-get control :window)))))
+            (if-let* ((key (emacsvox-terminal--mux-notice-key result :status-notice)))
+                (emacsvox-terminal--with-view-property views key (plist-get result key))
               views)))
       ;; Never retry the inner request in a different pane.
       (plist-put (copy-sequence views) :drop-request t))))
@@ -268,8 +259,8 @@ control in place.  A prompt that was hidden must be recognised anew."
           (emacsvox-terminal--with-view-property views :mux-control
                                (plist-put (copy-sequence control) :covered hint))
         views))
-     ((or (not (plist-get raw :alternate-screen)) (plist-get view :tmux-notice)
-          (plist-get view :screen-notice)
+     ((or (not (plist-get raw :alternate-screen)) (emacsvox-terminal--mux-notice-key view :motion-notice)
+          (emacsvox-terminal--mux-notice-key view :status-notice)
           (not (equal (plist-get before :generation) (plist-get raw :generation)))
           (not (equal (plist-get before :size) (plist-get raw :size)))) views)
      (t
@@ -318,48 +309,26 @@ request from a visible result."
                    (plist-put (copy-sequence (or raw outer)) :mux-control nil)))
                  ((and raw (not control))
                   (let ((active (emacsvox-terminal--active-screen raw)))
-                    (if-let* ((notice (plist-get view :screen-notice)))
-                        (plist-put active :screen-notice notice)
+                    (if-let* ((key (emacsvox-terminal--mux-notice-key view :status-notice)))
+                        (plist-put active key (plist-get view key))
                       active)))
                  (t view)))
-         (feedback (funcall (if (eq (caaar path) 'screen)
-                                #'emacsvox-terminal--gnu-screen-feedback
-                              #'emacsvox-terminal--tmux-feedback)
-                            path local (or raw outer) unchanged
-                            (and (or raw (not parents)) request) serial))
+         (feedback (emacsvox-terminal--mux-call
+                    (caaar path) :feedback path local (or raw outer) unchanged
+                    (and (or raw (not parents)) request) serial))
          (text (cadr feedback))
          (prior (plist-get request :control))
          (window (eq (nth 3 feedback) 'window))
          (entry (and raw control (not (and prior (eq (plist-get control :kind) 'notice)))
                      (not (eq (plist-get control :kind) (plist-get prior :kind)))
                      (not (eq (plist-get control :kind) (plist-get prior :parent)))))
-         (name (if (or (eq (car feedback) 'screen-position)
-                       (and (not window) (eq (caaar path) 'screen))) "Screen" "tmux")))
-    (if (and (stringp text)
+         (name (emacsvox-terminal--mux-name
+                (or (car (emacsvox-terminal--mux-reason-info (car feedback))) (caaar path)) t)))
+    (if (and name (stringp text)
              (or entry (and window (or (cdr origin) (cdr (emacsvox-terminal--window-locations view outer)))))
              (not (string-prefix-p name text)))
         (cons (car feedback) (cons (concat name ". " text) (cddr feedback)))
       feedback)))
-
-(defun emacsvox-terminal--mux-position-p (reason &optional include-notices)
-  "Whether REASON reports a position or, with INCLUDE-NOTICES, a window notice."
-  (or (memq reason '(tmux-position screen-position))
-      (and include-notices (eq reason 'tmux-window-notice))))
-
-(defun emacsvox-terminal--mux-explanation (reason)
-  "Explain REASON without window titles, field contents or application text."
-  (pcase reason
-    ('tmux-position "tmux position selected for speech")
-    ('tmux-question "tmux question selected for speech")
-    ('tmux-cancelled "tmux cancellation selected for speech")
-    ('tmux-control "tmux control selected for speech")
-    ('tmux-request "tmux request sent, result unconfirmed")
-    ('tmux-window-notice "tmux window notice selected for speech")
-    ('screen-position "GNU Screen position selected for speech")
-    ('screen-question "GNU Screen question selected for speech")
-    ('screen-cancelled "GNU Screen cancellation selected for speech")
-    ('screen-control "GNU Screen control selected for speech")
-    ('screen-request "GNU Screen request sent, result unconfirmed")))
 
 (defun emacsvox-terminal--mux-control-label (control)
   "Identify CONTROL without including its contents."
@@ -371,20 +340,12 @@ request from a visible result."
 
 (defun emacsvox-terminal--mux-describe (control)
   "Return text or rows for explicit review of CONTROL."
-  (if (eq (plist-get control :tool) 'screen)
-      (emacsvox-terminal--gnu-screen-describe control)
-    (plist-get control :text)))
+  (or (emacsvox-terminal--mux-call (plist-get control :tool) :describe control)
+      (plist-get control :text)))
 
 (defun emacsvox-terminal--mux-review-placement (control)
-  "Choose the window and initial row for frozen review of CONTROL.
-Keep Screen at its current width.  Start a page at its first visible
-row, counting offsets from all enclosing regions."
-  (when (eq (plist-get control :tool) 'screen)
-    (list :same-window t
-          :row (when-let* (((memq (plist-get control :kind) '(help license)))
-                           (bounds (nth 2 (car (plist-get control :origin)))))
-                 (+ (car bounds)
-                    (cl-loop for parent in (plist-get control :parents) sum (car (nth 2 parent))))))))
+  "Choose the window and initial row for frozen review of CONTROL."
+  (emacsvox-terminal--mux-call (plist-get control :tool) :placement control))
 
 (provide 'emacsvox-terminal-mux)
 ;;; emacsvox-terminal-mux.el ends here

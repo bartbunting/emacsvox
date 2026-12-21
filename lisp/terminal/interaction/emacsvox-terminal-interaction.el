@@ -174,7 +174,7 @@ Ignore repeated input of COUNT copies, text entry and prefix keys."
   "Track a delivered EVENT with COUNT copies without sending a second key."
   (let ((prefix emacsvox-terminal--mux-prefix))
     (setq emacsvox-terminal--mux-prefix nil)
-    (when-let* (((or prefix (assq event emacsvox-terminal--mux-prefix-keys)))
+    (when-let* (((or prefix (emacsvox-terminal--mux-prefix-tool event)))
                 ((emacsvox-terminal--mux-input-ready-p count))
                 (now (float-time))
                 (route (emacsvox-terminal--mux-key

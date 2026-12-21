@@ -31,12 +31,9 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-layout)
+(require 'emacsvox-terminal-multiplexers)
 
 (eval-when-compile (require 'cl-lib))
-
-(defun emacsvox-terminal--mux-name (tool)
-  "Return the spoken name of a recognised multiplexer TOOL."
-  (pcase tool ('tmux "tmux") ('screen "GNU Screen")))
 
 (defun emacsvox-terminal--row-range-label (start end)
   "Return a human one-based row label for zero-based START through END."
@@ -211,10 +208,10 @@ marker for a numbered destination.  Pane moves omit the marker."
                     ('unzoom (string-join (delq nil (list "Zoom off" region title)) ", "))
                     ('pane
                      (concat (upcase (substring region 0 1)) (substring region 1)
-                             (when (and (eq (car id) 'tmux) title) (concat ", " title))
+                             (when (and (emacsvox-terminal--mux-option (car id) :pane-title) title) (concat ", " title))
                              (when (equal id '(screen nil)) ", empty")))
                     ('split (concat "Split, " region)))))
-      (list (if (eq (car id) 'tmux) 'tmux-position 'screen-position) text icon
+      (list (emacsvox-terminal--mux-reason (car id) 'position) text icon
             (and (eq kind 'window) 'window)))))
 
 (defun emacsvox-terminal--window-feedback (origin view outer cycle icon)
@@ -226,7 +223,8 @@ for an unchanged display."
     (or (emacsvox-terminal--window-change origin destination icon)
         (when (and cycle window (equal (caar origin) (car window))
                    (equal (nth 3 window) '(0 . 0)))
-          (list 'tmux-position (string-join (delq nil (list "Only one pane" (nth 4 window))) ", ") icon)))))
+          (list (emacsvox-terminal--mux-reason (caar window) 'position)
+                (string-join (delq nil (list "Only one pane" (nth 4 window))) ", ") icon)))))
 
 (defun emacsvox-terminal--inactive-refresh-p (before old new outer)
   "Whether only OUTER changed from BEFORE while OLD became NEW.

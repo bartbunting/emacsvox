@@ -227,6 +227,19 @@ A short message leaves two spaces and the tail of an older caption."
                     ((and (eq command 'select) field (string-match-p (rx string-start (+ digit) string-end) field))
                      field))))))))
 
+(defun emacsvox-terminal--gnu-screen-prepare (request screen _outer now)
+  "Keep the time to wait for REQUEST in SCREEN, measured from NOW."
+  (list :wait-until (emacsvox-terminal--gnu-screen-wait-until
+                     screen (plist-get request :command) (plist-get request :key) now)))
+
+(defun emacsvox-terminal--gnu-screen-review-placement (control)
+  "Keep CONTROL at its current width and align the first row of a help page."
+  (list :same-window t
+        :row (when-let* (((memq (plist-get control :kind) '(help license)))
+                         (bounds (nth 2 (car (plist-get control :origin)))))
+               (+ (car bounds)
+                  (cl-loop for parent in (plist-get control :parents) sum (car (nth 2 parent)))))))
+
 (defun emacsvox-terminal--gnu-screen-wait-until (screen command event now)
   "Allow for Screen's key and status timers for COMMAND and EVENT in SCREEN at NOW."
   (let ((until (plist-get (or (plist-get screen :screen-notice)
@@ -664,11 +677,12 @@ only when they match the application at the original cursor."
     (when (and view (equal (plist-get view :size) (plist-get new :size)))
       (plist-put view :layout (plist-get new :layout)))))
 
-(defun emacsvox-terminal--gnu-screen-view (views before prior request now)
+(defun emacsvox-terminal--gnu-screen-view (old before views request now)
   "Find Screen controls in VIEWS at NOW, checking dimensions against BEFORE.
-PRIOR can retain the original position across a notice and REQUEST
+OLD can retain the original position across a notice and REQUEST
 identifies a delivered key."
-  (let* ((new (plist-get views :active))
+  (let* ((prior (or (plist-get old :mux-control) (plist-get request :control)))
+         (new (plist-get views :active))
          (raw (or (plist-get views :outer) new)))
     (if-let* ((new) ((plist-get raw :alternate-screen))
               ((eq (plist-get raw :alternate-screen) (plist-get before :alternate-screen)))
@@ -764,6 +778,12 @@ the display update that supplied the response."
      (emacsvox-terminal--gnu-screen-position origin after (or command (and (memq key '(?\r return)) from)))
      (when (and (plist-get request :label) (or unchanged control (equal (caar origin) (caar after))))
        (list 'screen-request (concat (plist-get request :label) " requested"))))))
+
+(defun emacsvox-terminal--gnu-screen-leaving (screen request transitions)
+  "Resolve REQUEST on SCREEN when TRANSITIONS show a return or a lock."
+  (when (or (equal transitions '(nil))
+            (and (equal transitions '(nil t)) (eq (plist-get request :command) 'lock)))
+    (emacsvox-terminal--gnu-screen-exit screen request)))
 
 (defun emacsvox-terminal--gnu-screen-exit (screen request)
   "Identify the reply to REQUEST in SCREEN without reading shell arguments."

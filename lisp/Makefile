@@ -284,6 +284,7 @@ terminal/mux/emacsvox-terminal-area.elc \
 terminal/screen/emacsvox-terminal-coverage.elc \
 terminal/screen/emacsvox-terminal-comparison.elc \
 terminal/mux/emacsvox-terminal-layout.elc \
+terminal/mux/emacsvox-terminal-multiplexers.elc \
 terminal/mux/emacsvox-terminal-navigation.elc \
 terminal/core/emacsvox-terminal-session.elc \
 terminal/screen/emacsvox-terminal-capture.elc \
@@ -571,7 +572,8 @@ terminal/mux/emacsvox-terminal-area.elc: terminal/screen/emacsvox-terminal-snaps
 terminal/screen/emacsvox-terminal-coverage.elc: terminal/mux/emacsvox-terminal-area.elc
 terminal/screen/emacsvox-terminal-comparison.elc: terminal/screen/emacsvox-terminal-snapshot.elc
 terminal/mux/emacsvox-terminal-layout.elc: terminal/mux/emacsvox-terminal-area.elc
-terminal/mux/emacsvox-terminal-navigation.elc: terminal/mux/emacsvox-terminal-layout.elc
+terminal/mux/emacsvox-terminal-navigation.elc: terminal/mux/emacsvox-terminal-layout.elc \
+terminal/mux/emacsvox-terminal-multiplexers.elc
 terminal/screen/emacsvox-terminal-capture.elc: terminal/core/emacsvox-terminal-session.elc \
 terminal/mux/emacsvox-terminal-layout.elc
 terminal/core/emacsvox-terminal-clock.elc: terminal/core/emacsvox-terminal-session.elc
@@ -646,7 +648,8 @@ terminal/mux/emacsvox-terminal-tmux.elc: terminal/mux/emacsvox-terminal-navigati
 terminal/screen/emacsvox-terminal-focus.elc
 terminal/mux/emacsvox-terminal-gnu-screen.elc: terminal/mux/emacsvox-terminal-navigation.elc \
 terminal/screen/emacsvox-terminal-focus.elc
-terminal/mux/emacsvox-terminal-mux.elc: terminal/mux/emacsvox-terminal-tmux.elc \
+terminal/mux/emacsvox-terminal-mux.elc: terminal/mux/emacsvox-terminal-multiplexers.elc \
+terminal/mux/emacsvox-terminal-tmux.elc \
 terminal/mux/emacsvox-terminal-gnu-screen.elc
 terminal/readers/editors/emacsvox-terminal-editor-text.elc: terminal/output/emacsvox-terminal-output.elc
 terminal/readers/editors/emacsvox-terminal-nano-display.elc: \

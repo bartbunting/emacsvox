@@ -177,6 +177,17 @@
      (:receive action origin screen now)
      (:interpret screen event action direction count) (:resolve action screen now)
      (:recover screen) (:recover-field screen) :selective :expiry-reasons :reply-keys)
+    (multiplexer
+     (:name :prefix :binding :view :feedback :reasons)
+     (:binding event) (:prepare request screen outer now) (:action control event)
+     (:opening request) (:view old before views request now)
+     (:feedback origin view outer unchanged request serial)
+     (:exit screen request transitions) (:resume prior before new outer)
+     (:closing prior) (:closed prior origin location)
+     (:inner-notice before current request prior)
+     (:describe control) (:placement control)
+     :name :short :prefix :passive :timed-keys :pane-title :reasons
+     :status-notice :motion-notice)
     (profile
      (:name :detect :evidence :interpret :resolve :present :cancel :reset)
      (:detect screen) (:visible screen) (:entry screen) (:opening screen)
@@ -190,21 +201,23 @@
   "Each family lists required properties followed by its allowed operations.
 Lists give the arguments at the call site.  Keywords alone denote data.")
 
-(defun emacsvox-terminal-boundary--callbacks (readers definitions)
+(defun emacsvox-terminal-boundary--callbacks (readers definitions &optional multiplexers)
   "Check READERS against source DEFINITIONS and return the referenced functions.
-Use the declared argument lists so this also covers unloaded profiles."
-  (let (seen callbacks reasons)
+MULTIPLEXERS maps window callbacks to their owners. Use source argument
+lists so this also covers unloaded profiles."
+  (let (seen callbacks reasons prefixes)
     (pcase-dolist (`(,kind . ,options) readers)
       (when (or (not (symbolp kind)) (memq kind '(nil t automatic terminal)) (memq kind seen)
                 (not (plistp options)))
         (error "Invalid or duplicate reader %S" kind))
       (push kind seen)
-      (let* ((family (cond ((plist-get options :profile) 'profile)
+      (let* ((family (cond (multiplexers 'multiplexer)
+                           ((plist-get options :profile) 'profile)
                            ((plist-get options :selective) 'selective)
                            (t 'control)))
              (contract (assq family emacsvox-terminal-boundary--contracts))
-             (allowed (append '((:describe activity screen) :label :library :explanations)
-                              (cddr contract)))
+             (allowed (append (cddr contract) '(:library)
+                              (unless multiplexers '((:describe activity screen) :label :explanations))))
              keys)
         (dolist (key (cons :library (cadr contract)))
           (unless (plist-get options key) (error "Reader %s needs %s" kind key)))
@@ -212,7 +225,19 @@ Use the declared argument lists so this also covers unloaded profiles."
           (when (and (plist-member options key)
                      (not (and (symbolp (plist-get options key)) (plist-get options key))))
             (error "Invalid %s for %s" key kind)))
-        (dolist (key '(:label :name))
+        (when multiplexers
+          (let ((prefix (plist-get options :prefix)) roles)
+            (unless (and (characterp prefix) (not (memq prefix prefixes)))
+              (error "Invalid or duplicate prefix for %s" kind))
+            (push prefix prefixes)
+            (pcase-dolist (`(,role . ,reason) (plist-get options :reasons))
+              (unless (and (memq role '(position question cancelled control request notice))
+                           (not (memq role roles)) reason (symbolp reason) (not (memq reason reasons)))
+                (error "Invalid or duplicate %s reason %s for %s" role reason kind))
+              (push role roles)
+              (push reason reasons))
+            (unless (memq 'position roles) (error "Missing position reason for %s" kind))))
+        (dolist (key '(:label :name :short))
           (when (and (plist-member options key)
                      (not (and (stringp (plist-get options key))
                                (not (string-blank-p (plist-get options key))))))
@@ -228,6 +253,9 @@ Use the declared argument lists so this also covers unloaded profiles."
                  (when signature
                    (unless (gethash value definitions)
                      (error "Unknown callback %s for %s %s" value kind key))
+                   (when (and multiplexers
+                              (not (eq (gethash value multiplexers) (plist-get options :library))))
+                     (error "Wrong library for %s callback %s" kind value))
                    (let ((n (length (cdr signature))))
                      (pcase-let ((`(,minimum . ,maximum)
                                   (func-arity (gethash value definitions))))
@@ -297,11 +325,15 @@ A local variable named top is unrelated to the process reader `top'."
   "Expose the quoted dispatch table in FORMS to the dependency check.
 Use definition OWNERS to record which library coordinates each reader
 in ROUTES.  When given reader LIBRARIES, also check access to them."
-  (let ((definitions (make-hash-table :test #'eq)) table)
+  (let ((definitions (make-hash-table :test #'eq)) table mux)
     (dolist (item forms)
       (pcase (cadr item)
         ('defun (puthash (caddr item) (list 'lambda (cadddr item) nil) definitions))
-        ('defconst (when (eq (caddr item) 'emacsvox-terminal--readers) (setq table item)))))
+        ('defconst
+         (pcase (caddr item)
+           ('emacsvox-terminal--readers (setq table item))
+           ('emacsvox-terminal--multiplexers (setq mux (cadr (cadddr item))))))))
+    (should (consp mux))
     (let ((readers (cadr (cadddr table))))
       (should (consp readers))
       (when libraries (emacsvox-terminal-boundary--reader-access forms libraries readers))
@@ -316,8 +348,12 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                           (or (plist-get options :display-library) library))
                 (ert-fail (list kind 'wrong-display-library)))
             (puthash library (car table) routes))))
-      (mapcar (lambda (name) (list (car table) 'function name))
-              (emacsvox-terminal-boundary--callbacks readers definitions)))))
+      (dolist (reader mux)
+        (puthash (plist-get (cdr reader) :library) 'emacsvox-terminal-mux routes))
+      (append (mapcar (lambda (name) (list (car table) 'function name))
+                      (emacsvox-terminal-boundary--callbacks readers definitions))
+              (mapcar (lambda (name) (list 'emacsvox-terminal-mux 'function name))
+                      (emacsvox-terminal-boundary--callbacks mux definitions owners))))))
 
 (ert-deftest emacsvox-eat-invalid-reader-contracts ()
   "Catch misspellings, missing callbacks and the wrong reader convention."
@@ -338,6 +374,23 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
     (puthash 'key (lambda (_event _count _screen)) functions)
     (should-error (emacsvox-terminal-boundary--callbacks (list reader) functions))))
 
+(ert-deftest emacsvox-eat-mux-contract-rejects-ambiguous-routing ()
+  "Reject conflicting prefixes, duplicate reasons and callbacks in another reader."
+  (let ((definitions (make-hash-table :test #'eq))
+        (owners (make-hash-table :test #'eq))
+        (reader '(first :library local :name "First" :prefix ?a
+                        :binding bind :view view :feedback feedback :reasons ((position . first-move))))
+        (other '(second :library local :name "Second" :prefix ?b
+                        :binding bind :view view :feedback feedback :reasons ((position . second-move)))))
+    (dolist (name '(bind view feedback))
+      (puthash name #'ignore definitions)
+      (puthash name 'local owners))
+    (should (emacsvox-terminal-boundary--callbacks (list reader other) definitions owners))
+    (dolist (pair '((:prefix ?a) (:reasons ((position . first-move))) (:library foreign)))
+      (let ((bad (copy-tree other)))
+        (setcdr bad (plist-put (cdr bad) (car pair) (cadr pair)))
+        (should-error (emacsvox-terminal-boundary--callbacks (list reader bad) definitions owners))))))
+
 (ert-deftest emacsvox-eat-dependencies-are-acyclic ()
   "Reject cycles and direct calls that bypass reader coordination."
   (let* ((forms (emacsvox-terminal-boundary--forms))
@@ -354,11 +407,6 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
       (puthash (car item) nil edges)
       (when (memq (cadr item) '(defun defmacro defsubst cl-defun))
         (puthash (caddr item) (car item) owners)))
-    ;; Check the defining library.  Geometry helpers can also have
-    ;; program-specific names but do not interpret the delivered key.
-    (dolist (reader '(emacsvox-terminal-tmux emacsvox-terminal-gnu-screen))
-      (should-not (eq (gethash reader edges 'absent) 'absent))
-      (puthash reader 'emacsvox-terminal-mux routes))
     (dolist (item (append (emacsvox-terminal-boundary--reader-references forms owners routes libraries)
                           forms))
       (let ((library (car item)))
@@ -366,8 +414,9 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
          (cdr item)
          (lambda (form)
            (when (and (or (memq library observers) (memq library readers)
+                          (eq (gethash library routes) 'emacsvox-terminal-mux)
                           (memq library '(emacsvox-terminal-lifecycle emacsvox-terminal-mux
-                                          emacsvox-terminal-tmux emacsvox-terminal-gnu-screen)))
+                                          emacsvox-terminal-multiplexers)))
                       (or (memq (car form) '(run-at-time run-with-timer run-with-idle-timer))
                           (and (memq (car form) '(current-time float-time)) (null (cdr form)))))
              (ert-fail (list library 'uses-live-clock (car form))))

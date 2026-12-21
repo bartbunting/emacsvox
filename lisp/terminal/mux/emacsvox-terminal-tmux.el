@@ -81,6 +81,24 @@ request label.  A binding alone never proves a change took place.")
       (list event 'window (format "Window %c" event))
     (assq (if (eq event 'deletechar) 'delete event) emacsvox-terminal--tmux-bindings)))
 
+(defun emacsvox-terminal--tmux-prepare (request screen outer _now)
+  "Keep the notice and any prior pane mark for REQUEST in SCREEN and OUTER."
+  (list :notice (and (plist-get screen :tmux-notice) t)
+        :mark (when (eq (plist-get request :command) 'mark)
+                (emacsvox-terminal--tmux-mark (emacsvox-terminal--mux-inside
+                               (or outer screen) (plist-get request :parents))))))
+
+(defun emacsvox-terminal--tmux-closing-p (prior)
+  "Whether PRIOR may be closing a pane under the active control."
+  (or (equal (plist-get prior :target) "pane") (eq (plist-get prior :kind) 'pane-menu)))
+
+(defun emacsvox-terminal--tmux-inner-notice (before current request prior)
+  "Read an inner notice in CURRENT since BEFORE, preserving REQUEST or PRIOR."
+  (when-let* ((notice (emacsvox-terminal--tmux-window-notice before current)))
+    (list :tool 'tmux :kind 'notice :notice notice :text (nth 2 notice)
+          :window (nth 1 notice) :row (car notice)
+          :origin (or (plist-get request :origin) (plist-get prior :origin)))))
+
 (defun emacsvox-terminal--tmux-mark (raw)
   "Return the mark flag of the current window in RAW or nil if unknown."
   (when-let* ((line (emacsvox-terminal--area-status-row raw (emacsvox-terminal--application-area raw)))
@@ -767,16 +785,17 @@ a delivered REQUEST or an existing overlay in PRIOR can identify one."
                 (cond ((not result) (list :text (if numbers "Pane numbers requested" "Clock requested")))
                       (numbers result) (t (list :text (concat "Clock, " result)))))))))
 
-(defun emacsvox-terminal--tmux-opening-hint (request id)
-  "Keep the expected display for REQUEST in window ID until its deadline.
+(defun emacsvox-terminal--tmux-opening-hint (request)
+  "Keep the expected display in the original window of REQUEST until its deadline.
 A remote terminal can paint this after the request acknowledgement."
-  (let ((kind (plist-get request :command)))
+  (let ((kind (plist-get request :command))
+        (id (caar (plist-get request :origin))))
     (when (or (assq kind emacsvox-terminal--tmux-fields) (assq kind emacsvox-terminal--tmux-lists)
               (assq kind emacsvox-terminal--tmux-scroll-views) (memq kind '(numbers clock)))
       (list :tool 'tmux :command kind :window id :deadline (plist-get request :deadline)
             :parents (plist-get request :parents) :origin (plist-get request :origin)))))
 
-(defun emacsvox-terminal--tmux-view (old before views request)
+(defun emacsvox-terminal--tmux-view (old before views request _now)
   "Propose a tmux control over the apparent pane in VIEWS following REQUEST.
 OLD and BEFORE are the preceding active and full displays.  Only a
 numbered tmux window can establish the position of its status row."
@@ -1014,6 +1033,11 @@ the result of a destructive command."
               (concat (when (eq command 'layout) "Layout changed. ")
                       (emacsvox-terminal--tmux-dimensions location))
               (if (memq command '(resize layout)) 'window-resize 'select-object)))))))
+
+(defun emacsvox-terminal--tmux-leaving (screen request transitions)
+  "Resolve REQUEST on SCREEN when TRANSITIONS confirm a shell return."
+  (when (equal transitions '(nil))
+    (emacsvox-terminal--tmux-exit screen request)))
 
 (defun emacsvox-terminal--tmux-exit (screen request)
   "Describe a shell return in SCREEN after a delivered tmux REQUEST.
