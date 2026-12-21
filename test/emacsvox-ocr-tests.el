@@ -248,11 +248,11 @@
             (insert "test input\n"))
           (with-temp-buffer
             (emacsvox-ocr-mode)
-            (setq default-directory directory
-                  emacsvox-ocr-document-name "test-document"
-                  emacsvox-ocr-engine engine
-                  emacsvox-ocr-engine-options '("--mode" "two words")
-                  emacsvox-ocr-error-buffer error-buffer-name)
+            (setq-local default-directory directory
+                        emacsvox-ocr-document-name "test-document"
+                        emacsvox-ocr-engine engine
+                        emacsvox-ocr-engine-options '("--mode" "two words")
+                        emacsvox-ocr-error-buffer error-buffer-name)
             (cl-letf (((symbol-function 'emacsvox-icon) #'ignore)
                       ((symbol-function 'emacsvox-speak-line) #'ignore))
               (emacsvox-ocr-recognize-file input)
@@ -265,11 +265,55 @@
             (should (string-match-p
                      (regexp-quote "ARG=<two words>")
                      (buffer-string)))
-            (should
-             (file-exists-p
-              (expand-file-name "test-document-p1.txt" directory)))))
+            (let ((expected (buffer-substring-no-properties
+                             (aref emacsvox-ocr-page-positions 1) (point-max))))
+              (with-temp-buffer
+                (insert-file-contents (expand-file-name "test-document-p1.txt" directory))
+                (should (equal expected (buffer-string)))))))
       (when-let* ((buffer (get-buffer error-buffer-name)))
         (kill-buffer buffer))
+      (delete-directory directory t))))
+
+(ert-deftest emacsvox-ocr-exit-before-output-saves-the-whole-page-once ()
+  "A fast engine can exit while its text is still in the pipe."
+  (let* ((directory (make-temp-file "emacsvox ocr exit " t))
+         (engine (emacsvox-ocr-tests--write-executable
+                  (expand-file-name "engine" directory)
+                  "#!/bin/sh\nprintf 'First line\\nLast line\\n'\n"))
+         (input (expand-file-name "input.png" directory))
+         (output (expand-file-name "fast-p1.txt" directory))
+         (errors (generate-new-buffer " *OCR test errors*"))
+         (start (symbol-function 'make-process))
+         cues)
+    (unwind-protect
+        (with-temp-buffer
+          (with-temp-file input (insert "input\n"))
+          (emacsvox-ocr-mode)
+          (setq-local default-directory directory
+                      emacsvox-ocr-document-name "fast"
+                      emacsvox-ocr-engine engine
+                      emacsvox-ocr-error-buffer (buffer-name errors))
+          (cl-letf (((symbol-function 'emacsvox-icon) (lambda (cue) (push cue cues)))
+                    ((symbol-function 'emacsvox-speak-line) #'ignore))
+            (cl-letf (((symbol-function 'make-process)
+                       (lambda (&rest args)
+                         (let ((process (apply start args))
+                               (deadline (+ (float-time) 2)))
+                           ;; Yielding to Emacs here would also read the pipe.
+                           (while (and (process-live-p process)
+                                       (< (float-time) deadline)))
+                           (should (eq (process-status process) 'exit))
+                           process))))
+              (emacsvox-ocr-recognize-file input))
+            (should-not (file-exists-p output))
+            (should-error (emacsvox-ocr-recognize-file input) :type 'user-error)
+            (emacsvox-ocr-tests--wait-for-process))
+          (should (equal (reverse cues) '(select-object task-done save-object)))
+          (should (string-suffix-p "First line\nLast line\n" (buffer-string)))
+          (with-temp-buffer
+            (insert-file-contents output)
+            (should (equal (buffer-string) "Page 1\nFirst line\nLast line\n"))))
+      (kill-buffer errors)
       (delete-directory directory t))))
 
 (ert-deftest emacsvox-ocr-failure-rolls-back-the-page ()
@@ -278,7 +322,7 @@
          (engine
           (emacsvox-ocr-tests--write-executable
            (expand-file-name "failing-engine" directory)
-           "#!/bin/sh\nprintf 'recognition failed\\n' >&2\nexit 7\n"))
+           "#!/bin/sh\nprintf 'partial output\\n'\nprintf 'recognition failed\\n' >&2\nexit 7\n"))
          (input (expand-file-name "input.png" directory))
          (error-buffer-name "*Emacsvox OCR Failure Test Errors*"))
     (unwind-protect
@@ -287,16 +331,17 @@
             (insert "test input\n"))
           (with-temp-buffer
             (emacsvox-ocr-mode)
-            (setq default-directory directory
-                  emacsvox-ocr-document-name "failed-document"
-                  emacsvox-ocr-engine engine
-                  emacsvox-ocr-error-buffer error-buffer-name)
+            (setq-local default-directory directory
+                        emacsvox-ocr-document-name "failed-document"
+                        emacsvox-ocr-engine engine
+                        emacsvox-ocr-error-buffer error-buffer-name)
             (cl-letf (((symbol-function 'emacsvox-icon) #'ignore))
               (emacsvox-ocr-recognize-file input)
               (emacsvox-ocr-tests--wait-for-process))
             (should (= emacsvox-ocr-current-page-number 0))
             (should (= emacsvox-ocr-last-page-number 0))
-            (should-not (string-match-p "Page 1" (buffer-string)))
+            (should (string-empty-p (buffer-string)))
+            (should-not (file-exists-p (expand-file-name "failed-document-p1.txt" directory)))
             (with-current-buffer error-buffer-name
               (should (string-match-p "recognition failed" (buffer-string))))))
       (when-let* ((buffer (get-buffer error-buffer-name)))

@@ -647,7 +647,9 @@ to an appropriately named file."
 (defun emacsvox-ocr-recognize-file (input-file)
   "Run the OCR engine asynchronously on image or PDF INPUT-FILE."
   (interactive (list (emacsvox-ocr--default-input-file)))
-  (when (process-live-p emacsvox-ocr-process)
+  ;; An exited engine can still have unread text in its pipe.  Keep the
+  ;; page reserved until Emacs delivers the final output and the sentinel.
+  (when emacsvox-ocr-process
     (user-error "OCR is already running in this buffer"))
   (unless (file-readable-p input-file)
     (user-error "Cannot read OCR input: %s" input-file))
@@ -676,13 +678,9 @@ to an appropriately named file."
            :connection-type 'pipe
            :noquery t
            :stderr error-buffer
-           :sentinel #'ignore))
-    (let ((process emacsvox-ocr-process))
-      (process-put process 'emacsvox-ocr-page page)
-      (process-put process 'emacsvox-ocr-header-start header-start)
-      (set-process-sentinel process #'emacsvox-ocr-process-sentinel)
-      (when (memq (process-status process) '(exit signal))
-        (emacsvox-ocr-process-sentinel process "finished\n")))
+           :sentinel #'emacsvox-ocr-process-sentinel))
+    (process-put emacsvox-ocr-process 'emacsvox-ocr-page page)
+    (process-put emacsvox-ocr-process 'emacsvox-ocr-header-start header-start)
     (message "Launched OCR engine.")))
 
 (defun emacsvox-ocr-recognize-image ()
