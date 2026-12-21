@@ -112,7 +112,8 @@ Check =flyspell=.
 
 The [[file:speech-audit-2.org::*Ibuffer names and copies][Ibuffer checks]] cover title masks, name copies and save counts.
 The [[file:speech-audit-2.org::*BS and Buffer Menu][buffer list checks]] cover rows, previews, cycling and empty lists.
-The [[file:speech-audit-2.org::*Bookmark windows and prompts][bookmark checks]] cover preview, annotations and the name prompt.
+The [[file:speech-audit-2.org::*Bookmark windows and prompts][bookmark checks]] cover names, annotations, opening and jumps.
+Listen to the confirmation before reopening a saved plain name.
 The [[file:speech-audit-2.org::*Dired names and file operations][Dired checks]] cover refusals, filename voices and prompts.
 The [[file:speech-audit-2.org::*Editing a Dired listing][Wdired checks]] cover pending names, edits and completion.
 The [[file:speech-audit-2.org::*Preserving a Desktop buffer][Desktop check]] covers literal names and confirmation.
@@ -244,8 +245,8 @@ Try no match, failed replacement, a changed query, a repeat and a
 cancelled suggestion. Recheck Query Replace after a speech restart.
 
 The match voice remained Bolden after two speech restarts on both
-Emacs versions. Listen with a speech engine. Review the follow-ups
-for [[file:speech-audit-2.org::*Ispell completion and message checks][spelling checks]] and [[file:speech-audit-2.org::*Occur listings][Occur listings]].
+Emacs versions. Listen with a speech engine. Try [[file:speech-audit-2.org::*Occur listings][literal Occur matches]]
+with a partly marked query. Continue with [[file:speech-audit-2.org::*Ispell completion and message checks][spelling in drafts]].
 
 Listen to [[file:speech-audit-2.org::*RE Builder][RE Builder]], [[file:speech-audit-2.org::*Ripgrep results][rg]], [[file:speech-audit-2.org::*Folding a file in Deadgrep][Deadgrep]], [[file:speech-audit-2.org::*Dictionary lookups][Dictionary]] and [[file:speech-audit-2.org::*SDCV lookups][SDCV]].
 Check repeated navigation and the first result after a new search.
@@ -259,7 +260,8 @@ row and column movement, prefix arguments, links, export messages and
 review of hidden material. Include XML, TeX and text tables.
 
 Review the [[file:speech-audit-2.org::*Structured documents][reStructuredText, XML, SGML, HTML and Texinfo checks]].
-Check [[file:speech-audit-2.org::*AUCTeX][AUCTeX]], [[file:speech-audit-2.org::*BibTeX][BibTeX]] and [[file:speech-audit-2.org::*Enriched text][Enriched text]].
+Listen to [[file:speech-audit-2.org::*AUCTeX][AUCTeX]] and [[file:speech-audit-2.org::*BibTeX][BibTeX]]. Check the separate Wizards commands
+and [[file:speech-audit-2.org::*Enriched text][Enriched text]].
 Continue with =reftex=, =denote=, =annotate=, =folding=, =hide-lines=,
 =hideshow=, =gridtext=, =table-reader=, =table-ui=, =table=,
 =table-settings=, =tabulate=, =text-tree=, =etable=, =ses=.

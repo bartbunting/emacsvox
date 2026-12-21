@@ -51,8 +51,7 @@ The [[*Limits and acceptance][listening checks]] remain open.
    communication and development tools. Review [[*Evil paste][Evil paste]],
    [[*Editing repeated matches][editing repeated matches]], [[*Templates, typing and keyboard macros][templates and macros]] and [[*Partly protected fields][widget Help]].
    Retest the [[*Archive members][Archive extraction guard]], [[*EasyPG choices][EasyPG lists]] and [[*File choosers and Ebuku][Ebuku]] after upgrades.
-   Revisit [[*Bookmark windows and prompts][bookmarks]], [[*Ibuffer names and copies][Ibuffer]], [[*BS and Buffer Menu][BS and Buffer Menu]],
-   [[*Dired names and file operations][Dired]] and [[*Editing a Dired listing][Wdired]].
+   Continue with [[*Ibuffer names and copies][Ibuffer]], [[*BS and Buffer Menu][BS and Buffer Menu]], [[*Dired names and file operations][Dired]] and [[*Editing a Dired listing][Wdired]].
    In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], revisit [[*Embark results][Embark actions]], [[*Popup menus][Popup]],
    [[*Marginalia annotations][Marginalia]], [[*Helm decisions to revisit][Helm marks and actions]] and [[*Reading Consult choices and destinations][Consult previews]].
    Compare actual commands with speech plans, voices, sounds, queues
@@ -3405,10 +3404,16 @@ muting. A word visible in the prompt stays readable if the source
 was folded. Eight graphical tests passed on Emacs 30.2 and 31.0.90
 and with Emacs 31 byte-code. (=20342bf1f=)
 
-Decide how to announce a missing note, an empty list, new names
-and jumps in other windows and frames. Recheck both list aliases.
-Emacs stores the name as plain text. Decide separately whether to
-retain explicit speech marks in a saved name.
+Setting a bookmark gives Mark and the saved name each time. Entry
+and confirmation keep the explicit marks on the name. Emacs saves
+the name as plain text, so later prompts and lists read it as such.
+Try both a default and an edited name with a marked word.
+
+All three list commands give Open and the selected row or “No
+bookmarks”. A missing note says “No annotation”. Try ~o~ and the
+other window and frame commands with a different destination line
+in each window. Eleven tests passed in graphical Emacs 30.2 and
+31.0.90 and with Emacs 31 byte-code. (=d1baab04b=)
 
 ** Declining to close a buffer
 
@@ -4601,15 +4606,20 @@ The end of word command accepts Control u and a bare minus. Lacheck
 now receives a path with spaces as one argument and requires a visited
 file. Verify the argument count with a local stand-in. (=46b1dfdb0=)
 
-Check the resulting formatted selection including the font or macro
-command in both directions. After changing an environment, read its
-opening line. After closing and reopening, read both lines together.
-Check the opening and closing quote names with character echo on.
-Ordinary dollar signs should follow the same echo setting.
+Changing a font or applying a macro reads the formatted selection,
+including the command, in either selection direction. Changing an
+environment reads the opening line. Closing and reopening reads
+both lines together. With character echo on, check “Opening quote”
+and “Closing quote”. A literal dollar sign follows ordinary typing
+echo. (=36f8338bd=, =2958b0955=)
 
-The tie command can add tildes in an empty document and before a comma.
-Treat Control u as four ties. Replace horizontal space between adjacent
-words only, stopping at punctuation or the end of the line.
+The AUCTeX and Wizards tie commands replace spaces or tabs between
+adjacent words on one line. Control u requests four ties. Listen for
+one change sound and the joined words. A comma, a newline or an
+empty buffer should stop the edit. Forty tests passed in graphical
+Emacs 30.2 and 31.0.90 with AUCTeX 14.2.1 and with Emacs 31 byte-code.
+Retest the separate Wizards end of word and Lacheck commands.
+(=9450f0f13=)
 
 ** BibTeX
 
@@ -4631,9 +4641,13 @@ field with Help on and check that the hint follows the field in the
 same presentation. Trying to move from the preamble should leave the
 explanation audible on a repeat. (=e3d201bb5=)
 
-Check the field name or entry key with the actual copy, cut or paste
-action. Use the ordinary paste limit. Check filling a field from a
-neighbour with ~C-c C-p~ or ~C-c C-n~ and read the field with Paste.
+BibTeX uses its own history. A copy or cut identifies the field or
+entry key. Try the copy prefix as well as the dedicated commands.
+Pasting and cycling read the actual insertion with the ordinary
+paste limit. ~C-c C-p~ and ~C-c C-n~ read the new field with Paste
+and keep any source hint in the same presentation. Fourteen tests
+passed in graphical Emacs 30.2 and 31.0.90 and with Emacs 31
+byte-code. (=d36f6c646=)
 
 * Search and replacement
 
@@ -4908,10 +4922,12 @@ A term pasted into the Occur prompt could lose its protection before
 Emacs built the list. Verify the query, matching lines, diagnostic
 records and the case with no results. (=10fad1432=)
 
-A search for “blue pearl” with “pearl” marked can reduce the whole
-result to “hidden text”. Keep the public words in a verified literal
-match. Check complex expressions separately and protect ambiguous
-matches.
+Search for “blue pearl” with “pearl” marked in “A blue pearl here”.
+The list reads “A blue hidden text here” for a verified literal
+match. Check repeated matches, case folding, refresh and the path
+from Isearch. Ambiguous expressions retain the wider protection.
+All 58 tests passed in graphical Emacs 30.2 and 31.0.90 and with
+Emacs 31 byte-code. (=62a1cbfdd=)
 
 ** Collecting matching text
 
@@ -7154,10 +7170,13 @@ and the spoken choices. The input has index -1. Choices have distinct
 identities and positions, starting at zero. The same prompt in a real
 spelling check still identifies the error. (=6347e768a=)
 
-Read the accepted completion with the completion sound. Give
-=M-x ispell= the same final feedback and resume keys as the buffer
-and region commands. With messages off, that entry point can leave
-the choices as the last thing spoken.
+Accepting a word or a fragment now gives the completion sound and
+reads the insertion once. Try a capitalised word, a partly masked
+choice and Space to keep the input. =M-x ispell= reports the same
+result and resume keys as the buffer and region commands. Thirty
+tests passed in graphical Emacs 31.0.90 from source and byte-code.
+Emacs 30.2 passed 29 and skipped the unsupported saved abbreviation
+case. (=8a7a0548a=)
 Check =ispell-message= separately. In a draft, =x= can leave one
 region and continue to another. =X= aborts sending. Use a disposable
 draft and call the spelling command directly. No delivery is needed.
