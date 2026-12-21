@@ -122,11 +122,15 @@ Optional ICON precedes the row in the same native transaction."
   (interactive)
   (unless (eq major-mode 'bs-mode)
     (error "This command can only be used in buffer menus"))
-  (let ((buffer (and bs-current-list (bs--current-buffer))))
+  (emacsvox-bs--present-row icon))
+
+(defun emacsvox-bs--present-row (&optional icon label)
+  "Read a BS row after optional LABEL, with ICON in the same presentation."
+  (let ((buffer (and bs-current-list (save-excursion (bs--current-buffer)))))
     (cond
      ((null bs-current-list)
-      (when (eq icon 'delete-object)
-        (emacsvox-bs--submit-action icon)))
+      (emacsvox-bs--submit "No buffers" nil 'navigation
+                           (and (eq icon 'delete-object) icon)))
      ((buffer-live-p buffer)
       (let ((summary
              (with-current-buffer buffer
@@ -137,7 +141,8 @@ Optional ICON precedes the row in the same native transaction."
                   (propertize " with size " 'personality 'voice-smoothen)
                   (number-to-string (buffer-size)))))))
         (emacsvox-bs--submit
-         summary (emacsvox-aural--buffer-entry-facts buffer) 'navigation icon)))
+         (if label (concat label ". " summary) summary)
+         (emacsvox-aural--buffer-entry-facts buffer) 'navigation icon)))
      (t
       (emacsvox-bs--submit
        (buffer-substring
@@ -274,19 +279,33 @@ Optional ICON precedes the row in the same native transaction."
 (advice-add 'bs-set-current-buffer-to-show-never :after
             #'emacsvox--advice-bs-set-current-buffer-to-show-never-after)
 
-(defun emacsvox--advice-bs-mark-current-after (&rest _)
-  "Present the row selected after marking."
-  (when (ems-interactive-p 'bs-mark-current)
-    (emacsvox-bs-speak-buffer-line 'mark-object)))
+(defun emacsvox-bs--mark (original &rest args)
+  "Describe changes to the set of marked buffers made by ORIGINAL with ARGS."
+  (let ((mark (ems-interactive-p 'bs-mark-current)))
+    (if (not (or mark (ems-interactive-p 'bs-unmark-current)
+                 (ems-interactive-p 'bs-unmark-previous)
+                 (ems-interactive-p 'bs-unmark-all)))
+        (apply original args)
+      ;; Unmarking can remove elements destructively.  A count can also
+      ;; wrap around and visit a buffer more than once.
+      (let ((before (copy-sequence bs--marked-buffers))
+            (start (pos-bol)))
+        (prog1 (apply original args)
+          (let* ((changes (if mark
+                              (cl-set-difference bs--marked-buffers before)
+                            (cl-set-difference before bs--marked-buffers)))
+                 (moved (/= start (pos-bol)))
+                 (target (and moved bs-current-list (save-excursion (bs--current-buffer))))
+                 (label (emacsvox-aural--buffer-mark-label
+                         (if mark 'mark 'unmark) changes target))
+                 (icon (and changes (if mark 'mark-object 'deselect-object))))
+            (cond
+             (moved (emacsvox-bs--present-row icon label))
+             (label (emacsvox-bs--submit label nil 'state-change icon))
+             ((not bs-current-list) (emacsvox-bs--present-row)))))))))
 
-(advice-add 'bs-mark-current :after #'emacsvox--advice-bs-mark-current-after)
-
-(defun emacsvox--advice-bs-unmark-current-after (&rest _)
-  "Present the row selected after unmarking."
-  (when (ems-interactive-p 'bs-unmark-current)
-    (emacsvox-bs-speak-buffer-line 'deselect-object)))
-
-(advice-add 'bs-unmark-current :after #'emacsvox--advice-bs-unmark-current-after)
+(dolist (command '(bs-mark-current bs-unmark-current bs-unmark-previous bs-unmark-all))
+  (advice-add command :around #'emacsvox-bs--mark))
 
 (defun emacsvox--advice-bs-delete-after (&rest _)
   "Present the row selected after deleting a buffer."
@@ -302,17 +321,24 @@ Optional ICON precedes the row in the same native transaction."
 
 (advice-add 'bs-delete-backward :after #'emacsvox--advice-bs-delete-backward-after)
 
-(defun emacsvox--advice-bs-up-after (&rest _)
-  "Present the selected row after moving up."
-  (when (ems-interactive-p 'bs-up)
+(defun emacsvox-bs--move (count)
+  "Read the row reached, or a boundary when COUNT has nowhere to go."
+  (if (and (/= count 0) bs-current-list (null (cdr bs-current-list)))
+      (emacsvox-bs--submit (if (> count 0) "Last buffer" "First buffer")
+                          nil 'navigation)
     (emacsvox-bs-speak-buffer-line 'select-object)))
+
+(defun emacsvox--advice-bs-up-after (&optional count)
+  "Read the destination after moving up by COUNT rows."
+  (when (ems-interactive-p 'bs-up)
+    (emacsvox-bs--move (- (or count 1)))))
 
 (advice-add 'bs-up :after #'emacsvox--advice-bs-up-after)
 
-(defun emacsvox--advice-bs-down-after (&rest _)
-  "Present the selected row after moving down."
+(defun emacsvox--advice-bs-down-after (&optional count)
+  "Read the destination after moving down by COUNT rows."
   (when (ems-interactive-p 'bs-down)
-    (emacsvox-bs-speak-buffer-line 'select-object)))
+    (emacsvox-bs--move (or count 1))))
 
 (advice-add 'bs-down :after #'emacsvox--advice-bs-down-after)
 

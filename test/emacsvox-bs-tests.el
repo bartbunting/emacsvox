@@ -31,8 +31,6 @@
     bs-bury-buffer
     bs-toggle-current-to-show
     bs-set-current-buffer-to-show-never
-    bs-mark-current
-    bs-unmark-current
     bs-delete
     bs-delete-backward
     bs-up
@@ -41,6 +39,8 @@
 
 (ert-deftest emacsvox-bs-advice-is-directly-registered ()
   "BS advice is attached directly to current Emacs 31 targets."
+  (dolist (cmd '(bs-mark-current bs-unmark-current bs-unmark-previous bs-unmark-all))
+    (should (advice-member-p #'emacsvox-bs--mark cmd)))
   (should (advice-member-p #'emacsvox--advice-bs-save-around 'bs-save))
   (dolist (cmd '(bs-cycle-next bs-cycle-previous))
     (should (advice-member-p #'emacsvox-bs--cycle cmd)))
@@ -178,19 +178,10 @@
     (should (equal events '(open-object)))))
 
 (ert-deftest emacsvox-bs-row-feedback-is-target-aware ()
-  "Only the matching BS row command speaks the selected buffer."
-  (let ((ems--interactive-fn-name 'bs-mark-current)
-        events)
-    (cl-letf
-        (((symbol-function 'emacsvox-bs-speak-buffer-line)
-          (lambda (&optional icon)
-            (push (list 'buffer-line icon) events))))
-      (emacsvox--advice-bs-unmark-current-after)
-      (emacsvox--advice-bs-mark-current-after))
-    (should
-     (equal
-      (nreverse events)
-      '((buffer-line mark-object))))))
+  "A programmatic mark keeps its return value and the active command."
+  (let ((ems--interactive-fn-name 'other-command))
+    (should (eq 'result (emacsvox-bs--mark #'identity 'result)))
+    (should (eq ems--interactive-fn-name 'other-command))))
 
 (ert-deftest emacsvox-bs-graphical-cycle-names-only-the-destination ()
   "BS still displays other names while speech reports just the chosen one."
@@ -271,7 +262,7 @@
           (setq menu (current-buffer))
           (should (eq target (bs--current-buffer)))
           (should (search-forward "Test Oranges.md" (pos-eol) t))
-          (dolist (cmd '(bs-down emacsvox-speak-line bs-select))
+          (dolist (cmd '(emacsvox-bs-speak-buffer-line emacsvox-speak-line bs-select))
             (let* ((out (emacsvox-test--command-output cmd))
                    (wire (car out)))
               (should (string-match-p "Test" wire))
@@ -326,6 +317,66 @@
         (kill-buffer target))
       (delete-file path))))
 
+(ert-deftest emacsvox-bs-graphical-marks-and-wrapping ()
+  "Confirm changes once, including backward marks, wrapping and unmark all."
+  (skip-unless (display-graphic-p))
+  (let* ((first (generate-new-buffer "Test Oranges.md"))
+         (second (generate-new-buffer "Test Pears"))
+         (third (generate-new-buffer "Test Kiwi"))
+         (bs--buffer-coming-from first)
+         (bs--marked-buffers nil)
+         (emacsvox-speak-messages nil)
+         bs-current-list menu)
+    (unwind-protect
+        (save-window-excursion
+          (switch-to-buffer first)
+          (setq-local header-line-format (list (propertize "Oranges" 'secret t)))
+          (bs-show-in-buffer (list first second third))
+          (setq menu (current-buffer))
+          (let* ((out (emacsvox-test--command-output 'bs-mark-current))
+                 (wire (car out)))
+            (should (eq (bs--current-buffer) second))
+            (should (string-search "/mark-object." wire))
+            (should (< (string-search "Marked Test" wire) (string-search "Test Pears" wire)))
+            (dolist (text (list wire (nth 2 out) (nth 3 out)))
+              (should-not (string-search "Oranges" text))))
+          (emacsvox-test--command-output 'bs-mark-current)
+          (let ((wire (car (emacsvox-test--command-output 'bs-unmark-previous))))
+            (should (eq (bs--current-buffer) second))
+            (should (string-search "Unmarked" wire))
+            (should (string-search "/deselect-object." wire))
+            (should (= 2 (length (split-string wire "Test Pears")))))
+          (bs-up 1)
+          (let ((wire (car (emacsvox-test--command-output 'bs-mark-current))))
+            (should (string-search "Test Pears" wire))
+            (should-not (string-search "/mark-object." wire)))
+          (emacsvox-test--command-output 'bs-unmark-all)
+          (should-not (nth 1 (emacsvox-test--command-output 'bs-unmark-all)))
+          (bs-up 1)
+          (let ((wire (car (emacsvox-test--command-output 'bs-mark-current -2))))
+            (should (string-search "Marked 2 buffers" wire))
+            (should (= 2 (length (split-string wire "/mark-object\\."))))
+            (should (string-search "Test Pears" wire)))
+          (let ((wire (car (emacsvox-test--command-output 'bs-unmark-current 3))))
+            (should (string-search "Unmarked 2 buffers" wire))
+            (should (= 2 (length (split-string wire "/deselect-object\\.")))))
+          (bs-up 1)
+          (let ((wire (car (emacsvox-test--command-output 'bs-up))))
+            (should (eq (bs--current-buffer) third))
+            (should (string-search "Test Kiwi" wire))
+            (should (string-search "/select-object." wire)))
+          (let ((wire (car (emacsvox-test--command-output 'bs-down))))
+            (should (eq (bs--current-buffer) first))
+            (should (string-search "hidden password" wire))
+            (should-not (string-search "Oranges" wire)))
+          (bs-show-in-buffer (list first))
+          (dolist (pair '((bs-up "First buffer") (bs-down "Last buffer")))
+            (let ((wire (car (emacsvox-test--command-output (car pair)))))
+              (should (string-search (cadr pair) wire))
+              (should-not (string-search "/select-object." wire)))))
+      (dolist (buffer (list menu first second third))
+        (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
 (ert-deftest emacsvox-bs-graphical-deleting-last-entry ()
   "Both delete commands can leave just the header in BS."
   (skip-unless (display-graphic-p))
@@ -340,9 +391,11 @@
             (let ((out (emacsvox-test--command-output cmd)))
               (should-not (buffer-live-p target))
               (should-not bs-current-list)
+              (should (string-search "No buffers" (car out)))
               (should (string-search "/delete-object." (car out))))
             (dolist (move '(bs-up bs-down))
               (let ((out (emacsvox-test--command-output move)))
+                (should (string-search "No buffers" (car out)))
                 (should-not (string-search "/select-object." (car out))))))
         (when (buffer-live-p menu) (kill-buffer menu))
         (when (buffer-live-p target) (kill-buffer target))))))
