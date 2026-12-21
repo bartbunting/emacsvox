@@ -31,14 +31,14 @@ speech behaviour. Many smaller integrations still need command tests.
 Listening and a final manual review also remain. Reassess after
 group 2.
 
-At =36329f2d7= the 27 areas below account for 393 of the 446 tracked
+At =adbd683e4= the 27 areas below account for 393 of the 446 tracked
 Lisp files. The [[*Terminal integrations][terminal audit]] covers the other 53. Each file has one
 main area here. Some commands use several of them. Short names omit
 the directory, the usual =emacsvox-= prefix and the =.el= suffix.
 The two Tetris files keep their distinct names.
 
-The changes from =0b17fb3e3= to =36329f2d7= touch 145 Lisp files,
-including 91 integrations, plus 138 test files and a shared test
+The changes from =0b17fb3e3= to =adbd683e4= touch 148 Lisp files,
+including 94 integrations, plus 139 test files and a shared test
 helper. Earlier audit fixes are already in that starting point.
 These counts measure the size of the current branch. A check can
 pass without an edit.
@@ -300,8 +300,10 @@ message. In =supercite=, check the original region size and what
 was inserted. Resolve feedback choices before changing these
 announcements.
 
-Continue with =message=, =mail-quotes=, =mail-quote-settings=,
-=mu4e= and =gm-nnir=.
+Listen to [[file:speech-audit-2.org::*Reviewing a draft][Message draft summaries]] and [[file:speech-audit-2.org::*Quotation depth][marked quotations]].
+Check =message=, =mail-quotes= and =mail-quote-settings= together.
+Follow up [[file:speech-audit-2.org::*Reading mu4e headers and messages][mu4e]] marks, boundaries and search. Check [[file:speech-audit-2.org::*Gmail searches from Gnus][Gnus mail searches]]
+with =gm-nnir= when a test account is available.
 
 ** Web pages, feeds, reading and libraries
 
@@ -312,7 +314,8 @@ before any live service checks.
 
 Listen to [[file:speech-audit-2.org::*Feed titles and saved subscriptions][feed titles and subscriptions]], [[file:speech-audit-2.org::*Feed requests and EWW history][feed reloads]], [[file:speech-audit-2.org::*Webspace lists][Webspace]] and [[file:speech-audit-2.org::*Nov chapter turns and links][Nov chapter changes]].
 Check Nov history and link copying. Revisit the ticker after idle
-updates and changes to the list of feeds.
+updates and changes to the list of feeds. Before using [[file:speech-audit-2.org::*Plain Newsticker lists][Newsticker]], check that the
+plain view can safely use its buffer name.
 
 Recheck changes in =eww=, =shr=, =we=, =url-template=, =google=,
 =bookshare=, =calibredb=, =feeds=, =elfeed=, =webspace=, =nov=.

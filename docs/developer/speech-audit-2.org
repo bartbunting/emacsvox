@@ -78,8 +78,9 @@ the audit source. Loading =test/run-tests.el= and limiting the run
 to those 15 tests reproduced the same failure at =0b17fb3e3= and
 =b8002de1c=. Recheck the full run with the terminal work.
 
-The batch run covered the Notmuch and feed fixes. Nov and Webspace
-passed their own checks on both Emacs versions afterwards.
+The batch run covered the Notmuch and feed fixes. Nov, Webspace,
+mail quotations, mu4e and Gnus passed their own checks on both
+Emacs versions afterwards.
 
 Across the separate audit runs, all 1,445 batch and 37 graphical
 integration checks passed. The graphical speech, menu and voice
@@ -6353,6 +6354,15 @@ with the first fetched title. An empty feed should still give
 on Emacs 30.2 and 31. Check rotation and idle updates separately.
 (=36329f2d7=)
 
+** Plain Newsticker lists
+
+In plain Emacs 30.2 and 31, refreshing the plain view can erase an
+unrelated draft named =*newsticker*= and disable undo. Keep that name
+free. Reproduce only with a disposable buffer. Decide whether to
+guard this name before updating the list. Test Next and Previous
+Feed at both edges. They can play the movement sound on the same
+feed. Article navigation wraps separately.
+
 ** Starting to read a view
 
 Filtered pages and readable articles sent an opening sound, a stop and
@@ -7095,13 +7105,50 @@ only the subject. Emacs had moved to the start while the window still
 showed the previous page. Emacsvox now checks the visible page after
 the move and reads the first page once.  (=984a1b1e3=)
 
+** Gmail searches from Gnus
+
+A search could play Open and repeat the starting group after Gnus
+failed to select a results group. Try the direct query and both
+personal mail shortcuts. A successful selection should give Open
+and the destination together. Otherwise, leave the explanation to
+Gnus. The tests used a local replacement for group selection. They
+did not contact a mail service. (=adbd683e4=)
+
+** Reading mu4e headers and messages
+
+With mu4e 1.12.14 a summary could speak a muted word and save a
+marked word in Recent Feedback. Check the sender and subject with
+ordinary and precisely aligned columns. Even a shortened column
+should give the full summary. Its displayed words keep their
+speech marks. Folded spans stay quiet and a visible marked word
+is audible only live. Check “No subject” on an untitled message.
+(=bdc6dffc5=)
+
+Try Next and Previous in a split view while the new message is
+loading. Hearing the previous sender could make a move sound as if
+it failed. Emacsvox now checks the returned message number against
+the selected header before reading it. A failed step gives no
+selection cue. Check the list separately. (=75cb12827=)
+
+mu4e can clear marks even when you decline execution. The completion
+sound and “Executed all marks” require an action and a normal
+return. The tests used synthetic messages and local actions. They
+check dispatch, without waiting for a server to update the mailbox.
+(=9de025586=)
+
+Decide what to say at list boundaries and how to identify a message
+when marking it also moves point. Compare no change, a single flag
+and a region. Check quitting, search and draft entry separately.
+
 ** Reviewing a draft
 
-The draft summary could expose a protected sender, recipient or subject
-in speech, Recent Feedback and diagnostics. Message drops text properties
-as it combines repeated fields and continuation lines. The summary now
-masks private values before parsing. Ordinary folded headers remain
-available for explicit review. The draft stays unchanged.  (=1a172445b=)
+Message can drop text properties as it combines repeated fields
+and continuation lines. The summary now keeps speech marks across
+those lines. With =C-c C-f C-p=, listen for a marked sender and
+subject. Check that Recent Feedback and diagnostics redact both.
+An actual password field should remain masked. Explicit header
+review still works in a narrowed draft and leaves the draft,
+restriction and point alone. (=1a172445b=, =3df94e575=)
 
 ** Private details in send errors
 
@@ -7250,6 +7297,12 @@ could lose the distinction in HTML. The three modes now carry the
 actual depth and use Bolden Medium, Lighten, Lighten Extra and Smoothen
 in order. Deeper replies keep the fourth voice. Inline links and emphasis
 retain their own voices.  (=72024bfd2=)
+
+A visible quotation marker set for redaction could make a reply
+sound like your own text. Check the depth with a text property
+and with an overlay on the second marker. Both should retain the
+second voice. A marker concealed by a password field should not
+increase the depth. (=7a7adeaea=)
 
 ** Shared choices and exceptions
 
