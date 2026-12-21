@@ -151,24 +151,51 @@ Agent Shell Transcript Navigation
 Agent Shell Source Blocks
 Agent Shell Tables
 Agent Shell Recovery
-EAT Terminal Access
-EAT Input Modes
+Terminal Speech
 EAT Automatic Feedback
+Terminal Running Output
+Terminal Command Status
+Terminal Interpreters
+Terminal Input Feedback
+Terminal Screen Changes
 EAT Terminal Completion
 EAT Screen Review
+Terminal Command Output
+Frozen Terminal Review
 EAT Feedback Preferences
-EAT Shell Integration
-EAT Passwords And Privacy
-EAT Clipboard Trust
+Terminal Privacy
+Terminal Multiplexers
+Terminal Multiplexer Settings
+tmux Controls
+GNU Screen Controls
 EAT Full-screen Applications
+Terminal Pager
+Terminal Finder
+Terminal Process Lists
+Midnight Commander
+Terminal Dialogues
+Interactive Git Staging
+Terminal Mixer
+Terminal Display Recovery
 Nano in EAT
 Vim in EAT
 Vim navigation
 Vim editing and selection
 Vim search and command results
 Vim over SSH or inside tmux
+EAT Terminal Access
+EAT Input Modes
+EAT Empty Return
+EAT Shell Integration
+EAT Passwords And Privacy
+EAT Clipboard Trust
+EAT Display Limits
 EAT In Eshell
 Ghostel Terminal Access
+Ghostel Input Modes
+Ghostel Reports
+Ghostel Display
+Ghostel Privacy
 Running Terminal Based Applications
 Starting Term
 Term Input Modes

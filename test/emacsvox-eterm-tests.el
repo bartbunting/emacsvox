@@ -366,16 +366,16 @@
 
 (ert-deftest emacsvox-eterm-current-guide-owns-the-supported-workflow ()
   "Current Term guidance should be separate from the inherited survey."
-  (let ((guide (replace-regexp-in-string
-                "[ \t\n\r]+" " "
-                (emacsvox-test--eterm-file-string "info/emacsvox-body.texi")))
-        (survey (emacsvox-test--eterm-file-string "info/eterm.texi"))
-        (master (emacsvox-test--eterm-file-string "docs/manual/emacsvox.org"))
-        (heritage
-         (emacsvox-test--eterm-file-string "info/emacsvox-heritage.texi"))
-        (menu (emacsvox-test--eterm-file-string "info/preamble.texi"))
-        (applications
-         (emacsvox-test--eterm-file-string "info/emacsvox-body.texi")))
+  (let* ((manual (emacsvox-test--eterm-file-string "info/emacsvox-body.texi"))
+         (start (should (string-match-p "^@chapter Term Terminal Access$" manual)))
+         (end (string-match-p "^@chapter " manual (1+ start)))
+         (guide (replace-regexp-in-string
+                 "[ \t\n\r]+" " " (substring manual start end)))
+         (survey (emacsvox-test--eterm-file-string "info/eterm.texi"))
+         (master (emacsvox-test--eterm-file-string "docs/manual/emacsvox.org"))
+         (heritage
+          (emacsvox-test--eterm-file-string "info/emacsvox-heritage.texi"))
+         (menu (emacsvox-test--eterm-file-string "info/preamble.texi")))
     (should
      (string-match-p
       (regexp-quote "#+include: \"chapters/term.org\"") master))
@@ -391,8 +391,9 @@
       menu))
     (dolist
         (required
-         '("@chapter Term Terminal Access"
-           "@ref{EAT Terminal Access, , EAT Terminal Access} provides the richer"
+         '("@ref{Terminal Speech, , Terminal Speech}"
+           "@ref{EAT Terminal Access, , EAT Terminal Access}"
+           "@ref{Ghostel Terminal Access, , Ghostel Terminal Access}"
            "@kbd{M-x term @key{RET}}"
            "fill the frame"
            "@kbd{C-c C-j}"
@@ -418,11 +419,11 @@
      (string-match-p "@chapter Historical Term And Eterm Survey" survey))
     (should
      (string-match-p (regexp-quote "@code{eterm-autospeak}") survey))
-    (dolist
-        (reference
-         '("@ref{EAT Terminal Access, , EAT Terminal Access}"
-           "@ref{Running Terminal Based Applications, , Term}"))
-      (should (string-match-p (regexp-quote reference) applications)))))
+    (should (string-match-p (regexp-quote "* Terminal Speech: Terminal Speech.")
+                            menu))
+    (should (string-match-p
+             (regexp-quote "@ref{Running Terminal Based Applications, , Term}")
+             manual))))
 
 (ert-deftest emacsvox-eterm-current-guide-keys-match-live-maps ()
   "The documented starter keys should resolve to the current commands."

@@ -24,7 +24,7 @@ process after the list scrolls.
 
 The profile interprets the interaction. All profiles share display
 bounds, safety checks, review and the usual ways of speaking results.
-Use the [[file:manual/chapters/eat.org::*Speech Access To EAT][EAT guide]] for the controls. The [[file:evidence/eat-audit.org::*Active areas and application results][application checks]] distinguish
+Use the [[file:manual/chapters/terminal-speech.org::*Terminal Speech][terminal speech guide]] for the controls. The [[file:evidence/eat-audit.org::*Active areas and application results][application checks]] distinguish
 automated evidence from listening still to do. The [[*Editing in GNU nano][Nano example]]
 shows which editing behaviour transfers from Vim.
 
@@ -625,6 +625,30 @@ question. A matching shell prompt closes the reply and is presented
 once after any remaining lines. Keep these rules independent of program
 names and package-manager messages.
 
+** Keep recent shell replies for review
+
+Collect a result after delivery of a recognised shell command. Keep
+this independent of automatic speech, its timing and its line limits.
+The shared [[file:../lisp/terminal/output/emacsvox-terminal-results.el][result collector]] reads rendered output. The terminal adapters
+supply the same prompt evidence, redacted cells and delivery boundaries
+as for automatic feedback. Keep the pending comparison separate from
+the lines available for review. Never replay a command to recover text.
+
+On the scrolling display, check the previous boundary after a repaint,
+join soft wraps and stop at a marked prompt when one is available.
+In a multiplexer, use the visible window identity and pane geometry.
+A numbered Screen window can occupy different regions. A zoomed tmux
+pane needs its previous position. Exclude neighbouring text and status
+rows. On loss of continuity mark a gap, including when only the tail
+of a long reply is available.
+
+Retain up to 20 results per terminal in memory. Keep the most recent
+1,000 lines or 64,000 characters of each, reporting earlier omissions.
+On leaving the alternate screen release the pane records. On protected
+input or a process reset clear the history and close both review buffers.
+The [[file:../lisp/terminal/review/emacsvox-terminal-result-review.el][output browser]] displays a fixed copy for just the active shell.
+Only explicit review formats results for speech.
+
 ** Percentages and program reports
 
 Look for a changing percentage at the cursor or a single progress
@@ -732,7 +756,7 @@ application again.
 
 * Vim as a test of the design
 
-Keep [[file:../lisp/terminal/readers/editors/emacsvox-terminal-vim.el][Vim's command interpreter]] behind the [[file:manual/chapters/eat.org::*Vim in EAT][Vim profile]]. A single screen comparison
+Keep [[file:../lisp/terminal/readers/editors/emacsvox-terminal-vim.el][Vim's command interpreter]] behind the [[file:manual/chapters/terminal-speech.org::*Edit with Vim][Vim profile]]. A single screen comparison
 cannot reconstruct a command such as =3dd=. Vim tracks keys, mode evidence,
 selection anchors, partial replies and timeouts.
 
@@ -964,7 +988,7 @@ and the current line. An opening question takes priority. A pane
 switch keeps the usual position and window name. Read the word
 reached with Control-Left or Control-Right. Omit the line number
 margin, status and shortcut rows during ordinary motion. Keep the
-visible document available through [[file:manual/chapters/eat.org::*Edit with GNU nano][active review]] and the
+visible document available through [[file:manual/chapters/terminal-speech.org::*Edit with GNU nano][active review]] and the
 shortcut legend through frozen review.
 
 The [[file:../lisp/terminal/readers/editors/emacsvox-terminal-nano.el][Nano interpreter]] follows the field while editing a search or file
@@ -983,13 +1007,16 @@ See the [[file:evidence/terminal-modularisation.org::*A second terminal editor][
 
 * Review a result or recover from a wrong guess
 
-The [[file:manual/chapters/eat.org::*Explicit Review Commands][review commands]] work locally without repeating the key that
+The [[file:manual/chapters/terminal-speech.org::*Explicit Review Commands][review commands]] work locally without repeating the key that
 changed the display.
 
 - ~C-e q b~ reads the active area. Prefer the document, active editor
   window, finder field and match, selected process, file, control or hunk.
   If the bounds are uncertain, offer row or frozen review. Reading
   the whole terminal remains an explicit choice.
+- ~C-e q o~ reads the last recorded shell reply. With a prefix argument
+  it opens a fixed copy of the recent replies. Use ordinary Emacs search
+  across results, even as the terminal continues printing.
 - ~C-e q w~ describes visible panes and regions in the retained or
   frozen display. Follow complete dividers, then repeat within each
   rectangle. Check the selected rectangle against the active area.
@@ -1120,7 +1147,7 @@ leave the page available for review without restarting speech.
   cells, protected input and a known paste echo. Check that none reaches
   automatic speech or decision records. Test a partial echo separately
   and record any remaining ambiguity. Preserve explicit review within
-  the existing [[file:manual/chapters/eat.org::*Passwords And Sensitive Content][sensitive content limits]].
+  the existing [[file:manual/chapters/terminal-speech.org::*Protect sensitive terminal text][sensitive content limits]].
 - *Responsiveness.* Compare typing, arrow feedback and busy screen
   updates against the baseline on the same Emacs and EAT builds. Measure
   time to speech submission separately from playback. Repeat the

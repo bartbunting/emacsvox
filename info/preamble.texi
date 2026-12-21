@@ -32,6 +32,7 @@ Current workflows:
 * Applications And Integrations: Emacs Packages.
 * Notmuch Mail: Notmuch Mail.
 * Agent Shell: Agent Shell.
+* Terminal Speech: Terminal Speech.
 * EAT Terminal Access: EAT Terminal Access.
 * Ghostel Terminal Access: Ghostel Terminal Access.
 * Term Terminal Access: Running Terminal Based Applications.

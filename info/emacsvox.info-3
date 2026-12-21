@@ -14,10 +14,301 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
-File: emacsvox.info,  Node: Nano in EAT,  Next: Vim in EAT,  Prev: EAT Full-screen Applications,  Up: EAT Terminal Access
+File: emacsvox.info,  Node: Terminal Pager,  Next: Terminal Finder,  Up: EAT Full-screen Applications
 
-12.10 Edit with GNU nano
-========================
+12.7.2 Read a file with less
+----------------------------
+
+From the shell, open a text file longer than the screen, for example
+with ‘less /etc/services’.  You hear the visible page once, without the
+pager prompt or a recognised status bar or caption.  This works in the
+main terminal and inside a recognised pane.  In a multiplexer, page
+reading follows the output choice.  Editing can stay off.
+
+   • Press ‘<SPC>’ to hear the next page.
+   • Press ‘<RET>’ or Down to hear the new bottom line.  Up reads the
+     new top line.  Emacsvox checks for a one-row scroll.  A blank line
+     gives your usual empty-line cue.
+   • During a search, ‘<RET>’ submits the search or dismisses a message.
+     Once the pager prompt returns, you can continue reading with
+     ‘<SPC>’ or ‘<RET>’.
+   • At the end of the file, pressing ‘<RET>’ again leaves the last line
+     quiet.  You may hear a bell.  GNU Screen can display a message in
+     place of the prompt or caption.  Press Up to scroll back one line.
+   • Press ‘C-e s’ to stop speech.  Press ‘q’ to quit ‘less’.  When
+     Emacsvox recognises the returning shell or interpreter prompt, you
+     hear your chosen prompt feedback.
+
+   Press ‘C-e q b’ to hear the page again without advancing the file.
+If the redraw is incomplete or the pane boundaries are uncertain,
+Emacsvox can leave the page for review.  Press ‘C-e q e’ to hear why, or
+‘C-e q d’ for the latest change.  “No complete page was confirmed” means
+Emacsvox could not tell whether the update had finished.  Use ‘C-e q r’
+to inspect the screen.
+
+   A window resize cancels a pending page turn or line reading.  Wait
+for the prompt to return before pressing the next key.  If the first
+rows of the page still match, Emacsvox can resume following it.
+
+
+File: emacsvox.info,  Node: Terminal Finder,  Next: Terminal Process Lists,  Prev: Terminal Pager,  Up: EAT Full-screen Applications
+
+12.7.3 Filter a list with fzf
+-----------------------------
+
+The fuzzy finder ‘fzf’ narrows a list as you type.  If it is installed,
+try the following command with its usual prompt and highlighting.
+
+     printf '%s\n' alpha beta gamma | fzf
+
+   You hear the selected item and the number of matches.  Type ‘bt’ to
+narrow the list to ‘beta’.  Typing follows your echo settings.  When the
+result changes you hear “beta, 1 match”.  Erase the query and use the
+arrows to hear each new choice.  Type ‘zzz’ to hear “No matches”.  Press
+‘C-e q b’ to check the query and result together.
+
+   ‘<RET>’ accepts a selection and Escape cancels.  The calling program
+can print the accepted item as output.  A preview that changes as you
+move stays out of selection speech.  Use frozen review to read it.  Full
+and part-height lists need a recognisable query, count and selection.
+Custom prompts, colours or layouts can prevent recognition.
+
+
+File: emacsvox.info,  Node: Terminal Process Lists,  Next: Midnight Commander,  Prev: Terminal Finder,  Up: EAT Full-screen Applications
+
+12.7.4 Read process lists in top and htop
+-----------------------------------------
+
+In semi-character or character mode, run ‘top’ on GNU/Linux.  With the
+usual English display, you hear how many tasks there are, how many are
+running and the first process under the headings.  For example, you
+might hear “Top, 30 tasks, 1 running.  Worker, PID 217, CPU 2.4 percent,
+memory 1.2 percent”.
+
+   Press Down or Up to scroll by one row.  Page Down, Page Up, Home and
+End also read the first visible process after the display updates.  The
+same process can come first again as ‘top’ sorts the list.  In line mode
+the arrows move in Emacs.  With an empty draft, press ‘C-c C-j’ to send
+them to ‘top’ again.
+
+   Right and Left scroll the table sideways.  With the usual columns,
+press Right once to hear “First column, User”.  The process ID is now
+off screen.  Up and Down still read the first process, using the fields
+you can see.  Press Left to hear “First column, PID”.  If you scroll
+past the command text, press Left until the names return.
+
+   If you run ‘htop’, you hear the highlighted process on entry.  Use Up
+and Down to change the selection.  Each time you reach another process,
+you hear its program name, process ID (PID), CPU percentage and memory
+percentage.  Emacsvox takes the name from the first visible word of the
+command, skipping the lines connecting processes in tree view.
+
+   Automatic refreshes stay quiet in both programs.  Press ‘C-e q b’ to
+hear the visible command and arguments, PID and latest figures for the
+first process in ‘top’ or the selected process in ‘htop’.  In ‘top’, ‘c’
+switches between names and command lines.  If you enable *note speech
+text logging: (emacsvox)Reporting Speech Problems., the log can include
+any arguments you read.  Check for private details before sharing a log.
+
+   Emacsvox recognises ‘top’ by its summary and table headings.  If the
+window is too narrow for ‘COMMAND’, you may hear just the PID and
+figures.  If both the ID and name are off screen, you hear the first
+visible field, such as the user name, and any visible CPU and memory
+figures.  Press ‘C-e q b’ to read the visible row.  Press Right until
+the command comes into view.
+
+   In ‘htop’ Emacsvox needs ‘PID’, ‘CPU%’, ‘MEM%’ and ‘Command’, the
+function keys at the bottom and one highlighted process.  A narrow pane
+or custom columns can prevent recognition.  Press ‘C-e q e’ to check
+what Emacsvox recognised.
+
+   Use ‘C-e q r’ to browse a fixed copy of the screen.  In that copy,
+‘C-e q b’ reads the process and figures captured when you opened it.
+Press ‘q’ to return to the live list.  Press ‘q’ there to quit.
+
+
+File: emacsvox.info,  Node: Midnight Commander,  Next: Terminal Dialogues,  Prev: Terminal Process Lists,  Up: EAT Full-screen Applications
+
+12.7.5 Browse files in Midnight Commander
+-----------------------------------------
+
+If Midnight Commander is installed, run ‘mc’ in semi-character or
+character mode.  With the usual English display and two panels side by
+side, you hear the active panel, directory and selected entry.
+
+   In character mode or in Ghostel, press the function keys below
+directly.  In EAT semi-character mode, press ‘C-q’ before each function
+key.  For example, ‘C-q F3’ sends ‘F3’ to Midnight Commander.  On its
+own in that mode, ‘F3’ normally starts an Emacs keyboard macro.
+
+   Use Up and Down to hear each name, file type, size and modification
+date or time as displayed.  “Parent directory” takes you up one level
+when you press ‘<RET>’.  Press ‘<TAB>’ to switch panels.  You hear the
+panel and directory again, even if both panels show the same file.
+
+   Midnight Commander can shorten long names to fit the list.  Emacsvox
+uses the longer name from the detail line when it matches the entry.  If
+you hear a panel row number, several visible entries share a shortened
+name.  Count from the first entry below the headings.  Enlarge the pane
+to check the name before a file operation.
+
+   Press Insert to mark or unmark a file.  When the marked count
+changes, you hear which file changed before the entry you reached.
+Press ‘C-e q b’ to check the selection.  You also hear the link target,
+marked total and command you are typing when these are visible.
+
+   To read a text file, select it and press ‘F3’.  In the internal
+viewer you hear the first page.  Press Down or ‘<RET>’ for the new
+bottom line, Up for the new top line and ‘<SPC>’ for the next page.
+Press ‘C-e q b’ to repeat the page or ‘F3’ to return to the file panel.
+
+   Press ‘F9’ for the menu bar.  Press Down to open a menu and hear the
+selected item.  Use the arrows to hear each choice and its key when
+shown.  Press ‘F10’ to return to the panel.  ‘F2’ opens the User menu.
+
+   In a dialogue you hear the question and the focused field or button.
+For example, ‘F5’ opens Copy.  Check the destination with ‘C-e q b’ and
+use ‘<TAB>’ to hear the next control.  To cancel, send ‘C-g’.  In EAT
+semi-character mode press ‘C-q C-g’.  Listen for the panel and file name
+again.  Check the focused button before pressing ‘<RET>’, especially if
+‘F8’ has opened a deletion question.
+
+   Emacsvox needs the panel headings, function keys and a clear
+selection.  If the pane is too narrow or a choice is off screen, try
+enlarging the pane.  Use ‘C-e q r’ to inspect the visible rows and ‘q’
+to return.  From the file panels, ‘F10’ quits Midnight Commander.
+
+
+File: emacsvox.info,  Node: Terminal Dialogues,  Next: Interactive Git Staging,  Prev: Midnight Commander,  Up: EAT Full-screen Applications
+
+12.7.6 Choose an item in whiptail or dialog
+-------------------------------------------
+
+Installers often ask you to choose from a list or confirm a change.  You
+can practise with this checklist if ‘whiptail’ is installed.
+
+     whiptail --title Trip --checklist Stops 12 42 2 1 Beach on 2 Park off
+
+  1. Listen for “Trip”, “Stops” and “1 Beach, checked”.  Press Down to
+     hear “2 Park, unchecked”.  Moving leaves the checkboxes alone.
+  2. Press ‘<SPC>’ to hear “2 Park, checked”.  Press ‘C-e q b’ to hear
+     the question and choice together.
+  3. Press ‘<TAB>’ until you hear “Cancel button”, then ‘<RET>’ to
+     leave.  In a confirmation box, use Left and Right to check the
+     button before pressing ‘<RET>’.
+
+   In a list of radio buttons, ‘<SPC>’ selects one choice and clears the
+previous one.  On entering an edit field or reviewing it with ‘C-e q b’,
+you hear the kind of field without its contents.  In a visible field,
+typing follows your echo settings and you hear confirmed deletions.
+Left and Right read the character reached or “End of field”.
+
+   “Protected field” means Emacsvox recognised a sensitive label or a
+mask over the value.  Other labels or a custom display can defeat
+recognition.  Use *note protected password input: (emacsvox)Terminal
+Privacy. for secrets.  Screen review can still include a value that the
+program prints.
+
+   Emacsvox needs a recognisable box, buttons and a cursor or highlight
+to follow.  If the box stops drawing, check the *note display and
+terminal size: (emacsvox)Terminal Display Recovery.
+
+
+File: emacsvox.info,  Node: Interactive Git Staging,  Next: Terminal Mixer,  Prev: Terminal Dialogues,  Up: EAT Full-screen Applications
+
+12.7.7 Review a change before staging it in Git
+-----------------------------------------------
+
+Run ‘git add -p’ in a practice repository with unstaged edits to a
+tracked file.  Git presents one group of changes, called a hunk, at a
+time.  With the English “Stage this hunk?” prompt, listen for the file
+name and hunk number, then “Removed” and “Added” lines and the question.
+Unchanged lines stay quiet.
+
+   Press ‘C-e q b’ for a longer reading.  If an earlier dialogue still
+covers part of the change, you may hear “Active area uncertain”.  Check
+the change before answering if the file name or start of the hunk has
+scrolled away or the line breaks are uncertain.  Use ‘C-e q r’ to
+inspect the visible lines in context.  Press ‘q’ to leave review.
+
+   At Git’s question, press ‘? <RET>’ for Help.  Where Git offers ‘p’,
+use ‘p <RET>’ after Help to see and hear the change again.  Press ‘n
+<RET>’ to skip a hunk.  Listen for the next change even when the
+question repeats.  Press ‘q <RET>’ to skip the rest.  If you use Git’s
+single-key setting, omit ‘<RET>’.  Only choose ‘y’ when you want to
+stage the change.  Emacsvox leaves every answer to you.
+
+
+File: emacsvox.info,  Node: Terminal Mixer,  Next: Terminal Display Recovery,  Prev: Interactive Git Staging,  Up: EAT Full-screen Applications
+
+12.7.8 Check a control in alsamixer
+-----------------------------------
+
+Changing or muting the device carrying speech can silence your feedback.
+Start with Left and Right to inspect controls.  Use a separate speech
+device before trying changes.
+
+   When you run ‘alsamixer’, you hear the sound card, view and selected
+control.  Press ‘C-e q b’ to check the control again.  Up and Down
+change the level.  You hear the new percentage, with separate left and
+right values when they differ.  If the control supports mute, ‘m’
+toggles it.  Emacsvox reads the displayed switch state even at zero
+volume.  In the capture view it can report whether capture is enabled.
+To quit, press ‘F10’.  In EAT semi-character mode press ‘C-q F10’.
+
+   Emacsvox reads the English labels and displayed values.  It sends no
+extra commands to the device.  Other controls and changing meters stay
+quiet.  If the border breaks up, check the *note terminal display:
+(emacsvox)Terminal Display Recovery.
+
+
+File: emacsvox.info,  Node: Terminal Display Recovery,  Prev: Terminal Mixer,  Up: EAT Full-screen Applications
+
+12.7.9 Review a full-screen application
+---------------------------------------
+
+Commands such as ‘man’ and ‘git log’ can open a pager or print their
+results at the shell.  When Emacsvox cannot identify the pager, try Up
+and Down.  You can still hear a line when the document scrolls by one
+row and the cursor stays on the last application row, above any
+recognised status bar.  A page jump or an ambiguous redraw gets no
+scroll announcement.
+
+   Use ‘C-e q l’ to read the cursor row or ‘C-e q h’ to hear where
+Emacsvox thinks the focus is.  Open frozen review with ‘C-e q r’ to
+inspect one line at a time.  You can also move among regions whose
+highlighting suggests a selection.
+
+   Emacsvox limits automatic speech on rapidly refreshing dashboards.
+It uses the text and styling in the display.  These can suggest the
+current selection but cannot establish the application's internal focus
+or explain every change.
+
+   If output is unexpectedly silent, press ‘C-e q e’.  Check the input
+mode, selected buffer, live cursor position, pause, foreground speech
+and verbosity.  A slow redraw can arrive too late to identify which key
+caused it.  Use ‘C-e q b’ to check the result.  For frequent delays on
+large displays, try a smaller window.  For an earlier shell reply, use
+*note command output review: (emacsvox)Terminal Command Output. or the
+terminal's scrollback.
+
+   If a box or line wraps in the wrong place after a split, run ‘stty
+size’ at the shell prompt.  Compare the reported rows and columns with
+the space in the pane.  A program drawing for the full terminal can
+break up a box across several rows.  In GNU Screen, try creating the
+split after the shell has started.
+
+   A remote program needs compatible terminal information.  Missing
+terminfo on the remote host can break cursor addressing and layout.  For
+display problems, check *note EAT display limits and fixes:
+(emacsvox)EAT Display Limits. or *note Ghostel redraws and scrollback:
+(emacsvox)Ghostel Display.
+
+
+File: emacsvox.info,  Node: Nano in EAT,  Next: Vim in EAT,  Prev: EAT Full-screen Applications,  Up: Terminal Speech
+
+12.8 Edit with GNU nano
+=======================
 
 In semi-character or character mode, run ‘nano’ at the shell prompt.
 With foreground speech on, listen for “Nano”, the file or buffer name
@@ -66,25 +357,24 @@ count.
    Press ‘C-e q b’ to read the visible document, help page or current
 question.  The shortcut rows stay out of movement speech.  To inspect
 them, use ‘C-e q r’ and press ‘q’ to return.  To open nano's own help,
-press ‘C-q C-g’ in semi-character mode or ‘C-g’ in character mode.
-Close help with the same keys you use to leave the editor.
+send ‘C-g’.  In EAT semi-character mode press ‘C-q C-g’.  Close help
+with the same keys you use to leave the editor.
 
-   Emacsvox follows the display in EAT, including inside a recognised
-‘tmux’ pane or GNU Screen region.  When a small pane or a custom layout
-hides the title and shortcuts, try enlarging the pane.  If Automatic
-misses nano, press ‘C-e q a 4’.  A manual choice still needs a
-recognisable document or prompt.  Press ‘C-e q a 3’ to restore *note
-automatic profile selection: (emacsvox)EAT Full-screen Applications.
+   Emacsvox follows the display, including inside a recognised ‘tmux’
+pane or GNU Screen region.  When a small pane or a custom layout hides
+the title and shortcuts, try enlarging the pane.  If Automatic misses
+nano, press ‘C-e q a 4’.  A manual choice still needs a recognisable
+document or prompt.  Press ‘C-e q a 3’ to restore *note automatic
+profile selection: (emacsvox)EAT Full-screen Applications.
 
 
-File: emacsvox.info,  Node: Vim in EAT,  Next: EAT In Eshell,  Prev: Nano in EAT,  Up: EAT Terminal Access
+File: emacsvox.info,  Node: Vim in EAT,  Prev: Nano in EAT,  Up: Terminal Speech
 
-12.11 Vim in EAT
-================
+12.9 Edit with Vim
+==================
 
-Start EAT with ‘M-x eat <RET>’.  Use its default semi-character mode or
-switch to character mode.  At the shell prompt, run ‘vim’ without a
-filename to open an unnamed buffer for practice.
+At a shell prompt in semi-character or character mode, run ‘vim’ without
+a filename to open an unnamed buffer for practice.
 
    With foreground speech on, you hear “Vim” when Emacsvox recognises
 the editor.  It looks for Vim's line and column indicator, called the
@@ -122,8 +412,8 @@ prompt, type the number of the copy you want and press ‘<RET>’, or type
 
 File: emacsvox.info,  Node: Vim navigation,  Next: Vim editing and selection,  Up: Vim in EAT
 
-12.11.1 Move around a file
---------------------------
+12.9.1 Move around a file
+-------------------------
 
 In Normal mode, ‘j’ moves down a line and ‘k’ moves up.  Emacsvox reads
 the line you reach or plays your usual blank-line cue on an empty line.
@@ -143,8 +433,8 @@ sound with ‘C-e d I’ for indentation and ‘C-e d C’ for capitalisation.
 When ‘b’ or ‘B’ scrolls a long word horizontally and Vim's ruler and
 cursor positions confirm that its end is hidden, you hear the visible
 text followed by “Continues off screen”.  For ‘e’ or ‘E’, “Starts off
-screen” introduces the visible ending.  In an EAT buffer, press ‘C-e S
-c’ to change either indication under *note Line and boundary cues:
+screen” introduces the visible ending.  Press ‘C-e S c’ in the terminal
+to change either indication under *note Line and boundary cues:
 (emacsvox)Sounds And Space.
 
    If your Vim configuration gives words special characters, run
@@ -162,9 +452,8 @@ destination line and a “top” or “bottom” notification.  A count such as
 ‘5G’ or ‘5gg’ takes you to line 5 and reads its number and text.
 
    Page with ‘C-d’, ‘C-u’, ‘C-f’ or ‘C-b’, or move within the screen
-with ‘H’, ‘M’ or ‘L’, to hear the destination and its position.  EAT
-reserves ‘C-u’ in semi-character mode.  Press ‘C-q C-u’ to send it to
-Vim.
+with ‘H’, ‘M’ or ‘L’, to hear the destination and its position.  In
+semi-character mode press ‘C-q C-u’ to send ‘C-u’ to Vim.
 
    To find a character on the current line, press ‘f’ followed by the
 character.  A semicolon repeats the find and a comma reverses it.  Press
@@ -189,8 +478,8 @@ You hear the destination and its current row.
 
 File: emacsvox.info,  Node: Vim editing and selection,  Next: Vim search and command results,  Prev: Vim navigation,  Up: Vim in EAT
 
-12.11.2 Edit text and review selections
----------------------------------------
+12.9.2 Edit text and review selections
+--------------------------------------
 
 From Normal mode, press ‘o’ to open a line below the cursor or ‘cw’ to
 change the current word.  Both enter Insert mode.  As Vim displays what
@@ -207,13 +496,14 @@ when sent to Vim.  In semi-character mode, use ‘C-q C-x C-f’ to start
 filename completion, ‘C-q C-y’ to accept or ‘C-q C-e’ to cancel.  In
 character mode with the default speech prefix, press ‘M-<RET>’ to return
 to semi-character mode, then ‘C-q C-e’ to cancel.  For other reserved
-keys, see *note Choose an input mode: EAT Input Modes.
+keys, see the input modes for *note EAT: (emacsvox)EAT Input Modes. or
+*note Ghostel: (emacsvox)Ghostel Input Modes.
 
    In Normal mode, ‘x’, ‘dw’, ‘diw’, ‘D’ and ‘dd’ use the deletion cue
 and read what Vim's redraw identifies.  Use ‘D’ or ‘d$’ to delete from
 the cursor to the end of the line.  A counted deletion such as ‘3dd’ can
 report Vim's count and the line now under the cursor.  If the original
-line was missing from EAT, ‘x’ can read the resulting line.
+line was missing from the terminal, ‘x’ can read the resulting line.
 
    With ‘yw’ or ‘yy’ you hear the word or line you asked Vim to copy.
 Use ‘y$’ to copy from the cursor to the line end, ‘y0’ to copy back to
@@ -254,14 +544,14 @@ requested.
 
 File: emacsvox.info,  Node: Vim search and command results,  Next: Vim over SSH or inside tmux,  Prev: Vim editing and selection,  Up: Vim in EAT
 
-12.11.3 Search and read command results
----------------------------------------
+12.9.3 Search and read command results
+--------------------------------------
 
 In Normal mode, press ‘/’ to search forwards or ‘?’ to search backwards.
 Type your search and press ‘<RET>’.  To search for the word under the
 cursor, press ‘*’ or ‘#’.  These searches and the repeat keys ‘n’ and
 ‘N’ read the line containing the match.  When the search wraps, you hear
-Vim's wrap notice and the destination line together.  If EAT initially
+Vim's wrap notice and the destination line together.  If the terminal
 shows only the file line number, Emacsvox speaks that number.  You hear
 the text if it arrives at the same position within three seconds.
 
@@ -289,10 +579,10 @@ error and prompt when Vim refuses to quit.
 
 File: emacsvox.info,  Node: Vim over SSH or inside tmux,  Prev: Vim search and command results,  Up: Vim in EAT
 
-12.11.4 Use Vim over SSH or inside tmux
----------------------------------------
+12.9.4 Use Vim over SSH or inside tmux
+--------------------------------------
 
-Automatic works from the keys you send and the screen EAT receives.
+Automatic works from the keys you send and the display they produce.
 Stock Vim on a remote host needs no extra software.  If several letters
 arrive in one update over SSH, you can hear them together.
 
@@ -313,7 +603,7 @@ discards unfinished commands from the pane you left.
 
    If a search reaches a match but only part of the line has appeared,
 press ‘C-l’ in Normal mode to ask Vim to redraw and hear the current
-line.  To read the row EAT already has, press ‘C-e q l’.  An ambiguous
+line.  To read the row already on screen, press ‘C-e q l’.  An ambiguous
 redraw, a motion that stops at a boundary or a reply arriving more than
 three seconds after your last key can stay quiet.
 
@@ -335,37 +625,360 @@ If Vim feedback stays active at an unfamiliar shell prompt, press ‘C-e q
 a 1’.  Press ‘C-e q a 3’ to resume automatic recognition.
 
 
-File: emacsvox.info,  Node: EAT In Eshell,  Prev: Vim in EAT,  Up: EAT Terminal Access
+File: emacsvox.info,  Node: EAT Terminal Access,  Next: Ghostel Terminal Access,  Prev: Terminal Speech,  Up: Top
 
-12.12 EAT In Eshell
-===================
+13 Speech Access To EAT
+***********************
+
+EAT (Emulate A Terminal) is a third-party Emacs package available from
+NonGNU ELPA.  See the *note Eat User Manual: (eat)Top. for installation,
+terminal setup and the full command reference.  Run ‘M-x eat <RET>’ to
+start a terminal.  With a prefix argument you can create or select
+another one.
+
+   Try the first command in *note Terminal Speech: Terminal Speech.
+Follow that guide to *note review shell replies: Terminal Command
+Output., *note inspect the screen: EAT Screen Review. or *note adjust
+speech: EAT Feedback Preferences.  It also covers *note full-screen
+applications: EAT Full-screen Applications. and *note tmux and GNU
+Screen: Terminal Multiplexers.
+
+* Menu:
+
+* Choose an input mode: EAT Input Modes.  Decide which keys reach Emacs and which reach the terminal program.
+* Set up EAT shell integration: EAT Shell Integration.  Use the Bash or Zsh script to recognise prompts and command results.
+* Enter passwords and protect sensitive content: EAT Passwords And Privacy.  Use protected password input and understand retained terminal data.
+* Control terminal access to the clipboard: EAT Clipboard Trust.  Review OSC 52 trust and the two terminal selection-control options.
+* Check the EAT display and local fixes: EAT Display Limits.  Recognise display problems and check the optional EAT 0.9.4 fixes.
+* Use EAT in Eshell: EAT In Eshell.  Understand embedded terminals and visual-command window return.
+
+
+File: emacsvox.info,  Node: EAT Input Modes,  Next: EAT Shell Integration,  Up: EAT Terminal Access
+
+13.1 Input Modes And Completion Responsibilities
+================================================
+
+EAT has four input modes.  Emacsvox announces the mode name when you
+switch.  The mode determines whether a key edits text in Emacs or
+reaches the terminal program.
+
+Semi-character mode
+     EAT starts in this mode by default.  Most keys, including ‘<TAB>’,
+     go to the terminal.  Emacs keeps the function keys, ‘C-g’ and
+     prefixes such as ‘C-x’, ‘C-c’ and ‘M-x’.  Use ‘C-q’ to send a
+     reserved key.  For example, ‘C-q C-g’ sends Control-g and ‘C-q F3’
+     sends ‘F3’.  To interrupt a command at the shell, press ‘C-c C-c’.
+     Press ‘C-c C-j’ to return to semi-character mode.
+Character mode
+     Press ‘C-c M-d’ to send more keys to the terminal, including ‘C-x’.
+     The *note review commands: EAT Screen Review. still work.  Press
+     ‘C-M-m’ or ‘M-<RET>’ to return to semi-character mode before using
+     ordinary Emacs commands.
+Emacs mode
+     Keys stay in Emacs and send no terminal input.  Use it for ordinary
+     buffer motion and inspection.  Enter with ‘C-c C-e’.
+Line mode
+     Edit the pending line locally and send it with ‘<RET>’.  ‘<TAB>’
+     invokes Emacs's ‘completion-at-point’, whose result may be
+     displayed by a front end such as Corfu.  Enter from semi-character
+     or Emacs mode with ‘C-c C-l’.  For an empty ‘<RET>’ inside ‘tmux’,
+     see *note sending a blank line: (emacsvox)EAT Empty Return.  Line
+     mode is unavailable in EAT's embedded Eshell terminal.
+
+   For an SSH session or a network device, start in semi-character mode.
+When you press ‘<TAB>’, the remote shell or device handles completion.
+The same applies in character mode.  Corfu has no part in either case.
+In line mode, ‘<TAB>’ asks Emacs for completions locally.  If that
+stalls, press ‘C-g’ to cancel.  Switch to semi-character mode with ‘C-c
+C-j’ to send ‘<TAB>’ to the terminal.  See *note terminal-side
+completion: (emacsvox)EAT Terminal Completion.
+
+   In line mode the editable draft follows the terminal output.
+Switching modes leaves the scrollback limit unchanged.
+‘eat-term-scrollback-size’ counts characters.  Set it to ‘nil’ for
+unlimited scrollback.  In EAT 0.9.4 from NonGNU ELPA, leave enough room
+for the visible screen as well as earlier output.  A small limit can
+remove rows still on screen when the terminal scrolls.  A limit of zero
+can leave review empty.
+
+   Line-mode history navigation speaks the recalled command once.  EAT's
+history-item counter and input-restored message remain visible in the
+echo area without speaking over the command on the notification stream.
+
+* Menu:
+
+* Send an empty line in line mode: EAT Empty Return.  Decide when Return can submit an empty line at a shell prompt in tmux.
+
+
+File: emacsvox.info,  Node: EAT Empty Return,  Up: EAT Input Modes
+
+13.1.1 Send an empty line in line mode
+--------------------------------------
+
+In ‘tmux’, a status bar can leave the cursor in read-only text.  The
+Automatic *note output setting: (emacsvox)Terminal Multiplexer Settings.
+leaves ‘<RET>’ to EAT.  To let Emacsvox move to the input area and send
+an empty line at a recognised prompt, choose On explicitly with ‘C-e S o
+2’ and close the menu.  With no draft, ‘<RET>’ can then send one
+newline.  Emacsvox looks for an earlier matching prompt or a
+recognisable opening prompt with the ‘tmux’ status bar visible.
+
+   Check the cursor row with ‘C-e q l’ before pressing ‘<RET>’.  A
+repeated question below a different shell prompt can suppress prompt
+feedback and leave ‘<RET>’ to EAT.  A program that imitates a shell
+could still receive a blank answer.
+
+   If you hear “Text is read-only” and intend to send an empty line,
+check that there is no draft, press ‘M->’ to move to the end of the
+buffer and then press ‘<RET>’.  To work directly with the shell, switch
+to semi-character mode with ‘C-c C-j’ when the draft is empty.
+
+
+File: emacsvox.info,  Node: EAT Shell Integration,  Next: EAT Passwords And Privacy,  Prev: EAT Input Modes,  Up: EAT Terminal Access
+
+13.2 Shell Integration And Command Status
+=========================================
+
+EAT's Bash or Zsh integration marks prompts, tracks directory changes
+and reports command status.  For Bash, add these lines to your shell
+startup file.
+
+     [ -n "$EAT_SHELL_INTEGRATION_DIR" ] && \
+       source "$EAT_SHELL_INTEGRATION_DIR/bash"
+
+   For Zsh, use the Zsh script instead.
+
+     [ -n "$EAT_SHELL_INTEGRATION_DIR" ] && \
+       source "$EAT_SHELL_INTEGRATION_DIR/zsh"
+
+   With shell integration and ‘eat-enable-shell-prompt-annotation’
+enabled, Emacsvox can tell whether a command is running, succeeded or
+failed.  Press ‘C-e q t’ for its status.  Use ‘C-e q p’ to repeat the
+last prompt marked by the shell, even with annotations off.  See *note
+prompts and command status: (emacsvox)Terminal Command Status. for what
+you hear automatically and what to expect over SSH.
+
+
+File: emacsvox.info,  Node: EAT Passwords And Privacy,  Next: EAT Clipboard Trust,  Prev: EAT Shell Integration,  Up: EAT Terminal Access
+
+13.3 Passwords And Sensitive Content
+====================================
+
+Use ‘M-x eat-send-password <RET>’ for a terminal password.  In character
+mode, first press ‘M-<RET>’ to return to semi-character mode so command
+entry reaches Emacs.  Enter the secret only in the protected password
+prompt.  EAT uses Emacs's password reader, which keeps those keystrokes
+out of the recent key history.
+
+   During the command, Emacsvox suspends terminal observation and bell
+speech.  Before and after the command, it clears the saved screen,
+recent replies, review buffers and pending terminal feedback.  You hear
+only whether secure input was sent or cancelled.  If the program echoes
+the input, automatic speech skips that row, including any part that
+wraps, even if you press another key.  Feedback can resume on a new
+line, at a recognised prompt or when the program switches between the
+main and alternate screens.
+
+   If a program visibly prints your password, the text can remain in
+scrollback.  Once the reply arrives, reading the screen with ‘C-e q s’
+or opening frozen review with ‘C-e q r’ can expose the password too.
+The program can also print it again later as ordinary spoken output.
+
+   Ordinary no-echo input does not establish that boundary.  EAT exposes
+no public echo-state signal, and a quiet repaint is not evidence of
+password entry.  Typing a secret through normal terminal input can leave
+keystrokes in the recent key history, called lossage.  Backspace or
+Delete can give a deletion cue.  You hear the removed text only when a
+single visible change confirms the deletion.
+
+   Emacsvox recognises concealed text when EAT displays it in the same
+colour as its background.  ‘C-e c’ says “dot” on a concealed character.
+‘C-e w’ and ‘C-e l’ leave those characters blank, including when you
+spell a word or read scrollback.  Frozen review blanks concealed cells
+in its copy, which stays in memory until you close it with ‘q’.  Copying
+from the original terminal buffer can still reveal the text.
+
+   Some programs combine concealment with reverse video, which swaps the
+text and background colours.  With the default background, the original
+EAT 0.9.4 can display that text as an ordinary highlight.  Emacsvox can
+then read it aloud.  The *note optional EAT fixes: (emacsvox)EAT Display
+Limits. keep those characters concealed while leaving visible selections
+readable.
+
+13.3.1 What you hear when you paste
+-----------------------------------
+
+In semi-character mode, ‘C-y’ and Shift-Insert run ‘eat-yank’.  You hear
+up to eight lines or 1,000 characters of the text sent, whichever limit
+comes first.  This happens even if the terminal hides your input.  Use
+‘eat-send-password’ for passwords.
+
+   With ‘M-y’, the kill-ring chooser can read entries as you browse.
+After you choose, you hear “Pasted selected kill-ring input”.  In
+character mode, these keyboard shortcuts go to the terminal program.
+
+   EAT’s mouse paste commands announce the source without reading the
+text.  If your terminal sends Emacs an xterm paste event in
+semi-character or character mode, you hear “Pasted clipboard input”.
+
+   In line mode, ‘C-y’ uses Emacs’s ordinary yank command to edit the
+draft.  When EAT handles a bracketed paste with ‘xterm-paste’, you hear
+“Pasted into terminal draft” once, without the clipboard text.  Press
+‘<RET>’ to send the draft.  EAT 0.9.4 from NonGNU ELPA ignores this
+event in line mode, so you hear no confirmation and the draft stays
+unchanged.  See *note terminal privacy and paste echoes:
+(emacsvox)Terminal Privacy. for what you can hear when the program
+displays the text.
+
+
+File: emacsvox.info,  Node: EAT Clipboard Trust,  Next: EAT Display Limits,  Prev: EAT Passwords And Privacy,  Up: EAT Terminal Access
+
+13.4 Terminal-Controlled Clipboard Trust
+========================================
+
+EAT supports terminal selection-control sequences, commonly called OSC
+52.  Trust therefore extends to any local program, SSH peer, router, or
+other output source that reaches its parser.  Displaying an untrusted
+file through a program that does not sanitise control sequences can also
+exercise this interface.
+
+   In EAT 0.9.4, ‘eat-enable-kill-from-terminal’ is on by default.  This
+lets a terminal program place text in the kill ring.  The other
+direction, ‘eat-enable-yank-to-terminal’, is off by default.  Enabling
+it lets a terminal program request current kill-ring text.  Check the
+installed defaults again after an EAT upgrade.
+
+   For output you do not fully trust, disable both directions globally
+through Customize or locally in the EAT buffer.
+
+     (setq-local eat-enable-kill-from-terminal nil
+                 eat-enable-yank-to-terminal nil)
+
+   Evaluate this with ‘M-:’ in that buffer before processing untrusted
+output.  Reserve kill-ring read-back for programs and remote endpoints
+trusted with whatever the kill ring currently contains.
+
+   Emacsvox leaves both options unchanged.  It skips clipboard data in
+terminal selection sequences during speech and screen review.  If you
+later paste that text with ‘C-y’ in semi-character mode, you can hear it
+as described under *note Passwords and sensitive content: (emacsvox)EAT
+Passwords And Privacy.
+
+
+File: emacsvox.info,  Node: EAT Display Limits,  Next: EAT In Eshell,  Prev: EAT Clipboard Trust,  Up: EAT Terminal Access
+
+13.5 Check the EAT display and local fixes
+==========================================
+
+If feedback is late, try a smaller window and check that EAT is
+byte-compiled.  Follow the *note display checks: (emacsvox)Terminal
+Display Recovery. if a program draws a box incorrectly or stops speaking
+after a split.  For EAT's own display options, see the *note Eat User
+Manual: (eat)Top.
+
+   EAT reports text and styling.  Screen review cannot tell you the
+target of a hyperlink, describe an image such as a sixel graphic or
+identify the application's internal focus.
+
+   The original EAT 0.9.4 from NonGNU ELPA has several display problems
+that affect what you can hear and review.
+
+   • Scrolling in a lower pane or deleting lines through the bottom of a
+     pane can disrupt the display.  If the pane boundary disappears or
+     line reading stops, try ‘C-b r’ in ‘tmux’ or ‘C-a l’ in GNU Screen
+     to redraw the display.  The problem can return on the next scroll.
+   • If you shrink a window while an application fills only part of the
+     alternate screen, EAT can move the cursor to the last row of text.
+     Check the cursor row with ‘C-e q l’ before continuing.
+   • On Emacs 31, a program drawing a box with terminal graphics can
+     lose the rest of that update, including a result after the box.  If
+     the program offers plain text output, try that option.  If ‘dialog’
+     or ‘alsamixer’ stops drawing a border, try putting
+     ‘NCURSES_NO_UTF8_ACS=1’ before the command.  For example, run
+     ‘NCURSES_NO_UTF8_ACS=1 alsamixer’.
+   • When a program changes the shape of the cursor, the instruction can
+     arrive in two parts.  EAT can then lose the rest of the update.  If
+     a confirmation is missing from both speech and the screen, check
+     whether the command succeeded before you repeat it.
+   • If a double-width character arrives when only one column remains on
+     the row, Emacs can stop responding.
+
+13.5.1 Check local EAT fixes
+----------------------------
+
+If you run Emacsvox from a source checkout, you can apply local fixes
+for the display problems above and for *note concealment with reverse
+video: (emacsvox)EAT Passwords And Privacy.  They affect every Emacs
+session that uses the same EAT package.  Even with the fixes, EAT can
+drop accents sent as separate marks.  You may hear or copy a plain e
+where you expected é.  Keep enough *note scrollback: (emacsvox)EAT Input
+Modes. for the visible screen.
+
+   From the top of the checkout, run ‘make eat-patches-check’ in a
+shell.  Check the package directory it reports.  If you keep Emacs
+packages elsewhere, set ‘EMACSVOX_PACKAGE_DIRECTORY’ to your ELPA
+directory.  For a recognised copy of EAT 0.9.4 that needs updating, run
+‘make eat-patches-apply’.  It tests a copy, saves the previous files and
+reports the backup directory.  Start a fresh Emacs to use the fixes.
+
+   To undo the installation, run ‘make eat-patches-restore
+EAT_BACKUP="directory"’ with the directory it reported, then start a
+fresh Emacs.  Restore refuses to overwrite a later change.
+
+   An upgrade can replace the fixes.  After you apply them, Emacsvox
+checks the files when EAT first loads in each session.  If they differ,
+you hear “EAT no longer matches its patch record” and the check command.
+You can also find the warning in ‘*Messages*’.  Opening another terminal
+in that session does not repeat it.
+
+   Run ‘make eat-patches-check’ again.  Emacsvox never reapplies fixes
+automatically.  A different version may already include them.  To test a
+version you trust without changing the package, run ‘make
+eat-patches-probe’.
+
+
+File: emacsvox.info,  Node: EAT In Eshell,  Prev: EAT Display Limits,  Up: EAT Terminal Access
+
+13.6 EAT In Eshell
+==================
 
 With global ‘eat-eshell-mode’ enabled, Emacsvox uses the same screen
 observer for EAT's terminal region inside Eshell.  Rendered command
-output follows one speech path instead of also being repeated by generic
-Eshell feedback.
+output follows one speech path.  When you leave the live cursor, change
+focus or turn off automatic speech, Emacsvox drops pending terminal
+feedback.  Ordinary Eshell output keeps its own speech behaviour.
 
    With ‘eat-eshell-visual-command-mode’, a visual command runs in a
 separate EAT buffer.  Emacsvox announces its start, delivers eligible
 final output before process-exit feedback, and identifies the exit as an
 Eshell visual command.  EAT and Eshell still own window return.  In
 particular, ‘eshell-destroy-buffer-when-process-dies’ determines whether
-a successful visual-command buffer is killed and Eshell restored;
-Emacsvox does not change it.
+a successful visual-command buffer is killed and Eshell restored.
+Emacsvox leaves that choice unchanged.
 
 
 File: emacsvox.info,  Node: Ghostel Terminal Access,  Next: Running Terminal Based Applications,  Prev: EAT Terminal Access,  Up: Top
 
-13 Speech access to Ghostel
+14 Speech access to Ghostel
 ***************************
 
-Ghostel runs a terminal in an Emacs buffer.  Choose it when you want a
-native terminal renderer with the same screen review, application
-profiles and speech settings as *note EAT: (emacsvox)EAT Terminal
-Access.  You can use either package on its own or keep both open.
+Ghostel runs a terminal in an Emacs buffer using a native module.  Try
+the first command in *note Terminal Speech: Terminal Speech.  Follow
+that guide to *note review shell replies: Terminal Command Output.,
+*note inspect the screen: EAT Screen Review. or *note adjust speech: EAT
+Feedback Preferences.  It also covers *note full-screen applications:
+EAT Full-screen Applications. and *note tmux and GNU Screen: Terminal
+Multiplexers.
 
-13.1 Start a terminal and check speech
-======================================
+* Menu:
+
+* Send keys or edit a draft: Ghostel Input Modes.  Send a reserved key, compose a line and return to the live prompt.
+* Follow progress and requests for input: Ghostel Reports.  Check a task report or a request for input when the screen stays the same.
+* Check a redraw and browse scrollback: Ghostel Display.  Identify an unfinished redraw and find earlier lines in copy mode.
+* Check where a password will go: Ghostel Privacy.  Check the password prompt and the limits of concealed text.
+
+14.1 Start Ghostel and check shell integration
+==============================================
 
 Install ‘ghostel’ from MELPA and run ‘M-x ghostel <RET>’.  Emacsvox
 enables speech when Ghostel loads.  Ghostel also needs a native module
@@ -375,30 +988,30 @@ installation with ‘s’.  If you skip, install the module before starting
 a terminal.  See the Ghostel manual (https://dakra.github.io/ghostel/)
 for supported systems and setup.
 
-   With the default speech settings, try the following in a local Bash
-shell.
+   In Bash, Zsh, Fish and Nushell, Ghostel can mark prompts, input and
+command results.  Emacsvox uses those marks to separate your command
+from its reply.  Remote shells and multiplexers can omit the marks.  See
+*note prompts and command status: (emacsvox)Terminal Command Status. for
+what you can hear in each case.
 
-  1. Type ‘echo hello’ and press ‘<RET>’.  Listen for the reply and then
-     your shell prompt.
-  2. Type ‘clear’ and press ‘<RET>’.  You should hear the prompt again.
-     Press ‘C-e q p’ to repeat the last prompt marked by the shell.
-  3. Press Up to hear the previous command and Down to return to empty
-     input.  Press ‘C-e q l’ to check the terminal cursor row.
+
+File: emacsvox.info,  Node: Ghostel Input Modes,  Next: Ghostel Reports,  Up: Ghostel Terminal Access
 
-   Ghostel can mark prompts, input and command results in Bash, Zsh,
-Fish and Nushell.  Emacsvox uses those marks to separate your command
-from its reply.  It announces a failure when the shell reports both the
-start of a command and a failed result.  In a remote shell or inside a
-multiplexer those marks may be missing.  Speech then depends on what
-Emacsvox can recognise on the screen.
-
-13.2 Send keys or edit a draft
+14.2 Send keys or edit a draft
 ==============================
 
 Ghostel starts in semi-character mode by default.  Most keys, including
 ‘<TAB>’ and the arrows, go to the terminal.  Emacsvox keeps ‘C-e’ as the
 speech prefix.  Press ‘C-q C-e’ to send a literal Control-e to the
-shell.  Use ‘C-c C-c’ to interrupt a running command.
+shell.  Use ‘C-c C-c’ to interrupt a running command.  With Ghostel's
+default bindings, ‘C-g’ and the function keys go directly to the
+program.  To send Control-Space, press ‘C-q C-@’.
+
+   In semi-character mode, ‘C-y’ or Shift-Insert pastes the latest kill.
+Press ‘M-y’ immediately afterwards to replace it with an earlier one.
+With foreground speech on, listen for “Pasted terminal input”.  Check
+*note terminal privacy and paste echoes: (emacsvox)Terminal Privacy.
+before pasting sensitive text.
 
    Press ‘C-c M-d’ for character mode when an application needs more
 keys.  The speech prefix still works.  Press ‘M-<RET>’ to return to
@@ -421,20 +1034,19 @@ Emacsvox reads the row you reach.  Press ‘C-c C-j’ to type at the live
 prompt again.  Automatic speech follows the live cursor or draft while
 the terminal has focus.
 
-13.3 Follow progress and requests for input
+
+File: emacsvox.info,  Node: Ghostel Reports,  Next: Ghostel Display,  Prev: Ghostel Input Modes,  Up: Ghostel Terminal Access
+
+14.3 Follow progress and requests for input
 ===========================================
 
-Ghostel and EAT share the same *note progress feedback: (emacsvox)EAT
-Automatic Feedback.  Both can read percentages from a changing line or a
-progress bar.  With foreground speech on at normal or verbose detail,
-you hear milestones by default.  Press ‘C-e S g’ to change how often you
-hear updates.
-
-   Some programs also report directly to Ghostel, even when the screen
+Some programs report progress directly to Ghostel even when the screen
 stays the same.  For example, a long ‘cargo build’ can report
-percentages.  When a program both prints and reports a percentage,
-Emacsvox reads it once.  An explicit result gives “Task completed” or
-“Task failed”.  Clearing the progress bar alone stays silent.
+percentages.  Press ‘C-e S g’ to choose how often to hear *note progress
+updates: (emacsvox)Terminal Running Output.  When a program both prints
+and reports a percentage, Emacsvox reads it once.  An explicit result
+gives “Task completed” or “Task failed”.  Clearing the progress bar
+alone stays silent.
 
    When a program needs you, listen for a short cue and the reason, such
 as “Permission requested”.  If the question appears on screen at the
@@ -445,101 +1057,86 @@ still hear requests and failures.  If you hear “Progress paused”, press
    Press ‘C-e q t’ for the latest percentage, question or status,
 including the program's own message.  “Working” means there is no
 percentage yet.  This key sends nothing to the program.  In *note frozen
-review: (emacsvox)EAT Screen Review., press ‘t’ to hear the report
+review: (emacsvox)Frozen Terminal Review., press ‘t’ to hear the report
 captured when you opened the copy.  If speech logging includes text, it
 can record the message you review.
 
-   Press ‘C-e q m’ to toggle *note background monitoring: (emacsvox)EAT
-Feedback Preferences.  When it is on, a request or result can give a cue
-while you work in another buffer.  When you return, you hear the unread
-count.  Press ‘C-e q t’ for details.  Percentage reports alone give no
+   Press ‘C-e q m’ to toggle *note background monitoring: EAT Feedback
+Preferences.  When it is on, a request or result can give a cue while
+you work in another buffer.  When you return, you hear the unread count.
+Press ‘C-e q t’ for details.  Percentage reports alone give no
 background cue.
 
    Inside tmux or GNU Screen, the multiplexer can filter out direct
-reports.  Leave alternate-screen output on Automatic in a recognised
-window.  You can still hear visible percentages and questions in the
-active pane.  A program that sends only a filtered report can stay
-quiet.
+reports.  Leave *note alternate-screen output: (emacsvox)Terminal
+Multiplexer Settings. on Automatic in a recognised window.  You can
+still hear visible percentages and questions in the active pane.  A
+program that sends only a filtered report can stay quiet.
 
-13.4 Review output and work in a pane
-=====================================
+
+File: emacsvox.info,  Node: Ghostel Display,  Next: Ghostel Privacy,  Prev: Ghostel Reports,  Up: Ghostel Terminal Access
 
-Try ‘less /etc/services’ in a semi-character terminal on GNU/Linux.
-When Emacsvox recognises the pager, it reads the visible page.  Press
-‘<RET>’ for one more line, ‘<SPC>’ for the next page or ‘q’ to quit.
-Press ‘C-e q b’ to hear the active page, pane or question again.
+14.4 Check a redraw and browse scrollback
+=========================================
 
-   Run ‘top’ on GNU/Linux to hear the task counts and first visible
-process.  Press Down to scroll by one row and hear the process now at
-the top.  Right and Left scroll sideways and announce the first visible
-column.  Up and Down keep reading the visible fields.  In ‘htop’, Up and
-Down move a highlight and you hear the selected process.  Both programs
-stay quiet during automatic refreshes.  Press ‘C-e q b’ for the visible
-command and figures or ‘q’ to quit.
+If speech misses something, press ‘C-e q e’.  “Waiting for redraw” means
+Ghostel has an update to finish.  Until then, ‘C-e q l’ reads the cursor
+row from the last complete screen.  If the first screen is still being
+drawn, Emacsvox says so.  Use ‘C-e q r’ to read a frozen copy and ‘q’ to
+return.
 
-   In tmux, split with ‘C-b "’ (double quote) and move to the next pane
-with ‘C-b o’.  Listen for the position and window name.  Press ‘C-e q w’
-to check the layout and the selected pane.  Recognition depends on
-visible borders and status information.  GNU Screen needs a visible
-caption for reliable window identification.  See *note full-screen
-applications: (emacsvox)EAT Full-screen Applications. for the shared
-multiplexer controls and the Automatic, Terminal, Vim and Nano profiles
-on ‘C-e q a’.
+   For an earlier reply, try *note command output review:
+(emacsvox)Terminal Command Output.  Ghostel can combine updates or defer
+drawing a hidden buffer.  If a line scrolled away before Emacsvox could
+identify it, use Ghostel's scrollback.  From semi-character mode you
+have two ways to browse it.
 
-   If speech misses something, press ‘C-e q e’.  “Waiting for redraw”
-means Ghostel has an update to finish.  Until then, ‘C-e q l’ reads the
-cursor row from the last complete screen.  If the first screen is still
-being drawn, Emacsvox says so.  Use ‘C-e q r’ to read a frozen copy and
-‘q’ to return.  See *note terminal screen review: (emacsvox)EAT Screen
-Review. for more commands and help interpreting the last speech
-decision.
+   • Press ‘C-c C-e’ for Emacs mode.  New output can still arrive.  Move
+     away from the terminal cursor to stop following it.
+   • Press ‘C-c C-t’ for copy mode.  Ghostel pauses updates to the
+     display while you search or select text.
 
-   Ghostel can combine several updates into one redraw or defer drawing
-a hidden buffer.  Automatic speech can miss text that has already
-scrolled away.  For older output, press ‘C-c C-t’ in semi-character mode
-to enter Ghostel's copy mode and browse scrollback.  Press ‘C-c C-j’ to
-resume.
+   Press ‘C-c C-j’ to return to semi-character mode.
 
-13.5 Adjust speech and protect sensitive text
-=============================================
+
+File: emacsvox.info,  Node: Ghostel Privacy,  Prev: Ghostel Display,  Up: Ghostel Terminal Access
 
-Press ‘C-e S’ to open the EAT and Ghostel settings for this terminal.
-For example, press ‘p’ to choose prompt feedback or ‘r’ to choose how to
-hear output while a command runs.  Use ‘w’ only if you want to *note
-save the shared defaults: (emacsvox)EAT Feedback Preferences. for both
-packages.  To pause automatic interpretation temporarily, press ‘C-e q
-z’.  Press it again to resume.
+14.5 Check where a password will go
+===================================
 
-   When Ghostel detects a password request, its default handler asks for
+When Ghostel detects a password request, its default handler asks for
 the password in the Emacs minibuffer.  If you have set
 ‘ghostel-password-prompt-functions’ to ‘nil’, input stays in the
 terminal.  With foreground speech on, you hear “Protected input
 requested” when Ghostel confirms the request.  Check where input will go
 before typing.
 
-   Emacsvox skips the protected row when reading the reply.  If the
-program prints the value, you can still encounter it in screen review or
-scrollback.
+   Emacsvox clears recent results and closes the review buffers when it
+detects protected input.  It skips the protected row when reading the
+reply.  If the program prints the value, you can still encounter it in
+screen review or scrollback.
 
    Some programs send text to the terminal and ask the renderer to
 conceal it.  Ghostel 0.69.0 can display that text as ordinary
-characters.  Emacsvox can then speak it, and speech logs that record
-text can retain it.  Use a protected password prompt for secrets.
+characters.  Emacsvox can then speak it.  Even with automatic speech
+off, the text can remain in command output review.  Use a protected
+password prompt for secrets.  Check *note what speech and its logs can
+reveal: (emacsvox)Terminal Privacy.
 
 
 File: emacsvox.info,  Node: Running Terminal Based Applications,  Next: Speech Backends,  Prev: Ghostel Terminal Access,  Up: Top
 
-14 Term Terminal Access
+15 Term Terminal Access
 ***********************
 
 Term is the terminal emulator built into Emacs.  Its speech support has
 the historical name ‘emacsvox-eterm’.  You can use it without installing
 a separate Eterm package.
 
-   For full-screen programs, *note EAT Terminal Access: EAT Terminal
-Access. provides the richer set of controls for terminal completion,
-scrollback, alternate screens and output that changes as you read.  You
-may prefer Term if a program works better there.  For ordinary
+   For completion, command output review and full-screen programs in EAT
+or Ghostel, see *note Terminal Speech: Terminal Speech.  For setup and
+input keys, see *note EAT Terminal Access: EAT Terminal Access. or *note
+Ghostel Terminal Access: Ghostel Terminal Access.  For ordinary
 line-by-line commands, you can also use ‘M-x shell <RET>’.  Each
 environment has its own input and review keys.
 
@@ -554,7 +1151,7 @@ environment has its own input and review keys.
 
 File: emacsvox.info,  Node: Starting Term,  Next: Term Input Modes,  Up: Running Terminal Based Applications
 
-14.1 Starting Term
+15.1 Starting Term
 ==================
 
 Run ‘M-x term <RET>’.  At ‘Run program:’, accept the proposed shell or
@@ -571,7 +1168,7 @@ _Emacsvox Reference Manual_ for the complete integration reference.
 
 File: emacsvox.info,  Node: Term Input Modes,  Next: Term Speech Feedback,  Prev: Starting Term,  Up: Running Terminal Based Applications
 
-14.2 Character And Line Input Modes
+15.2 Character And Line Input Modes
 ===================================
 
 Term starts in character mode.  The input mode determines which keys
@@ -599,7 +1196,7 @@ has its own commands for quitting.
 
 File: emacsvox.info,  Node: Term Speech Feedback,  Next: Reviewing The Term Screen,  Prev: Term Input Modes,  Up: Running Terminal Based Applications
 
-14.3 Automatic Speech Feedback
+15.3 Automatic Speech Feedback
 ==============================
 
 Press ‘C-t C-q’ to turn automatic speech off or on in this Term buffer.
@@ -607,22 +1204,22 @@ It starts enabled.  The option is ‘emacsvox-eterm-autospeak’.  The older
 spelling ‘eterm-autospeak’ is not an Emacsvox variable.
 
    A Term buffer must be displayed in a live window for automatic output
-speech.  A hidden buffer can keep running silently.  EAT also checks
-which buffer is selected and whether Emacs has keyboard focus.
+speech.  A hidden buffer can keep running silently.  EAT and Ghostel
+also check which buffer is selected and whether Emacs has keyboard
+focus.
 
    In line mode, Emacsvox reads each new stretch of output together.  In
 character mode it follows changes on screen and the terminal cursor.
 You may hear a character, a word, a movement or the line you reach.  New
 activity can interrupt speech.
 
-   Term handles rapidly changing output, completion and alternate
-screens differently from EAT.  If a redraw is hard to follow or speech
-stops too soon, use the review commands below.
+   If a redraw is hard to follow or speech stops too soon, use the
+review commands below.
 
 
 File: emacsvox.info,  Node: Reviewing The Term Screen,  Next: Term Help And Recovery,  Prev: Term Speech Feedback,  Up: Running Terminal Based Applications
 
-14.4 Reviewing The Term Screen
+15.4 Reviewing The Term Screen
 ==============================
 
 To check the last few lines of output, press ‘C-t .’ to place the review
@@ -631,8 +1228,8 @@ and ‘C-t n’ to move forwards again.  Moving the pointer sends no keys to
 the program and leaves the terminal cursor in place.
 
    You are reading the live Term buffer.  Its contents can change as you
-read.  For a fixed copy of a screen, see *note frozen review in EAT:
-(emacsvox)EAT Screen Review.
+read.  For a fixed copy of a screen, see *note frozen review in EAT and
+Ghostel: (emacsvox)Frozen Terminal Review.
 
 ‘C-t .’
      Place the review pointer at the terminal cursor and announce its
@@ -672,7 +1269,7 @@ when ordinary Emacs keys would otherwise reach the child.
 
 File: emacsvox.info,  Node: Term Help And Recovery,  Prev: Reviewing The Term Screen,  Up: Running Terminal Based Applications
 
-14.5 Help And Recovery
+15.5 Help And Recovery
 ======================
 
 For visible but silent output, inspect ‘emacsvox-eterm-autospeak’ in the
@@ -689,13 +1286,13 @@ mode first.
    When review has moved away from current output, ‘C-t .’
 resynchronises the pointer.  Leave dedicated review with ‘q’ before
 using the normal prefix.  For a full-screen redraw that Term cannot
-present reliably, try the workflow in *note EAT Terminal Access: EAT
-Terminal Access. and use that emulator's explicit review commands.
+present reliably, you can also try the *note application guides for EAT
+and Ghostel: (emacsvox)EAT Full-screen Applications.
 
 
 File: emacsvox.info,  Node: Speech Backends,  Next: Emacsvox Keyboard Commands,  Prev: Running Terminal Based Applications,  Up: Top
 
-15 Speech Backends
+16 Speech Backends
 ******************
 
 Emacsvox sends speech through a speech server.  For a new installation,
@@ -729,7 +1326,7 @@ and the protocols supported by each release, see the Omnivox repository
 
 File: emacsvox.info,  Node: Supported Platform Routes,  Next: Installing An Omnivox Release Binary,  Up: Speech Backends
 
-15.1 Supported Platform Routes
+16.1 Supported Platform Routes
 ==============================
 
 The following table describes Emacsvox's supported installation routes.
@@ -786,7 +1383,7 @@ prerequisites for first speech.
 desktop running Omnivox.  To use a keyboard and VoiceOver on a phone,
 see *note the iPhone prototype: iphone-speech-preview.
 
-15.1.1 Version and capability requirements
+16.1.1 Version and capability requirements
 ------------------------------------------
 
 Omnivox 1.18.0 is the minimum supported release.  It supplies named
@@ -811,10 +1408,10 @@ capabilities.
 
 File: emacsvox.info,  Node: Installing An Omnivox Release Binary,  Next: Installing An Omnivox Windows Release Under WSL2,  Prev: Supported Platform Routes,  Up: Speech Backends
 
-15.2 Install Omnivox From A Release Binary
+16.2 Install Omnivox From A Release Binary
 ==========================================
 
-15.2.1 macOS with Homebrew
+16.2.1 macOS with Homebrew
 --------------------------
 
 On macOS (formerly OS X), install Homebrew (https://brew.sh) and follow
@@ -887,7 +1484,7 @@ signing or notarisation.  If local policy refuses the verified binary,
 use *note Installing Omnivox From Source: Installing Omnivox From
 Source.
 
-15.2.2 Manual archive installation
+16.2.2 Manual archive installation
 ----------------------------------
 
 Use this route for GNU/Linux x86-64 with an Ubuntu 24.04-compatible
@@ -959,7 +1556,7 @@ Windows archive without requiring a compiler or Docker.
 
 File: emacsvox.info,  Node: Installing An Omnivox Windows Release Under WSL2,  Next: Trying Native Windows Emacsvox,  Prev: Installing An Omnivox Release Binary,  Up: Speech Backends
 
-15.3 Install An Omnivox Windows Release Under WSL2
+16.3 Install An Omnivox Windows Release Under WSL2
 ==================================================
 
 This is the ordinary WSL2 route for x86-64 Windows and Windows on ARM.
@@ -998,7 +1595,7 @@ later.
 
 * Optional Omnivox Engines: Optional Omnivox Engine Modules.  Install, check, remove, and reinstall optional engines from Emacs.
 
-15.3.1 Manual Release Installation
+16.3.1 Manual Release Installation
 ----------------------------------
 
 Use this equivalent manual procedure to inspect installer actions, work
@@ -1068,7 +1665,7 @@ supplied.
 
 File: emacsvox.info,  Node: Optional Omnivox Engine Modules,  Up: Installing An Omnivox Windows Release Under WSL2
 
-15.3.2 Optional Omnivox Engines
+16.3.2 Optional Omnivox Engines
 -------------------------------
 
 The ordinary WSL2 archive supplies the core speech engines.  Companion
@@ -1401,7 +1998,7 @@ before they can speak.
 
 File: emacsvox.info,  Node: Trying Native Windows Emacsvox,  Next: Installing Omnivox From Source,  Prev: Installing An Omnivox Windows Release Under WSL2,  Up: Speech Backends
 
-15.4 Installing Native Windows Emacsvox
+16.4 Installing Native Windows Emacsvox
 =======================================
 
 Native Windows x64 is supported with Emacs 30.2 or newer.  A development
@@ -1411,7 +2008,7 @@ manual route requires an existing native Emacs.  Neither Setup nor the
 guided installation requires WSL, Docker, Rust, or a system MSYS2
 installation.
 
-15.4.1 Using a Windows Setup Build
+16.4.1 Using a Windows Setup Build
 ----------------------------------
 
 Run the development Setup executable to install ‘Emacsvox Windows’ for
@@ -1443,7 +2040,7 @@ cleanup.  Imported originals and system voices are never removed, and
 directory links are not followed.  Use the manual accompanying the Setup
 version you install.
 
-15.4.2 Guided Windows x64 Installation
+16.4.2 Guided Windows x64 Installation
 --------------------------------------
 
 You need PowerShell 5.1 or newer, Git, network access, and working
@@ -1530,7 +2127,7 @@ directory; unknown partial trees are not overwritten.
    Muting JAWS speech does not disable its shortcuts.  If ‘M-<’ or ‘M->’
 is intercepted, try ‘JAWSKey+3’ before the key.
 
-15.4.3 Manual Native Installation
+16.4.3 Manual Native Installation
 ---------------------------------
 
 This route requires native Emacs 30.2 or newer already installed.  It
@@ -1669,7 +2266,7 @@ window.
 
 File: emacsvox.info,  Node: Installing Omnivox From Source,  Next: Building Omnivox For WSL2,  Prev: Trying Native Windows Emacsvox,  Up: Speech Backends
 
-15.5 Installing Omnivox From Source
+16.5 Installing Omnivox From Source
 ===================================
 
 On GNU/Linux/macOS, a source build needs network access for clone,
@@ -1704,7 +2301,7 @@ runtime is needed for the recommended Linux/Mac route.
 
 File: emacsvox.info,  Node: Building Omnivox For WSL2,  Next: Selecting And Checking Omnivox,  Prev: Installing Omnivox From Source,  Up: Speech Backends
 
-15.6 Building Omnivox For WSL2
+16.6 Building Omnivox For WSL2
 ==============================
 
 This advanced path maintains the reproducible Windows bundle or optional
@@ -1820,7 +2417,7 @@ does not alter the reproducible release's pinned companion.
 
 File: emacsvox.info,  Node: Selecting And Checking Omnivox,  Next: Compatibility Speech Servers,  Prev: Building Omnivox For WSL2,  Up: Speech Backends
 
-15.7 Selecting And Checking Omnivox
+16.7 Selecting And Checking Omnivox
 ===================================
 
 Test the installed server outside Emacs on GNU/Linux/macOS:
@@ -1859,7 +2456,7 @@ tts-restart’ restarts after a deliberate configuration change.  The
 complete isolated start, expected speech, and recovery remain in *note
 Installation: Installation.
 
-15.7.1 Choose physical output devices
+16.7.1 Choose physical output devices
 -------------------------------------
 
 Omnivox 1.19.0 can send main speech and notifications to different
@@ -1930,7 +2527,7 @@ native worker.  A fresh Emacs session uses the saved choice; unsaved
 session choices need not survive exit.  The explicit emergency-speech
 command ignores these ordinary device preferences.
 
-15.7.2 Remote Workstation Speech (Preview)
+16.7.2 Remote Workstation Speech (Preview)
 ------------------------------------------
 
 Emacs can run on an SSH host while Omnivox, installed voices, and
@@ -2026,7 +2623,7 @@ side of ‘-R’ and match ‘omnivox-remote-port’.  Authentication failure
 indicates differing tokens or excessively broad file permissions; a busy
 service belongs to another connection.
 
-15.7.3 Use Emacs from an iPhone (prototype)
+16.7.3 Use Emacs from an iPhone (prototype)
 -------------------------------------------
 
 The privately distributed Emacsvox Speech app opens a terminal frame in
@@ -2049,7 +2646,7 @@ When you return to the app, it can reconnect to your running session.
 
 File: emacsvox.info,  Node: Compatibility Speech Servers,  Next: Backend Diagnostics And Ownership,  Prev: Selecting And Checking Omnivox,  Up: Speech Backends
 
-15.8 Compatibility Speech Servers
+16.8 Compatibility Speech Servers
 =================================
 
 These retained direct servers support existing installations, not the
@@ -2084,7 +2681,7 @@ Emacsvox server.
 
 File: emacsvox.info,  Node: Backend Diagnostics And Ownership,  Prev: Compatibility Speech Servers,  Up: Speech Backends
 
-15.9 Backend Diagnostics And Responsibilities
+16.9 Backend Diagnostics And Responsibilities
 =============================================
 
 To read messages and errors from the local speech server, press ‘C-e H D
@@ -2177,7 +2774,7 @@ runtime it needs.
 
 File: emacsvox.info,  Node: Emacsvox Keyboard Commands,  Next: Finding Tasks,  Prev: Speech Backends,  Up: Top
 
-16 Emacsvox Keyboard Commands.
+17 Emacsvox Keyboard Commands.
 ******************************
 
 Use this chapter to recall an everyday command and check its important
@@ -2205,7 +2802,7 @@ buffer when a binding differs, and *note the generated keymap reference:
 
 File: emacsvox.info,  Node: Everyday Reading Commands,  Next: Everyday Editing Commands,  Up: Emacsvox Keyboard Commands
 
-16.1 Reading reminders
+17.1 Reading reminders
 ======================
 
 These commands apply to the selected buffer's accessible text.  In Info
@@ -2261,7 +2858,7 @@ mark; it is not a substitute for inspecting an existing selection.
 
 File: emacsvox.info,  Node: Everyday Editing Commands,  Next: Everyday Workspace Commands,  Prev: Everyday Reading Commands,  Up: Emacsvox Keyboard Commands
 
-16.2 Editing reminders
+17.2 Editing reminders
 ======================
 
 Use these in ordinary text, after leaving any prompt or special reader.
@@ -2326,7 +2923,7 @@ without accidentally replacing the next paste.
 
 File: emacsvox.info,  Node: Everyday Workspace Commands,  Next: Everyday Help Commands,  Prev: Everyday Editing Commands,  Up: Emacsvox Keyboard Commands
 
-16.3 Files, buffers and windows
+17.3 Files, buffers and windows
 ===============================
 
 A buffer contains work; a window displays it.  Identify the selected
@@ -2373,7 +2970,7 @@ Close a buffer (‘C-x k’)
 
 File: emacsvox.info,  Node: Everyday Help Commands,  Next: Everyday Speech Commands,  Prev: Everyday Workspace Commands,  Up: Emacsvox Keyboard Commands
 
-16.4 Help and orientation
+17.4 Help and orientation
 =========================
 
 Help can change the selected buffer and window arrangement.  Before your
@@ -2416,7 +3013,7 @@ paste.  See *note Status commands and their side effects:
 
 File: emacsvox.info,  Node: Everyday Speech Commands,  Next: Emacsvox Key Prefixes,  Prev: Everyday Help Commands,  Up: Emacsvox Keyboard Commands
 
-16.5 Speech and settings
+17.5 Speech and settings
 ========================
 
 These routes use the current settings interface.  A live adjustment, a
@@ -2453,7 +3050,7 @@ edit: (emacsvox)Recovering Aural Changes.
 
 File: emacsvox.info,  Node: Emacsvox Key Prefixes,  Prev: Everyday Speech Commands,  Up: Emacsvox Keyboard Commands
 
-16.6 How prefixes and menus fit together
+17.6 How prefixes and menus fit together
 ========================================
 
 ‘C-e’
@@ -2500,7 +3097,7 @@ resolves those contexts.  The manual uses the default speech prefix; a
 customised prefix changes its entry sequences without changing a menu's
 own displayed shortcuts.
 
-16.7 Choose a different speech prefix
+17.7 Choose a different speech prefix
 =====================================
 
 Set ‘emacsvox-prefix’ before loading Emacsvox.  For example:
@@ -2519,7 +3116,7 @@ not installed as recovery.
 default ‘C-e C-e’.  Mode-local bindings can still shadow the prefix;
 inspect them before assuming a key is unavailable or broken.
 
-16.8 Inspect the effective bindings
+17.8 Inspect the effective bindings
 ===================================
 
 ‘C-h m’ describes the current modes and their commands.  ‘C-h b’ lists
@@ -2535,7 +3132,7 @@ Troubleshooting And Recovery: (emacsvox)Presentation Troubleshooting.
 
 File: emacsvox.info,  Node: Finding Tasks,  Next: Emacsvox Terminology,  Prev: Emacsvox Keyboard Commands,  Up: Top
 
-17 Find a task
+18 Find a task
 **************
 
 Choose a task to go straight to its instructions.  If you know the
@@ -2561,7 +3158,7 @@ Terminology.
 
 File: emacsvox.info,  Node: Finding Reading Tasks,  Next: Finding Editing Tasks,  Up: Finding Tasks
 
-17.1 Read and navigate
+18.1 Read and navigate
 ======================
 
    • *note Understand the keyboard instructions: (emacsvox)Emacs Key
@@ -2611,7 +3208,7 @@ File: emacsvox.info,  Node: Finding Reading Tasks,  Next: Finding Editing Tasks,
 
 File: emacsvox.info,  Node: Finding Editing Tasks,  Next: Finding Voice Tasks,  Prev: Finding Reading Tasks,  Up: Finding Tasks
 
-17.2 Edit and rearrange text
+18.2 Edit and rearrange text
 ============================
 
    • *note Hear exactly what I selected: Selecting Text With Speech.:
@@ -2641,7 +3238,7 @@ File: emacsvox.info,  Node: Finding Editing Tasks,  Next: Finding Voice Tasks,  
 
 File: emacsvox.info,  Node: Finding Voice Tasks,  Next: Finding Settings Tasks,  Prev: Finding Editing Tasks,  Up: Finding Tasks
 
-17.3 Change voices and sounds
+18.3 Change voices and sounds
 =============================
 
    • *note Choose which voice or feedback setting to change:
@@ -2681,7 +3278,7 @@ File: emacsvox.info,  Node: Finding Voice Tasks,  Next: Finding Settings Tasks, 
 
 File: emacsvox.info,  Node: Finding Settings Tasks,  Next: Finding Application Tasks,  Prev: Finding Voice Tasks,  Up: Finding Tasks
 
-17.4 Keep, inspect, or reverse settings
+18.4 Keep, inspect, or reverse settings
 =======================================
 
    • *note Make a setting survive restarting Emacs: (emacsvox)Saving And
@@ -2716,7 +3313,7 @@ File: emacsvox.info,  Node: Finding Settings Tasks,  Next: Finding Application T
 
 File: emacsvox.info,  Node: Finding Application Tasks,  Next: Finding Problem Tasks,  Prev: Finding Settings Tasks,  Up: Finding Tasks
 
-17.5 Work in an application
+18.5 Work in an application
 ===========================
 
    • *note Open the right file: Opening A Document.: check the buffer
@@ -2748,22 +3345,24 @@ File: emacsvox.info,  Node: Finding Application Tasks,  Next: Finding Problem Ta
      automatic bounds.
    • *note Hear who replied to whom in a mail thread:
      notmuch-reply-tree. and fold a branch in Notmuch Tree.
+   • *note Try terminal speech: (emacsvox)Terminal Speech. in *note EAT:
+     (emacsvox)EAT Terminal Access. or *note Ghostel: (emacsvox)Ghostel
+     Terminal Access. and check which keys go to the shell.
    • *note Hear a terminal's completion candidates: (emacsvox)EAT
-     Terminal Completion.: keep terminal-side completion separate from
-     Emacs completion and inspect retained candidates when needed.
-   • *note Start a Ghostel terminal: (emacsvox)Ghostel Terminal Access.
-     and send a literal Control-e to the shell.
-   • *note Review terminal output without sending input: (emacsvox)EAT
-     Screen Review. in a frozen copy of an EAT or Ghostel screen.  *note
-     Term review: (emacsvox)Reviewing The Term Screen. uses the live
-     buffer.
+     Terminal Completion. and check where ‘<TAB>’ goes.
+   • *note Repeat a shell reply or search earlier output:
+     (emacsvox)Terminal Command Output. in the current shell or pane.
+   • *note Read a frozen copy of the screen: (emacsvox)Frozen Terminal
+     Review. in EAT or Ghostel.  *note Term review: (emacsvox)Reviewing
+     The Term Screen. uses the live buffer.
+   • *note Identify the active window or pane: (emacsvox)Terminal
+     Multiplexers. in tmux or GNU Screen.
    • *note Edit with GNU nano in a terminal: (emacsvox)Nano in EAT. and
      check the file name before saving.
    • *note Edit a file with Vim in a terminal: (emacsvox)Vim in EAT.,
      locally or over SSH.
-   • *note Enter a terminal password safely: (emacsvox)EAT Passwords And
-     Privacy.: use EAT's protected input operation and understand why
-     ordinary no-echo input is not the same boundary.
+   • *note Check where a terminal password will go: (emacsvox)Terminal
+     Privacy. and what speech can reveal.
    • *note Read the last completed agent response in full:
      (emacsvox)Reading Agent Responses. without moving point or changing
      automatic speech.  To revisit an earlier answer, *note move between
@@ -2782,7 +3381,7 @@ Help.
 
 File: emacsvox.info,  Node: Finding Problem Tasks,  Prev: Finding Application Tasks,  Up: Finding Tasks
 
-17.6 Something is wrong
+18.6 Something is wrong
 =======================
 
 Start with the closest symptom.  These routes preserve existing work and
@@ -2841,7 +3440,7 @@ original action to check the result.
 
 File: emacsvox.info,  Node: Emacsvox Terminology,  Next: Copyright,  Prev: Finding Tasks,  Up: Top
 
-18 Terms used in this manual
+19 Terms used in this manual
 ****************************
 
 For the difference between a buffer and a window, see *note Your working
@@ -2867,7 +3466,7 @@ key prefixes: (emacsvox)Emacsvox Keyboard Commands.
 
 File: emacsvox.info,  Node: Working Context Terms,  Next: Editing Terms,  Up: Emacsvox Terminology
 
-18.1 Your working context
+19.1 Your working context
 =========================
 
 Buffer
@@ -2924,7 +3523,7 @@ Scope
 
 File: emacsvox.info,  Node: Editing Terms,  Next: Presentation Resource Terms,  Prev: Working Context Terms,  Up: Emacsvox Terminology
 
-18.2 Selection, copying and editing
+19.2 Selection, copying and editing
 ===================================
 
 Mark
@@ -2982,7 +3581,7 @@ Undo
 
 File: emacsvox.info,  Node: Presentation Resource Terms,  Next: Speech And Settings Terms,  Prev: Editing Terms,  Up: Emacsvox Terminology
 
-18.3 Voices and presentation resources
+19.3 Voices and presentation resources
 ======================================
 
 Physical voice
@@ -3023,7 +3622,7 @@ Presentation profile
 
 File: emacsvox.info,  Node: Speech And Settings Terms,  Prev: Presentation Resource Terms,  Up: Emacsvox Terminology
 
-18.4 Changes and speech output
+19.4 Changes and speech output
 ==============================
 
 Preview
@@ -3062,7 +3661,7 @@ Main and notification speech
 
 File: emacsvox.info,  Node: Copyright,  Next: Acknowledgments,  Prev: Emacsvox Terminology,  Up: Top
 
-19 Copyright
+20 Copyright
 ************
 
 This manual documents Emacsvox, a speech extension to Emacs.
@@ -3078,7 +3677,7 @@ same license as the original source code.
 
 File: emacsvox.info,  Node: Acknowledgments,  Next: Developer Guide,  Prev: Copyright,  Up: Top
 
-20 Acknowledgments
+21 Acknowledgments
 ******************
 
 Emacsvox grows from Emacspeak, created by T.  V.  Raman.  Raman is the
@@ -3102,7 +3701,7 @@ repository.
 
 File: emacsvox.info,  Node: Developer Guide,  Next: Concept Index,  Prev: Acknowledgments,  Up: Top
 
-21 Developer And Maintainer Guide
+22 Developer And Maintainer Guide
 *********************************
 
 Use this guide when you change Emacsvox.  It is included in the
@@ -3175,14 +3774,14 @@ across moves.
 
 File: emacsvox.info,  Node: Documentation Maintenance,  Next: Speech Server Protocols,  Up: Developer Guide
 
-21.1 Documentation Maintenance
+22.1 Documentation Maintenance
 ==============================
 
 Start with the source of the information you want to change.  You can
 preview the whole manual while editing Org prose without compiling
 Emacsvox.  Reports and internal notes also need no Emacsvox build.
 
-21.1.1 Choose the canonical source
+22.1.1 Choose the canonical source
 ----------------------------------
 
 The master file, ‘docs/manual/emacsvox.org’, includes the user chapters
@@ -3215,7 +3814,7 @@ section has split, list the other destinations on the same line.  Use
 current node names for all destinations.  The generator checks them and
 adds links to the related sections.
 
-21.1.2 Use the fast authoring workflow
+22.1.2 Use the fast authoring workflow
 --------------------------------------
 
 Keep current instructions separate from historical accounts.  Identify
@@ -3261,7 +3860,7 @@ comprehensive reference and manual update.
 docs-release-check’; ‘make docs-check’ is its compatibility alias.
 Commit the regenerated Info artifacts with their source changes.
 
-21.1.3 Publish the browser manual
+22.1.3 Publish the browser manual
 ---------------------------------
 
 Org on ‘master’ is the canonical maintained manual source.  GitHub Pages
@@ -3300,7 +3899,7 @@ maintainer action.
 
 File: emacsvox.info,  Node: Speech Server Protocols,  Next: Integration Maintenance,  Prev: Documentation Maintenance,  Up: Developer Guide
 
-21.2 Speech Server Protocols
+22.2 Speech Server Protocols
 ============================
 
 Emacsvox produces spoken output by communicating with one of several
@@ -3322,7 +3921,7 @@ legacy line protocol.
 developing a speech server, see the historical Emacspeak article at
 <http://emacspeak.blogspot.com/2015/04/howto-log-speech-server-output-to-aid.html>.
 
-21.2.1 Omnivox Structured Protocol
+22.2.1 Omnivox Structured Protocol
 ----------------------------------
 
 At process startup the Emacsvox adapter requests capabilities and live
@@ -3476,7 +4075,7 @@ Backend Diagnostics And Ownership.; the design is recorded in ADR 0030.
    • Omnivox Helper Protocol
      (https://github.com/bartbunting/omnivox/blob/main/docs/protocols/helper.md)
 
-21.2.2 Legacy Line Protocol
+22.2.2 Legacy Line Protocol
 ---------------------------
 
 The TTS server reads commands from standard input.  Script
@@ -3705,7 +4304,7 @@ interrupt it while the server continues accepting commands.
 
 File: emacsvox.info,  Node: Integration Maintenance,  Prev: Speech Server Protocols,  Up: Developer Guide
 
-21.3 Integration Maintenance
+22.3 Integration Maintenance
 ============================
 
 This chapter collects source-level contracts that are deliberately
@@ -3717,7 +4316,7 @@ behaviour bounded when changing an integration.
 
 * Authoring Sound Packs::        Prepare a personal resource directory and validate its cue metadata.
 
-21.3.1 Logical table readers
+22.3.1 Logical table readers
 ----------------------------
 
 ‘emacsvox-table-reader.el’ supplies common cell/row/column formatting,
@@ -3797,7 +4396,7 @@ buttons, native action keys, sorting, filtering, refresh and hidden
 rows.  Its graphical navigation case must run on a real graphical Emacs;
 a batch skip does not establish display acceptance.
 
-21.3.2 Ordinary line movement in short windows
+22.3.2 Ordinary line movement in short windows
 ----------------------------------------------
 
 Core ‘next-line’ advice dynamically disables ‘auto-window-vscroll’ for
@@ -3814,7 +4413,7 @@ as a substitute for correct movement.  The graphical integration gate
 exercises real rendering, cursor movement and speech, plus a tall-image
 case, in ‘test/emacsvox-vertical-navigation-tests.el’.
 
-21.3.3 EAT rendered output and prompt observation
+22.3.3 EAT rendered output and prompt observation
 -------------------------------------------------
 
 EAT output is collected around ‘eat-term-process-output’ before
@@ -3857,7 +4456,7 @@ identifiers, without terminal text.  Selection for presentation is not
 proof of transport, playback or audible output; correlate the ordinary
 aural submission and Omnivox records for those later stages.
 
-21.3.4 Source checkout and byte-code lifecycle
+22.3.4 Source checkout and byte-code lifecycle
 ----------------------------------------------
 
 Use the Emacs selected by the ignored repository-local ‘local.mk’.  When
@@ -4281,7 +4880,7 @@ checker runs.
      through a separate SSH host.  Remote access remains preview
      independently of native Windows desktop support.
 
-21.3.5 Debian package builds
+22.3.5 Debian package builds
 ----------------------------
 
 ‘make deb’ builds a local development package in ‘dist/’ using Python 3,
@@ -4332,7 +4931,7 @@ Transient route.  The recorded build toolchain can differ from a locally
 prepared package.  Let CI attach the release deb instead of uploading a
 differently built local package with the same name.
 
-21.3.6 Emacsvox release staging and publication
+22.3.6 Emacsvox release staging and publication
 -----------------------------------------------
 
 The repository-level ‘VERSION’ file is the canonical stable release
@@ -4402,7 +5001,7 @@ release target pushes ‘master’ or the documentation branch.  Use ‘make
 release-check’ alone when a non-mutating preflight is wanted without
 creating an artifact.
 
-21.3.7 Aural extension boundaries
+22.3.7 Aural extension boundaries
 ---------------------------------
 
 The following extensions require an explicit architecture decision
@@ -4419,7 +5018,7 @@ before implementation:
 defined by the Aural implementation, its generated reference, and
 accepted ADRs.
 
-21.3.8 Voice-style metadata ownership
+22.3.8 Voice-style metadata ownership
 -------------------------------------
 
 The private ‘emacsvox-aural--voice-style-fields’ table in
@@ -4508,7 +5107,7 @@ and trace regressions when working on later delivery slices; metadata
 validation alone cannot establish process lifecycle or audible
 behaviour.
 
-21.3.9 Timeline preparation boundaries
+22.3.9 Timeline preparation boundaries
 --------------------------------------
 
 Two private helpers in ‘lisp/aural/emacsvox-aural-transport.el’ make
@@ -4556,7 +5155,7 @@ compiled implementation resident.  Keep the full failure, reentrancy,
 and golden-trace suites as regression checks; captured writes establish
 protocol behaviour, not audible playback.
 
-21.3.10 Aural interface source ownership
+22.3.10 Aural interface source ownership
 ----------------------------------------
 
 Explain, Recent Feedback, remapping, Change Feedback and Feedback
@@ -4606,7 +5205,7 @@ fragment identifiers, and personal/session scopes each share one working
 editor.  Reopening a dirty editor preserves its draft and source
 association.
 
-21.3.11 Remote speech recovery
+22.3.11 Remote speech recovery
 ------------------------------
 
 Ordinary ‘tts-initialize’ startup schedules the existing remote retry
@@ -4621,7 +5220,7 @@ remote recovery.  Exercise these boundaries in
 ‘test/omnivox-remote-tests.el’ with controlled connection failures and
 timers.
 
-21.3.12 Omnivox voice configuration applies
+22.3.12 Omnivox voice configuration applies
 -------------------------------------------
 
 ‘omnivox-apply-voice-configuration’ creates a private operation with one
@@ -4657,7 +5256,7 @@ replacement regressions in ‘test/emacsvox-tts-tests.el’ and spoken
 timeout feedback coverage in
 ‘test/emacsvox-aural-voice-workbench-tests.el’.
 
-21.3.13 Notmuch contracts
+22.3.13 Notmuch contracts
 -------------------------
 
 The live module is registered as an optional package integration.  Its
@@ -4688,7 +5287,7 @@ exact loaded ‘emacsvox-notmuch.elc’, compiler version, and the same
 focused selector, including real displayed-window reading for both
 advance paths.
 
-21.3.14 Agent Shell contracts
+22.3.14 Agent Shell contracts
 -----------------------------
 
 Use ‘M-x emacsvox-agent-shell-enable’ to reinstall speech hooks after
@@ -4894,7 +5493,7 @@ and filters redundant cursor hints.
      or setting attributes are registered by the workflow semantic
      provider so Aural rules can customise their presentation.
 
-21.3.15 Magit contracts
+22.3.15 Magit contracts
 -----------------------
 
 Staging and selected synchronous operations collect Git outcomes at
@@ -4929,7 +5528,7 @@ from source, then again in a fresh Emacs with
 live buffer created with the former highlight mirroring needs a Magit
 refresh to rebuild its source properties.
 
-21.3.16 WSL2 Omnivox development staging
+22.3.16 WSL2 Omnivox development staging
 ----------------------------------------
 
 The ordinary WSL2 user route is implemented by
@@ -5087,7 +5686,7 @@ repository to make its release guard pass.  Use ‘make windows-omnivox’
 only for the reproducible clean-release path documented in the
 user-facing WSL2 route.
 
-21.3.17 Windows staging implementation and fixtures
+22.3.17 Windows staging implementation and fixtures
 ---------------------------------------------------
 
 Make owns option and clean-source guards, toolchain verification,
@@ -5140,7 +5739,7 @@ reproducibility, real Windows path conversion, engine startup, or
 audible playback; run the existing native gates for that acceptance in
 an appropriate staging environment.
 
-21.3.18 Aural experiments and guided changes
+22.3.18 Aural experiments and guided changes
 --------------------------------------------
 
 Physical experiments use the common voice editor with an exact
@@ -5187,7 +5786,7 @@ Row action predicates should hide operations that cannot apply to that
 row; this includes editing built-in options and reordering items outside
 the active-order view.
 
-21.3.19 Repeatable voice performance measurements
+22.3.19 Repeatable voice performance measurements
 -------------------------------------------------
 
 Use ‘utils/voice_benchmark.py’ to retain comparable measurements of
@@ -5308,761 +5907,3 @@ device, so device latency or audible clipping needs a separate listening
 or loopback measurement.  Results from null and real audio are not
 comparable.  Run ‘make voice-benchmark-test’ to check evidence integrity
 and comparison logic.
-
-
-File: emacsvox.info,  Node: Authoring Sound Packs,  Up: Integration Maintenance
-
-21.3.20 Authoring Sound Packs
------------------------------
-
-Ordinary selection, preview, and cue remapping are covered in *note
-Sounds, Tones, and Spatial Cues: (emacsvox)Sounds And Space.  Preparing
-a new pack requires audio files and resource metadata.  A pack supplies
-recordings for registered cue names; the presentation rules decide when
-those cues occur.
-
-   The standard personal discovery root is ‘~/.emacsvox/sounds/packs/’,
-controlled by ‘emacsvox-aural-personal-sound-packs-directory’.  Each
-immediate child is a candidate pack, and its directory basename becomes
-its identifier.  Choose an unused identifier.  A directory containing
-‘button.ogg’ is discovered without a manifest.  A partial pack can
-instead supply the data-only manifest ‘emacsvox-sound-pack.el’ and
-inherit missing cues from another pack.
-
-   For example, create ‘my-cues/’ below the personal root and put this
-single Lisp data form in ‘my-cues/emacsvox-sound-pack.el’:
-
-     (:schema-version 1
-      :summary "My personal cues, inheriting the remaining chimes"
-      :parent chimes
-      :default-spatialization neutral)
-
-   The file contains data, not executable initialisation: do not wrap
-the form in ‘setq’, quote it, or add a second form.  Put a replacement
-recording such as ‘button.ogg’ in the same directory.  Its basename
-names the registered cue.  Unknown cue names fail the resource audit;
-introducing a new semantic cue requires an integration to register its
-intent and use it.  Every standalone sound pack must resolve ‘button’,
-directly or through its declared parent.
-
-   The recording library writes version 2 manifests when saving
-assignments.  These retain the same metadata and add ‘:assignments’: an
-alist mapping cue symbols to ‘inherit’ or ‘(:recording SHA256 :file
-RELATIVE-PATH :name LABEL)’.  Audio is copied below
-‘recordings/assigned/’ inside the pack; paths and byte hashes are
-checked before publication.  Copy the complete pack directory when
-relocating it.  Version 1 manifests and flat cue filenames remain
-supported.
-
-   Explicit assignments override flat and module-specific files at their
-own inheritance level.  ‘inherit’ skips both local sources without
-deleting them.  The browser shows recorded labels, while cue
-registration still owns semantic intent.  Candidate files belong in the
-separate library, not at the pack root; see *note Personal Sound Packs:
-(emacsvox)Personal Sound Packs. for the assignment workflow.
-
-   The optional ‘:profiles’ field lists registered cue-coverage
-requirements.  These are resource validation contracts, distinct from
-Presentation Profiles that select a user's setup.  Keep the coverage
-appropriate to the intended uses rather than treating a successful
-single audition as complete coverage.  Default spatialization is
-‘neutral’, ‘stereo’, or ‘pre-spatialized’.  Use the last for recordings
-that already encode their intended spatial placement, so runtime balance
-does not position them a second time.
-
-   Open _Sound packs_ with ‘C-e H o p’ and press ‘g’ to rescan.  Inspect
-the new pack with ‘<RET>’: the replacement should be native, while
-unchanged cues identify their parent or fallback provider.  Audition
-individual cues with ‘P’ and validate with ‘v’ before activating the
-pack.  Missing or malformed assets are errors to resolve, not cues to
-copy from an unrelated installed pack.  No activation follows from
-writing the directory or previewing it.
-
-   The manager's ‘e’ edits metadata for discovered packs only.  It
-replaces the manifest atomically, retains the previous file with a ‘~’
-suffix, and restores the old metadata if validation of the refreshed
-pack fails.  It does not edit recordings.  After changing files
-externally, refresh the pack; ‘emacsvox-aural-refresh-resource-pack’
-refreshes an already registered pack, and
-‘emacsvox-aural-refresh-discovered-resource-packs’ rescans discovery
-roots.  Engine installation, remote sound-directory placement, and user
-startup selection remain separate tasks.
-
-
-File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
-
-22 Concept Index
-****************
-
- [index ]
-* Menu:
-
-* acss-default:                          Voices And Routing.  (line   6)
-* active region, meaning:                Editing Terms.       (line   6)
-* agent response, read in full:          Finding Application Tasks.
-                                                              (line   6)
-* Agent Shell:                           Agent Shell.         (line   6)
-* Agent Shell, hearing a conversation on two devices: Agent Shell Speech And Privacy.
-                                                              (line  36)
-* alsamixer, EAT:                        EAT Full-screen Applications.
-                                                              (line 594)
-* alternate screen, EAT:                 EAT Full-screen Applications.
-                                                              (line   6)
-* application feedback, unexpected:      Feedback Differs Between Buffers.
-                                                              (line   6)
-* applications:                          Emacs Packages.      (line   6)
-* Apply, meaning:                        Speech And Settings Terms.
-                                                              (line   6)
-* Apply, unconfirmed result:             Unconfirmed Speech Changes.
-                                                              (line   6)
-* archiving, Notmuch:                    Notmuch Tags And Archiving.
-                                                              (line   6)
-* artificial intelligence agents:        Agent Shell.         (line   6)
-* asynchronous search, Notmuch:          Notmuch Mail.        (line   6)
-* attachments, Notmuch:                  Notmuch Messages And Attachments.
-                                                              (line   6)
-* attack, decay, sustain and release:    Reading Scope And Punctuation.
-                                                              (line 461)
-* Audio Desktop:                         Audio Desktop.       (line   6)
-* audio formatting:                      Context-Sensitive Interaction.
-                                                              (line  15)
-* audio mixer, EAT:                      EAT Full-screen Applications.
-                                                              (line 594)
-* auditory icon, meaning:                Presentation Resource Terms.
-                                                              (line   6)
-* Aural Doctor:                          Presentation Troubleshooting.
-                                                              (line   6)
-* Aural history, mail privacy:           Notmuch Speech And Privacy.
-                                                              (line  93)
-* Aural Home:                            Aural Home.          (line   6)
-* Aural Presentation:                    Aural Presentation.  (line   6)
-* automatic speech limits, Notmuch:      Notmuch Speech And Privacy.
-                                                              (line   6)
-* automatic speech, Term:                Term Speech Feedback.
-                                                              (line   6)
-* buffer cycling:                        Desktop Objects.     (line  33)
-* buffer versus file:                    Working With Files.  (line   6)
-* buffer versus window:                  Working With Windows.
-                                                              (line   6)
-* buffer, meaning:                       Working Context Terms.
-                                                              (line   6)
-* buffers:                               Desktop Objects.     (line   6)
-* buffers <1>:                           Desktop Management.  (line   6)
-* byte-code, Notmuch integration:        Notmuch Troubleshooting.
-                                                              (line   6)
-* cancel versus undo:                    Everyday Speech Commands.
-                                                              (line   6)
-* Caps Lock announcements:               Reading Scope And Punctuation.
-                                                              (line 593)
-* Caps Lock reminder tone:               Reading Scope And Punctuation.
-                                                              (line 593)
-* captured source:                       Working Context Terms.
-                                                              (line   6)
-* character echo:                        Controlling Echo.    (line   6)
-* character mode, Term:                  Term Input Modes.    (line   6)
-* character speech rate:                 Reading Scope And Punctuation.
-                                                              (line  43)
-* checklists, EAT:                       EAT Full-screen Applications.
-                                                              (line 540)
-* clipboard security, EAT:               EAT Clipboard Trust. (line   6)
-* clipboard, exchanging text:            Copying Through The Clipboard.
-                                                              (line   6)
-* clipboard, meaning:                    Editing Terms.       (line   6)
-* close a view, command:                 Everyday Workspace Commands.
-                                                              (line   6)
-* close a window without losing my document: Finding Reading Tasks.
-                                                              (line   6)
-* close this view:                       Finding Reading Tasks.
-                                                              (line   6)
-* code, copy from an agent response:     Finding Application Tasks.
-                                                              (line   6)
-* column filtering:                      Reading Scope And Punctuation.
-                                                              (line  74)
-* command reference:                     Emacsvox Keyboard Commands.
-                                                              (line   6)
-* community support:                     Using Online Help.   (line 179)
-* completion candidates, terminal:       EAT Terminal Completion.
-                                                              (line   6)
-* completion, EAT:                       EAT Input Modes.     (line   6)
-* completion, first use:                 Answering Emacs Prompts.
-                                                              (line   6)
-* Context-Sensitive Interaction:         Context-Sensitive Interaction.
-                                                              (line   6)
-* continuation prompts, EAT:             EAT Automatic Feedback.
-                                                              (line 161)
-* continuous reading:                    Reading From Point.  (line   6)
-* Control, key notation:                 Emacs Key Notation.  (line   6)
-* copy and paste:                        Finding Editing Tasks.
-                                                              (line   6)
-* copy, meaning:                         Editing Terms.       (line   6)
-* copying text between documents:        Copying Text Between Buffers.
-                                                              (line   6)
-* Corfu, EAT:                            EAT Input Modes.     (line   6)
-* current line, read without moving:     Finding Reading Tasks.
-                                                              (line   6)
-* curses applications, EAT:              EAT Full-screen Applications.
-                                                              (line   6)
-* cut and paste:                         Editing Text With Speech.
-                                                              (line   6)
-* cut and paste, command reference:      Everyday Editing Commands.
-                                                              (line   6)
-* cut, meaning:                          Editing Terms.       (line   6)
-* cutting text:                          Moving Text Safely.  (line   6)
-* desktop navigation:                    Context-Sensitive Interaction.
-                                                              (line  43)
-* development tools:                     Development Environment.
-                                                              (line   6)
-* diagnostic logging, privacy:           Reporting Speech Problems.
-                                                              (line   6)
-* diagrams, following a flowchart:       Browsing Structure.  (line  53)
-* dialog, EAT:                           EAT Full-screen Applications.
-                                                              (line 540)
-* did my change succeed:                 Unconfirmed Speech Changes.
-                                                              (line   6)
-* directories, browsing:                 Working With Files.  (line   6)
-* Dired:                                 Browsing Files With Dired.
-                                                              (line   6)
-* disappeared after restarting:          Finding Problem Tasks.
-                                                              (line   6)
-* document authoring:                    Document Authoring.  (line   6)
-* documents, creating:                   Writing An Org Document.
-                                                              (line   6)
-* documents, switching:                  Finding Reading Tasks.
-                                                              (line   6)
-* draft, resume:                         Finding Settings Tasks.
-                                                              (line   6)
-* EAT automatic speech:                  EAT Automatic Feedback.
-                                                              (line   6)
-* EAT input modes:                       EAT Input Modes.     (line   6)
-* EAT patch warning:                     EAT Full-screen Applications.
-                                                              (line 673)
-* EAT review commands:                   EAT Screen Review.   (line   6)
-* EAT shell integration:                 EAT Shell Integration.
-                                                              (line   6)
-* EAT terminal emulator:                 EAT Terminal Access. (line   6)
-* editing commands, quick reference:     Everyday Editing Commands.
-                                                              (line   6)
-* editing through speech:                Editing Text With Speech.
-                                                              (line   6)
-* Emacs Keyboard Commands:               Emacsvox Keyboard Commands.
-                                                              (line   6)
-* emoji, reading by name:                Emoji Speech Names.  (line   6)
-* Eshell, EAT accessibility:             EAT In Eshell.       (line   6)
-* Eterm, Emacsvox module name:           Running Terminal Based Applications.
-                                                              (line   6)
-* everyday commands:                     Emacsvox Keyboard Commands.
-                                                              (line   6)
-* EWW:                                   Web Browsing.        (line   6)
-* EWW, bookmarks:                        Following Web Links. (line   6)
-* EWW, buffer names:                     Opening A Web Page.  (line   6)
-* EWW, readable view:                    Recovering A Web Page.
-                                                              (line   6)
-* explaining presentation:               Explaining Presentation.
-                                                              (line   6)
-* fields, Notmuch speech:                Notmuch Speech And Privacy.
-                                                              (line   6)
-* file modification time:                Browsing Files With Dired.
-                                                              (line   6)
-* file panels, EAT:                      EAT Full-screen Applications.
-                                                              (line 491)
-* file size, hearing:                    Browsing Files With Dired.
-                                                              (line   6)
-* filenames, entering:                   Filenames And Example Commands.
-                                                              (line   6)
-* files and windows, quick reference:    Everyday Workspace Commands.
-                                                              (line   6)
-* files, everyday work:                  Working With Files.  (line   6)
-* find a file again:                     Finding Application Tasks.
-                                                              (line   6)
-* finding:                               Context-Sensitive Interaction.
-                                                              (line  56)
-* Flyspell, numbered corrections:        Reviewing An Org Document.
-                                                              (line  65)
-* folded text, reading:                  Reading.             (line  12)
-* forgot my settings:                    Settings Lost After Restart.
-                                                              (line   6)
-* Forms mode:                            Desktop Applications.
-                                                              (line  35)
-* frame, meaning:                        Working Context Terms.
-                                                              (line   6)
-* frames, choosing a speech workstation: Selecting And Checking Omnivox.
-                                                              (line 178)
-* frozen EAT review:                     EAT Screen Review.   (line 111)
-* fuzzy finder, EAT:                     EAT Full-screen Applications.
-                                                              (line 422)
-* fzf, EAT:                              EAT Full-screen Applications.
-                                                              (line 422)
-* Ghostel terminal emulator:             Ghostel Terminal Access.
-                                                              (line   6)
-* git add -p, EAT:                       EAT Full-screen Applications.
-                                                              (line 572)
-* glossary:                              Emacsvox Terminology.
-                                                              (line   6)
-* GNU nano, EAT:                         Nano in EAT.         (line   6)
-* GNU Screen, EAT:                       EAT Full-screen Applications.
-                                                              (line  39)
-* GNU Screen, help and copy mode:        EAT Full-screen Applications.
-                                                              (line 263)
-* GNU Screen, questions and window list: EAT Full-screen Applications.
-                                                              (line 263)
-* go back, settings:                     Finding Problem Tasks.
-                                                              (line   6)
-* Greek letters, reading by name:        Emoji Speech Names.  (line   6)
-* headings, changing their voice:        Finding Voice Tasks. (line   6)
-* Help commands, quick reference:        Everyday Help Commands.
-                                                              (line   6)
-* Help replaced my windows:              Finding Problem Tasks.
-                                                              (line   6)
-* how to:                                Finding Tasks.       (line   6)
-* htop, EAT:                             EAT Full-screen Applications.
-                                                              (line 442)
-* incremental search, GNU Screen copy mode: EAT Full-screen Applications.
-                                                              (line 263)
-* incremental search, tmux copy mode:    EAT Full-screen Applications.
-                                                              (line 180)
-* Info, finding a task:                  Using This Manual.   (line   6)
-* integrations:                          Emacs Packages.      (line   6)
-* Introduction:                          Introduction.        (line   6)
-* iPhone, connecting to a running Emacs: Selecting And Checking Omnivox.
-                                                              (line 212)
-* isearch, finishing before editing:     Searching And Replacing Text.
-                                                              (line   6)
-* key notation:                          Emacs Key Notation.  (line   6)
-* keyboard instructions, understanding:  Finding Reading Tasks.
-                                                              (line   6)
-* keyboard shortcuts:                    Emacsvox Keyboard Commands.
-                                                              (line   6)
-* keyboard shortcuts, reading:           Emacs Key Notation.  (line   6)
-* keys, discovering:                     Finding Reading Tasks.
-                                                              (line   6)
-* kill ring, earlier entries:            Choosing Earlier Copied Text.
-                                                              (line   6)
-* kill ring, meaning:                    Editing Terms.       (line   6)
-* kill, meaning:                         Editing Terms.       (line   6)
-* learning Emacsvox:                     Guided Tutorial.     (line   6)
-* less, EAT:                             EAT Full-screen Applications.
-                                                              (line 388)
-* line echo:                             Controlling Echo.    (line   6)
-* line mode, Term:                       Term Input Modes.    (line   6)
-* lost speech:                           Finding Reading Tasks.
-                                                              (line   6)
-* Magit:                                 Development Environment.
-                                                              (line  36)
-* mail search, Notmuch:                  Notmuch Mail.        (line   6)
-* mail, following replies in Tree view:  Notmuch Search Results.
-                                                              (line  48)
-* mail, limit automatic speech:          Finding Application Tasks.
-                                                              (line   6)
-* mailing list:                          Using Online Help.   (line 179)
-* major modes:                           Object Oriented Desktop.
-                                                              (line   6)
-* manual, using:                         Using This Manual.   (line   6)
-* mark, checking a selection:            Selecting Text With Speech.
-                                                              (line   6)
-* mark, meaning:                         Editing Terms.       (line   6)
-* mc, EAT:                               EAT Full-screen Applications.
-                                                              (line 491)
-* menu items, reading by word or character: Returning From Settings.
-                                                              (line  89)
-* Mermaid flowcharts:                    Browsing Structure.  (line  53)
-* message composition, Notmuch:          Notmuch Support Boundaries.
-                                                              (line   6)
-* messaging:                             Messaging.           (line   6)
-* Meta, key notation:                    Emacs Key Notation.  (line   6)
-* Midnight Commander, EAT:               EAT Full-screen Applications.
-                                                              (line 491)
-* MIME parts, Notmuch:                   Notmuch Messages And Attachments.
-                                                              (line   6)
-* minibuffer:                            Answering Emacs Prompts.
-                                                              (line   6)
-* minor modes:                           Object Oriented Desktop.
-                                                              (line   6)
-* move a paragraph:                      Finding Editing Tasks.
-                                                              (line   6)
-* moving paragraphs:                     Moving Text Safely.  (line   6)
-* Muggles:                               Browsing Structure.  (line  75)
-* named voice, meaning:                  Presentation Resource Terms.
-                                                              (line   6)
-* nano, editing in a terminal:           Nano in EAT.         (line   6)
-* narrowing, meaning:                    Working Context Terms.
-                                                              (line   6)
-* newline, including in a selection:     Selecting Text With Speech.
-                                                              (line   6)
-* nonprinting characters:                Reading Scope And Punctuation.
-                                                              (line  43)
-* normal reading voice, choosing an operation: Choosing A Presentation Change.
-                                                              (line   6)
-* notes, writing:                        Writing An Org Document.
-                                                              (line   6)
-* notification stream:                   Notification Routing.
-                                                              (line   6)
-* notification stream, Notmuch:          Notmuch Hello And Searches.
-                                                              (line  32)
-* notifications, changing output:        Finding Settings Tasks.
-                                                              (line   6)
-* Notmuch Hello:                         Starting Notmuch.    (line   6)
-* Notmuch mail:                          Notmuch Mail.        (line   6)
-* Notmuch Search:                        Notmuch Search Results.
-                                                              (line   6)
-* Notmuch Show:                          Notmuch Messages And Attachments.
-                                                              (line   6)
-* Notmuch Tree support:                  Notmuch Support Boundaries.
-                                                              (line   6)
-* OCR:                                   Desktop Applications.
-                                                              (line  45)
-* Online Help:                           Using Online Help.   (line   6)
-* only one buffer sounds different:      Feedback Differs Between Buffers.
-                                                              (line   6)
-* open a file:                           Finding Application Tasks.
-                                                              (line   6)
-* ordinary reading voice:                Finding Voice Tasks. (line   6)
-* Org, heading navigation menu:          Browsing Structure.  (line  75)
-* Org, writing a document:               Writing An Org Document.
-                                                              (line   6)
-* OSC 52, EAT:                           EAT Clipboard Trust. (line   6)
-* Outline mode:                          Structured Editing.  (line   6)
-* packages, speech support:              Emacs Packages.      (line   6)
-* PaddleOCR:                             Desktop Applications.
-                                                              (line  45)
-* pagers, EAT:                           EAT Full-screen Applications.
-                                                              (line 388)
-* palette inheritance:                   Voices And Routing.  (line   6)
-* palette, meaning:                      Presentation Resource Terms.
-                                                              (line   6)
-* panes and windows, tmux:               EAT Full-screen Applications.
-                                                              (line  39)
-* password input, EAT:                   EAT Passwords And Privacy.
-                                                              (line   6)
-* passwords, terminal:                   Finding Application Tasks.
-                                                              (line   6)
-* paste an earlier copy:                 Choosing Earlier Copied Text.
-                                                              (line   6)
-* paste an older copy:                   Finding Editing Tasks.
-                                                              (line   6)
-* paste buffers, tmux:                   EAT Full-screen Applications.
-                                                              (line 180)
-* paste something I copied earlier:      Finding Editing Tasks.
-                                                              (line   6)
-* paste, meaning:                        Editing Terms.       (line   6)
-* pasted a filename:                     Finding Problem Tasks.
-                                                              (line   6)
-* pasted into the wrong place:           Recovering Text Edits.
-                                                              (line   6)
-* paths, examples:                       Filenames And Example Commands.
-                                                              (line   6)
-* PDF, converting to text:               Desktop Applications.
-                                                              (line  45)
-* personal information management:       Personal Information Management.
-                                                              (line   6)
-* physical voice, meaning:               Presentation Resource Terms.
-                                                              (line   6)
-* physical voices:                       Installed Voices And Engines.
-                                                              (line   6)
-* point, meaning:                        Working Context Terms.
-                                                              (line   6)
-* practice document:                     Guided Tutorial.     (line   6)
-* preferred voices by language:          Installed Voices And Engines.
-                                                              (line  47)
-* prefix keys and prefix arguments:      Emacs Key Notation.  (line   6)
-* presentation modalities:               Presentation Modalities.
-                                                              (line   6)
-* presentation model:                    Presentation Model.  (line   6)
-* presentation overrides:                Adjusting Presentation.
-                                                              (line   6)
-* presentation profiles:                 Presentation Profiles.
-                                                              (line   6)
-* preview, meaning:                      Speech And Settings Terms.
-                                                              (line   6)
-* privacy, Notmuch speech:               Notmuch Speech And Privacy.
-                                                              (line   6)
-* problem report:                        Reporting Speech Problems.
-                                                              (line   6)
-* process list, EAT:                     EAT Full-screen Applications.
-                                                              (line 442)
-* profile, meaning:                      Presentation Resource Terms.
-                                                              (line   6)
-* programming:                           Editing Code.        (line   6)
-* progress, Ghostel:                     Ghostel Terminal Access.
-                                                              (line  71)
-* progress, terminal:                    EAT Automatic Feedback.
-                                                              (line  45)
-* prompts, answering:                    Answering Emacs Prompts.
-                                                              (line   6)
-* proofreading, spoken text:             Reading Without Moving Point.
-                                                              (line   6)
-* psql, database prompts in EAT:         EAT Automatic Feedback.
-                                                              (line 161)
-* Python, interactive prompts in EAT:    EAT Automatic Feedback.
-                                                              (line 161)
-* quiet speech, settings menu:           Reading Scope And Punctuation.
-                                                              (line  43)
-* quotation levels, mail:                Sounds And Space.    (line  96)
-* quoted mail, voices and sounds:        Sounds And Space.    (line  96)
-* read a web page:                       Finding Application Tasks.
-                                                              (line   6)
-* read all from here:                    Reading From Point.  (line   6)
-* read continuously:                     Finding Reading Tasks.
-                                                              (line   6)
-* read from here:                        Finding Reading Tasks.
-                                                              (line   6)
-* read from here, command:               Everyday Reading Commands.
-                                                              (line   6)
-* read-only, meaning:                    Working Context Terms.
-                                                              (line   6)
-* reading commands, quick reference:     Everyday Reading Commands.
-                                                              (line   6)
-* reading language, per buffer:          Installed Voices And Engines.
-                                                              (line  47)
-* reading routes:                        Using This Manual.   (line   6)
-* reading without moving point:          Reading Without Moving Point.
-                                                              (line   6)
-* reference and draft windows:           Finding Reading Tasks.
-                                                              (line   6)
-* region, meaning:                       Editing Terms.       (line   6)
-* region, selecting and hearing:         Selecting Text With Speech.
-                                                              (line   6)
-* registers, keeping a passage:          Choosing Earlier Copied Text.
-                                                              (line  32)
-* remote terminal trust:                 EAT Clipboard Trust. (line   6)
-* repeated characters, cleanup:          Reading Scope And Punctuation.
-                                                              (line  74)
-* replacement, controlling scope:        Reviewing Text Replacements.
-                                                              (line   6)
-* reporting a problem:                   Finding Problem Tasks.
-                                                              (line   6)
-* requests for input, Ghostel:           Ghostel Terminal Access.
-                                                              (line  71)
-* resume reading:                        Finding Reading Tasks.
-                                                              (line   6)
-* retained draft, meaning:               Speech And Settings Terms.
-                                                              (line   6)
-* review mode, Term:                     Reviewing The Term Screen.
-                                                              (line   6)
-* review pointer, Term:                  Reviewing The Term Screen.
-                                                              (line   6)
-* router completion:                     EAT Terminal Completion.
-                                                              (line   6)
-* rule or palette:                       Choosing A Presentation Change.
-                                                              (line   6)
-* rule, meaning:                         Presentation Resource Terms.
-                                                              (line   6)
-* save a copy:                           Finding Application Tasks.
-                                                              (line   6)
-* Save and Apply, difference:            Finding Settings Tasks.
-                                                              (line   6)
-* Save, meaning:                         Speech And Settings Terms.
-                                                              (line   6)
-* saved but unchanged:                   Saved Voice Change Not Audible.
-                                                              (line   6)
-* saved but unchanged <1>:               Finding Problem Tasks.
-                                                              (line   6)
-* saved searches, Notmuch:               Notmuch Hello And Searches.
-                                                              (line   6)
-* saving aural settings:                 Saving And Startup.  (line   6)
-* scope, meaning:                        Working Context Terms.
-                                                              (line   6)
-* search and replace, nano:              Nano in EAT.         (line   6)
-* search fields, Notmuch:                Notmuch Search Results.
-                                                              (line   6)
-* search results, asynchronous rendering: Notmuch Hello And Searches.
-                                                              (line  32)
-* searching:                             Context-Sensitive Interaction.
-                                                              (line  56)
-* searching, repeated matches:           Searching And Replacing Text.
-                                                              (line   6)
-* select text:                           Finding Editing Tasks.
-                                                              (line   6)
-* selection, meaning:                    Editing Terms.       (line   6)
-* session and window names, tmux:        EAT Full-screen Applications.
-                                                              (line 180)
-* settings, lost after restart:          Settings Lost After Restart.
-                                                              (line   6)
-* settings, survive restart:             Finding Settings Tasks.
-                                                              (line   6)
-* shared tone editor:                    Reading Scope And Punctuation.
-                                                              (line 349)
-* shell command status:                  EAT Shell Integration.
-                                                              (line   6)
-* shell commands, where to run:          Filenames And Example Commands.
-                                                              (line   6)
-* something is wrong:                    Finding Problem Tasks.
-                                                              (line   6)
-* sound packs:                           Sounds And Space.    (line   6)
-* spaces and tabs, counting:             Reading Without Moving Point.
-                                                              (line  10)
-* spatial presentation:                  Sounds And Space.    (line   6)
-* speech access, terminal:               EAT Terminal Access. (line   6)
-* speech chunking:                       Reading Scope And Punctuation.
-                                                              (line  74)
-* speech engine preference:              Installed Voices And Engines.
-                                                              (line   6)
-* speech engine, choosing:               Finding Voice Tasks. (line   6)
-* speech logs, sensitive text:           Reporting Speech Problems.
-                                                              (line   6)
-* speech settings:                       Speech System.       (line   6)
-* speech settings, command reference:    Everyday Speech Commands.
-                                                              (line   6)
-* speech streams:                        Notification Routing.
-                                                              (line   6)
-* speech system:                         Speech System.       (line   6)
-* speech worker, meaning:                Speech And Settings Terms.
-                                                              (line   6)
-* spelling tone editor:                  Reading Scope And Punctuation.
-                                                              (line 349)
-* spelling, hearing correction suggestions: Reviewing An Org Document.
-                                                              (line  65)
-* SSH, EAT:                              EAT Input Modes.     (line   6)
-* staging changes, EAT:                  EAT Full-screen Applications.
-                                                              (line 572)
-* starting Notmuch:                      Starting Notmuch.    (line   6)
-* startup palette:                       Saving And Startup.  (line   6)
-* startup selection:                     Speech And Settings Terms.
-                                                              (line   6)
-* status cues, Notmuch:                  Notmuch Speech And Privacy.
-                                                              (line   6)
-* stopping and restarting reading:       Reading From Point.  (line   6)
-* structured navigation:                 Context-Sensitive Interaction.
-                                                              (line  29)
-* structured navigation <1>:             Browsing Structure.  (line   6)
-* subscribing to the mailing list:       Using Online Help.   (line 179)
-* tables, finding reading instructions:  Finding Reading Tasks.
-                                                              (line   6)
-* tables, OCR:                           Desktop Applications.
-                                                              (line  45)
-* tabs:                                  Desktop Management.  (line   6)
-* tags, Notmuch:                         Notmuch Tags And Archiving.
-                                                              (line   6)
-* talking, stop:                         Finding Reading Tasks.
-                                                              (line   6)
-* task finder:                           Finding Tasks.       (line   6)
-* Tempo:                                 Structured Editing.  (line   6)
-* Term mode:                             Running Terminal Based Applications.
-                                                              (line   6)
-* terminal accessibility:                EAT Terminal Access. (line   6)
-* terminal accessibility, Ghostel:       Ghostel Terminal Access.
-                                                              (line   6)
-* terminal applications:                 Running Terminal Based Applications.
-                                                              (line   6)
-* terminal completion, finding help:     Finding Application Tasks.
-                                                              (line   6)
-* terminal output, review:               Finding Application Tasks.
-                                                              (line   6)
-* terminal output, speech policy:        EAT Automatic Feedback.
-                                                              (line   6)
-* terminal privacy:                      EAT Passwords And Privacy.
-                                                              (line   6)
-* terminal screen review:                EAT Screen Review.   (line   6)
-* terminology:                           Emacsvox Terminology.
-                                                              (line   6)
-* text trees, Agent Shell:               Agent Shell Source Blocks.
-                                                              (line  24)
-* timeout, applying speech settings:     Unconfirmed Speech Changes.
-                                                              (line   6)
-* timeout, did anything change:          Finding Problem Tasks.
-                                                              (line   6)
-* tmux, EAT:                             EAT Full-screen Applications.
-                                                              (line  39)
-* tmux, questions and menus:             EAT Full-screen Applications.
-                                                              (line 180)
-* tone envelope, ADSR:                   Reading Scope And Punctuation.
-                                                              (line 461)
-* tone presets:                          Reading Scope And Punctuation.
-                                                              (line 349)
-* too much talking:                      Feedback Differs Between Buffers.
-                                                              (line   6)
-* too much talking <1>:                  Finding Problem Tasks.
-                                                              (line   6)
-* top, EAT:                              EAT Full-screen Applications.
-                                                              (line 442)
-* Transient Mark mode, meaning:          Editing Terms.       (line   6)
-* Transient menu review:                 Returning From Settings.
-                                                              (line  89)
-* Transient menus:                       Development Environment.
-                                                              (line  36)
-* tree feedback:                         Agent Shell Source Blocks.
-                                                              (line  24)
-* troubleshooting, Notmuch:              Notmuch Troubleshooting.
-                                                              (line   6)
-* TTS:                                   Speech System.       (line   6)
-* tutorial:                              Guided Tutorial.     (line   6)
-* undo while listening:                  Finding Editing Tasks.
-                                                              (line   6)
-* undo with speech:                      Recovering Text Edits.
-                                                              (line   6)
-* undo, inspect between steps:           Finding Editing Tasks.
-                                                              (line   6)
-* undo, meaning:                         Editing Terms.       (line   6)
-* undoing a temporary rule:              Finding Settings Tasks.
-                                                              (line   6)
-* unexpected feedback:                   Finding Settings Tasks.
-                                                              (line   6)
-* unwanted sound:                        Finding Voice Tasks. (line   6)
-* upgrading EAT:                         EAT Full-screen Applications.
-                                                              (line 673)
-* uppercase keys:                        Emacs Key Notation.  (line   6)
-* Vim command results:                   Vim search and command results.
-                                                              (line   6)
-* Vim cursor movement:                   Vim navigation.      (line   6)
-* Vim in a terminal:                     Vim in EAT.          (line   6)
-* Vim over SSH:                          Vim over SSH or inside tmux.
-                                                              (line   6)
-* Vim selections:                        Vim editing and selection.
-                                                              (line   6)
-* visual lines, reading:                 Reading.             (line  81)
-* voice adjustments:                     Editing Named Voices.
-                                                              (line   6)
-* voice aliases:                         Voices And Routing.  (line   6)
-* voice change, not audible:             Saved Voice Change Not Audible.
-                                                              (line   6)
-* voice editor:                          Editing Named Voices.
-                                                              (line   6)
-* Voice Lock:                            Voice Lock.          (line   6)
-* voice palettes:                        Voices And Routing.  (line   6)
-* Voice Workbench:                       Installed Voices And Engines.
-                                                              (line   6)
-* voices, downloading:                   Finding Voice Tasks. (line   6)
-* voices, preview without saving:        Finding Voice Tasks. (line   6)
-* Web browsing:                          Web Browsing.        (line   6)
-* web headings:                          Navigating A Web Page.
-                                                              (line   6)
-* web history, going back:               Following Web Links. (line   6)
-* web link, go back:                     Finding Application Tasks.
-                                                              (line   6)
-* web links, inspecting:                 Following Web Links. (line   6)
-* web page, finding text:                Navigating A Web Page.
-                                                              (line   6)
-* web page, missing content:             Recovering A Web Page.
-                                                              (line   6)
-* web page, opening:                     Opening A Web Page.  (line   6)
-* where am I, command:                   Everyday Help Commands.
-                                                              (line   6)
-* where to type:                         Answering Emacs Prompts.
-                                                              (line   6)
-* which voice setting to change:         Choosing A Presentation Change.
-                                                              (line   6)
-* whiptail, EAT:                         EAT Full-screen Applications.
-                                                              (line 540)
-* why did it paste a filename:           Finding Problem Tasks.
-                                                              (line   6)
-* widgets, Notmuch Hello:                Notmuch Hello And Searches.
-                                                              (line   6)
-* window, meaning:                       Working Context Terms.
-                                                              (line   6)
-* windows:                               Desktop Management.  (line   6)
-* windows, working through speech:       Working With Windows.
-                                                              (line   6)
-* word echo:                             Controlling Echo.    (line   6)
-* wrapped lines, continuation feedback:  Reading.             (line  81)
-* write a note:                          Finding Application Tasks.
-                                                              (line   6)
-* wrong voice:                           Saved Voice Change Not Audible.
-                                                              (line   6)
-* wrong voice <1>:                       Finding Problem Tasks.
-                                                              (line   6)
-* WSL, clipboard boundaries:             Copying Through The Clipboard.
-                                                              (line   6)
-* WSL, document paths:                   Filenames And Example Commands.
-                                                              (line   6)
-* yank, meaning:                         Editing Terms.       (line   6)
-* zooming a tmux pane:                   EAT Full-screen Applications.
-                                                              (line  39)

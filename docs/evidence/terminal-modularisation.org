@@ -547,7 +547,7 @@ prompt in all three layouts.
 
 The [[file:../../lisp/terminal/readers/emacsvox-terminal-repl.el][new reader]] follows a visible launch and prompt. It shares the
 ordinary reply collectors, editing, pager and speech policy. The
-[[file:../manual/chapters/eat.org::*Work at a Python or psql prompt][manual exercises]] use the same prompts as these checks.
+[[file:../manual/chapters/terminal-speech.org::*Work at a Python or psql prompt][manual exercises]] use the same prompts as these checks.
 
 Fresh graphical Emacs processes ran Python 3.14.4 and psql 18.7 in
 ordinary EAT, tmux and GNU Screen. A disposable PostgreSQL instance
@@ -790,7 +790,7 @@ after adding the checks for quoted function keys.
 
 ** A second terminal editor
 
-The [[file:../manual/chapters/eat.org::*Edit with GNU nano][GNU nano exercise]] tests whether a second editor can use the
+The [[file:../manual/chapters/terminal-speech.org::*Edit with GNU nano][GNU nano exercise]] tests whether a second editor can use the
 same input, feedback and review path as Vim. The comparison covers
 =a136d29d0= through =c1e9fb23d=. It counts maintained
 =emacsvox-eat*.el= files, including comments and headers.
@@ -1302,6 +1302,11 @@ and cue choices before playback. They drive real keys and processes.
   row while a command prints in stages. Each later line and the final
   prompt should be spoken once. Check the prompt again after
   =echo hello= and =clear=.
+- Press ~C-e q o~ before the last prompt and after =clear=. Open
+  the browser with ~C-u C-e q o~, move to the previous result and
+  search in both directions. From character mode, open the browser
+  through frozen review and use ~q~ twice. In line mode, check that
+  review preserves the unsent draft and point.
 - Switch to the lower pane with a percentage waiting in the upper
   pane. Check that the explanation says why the percentage was
   cancelled. Leave Up as the first key after the switch. The
@@ -1311,6 +1316,28 @@ and cue choices before playback. They drive real keys and processes.
 - Change windows and compare the spoken name with the status row
   visible when speech was requested. Check the layout, the question
   before closing a pane or window and the response to cancelling it.
+  Run a different command in each tmux pane or Screen window. Return
+  to the first shell and check that both forms of output review use
+  only its replies.
+
+** Reviewing earlier shell replies
+
+The [[file:../../test/terminal/emacsvox-terminal-scenarios.el][shared scenarios]] cover a question, a command ending without a newline,
+a wrapped line, paused speech and protected input. The [[file:../../test/terminal/output/emacsvox-terminal-results-tests.el][collector tests]]
+also check limits, missing lines, scrollback trimming, prompt marks,
+pane identity and zoom. The [[file:../../test/terminal/review/emacsvox-terminal-result-review-tests.el][browser tests]] cover navigation, speech
+limits and closing both reviews when protected input starts.
+
+In a graphical check on Emacs 31.0.90, =seq 1 1500= retained lines
+501 through 1,500 in both ordinary EAT and Ghostel. In tmux and
+GNU Screen, some redraws replaced every row of the pane. Both
+readers identified gaps and retained the last line. The number of
+earlier lines available varied with redraw timing.
+
+Across 462 existing replays, all 5,806 actions and 9,554 decisions
+matched the run before command output review. These checks compare
+speech requests, cues, terminal input and diagnostic reasons.
+Desktop audio was disconnected.
 
 ** Explaining interruptions
 

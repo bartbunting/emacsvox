@@ -1113,7 +1113,7 @@ in semi-character mode with automatic speech on.
 6. In the outer disposable shell run =echo done && exit 7=. Check
    whether “done” and the notice of status seven are both clear.
    Bash may also print “exit”.
-7. In fresh sessions repeat the [[file:../manual/chapters/eat.org::*Read a file with less][less]], [[file:../manual/chapters/eat.org::*Filter a list with fzf][finder]] and [[file:../manual/chapters/eat.org::*Check a control in alsamixer][mixer]] exercises
+7. In fresh sessions repeat the [[file:../manual/chapters/terminal-speech.org::*Read a file with less][less]], [[file:../manual/chapters/terminal-speech.org::*Filter a list with fzf][finder]] and [[file:../manual/chapters/terminal-speech.org::*Check a control in alsamixer][mixer]] exercises
    directly and in split windows. Keep speech on a separate device for
    mixer changes. Listen for the first result, rapid moves, interruption
    and the return to the shell. Compare ~C-e q b~, ~C-e q e~ and
@@ -1128,7 +1128,7 @@ in semi-character mode with automatic speech on.
 9. In line mode, try a bracketed paste with harmless text on a build
    that supports it. Check for one draft confirmation. Inspect the
    unsent text, then erase it.
-10. Try the [[file:../manual/chapters/eat.org::*Choose an item in whiptail or dialog][checklist]] and [[file:../manual/chapters/eat.org::*Review a change before staging it in Git][Git staging]] exercises. Listen for which
+10. Try the [[file:../manual/chapters/terminal-speech.org::*Choose an item in whiptail or dialog][checklist]] and [[file:../manual/chapters/terminal-speech.org::*Review a change before staging it in Git][Git staging]] exercises. Listen for which
     item changed, which button has focus and where one hunk ends and
     the next begins. Check the result with ~C-e q b~ before answering.
 11. Use a separate disposable session for the [[file:eat-tmux-commands.org::*Listening checks][tmux listening checks]].
@@ -1137,7 +1137,7 @@ in semi-character mode with automatic speech on.
 12. Try the [[file:eat-screen-commands.org::*Listening checks][GNU Screen listening checks]] with a numbered caption.
     Check empty regions, window selection, questions and the return
     from frozen review to the same help page.
-13. Compare [[file:../manual/chapters/eat.org::*Read output and follow progress][running output]] in ordinary EAT and in a split in each
+13. Compare [[file:../manual/chapters/terminal-speech.org::*Read output and follow progress][running output]] in ordinary EAT and in a split in each
     multiplexer. Run =echo first && sleep 3 && echo last=. Listen
     for “first” during the pause and the prompt once at the end.
     Compare ~C-e S r~ choices with =seq 1 12 && sleep 3= in a pane
@@ -1145,7 +1145,7 @@ in semi-character mode with automatic speech on.
     milestones without the characters that fill the bar. Check
     that a question replacing the bar remains audible with
     progress off.
-14. Try [[file:../manual/chapters/eat.org::*Work at a Python or psql prompt][Python or psql]]. Check “Continuation”, an error followed by the
+14. Try [[file:../manual/chapters/terminal-speech.org::*Work at a Python or psql prompt][Python or psql]]. Check “Continuation”, an error followed by the
     ready prompt and the first command after interrupting a reply.
     For a long query, check the first page and the prompt after ~q~.
 
@@ -1190,7 +1190,7 @@ The first editing switch covered typing, movement and deletion.
 The independent output switch in =ffbd95cc1= started off for each
 new process. The menu in =7ce10460e= excluded it from Save defaults.
 The [[*Active areas and application results][current policy]] enables speech automatically for recognised layouts
-and keeps empty Return opt-in. See the [[file:../manual/chapters/eat.org::*Hear a shell inside tmux or GNU Screen][tmux guide]] for limits and safe
+and keeps empty Return opt-in. See the [[file:../manual/chapters/terminal-speech.org::*Hear a shell inside tmux or GNU Screen][tmux guide]] for limits and safe
 ways to review a quiet reply.
 
 ** U-08. Medium. Empty Return in line mode. Workaround in 39a1edbc4.
@@ -1316,7 +1316,7 @@ delay, synthesis and playback.
 The [[file:../eat-interaction-design.org][interaction design]] now follows a recognised window automatically.
 Editing and output can be overridden separately. Only explicit On
 for output enables the line-mode workaround for empty Return. The
-[[file:../manual/chapters/eat.org::*Choose editing and output independently][EAT settings guide]] describes the scope of each choice.
+[[file:../manual/chapters/terminal-speech.org::*Choose editing and output independently][terminal settings guide]] describes the scope of each choice.
 
 ** What the application checks established
 

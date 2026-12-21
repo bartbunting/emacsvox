@@ -14,9 +14,10 @@ build recognises concealed text that Ghostel 0.69.0 exposed as ordinary
 text. For applications that rely on terminal concealment, this difference
 matters more than throughput.
 
-The [[file:../manual/chapters/ghostel.org][Ghostel guide]] covers installation, keys, spoken feedback and
-recovery. Emacsvox enables speech when Ghostel loads. Ghostel handles
-installation of its native module on first use.
+The [[file:../manual/chapters/ghostel.org][Ghostel guide]] covers installation, keys, program reports and
+redraw delays. See [[file:../manual/chapters/terminal-speech.org::*Terminal Speech][Terminal Speech]] for review, speech settings
+and applications. Emacsvox enables speech when Ghostel loads.
+Ghostel handles installation of its native module on first use.
 
 * What was measured
 

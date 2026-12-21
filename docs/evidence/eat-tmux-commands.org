@@ -4,7 +4,7 @@
 
 * What was checked
 
-The [[file:../manual/chapters/eat.org::*Use tmux prompts, choosers and help][EAT guide]] describes the keys. The [[file:../eat-interaction-design.org::*Follow tmux controls while they own input][interaction design]] explains how
+The [[file:../manual/chapters/terminal-speech.org::*Use tmux prompts, choosers and help][terminal speech guide]] describes the keys. The [[file:../eat-interaction-design.org::*Follow tmux controls while they own input][interaction design]] explains how
 a control takes over from the application in a pane. The [[file:../../lisp/terminal/mux/emacsvox-terminal-tmux.el][reader]] uses
 the rendered terminal. It has no connection to the tmux server.
 

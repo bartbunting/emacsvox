@@ -26,10 +26,11 @@ Start here to [[*Work with files and directories][work with files]], [[*Document
 question while reading, see [[*Answer a prompt and return to your work][Answer a prompt and return to your work]].
 
 For a longer session in one application, go directly to [[*Notmuch Mail][Notmuch Mail]],
-[[*Agent Shell][Agent Shell]], [[*Speech Access To EAT][EAT]], [[info:emacsvox#Ghostel Terminal Access][Ghostel]] or [[*Term Terminal Access][Term]]. Each guide explains what you hear
-as you work and how to recover your place. For other integrations, look up
-the module in the [[info:emacsvox-reference#Emacsvox Commands And Options][Emacsvox Reference Manual]] and use the application's
-own help for its editing commands.
+[[*Agent Shell][Agent Shell]], [[*Terminal Speech][Terminal Speech]] for EAT and Ghostel, or [[*Term Terminal Access][Term]]. Each guide
+explains what you hear as you work and how to recover your place.
+For other integrations, look up the module in the
+[[info:emacsvox-reference#Emacsvox Commands And Options][Emacsvox Reference Manual]] and use the application's own help for
+its editing commands.
 
 Earlier surveys of W3, Dismal, and scanner/OCR setup remain in the
 [[info:emacsvox-heritage#Emacs Packages][Historical Application Survey]] in /Emacspeak Heritage/. They describe their
@@ -1173,10 +1174,10 @@ shared reader retains its own title and speaking preferences.
 :END:
 
 Use ~M-x shell~ for ordinary line-oriented shell commands. For a full
-terminal, [[*Speech Access To EAT][EAT]] and [[info:emacsvox#Ghostel Terminal Access][Ghostel]] share speech settings and screen review.
-Follow the guide for the terminal you use to check which keys reach
-the program. Emacs also includes [[*Term Terminal Access][Term]], with its own input and review
-commands.
+terminal, see [[*Terminal Speech][Terminal Speech]] to review command output, follow a
+full-screen program or work in tmux or GNU Screen. For setup and
+the keys that reach the program, choose [[*Speech Access To EAT][EAT]] or [[*Speech access to Ghostel][Ghostel]]. Emacs also
+includes [[*Term Terminal Access][Term]], with its own input and review commands.
 
 In Shell/comint, ~C-e S~ opens focused speech settings. ~s~ toggles automatic
 output speech and ~b~ toggles background monitoring. Background reading needs

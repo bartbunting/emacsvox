@@ -603,7 +603,7 @@ to check which rows reach speech. Preserve the [[file:evidence/eat-audit.org::*R
   seconds. With All lines in order, collect up to 256 lines and
   32,000 characters per burst. Bound collection at the source and
   retain omission notices.
-- Use a separate [[file:manual/chapters/eat.org::*Read output and follow progress][progress preference]] for percentages, including
+- Use a separate [[file:manual/chapters/terminal-speech.org::*Read output and follow progress][progress preference]] for percentages, including
   those on recognised bars. Collectors supply visible rows. Only
   the adapter needs to interpret a terminal's program reports.
   The [[file:../lisp/terminal/output/emacsvox-terminal-program.el][shared reader]] resolves the active task and decides when the
@@ -737,7 +737,7 @@ emulator names for code specific to the package.
   catch input, scheduling or presentation errors. Include false
   matches, protected input, inactive panes, concealed cells and
   paste echoes. Inspect results, automatic submissions and diagnostics
-  separately. Preserve [[file:manual/chapters/eat.org::*Passwords And Sensitive Content][the limits on sensitive content]].
+  separately. Preserve [[file:manual/chapters/terminal-speech.org::*Protect sensitive terminal text][the limits on sensitive content]].
 - Run =make integration-test= and =make graphical-integration-test=
   from source. After compiling repeat both with
   =EMACSVOX_EAT_TEST_LOAD= set to =compiled=. Check the installed

@@ -4,7 +4,7 @@
 
 * What was checked
 
-The [[file:../manual/chapters/eat.org::*Use GNU Screen prompts, lists and help][EAT guide]] gives the everyday keys. The [[file:../eat-interaction-design.org::*Follow controls in a GNU Screen region][interaction design]] explains
+The [[file:../manual/chapters/terminal-speech.org::*Use GNU Screen prompts, lists and help][terminal speech guide]] gives the everyday keys. The [[file:../eat-interaction-design.org::*Follow controls in a GNU Screen region][interaction design]] explains
 when the [[file:../../lisp/terminal/mux/emacsvox-terminal-gnu-screen.el][Screen reader]] follows a question, field, list or page in place
 of the application in a region.
 

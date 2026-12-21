@@ -200,15 +200,15 @@ use [[*Terms used in this manual][Terms used in this manual]].
 - [[info:emacsvox#Notmuch Speech And Privacy][Limit the mail details spoken automatically]]: choose fields, bounds, and
   completion feedback. Explicit full-detail reading bypasses automatic bounds.
 - [[notmuch-reply-tree][Hear who replied to whom in a mail thread]] and fold a branch in Notmuch Tree.
-- [[info:emacsvox#EAT Terminal Completion][Hear a terminal's completion candidates]]: keep terminal-side completion
-  separate from Emacs completion and inspect retained candidates when needed.
-- [[info:emacsvox#Ghostel Terminal Access][Start a Ghostel terminal]] and send a literal Control-e to the shell.
-- [[info:emacsvox#EAT Screen Review][Review terminal output without sending input]] in a frozen copy of an
-  EAT or Ghostel screen. [[info:emacsvox#Reviewing The Term Screen][Term review]] uses the live buffer.
+- [[info:emacsvox#Terminal Speech][Try terminal speech]] in [[info:emacsvox#EAT Terminal Access][EAT]] or [[info:emacsvox#Ghostel Terminal Access][Ghostel]] and check which keys go to the shell.
+- [[info:emacsvox#EAT Terminal Completion][Hear a terminal's completion candidates]] and check where ~TAB~ goes.
+- [[info:emacsvox#Terminal Command Output][Repeat a shell reply or search earlier output]] in the current shell or pane.
+- [[info:emacsvox#Frozen Terminal Review][Read a frozen copy of the screen]] in EAT or Ghostel.
+  [[info:emacsvox#Reviewing The Term Screen][Term review]] uses the live buffer.
+- [[info:emacsvox#Terminal Multiplexers][Identify the active window or pane]] in tmux or GNU Screen.
 - [[info:emacsvox#Nano in EAT][Edit with GNU nano in a terminal]] and check the file name before saving.
 - [[info:emacsvox#Vim in EAT][Edit a file with Vim in a terminal]], locally or over SSH.
-- [[info:emacsvox#EAT Passwords And Privacy][Enter a terminal password safely]]: use EAT's protected input operation and
-  understand why ordinary no-echo input is not the same boundary.
+- [[info:emacsvox#Terminal Privacy][Check where a terminal password will go]] and what speech can reveal.
 - [[info:emacsvox#Reading Agent Responses][Read the last completed agent response in full]] without moving point
   or changing automatic speech. To revisit an earlier answer,
   [[info:emacsvox#Agent Shell Transcript Navigation][move between responses in the transcript]].

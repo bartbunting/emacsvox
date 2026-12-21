@@ -1,7 +1,7 @@
 * Speech access to Ghostel
 :PROPERTIES:
 :TEXINFO_NODE_NAME: Ghostel Terminal Access
-:DESCRIPTION: Start Ghostel, follow progress and use the shared terminal review commands.
+:DESCRIPTION: Start Ghostel, send keys and follow reports from the terminal program.
 :END:
 
 #+cindex: Ghostel terminal emulator
@@ -10,12 +10,12 @@
 #+kindex: C-e q (Ghostel review)
 #+kindex: C-e S (Ghostel settings)
 
-Ghostel runs a terminal in an Emacs buffer. Choose it when you want
-a native terminal renderer with the same screen review, application
-profiles and speech settings as [[info:emacsvox#EAT Terminal Access][EAT]]. You can use either package
-on its own or keep both open.
+Ghostel runs a terminal in an Emacs buffer using a native module.
+Try the first command in [[*Terminal Speech][Terminal Speech]]. Follow that guide to
+[[*Read and search recent shell output][review shell replies]], [[*Explicit Review Commands][inspect the screen]] or [[*Verbosity And Background Monitoring][adjust speech]].
+It also covers [[*Full-screen Applications And Limitations][full-screen applications]] and [[*Hear a shell inside tmux or GNU Screen][tmux and GNU Screen]].
 
-** Start a terminal and check speech
+** Start Ghostel and check shell integration
 :PROPERTIES:
 :TEXINFO_NODE: no
 :END:
@@ -27,35 +27,36 @@ a prebuilt module with ~d~, compile one with Zig using ~c~, or skip
 installation with ~s~. If you skip, install the module before starting
 a terminal. See the [[https://dakra.github.io/ghostel/][Ghostel manual]] for supported systems and setup.
 
-With the default speech settings, try the following in a local Bash
-shell.
-
-1. Type =echo hello= and press ~RET~. Listen for the reply and then
-   your shell prompt.
-2. Type =clear= and press ~RET~. You should hear the prompt again.
-   Press ~C-e q p~ to repeat the last prompt marked by the shell.
-3. Press Up to hear the previous command and Down to return to
-   empty input. Press ~C-e q l~ to check the terminal cursor row.
-
-Ghostel can mark prompts, input and command results in Bash, Zsh,
-Fish and Nushell. Emacsvox uses those marks to separate your command
-from its reply. It announces a failure when the shell reports both
-the start of a command and a failed result. In a remote shell or
-inside a multiplexer those marks may be missing. Speech then depends
-on what Emacsvox can recognise on the screen.
+In Bash, Zsh, Fish and Nushell, Ghostel can mark prompts, input and
+command results. Emacsvox uses those marks to separate your command
+from its reply. Remote shells and multiplexers can omit the marks.
+See [[info:emacsvox#Terminal Command Status][prompts and command status]] for what you can hear in each case.
 
 ** Send keys or edit a draft
 :PROPERTIES:
-:TEXINFO_NODE: no
+:TEXINFO_NODE_NAME: Ghostel Input Modes
+:DESCRIPTION: Send a reserved key, compose a line and return to the live prompt.
 :END:
 
 #+kindex: C-q C-e (Ghostel)
 #+kindex: C-c C-j (Ghostel)
+#+kindex: C-y (Ghostel)
+#+kindex: C-c C-l (Ghostel)
+#+kindex: C-c M-d (Ghostel)
+#+kindex: C-c C-e (Ghostel)
+#+kindex: C-c C-t (Ghostel)
 
 Ghostel starts in semi-character mode by default. Most keys,
 including ~TAB~ and the arrows, go to the terminal. Emacsvox keeps
 ~C-e~ as the speech prefix. Press ~C-q C-e~ to send a literal Control-e
-to the shell. Use ~C-c C-c~ to interrupt a running command.
+to the shell. Use ~C-c C-c~ to interrupt a running command. With
+Ghostel's default bindings, ~C-g~ and the function keys go directly
+to the program. To send Control-Space, press ~C-q C-@~.
+
+In semi-character mode, ~C-y~ or Shift-Insert pastes the latest kill.
+Press ~M-y~ immediately afterwards to replace it with an earlier one.
+With foreground speech on, listen for “Pasted terminal input”.
+Check [[info:emacsvox#Terminal Privacy][terminal privacy and paste echoes]] before pasting sensitive text.
 
 Press ~C-c M-d~ for character mode when an application needs more
 keys. The speech prefix still works. Press ~M-RET~ to return to
@@ -80,23 +81,20 @@ while the terminal has focus.
 
 ** Follow progress and requests for input
 :PROPERTIES:
-:TEXINFO_NODE: no
+:TEXINFO_NODE_NAME: Ghostel Reports
+:DESCRIPTION: Check a task report or a request for input when the screen stays the same.
 :END:
 
 #+cindex: progress, Ghostel
 #+cindex: requests for input, Ghostel
 #+kindex: C-e q t (Ghostel)
 
-Ghostel and EAT share the same [[info:emacsvox#EAT Automatic Feedback][progress feedback]]. Both can read
-percentages from a changing line or a progress bar. With foreground
-speech on at normal or verbose detail, you hear milestones by default.
-Press ~C-e S g~ to change how often you hear updates.
-
-Some programs also report directly to Ghostel, even when the screen
-stays the same. For example, a long =cargo build= can report
-percentages. When a program both prints and reports a percentage,
-Emacsvox reads it once. An explicit result gives “Task completed”
-or “Task failed”. Clearing the progress bar alone stays silent.
+Some programs report progress directly to Ghostel even when the
+screen stays the same. For example, a long =cargo build= can report
+percentages. Press ~C-e S g~ to choose how often to hear [[info:emacsvox#Terminal Running Output][progress updates]].
+When a program both prints and reports a percentage, Emacsvox reads
+it once. An explicit result gives “Task completed” or “Task failed”.
+Clearing the progress bar alone stays silent.
 
 When a program needs you, listen for a short cue and the reason,
 such as “Permission requested”. If the question appears on screen
@@ -106,70 +104,49 @@ paused”, press ~C-e q l~ to check the cursor row for instructions.
 
 Press ~C-e q t~ for the latest percentage, question or status, including
 the program's own message. “Working” means there is no percentage yet.
-This key sends nothing to the program. In [[info:emacsvox#EAT Screen Review][frozen review]], press ~t~
+This key sends nothing to the program. In [[info:emacsvox#Frozen Terminal Review][frozen review]], press ~t~
 to hear the report captured when you opened the copy. If speech
 logging includes text, it can record the message you review.
 
-Press ~C-e q m~ to toggle [[info:emacsvox#EAT Feedback Preferences][background monitoring]]. When it is on,
+Press ~C-e q m~ to toggle [[*Verbosity And Background Monitoring][background monitoring]]. When it is on,
 a request or result can give a cue while you work in another buffer.
 When you return, you hear the unread count. Press ~C-e q t~ for details.
 Percentage reports alone give no background cue.
 
 Inside tmux or GNU Screen, the multiplexer can filter out direct
-reports. Leave alternate-screen output on Automatic in a recognised
+reports. Leave [[info:emacsvox#Terminal Multiplexer Settings][alternate-screen output]] on Automatic in a recognised
 window. You can still hear visible percentages and questions in the
 active pane. A program that sends only a filtered report can stay quiet.
 
-** Review output and work in a pane
+** Check a redraw and browse scrollback
 :PROPERTIES:
-:TEXINFO_NODE: no
+:TEXINFO_NODE_NAME: Ghostel Display
+:DESCRIPTION: Identify an unfinished redraw and find earlier lines in copy mode.
 :END:
-
-Try =less /etc/services= in a semi-character terminal on GNU/Linux.
-When Emacsvox recognises the pager, it reads the visible page.
-Press ~RET~ for one more line, ~SPC~ for the next page or ~q~ to quit.
-Press ~C-e q b~ to hear the active page, pane or question again.
-
-Run =top= on GNU/Linux to hear the task counts and first visible
-process. Press Down to scroll by one row and hear the process now at
-the top. Right and Left scroll sideways and announce the first visible
-column. Up and Down keep reading the visible fields. In =htop=,
-Up and Down move a highlight and you hear the selected process.
-Both programs stay quiet during automatic refreshes.
-Press ~C-e q b~ for the visible command and figures or ~q~ to quit.
-
-In tmux, split with ~C-b "~ (double quote) and move to the next pane
-with ~C-b o~. Listen for the position and window name. Press ~C-e q w~
-to check the layout and the selected pane. Recognition depends on
-visible borders and status information. GNU Screen needs a visible
-caption for reliable window identification. See
-[[info:emacsvox#EAT Full-screen Applications][full-screen applications]] for the shared
-multiplexer controls and the Automatic, Terminal, Vim and Nano
-profiles on ~C-e q a~.
 
 If speech misses something, press ~C-e q e~. “Waiting for redraw”
 means Ghostel has an update to finish. Until then, ~C-e q l~ reads
 the cursor row from the last complete screen. If the first screen
 is still being drawn, Emacsvox says so. Use ~C-e q r~ to read a
-frozen copy and ~q~ to return. See [[info:emacsvox#EAT Screen Review][terminal screen review]] for
-more commands and help interpreting the last speech decision.
+frozen copy and ~q~ to return.
 
-Ghostel can combine several updates into one redraw or defer drawing
-a hidden buffer. Automatic speech can miss text that has already
-scrolled away. For older output, press ~C-c C-t~ in semi-character
-mode to enter Ghostel's copy mode and browse scrollback. Press
-~C-c C-j~ to resume.
+For an earlier reply, try [[info:emacsvox#Terminal Command Output][command output review]]. Ghostel can combine
+updates or defer drawing a hidden buffer. If a line scrolled away
+before Emacsvox could identify it, use Ghostel's scrollback. From
+semi-character mode you have two ways to browse it.
 
-** Adjust speech and protect sensitive text
+- Press ~C-c C-e~ for Emacs mode. New output can still arrive. Move
+  away from the terminal cursor to stop following it.
+- Press ~C-c C-t~ for copy mode. Ghostel pauses updates to the display
+  while you search or select text.
+
+Press ~C-c C-j~ to return to semi-character mode.
+
+** Check where a password will go
 :PROPERTIES:
-:TEXINFO_NODE: no
+:TEXINFO_NODE_NAME: Ghostel Privacy
+:DESCRIPTION: Check the password prompt and the limits of concealed text.
 :END:
-
-Press ~C-e S~ to open the EAT and Ghostel settings for this terminal.
-For example, press ~p~ to choose prompt feedback or ~r~ to choose
-how to hear output while a command runs. Use ~w~ only if you want to
-[[info:emacsvox#EAT Feedback Preferences][save the shared defaults]] for both packages. To pause automatic
-interpretation temporarily, press ~C-e q z~. Press it again to resume.
 
 When Ghostel detects a password request, its default handler asks for
 the password in the Emacs minibuffer. If you have set
@@ -178,11 +155,13 @@ terminal. With foreground speech on, you hear “Protected input
 requested” when Ghostel confirms the request. Check where input
 will go before typing.
 
-Emacsvox skips the protected row when reading the reply. If the
-program prints the value, you can still encounter it in screen
-review or scrollback.
+Emacsvox clears recent results and closes the review buffers when
+it detects protected input. It skips the protected row when reading
+the reply. If the program prints the value, you can still encounter
+it in screen review or scrollback.
 
 Some programs send text to the terminal and ask the renderer to
 conceal it. Ghostel 0.69.0 can display that text as ordinary characters.
-Emacsvox can then speak it, and speech logs that record text can
-retain it. Use a protected password prompt for secrets.
+Emacsvox can then speak it. Even with automatic speech off, the
+text can remain in command output review. Use a protected password
+prompt for secrets. Check [[info:emacsvox#Terminal Privacy][what speech and its logs can reveal]].
