@@ -30,6 +30,8 @@ combines visible percentages and questions with direct program
 reports and shell results.
 The [[file:evidence/terminal-modularisation.org::*Three terminal adapters][three terminal comparison]] adds a test-only Vterm adapter
 and a sample reader. Normal Vterm speech is unchanged.
+The [[file:evidence/terminal-modularisation.org::*Following a terminal interaction][follow-up comparison]] covers cancellation, speech decisions, output,
+multiplexers, profile choices and Vim.
 Listening is still open.
 
 The design below records the starting point, intended boundaries and
@@ -50,6 +52,7 @@ Under =lisp/terminal/=, start with the responsibility you need.
   =input/=. See [[*Attaching a terminal][attaching a terminal]] for the operations each adapter supplies.
 - For the foreground buffer, process, timers and lifetime of an
   interaction, see =core/=. The [[file:../lisp/terminal/core/emacsvox-terminal-session.el][session]] provides the adapter interface.
+  The [[file:../lisp/terminal/core/emacsvox-terminal-transition.el][transition library]] decides what survives a change of context.
 - For visible rows, selection, styles and changes, see =screen/=.
   For the active window, pane or control in tmux or GNU Screen, see
   =mux/=. The [[file:../lisp/terminal/mux/emacsvox-terminal-layout.el][layout]] identifies the panes. [[file:../lisp/terminal/mux/emacsvox-terminal-navigation.el][Navigation]] describes a move.
@@ -57,8 +60,8 @@ Under =lisp/terminal/=, start with the responsibility you need.
   =output/=. Both adapters use the same [[file:../lisp/terminal/output/emacsvox-terminal-render.el][output collector]].
 - For an application, look in =readers/= or =readers/editors/=.
   For example, change what counts as a page in the [[file:../lisp/terminal/readers/emacsvox-terminal-pager.el][pager]] and its
-  [[file:../test/terminal/readers/emacsvox-terminal-reader-tests.el][display tests]]. The [[file:../lisp/terminal/interaction/emacsvox-terminal-registry.el][registry]] connects readers to =interaction/=,
-  which tracks pending actions and decides what to announce.
+  [[file:../test/terminal/readers/emacsvox-terminal-reader-tests.el][display tests]]. Register it in the [[file:../lisp/terminal/interaction/emacsvox-terminal-catalogue.el][catalogue]]. The [[file:../lisp/terminal/interaction/emacsvox-terminal-registry.el][registry]] loads
+  the operations used by =interaction/= to track pending actions.
 - For speech delivery and the most recent result, see =speech/=.
   For a request to inspect that result, see =review/=. The [[file:../lisp/terminal/review/emacsvox-terminal-review-mode.el][frozen view]]
   keeps the screen, active area and [[file:../lisp/terminal/review/emacsvox-terminal-explanation.el][explanation]] from the same update.
@@ -135,7 +138,7 @@ first reliable screen after a gap as a fresh baseline.
 EAT can track inserted text with markers. For a terminal that replaces
 rows, set =:replaces-rows= and call =emacsvox-terminal--observe-redraw=
 before =emacsvox-terminal--update=. Pass the cursor position, width,
-alternate screen state and any shell marks. The [[file:../lisp/terminal/output/emacsvox-terminal-render.el][output collector]]
+alternate screen state and any shell marks. The [[file:../lisp/terminal/output/emacsvox-terminal-redraw.el][redraw reader]]
 verifies the text before a saved boundary if the marker moved back.
 It releases the boundary when entering an application screen. A later
 repaint in a pane must preserve any pending shell reply.
@@ -172,7 +175,7 @@ Screen sessions to check timing, key bindings and focus.
 
 Start with a small, synthetic display and a key. Specify what confirms
 success, what leaves the action pending and what should stay quiet.
-Choose an existing family in the [[file:../lisp/terminal/interaction/emacsvox-terminal-registry.el][private reader table]].
+Choose an existing family in the [[file:../lisp/terminal/interaction/emacsvox-terminal-catalogue.el][private reader catalogue]].
 
 - A *control* follows a selection. The [[file:../lisp/terminal/readers/emacsvox-terminal-process-viewer.el][process list]] uses =:observe=
   to identify a highlighted row, =:key= to classify navigation and
@@ -234,10 +237,16 @@ for review regardless of speech logging settings. Keep the reason for
 
 The [[file:../test/terminal/readers/emacsvox-terminal-sample.el][sample list reader]] and its [[file:../test/terminal/emacsvox-terminal-scenarios.el][registration and key replay]] give a
 complete example of a control. Start with its four functions. Register
-the callbacks and their =:library= together in the reader table. The
-table loads controls and selective readers. For a profile, give
+the callbacks and their =:library= together in the catalogue. The
+registry loads controls and selective readers. For a profile, give
 =:library= the interpreter and =:display-library= the detector if it
 can load independently. This keeps editor commands out of detection.
+
+Give a profile a =:name=, an unused letter or digit as its =:menu-key=
+and a short explanation of its effect in =:menu-help=. Keep the
+existing keys for Terminal, Vim, Automatic and Nano. The profile
+menu and settings search read the catalogue without loading any
+editors. Changing the order of recognition leaves the keys intact.
 
 Add the library and prerequisites to the [[file:../lisp/Makefile][Lisp build]]. The [[file:../test/terminal/adapters/eat/emacsvox-eat-test-support.el][test loader]]
 uses the same inventory for source and compiled runs. The [[file:../test/terminal/emacsvox-terminal-boundary-tests.el][boundary tests]]
@@ -343,6 +352,11 @@ Titles help name a destination but can change while the pane stays put.
 Route delivered keys through the [[file:../lisp/terminal/mux/emacsvox-terminal-mux.el][multiplexer reader]]. It identifies
 the level that received the prefix and asks the tmux or GNU Screen
 reader about forwarded keys, prompts, menus, copy modes and notices.
+The [[file:../lisp/terminal/mux/emacsvox-terminal-multiplexers.el][multiplexer table]] pairs each prefix with a reader, its operations
+and its explanation codes. Only a reader marked =:passive= can claim
+a display without a request or an existing control. The [[file:../lisp/terminal/mux/emacsvox-terminal-layout.el][layout reader]]
+still needs evidence of the program's borders and status area.
+
 Keep the pending request and its deadline in the interaction library.
 Only one path should submit feedback for a given action. A control
 can cover the application temporarily. Save enough geometry to
@@ -431,6 +445,12 @@ error or question can still be heard. If it replaces the activity,
 end its wait and handle the replacement on the same update.
 
 ** 5. Choose and present the feedback
+
+The [[file:../lisp/terminal/interaction/emacsvox-terminal-decision.el][decision code]] chooses a response kind, a fixed reason and any
+value needed for immediate [[file:../lisp/terminal/speech/emacsvox-terminal-delivery.el][delivery]]. For example, once it chooses
+to read a prompt, delivery uses that choice even if a preference
+changes. Keep the reason for ~C-e q e~. Leave the text out of the
+decision history. A reader can supply several results in order.
 
 Apply foreground eligibility, verbosity, editing, output and prompt
 preferences to each result. Keep editing and output independently
@@ -568,17 +588,15 @@ last confirmed group in the same active area. Reject a repaint when
 continuity is lost. A single screen difference cannot replace the
 main-screen collector.
 
-The [[file:../lisp/terminal/output/emacsvox-terminal-render.el][collector]] owns the position up to which it has processed output.
-The [[file:../lisp/terminal/output/emacsvox-terminal-marked-prompt.el][prompt]], [[file:../lisp/terminal/input/emacsvox-terminal-paste.el][paste]] and [[file:../lisp/terminal/output/emacsvox-terminal-progress.el][progress]] libraries examine the rendered buffer and report
-the ranges they recognise. Only the collector can advance or revisit
-its position. Test the [[file:../test/terminal/output/emacsvox-terminal-observer-tests.el][observations]] on buffer edits, then replay them
-together to check which rows reach speech.
+The [[file:../lisp/terminal/output/emacsvox-terminal-render.el][collector]] coordinates four jobs. The [[file:../lisp/terminal/output/emacsvox-terminal-frontier.el][frontier]] owns the position
+up to which output has been processed. [[file:../lisp/terminal/output/emacsvox-terminal-redraw.el][Redraw recovery]] verifies
+that position when a terminal replaces rows. The [[file:../lisp/terminal/output/emacsvox-terminal-partial.el][partial line reader]]
+joins wrapped fragments and previews an unfinished field. The
+[[file:../lisp/terminal/output/emacsvox-terminal-lines.el][completed line reader]] applies the line and character limits.
 
-Both sources should report completed lines, any unfinished field,
-known prompt boundaries, evidence of a replaced progress bar and
-omissions. Keep marker tracking in EAT. Separate the rules for progress
-redraws, interactive questions and returning prompts from the choice
-of how much to say. Preserve the [[file:evidence/eat-audit.org::*Running commands][running output checks]].
+The [[file:../lisp/terminal/output/emacsvox-terminal-marked-prompt.el][prompt]], [[file:../lisp/terminal/input/emacsvox-terminal-paste.el][paste]] and [[file:../lisp/terminal/output/emacsvox-terminal-progress.el][progress]] libraries report the ranges they recognise.
+Test the [[file:../test/terminal/output/emacsvox-terminal-observer-tests.el][observations]] on buffer edits, then replay them together
+to check which rows reach speech. Preserve the [[file:evidence/eat-audit.org::*Running commands][running output checks]].
 
 - Keep Short groups as the default, up to eight lines and 1,000
   characters per burst. Latest line samples at most once every 1.5
@@ -751,8 +769,9 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
 - *Session* owns the buffer's =emacsvox-terminal--adapter=. Use its
   accessors for terminal operations and optional capabilities.
 - *Process* starts and finishes a generation and confirms the process
-  responsible for it. The *commands* library applies preference changes
-  and cancels pending feedback when you pause automatic interpretation.
+  responsible for it. The *commands* library applies preference changes.
+  *Transition* owns =feedback-origin= and coordinates cancellation on
+  pause, focus loss, a change of pane or entry to protected input.
 - *Capture* publishes =outer-screen= and =screen-snapshot= together
   after layout and control resolution. Use =retained-view= for the
   active pane or control and =retained-display= for the full grid.
@@ -767,13 +786,17 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
 - *Editor* asks Clock to arm or cancel the active profile's expiry and
   optional quiet check. Each profile holds its own input evidence.
   Nano owns =nano-input=, the comparison screen, keys and deadline.
-  Vim keeps its modes, command sequence, selection and ruler evidence.
+  The [[file:../lisp/terminal/readers/editors/emacsvox-terminal-vim.el][Vim coordinator]] keeps pending keys, deadlines and feedback order.
+  The [[file:../lisp/terminal/readers/editors/emacsvox-terminal-vim-command.el][command reader]] interprets key sequences. [[file:../lisp/terminal/readers/editors/emacsvox-terminal-vim-motion.el][Motion]] remembers word
+  settings and boundaries, [[file:../lisp/terminal/readers/editors/emacsvox-terminal-vim-edit.el][editing]] remembers Visual selections and
+  [[file:../lisp/terminal/readers/editors/emacsvox-terminal-vim-window.el][window navigation]] remembers tab order. Cancelling a command keeps
+  that evidence. Leaving Vim clears it.
 - *Editing* owns =recent-navigation-intent=, =pending-navigation-intent=,
   =recent-input=, =input-start-row=, =input-row-offset=,
   =input-row-anchor= and =alternate-multiline-input-p=.
-- *Rendered output collection* owns =output-frontier=, =output-skip-row-p=,
-  =emacsvox-terminal--redraw-boundary=, =submitted-menu= and the
-  unfinished and completed output.
+- *Frontier* owns =output-frontier=, =output-skip-row-p=, =redraw-boundary=
+  and =submitted-menu=. *Partial* owns =output-partial= and =unfinished-output=.
+  *Lines* owns =pending-lines=, including the counts and latest row.
 - *Marked prompt tracking* owns =prompt-ranges=, =pending-prompt=,
   =prompt-eligible-p= and the last prompt identity. *Paste* owns
   =paste-echo=, =paste-ended-at= and =submitted-paste=. Each library
@@ -789,10 +812,11 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   through the matching shell return.
 - *Shell* owns =alternate-submission= for replies. A page turn
   has a separate action and cannot consume a pending shell reply.
-- *Registry* lists the readers, their operations and optional deferred
-  libraries. *Activity* attaches the reader's field to the active view, applies
-  the decision to open or cancel an action and confirms reader-specific
-  results. A recognised control still owns input when speech is off.
+- *Catalogue* lists readers, operations, libraries and profile choices.
+  *Registry* resolves callbacks. *Activity* attaches the reader's field
+  to the active view, applies the decision to open or cancel an action
+  and confirms reader-specific results. A recognised control still
+  owns input when speech is off.
 - *Lifecycle* keeps no buffer state. It returns the caller, the start
   of a continuous selection and any evidence for a return. If a
   resize hides the footer, a short-lived =:reader-hint=

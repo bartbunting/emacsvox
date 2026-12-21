@@ -738,6 +738,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-activity:: Follow terminal application actions.
 * emacsvox-terminal-area:: Identify a terminal application area.
 * emacsvox-terminal-capture:: Capture and retain terminal displays.
+* emacsvox-terminal-catalogue:: Terminal reader and profile catalogue.
 * emacsvox-terminal-clock:: Schedule checks for one terminal and frame.
 * emacsvox-terminal-commands:: Control automatic terminal speech.
 * emacsvox-terminal-comparison:: Compare terminal snapshots.
@@ -745,6 +746,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-coverage:: Identify content left behind by a terminal control.
 * emacsvox-terminal-decision:: Choose feedback for settled terminal changes.
 * emacsvox-terminal-deletion:: Verify terminal deletions.
+* emacsvox-terminal-delivery:: Deliver terminal speech decisions.
 * emacsvox-terminal-dialogue:: Read focused controls in terminal dialogues.
 * emacsvox-terminal-editing:: Track terminal edits and navigation.
 * emacsvox-terminal-editor:: Present ordered editor results.
@@ -753,22 +755,26 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-feedback:: Retain terminal results for review.
 * emacsvox-terminal-finder:: Read the current finder selection.
 * emacsvox-terminal-focus:: Terminal focus and navigation feedback.
+* emacsvox-terminal-frontier:: Track the terminal output boundary.
 * emacsvox-terminal-git-patch:: Read Git staging decisions.
 * emacsvox-terminal-gnu-screen:: Follow GNU Screen controls.
 * emacsvox-terminal-input:: Associate delivered keys with terminal feedback.
 * emacsvox-terminal-interaction:: Coordinate terminal interactions.
 * emacsvox-terminal-layout:: Identify terminal panes and regions.
 * emacsvox-terminal-lifecycle:: Follow applications across terminal redraws.
+* emacsvox-terminal-lines:: Account for completed terminal lines.
 * emacsvox-terminal-marked-prompt:: Track shell prompt marks.
 * emacsvox-terminal-midnight-commander:: Read Midnight Commander.
 * emacsvox-terminal-midnight-commander-dialogue:: Read Midnight Commander controls.
 * emacsvox-terminal-mixer:: Read the selected mixer control.
+* emacsvox-terminal-multiplexers:: Terminal multiplexer readers.
 * emacsvox-terminal-mux:: Resolve nested terminal controls.
 * emacsvox-terminal-nano:: Interpret GNU nano input and visible results.
 * emacsvox-terminal-nano-display:: Recognise visible GNU nano screens.
 * emacsvox-terminal-navigation:: Describe terminal window and pane changes.
 * emacsvox-terminal-output:: Terminal output limits and speech text.
 * emacsvox-terminal-pager:: Recognise pager documents and movement.
+* emacsvox-terminal-partial:: Assemble wrapped and unfinished terminal rows.
 * emacsvox-terminal-paste:: Recognise multiline input in rendered terminal cells.
 * emacsvox-terminal-presentation:: Terminal status and output presentation.
 * emacsvox-terminal-process:: Own terminal process generations.
@@ -777,6 +783,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-progress:: Recognise progress in rendered terminal rows.
 * emacsvox-terminal-prompt:: Recognise visible terminal prompts.
 * emacsvox-terminal-question:: Terminal questions and answer boundaries.
+* emacsvox-terminal-redraw:: Recover output after terminal repaints.
 * emacsvox-terminal-registry:: Register terminal readers and editor profiles.
 * emacsvox-terminal-render:: Collect output across appends and repaints.
 * emacsvox-terminal-repl:: Interactive Python and psql.
@@ -788,8 +795,13 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-shell:: Shell prompts and visible replies.
 * emacsvox-terminal-snapshot:: Read terminal snapshot cells.
 * emacsvox-terminal-tmux:: Follow tmux controls.
+* emacsvox-terminal-transition:: Handle changes of terminal context.
 * emacsvox-terminal-vim:: Interpret Vim commands and display changes.
+* emacsvox-terminal-vim-command:: Recognise Vim commands and completions.
 * emacsvox-terminal-vim-display:: Read visible Vim windows and status.
+* emacsvox-terminal-vim-edit:: Interpret Vim edits and Visual selections.
+* emacsvox-terminal-vim-motion:: Track Vim words, folds, search and movement.
+* emacsvox-terminal-vim-window:: Identify Vim windows and destinations.
 * emacsvox-tetris:: Tetris.
 * emacsvox-texinfo:: Speech enable texinfo.
 * emacsvox-text-tree:: Recognize text trees for speech.
@@ -8726,11 +8738,3 @@ appropriately named hook functions.
      In addition to any hooks its parent mode ‘special-mode’ might have
      run, this mode runs the hook ‘emacsvox-screen-saver-mode-hook’, as the
      final or penultimate step during initialization.
-
-
-File: emacsvox-reference.info,  Node: emacsvox-deadgrep,  Next: emacsvox-debugger,  Prev: emacsvox-dbus,  Up: Emacsvox Commands And Options
-
-2.118 emacsvox-deadgrep
-=======================
-
-DEADGREP == Front-end to ripgrep.

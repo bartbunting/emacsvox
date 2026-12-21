@@ -77,7 +77,7 @@ shared code owns scheduling and speech. Static checks cannot prove
 ownership of indirect mutations. Replays check cancellation and
 stale callbacks at runtime.
 
-Reader operations live in the [[file:../../lisp/terminal/interaction/emacsvox-terminal-registry.el][private table]]. A change to what counts
+Reader operations live in the [[file:../../lisp/terminal/interaction/emacsvox-terminal-catalogue.el][private catalogue]]. A change to what counts
 as a page belongs in the pager and its tests. Start a new interaction
 with a positive example, a false match and an interrupted redraw in
 the [[file:../../test/terminal/readers/emacsvox-terminal-reader-tests.el][standalone tests]]. Then verify actual input, speech, silence, cues
@@ -701,7 +701,7 @@ remains its caller.
 The [[file:../../lisp/terminal/readers/emacsvox-terminal-midnight-commander.el][file reader]] now uses visible headings, borders and a single
 highlight. The [[file:../../lisp/terminal/readers/emacsvox-terminal-midnight-commander-dialogue.el][dialogue reader]] checks the question and focused
 control before the selection behind them. Both use the screen
-library. One entry in the [[file:../../lisp/terminal/interaction/emacsvox-terminal-registry.el][reader table]] connects these views to
+library. One entry in the [[file:../../lisp/terminal/interaction/emacsvox-terminal-catalogue.el][reader catalogue]] connects these views to
 automatic speech and active review. The [[file:../terminal-modularisation-plan.org::*Adding a reader][control contract]] gained
 three optional behaviours.
 
@@ -1203,6 +1203,111 @@ manager still gave one. The tmux client used =eterm-color= throughout
 this comparison. The adapters supplied the keys and display data.
 Terminal bindings, speech delivery and the [[*Other terminals][cursor visibility issue]]
 still need separate checks.
+
+* Following a terminal interaction
+
+This comparison covers =5c651d961= through =6065f1b71=. It includes
+both adapters and the shared libraries under =lisp/terminal/=. See
+the [[file:../terminal-modularisation-plan.org::*State ownership inventory][state inventory]] for the owners and counting method. Line counts
+include comments and headers.
+
+| Measure | Before | After |
+|---------+--------+-------|
+| Terminal libraries | 66 | 78 |
+| Lines in those libraries | 21,997 | 22,798 |
+| Buffer-local names and options | 144 | 139 |
+| Names assigned in several libraries | 0 | 0 |
+| Lines in the scheduler | 525 | 385 |
+| Lines in the output coordinator | 775 | 239 |
+| Buffer-local variables in that coordinator | 17 | 0 |
+| Lines in the Vim coordinator | 1,223 | 445 |
+
+The extra files make some paths longer to follow. The Vim coordinator
+now calls 50 distinct functions in other libraries, up from 25. Count
+the coordinator and its four new helpers together and the group still
+uses 25 functions from seven other libraries. The same comparison for
+output gives 53 functions from 14 libraries in both versions. The
+[[file:../../lisp/terminal/interaction/emacsvox-terminal-decision.el][decision code]] still draws on 24 libraries. Changes to the order of
+feedback need tests involving more than one kind of result.
+
+Three examples show where to make a change.
+
+- When a prompt is missing, check whether the [[file:../../lisp/terminal/core/emacsvox-terminal-transition.el][change of context]]
+  allowed pending feedback to survive. Then check the [[file:../../lisp/terminal/interaction/emacsvox-terminal-decision.el][selected response]]
+  and its [[file:../../lisp/terminal/speech/emacsvox-terminal-delivery.el][delivery]]. The [[file:../../test/terminal/core/emacsvox-terminal-decision-tests.el][prompt test]] changes the preference between
+  selection and delivery. Speech and ~C-e q e~ agree on the original
+  choice. The next prompt uses the new preference.
+- For a question that wraps while output is arriving, the [[file:../../test/terminal/output/emacsvox-terminal-render-tests.el][collector tests]]
+  check the revised preview, its separate budget and the evidence
+  required to resume after a repaint. The [[file:../../test/terminal/core/emacsvox-terminal-transition-tests.el][interruption tests]] check
+  that reviewing an action still allows later independent output.
+- To add a reader, use the [[file:../../lisp/terminal/mux/emacsvox-terminal-multiplexers.el][multiplexer table]] for window controls or
+  the [[file:../../lisp/terminal/interaction/emacsvox-terminal-catalogue.el][application catalogue]] for a profile. The [[file:../../test/terminal/mux/emacsvox-terminal-mux-tests.el][routing tests]] gave a third
+  multiplexer its own prefix and checked that an unknown owner keeps
+  its view. A [[file:../../test/emacsvox-settings-workflows-tests.el][fifth profile]] appeared in search and in ~C-e q a~ with
+  its own key and Help.
+  Browsing left Automatic selected. The [[file:../../test/terminal/emacsvox-terminal-boundary-tests.el][loading tests]] also check that
+  listing the choices or starting Nano leaves Vim's interpreter unloaded.
+
+** Checking the same interactions
+
+All six changes preserved the recorded sequence for 437 existing
+tests on Emacs 31.0.90. A temporary observer compared 37,201 events
+from 1,106 synthetic replays, including input steps, decisions,
+3,646 speech requests, character and edit feedback, cues and bytes
+sent to the application. The comparison included steps expecting
+silence. Only the synthetic tests and their expectations are kept here.
+
+In fresh graphical sessions, EAT 0.9.4 and Ghostel 0.69.0 each opened
+Vim with a ruler, directly and in the bottom pane of tmux. Moving
+down a line, forward a word and back a line gave the expected text.
+Switching to the shell and back announced the destination profile.
+The first movement still read the line. Quitting restored the terminal
+profile in all four cases. The [[file:../../test/terminal/readers/editors/emacsvox-terminal-vim-tests.el][Vim reset test]] distinguishes cancelling
+one command from leaving the editor.
+
+In the same four shell layouts, =echo hello= read the result and
+prompt once each. After =clear= the prompt was read once. A separate
+comparison covered 30 actions in tmux and GNU Screen, including
+window changes, layout review and cancelling a close question.
+In one run the new tmux window was still named “tmux” when feedback
+started. In another it was already “sh”. All ten title announcements
+matched the status line at the time of submission.
+
+The compiled terminal checks passed on Emacs 30.2 and 31.0.90,
+including 886 EAT, 31 native Ghostel and 25 experimental Vterm tests
+and both EAT and Ghostel startup orders. All 317 graphical settings
+checks passed on both versions with Transient 0.13.3. On Emacs
+31.0.90, 1,488 integration and 37 graphical checks passed, including
+the three EAT checks that require a frame. Desktop audio was
+disconnected. Listening remains open.
+
+** Cost of the six changes
+
+The [[*Cost of a redraw][paired redraw comparison]] was repeated for these builds on Emacs
+31.0.90. Two extra trials checked 100 alternating =j= and =k= movements
+in a two-line Vim display and 100 completed lines from a running
+command. Each step checked the expected speech or silence. The table
+gives median CPU microseconds per event, including the replay driver.
+
+| Event | EAT before | EAT after | Ghostel before | Ghostel after |
+|-------+------------+-----------+----------------+---------------|
+| Type a character | 582 | 589 | 744 | 694 |
+| Move Left | 560 | 542 | 504 | 526 |
+| Type in tmux | 789 | 751 | 799 | 798 |
+| Move Left in tmux | 701 | 703 | 815 | 794 |
+| Quiet tmux status change | 728 | 742 | 581 | 587 |
+| Compare after 1,000 lines | 177 | 169 | 19 | 19 |
+| Compare after 50,000 lines | 174 | 175 | 16 | 17 |
+| Move one line in Vim | 1,052 | 1,055 | 661 | 661 |
+| Read one completed line | 458 | 481 | 574 | 540 |
+
+Each case used 64 pairs of trials. Other tests were running on the
+machine, so compare the differences within pairs. The largest median
+increase was 21 microseconds for quiet tmux status changes in EAT.
+The middle half of those differences ranged from 44 microseconds
+faster to 69 slower. For every case with a median increase, the
+middle half included zero. These runs show no consistent slowdown.
 
 * Timing
 

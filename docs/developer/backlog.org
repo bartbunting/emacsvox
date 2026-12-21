@@ -59,7 +59,7 @@ The [[file:../manual/chapters/aural-presentation.org::*Hear Caps Lock state whil
 ** TODO Consider targeted cancellation of EAT speech already sent to Omnivox
 
 Deferred on 2026-10-05. When the terminal loses focus or you turn off
-automatic speech, the [[file:../../lisp/terminal/core/emacsvox-terminal-scheduler.el][terminal scheduler]] discards pending local feedback.
+automatic speech, the [[file:../../lisp/terminal/core/emacsvox-terminal-transition.el][terminal transition code]] discards pending local feedback.
 Speech already sent to Omnivox may finish.
 
 A possible future extension would cancel queued or active speech belonging to

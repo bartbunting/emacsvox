@@ -406,7 +406,7 @@ recognise a complete result and what ends the interaction. Turning a page
 completes one action. The pager remains active for the next. Keep the
 interface private while testing these choices.
 
-The [[file:../lisp/terminal/interaction/emacsvox-terminal-registry.el][reader table]] connects the [[file:../lisp/terminal/readers/emacsvox-terminal-repl.el][interpreter]], [[file:../lisp/terminal/readers/emacsvox-terminal-pager.el][pager]], [[file:../lisp/terminal/readers/emacsvox-terminal-finder.el][finder]], [[file:../lisp/terminal/readers/emacsvox-terminal-mixer.el][mixer]],
+The [[file:../lisp/terminal/interaction/emacsvox-terminal-catalogue.el][reader catalogue]] connects the [[file:../lisp/terminal/readers/emacsvox-terminal-repl.el][interpreter]], [[file:../lisp/terminal/readers/emacsvox-terminal-pager.el][pager]], [[file:../lisp/terminal/readers/emacsvox-terminal-finder.el][finder]], [[file:../lisp/terminal/readers/emacsvox-terminal-mixer.el][mixer]],
 [[file:../lisp/terminal/readers/emacsvox-terminal-process-viewer.el][process list]], [[file:../lisp/terminal/readers/emacsvox-terminal-midnight-commander.el][file manager]], [[file:../lisp/terminal/readers/emacsvox-terminal-dialogue.el][dialogue]] and [[file:../lisp/terminal/readers/emacsvox-terminal-git-patch.el][Git staging]] readers to the
 same input and review operations. Vim and Nano share the
 [[file:../lisp/terminal/readers/editors/emacsvox-terminal-editor.el][editor driver]]. Each interprets its own keys and prompts.
@@ -420,9 +420,11 @@ spoken. See [[file:terminal-modularisation-plan.org::*Adding a reader][adding a 
 
 The [[file:../lisp/terminal/core/emacsvox-terminal-scheduler.el][scheduler]] collects changes. The [[file:../lisp/terminal/core/emacsvox-terminal-clock.el][timer checks]] reject a callback
 if its timer has been replaced or the frame or its speech endpoint
-has changed. The [[file:../lisp/terminal/interaction/emacsvox-terminal-decision.el][decision code]] orders results for [[file:../lisp/terminal/speech/emacsvox-terminal-presentation.el][presentation]]. The
-[[file:../lisp/terminal/review/emacsvox-terminal-review.el][review commands]] use the same active area. [[file:../lisp/terminal/review/emacsvox-terminal-review-mode.el][Frozen review]] keeps the bounds
-and result captured when you opened it.
+has changed. The [[file:../lisp/terminal/core/emacsvox-terminal-transition.el][transition code]] clears stale actions on a change
+of context. The [[file:../lisp/terminal/interaction/emacsvox-terminal-decision.el][decision code]] chooses the results and their order.
+[[file:../lisp/terminal/speech/emacsvox-terminal-delivery.el][Delivery]] sends them to the [[file:../lisp/terminal/speech/emacsvox-terminal-presentation.el][presenter]] and records the reason for
+~C-e q e~. The [[file:../lisp/terminal/review/emacsvox-terminal-review.el][review commands]] use the same active area. [[file:../lisp/terminal/review/emacsvox-terminal-review-mode.el][Frozen review]]
+keeps the bounds and result captured when you opened it.
 
 To add an interaction, first specify the evidence that distinguishes
 it from a shell prompt or ordinary output. Replay a partial redraw,
