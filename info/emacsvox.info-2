@@ -4920,9 +4920,11 @@ File: emacsvox.info,  Node: EAT Screen Review,  Next: EAT Feedback Preferences, 
 
 Use ‘C-e q’ with the default speech prefix in any EAT input mode.  The
 commands run locally in Emacs.  Review uses the most recent capture of
-the visible screen, with recognised concealed content removed.  Asking
-for a reading can cancel a pending result, such as a page still being
-drawn.  The live display can change as you read.
+the visible screen, with recognised concealed content removed.  The live
+display can change as you read.  Asking for a reading can cancel
+automatic speech for a page still being drawn.  The program keeps
+running.  If a command is already printing, Emacsvox can still read its
+next lines after you review a row.
 
 ‘C-e q l’
      Speak the cursor row from the latest retained screen.
@@ -4989,12 +4991,24 @@ frozen copy, then press ‘q’ to return.
 
    To investigate a silent action, press ‘C-e q e’ before sending
 another key to the terminal.  You hear the profile, layout, activity and
-last speech decision when available.  After ‘clear’ you can check which
-prompt feedback Emacsvox chose.  After ‘<TAB>’ you might hear that
-alternate editing is off or that Automatic needs a recognised window.
-For a recognised window you hear its number and your position in a
-split.  The explanation omits window names and application text.  A
-result selected for speech can still be interrupted before you hear it.
+last speech decision when available.  For a recognised window you hear
+its number and your position in a split.  The explanation omits window
+names and application text.
+
+   After ‘clear’ you can check which prompt feedback Emacsvox chose.
+After ‘<TAB>’ you might hear that alternate editing is off or that
+Automatic needs a recognised window.  If you ask while Emacsvox is still
+waiting for the result, you can hear “Review cancelled a pending
+completion”.  The shell can still complete the word.  “Completion
+unconfirmed at the deadline” means Emacsvox stopped waiting before it
+could identify a result.  Press ‘C-e q l’ to check the cursor row before
+trying again.
+
+   The explanation can also tell you when stopping speech with ‘C-e s’,
+switching panes, resizing the terminal or moving focus cancelled pending
+feedback.  If a question took priority over a percentage, press ‘C-e q
+b’ to hear the question again.  A result selected for speech can still
+be interrupted before you hear it.
 
    If you hear “Display unavailable”, ‘C-e q l’ and ‘C-e q r’ use the
 last complete screen.  A question on that screen may already have
