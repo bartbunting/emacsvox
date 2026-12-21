@@ -184,7 +184,9 @@ Also check =helm=, =marginalia=, =embark=, =popup=.
 Compare selected text and tracked position after rapid commands,
 cancellations, speech restarts and connection loss. Check one and two
 speech connections and engines without playback tracking. Compare
-Recent Feedback with what reached the server.
+Recent Feedback with what reached the server. Listen on two outputs
+for [[file:speech-audit-2.org::*Keeping speech on the starting frame][continuous reading, voice comparisons and replay]], including a
+command on the other frame and a disconnection between sentences.
 
 Recheck changes in =tracked-reading=, =tts-lifecycle=,
 =tts-queue-state=, =tts-speak=, =tts-voice-api=, =omnivox-remote=,

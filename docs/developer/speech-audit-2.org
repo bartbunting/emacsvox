@@ -57,7 +57,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], listen to [[*Helm sources and actions][Helm sources and actions]],
    [[*Reading Consult choices and destinations][Consult previews]], [[*Popup menus][Popup]] filters, [[*Embark results][Embark]] and [[*Marginalia annotations][Marginalia]].
    Compare actual commands with speech plans, voices, sounds, queues
-   and replay. Confirm new announcements, voices, tones, icons and
+   and replay. Check [[*Keeping speech on the starting frame][continuous reading and replay]] on separate outputs.
+   Confirm new announcements, voices, tones, icons and
    rule fields before adding them.
 2. Return to [[*Flashcard checks to finish][Org SRS]] and listen to [[*Orgalist in text and mail][Orgalist]] in drafts.
    Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]], [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the
@@ -5724,6 +5725,28 @@ a reading active with no speech to complete it. The next command then
 stopped unrelated speech. The reader now releases its hooks on those
 paths. A test also checks that text arriving during playback leaves
 point at the end saved when reading began.  (=fabb3d38f=)
+
+** Keeping speech on the starting frame
+
+With a separate speech connection on a frame, =C-e i= could send the
+first sentence there and the second to the desktop. A command on the
+desktop could also stop the wrong worker. Each reading now keeps its
+original connection. Detaching the frame stops that reading. A late
+reply after replacement or reconnection cannot advance point or send
+the next sentence. (=97a73df2c=)
+
+An Omnivox voice comparison could stop after its first sample. Original
+playback in Recent Feedback could stop at its first cue. Replies and
+timeouts now use the connection that began the comparison or replay.
+An expired attachment releases its pending requests without playing
+the next part. (=289ee5edd=)
+
+Checks in graphical Emacs 30 and 31 covered replies during another
+frame's command, interruption and reconnection. With compiled Emacsvox
+on Emacs 31, two local Omnivox workers using eSpeak and silent output
+reported both sentences and both voice samples on the intended worker.
+The frame tests also passed with a local workstation service. Listen
+on two physical outputs to confirm where each part is heard.
 
 ** Errors in playback callbacks
 
