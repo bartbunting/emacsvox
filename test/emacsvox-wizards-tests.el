@@ -267,5 +267,32 @@
           (should (string-search "Apple Pear" (car out)))
           (should-not (string-search "Plum" (car out))))))))
 
+(ert-deftest emacsvox-wizards-end-of-word-honours-prefixes ()
+  "Handle a universal prefix and a plain minus just like word movement."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (insert "Pear Plum Blue Red Green")
+    (goto-char 1)
+    (let ((out (emacsvox-test--command-output 'emacsvox-wizards-end-of-word '(4))))
+      (should (looking-at " Green"))
+      (unless noninteractive (should (string-search "Green" (car out)))))
+    (emacsvox-test--command-output 'emacsvox-wizards-end-of-word '-)
+    (should (looking-at "Red"))
+    (emacsvox-test--command-output 'emacsvox-wizards-end-of-word 0)
+    (should (looking-at "Red"))))
+
+(ert-deftest emacsvox-wizards-lacheck-uses-one-visited-file ()
+  "Give the checker a complete filename and decline a buffer with no file."
+  (with-temp-buffer
+    (let ((file (expand-file-name "Fruit Catalogue.tex")) commands)
+      (cl-letf (((symbol-function 'compile)
+                 (lambda (command &rest _)
+                   (push (split-string-shell-command command) commands))))
+        (let ((buffer-file-name file))
+          (call-interactively 'emacsvox-wizards-lacheck-buffer-file))
+        (should-error (call-interactively 'emacsvox-wizards-lacheck-buffer-file)
+                      :type 'user-error)
+        (should (equal commands (list (list "lacheck" file))))))))
+
 (provide 'emacsvox-wizards-tests)
 ;;; emacsvox-wizards-tests.el ends here

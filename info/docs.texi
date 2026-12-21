@@ -27902,7 +27902,8 @@ personality at point.
 @findex emacsvox-wizards-end-of-word
 
 @format
-move to end of word
+Move forward ARG words and read the line with point indicated.
+With a negative ARG, move backward to a word beginning.
 
 (fn ARG)
 @end format
@@ -28187,7 +28188,7 @@ With interactive prefix arg, prompts for and remembers the file local pattern.
 @findex emacsvox-wizards-lacheck-buffer-file
 
 @format
-Run Lacheck on current buffer.
+Run Lacheck on the file visited by the current buffer.
 @end format
 @end deffn
 
@@ -29364,7 +29365,6 @@ nil
 @end verbatim
 
 @end defvar
-
 @defvar {User Option} gmaps-my-address
 @verbatim
 Location address. Setting this updates gmaps-my-location

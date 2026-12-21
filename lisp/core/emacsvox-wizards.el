@@ -2508,13 +2508,12 @@ personality at point. "
 
 ;;;###autoload
 (defun emacsvox-wizards-end-of-word (arg)
-  "move to end of word"
-  (interactive "P")
-  (if arg
-      (forward-word arg)
-    (forward-word 1))
+  "Move forward ARG words and read the line with point indicated.
+With a negative ARG, move backward to a word beginning."
+  (interactive "p")
+  (forward-word (or arg 1))
   (when (called-interactively-p 'interactive)
-    (let ((emacsvox-show-point  t))
+    (let ((emacsvox-show-point t))
       (emacsvox-speak-line))))
 
 ;;;###autoload
@@ -2526,10 +2525,11 @@ personality at point. "
 
 ;;;###autoload
 (defun emacsvox-wizards-lacheck-buffer-file ()
-  "Run Lacheck on current buffer."
+  "Run Lacheck on the file visited by the current buffer."
   (interactive)
-  (compile (format "lacheck %s"
-                   (buffer-file-name (current-buffer)))))
+  (unless buffer-file-name
+    (user-error "Buffer is not visiting a file"))
+  (compile (concat "lacheck " (shell-quote-argument buffer-file-name))))
 
 (declare-function emacsvox--tie-tex-words "emacsvox-advice-editing")
 
