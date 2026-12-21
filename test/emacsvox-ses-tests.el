@@ -2,6 +2,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'ses)
 (load
  (expand-file-name "../lisp/integrations/emacsvox-ses.el"
@@ -9,23 +10,67 @@
  nil nil)
 
 (ert-deftest emacsvox-ses-advice-is-directly-registered ()
-  (dolist
-      (target '(ses-forward-or-insert ses-recalculate-cell ses-jump))
+  (dolist (target '(ses-forward-or-insert ses-recalculate-cell ses-jump))
     (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
+           (intern (format "emacsvox--advice-%s-%s" target
+                           (if (eq target 'ses-recalculate-cell) 'around 'after)))))
       (should (commandp target))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-ses-feedback-is-target-aware ()
-  (let ((ems--interactive-fn-name 'ses-recalculate-cell) events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'emacsvox-ses-summarize-current-cell)
-               (lambda () (push 'cell events))))
-      (emacsvox--advice-ses-forward-or-insert-after)
-      (emacsvox--advice-ses-recalculate-cell-after)
-      (emacsvox--advice-ses-jump-after))
-    (should (equal (nreverse events) '(cell task-done)))))
+(defun emacsvox-ses-test--sheet ()
+  "Prepare a small print area for command checks."
+  (switch-to-buffer (current-buffer))
+  (let ((ses-initial-size '(3 . 3))) (ses-mode))
+  (ses-cell-set-formula 0 0 11)
+  (ses-cell-set-formula 0 1 (propertize "Pears" 'secret t))
+  (ses-cell-set-formula 0 2 (propertize "Lime" 'personality 'inaudible))
+  (ses-command-hook)
+  (setq-local voice-lock-mode t)
+  (ses-goto-print 0 0)
+  (ses-set-curcell))
+
+(ert-deftest emacsvox-ses-tab-reads-the-cell-after-redisplay ()
+  "Read the cell selected by SES, once.  A zero count makes no move."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-ses-test--sheet)
+      (let* ((emacsvox-speak-messages nil)
+             (tab (lambda () (interactive) (execute-kbd-macro (kbd "TAB"))))
+             (out (emacsvox-test--command-output tab)))
+        (should (eq (emacsvox-ses-current-cell-symbol) 'B1))
+        (should (string-search "B1" (car out)))
+        (should-not (string-search "A1" (car out)))
+        (should (string-search "large-movement" (car out)))
+        (emacsvox-test--check-live-only out "Pears")
+        (let ((wire (car (emacsvox-test--command-output tab))))
+          (should (eq (emacsvox-ses-current-cell-symbol) 'C1))
+          (should (string-search "C1" wire))
+          (should-not (string-search "Lime" wire)))
+        (let ((wire (car (emacsvox-test--command-output #'ses-forward-or-insert 0))))
+          (should-not (string-search "large-movement" wire))
+          (should-not (string-search "C1" wire)))))))
+
+(ert-deftest emacsvox-ses-recalculation-reports-the-result ()
+  "Use the completion cue on success and retain a repeated formula error."
+  (save-window-excursion
+    (with-temp-buffer
+      (emacsvox-ses-test--sheet)
+      (let* ((emacsvox-speak-messages nil)
+             (out (car (emacsvox-test--command-output #'ses-recalculate-cell))))
+        (should (string-search "task-done" out))
+        (should (string-search "11" out))
+        (ses-cell-set-formula 0 0 '(/ 1 0))
+        (dotimes (_ 2)
+          (let ((wire (car (emacsvox-test--command-output #'ses-recalculate-cell))))
+            (should (string-search "Arithmetic error" wire))
+            (should-not (string-search "task-done" wire))))))))
+
+(ert-deftest emacsvox-ses-invalid-cell-is-not-a-vector-index ()
+  "Give the usual missing cell explanation for a name outside the sheet."
+  (with-temp-buffer
+    (let ((ses-initial-size '(2 . 2))) (ses-mode))
+    (should (equal (emacsvox-ses-summarize-cell 'Z599) "No cell here"))))
 
 (ert-deftest emacsvox-ses-moves-and-speaks-native-cell-coordinates ()
   (with-temp-buffer

@@ -34,7 +34,12 @@
 
 ;;; Code:
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
+(require 'cursor-sensor)
 (require 'ses)
+
+(defvar emacsvox--message-presenter)
+(defvar ses--curcell)
 
 (defvar ses--cells)
 (defvar ses--named-cell-hashmap)
@@ -68,18 +73,25 @@
 
 ;;;  emacsvox ses summarizers 
 
+(defun emacsvox-ses--present (cell-name &optional icon)
+  "Read CELL-NAME and its value with an optional ICON."
+  (if (not (and (derived-mode-p 'ses-mode) (ses-is-cell-sym-p cell-name)))
+      (message "No cell here")
+    (let ((text (format "%s: %s" cell-name
+                        (emacsvox-ses-get-cell-value-by-name cell-name))))
+      (if icon
+          (emacsvox-aural-submit
+           text :module 'ses
+           :occasion (if (eq icon 'task-done) 'state-change 'navigation)
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon icon)))
+        (tts-speak text)))))
+
 (defun emacsvox-ses-summarize-cell (cell-name)
   "Summarize specified  cell."
   (interactive
    (list
     (read-minibuffer "Cell: ")))
-  (cond
-   (cell-name
-    (tts-speak
-     (format "%s: %s"
-             cell-name
-             (emacsvox-ses-get-cell-value-by-name cell-name))))
-   (t (message "No cell here"))))
+  (emacsvox-ses--present cell-name))
 
 (defun emacsvox-ses-summarize-current-cell (&rest _ignore)
   "Summarize current cell."
@@ -129,28 +141,55 @@
   
   )
 
-(defun emacsvox--advice-ses-forward-or-insert-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'ses-forward-or-insert)
-    (emacsvox-icon 'large-movement)
-    (emacsvox-ses-summarize-current-cell)))
+(defun emacsvox--advice-ses-forward-or-insert-after (&optional count)
+  "Read the cell that will receive the cursor after Tab."
+  (when (and (ems-interactive-p 'ses-forward-or-insert)
+             (> (or count 1) 0))
+    (let* ((window (selected-window))
+           ;; SES steps one character.  The cursor leaves the rest of
+           ;; the cell just before redisplay, after post-command hooks.
+           (destination
+            (and cursor-intangible-mode (not cursor-sensor-inhibit)
+                 (eq (window-buffer window) (current-buffer))
+                 (integerp (window-parameter window 'cursor-intangible--last-point))
+                 (cursor-sensor-tangible-pos (point) window))))
+      (save-excursion
+        (when destination (goto-char destination))
+        (emacsvox-ses--present (emacsvox-ses-current-cell-symbol) 'large-movement)))))
 
 (advice-add 'ses-forward-or-insert :after
             #'emacsvox--advice-ses-forward-or-insert-after)
 
-(defun emacsvox--advice-ses-recalculate-cell-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'ses-recalculate-cell)
-    (emacsvox-ses-summarize-current-cell) (emacsvox-icon 'task-done)))
+(defun emacsvox--advice-ses-recalculate-cell-around (original &rest args)
+  "Keep SES errors distinct from a successful calculation by ORIGINAL.
+SES returns the result of `message' on a formula or printer error."
+  (if (not (ems-interactive-p 'ses-recalculate-cell))
+      (apply original args)
+    (let* ((outer emacsvox--message-presenter)
+           report sequence
+           (result
+            (let ((emacsvox--message-presenter
+                   (lambda (arguments output)
+                     (when (and (equal (car arguments) "%s") (stringp output))
+                       (setq report output sequence emacsvox-aural--submission-sequence))
+                     (and outer (funcall outer arguments output)))))
+              (apply original args))))
+      ;; A formula can print a message of its own.  A successful single
+      ;; calculation returns the cell value, including string values.
+      (if (and report (eq result report)
+               (not (and (symbolp ses--curcell) (eq (symbol-value ses--curcell) result))))
+          (when (= sequence emacsvox-aural--submission-sequence)
+            (tts-speak report))
+        (emacsvox-ses--present (emacsvox-ses-current-cell-symbol) 'task-done))
+      result)))
 
-(advice-add 'ses-recalculate-cell :after
-            #'emacsvox--advice-ses-recalculate-cell-after)
+(advice-add 'ses-recalculate-cell :around
+            #'emacsvox--advice-ses-recalculate-cell-around)
 
 (defun emacsvox--advice-ses-jump-after (&rest _)
-  "speak."
+  "Read the destination after an interactive jump."
   (when (ems-interactive-p 'ses-jump)
-    (emacsvox-icon 'large-movement)
-    (emacsvox-ses-summarize-current-cell)))
+    (emacsvox-ses--present (emacsvox-ses-current-cell-symbol) 'large-movement)))
 
 (advice-add 'ses-jump :after #'emacsvox--advice-ses-jump-after)
 
