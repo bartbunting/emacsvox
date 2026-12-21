@@ -38,6 +38,71 @@
 (require 'emacsvox-preamble)
 (require 'xref)
 
+(declare-function emacsvox--restore-inserted-masks "emacsvox-advice-editing")
+(declare-function emacsvox-advice-completion--restore-typed-voices
+                  "emacsvox-advice-completion")
+
+(defun emacsvox-xref--goto-source (location entry)
+  "Locate LOCATION in the current buffer, using ENTRY for a file location.
+ENTRY holds the buffer, last line number and start of that line.  File
+matches usually arrive in order, so resume from the last line."
+  (if entry
+      (let ((line (xref-file-location-line location)))
+        (goto-char (nth 2 entry))
+        (when (and (integerp line) (> line 0)
+                   (zerop (forward-line (- line (cadr entry)))))
+          (setcdr entry (list line (point)))))
+    (let ((pos (xref-buffer-location-position location)))
+      (when (and (integer-or-marker-p pos)
+                 (or (not (markerp pos)) (eq (marker-buffer pos) (current-buffer)))
+                 (<= (point-min) pos (point-max)))
+        (goto-char pos)))))
+
+(defun emacsvox-xref--source-line (location files)
+  "Return speech marks and voices for a line in an open buffer.
+LOCATION can name a buffer directly or a file in FILES.  Never ask a
+backend to visit a location just to read a results list."
+  (let* ((file (and (xref-file-location-p location)
+                    (gethash (xref-file-location-file location) files)))
+         (source (if file (car file)
+                   (and (xref-buffer-location-p location)
+                        (xref-buffer-location-buffer location)))))
+    (when (buffer-live-p source)
+      (with-current-buffer source
+        (save-excursion
+          (save-restriction
+            (widen)
+            (when (emacsvox-xref--goto-source location file)
+              (let ((beg (line-beginning-position)) (end (line-end-position)))
+                (when (or (text-property-not-all beg end 'personality nil)
+                          (text-property-not-all beg end 'emacsvox-aural--password-source nil)
+                          (text-property-not-all beg end 'secret nil)
+                          (cl-some (lambda (ov) (overlay-get ov 'secret)) (overlays-in beg end)))
+                  (emacsvox-aural-source-substring beg end))))))))))
+
+(defun emacsvox-xref--protect-results ()
+  "Keep explicit source marks on matching Xref rows, leaving folds local."
+  (let ((files (make-hash-table :test #'equal)) (inhibit-field-text-motion t))
+    (dolist (buffer (buffer-list))
+      (when-let* ((file (buffer-file-name buffer)))
+        (puthash file (list buffer 1 1) files)))
+    (save-excursion
+      (goto-char (point-min))
+      (while (not (eobp))
+        (when-let* ((item (get-text-property (point) 'xref-item))
+                    (text (emacsvox-xref--source-line (xref-item-location item) files))
+                    (end (line-end-position))
+                    ;; Multiple matches on one line share a single prefix.
+                    (first (next-single-property-change (point) 'xref-item nil end))
+                    (beg (- first (length (xref-item-summary item))))
+                    ((<= (point) beg end))
+                    ((equal text (buffer-substring-no-properties beg end))))
+          (emacsvox--restore-inserted-masks beg (emacsvox-aural--mask-passwords text))
+          ;; As with a completion, keep an explicit mute on either copy.
+          (emacsvox-advice-completion--restore-typed-voices text beg end))
+        (forward-line 1)))))
+
+(add-hook 'xref-after-update-hook #'emacsvox-xref--protect-results)
 ;;;   Advice Interactive Commands:
 
 (cl-loop

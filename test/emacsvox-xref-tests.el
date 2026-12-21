@@ -8,6 +8,8 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'emacsvox-advice)
+(require 'emacsvox-test-speech)
 
 (let ((module
        (expand-file-name
@@ -85,6 +87,65 @@
      (equal
       (nreverse events)
       '(message (icon select-object))))))
+
+(ert-deftest emacsvox-xref-file-results-keep-verified-marks ()
+  "Protect both parts of a result line in a modified, narrowed source."
+  (with-temp-buffer
+    (let* ((file (expand-file-name (generate-new-buffer-name "xref-sample") temporary-file-directory))
+           (first (xref-make "A Pears and " (xref-make-file-location file 2 2)))
+           (second (xref-make "Apples tree." (xref-make-file-location file 2 12)))
+           (different (xref-make "Public fruit." (xref-make-file-location file 3 0))))
+      (insert "Start\nA Pears and Apples tree.\n" (propertize "Changed text." 'secret t) "\n")
+      (goto-char (point-min))
+      (search-forward "Pears")
+      (let ((ov (make-overlay (- (point) 5) (point))))
+        (overlay-put ov 'secret t)
+        (overlay-put ov 'invisible t))
+      (search-forward "Apples")
+      (put-text-property (- (point) 6) (point) 'personality 'voice-animate)
+      (search-forward "tree")
+      (put-text-property (- (point) 4) (point) 'personality 'inaudible)
+      (narrow-to-region 1 6)
+      (goto-char 3)
+      (let ((buffer-file-name file))
+        (with-temp-buffer
+          (xref--xref-buffer-mode)
+          (setq-local voice-lock-mode t)
+          (let ((inhibit-read-only t))
+            (xref--insert-xrefs (list (list "Sample" first second different))))
+          (goto-char (point-min))
+          (forward-line 1)
+          (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+            (emacsvox-test--check-live-only out "Pears")
+            (should (string-search "Apples" (car out)))
+            (should-not (string-search "tree" (car out))))
+          (search-forward "Apples")
+          (should (eq 'voice-animate (get-text-property (1- (point)) 'personality)))
+          (forward-line 1)
+          (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+            (should (string-search "Public fruit" (car out)))
+            (should (string-search "Public fruit" (nth 2 out))))))
+      (should (= (point-max) 6))
+      (should (= (point) 3))
+      (should (buffer-modified-p)))))
+
+(ert-deftest emacsvox-xref-buffer-results-keep-marked-words-out-of-records ()
+  "Recover marks for a plain summary when its buffer location still agrees."
+  (with-temp-buffer
+    (insert "A " (propertize "Pear" 'secret t) " "
+            (propertize "tree" 'personality 'voice-animate) ".")
+    (let ((item (xref-make (concat "A Pear " (propertize "tree" 'personality 'inaudible) ".")
+                           (xref-make-buffer-location (current-buffer) 3))))
+      (with-temp-buffer
+        (xref--xref-buffer-mode)
+        (let ((inhibit-read-only t))
+          (xref--insert-xrefs (list (list "Fruit" item))))
+        (goto-char (point-min))
+        (forward-line 1)
+        (setq-local voice-lock-mode t)
+        (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
+          (emacsvox-test--check-live-only out "Pear")
+          (should-not (string-search "tree" (car out))))))))
 
 (provide 'emacsvox-xref-tests)
 ;;; emacsvox-xref-tests.el ends here
