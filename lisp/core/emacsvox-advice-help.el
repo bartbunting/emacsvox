@@ -320,33 +320,54 @@ TARGET identifies the key-description command."
       (goto-char (point-min))
       (emacsvox-speak-buffer))))
 
+(defun emacsvox--spoken-key-part (source name)
+  "Keep SOURCE's explicit voice and recording marks on its spoken NAME."
+  (if (eq source name) name
+    (let ((marked (emacsvox-aural--marked-string-p source)) voice)
+      ;; Several printed characters can expand into a single spoken key.
+      (dolist (span (object-intervals source))
+        (let ((part (plist-get (nth 2 span) 'personality)))
+          (when (or (null voice) (emacsvox-aural-voice-inaudible-p part))
+            (setq voice part))))
+      (when (or marked voice)
+        (setq name (copy-sequence name))
+        (when marked
+          (put-text-property 0 (length name) 'emacsvox-aural--password-source
+                             (emacsvox-aural--printed-mask source t) name))
+        (when voice (put-text-property 0 (length name) 'personality voice name)))
+      name)))
+
 (defun emacsvox--key-event-description (key &optional literal-punctuation)
   "Name a single printed KEY, including each modifier in order.
 Keep LITERAL-PUNCTUATION in character choice prompts."
   (let ((case-fold-search nil) parts)
     (while (and (> (length key) 2) (string-match-p "\\`[ACHMSs]-" key))
-      (push (pcase (aref key 0)
-              (?A "alt") (?C "control") (?H "hyper") (?M "meta")
-              (?S "shift") (?s "super"))
+      (push (emacsvox--spoken-key-part
+             (substring key 0 2)
+             (pcase (aref key 0)
+               (?A "alt") (?C "control") (?H "hyper") (?M "meta")
+               (?S "shift") (?s "super")))
             parts)
       (setq key (substring key 2)))
     (push
-     (cond
-      ((equal key "RET") "return")
-      ((equal key "SPC") "space")
-      ((equal key "ESC") "escape")
-      ((equal key "TAB") "tab")
-      ((equal key "DEL") "delete")
-      ((equal key "<deletechar>") "delete char")
-      ((equal key "<backtab>") "back tab")
-      ((string-match-p "\\`<.+>\\'" key)
-       (replace-regexp-in-string "-" " " (substring key 1 -1) t t))
-      ((and (not literal-punctuation) (equal key ";")) "semicolon")
-      ((or (string-match-p "\\`[A-Z]\\'" key)
-           (and (not literal-punctuation) (length= key 1)
-                (< (aref key 0) 128) (string-match-p "[[:punct:]]" key)))
-       (string-trim (tts-char-to-speech (aref key 0))))
-      (t key))
+     (emacsvox--spoken-key-part
+      key
+      (cond
+       ((equal key "RET") "return")
+       ((equal key "SPC") "space")
+       ((equal key "ESC") "escape")
+       ((equal key "TAB") "tab")
+       ((equal key "DEL") "delete")
+       ((equal key "<deletechar>") "delete char")
+       ((equal key "<backtab>") "back tab")
+       ((string-match-p "\\`<.+>\\'" key)
+        (replace-regexp-in-string "-" " " (substring key 1 -1) t t))
+       ((and (not literal-punctuation) (equal key ";")) "semicolon")
+       ((or (string-match-p "\\`[A-Z]\\'" key)
+            (and (not literal-punctuation) (length= key 1)
+                 (< (aref key 0) 128) (string-match-p "[[:punct:]]" key)))
+        (string-trim (tts-char-to-speech (aref key 0))))
+       (t key)))
      parts)
     (string-join (nreverse parts) " ")))
 
@@ -358,8 +379,9 @@ Keep LITERAL-PUNCTUATION in character choice prompts."
           (replace-regexp-in-string
            "\\bC-x @ [has]\\b"
            (lambda (prefix)
-             (pcase prefix
-               ("C-x @ h" "hyper") ("C-x @ a" "alt") ("C-x @ s" "super")))
+             (emacsvox--spoken-key-part
+              prefix (pcase prefix
+                       ("C-x @ h" "hyper") ("C-x @ a" "alt") ("C-x @ s" "super"))))
            desc t t))
     (mapconcat #'emacsvox--key-event-description (split-string desc) " ")))
 
@@ -403,7 +425,7 @@ Emacs marks both the effective and the untranslated sequences."
                        (with-current-buffer buffer
                          (when (< start (point))
                            (emacsvox-aural--feedback-copy
-                            (emacsvox-aural-source-substring start (point)))))
+                            (emacsvox-aural-source-substring start (point)) t)))
                      result)))
         (when (stringp text)
           (emacsvox--speak-key-binding (emacsvox--brief-key-description text)))
@@ -425,10 +447,13 @@ With INSERT, keys appear in parentheses or in an extended command.
                        (split-string (match-string 1 line) ", ") ", "))
           t t line 1))
         ((and insert (string-match "\\(?:\\`\\| \\)\\(M-x \\(.+\\) RET\\)\\'" line))
-         (replace-match (concat (emacsvox--spoken-help-keys "M-x") " "
-                                (match-string 2 line) " "
-                                (emacsvox--spoken-help-keys "RET"))
-                        t t line 1))
+         (let ((keys (match-string 1 line)))
+           (replace-match
+            (save-match-data
+              (concat (emacsvox--spoken-help-keys (substring keys 0 3)) " "
+                      (match-string 2 line) " "
+                      (emacsvox--spoken-help-keys (substring keys -3))))
+            t t line 1)))
         (t line)))
      (split-string answer ";\n") ";\n")))
 
@@ -443,7 +468,7 @@ With INSERT, keys appear in parentheses or in an extended command.
             (setq result (apply original arguments))
             (when (< start (point))
               (setq answer (emacsvox-aural--feedback-copy
-                            (emacsvox-aural-source-substring start (point))))))
+                            (emacsvox-aural-source-substring start (point)) t))))
         (setq answer (with-output-to-string
                        (setq result (apply original arguments))))
         (princ answer))
