@@ -131,5 +131,36 @@
            (should (string-search "Executed all marks" wire)))
          (should (equal mu4e-mark-execute-pre-hook (list notify t))))))))
 
+(ert-deftest emacsvox-mu4e-movement-uses-the-destination-header ()
+  "Use the new header while the view still contains the previous message."
+  (emacsvox-mu4e-test--with-headers
+   'full
+   (lambda ()
+     (let ((headers (current-buffer)) (first (mu4e-message-at-point)))
+       (should-not (string-search
+                    "select-object" (car (emacsvox-test--command-output 'mu4e-headers-prev))))
+       (save-excursion
+         (let ((inhibit-read-only t))
+           (search-forward "Pears")
+           (put-text-property (match-beginning 0) (point) 'secret t)))
+       (with-temp-buffer
+         ;; Use mu4e's actual linked navigation without opening a mailbox
+         ;; or installing the view's global Gnus advice.
+         (setq-local major-mode 'mu4e-view-mode
+                     mu4e-linked-headers-buffer headers
+                     mu4e--view-message first)
+         (switch-to-buffer (current-buffer))
+         (let ((wire (car (emacsvox-test--command-output 'mu4e-view-headers-prev))))
+           (should-not (string-search "select-object" wire))
+           (should-not (string-search "Alex" wire)))
+         (let ((out (emacsvox-test--command-output 'mu4e-view-headers-next)))
+           (should (eq first (mu4e-message-at-point)))
+           (with-current-buffer headers
+             (should (eq 2 (plist-get (mu4e-message-at-point) :docid))))
+           (should (string-search "select-object" (car out)))
+           (should-not (string-search "Alex" (car out)))
+           (should (string-search "Bella" (car out)))
+           (emacsvox-test--check-live-only out "Pears")))))))
+
 (provide 'emacsvox-mu4e-tests)
 ;;; emacsvox-mu4e-tests.el ends here

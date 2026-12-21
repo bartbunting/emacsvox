@@ -225,23 +225,35 @@ A thread indicator or contact prefix can precede the visible text."
             (,feedback ',target))))
       (push (list target :after advice-function) emacsvox-mu4e--advice))))
 
-(defun emacsvox-mu4e--header-selection-feedback (_target)
-  "Speak the selected Mu4e header."
-  (emacsvox-icon 'select-object)
-  (emacsvox-mu4e-speak-header-summary))
+(defun emacsvox-mu4e--headers ()
+  "Return the headers buffer for the current list or message."
+  (if (derived-mode-p 'mu4e-headers-mode)
+      (current-buffer)
+    (and (fboundp 'mu4e-get-headers-buffer) (mu4e-get-headers-buffer))))
 
-(emacsvox-mu4e--register-after-group
- '(mu4e-headers-next mu4e-headers-prev)
- #'emacsvox-mu4e--header-selection-feedback)
+(defconst emacsvox-mu4e--movement-commands
+  '(mu4e-headers-next mu4e-headers-prev mu4e-view-headers-next mu4e-view-headers-prev))
 
-(defun emacsvox-mu4e--message-selection-feedback (_target)
-  "Speak the selected Mu4e message."
-  (emacsvox-icon 'select-object)
-  (emacsvox-mu4e-speak-message-summary))
+(defun emacsvox-mu4e--move-around (original &rest args)
+  "Read the message reached by ORIGINAL with ARGS.
+The view can still show the old message while the server processes
+the request.  Check the returned document number against the list."
+  (if (not (seq-some #'ems-interactive-p emacsvox-mu4e--movement-commands))
+      (apply original args)
+    (let* ((in-headers (derived-mode-p 'mu4e-headers-mode))
+           (headers (emacsvox-mu4e--headers))
+           (from (plist-get (mu4e-message-at-point t) :docid))
+           (id (apply original args)))
+      (when (and id (not (equal id from)) (buffer-live-p headers))
+        (with-current-buffer headers
+          (when (equal id (plist-get (mu4e-message-at-point t) :docid))
+            (emacsvox-icon 'select-object)
+            (if in-headers (emacsvox-mu4e-speak-header-summary)
+              (emacsvox-mu4e-speak-message-summary)))))
+      id)))
 
-(emacsvox-mu4e--register-after-group
- '(mu4e-view-headers-next mu4e-view-headers-prev)
- #'emacsvox-mu4e--message-selection-feedback)
+(dolist (target emacsvox-mu4e--movement-commands)
+  (push (list target :around #'emacsvox-mu4e--move-around) emacsvox-mu4e--advice))
 
 (defun emacsvox-mu4e--open-message-feedback (_target)
   "Speak a newly opened Mu4e message."
@@ -329,10 +341,7 @@ mu4e can clear every mark after a refusal.  Its execution hook runs
 in the headers buffer, even when the command starts in a message."
   (if (not (ems-interactive-p 'mu4e-mark-execute-all))
       (apply original args)
-    (let* ((headers (if (derived-mode-p 'mu4e-headers-mode)
-                        (current-buffer)
-                      (and (fboundp 'mu4e-get-headers-buffer)
-                           (mu4e-get-headers-buffer))))
+    (let* ((headers (emacsvox-mu4e--headers))
            executed
            (observe (lambda (_mark _msg) (setq executed t))))
       (when (buffer-live-p headers)
