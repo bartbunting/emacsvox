@@ -39,6 +39,8 @@
 (require 'emacsvox-we)
 (require 'elfeed "elfeed" 'no-error)
 
+(declare-function elfeed-meta "ext:elfeed-db" (thing key &optional default))
+
 ;;;  Map Faces to voices
 
 (voice-setup-add-map
@@ -140,15 +142,56 @@
   "Return entry at point."
   (elfeed-search-selected t))
 
+(defun emacsvox-elfeed--title-column (title)
+  "Return the part of TITLE printed on this row, with its overlays."
+  (let ((pos (pos-bol)) (end (pos-eol)))
+    ;; The standard printer can shorten the title to fit its column.
+    (while (and (< pos end)
+                (not (equal (get-text-property pos 'follow-link) [elfeed-entry])))
+      (setq pos (next-single-property-change pos 'follow-link nil end)))
+    (if (< pos end)
+        (let ((stop (min (+ pos (length title))
+                         (next-single-property-change pos 'follow-link nil end))))
+          (when (string-prefix-p (buffer-substring-no-properties pos stop) title)
+            (emacsvox-aural-source-substring pos stop)))
+      ;; A custom printer may insert the title without a link.
+      (when-let* ((offset (string-search title (buffer-substring-no-properties (pos-bol) end)))
+                  (start (+ (pos-bol) offset)))
+        (emacsvox-aural-source-substring start (+ start (length title)))))))
+
+(defun emacsvox-elfeed--title-text (title)
+  "Return the full TITLE with the voices and marks of its displayed column."
+  (let ((text (copy-sequence title))
+        (row (emacsvox-elfeed--title-column title)))
+    (when row
+      ;; A custom printer can strip marks.  Add the row's properties to
+      ;; the original and leave the entry object out of the speech copy.
+      (remove-list-of-text-properties 0 (length row) '(elfeed-entry) row)
+      (let ((start 0))
+        (while (< start (length row))
+          (let ((next (next-property-change start row (length row))))
+            (add-text-properties start next (text-properties-at start row) text)
+            (setq start next)))))
+    (let ((start 0))
+      (while (< start (length text))
+        (let ((next (next-single-property-change start 'personality text (length text))))
+          (unless (get-text-property start 'personality text)
+            (put-text-property start next 'personality 'voice-brighten text))
+          (setq start next))))
+    text))
+
 (defun emacsvox-elfeed-speak-entry-at-point ()
   "Speak entry at point."
   (interactive)
   (let* ((e (emacsvox-elfeed-entry-at-point))
-         (title (and e (elfeed-entry-title e)))
+         (name (and e (or (elfeed-meta e :title) (elfeed-entry-title e))))
+         (title (cond ((null e) nil)
+                      ((or (null name) (string-empty-p name)) (elfeed-entry-link e))
+                      (t name)))
          (tags (and e (elfeed-entry-tags e))))
     (unless e (message "No entry here"))
     (when title
-      (tts-speak (propertize title 'personality 'voice-brighten))
+      (tts-speak (emacsvox-elfeed--title-text title))
       (when (memq 'read tags)
         (emacsvox-icon 'modified-object))
       (when (memq 'seen  tags)
