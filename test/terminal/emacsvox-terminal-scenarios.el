@@ -86,6 +86,34 @@ STEPS receives the visible status row, or nil for the ordinary grid."
                             '(("hello") ("short")))))
            '(:sent "\r")))))
 
+(defun emacsvox-terminal-test--results-while-paused (replay)
+  "Review a reply with REPLAY when Return precedes the echo and speech is paused."
+  (emacsvox-terminal-test--shell
+   replay
+   (lambda (_status)
+     (list #'emacsvox-eat-toggle-interpretation-pause '(:speech "Terminal speech paused")
+           '(:key ?x) '(:key 13) "x\r\nreply\r\nhost$ " '(:wait 150) '(:speech)
+           '(:key 13) "\r\nhost$ " '(:wait 150) '(:speech)
+           (lambda ()
+             (let ((views (emacsvox-terminal--result-views)))
+               (should (= 1 (length views)))
+               (should (equal (plist-get (car views) :rows) '("reply")))
+               (should-not (plist-get (car views) :running))))
+           '(:sent "x\r\r")))))
+
+(defun emacsvox-terminal-test--results-protected (replay)
+  "Keep a protected reply out of command review with REPLAY."
+  (funcall replay 48 7
+           (list "host$ task" '(:wait 120) '(:key 13)
+                 "\r\nstart\r\nSecure input> " '(:wait 200)
+                 (lambda () (should (emacsvox-terminal--result-views)))
+                 '(:password "sample 42%") "sample " '(:wait 100)
+                 "42%\r\nWelcome\r\nhost$ " '(:wait 200)
+                 (lambda ()
+                   (should-not emacsvox-terminal--result-pending)
+                   (should-not emacsvox-terminal--result-history))
+                 '(:sent "\rsample 42%\r"))))
+
 (defun emacsvox-terminal-test--review-and-output (replay)
   "Use REPLAY to inspect a running command without losing its next lines."
   (emacsvox-terminal-test--command
@@ -617,6 +645,8 @@ Repainting a question must neither repeat the cue nor answer it."
       emacsvox-terminal-test--question-and-progress
       emacsvox-terminal-test--results
       emacsvox-terminal-test--results-no-newline
+      emacsvox-terminal-test--results-protected
+      emacsvox-terminal-test--results-while-paused
       emacsvox-terminal-test--review-and-output
       emacsvox-terminal-test--stop-and-output
       emacsvox-terminal-test--top

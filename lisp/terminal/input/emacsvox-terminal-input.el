@@ -126,7 +126,10 @@ Start at the current input row before sending anything to the program."
     (unless (memq action emacsvox-terminal--deletion-actions)
       (emacsvox-terminal--resolve-deletion-as-cue))
     (cond
-     ((or emacsvox-terminal--interpretation-paused reply-key))
+     (emacsvox-terminal--interpretation-paused
+      (unless (or emacsvox-terminal--mux-prefix (plist-get emacsvox-terminal--screen-snapshot :mux-control))
+        (emacsvox-terminal--paused-input event action count)))
+     (reply-key)
      ;; A delayed paste can look like a completion list or a history row.
      ;; Send the key without interpreting a screen still showing input.
      ((or (emacsvox-terminal--protected-row-p)

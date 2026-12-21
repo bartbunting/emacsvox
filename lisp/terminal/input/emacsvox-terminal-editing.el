@@ -44,6 +44,9 @@
   "Generation, last key, deadline, digest of earlier keys, key count and
 number of characters seen from the group so far.")
 
+(defvar-local emacsvox-terminal--paused-typing-serial nil
+  "Display serial at the last typing key delivered with speech paused.")
+
 (defvar-local emacsvox-terminal--recent-navigation-intent nil
   "Content-free terminal navigation intent awaiting its first screen update.")
 
@@ -205,6 +208,7 @@ Check rendered wraps before a key can change the display."
 A new row also releases the prompt marker.  Only a new display or
 process ends the exclusion of a multiline alternate input."
   (emacsvox-terminal--take-input-echo)
+  (setq emacsvox-terminal--paused-typing-serial nil)
   (emacsvox-terminal--cancel-navigation)
   (when boundary (emacsvox-terminal--forget-input-row))
   (when (memq boundary '(process screen))
@@ -262,8 +266,9 @@ DRAFT locates an editable line.  PENDING allows a delayed key echo."
            (t (or pending (not (emacsvox-terminal--alternate-prompt screen)))))
       (emacsvox-terminal--result-prompt screen))))
 
-(defun emacsvox-terminal--remember-alternate-submit ()
-  "Remember eligible alternate replies and commands that replace the display."
+(defun emacsvox-terminal--remember-alternate-submit (&optional unpainted)
+  "Remember eligible alternate replies and commands that replace the display.
+UNPAINTED means typing preceded Return on a paused, unchanged display."
   (when (and (eq emacsvox-eat-application-profile 'terminal)
              (plist-get emacsvox-terminal--screen-snapshot :alternate-screen)
              (not (emacsvox-terminal--display-policy-p emacsvox-terminal--alternate-screen-output emacsvox-terminal--screen-snapshot))
@@ -285,7 +290,7 @@ DRAFT locates an editable line.  PENDING allows a delayed key echo."
            (input (emacsvox-terminal--alternate-shell-input screen))
            (pending (and emacsvox-terminal--recent-input (<= (float-time) (caddr emacsvox-terminal--recent-input))))
            (draft (emacsvox-terminal--call :draft-start))
-           (result (emacsvox-terminal--submission-prompt screen draft pending))
+           (result (emacsvox-terminal--submission-prompt screen draft (or pending unpainted)))
            (prompt
             (cond
              ((eq emacsvox-terminal--submitted-draft 'clear) (emacsvox-terminal--alternate-prompt screen))
@@ -301,6 +306,19 @@ DRAFT locates an editable line.  PENDING allows a delayed key echo."
              (emacsvox-terminal--result-input))
            (when automatic (emacsvox-terminal--commit-submission screen prompt input pending)))))))
   (setq emacsvox-terminal--alternate-multiline-input-p nil))
+
+(defun emacsvox-terminal--paused-input (event action count)
+  "Track submissions for explicit review without retaining EVENT for speech.
+ACTION identifies Return.  COUNT is the number of copies being sent."
+  (let ((typing (eql emacsvox-terminal--paused-typing-serial emacsvox-terminal--update-serial)))
+    (setq emacsvox-terminal--paused-typing-serial nil)
+    (unless (or emacsvox-terminal--secure-input-active-p (emacsvox-terminal--protected-row-p))
+      (cond
+       ((and (eq action 'submit) (= (or count 1) 1))
+        (emacsvox-terminal--remember-alternate-submit typing))
+       ((and (not action) (characterp event) (>= event 32) (> (or count 1) 0))
+        (emacsvox-terminal--when-delivered
+         (lambda () (setq emacsvox-terminal--paused-typing-serial emacsvox-terminal--update-serial))))))))
 
 (defun emacsvox-terminal--check-line-draft ()
   "Exclude a multiline draft before the terminal sends its first row."
