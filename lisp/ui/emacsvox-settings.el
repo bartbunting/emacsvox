@@ -349,7 +349,8 @@ another RET activates its control.  q returns to the menu where you searched."
 (defun emacsvox-settings--buffer-title ()
   "Describe the captured buffer and its major mode."
   (let ((source (emacsvox-aural-menu--source (emacsvox-aural-menu--context))))
-    (format "Settings for %s (%s)" (buffer-name source)
+    (format "Settings for %s (%s)"
+            (emacsvox-aural--spoken-buffer-name source)
             (buffer-local-value 'major-mode source))))
 ;;;###autoload
 (transient-define-prefix emacsvox-settings-buffer ()

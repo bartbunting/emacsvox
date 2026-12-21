@@ -17,6 +17,38 @@
        (dolist (entry defaults) (set-default (car entry) (cdr entry)))
        (dolist (entry properties) (setplist (car entry) (cdr entry))))))
 
+(ert-deftest emacsvox-table-settings-graphical-marked-source-titles ()
+  "Read both settings titles live and redact only the marked part in records."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (require 'emacsvox-transient)
+  (let ((submit (symbol-function 'emacsvox-aural-submit))
+        (actions (symbol-function 'emacsvox-aural-submit-actions))
+        (speak (symbol-function 'tts-speak)))
+    (emacsvox-table-settings-test--isolated
+      (emacsvox-test--with-settings
+        (with-current-buffer source
+          (rename-buffer "Red Pears.md" t)
+          (setq-local header-line-format (propertize "Pears" 'secret t)))
+        (cl-letf (((symbol-function 'emacsvox-aural-submit) submit)
+                  ((symbol-function 'emacsvox-aural-submit-actions) actions)
+                  ((symbol-function 'tts-speak) speak))
+          (dolist (keys '("." "s T"))
+            (let ((out (emacsvox-test--command-output
+                        (lambda () (interactive) (execute-kbd-macro (kbd keys))))))
+              (ert-info ((format "Opening settings with %s" keys))
+                (emacsvox-test--check-live-only out "Pears"))
+              (should (string-search "Red" (nth 2 out))))
+            (with-selected-window transient--window
+              (save-excursion
+                (goto-char (point-min))
+                (should (string-search "Red Pears.md"
+                                       (buffer-substring-no-properties (point) (pos-eol))))
+                (emacsvox-test--check-live-only
+                 (emacsvox-test--command-output #'emacsvox-speak-line) "Pears")))
+            (emacsvox-test--command-output
+             (lambda () (interactive) (execute-kbd-macro (kbd "q"))))))))))
+
 (ert-deftest emacsvox-table-settings-graphical-choices-preview-and-scope ()
   "Real menu navigation stages choices, retains focus, and writes only on Save."
   (emacsvox-table-settings-test--isolated
@@ -152,6 +184,22 @@
         (should (equal (oref (button-get (button-at (point)) 'button-data) key) "t")))
       (should (equal (buffer-local-value 'emacsvox-table-reader-titles source) '(column)))
       (should-not (file-exists-p custom-file)))))
+
+(ert-deftest emacsvox-table-settings-preview-names-the-table-once ()
+  "Preview the staged entry detail without repeating the table announcement."
+  (emacsvox-test--with-aural-menu
+    (let (spoken)
+      (cl-letf (((symbol-function 'emacsvox-table-settings--say)
+                 (lambda (text &rest _) (setq spoken text))))
+        (emacsvox-table-settings--stage 'entry-detail 'full)
+        (emacsvox-table-settings--preview)
+        (should (string-prefix-p "Table, 2 data rows, 2 columns. " spoken))
+        (should (string-search "Engineer" spoken))
+        (emacsvox-table-settings--stage 'entry-detail 'brief)
+        (emacsvox-table-settings--preview)
+        (should (string-prefix-p "Table. " spoken))
+        (should-not (string-search "data rows" spoken))
+        (should (string-search "Engineer" spoken))))))
 
 (ert-deftest emacsvox-table-settings-preview-and-help-pass-aural-validation ()
   "Preview and Help submit valid inspection speech through the real pipeline."
