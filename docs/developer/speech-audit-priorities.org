@@ -31,14 +31,14 @@ speech behaviour. Many smaller integrations still need command tests.
 Listening and a final manual review also remain. Reassess after
 group 2.
 
-At =730bfb111= the 27 areas below account for 393 of the 446 tracked
+At =0e7aecdbc= the 27 areas below account for 393 of the 446 tracked
 Lisp files. The [[*Terminal integrations][terminal audit]] covers the other 53. Each file has one
 main area here. Some commands use several of them. Short names omit
 the directory, the usual =emacsvox-= prefix and the =.el= suffix.
 The two Tetris files keep their distinct names.
 
-The changes from =0b17fb3e3= to =730bfb111= touch 123 Lisp files,
-including 82 integrations, plus 126 test files and a shared test
+The changes from =0b17fb3e3= to =0e7aecdbc= touch 127 Lisp files,
+including 84 integrations, plus 129 test files and a shared test
 helper. Earlier audit fixes are already in that starting point.
 These counts measure the size of the current branch. A check can
 pass without an edit.
@@ -277,9 +277,10 @@ Listen to [[file:speech-audit-2.org::*AUCTeX][AUCTeX and Wizards]], [[file:speec
 Listen to [[file:speech-audit-2.org::*RefTeX contents and index][RefTeX previews, jumps and index entries]].
 Listen to [[file:speech-audit-2.org::*Hideshow and Hide Lines][Hideshow and Hide Lines]] and [[file:speech-audit-2.org::*Folding mode commands][Folding mode]]. Recheck
 [[file:speech-audit-2.org::*Reading selective display and saving folded files][selective display and saved line breaks]] after an Emacs upgrade.
-Continue with =denote=, =annotate=, =gridtext=, =table-reader=,
-=table-ui=, =table=, =table-settings=, =tabulate=, =text-tree=,
-=etable= and =ses=.
+Listen to [[file:speech-audit-2.org::*Annotate and Denote][Annotate and Denote]] and the [[file:speech-audit-2.org::*Gridtext and the table browser][table browser]]. Recheck Gridtext
+activation, its input format and short rows. Continue with table
+filters, registers, the table clipboard, =table-settings=, =tabulate=,
+=text-tree=, =etable= and =ses=.
 
 ** Mail, contacts and chat
 

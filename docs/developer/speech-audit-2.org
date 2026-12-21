@@ -2585,6 +2585,11 @@ A line command could announce an edit that did not happen or miscount
 blank lines. The report now follows the inserted breaks or the number of
 blank lines removed.  (=2d0e05c80=)
 
+A blank line could play its tone and drop words supplied by the
+command. Try a media jump in EWW or a jump to an annotation on
+a blank line. The cue, tone and words share one submission.
+(=4cc7eff27=)
+
 ** Reviewing spacing
 
 Counting spaces could include the next line, part of a prompt or
@@ -4719,6 +4724,60 @@ graphical Markdown tests passed on both versions and with compiled
 Emacs 31. (=7939989d3=)
 
 * Structured documents
+
+** Annotate and Denote
+
+With Annotate 20260514.1320, a jump between overlapping highlights
+could read the wrong note. Movement follows Annotate’s ordering and
+reads the line and visible note together. Hidden notes stay quiet.
+Only a new annotation gets the creation cue. Check a blank line,
+an unrelated overlay, an edit and a removal. (=81e59eb72=)
+
+With Denote 4.3.1, declining a rename or keeping the old name could
+sound like a successful edit. Check both rename commands, including
+a front matter change. Empty backlinks and Dired searches keep
+Denote’s explanation. A visit reads the buffer name and distinct
+header together. If the header marks part of the filename, the name
+stays audible and the marked part stays out of records, including
+between Denote separators. Check =denote-sort-dired= separately
+when available. (=db0076714=, =ccb6a0299=)
+
+** Gridtext and the table browser
+
+Saving Gridtext settings or table filters could replace unsaved
+edits and close the editor. The save now warns and leaves those
+edits and the file intact. After a clean save the editor stays open.
+Check both commands with disposable files. (=f48d4233b=)
+
+Opening a table by name could erase another buffer. Gridtext, EWW,
+CSV, saved tables and sorting now reuse only an untouched result
+for the same source. Try a matching draft name, a narrowed result
+and an edit with the modified flag cleared. (=15ca7538f=)
+
+Cell, row and column copies keep explicit voices, muting and marks.
+Reviewing the copy respects source folds. Pasting follows what is
+visible in the destination. Check Org and Markdown as well as the
+table browser. (=441681b75=)
+
+CSV decoding lost these properties, even on a field with a single
+marked word. Try a quoted comma, doubled quotes and a line break.
+The browser reads visible words, keeps explicit mutes and omits
+marked text from records. In 7,500 generated cases per Emacs version
+the decoded values and errors matched the old parser. (=c1eacb56f=)
+
+Cell review previously ignored a fold or a new mark applied after
+the table opened. Check =RET=, =r=, =c= and =w= on a multiline cell.
+Use =emacsvox-folded-content-feedback= to change the fold cue. In a
+narrowed view, reading uses the accessible text and copying keeps
+the logical value. Check the read-only view before changing its text.
+A forced edit invalidates the cell positions. The browser then
+falls back to its original data. (=0e7aecdbc=)
+
+Gridtext still needs a decision about its prompt and activation.
+In a fresh session the =C-e #= prefix lacked =a=, =s= and =l= until
+the module loaded. The prompt asks for tuples, but the reader
+accepts separator positions such as =(4 11)=. It can also drop the
+last value from a short row. Retest with =Tan|Fig= and =Z=.
 
 ** reStructuredText contents
 
