@@ -92,6 +92,35 @@
 (advice-add 'dictionary-select-strategy :after
             #'emacsvox--advice-dictionary-select-strategy-after)
 
+(defun emacsvox-dictionary--choose (original choice &rest args)
+  "Name CHOICE after ORIGINAL accepts it.  ARGS can request Details."
+  (if (or (car args) (not (ems-interactive-p 'push-button)))
+      (apply original choice args)
+    (let* ((button (button-at (point)))
+           (dictionary (consp choice))
+           (label (cond
+                   ((and button (equal choice (button-get button 'data)))
+                    (emacsvox-aural--feedback-copy
+                     (emacsvox-aural-source-substring
+                      (button-start button) (button-end button))))
+                   (dictionary (cdr choice))
+                   (t choice)))
+           (name (if (string-match "\\`[*!]: +" label)
+                     (substring label (match-end 0)) label))
+           (text (concat (if dictionary "Selected dictionary " "Selected strategy ") name)))
+      (remove-text-properties 0 (length text) '(auditory-icon nil) text)
+      ;; Restoring history replaces the chooser before the confirmation.
+      (prog1 (let ((emacsvox-speak-messages nil)) (apply original choice args))
+        (emacsvox-aural-submit
+         (propertize text emacsvox-aural-object-property
+                     (if dictionary 'dictionary-databases 'dictionary-strategies))
+         :module 'dictionary :occasion 'state-change
+         :facts '(:role button :events (operation-completed))
+         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'button)))))))
+
+(advice-add 'dictionary-set-dictionary :around #'emacsvox-dictionary--choose)
+(advice-add 'dictionary-set-strategy :around #'emacsvox-dictionary--choose)
+
 (defun emacsvox--advice-dictionary-search-after (&rest _)
   "speak."
   (when (ems-interactive-p 'dictionary-search)

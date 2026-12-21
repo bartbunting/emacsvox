@@ -99,8 +99,34 @@
                        (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
          (should (emacsvox-aural-concrete-plan-object-id plan))
          (search-forward find)
-         (funcall run "RET")
-         (should (equal after (symbol-value setting))))))))
+         (let* ((out (funcall run "RET"))
+                (wire (car out)))
+           (should (equal after (symbol-value setting)))
+           (should (string-search find wire))
+           (should (= 1 (cl-count-if
+                         (lambda (line) (string-search "/button." line))
+                         (split-string wire "\n"))))
+           (should-not (string-search "has been selected" wire))))))))
+
+(ert-deftest emacsvox-dictionary-special-choices-have-names ()
+  "Speak readable names for punctuation-only identifiers."
+  (emacsvox-test--with-dictionary
+   (lambda (run)
+     (pcase-dolist
+         (`(,key ,setting ,after ,name ,code ,answer)
+          '(("D" dictionary-default-dictionary "!" "first matching dictionary"
+             "110 1 database" "fruit \"Orchard trees\"")
+            ("D" dictionary-default-dictionary "*" "All dictionaries"
+             "110 1 database" "fruit \"Orchard trees\"")
+            ("M" dictionary-default-strategy "." "servers default"
+             "111 1 strategy" "prefix \"Match prefixes\"")))
+       (funcall run key code answer)
+       (search-forward name)
+       (backward-char)
+       (let ((wire (car (funcall run "RET"))))
+         (should (equal after (symbol-value setting)))
+         (should (string-search name wire))
+         (should (string-search "/button." wire)))))))
 
 (ert-deftest emacsvox-dictionary-search-feedback-is-target-aware ()
   "Only the matching Dictionary search operation cues and speaks."
