@@ -18,8 +18,11 @@
   (load module nil nil))
 
 (defconst emacsvox-test--bookmark-after-targets
-  '(bookmark-set
-    bookmark-jump
+  '(bookmark-jump
+    bookmark-jump-other-window
+    bookmark-jump-other-frame
+    bookmark-bmenu-other-window
+    bookmark-bmenu-other-frame
     bookmark-bmenu-list
     bookmark-bmenu-this-window
     bookmark-bmenu-select
@@ -40,6 +43,7 @@
   "Bookmark advice is attached once to each current Emacs 31 target."
   (should (advice-member-p #'emacsvox--advice-bookmark-yank-word-around 'bookmark-yank-word))
   (should (advice-member-p #'emacsvox-bookmark--preview 'bookmark--jump-via))
+  (should (advice-member-p #'emacsvox-bookmark--set 'bookmark-set-internal))
   (dolist (target emacsvox-test--bookmark-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target)))
@@ -155,6 +159,7 @@
                                                   (plist-get (emacsvox-aural-concrete-plan-context p)
                                                              :module))
                                                 (nth 1 out)))))
+                     (should (string-search "No annotation" wire))
                      (should-not (string-search "/open-object." wire)))))))
          (kill-buffer draft))))))
 
@@ -204,9 +209,10 @@
    (lambda (target)
      (let ((use-dialog-box nil) (last-nonmenu-event ?j))
        (dolist (cmd '(bookmark-bmenu-this-window bookmark-bmenu-1-window
-                      bookmark-bmenu-2-window bookmark-bmenu-select bookmark-jump))
+                      bookmark-bmenu-2-window bookmark-bmenu-select bookmark-jump
+                      bookmark-jump-other-window bookmark-bmenu-other-window))
          (save-window-excursion
-           (let* ((jump (eq cmd 'bookmark-jump))
+           (let* ((jump (memq cmd '(bookmark-jump bookmark-jump-other-window)))
                   (unread-command-events (when jump (append (kbd "M a r k e t RET") '(7))))
                   (out (emacsvox-test--command-output cmd))
                   (plans (cl-remove-if-not
@@ -228,22 +234,104 @@
                             (plist-get (emacsvox-aural-concrete-plan-facts
                                         (car plans)) :events))))))))))
 
-(ert-deftest emacsvox-bookmark-graphical-list-reads-the-chosen-buffer ()
-  "Keep the window on the actual list when its name differs from the default."
+(ert-deftest emacsvox-bookmark-graphical-frame-jumps-read-the-destination ()
+  "Read the destination in the selected frame after either kind of jump."
   (skip-unless (display-graphic-p))
   (emacsvox-test--bookmark-menu
    (lambda (target)
-     (let ((list (current-buffer)))
-       (switch-to-buffer target)
-       (let* ((out (emacsvox-test--command-output 'bookmark-bmenu-list))
-              (wire (car out)) (plans (nth 1 out)))
-         (should (eq list (window-buffer)))
-         (should (equal "Market" (bookmark-bmenu-bookmark)))
-         (should (string-search "Market" wire))
-         (should (string-search "/open-object." wire))
-         (should (= 1 (length plans)))
-         (should (eq 'bookmark (plist-get (emacsvox-aural-concrete-plan-context (car plans))
-                                          :module))))))))
+     (dolist (command '(bookmark-bmenu-other-frame bookmark-jump-other-frame))
+       (let ((jump (eq command 'bookmark-jump-other-frame))
+             ;; A nil last event opens a mouse menu instead of reading keys.
+             (last-nonmenu-event ?j)
+             (frames (frame-list)) (origin (selected-frame)))
+         (unwind-protect
+             (let* ((unread-command-events (when jump (append (kbd "M a r k e t RET") '(7))))
+                    (out (emacsvox-test--command-output command))
+                    (wire (car out))
+                    (start (string-search (if jump "/large-movement." "/open-object.") wire)))
+               (should-not (eq origin (selected-frame)))
+               (should (eq target (window-buffer)))
+               (should (= (window-point) (bookmark-get-position "Market")))
+               (should start)
+               (should (string-search "Tasty pears" wire start))
+               (should (= 2 (length (split-string wire "Tasty pears")))))
+           (let ((opened (selected-frame)))
+             (select-frame origin)
+             (unless (memq opened frames) (delete-frame opened)))))))))
+
+(ert-deftest emacsvox-bookmark-graphical-list-reads-the-chosen-buffer ()
+  "Every entry command follows the current row or reports an empty list."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--bookmark-menu
+   (lambda (target)
+     (let ((menu (current-buffer)) (emacsvox-speak-messages nil))
+       (dolist (empty '(nil t))
+         (when empty (setq bookmark-alist nil))
+         (dolist (command '(bookmark-bmenu-list list-bookmarks edit-bookmarks))
+           (switch-to-buffer target)
+           (let* ((out (emacsvox-test--command-output command))
+                  (wire (car out)) (plans (nth 1 out)))
+             (should (eq menu (window-buffer)))
+             (unless empty (should (equal "Market" (bookmark-bmenu-bookmark))))
+             (should (string-search (if empty "No bookmarks" "Market") wire))
+             (should (string-search "/open-object." wire))
+             (should (= 1 (length plans)))
+             (should (eq 'bookmark (plist-get (emacsvox-aural-concrete-plan-context (car plans))
+                                              :module))))))))))
+
+(ert-deftest emacsvox-bookmark-graphical-name-marks-end-with-confirmation ()
+  "Control w masks the word during entry and confirmation only."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--bookmark-menu
+   (lambda (target)
+     (switch-to-buffer target)
+     (goto-char (point-min))
+     (overlay-put (make-overlay 1 8) 'secret t)
+     (let ((emacsvox-speak-messages nil))
+       (let* ((minibuffer-setup-hook
+               (cons (lambda () (use-local-map (copy-keymap (current-local-map))))
+                     minibuffer-setup-hook))
+              (unread-command-events (append (kbd "C-w SPC N o t e RET") '(7)))
+              (out (emacsvox-test--command-output 'bookmark-set))
+              (wire (car out))
+              (mark (string-search "/mark-object." wire)))
+         (should mark)
+         (should (string-search "Set bookmark hidden password Note" wire mark))
+         (dolist (part (cons wire (cddr out)))
+           (should-not (string-search "Welcome" part)))
+         (should (equal-including-properties (caar bookmark-alist) "Welcome Note")))
+       (dolist (command '(bookmark-set bookmark-set-no-overwrite bookmark-set))
+         (let* ((add (eq command 'bookmark-set-no-overwrite))
+                (unread-command-events (append (kbd (if add "N e w RET" "RET")) '(7)))
+                (out (emacsvox-test--command-output command))
+                (wire (car out))
+                (mark (string-search "/mark-object." wire)))
+           (should mark)
+           (should (string-search (concat "Set bookmark " bookmark-current-bookmark)
+                                  wire mark))
+           (should-not (string-search "/mark-object." wire (1+ mark)))))))))
+
+(ert-deftest emacsvox-bookmark-graphical-protected-default ()
+  "Return accepts the first default.  Keep its speech marks for this command."
+  (skip-unless (display-graphic-p))
+  (emacsvox-test--bookmark-menu
+   (lambda (target)
+     (switch-to-buffer target)
+     (let* ((bookmark-current-bookmark nil)
+            (bookmark-make-record-function
+             (lambda ()
+               (cons (concat "Red " (propertize "Apricot" 'secret t) " Jam")
+                     (cdr (bookmark-make-record-default)))))
+            (unread-command-events '(13 7))
+            (out (emacsvox-test--command-output 'bookmark-set))
+            (wire (car out))
+            (mark (string-search "/mark-object." wire)))
+       (should (equal-including-properties (caar bookmark-alist) "Red Apricot Jam"))
+       (should mark)
+       (should (string-search "hidden password" wire mark))
+       (should (string-search "Jam" wire mark))
+       (dolist (part (cons wire (cddr out)))
+         (should-not (string-search "Apricot" part)))))))
 
 (ert-deftest emacsvox-bookmark-graphical-yank-word-reads-the-visible-name ()
   "Keep explicit voice and mask information only on the words inserted."

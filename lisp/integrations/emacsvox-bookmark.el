@@ -51,9 +51,49 @@
 
 ;;;   bookmarks
 
-(emacsvox-bookmark--define-after-advice bookmark-set
-  (emacsvox-icon 'mark-object)
-  (message "Set bookmark "))
+(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+
+(defun emacsvox-bookmark--notice (text &optional cue events)
+  "Present TEXT once for an explicit command, with optional CUE and EVENTS."
+  (emacsvox-aural-submit
+   text :module 'bookmark :occasion (if events 'state-change 'inspection)
+   :facts (when events (list :events events))
+   :compatibility-actions (when cue (list (emacsvox-aural-compatibility-icon cue)))
+   :delivery-policy 'replaceable :replacement-key 'speaker
+   :interruption-policy 'lane))
+
+(defun emacsvox-bookmark--set (original &rest args)
+  "Confirm the bookmark name set by ORIGINAL with ARGS.
+Emacs strips properties on storage.  Keep a copy of the name as
+entered only for this confirmation, including marks from Control w."
+  (if (not (or (ems-interactive-p 'bookmark-set)
+               (ems-interactive-p 'bookmark-set-no-overwrite)))
+      (apply original args)
+    (let* ((source (current-buffer))
+           (depth (1+ (minibuffer-depth)))
+           entered
+           (minibuffer-exit-hook
+            (cons (lambda ()
+                    ;; Completion packages can replace the prompt's keymap.
+                    (when (and bookmark-current-buffer (= depth (minibuffer-depth))
+                               (not entered))
+                      (let ((input (minibuffer-contents)))
+                        (setq entered
+                              (cond ((not (string-empty-p input)) input)
+                                    ((consp minibuffer-default) (car minibuffer-default))
+                                    (t minibuffer-default))))))
+                  minibuffer-exit-hook)))
+      (prog1 (apply original args)
+        (when-let* (((buffer-live-p source))
+                    (name (buffer-local-value 'bookmark-current-bookmark source))
+                    ((stringp name)))
+          (when (equal name entered) (setq name entered))
+          (when (equal name (buffer-name source))
+            (setq name (emacsvox--protect-buffer-name name)))
+          (emacsvox-bookmark--notice
+           (concat "Set bookmark " name) 'mark-object '(object-changed)))))))
+
+(advice-add 'bookmark-set-internal :around #'emacsvox-bookmark--set)
 
 (declare-function emacsvox--protect-insertion "emacsvox-advice-editing")
 (declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
@@ -93,13 +133,25 @@
      nil (list (emacsvox-aural-compatibility-icon icon))
      (list 'bookmark 'position (point)))))
 
-(emacsvox-bookmark--define-after-advice bookmark-jump
-  (emacsvox-bookmark--destination 'large-movement))
+(dolist (target '(bookmark-jump bookmark-jump-other-window bookmark-jump-other-frame))
+  (eval
+   `(emacsvox-bookmark--define-after-advice ,target
+      (emacsvox-bookmark--destination 'large-movement))))
 
-(emacsvox-bookmark--define-after-advice bookmark-bmenu-list
-  (emacsvox-bookmark--destination 'open-object))
+(defun emacsvox--advice-bookmark-bmenu-list-after (&rest _)
+  "Read the selected row after any interactive list command."
+  (when (or (ems-interactive-p 'bookmark-bmenu-list)
+            (ems-interactive-p 'list-bookmarks)
+            (ems-interactive-p 'edit-bookmarks))
+    (if tabulated-list-entries
+        (emacsvox-bookmark--destination 'open-object)
+      (emacsvox-bookmark--notice "No bookmarks" 'open-object))))
+
+(advice-add 'bookmark-bmenu-list :after #'emacsvox--advice-bookmark-bmenu-list-after
+            '((name . emacsvox)))
 
 (dolist (target '(bookmark-bmenu-this-window bookmark-bmenu-select
+                   bookmark-bmenu-other-window bookmark-bmenu-other-frame
                    bookmark-bmenu-1-window bookmark-bmenu-2-window))
   (eval
    `(emacsvox-bookmark--define-after-advice ,target
@@ -153,13 +205,14 @@
 
 (emacsvox-bookmark--define-after-advice bookmark-bmenu-show-annotation
   ;; With no note, Emacs leaves any earlier annotation on display.
-  (when-let* ((note (bookmark-get-annotation (bookmark-bmenu-bookmark)))
-              ((not (string-empty-p note)))
-              (window (get-buffer-window "*Bookmark Annotation*" t)))
-    (with-selected-window window
-      (let ((emacsvox-aural-module 'bookmark)
-            (emacsvox-speak--passage-icon 'open-object))
-        (emacsvox-speak-current-window)))))
+  (let ((note (bookmark-get-annotation (bookmark-bmenu-bookmark))))
+    (if (or (null note) (string-empty-p note))
+        (emacsvox-bookmark--notice "No annotation")
+      (when-let* ((window (get-buffer-window "*Bookmark Annotation*" t)))
+        (with-selected-window window
+          (let ((emacsvox-aural-module 'bookmark)
+                (emacsvox-speak--passage-icon 'open-object))
+            (emacsvox-speak-current-window)))))))
 
 (emacsvox-bookmark--define-after-advice bookmark-bmenu-show-all-annotations
   (emacsvox-icon 'open-object)
