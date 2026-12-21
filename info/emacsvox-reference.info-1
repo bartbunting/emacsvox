@@ -2326,7 +2326,9 @@ been my authoring environment of choice for writing LaTeX since 1991.
 
  -- Command: emacsvox-auctex-tex-tie-current-word (n)
 
-     Tie the next n  words.
+     Tie adjacent words with up to N tildes, one by default.
+     Replace spaces or tabs on this line.  Stop at punctuation or the end
+     of the line.  A universal prefix makes up to four ties.
 
      (fn N)
 
@@ -8791,13 +8793,3 @@ File: emacsvox-reference.info,  Node: emacsvox-debugger,  Next: emacsvox-denote,
 
 DEBUGGER == Emacs Interactive Debugger.  Speech-enable the debugger by
 speech-enabling interactive commands.
-
-
-File: emacsvox-reference.info,  Node: emacsvox-denote,  Next: emacsvox-desktop,  Prev: emacsvox-debugger,  Up: Emacsvox Commands And Options
-
-2.120 emacsvox-denote
-=====================
-
-DENOTE == Protesilaos Stavrou's note-taking package.  Speech-enable
-denote for creating, linking, and managing notes using a strict
-file-naming scheme with org/markdown/text.

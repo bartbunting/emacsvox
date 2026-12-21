@@ -2270,7 +2270,9 @@ Run Lacheck on current buffer.
 @findex emacsvox-auctex-tex-tie-current-word
 
 @format
-Tie the next n  words.
+Tie adjacent words with up to N tildes, one by default.
+Replace spaces or tabs on this line.  Stop at punctuation or the end
+of the line.  A universal prefix makes up to four ties.
 
 (fn N)
 @end format
@@ -28629,7 +28631,9 @@ Swap foreground and background.
 @findex emacsvox-wizards-tex-tie-current-word
 
 @format
-Tie the next n  words.
+Tie adjacent words with up to N tildes, one by default.
+Replace spaces or tabs on this line.  Stop at punctuation or the end
+of the line.  A universal prefix makes up to four ties.
 
 (fn N)
 @end format

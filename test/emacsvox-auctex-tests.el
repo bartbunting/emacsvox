@@ -282,6 +282,28 @@
       (call-interactively 'emacsvox-auctex-end-of-word))
     (should (looking-at "Melon"))))
 
+(ert-deftest emacsvox-auctex-ties-adjacent-words-on-one-line ()
+  "A universal prefix replaces four gaps and reads the joined words."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let ((TeX-master t) (TeX-parse-self nil) (TeX-auto-save nil))
+      (LaTeX-mode))
+    (setq-local voice-lock-mode t emacsvox-speak-messages nil)
+    (insert "Earlier Apple\t" (propertize "Pear" 'secret t)
+            "  " (propertize "Plum" 'personality 'inaudible) " Melon Orange Later")
+    (goto-char 11)
+    (let* ((command 'emacsvox-auctex-tex-tie-current-word)
+           (out (emacsvox-test--command-output command '(4)))
+           (wire (car out)))
+      (should (equal (buffer-string) "Earlier Apple~Pear~Plum~Melon~Orange Later"))
+      (should (looking-at " Later"))
+      (dolist (word '("/modified-object." "Apple" "hidden password" "Orange"))
+        (should (string-search word wire)))
+      (should-not (string-match-p "Earlier\\|Plum\\|Later" wire))
+      (dolist (part (cons wire (cddr out)))
+        (should-not (string-search "Pear" part)))
+      (emacsvox-auctex-test--edit out command))))
+
 (ert-deftest emacsvox-auctex-lacheck-receives-one-visited-file ()
   "A space in a filename must not give the checker a second file."
   (with-temp-buffer

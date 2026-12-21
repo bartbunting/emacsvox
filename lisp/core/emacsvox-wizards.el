@@ -2531,18 +2531,16 @@ personality at point. "
   (compile (format "lacheck %s"
                    (buffer-file-name (current-buffer)))))
 
+(declare-function emacsvox--tie-tex-words "emacsvox-advice-editing")
+
 ;;;###autoload
 (defun emacsvox-wizards-tex-tie-current-word (n)
-  "Tie the next n  words."
-  (interactive "P")
-  (or n (setq n 1))
-  (while
-      (> n 0)
-    (setq n (- n 1))
-    (forward-word 1)
-    (delete-horizontal-space)
-    (insert-char 126 1))
-  (forward-word 1))
+  "Tie adjacent words with up to N tildes, one by default.
+Replace spaces or tabs on this line.  Stop at punctuation or the end
+of the line.  A universal prefix makes up to four ties."
+  (interactive "p")
+  (require 'emacsvox-advice-editing)
+  (emacsvox--tie-tex-words n 'wizards 'emacsvox-wizards-tex-tie-current-word))
 
 ;;; Snarf contents of a delimiter
 

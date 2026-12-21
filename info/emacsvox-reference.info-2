@@ -12,6 +12,16 @@ START-INFO-DIR-ENTRY
 END-INFO-DIR-ENTRY
 
 
+File: emacsvox-reference.info,  Node: emacsvox-denote,  Next: emacsvox-desktop,  Prev: emacsvox-debugger,  Up: Emacsvox Commands And Options
+
+2.120 emacsvox-denote
+=====================
+
+DENOTE == Protesilaos Stavrou's note-taking package.  Speech-enable
+denote for creating, linking, and managing notes using a strict
+file-naming scheme with org/markdown/text.
+
+
 File: emacsvox-reference.info,  Node: emacsvox-desktop,  Next: emacsvox-devdocs,  Prev: emacsvox-denote,  Up: Emacsvox Commands And Options
 
 2.121 emacsvox-desktop

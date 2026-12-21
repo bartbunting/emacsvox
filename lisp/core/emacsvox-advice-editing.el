@@ -86,6 +86,36 @@ For a negative count read the affected span.  Cue OPERATION only on change."
             (emacsvox-speak-word)))))
       result)))
 
+(defun emacsvox--tie-tex-words (n module command)
+  "Join words across N horizontal gaps and report COMMAND in MODULE."
+  (let ((count (prefix-numeric-value n))
+        (speak (ems-interactive-p command))
+        start end)
+    (when (> count 0)
+      (save-match-data
+        (save-excursion
+          (skip-chars-forward " \t")
+          (when (looking-at "[[:alnum:]]")
+            (skip-chars-backward "[:alnum:]")
+            (setq start (point))
+            (skip-chars-forward "[:alnum:]")
+            (while (and (> count 0) (looking-at "\\([ \t]+\\)[[:alnum:]]"))
+              (delete-region (point) (match-end 1))
+              (insert "~")
+              (skip-chars-forward "[:alnum:]")
+              (setq end (point) count (1- count)))))))
+    (when end
+      (goto-char end)
+      (when speak
+        (emacsvox-aural-submit
+         (subst-char-in-string ?~ ?\s (emacsvox-aural-source-substring start end))
+         :module module :occasion 'edit
+         :facts (list :role 'code-construct :events '(object-changed)
+                      :code-edit-kind command)
+         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'modified-object))
+         :delivery-policy 'replaceable :replacement-key 'speaker
+         :interruption-policy 'lane)))))
+
 (defun emacsvox--advice-upcase-word-around (original &rest arguments)
   "Report the result of `upcase-word'."
   (emacsvox--case-word-around

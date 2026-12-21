@@ -248,5 +248,24 @@
       (delete-process tts-speaker-process)
       (when-let* ((buffer (get-buffer "*emacsvox:Eval*"))) (kill-buffer buffer)))))
 
+(ert-deftest emacsvox-wizards-tex-ties-stop-at-the-first-gap-without-words ()
+  "Even a long prefix must leave punctuation and line breaks alone."
+  (require 'emacsvox-test-speech)
+  (pcase-dolist (`(,before ,prefix ,after)
+                 '(("" (4) "") ("Apple" 4 "Apple") ("Apple, Pear" (4) "Apple, Pear")
+                   ("Apple  , Pear" 2 "Apple  , Pear") ("One Two" 0 "One Two")
+                   ("Apple  Pear Plum" nil "Apple~Pear Plum")
+                   ("Apple\tPear\nPlum" (4) "Apple~Pear\nPlum")))
+    (with-temp-buffer
+      (insert before)
+      (goto-char 1)
+      (let ((out (emacsvox-test--command-output 'emacsvox-wizards-tex-tie-current-word prefix)))
+        (should (equal (buffer-string) after))
+        (if (equal before after)
+            (should-not (nth 1 out))
+          (should (string-search "/modified-object." (car out)))
+          (should (string-search "Apple Pear" (car out)))
+          (should-not (string-search "Plum" (car out))))))))
+
 (provide 'emacsvox-wizards-tests)
 ;;; emacsvox-wizards-tests.el ends here
