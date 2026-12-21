@@ -31,14 +31,14 @@ speech behaviour. Many smaller integrations still need command tests.
 Listening and a final manual review also remain. Reassess after
 group 2.
 
-At =adbd683e4= the 27 areas below account for 393 of the 446 tracked
+At =96995c877= the 27 areas below account for 393 of the 446 tracked
 Lisp files. The [[*Terminal integrations][terminal audit]] covers the other 53. Each file has one
 main area here. Some commands use several of them. Short names omit
 the directory, the usual =emacsvox-= prefix and the =.el= suffix.
 The two Tetris files keep their distinct names.
 
-The changes from =0b17fb3e3= to =adbd683e4= touch 148 Lisp files,
-including 94 integrations, plus 139 test files and a shared test
+The changes from =0b17fb3e3= to =96995c877= touch 150 Lisp files,
+including 96 integrations, plus 141 test files and a shared test
 helper. Earlier audit fixes are already in that starting point.
 These counts measure the size of the current branch. A check can
 pass without an edit.
@@ -313,15 +313,18 @@ downloads, local files and reading marks. Use local pages and fixtures
 before any live service checks.
 
 Listen to [[file:speech-audit-2.org::*Feed titles and saved subscriptions][feed titles and subscriptions]], [[file:speech-audit-2.org::*Feed requests and EWW history][feed reloads]], [[file:speech-audit-2.org::*Webspace lists][Webspace]] and [[file:speech-audit-2.org::*Nov chapter turns and links][Nov chapter changes]].
-Check Nov history and link copying. Revisit the ticker after idle
-updates and changes to the list of feeds. Before using [[file:speech-audit-2.org::*Plain Newsticker lists][Newsticker]], check that the
-plain view can safely use its buffer name.
+Check Nov history and listen to [[file:speech-audit-2.org::*Copying links in Nov and Elpher][link copying in Nov and Elpher]].
+Revisit the ticker after idle updates and changes to the feeds.
+Check that [[file:speech-audit-2.org::*Plain Newsticker lists][Newsticker]] can safely use its buffer name.
+Use local fixtures for [[file:speech-audit-2.org::*LibriVox playlist failures][LibriVox playback failures]] before trying a
+real book. Listen to the [[file:speech-audit-2.org::*LibriVox searches and playlists][results page and cache directory]].
 
 Recheck changes in =eww=, =shr=, =we=, =url-template=, =google=,
-=bookshare=, =calibredb=, =feeds=, =elfeed=, =webspace=, =nov=.
+=bookshare=, =calibredb=, =feeds=, =elfeed=, =webspace=, =nov=,
+=elpher= and =librivox=.
 
-Also check =dom-addons=, =xslt=, =websearch=, =elpher=,
-=newsticker=, =g-utils=, =gweb=, =librivox=.
+Also check =dom-addons=, =xslt=, =websearch=, =newsticker=,
+=g-utils= and =gweb=.
 
 * 4. Development, navigation and settings
 

@@ -49,8 +49,9 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Check Query
    Replace and Ispell decisions under [[*Pasting a replacement][replacement prompts]] and
-   [[*Ispell completion and message checks][spelling checks]]. In group 3, confirm Rmail navigation and flags,
-   ERC monitoring and Supercite edits. In group 4, follow up the
+   [[*Ispell completion and message checks][spelling checks]]. In group 3, guard [[*LibriVox playlist failures][LibriVox playlist writes]]
+   and the [[*Plain Newsticker lists][Newsticker buffer]]. Confirm Rmail navigation and flags, ERC
+   monitoring and Supercite edits. In group 4, follow up the
    [[*Flycheck diagnostics and ElDoc][Flycheck]], [[*Flymake diagnostic before the source line][Flymake]] and [[*Following Xref results and source visits][Xref]] lists. Check [[*Source visits and debugger stops][source visits]]
    and [[*Project commands][project commands]] with other backends. Review [[*Evil paste][Evil paste]],
    [[*Editing repeated matches][editing repeated matches]], [[*Templates, typing and keyboard macros][templates and macros]] and [[*Partly protected fields][widget Help]].
@@ -78,9 +79,9 @@ the audit source. Loading =test/run-tests.el= and limiting the run
 to those 15 tests reproduced the same failure at =0b17fb3e3= and
 =b8002de1c=. Recheck the full run with the terminal work.
 
-The batch run covered the Notmuch and feed fixes. Nov, Webspace,
-mail quotations, mu4e and Gnus passed their own checks on both
-Emacs versions afterwards.
+The batch run covered the Notmuch and feed fixes. Later checks on
+both Emacs versions covered Nov, Webspace, Elpher, LibriVox searches,
+buffer name voices, mail quotations, mu4e and Gnus.
 
 Across the separate audit runs, all 1,445 batch and 37 graphical
 integration checks passed. The graphical speech, menu and voice
@@ -5750,7 +5751,15 @@ status cues. The server receives no intervening stop.
 A header could replace the name or leave only a sound when empty.
 Returning to a buffer now speaks its name first, followed by any new
 header detail. Matching names are spoken once. Explicit header review
-keeps its own behaviour.  (=f7949781b=)
+keeps its own behaviour. (=f7949781b=)
+
+The default status voice could make a muted word in a buffer name
+audible. Check the mode line and a return to the buffer, with and
+without a header. An explicit voice on the name should survive and
+a word muted in either copy should stay silent. The short status
+and the BS, Dired and Transient summaries use the same rule.
+With a visible marked word, check both live speech and the label
+saved in Recent Feedback. (=9b835a986=)
 
 ** Protected titles in a buffer name
 
@@ -6464,8 +6473,48 @@ Follow a section link and check the first words against its target.
 Scroll backwards across a chapter boundary. Reading should start on
 the page Nov displays at the end of the previous chapter. Check a
 web link and the first and last chapter boundaries for stray opening
-sounds. Nov keeps control of point and scrolling. Listen to history
-and link copying separately. (=2d6e34b0b=)
+sounds. Nov keeps control of point and scrolling. History keys =l= and
+=r= still need feedback checks. (=2d6e34b0b=)
+
+** Copying links in Nov and Elpher
+
+In Nov, copy a link with =c=. In Elpher, use =c= on a link and =C=
+for the page. Listen for Copy and the text saved, including any
+change a copy filter made. A refusal should say “Nothing copied”
+without the sound. Check an address with a space or accented letter.
+In Elpher the character keeps its voice, mute or redaction mark
+through URL encoding. Check Elpher's first Tab from ordinary text
+and the following Tab from a button. Both should read the displayed
+label once. The tests used a local EPUB and sample pages.
+(=be65ba5f9=, =b2be56f50=, =b7065765c=)
+
+** LibriVox searches and playlists
+
+An empty book list used to open the playback instructions. An
+external browser could leave the player and the first reading
+waiting for an unrelated EWW page. Now an empty search reports
+“No results.” The player follows the results through Back and
+Forward. A prefix requests an offset for title, author and genre.
+Try a genre containing an ampersand or an apostrophe and a long
+title with a marked word outside the visible header. The visible
+heading should retain the words and their voices. Recent Feedback and
+diagnostics should omit the marked word, even in the source label.
+(=51dfe9dfb=, =7bd77c80a=)
+
+Set a different playlist folder. Use =d= to open it and check
+the spoken directory. A slash in a book title becomes a hyphen
+in the filename. Reading the feed title leaves any buffer visiting the
+file open, including its unsaved changes. (=96995c877=)
+
+** LibriVox playlist failures
+
+Use a temporary cache and a substitute player. A failed download
+still launched playback in Emacs 30 and 31. A failed converter
+or one returning empty output emptied an existing playlist before
+calling the player. Check for unused temporary RSS files too.
+Keep a good playlist intact, distinguish failure from an empty
+feed and confirm what should happen when a saved copy exists.
+Use disposable files until the playback checks pass.
 
 ** Adding two books with the same title
 
