@@ -12286,9 +12286,8 @@ http://www.cs.cmu.edu/~berez/irc/erc.el
 @findex emacsvox-erc-add-name-to-monitor
 
 @format
-Add people to monitor in this room.
-Optional interactive prefix  arg defines a pronunciation that
-  silences speaking of this perso’s name.
+Monitor NAME in this room, including actions and status-prefixed messages.
+With a prefix argument, add a local pronunciation that silences NAME.
 
 (fn NAME &optional QUITEN-PRONUNCIATION)
 @end format
@@ -12299,7 +12298,7 @@ Optional interactive prefix  arg defines a pronunciation that
 @findex emacsvox-erc-delete-name-from-monitor
 
 @format
-Remove name to monitor in this room.
+Stop monitoring NAME in this room.
 
 (fn NAME)
 @end format

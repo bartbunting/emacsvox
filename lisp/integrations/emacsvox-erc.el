@@ -131,55 +131,95 @@ spoken.")
   :type 'string
   :group 'emacsvox-erc)
 
-(defun emacsvox-erc-read-person (action)
-  "Helper to prompt for and read person in ERC."
-  (read-from-minibuffer
-   (format "%s person" action)
-   (save-excursion
-     (let ((start (point)))
-       (search-backward  "<" (point-min) t)
-       (when (not (= start (point)))
-         (setq start (point))
-         (search-forward " ")
-         (buffer-substring start (1- (point))))))))
+(defun emacsvox-erc--nick (name)
+  "Return the nickname from a typed NAME or a saved sender label."
+  (save-match-data
+    (when (string-match "\\`<\\([^>\n]+\\)>\\'" name)
+      (setq name (match-string 1 name)))
+    (substring name (or (string-match "[^~&@%+]" name) 0))))
 
-(defun emacsvox-erc-add-name-to-monitor (name &optional
-                                              quiten-pronunciation)
-  "Add people to monitor in this room.
-Optional interactive prefix  arg defines a pronunciation that
-  silences speaking of this perso's name."
-  (interactive
-   (list
-    (emacsvox-erc-read-person "Add ")
-    current-prefix-arg))
-  
+(defun emacsvox-erc--sender (text)
+  "Return the sender of TEXT and the position after the sender label.
+Prefer ERC's own nickname, even when a display name or timestamp is
+present.  Also recognise plain chat and action lines without properties."
+  (save-match-data
+    (let* ((limit (length text))
+           (start (text-property-not-all 0 limit 'erc--speaker nil text))
+           (nick (and start (get-text-property start 'erc--speaker text))))
+      (cond
+       ((stringp nick)
+        (let* ((end (next-single-property-change start 'erc--speaker text limit))
+               (shown (substring text start end)))
+          (cons (if (equal nick shown) shown nick) end)))
+       ((string-match "\\`<\\([^> \t\n]+\\)>" text)
+        (cons (emacsvox-erc--nick (match-string 1 text)) (match-end 0)))
+       ((string-match "\\`\\*[ \t]+\\([^ \t\n]+\\)" text)
+        (cons (emacsvox-erc--nick (match-string 1 text)) (match-end 0)))))))
+
+(defun emacsvox-erc--same-person-p (a b)
+  "Compare nicknames A and B using this connection's IRC case rules."
+  (erc-nick-equal-p (emacsvox-erc--nick a) (emacsvox-erc--nick b)))
+
+(defun emacsvox-erc--suggest-person ()
+  "Offer the speaker on this line or the nearest preceding message."
+  (save-excursion
+    (beginning-of-line)
+    (let ((more t) name)
+      (while (and more (not name))
+        (when (or (memq (char-after) '(?< ?*))
+                  (text-property-not-all (point) (pos-eol) 'erc--speaker nil))
+          (setq name (car (emacsvox-erc--sender
+                           (emacsvox-aural-source-substring (point) (pos-eol))))))
+        (setq more (zerop (forward-line -1))))
+      (when name
+        ;; The prompt must stay editable even on a read-only chat line.
+        (let ((copy (substring-no-properties name)))
+          (dotimes (pos (length name))
+            (dolist (property '(personality secret emacsvox-aural--password-source))
+              (when-let* ((value (get-text-property pos property name)))
+                (put-text-property pos (1+ pos) property value copy))))
+          (concat "<" copy ">"))))))
+
+(defun emacsvox-erc-read-person (action)
+  "Prompt for an ERC nickname on which to perform ACTION."
+  (let ((minibuffer-allow-text-properties t))
+    (read-from-minibuffer (format "%s person: " (string-trim action))
+                          (emacsvox-erc--suggest-person))))
+
+(defun emacsvox-erc--report-monitor (text &optional icon)
+  "Display and speak TEXT once, with ICON only for a change."
+  (let ((emacsvox-speak-messages nil))
+    (prog1 (message "%s" text)
+      (emacsvox-aural-submit
+       text :module 'erc :occasion 'state-change
+       :compatibility-actions (and icon (list (emacsvox-aural-compatibility-icon icon)))))))
+
+(defun emacsvox-erc-add-name-to-monitor (name &optional quiten-pronunciation)
+  "Monitor NAME in this room, including actions and status-prefixed messages.
+With a prefix argument, add a local pronunciation that silences NAME."
+  (interactive (list (emacsvox-erc-read-person "Add") current-prefix-arg))
   (unless (eq major-mode 'erc-mode)
     (error "Not in an ERC buffer."))
-  (cl-pushnew name emacsvox-erc-people-to-monitor :test #'string-equal)
   (when quiten-pronunciation
     (emacsvox-pronounce-add-local-entry name ""))
-  (emacsvox-icon 'select-object)
-  (message "monitoring %s"
-           (mapconcat #'identity 
-                      emacsvox-erc-people-to-monitor " ")))
+  (if (cl-find name emacsvox-erc-people-to-monitor :test #'emacsvox-erc--same-person-p)
+      (emacsvox-erc--report-monitor "Already monitored")
+    (push name emacsvox-erc-people-to-monitor)
+    (emacsvox-erc--report-monitor
+     (concat "Monitoring " (emacsvox-erc--nick name)) 'select-object)))
 
 (defun emacsvox-erc-delete-name-from-monitor (name)
-  "Remove name to monitor in this room."
-  (interactive
-   (list
-    (emacsvox-erc-read-person "Delete ")))
-  
+  "Stop monitoring NAME in this room."
+  (interactive (list (emacsvox-erc-read-person "Delete")))
   (unless (eq major-mode 'erc-mode)
     (error "Not in an ERC buffer."))
-  (setq emacsvox-erc-people-to-monitor
-        (cl-remove-if
-         #'(lambda (x)
-             (string-equal x name))
-         emacsvox-erc-people-to-monitor))
-  (emacsvox-icon 'delete-object)
-  (message "monitoring %s"
-           (mapconcat #'identity 
-                      emacsvox-erc-people-to-monitor " ")))
+  (if (not (cl-find name emacsvox-erc-people-to-monitor :test #'emacsvox-erc--same-person-p))
+      (emacsvox-erc--report-monitor "Not monitored")
+    (setq emacsvox-erc-people-to-monitor
+          (cl-remove name emacsvox-erc-people-to-monitor :test #'emacsvox-erc--same-person-p))
+    (emacsvox-erc--report-monitor
+     (concat "Stopped monitoring " (emacsvox-erc--nick name)) 'delete-object)))
+
 (defcustom emacsvox-erc-speak-all-participants nil
   "Speak all things said if t."
   :type 'boolean
@@ -187,23 +227,26 @@ Optional interactive prefix  arg defines a pronunciation that
 
 (make-variable-buffer-local 'emacsvox-erc-speak-all-participants)
 
-(defun emacsvox-erc--mentions-nick-p (string nick)
-  "Match a whole IRC nickname NICK in the body of STRING."
+(defun emacsvox-erc--mentions-nick-p (string nick &optional body)
+  "Match a whole IRC nickname NICK in STRING starting at BODY."
   (when (and (stringp nick) (not (string-blank-p nick)))
     (save-match-data
-      (let ((start (if (string-match "\\`<[^>\n]+>" string) (match-end 0) 0)))
+      (let ((start (or body (cdr (emacsvox-erc--sender string)) 0)))
         (cl-loop while (string-match erc-valid-nick-regexp string start)
                  do (setq start (match-end 0))
                  thereis (erc-nick-equal-p nick (match-string 0 string)))))))
 
 (defun emacsvox-erc-compute-message (string _buffer)
   "Return STRING if this room monitors the sender or a nickname in the message."
-  (let ((sender (car (split-string string))))
+  (let* ((speaker (emacsvox-erc--sender string))
+         (sender (or (car speaker) (car (split-string string)))))
     (when (or emacsvox-erc-speak-all-participants
-              (and sender (not (string-prefix-p "***" sender))
-                   (cl-find sender emacsvox-erc-people-to-monitor :test #'erc-nick-equal-p))
+              (and sender (not (string-prefix-p "***" string))
+                   (cl-find sender emacsvox-erc-people-to-monitor
+                            :test #'emacsvox-erc--same-person-p))
               (and emacsvox-erc-monitor-my-messages
-                   (emacsvox-erc--mentions-nick-p string emacsvox-erc-my-nick)))
+                   (emacsvox-erc--mentions-nick-p
+                    string emacsvox-erc-my-nick (or (cdr speaker) 0))))
       string)))
 
 (defvar emacsvox-erc--notice-context nil
