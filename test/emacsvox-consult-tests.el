@@ -269,6 +269,56 @@
                 (should (string-search "Oranges" (car out)))
               (emacsvox-test--check-live-only out "Oranges"))))))))
 
+(ert-deftest emacsvox-consult-grep-choices-follow-verified-open-lines ()
+  "Keep voices and redaction on matching rows, including truncated context."
+  (ert-with-temp-directory directory
+    (let* ((default-directory (file-name-as-directory directory))
+           (file (expand-file-name "Garden.txt"))
+           (format-rows (funcall (consult--grep-format (lambda (_) nil)) #'identity))
+           (consult-grep-max-columns 12))
+      (with-temp-file file (insert "Market\nBlue Oranges Pear\nBlue Mango\n"))
+      (let ((source (find-file-noselect file)))
+        (unwind-protect
+            (progn
+              (with-current-buffer source
+                (goto-char (point-min))
+                (search-forward "Oranges")
+                (overlay-put (make-overlay (- (point) 7) (point)) 'secret t)
+                (search-forward "Mango")
+                (with-silent-modifications
+                  (put-text-property (- (point) 5) (point) 'personality 'inaudible))
+                (overlay-put (make-overlay 8 12) 'invisible t)
+                (narrow-to-region 1 7)
+                (goto-char 4))
+              (with-temp-buffer
+                ;; The asynchronous callback can run in another directory.
+                (setq default-directory temporary-file-directory)
+                (funcall format-rows "Blue")
+                (pcase-let ((`(,hit ,context ,changed ,other)
+                             (funcall format-rows
+                                      '("./Garden.txt\0002:Blue Oranges Pear"
+                                        "Garden.txt\0003-Blue Mango"
+                                        "Garden.txt\0003:Blue Apple"
+                                        "Other.txt\0003:Blue Mango"))))
+                  (should (equal hit "Garden.txt:2:Blue Oranges"))
+                  (should (equal context "Garden.txt-3-Blue Mango"))
+                  (should (get-text-property (1- (length context)) 'personality context))
+                  (dolist (row (list changed other))
+                    (should-not (text-property-not-all 0 (length row) 'personality nil row)))
+                  (should-not (get-file-buffer (expand-file-name "Other.txt" directory)))
+                  (insert hit " " context)
+                  (goto-char 1)
+                  (let* ((voice-lock-mode t)
+                         (out (emacsvox-test--command-output #'emacsvox-speak-line)))
+                    (emacsvox-test--check-live-only out "Oranges")
+                    (should (string-search "Blue" (car out)))
+                    (should-not (string-search "Mango" (car out))))))
+              (with-current-buffer source
+                (should (= 4 (point)))
+                (should (= 7 (point-max)))
+                (should-not (buffer-modified-p))))
+          (kill-buffer source))))))
+
 (ert-deftest emacsvox-consult-graphical-register-operations-use-the-actual-result ()
   "Read a location, a paste or the empty result through either register chooser."
   (skip-unless (display-graphic-p))

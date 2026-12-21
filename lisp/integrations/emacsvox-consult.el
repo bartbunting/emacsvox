@@ -105,11 +105,12 @@
       (cons (emacsvox--protect-buffer-name (car pair)) (cdr pair))
     pair))
 
-(defun emacsvox-consult--line-choice (choice &optional start)
-  "Keep speech marks from START or the current line on matching CHOICE.
+(defun emacsvox-consult--line-choice (choice &optional start end)
+  "Keep speech marks from START to END on matching CHOICE.
+The bounds default to the current line.
 Consult can add a space for a mark at the end or an invisible suffix
 to distinguish duplicate lines.  The choice has its own visibility."
-  (let* ((start (or start (pos-bol))) (end (pos-eol)) (len (- end start)))
+  (let* ((start (or start (pos-bol))) (end (or end (pos-eol))) (len (- end start)))
     (if (or (zerop len)
             (not (string-prefix-p (buffer-substring-no-properties start end) choice)))
         choice
@@ -117,6 +118,16 @@ to distinguish duplicate lines.  The choice has its own visibility."
              (copy (emacsvox-advice-completion--typed-text line start end)))
         (if (eq copy line) choice
           (concat (emacsvox--text-for-insertion copy) (substring choice len)))))))
+
+(defun emacsvox-consult--marked-buffer-p ()
+  "Return non-nil when the accessible text can have speech marks."
+  (or (emacsvox-aural--password-input-start)
+      (cl-some (lambda (property)
+                 (text-property-not-all (point-min) (point-max) property nil))
+               '(secret emacsvox--overlay-secret emacsvox-aural--password-source
+                 eww-form personality))
+      (cl-some (lambda (ov) (overlay-get ov 'secret))
+               (overlays-in (point-min) (point-max)))))
 
 (defun emacsvox-consult--line-choices (choices)
   "Retain explicit voices and protection on one buffer's line CHOICES."
@@ -126,13 +137,7 @@ to distinguish duplicate lines.  The choice has its own visibility."
       (with-current-buffer buffer
         ;; Plain buffers can have thousands of matches.  Avoid touching
         ;; each candidate when there are no speech marks to retain.
-        (when (or (emacsvox-aural--password-input-start)
-                  (cl-some (lambda (property)
-                             (text-property-not-all (point-min) (point-max) property nil))
-                           '(secret emacsvox--overlay-secret emacsvox-aural--password-source
-                             eww-form personality))
-                  (cl-some (lambda (ov) (overlay-get ov 'secret))
-                           (overlays-in (point-min) (point-max))))
+        (when (emacsvox-consult--marked-buffer-p)
           (save-excursion
             (cl-loop for tail on choices
                      for choice = (car tail)
@@ -142,6 +147,64 @@ to distinguish duplicate lines.  The choice has its own visibility."
                      do (goto-char (cdr pos))
                      (setcar tail (emacsvox-consult--line-choice choice)))))))
     choices))
+
+(declare-function consult--async-pipeline "consult")
+(declare-function consult--async-transform "consult")
+(defvar consult-grep-max-columns)
+
+(defun emacsvox-consult--grep-choice (choice offset)
+  "Keep speech marks when CHOICE from OFFSET matches the source line.
+Consult can truncate the line.  A changed or unrelated buffer provides
+no reliable source for the marks."
+  (let ((len (- (length choice) offset))
+        (size (- (pos-eol) (point))))
+    (if (and (> len 0)
+             (or (= len size)
+                 (and (< len size) (equal len (bound-and-true-p consult-grep-max-columns)))))
+        (let* ((content (substring choice offset))
+               (copy (emacsvox-consult--line-choice content (point) (+ (point) len))))
+          (if (eq copy content) choice (concat (substring choice 0 offset) copy)))
+      choice)))
+
+(defun emacsvox-consult--grep-rows (rows base)
+  "Restore voice and redaction marks in a batch of grep ROWS rooted at BASE.
+Look up each group of hits once, without visiting files.  Use Consult's
+filename property since a name can itself contain a colon or a dash."
+  (save-match-data
+    (cl-loop with file with source with line with start
+             for tail on rows
+             for choice = (car tail)
+             for name = (get-text-property 0 'consult--group choice)
+             unless (equal file name) do
+             (setq file name line 1 start 1
+                   source (when-let* (((stringp name))
+                                      (buf (get-file-buffer (expand-file-name name base))))
+                            (with-current-buffer buf
+                              (without-restriction
+                                (and (emacsvox-consult--marked-buffer-p) buf)))))
+             when (and source (string-prefix-p file choice)
+                       (equal (length file)
+                              (string-match "[:-]\\([0-9]+\\)[:-]" choice (length file))))
+             do
+             (let ((number (string-to-number (match-string 1 choice)))
+                   (offset (match-end 0)))
+               ;; Grep normally yields lines in order.  Advance from the last hit.
+               (with-current-buffer source
+                 (save-excursion
+                   (without-restriction
+                     (goto-char start)
+                     (when (and (zerop (forward-line (- number line))) (bolp))
+                       (setq line number start (point))
+                       (setcar tail (emacsvox-consult--grep-choice choice offset)))))))))
+  rows)
+
+(defun emacsvox-consult--grep-format (formatter)
+  "Keep marks from open files after FORMATTER adds filenames and line numbers."
+  (let ((base default-directory))
+    (consult--async-pipeline
+     formatter
+     (consult--async-transform
+      (lambda (rows) (emacsvox-consult--grep-rows rows base))))))
 
 (defun emacsvox-consult--diagnostics (choices)
   "Keep the marks from each compilation message on its entry in CHOICES."
@@ -307,6 +370,10 @@ Consult calls CALLBACK with each buffer's matches in turn."
     (when (fboundp target)
       (advice-add target :filter-return #'emacsvox-consult--line-choices
                   '((name . emacsvox)))))
+  (when (and (fboundp 'consult--grep-format) (fboundp 'consult--async-transform)
+             (fboundp 'consult--async-pipeline))
+    (advice-add 'consult--grep-format :filter-return #'emacsvox-consult--grep-format
+                '((name . emacsvox))))
   (when (fboundp 'consult--buffer-pair)
     (advice-add 'consult--buffer-pair :filter-return #'emacsvox-consult--buffer-choice
                 '((name . emacsvox))))
