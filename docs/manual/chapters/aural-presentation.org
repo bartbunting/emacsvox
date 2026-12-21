@@ -573,11 +573,11 @@ apply it to a different target.
 :TEXINFO_NODE: no
 :END:
 
-When retained feedback matches the source buffer, position, and unchanged
-text, the report describes the exact output queued, including the source and
-resolved resources. It does not reinterpret old output with your latest
-settings. Without an exact record, the report is labelled as a simulation of
-what the current rules would produce at point.
+If the source buffer, position and text still match a retained record,
+the report shows what Emacsvox queued with the settings in effect at
+the time. It masks words marked as secret, even if you heard them live.
+Without a matching record, the report shows a simulation of what the
+current rules would produce at point.
 
 A simulation uses captured text and context. /Play simulation/ plays that
 baseline, not a recording of earlier sound. It supports field review and draft
@@ -732,13 +732,15 @@ change. It synthesises speech again at the current reading speed and host
 pronunciation settings. History stores no audio. Cue and pause order remains,
 but timing may differ from the first delivery.
 
-Replay requires a completed presentation with complete Omnivox voice receipts.
-Older, interrupted, truncated, or unsupported records remain inspectable but
-report replay unavailable rather than guessing a voice. Cues positioned inside
-speech, or voice changes that cannot be aligned after host text processing,
-also prevent original replay. An unavailable recorded voice stops playback
-instead of substituting another. Navigate over the source to capture a new
-example.
+Original replay needs a completed presentation and full Omnivox
+voice receipts. When Emacsvox masks words in a record, you can
+inspect the remaining text. To hear the original words, return to
+the source and read them again.
+
+Older, interrupted, truncated or unsupported records can also lack
+the information needed for replay. Cues within speech or changes to
+the text on the server can prevent Emacsvox from matching the words
+to their voices. If a recorded voice is unavailable, replay stops.
 
 A simulated report labels its baseline throughout the report and change editor.
 Proposed playback uses current rules, captured buffer context, and linked drafts
@@ -3059,7 +3061,9 @@ output selections are retained.
 Press ~N~ to preview the active route. Choose the previous route to reverse
 an experiment; ~S~ separately saves routing and spatial defaults for startup.
 If a change is reported as unconfirmed, choose its route again before saving.
-~h~ inspects a notification-history snapshot, returning with ~q~.
+Press ~h~ to review notification history. Words marked as secret
+are masked there, even if you heard them in the notification.
+Press ~q~ to return.
 
 Older Omnivox workers, remote speech and other backends retain the /next
 restart/ menu. There, selecting only sets the next route; ~N~ still previews
@@ -3573,7 +3577,8 @@ row with its scope, ~g~ to refresh the snapshot, and ~q~ to return.
 Saved expressions normally appear as recorded. For the Bookshare and
 Google Knowledge Graph API keys, the snapshot shows and speaks /Configured/
 or /Unset/ in place of each value. A saved expression for either key appears
-as /Expression hidden/.
+as /Expression hidden/. If you open the option in Help or Customize,
+you hear the value that Emacs displays there.
 
 Editor and cue drafts appear separately. The snapshot does not reread files,
 query the speech host, establish that saved data is active or include options
@@ -3601,11 +3606,11 @@ In Aural Doctor, ~y~ copies the report. It does not copy spoken text or log
 contents, but it can contain personal paths and configuration. Review that
 copy before sharing it. The log row identifies paths without opening files.
 
-Enable detailed logging only for a reproduction whose spoken content you are
-prepared to handle as sensitive data. In the diagnostics menu, lowercase ~l~
-toggles logging for this session, including complete spoken text. Note its
-previous state and restore that state after the reproduction. Capital ~A~
-opens log-file, size, retention and buffer-visibility options in Customize.
+Use detailed logging only for a short test. In the diagnostics menu,
+lowercase ~l~ toggles logging for this session. Emacsvox masks words
+marked as secret, but the log can still include private text. Restore
+the previous setting after the test. Capital ~A~ opens log-file, size,
+retention and buffer-visibility options in Customize.
 Apply and Save there are explicit; buffer-naming changes take effect after
 speech restarts.
 

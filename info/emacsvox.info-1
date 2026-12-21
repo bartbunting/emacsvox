@@ -2057,10 +2057,19 @@ and region reading skip its body.  You can still hear the heading.  Open
 the section to hear the body too.  Folding leaves the text in the
 document, so a selection can include more than you hear.
 
-   A voice you set to silence can mute a visible word.  Emacsvox also
-masks passwords and text explicitly marked as secret, even after you
-open a fold.  Ordinary words you hear can appear in Recent Feedback and,
-if you enable speech diagnostics, in the log.
+   Ordinary reading follows the words Emacs displays in the passage.  A
+voice you set to silence can still mute a visible word.  If a password
+field shows dots or stars, Emacsvox keeps the password hidden.
+
+   Emacs or a package can mark a visible word as secret.  For example,
+Help or Customize can show the value of a sensitive setting such as an
+API key.  You hear the displayed value, so check who can hear your
+speech before opening the page.
+
+   Emacsvox leaves marked words out of Recent Feedback, replay and its
+diagnostic log.  Ordinary text can appear in all three.  See *note
+speech server logs and recordings: (emacsvox)Backend Diagnostics And
+Ownership. before sharing a diagnostic file.
 
    The default keys are collected here.  The sections below explain
 which preserve point, how to stop and start again, and the limits of
@@ -2442,10 +2451,10 @@ text at the destination.  You hear the body if it is visible there.  For
 a paste of 40,000 characters or more, you normally hear a character
 count.  If the passage includes hidden text, you hear a notice instead.
 
-   Use ‘C-e m’ and ‘C-e l’ to check the destination.  Save ‘C-e f’ and
-‘C-e a’ for later.  Both put their result in the kill ring and can
-change the next paste.  Copying text in another application can also
-change what ‘C-y’ inserts.
+   Use ‘C-e m’ and ‘C-e l’ to check the destination.  Leave ‘C-e f’,
+‘C-e a’ and ‘C-e M-p’ until after the paste.  These *note status
+commands: Status Information. also copy text to the kill ring.  Copying
+in another application can change what ‘C-y’ inserts, too.
 
    If the text goes to the wrong place, stop and use *note Recover a
 text edit before saving: Recovering Text Edits. rather than pasting more
@@ -2546,11 +2555,10 @@ Emacsvox reads the new pieces in row order and counts only those pieces
 towards the limit.  If the register holds a string with no characters,
 you hear “Nothing pasted” without the paste sound.
 
-   Emacs can display the full text of a register, including a word
-marked as secret.  Emacsvox masks that word in speech and Recent
-Feedback.  The original word is still there when you insert the text.
-Save important work in a file, since a register or the kill ring can be
-overwritten.
+   When you check a register, you hear the words Emacs displays.  If a
+word carries a secret mark, the record of that reading omits the word.
+Inserting the passage still gives you the original text.  Save important
+work in a file, since a register or the kill ring can be overwritten.
 
 
 File: emacsvox.info,  Node: Recovering Text Edits,  Next: Copying Through The Clipboard,  Prev: Choosing Earlier Copied Text,  Up: Editing Text With Speech
@@ -3037,17 +3045,31 @@ File: emacsvox.info,  Node: Status Information,  Prev: Voice-lock,  Up: Basic Us
 5.10 Find Out Where You Are
 ===========================
 
-These commands report context without moving point: the last message,
-current buffer/modes, or position.
+Check the last message, the current buffer or your position without
+moving point.  Some of these commands also change the next paste.
+
+   Press ‘C-e M-p’ to inspect a text property.  If several properties
+apply, choose one, such as ‘help-echo’ for a tooltip.  You hear the
+value on each request, even with message speech off.  Emacsvox copies it
+to the kill ring with any secret marks intact.  If a copy filter refuses
+it, you hear the value followed by “Nothing copied”.  The previous entry
+stays available for pasting.
+
+   A masked password stays out of the copy.  If EWW still holds the old
+field value after an edit, you get “Update pending”.  Check again after
+EWW updates the field.
 
 ‘C-e a’
 
      ‘emacsvox-speak-message-again’
 
-     Read and copy the last line in ‘*Messages*’.  Press ‘C-u C-e a’ to
-     repeat and copy the last message as Emacsvox announced it.  For
-     example, a word hidden in the echo area may be visible in the log.
-     In that case, only ‘C-e a’ includes the word.
+     Read and copy the last line in ‘*Messages*’.  You hear the words
+     visible there, even if the echo area hid some of them.  The copy
+     keeps any secret marks on the visible words.
+
+     Press ‘C-u C-e a’ to read and copy the message Emacsvox retained.
+     This version omits text hidden in the original announcement and
+     masks words marked as secret, even if you heard them live.
 
      During a multiple-choice question, either command reads and copies
      the full explanation and choices.  The copy goes into the kill ring
@@ -4206,12 +4228,11 @@ again; the editor does not silently apply it to a different target.
 8.4.1 Distinguish a record from a simulation
 --------------------------------------------
 
-When retained feedback matches the source buffer, position, and
-unchanged text, the report describes the exact output queued, including
-the source and resolved resources.  It does not reinterpret old output
-with your latest settings.  Without an exact record, the report is
-labelled as a simulation of what the current rules would produce at
-point.
+If the source buffer, position and text still match a retained record,
+the report shows what Emacsvox queued with the settings in effect at the
+time.  It masks words marked as secret, even if you heard them live.
+Without a matching record, the report shows a simulation of what the
+current rules would produce at point.
 
    A simulation uses captured text and context.  _Play simulation_ plays
 that baseline, not a recording of earlier sound.  It supports field
@@ -4393,13 +4414,15 @@ palette change.  It synthesises speech again at the current reading
 speed and host pronunciation settings.  History stores no audio.  Cue
 and pause order remains, but timing may differ from the first delivery.
 
-   Replay requires a completed presentation with complete Omnivox voice
-receipts.  Older, interrupted, truncated, or unsupported records remain
-inspectable but report replay unavailable rather than guessing a voice.
-Cues positioned inside speech, or voice changes that cannot be aligned
-after host text processing, also prevent original replay.  An
-unavailable recorded voice stops playback instead of substituting
-another.  Navigate over the source to capture a new example.
+   Original replay needs a completed presentation and full Omnivox voice
+receipts.  When Emacsvox masks words in a record, you can inspect the
+remaining text.  To hear the original words, return to the source and
+read them again.
+
+   Older, interrupted, truncated or unsupported records can also lack
+the information needed for replay.  Cues within speech or changes to the
+text on the server can prevent Emacsvox from matching the words to their
+voices.  If a recorded voice is unavailable, replay stops.
 
    A simulated report labels its baseline throughout the report and
 change editor.  Proposed playback uses current rules, captured buffer
@@ -5966,32 +5989,3 @@ File: emacsvox.info,  Node: Sound Pack Walkthrough,  Next: Changing One Sound,  
 
    For a different recording on one cue, assign from the library below.
 To suppress the cue or change when it plays, use its feedback rule.
-
-
-File: emacsvox.info,  Node: Changing One Sound,  Next: Changing Tones,  Prev: Sound Pack Walkthrough,  Up: Sounds And Space
-
-8.10.4 Walkthrough: Silence One Cue
------------------------------------
-
-  1. Repeat the action producing the cue, then open ‘C-e H f h’.  Select
-     the record and ‘<RET>’ to explain it.  Identify cue name and
-     before/after phase.
-  2. Return to the list and press ‘C’ for _Change this feedback_.
-     Select the relevant part if needed, then ‘c’, _Suppress one
-     component_, and the cue.
-  3. Press ‘O’ for the original and ‘P’ for the preview.  Listen for the
-     same speech and other cues with only the selected sound missing.
-     Check the matching criteria with ‘m’, then press ‘l’ and choose
-     _This Emacs session_.
-  4. Apply with ‘a’ and repeat the source action.  Matching feedback
-     should omit that cue; other identities or unmatched contexts remain
-     unchanged.
-  5. Open ‘C-e H r o’, find the session rule, and disable with ‘t’ or
-     delete with ‘d’.  It also expires when Emacs exits.
-
-   To add a missing cue, choose _Add a sound_, _Before content_ or
-_After content_, then a registered cue.  Preview and review
-criteria/lifetime.  Adding and later removing use the same rule
-workflow.  For an existing cue, _Change sound timing_ offers playback
-before, alongside or after speech; see *note Make a guided feedback
-change: (emacsvox)Guided Feedback Changes.

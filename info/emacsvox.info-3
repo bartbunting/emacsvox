@@ -2102,20 +2102,23 @@ The check passes but Emacsvox is silent
 A process starts and later fails
      The POSIX/WSL launcher retains private bounded stderr logs at
      ‘$XDG_STATE_HOME/emacsvox/omnivox’, normally
-     ‘~/.local/state/emacsvox/omnivox’.  Spoken text is excluded unless
-     ‘OMNIVOX_LOG_SYNTHESIS_TEXT’ is explicitly enabled; that can expose
-     passwords, mail, and documents.
+     ‘~/.local/state/emacsvox/omnivox’.  By default Omnivox leaves
+     speech text out of these logs.  If you explicitly enable
+     ‘OMNIVOX_LOG_SYNTHESIS_TEXT’, Omnivox can log everything sent to
+     the voice.  That includes visible words marked as secret, even when
+     Emacsvox masks them in its own records.
 Speech works but is delayed
-     The Emacs diagnostic log includes the full text sent for speech.
-     Logging is off by default.  Use a short example without private
+     The separate Emacsvox diagnostic log is off by default.  It masks
+     words marked as secret.  Other speech text, including mail or file
+     names, can still appear.  Use a short example without private
      information and check whether logging is already on.
 
      If needed, press ‘C-e d D’ to start logging for this session.
      Emacsvox reuses the last file or defaults to
      ‘~/.emacsvox-aural-diagnostics.log’.  To choose a file as you start
      logging, use ‘C-u C-e d D’.  The diagnostics menu also offers ‘l’
-     with a privacy warning.  Reproduce the delay once, then turn
-     logging off again if you enabled it for this test.
+     to toggle logging.  Reproduce the delay once, then turn logging off
+     again if you enabled it for this test.
 
      Find the dispatch ID shared by ‘dispatch-sent’,
      ‘mixer-source-observed’ and ‘playback-terminal-observed’.  Match it
@@ -2130,10 +2133,16 @@ You want to reproduce how Emacsvox prepared a speech request
      announcements and independent speech from callbacks.  Diagnostic
      logging stays as you set it.
 
-     Run ‘M-x emacsvox-aural-recording-status <RET>’ to check the
-     capture, its size and the result in Emacs.  The limit is 256 KiB.
-     For larger or unsupported input, you get an incomplete summary and
-     speech continues.
+     After the action, run ‘M-x emacsvox-aural-recording-status <RET>’
+     to check the capture, its size and the result.  Opening ‘M-x’ while
+     the recorder is waiting can itself trigger a recording.  To check
+     while it waits, bind the status command directly to a key.
+
+     If the speech includes a word marked as secret, you get an
+     incomplete summary.  You can still hear the word live.  The summary
+     leaves out the text, so you cannot use it to reconstruct the
+     request.  Input over 256 KiB or in an unsupported format also
+     produces an incomplete summary.
 
      Use ‘M-x emacsvox-aural-export-recording <RET>’ to save a local
      JSON file.  The prompt warns that the file may contain speech text
@@ -2299,10 +2308,10 @@ Review replacements (‘M-%’)
      *note Scoped replacement and match-by-match decisions:
      (emacsvox)Reviewing Text Replacements.
 
-   Copying is not a permanent backup.  Message repetition and filename
-speech can also change the kill ring; *note the transfer guide:
-(emacsvox)Copying Text Between Buffers. explains how to inspect it
-without accidentally replacing the next paste.
+   Keep important work in a file.  Reading a message, filename or text
+property can change the next paste.  The *note transfer guide:
+(emacsvox)Copying Text Between Buffers. explains how to check the
+current copy without replacing it.
 
 
 File: emacsvox.info,  Node: Everyday Workspace Commands,  Next: Everyday Help Commands,  Prev: Everyday Editing Commands,  Up: Emacsvox Keyboard Commands
@@ -2389,9 +2398,10 @@ Open the manual (‘C-e C-i’)
      return navigation: (emacsvox)Finding Help In Info.
 
    ‘C-e f’ speaks a filename or default directory.  ‘C-e a’ reads the
-last line in ‘*Messages*’ and ‘C-u C-e a’ repeats the last message as
-announced.  All three put text in the kill ring and can affect the next
-paste.  See *note Status commands and their side effects:
+last line in ‘*Messages*’.  With ‘C-u C-e a’ you hear the retained
+message, which masks words marked as secret.  All three copy text to the
+kill ring.  Inspecting a text property with ‘C-e M-p’ can also change
+your next paste.  See *note Status commands and their side effects:
 (emacsvox)Status Information.
 
 
@@ -3365,8 +3375,10 @@ completed.  Compatibility work can be scheduled until idle.  Pre-write
 rejection, an uncertain attempted send, a successful write and
 cancellation are distinct outcomes.  Independent callback speech and
 pending deliveries keep their own result identities.  These records add
-no payload capture beyond the existing opt-in diagnostic log, which can
-contain complete speech text.
+no payload capture.  Emacsvox masks words marked as secret in the log
+and in Recent Feedback.  A visible marked word still reaches the speech
+server for live delivery.  Keep the mark when transforming text for
+pronunciation or punctuation.
 
    Marker events report playback start and positioned playback
 boundaries; tracked status reports terminal completion.  Emacs records
@@ -3386,13 +3398,15 @@ Owned, validated start and voice-choice events associate actual physical
 voices with the frozen registry layers and retained run ranges.  A
 presentation shares a 64 KiB evidence budget, with at most 128
 dispatches and 128 spans per dispatch; speech text remains subject to
-the existing 4096-byte history limit.  Exhausted or incomplete evidence
-disables original replay without blocking delivery.  Completed snapshots
-drive exact private voice previews with fallback disabled.  They never
-rewrite the named-voice registry or borrow another lane's latest
-logical-voice realisation.  Ordinary history navigation retains the
-requested annotations; explicit original playback uses this observed
-snapshot.
+the existing 4096-byte history limit.  A dispatch with marked words has
+no original playback snapshot.  Redaction can change text offsets, so
+recorded voice spans would no longer map to the retained text.  Missing
+or incomplete evidence disables original replay without blocking
+delivery.  Completed snapshots drive exact private voice previews with
+fallback disabled.  They never rewrite the named-voice registry or
+borrow another lane's latest logical-voice realisation.  Ordinary
+history navigation retains the requested annotations; explicit original
+playback uses this observed snapshot.
 
    The optional delivery recorder captures one outer main or
 notification delivery after explicit arming.  It snapshots resolved
@@ -3405,11 +3419,13 @@ enabled.
 
    Its versioned JSON contains plain tagged data, source revision, Emacs
 version, protocol fields and hashes of the document, semantic bindings
-and prepared wire.  The 256 KiB allowance includes metadata; a shared
-4096-operation/observation limit also applies.  Exhaustion discards
-detailed inputs and keeps an incomplete summary.  Export is explicit,
-local and atomic, with owner-only permissions on systems that support
-them.  Text and resource paths may be sensitive.
+and prepared wire.  The 256 KiB allowance includes metadata.  A shared
+limit of 4096 operations and observations also applies.  Exhaustion
+discards detailed inputs and keeps an incomplete summary.  When live
+speech contains a marked word, the recorder reports ‘protected-text’ and
+omits the inputs and hashes.  Export is explicit, local and atomic, with
+owner-only permissions on systems that support them.  Text and resource
+paths may be sensitive.
 
    ‘emacsvox-aural-reproduce-delivery’ validates size, nesting, schema
 and operation arguments before dispatch through a fixed set of pure
@@ -5825,6 +5841,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line  56)
 * searching, repeated matches:           Searching And Replacing Text.
                                                               (line   6)
+* secret marks, reading and replay:      Reading.             (line  22)
 * select text:                           Finding Editing Tasks.
                                                               (line   6)
 * selection, meaning:                    Editing Terms.       (line   6)
@@ -5963,7 +5980,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
                                                               (line   6)
 * Vim selections:                        Vim editing and selection.
                                                               (line   6)
-* visual lines, reading:                 Reading.             (line  81)
+* visual lines, reading:                 Reading.             (line  90)
 * voice adjustments:                     Editing Named Voices.
                                                               (line   6)
 * voice aliases:                         Voices And Routing.  (line   6)
@@ -6007,7 +6024,7 @@ File: emacsvox.info,  Node: Concept Index,  Prev: Developer Guide,  Up: Top
 * windows, working through speech:       Working With Windows.
                                                               (line   6)
 * word echo:                             Controlling Echo.    (line   6)
-* wrapped lines, continuation feedback:  Reading.             (line  81)
+* wrapped lines, continuation feedback:  Reading.             (line  90)
 * write a note:                          Finding Application Tasks.
                                                               (line   6)
 * wrong voice:                           Saved Voice Change Not Audible.

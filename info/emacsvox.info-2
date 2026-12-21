@@ -14,6 +14,35 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: Changing One Sound,  Next: Changing Tones,  Prev: Sound Pack Walkthrough,  Up: Sounds And Space
+
+8.10.4 Walkthrough: Silence One Cue
+-----------------------------------
+
+  1. Repeat the action producing the cue, then open ‘C-e H f h’.  Select
+     the record and ‘<RET>’ to explain it.  Identify cue name and
+     before/after phase.
+  2. Return to the list and press ‘C’ for _Change this feedback_.
+     Select the relevant part if needed, then ‘c’, _Suppress one
+     component_, and the cue.
+  3. Press ‘O’ for the original and ‘P’ for the preview.  Listen for the
+     same speech and other cues with only the selected sound missing.
+     Check the matching criteria with ‘m’, then press ‘l’ and choose
+     _This Emacs session_.
+  4. Apply with ‘a’ and repeat the source action.  Matching feedback
+     should omit that cue; other identities or unmatched contexts remain
+     unchanged.
+  5. Open ‘C-e H r o’, find the session rule, and disable with ‘t’ or
+     delete with ‘d’.  It also expires when Emacs exits.
+
+   To add a missing cue, choose _Add a sound_, _Before content_ or
+_After content_, then a registered cue.  Preview and review
+criteria/lifetime.  Adding and later removing use the same rule
+workflow.  For an existing cue, _Change sound timing_ offers playback
+before, alongside or after speech; see *note Make a guided feedback
+change: (emacsvox)Guided Feedback Changes.
+
+
 File: emacsvox.info,  Node: Changing Tones,  Next: Spatial Presentation Controls,  Prev: Changing One Sound,  Up: Sounds And Space
 
 8.10.5 Change A Blank-Line Tone
@@ -899,8 +928,9 @@ retained.
    Press ‘N’ to preview the active route.  Choose the previous route to
 reverse an experiment; ‘S’ separately saves routing and spatial defaults
 for startup.  If a change is reported as unconfirmed, choose its route
-again before saving.  ‘h’ inspects a notification-history snapshot,
-returning with ‘q’.
+again before saving.  Press ‘h’ to review notification history.  Words
+marked as secret are masked there, even if you heard them in the
+notification.  Press ‘q’ to return.
 
    Older Omnivox workers, remote speech and other backends retain the
 _next restart_ menu.  There, selecting only sets the next route; ‘N’
@@ -1449,7 +1479,8 @@ snapshot, and ‘q’ to return.
    Saved expressions normally appear as recorded.  For the Bookshare and
 Google Knowledge Graph API keys, the snapshot shows and speaks
 _Configured_ or _Unset_ in place of each value.  A saved expression for
-either key appears as _Expression hidden_.
+either key appears as _Expression hidden_.  If you open the option in
+Help or Customize, you hear the value that Emacs displays there.
 
    Editor and cue drafts appear separately.  The snapshot does not
 reread files, query the speech host, establish that saved data is active
@@ -1475,13 +1506,13 @@ or log contents, but it can contain personal paths and configuration.
 Review that copy before sharing it.  The log row identifies paths
 without opening files.
 
-   Enable detailed logging only for a reproduction whose spoken content
-you are prepared to handle as sensitive data.  In the diagnostics menu,
-lowercase ‘l’ toggles logging for this session, including complete
-spoken text.  Note its previous state and restore that state after the
-reproduction.  Capital ‘A’ opens log-file, size, retention and
-buffer-visibility options in Customize.  Apply and Save there are
-explicit; buffer-naming changes take effect after speech restarts.
+   Use detailed logging only for a short test.  In the diagnostics menu,
+lowercase ‘l’ toggles logging for this session.  Emacsvox masks words
+marked as secret, but the log can still include private text.  Restore
+the previous setting after the test.  Capital ‘A’ opens log-file, size,
+retention and buffer-visibility options in Customize.  Apply and Save
+there are explicit; buffer-naming changes take effect after speech
+restarts.
 
    Review logs separately before sharing excerpts.  Remove credentials,
 message content, personal paths and unrelated text; do not assume a

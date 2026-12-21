@@ -1401,19 +1401,22 @@ Start with the symptom you noticed.
 
   The POSIX/WSL launcher retains private bounded stderr logs at
   =$XDG_STATE_HOME/emacsvox/omnivox=, normally
-  =~/.local/state/emacsvox/omnivox=. Spoken text is excluded unless
-  =OMNIVOX_LOG_SYNTHESIS_TEXT= is explicitly enabled; that can expose
-  passwords, mail, and documents.
+  =~/.local/state/emacsvox/omnivox=. By default Omnivox leaves
+  speech text out of these logs. If you explicitly enable
+  =OMNIVOX_LOG_SYNTHESIS_TEXT=, Omnivox can log everything sent
+  to the voice. That includes visible words marked as secret,
+  even when Emacsvox masks them in its own records.
 - Speech works but is delayed ::
 
-  The Emacs diagnostic log includes the full text sent for speech.
-  Logging is off by default. Use a short example without private
+  The separate Emacsvox diagnostic log is off by default. It masks
+  words marked as secret. Other speech text, including mail or file
+  names, can still appear. Use a short example without private
   information and check whether logging is already on.
 
   If needed, press ~C-e d D~ to start logging for this session. Emacsvox
   reuses the last file or defaults to =~/.emacsvox-aural-diagnostics.log=.
   To choose a file as you start logging, use ~C-u C-e d D~. The diagnostics
-  menu also offers ~l~ with a privacy warning. Reproduce the delay once,
+  menu also offers ~l~ to toggle logging. Reproduce the delay once,
   then turn logging off again if you enabled it for this test.
 
   Find the dispatch ID shared by =dispatch-sent=, =mixer-source-observed=
@@ -1430,10 +1433,16 @@ Start with the symptom you noticed.
   and independent speech from callbacks. Diagnostic logging stays as
   you set it.
 
-  Run ~M-x emacsvox-aural-recording-status RET~ to check the capture,
-  its size and the result in Emacs. The limit is 256 KiB. For larger
-  or unsupported input, you get an incomplete summary and speech
-  continues.
+  After the action, run ~M-x emacsvox-aural-recording-status RET~ to
+  check the capture, its size and the result. Opening ~M-x~ while
+  the recorder is waiting can itself trigger a recording. To check
+  while it waits, bind the status command directly to a key.
+
+  If the speech includes a word marked as secret, you get an
+  incomplete summary. You can still hear the word live. The summary
+  leaves out the text, so you cannot use it to reconstruct the
+  request. Input over 256 KiB or in an unsupported format also
+  produces an incomplete summary.
 
   Use ~M-x emacsvox-aural-export-recording RET~ to save a local JSON
   file. The prompt warns that the file may contain speech text and
