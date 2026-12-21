@@ -74,17 +74,16 @@
   "Explain why reading stopped or describe the latest speech decision."
   (pcase (or (and (eq emacsvox-terminal--output-skip-row-p 'protected) 'protected-input)
              (emacsvox-terminal--observation-hold)
-             (plist-get emacsvox-terminal--screen-snapshot :review-only)
-             (and (not emacsvox-terminal--screen-snapshot)
+             (plist-get (emacsvox-terminal--retained-view) :review-only)
+             (and (not (emacsvox-terminal--retained-display))
                   (emacsvox-terminal--attached-p)
-                  (or emacsvox-terminal--last-decision 'no-screen)))
+                  (if emacsvox-terminal--screen-snapshot 'no-screen
+                    (or emacsvox-terminal--last-decision 'no-screen))))
     ('protected-input "Waiting for protected input to finish")
     ('no-screen "No terminal screen snapshot is available")
     ('display-unavailable "Display unavailable. Review uses the last complete screen")
     ('pending-redraw
-     ;; The initial empty grid is a comparison baseline. Only a
-     ;; captured screen carries the adapter's evidence.
-     (if (plist-member emacsvox-terminal--screen-snapshot :capabilities)
+     (if (emacsvox-terminal--retained-display)
          "Waiting for redraw. Review uses the last complete screen"
        "Waiting for the first complete screen"))
     ('screen-unknown "Screen type unknown. Automatic reading suspended")
@@ -135,7 +134,7 @@ session names and application text."
          (why
           (cond
            (emacsvox-terminal--interpretation-paused "Terminal speech is paused")
-           ((and (not control) (memq (caar layout) '(uncertain multiplexer)))
+           ((and (not control) (emacsvox-terminal--unresolved-view-p screen))
             "Active area unavailable")
            ;; Input and requested navigation can speak independently of
            ;; foreground output, verbosity and the alternate output choice.

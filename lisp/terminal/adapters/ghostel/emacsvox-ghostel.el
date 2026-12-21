@@ -51,11 +51,7 @@
   "Establish an empty baseline for a new terminal in this buffer."
   (emacsvox-ghostel--reset-display)
   (emacsvox-terminal--anchor (point-min))
-  (emacsvox-terminal--publish-views
-   (emacsvox-terminal--snapshot
-    (point-min) (point-min) (point-min) '(0 . 0)
-    (cons ghostel--term-cols ghostel--term-rows) :unknown nil nil nil)
-   nil))
+  (emacsvox-terminal--seed-empty-display (cons ghostel--term-cols ghostel--term-rows)))
 
 (defun emacsvox-ghostel--start ()
   "Seed the terminal before spawn, deferring feedback until it succeeds."

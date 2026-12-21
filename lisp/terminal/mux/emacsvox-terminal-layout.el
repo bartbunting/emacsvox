@@ -349,6 +349,10 @@ display used by layout review.  Never edit the preceding display."
         :cursor-offset 0 :cursor-row 0 :cursor-column 0
         :layout (list (list reason nil 0 0 1 1))))
 
+(defun emacsvox-terminal--unresolved-view-p (view)
+  "Whether VIEW is an empty placeholder for a control or an uncertain region."
+  (memq (caar (plist-get view :layout)) '(uncertain multiplexer)))
+
 (defun emacsvox-terminal--active-screen (screen &optional geometry-only)
   "Follow complete boundaries from SCREEN to the innermost active region.
 A failed cut must never widen the text available to automatic feedback.

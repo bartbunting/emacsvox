@@ -153,7 +153,22 @@
    48 7
    (list "\e[?2026hfirst$ " '(:wait 200) '(:speech)
          #'emacsvox-eat-explain-speech '(:speech "Waiting for the first complete screen")
+         #'emacsvox-eat-speak-current-row '(:speech "No terminal screen snapshot is available")
+         #'emacsvox-eat-speak-active-area '(:speech "No terminal screen snapshot is available")
+         #'emacsvox-eat-describe-layout '(:speech "No terminal screen snapshot is available")
+         #'emacsvox-eat-speak-visible-screen '(:speech "No terminal screen snapshot is available")
+         (lambda () (should-not (emacsvox-eat-review-screen)))
+         '(:speech "No terminal screen snapshot is available")
          "\e[?2026l" '(:wait 200) '(:speech "first$ ") '(:sent ""))))
+
+(ert-deftest emacsvox-ghostel-native-first-held-frame-alternate ()
+  "Keep the opening announcement when the first paint starts in tmux."
+  (emacsvox-ghostel-test--replay
+   48 8
+   (list "\e[?2026h\e[?1049hhost$ \e[8;1H[0] 0:shell*\e[K\e[1;7H" '(:wait 200) '(:speech)
+         #'emacsvox-eat-explain-speech '(:speech "Waiting for the first complete screen")
+         "\e[?2026l" '(:wait 350) '(:speech "Terminal application screen entered")
+         '(:sent ""))))
 
 (ert-deftest emacsvox-ghostel-native-speech-during-held-frame ()
   "An earlier timer cannot announce a prompt the next paint replaces."
@@ -169,6 +184,24 @@
            (should-not (emacsvox-terminal--capture-redraw))
            (should-not emacsvox-terminal--quiescence-timer))
          "\e[?2026l" '(:wait 1200) '(:speech "new$ ") '(:sent ""))))
+
+(ert-deftest emacsvox-ghostel-native-control-during-held-frame ()
+  "A multiplexer control still has a complete outer display for review."
+  (emacsvox-ghostel-test--replay
+   48 8
+   (append
+    (emacsvox-terminal-test--enter 'tmux)
+    (list "\e[?1049hhost$ \e[8;1H[0] 0:shell*\e[K\e[1;7H" '(:wait 110)
+          '(:speech "Terminal application screen entered")
+          '(:key ?\C-b) '(:key ?x)
+          (format "\e[8;1H\e[30;43m%-48s\e[m\e[8;20H" "kill-pane 0? (y/n)")
+          '(:wait 110) '(:speech "Kill pane 0? Lowercase y for yes, n for no.")
+          "\e[?2026h\e[8;1H\e[K" '(:wait 110) '(:speech)
+          #'emacsvox-eat-speak-current-row
+          (list :speech (format "Current terminal row 8 of 8: %-48s" "kill-pane 0? (y/n)"))
+          #'emacsvox-eat-explain-speech
+          '(:speech "Waiting for redraw. Review uses the last complete screen")
+          "\e[?2026l" '(:sent "\C-bx")))))
 
 (ert-deftest emacsvox-ghostel-native-input-during-held-frame ()
   "Return reaches the program once without exposing an incomplete redraw."

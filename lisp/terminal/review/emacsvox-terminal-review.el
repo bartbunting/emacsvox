@@ -134,10 +134,10 @@ In frozen review read the status captured with that screen."
 
 (defun emacsvox-terminal--profile-selection ()
   "Capture the active reader's selection while its own context is current."
-  (when-let* ((emacsvox-terminal--screen-snapshot)
-              ((not (plist-get emacsvox-terminal--screen-snapshot :review-only)))
+  (when-let* ((view (emacsvox-terminal--retained-view))
+              ((not (plist-get view :review-only)))
               ((not emacsvox-terminal--profile-suspended))
-              (rows (emacsvox-terminal--profile-call :selection emacsvox-terminal--screen-snapshot)))
+              (rows (emacsvox-terminal--profile-call :selection view)))
     (mapcar (or (plist-get (emacsvox-terminal--profile-reader) :selection-row) #'identity) rows)))
 
 (defun emacsvox-eat-speak-vim-selection ()
@@ -210,8 +210,7 @@ alone never triggers automatic speech or authorises input."
 (defun emacsvox-terminal--active-review-text ()
   "Describe the active part of the retained redacted terminal display.
 An unresolved split must never widen the request to a whole terminal."
-  (let* ((screen emacsvox-terminal--screen-snapshot)
-         (layout (plist-get screen :layout))
+  (let* ((screen (emacsvox-terminal--retained-view))
          (size (unless (plist-get screen :review-only) (plist-get screen :size)))
          (activity (and size (emacsvox-terminal--reader-context screen)))
          (area (or (plist-get activity :area) (and size (emacsvox-terminal--application-area screen))))
@@ -221,7 +220,7 @@ An unresolved split must never widen the request to a whole terminal."
      ((plist-get screen :mux-control)
       (emacsvox-terminal--render-description (emacsvox-terminal--mux-describe (plist-get screen :mux-control))
                                        #'emacsvox-terminal--bounded-review-output))
-     ((or (null size) (memq (caar layout) '(uncertain multiplexer)) emacsvox-terminal--profile-suspended
+     ((or (null size) (emacsvox-terminal--unresolved-view-p screen) emacsvox-terminal--profile-suspended
           (plist-get activity :incomplete) (plist-get screen :activity-exit)) uncertain)
      ((emacsvox-terminal--tracked-action) uncertain)
      ((and (not activity)
@@ -266,7 +265,7 @@ rows and columns.  In frozen review describe the captured screen."
   (let ((screen (if (derived-mode-p 'emacsvox-eat-review-mode)
                     emacsvox-terminal-review--snapshot
                   (emacsvox-terminal--ensure-review-context)
-                  (or emacsvox-terminal--outer-screen emacsvox-terminal--screen-snapshot))))
+                  (emacsvox-terminal--retained-display))))
     (emacsvox-terminal--submit-review
      (emacsvox-terminal--bounded-review-output
       (list (emacsvox-terminal--layout-description
@@ -277,7 +276,9 @@ rows and columns.  In frozen review describe the captured screen."
   "Speak the terminal cursor row from the latest retained screen snapshot."
   (interactive)
   (emacsvox-terminal--ensure-review-context)
-  (let* ((snapshot emacsvox-terminal--screen-snapshot)
+  (let* ((active (emacsvox-terminal--retained-view))
+         (unresolved (emacsvox-terminal--unresolved-view-p active))
+         (snapshot (if unresolved (emacsvox-terminal--retained-display) active))
          (rows (plist-get snapshot :rows))
          (row (plist-get snapshot :cursor-row)))
     (cond
@@ -289,7 +290,7 @@ rows and columns.  In frozen review describe the captured screen."
        "The retained terminal screen has no cursor row"
        'output-navigation))
      (t
-      (let* ((reader (unless (plist-get snapshot :review-only)
+      (let* ((reader (unless (or unresolved (plist-get snapshot :review-only))
                        (plist-get (emacsvox-terminal--profile-reader) :cursor)))
              (text (emacsvox-terminal--sanitize-output-row
                     (if reader (funcall reader snapshot) (nth row rows)))))
@@ -449,7 +450,7 @@ rows and columns.  In frozen review describe the captured screen."
   "Speak a bounded frozen copy of the latest retained terminal screen."
   (interactive)
   (emacsvox-terminal--ensure-review-context)
-  (if-let* ((snapshot (or emacsvox-terminal--outer-screen emacsvox-terminal--screen-snapshot)))
+  (if-let* ((snapshot (emacsvox-terminal--retained-display)))
       (let* ((rows (plist-get snapshot :rows))
              (count (length rows))
              (cursor-row (plist-get snapshot :cursor-row))

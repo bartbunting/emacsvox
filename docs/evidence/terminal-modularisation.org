@@ -1174,7 +1174,17 @@ spoke during the update. The [[file:../../test/terminal/adapters/vterm/emacsvox-
 with Vterm's own timer. In both cases, wait past the speech deadline,
 ask for an explanation with ~C-e q e~, then release the paint. Only
 the replacement prompt should speak automatically. If the first paint
-is still pending, the explanation should say so.
+is still pending, the explanation should say so. Row and frozen review
+should report that no screen is available. Starting directly in tmux
+should still announce the application screen once it appears.
+
+In graphical Emacs with tmux 3.6, both EAT 0.9.4 and Ghostel 0.69.0
+submitted the kill question once after ~C-b x~. Pressing ~C-e q l~
+read the visible question row. Pressing ~C-e q b~ repeated the
+question with the reply keys. Pressing ~n~ produced “Cancelled”.
+The Ghostel replay also holds the next redraw while the question is
+visible. Row review still reads the question and ~C-e q e~ explains
+that review is using the last complete screen.
 
 ** Comparing file panels in other terminals
 

@@ -81,8 +81,13 @@ supports review after its process exits. An embedded terminal returns
 control to Eshell.
 
 Use =emacsvox-terminal--begin-process= to start a generation. Supply
-the process and a function that records an empty display. For a
-pre-spawn hook, pass =:pending= and call =emacsvox-terminal--confirm-process=
+the process and a function that establishes the first comparison.
+If the terminal has yet to draw its grid, call
+=emacsvox-terminal--seed-empty-display= with its size in columns and
+rows. This lets the reader announce a program that opens directly on
+the alternate screen. Review waits for the first real display.
+
+For a pre-spawn hook, pass =:pending= and call =emacsvox-terminal--confirm-process=
 when the child is known. A process-free display uses nil. Only the
 confirmed process can finish the generation.
 
@@ -749,7 +754,9 @@ remain in that category. Short names below omit =emacsvox-terminal--=. The
   responsible for it. The *commands* library applies preference changes
   and cancels pending feedback when you pause automatic interpretation.
 - *Capture* publishes =outer-screen= and =screen-snapshot= together
-  after layout and control resolution.
+  after layout and control resolution. Use =retained-view= for the
+  active pane or control and =retained-display= for the full grid.
+  Both exclude the empty comparison grid used during startup.
 - *Scheduler* owns =pending-window-origin=, =pending-screen-baseline=,
   =pending-screen-diff=, =quiescence-started-at=, =pending-automatic-p=
   and =pending-follow-live-p=. Clock owns the timer slots and

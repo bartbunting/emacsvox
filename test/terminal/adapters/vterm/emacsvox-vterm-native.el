@@ -182,10 +182,7 @@ Vterm itself supplies no such detection in this trial."
    vterm--process
    (lambda ()
      (emacsvox-terminal--anchor (point-min))
-     (emacsvox-terminal--publish-views
-      (emacsvox-terminal--snapshot
-       (point-min) (point-min) (point-min) '(0 . 0) emacsvox-vterm-test--size :unknown nil nil nil)
-      nil))))
+     (emacsvox-terminal--seed-empty-display emacsvox-vterm-test--size))))
 
 (defun emacsvox-vterm-test--with-grid (test)
   "Run TEST with temporary advice and a disposable selected buffer."

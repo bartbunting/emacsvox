@@ -107,6 +107,7 @@
         (lambda () (setq emacsvox-terminal--alternate-screen-output t))
         (concat "\e[?1049h" (funcall view '("host$ less file"))) '(:wait 100) '(:speech)
         #'emacsvox-eat-speak-active-area '(:speech "host$ less file")
+        #'emacsvox-eat-speak-current-row '(:speech "Current terminal row 1 of 5: host$ less file")
         '(:key ?\r) (funcall view '("one" "two" "three" "four" ":"))
         '(:wait 100) '(:speech "one\ntwo\nthree\nfour")
         #'emacsvox-eat-speak-active-area '(:speech "one\ntwo\nthree\nfour")
@@ -141,6 +142,7 @@
    (append (emacsvox-eat-test--shell-start "" " 0 bash 1 bash")
            (list #'emacsvox-eat-speak-active-area
                  '(:speech "Active area uncertain. Use row or frozen screen review")
+                 #'emacsvox-eat-speak-current-row '(:speech "Current terminal row 1 of 6: host$ ")
                  '(:sent "")))))
 
 (ert-deftest emacsvox-eat-active-area-vim-window ()

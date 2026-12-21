@@ -501,7 +501,7 @@ The command never captures mutable live terminal-buffer text."
 
 (defun emacsvox-terminal--open-frozen-review (active explanation)
   "Open a snapshot with its ACTIVE area and decision EXPLANATION."
-  (if (null emacsvox-terminal--screen-snapshot)
+  (if (null (emacsvox-terminal--retained-display))
       (progn
         (emacsvox-terminal--submit-review
          "No terminal screen snapshot is available" 'output-navigation)
@@ -510,9 +510,7 @@ The command never captures mutable live terminal-buffer text."
            (name (emacsvox-terminal--name))
            (control (plist-get emacsvox-terminal--screen-snapshot :mux-control))
            (placement (emacsvox-terminal--mux-review-placement control))
-           (snapshot
-            (emacsvox-terminal-review--copy-data
-                 (or emacsvox-terminal--outer-screen emacsvox-terminal--screen-snapshot)))
+           (snapshot (emacsvox-terminal-review--copy-data (emacsvox-terminal--retained-display)))
            (completion
             (emacsvox-terminal-review--copy-data
              emacsvox-terminal--last-completion-output))

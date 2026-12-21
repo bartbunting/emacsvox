@@ -347,7 +347,16 @@ Do not turn an emulator's default cursor shape into proof of visibility."
   "Redacted full display for explicit review when automatic speech uses a pane.")
 
 (defvar-local emacsvox-terminal--screen-snapshot nil
-  "Most recent public-API snapshot of the visible terminal screen.")
+  "Active view used to compare consecutive terminal displays.")
+
+(defun emacsvox-terminal--retained-view ()
+  "Return the active view for review, excluding the initial comparison grid."
+  (unless (plist-get emacsvox-terminal--screen-snapshot :comparison-only)
+    emacsvox-terminal--screen-snapshot))
+
+(defun emacsvox-terminal--retained-display ()
+  "Return the full captured display even when a pane or control owns input."
+  (or emacsvox-terminal--outer-screen (emacsvox-terminal--retained-view)))
 
 (defun emacsvox-terminal--capture-redraw ()
   "Capture a completed redraw, retaining earlier rows if sampling failed.
@@ -362,10 +371,20 @@ Drop the previous control and activity so review cannot follow stale focus."
           (plist-put view :review-only 'display-unavailable)))))
 
 (defun emacsvox-terminal--publish-views (active outer)
-  "Publish ACTIVE and its corresponding OUTER display together for review.
+  "Publish ACTIVE and its corresponding OUTER display together.
 OUTER is nil when the application occupies the full captured display."
   (setq emacsvox-terminal--outer-screen outer
         emacsvox-terminal--screen-snapshot active))
+
+(defun emacsvox-terminal--seed-empty-display (size)
+  "Compare the first paint with an empty grid of SIZE.
+This lets a program start on the alternate screen without offering
+an artificial blank row for review before it draws anything."
+  (emacsvox-terminal--publish-views
+   (append '(:comparison-only t)
+           (emacsvox-terminal--snapshot
+            (point-min) (point-min) (point-min) '(0 . 0) size :unknown nil nil nil))
+   nil))
 
 (defun emacsvox-terminal--refine-view (property value)
   "Associate PROPERTY and VALUE with the active view, keeping earlier views intact."
