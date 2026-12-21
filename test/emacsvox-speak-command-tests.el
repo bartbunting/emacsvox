@@ -1286,6 +1286,37 @@
        (t (should (equal (car spoken) (concat "Review " input)))))
       (should-not (string-search "TrialValue" (prin1-to-string kill-ring))))))
 
+(ert-deftest emacsvox-speak-line-keeps-context-with-the-line-tone ()
+  "Give one cue, the line tone and caller text even on a blank line."
+  (require 'emacsvox-test-speech)
+  (dolist (line '("" "   "))
+    (with-temp-buffer
+      (insert line)
+      (let* ((out
+              (emacsvox-test--command-output
+               (lambda ()
+                 (interactive)
+                 (emacsvox-aural-call-with-submission
+                  #'emacsvox-speak--present-physical-line
+                  :module 'core :occasion 'navigation
+                  :facts '(:events (focus-entered))
+                  :arguments
+                  (list nil (list (emacsvox-aural-compatibility-icon 'item))
+                        nil (propertize "Garden" 'secret t) "Outside")))))
+             (steps (split-string (car out) "\n"))
+             (plans (cadr out))
+             (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+        (should (= 1 (length plans)))
+        (should (memq 'focus-entered (plist-get facts :events)))
+        (should (eq (if (string-empty-p line) 'empty 'whitespace-only)
+                    (plist-get facts :line-condition)))
+        (emacsvox-test--check-live-only out "Garden")
+        (should (= 1 (cl-count "d" steps :test #'equal)))
+        (should (< (string-search "/item." (car out))
+                   (string-match "^t [0-9]" (car out))
+                   (string-search "Outside" (car out))
+                   (string-search "Garden" (car out))))))))
+
 (ert-deftest emacsvox-speak-selective-display-follows-each-line ()
   "Read past a fold and exclude hidden words even from partial requests."
   (require 'emacsvox-test-speech)

@@ -726,13 +726,11 @@ interruption so native submissions can apply their complete delivery policy."
     (&optional arg compatibility-actions object hint lead-in)
   "Present the current physical line as one native transaction.
 
-ARG has the same selection meaning as in `emacsvox-speak-line'.  Cues emitted
-while extracting the line become ordered compatibility actions, and semantic
-line conditions remain action-only submissions.  COMPATIBILITY-ACTIONS are
-placed around the same content without escaping replaceable delivery.
+ARG selects the same range as in `emacsvox-speak-line'.  Include
+COMPATIBILITY-ACTIONS and the cues from reading the line in order.
 OBJECT identifies the destination unless the text supplies its own identity.
-Read LEAD-IN before the text and HINT after it in the same utterance
-so the parts cannot interrupt each other."
+Read LEAD-IN before the line and HINT after it.  If the line itself
+gets only a tone, keep these words and the tone together."
   (when arg (setq arg (prefix-numeric-value arg)))
   (let* ((block (emacsvox-speak--line-block))
          (context
@@ -768,36 +766,34 @@ so the parts cannot interrupt each other."
         (emacsvox-speak-line-with-speaker
          (lambda (text) (setq content text))
          arg))
-      (let ((compatibility-actions
+      ;; Keep the line condition in the same submission as any caller's
+      ;; context, even when the only words come from the caller.
+      (let ((emacsvox-aural-submission-facts
+             (if action-arguments (plist-get action-arguments :facts) facts))
+            (compatibility-actions
              (append
               compatibility-actions
-              (mapcar #'emacsvox-aural-compatibility-icon icons))))
+              (mapcar #'emacsvox-aural-compatibility-icon icons)
+              (plist-get action-arguments :compatibility-actions))))
         (cond
-         (content
+         ((or content (and action-arguments (or lead-in hint)))
           (emacsvox-aural-submit
            (emacsvox-speak--line-object
             (if (or lead-in hint)
-                (concat (when lead-in (concat lead-in " ")) content
-                        (when hint (concat " " hint)))
+                (string-join (delq nil (list lead-in content hint)) " ")
               content)
             (or object block))
-           :facts facts
+           :facts emacsvox-aural-submission-facts
            :context context
            :module module
            :occasion occasion
            :compatibility-actions compatibility-actions))
          (action-arguments
-          (let ((emacsvox-aural-submission-facts
-                 (plist-get action-arguments :facts)))
-            (apply
-             #'emacsvox-aural-submit-actions
-             (plist-put
-              (plist-put
-               action-arguments :context context)
-              :compatibility-actions
-              (append
-               compatibility-actions
-               (plist-get action-arguments :compatibility-actions)))))))))))
+          (apply
+           #'emacsvox-aural-submit-actions
+           (plist-put
+            (plist-put action-arguments :context context)
+            :compatibility-actions compatibility-actions))))))))
 
 (defun emacsvox-speak-line (&optional arg)
   "Speaks current line.  With prefix ARG, speaks the rest of the
