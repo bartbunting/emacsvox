@@ -149,28 +149,7 @@ end   as specified by grid."
     (read-file-name "Save gridtext settings  to file: "
                     emacsvox-user-directory
                     ".gridtext")))
-  
-  (let ((print-level nil)
-        (print-length nil)
-        (buffer (find-file-noselect
-                 (expand-file-name file
-                                   emacsvox-user-directory))))
-    (save-current-buffer
-      (set-buffer buffer)
-      (erase-buffer)
-      (cl-loop for key being the hash-keys of
-               emacsvox-gridtext-table
-               do
-               (insert
-                (format
-                 "\n(setf
- (gethash %s emacsvox-gridtext-table)
- (quote %s))"
-                 (prin1-to-string key)
-                 (prin1-to-string (emacsvox-gridtext-get
-                                   key)))))
-      (basic-save-buffer)
-      (kill-buffer buffer))))
+  (emacsvox-table-ui--save-settings 'emacsvox-gridtext-table file))
 
 ;;;  interactive commands
 

@@ -380,5 +380,50 @@
             (should (member '("Alpha" "") (plist-get (emacsvox-table-ui--snapshot) :rows))))
         (when (buffer-live-p view) (kill-buffer view))))))
 
+(ert-deftest emacsvox-table-ui-settings-respect-open-buffers ()
+  "Grid and table filter saves leave edited buffers and files intact."
+  (require 'emacsvox-gridtext)
+  (require 'emacsvox-test-speech)
+  (dolist (case '((emacsvox-gridtext-table
+                   emacsvox-gridtext-save emacsvox-gridtext-load)
+                  (emacsvox-table-ui-filter-table
+                   emacsvox-table-ui-filter-save emacsvox-table-ui-filter-load)))
+    (pcase-let* ((`(,variable ,save ,restore) case)
+                 (settings (make-hash-table :test 'equal))
+                 (file (make-temp-file "grid-" nil ".txt" ";; Original\n"))
+                 (editor (find-file-noselect file))
+                 (key "Red \"apples\""))
+      (unwind-protect
+          (cl-progv (list variable) (list settings)
+            (puthash key '(4 9) settings)
+            (with-current-buffer editor (insert ";; Draft\n"))
+            (cl-letf (((symbol-function 'read-file-name) (lambda (&rest _) file)))
+              (let ((emacsvox-speak-messages t)
+                    (emacsvox-last-message nil))
+                (let ((wire (car (emacsvox-test--command-output save))))
+                  (when (display-graphic-p)
+                    (should (string-search "has unsaved edits" wire))
+                    (should-not (string-search "Draft" wire))))))
+            (should (buffer-live-p editor))
+            (with-temp-buffer
+              (insert-file-contents file)
+              (should (equal (buffer-string) ";; Original\n")))
+            (with-current-buffer editor
+              (should (buffer-modified-p))
+              (should (equal (buffer-string) ";; Draft\n;; Original\n"))
+              (save-buffer))
+            (funcall save file)
+            (should (buffer-live-p editor))
+            (should-not (buffer-modified-p editor))
+            (clrhash settings)
+            (puthash "Other" '(6) settings)
+            (funcall restore file)
+            (should (equal (gethash key settings) '(4 9)))
+            (should (equal (gethash "Other" settings) '(6))))
+        (when (buffer-live-p editor)
+          (with-current-buffer editor (set-buffer-modified-p nil))
+          (kill-buffer editor))
+        (delete-file file)))))
+
 (provide 'emacsvox-table-ui-tests)
 ;;; emacsvox-table-ui-tests.el ends here

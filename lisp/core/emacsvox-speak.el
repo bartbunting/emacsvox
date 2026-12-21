@@ -1662,40 +1662,49 @@ configure which media players get silenced or paused/resumed."
     (emacsvox-speak-mode-line)))
 
 ;;; Utility: Persist variable to a file:
+(defun emacsvox--save-generated-settings (file generate)
+  "Use GENERATE to fill a temporary buffer and save its contents to FILE.
+Keep visiting buffers open.  Return `unsaved-edits' if FILE has unsaved
+changes so the caller can decline a pending update too."
+  (let* ((editor (find-buffer-visiting file))
+         (buffer (or editor (find-file-noselect file))))
+    (if (buffer-modified-p buffer)
+        (progn
+          (message "Save skipped. %s has unsaved edits" (file-name-nondirectory file))
+          'unsaved-edits)
+      (with-temp-buffer
+        (let ((print-length nil) (print-level nil)
+              (contents (current-buffer)))
+          (funcall generate)
+          (with-current-buffer buffer
+            (save-restriction
+              (widen)
+              (atomic-change-group
+                ;; Emacs 30 calls a function for the replacement.
+                ;; Emacs 31 accepts the source buffer directly.
+                (replace-region-contents
+                 (point-min) (point-max)
+                 (if (< emacs-major-version 31) (lambda () contents) contents))
+                (save-buffer))))))
+      (unless (or editor (buffer-modified-p buffer))
+        (kill-buffer buffer))
+      t)))
+
 (defun emacsvox--persist-variable (var file)
   "Save VAR so loading FILE restores its value.
 Keep visiting buffers open.  Return `unsaved-edits' if the file has
 unsaved changes, so a caller can decline a pending update too."
   (interactive)
   (when (and (not noninteractive) (boundp var))
-    (let* ((value (symbol-value var))
-           (editor (find-buffer-visiting file))
-           (buffer (or editor (find-file-noselect file))))
-      (if (buffer-modified-p buffer)
-          (progn
-            (message "Save skipped. %s has unsaved edits" (file-name-nondirectory file))
-            'unsaved-edits)
-        (with-temp-buffer
-          (let ((print-length nil) (print-level nil)
-                (contents (current-buffer)))
-            (insert ";;; Auto-generated. -*- lexical-binding: t; -*-\n\n")
-            (insert (format "(setq %s \n" var))
-            (when (listp value) (insert "'"))
-            (pp value contents)
-            (insert (format ") ;;; set %s\n\n" var))
-            (with-current-buffer buffer
-              (save-restriction
-                (widen)
-                (atomic-change-group
-                  ;; Emacs 30 calls a function for the replacement.
-                  ;; Emacs 31 accepts the source buffer directly.
-                  (replace-region-contents
-                   (point-min) (point-max)
-                   (if (< emacs-major-version 31) (lambda () contents) contents))
-                  (save-buffer))))))
-        (unless (or editor (buffer-modified-p buffer))
-          (kill-buffer buffer))
-        t))))
+    (let ((value (symbol-value var)))
+      (emacsvox--save-generated-settings
+       file
+       (lambda ()
+         (insert ";;; Auto-generated. -*- lexical-binding: t; -*-\n\n")
+         (insert (format "(setq %s \n" var))
+         (when (listp value) (insert "'"))
+         (pp value (current-buffer))
+         (insert (format ") ;;; set %s\n\n" var)))))))
 
 ;;; Battery:
 (require 'battery "battery" 'no-error)

@@ -46,6 +46,9 @@
 (require 'emacsvox-table-reader)
 (require 'emacsvox-aural-submission)
 
+(declare-function emacsvox--save-generated-settings "emacsvox-speak"
+                  (file generate))
+
 ;;;   emacsvox table mode
 
 ;; emacsvox-table-submap makes these available globally.
@@ -1274,6 +1277,20 @@ future  use."
     (error (message "Error loading resources from %s "
                     file))))
 
+(defun emacsvox-table-ui--save-settings (variable file)
+  "Save the entries of VARIABLE in FILE without replacing an open draft.
+Each entry uses the existing form so loading a file adds to the table."
+  (require 'emacsvox-speak)
+  (let ((settings (symbol-value variable)))
+    (emacsvox--save-generated-settings
+     (expand-file-name file emacsvox-user-directory)
+     (lambda ()
+       (maphash
+        (lambda (key value)
+          (insert (format "\n(setf\n (gethash %S %s)\n (quote %S))"
+                          key variable value)))
+        settings)))))
+
 (defun emacsvox-table-ui-filter-save (file)
   "Save out filter settings."
   (interactive
@@ -1281,26 +1298,7 @@ future  use."
     (read-file-name "Save table-ui-filter settings  to file: "
                     emacsvox-user-directory
                     ".table-ui-filter")))
-  
-  (let ((buffer (find-file-noselect
-                 (expand-file-name file
-                                   emacsvox-user-directory))))
-    (save-current-buffer
-      (set-buffer buffer)
-      (erase-buffer)
-      (cl-loop for key being the hash-keys of
-               emacsvox-table-ui-filter-table
-               do
-               (insert
-                (format
-                 "\n(setf
- (gethash %s emacsvox-table-ui-filter-table)
- (quote %s))"
-                 (prin1-to-string key)
-                 (prin1-to-string (emacsvox-table-ui-filter-get
-                                   key)))))
-      (basic-save-buffer)
-      (kill-buffer buffer))))
+  (emacsvox-table-ui--save-settings 'emacsvox-table-ui-filter-table file))
 
 (provide  'emacsvox-table-ui)
 
