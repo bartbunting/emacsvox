@@ -492,7 +492,7 @@
 (declare-function
  emacsvox-m-player "emacsvox-m-player" (resource &optional play-list))
 (declare-function emacsvox-m-player-url "emacsvox-m-player" (url &optional playlist-p))
-(declare-function emacsvox-table-prepare-table-buffer "emacsvox-table-ui" (table buffer))
+(declare-function emacsvox-table-ui--display "emacsvox-table-ui" (table name source))
 (declare-function emacsvox-url-template-get "emacsvox-url-template" (key))
 (declare-function emacsvox-url-template-open "emacsvox-url-template" (ut))
 
@@ -2972,8 +2972,9 @@ Value is specified as a position in the list of table cells.")
             (not (cl-some (lambda (cell) (eq (dom-tag cell) 'th))
                           (car (emacsvox-eww--table-dom-rows)))))
       (setf (emacsvox-table-column-header table) nil))
-    (emacsvox-table-prepare-table-buffer
-     table (get-buffer-create (format "Table: %s" (emacsvox-eww-current-title))))))
+    (emacsvox-table-ui--display
+     table (format "Table: %s" (emacsvox-eww-current-title))
+     (list 'eww (current-buffer) (buffer-chars-modified-tick)))))
 
 ;;; Dive Into DOM: div
 

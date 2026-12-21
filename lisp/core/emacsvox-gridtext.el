@@ -161,13 +161,11 @@ end   as specified by grid."
     (read-minibuffer
      "Specify grid as a list of tuples: "
      (format "%s" (emacsvox-gridtext-get (emacsvox-gridtext-generate-key))))))
-  (let ((grid-table
-         (emacsvox-table-make-table
-          (emacsvox-gridtext-vector-region start end grid)))
-        (buffer (get-buffer-create (format "*%s-grid*" (buffer-name)))))
-    (emacsvox-gridtext-set
-     (emacsvox-gridtext-generate-key) grid)
-    (emacsvox-table-prepare-table-buffer grid-table buffer)))
+  (let ((grid-table (emacsvox-table-make-table
+                     (emacsvox-gridtext-vector-region start end grid))))
+    (emacsvox-gridtext-set (emacsvox-gridtext-generate-key) grid)
+    (emacsvox-table-ui--display
+     grid-table (format "*%s-grid*" (buffer-name)) (cons 'grid (current-buffer)))))
 
 ;;;   keymaps 
 (defvar emacsvox-gridtext-keymap nil

@@ -574,6 +574,30 @@ Optional prefix arg prompts for a new filter."
     (skip-chars-backward "^,\n")))
 
 ;;;###autoload
+(defvar-local emacsvox-table-ui--result nil
+  "Source and character modification tick of this generated table.")
+
+(defun emacsvox-table-ui--display (table name source)
+  "Display TABLE under NAME, reusing only an untouched result for SOURCE."
+  (let* ((old (get-buffer name))
+         (reuse
+          (and old
+               (with-current-buffer old
+                 (and (eq major-mode 'emacsvox-table-mode)
+                      (equal emacsvox-table-ui--result
+                             (cons source (buffer-chars-modified-tick)))
+                      (not buffer-file-name)
+                      (not (buffer-modified-p))
+                      (not (buffer-narrowed-p))))))
+         (buffer (if reuse old
+                   (get-buffer-create (generate-new-buffer-name name)))))
+    (prog1 (emacsvox-table-prepare-table-buffer table buffer)
+      (when (buffer-live-p buffer)
+        (with-current-buffer buffer
+          (setq emacsvox-table-ui--result
+                (cons source (buffer-chars-modified-tick)))
+          (set-buffer-modified-p nil))))))
+
 (defun emacsvox-table-prepare-table-buffer (table buffer)
   "Prepare tabular data."
   
@@ -647,8 +671,9 @@ the documentation on the table browser."
               (insert-file-contents filename)
               (read (current-buffer)))))
          (table (emacsvox-table-make-table elements)))
-    (emacsvox-table-prepare-table-buffer
-     table (get-buffer-create (format "*%s*" (file-name-nondirectory filename))))))
+    (emacsvox-table-ui--display
+     table (format "*%s*" (file-name-nondirectory filename))
+     (cons 'file (expand-file-name filename)))))
 
 (defun ems-csv-get-fields ()
   "Return list of fields on this line."
@@ -745,9 +770,10 @@ The source buffer is preserved."
   (let* ((source (get-buffer (or buffer-name (current-buffer))))
          (table (with-current-buffer source
                   (emacsvox-table-make-table
-                   (emacsvox-table-ui--csv-records))))
-         (buffer (get-buffer-create (format "*%s-table*" (buffer-name source)))))
-    (emacsvox-table-prepare-table-buffer table buffer)
+                   (emacsvox-table-ui--csv-records)))))
+    (emacsvox-table-ui--display
+     table (format "*%s-table*" (buffer-name source))
+     (cons 'csv (or (buffer-file-name source) source)))
     (emacsvox-icon 'open-object)))
 
 (defun emacsvox-table-render-csv-url  (_status result-buffer)
@@ -1232,7 +1258,8 @@ markup to use."
                                   (and (stringp b) (string-lessp a b))))))
          (table (emacsvox-table-make-table (vconcat (if header (cons header sorted) sorted)))))
     (unless header (setf (emacsvox-table-column-header table) nil))
-    (emacsvox-table-prepare-table-buffer table (get-buffer-create (format "sorted-on-%d" column)))
+    (emacsvox-table-ui--display
+     table (format "sorted-on-%d" column) (cons 'sorted (current-buffer)))
     (setq emacsvox-table-speak-row-filter row-filter
           emacsvox-table-speak-column-filter column-filter)
     (setq-local emacsvox-table-reader-titles titles

@@ -425,5 +425,48 @@
           (kill-buffer editor))
         (delete-file file)))))
 
+(ert-deftest emacsvox-table-ui-refreshes-only-untouched-results ()
+  "Leave drafts, edited results and partially visible tables intact."
+  (save-window-excursion
+    (with-temp-buffer
+      (let* ((source (current-buffer))
+             (name (format "*%s-table*" (buffer-name)))
+             (draft (generate-new-buffer name))
+             (tables (list draft)))
+        (insert "Name,Fruit\nTree,Apple\n")
+        (with-current-buffer draft (insert "Draft"))
+        (unwind-protect
+            (cl-labels ((open-view ()
+                          (switch-to-buffer source)
+                          (emacsvox-table-view-csv-buffer)
+                          (should (eq major-mode 'emacsvox-table-mode))
+                          (cl-pushnew (current-buffer) tables)
+                          (current-buffer)))
+              (should (equal (buffer-name draft) name))
+              (should-not (eq (open-view) draft))
+              (with-current-buffer draft
+                (should (buffer-modified-p))
+                (should (equal "Draft" (buffer-string)))
+                (rename-buffer (generate-new-buffer-name " *table-draft*")))
+              (let ((first (open-view)))
+                (with-current-buffer source
+                  (goto-char (point-max))
+                  (insert "Orchard,Pear\n"))
+                (should (eq first (open-view)))
+                (should (string-search "Pear" (buffer-string)))
+                (narrow-to-region 1 5)
+                (should-not (eq first (open-view)))
+                (with-current-buffer first
+                  (should (buffer-narrowed-p))
+                  (widen)
+                  (let ((inhibit-read-only t))
+                    (goto-char 1)
+                    (insert "Edit"))
+                  (set-buffer-modified-p nil))
+                (should-not (eq first (open-view)))
+                (with-current-buffer first
+                  (should (string-prefix-p "Edit" (buffer-string))))))
+          (mapc #'kill-buffer tables))))))
+
 (provide 'emacsvox-table-ui-tests)
 ;;; emacsvox-table-ui-tests.el ends here

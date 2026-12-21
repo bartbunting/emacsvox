@@ -844,6 +844,37 @@
                                    "Table, 3 rows, 2 columns."))))
               (kill-buffer (current-buffer)))))))))
 
+(ert-deftest emacsvox-eww-table-data-respects-an-open-draft ()
+  "A page title cannot choose an unrelated draft as a table view."
+  (save-window-excursion
+    (with-temp-buffer
+      (eww-mode)
+      (switch-to-buffer (current-buffer))
+      (let* ((name (generate-new-buffer-name "Table: Orchard"))
+             (draft (get-buffer-create name))
+             (eww-data (list :title (string-remove-prefix "Table: " name)))
+             (inhibit-read-only t)
+             view)
+        (unwind-protect
+            (progn
+              (with-current-buffer draft (insert "Draft"))
+              (shr-insert-document
+               '(table nil (tr nil (th nil "Fruit") (th nil "Colour"))
+                       (tr nil (td nil "Apples") (td nil "Red"))))
+              (goto-char (point-min))
+              (search-forward "Apples")
+              (backward-char)
+              (call-interactively #'emacsvox-eww-table-data)
+              (setq view (current-buffer))
+              (should-not (eq view draft))
+              (should (eq major-mode 'emacsvox-table-mode))
+              (should (string-search "Apples" (buffer-string)))
+              (with-current-buffer draft
+                (should (buffer-modified-p))
+                (should (equal (buffer-string) "Draft"))))
+          (when (buffer-live-p view) (kill-buffer view))
+          (when (buffer-live-p draft) (kill-buffer draft)))))))
+
 (ert-deftest emacsvox-eww-shr-table-advice-calls-original-once ()
   "Table rendering preserves its result and caches the table DOM once."
   (with-temp-buffer
