@@ -7,6 +7,7 @@
 ;; Run each emulator alone, then EAT and Ghostel together in both orders.
 ;; Use pinned EAT and Compat with a supplied Ghostel or Vterm installation.
 ;; The regular graphical integration gate covers EAT's frame tests.
+;; The optional shell target starts a separate graphical process per adapter.
 
 ;;; Code:
 
@@ -90,7 +91,10 @@
     (setq-default emacsvox-speak-messages nil)
     (advice-add 'emacsvox-sounds-play-concrete-cue :override #'ignore)
     (require 'emacsvox-terminal-test-paths)
-    (emacsvox-terminal-test--load terminal)
+    (if noninteractive
+        (emacsvox-terminal-test--load terminal)
+      (require 'emacsvox-terminal-pty)
+      (emacsvox-terminal-pty--prepare terminal))
     (emacsvox-terminal-test--check-package (caar packages) (cdar packages))
     (let* ((compiled (emacsvox-terminal-test--check-load
                       'emacsvox-terminal--observe-screen (expand-file-name "lisp/terminal/" root)))
@@ -100,7 +104,8 @@
         (error "Expected compiled Emacsvox terminal libraries"))
       (when (> excluded 0)
         (message "%d frame tests belong to make graphical-integration-test" excluded))
-      (let ((stats (ert-run-tests-batch (list 'not graphical))))
+      (let ((stats (ert-run-tests-batch
+                    (if noninteractive (list 'not graphical) "^emacsvox-terminal-pty-"))))
         ;; The second adapter starts while the first terminal is open.
         (dolist (entry (cdr packages))
           (emacsvox-terminal-test--check-package (car entry) (cdr entry)))
@@ -118,9 +123,19 @@
       (terminal (getenv "EMACSVOX_TEST_TERMINAL")))
   (condition-case err
       (let ((deps (expand-file-name (getenv "EMACSVOX_TEST_DEPS_DIR") root)))
+        (unless noninteractive
+          (unless (and (getenv "EMACSVOX_TEST_SHELL_HOME") (display-graphic-p))
+            (error "Use make terminal-shell-test for an isolated graphical frame"))
+          (setq native-comp-jit-compilation nil kill-emacs-query-functions nil)
+          (advice-add 'message :after
+                      (lambda (fmt &rest args)
+                        (when fmt
+                          (princ (concat (apply #'format-message fmt args) "\n")
+                                 #'external-debugging-output)))))
         (kill-emacs (if (emacsvox-terminal-test--run root terminal deps) 0 1)))
-    (error
-     (message "Cannot run %s checks. %s" terminal (error-message-string err))
+    ((error quit)
+     (princ (format "Cannot run %s checks. %s\n" terminal (error-message-string err))
+            #'external-debugging-output)
      (kill-emacs 2))))
 
 ;;; run-terminal-tests.el ends here

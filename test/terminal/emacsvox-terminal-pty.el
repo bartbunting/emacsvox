@@ -1,0 +1,236 @@
+;;; emacsvox-terminal-pty.el --- Real shell and pane timing  -*- lexical-binding: t; -*-
+;; Copyright (C) 2026 Emacsvox contributors
+;; SPDX-License-Identifier: GPL-2.0-or-later
+
+;;; Commentary:
+
+;; Use make terminal-shell-test.  Exercise real key bindings, terminal
+;; processes and timers.  Only the speech and audio destinations are silent.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'ert)
+(require 'emacsvox-keymap)
+(require 'emacsvox-speak)
+
+(defvar emacsvox-terminal-pty--events nil
+  "Requests from the current test terminal, latest first.")
+
+(defvar emacsvox-terminal-pty--caption nil
+  "Status row as it appeared when a window change was announced.")
+
+(defun emacsvox-terminal-pty--await (what ready)
+  "Allow the display and timers to advance until READY confirms WHAT."
+  (let ((limit (+ (float-time) 5)))
+    (while (and (not (funcall ready)) (< (float-time) limit))
+      (accept-process-output nil 0.02)
+      (redisplay t))
+    (unless (funcall ready)
+      (ert-fail (list 'timeout what (frame-focus-state)
+                      emacsvox-terminal-pty--events
+                      (ignore-errors (emacsvox-terminal--explain-view))
+                      (plist-get (emacsvox-terminal--retained-display) :rows))))))
+
+(defun emacsvox-terminal-pty--prepare (terminal)
+  "Load only TERMINAL and give the test frame real X focus."
+  (pcase-exhaustive terminal
+    ("eat" (require 'eat) (require 'emacsvox-eat))
+    ("ghostel" (require 'ghostel) (require 'emacsvox-ghostel)))
+  (make-frame-visible)
+  (redisplay t)
+  (should (zerop (call-process
+                  "python3" nil nil nil
+                  (expand-file-name "test/terminal/adapters/eat/eat-focus-window.py"
+                                    emacsvox-terminal-test--root)
+                  (frame-parameter nil 'outer-window-id))))
+  (let ((deadline (+ (float-time) 3)))
+    (while (and (not (frame-focus-state)) (< (float-time) deadline))
+      (sit-for 0.02))
+    (should (frame-focus-state))))
+
+(defun emacsvox-terminal-pty--open ()
+  "Start the controlled interactive Bash in the selected terminal."
+  (let ((args (list "--noprofile" "--rcfile" (expand-file-name "~/shell.bash") "-i")))
+    (if (featurep 'eat)
+        (progn
+          (eat-mode)
+          (eat-exec (current-buffer) "controlled shell" "/bin/bash" nil args)
+          (eat-semi-char-mode)
+          (eat-term-parameter eat-terminal 'eat--process))
+      (ghostel-exec (current-buffer) "/bin/bash" args)
+      ghostel--process)))
+
+(defun emacsvox-terminal-pty--hear (text)
+  "Wait for a request for TEXT."
+  (emacsvox-terminal-pty--await
+   text (lambda () (cl-find text emacsvox-terminal-pty--events :key #'cadr :test #'equal))))
+
+(defun emacsvox-terminal-pty--command (text)
+  "Type TEXT and submit it after the terminal has echoed the edit."
+  (execute-kbd-macro text)
+  (emacsvox-terminal-pty--await
+   text (lambda ()
+          (and (string-match-p text (plist-get emacsvox-terminal--screen-snapshot :text))
+               (not emacsvox-terminal--quiescence-timer))))
+  (execute-kbd-macro (kbd "RET")))
+
+(defun emacsvox-terminal-pty--signal (name)
+  "Release the shell waiting at NAME."
+  (write-region "" nil (expand-file-name name (getenv "RUN")) nil 'silent))
+
+(defun emacsvox-terminal-pty--run (layout scene)
+  "Run SCENE in LAYOUT with a fresh shell and private sockets."
+  (let* ((process-environment (copy-sequence process-environment))
+         (dir (make-temp-file (expand-file-name "run." (getenv "EMACSVOX_TEST_SHELL_HOME")) t))
+         (buffer (generate-new-buffer " *terminal shell*"))
+         emacsvox-terminal-pty--events emacsvox-terminal-pty--caption process)
+    (setenv "RUN" dir)
+    (setenv "SCREENDIR" dir)
+    (setenv "SCENE" (symbol-name scene))
+    ;; Keep the capture installed for process exit hooks as well.
+    (cl-letf (((symbol-function 'emacsvox-terminal--submit)
+               (lambda (text _facts occasion &optional cue &rest _)
+                 (when (eq buffer (current-buffer))
+                   (when (string-prefix-p "Window " text)
+                     (setq emacsvox-terminal-pty--caption
+                           (car (last (plist-get (emacsvox-terminal--retained-display) :rows)))))
+                   (push (list occasion text cue) emacsvox-terminal-pty--events))))
+              ((symbol-function 'emacsvox-icon) #'ignore)
+              ((symbol-function 'tts-stop) #'ignore))
+      (unwind-protect
+          (progn
+            (switch-to-buffer buffer)
+            (setq-local default-directory (file-name-as-directory dir))
+            (setq process (emacsvox-terminal-pty--open))
+            (set-process-query-on-exit-flag process nil)
+            (setq-local emacsvox-eat-autospeak t
+                        emacsvox-eat-prompt-feedback 'text
+                        emacsvox-eat-running-output 'groups
+                        emacsvox-eat-progress-feedback 'milestones
+                        emacsvox-eat-verbosity 'normal)
+            (emacsvox-terminal-pty--hear "host$ ")
+            (unless (eq layout 'direct)
+              (emacsvox-terminal-pty--command (symbol-name layout))
+              (emacsvox-terminal-pty--hear "Terminal application screen entered"))
+            (setq emacsvox-terminal-pty--events nil)
+            (pcase-exhaustive scene
+              ('review (emacsvox-terminal-pty--review)
+                       (emacsvox-terminal-pty--prompts))
+              ('switch (emacsvox-terminal-pty--switch layout))
+              ('windows (emacsvox-terminal-pty--windows layout))))
+        (when (and process (process-live-p process)) (delete-process process))
+        (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(defun emacsvox-terminal-pty--review ()
+  "Review two phases of a command, then check all automatic feedback."
+  (emacsvox-terminal-pty--command "build")
+  (dolist (step '(("first" "C-e q b" "first phase")
+                  ("second" "C-e q l" "Current terminal row .* is blank")))
+    (emacsvox-terminal-pty--hear (concat (car step) " phase"))
+    (execute-kbd-macro (kbd (cadr step)))
+    (should (eq (caar emacsvox-terminal-pty--events) 'inspection))
+    (should (string-match-p (nth 2 step) (cadar emacsvox-terminal-pty--events)))
+    (emacsvox-terminal-pty--signal (car step)))
+  (emacsvox-terminal-pty--hear "final phase")
+  (emacsvox-terminal-pty--signal "final")
+  (emacsvox-terminal-pty--hear "host$ ")
+  (sit-for 0.3)
+  (should (equal (cl-remove-if (lambda (event) (memq (car event) '(edit inspection)))
+                               (reverse emacsvox-terminal-pty--events))
+                 '((continuous "first phase" nil) (continuous "second phase" nil)
+                   (continuous "final phase" nil) (continuous "host$ " nil)))))
+
+(defun emacsvox-terminal-pty--prompts ()
+  "Check the prompt after ordinary output and after clearing the display."
+  (dolist (command '("echo hello" "clear"))
+    (setq emacsvox-terminal-pty--events nil)
+    (emacsvox-terminal-pty--command command)
+    (emacsvox-terminal-pty--await
+     command (lambda () (string-suffix-p "host$ " (or (cadar emacsvox-terminal-pty--events) ""))))
+    (sit-for 0.3)
+    (let ((responses (cl-remove 'edit (reverse emacsvox-terminal-pty--events) :key #'car)))
+      (should (equal (mapconcat #'cadr responses "\n")
+                     (if (equal command "clear") "host$ " "hello\nhost$ "))))))
+
+(defun emacsvox-terminal-pty--switch (layout)
+  "Change panes in LAYOUT with progress waiting and recall one command."
+  (let* ((tmux (eq layout 'tmux))
+         (destination (if tmux "Bottom pane, work" "Window 1, work, bottom region")))
+    (emacsvox-terminal-pty--command "build")
+    (emacsvox-terminal-pty--hear "10 percent")
+    (emacsvox-terminal-pty--signal "start")
+    (emacsvox-terminal-pty--await
+     'delayed-progress
+     (lambda () (and emacsvox-terminal--program-timer
+                     (string-match-p "Progress 70%" (buffer-string)))))
+    (execute-kbd-macro (kbd (if tmux "C-b o" "C-a TAB")))
+    (emacsvox-terminal-pty--hear destination)
+    (execute-kbd-macro (kbd "<up>"))
+    (emacsvox-terminal-pty--await
+     'background-redraw
+     (lambda ()
+       (and (string-match-p "Finished check"
+                            (plist-get (emacsvox-terminal--retained-display) :text))
+            (not emacsvox-terminal--quiescence-timer))))
+    (emacsvox-terminal-pty--signal "observed")
+    (emacsvox-terminal-pty--hear "echo current")
+    ;; Wait past the actual deadline to catch any stale percentage.
+    (sit-for (+ emacsvox-terminal--status-minimum-interval 0.1))
+    (should (equal (cl-remove 'edit (reverse emacsvox-terminal-pty--events) :key #'car)
+                   (list '(continuous "10 percent" nil)
+                         (list 'navigation destination 'select-object)
+                         '(navigation "echo current" nil))))
+    (emacsvox-terminal-pty--signal "done")))
+
+(defun emacsvox-terminal-pty--windows (layout)
+  "Change windows in LAYOUT, review the split or question and cancel."
+  (dolist (step (if (eq layout 'tmux)
+                    '(("C-b c" "Window 1, ") ("C-b p" "Window 0, ") ("C-b n" "Window 1, ")
+                      ("C-b \"" "Split, bottom pane")
+                      ("C-b o" "Top pane, ") ("C-b o" "Bottom pane, ")
+                      ("C-e q w" "tmux window 1, .*2 panes.*Bottom pane, selected")
+                      ("C-b x" "Kill pane 1.*n for no") ("n" "Cancelled"))
+                  '(("C-a n" "Window 1, work") ("C-a p" "Window 0, shell")
+                    ("C-a k" "Kill this window.*n for no")
+                    ("C-e q b" "Kill this window.*n for no")
+                    ("n" "Cancelled") ("C-e q w" "GNU Screen window 0, shell"))))
+    (ert-info ((car step))
+      (setq emacsvox-terminal-pty--events nil emacsvox-terminal-pty--caption nil)
+      (execute-kbd-macro (kbd (car step)))
+      (emacsvox-terminal-pty--await step (lambda () emacsvox-terminal-pty--events))
+      (let ((text (cadar emacsvox-terminal-pty--events)))
+        (should (string-match-p (concat "\\`" (cadr step)) text))
+        ;; A new tmux window can rename itself before its first prompt.
+        ;; Compare with the name visible at submission, even if it changed.
+        (when (string-prefix-p "Window " (cadr step))
+          (should (string-match "\\`Window \\([0-9]+\\), \\(.+\\)\\'" text))
+          (let ((number (match-string 1 text)) (name (match-string 2 text)))
+            (should (string-search
+                     (if (eq layout 'tmux) (concat number ":" name "*")
+                       (concat number " " name))
+                     emacsvox-terminal-pty--caption))))))))
+
+(ert-deftest emacsvox-terminal-pty-direct-review ()
+  (emacsvox-terminal-pty--run 'direct 'review))
+
+(ert-deftest emacsvox-terminal-pty-tmux-review ()
+  (emacsvox-terminal-pty--run 'tmux 'review))
+
+(ert-deftest emacsvox-terminal-pty-screen-review ()
+  (emacsvox-terminal-pty--run 'screen 'review))
+
+(ert-deftest emacsvox-terminal-pty-tmux-switch ()
+  (emacsvox-terminal-pty--run 'tmux 'switch))
+
+(ert-deftest emacsvox-terminal-pty-screen-switch ()
+  (emacsvox-terminal-pty--run 'screen 'switch))
+
+(ert-deftest emacsvox-terminal-pty-tmux-windows ()
+  (emacsvox-terminal-pty--run 'tmux 'windows))
+
+(ert-deftest emacsvox-terminal-pty-screen-windows ()
+  (emacsvox-terminal-pty--run 'screen 'windows))
+
+(provide 'emacsvox-terminal-pty)
+;;; emacsvox-terminal-pty.el ends here

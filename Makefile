@@ -67,7 +67,7 @@ TEST_DEPS_CACHE ?= $(CURDIR)/.test-deps-cache
 
 .PHONY: version version-check headers-check test unit-test notmuch-test compiled-notmuch-test
 .PHONY: compiled-aural-test build-aural-test trace trace-test compat-test core-test
-.PHONY: test-deps test-deps-test integration-test terminal-test
+.PHONY: test-deps test-deps-test integration-test terminal-test terminal-shell-test
 .PHONY: reference-test advice-audit name-audit tts-audit
 .PHONY: check-emacs bytecode bytecode-check bytecode-rebuild generated-reference
 .PHONY: docs-preview docs-update docs-reference docs-generate
@@ -203,6 +203,11 @@ terminal-test: bytecode-check
 	  GHOSTEL_DIR="$(GHOSTEL_DIR)" VTERM_DIR="$(VTERM_DIR)" \
 	  "$(EMACS)" -Q --batch -l test/run-terminal-tests.el; \
 	done
+
+# Exercise actual shells and multiplexers in private graphical sessions.
+terminal-shell-test: bytecode-check
+	EMACSVOX_TEST_DEPS_DIR="$(TEST_DEPS_DIR)" GHOSTEL_DIR="$(GHOSTEL_DIR)" \
+	sh test/run-terminal-shell-tests.sh "$(EMACS)"
 
 .PHONY: graphical-integration-test
 graphical-integration-test: check-emacs

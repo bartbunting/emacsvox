@@ -1282,6 +1282,34 @@ checks passed on both versions with Transient 0.13.3. On Emacs
 the three EAT checks that require a frame. Desktop audio was
 disconnected. Listening remains open.
 
+** Repeating the shell checks
+
+On Linux, prepare the [[file:ghostel.org::*Checks for a Ghostel upgrade][pinned test dependencies and byte-code]].
+You need an X11 build of Emacs, Xvfb with =xvfb-run= and =xauth=,
+Python 3, =timeout=, Bash, =clear=, tmux and GNU Screen. Run
+=make terminal-shell-test= for EAT alone. To include Ghostel, point
+=GHOSTEL_DIR= at a package with its native module already installed.
+
+#+begin_src sh
+make terminal-shell-test GHOSTEL_DIR="$GHOSTEL_DIR"
+#+end_src
+
+The [[file:../../test/run-terminal-shell-tests.sh][runner]] gives each emulator a fresh graphical Emacs with a private
+home, display and server sockets. The [[file:../../test/terminal/emacsvox-terminal-pty.el][tests]] capture speech requests
+and cue choices before playback. They drive real keys and processes.
+
+- In Bash, tmux and Screen, review the active area and the cursor
+  row while a command prints in stages. Each later line and the final
+  prompt should be spoken once. Check the prompt again after
+  =echo hello= and =clear=.
+- Switch to the lower pane with a percentage waiting in the upper
+  pane. After Up, the [[file:../../test/terminal/shell.bash][test program]] waits for a redraw above before
+  showing a fixed history entry below. Only the destination and
+  the recalled command should follow the first percentage.
+- Change windows and compare the spoken name with the status row
+  visible when speech was requested. Check the layout, the question
+  before closing a pane or window and the response to cancelling it.
+
 ** Cost of the six changes
 
 The [[*Cost of a redraw][paired redraw comparison]] was repeated for these builds on Emacs
