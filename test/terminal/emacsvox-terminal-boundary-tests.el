@@ -25,6 +25,12 @@
                        (cons (intern (file-name-base file))
                              (intern (concat "emacsvox-" package)))))))
 
+(defun emacsvox-terminal-boundary--reader-libraries ()
+  "Include reader helpers and editor detectors as well as registered entries."
+  (let ((base (expand-file-name "terminal/readers/" emacsvox-terminal-test--lisp)))
+    (cl-loop for file in (emacsvox-terminal-test--sources)
+             when (string-prefix-p base file) collect (intern (file-name-base file)))))
+
 (defun emacsvox-terminal-boundary--forms ()
   "Read terminal reader and adapter forms paired with their library."
   (let (forms)
@@ -38,13 +44,15 @@
             (end-of-file nil)))))
     forms))
 
-(defun emacsvox-terminal-boundary--walk (form visit)
-  "Call VISIT on each non-quoted list in FORM."
-  (when (and (consp form) (not (eq (car form) 'quote)))
-    (funcall visit form)
-    (while (consp form)
-      (emacsvox-terminal-boundary--walk (car form) visit)
-      (setq form (cdr form)))))
+(defun emacsvox-terminal-boundary--walk (form visit &optional literal)
+  "Visit each non-quoted list in FORM and pass quoted data to LITERAL."
+  (when (consp form)
+    (if (eq (car form) 'quote)
+        (when literal (funcall literal (cadr form)))
+      (funcall visit form)
+      (while (consp form)
+        (emacsvox-terminal-boundary--walk (car form) visit literal)
+        (setq form (cdr form))))))
 
 (defun emacsvox-terminal-boundary--writes (form)
   "Return places directly assigned by FORM."
@@ -238,11 +246,57 @@ Use the declared argument lists so this also covers unloaded profiles."
             (error "Missing explanation in %s for %s" kind reason)))))
     callbacks))
 
-(defun emacsvox-terminal-boundary--reader-references (forms owners routes)
+(defun emacsvox-terminal-boundary--reader-access (forms libraries readers)
+  "Keep reader names and private definitions out of general terminal code.
+Use READERS for literal names and LIBRARIES for ownership in FORMS.
+A local variable named top is unrelated to the process reader `top'."
+  (let ((private (make-hash-table :test #'eq))
+        (kinds (mapcar #'car readers)))
+    (pcase-dolist (`(,kind . ,options) readers)
+      (dolist (key '(:library :display-library))
+        (when-let* ((file (plist-get options key)))
+          (unless (memq file libraries) (ert-fail (list kind 'outside-readers file))))))
+    (dolist (library libraries) (puthash library library private))
+    (dolist (item forms)
+      (when (and (memq (car item) libraries)
+                 (memq (cadr item) '(defun defsubst defmacro cl-defun defvar-local defconst)))
+        (puthash (caddr item) (car item) private)))
+    (dolist (item forms)
+      (unless (or (memq (car item) libraries)
+                  (and (eq (cadr item) 'defconst) (eq (caddr item) 'emacsvox-terminal--readers)))
+        (dolist (symbol (flatten-tree (cdr item)))
+          (when-let* ((owner (gethash symbol private)))
+            ;; Only the generic editor presenter is called directly by the registry.
+            (unless (and (eq (car item) 'emacsvox-terminal-registry)
+                         (eq owner 'emacsvox-terminal-editor))
+              (ert-fail (list (car item) (caddr item) 'bypasses-registry symbol 'from owner)))))
+        (emacsvox-terminal-boundary--walk
+         (cdr item) #'ignore
+         (lambda (value)
+           (dolist (symbol (flatten-tree (list value)))
+             (when (memq symbol kinds)
+               (ert-fail (list (car item) (caddr item) 'names-reader symbol))))))))))
+
+(ert-deftest emacsvox-terminal-reader-access-examples ()
+  "Detect a new reader in branches, dispatch tables and indirect calls."
+  (let* ((readers '((sample :library example) (top :library example)))
+         (forms '((example defun observe (screen) (list :kind 'sample))
+                  (example defvar-local last-selection nil)
+                  (layout defun row (area) (let ((top (plist-get area :top))) top)))))
+    (emacsvox-terminal-boundary--reader-access forms '(example) readers)
+    (dolist (body '((eq kind 'sample) (memq kind '(top other))
+                    (pcase kind ('sample t)) (funcall #'observe screen)
+                    (apply 'observe args) last-selection (require 'example)))
+      (ert-info ((prin1-to-string body))
+        (should-error
+         (emacsvox-terminal-boundary--reader-access
+          (cons (list 'layout 'defun 'bad nil body) forms) '(example) readers)
+         :type 'ert-test-failed)))))
+
+(defun emacsvox-terminal-boundary--reader-references (forms owners routes &optional libraries)
   "Expose the quoted dispatch table in FORMS to the dependency check.
 Use definition OWNERS to record which library coordinates each reader
-in ROUTES. A control owns its observer and a selective reader its launch.
-Profiles split detection, editing and presentation across libraries."
+in ROUTES.  When given reader LIBRARIES, also check access to them."
   (let ((definitions (make-hash-table :test #'eq)) table)
     (dolist (item forms)
       (pcase (cadr item)
@@ -250,6 +304,7 @@ Profiles split detection, editing and presentation across libraries."
         ('defconst (when (eq (caddr item) 'emacsvox-terminal--readers) (setq table item)))))
     (let ((readers (cadr (cadddr table))))
       (should (consp readers))
+      (when libraries (emacsvox-terminal-boundary--reader-access forms libraries readers))
       (pcase-dolist (`(,kind . ,options) readers)
         (let* ((library (plist-get options :library))
                (entry (or (plist-get options :observe) (plist-get options :launch)
@@ -285,12 +340,16 @@ Profiles split detection, editing and presentation across libraries."
 
 (ert-deftest emacsvox-eat-dependencies-are-acyclic ()
   "Reject cycles and direct calls that bypass reader coordination."
-  (let ((forms (emacsvox-terminal-boundary--forms))
-        (observers '(emacsvox-terminal-marked-prompt emacsvox-terminal-paste emacsvox-terminal-progress))
-        (owners (make-hash-table :test #'eq))
-        (routes (make-hash-table :test #'eq))
-        (edges (make-hash-table :test #'eq))
-        (done (make-hash-table :test #'eq)))
+  (let* ((forms (emacsvox-terminal-boundary--forms))
+         (libraries (emacsvox-terminal-boundary--reader-libraries))
+         ;; Only the shared editor presenter schedules follow-up checks.
+         (readers (remq 'emacsvox-terminal-editor libraries))
+         (observers '(emacsvox-terminal-marked-prompt emacsvox-terminal-paste emacsvox-terminal-progress))
+         (owners (make-hash-table :test #'eq))
+         (routes (make-hash-table :test #'eq))
+         (edges (make-hash-table :test #'eq))
+         (done (make-hash-table :test #'eq)))
+    (should readers)
     (dolist (item forms)
       (puthash (car item) nil edges)
       (when (memq (cadr item) '(defun defmacro defsubst cl-defun))
@@ -300,12 +359,13 @@ Profiles split detection, editing and presentation across libraries."
     (dolist (reader '(emacsvox-terminal-tmux emacsvox-terminal-gnu-screen))
       (should-not (eq (gethash reader edges 'absent) 'absent))
       (puthash reader 'emacsvox-terminal-mux routes))
-    (dolist (item (append (emacsvox-terminal-boundary--reader-references forms owners routes) forms))
+    (dolist (item (append (emacsvox-terminal-boundary--reader-references forms owners routes libraries)
+                          forms))
       (let ((library (car item)))
         (emacsvox-terminal-boundary--walk
          (cdr item)
          (lambda (form)
-           (when (and (or (memq library observers)
+           (when (and (or (memq library observers) (memq library readers)
                           (memq library '(emacsvox-terminal-lifecycle emacsvox-terminal-mux
                                           emacsvox-terminal-tmux emacsvox-terminal-gnu-screen)))
                       (or (memq (car form) '(run-at-time run-with-timer run-with-idle-timer))
@@ -326,6 +386,17 @@ Profiles split detection, editing and presentation across libraries."
                  (ert-fail (list library 'bypasses coordinator 'to-call target)))
                (cl-pushnew target (gethash library edges))))))))
     (should (memq 'emacsvox-eat-hooks (gethash 'emacsvox-eat edges)))
+    ;; A reader can interpret supplied rows, layout and shell evidence.
+    ;; The coordinator owns live capture, scheduling and speech.
+    (dolist (reader readers)
+      (dolist (target (gethash reader edges))
+        (unless (or (memq target readers)
+                    (memq target '(emacsvox-terminal-snapshot emacsvox-terminal-comparison
+                                   emacsvox-terminal-coverage emacsvox-terminal-focus
+                                   emacsvox-terminal-area emacsvox-terminal-layout
+                                   emacsvox-terminal-output emacsvox-terminal-prompt
+                                   emacsvox-terminal-question emacsvox-terminal-shell)))
+          (ert-fail (list reader 'depends-on target)))))
     ;; Each observer accepts buffer positions and returns evidence.
     ;; Only the collector can coordinate two observations of the same row.
     (dolist (observer observers)
