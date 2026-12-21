@@ -151,10 +151,18 @@ TERMINAL-EXITING-P selects the last recorded live position."
       (when (and emacsvox-terminal--quiescence-timer
                  (= generation emacsvox-terminal--generation)
                  (= serial emacsvox-terminal--update-serial))
-        (when-let* ((reading (emacsvox-terminal--settle-update
-                              (emacsvox-terminal--take-update terminal-exiting-p)))
-                    ((not terminal-exiting-p)))
-          (emacsvox-terminal--schedule-program (emacsvox-terminal--record-meter reading) nil 'settled))))))
+        (pcase (emacsvox-terminal--observation-hold)
+          ('protected-input (emacsvox-terminal--cancel-quiescence))
+          ('pending-redraw
+           ;; Retain the original comparison. The completed paint
+           ;; schedules its own check, even after a long pause.
+           (emacsvox-terminal--disarm 'emacsvox-terminal--quiescence-timer))
+          (_
+           (when-let* ((reading (emacsvox-terminal--settle-update
+                                 (emacsvox-terminal--take-update terminal-exiting-p)))
+                       ((not terminal-exiting-p)))
+             (emacsvox-terminal--schedule-program
+              (emacsvox-terminal--record-meter reading) nil 'settled))))))))
 
 (defun emacsvox-terminal--flush-quiescence-before-exit ()
   "Finish eligible output and explicit results before losing process state."

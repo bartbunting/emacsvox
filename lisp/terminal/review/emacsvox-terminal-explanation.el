@@ -72,14 +72,25 @@
 
 (defun emacsvox-terminal--explain-view ()
   "Explain why reading stopped or describe the latest speech decision."
-  (if-let* ((reason
-             (pcase (plist-get emacsvox-terminal--screen-snapshot :review-only)
-               ('screen-unknown "Screen type unknown")
-               ('cursor-unknown "Cursor visibility unknown")
-               ('protection-unknown "Input protection unknown")
-               ('redraw-unknown "Redraw completion unknown"))))
-      (concat reason ". Automatic reading suspended")
-    (emacsvox-terminal--explain-interaction)))
+  (pcase (or (and (eq emacsvox-terminal--output-skip-row-p 'protected) 'protected-input)
+             (emacsvox-terminal--observation-hold)
+             (plist-get emacsvox-terminal--screen-snapshot :review-only)
+             (and (not emacsvox-terminal--screen-snapshot)
+                  (emacsvox-terminal--attached-p)
+                  (or emacsvox-terminal--last-decision 'no-screen)))
+    ('protected-input "Waiting for protected input to finish")
+    ('no-screen "No terminal screen snapshot is available")
+    ('pending-redraw
+     ;; The initial empty grid is a comparison baseline. Only a
+     ;; captured screen carries the adapter's evidence.
+     (if (plist-member emacsvox-terminal--screen-snapshot :capabilities)
+         "Waiting for redraw. Review uses the last complete screen"
+       "Waiting for the first complete screen"))
+    ('screen-unknown "Screen type unknown. Automatic reading suspended")
+    ('cursor-unknown "Cursor visibility unknown. Automatic reading suspended")
+    ('protection-unknown "Input protection unknown. Automatic reading suspended")
+    ('redraw-unknown "Redraw completion unknown. Automatic reading suspended")
+    (_ (emacsvox-terminal--explain-interaction))))
 
 (defun emacsvox-terminal--explain-interaction ()
   "Describe the retained profile, layout, activity and speech decision.

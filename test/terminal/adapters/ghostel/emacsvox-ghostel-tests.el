@@ -285,6 +285,13 @@
   (emacsvox-ghostel-test--terminal
     (setq ghostel--password-mode-p t)
     (emacsvox-ghostel-test--paint "Password: ")
+    (should (equal "Waiting for protected input to finish"
+                   (emacsvox-terminal--explain-view)))
+    (should-not (emacsvox-terminal--capture-screen))
+    (setq ghostel--pending-redraw t)
+    (should (equal "Waiting for protected input to finish"
+                   (emacsvox-terminal--explain-view)))
+    (setq ghostel--pending-redraw nil)
     (let ((sent 0) (last-command-event ?x))
       (emacsvox-ghostel--input (lambda () (cl-incf sent)))
       (should (= 1 sent))

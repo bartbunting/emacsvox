@@ -87,7 +87,9 @@
     (should-not (emacsvox-terminal--cursor))
     (should-not (emacsvox-terminal--following-live-p))
     (should-not (emacsvox-terminal--alternate-p))
-    (should-not (emacsvox-terminal--capture-screen))))
+    (should-not (emacsvox-terminal--capture-screen))
+    (should (equal "No terminal screen snapshot is available"
+                   (emacsvox-terminal--explain-view)))))
 
 (defun emacsvox-ghostel-test--paint-grid (text)
   "Write TEXT to the native grid and request an ordinary paint."
@@ -123,6 +125,28 @@
           (ghostel-end-terminal)))))
   (should-not (or (featurep 'eat) (featurep 'emacsvox-eat)
                   (featurep 'emacsvox-eat-display))))
+
+(ert-deftest emacsvox-ghostel-native-first-held-frame ()
+  "An empty comparison baseline cannot stand in for a completed screen."
+  (emacsvox-ghostel-test--replay
+   48 7
+   (list "\e[?2026hfirst$ " '(:wait 200) '(:speech)
+         #'emacsvox-eat-explain-speech '(:speech "Waiting for the first complete screen")
+         "\e[?2026l" '(:wait 200) '(:speech "first$ ") '(:sent ""))))
+
+(ert-deftest emacsvox-ghostel-native-speech-during-held-frame ()
+  "An earlier timer cannot announce a prompt the next paint replaces."
+  (emacsvox-ghostel-test--replay
+   48 7
+   (list "old$ " '(:wait 10) "\e[?2026h\r\e[Knew$ " '(:wait 1100) '(:speech)
+         #'emacsvox-eat-explain-speech
+         '(:speech "Waiting for redraw. Review uses the last complete screen")
+         #'emacsvox-eat-speak-current-row '(:speech "Current terminal row 1 of 7: old$ ")
+         (lambda ()
+           (should ghostel--pending-redraw)
+           (should-not (emacsvox-terminal--capture-screen))
+           (should-not emacsvox-terminal--quiescence-timer))
+         "\e[?2026l" '(:wait 1200) '(:speech "new$ ") '(:sent ""))))
 
 (ert-deftest emacsvox-ghostel-native-input-during-held-frame ()
   "Return reaches the program once without exposing an incomplete redraw."

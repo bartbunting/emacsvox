@@ -86,7 +86,8 @@ speech and the retained display on any other escape, including SGR 8."
                                      (seq "?" (or "25" "2004") (in "hl"))) eos)
                    bytes)))
         (setq emacsvox-vterm-test--blocked t)
-        (emacsvox-terminal--cancel-process))))))
+        (emacsvox-terminal--cancel-process)
+        (emacsvox-terminal--diagnose-output 'discarded 'screen-unknown))))))
 
 (defun emacsvox-vterm-test--paint (&rest _)
   "Observe only completed repaints of the selected test grid."
@@ -349,6 +350,20 @@ Vterm itself supplies no such detection in this trial."
 
 (emacsvox-terminal-test--define-suite emacsvox-vterm-native #'emacsvox-vterm-test--replay)
 
+(ert-deftest emacsvox-vterm-native-speech-during-scheduled-redraw ()
+  "Wait for an actual queued Vterm paint before settling a prompt."
+  (emacsvox-vterm-test--replay
+   48 7
+   (list "old$ " '(:wait 10)
+         (lambda ()
+           (let ((vterm-timer-delay 60))
+             (vterm--filter vterm--process "\r\e[Knew$ "))
+           (should (timerp vterm--redraw-timer)))
+         '(:wait 1100) '(:speech)
+         #'emacsvox-eat-explain-speech
+         '(:speech "Waiting for redraw. Review uses the last complete screen")
+         #'emacsvox-vterm-test--flush-redraw '(:wait 1200) '(:speech "new$ ") '(:sent ""))))
+
 (ert-deftest emacsvox-vterm-native-unknown-display ()
   "An unhandled rendition cancels a pending question before it speaks."
   (emacsvox-vterm-test--replay
@@ -364,7 +379,9 @@ Vterm itself supplies no such detection in this trial."
        (should-not (or emacsvox-terminal--screen-snapshot emacsvox-terminal--outer-screen
                        emacsvox-terminal--quiescence-timer))
        ;; The native buffer remains available for inspection.
-       (should (string-search "visible" (buffer-string)))))))
+       (should (string-search "visible" (buffer-string))))
+     emacsvox-eat-explain-speech
+     (:speech "Screen type unknown. Automatic reading suspended"))))
 
 (ert-deftest emacsvox-vterm-native-recovery ()
   "A new shell can speak while the unsupported screen remains available."

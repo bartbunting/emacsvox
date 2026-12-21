@@ -529,6 +529,11 @@ association limits where they apply. Measure before changing them.
 
 - *New input* supersedes incompatible pending work. A failed send
   cannot claim a later redraw. Preserve independent output.
+- *Pending redraw* keeps the last complete view for review. A speech
+  deadline can arrive while a replacement is still being drawn. Stop
+  the timer and keep the original comparison until the terminal reports
+  a complete paint. Never force a paint to satisfy a speech deadline.
+  Protected input takes precedence and cancels the comparison.
 - *Stop or explicit review* cancels pending automatic feedback for the
   interrupted action, including delayed entry. A later independent
   output burst remains eligible. ~C-e q z~ pauses all automatic

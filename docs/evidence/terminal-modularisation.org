@@ -1154,6 +1154,23 @@ It does not report whether the program echoes input. Automatic
 password detection and safe handling of arbitrary programs remain open.
 Normal Vterm retains its existing speech and keys.
 
+** Incomplete displays and review
+
+The [[file:../../test/terminal/review/emacsvox-terminal-review-tests.el][review tests]] remove individual observations from a working EAT
+terminal. A prompt awaiting speech must stop when the screen type
+becomes unknown. You can still review the visible rows. The first
+reliable display starts a fresh comparison. The next command speaks
+once. The frozen review retains the original explanation after the
+live terminal has recovered.
+
+The [[file:../../test/terminal/adapters/ghostel/emacsvox-ghostel-native.el][Ghostel replay]] starts a synchronised update before the old prompt
+reaches its speech deadline. Without the redraw check, that prompt
+spoke during the update. The [[file:../../test/terminal/adapters/vterm/emacsvox-vterm-native.el][Vterm experiment]] delays a native repaint
+with Vterm's own timer. In both cases, wait past the speech deadline,
+ask for an explanation with ~C-e q e~, then release the paint. Only
+the replacement prompt should speak automatically. If the first paint
+is still pending, the explanation should say so.
+
 ** Comparing file panels in other terminals
 
 Two temporary adapters repeated the [[*Following two file panels][initial file panel experiment]]

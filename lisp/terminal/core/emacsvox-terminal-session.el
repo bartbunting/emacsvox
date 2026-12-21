@@ -157,6 +157,14 @@ renderer face for speech.  Captured styles keep their original names.")
 (defvar-local emacsvox-terminal--secure-input-active-p nil
   "Non-nil while the adapter reads and sends protected terminal input.")
 
+(defun emacsvox-terminal--observation-hold ()
+  "Return the live reason to wait before sampling the terminal.
+Protection takes precedence even when the renderer also owes a paint."
+  (cond
+   ((or emacsvox-terminal--secure-input-active-p
+        (emacsvox-terminal--call :protected-p)) 'protected-input)
+   ((emacsvox-terminal--call :redraw-pending) 'pending-redraw)))
+
 (defvar-local emacsvox-terminal--alternate-screen-output 'automatic
   "Policy for alternate output, automatic, t to opt in, or nil to opt out.")
 

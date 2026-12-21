@@ -333,7 +333,8 @@ The absence of concealment support alone cannot identify hidden cells."
 (defun emacsvox-terminal--capture-screen ()
   "Capture a data-only view with the evidence available at this redraw.
 Do not turn an emulator's default cursor shape into proof of visibility."
-  (when-let* ((view (emacsvox-terminal--call :capture)))
+  (when-let* (((not (emacsvox-terminal--observation-hold)))
+              (view (emacsvox-terminal--call :capture)))
     (unless (and (eq (emacsvox-terminal--capability :cursor-visibility) 'reported)
                  (plist-get view :cursor-type))
       (setq view (plist-put (copy-sequence view) :cursor-type :unknown)))
