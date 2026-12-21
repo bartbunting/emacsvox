@@ -36,6 +36,10 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
+
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(declare-function emacsvox-speak--destination-text "emacsvox-speak-status")
 (require 'denote nil 'noerror)
 
 ;;;  Map Faces:
@@ -53,17 +57,25 @@
 
 ;;;  Interactive Commands:
 
+(defun emacsvox-denote--present (cue text)
+  "Give CUE and TEXT together after a Denote command."
+  (emacsvox-aural-submit
+   text :module 'denote :occasion 'state-change
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon cue))
+   :delivery-policy 'replaceable :replacement-key 'speaker
+   :interruption-policy 'lane))
+
 (defun emacsvox--advice-denote-after (&rest _)
-  "speak."
+  "Name the created note."
   (when (ems-interactive-p 'denote)
-    (emacsvox-icon 'open-object)
-    (tts-speak (format "Created note %s" (buffer-name)))))
+    (emacsvox-denote--present
+     'open-object (concat "Created note " (emacsvox-aural--spoken-buffer-name)))))
 
 (defun emacsvox--advice-denote-open-or-create-after (&rest _)
-  "speak."
+  "Read the new or existing note with its header."
   (when (ems-interactive-p 'denote-open-or-create)
-    (emacsvox-icon 'open-object)
-    (tts-speak (format "Note %s" (buffer-name)))))
+    (emacsvox-denote--present
+     'open-object (concat "Note " (emacsvox-speak--destination-text)))))
 
 (defvar emacsvox-denote--rename-observer nil
   "Function receiving the old and new filenames during a Denote rename.")
@@ -80,46 +92,46 @@
   (if emacsvox-denote--rename-observer
       (apply rename args)
     (let* ((keywords (ems-interactive-p 'denote-rename-file-keywords))
-           (announce (or keywords (ems-interactive-p 'denote-rename-file)))
+           (label
+            (cond (keywords "Keywords updated")
+                  ((ems-interactive-p 'denote-rename-file-using-front-matter)
+                   "Renamed from front matter")
+                  ((ems-interactive-p 'denote-rename-file) "Renamed")))
            (component (if keywords #'denote-retrieve-filename-keywords #'expand-file-name))
            changed
            (emacsvox-denote--rename-observer
             (lambda (old new)
               (setq changed (not (equal (funcall component old) (funcall component new)))))))
       (prog1 (apply rename args)
-        (when (and announce changed)
-          (emacsvox-icon 'task-done)
-          (tts-speak (if keywords "Keywords updated" "Renamed")))))))
-
-(defun emacsvox--advice-denote-rename-file-using-front-matter-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'denote-rename-file-using-front-matter)
-    (emacsvox-icon 'task-done)
-    (tts-speak "Renamed from front matter")))
+        (when (and label changed)
+          (emacsvox-denote--present 'task-done label))))))
 
 (defun emacsvox--advice-denote-link-after (&rest _)
-  "speak."
+  "Confirm the interactive insertion of a link."
   (when (ems-interactive-p 'denote-link)
-    (emacsvox-icon 'complete)
-    (tts-speak "Linked")))
+    (emacsvox-denote--present 'complete "Linked")))
 
 (defun emacsvox--advice-denote-link-or-create-after (&rest _)
-  "speak."
+  "Confirm the interactive link to a new or existing note."
   (when (ems-interactive-p 'denote-link-or-create)
-    (emacsvox-icon 'complete)
-    (tts-speak "Linked")))
+    (emacsvox-denote--present 'complete "Linked")))
 
-(defun emacsvox--advice-denote-backlinks-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'denote-backlinks)
-    (emacsvox-icon 'open-object)
-    (tts-speak "Backlinks")))
+(defun emacsvox--advice-denote-backlinks-around (original &rest args)
+  "Confirm the window ORIGINAL displays for backlinks with ARGS."
+  (let* ((announce (ems-interactive-p 'denote-backlinks))
+         (result (apply original args)))
+    (when (and announce (window-live-p result))
+      (emacsvox-denote--present 'open-object "Backlinks"))
+    result))
 
-(defun emacsvox--advice-denote-dired-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'denote-dired)
-    (emacsvox-icon 'open-object)
-    (emacsvox-speak-mode-line)))
+(defun emacsvox--advice-denote-dired-around (original &rest args)
+  "Confirm a Denote listing when ORIGINAL with ARGS opens Dired."
+  (let* ((announce (ems-interactive-p 'denote-dired))
+         (result (apply original args)))
+    ;; With no matches Denote returns its message, even from Dired.
+    (when (and announce (not (stringp result)) (derived-mode-p 'dired-mode))
+      (emacsvox-speak--destination 'open-object 'all))
+    result))
 
 (defconst emacsvox-denote--advice
   '((denote :after emacsvox--advice-denote-after)
@@ -129,13 +141,13 @@
     (denote-rename-file-keywords :around emacsvox--advice-denote-rename-around)
     (denote-rename-file-and-buffer :after
      emacsvox--advice-denote-rename-file-and-buffer-after)
-    (denote-rename-file-using-front-matter :after
-     emacsvox--advice-denote-rename-file-using-front-matter-after)
+    (denote-rename-file-using-front-matter :around
+     emacsvox--advice-denote-rename-around)
     (denote-link :after emacsvox--advice-denote-link-after)
     (denote-link-or-create :after
      emacsvox--advice-denote-link-or-create-after)
-    (denote-backlinks :after emacsvox--advice-denote-backlinks-after)
-    (denote-dired :after emacsvox--advice-denote-dired-after))
+    (denote-backlinks :around emacsvox--advice-denote-backlinks-around)
+    (denote-dired :around emacsvox--advice-denote-dired-around))
   "Current Denote targets and their native advice functions.")
 
 (defun emacsvox-denote--install-advice ()
