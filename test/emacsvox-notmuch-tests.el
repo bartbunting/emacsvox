@@ -608,7 +608,14 @@ Return the beginning of the inserted row."
         '((icon item) (speak "inbox, 42 messages")))))))
 
 (ert-deftest emacsvox-notmuch-hello-speaks-formatted-counts-and-empty-search ()
-  "Tab identifies an empty editor and reads grouped counts as whole numbers."
+  "Read the search field and formatted counts with widget speech loaded."
+  ;; A session can load general widget support after the mail reader.
+  (unless (featurep 'emacsvox-widget)
+    (load (expand-file-name
+           (concat "lisp/integrations/emacsvox-widget.el"
+                   (if (eq emacsvox-notmuch-test--module-load-kind 'compiled) "c" ""))
+           emacsvox-notmuch-test--repository-directory)
+          nil t t))
   (dolist (separator '(" " "," "." " " ""))
     (with-temp-buffer
       (notmuch-hello-mode)
@@ -623,9 +630,11 @@ Return the beginning of the inserted row."
         (goto-char (point-min))
         (cl-letf (((symbol-function 'emacsvox-aural-submit)
                    (lambda (text &rest _) (push text spoken))))
-          (dotimes (_ 3) (call-interactively (key-binding (kbd "TAB")))))
+          (dolist (key '("TAB" "TAB" "TAB" "<backtab>" "<backtab>"))
+            (call-interactively (key-binding (kbd key)))))
         (should (equal (nreverse spoken)
-                       '("Search field" "Review 123, 13456 messages" "Next, 1234567 messages")))))))
+                       '("Search field" "Review 123, 13456 messages" "Next, 1234567 messages"
+                         "Review 123, 13456 messages" "Search field")))))))
 
 (ert-deftest emacsvox-notmuch-hello-widget-label-is-bounded ()
   "Automatic Hello navigation does not submit an arbitrary widget label."

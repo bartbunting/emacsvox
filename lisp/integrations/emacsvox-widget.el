@@ -685,9 +685,11 @@ only, including a nil answer, since the next call may differ."
   "Read the field or button reached by ORIGINAL with ARGUMENTS."
   (emacsvox-widget--move 'widget-forward original arguments))
 
+;; A mode such as Notmuch Hello can describe its own fields.  Let that
+;; reader claim an interactive step first, in either load order.
 (advice-add
  'widget-forward :around #'emacsvox--advice-widget-forward-around
- '((name . emacsvox)))
+ '((name . emacsvox) (depth . 10)))
 
 (defun emacsvox--advice-widget-backward-around (original &rest arguments)
   "Read the field or button reached by ORIGINAL with ARGUMENTS."
@@ -695,7 +697,7 @@ only, including a nil answer, since the next call may differ."
 
 (advice-add
  'widget-backward :around #'emacsvox--advice-widget-backward-around
- '((name . emacsvox)))
+ '((name . emacsvox) (depth . 10)))
 
 (defun emacsvox--advice-widget-kill-line-around (original &rest arguments)
   "Report the part deleted from the field by ORIGINAL with ARGUMENTS.
