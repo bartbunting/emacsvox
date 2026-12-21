@@ -551,55 +551,11 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-dired:: Speech enable Dired Mode.
 * emacsvox-dumb-jump:: DUMB-JUMP.
 * emacsvox-eat:: Speech-enable EAT.
-* emacsvox-eat-action:: Pending terminal actions.
-* emacsvox-eat-activity:: Track actions across EAT application redraws.
-* emacsvox-eat-capture:: Capture and retain EAT displays.
-* emacsvox-eat-clock:: Schedule checks for one terminal and frame.
-* emacsvox-eat-completion:: Track terminal completions.
-* emacsvox-eat-core:: EAT lifecycle and observation coordination.
-* emacsvox-eat-decision:: Choose feedback for settled terminal changes.
-* emacsvox-eat-deletion:: Verify terminal deletions.
-* emacsvox-eat-dialogue:: Read focused controls in EAT dialogues.
 * emacsvox-eat-display:: EAT display operations for terminal speech.
-* emacsvox-eat-editing:: Track terminal edits and navigation.
-* emacsvox-eat-editor:: Present ordered editor results.
-* emacsvox-eat-editor-text:: Compare visible editor text.
-* emacsvox-eat-feedback:: Retain terminal results for review.
-* emacsvox-eat-finder:: Read the current EAT finder selection.
-* emacsvox-eat-focus:: EAT focus inference and navigation feedback.
-* emacsvox-eat-gnu-screen:: Follow GNU Screen controls in EAT.
-* emacsvox-eat-htop:: Read top and htop process tables.
-* emacsvox-eat-input:: EAT interactive input feedback.
+* emacsvox-eat-hooks:: Attach EAT hooks and embedded Eshell terminals.
+* emacsvox-eat-input:: Observe EAT keys, modes and line editing.
 * emacsvox-eat-installation:: Check managed EAT packages.
-* emacsvox-eat-interaction:: Coordinate terminal interactions.
-* emacsvox-eat-layout:: Locate the active EAT terminal pane.
-* emacsvox-eat-lifecycle:: Follow applications across EAT redraws.
-* emacsvox-eat-marked-prompt:: Track shell prompt marks in EAT.
-* emacsvox-eat-mc:: Read Midnight Commander in EAT.
-* emacsvox-eat-mc-dialogue:: Read Midnight Commander controls in EAT.
-* emacsvox-eat-mixer:: Read the selected EAT mixer control.
-* emacsvox-eat-mux:: Resolve nested terminal controls.
-* emacsvox-eat-nano:: Interpret GNU nano input and visible results.
-* emacsvox-eat-nano-display:: Recognise visible GNU nano screens.
-* emacsvox-eat-output:: Terminal output limits and speech text.
-* emacsvox-eat-pager:: Recognise pager documents and movement.
-* emacsvox-eat-paste:: Recognise multiline input in rendered EAT cells.
-* emacsvox-eat-patch:: Read Git staging decisions in EAT.
-* emacsvox-eat-presentation:: EAT status and output presentation.
-* emacsvox-eat-program:: Interpret reported terminal program status.
-* emacsvox-eat-progress:: Recognise progress in rendered EAT rows.
-* emacsvox-eat-prompt:: Recognise visible terminal prompts.
-* emacsvox-eat-question:: Terminal questions and answer boundaries.
-* emacsvox-eat-render:: EAT rendered output and prompt markers.
-* emacsvox-eat-repl:: Interactive Python and psql.
-* emacsvox-eat-review:: Frozen EAT screen review.
-* emacsvox-eat-scheduler:: Bound foreground and background update bursts.
-* emacsvox-eat-screen:: EAT screen snapshots and differences.
-* emacsvox-eat-session:: Terminal scope and foreground checks.
-* emacsvox-eat-shell:: Shell prompts and visible replies.
-* emacsvox-eat-tmux:: Follow tmux controls in EAT.
-* emacsvox-eat-vim:: Interpret Vim commands and display changes.
-* emacsvox-eat-vim-display:: Read visible Vim windows and status.
+* emacsvox-eat-render:: Observe EAT writes before redisplay.
 * emacsvox-ebuku:: Speech-enable EBUKU.
 * emacsvox-ediff:: Speech enable  ediff.
 * emacsvox-eglot:: Speech-enable EGLOT.
@@ -642,6 +598,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-geiser:: Speech-enable GEISER.
 * emacsvox-ghostel:: Speech access to Ghostel terminals.
 * emacsvox-ghostel-display:: Observe rendered Ghostel screens.
+* emacsvox-ghostel-input:: Observe Ghostel input commands.
 * emacsvox-gnuplot:: speech-enable gnuplot.
 * emacsvox-gnus:: Speech enable Gnus.
 * emacsvox-go-mode:: Speech-enable GO-MODE.
@@ -776,6 +733,63 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-tar:: Speech enable Tar Mode.
 * emacsvox-tcl:: Speech enable TCL.
 * emacsvox-tempo:: Speech enable tempo.
+* emacsvox-terminal:: Coordinate terminal access.
+* emacsvox-terminal-action:: Pending terminal actions.
+* emacsvox-terminal-activity:: Follow terminal application actions.
+* emacsvox-terminal-area:: Identify a terminal application area.
+* emacsvox-terminal-capture:: Capture and retain terminal displays.
+* emacsvox-terminal-clock:: Schedule checks for one terminal and frame.
+* emacsvox-terminal-commands:: Control automatic terminal speech.
+* emacsvox-terminal-comparison:: Compare terminal snapshots.
+* emacsvox-terminal-completion:: Track terminal completions.
+* emacsvox-terminal-coverage:: Identify content left behind by a terminal control.
+* emacsvox-terminal-decision:: Choose feedback for settled terminal changes.
+* emacsvox-terminal-deletion:: Verify terminal deletions.
+* emacsvox-terminal-dialogue:: Read focused controls in terminal dialogues.
+* emacsvox-terminal-editing:: Track terminal edits and navigation.
+* emacsvox-terminal-editor:: Present ordered editor results.
+* emacsvox-terminal-editor-text:: Compare visible editor text.
+* emacsvox-terminal-explanation:: Explain a terminal speech decision.
+* emacsvox-terminal-feedback:: Retain terminal results for review.
+* emacsvox-terminal-finder:: Read the current finder selection.
+* emacsvox-terminal-focus:: Terminal focus and navigation feedback.
+* emacsvox-terminal-git-patch:: Read Git staging decisions.
+* emacsvox-terminal-gnu-screen:: Follow GNU Screen controls.
+* emacsvox-terminal-input:: Associate delivered keys with terminal feedback.
+* emacsvox-terminal-interaction:: Coordinate terminal interactions.
+* emacsvox-terminal-layout:: Identify terminal panes and regions.
+* emacsvox-terminal-lifecycle:: Follow applications across terminal redraws.
+* emacsvox-terminal-marked-prompt:: Track shell prompt marks.
+* emacsvox-terminal-midnight-commander:: Read Midnight Commander.
+* emacsvox-terminal-midnight-commander-dialogue:: Read Midnight Commander controls.
+* emacsvox-terminal-mixer:: Read the selected mixer control.
+* emacsvox-terminal-mux:: Resolve nested terminal controls.
+* emacsvox-terminal-nano:: Interpret GNU nano input and visible results.
+* emacsvox-terminal-nano-display:: Recognise visible GNU nano screens.
+* emacsvox-terminal-navigation:: Describe terminal window and pane changes.
+* emacsvox-terminal-output:: Terminal output limits and speech text.
+* emacsvox-terminal-pager:: Recognise pager documents and movement.
+* emacsvox-terminal-paste:: Recognise multiline input in rendered terminal cells.
+* emacsvox-terminal-presentation:: Terminal status and output presentation.
+* emacsvox-terminal-process:: Own terminal process generations.
+* emacsvox-terminal-process-viewer:: Read top and htop process tables.
+* emacsvox-terminal-program:: Interpret reported terminal program status.
+* emacsvox-terminal-progress:: Recognise progress in rendered terminal rows.
+* emacsvox-terminal-prompt:: Recognise visible terminal prompts.
+* emacsvox-terminal-question:: Terminal questions and answer boundaries.
+* emacsvox-terminal-registry:: Register terminal readers and editor profiles.
+* emacsvox-terminal-render:: Collect output across appends and repaints.
+* emacsvox-terminal-repl:: Interactive Python and psql.
+* emacsvox-terminal-review:: Inspect a terminal view.
+* emacsvox-terminal-review-mode:: Browse a frozen terminal snapshot.
+* emacsvox-terminal-scheduler:: Bound foreground and background update bursts.
+* emacsvox-terminal-session:: Terminal scope and foreground checks.
+* emacsvox-terminal-settings:: Speech preferences shared by terminal adapters.
+* emacsvox-terminal-shell:: Shell prompts and visible replies.
+* emacsvox-terminal-snapshot:: Read terminal snapshot cells.
+* emacsvox-terminal-tmux:: Follow tmux controls.
+* emacsvox-terminal-vim:: Interpret Vim commands and display changes.
+* emacsvox-terminal-vim-display:: Read visible Vim windows and status.
 * emacsvox-tetris:: Tetris.
 * emacsvox-texinfo:: Speech enable texinfo.
 * emacsvox-text-tree:: Recognize text trees for speech.
@@ -951,7 +965,6 @@ To reset all controls to their default values, Press ‘C-j’.
 
      1
 
-
 
 File: emacsvox-reference.info,  Node: dectalk-voices,  Next: dom-addons,  Prev: amixer,  Up: Emacsvox Commands And Options
 
@@ -989,7 +1002,6 @@ module is Dectalk specific.
      Default Value:
 
      225
-
 
 
 File: emacsvox-reference.info,  Node: dom-addons,  Next: emacsvox,  Prev: dectalk-voices,  Up: Emacsvox Commands And Options
@@ -1038,14 +1050,12 @@ the main emacsvox module.  It actually does very little:
 
      nil
 
-
  -- Variable: User Option emacsvox-ready-message-routing-timeout
      Seconds the startup announcement waits for acknowledged Omnivox routing.
 
      Default Value:
 
      5
-
 
  -- Variable: User Option emacsvox-speak-ready-message
      Whether to speak ‘emacsvox-ready-message’ after Omnivox is ready.
@@ -1056,7 +1066,6 @@ the main emacsvox module.  It actually does very little:
      Default Value:
 
      t
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-2048,  Next: emacsvox-abc-mode,  Prev: emacsvox,  Up: Emacsvox Commands And Options
@@ -1220,7 +1229,6 @@ feedback lives in 'emacsvox-advice-input'.
 
      nil
 
-
 
 File: emacsvox-reference.info,  Node: emacsvox-advice-completion,  Next: emacsvox-advice-editing,  Prev: emacsvox-advice,  Up: Emacsvox Commands And Options
 
@@ -1254,7 +1262,6 @@ activation.
      Default Value:
 
      column
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-advice-help,  Next: emacsvox-advice-input,  Prev: emacsvox-advice-editing,  Up: Emacsvox Commands And Options
@@ -1301,7 +1308,6 @@ selection.
      Default Value:
 
      ("Decrypting" "psession" "auto saving")
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-advice-search,  Next: emacsvox-advice-windows,  Prev: emacsvox-advice-messages,  Up: Emacsvox Commands And Options
@@ -1385,7 +1391,6 @@ agent-shell itself.
 
      2000
 
-
  -- Variable: User Option emacsvox-agent-shell-background-speech-level
      Automatic speech level for an unfocused agent-shell session.
      The available levels have the same meaning as
@@ -1396,7 +1401,6 @@ agent-shell itself.
      Default Value:
 
      notify
-
 
  -- Variable: User Option
           emacsvox-agent-shell-block-navigation-max-characters
@@ -1412,7 +1416,6 @@ agent-shell itself.
 
      4096
 
-
  -- Variable: User Option emacsvox-agent-shell-foreground-speech-level
      Automatic speech level for the focused agent-shell session.
      The focused session is the selected agent-shell buffer or the shell associated
@@ -1427,7 +1430,6 @@ agent-shell itself.
 
      response
 
-
  -- Variable: User Option emacsvox-agent-shell-input-activation
      How the inline Agent Shell prompt becomes editable.
      Automatic preserves ordinary typing at the live prompt.  Explicit keeps the
@@ -1438,7 +1440,6 @@ agent-shell itself.
      Default Value:
 
      automatic
-
 
  -- Variable: User Option emacsvox-agent-shell-input-state-feedback
      Feedback when entering inline editing or returning to browsing.
@@ -1453,7 +1454,6 @@ agent-shell itself.
      Default Value:
 
      speech
-
 
  -- Variable: User Option
           emacsvox-agent-shell-line-speech-max-characters
@@ -1470,7 +1470,6 @@ agent-shell itself.
 
      512
 
-
  -- Variable: User Option emacsvox-agent-shell-processing-end-icon
      Auditory icon played when the model finishes processing.
 
@@ -1478,14 +1477,12 @@ agent-shell itself.
 
      task-done
 
-
  -- Variable: User Option emacsvox-agent-shell-processing-start-icon
      Auditory icon played when the model starts processing a prompt.
 
      Default Value:
 
      progress
-
 
  -- Variable: User Option emacsvox-agent-shell-signal-processing
      Whether to announce the agent’s processing lifecycle.
@@ -1498,7 +1495,6 @@ agent-shell itself.
 
      t
 
-
  -- Variable: User Option emacsvox-agent-shell-speak-permissions
      Whether to speak permission requests immediately.
      When t, permission requests are spoken as soon as they appear.
@@ -1506,7 +1502,6 @@ agent-shell itself.
      Default Value:
 
      t
-
 
  -- Variable: User Option emacsvox-agent-shell-speak-thought-process
      How to handle agent thought process chunks.
@@ -1518,14 +1513,12 @@ agent-shell itself.
 
      icon
 
-
  -- Variable: User Option emacsvox-agent-shell-speak-tool-calls
      Whether to announce tool calls as they happen.
 
      Default Value:
 
      t
-
 
  -- Variable: User Option emacsvox-agent-shell-speech-delay
      Delay used to coalesce streamed out-of-turn agent messages.
@@ -1535,7 +1528,6 @@ agent-shell itself.
      Default Value:
 
      0.5
-
 
  -- Variable: User Option emacsvox-agent-shell-status-speech-labels
      Words spoken for agent-shell’s rendered status icons.
@@ -1550,14 +1542,12 @@ agent-shell itself.
       (completed . "completed")
       (failed . "failed"))
 
-
  -- Variable: User Option emacsvox-agent-shell-table-data-position
      Whether table cell data is spoken before or after its titles.
 
      Default Value:
 
      first
-
 
  -- Variable: User Option emacsvox-agent-shell-table-titles
      Table titles spoken with the current Markdown table cell.
@@ -1570,7 +1560,6 @@ agent-shell itself.
 
      (column)
 
-
  -- Variable: User Option emacsvox-agent-shell-tool-output-verbosity
      Verbosity level for tool call output.
      - 'full: Speak the complete tool output
@@ -1580,7 +1569,6 @@ agent-shell itself.
      Default Value:
 
      summary
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-agent-shell-events,  Next: emacsvox-agent-shell-frames,  Prev: emacsvox-agent-shell,  Up: Emacsvox Commands And Options
@@ -2370,7 +2358,6 @@ major-mode, or resource resolution.
 
      t
 
-
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-change-feedback,  Next: emacsvox-aural-compatibility-voice,  Prev: emacsvox-aural,  Up: Emacsvox Commands And Options
 
@@ -2574,7 +2561,6 @@ while aural presentation owns the user-facing policy.
 
      (emacsvox-aural--voice-lock-mode-changed voice-lock-mode--set-explicitly)
 
-
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-compiler,  Next: emacsvox-aural-concrete,  Prev: emacsvox-aural-compatibility-voice,  Up: Emacsvox Commands And Options
 
@@ -2597,7 +2583,6 @@ queueing or speech-server process control.
      Default Value:
 
      degrade
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-concrete,  Next: emacsvox-aural-description,  Prev: emacsvox-aural-compiler,  Up: Emacsvox Commands And Options
@@ -3079,7 +3064,6 @@ training mode.
 
      nil
 
-
  -- Variable: User Option emacsvox-aural-training-mode-hook
      Hook run after entering or leaving ‘emacsvox-aural-training-mode’.
      No problems result if this variable is not bound.
@@ -3089,14 +3073,12 @@ training mode.
 
      nil
 
-
  -- Variable: User Option emacsvox-aural-training-voice
      Palette-aware voice used for semantic training explanations.
 
      Default Value:
 
      annotate
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-feature-fragments,  Next: emacsvox-aural-feedback-details,  Prev: emacsvox-aural-explanation,  Up: Emacsvox Commands And Options
@@ -3632,7 +3614,6 @@ planner with private rule layers and captured source context.
 
      nil
 
-
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-history,  Next: emacsvox-aural-home,  Prev: emacsvox-aural-feedback-details,  Up: Emacsvox Commands And Options
 
@@ -3658,7 +3639,6 @@ rules, resources, voices, or backend transport.
 
      nil
 
-
  -- Variable: User Option emacsvox-aural-presentation-history-limit
      Maximum number of transport-submitted presentations retained for inspection.
 
@@ -3668,7 +3648,6 @@ rules, resources, voices, or backend transport.
      Default Value:
 
      20
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-home,  Next: emacsvox-aural-inspection,  Prev: emacsvox-aural-history,  Up: Emacsvox Commands And Options
@@ -4212,7 +4191,6 @@ hooks.
 
      names
 
-
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-profile-service,  Next: emacsvox-aural-profiles,  Prev: emacsvox-aural-preview,  Up: Emacsvox Commands And Options
 
@@ -4693,7 +4671,6 @@ speech-server protocols.
 
      nil
 
-
  -- Variable: User Option emacsvox-aural-personal-sound-packs-directory
      Directory containing personal sound packs.
 
@@ -4703,7 +4680,6 @@ speech-server protocols.
      Default Value:
 
      "~/.emacsvox/sounds/packs/"
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-routing-profiles,  Next: emacsvox-aural-rules,  Prev: emacsvox-aural-resources,  Up: Emacsvox Commands And Options
@@ -4729,7 +4705,6 @@ never persisted.
      Default Value:
 
      "~/.emacsvox/aural-routing-profiles.el"
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-rules,  Next: emacsvox-aural-schemes,  Prev: emacsvox-aural-routing-profiles,  Up: Emacsvox Commands And Options
@@ -4765,7 +4740,6 @@ filename.
      Default Value:
 
      "~/.emacsvox/aural-schemes.el"
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-semantics,  Next: emacsvox-aural-sound-packs,  Prev: emacsvox-aural-schemes,  Up: Emacsvox Commands And Options
@@ -5176,7 +5150,6 @@ presentations.
 
      automatic
 
-
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-spatial,  Next: emacsvox-aural-submission,  Prev: emacsvox-aural-source,  Up: Emacsvox Commands And Options
 
@@ -5199,7 +5172,6 @@ backend.
 
      t
 
-
  -- Variable: User Option emacsvox-aural-spatial-enabled
      Non-nil enables spatial presentation globally.
 
@@ -5208,7 +5180,6 @@ backend.
      Default Value:
 
      t
-
 
  -- Variable: User Option emacsvox-aural-spatial-maximum-separation
      Maximum absolute stereo balance after user remapping.
@@ -5219,7 +5190,6 @@ backend.
 
      1.0
 
-
  -- Variable: User Option emacsvox-aural-spatial-output
      Declared spatial capability of the final audio output.
 
@@ -5229,7 +5199,6 @@ backend.
      Default Value:
 
      auto
-
 
  -- Variable: User Option emacsvox-aural-spatial-remapping
      User remapping applied to normalized balance requests.
@@ -5243,14 +5212,12 @@ backend.
 
      normal
 
-
  -- Variable: User Option emacsvox-aural-spatial-speech-enabled
      Non-nil permits spatial presentation of speech.
 
      Default Value:
 
      t
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-submission,  Next: emacsvox-aural-timeline-codec,  Prev: emacsvox-aural-spatial,  Up: Emacsvox Commands And Options
@@ -5297,7 +5264,6 @@ adapters until their callers migrate to this service.
 
      nil
 
-
  -- Variable: User Option emacsvox-aural-diagnostic-log-max-bytes
      Soft size limit for one aural diagnostic log file.
 
@@ -5309,7 +5275,6 @@ adapters until their callers migrate to this service.
 
      16777216
 
-
  -- Variable: User Option emacsvox-aural-diagnostic-log-retained-files
      Number of rotated aural diagnostic log files to retain.
 
@@ -5318,7 +5283,6 @@ adapters until their callers migrate to this service.
      Default Value:
 
      4
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-timeline-codec,  Next: emacsvox-aural-tools,  Prev: emacsvox-aural-submission,  Up: Emacsvox Commands And Options
@@ -5432,7 +5396,6 @@ and expose the immediate and compatibility presentation entry points.
      Default Value:
 
      0.025
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-ui,  Next: emacsvox-aural-validation,  Prev: emacsvox-aural-transport,  Up: Emacsvox Commands And Options
@@ -5660,7 +5623,6 @@ preservation, and dismissal feedback for the aural managers and editors.
      Default Value:
 
      nil
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-validation,  Next: emacsvox-aural-voice-bulk,  Prev: emacsvox-aural-ui,  Up: Emacsvox Commands And Options
@@ -6372,7 +6334,6 @@ owners.
 
      nil
 
-
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-voice-menu,  Next: emacsvox-aural-voice-palettes,  Prev: emacsvox-aural-voice-engine-controls,  Up: Emacsvox Commands And Options
 
@@ -6857,7 +6818,6 @@ Accessible management for inherited, data-safe ACSS voice palettes.
 
      "The quick brown fox jumps over the lazy dog. Numbers one, two, three."
 
-
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-voice-runtime,  Next: emacsvox-aural-voice-workbench,  Prev: emacsvox-aural-voice-palettes,  Up: Emacsvox Commands And Options
 
@@ -7189,7 +7149,6 @@ Voice workbench preview and comparison.  Load through
      Default Value:
 
      "The quick brown fox jumps over the lazy dog."
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-aural-voice-workbench-routing,  Next: emacsvox-aural-voice-workbench-views,  Prev: emacsvox-aural-voice-workbench-preview,  Up: Emacsvox Commands And Options
@@ -7839,14 +7798,12 @@ Assuming you have correctly setup your API key:
 
      nil
 
-
  -- Variable: User Option emacsvox-bookshare-directory
      Customize this to the root of where books are organized.
 
      Default Value:
 
      "~/books/book-share"
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-browse-kill-ring,  Next: emacsvox-bs,  Prev: emacsvox-bookshare,  Up: Emacsvox Commands And Options
@@ -8125,7 +8082,6 @@ watcher.
 
      nil
 
-
  -- Variable: User Option emacsvox-caps-lock-reminder-presentation
      How keyboard input reminds you that Caps Lock is on.
      ‘tone’ plays the editable reminder tone without stopping main speech.
@@ -8136,7 +8092,6 @@ watcher.
      Default Value:
 
      tone
-
 
  -- Variable: User Option emacsvox-caps-lock-reminder-tone
      Tone played for keyboard input while Caps Lock is on.
@@ -8163,7 +8118,6 @@ watcher.
                                     0.4
                                     :release-ms
                                     45)))
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-caps-lock-settings,  Next: emacsvox-chess,  Prev: emacsvox-caps-lock,  Up: Emacsvox Commands And Options
@@ -8562,7 +8516,6 @@ comint == command interaction.  Advice comint and friends to speak.
 
      nil
 
-
  -- Variable: User Option emacsvox-shell-complete-windows-commands
      Include Windows drive directories in WSL shell command-name completion.
      The default omits these directories from command lookup to avoid long
@@ -8574,7 +8527,6 @@ comint == command interaction.  Advice comint and friends to speak.
      Default Value:
 
      nil
-
 
 
 File: emacsvox-reference.info,  Node: emacsvox-company,  Next: emacsvox-compile,  Prev: emacsvox-comint,  Up: Emacsvox Commands And Options
@@ -8782,22 +8734,3 @@ File: emacsvox-reference.info,  Node: emacsvox-deadgrep,  Next: emacsvox-debugge
 =======================
 
 DEADGREP == Front-end to ripgrep.
-
-
-File: emacsvox-reference.info,  Node: emacsvox-debugger,  Next: emacsvox-denote,  Prev: emacsvox-deadgrep,  Up: Emacsvox Commands And Options
-
-2.119 emacsvox-debugger
-=======================
-
-DEBUGGER == Emacs Interactive Debugger.  Speech-enable the debugger by
-speech-enabling interactive commands.
-
-
-File: emacsvox-reference.info,  Node: emacsvox-denote,  Next: emacsvox-desktop,  Prev: emacsvox-debugger,  Up: Emacsvox Commands And Options
-
-2.120 emacsvox-denote
-=====================
-
-DENOTE == Protesilaos Stavrou's note-taking package.  Speech-enable
-denote for creating, linking, and managing notes using a strict
-file-naming scheme with org/markdown/text.

@@ -103,6 +103,9 @@ generator always skips the declared module instead of probing the host.")
   (make-hash-table :test #'equal)
   "Maps modules to commands and options they define.")
 
+(defvar self-document--node-aliases nil
+  "Former reference names and their destinations for this generation.")
+
 (cl-defstruct self-document name commentary commands options)
 
 (defun self-document--manifest-files ()
@@ -333,6 +336,14 @@ generator always skips the declared module instead of probing the host.")
         (file-name-handler-alist nil)
         (lmc (self-document-commentary self)))
     (insert (format "\n@node %s\n@section %s\n\n\n" name name))
+    ;; Texinfo anchors support both Info lookup and split HTML redirects.
+    (pcase-dolist (`(,old ,target . ,related) self-document--node-aliases)
+      (when (equal name target)
+        (insert "@anchor{" old "}\n")
+        (when related
+          (insert "See also "
+                  (mapconcat (lambda (node) (format "@ref{%s}" node)) related ", ")
+                  ".\n"))))
     (insert (format "\n\n%s\n\n"
                     (or lmc
                         (format "### %s: No Commentary\n" name))))))
@@ -365,19 +376,25 @@ generator always skips the declared module instead of probing the host.")
     (replace-regexp-in-string
      (regexp-quote user-home) "~/" rendered t t)))
 
+(defun self-document--insert-verbatim (text)
+  "Insert literal TEXT with blank lines between Texinfo blocks.
+Inside a definition, makeinfo indents blank verbatim lines with spaces.
+Removing those spaces later shifts the byte offsets of Info anchors."
+  (dolist (paragraph (split-string (string-trim text "\n+" "\n+")
+                                   "\n\\(?:[ \t]*\n\\)+" t))
+    (insert "@verbatim\n" paragraph "\n@end verbatim\n\n")))
+
 (defun self-document-option (o)
   "Document this option."
   (let ((doc (sd-texinfo-escape
               (documentation-property  o 'variable-documentation)))
         (value (symbol-value  o)))
     (insert (format "\n\n@defvar {User Option} %s\n" o))
-    (insert (format "@verbatim\n%s\n@end verbatim\n\n"
-                    (or doc
-                        (format "###%s: Not Documented\n" o))))
-    (insert
-     (format "\nDefault Value: \n@verbatim\n%s\n@end verbatim\n\n"
-             (self-document--portable-default-value o value)))
-    (insert "\n@end defvar\n\n")))
+    (self-document--insert-verbatim
+     (or doc (format "###%s: Not Documented\n" o)))
+    (insert "Default Value:\n\n")
+    (self-document--insert-verbatim (self-document--portable-default-value o value))
+    (insert "@end defvar\n\n")))
 
 (defun self-document-module-options (self)
   "Document options for this module."
@@ -432,6 +449,27 @@ generator always skips the declared module instead of probing the host.")
   (or (self-document-commentary self)
       (self-document-commands self)
       (self-document-options self)))
+
+(defun self-document--parse-node-aliases (text)
+  "Read former reference names from TEXT and check their destinations.
+Each line names an old node, its current home and optional related nodes.
+All destinations must appear in the generated menu."
+  (let (aliases)
+    (dolist (line (split-string text "\n" t "[ \t\r]+"))
+      (unless (string-prefix-p "#" line)
+        (let* ((row (split-string line))
+               (old (car row)))
+          (unless (and (cdr row)
+                       (string-match-p "\\`[a-zA-Z0-9_-]+\\'" old)
+                       (not (gethash old self-document-map))
+                       (not (assoc old aliases)))
+            (error "Invalid or conflicting reference alias: %s" line))
+          (dolist (node (cdr row))
+            (let ((entry (gethash node self-document-map)))
+              (unless (and entry (self-document-module-documentable-p entry))
+                (error "Missing reference destination %s for %s" node old))))
+          (push row aliases))))
+    (nreverse aliases)))
 
 (defun self-document-module (self)
   "Generate documentation for commands and options in a module."
@@ -574,9 +612,14 @@ generator always skips the declared module instead of probing the host.")
 This chapter documents a total of %d commands and %d options.\n\n"
         self-document-command-count self-document-option-count ))
       (self-document-insert-module-menu keys)
-      (cl-loop
-       for k in keys do
-       (self-document-module (gethash k self-document-map)))
+      (let ((self-document--node-aliases
+             (with-temp-buffer
+               (insert-file-contents
+                (expand-file-name "../etc/docs-reference-aliases.txt"
+                                  self-document-lisp-directory))
+               (self-document--parse-node-aliases (buffer-string)))))
+        (dolist (key keys)
+          (self-document-module (gethash key self-document-map))))
       (emacsvox-url-template-generate-texinfo-documentation (current-buffer))
       (flush-lines "^Commentary: *$" (point-min) (point-max))
       (self-document-fix-fn-key)

@@ -152,6 +152,61 @@
           (should-not (gethash "terminal/adapters/demo/fixture" self-document-map)))
       (delete-directory root t))))
 
+(ert-deftest emacsvox-self-document-preserves-former-nodes ()
+  "Keep old Info and HTML links without adding obsolete menu entries."
+  (let* ((self-document-map (make-hash-table :test #'equal))
+         (current (make-self-document :name "current" :commentary "Commands.")))
+    (puthash "current" current self-document-map)
+    (puthash "options" (make-self-document :name "options" :commentary "Choices.")
+             self-document-map)
+    (let ((self-document--node-aliases
+           (self-document--parse-node-aliases
+            "# Former names\nold current options\nearlier current\n")))
+      (with-temp-buffer
+        (self-document-insert-module-menu '("current" "options"))
+        (self-document-module-preamble current)
+        (should (search-backward "@ref{options}" nil t))
+        (should (search-backward "@anchor{old}" nil t))
+        (should (search-backward "@node current" nil t))
+        (should-not (search-backward "old" nil t))
+        (should (search-forward "@anchor{earlier}" nil t))))
+    (puthash "empty" (make-self-document :name "empty") self-document-map)
+    (dolist (row '("missing" "current options" "old current\nold options"
+                   "old absent" "old empty" "old current absent" "bad@name current"))
+      (ert-info (row) (should-error (self-document--parse-node-aliases row))))))
+
+(ert-deftest emacsvox-self-document-info-alias-survives-normalization ()
+  "Follow an old bookmark past option descriptions and their defaults."
+  (skip-unless (executable-find "makeinfo"))
+  (require 'info)
+  (require 'emacsvox-docs-check "emacsvox-docs-check.el")
+  (let* ((directory (make-temp-file "emacsvox-reference-link-" t))
+         (default-directory (file-name-as-directory directory))
+         (book (expand-file-name "test.info" directory))
+         (self-document--node-aliases '(("old" "current"))))
+    (unwind-protect
+        (progn
+          (with-temp-file "test.texi"
+            (insert "\\input texinfo\n@settitle Links\n@node Top\n@top Links\n"
+                    "@node Settings\n@chapter Settings\n")
+            (dotimes (n 12)
+              (let ((option (make-symbol (format "setting-%s" n))))
+                (put option 'variable-documentation "First paragraph.\n\nSecond paragraph.")
+                (set option n)
+                (self-document-option option)))
+            (self-document-module-preamble
+             (make-self-document :name "current" :commentary "Commands."))
+            (insert "@node Next\n@section Next\nOther commands.\n@bye\n"))
+          (with-temp-buffer
+            (let ((status (call-process "makeinfo" nil t nil "-o" book "test.texi")))
+              (ert-info ((buffer-string)) (should (zerop status)))))
+          (emacsvox-docs-check--normalize-info-file book)
+          (with-temp-buffer
+            (Info-mode)
+            (Info-find-node book "old")
+            (should (equal Info-current-node "current"))))
+      (delete-directory directory t))))
+
 (ert-deftest emacsvox-self-document-isolated-load-finds-nested-dependencies ()
   "Reference isolation retains declared directories even with preamble loaded."
   (require 'bytecomp)

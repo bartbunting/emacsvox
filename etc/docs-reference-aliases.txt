@@ -1,0 +1,47 @@
+# Former node, current node and any related nodes, separated by spaces.
+# Keep old names stable. Each target must be a current reference section.
+emacsvox-eat-action emacsvox-terminal-action
+emacsvox-eat-activity emacsvox-terminal-activity
+emacsvox-eat-capture emacsvox-terminal-capture
+emacsvox-eat-clock emacsvox-terminal-clock
+emacsvox-eat-completion emacsvox-terminal-completion
+emacsvox-eat-core emacsvox-terminal-commands emacsvox-terminal-settings emacsvox-terminal
+emacsvox-eat-decision emacsvox-terminal-decision
+emacsvox-eat-deletion emacsvox-terminal-deletion
+emacsvox-eat-dialogue emacsvox-terminal-dialogue
+emacsvox-eat-editing emacsvox-terminal-editing
+emacsvox-eat-editor emacsvox-terminal-editor
+emacsvox-eat-editor-text emacsvox-terminal-editor-text
+emacsvox-eat-feedback emacsvox-terminal-feedback
+emacsvox-eat-finder emacsvox-terminal-finder
+emacsvox-eat-focus emacsvox-terminal-focus
+emacsvox-eat-gnu-screen emacsvox-terminal-gnu-screen
+emacsvox-eat-htop emacsvox-terminal-process-viewer
+emacsvox-eat-interaction emacsvox-terminal-interaction emacsvox-terminal-registry
+emacsvox-eat-layout emacsvox-terminal-layout emacsvox-terminal-area emacsvox-terminal-coverage emacsvox-terminal-navigation
+emacsvox-eat-lifecycle emacsvox-terminal-lifecycle
+emacsvox-eat-marked-prompt emacsvox-terminal-marked-prompt
+emacsvox-eat-mc emacsvox-terminal-midnight-commander
+emacsvox-eat-mc-dialogue emacsvox-terminal-midnight-commander-dialogue
+emacsvox-eat-mixer emacsvox-terminal-mixer
+emacsvox-eat-mux emacsvox-terminal-mux
+emacsvox-eat-nano emacsvox-terminal-nano
+emacsvox-eat-nano-display emacsvox-terminal-nano-display
+emacsvox-eat-output emacsvox-terminal-output
+emacsvox-eat-pager emacsvox-terminal-pager
+emacsvox-eat-paste emacsvox-terminal-paste
+emacsvox-eat-patch emacsvox-terminal-git-patch
+emacsvox-eat-presentation emacsvox-terminal-presentation
+emacsvox-eat-program emacsvox-terminal-program
+emacsvox-eat-progress emacsvox-terminal-progress
+emacsvox-eat-prompt emacsvox-terminal-prompt
+emacsvox-eat-question emacsvox-terminal-question
+emacsvox-eat-repl emacsvox-terminal-repl
+emacsvox-eat-review emacsvox-terminal-review emacsvox-terminal-review-mode emacsvox-terminal-commands
+emacsvox-eat-scheduler emacsvox-terminal-scheduler
+emacsvox-eat-screen emacsvox-terminal-snapshot emacsvox-terminal-comparison
+emacsvox-eat-session emacsvox-terminal-session
+emacsvox-eat-shell emacsvox-terminal-shell
+emacsvox-eat-tmux emacsvox-terminal-tmux
+emacsvox-eat-vim emacsvox-terminal-vim
+emacsvox-eat-vim-display emacsvox-terminal-vim-display

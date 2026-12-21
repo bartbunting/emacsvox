@@ -1,7 +1,7 @@
 @c Auto-generated, do not hand-edit.
 @c Generator Emacs: GNU Emacs 31.0.90
 @c Manifest: lisp/Makefile OBJECTS via documentation-modules.
-@c Modules: 434 loaded; 0 intentionally omitted.
+@c Modules: 448 loaded; 0 intentionally omitted.
 @c Loaded: aural/emacsvox-aural-compatibility-voice.elc aural/emacsvox-aural-compiler.elc aural/emacsvox-aural-concrete.elc aural/emacsvox-aural-description.elc aural/emacsvox-aural-explanation.elc
 @c Loaded: aural/emacsvox-aural-history.elc aural/emacsvox-aural-inspection.elc aural/emacsvox-aural-planner.elc aural/emacsvox-aural-preview.elc aural/emacsvox-aural-profile-service.elc
 @c Loaded: aural/emacsvox-aural-provider-markdown.elc aural/emacsvox-aural-provider-notmuch.elc aural/emacsvox-aural-provider-org-srs.elc aural/emacsvox-aural-provider-org.elc aural/emacsvox-aural-provider-workflows.elc
@@ -67,28 +67,31 @@
 @c Loaded: speech/omnivox-parameters.elc speech/omnivox-preferences.elc speech/omnivox-preview.elc speech/omnivox-punctuation-profiles.elc speech/omnivox-remote.elc
 @c Loaded: speech/omnivox-voices.elc speech/outloud-voices.elc speech/pip.elc speech/plain-voices.elc speech/swiftmac-voices.elc
 @c Loaded: speech/tts-lifecycle.elc speech/tts-queue-state.elc speech/tts-speak.elc speech/tts-voice-api.elc speech/voice-setup.elc
-@c Loaded: terminal/emacsvox-eat-action.elc terminal/emacsvox-eat-activity.elc terminal/emacsvox-eat-capture.elc terminal/emacsvox-eat-clock.elc terminal/emacsvox-eat-completion.elc
-@c Loaded: terminal/emacsvox-eat-core.elc terminal/emacsvox-eat-decision.elc terminal/emacsvox-eat-deletion.elc terminal/emacsvox-eat-dialogue.elc terminal/emacsvox-eat-display.elc
-@c Loaded: terminal/emacsvox-eat-editing.elc terminal/emacsvox-eat-editor-text.elc terminal/emacsvox-eat-editor.elc terminal/emacsvox-eat-feedback.elc terminal/emacsvox-eat-finder.elc
-@c Loaded: terminal/emacsvox-eat-focus.elc terminal/emacsvox-eat-gnu-screen.elc terminal/emacsvox-eat-htop.elc terminal/emacsvox-eat-input.elc terminal/emacsvox-eat-installation.elc
-@c Loaded: terminal/emacsvox-eat-interaction.elc terminal/emacsvox-eat-layout.elc terminal/emacsvox-eat-lifecycle.elc terminal/emacsvox-eat-marked-prompt.elc terminal/emacsvox-eat-mc-dialogue.elc
-@c Loaded: terminal/emacsvox-eat-mc.elc terminal/emacsvox-eat-mixer.elc terminal/emacsvox-eat-mux.elc terminal/emacsvox-eat-nano-display.elc terminal/emacsvox-eat-nano.elc
-@c Loaded: terminal/emacsvox-eat-output.elc terminal/emacsvox-eat-pager.elc terminal/emacsvox-eat-paste.elc terminal/emacsvox-eat-patch.elc terminal/emacsvox-eat-presentation.elc
-@c Loaded: terminal/emacsvox-eat-program.elc terminal/emacsvox-eat-progress.elc terminal/emacsvox-eat-prompt.elc terminal/emacsvox-eat-question.elc terminal/emacsvox-eat-render.elc
-@c Loaded: terminal/emacsvox-eat-repl.elc terminal/emacsvox-eat-review.elc terminal/emacsvox-eat-scheduler.elc terminal/emacsvox-eat-screen.elc terminal/emacsvox-eat-session.elc
-@c Loaded: terminal/emacsvox-eat-shell.elc terminal/emacsvox-eat-tmux.elc terminal/emacsvox-eat-vim-display.elc terminal/emacsvox-eat-vim.elc terminal/emacsvox-eat.elc
-@c Loaded: terminal/emacsvox-ghostel-display.elc terminal/emacsvox-ghostel.elc ui/emacsvox-aural-change-feedback.elc ui/emacsvox-aural-doctor.elc ui/emacsvox-aural-editor.elc
-@c Loaded: ui/emacsvox-aural-feature-fragments.elc ui/emacsvox-aural-feedback-details.elc ui/emacsvox-aural-home.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-overrides.elc
-@c Loaded: ui/emacsvox-aural-profiles.elc ui/emacsvox-aural-recent-feedback.elc ui/emacsvox-aural-semantics.elc ui/emacsvox-aural-sound-packs.elc ui/emacsvox-aural-ui.elc
-@c Loaded: ui/emacsvox-aural-voice-bulk.elc ui/emacsvox-aural-voice-context.elc ui/emacsvox-aural-voice-editor.elc ui/emacsvox-aural-voice-engine-controls.elc ui/emacsvox-aural-voice-menu.elc
-@c Loaded: ui/emacsvox-aural-voice-palettes.elc ui/emacsvox-aural-voice-workbench-apply.elc ui/emacsvox-aural-voice-workbench-library.elc ui/emacsvox-aural-voice-workbench-preview.elc ui/emacsvox-aural-voice-workbench-routing.elc
-@c Loaded: ui/emacsvox-aural-voice-workbench-views.elc ui/emacsvox-aural-voice-workbench.elc ui/emacsvox-capitalization.elc ui/emacsvox-caps-lock-settings.elc ui/emacsvox-indentation.elc
-@c Loaded: ui/emacsvox-interaction.elc ui/emacsvox-line-cues.elc ui/emacsvox-mail-quote-settings.elc ui/emacsvox-muggles-ui.elc ui/emacsvox-omnivox-components.elc
-@c Loaded: ui/emacsvox-output-settings.elc ui/emacsvox-reading-settings.elc ui/emacsvox-settings-changes.elc ui/emacsvox-settings-integrations.elc ui/emacsvox-settings-workflows.elc
-@c Loaded: ui/emacsvox-settings.elc ui/emacsvox-sound-library.elc ui/emacsvox-spelling.elc ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc
-@c Loaded: ui/emacsvox-tree-settings.elc ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc
-@c Loaded: ui/omnivox-espeak-variants.elc ui/omnivox-library.elc ui/omnivox-output-devices.elc ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc
-@c Loaded: voices/emacsvox-aural-voice-drafts.elc voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc voices/voice-defs.elc
+@c Loaded: terminal/adapters/eat/emacsvox-eat-display.elc terminal/adapters/eat/emacsvox-eat-hooks.elc terminal/adapters/eat/emacsvox-eat-input.elc terminal/adapters/eat/emacsvox-eat-installation.elc terminal/adapters/eat/emacsvox-eat-render.elc
+@c Loaded: terminal/adapters/eat/emacsvox-eat.elc terminal/adapters/ghostel/emacsvox-ghostel-display.elc terminal/adapters/ghostel/emacsvox-ghostel-input.elc terminal/adapters/ghostel/emacsvox-ghostel.elc terminal/core/emacsvox-terminal-clock.elc
+@c Loaded: terminal/core/emacsvox-terminal-lifecycle.elc terminal/core/emacsvox-terminal-process.elc terminal/core/emacsvox-terminal-scheduler.elc terminal/core/emacsvox-terminal-session.elc terminal/emacsvox-terminal-commands.elc
+@c Loaded: terminal/emacsvox-terminal-settings.elc terminal/emacsvox-terminal.elc terminal/input/emacsvox-terminal-completion.elc terminal/input/emacsvox-terminal-deletion.elc terminal/input/emacsvox-terminal-editing.elc
+@c Loaded: terminal/input/emacsvox-terminal-input.elc terminal/input/emacsvox-terminal-paste.elc terminal/interaction/emacsvox-terminal-action.elc terminal/interaction/emacsvox-terminal-activity.elc terminal/interaction/emacsvox-terminal-decision.elc
+@c Loaded: terminal/interaction/emacsvox-terminal-interaction.elc terminal/interaction/emacsvox-terminal-registry.elc terminal/mux/emacsvox-terminal-area.elc terminal/mux/emacsvox-terminal-gnu-screen.elc terminal/mux/emacsvox-terminal-layout.elc
+@c Loaded: terminal/mux/emacsvox-terminal-mux.elc terminal/mux/emacsvox-terminal-navigation.elc terminal/mux/emacsvox-terminal-tmux.elc terminal/output/emacsvox-terminal-marked-prompt.elc terminal/output/emacsvox-terminal-output.elc
+@c Loaded: terminal/output/emacsvox-terminal-program.elc terminal/output/emacsvox-terminal-progress.elc terminal/output/emacsvox-terminal-prompt.elc terminal/output/emacsvox-terminal-question.elc terminal/output/emacsvox-terminal-render.elc
+@c Loaded: terminal/output/emacsvox-terminal-shell.elc terminal/readers/editors/emacsvox-terminal-editor-text.elc terminal/readers/editors/emacsvox-terminal-editor.elc terminal/readers/editors/emacsvox-terminal-nano-display.elc terminal/readers/editors/emacsvox-terminal-nano.elc
+@c Loaded: terminal/readers/editors/emacsvox-terminal-vim-display.elc terminal/readers/editors/emacsvox-terminal-vim.elc terminal/readers/emacsvox-terminal-dialogue.elc terminal/readers/emacsvox-terminal-finder.elc terminal/readers/emacsvox-terminal-git-patch.elc
+@c Loaded: terminal/readers/emacsvox-terminal-midnight-commander-dialogue.elc terminal/readers/emacsvox-terminal-midnight-commander.elc terminal/readers/emacsvox-terminal-mixer.elc terminal/readers/emacsvox-terminal-pager.elc terminal/readers/emacsvox-terminal-process-viewer.elc
+@c Loaded: terminal/readers/emacsvox-terminal-repl.elc terminal/review/emacsvox-terminal-explanation.elc terminal/review/emacsvox-terminal-review-mode.elc terminal/review/emacsvox-terminal-review.elc terminal/screen/emacsvox-terminal-capture.elc
+@c Loaded: terminal/screen/emacsvox-terminal-comparison.elc terminal/screen/emacsvox-terminal-coverage.elc terminal/screen/emacsvox-terminal-focus.elc terminal/screen/emacsvox-terminal-snapshot.elc terminal/speech/emacsvox-terminal-feedback.elc
+@c Loaded: terminal/speech/emacsvox-terminal-presentation.elc ui/emacsvox-aural-change-feedback.elc ui/emacsvox-aural-doctor.elc ui/emacsvox-aural-editor.elc ui/emacsvox-aural-feature-fragments.elc
+@c Loaded: ui/emacsvox-aural-feedback-details.elc ui/emacsvox-aural-home.elc ui/emacsvox-aural-menu.elc ui/emacsvox-aural-overrides.elc ui/emacsvox-aural-profiles.elc
+@c Loaded: ui/emacsvox-aural-recent-feedback.elc ui/emacsvox-aural-semantics.elc ui/emacsvox-aural-sound-packs.elc ui/emacsvox-aural-ui.elc ui/emacsvox-aural-voice-bulk.elc
+@c Loaded: ui/emacsvox-aural-voice-context.elc ui/emacsvox-aural-voice-editor.elc ui/emacsvox-aural-voice-engine-controls.elc ui/emacsvox-aural-voice-menu.elc ui/emacsvox-aural-voice-palettes.elc
+@c Loaded: ui/emacsvox-aural-voice-workbench-apply.elc ui/emacsvox-aural-voice-workbench-library.elc ui/emacsvox-aural-voice-workbench-preview.elc ui/emacsvox-aural-voice-workbench-routing.elc ui/emacsvox-aural-voice-workbench-views.elc
+@c Loaded: ui/emacsvox-aural-voice-workbench.elc ui/emacsvox-capitalization.elc ui/emacsvox-caps-lock-settings.elc ui/emacsvox-indentation.elc ui/emacsvox-interaction.elc
+@c Loaded: ui/emacsvox-line-cues.elc ui/emacsvox-mail-quote-settings.elc ui/emacsvox-muggles-ui.elc ui/emacsvox-omnivox-components.elc ui/emacsvox-output-settings.elc
+@c Loaded: ui/emacsvox-reading-settings.elc ui/emacsvox-settings-changes.elc ui/emacsvox-settings-integrations.elc ui/emacsvox-settings-workflows.elc ui/emacsvox-settings.elc
+@c Loaded: ui/emacsvox-sound-library.elc ui/emacsvox-spelling.elc ui/emacsvox-table-settings.elc ui/emacsvox-tone-editor.elc ui/emacsvox-tree-settings.elc
+@c Loaded: ui/emacsvox-voice-languages.elc ui/emacsvox-welcome.elc ui/omnivox-catalogue.elc ui/omnivox-engine-configuration.elc ui/omnivox-espeak-variants.elc
+@c Loaded: ui/omnivox-library.elc ui/omnivox-output-devices.elc ui/omnivox-punctuation.elc voices/emacsvox-aural-voice-data.elc voices/emacsvox-aural-voice-drafts.elc
+@c Loaded: voices/emacsvox-aural-voice-editing.elc voices/emacsvox-aural-voice-runtime.elc voices/voice-defs.elc
 @c Omitted: none.
 @node Emacsvox Commands And Options
 
@@ -226,55 +229,11 @@ This chapter documents a total of 1792 commands and 281 options.
 * emacsvox-dired:: Speech enable Dired Mode.
 * emacsvox-dumb-jump:: DUMB-JUMP.
 * emacsvox-eat:: Speech-enable EAT.
-* emacsvox-eat-action:: Pending terminal actions.
-* emacsvox-eat-activity:: Track actions across EAT application redraws.
-* emacsvox-eat-capture:: Capture and retain EAT displays.
-* emacsvox-eat-clock:: Schedule checks for one terminal and frame.
-* emacsvox-eat-completion:: Track terminal completions.
-* emacsvox-eat-core:: EAT lifecycle and observation coordination.
-* emacsvox-eat-decision:: Choose feedback for settled terminal changes.
-* emacsvox-eat-deletion:: Verify terminal deletions.
-* emacsvox-eat-dialogue:: Read focused controls in EAT dialogues.
 * emacsvox-eat-display:: EAT display operations for terminal speech.
-* emacsvox-eat-editing:: Track terminal edits and navigation.
-* emacsvox-eat-editor:: Present ordered editor results.
-* emacsvox-eat-editor-text:: Compare visible editor text.
-* emacsvox-eat-feedback:: Retain terminal results for review.
-* emacsvox-eat-finder:: Read the current EAT finder selection.
-* emacsvox-eat-focus:: EAT focus inference and navigation feedback.
-* emacsvox-eat-gnu-screen:: Follow GNU Screen controls in EAT.
-* emacsvox-eat-htop:: Read top and htop process tables.
-* emacsvox-eat-input:: EAT interactive input feedback.
+* emacsvox-eat-hooks:: Attach EAT hooks and embedded Eshell terminals.
+* emacsvox-eat-input:: Observe EAT keys, modes and line editing.
 * emacsvox-eat-installation:: Check managed EAT packages.
-* emacsvox-eat-interaction:: Coordinate terminal interactions.
-* emacsvox-eat-layout:: Locate the active EAT terminal pane.
-* emacsvox-eat-lifecycle:: Follow applications across EAT redraws.
-* emacsvox-eat-marked-prompt:: Track shell prompt marks in EAT.
-* emacsvox-eat-mc:: Read Midnight Commander in EAT.
-* emacsvox-eat-mc-dialogue:: Read Midnight Commander controls in EAT.
-* emacsvox-eat-mixer:: Read the selected EAT mixer control.
-* emacsvox-eat-mux:: Resolve nested terminal controls.
-* emacsvox-eat-nano:: Interpret GNU nano input and visible results.
-* emacsvox-eat-nano-display:: Recognise visible GNU nano screens.
-* emacsvox-eat-output:: Terminal output limits and speech text.
-* emacsvox-eat-pager:: Recognise pager documents and movement.
-* emacsvox-eat-paste:: Recognise multiline input in rendered EAT cells.
-* emacsvox-eat-patch:: Read Git staging decisions in EAT.
-* emacsvox-eat-presentation:: EAT status and output presentation.
-* emacsvox-eat-program:: Interpret reported terminal program status.
-* emacsvox-eat-progress:: Recognise progress in rendered EAT rows.
-* emacsvox-eat-prompt:: Recognise visible terminal prompts.
-* emacsvox-eat-question:: Terminal questions and answer boundaries.
-* emacsvox-eat-render:: EAT rendered output and prompt markers.
-* emacsvox-eat-repl:: Interactive Python and psql.
-* emacsvox-eat-review:: Frozen EAT screen review.
-* emacsvox-eat-scheduler:: Bound foreground and background update bursts.
-* emacsvox-eat-screen:: EAT screen snapshots and differences.
-* emacsvox-eat-session:: Terminal scope and foreground checks.
-* emacsvox-eat-shell:: Shell prompts and visible replies.
-* emacsvox-eat-tmux:: Follow tmux controls in EAT.
-* emacsvox-eat-vim:: Interpret Vim commands and display changes.
-* emacsvox-eat-vim-display:: Read visible Vim windows and status.
+* emacsvox-eat-render:: Observe EAT writes before redisplay.
 * emacsvox-ebuku:: Speech-enable EBUKU.
 * emacsvox-ediff:: Speech enable  ediff.
 * emacsvox-eglot:: Speech-enable EGLOT.
@@ -317,6 +276,7 @@ This chapter documents a total of 1792 commands and 281 options.
 * emacsvox-geiser:: Speech-enable GEISER.
 * emacsvox-ghostel:: Speech access to Ghostel terminals.
 * emacsvox-ghostel-display:: Observe rendered Ghostel screens.
+* emacsvox-ghostel-input:: Observe Ghostel input commands.
 * emacsvox-gnuplot:: speech-enable gnuplot.
 * emacsvox-gnus:: Speech enable Gnus.
 * emacsvox-go-mode:: Speech-enable GO-MODE.
@@ -451,6 +411,63 @@ This chapter documents a total of 1792 commands and 281 options.
 * emacsvox-tar:: Speech enable Tar Mode.
 * emacsvox-tcl:: Speech enable TCL.
 * emacsvox-tempo:: Speech enable tempo.
+* emacsvox-terminal:: Coordinate terminal access.
+* emacsvox-terminal-action:: Pending terminal actions.
+* emacsvox-terminal-activity:: Follow terminal application actions.
+* emacsvox-terminal-area:: Identify a terminal application area.
+* emacsvox-terminal-capture:: Capture and retain terminal displays.
+* emacsvox-terminal-clock:: Schedule checks for one terminal and frame.
+* emacsvox-terminal-commands:: Control automatic terminal speech.
+* emacsvox-terminal-comparison:: Compare terminal snapshots.
+* emacsvox-terminal-completion:: Track terminal completions.
+* emacsvox-terminal-coverage:: Identify content left behind by a terminal control.
+* emacsvox-terminal-decision:: Choose feedback for settled terminal changes.
+* emacsvox-terminal-deletion:: Verify terminal deletions.
+* emacsvox-terminal-dialogue:: Read focused controls in terminal dialogues.
+* emacsvox-terminal-editing:: Track terminal edits and navigation.
+* emacsvox-terminal-editor:: Present ordered editor results.
+* emacsvox-terminal-editor-text:: Compare visible editor text.
+* emacsvox-terminal-explanation:: Explain a terminal speech decision.
+* emacsvox-terminal-feedback:: Retain terminal results for review.
+* emacsvox-terminal-finder:: Read the current finder selection.
+* emacsvox-terminal-focus:: Terminal focus and navigation feedback.
+* emacsvox-terminal-git-patch:: Read Git staging decisions.
+* emacsvox-terminal-gnu-screen:: Follow GNU Screen controls.
+* emacsvox-terminal-input:: Associate delivered keys with terminal feedback.
+* emacsvox-terminal-interaction:: Coordinate terminal interactions.
+* emacsvox-terminal-layout:: Identify terminal panes and regions.
+* emacsvox-terminal-lifecycle:: Follow applications across terminal redraws.
+* emacsvox-terminal-marked-prompt:: Track shell prompt marks.
+* emacsvox-terminal-midnight-commander:: Read Midnight Commander.
+* emacsvox-terminal-midnight-commander-dialogue:: Read Midnight Commander controls.
+* emacsvox-terminal-mixer:: Read the selected mixer control.
+* emacsvox-terminal-mux:: Resolve nested terminal controls.
+* emacsvox-terminal-nano:: Interpret GNU nano input and visible results.
+* emacsvox-terminal-nano-display:: Recognise visible GNU nano screens.
+* emacsvox-terminal-navigation:: Describe terminal window and pane changes.
+* emacsvox-terminal-output:: Terminal output limits and speech text.
+* emacsvox-terminal-pager:: Recognise pager documents and movement.
+* emacsvox-terminal-paste:: Recognise multiline input in rendered terminal cells.
+* emacsvox-terminal-presentation:: Terminal status and output presentation.
+* emacsvox-terminal-process:: Own terminal process generations.
+* emacsvox-terminal-process-viewer:: Read top and htop process tables.
+* emacsvox-terminal-program:: Interpret reported terminal program status.
+* emacsvox-terminal-progress:: Recognise progress in rendered terminal rows.
+* emacsvox-terminal-prompt:: Recognise visible terminal prompts.
+* emacsvox-terminal-question:: Terminal questions and answer boundaries.
+* emacsvox-terminal-registry:: Register terminal readers and editor profiles.
+* emacsvox-terminal-render:: Collect output across appends and repaints.
+* emacsvox-terminal-repl:: Interactive Python and psql.
+* emacsvox-terminal-review:: Inspect a terminal view.
+* emacsvox-terminal-review-mode:: Browse a frozen terminal snapshot.
+* emacsvox-terminal-scheduler:: Bound foreground and background update bursts.
+* emacsvox-terminal-session:: Terminal scope and foreground checks.
+* emacsvox-terminal-settings:: Speech preferences shared by terminal adapters.
+* emacsvox-terminal-shell:: Shell prompts and visible replies.
+* emacsvox-terminal-snapshot:: Read terminal snapshot cells.
+* emacsvox-terminal-tmux:: Follow tmux controls.
+* emacsvox-terminal-vim:: Interpret Vim commands and display changes.
+* emacsvox-terminal-vim-display:: Read visible Vim windows and status.
 * emacsvox-tetris:: Tetris.
 * emacsvox-texinfo:: Speech enable texinfo.
 * emacsvox-text-tree:: Recognize text trees for speech.
@@ -654,10 +671,9 @@ Step-size for volume change.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 1
-
 @end verbatim
 
 @end defvar
@@ -706,10 +722,9 @@ Default speech rate for DECTalk engines.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 225
-
 @end verbatim
 
 @end defvar
@@ -758,10 +773,9 @@ Load pip if Piper-TTS is available.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -772,10 +786,9 @@ Seconds the startup announcement waits for acknowledged Omnivox routing.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 5
-
 @end verbatim
 
 @end defvar
@@ -789,10 +802,9 @@ the capability-ready route announces the bounded fallback checkpoint.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -968,10 +980,9 @@ Enable to get tooltips spoken.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -1001,10 +1012,9 @@ their usual feedback.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 column
-
 @end verbatim
 
 @end defvar
@@ -1042,10 +1052,9 @@ List of strings used to filter spoken messages.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 ("Decrypting" "psession" "auto saving")
-
 @end verbatim
 
 @end defvar
@@ -1111,7 +1120,9 @@ Enable Emacsvox support for Agent Shell 1.0.4 or newer.
 @defvar {User Option} emacsvox-agent-shell-automatic-content-max-characters
 @verbatim
 Maximum characters submitted for automatic Agent Shell speech.
+@end verbatim
 
+@verbatim
 Long responses, tool output, errors, permissions, and other unsolicited
 content are shortened before Aural compiles them.  The spoken preview includes
 omitted character and line counts plus an appropriate inspection hint.
@@ -1124,10 +1135,9 @@ provider-controlled permission fields and tool labels remain concise.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 2000
-
 @end verbatim
 
 @end defvar
@@ -1142,10 +1152,9 @@ name so the first prompt stays out of the notification.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 notify
-
 @end verbatim
 
 @end defvar
@@ -1153,7 +1162,9 @@ notify
 @defvar {User Option} emacsvox-agent-shell-block-navigation-max-characters
 @verbatim
 Maximum body characters spoken after Agent Shell block navigation.
+@end verbatim
 
+@verbatim
 When a normalized block body is longer, navigation stops at a word boundary
 where possible and announces the number of omitted characters.  Set this to
 nil, or to a non-positive value, to speak the complete body.  This option does
@@ -1162,10 +1173,9 @@ navigation presentations.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 4096
-
 @end verbatim
 
 @end defvar
@@ -1183,10 +1193,9 @@ action.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 response
-
 @end verbatim
 
 @end defvar
@@ -1201,10 +1210,9 @@ editors retain their normal editing behaviour.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 automatic
-
 @end verbatim
 
 @end defvar
@@ -1222,10 +1230,9 @@ This default applies immediately; buffer-local overrides take precedence.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 speech
-
 @end verbatim
 
 @end defvar
@@ -1233,7 +1240,9 @@ speech
 @defvar {User Option} emacsvox-agent-shell-line-speech-max-characters
 @verbatim
 Maximum Agent Shell characters compiled for line-navigation speech.
+@end verbatim
 
+@verbatim
 When a physical or visual line is longer, navigation speaks its first
 characters and a count of the omitted remainder.  This prevents rendered tool
 and search output from opening the core long-line prompt or building an
@@ -1243,10 +1252,9 @@ not truncated.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 512
-
 @end verbatim
 
 @end defvar
@@ -1257,10 +1265,9 @@ Auditory icon played when the model finishes processing.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 task-done
-
 @end verbatim
 
 @end defvar
@@ -1271,10 +1278,9 @@ Auditory icon played when the model starts processing a prompt.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 progress
-
 @end verbatim
 
 @end defvar
@@ -1289,10 +1295,9 @@ cues.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -1304,10 +1309,9 @@ When t, permission requests are spoken as soon as they appear.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -1321,10 +1325,9 @@ How to handle agent thought process chunks.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 icon
-
 @end verbatim
 
 @end defvar
@@ -1335,10 +1338,9 @@ Whether to announce tool calls as they happen.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -1351,10 +1353,9 @@ so this value never determines when a submitted turn is spoken.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 0.5
-
 @end verbatim
 
 @end defvar
@@ -1368,13 +1369,12 @@ for the active speech server to interpret.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 ((pending . "pending")
  (in-progress . "in progress")
  (completed . "completed")
  (failed . "failed"))
-
 @end verbatim
 
 @end defvar
@@ -1385,10 +1385,9 @@ Whether table cell data is spoken before or after its titles.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 first
-
 @end verbatim
 
 @end defvar
@@ -1403,10 +1402,9 @@ both, or neither kind of title.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (column)
-
 @end verbatim
 
 @end defvar
@@ -1420,10 +1418,9 @@ Verbosity level for tool call output.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 summary
-
 @end verbatim
 
 @end defvar
@@ -2304,7 +2301,9 @@ disable it.  This does not change semantic presentation or Voice Lock.
 @defvar {User Option} emacsvox-aural-face-presentation-enabled
 @verbatim
 Whether rules selected by explicit visual faces participate.
+@end verbatim
 
+@verbatim
 This control affects rules with a ‘:legacy-face’ selector.  It does not
 disable semantic role, state, event, or attribute presentation, and it does
 not replace ‘voice-lock-mode’.  Voice Lock continues to control only the
@@ -2312,10 +2311,9 @@ legacy face/personality-to-voice compatibility mapping.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -2548,10 +2546,9 @@ No problems result if this variable is not bound.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (emacsvox-aural--voice-lock-mode-changed voice-lock-mode--set-explicitly)
-
 @end verbatim
 
 @end defvar
@@ -2568,16 +2565,17 @@ speech-server process control.
 @defvar {User Option} emacsvox-aural-unsupported-volume-policy
 @verbatim
 Policy for explicit volume when the active transport cannot apply it.
+@end verbatim
 
+@verbatim
 ‘degrade’ queues the presentation without volume and records the exact
 capability degradation.  ‘reject’ signals an error before anything is queued.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 degrade
-
 @end verbatim
 
 @end defvar
@@ -3127,10 +3125,9 @@ or call the function ‘emacsvox-aural-training-mode’.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -3143,10 +3140,9 @@ No problems result if this variable is not bound.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -3157,10 +3153,9 @@ Palette-aware voice used for semantic training explanations.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 annotate
-
 @end verbatim
 
 @end defvar
@@ -3786,10 +3781,9 @@ No problems result if this variable is not bound.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -3806,17 +3800,18 @@ resources, voices, or backend transport.
 @defvar {User Option} emacsvox-aural-history-record-interface-presentations
 @verbatim
 Whether presentations originating in Aural interfaces enter history.
+@end verbatim
 
+@verbatim
 Leave this nil during normal use so interface navigation, opening, closing,
 help, previews, and status speech do not displace source-buffer feedback.
 Enable it temporarily when diagnosing presentation inside the Aural UI.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -3824,16 +3819,17 @@ nil
 @defvar {User Option} emacsvox-aural-presentation-history-limit
 @verbatim
 Maximum number of transport-submitted presentations retained for inspection.
+@end verbatim
 
+@verbatim
 History records contain frozen data and source names and positions, but never
 retain source buffers.  Set this to zero to disable history.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 20
-
 @end verbatim
 
 @end defvar
@@ -4463,10 +4459,9 @@ is identical for every sample.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 names
-
 @end verbatim
 
 @end defvar
@@ -4973,16 +4968,17 @@ Rescan configured discovery roots and return discovered pack identifiers.
 @defvar {User Option} emacsvox-aural-disabled-resource-overlays
 @verbatim
 Module resource overlays that should use their generic cue fallbacks.
+@end verbatim
 
+@verbatim
 Disabling an overlay suppresses both its packaged defaults and matching
 themed overrides below an active sound pack.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -4990,16 +4986,17 @@ nil
 @defvar {User Option} emacsvox-aural-personal-sound-packs-directory
 @verbatim
 Directory containing personal sound packs.
+@end verbatim
 
+@verbatim
 Each immediate child is a candidate pack.  Set this to nil to disable the
 standard personal discovery root.  The directory need not exist.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/.emacsvox/sounds/packs/"
-
 @end verbatim
 
 @end defvar
@@ -5016,17 +5013,18 @@ require explicit local scope, and session selectors are never persisted.
 @defvar {User Option} emacsvox-aural-routing-profiles-file
 @verbatim
 Data-only file containing machine-local voice routing profiles.
+@end verbatim
 
+@verbatim
 This file is deliberately separate from portable voice palettes.  It may
 contain explicitly local physical voice IDs and should not be synchronized
 unless the user has reviewed those bindings.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/.emacsvox/aural-routing-profiles.el"
-
 @end verbatim
 
 @end defvar
@@ -5057,10 +5055,9 @@ Data-only file containing personal aural presentation settings.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/.emacsvox/aural-schemes.el"
-
 @end verbatim
 
 @end defvar
@@ -5539,17 +5536,18 @@ How to indicate folded text in Org and Markdown table readings.
 By default, play the ellipses sound once if the reading skips text.
 Also say “Hidden text” for a value that is entirely folded.  Choose
 speech or both to hear that phrase at each gap in a value too.
+@end verbatim
 
+@verbatim
 The sound choice omits the phrase while auditory icons are on.
 With icons off, a fully folded value always says “Hidden text”.
 This setting leaves copying and ordinary line reading unchanged.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 automatic
-
 @end verbatim
 
 @end defvar
@@ -5570,10 +5568,9 @@ Non-nil permits spatial presentation of auditory cues.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -5581,15 +5578,16 @@ t
 @defvar {User Option} emacsvox-aural-spatial-enabled
 @verbatim
 Non-nil enables spatial presentation globally.
+@end verbatim
 
+@verbatim
 Disabling this option preserves every speech and cue action but centers it.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -5597,15 +5595,16 @@ t
 @defvar {User Option} emacsvox-aural-spatial-maximum-separation
 @verbatim
 Maximum absolute stereo balance after user remapping.
+@end verbatim
 
+@verbatim
 The value is between 0.0 for centered output and 1.0 for full separation.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 1.0
-
 @end verbatim
 
 @end defvar
@@ -5613,16 +5612,17 @@ Default Value:
 @defvar {User Option} emacsvox-aural-spatial-output
 @verbatim
 Declared spatial capability of the final audio output.
+@end verbatim
 
+@verbatim
 ‘auto’ uses each transport adapter’s reported capability.  ‘mono’ forces
 portable centered compilation even when an adapter can produce stereo.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 auto
-
 @end verbatim
 
 @end defvar
@@ -5630,7 +5630,9 @@ auto
 @defvar {User Option} emacsvox-aural-spatial-remapping
 @verbatim
 User remapping applied to normalized balance requests.
+@end verbatim
 
+@verbatim
 ‘normal’ preserves direction, ‘reverse’ swaps left and right,
 ‘collapse-left’ centers positions requested on the left, ‘collapse-right’
 centers positions requested on the right, and ‘center’ centers everything.
@@ -5638,10 +5640,9 @@ A function value receives and returns a balance in the range -1.0 to 1.0.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 normal
-
 @end verbatim
 
 @end defvar
@@ -5652,10 +5653,9 @@ Non-nil permits spatial presentation of speech.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -5694,7 +5694,9 @@ for the log file.  Diagnostic records include complete spoken text.
 @defvar {User Option} emacsvox-aural-diagnostic-log-file
 @verbatim
 File receiving opt-in aural submission diagnostics.
+@end verbatim
 
+@verbatim
 When non-nil, Emacsvox appends one Lisp plist per line with command,
 submission, dispatch-send, mixer-source observation, and terminal timing, plus
 complete submitted text.  Dispatch records carry the native submission and
@@ -5704,10 +5706,9 @@ permissions and tightens an existing file before appending to it.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -5715,17 +5716,18 @@ nil
 @defvar {User Option} emacsvox-aural-diagnostic-log-max-bytes
 @verbatim
 Soft size limit for one aural diagnostic log file.
+@end verbatim
 
+@verbatim
 Before appending a record that would cross this limit, Emacsvox renames the
 current log to a session-tagged archive.  A single oversized record remains
 intact and may exceed the limit.  Set this to nil to disable rotation.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 16777216
-
 @end verbatim
 
 @end defvar
@@ -5733,15 +5735,16 @@ Default Value:
 @defvar {User Option} emacsvox-aural-diagnostic-log-retained-files
 @verbatim
 Number of rotated aural diagnostic log files to retain.
+@end verbatim
 
+@verbatim
 The active log is additional to this number.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 4
-
 @end verbatim
 
 @end defvar
@@ -5852,16 +5855,17 @@ and expose the immediate and compatibility presentation entry points.
 @defvar {User Option} emacsvox-aural-replacement-idle-delay
 @verbatim
 Seconds of input idle before sending a replaceable presentation.
+@end verbatim
 
+@verbatim
 Each newer transaction with the same speaker and replacement key restarts this
 delay.  Ordered and urgent transactions are never delayed.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 0.025
-
 @end verbatim
 
 @end defvar
@@ -6120,10 +6124,9 @@ No problems result if this variable is not bound.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -6930,10 +6933,9 @@ No problems result if this variable is not bound.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -7517,10 +7519,9 @@ Comparison text used when auditioning voices from a palette.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "The quick brown fox jumps over the lazy dog. Numbers one, two, three."
-
 @end verbatim
 
 @end defvar
@@ -7889,10 +7890,9 @@ Common text used for Voice Workbench preview and A/B comparison.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "The quick brown fox jumps over the lazy dog."
-
 @end verbatim
 
 @end defvar
@@ -8644,10 +8644,9 @@ See http://developer.bookshare.org/docs for details on how to get
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -8658,10 +8657,9 @@ Customize this to the root of where books are organized.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/books/book-share"
-
 @end verbatim
 
 @end defvar
@@ -8938,10 +8936,9 @@ No problems result if this variable is not bound.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -8956,10 +8953,9 @@ State-change and focus-entry announcements remain spoken in both cases.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 tone
-
 @end verbatim
 
 @end defvar
@@ -8975,8 +8971,8 @@ editing or saving it does not enable the mode or change the presentation.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 (:pitch 160
         :duration
         400
@@ -8992,7 +8988,6 @@ Default Value:
                                0.4
                                :release-ms
                                45)))
-
 @end verbatim
 
 @end defvar
@@ -9464,10 +9459,9 @@ turned on where needed.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -9483,10 +9477,9 @@ drive mounts.  Set it to t to restore Windows command-name candidates.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -9999,342 +9992,11 @@ This module speech-enables dumb-jump
 @node emacsvox-eat
 @section emacsvox-eat
 
-Public entry point for Emacsvox speech access to EAT terminals.
-Require `emacsvox-eat' for the adapter and its hooks.  The private
-libraries share the emacsvox-eat- prefix.  Installation checks a
-local patch record once when EAT loads.
-
-Core coordinates observation and process changes.  Session identifies
-the adapter, process, frame and speech endpoint.  Display reads EAT.
-Capture redacts the grid.  Screen, layout and focus compare views.  Mux asks
-the tmux and GNU Screen readers which control owns the active area.
-
-Input delivers keys, including physical Escape.  Editing, completion
-and deletion verify their effects.  Interaction tracks multiplexer
-input and profile changes.  Action owns the pending operation.
-Activity dispatches the readers in `emacsvox-eat--readers'.
-Lifecycle checks selection changes, resizes and returns to a caller.
-
-Render collects marked prompts and ordinary output.  Shell compares
-visible replies.  Both use the prompt, question and output helpers.
-Repl identifies interactive Python and psql fields from visible input.
-The pager, finder, mixer, process, Midnight Commander, dialogue and patch
-readers supply results and review content.  Vim and Nano each load
-their display detector before the command interpreter.  They share
-text comparisons, input deadlines and editor feedback.
-
-Clock owns the timers.  Scheduler collects redraws.  Decision selects
-a response and presentation applies speech preferences.  Feedback
-retains the result for live and frozen review.
-
-@node emacsvox-eat-action
-@section emacsvox-eat-action
-
-Keep one deadline per application action.  A callback has to match
-both the terminal generation and the current action in its buffer.
-
-@node emacsvox-eat-activity
-@section emacsvox-eat-activity
-
-Keep the recognised display across keys, but retain an action only
-until a matching result, cancellation or its original deadline.
-Application readers return data. They never send keys or speak.
-
-A control observes a display, classifies its keys and confirms a
-selection. A selective reader claims individual actions and follows
-their redraws. A profile owns a separate input language and presenter.
-The private callback signatures for each are checked against source
-in emacsvox-eat-boundary-tests, including deferred editor functions.
-
-@node emacsvox-eat-capture
-@section emacsvox-eat-capture
-
-Convert rendered buffer properties and adapter observations to data.
-Layout and application readers only need redacted displays.
-
-@node emacsvox-eat-clock
-@section emacsvox-eat-clock
-
-Use one timer per kind of pending work.  Only the active timer may
-finish that work.  Keep a delayed response with its original frame.
-
-@node emacsvox-eat-completion
-@section emacsvox-eat-completion
-
-Use the prompt that owned Tab to distinguish an inline extension from
-a list.  Keep the deadline and repeated candidate list in the same place.
-
-@node emacsvox-eat-core
-@section emacsvox-eat-core
-
-Install EAT observers and coordinate process, display and profile changes.
-Load `emacsvox-eat' rather than requiring this module directly.
-
-@subsection Emacsvox-Eat-Core Commands
-
-@subsubsection emacsvox-eat-cycle-verbosity
-@deffn {Command} emacsvox-eat-cycle-verbosity
-@table @kbd
-@item C-e q v
-@kindex C-e q v
-@end table
-
-@findex emacsvox-eat-cycle-verbosity
-
-@format
-Cycle terse, normal, and verbose policy for this terminal.
-The command also works from the terminal’s frozen review buffer.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-toggle-alternate-screen-editing
-@deffn {Command} emacsvox-eat-toggle-alternate-screen-editing  (&optional argument)
-@findex emacsvox-eat-toggle-alternate-screen-editing
-
-@format
-Override automatic alternate-screen editing for this terminal session.
-Automatic follows recognised tmux and GNU Screen shells, finder fields
-and visible dialogue fields.  At a shell prompt, Up and Down read the
-recalled command when it fits on the same row.
-On also permits verified edits in other alternate screens.  Off suppresses
-this editing feedback.  Output and editor profiles remain independent.
-Toggle based on the current layout, or enable with a positive prefix
-ARGUMENT and disable with zero or a negative prefix.  Use terminal settings
-to return to Automatic.  Frozen review controls its source terminal.
-
-(fn &optional ARGUMENT)
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-toggle-alternate-screen-output
-@deffn {Command} emacsvox-eat-toggle-alternate-screen-output  (&optional argument)
-@findex emacsvox-eat-toggle-alternate-screen-output
-
-@format
-Override automatic alternate-screen output for this terminal session.
-Automatic follows recognised tmux and GNU Screen windows.  On also
-permits other layouts and enables sending an empty Return at a confirmed
-line-mode shell prompt.  Other programs can imitate that prompt.
-With foreground speech enabled, Automatic and On announce position
-changes in every profile.  Switching numbered tmux or GNU Screen
-windows includes the visible window name, which can contain private text.
-Off suppresses alternate output.  Direct pages, controls and Git staging
-questions still use foreground speech at normal or verbose detail.
-Toggle based on the current layout, or enable with a positive prefix
-ARGUMENT and disable with zero or a negative prefix.  Use terminal settings
-to return to Automatic.  Frozen review controls its source terminal.
-
-(fn &optional ARGUMENT)
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-toggle-autospeak
-@deffn {Command} emacsvox-eat-toggle-autospeak  (&optional argument)
-@findex emacsvox-eat-toggle-autospeak
-
-@format
-Toggle automatic foreground feedback for this terminal.
-With positive prefix ARGUMENT enable it; with zero or negative prefix disable
-it.  Speech already sent may finish.  Explicit reading and input feedback
-remain available.  This also works from the terminal’s frozen review buffer.
-
-(fn &optional ARGUMENT)
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-toggle-background-monitoring
-@deffn {Command} emacsvox-eat-toggle-background-monitoring  (&optional argument)
-@table @kbd
-@item C-e q m
-@kindex C-e q m
-@end table
-
-@findex emacsvox-eat-toggle-background-monitoring
-
-@format
-Toggle content-free background-output monitoring for this terminal.
-With positive prefix ARGUMENT, enable monitoring; with zero or a negative
-prefix, disable it.  The command also works from its frozen review buffer.
-
-(fn &optional ARGUMENT)
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-toggle-interpretation-pause
-@deffn {Command} emacsvox-eat-toggle-interpretation-pause
-@table @kbd
-@item C-e q z
-@kindex C-e q z
-@end table
-
-@findex emacsvox-eat-toggle-interpretation-pause
-
-@format
-Pause or resume automatic speech for the current terminal session.
-Pause terminal output, application feedback and raw key echo.  Keys
-still reach the terminal.  Explicit review remains available.  Resume
-from the current screen without replaying updates.  This preserves your
-profile and speech preferences.  From frozen review control the source
-terminal.
-@end format
-@end deffn
-
-@subsection emacsvox-eat-core Options
-
-@defvar {User Option} emacsvox-eat-autospeak
-@verbatim
-Whether this terminal produces automatic foreground feedback.
-Only the selected terminal with keyboard focus speaks, while following its
-live cursor or editing line input.  Turning this off discards local pending
-feedback.  Speech already sent to Omnivox may finish.  Explicit reading, input
-feedback, verbosity, and background monitoring remain independent.
-@end verbatim
-
-Default Value:
-@verbatim
-
-t
-
-@end verbatim
-
-@end defvar
-
-@defvar {User Option} emacsvox-eat-monitor-background-output
-@verbatim
-Whether this terminal cues output received while it is unselected.
-Monitoring never speaks background terminal content or identity.  It plays a
-rate-limited cue for quiesced text changes and reports the unread burst count
-when the terminal is selected again.
-@end verbatim
-
-Default Value:
-@verbatim
-
-nil
-
-@end verbatim
-
-@end defvar
-
-@defvar {User Option} emacsvox-eat-progress-feedback
-@verbatim
-How often to read progress in this EAT or Ghostel terminal.
-With foreground speech at normal or verbose detail, ‘milestones’
-reads advances of ten percentage points and a final step to 100.
-Updates are at least 1.5 seconds apart.  ‘periodic’ reads changed
-percentages at the interval in ‘emacsvox-eat-progress-interval’.
-‘detailed’ reads changes up to twice a second.  ‘off’ leaves progress
-available for explicit review.  Questions and results are independent.
-@end verbatim
-
-Default Value:
-@verbatim
-
-milestones
-
-@end verbatim
-
-@end defvar
-
-@defvar {User Option} emacsvox-eat-progress-interval
-@verbatim
-Minimum seconds between percentage updates in Periodic mode.
-Only a new reading can trigger an update.  The first positive reading
-does not have to wait for this interval.
-@end verbatim
-
-Default Value:
-@verbatim
-
-5
-
-@end verbatim
-
-@end defvar
-
-@defvar {User Option} emacsvox-eat-prompt-feedback
-@verbatim
-Automatic feedback for recognised ready prompts in this terminal.
-Read the prompt (‘text’, the default), play a ready cue (‘earcon’) or
-stay silent (‘silent’).  This works at any verbosity with foreground
-speech on.  It covers shell integration, the same prompt after clear,
-and recognised Python and psql prompts.  Read prompt names the
-interpreter and includes the visible database name for psql.
-Inside a multiplexer, matching prompts need alternate-screen output.
-Requests for more input have their own feedback.
-@end verbatim
-
-Default Value:
-@verbatim
-
-text
-
-@end verbatim
-
-@end defvar
-
-@defvar {User Option} emacsvox-eat-running-output
-@verbatim
-How to read output while a command runs in this terminal.
-With foreground speech at normal or verbose detail, ‘groups’ reads
-short groups of completed lines.  ‘latest’ gives occasional updates
-from the newest line.  ‘all’ queues observed lines in order and can
-fall behind.  Large bursts have safety limits.  To control percentage
-updates use ‘emacsvox-eat-progress-feedback’.  In tmux and GNU
-Screen, enable output in a recognised window as well.  Prompt
-feedback is independent.
-@end verbatim
-
-Default Value:
-@verbatim
-
-groups
-
-@end verbatim
-
-@end defvar
-
-@defvar {User Option} emacsvox-eat-verbosity
-@verbatim
-Amount of automatic feedback in EAT and Ghostel.
-At ‘terse’, retain routine output and metadata for review but do not speak
-them automatically.  ‘normal’ speaks bounded command output and status, while
-‘verbose’ additionally announces bounded terminal title and directory changes
-and successful shell-command status when shell integration provides it.
-Failure, lifecycle, bell, paste, and completion feedback remains available at
-every level.  This option may be set buffer-locally for an individual
-terminal.
-@end verbatim
-
-Default Value:
-@verbatim
-
-normal
-
-@end verbatim
-
-@end defvar
-
-@node emacsvox-eat-decision
-@section emacsvox-eat-decision
-
-Resolve each settled change once.  A control or profile can claim an
-update before ordinary editing, screen output and the ready prompt.
-
-@node emacsvox-eat-deletion
-@section emacsvox-eat-deletion
-
-Associate a delivered edit with the removal visible at the cursor.
-If the edit cannot be confirmed, keep any feedback content-free.
-
-@node emacsvox-eat-dialogue
-@section emacsvox-eat-dialogue
-
-A whiptail menu moves an invisible cursor with the selection.
-Dialog keeps the cursor on a button and highlights a separate row.
-Require a closed frame around the cursor and use redacted screen
-cells. Omit field values on entry and during active-area review.
-Visible fields still support typing, movement and deletion feedback.
+Load this adapter to attach Emacsvox to Eat and its Eshell sessions.
+Display, render and input translate package state and commands into
+the shared terminal interface.  Installation checks the local patch
+record once when Eat loads.  See `emacsvox-terminal' for the common
+coordinator and review commands.
 
 @node emacsvox-eat-display
 @section emacsvox-eat-display
@@ -10342,63 +10004,17 @@ Visible fields still support typing, movement and deletion feedback.
 Keep EAT's cursor conventions, wraps, annotations and editable draft
 out of the common screen format.  Loading this file installs no hooks.
 
-@node emacsvox-eat-editing
-@section emacsvox-eat-editing
+@node emacsvox-eat-hooks
+@section emacsvox-eat-hooks
 
-Track keyboard echo and live input rows across redraws, including
-wrapped lines.  Release markers and key evidence at their own boundaries.
-
-@node emacsvox-eat-editor
-@section emacsvox-eat-editor
-
-Resolve editor observations into standard character, edit, movement and
-line feedback.  Connect the reader's deadlines to the terminal clock.
-
-@node emacsvox-eat-editor-text
-@section emacsvox-eat-editor-text
-
-Readers locate editable windows and supply their margins in cells.
-Compare those rows and positions without consulting a live terminal,
-a particular editor or the speech preferences.
-
-@node emacsvox-eat-feedback
-@section emacsvox-eat-feedback
-
-Keep the latest redacted change and its interpretation even when speech
-is muted.  Diagnostic records contain fixed reasons and numeric identities.
-
-@node emacsvox-eat-finder
-@section emacsvox-eat-finder
-
-The query retains the cursor while the result highlight moves.
-Work on already redacted rows and require agreement between the
-prompt, the match count and the highlighted choice. Do not parse
-the launching command or the contents of a preview.
-
-@node emacsvox-eat-focus
-@section emacsvox-eat-focus
-
-EAT focus inference and navigation feedback.
-Load `emacsvox-eat' rather than requiring this module directly.
-
-@node emacsvox-eat-gnu-screen
-@section emacsvox-eat-gnu-screen
-
-Interpret only the redacted display of a recognised Screen window.
-Commands arrive through EAT.  Never send input or query a server.
-
-@node emacsvox-eat-htop
-@section emacsvox-eat-htop
-
-htop highlights one process. In top, scrolling changes the first
-visible process. Both tables can reorder on a timer. Read their
-displayed columns without querying processes on either host.
+Record EAT bells, shell marks and process events.  Retain responsibility
+for an embedded terminal until Eshell publishes its next prompt.
 
 @node emacsvox-eat-input
 @section emacsvox-eat-input
 
-Input, navigation, deletion, paste, mode, and completion feedback for EAT.
-Load `emacsvox-eat' rather than requiring this module directly.
+Track the commands EAT sends and speak confirmed changes to its draft.
+Keep history, paste, password and application bindings local to EAT.
 
 @node emacsvox-eat-installation
 @section emacsvox-eat-installation
@@ -10407,578 +10023,11 @@ The optional patch tool leaves a record beside the versioned ELPA
 directory.  A new version may already fix some or all of the bugs.
 Check the loaded package once and leave any changes to the tool.
 
-@node emacsvox-eat-interaction
-@section emacsvox-eat-interaction
-
-Keep one owner for delivered multiplexer input and profile changes.
-Let the display readers propose controls before deciding which application
-can interpret a change or the next key.
-
-@node emacsvox-eat-layout
-@section emacsvox-eat-layout
-
-Work only with rendered, redacted cells.  A pane has its own coordinates.
-Keep the complete terminal separately for explicit screen review.
-
-@node emacsvox-eat-lifecycle
-@section emacsvox-eat-lifecycle
-
-Decide what can survive an application change from the supplied
-observations. Keep inputs read-only. Activity dispatches the readers
-and applies the decisions to the live terminal.
-
-@node emacsvox-eat-marked-prompt
-@section emacsvox-eat-marked-prompt
-
-Keep prompt ranges out of command output even when the shell paints
-them across several updates.  Only announce a fresh prompt that was
-eligible when it started and when it ended.
-
-@node emacsvox-eat-mc
-@section emacsvox-eat-mc
-
-A panel switch and a directory change both move the selection.
-Identify it from the visible panel, directory and entry. The cursor
-usually stays in the command field. Never look up files on this host.
-
-@node emacsvox-eat-mc-dialogue
-@section emacsvox-eat-mc-dialogue
-
-The panel selection can stay visible behind a question. Within a
-confirmed Midnight Commander display, use the frame around the cursor
-to find the focused control. Menus leave the cursor outside their
-frame, so follow the highlight shared by the menu title and item.
-
-@node emacsvox-eat-mixer
-@section emacsvox-eat-mixer
-
-Follow the selected control in a rendered mixer. Meter activity,
-neighbouring channels and the terminal cursor do not identify focus.
-Never query or change a sound device from the speech integration.
-
-@node emacsvox-eat-mux
-@section emacsvox-eat-mux
-
-Interpret delivered keys and visible replies at the same level of
-a nested display.  The caller owns pending input, deadlines and
-presentation.  These operations never send keys or start a timer.
-
-@node emacsvox-eat-nano
-@section emacsvox-eat-nano
-
-Associate delivered editing keys with evidence from the active view.
-Use the same comparisons and ordered feedback as the Vim reader.  Only
-the adapter consults a live clock or speaks the results.
-
-@node emacsvox-eat-nano-display
-@section emacsvox-eat-nano-display
-
-Read the title, document, prompt and shortcut rows within the active
-terminal area.  A narrow title can lose the version and a wide display
-can hide the shortcuts.  Automatic detection needs independent clues.
-Explicit review also works from a retained snapshot.
-
-@node emacsvox-eat-output
-@section emacsvox-eat-output
-
-Apply the same progress filter, group limits and omission notices to
-rendered output and replies inferred from visible rows.
-
-@node emacsvox-eat-pager
-@section emacsvox-eat-pager
-
-Compare redacted views with the display at the key press.  The caller
-supplies the clock and owns the pending action and its deadline.
-
-@node emacsvox-eat-paste
-@section emacsvox-eat-paste
-
-Compare the rendered echo with bounded fingerprints.  Keep clipboard
-text out of pending state and report the confirmed boundary to the
-output collector.  An unmatched reply stays available for speech.
-
-@node emacsvox-eat-patch
-@section emacsvox-eat-patch
-
-A staging question can repeat verbatim for every hunk. Pair the
-question at the cursor with its file and unified diff. Never send an
-answer. A local echo alone does not advance the interaction.
-
-@node emacsvox-eat-presentation
-@section emacsvox-eat-presentation
-
-EAT status and output presentation.
-Load `emacsvox-eat' rather than requiring this module directly.
-
-@node emacsvox-eat-program
-@section emacsvox-eat-program
-
-Interpret evidence from the running program, the visible command and
-its shell.  Keep one bounded record for the active display.  A report
-can arrive on either side of a redraw.  Only the displayed question
-can supply its wording for automatic speech.
-
-@node emacsvox-eat-progress
-@section emacsvox-eat-progress
-
-Follow a changing percentage or a bar through partial replacements.
-Report surviving row positions to the collector.  Trim old fill only
-when a confirmed edge distinguishes it from ordinary command output.
-
-@node emacsvox-eat-prompt
-@section emacsvox-eat-prompt
-
-Identify the caller and the visible part of an input row.  Inspect only
-redacted views.  Keep command delivery stricter than speech recognition.
-
-@node emacsvox-eat-question
-@section emacsvox-eat-question
-
-Use redacted rows and the cursor to recognise a request for input.
-The explanation and question each have their own reading limit.
-
 @node emacsvox-eat-render
 @section emacsvox-eat-render
 
-Observe rendered cells before redisplay trims scrollback.  Follow
-soft wraps, marked prompts, paste echoes and unfinished rows in EAT.
-Only redacted, bounded results leave the collector.
-
-@node emacsvox-eat-repl
-@section emacsvox-eat-repl
-
-A launch suggests a prompt family.  A visible prompt at the cursor
-confirms it.  Retain only the field and caller, leaving output,
-editing and speech preferences to the ordinary reply machinery.
-
-@node emacsvox-eat-review
-@section emacsvox-eat-review
-
-Frozen, read-only review and explicit inspection for EAT and Ghostel.
-Load `emacsvox-eat' rather than requiring this module directly.
-
-@subsection Emacsvox-Eat-Review Commands
-
-@subsubsection emacsvox-eat-describe-layout
-@deffn {Command} emacsvox-eat-describe-layout  (&optional details)
-@table @kbd
-@item C-e q w
-@kindex C-e q w
-@end table
-
-@findex emacsvox-eat-describe-layout
-
-@format
-Describe visible tmux panes or GNU Screen regions in EAT or Ghostel.
-Identify the selected region, visible window numbers and names, and
-tmux zoom.  With prefix argument DETAILS, include one-based terminal
-rows and columns.  In frozen review describe the captured screen.
-
-(fn &optional DETAILS)
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-explain-speech
-@deffn {Command} emacsvox-eat-explain-speech
-@table @kbd
-@item C-e q e
-@kindex C-e q e
-@end table
-
-@findex emacsvox-eat-explain-speech
-
-@format
-Explain this terminal profile, active layout, interaction and last decision.
-Include recognised window numbers and positions.  Omit window names
-and application text.  A result selected for speech can still be
-interrupted before playback.  In frozen review use the captured decision.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-review-goto-cursor
-@deffn {Command} emacsvox-eat-review-goto-cursor
-@findex emacsvox-eat-review-goto-cursor
-
-@format
-Return to the frozen screen’s captured terminal cursor row.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-review-goto-focus
-@deffn {Command} emacsvox-eat-review-goto-focus
-@findex emacsvox-eat-review-goto-focus
-
-@format
-Move to the frozen conservative focus row and speak it.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-review-mode
-@deffn {Command} emacsvox-eat-review-mode
-@findex emacsvox-eat-review-mode
-
-@format
-Review a frozen screen without sending input to EAT or Ghostel.
-
-The buffer is an explicit immutable copy.  n and p move by terminal row; SPC,
-RET, or period speaks the current row; C returns to the captured cursor; h
-moves to a retained likely focus; [ and ] move among selection-like styled
-regions without treating them as focus; x reads the captured Vim selection.
-c shows retained completion/help output; s returns to screen rows;
-a speaks the bounded current view; t and i
-speak frozen status and metadata; v and m control source-terminal feedback
-without sending terminal input; and q kills the content-bearing review buffer.
-
-In addition to any hooks its parent mode ‘special-mode’ might have
-run, this mode runs the hook ‘emacsvox-eat-review-mode-hook’, as the
-final or penultimate step during initialization.
-
-Key             Binding
--------------------------------------------------------------------------------
-RET		emacsvox-eat-review-speak-current-line
-C-n		emacsvox-eat-review-next-line
-C-p		emacsvox-eat-review-previous-line
-SPC		emacsvox-eat-review-speak-current-line
--		negative-argument
-.		emacsvox-eat-review-speak-current-line
-0 .. 9		digit-argument
-<		beginning-of-buffer
->		end-of-buffer
-?		describe-mode
-C		emacsvox-eat-review-goto-cursor
-[		emacsvox-eat-review-previous-styled-region
-]		emacsvox-eat-review-next-styled-region
-a		emacsvox-eat-review-speak-view
-c		emacsvox-eat-review-show-completion
-g		revert-buffer
-h		emacsvox-eat-review-goto-focus
-i		emacsvox-eat-speak-retained-metadata
-m		emacsvox-eat-toggle-background-monitoring
-n		emacsvox-eat-review-next-line
-p		emacsvox-eat-review-previous-line
-q		emacsvox-eat-review-quit
-s		emacsvox-eat-review-show-screen
-t		emacsvox-eat-speak-retained-status
-v		emacsvox-eat-cycle-verbosity
-x		emacsvox-eat-speak-vim-selection
-DEL		scroll-down-command
-S-SPC		scroll-down-command
-<down>		emacsvox-eat-review-next-line
-<up>		emacsvox-eat-review-previous-line
-
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-review-next-line
-@deffn {Command} emacsvox-eat-review-next-line  (&optional count)
-@findex emacsvox-eat-review-next-line
-
-@format
-Move forward COUNT frozen terminal rows and speak the destination.
-
-(fn &optional COUNT)
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-review-next-styled-region
-@deffn {Command} emacsvox-eat-review-next-styled-region
-@findex emacsvox-eat-review-next-styled-region
-
-@format
-Move to and speak the next frozen selection-like styled region.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-review-previous-line
-@deffn {Command} emacsvox-eat-review-previous-line  (&optional count)
-@findex emacsvox-eat-review-previous-line
-
-@format
-Move backward COUNT frozen terminal rows and speak the destination.
-
-(fn &optional COUNT)
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-review-previous-styled-region
-@deffn {Command} emacsvox-eat-review-previous-styled-region
-@findex emacsvox-eat-review-previous-styled-region
-
-@format
-Move to and speak the previous frozen selection-like styled region.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-review-quit
-@deffn {Command} emacsvox-eat-review-quit
-@findex emacsvox-eat-review-quit
-
-@format
-Kill the content-bearing frozen terminal review and restore its prior window.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-review-screen
-@deffn {Command} emacsvox-eat-review-screen
-@table @kbd
-@item C-e q r
-@kindex C-e q r
-@end table
-
-@findex emacsvox-eat-review-screen
-
-@format
-Open a read-only review copied from the retained terminal screen.
-The command never captures mutable live terminal-buffer text.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-review-show-completion
-@deffn {Command} emacsvox-eat-review-show-completion
-@findex emacsvox-eat-review-show-completion
-
-@format
-Render and speak the frozen terminal candidate or help-row presentation.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-review-show-screen
-@deffn {Command} emacsvox-eat-review-show-screen
-@findex emacsvox-eat-review-show-screen
-
-@format
-Render the frozen terminal screen and move to its captured cursor row.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-review-speak-current-line
-@deffn {Command} emacsvox-eat-review-speak-current-line  (&optional introduction replaceable-p)
-@findex emacsvox-eat-review-speak-current-line
-
-@format
-Speak the current frozen terminal row after optional INTRODUCTION.
-When REPLACEABLE-P is non-nil, interrupt an older row announcement from this
-review because only the newly reached row remains useful.
-
-(fn &optional INTRODUCTION REPLACEABLE-P)
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-review-speak-view
-@deffn {Command} emacsvox-eat-review-speak-view
-@findex emacsvox-eat-review-speak-view
-
-@format
-Speak a bounded overview of the current immutable review view.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-select-application-profile
-@deffn {Command} emacsvox-eat-select-application-profile
-@table @kbd
-@item C-e q a
-@kindex C-e q a
-@end table
-
-@findex emacsvox-eat-select-application-profile
-
-@format
-Choose Automatic, Terminal, Vim or Nano speech for this terminal.
-Automatic follows the active pane.  The editor profiles read movement,
-edits and visible prompts in local or remote sessions.  A manual choice
-lasts until you leave the pane or application.  Browse with the arrows
-and press Return to apply.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-speak-active-area
-@deffn {Command} emacsvox-eat-speak-active-area
-@table @kbd
-@item C-e q b
-@kindex C-e q b
-@end table
-
-@findex emacsvox-eat-speak-active-area
-
-@format
-Read the current terminal pane, document, editor window or selected control.
-Exclude recognised status bars and previews.  If the bounds are uncertain,
-use row or frozen screen review.  In frozen review read the captured area.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-speak-completion-output
-@deffn {Command} emacsvox-eat-speak-completion-output
-@table @kbd
-@item C-e q c
-@kindex C-e q c
-@end table
-
-@findex emacsvox-eat-speak-completion-output
-
-@format
-Speak the latest retained terminal candidate or help-row presentation.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-speak-current-row
-@deffn {Command} emacsvox-eat-speak-current-row
-@table @kbd
-@item C-e q l
-@kindex C-e q l
-@end table
-
-@findex emacsvox-eat-speak-current-row
-
-@format
-Speak the terminal cursor row from the latest retained screen snapshot.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-speak-last-change
-@deffn {Command} emacsvox-eat-speak-last-change
-@table @kbd
-@item C-e q d
-@kindex C-e q d
-@end table
-
-@findex emacsvox-eat-speak-last-change
-
-@format
-Speak the most recent quiesced terminal change from retained state.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-speak-likely-focus
-@deffn {Command} emacsvox-eat-speak-likely-focus
-@table @kbd
-@item C-e q h
-@kindex C-e q h
-@end table
-
-@findex emacsvox-eat-speak-likely-focus
-
-@format
-Speak the latest conservative terminal focus inference for review.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-speak-prompt
-@deffn {Command} emacsvox-eat-speak-prompt
-@table @kbd
-@item C-e q p
-@kindex C-e q p
-@end table
-
-@findex emacsvox-eat-speak-prompt
-
-@format
-Read the most recently identified shell prompt.
-This explicit command works regardless of autospeak or prompt preference.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-speak-retained-metadata
-@deffn {Command} emacsvox-eat-speak-retained-metadata
-@table @kbd
-@item C-e q i
-@kindex C-e q i
-@end table
-
-@findex emacsvox-eat-speak-retained-metadata
-
-@format
-Speak the latest retained or explicitly frozen title/directory change.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-speak-retained-status
-@deffn {Command} emacsvox-eat-speak-retained-status
-@table @kbd
-@item C-e q t
-@kindex C-e q t
-@end table
-
-@findex emacsvox-eat-speak-retained-status
-
-@format
-Read the current program report or the last retained terminal status.
-In Ghostel this includes any message the program sent with its report.
-In frozen review read the status captured with that screen.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-speak-vim-selection
-@deffn {Command} emacsvox-eat-speak-vim-selection
-@table @kbd
-@item C-e q x
-@kindex C-e q x
-@end table
-
-@findex emacsvox-eat-speak-vim-selection
-
-@format
-Read the visible Vim selection in this terminal or frozen review.
-@end format
-@end deffn
-
-@subsubsection emacsvox-eat-speak-visible-screen
-@deffn {Command} emacsvox-eat-speak-visible-screen
-@table @kbd
-@item C-e q s
-@kindex C-e q s
-@end table
-
-@findex emacsvox-eat-speak-visible-screen
-
-@format
-Speak a bounded frozen copy of the latest retained terminal screen.
-@end format
-@end deffn
-
-@node emacsvox-eat-scheduler
-@section emacsvox-eat-scheduler
-
-Track changes from the first eligible display to the final redraw.
-Release the burst before delivering its results.  Keep unread output
-counts independent of requests about the selected display.
-
-@node emacsvox-eat-screen
-@section emacsvox-eat-screen
-
-Compare redacted terminal views without inspecting live buffers.
-
-@node emacsvox-eat-session
-@section emacsvox-eat-session
-
-Keep process identity and foreground checks available to input and
-output without loading the integration or installing hooks.
-
-@node emacsvox-eat-shell
-@section emacsvox-eat-shell
-
-Track the command, new complete rows and the prompt within one active
-view.  The coordinator supplies evidence about input and eligibility.
-
-@node emacsvox-eat-tmux
-@section emacsvox-eat-tmux
-
-Interpret a redacted display, including remote tmux sessions.  A
-control can cover the status line or obscure the current split.
-Keep its origin for orientation when the control closes.  Never send
-a key, query a server, or interpret the covered pane as a response.
-
-@node emacsvox-eat-vim
-@section emacsvox-eat-vim
-
-Interpret delivered keys against EAT's public, concealed-redacted screen.
-The editor may run on another host or inside a terminal multiplexer.
-
-@node emacsvox-eat-vim-display
-@section emacsvox-eat-vim-display
-
-Identify the active window, editor mode, prompt and selection in a
-redacted display.  Explicit review uses the same bounds as movement.
+Keep EAT markers live across a write.  Report the old and new bounds
+to the terminal collector and preserve EAT's own parsed prompt handler.
 
 @node emacsvox-ebuku
 @section emacsvox-ebuku
@@ -11163,10 +10212,9 @@ sequences; inclusion does not imply that this Emacs version supplies a name.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -11179,10 +10227,9 @@ names are invalid; use an explicit pronunciation to omit a symbol.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -11196,10 +10243,9 @@ Above this limit, the entire item retains its emoji, arrows and box drawings.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 64
-
 @end verbatim
 
 @end defvar
@@ -11212,10 +10258,9 @@ mode hook.  Source buffers keep their original text.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -11610,10 +10655,9 @@ The default value is suitable for classical instrumental music.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 ("extrastereo" "stereowiden=4.25:.1:735:.8" "haas")
-
 @end verbatim
 
 @end defvar
@@ -12211,10 +11255,9 @@ Directory where we keep .bsf files defining various bookshelves.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/EBooks/bsf/"
-
 @end verbatim
 
 @end defvar
@@ -12225,10 +11268,9 @@ Root of Calibre library.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/EBooks/calibre"
-
 @end verbatim
 
 @end defvar
@@ -12239,10 +11281,9 @@ Base URL  for Gutenberg mirror.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "http://www.gutenberg.org/ebooks/"
-
 @end verbatim
 
 @end defvar
@@ -12253,10 +11294,9 @@ Suffix of book type we retrieve.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 ".epub.noimages"
-
 @end verbatim
 
 @end defvar
@@ -12267,10 +11307,9 @@ Directory under which we store Epubs.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/EBooks/"
-
 @end verbatim
 
 @end defvar
@@ -12363,10 +11402,9 @@ read any notice explicitly in its buffer.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -12377,10 +11415,9 @@ My IRC nick.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 ""
-
 @end verbatim
 
 @end defvar
@@ -12391,10 +11428,9 @@ Speak all things said if t.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -14163,10 +13199,9 @@ prefix changes the setting for this and subsequent jumps.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -14177,10 +13212,9 @@ Turn this on to avoid rendering images.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -14396,10 +13430,9 @@ information between different Emacs sessions.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/.emacsvox/clipboard"
-
 @end verbatim
 
 @end defvar
@@ -14410,10 +13443,9 @@ Cookie store used by Curl.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/.curl-cookies"
-
 @end verbatim
 
 @end defvar
@@ -14591,12 +13623,11 @@ The feed list is persisted to file saved-feeds on exit.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 (("BBC Podcast Directory" "http://www.bbc.co.uk/podcasts.opml" opml)
  ("CNet Tech News" "http://feeds.feedburner.com/cnet/tcoc" rss)
  ("Wired News" "http://www.wired.com/news_drop/netcenter/netcenter.rdf" rss))
-
 @end verbatim
 
 @end defvar
@@ -14714,10 +13745,9 @@ remain available for explicit selection.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -14728,10 +13758,9 @@ Duration of the spelling tone in milliseconds.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 40
-
 @end verbatim
 
 @end defvar
@@ -14742,10 +13771,9 @@ Pitch of the spelling tone in hertz.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 880
-
 @end verbatim
 
 @end defvar
@@ -14765,10 +13793,9 @@ explicit previews report missing support.  Speech and earcons remain usable.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (:waveform sine)
-
 @end verbatim
 
 @end defvar
@@ -14783,10 +13810,9 @@ feedback and tone-only previews have no accompanying speech to overlap.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 overlay
-
 @end verbatim
 
 @end defvar
@@ -14801,10 +13827,9 @@ retaining speech and earcons.  Preview reports missing support.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 100
-
 @end verbatim
 
 @end defvar
@@ -14815,10 +13840,9 @@ Play the help earcon at flagged words and newly checked spelling errors.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -14829,10 +13853,9 @@ Play a tone at flagged words and when editing detects a spelling error.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -14844,10 +13867,9 @@ This changes reading feedback, not Flyspell highlighting or checking.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -14963,6 +13985,12 @@ Read the grid after Ghostel has painted it.  Shell marks distinguish
 new prompts from redraws.  Neither PTY bytes nor command arguments
 are needed to identify completed output.
 
+@node emacsvox-ghostel-input
+@section emacsvox-ghostel-input
+
+Leave key encoding, line editing and protected input with Ghostel.
+Pass terminal actions and explicit history navigation to shared readers.
+
 @node emacsvox-gnuplot
 @section emacsvox-gnuplot
 
@@ -15022,10 +14050,9 @@ instead you hear only the first screenful.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 100
-
 @end verbatim
 
 @end defvar
@@ -15037,10 +14064,9 @@ When nil, use the general punctuation policy.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 all
-
 @end verbatim
 
 @end defvar
@@ -15401,10 +14427,9 @@ API Key for Google Knowledge Graph.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -15750,10 +14775,9 @@ node -- speak the entire node.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 screenfull
-
 @end verbatim
 
 @end defvar
@@ -15800,10 +14824,9 @@ highest-ranked corrections and announces the total.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 8
-
 @end verbatim
 
 @end defvar
@@ -15842,8 +14865,8 @@ Alt key bindings.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 (("," eldoc)
  ("C-l" ellama-chat)
  ("SPC" emacsvox-eww-smart-tabs)
@@ -15862,7 +14885,6 @@ Default Value:
  ("u" emacsvox-m-player-url)
  ("v" visual-line-mode)
  ("w" define-word))
-
 @end verbatim
 
 @end defvar
@@ -15873,8 +14895,8 @@ CTL-z keymap.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 (("SPC" flyspell-mode)
  ("b" emacsvox-wizards-view-buffers-filtered-by-this-mode)
  ("c" calibredb)
@@ -15887,7 +14909,6 @@ Default Value:
  ("r" restart-emacs)
  ("s" magit-status)
  ("z" suspend-frame))
-
 @end verbatim
 
 @end defvar
@@ -15898,8 +14919,8 @@ Hyper-Key bindings.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 (("C-;" emacsvox-amark-bookshelf)
  ("C-a" ansi-term)
  ("C-b" eww-list-bookmarks)
@@ -15926,7 +14947,6 @@ Default Value:
  ("u" list-unicode-display)
  ("w" emacsvox-wizards-noaa-weather)
  ("y" yas-expand))
-
 @end verbatim
 
 @end defvar
@@ -15937,8 +14957,8 @@ Multi key bindings.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 (("'" emacsvox-pianobar)
  ("d" sdcv-search-input)
  ("f" ffap)
@@ -15947,7 +14967,6 @@ Default Value:
  ("o" org-mode)
  ("p" emacsvox-wizards-portfolio)
  ("y" emacsvox-google-yt-feed))
-
 @end verbatim
 
 @end defvar
@@ -15958,8 +14977,8 @@ Super key bindings.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 (("." emacsvox-wizards-shell-directory-reset)
  ("R" emacsvox-webspace-feed-reader)
  ("SPC" scratch-buffer)
@@ -15978,7 +14997,6 @@ Default Value:
  ("s" soundscape)
  ("t" soundscape-toggle)
  ("u" soundscape-update-mood))
-
 @end verbatim
 
 @end defvar
@@ -15989,8 +15007,8 @@ Key bindings for use with C-e v.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 (("SPC" emacsvox-speak-spaces)
  ("a" emacsvox-xslt-view-atom-file)
  ("b" ebuku)
@@ -15998,7 +15016,6 @@ Default Value:
  ("r" emacsvox-xslt-view-rss-file)
  ("v" view-register)
  ("x" emacsvox-xslt-view-file))
-
 @end verbatim
 
 @end defvar
@@ -16009,10 +15026,9 @@ Key bindings on the windows  key.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -16023,8 +15039,8 @@ Key bindings for  C-e x.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 (("," emacsvox-wizards-shell-directory-set)
  ("." emacsvox-wizards-shell-directory-reset)
  ("0" emacsvox-wizards-shell-by-key)
@@ -16060,7 +15076,6 @@ Default Value:
  ("x" exchange-point-and-mark)
  ("|" emacsvox-wizards-squeeze-blanks)
  ("<DEL>" desktop-clear))
-
 @end verbatim
 
 @end defvar
@@ -16071,8 +15086,8 @@ Key bindings for use with C-e y.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 (("b" emacsvox-bookshare-eww)
  ("d" empv-download-youtube)
  ("e" emacsvox-epub-eww)
@@ -16081,7 +15096,6 @@ Default Value:
  ("s" emacsvox-empv-yt-search)
  ("t" empv-youtube-tabulated)
  ("y" emacsvox-empv-play-url))
-
 @end verbatim
 
 @end defvar
@@ -16194,10 +15208,9 @@ Location where we cache LIBRIVOX playlists.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/.emacsvox/librivox"
-
 @end verbatim
 
 @end defvar
@@ -17308,10 +16321,9 @@ Directory where we store clips.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/mp3/clips"
-
 @end verbatim
 
 @end defvar
@@ -17322,10 +16334,9 @@ Additional filters to apply to streams.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -17336,10 +16347,9 @@ Map  keys  to launch MPlayer on a  directory.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -17486,10 +16496,9 @@ When non-nil, automatically enable reading mode in markdown buffers.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -18127,10 +17136,9 @@ subsequent speech in every explorer without refreshing its diagram.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 3
-
 @end verbatim
 
 @end defvar
@@ -18148,10 +17156,9 @@ explanations in every explorer without refreshing.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 5
-
 @end verbatim
 
 @end defvar
@@ -18162,10 +17169,9 @@ Node executable for the optional Mermaid helper; version 20 or newer.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "node"
-
 @end verbatim
 
 @end defvar
@@ -18176,10 +17182,9 @@ Maximum seconds to wait for a Mermaid parse before restarting the helper.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 10
-
 @end verbatim
 
 @end defvar
@@ -18470,10 +17475,9 @@ choice, then ‘emacsvox-muggles-save’ to persist those choices with Customize
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -18650,17 +17654,18 @@ See https://notmuchmail.org/doc/latest/notmuch-emacs.html for Notmuch itself.
 @defvar {User Option} emacsvox-notmuch-automatic-field-byte-limit
 @verbatim
 Maximum UTF-8 bytes spoken from one automatic Notmuch field.
+@end verbatim
 
+@verbatim
 This is a preparation bound as well as a speech bound.  A truncation notice
 uses part of the limit.  Set this to nil to disable the per-field byte limit;
 the total automatic-presentation limits still apply.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 1024
-
 @end verbatim
 
 @end defvar
@@ -18668,7 +17673,9 @@ Default Value:
 @defvar {User Option} emacsvox-notmuch-automatic-field-character-limit
 @verbatim
 Maximum characters spoken from one automatic Notmuch field.
+@end verbatim
 
+@verbatim
 This limit applies to mail-controlled fields before automatic navigation,
 opening, action, and widget feedback is submitted.  A truncation notice uses
 part of the limit.  Set this to nil to disable the per-field character limit;
@@ -18676,10 +17683,9 @@ the total automatic-presentation limits still apply.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 256
-
 @end verbatim
 
 @end defvar
@@ -18687,16 +17693,17 @@ Default Value:
 @defvar {User Option} emacsvox-notmuch-automatic-total-byte-limit
 @verbatim
 Maximum UTF-8 bytes in one automatic Notmuch presentation.
+@end verbatim
 
+@verbatim
 The limit includes the explicit truncation notice.  Set this to nil to disable
 the total byte limit; the total character limit still applies.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 4096
-
 @end verbatim
 
 @end defvar
@@ -18704,16 +17711,17 @@ Default Value:
 @defvar {User Option} emacsvox-notmuch-automatic-total-character-limit
 @verbatim
 Maximum characters in one automatic Notmuch presentation.
+@end verbatim
 
+@verbatim
 The limit includes the explicit truncation notice.  Set this to nil to disable
 the total character limit; the total byte limit still applies.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 1000
-
 @end verbatim
 
 @end defvar
@@ -18724,10 +17732,9 @@ Maximum nesting depth inspected while scanning a Notmuch MIME body.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 64
-
 @end verbatim
 
 @end defvar
@@ -18738,10 +17745,9 @@ Maximum cons nodes inspected while scanning a Notmuch MIME body.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 4096
-
 @end verbatim
 
 @end defvar
@@ -18749,7 +17755,9 @@ Default Value:
 @defvar {User Option} emacsvox-notmuch-search-completion-style
 @verbatim
 Control successful asynchronous Notmuch search completion feedback.
+@end verbatim
 
+@verbatim
 With ‘adaptive’, a user-owned search that remains selected and untouched
 speaks the result at point as soon as it is available, while results are
 still arriving.  Completion then sends only the final count to the notification
@@ -18762,7 +17770,9 @@ leaving its buffer; navigation can interrupt it without competing speech.
 ‘summary’ sends only the generic count, ‘cue’ sends only a task-completion cue,
 and ‘silent’ suppresses successful completion feedback.  These styles use the
 same refresh stream selection.
+@end verbatim
 
+@verbatim
 Failures remain audible for every style.  Notification feedback contains no
 query or message metadata and may be retained in the notifications log.  A
 separate notification process is controlled globally by
@@ -18771,10 +17781,9 @@ back to the primary process.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 adaptive
-
 @end verbatim
 
 @end defvar
@@ -18785,10 +17794,9 @@ String placed between spoken Notmuch search-result fields.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 ", "
-
 @end verbatim
 
 @end defvar
@@ -18796,7 +17804,9 @@ Default Value:
 @defvar {User Option} emacsvox-notmuch-search-result-fields
 @verbatim
 Ordered fields spoken for the current Notmuch search result.
+@end verbatim
 
+@verbatim
 The built-in fields are ‘authors’, ‘subject’, ‘date’, ‘count’,
 and ‘tags’.  A function may also be used as a field; it receives
 the Notmuch result plist and should return the string to speak.
@@ -18805,10 +17815,9 @@ it is spoken.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (authors subject date count tags)
-
 @end verbatim
 
 @end defvar
@@ -18816,7 +17825,9 @@ Default Value:
 @defvar {User Option} emacsvox-notmuch-search-status-icons
 @verbatim
 Map Notmuch status tags to auditory icons.
+@end verbatim
 
+@verbatim
 Entries are checked in order and every matching non-nil icon is
 played.  Tags present in this alist are omitted from the spoken
 ‘tags’ field.  Remove an entry to speak that status as an ordinary
@@ -18827,13 +17838,12 @@ still suppress words.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 (("unread" . mail-unread)
  ("replied" . mail-replied)
  ("forwarded" . mail-forwarded)
  ("flagged" . mark-object))
-
 @end verbatim
 
 @end defvar
@@ -18844,10 +17854,9 @@ String placed between spoken fields for a Notmuch message.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 ", "
-
 @end verbatim
 
 @end defvar
@@ -18855,7 +17864,9 @@ Default Value:
 @defvar {User Option} emacsvox-notmuch-show-message-fields
 @verbatim
 Ordered fields spoken for the current Notmuch message.
+@end verbatim
 
+@verbatim
 The built-in fields are ‘from’, ‘subject’, ‘date’, ‘to’, ‘cc’,
 ‘tags’, and ‘attachments’.  A function may also be used as a
 field; it receives the Notmuch message plist and should return the
@@ -18864,10 +17875,9 @@ list to change when it is spoken.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (from date to cc tags attachments)
-
 @end verbatim
 
 @end defvar
@@ -18875,7 +17885,9 @@ Default Value:
 @defvar {User Option} emacsvox-notmuch-show-status-icons
 @verbatim
 Map Notmuch message status tags to auditory icons.
+@end verbatim
 
+@verbatim
 Entries are checked in order and every matching non-nil icon is
 played.  Tags present in this alist are omitted from the spoken
 ‘tags’ field.  Remove an entry to speak that status as an ordinary
@@ -18886,13 +17898,12 @@ still suppress words.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 (("unread" . mail-unread)
  ("replied" . mail-replied)
  ("forwarded" . mail-forwarded)
  ("flagged" . mark-object))
-
 @end verbatim
 
 @end defvar
@@ -19305,10 +18316,9 @@ Command used to compress the scanned tiff file.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -19319,10 +18329,9 @@ Options used for compressing tiff image.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "-c g3 "
-
 @end verbatim
 
 @end defvar
@@ -19333,10 +18342,9 @@ Options used when created JPEG from  scanned photographs.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "-optimize -progressive"
-
 @end verbatim
 
 @end defvar
@@ -19347,10 +18355,9 @@ OCR engine used to process an image or PDF.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "<emacsvox-root>/bin/emacsvox-paddleocr"
-
 @end verbatim
 
 @end defvar
@@ -19363,10 +18370,9 @@ options and can override them.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -19377,10 +18383,9 @@ Buffer that receives diagnostics from the OCR engine.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "*Emacsvox OCR Errors*"
-
 @end verbatim
 
 @end defvar
@@ -19391,10 +18396,9 @@ Filename extension used for acquired image.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 ".tif"
-
 @end verbatim
 
 @end defvar
@@ -19405,10 +18409,9 @@ Program to add metadata to JPEG files.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "wrjpgcom"
-
 @end verbatim
 
 @end defvar
@@ -19419,10 +18422,9 @@ If set to T, uncompressed image is not removed.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -19434,10 +18436,9 @@ Examples include ‘cpu’, ‘gpu’, and ‘gpu:0’.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "cpu"
-
 @end verbatim
 
 @end defvar
@@ -19449,10 +18450,9 @@ Keep this disabled for the tested PaddlePaddle 3.3.0 CPU setup on WSL.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -19463,10 +18463,9 @@ Language used by the bundled PaddleOCR adapter.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "en"
-
 @end verbatim
 
 @end defvar
@@ -19479,10 +18478,9 @@ no effect when ‘emacsvox-ocr-engine’ selects another OCR engine.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -19493,10 +18491,9 @@ Whether PaddleOCR should classify document orientation.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -19507,10 +18504,9 @@ Whether PaddleOCR should correct warped document images.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -19521,10 +18517,9 @@ Whether PaddleOCR should recognize mathematical formulas.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -19535,10 +18530,9 @@ Whether PaddleOCR should recognize and preserve tables.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -19549,10 +18543,9 @@ Whether PaddleOCR should classify individual text-line orientation.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -19563,10 +18556,9 @@ Program to create JPEG compressed images.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "cjpeg"
-
 @end verbatim
 
 @end defvar
@@ -19577,10 +18569,9 @@ Command line options to pass to image acquisition program.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "--resolution 300 --mode lineart --format=tiff"
-
 @end verbatim
 
 @end defvar
@@ -19591,10 +18582,9 @@ Options  used when scanning in photographs.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "--mode color --format=pnm"
-
 @end verbatim
 
 @end defvar
@@ -19606,10 +18596,9 @@ will be placed.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/.emacsvox/ocr/"
-
 @end verbatim
 
 @end defvar
@@ -19752,10 +18741,9 @@ Program that lists, installs, uninstalls, and tests Omnivox engines.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "<emacsvox-root>/bin/emacsvox-omnivox-components"
-
 @end verbatim
 
 @end defvar
@@ -19768,10 +18756,9 @@ when you intend to use changed engine files in this session.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -19919,10 +18906,9 @@ Emacsvox org hotlist location.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/.org/hotlist.org"
-
 @end verbatim
 
 @end defvar
@@ -19933,10 +18919,9 @@ The function to call after moving in a table
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 emacsvox-org-table-speak-current-element
-
 @end verbatim
 
 @end defvar
@@ -20029,10 +19014,9 @@ Whether the first question announces the number of pending items.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -20045,10 +19029,9 @@ No problems result if this variable is not bound.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -20056,17 +19039,18 @@ nil
 @defvar {User Option} emacsvox-org-srs-use-command-confirmation
 @verbatim
 Use an explicit command to reveal each Org-srs answer.
+@end verbatim
 
+@verbatim
 This prevents ordinary screen-reader navigation keys from being consumed by
 ‘read-key’ and revealing the answer.  During a review, use ‘C-c C-c’ to reveal
 the answer.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -20474,10 +19458,9 @@ File that holds  emacsvox pronunciations.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/.emacsvox/.dictionary"
-
 @end verbatim
 
 @end defvar
@@ -20488,8 +19471,8 @@ Smileys
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 ((":-)" . " smile ")
  (";)" . " half-wink ")
  (":)" . " grin ")
@@ -20500,7 +19483,6 @@ Default Value:
  (">:->" . " devillish smile ")
  (">;->" . " lewd smile ")
  (";-)" . " wink "))
-
 @end verbatim
 
 @end defvar
@@ -20511,8 +19493,8 @@ Namespace URIs.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 (("http://www.w3.org/2005/Atom" . " atom ")
  ("http://www.w3.org/1999/02/22-rdf-syntax-ns#" . "RDF Syntax")
  ("http://www.w3.org/2002/06/xhtml2" . " xhtml2 ")
@@ -20526,7 +19508,6 @@ Default Value:
  ("http://www.w3.org/1999/xhtml" . " xhtml ")
  ("http://purl.org/dc/elements/1.1/" . "DC")
  ("http://search.yahoo.com/mrss/" . "media"))
-
 @end verbatim
 
 @end defvar
@@ -20579,10 +19560,9 @@ worker supporting structured timelines; unavailable sounds are not retimed.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -20595,10 +19575,9 @@ reading settings menu to save choices without changing personal source files.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -21084,10 +20063,9 @@ or call the function ‘emacsvox-caps-lock-mode’.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -21100,10 +20078,9 @@ No problems result if this variable is not bound.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -21322,7 +20299,6 @@ u		emacsvox-sound-library-unassigned
 @subsubsection emacsvox-sound-library-next
 @deffn {Command} emacsvox-sound-library-next
 @findex emacsvox-sound-library-next
-
 @format
 Move to the next recording and use the Library preview setting.
 @end format
@@ -21437,10 +20413,9 @@ copies files here without changing any cue. Assigned packs own their audio.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/.emacsvox/sounds/library/"
-
 @end verbatim
 
 @end defvar
@@ -21456,10 +20431,9 @@ still replay a recording explicitly when automatic preview is off.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 alongside
-
 @end verbatim
 
 @end defvar
@@ -21577,10 +20551,9 @@ and to the speech server otherwise.  You can select SoX explicitly.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "/usr/bin/pactl"
-
 @end verbatim
 
 @end defvar
@@ -22176,10 +21149,9 @@ Functions run after emacsvox-silence is called.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (emacsvox-m-player-pause-or-resume emacsvox-emms-pause-or-resume)
-
 @end verbatim
 
 @end defvar
@@ -22319,10 +21291,9 @@ Must be a positive, finite number.  Used by
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 1.0
-
 @end verbatim
 
 @end defvar
@@ -22338,10 +21309,9 @@ or call the function ‘emacsvox-delayed-phonetic-mode’.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -22354,10 +21324,9 @@ No problems result if this variable is not bound.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -22837,10 +21806,9 @@ C-e d i to toggle this setting.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -22851,10 +21819,9 @@ Base milliseconds before adding the duration for each indentation column.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 50
-
 @end verbatim
 
 @end defvar
@@ -22865,10 +21832,9 @@ Milliseconds each column adds to a duration-coded indentation tone.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 20
-
 @end verbatim
 
 @end defvar
@@ -22879,10 +21845,9 @@ Pitch in hertz for the first nonzero indentation column.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 250.0
-
 @end verbatim
 
 @end defvar
@@ -22890,15 +21855,16 @@ Default Value:
 @defvar {User Option} emacsvox-indentation-pitch-tone-duration
 @verbatim
 Requested duration in milliseconds for rising-pitch indentation tones.
+@end verbatim
 
+@verbatim
 The actual duration is never shorter than the registered blank-line tone.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 150
-
 @end verbatim
 
 @end defvar
@@ -22909,10 +21875,9 @@ Maximum pitch in hertz for rising-pitch indentation tones.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 2000.0
-
 @end verbatim
 
 @end defvar
@@ -22923,10 +21888,9 @@ Pitch rise in semitones for each additional indentation column.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 1.0
-
 @end verbatim
 
 @end defvar
@@ -22939,10 +21903,9 @@ pitch still rises with indentation; duration-coded tones remain unchanged.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (:waveform sine)
-
 @end verbatim
 
 @end defvar
@@ -22954,10 +21917,9 @@ This multiplies shared main-tone volume. Duration-coded tones are unchanged.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 100
-
 @end verbatim
 
 @end defvar
@@ -22965,7 +21927,9 @@ Default Value:
 @defvar {User Option} emacsvox-indentation-presentation
 @verbatim
 How enabled line indentation is presented.
+@end verbatim
 
+@verbatim
 ‘spoken’ says the indentation column.  ‘duration-tone’ uses a fixed pitch and
 increases duration with indentation.  ‘pitch-tone’ uses a fixed duration and
 raises pitch with indentation.  The two ‘spoken-...-tone’ values combine the
@@ -22975,10 +21939,9 @@ personal aural rules, and ‘none’ suppresses presentation while leaving
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 spoken
-
 @end verbatim
 
 @end defvar
@@ -22986,7 +21949,9 @@ spoken
 @defvar {User Option} emacsvox-indentation-tone-timing
 @verbatim
 When indentation tones play relative to the line’s speech.
+@end verbatim
 
+@verbatim
 ‘overlay’ plays the tone alongside speech.  ‘insert’ finishes the tone
 before speaking the line.  This affects the built-in tonal indentation
 presentations; spoken-only feedback is unchanged.  Backends without overlay
@@ -22994,10 +21959,9 @@ support play the tone before speech in either case.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 overlay
-
 @end verbatim
 
 @end defvar
@@ -23005,7 +21969,9 @@ overlay
 @defvar {User Option} emacsvox-show-point-presentation
 @verbatim
 How ‘emacsvox-speak-line’ presents buffer point.
+@end verbatim
 
+@verbatim
 ‘voice’ applies the animated voice to the character at point.  ‘tone’ and
 ‘earcon’ place a short marker at the exact text boundary.  ‘voice-tone’ and
 ‘voice-earcon’ combine the corresponding presentations.  ‘spoken’ says
@@ -23015,10 +21981,9 @@ presentation while leaving ‘emacsvox-show-point’ enabled.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 voice
-
 @end verbatim
 
 @end defvar
@@ -23167,10 +22132,9 @@ Interval in seconds between mail alerts for the same pending
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 300
-
 @end verbatim
 
 @end defvar
@@ -23182,10 +22146,9 @@ arrived mail.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "<system-mail-spool>/<login>"
-
 @end verbatim
 
 @end defvar
@@ -23335,10 +22298,9 @@ Format for time in brief.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "%l %M"
-
 @end verbatim
 
 @end defvar
@@ -23351,10 +22313,9 @@ See the documentation for function
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "%l %M%p on %A %B %_e"
-
 @end verbatim
 
 @end defvar
@@ -23617,10 +22578,9 @@ Set this to the empty string once you’ve learnt this command.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 ""
-
 @end verbatim
 
 @end defvar
@@ -24220,10 +23180,9 @@ without an override.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -24234,10 +23193,9 @@ Whether table movement also announces the destination coordinates.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -24248,10 +23206,9 @@ Whether table cell data precedes or follows its titles.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 first
-
 @end verbatim
 
 @end defvar
@@ -24263,10 +23220,9 @@ Control-Meta arrows and application lists always stop.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 leave
-
 @end verbatim
 
 @end defvar
@@ -24281,10 +23237,9 @@ empty header alone.  Copying still gives you the original contents.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -24295,10 +23250,9 @@ Whether entering a table announces its dimensions as well as the cell.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 full
-
 @end verbatim
 
 @end defvar
@@ -24311,10 +23265,9 @@ No problems result if this variable is not bound.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -24330,10 +23283,9 @@ Agent Shell transcript and viewport share the agent-shell-mode entry.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -24345,10 +23297,9 @@ Control-Meta arrows always read the destination cell.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 row
-
 @end verbatim
 
 @end defvar
@@ -24361,10 +23312,9 @@ Explicit inspection always uses the selected titles.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -24375,10 +23325,9 @@ Default titles spoken with logical table cells.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (column)
-
 @end verbatim
 
 @end defvar
@@ -25152,6 +24101,1090 @@ infrastructure  for building up templates.
 This is used by html-helper-mode to allow for easy writing of HTML
 This module extends Emacsvox to provide fluent spoken feedback
 
+@node emacsvox-terminal
+@section emacsvox-terminal
+
+Adapters attach with `emacsvox-terminal--setup', deliver input through
+`emacsvox-terminal--deliver-input' and report a completed redraw through
+`emacsvox-terminal--update'.  This entry point also installs shared focus
+and speech protection hooks.  Loading it needs no emulator package.
+
+@node emacsvox-terminal-action
+@section emacsvox-terminal-action
+
+@anchor{emacsvox-eat-action}
+
+Keep one deadline per application action.  A callback has to match
+both the terminal generation and the current action in its buffer.
+
+@node emacsvox-terminal-activity
+@section emacsvox-terminal-activity
+
+@anchor{emacsvox-eat-activity}
+
+Ask the registered readers which control owns the current action.
+Track its response across redraws, expiry and return to the caller.
+
+@node emacsvox-terminal-area
+@section emacsvox-terminal-area
+
+Recognise window identity, captions and status rows.  Supply the
+bounds and identity used to keep comparisons within an application.
+
+@node emacsvox-terminal-capture
+@section emacsvox-terminal-capture
+
+@anchor{emacsvox-eat-capture}
+
+Convert rendered buffer properties and adapter observations to data.
+Layout and application readers only need redacted displays.
+
+@node emacsvox-terminal-clock
+@section emacsvox-terminal-clock
+
+@anchor{emacsvox-eat-clock}
+
+Use one timer per kind of pending work.  Only the active timer may
+finish that work.  Keep a delayed response with its original frame.
+
+@node emacsvox-terminal-commands
+@section emacsvox-terminal-commands
+
+@anchor{emacsvox-eat-core}
+See also @ref{emacsvox-terminal-settings}, @ref{emacsvox-terminal}.
+
+Apply overrides to the active session, including from its frozen review.
+Start a new process with the saved defaults and automatic screen policies.
+
+@subsection Emacsvox-Terminal-Commands Commands
+
+@subsubsection emacsvox-eat-cycle-verbosity
+@deffn {Command} emacsvox-eat-cycle-verbosity
+@table @kbd
+@item C-e q v
+@kindex C-e q v
+@end table
+
+@findex emacsvox-eat-cycle-verbosity
+
+@format
+Cycle terse, normal, and verbose policy for this terminal.
+The command also works from the terminal’s frozen review buffer.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-select-application-profile
+@deffn {Command} emacsvox-eat-select-application-profile
+@table @kbd
+@item C-e q a
+@kindex C-e q a
+@end table
+
+@findex emacsvox-eat-select-application-profile
+
+@format
+Choose Automatic, Terminal, Vim or Nano speech for this terminal.
+Automatic follows the active pane.  The editor profiles read movement,
+edits and visible prompts in local or remote sessions.  A manual choice
+lasts until you leave the pane or application.  Browse with the arrows
+and press Return to apply.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-toggle-alternate-screen-editing
+@deffn {Command} emacsvox-eat-toggle-alternate-screen-editing  (&optional argument)
+@findex emacsvox-eat-toggle-alternate-screen-editing
+
+@format
+Override automatic alternate-screen editing for this terminal session.
+Automatic follows recognised tmux and GNU Screen shells, finder fields
+and visible dialogue fields.  At a shell prompt, Up and Down read the
+recalled command when it fits on the same row.
+On also permits verified edits in other alternate screens.  Off suppresses
+this editing feedback.  Output and editor profiles remain independent.
+Toggle based on the current layout, or enable with a positive prefix
+ARGUMENT and disable with zero or a negative prefix.  Use terminal settings
+to return to Automatic.  Frozen review controls its source terminal.
+
+(fn &optional ARGUMENT)
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-toggle-alternate-screen-output
+@deffn {Command} emacsvox-eat-toggle-alternate-screen-output  (&optional argument)
+@findex emacsvox-eat-toggle-alternate-screen-output
+
+@format
+Override automatic alternate-screen output for this terminal session.
+Automatic follows recognised tmux and GNU Screen windows.  On also
+permits other layouts and enables sending an empty Return at a confirmed
+line-mode shell prompt.  Other programs can imitate that prompt.
+With foreground speech enabled, Automatic and On announce position
+changes in every profile.  Switching numbered tmux or GNU Screen
+windows includes the visible window name, which can contain private text.
+Off suppresses alternate output.  Direct pages, controls and Git staging
+questions still use foreground speech at normal or verbose detail.
+Toggle based on the current layout, or enable with a positive prefix
+ARGUMENT and disable with zero or a negative prefix.  Use terminal settings
+to return to Automatic.  Frozen review controls its source terminal.
+
+(fn &optional ARGUMENT)
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-toggle-autospeak
+@deffn {Command} emacsvox-eat-toggle-autospeak  (&optional argument)
+@findex emacsvox-eat-toggle-autospeak
+
+@format
+Toggle automatic foreground feedback for this terminal.
+With positive prefix ARGUMENT enable it; with zero or negative prefix disable
+it.  Speech already sent may finish.  Explicit reading and input feedback
+remain available.  This also works from the terminal’s frozen review buffer.
+
+(fn &optional ARGUMENT)
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-toggle-background-monitoring
+@deffn {Command} emacsvox-eat-toggle-background-monitoring  (&optional argument)
+@table @kbd
+@item C-e q m
+@kindex C-e q m
+@end table
+
+@findex emacsvox-eat-toggle-background-monitoring
+
+@format
+Toggle content-free background-output monitoring for this terminal.
+With positive prefix ARGUMENT, enable monitoring; with zero or a negative
+prefix, disable it.  The command also works from its frozen review buffer.
+
+(fn &optional ARGUMENT)
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-toggle-interpretation-pause
+@deffn {Command} emacsvox-eat-toggle-interpretation-pause
+@table @kbd
+@item C-e q z
+@kindex C-e q z
+@end table
+
+@findex emacsvox-eat-toggle-interpretation-pause
+
+@format
+Pause or resume automatic speech for the current terminal session.
+Pause terminal output, application feedback and raw key echo.  Keys
+still reach the terminal.  Explicit review remains available.  Resume
+from the current screen without replaying updates.  This preserves your
+profile and speech preferences.  From frozen review control the source
+terminal.
+@end format
+@end deffn
+
+@node emacsvox-terminal-comparison
+@section emacsvox-terminal-comparison
+
+Compare rows, scrolling, styles and text in two redacted snapshots.
+
+@node emacsvox-terminal-completion
+@section emacsvox-terminal-completion
+
+@anchor{emacsvox-eat-completion}
+
+Use the prompt that owned Tab to distinguish an inline extension from
+a list.  Keep the deadline and repeated candidate list in the same place.
+
+@node emacsvox-terminal-coverage
+@section emacsvox-terminal-coverage
+
+Compare a control with the display after it closes.  Mask verified
+remnants when interpreting a reply and keep the original rows for review.
+
+@node emacsvox-terminal-decision
+@section emacsvox-terminal-decision
+
+@anchor{emacsvox-eat-decision}
+
+Resolve each settled change once.  A control or profile can claim an
+update before ordinary editing, screen output and the ready prompt.
+
+@node emacsvox-terminal-deletion
+@section emacsvox-terminal-deletion
+
+@anchor{emacsvox-eat-deletion}
+
+Associate a delivered edit with the removal visible at the cursor.
+If the edit cannot be confirmed, keep any feedback content-free.
+
+@node emacsvox-terminal-dialogue
+@section emacsvox-terminal-dialogue
+
+@anchor{emacsvox-eat-dialogue}
+
+A whiptail menu moves an invisible cursor with the selection.
+Dialog keeps the cursor on a button and highlights a separate row.
+Require a closed frame around the cursor and use redacted screen
+cells. Omit field values on entry and during active-area review.
+Visible fields still support typing, movement and deletion feedback.
+
+@node emacsvox-terminal-editing
+@section emacsvox-terminal-editing
+
+@anchor{emacsvox-eat-editing}
+
+Track keyboard echo and live input rows across redraws, including
+wrapped lines.  Release markers and key evidence at their own boundaries.
+
+@node emacsvox-terminal-editor
+@section emacsvox-terminal-editor
+
+@anchor{emacsvox-eat-editor}
+
+Resolve editor observations into standard character, edit, movement and
+line feedback.  Connect the reader's deadlines to the terminal clock.
+
+@node emacsvox-terminal-editor-text
+@section emacsvox-terminal-editor-text
+
+@anchor{emacsvox-eat-editor-text}
+
+Readers locate editable windows and supply their margins in cells.
+Compare those rows and positions without consulting a live terminal,
+a particular editor or the speech preferences.
+
+@node emacsvox-terminal-explanation
+@section emacsvox-terminal-explanation
+
+Describe the evidence and the speech decision stored in a view.
+A frozen review can use the same explanation as the live buffer.
+
+@node emacsvox-terminal-feedback
+@section emacsvox-terminal-feedback
+
+@anchor{emacsvox-eat-feedback}
+
+Keep the latest redacted change and its interpretation even when speech
+is muted.  Diagnostic records contain fixed reasons and numeric identities.
+
+@node emacsvox-terminal-finder
+@section emacsvox-terminal-finder
+
+@anchor{emacsvox-eat-finder}
+
+The query retains the cursor while the result highlight moves.
+Work on already redacted rows and require agreement between the
+prompt, the match count and the highlighted choice. Do not parse
+the launching command or the contents of a preview.
+
+@node emacsvox-terminal-focus
+@section emacsvox-terminal-focus
+
+@anchor{emacsvox-eat-focus}
+
+Terminal focus and navigation feedback.
+
+@node emacsvox-terminal-git-patch
+@section emacsvox-terminal-git-patch
+
+@anchor{emacsvox-eat-patch}
+
+A staging question can repeat verbatim for every hunk. Pair the
+question at the cursor with its file and unified diff. Never send an
+answer. A local echo alone does not advance the interaction.
+
+@node emacsvox-terminal-gnu-screen
+@section emacsvox-terminal-gnu-screen
+
+@anchor{emacsvox-eat-gnu-screen}
+
+Interpret only the redacted display of a recognised Screen window.
+Interpret visible updates without sending input or querying a server.
+
+@node emacsvox-terminal-input
+@section emacsvox-terminal-input
+
+Coordinate input with the active application only after a successful send.
+The adapter handles physical keys, editing modes and access to draft text.
+
+@node emacsvox-terminal-interaction
+@section emacsvox-terminal-interaction
+
+@anchor{emacsvox-eat-interaction}
+See also @ref{emacsvox-terminal-registry}.
+
+Keep one owner for delivered multiplexer input and profile changes.
+Let the display readers propose controls before deciding which application
+can interpret a change or the next key.
+
+@node emacsvox-terminal-layout
+@section emacsvox-terminal-layout
+
+@anchor{emacsvox-eat-layout}
+See also @ref{emacsvox-terminal-area}, @ref{emacsvox-terminal-coverage}, @ref{emacsvox-terminal-navigation}.
+
+Locate the active view inside a multiplexer.  Keep the outer views
+for layout review and commands that target a different layer.
+
+@node emacsvox-terminal-lifecycle
+@section emacsvox-terminal-lifecycle
+
+@anchor{emacsvox-eat-lifecycle}
+
+Decide what can survive an application change from the supplied
+observations. Keep inputs read-only. Activity dispatches the readers
+and applies the decisions to the live terminal.
+
+@node emacsvox-terminal-marked-prompt
+@section emacsvox-terminal-marked-prompt
+
+@anchor{emacsvox-eat-marked-prompt}
+
+Keep prompt ranges out of command output even when the shell paints
+them across several updates.  Only announce a fresh prompt that was
+eligible when it started and when it ended.
+
+@node emacsvox-terminal-midnight-commander
+@section emacsvox-terminal-midnight-commander
+
+@anchor{emacsvox-eat-mc}
+
+A panel switch and a directory change both move the selection.
+Identify it from the visible panel, directory and entry. The cursor
+usually stays in the command field. Never look up files on this host.
+
+@node emacsvox-terminal-midnight-commander-dialogue
+@section emacsvox-terminal-midnight-commander-dialogue
+
+@anchor{emacsvox-eat-mc-dialogue}
+
+The panel selection can stay visible behind a question. Within a
+confirmed Midnight Commander display, use the frame around the cursor
+to find the focused control. Menus leave the cursor outside their
+frame, so follow the highlight shared by the menu title and item.
+
+@node emacsvox-terminal-mixer
+@section emacsvox-terminal-mixer
+
+@anchor{emacsvox-eat-mixer}
+
+Follow the selected control in a rendered mixer. Meter activity,
+neighbouring channels and the terminal cursor do not identify focus.
+Never query or change a sound device from the speech integration.
+
+@node emacsvox-terminal-mux
+@section emacsvox-terminal-mux
+
+@anchor{emacsvox-eat-mux}
+
+Interpret delivered keys and visible replies at the same level of
+a nested display.  The caller owns pending input, deadlines and
+presentation.  These operations never send keys or start a timer.
+
+@node emacsvox-terminal-nano
+@section emacsvox-terminal-nano
+
+@anchor{emacsvox-eat-nano}
+
+Associate delivered editing keys with evidence from the active view.
+Use the same comparisons and ordered feedback as the Vim reader.  Only
+the adapter consults a live clock or speaks the results.
+
+@node emacsvox-terminal-nano-display
+@section emacsvox-terminal-nano-display
+
+@anchor{emacsvox-eat-nano-display}
+
+Read the title, document, prompt and shortcut rows within the active
+terminal area.  A narrow title can lose the version and a wide display
+can hide the shortcuts.  Automatic detection needs independent clues.
+Explicit review also works from a retained snapshot.
+
+@node emacsvox-terminal-navigation
+@section emacsvox-terminal-navigation
+
+Compare the origin and destination of a move.  Describe the visible
+windows, panes and regions on request, with optional coordinates.
+
+@node emacsvox-terminal-output
+@section emacsvox-terminal-output
+
+@anchor{emacsvox-eat-output}
+
+Apply the same progress filter, group limits and omission notices to
+rendered output and replies inferred from visible rows.
+
+@node emacsvox-terminal-pager
+@section emacsvox-terminal-pager
+
+@anchor{emacsvox-eat-pager}
+
+Compare redacted views with the display at the key press.  The caller
+supplies the clock and owns the pending action and its deadline.
+
+@node emacsvox-terminal-paste
+@section emacsvox-terminal-paste
+
+@anchor{emacsvox-eat-paste}
+
+Compare the rendered echo with bounded fingerprints.  Keep clipboard
+text out of pending state and report the confirmed boundary to the
+output collector.  An unmatched reply stays available for speech.
+
+@node emacsvox-terminal-presentation
+@section emacsvox-terminal-presentation
+
+@anchor{emacsvox-eat-presentation}
+
+Terminal status and output presentation.
+
+@node emacsvox-terminal-process
+@section emacsvox-terminal-process
+
+Follow the process from initial setup to the last rendered row.
+A new generation invalidates pending actions, views and timer callbacks.
+
+@node emacsvox-terminal-process-viewer
+@section emacsvox-terminal-process-viewer
+
+@anchor{emacsvox-eat-htop}
+
+htop highlights one process. In top, scrolling changes the first
+visible process. Both tables can reorder on a timer. Read their
+displayed columns without querying processes on either host.
+
+@node emacsvox-terminal-program
+@section emacsvox-terminal-program
+
+@anchor{emacsvox-eat-program}
+
+Interpret evidence from the running program, the visible command and
+its shell.  Keep one bounded record for the active display.  A report
+can arrive on either side of a redraw.  Only the displayed question
+can supply its wording for automatic speech.
+
+@node emacsvox-terminal-progress
+@section emacsvox-terminal-progress
+
+@anchor{emacsvox-eat-progress}
+
+Follow a changing percentage or a bar through partial replacements.
+Report surviving row positions to the collector.  Trim old fill only
+when a confirmed edge distinguishes it from ordinary command output.
+
+@node emacsvox-terminal-prompt
+@section emacsvox-terminal-prompt
+
+@anchor{emacsvox-eat-prompt}
+
+Identify the caller and the visible part of an input row.  Inspect only
+redacted views.  Keep command delivery stricter than speech recognition.
+
+@node emacsvox-terminal-question
+@section emacsvox-terminal-question
+
+@anchor{emacsvox-eat-question}
+
+Use redacted rows and the cursor to recognise a request for input.
+The explanation and question each have their own reading limit.
+
+@node emacsvox-terminal-registry
+@section emacsvox-terminal-registry
+
+Reader entries name the callbacks that recognise a view and follow
+its controls.  Load an editor detector independently of its interpreter.
+The boundary tests check each callback and its owning library.
+
+@node emacsvox-terminal-render
+@section emacsvox-terminal-render
+
+Keep one owner for the output markers, soft wraps and unfinished row.
+Use observations from the adapter before scrollback can be trimmed.
+Only redacted, bounded results leave the collector.
+
+@node emacsvox-terminal-repl
+@section emacsvox-terminal-repl
+
+@anchor{emacsvox-eat-repl}
+
+A launch suggests a prompt family.  A visible prompt at the cursor
+confirms it.  Retain only the field and caller, leaving output,
+editing and speech preferences to the ordinary reply machinery.
+
+@node emacsvox-terminal-review
+@section emacsvox-terminal-review
+
+@anchor{emacsvox-eat-review}
+See also @ref{emacsvox-terminal-review-mode}, @ref{emacsvox-terminal-commands}.
+
+Read the current display or the retained view in a review buffer.
+The review mode supplies the frozen values when it creates a buffer.
+
+@subsection Emacsvox-Terminal-Review Commands
+
+@subsubsection emacsvox-eat-describe-layout
+@deffn {Command} emacsvox-eat-describe-layout  (&optional details)
+@table @kbd
+@item C-e q w
+@kindex C-e q w
+@end table
+
+@findex emacsvox-eat-describe-layout
+
+@format
+Describe visible tmux panes or GNU Screen regions in EAT or Ghostel.
+Identify the selected region, visible window numbers and names, and
+tmux zoom.  With prefix argument DETAILS, include one-based terminal
+rows and columns.  In frozen review describe the captured screen.
+
+(fn &optional DETAILS)
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-explain-speech
+@deffn {Command} emacsvox-eat-explain-speech
+@table @kbd
+@item C-e q e
+@kindex C-e q e
+@end table
+
+@findex emacsvox-eat-explain-speech
+
+@format
+Explain this terminal profile, active layout, interaction and last decision.
+Include recognised window numbers and positions.  Omit window names
+and application text.  A result selected for speech can still be
+interrupted before playback.  In frozen review use the captured decision.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-speak-active-area
+@deffn {Command} emacsvox-eat-speak-active-area
+@table @kbd
+@item C-e q b
+@kindex C-e q b
+@end table
+
+@findex emacsvox-eat-speak-active-area
+
+@format
+Read the current terminal pane, document, editor window or selected control.
+Exclude recognised status bars and previews.  If the bounds are uncertain,
+use row or frozen screen review.  In frozen review read the captured area.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-speak-completion-output
+@deffn {Command} emacsvox-eat-speak-completion-output
+@table @kbd
+@item C-e q c
+@kindex C-e q c
+@end table
+
+@findex emacsvox-eat-speak-completion-output
+
+@format
+Speak the latest retained terminal candidate or help-row presentation.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-speak-current-row
+@deffn {Command} emacsvox-eat-speak-current-row
+@table @kbd
+@item C-e q l
+@kindex C-e q l
+@end table
+
+@findex emacsvox-eat-speak-current-row
+
+@format
+Speak the terminal cursor row from the latest retained screen snapshot.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-speak-last-change
+@deffn {Command} emacsvox-eat-speak-last-change
+@table @kbd
+@item C-e q d
+@kindex C-e q d
+@end table
+
+@findex emacsvox-eat-speak-last-change
+
+@format
+Speak the most recent quiesced terminal change from retained state.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-speak-likely-focus
+@deffn {Command} emacsvox-eat-speak-likely-focus
+@table @kbd
+@item C-e q h
+@kindex C-e q h
+@end table
+
+@findex emacsvox-eat-speak-likely-focus
+
+@format
+Speak the latest conservative terminal focus inference for review.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-speak-prompt
+@deffn {Command} emacsvox-eat-speak-prompt
+@table @kbd
+@item C-e q p
+@kindex C-e q p
+@end table
+
+@findex emacsvox-eat-speak-prompt
+
+@format
+Read the most recently identified shell prompt.
+This explicit command works regardless of autospeak or prompt preference.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-speak-retained-metadata
+@deffn {Command} emacsvox-eat-speak-retained-metadata
+@table @kbd
+@item C-e q i
+@kindex C-e q i
+@end table
+
+@findex emacsvox-eat-speak-retained-metadata
+
+@format
+Speak the latest retained or explicitly frozen title/directory change.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-speak-retained-status
+@deffn {Command} emacsvox-eat-speak-retained-status
+@table @kbd
+@item C-e q t
+@kindex C-e q t
+@end table
+
+@findex emacsvox-eat-speak-retained-status
+
+@format
+Read the current program report or the last retained terminal status.
+In Ghostel this includes any message the program sent with its report.
+In frozen review read the status captured with that screen.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-speak-vim-selection
+@deffn {Command} emacsvox-eat-speak-vim-selection
+@table @kbd
+@item C-e q x
+@kindex C-e q x
+@end table
+
+@findex emacsvox-eat-speak-vim-selection
+
+@format
+Read the visible Vim selection in this terminal or frozen review.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-speak-visible-screen
+@deffn {Command} emacsvox-eat-speak-visible-screen
+@table @kbd
+@item C-e q s
+@kindex C-e q s
+@end table
+
+@findex emacsvox-eat-speak-visible-screen
+
+@format
+Speak a bounded frozen copy of the latest retained terminal screen.
+@end format
+@end deffn
+
+@node emacsvox-terminal-review-mode
+@section emacsvox-terminal-review-mode
+
+Copy a snapshot and its review data into a separate read-only buffer.
+Movement in this buffer never sends input to the terminal.
+
+@subsection Emacsvox-Terminal-Review-Mode Commands
+
+@subsubsection emacsvox-eat-review-goto-cursor
+@deffn {Command} emacsvox-eat-review-goto-cursor
+@findex emacsvox-eat-review-goto-cursor
+
+@format
+Return to the frozen screen’s captured terminal cursor row.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-review-goto-focus
+@deffn {Command} emacsvox-eat-review-goto-focus
+@findex emacsvox-eat-review-goto-focus
+
+@format
+Move to the frozen conservative focus row and speak it.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-review-mode
+@deffn {Command} emacsvox-eat-review-mode
+@findex emacsvox-eat-review-mode
+
+@format
+Review a frozen screen without sending input to EAT or Ghostel.
+
+The buffer is an explicit immutable copy.  n and p move by terminal row; SPC,
+RET, or period speaks the current row; C returns to the captured cursor; h
+moves to a retained likely focus; [ and ] move among selection-like styled
+regions without treating them as focus; x reads the captured Vim selection.
+c shows retained completion/help output; s returns to screen rows;
+a speaks the bounded current view; t and i
+speak frozen status and metadata; v and m control source-terminal feedback
+without sending terminal input; and q kills the content-bearing review buffer.
+
+In addition to any hooks its parent mode ‘special-mode’ might have
+run, this mode runs the hook ‘emacsvox-eat-review-mode-hook’, as the
+final or penultimate step during initialization.
+
+Key             Binding
+-------------------------------------------------------------------------------
+RET		emacsvox-eat-review-speak-current-line
+C-n		emacsvox-eat-review-next-line
+C-p		emacsvox-eat-review-previous-line
+SPC		emacsvox-eat-review-speak-current-line
+-		negative-argument
+.		emacsvox-eat-review-speak-current-line
+0 .. 9		digit-argument
+<		beginning-of-buffer
+>		end-of-buffer
+?		describe-mode
+C		emacsvox-eat-review-goto-cursor
+[		emacsvox-eat-review-previous-styled-region
+]		emacsvox-eat-review-next-styled-region
+a		emacsvox-eat-review-speak-view
+c		emacsvox-eat-review-show-completion
+g		revert-buffer
+h		emacsvox-eat-review-goto-focus
+i		emacsvox-eat-speak-retained-metadata
+m		emacsvox-eat-toggle-background-monitoring
+n		emacsvox-eat-review-next-line
+p		emacsvox-eat-review-previous-line
+q		emacsvox-eat-review-quit
+s		emacsvox-eat-review-show-screen
+t		emacsvox-eat-speak-retained-status
+v		emacsvox-eat-cycle-verbosity
+x		emacsvox-eat-speak-vim-selection
+DEL		scroll-down-command
+S-SPC		scroll-down-command
+<down>		emacsvox-eat-review-next-line
+<up>		emacsvox-eat-review-previous-line
+
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-review-next-line
+@deffn {Command} emacsvox-eat-review-next-line  (&optional count)
+@findex emacsvox-eat-review-next-line
+
+@format
+Move forward COUNT frozen terminal rows and speak the destination.
+
+(fn &optional COUNT)
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-review-next-styled-region
+@deffn {Command} emacsvox-eat-review-next-styled-region
+@findex emacsvox-eat-review-next-styled-region
+
+@format
+Move to and speak the next frozen selection-like styled region.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-review-previous-line
+@deffn {Command} emacsvox-eat-review-previous-line  (&optional count)
+@findex emacsvox-eat-review-previous-line
+
+@format
+Move backward COUNT frozen terminal rows and speak the destination.
+
+(fn &optional COUNT)
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-review-previous-styled-region
+@deffn {Command} emacsvox-eat-review-previous-styled-region
+@findex emacsvox-eat-review-previous-styled-region
+
+@format
+Move to and speak the previous frozen selection-like styled region.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-review-quit
+@deffn {Command} emacsvox-eat-review-quit
+@findex emacsvox-eat-review-quit
+
+@format
+Kill the content-bearing frozen terminal review and restore its prior window.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-review-screen
+@deffn {Command} emacsvox-eat-review-screen
+@table @kbd
+@item C-e q r
+@kindex C-e q r
+@end table
+
+@findex emacsvox-eat-review-screen
+
+@format
+Open a read-only review copied from the retained terminal screen.
+The command never captures mutable live terminal-buffer text.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-review-show-completion
+@deffn {Command} emacsvox-eat-review-show-completion
+@findex emacsvox-eat-review-show-completion
+
+@format
+Render and speak the frozen terminal candidate or help-row presentation.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-review-show-screen
+@deffn {Command} emacsvox-eat-review-show-screen
+@findex emacsvox-eat-review-show-screen
+
+@format
+Render the frozen terminal screen and move to its captured cursor row.
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-review-speak-current-line
+@deffn {Command} emacsvox-eat-review-speak-current-line  (&optional introduction replaceable-p)
+@findex emacsvox-eat-review-speak-current-line
+
+@format
+Speak the current frozen terminal row after optional INTRODUCTION.
+When REPLACEABLE-P is non-nil, interrupt an older row announcement from this
+review because only the newly reached row remains useful.
+
+(fn &optional INTRODUCTION REPLACEABLE-P)
+@end format
+@end deffn
+
+@subsubsection emacsvox-eat-review-speak-view
+@deffn {Command} emacsvox-eat-review-speak-view
+@findex emacsvox-eat-review-speak-view
+
+@format
+Speak a bounded overview of the current immutable review view.
+@end format
+@end deffn
+
+@node emacsvox-terminal-scheduler
+@section emacsvox-terminal-scheduler
+
+@anchor{emacsvox-eat-scheduler}
+
+Track changes from the first eligible display to the final redraw.
+Release the burst before delivering its results.  Keep unread output
+counts independent of requests about the selected display.
+
+@node emacsvox-terminal-session
+@section emacsvox-terminal-session
+
+@anchor{emacsvox-eat-session}
+
+Keep process identity and foreground checks available to input and
+output without loading the integration or installing hooks.
+
+@node emacsvox-terminal-settings
+@section emacsvox-terminal-settings
+
+Keep the existing Custom names so saved defaults apply to each adapter.
+Session controls are in emacsvox-terminal-commands.
+
+@subsection emacsvox-terminal-settings Options
+
+@defvar {User Option} emacsvox-eat-autospeak
+@verbatim
+Whether this terminal produces automatic foreground feedback.
+Only the selected terminal with keyboard focus speaks, while following its
+live cursor or editing line input.  Turning this off discards local pending
+feedback.  Speech already sent to Omnivox may finish.  Explicit reading, input
+feedback, verbosity, and background monitoring remain independent.
+@end verbatim
+
+Default Value:
+
+@verbatim
+t
+@end verbatim
+
+@end defvar
+
+@defvar {User Option} emacsvox-eat-monitor-background-output
+@verbatim
+Whether this terminal cues output received while it is unselected.
+Monitoring never speaks background terminal content or identity.  It plays a
+rate-limited cue for quiesced text changes and reports the unread burst count
+when the terminal is selected again.
+@end verbatim
+
+Default Value:
+
+@verbatim
+nil
+@end verbatim
+
+@end defvar
+
+@defvar {User Option} emacsvox-eat-progress-feedback
+@verbatim
+How often to read progress in this EAT or Ghostel terminal.
+With foreground speech at normal or verbose detail, ‘milestones’
+reads advances of ten percentage points and a final step to 100.
+Updates are at least 1.5 seconds apart.  ‘periodic’ reads changed
+percentages at the interval in ‘emacsvox-eat-progress-interval’.
+‘detailed’ reads changes up to twice a second.  ‘off’ leaves progress
+available for explicit review.  Questions and results are independent.
+@end verbatim
+
+Default Value:
+
+@verbatim
+milestones
+@end verbatim
+
+@end defvar
+
+@defvar {User Option} emacsvox-eat-progress-interval
+@verbatim
+Minimum seconds between percentage updates in Periodic mode.
+Only a new reading can trigger an update.  The first positive reading
+does not have to wait for this interval.
+@end verbatim
+
+Default Value:
+
+@verbatim
+5
+@end verbatim
+
+@end defvar
+
+@defvar {User Option} emacsvox-eat-prompt-feedback
+@verbatim
+Automatic feedback for recognised ready prompts in this terminal.
+Read the prompt (‘text’, the default), play a ready cue (‘earcon’) or
+stay silent (‘silent’).  This works at any verbosity with foreground
+speech on.  It covers shell integration, the same prompt after clear,
+and recognised Python and psql prompts.  Read prompt names the
+interpreter and includes the visible database name for psql.
+Inside a multiplexer, matching prompts need alternate-screen output.
+Requests for more input have their own feedback.
+@end verbatim
+
+Default Value:
+
+@verbatim
+text
+@end verbatim
+
+@end defvar
+
+@defvar {User Option} emacsvox-eat-running-output
+@verbatim
+How to read output while a command runs in this terminal.
+With foreground speech at normal or verbose detail, ‘groups’ reads
+short groups of completed lines.  ‘latest’ gives occasional updates
+from the newest line.  ‘all’ queues observed lines in order and can
+fall behind.  Large bursts have safety limits.  To control percentage
+updates use ‘emacsvox-eat-progress-feedback’.  In tmux and GNU
+Screen, enable output in a recognised window as well.  Prompt
+feedback is independent.
+@end verbatim
+
+Default Value:
+
+@verbatim
+groups
+@end verbatim
+
+@end defvar
+
+@defvar {User Option} emacsvox-eat-verbosity
+@verbatim
+Amount of automatic feedback in EAT and Ghostel.
+At ‘terse’, retain routine output and metadata for review but do not speak
+them automatically.  ‘normal’ speaks bounded command output and status, while
+‘verbose’ additionally announces bounded terminal title and directory changes
+and successful shell-command status when shell integration provides it.
+Failure, lifecycle, bell, paste, and completion feedback remains available at
+every level.  This option may be set buffer-locally for an individual
+terminal.
+@end verbatim
+
+Default Value:
+
+@verbatim
+normal
+@end verbatim
+
+@end defvar
+
+@node emacsvox-terminal-shell
+@section emacsvox-terminal-shell
+
+@anchor{emacsvox-eat-shell}
+
+Track the command, new complete rows and the prompt within one active
+view.  The coordinator supplies evidence about input and eligibility.
+
+@node emacsvox-terminal-snapshot
+@section emacsvox-terminal-snapshot
+
+@anchor{emacsvox-eat-screen}
+See also @ref{emacsvox-terminal-comparison}.
+
+Read redacted rows, attributes and metadata in a captured display.
+These operations have no dependency on a live terminal or a reader.
+
+@node emacsvox-terminal-tmux
+@section emacsvox-terminal-tmux
+
+@anchor{emacsvox-eat-tmux}
+
+Interpret a redacted display, including remote tmux sessions.  A
+control can cover the status line or obscure the current split.
+Keep its origin for orientation when the control closes.  Never send
+a key, query a server, or interpret the covered pane as a response.
+
+@node emacsvox-terminal-vim
+@section emacsvox-terminal-vim
+
+@anchor{emacsvox-eat-vim}
+
+Interpret delivered keys against a redacted terminal snapshot.
+The editor may run on another host or inside a terminal multiplexer.
+
+@node emacsvox-terminal-vim-display
+@section emacsvox-terminal-vim-display
+
+@anchor{emacsvox-eat-vim-display}
+
+Identify the active window, editor mode, prompt and selection in a
+redacted display.  Explicit review uses the same bounds as movement.
+
 @node emacsvox-tetris
 @section emacsvox-tetris
 
@@ -25372,10 +25405,9 @@ Trees and wrapped-row drafts must then be applied or saved in their parent.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -25416,10 +25448,9 @@ position retained after interruption reasonably close to audible playback.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 280
-
 @end verbatim
 
 @end defvar
@@ -25514,10 +25545,9 @@ move between sections in every style.  This setting applies globally.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 section-wrap
-
 @end verbatim
 
 @end defvar
@@ -25534,10 +25564,9 @@ This setting applies globally, including Magit, and does not change navigation.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 section-first
-
 @end verbatim
 
 @end defvar
@@ -25552,10 +25581,9 @@ infix controls keep their usual descriptions.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -25727,10 +25755,9 @@ with duplicates removed when saving as a list of string.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 ("aapl" "amzn" "goog" "meta" "msft" "nflx" "nvda")
-
 @end verbatim
 
 @end defvar
@@ -25806,10 +25833,9 @@ In either case, moving through the choices reads the sole match again.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -25882,10 +25908,9 @@ lists and their searches.  Speech uses the complete inventory.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -26510,10 +26535,9 @@ Set to T  if you want the buffer name to contain the applied filter.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -26890,10 +26914,9 @@ Feeds to use in Headline Ticker.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -27026,10 +27049,9 @@ automated speech checks, and sessions already in use keep their current buffer.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -27233,10 +27255,9 @@ take effect the next time the speech server is selected or restarted.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -27250,10 +27271,9 @@ take effect the next time the speech server is selected or restarted.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 0.0
-
 @end verbatim
 
 @end defvar
@@ -27267,10 +27287,9 @@ Changes take effect when the speech server is selected or restarted.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 0.65
-
 @end verbatim
 
 @end defvar
@@ -27278,16 +27297,17 @@ Default Value:
 @defvar {User Option} emacsvox-windows-speech-servers-directory
 @verbatim
 Directory containing native Windows speech server launchers.
+@end verbatim
 
+@verbatim
 Set this directly or set ‘EMACSVOX_WINDOWS_SPEECH_SERVERS’ in the
 environment.  The bundled Emacsvox server directory is the default.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "<emacsvox-root>/servers/"
-
 @end verbatim
 
 @end defvar
@@ -28818,10 +28838,9 @@ Set to T to automatically turn display black.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -28833,10 +28852,9 @@ This is just a text file, and we use grep to search it.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/.emacsvox/tel-dir"
-
 @end verbatim
 
 @end defvar
@@ -28847,10 +28865,9 @@ options to Command for running pdftotext.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "-layout"
-
 @end verbatim
 
 @end defvar
@@ -28861,10 +28878,9 @@ Project shells, a list of shell-name/initial-directory pairs.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -28875,10 +28891,9 @@ Name of remote workstation.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 ""
-
 @end verbatim
 
 @end defvar
@@ -28892,10 +28907,9 @@ bound to C-x @@ h C-t.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -29067,10 +29081,9 @@ Default speech rate for eSpeak.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 175
-
 @end verbatim
 
 @end defvar
@@ -29090,10 +29103,9 @@ Customize this to live on your local disk.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -29352,10 +29364,9 @@ Maps  API  key --- goto  https://code.google.com/apis/console to get one.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -29367,10 +29378,9 @@ coordinates via geocoding.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -29541,10 +29551,9 @@ Default speech rate for mac.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 225
-
 @end verbatim
 
 @end defvar
@@ -29670,10 +29679,9 @@ set to range, fr also matches fr-CA.  ON-MISSING is usual or pause.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -29685,10 +29693,9 @@ Nil uses the usual palette.  A buffer can override or inherit this default.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -29822,10 +29829,9 @@ Default speech rate.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 50
-
 @end verbatim
 
 @end defvar
@@ -30112,10 +30118,9 @@ Soundscape data directory.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "~/.boodler/Collection"
-
 @end verbatim
 
 @end defvar
@@ -30126,10 +30131,9 @@ Alsa sound device to use for soundscapes.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "default"
-
 @end verbatim
 
 @end defvar
@@ -30141,10 +30145,9 @@ Defaults specify alsa as the output and set master volume
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 ("-o" "pulse" "-m" "0.15")
-
 @end verbatim
 
 @end defvar
@@ -30495,10 +30498,9 @@ tones using SoX, e.g., for binaural beats.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 0
-
 @end verbatim
 
 @end defvar
@@ -30510,10 +30512,9 @@ binaural beat to another.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 5.0
-
 @end verbatim
 
 @end defvar
@@ -31163,10 +31164,9 @@ Use the capitalization tone editor to preview waveforms and envelopes.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (:pitch 1300 :duration 20 :volume 1.0 :shape (:waveform sine))
-
 @end verbatim
 
 @end defvar
@@ -31181,10 +31181,9 @@ Use the capitalization tone editor to preview waveforms and envelopes.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (:pitch 440 :duration 20 :volume 1.0 :shape (:waveform sine))
-
 @end verbatim
 
 @end defvar
@@ -31192,7 +31191,9 @@ Default Value:
 @defvar {User Option} emacsvox-capitalization-presentation
 @verbatim
 How enabled capitalization indication is presented.
+@end verbatim
 
+@verbatim
 ‘spoken’ says "cap" or "all caps".  ‘tone’ places a short tone at the
 capitalized boundary, and ‘spoken-tone’ combines both presentations.  ‘custom’
 publishes capitalization facts for personal aural rules without adding a
@@ -31202,10 +31203,9 @@ independently by ‘tts-split-caps’.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 tone
-
 @end verbatim
 
 @end defvar
@@ -31216,10 +31216,9 @@ Set this to your preferred cloud TTS server.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "cloud-outloud"
-
 @end verbatim
 
 @end defvar
@@ -31234,10 +31233,9 @@ Changes take effect when you restart speech with ‘tts-restart’.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 t
-
 @end verbatim
 
 @end defvar
@@ -31248,10 +31246,9 @@ Engine we use  for our local TTS  server.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 "outloud"
-
 @end verbatim
 
 @end defvar
@@ -31264,10 +31261,9 @@ Customize applies changes to subsequent audio.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 100
-
 @end verbatim
 
 @end defvar
@@ -31279,10 +31275,9 @@ Zero silences tones.  Customize applies changes to subsequent Omnivox audio.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 100
-
 @end verbatim
 
 @end defvar
@@ -31298,10 +31293,9 @@ device, make sure it exists first.  For SwiftMac, use ‘left’ or ‘right’.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 nil
-
 @end verbatim
 
 @end defvar
@@ -31315,10 +31309,9 @@ External sound players are unaffected.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 100
-
 @end verbatim
 
 @end defvar
@@ -31331,10 +31324,9 @@ Customize applies changes to subsequent audio.  Main output uses main settings.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 100
-
 @end verbatim
 
 @end defvar
@@ -31347,10 +31339,9 @@ Customize applies changes to subsequent audio.  Main output uses main settings.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 100
-
 @end verbatim
 
 @end defvar
@@ -31358,7 +31349,9 @@ Default Value:
 @defvar {User Option} tts-punctuation-mode-policy-alist
 @verbatim
 Automatic punctuation modes, ordered from specific to general.
+@end verbatim
 
+@verbatim
 Each entry maps a major mode to ‘all’, ‘some’, ‘none’, or
 (profile ID FALLBACK), with a named Omnivox profile string and built-in fallback.  The first entry
 for which ‘derived-mode-p’ succeeds supplies the buffer policy.  A buffer
@@ -31367,8 +31360,8 @@ matches, the default value of ‘tts-punctuation-mode’ is used.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 ((agent-shell-mode . all)
  (2048-mode . some)
  (eat-mode . all)
@@ -31398,7 +31391,6 @@ Default Value:
   all)
  (comint-mode . all)
  (text-mode . some))
-
 @end verbatim
 
 @end defvar
@@ -31409,10 +31401,9 @@ Value of lowest speech rate.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 50
-
 @end verbatim
 
 @end defvar
@@ -31423,10 +31414,9 @@ Speech rate step used by ‘tts-set-predefined-rate’.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 8
-
 @end verbatim
 
 @end defvar
@@ -31437,8 +31427,8 @@ Replacements for  characters.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 ((150 . "-")
  (9473 . "-")
  (9475 . "|")
@@ -31470,7 +31460,6 @@ Default Value:
  (64258 . "fl")
  (64259 . "ffi")
  (64260 . "Ffl"))
-
 @end verbatim
 
 @end defvar
@@ -31481,8 +31470,8 @@ Alist of character name transformation rules.
 @end verbatim
 
 Default Value:
-@verbatim
 
+@verbatim
 (("BOX DRAWING" lambda (_ignored) ".")
  ("^Mathematical Sans-Serif\\( small\\| capital\\)? letter \\(.*\\)$" lambda
   (s)
@@ -31496,7 +31485,6 @@ Default Value:
  ("^DEVANAGARI \\(sign\\|vowel sign\\|letter\\)? \\(.*\\)$" lambda
   (s)
   (match-string 2 s)))
-
 @end verbatim
 
 @end defvar
@@ -31510,10 +31498,9 @@ replace it with their supported character sets when they initialize.
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (ascii latin-iso8859-1)
-
 @end verbatim
 
 @end defvar
@@ -31580,10 +31567,9 @@ Settings for voice-animate-extra
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil 8 8 8)
-
 @end verbatim
 
 @end defvar
@@ -31594,10 +31580,9 @@ Settings for voice-animate-medium
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil 7 7 7)
-
 @end verbatim
 
 @end defvar
@@ -31608,10 +31593,9 @@ Settings for voice-animate
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil 6 6 6)
-
 @end verbatim
 
 @end defvar
@@ -31622,10 +31606,9 @@ Settings for voice-annotate
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil 4 0 4)
-
 @end verbatim
 
 @end defvar
@@ -31636,10 +31619,9 @@ Settings for voice-bolden-and-animate
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil 3 8 8 8)
-
 @end verbatim
 
 @end defvar
@@ -31650,10 +31632,9 @@ Settings for voice-bolden-extra
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil 1 nil 8)
-
 @end verbatim
 
 @end defvar
@@ -31664,10 +31645,9 @@ Settings for voice-bolden-medium
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil 2 nil 3)
-
 @end verbatim
 
 @end defvar
@@ -31678,10 +31658,9 @@ Settings for voice-bolden
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil 4 nil 6)
-
 @end verbatim
 
 @end defvar
@@ -31692,10 +31671,9 @@ Settings for voice-brighten-extra
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil nil 3 8)
-
 @end verbatim
 
 @end defvar
@@ -31706,10 +31684,9 @@ Settings for voice-brighten-medium
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil nil 4 7)
-
 @end verbatim
 
 @end defvar
@@ -31720,10 +31697,9 @@ Settings for voice-brighten
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil nil 5 6)
-
 @end verbatim
 
 @end defvar
@@ -31734,10 +31710,9 @@ Settings for voice-indent
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil 3 1 3)
-
 @end verbatim
 
 @end defvar
@@ -31748,10 +31723,9 @@ Settings for voice-lighten-extra
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil 9 nil 4)
-
 @end verbatim
 
 @end defvar
@@ -31762,10 +31736,9 @@ Settings for voice-lighten-medium
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil 7 nil 3)
-
 @end verbatim
 
 @end defvar
@@ -31776,10 +31749,9 @@ Settings for voice-lighten
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil 6 nil 2)
-
 @end verbatim
 
 @end defvar
@@ -31790,10 +31762,9 @@ Settings for voice-monotone-extra
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil 0 0)
-
 @end verbatim
 
 @end defvar
@@ -31804,10 +31775,9 @@ Settings for voice-monotone-medium
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil 1 2)
-
 @end verbatim
 
 @end defvar
@@ -31818,10 +31788,9 @@ Settings for voice-monotone
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil 2 4)
-
 @end verbatim
 
 @end defvar
@@ -31832,10 +31801,9 @@ Settings for voice-overlay-0
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil 8 nil nil nil nil)
-
 @end verbatim
 
 @end defvar
@@ -31846,10 +31814,9 @@ Settings for voice-overlay-1
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil 8 nil nil nil)
-
 @end verbatim
 
 @end defvar
@@ -31860,10 +31827,9 @@ Settings for voice-overlay-2
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil nil 8 nil nil)
-
 @end verbatim
 
 @end defvar
@@ -31874,10 +31840,9 @@ Settings for voice-overlay-3
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil nil nil 8 nil)
-
 @end verbatim
 
 @end defvar
@@ -31888,10 +31853,9 @@ Settings for voice-smoothen-extra
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil nil 0 2)
-
 @end verbatim
 
 @end defvar
@@ -31902,10 +31866,9 @@ Settings for voice-smoothen-medium
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil nil 2 4)
-
 @end verbatim
 
 @end defvar
@@ -31916,10 +31879,9 @@ Settings for voice-smoothen
 @end verbatim
 
 Default Value:
+
 @verbatim
-
 (nil nil nil 4 6)
-
 @end verbatim
 
 @end defvar
