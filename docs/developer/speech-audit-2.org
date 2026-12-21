@@ -48,13 +48,11 @@ The [[*Limits and acceptance][listening checks]] remain open.
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Check Query
    Replace and Ispell decisions under [[*Pasting a replacement][replacement prompts]] and
    [[*Ispell completion and message checks][spelling checks]]. Continue with structured documents,
-   communication and development tools. Review [[*Character ranges and indentation][filter saves]] and [[*Evil paste][Evil paste]].
-   Follow up
+   communication and development tools. Review [[*Evil paste][Evil paste]],
    [[*Reviewing recorded voices][Recent Feedback and recording]], [[*Editing repeated matches][editing repeated matches]],
-   [[*Templates, typing and keyboard macros][templates and macros]], [[*File choosers and Ebuku][file choosers]], [[*Browse Kill Ring][Browse Kill Ring]],
-   [[*Partly protected fields][widget Help]] and [[*Customize commands][Customize]]. Use disposable examples for
-   [[*EasyPG choices][EasyPG lists]]. The [[*Forms records and fields][Forms filter]] uses a separate read-only view.
-   Check [[*Archive members][Archive copy failures]] before replacing an existing file.
+   [[*Templates, typing and keyboard macros][templates and macros]], [[*File choosers and Ebuku][file choosers]] and
+   [[*Partly protected fields][widget Help]]. Use disposable examples for [[*EasyPG choices][EasyPG lists]].
+   Retest the [[*Archive members][Archive extraction guard]] after Emacs upgrades.
    Revisit the open choices for [[*Bookmark windows and prompts][bookmarks]], [[*Dired names and file operations][Dired]], [[*Editing a Dired listing][Wdired]],
    [[*Ibuffer names and copies][Ibuffer]] and [[*BS and Buffer Menu][BS and Buffer Menu]].
    In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], revisit [[*Embark results][Embark actions]], [[*Popup menus][Popup]],
@@ -676,11 +674,14 @@ summary together after stopping old speech. Check the field or
 button role, visibility, focus, module and the last of several fast
 moves. (=49c8891b0=, =cc968b3a4=, =418e5985a=, =90c57a5e9=)
 
-For an ordinary field, mask the marked part. Keep the whole group
-masked on parent review if it contains protected text. Use the
-widget button mapping for labels without losing emphasis or muting.
-At the end of a line, read the line at point in a multiline field
-and the field with the end cue in a single-line field.
+An ordinary field reads the visible words around an explicit
+mask. Parent review keeps the group masked if it contains protected
+text. Labels use the widget button mapping, including local overrides,
+without replacing emphasis or muting. In a multiline field, the end
+key reads the line at point. In a single-line field, it reads the
+field with one end cue. All 34 graphical tests passed on both Emacs
+versions and with compiled Emacs 31. (=c5d39f12d=)
+
 Check inline Help functions on Tab and a single reachable widget.
 
 ** Customize commands
@@ -702,12 +703,13 @@ Following the parent group can leave the child buffer current
 inside the command. Read the group in the selected window and
 skip the movement sound at the root. (=919055b8f=)
 
-On entry and Meta g, check the actual group heading, or the first
-option on a page without a group heading. Meta t should reach the
-first action row. Check Open on entry and the movement sound on
-each shortcut. Customize displays the Bookshare and Google API
-keys as editable text. Keep that display and protect their values
-in speech, Recent Feedback and diagnostics. Test only with dummy values.
+On entry and Meta g, Customize now selects the group heading or the
+first option on a page without a group. Meta t selects the first
+action row. Check Open on entry and movement on the shortcuts.
+The Bookshare and Google API keys remain editable on screen. Their
+values stay out of speech, Recent Feedback and diagnostics. Use
+dummy values to retest. All 13 graphical tests passed on both
+versions and compiled Emacs 31. (=b76e960d4=, =964e1a0f3=)
 
 ** Reviewing recorded voices
 
@@ -1417,11 +1419,13 @@ command now leaves text, point, mark and undo alone and says
 “Nothing pasted”. Check free text, replacements and long entries with
 the ordinary paste confirmation and limit. (=2a1b71ae0=)
 
-Check the same paste reading on =y= and =i= while staying in the list.
-On movement and search, read just the selected entry with the usual
-size limit. In one-line mode, treat a generated line break as a line
-break and keep literal text intact. Check “First entry”, “Last entry”
-and “No entries” without a selection cue.
+Return, =y= and =i= now read the actual insertion in the destination
+buffer, even if focus stays in the list. Movement and successful
+searches read the entry up to the usual paste limit. In one-line
+mode, generated line breaks are read as breaks and literal text
+stays intact. “First entry”, “Last entry” and “No entries” have no
+selection cue. All ten graphical tests passed on both Emacs versions
+and compiled Emacs 31. (=7682148ce=)
 
 ** Editing repeated matches
 
@@ -3575,17 +3579,27 @@ All 15 Archive and Tar checks passed in both graphical Emacs versions
 and compiled Emacs 31. Tar fixture preparation silences parser progress
 without silencing the command under test. (=a0cc6208b=)
 
-- Retest Archive copy with disposable files. In plain Emacs 30 and
-  31, =C= can overwrite a 13-byte target with an empty file if extraction
-  fails. Compare a working ZIP extractor with a missing program and a
-  program that exits with status 1. The last case also opened an empty
-  member on Return. Check each extractor's return contract before
-  changing behaviour. Avoid overwriting real files in these checks.
-- Decide how to report marking, unmarking, empty selections and
-  repeated field checks. Check display without selection and remote
-  archives. Decide how far an explicit mark on a listing alone should
-  follow a name into a different buffer. A normal fold in the listing
-  leaves the visible destination readable.
+In plain Emacs 30 and 31, =C= could replace a 13-byte destination
+with an empty file after a failed extraction. A nonzero ZIP exit
+also opened an empty member. The interactive guard stops before
+writing the failed member and leaves earlier copies intact. A failed
+ZIP visit stays in the listing. A successful empty file still opens.
+After an Emacs upgrade, repeat the copy and visit tests without the
+adapter on disposable files. Try a missing program, a nonzero exit
+and a failure after partial output. Retire the guard when the native
+commands handle all of them. (=1bafe917c=)
+
+Archive and Tar share Dired’s check for actual changes in the mark
+column. One sound accompanies the changed file or count, then the
+destination if you moved. Repeating a mark still reads the destination.
+Tar reports size, date and permissions on every request. The combined
+101 graphical tests passed on Emacs 30 and 31 and compiled Emacs 31.
+(=8192d5b2a=, =1223a38fa=)
+
+Check display without selection and remote archives. Decide how far
+an explicit mark on a listing alone should follow a name into a
+different buffer. A normal fold in the listing leaves the visible
+destination readable.
 
 ** Dired confirmations
 
@@ -4666,10 +4680,14 @@ cue. The dictionary and strategy choosers read their headings on
 entry. They used to announce a selection before one was made.
 Tests used synthetic server responses. (=eb9f87f70=, =90b2cd378=)
 
-For definitions, read the word and count. For suggestions, say
-“Word not found” and give the suggestion count. Check custom display
-functions, the history key and explicit confirmation of a chosen
-dictionary or strategy even with message speech off.
+Return confirms the chosen dictionary or strategy once even with
+message speech off. Direct lookups and links report the word and
+number of definitions. A custom display receives one definition.
+Suggestions give “Word not found” and a count without a hit sound.
+Back reads the restored line or the summary at the results heading.
+Explicit speech properties follow the word at point without carrying
+a source fold into the result. All eight tests passed on both Emacs
+versions and compiled Emacs 31. (=55969e6cf=, =ebdefcdcf=)
 
 ** SDCV lookups
 
@@ -4686,16 +4704,15 @@ Line movement keeps the selection cue for steps across wrapped rows.
 Checks included two local StarDict dictionaries and an asynchronous
 test process on both Emacs versions. (=debdc568d=, =4dee5f5fa=)
 
-Two simultaneous full lookups can mix results in one buffer.
-Keep only the latest output per destination. Let an older request
-finish quietly. Check the first dictionary and word on completion
-or “No definitions found” for an empty result. Pass each dictionary
-name and query as one argument, including spaces.
-
-SDCV’s optional external pronunciation receives the real word,
-including a protected one. The tests intercepted this separate
-audio path. Skip automatic pronunciation for explicitly protected
-queries, leaving the local lookup and display alone.
+Only the latest full lookup writes to its result buffer. Older
+requests finish quietly. Each dictionary name and search phrase
+stays together as one argument. A hit announces the first dictionary
+and word when the results arrive. An empty result says “No definitions
+found”. A failed program says “Dictionary lookup failed” without Done.
+Protected queries skip automatic external pronunciation. The local
+lookup and displayed results remain available. Ten graphical tests
+passed on Emacs 30 and 31 and compiled Emacs 31. (=e32574118=,
+=b89cad4e0=)
 
 ** Restarting speech during Query Replace
 

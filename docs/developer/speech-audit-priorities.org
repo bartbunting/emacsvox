@@ -7,8 +7,8 @@
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 21 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
 Work through these three groups first, in order.
 
-- [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Continue with [[*Questions, credentials and private fields][widgets and prompts]].
-  Revisit [[*Files, buffers and bookmarks][files, buffers and bookmarks]] for the outstanding decisions.
+- [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Continue with [[*Files, buffers and bookmarks][files, buffers and bookmarks]],
+  [[*Questions, credentials and private fields][EasyPG and widget Help]] and [[*Interruption, replay and engine support][interruption and replay]].
   Revisit the open [[*Completion and choice][completion choices]]. Check prompts, rapid
   repeats, interruptions and replay. Then cover editing, search,
   presentation rules, voices and sounds.
@@ -116,8 +116,8 @@ The [[file:speech-audit-2.org::*Bookmark windows and prompts][bookmark checks]] 
 The [[file:speech-audit-2.org::*Dired names and file operations][Dired checks]] cover refusals, filename voices and prompts.
 The [[file:speech-audit-2.org::*Editing a Dired listing][Wdired checks]] cover pending names, edits and completion.
 The [[file:speech-audit-2.org::*Preserving a Desktop buffer][Desktop check]] covers literal names and confirmation.
-The [[file:speech-audit-2.org::*Archive members][archive checks]] cover inspection, member identity and visits.
-Revisit failed ZIP copies before working with existing targets.
+The [[file:speech-audit-2.org::*Archive members][archive checks]] cover inspection, marks, visits and failed copies.
+Retest the extraction guard on disposable files after an Emacs upgrade.
 The [[file:speech-audit-2.org::*File choosers and Ebuku][file chooser checks]] cover FFAP, project files and Ebuku.
 Revisit browser handoffs, filtered results and bookmark copies.
 Compare the selected name with the object actually renamed, removed,
@@ -148,8 +148,8 @@ Recheck changes in =advice-input=, =advice-messages=,
 =speak-messages=, =widget=, =aural-history=, =aural-recent-feedback=.
 
 Recheck [[file:speech-audit-2.org::*Reviewing recorded voices][recorded voices and status]] in =aural-feedback-details=
-and =aural-recording=. Follow up the [[file:speech-audit-2.org::*Forms records and fields][Forms filter]], [[file:speech-audit-2.org::*EasyPG choices][EasyPG lists]], [[file:speech-audit-2.org::*Partly protected fields][widget Help]] and [[file:speech-audit-2.org::*Customize commands][Customize]], including
-the two explicitly sensitive settings.
+and =aural-recording=. Follow up [[file:speech-audit-2.org::*EasyPG choices][EasyPG lists]] and [[file:speech-audit-2.org::*Partly protected fields][widget Help]].
+The [[file:speech-audit-2.org::*Forms records and fields][Forms filter]] and [[file:speech-audit-2.org::*Customize commands][Customize]] have regression checks.
 
 ** Completion and choice
 
@@ -246,8 +246,8 @@ The match voice remained Bolden after two speech restarts on both
 Emacs versions. Listen with a speech engine. Review the follow-ups
 for [[file:speech-audit-2.org::*Ispell completion and message checks][spelling checks]] and [[file:speech-audit-2.org::*Occur listings][Occur listings]].
 
-Follow up [[file:speech-audit-2.org::*RE Builder][RE Builder]], [[file:speech-audit-2.org::*Ripgrep results][rg]], [[file:speech-audit-2.org::*Folding a file in Deadgrep][Deadgrep]],
-[[file:speech-audit-2.org::*Dictionary lookups][Dictionary]] and [[file:speech-audit-2.org::*SDCV lookups][SDCV]].
+Follow up [[file:speech-audit-2.org::*RE Builder][RE Builder]], [[file:speech-audit-2.org::*Ripgrep results][rg]] and [[file:speech-audit-2.org::*Folding a file in Deadgrep][Deadgrep]].
+Include [[file:speech-audit-2.org::*Dictionary lookups][Dictionary]] and [[file:speech-audit-2.org::*SDCV lookups][SDCV]] in listening checks.
 
 * 3. Other documents and communication
 
