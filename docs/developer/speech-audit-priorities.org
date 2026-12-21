@@ -8,7 +8,7 @@ Start with the [[file:speech-audit-2.org::*Restart checkpoint for 21 December 20
 Work through these three groups first, in order.
 
 - [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Continue with [[*Files, buffers and bookmarks][files, buffers and bookmarks]],
-  [[*Questions, credentials and private fields][EasyPG and widget Help]] and [[*Interruption, replay and engine support][interruption and replay]].
+  [[*Questions, credentials and private fields][widget Help]] and [[*Interruption, replay and engine support][interruption and replay]].
   Revisit the open [[*Completion and choice][completion choices]]. Check prompts, rapid
   repeats, interruptions and replay. Then cover editing, search,
   presentation rules, voices and sounds.
@@ -119,7 +119,7 @@ The [[file:speech-audit-2.org::*Preserving a Desktop buffer][Desktop check]] cov
 The [[file:speech-audit-2.org::*Archive members][archive checks]] cover inspection, marks, visits and failed copies.
 Retest the extraction guard on disposable files after an Emacs upgrade.
 The [[file:speech-audit-2.org::*File choosers and Ebuku][file chooser checks]] cover FFAP, project files and Ebuku.
-Revisit browser handoffs, filtered results and bookmark copies.
+Retest Ebuku’s first result on upgrade. Revisit FFAP browser handoffs.
 Compare the selected name with the object actually renamed, removed,
 opened or restored. Try declined confirmations, read-only buffers,
 missing files, duplicate names and empty lists. Include remote
@@ -147,8 +147,9 @@ deliberate review of folded text from a password mask.
 Recheck changes in =advice-input=, =advice-messages=,
 =speak-messages=, =widget=, =aural-history=, =aural-recent-feedback=.
 
-Recheck [[file:speech-audit-2.org::*Reviewing recorded voices][recorded voices and status]] in =aural-feedback-details=
-and =aural-recording=. Follow up [[file:speech-audit-2.org::*EasyPG choices][EasyPG lists]] and [[file:speech-audit-2.org::*Partly protected fields][widget Help]].
+The [[file:speech-audit-2.org::*Reviewing recorded voices][recorder and Feedback Details checks]] cover status, replay and
+Outline views. Retest [[file:speech-audit-2.org::*EasyPG choices][EasyPG’s list redraw]] after upgrades.
+Follow up [[file:speech-audit-2.org::*Partly protected fields][widget Help]].
 The [[file:speech-audit-2.org::*Forms records and fields][Forms filter]] and [[file:speech-audit-2.org::*Customize commands][Customize]] have regression checks.
 
 ** Completion and choice

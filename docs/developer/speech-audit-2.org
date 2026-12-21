@@ -49,12 +49,10 @@ The [[*Limits and acceptance][listening checks]] remain open.
    Replace and Ispell decisions under [[*Pasting a replacement][replacement prompts]] and
    [[*Ispell completion and message checks][spelling checks]]. Continue with structured documents,
    communication and development tools. Review [[*Evil paste][Evil paste]],
-   [[*Reviewing recorded voices][Recent Feedback and recording]], [[*Editing repeated matches][editing repeated matches]],
-   [[*Templates, typing and keyboard macros][templates and macros]], [[*File choosers and Ebuku][file choosers]] and
-   [[*Partly protected fields][widget Help]]. Use disposable examples for [[*EasyPG choices][EasyPG lists]].
-   Retest the [[*Archive members][Archive extraction guard]] after Emacs upgrades.
-   Revisit the open choices for [[*Bookmark windows and prompts][bookmarks]], [[*Dired names and file operations][Dired]], [[*Editing a Dired listing][Wdired]],
-   [[*Ibuffer names and copies][Ibuffer]] and [[*BS and Buffer Menu][BS and Buffer Menu]].
+   [[*Editing repeated matches][editing repeated matches]], [[*Templates, typing and keyboard macros][templates and macros]] and [[*Partly protected fields][widget Help]].
+   Retest the [[*Archive members][Archive extraction guard]], [[*EasyPG choices][EasyPG lists]] and [[*File choosers and Ebuku][Ebuku]] after upgrades.
+   Revisit [[*Bookmark windows and prompts][bookmarks]], [[*Ibuffer names and copies][Ibuffer]], [[*BS and Buffer Menu][BS and Buffer Menu]],
+   [[*Dired names and file operations][Dired]] and [[*Editing a Dired listing][Wdired]].
    In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], revisit [[*Embark results][Embark actions]], [[*Popup menus][Popup]],
    [[*Marginalia annotations][Marginalia]], [[*Helm decisions to revisit][Helm marks and actions]] and [[*Reading Consult choices and destinations][Consult previews]].
    Compare actual commands with speech plans, voices, sounds, queues
@@ -64,8 +62,9 @@ The [[*Limits and acceptance][listening checks]] remain open.
    Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]], [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the
    listening checks. Then work through the specialist tools.
 3. Reconcile the manual with the Vertico sole match setting, Shell,
-   EWW, EPUB, Markdown, Notmuch and spelling. Check the generated
-   reference. Run the full unit, integration, graphical and documentation
+   EWW, EPUB, Markdown, Notmuch and spelling. Include the
+   [[*Reviewing recorded voices][recorder status tip]] and check the generated reference.
+   Run the full unit, integration, graphical and documentation
    checks on the finished branch. Run the listening checks separately.
 
 The Emacs 31 unit run at =ee81a2c05= passed 6,207 tests and skipped
@@ -621,17 +620,21 @@ compiled Emacsvox on 31. (=f94958f54=)
 An immediate key could skip the question. Waiting could send a
 previous key description to speech and replay. Read the current prompt
 once when the chooser is ready. List entry and exit follow the actual
-view. Mark and unmark sounds follow actual changes, including a
-reversed command. The mail and file switches keep their own messages
-without reading the draft. (=0e243dd2e=, =5e7a0990d=, =22fed15a7=)
+view. (=0e243dd2e=, =5e7a0990d=, =22fed15a7=)
 
-In plain Emacs, open a list with three synthetic entries, mark the
-second and start another listing from the third. Earlier rows and
-marks can remain above the new results. Start explicit listings at
-the top so Emacs replaces the old rows. Retest on upgrade. Announce
-the change and affected row before the destination. Name each switch
-and give its resulting state with the on or off sound. Use invented
-entries throughout.
+On Emacs 30 and 31, mark the second of three invented entries.
+Start a public listing from the third row. Earlier marks and rows
+can survive. Two empty searches can also fail when Emacs tries to
+replace a legend with no following entry. Start each explicit list
+at the top and clear a lone legend before replacing it. Retest both
+cases without the adapter after an Emacs upgrade.
+
+Marking names the affected entry before the next row. A prefix
+reverses the action. Each actual change gets one Mark or Unmark
+sound. File and mail switches say which setting is on or off, even
+with message speech off. All nine tests passed graphically on both
+versions and with Emacs 31 byte-code. The tests substitute invented
+entries for the keyring. (=f26deaa10=)
 
 ** Masked widgets
 
@@ -732,15 +735,22 @@ masks on the corresponding log entry, including repeated notices.
 Read words displayed in the log even if they were folded elsewhere.
 Test identical public and protected entries. (=bdde63a7a=)
 
-Read the recording status on each explicit request, even with
-messages off. Opening =M-x= can itself use an armed recording.
-Compare a direct binding. In Details, match Outline’s local heading
-and state and its whole-buffer view with one Open or Close sound.
+An explicit recording status check speaks every time. Opening ~M-x~
+can itself consume an armed recording. Bind the [[file:speech-delivery-recording.org][status command]]
+directly to a key to check it while armed. Both lanes and both
+message settings passed on Emacs 30 and 31. (=f630efb13=)
 
-In Agent Shell, five Right presses at the end of input each stopped
-speech before the boundary message. At the end of the transcript
-they gave one message. Give each input boundary once per run of
-quick identical keys. Repeat after a pause or a different command.
+Feedback Details in Outline mode now says the heading and the local
+view on Tab. Shift Tab names the whole view even when the previous
+line disappears. Match Outline’s Open or Close sound once. All 58
+graphical checks passed on Emacs 30 and 31. (=2ea630189=)
+
+In Agent Shell a held arrow used to stop speech and repeat the input
+boundary at every step. Give one warning per run and repeat after a
+pause or another command. Real keystrokes in graphical Emacs 30 and
+31 covered both ends of the draft during streaming. The Emacs 31
+integration runs passed 1,445 tests and 37 graphical checks.
+(=129a8ca19=)
 
 ** Reading beside a protected value
 
@@ -3514,16 +3524,13 @@ gets Close. An edited name can refer to a different file or to
 nothing. Read the proposed spelling with the original entry's type.
 (=b0d2bcbdf=, =209eb6d4f=)
 
-Confirm a case or permission edit only when it changed the listing.
-Test zero, negative and repeated arguments. (=075611f73=)
-
-On both Emacs versions all 91 graphical tests passed. Batch ran
-71 Dired and 11 Wdired tests with nine display skips. Emacs 31
-also passed the graphical tests with rebuilt byte-code.
-
-Decide what to say after an unchanged edit and when clearing a
-name merely flags the file for deletion. Check mixed edits, failed
-renames, mouse permission changes and virtual listings.
+Unchanged case and permission edits stay quiet. Clearing a name
+can flag a file for deletion. Count only new flags and use Mark for
+flags alone. Keep rename, permission and failure results alongside
+the count. All 94 graphical tests passed on both Emacs versions
+and compiled Emacs 31. Batch ran 84 with ten display skips.
+Check mouse permission changes and virtual listings next.
+(=075611f73=, =14383f645=)
 
 ** File choosers and Ebuku
 
@@ -3535,25 +3542,29 @@ once. A failed search or external browser handoff should leave out
 the opening cue. All eleven graphical checks passed on Emacs 30
 and 31 and compiled Emacs 31. (=971e8b148=, =45e369c49=, =0a97843a4=)
 
-Decide whether to extend the same feedback to =find-file-at-point=,
-use the shared destination name and header, and repeat failed search
-messages on explicit requests. With plain FFAP on both versions,
-=ffap-read-only-other-tab= can leave a writable tab and signal a
-window error. A browser returning a status can make the source
-buffer read-only with =ffap-read-only=. Recheck upstream.
+=find-file-at-point=, its alias and Find File in Project share
+the destination name and distinct header. An explicit failed search
+repeats its explanation even with messages off. Twelve graphical
+checks passed on Emacs 30 and 31 and compiled Emacs 31. (=09f046320=)
 
-Ebuku could read a word from the previous URL or signal a missing
-function. Read the displayed result count and selected title together.
-Tie movement feedback to the result reached. Preserve marked words
-when copying, and omit a false success if a filter declines. All six
-graphical tests passed with Ebuku 20260712.308 on Emacs 30 and 31
-and compiled Emacs 31. The tests substitute local search results for
-the Buku process. (=a41d09dd8=, =b8002de1c=)
+With plain FFAP on both versions, =ffap-read-only-other-tab= can
+leave a writable tab and signal a window error. A browser returning
+a status can make the source buffer read-only with =ffap-read-only=.
+Recheck upstream.
 
-Recheck Return, =T=, =C= and =I= on the very first character of the
-first result. Plain Ebuku also fails there. Moving one character
-right worked. Settle the boundary, Show All and copy confirmations
-and whether refresh should keep exclusions.
+Ebuku announces the count actually listed and the selected title
+on Show All, search, recent bookmarks and refresh. Keep a saved
+exclusion on refresh. Say “No bookmarks” on an empty list and
+name the first or last bookmark when movement stops. Copy reads
+the saved value with its masks. A refusal says “Nothing copied”.
+(=a41d09dd8=, =b8002de1c=, =65741b12a=)
+
+On the first character of the first result, plain Ebuku can miss
+the bookmark. Try Return, ~T~, ~C~ and ~I~ there and one character
+to the right after upgrading. The adapter uses the same bookmark
+from either position without moving point. All eight tests passed
+with Ebuku 20260712.308 on graphical Emacs 30 and 31 and compiled
+Emacs 31. They substitute local results for the Buku process.
 
 ** Preserving a Desktop buffer
 
