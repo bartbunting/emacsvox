@@ -3,6 +3,7 @@
 (require 'cl-lib)
 (require 'ert)
 (require 'gud)
+(require 'emacsvox-test-speech)
 (load
  (expand-file-name "../lisp/integrations/emacsvox-gud.el"
                    (file-name-directory (or load-file-name buffer-file-name)))
@@ -11,7 +12,7 @@
 (ert-deftest emacsvox-gud-advice-is-directly-registered ()
   (should
    (advice-member-p
-    #'emacsvox--advice-gud-display-line-after
+    #'emacsvox-gud--displayed-line
     'gud-display-line))
   (dolist (target emacsvox-gud--command-targets)
     (should
@@ -44,14 +45,25 @@
         (fmakunbound 'gud-break)))))
 
 (ert-deftest emacsvox-gud-display-line-speaks-source-position ()
-  (with-temp-buffer
-    (insert "first\nsecond\n")
-    (let ((gud-overlay-arrow-position (copy-marker 7)) events)
-      (cl-letf (((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push icon events)))
-                ((symbol-function 'emacsvox-speak-line)
-                 (lambda () (push (line-number-at-pos) events))))
-        (emacsvox--advice-gud-display-line-after))
-      (should (equal (nreverse events) '(large-movement 2))))))
+  "A missing file must not sound like another stop on the last line."
+  (save-window-excursion
+    (with-temp-buffer
+      (insert "Orchard\nA " (propertize "Pear" 'secret t) " tree.\n")
+      (let ((source (current-buffer))
+            (gud-overlay-arrow-position nil)
+            (gud-highlight-current-line nil))
+        (with-temp-buffer
+          (let* ((gud-comint-buffer (current-buffer))
+                 (gud-find-file (lambda (path) (and (equal path "fruit.c") source)))
+                 (show (lambda (path)
+                         (emacsvox-test--command-output
+                          (lambda ()
+                            (interactive)
+                            (gud-display-line path 2))))))
+            (should-not (nth 1 (funcall show "missing.c")))
+            (dotimes (_ 2)
+              (emacsvox-test--check-live-only (funcall show "fruit.c") "Pear")
+              (should (eq (marker-buffer gud-overlay-arrow-position) source))
+              (should-not (nth 1 (funcall show "missing.c"))))))))))
 
 (provide 'emacsvox-gud-tests)

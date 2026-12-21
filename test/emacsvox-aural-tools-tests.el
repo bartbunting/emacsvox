@@ -217,6 +217,62 @@
     (with-current-buffer "*Emacsvox Aural*"
       (should (= (emacsvox-aural-inspection-call-in-source #'point) 1)))))
 
+(ert-deftest emacsvox-aural-tools-editor-and-help-keep-source-name-marks ()
+  "Read a buffer name live in the rule editor and Help and redact it in records."
+  (require 'emacsvox-test-speech)
+  (let ((speak (symbol-function 'tts-speak)))
+    (emacsvox-test--with-home-context
+      (setq emacsvox-aural-history-record-interface-presentations t)
+      (with-current-buffer source
+        (rename-buffer "Red Juniper.md" t)
+        (setq-local header-line-format (propertize "Juniper" 'secret t))
+        (setq-local emacsvox-aural-buffer-rules
+                    '((:id heading-voice :match (:role heading)
+                       :render (:content (:voice smoothen))))))
+      (let* ((name (format "*Aural Editor: buffer %s*" (buffer-name source)))
+             (other (generate-new-buffer name))
+             (editor (emacsvox-edit-aural-rules 'buffer nil source)))
+        (should-not (eq editor other))
+        (should (string-prefix-p name (buffer-name editor)))
+        (should-not (string-search "Juniper" (emacsvox-aural--feedback-buffer-name editor)))
+        (with-current-buffer editor
+          (goto-char (point-min))
+          (cl-letf (((symbol-function 'tts-speak) speak))
+            (dolist (key '(emacsvox-speak-line emacsvox-aural-editor--panel-speak))
+              (let ((out (emacsvox-test--command-output key)))
+                (should (string-search "Juniper" (car out)))
+                ;; The live plan references the editor buffer itself.
+                (dolist (record (cddr out))
+                  (should-not (string-search "Juniper" record))))))))
+      (emacsvox-aural-list-overrides source)
+      (with-current-buffer "*Aural Feedback Rules*"
+        (emacsvox-aural-overrides-describe))
+      (with-current-buffer (help-buffer)
+        (goto-char (point-min))
+        (search-forward "Red Juniper.md")
+        (cl-letf (((symbol-function 'tts-speak) speak))
+          (emacsvox-test--check-live-only
+           (emacsvox-test--command-output #'emacsvox-speak-line) "Juniper"))))))
+
+(ert-deftest emacsvox-aural-tools-lifetime-keeps-source-name-marks ()
+  "Keep source name marks in the confirmation of a buffer-local voice mapping."
+  (require 'emacsvox-test-speech)
+  (require 'emacsvox-aural-change-feedback)
+  (let ((speak (symbol-function 'tts-speak)))
+    (emacsvox-test--with-home-context
+      (setq emacsvox-aural-history-record-interface-presentations t)
+      (switch-to-buffer source)
+      (rename-buffer "Red Juniper.md" t)
+      (setq-local header-line-format (propertize "Juniper" 'secret t))
+      (put-text-property (point-min) (point-max) 'face 'font-lock-keyword-face)
+      (emacsvox-aural-change-feedback--remap-at-point)
+      (cl-letf (((symbol-function 'tts-speak) speak)
+                ((symbol-function 'completing-read)
+                 (lambda (&rest _) "Current buffer, until it is killed")))
+        (emacsvox-test--check-live-only
+         (emacsvox-test--command-output #'emacsvox-aural-change-feedback-lifetime)
+         "Juniper")))))
+
 (ert-deftest emacsvox-aural-tools-editor-reentry-keeps-buffer-owned-drafts ()
   "Reopening and renaming sources preserve separate buffer-scoped drafts."
   (emacsvox-test--with-home-context
@@ -3388,6 +3444,138 @@
       (emacsvox-aural-preview-message "Preview status"))
     (should-not observed)))
 
+(ert-deftest emacsvox-aural-overrides-preview-keeps-live-source-marks ()
+  "Preview an override against plain facts for marked and folded text."
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--with-aural-tools
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "Open " (propertize "Pears" 'secret t) " "
+                (propertize "Lime" 'personality 'inaudible) " Apple Jam")
+        (overlay-put (make-overlay (- (point) 3) (point)) 'invisible t)
+        (setq-local voice-lock-mode t)
+        (setq-local emacsvox-aural-module 'org)
+        (goto-char (point-min))
+        (put-text-property
+         (point-min) (point-max) emacsvox-aural-facts-property
+         (list :role 'heading :content
+               (buffer-substring-no-properties (point-min) (point-max))))
+        (setq-local emacsvox-aural-buffer-rules
+                    '((:id buffer-heading-voice
+                       :match (:role heading :module org)
+                       :render (:content (:voice smoothen)))))
+        (emacsvox-aural-list-overrides (current-buffer))
+        (with-current-buffer "*Aural Feedback Rules*"
+          (let ((out (emacsvox-test--command-output #'emacsvox-aural-overrides-preview)))
+            (emacsvox-test--check-live-only out "Pears")
+            (should (string-search "Apple" (nth 2 out)))
+            (should-not (string-search "Lime" (car out)))
+            (should-not (string-search "Jam" (car out)))))))))
+
+(ert-deftest emacsvox-aural-fragment-preview-keeps-live-source-boundaries ()
+  "Read visible words live, omit folds and mutes, and redact marked words."
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--with-aural-tools
+    (emacsvox-test--register-multiple-fragment-previews)
+    (with-temp-buffer
+      (insert "Open Pears " (propertize "Lime" 'personality 'inaudible) " Apple Jam")
+      (overlay-put (make-overlay 6 11) 'secret t)
+      (overlay-put (make-overlay (- (point) 3) (point)) 'invisible t)
+      (setq-local voice-lock-mode t)
+      (goto-char (point-min))
+      (setq emacsvox-aural-inspection-last-source-buffer (current-buffer))
+      (dolist (content (list nil (buffer-substring-no-properties 1 (point-max))
+                             (emacsvox-aural-source-substring 1 (point-max))))
+        (put-text-property
+         1 (point-max) emacsvox-aural-facts-property
+         (append '(:role heading :level 2) (and content (list :content content))))
+        (let ((out (emacsvox-test--command-output
+                    (lambda ()
+                      (interactive)
+                      (emacsvox-aural-feature-fragments-preview nil 'heading-earcons)))))
+          (emacsvox-test--check-live-only out "Pears")
+          (should (string-search "Apple" (nth 2 out)))
+          (should-not (string-search "Lime" (car out)))
+          (should-not (string-search "Jam" (car out)))))
+      (put-text-property 1 (point-max) 'personality 'inaudible)
+      (put-text-property 1 (point-max) emacsvox-aural-facts-property
+                         '(:role heading :level 2))
+      (let ((out (emacsvox-test--command-output
+                  (lambda ()
+                    (interactive)
+                    (emacsvox-aural-feature-fragments-preview nil 'heading-earcons)))))
+        (should-not (string-search "Example" (car out)))
+        (should-not (string-search "Apple" (car out))))
+      (should (equal (buffer-string) "Open Pears Lime Apple Jam")))))
+
+(ert-deftest emacsvox-aural-tools-rule-preview-respects-the-source-and-masks ()
+  "A plain label can come from a marked span. A concealed field stays masked."
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--with-aural-tools
+    (emacsvox-test--register-tools-scheme
+     'preview-test
+     '((:id heading-preview :match (:role heading)
+        :render (:before ((:id label :kind speech :text "Heading"))))))
+    (with-temp-buffer
+      (insert "Pears / " (propertize "Pears" 'secret t) " / "
+              (propertize "Pears" 'personality 'inaudible))
+      (setq-local voice-lock-mode t)
+      (cl-flet ((preview (position content)
+                  (goto-char position)
+                  (put-text-property 1 (point-max) emacsvox-aural-facts-property
+                                     (list :role 'heading :content content))
+                  (emacsvox-test--command-output
+                   (lambda () (interactive) (emacsvox-preview-aural-rule 'heading-preview)))))
+        (should (string-search "Pears" (nth 2 (preview 2 "Pears"))))
+        (emacsvox-test--check-live-only (preview 10 "Pears") "Pears")
+        (should-not (string-search "Pears" (car (preview 19 "Pears"))))
+        (setq-local voice-lock-mode nil)
+        (should (string-search "Pears" (car (preview 19 "Pears"))))
+        (let ((out (preview 1 (propertize "Lime" 'emacsvox-aural--password-source 'concealed))))
+          (should (string-search "hidden password" (car out)))
+          (should-not (string-search "Lime" (prin1-to-string out))))))))
+
+(ert-deftest emacsvox-aural-tools-source-examples-keep-voices-and-redaction ()
+  "Check a face example for remapping and a simulated Feedback Details replay."
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--with-aural-tools
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "Open " (propertize "Pears" 'secret t) " "
+                (propertize "Lime" 'personality 'inaudible) " Apple Jam")
+        (overlay-put (make-overlay (- (point) 3) (point)) 'invisible t)
+        (put-text-property 1 (point-max) 'face 'font-lock-keyword-face)
+        (goto-char 1)
+        (setq-local voice-lock-mode t)
+        (setq emacsvox-aural-inspection-last-source-buffer (current-buffer))
+        (let* ((input (emacsvox-aural-tools--remap-source-input nil 'voice))
+               (out (emacsvox-test--command-output
+                     (lambda ()
+                       (interactive)
+                       (emacsvox-aural-preview-play-plan (plist-get input :concrete))))))
+          (emacsvox-test--check-live-only out "Pears")
+          (should (string-search "Apple" (car out)))
+          (should-not (string-search "Lime" (car out)))
+          (should-not (string-search "Jam" (car out))))
+        (put-text-property 1 (point-max) emacsvox-aural-facts-property
+                           '(:role heading :level 2))
+        (let ((details
+               (emacsvox-aural-feedback-details-explain
+                (apply #'emacsvox-aural-explain
+                       (emacsvox-aural-explanation--read-explanation-input nil)))))
+          (unwind-protect
+              (with-current-buffer details
+                (let ((out (emacsvox-test--command-output
+                            #'emacsvox-aural-feedback-details-play)))
+                  (should (string-search "Apple" (car out)))
+                  (dolist (word '("Pears" "Lime" "Jam"))
+                    (should-not (string-search word (car out)))
+                    (should-not (string-search
+                                 word (prin1-to-string emacsvox-aural-feedback-details--record))))))
+            (kill-buffer details)))))))
+
 (ert-deftest emacsvox-aural-fragment-preview-prefers-live-source-context ()
   "Matching source facts and mode take precedence over simulated examples."
   (emacsvox-test--with-aural-tools
@@ -4395,6 +4583,89 @@
                     (should (eq (plist-get context :occasion) 'navigation))))
                 (should (equal emacsvox-aural-presentation-history (list record)))))))
       (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-aural-tools-retained-content-on-ordinary-lines ()
+  "Line review in each feedback view keeps deliberate emphasis and silence."
+  (require 'emacsvox-test-speech)
+  (require 'emacsvox-aural-change-feedback)
+  (let ((emacsvox-aural-history-record-interface-presentations nil)
+        (emacsvox-aural-presentation-history-limit 8)
+        (emacsvox-aural-ui--inhibit-opening-feedback t)
+        record)
+    (emacsvox-test--command-output
+     (lambda ()
+       (interactive)
+       (let ((voice-lock-mode t))
+         (emacsvox-aural-submit
+          (concat "Green " (propertize "Apples" 'personality 'voice-animate)
+                  " " (propertize "Limes" 'personality 'inaudible))
+          :module 'core :occasion 'continuous)
+         (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
+         (setq record (car emacsvox-aural-presentation-history)))))
+    (should record)
+    (cl-labels
+        ((read-at
+          (word)
+          (goto-char (point-min))
+          (should (search-forward word nil t))
+          (let* ((voice-lock-mode t)
+                 (emacsvox-aural-history-record-interface-presentations t)
+                 (out (emacsvox-test--command-output 'emacsvox-speak-line))
+                 (wire (car out))
+                 (plans (emacsvox-aural-presentation-record-effective-plans
+                         (car (read (nth 2 out))))))
+            (should-not (string-search "Limes" wire))
+            (when (equal word "Apples")
+              (should (string-search "Apples" wire))
+              (should
+               (cl-some
+                (lambda (plan)
+                  (let ((content (emacsvox-aural-concrete-plan-content plan)))
+                    (and (eq 'animate (emacsvox-aural-concrete-content-voice-request content))
+                         (equal "Apples" (emacsvox-aural-concrete-content-text content)))))
+                plans)))))
+         (review ()
+           (read-at "Apples")
+           (read-at "Limes")))
+      (with-temp-buffer
+        (emacsvox-aural-recent-feedback-mode)
+        (let ((emacsvox-aural-presentation-history (list record)))
+          (emacsvox-aural-recent-feedback-refresh))
+        (review))
+      (with-temp-buffer
+        (emacsvox-aural-feedback-details-mode)
+        (setq emacsvox-aural-feedback-details--record record
+              emacsvox-aural-feedback-details--expanded
+              (emacsvox-aural-feedback-details--groups record))
+        (emacsvox-aural-feedback-details--render)
+        (review))
+      (save-window-excursion
+        (let ((editor (emacsvox-aural-change-feedback record)))
+          (unwind-protect
+              (with-current-buffer editor (review))
+            (kill-buffer editor)))))))
+
+(ert-deftest emacsvox-aural-tools-fully-muted-feedback-keeps-its-label ()
+  "Keep deliberate muting separate from inspecting a suppression rule."
+  (require 'emacsvox-test-speech)
+  (dolist (voice '(inaudible default))
+    (let* ((emacsvox-aural-history-record-interface-presentations nil)
+           (emacsvox-aural-presentation-history-limit 8)
+           (content (emacsvox-aural--make-concrete-content
+                     :speak nil :voice-request voice :text "Limes"))
+           (plan (emacsvox-aural--make-concrete-plan
+                  :context (emacsvox-aural-capture-context 'core 'navigation)
+                  :facts '(:role field) :content content))
+           (emacsvox-aural-presentation-history nil))
+      (emacsvox-aural-record-presentation plan)
+      (with-temp-buffer
+        (emacsvox-aural-recent-feedback-mode)
+        (emacsvox-aural-recent-feedback-refresh)
+        (should (string-search "Limes" (buffer-string)))
+        (dolist (key '("." "SPC"))
+          (let ((wire (car (emacsvox-test--command-output (key-binding (kbd key))))))
+            (should (string-search "Content suppressed" wire))
+            (should (eq (eq voice 'default) (and (string-search "Limes" wire) t)))))))))
 
 (ert-deftest emacsvox-aural-tools-recent-feedback-one-review-per-entry ()
   "Recording interface speech keeps the reviewed object in a short history."

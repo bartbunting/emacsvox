@@ -8,6 +8,7 @@
 
 (require 'ert)
 (require 'speedbar)
+(require 'emacsvox-test-speech)
 
 (let ((module
        (expand-file-name
@@ -24,15 +25,15 @@
     (speedbar-edit-line :after emacsvox--advice-speedbar-edit-line-after)
     (speedbar-tag-find :after emacsvox--advice-speedbar-tag-find-after)
     (speedbar-find-file :after emacsvox--advice-speedbar-find-file-after)
-    (speedbar-expand-line :after emacsvox--advice-speedbar-expand-line-after)
-    (speedbar-contract-line :after
-                            emacsvox--advice-speedbar-contract-line-after)
+    (speedbar-expand-line :around emacsvox--advice-speedbar-expand-line-around)
+    (speedbar-contract-line :around
+                            emacsvox--advice-speedbar-contract-line-around)
     (speedbar-up-directory :around
                            emacsvox--advice-speedbar-up-directory-around)
-    (speedbar-restricted-next :after
-                              emacsvox--advice-speedbar-restricted-next-after)
-    (speedbar-restricted-prev :after
-                              emacsvox--advice-speedbar-restricted-prev-after)
+    (speedbar-restricted-next :around
+                              emacsvox--advice-speedbar-restricted-next-around)
+    (speedbar-restricted-prev :around
+                              emacsvox--advice-speedbar-restricted-prev-around)
     (speedbar-make-button :after
                           emacsvox--advice-speedbar-make-button-after))
   "Current Emacs 31 Speedbar targets and their direct native advice.")
@@ -48,36 +49,29 @@
 
 (ert-deftest emacsvox-speedbar-navigation-calls-original-once ()
   "Speedbar movement speaks after exactly one original call."
-  (let ((ems--interactive-fn-name 'speedbar-next)
-        (calls 0)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speedbar-speak-line)
-               (lambda () (push 'line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (should
-       (eq
-        'result
-        (emacsvox--advice-speedbar-next-around
-         (lambda (arg)
-           (setq calls (1+ calls))
-           (push (list 'original arg emacsvox-speak-messages) events)
-           'result)
-         3))))
-    (should (= calls 1))
-    (should
-     (equal
-      (nreverse events)
-      '((original 3 nil) line (icon select-object))))))
+  (with-temp-buffer
+    (insert "One\nTwo\nThree\nFour")
+    (goto-char (point-min))
+    (let ((ems--interactive-fn-name 'speedbar-next)
+          events)
+      (cl-letf (((symbol-function 'emacsvox-speedbar--read-row)
+                 (lambda (icon) (push (list icon (line-number-at-pos)) events))))
+        (should
+         (eq 'result
+             (emacsvox--advice-speedbar-next-around
+              (lambda (arg)
+                (push (list 'original arg emacsvox-speak-messages) events)
+                (forward-line arg)
+                'result)
+              3))))
+      (should (equal (nreverse events) '((original 3 nil) (select-object 4)))))))
 
 (ert-deftest emacsvox-speedbar-programmatic-navigation-runs-once ()
   "Programmatic Speedbar movement is quiet and calls the original once."
   (let ((calls 0)
         events)
-    (cl-letf (((symbol-function 'emacsvox-speedbar-speak-line)
-               (lambda () (push 'line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
+    (cl-letf (((symbol-function 'emacsvox-speedbar--read-row)
+               (lambda (icon) (push icon events))))
       (should
        (eq
         'result
@@ -92,71 +86,107 @@
 
 (ert-deftest emacsvox-speedbar-up-directory-calls-original-once ()
   "Directory movement preserves one original call and feedback order."
-  (let ((ems--interactive-fn-name 'speedbar-up-directory)
-        (calls 0)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speedbar-speak-line)
-               (lambda () (push 'line events))))
-      (should
-       (eq
-        'result
-        (emacsvox--advice-speedbar-up-directory-around
-         (lambda ()
-           (setq calls (1+ calls))
-           (push 'original events)
-           'result)))))
-    (should (= calls 1))
-    (should
-     (equal
-      (nreverse events)
-      '(original (icon large-movement) line)))))
+  (with-temp-buffer
+    (let ((ems--interactive-fn-name 'speedbar-up-directory)
+          events)
+      (cl-letf (((symbol-function 'emacsvox-speedbar--read-row)
+                 (lambda (icon) (push icon events))))
+        (should
+         (eq 'result
+             (emacsvox--advice-speedbar-up-directory-around
+              (lambda ()
+                (push 'original events)
+                (setq default-directory (expand-file-name "Garden/"))
+                'result)))))
+      (should (equal (nreverse events) '(original large-movement))))))
 
 (ert-deftest emacsvox-speedbar-close-uses-current-dframe-command ()
   "Current Dframe close feedback is limited to a Speedbar invocation."
-  (let ((major-mode 'speedbar-mode)
-        (ems--interactive-fn-name 'dframe-close-frame)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'mode-line events))))
-      (should
-       (eq
-        'result
-        (emacsvox--advice-dframe-close-frame-around
-         (lambda ()
-           (push 'original events)
-           (setq major-mode 'fundamental-mode)
-           'result)))))
-    (should
-     (equal
-      (nreverse events)
-      '(original (icon close-object) mode-line)))))
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((return (current-buffer)) events)
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (speedbar-mode)
+          (cl-letf (((symbol-function 'emacsvox-speak--destination)
+                     (lambda (icon &optional _) (push (list icon (window-buffer)) events))))
+            (let ((dframe-controlled nil))
+              (call-interactively #'dframe-close-frame)
+              (should-not events))
+            (let ((dframe-controlled (lambda (_arg) (switch-to-buffer return))))
+              (call-interactively #'dframe-close-frame))
+            (should (equal events (list (list 'close-object return))))))))))
 
-(ert-deftest emacsvox-speedbar-feedback-is-target-aware ()
-  "Only feedback for the matching Speedbar command is emitted."
-  (let ((ems--interactive-fn-name 'speedbar-contract-line)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speedbar-speak-line)
-               (lambda () (push 'line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-speedbar-expand-line-after)
-      (emacsvox--advice-speedbar-contract-line-after))
-    (should
-     (equal
-      (nreverse events)
-      '(line (icon close-object))))))
+(ert-deftest emacsvox-speedbar-expansion-cues-follow-the-result ()
+  "Native expansion and keyboard clicks cue a changed indicator once."
+  (with-temp-buffer
+    (speedbar-mode)
+    (let ((speedbar-use-images nil)
+          (inhibit-read-only t)
+          (voice-lock-mode t))
+      (speedbar-make-tag-line
+       'angle ?+
+       (lambda (text &rest _)
+         (speedbar-change-expand-button-char (if (string-search "+" text) ?- ?+)))
+       nil (concat (propertize "Pear" 'secret t) " "
+                   (propertize "Plum" 'personality 'inaudible))
+       nil nil 'speedbar-directory-face 0)
+      (goto-char (point-min))
+      (pcase-dolist (`(,command ,cue)
+                     '((speedbar-expand-line "open-object")
+                       (speedbar-expand-line nil)
+                       (speedbar-contract-line "close-object")
+                       (speedbar-contract-line nil)
+                       (emacsvox-speedbar-click "open-object")
+                       (emacsvox-speedbar-click "close-object")))
+        (let* ((out (emacsvox-test--command-output command))
+               (wire (car out)))
+          (emacsvox-test--check-live-only out "Pear")
+          (should-not (string-search "Plum" wire))
+          (dolist (sound '("open-object" "close-object"))
+            (let ((pos (string-search sound wire)))
+              (if (equal cue sound)
+                  (should (and pos (< pos (string-search "Pear" wire))))
+                (should-not pos)))))))))
+
+(ert-deftest emacsvox-speedbar-click-keeps-tag-position-and-reading ()
+  "A tag handler owns its destination even at the very end of a buffer."
+  (save-window-excursion
+    (with-temp-buffer
+      (insert "Final line")
+      (let ((dest (current-buffer)))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (speedbar-mode)
+          (let ((inhibit-read-only t))
+            (insert "Heading\n")
+            (speedbar-make-tag-line
+             'statictag ?> nil nil "Tag"
+             (lambda (&rest _)
+               (switch-to-buffer dest)
+               (goto-char (point-max))
+               (emacsvox-speak-line))
+             nil 'speedbar-tag-face 1))
+          (goto-char 1)
+          (let ((emacsvox-speak-messages nil))
+            (emacsvox-test--command-output #'emacsvox-speedbar-click)
+            (should (eq (window-buffer) (current-buffer)))
+            (should (= (point) 1)))
+          (forward-line 1)
+          (let ((wire (car (emacsvox-test--command-output #'emacsvox-speedbar-click))))
+            (should (eq dest (window-buffer)))
+            (should (= (window-point) (with-current-buffer dest (point-max))))
+            (should (= 1 (cl-count-if (lambda (line) (string-search "Final" line))
+                                      (split-string wire "\n"))))))))))
 
 (ert-deftest emacsvox-speedbar-button-uses-native-arguments ()
   "Button voiceification uses the explicit START, END, and FACE arguments."
   (with-temp-buffer
-    (insert "button")
+    (insert "button" (propertize "label" 'personality 'voice-animate))
     (let ((emacsvox-speedbar-file-personality 'file-voice))
       (emacsvox--advice-speedbar-make-button-after
        (point-min) (point-max) 'speedbar-file-face nil nil nil)
+      (should (eq 'voice-animate (get-text-property 8 'personality)))
       (should
        (eq
         (get-text-property (point-min) 'personality)
@@ -171,7 +201,8 @@
     (goto-char (point-min))
     (let (spoken)
       (cl-letf (((symbol-function 'tts-speak) (lambda (text) (setq spoken text)))
-                ((symbol-function 'emacsvox-icon) #'ignore))
+                ((symbol-function 'emacsvox-aural--submit-passage)
+                 (lambda (text &optional _icon) (setq spoken text))))
         (emacsvox-speedbar-speak-line)
         (should (string-match-p (regexp-quote "[-] Root") spoken))
         (should-not (string-match-p "0:" spoken))

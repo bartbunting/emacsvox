@@ -82,13 +82,17 @@ message area.  You can use command
 
 (defun emacsvox-notifications-truncate ()
   "Trim notifications cache."
-  (with-current-buffer emacsvox-notifications-buffer
-    (let ((lines (count-lines (point-min) (point-max)))
-          (inhibit-read-only t))
-      (when (> lines emacsvox-notifications-max)
-        (goto-char (point-min))
-        (forward-line (- lines emacsvox-notifications-max))
-        (delete-region (point-min) (point))))))
+  (when (buffer-live-p emacsvox-notifications-buffer)
+    (with-current-buffer emacsvox-notifications-buffer
+      (save-excursion
+        (save-restriction
+          (widen)
+          (let ((lines (count-lines (point-min) (point-max)))
+                (inhibit-read-only t))
+            (when (> lines emacsvox-notifications-max)
+              (goto-char (point-min))
+              (forward-line (- lines emacsvox-notifications-max))
+              (delete-region (point-min) (point)))))))))
 
 (defun emacsvox-log-notification (text)
   "Log a notification in our notifications buffer."
@@ -98,8 +102,14 @@ message area.  You can use command
   (let ((copy (emacsvox-aural--replay-copy text))
         (inhibit-read-only t))
     (with-current-buffer emacsvox-notifications-buffer
-      (goto-char (point-max))
-      (insert (format "%s\n" copy)))))
+      (save-restriction
+        (widen)
+        ;; Follow new arrivals only when already at the end of the log.
+        (let ((following (eobp)))
+          (save-excursion
+            (goto-char (point-max))
+            (insert (format "%s\n" copy)))
+          (when following (goto-char (point-max))))))))
 
 ;;;    quieten messages
 
@@ -120,20 +130,24 @@ message area.  You can use command
 During a multiple-choice question, include its full explanation and
 choices.  Otherwise read the last Messages line, or the cached message
 with prefix FROM-MESSAGE-CACHE.  Interactive use also copies the text
-to the kill ring."
+to the kill ring.  A visible Messages line keeps its redaction marks
+on copy.  A cached repeat copies only what was retained."
   (interactive "P")
   (let* ((choice (and (fboundp 'emacsvox--choice-text) (emacsvox--choice-text)))
          (text (or choice (and from-message-cache emacsvox-last-message))))
     (cond
+     (choice
+      (emacsvox--speak-choice (emacsvox-aural--replay-copy text t))
+      (setq text (emacsvox-aural--replay-copy text)))
      (text
       (setq text (emacsvox-aural--replay-copy text))
-      (if choice (emacsvox--speak-choice text) (tts-speak text)))
+      (tts-speak text))
      ((not from-message-cache)
       (with-current-buffer (messages-buffer)
         (save-excursion
           (goto-char (point-max))
           (skip-syntax-backward " >")
-          (setq text (emacsvox-aural--replay-copy (ems--this-line)))
+          (setq text (emacsvox-aural--replay-copy (ems--this-line) t))
           (emacsvox-speak-line)))))
     (when (and text (called-interactively-p 'interactive))
       (kill-new text))))
@@ -182,7 +196,7 @@ For example, a quoted argument can print even at length one."
   (cond
    ((and (stringp result) (string-empty-p result)) "Empty string")
    ((stringp result)
-    (let ((text (emacsvox-aural--replay-copy result)))
+    (let ((text (emacsvox-aural--replay-copy result t)))
       ;; Only count visible, audible whitespace.  A fold can leave
       ;; an empty string or a few spaces around the omitted text.
       (if (and (equal text result)
@@ -191,8 +205,11 @@ For example, a quoted argument can print even at length one."
                         while pos
                         never (emacsvox-aural-voice-inaudible-p
                                (emacsvox-aural--string-style text pos))))
-          (format "Whitespace, %d character%s"
-                  (length text) (if (= 1 (length text)) "" "s"))
+          (let ((count (format "Whitespace, %d character%s"
+                               (length text) (if (= 1 (length text)) "" "s"))))
+            (if (emacsvox-aural--marked-string-p text)
+                (propertize count 'emacsvox-aural--password-source 'hidden)
+              count))
         text)))
    (t
     (pcase-let* ((`(,_ ,full ,limit) (eval-expression-get-print-arguments current-prefix-arg))
@@ -201,7 +218,9 @@ For example, a quoted argument can print even at length one."
                  (eval-expression-print-maximum-character limit))
       ;; Formatting a collection strips protection from its members.
       (if (emacsvox-aural--private-printed-value-p result t)
-          (or (emacsvox--eval-public-abbreviation result t) "hidden text")
+          (or (emacsvox--eval-public-abbreviation result t)
+              (propertize (format "%s" result) 'emacsvox-aural--password-source
+                          (emacsvox-aural--printed-mask result t)))
         (concat (format "%s" result)
                 ;; Keep ordinary numbers brief.  A prefix can request the
                 ;; extra representations and raise the character limit.

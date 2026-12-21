@@ -44,8 +44,49 @@
 
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
-(defun emacsvox-ibuffer--present-row (&optional icon phase)
-  "Read the printed row and its optional ICON in PHASE as one transaction."
+(declare-function emacsvox--protect-buffer-name "emacsvox-advice-input")
+
+(defun emacsvox-ibuffer--name (buffer label &optional file)
+  "Keep BUFFER's title marks on its printed LABEL before clipping.
+For a FILE label, match the final component and leave the directory alone."
+  (when (and (buffer-live-p buffer) (fboundp 'emacsvox--protect-buffer-name))
+    (let* ((name (buffer-name buffer))
+           (source (emacsvox--protect-buffer-name name)))
+      (unless (eq source name)
+        ;; The standard name column prints a newline as ^J.
+        (let ((display (if file source (string-replace "\n" "^J" source))))
+          (when (equal display (if file (file-name-nondirectory label) label))
+            (let ((offset (- (length label) (length display))))
+              (setq label (copy-sequence label))
+              (pcase-dolist (`(,start ,end ,props) (object-intervals display))
+                (when-let* ((kind (plist-get props 'emacsvox-aural--password-source)))
+                  (put-text-property (+ offset start) (+ offset end)
+                                     'emacsvox-aural--password-source kind label)))))))))
+  label)
+
+(defun emacsvox-ibuffer--filename-column (original buffer mark)
+  "Retain marks before Ibuffer clips the filename column for BUFFER and MARK."
+  (emacsvox-ibuffer--name buffer (funcall original buffer mark) t))
+
+(advice-add 'ibuffer-make-column-filename :around
+            #'emacsvox-ibuffer--filename-column '((name . emacsvox)))
+
+(defun emacsvox-ibuffer--compile-format (original format)
+  "Have ORIGINAL keep title masks when compiling the name column of FORMAT.
+Ibuffer inlines the column expression in each formatter.  The formatter
+can then shorten the printed name from either end."
+  (if-let* ((entry (assq 'ibuffer-make-column-name ibuffer-inline-columns)))
+      (let ((ibuffer-inline-columns
+             (cons `(ibuffer-make-column-name (emacsvox-ibuffer--name buffer ,(cadr entry)))
+                   ibuffer-inline-columns)))
+        (funcall original format))
+    (funcall original format)))
+
+(advice-add 'ibuffer-compile-format :around #'emacsvox-ibuffer--compile-format
+            '((name . emacsvox)))
+
+(defun emacsvox-ibuffer--present-row (&optional icon phase lead-in)
+  "Read LEAD-IN and the printed row with optional ICON in PHASE."
   (let* ((buffer (ibuffer-current-buffer))
          (emacsvox-aural-submission-module 'ibuffer)
          (emacsvox-aural-submission-occasion 'navigation)
@@ -53,7 +94,8 @@
           (when (buffer-live-p buffer)
             (emacsvox-aural--buffer-entry-facts buffer))))
     (emacsvox-speak--present-physical-line
-     nil (when icon (list (emacsvox-aural-compatibility-icon icon phase))))))
+     nil (when icon (list (emacsvox-aural-compatibility-icon icon phase)))
+     nil nil lead-in)))
 
 (defun emacsvox-ibuffer-speak-buffer-line ()
   "Speak information about this buffer"
@@ -195,44 +237,124 @@
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
-(defun emacsvox--advice-ibuffer-do-save-after (&rest _)
-  "Report interactively saving marked buffers."
-  (when (ems-interactive-p 'ibuffer-do-save)
-    (message "Saving marked buffers.")
-    (emacsvox-icon 'save-object)))
+(defvar emacsvox--batch-save-observer)
+(defvar emacsvox--message-presenter)
 
-(advice-add
- 'ibuffer-do-save :after #'emacsvox--advice-ibuffer-do-save-after
- '((name . emacsvox)))
+(defun emacsvox--advice-ibuffer-do-save-around (original &rest arguments)
+  "Count completed saves when ORIGINAL processes ARGUMENTS.
+Ibuffer includes unchanged buffers in its final message.  A save hook
+may also modify a buffer again immediately after the write."
+  (if (not (ems-interactive-p 'ibuffer-do-save))
+      (apply original arguments)
+    (let* ((source (current-buffer))
+           (targets (or (ibuffer-get-marked-buffers) (list (ibuffer-current-buffer))))
+           saved
+           (emacsvox--batch-save-observer
+            (lambda ()
+              (when (memq (current-buffer) targets)
+                (cl-pushnew (current-buffer) saved))))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args text)
+              (or (and (eq source (current-buffer))
+                       (equal (car args) "Operation finished; saved %s %s"))
+                  (and outer (funcall outer args text))))))
+      (prog1 (apply original arguments)
+        (emacsvox-aural-submit-notification
+         (if saved
+             (format "Saved %d %s" (length saved) (if (cdr saved) "buffers" "buffer"))
+           "No buffers saved")
+         :module 'ibuffer :occasion 'state-change
+         :facts (and saved '(:events (operation-completed)))
+         :compatibility-actions
+         (and saved (list (emacsvox-aural-compatibility-icon 'save-object))))))))
 
-(cl-loop
- for (target icon) in
- '((ibuffer-mark-forward mark-object)
-   (ibuffer-mark-for-delete mark-object)
-   (ibuffer-mark-for-delete-backwards mark-object)
-   (ibuffer-unmark-forward deselect-object)
-   (ibuffer-unmark-backward deselect-object)
-   (ibuffer-unmark-all deselect-object))
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactively changing an Ibuffer mark."
-       (when (ems-interactive-p ',target)
-         (emacsvox-ibuffer--present-row ',icon)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(advice-add 'ibuffer-do-save :around #'emacsvox--advice-ibuffer-do-save-around
+            '((name . emacsvox)))
 
-(defun emacsvox--advice-ibuffer-toggle-marks-after (&rest _)
-  "Cue after interactively toggling Ibuffer marks."
-  (when (ems-interactive-p 'ibuffer-toggle-marks)
-    (emacsvox-icon 'select-object)))
+(defconst emacsvox-ibuffer--mark-commands
+  '(ibuffer-mark-forward ibuffer-unmark-forward ibuffer-unmark-backward
+    ibuffer-mark-for-delete ibuffer-mark-for-delete-backwards
+    ibuffer-unmark-all ibuffer-unmark-all-marks ibuffer-toggle-marks
+    ibuffer-mark-by-name-regexp
+    ibuffer-mark-by-mode-regexp
+    ibuffer-mark-by-file-name-regexp
+    ibuffer-mark-by-mode
+    ibuffer-mark-modified-buffers
+    ibuffer-mark-unsaved-buffers
+    ibuffer-mark-dissociated-buffers
+    ibuffer-mark-help-buffers
+    ibuffer-mark-compressed-file-buffers
+    ibuffer-mark-old-buffers
+    ibuffer-mark-special-buffers
+    ibuffer-mark-read-only-buffers
+    ibuffer-mark-dired-buffers))
 
-(advice-add
- 'ibuffer-toggle-marks :after
- #'emacsvox--advice-ibuffer-toggle-marks-after
- '((name . emacsvox)))
+(defvar emacsvox-ibuffer--mark-observer nil)
+
+(defun emacsvox-ibuffer--observe-mark (original mark)
+  "Observe the actual row marks before and after ORIGINAL sets MARK."
+  (if (not emacsvox-ibuffer--mark-observer)
+      (funcall original mark)
+    (let ((old (get-text-property (pos-bol) 'ibuffer-properties)))
+      (prog1 (funcall original mark)
+        (funcall emacsvox-ibuffer--mark-observer
+                 (car old) (cadr old)
+                 (cadr (get-text-property (pos-bol) 'ibuffer-properties)))))))
+
+(advice-add 'ibuffer-set-mark-1 :around #'emacsvox-ibuffer--observe-mark)
+
+(defun emacsvox-ibuffer--report-marks (changes start)
+  "Describe CHANGES once, then read the row reached from START."
+  (let (marked unmarked deletion)
+    (maphash (lambda (buffer marks)
+               (unless (eq (car marks) (cdr marks))
+                 (if (eq (cdr marks) ?\s)
+                     (push buffer unmarked)
+                   (push buffer marked)
+                   (setq deletion (eq (cdr marks) ibuffer-deletion-char)))))
+             changes)
+    (let* ((target (and (/= start (pos-bol)) (ibuffer-current-buffer)))
+           (mixed (and marked unmarked))
+           (icon (cond (mixed 'modified-object)
+                       (marked 'mark-object)
+                       (unmarked 'deselect-object)))
+           (label (if mixed
+                      (format "%d marked, %d unmarked" (length marked) (length unmarked))
+                    (emacsvox-aural--buffer-mark-label
+                     (cond (unmarked 'unmark) (deletion 'delete) (t 'mark))
+                     (or marked unmarked) target))))
+      (cond
+       (target (emacsvox-ibuffer--present-row icon nil label))
+       (label (emacsvox-aural-submit
+               label :module 'ibuffer :occasion 'state-change
+               :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))))))
+
+(defun emacsvox-ibuffer--mark (original &rest args)
+  "Report the buffers whose marks ORIGINAL changes with ARGS."
+  (if (not (cl-some #'ems-interactive-p emacsvox-ibuffer--mark-commands))
+      (apply original args)
+    ;; A prefix can wrap and visit the same row twice.  Keep the first and
+    ;; last marks for each touched buffer without scanning the entire list.
+    (let* ((source (current-buffer))
+           (start (pos-bol))
+           (changes (make-hash-table :test #'eq))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args text)
+              (or (and (eq source (current-buffer))
+                       (member (car args) '("%s buffers marked" "Marked %s buffers")))
+                  (and outer (funcall outer args text)))))
+           (emacsvox-ibuffer--mark-observer
+            (lambda (buffer old new)
+              (when (and (eq source (current-buffer)) (buffer-live-p buffer))
+                (puthash buffer (cons (or (car (gethash buffer changes)) old) new)
+                         changes)))))
+      (prog1 (apply original args)
+        (emacsvox-ibuffer--report-marks changes start)))))
+
+(dolist (command emacsvox-ibuffer--mark-commands)
+  (advice-add command :around #'emacsvox-ibuffer--mark))
 
 (defun emacsvox--advice-ibuffer-interactive-filter-by-mode-after (&rest _)
   "Report the qualifiers after interactively filtering by mode."
@@ -447,43 +569,81 @@
  #'emacsvox--advice-ibuffer-jump-to-buffer-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-ibuffer-copy-filename-as-kill-after (&rest _)
-  "Report how many filenames were copied interactively."
-  (when (ems-interactive-p 'ibuffer-copy-filename-as-kill)
-    (emacsvox-icon 'delete-object)
-    (tts-speak
-     (format "copied %s filenames." (ibuffer-count-marked-lines)))))
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--present-copy "emacsvox-advice-editing")
+(declare-function emacsvox--announce-new-message "emacsvox-advice-messages")
+(declare-function emacsvox--protect-logged-message "emacsvox-advice-messages")
 
-(advice-add
- 'ibuffer-copy-filename-as-kill :after
- #'emacsvox--advice-ibuffer-copy-filename-as-kill-after
- '((name . emacsvox)))
+(defun emacsvox-ibuffer--copy-targets (arg)
+  "Return the buffers Ibuffer uses for a copy with prefix ARG."
+  (if (and (integerp arg) (not (zerop arg)))
+      (ibuffer--near-buffers arg)
+    (or (ibuffer-get-marked-buffers) (list (ibuffer-current-buffer)))))
 
-(cl-loop
- for target in
- '(ibuffer-mark-by-name-regexp
-   ibuffer-mark-by-mode-regexp
-   ibuffer-mark-by-file-name-regexp
-   ibuffer-mark-by-mode
-   ibuffer-mark-modified-buffers
-   ibuffer-mark-unsaved-buffers
-   ibuffer-mark-dissociated-buffers
-   ibuffer-mark-help-buffers
-   ibuffer-mark-compressed-file-buffers
-   ibuffer-mark-old-buffers
-   ibuffer-mark-special-buffers
-   ibuffer-mark-read-only-buffers
-   ibuffer-mark-dired-buffers)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue after interactively marking matching Ibuffer entries."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'mark-object)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-ibuffer--copy-file (buffer arg)
+  "Return BUFFER's filename with the directory selected by prefix ARG."
+  (when-let* ((name (with-current-buffer buffer (ibuffer-buffer-file-name))))
+    (emacsvox-ibuffer--name
+     buffer (cond ((eql arg 0) name)
+                  ((consp arg)
+                   (file-relative-name name (or ibuffer-default-directory default-directory)))
+                  (t (file-name-nondirectory name)))
+     t)))
+
+(defun emacsvox-ibuffer--copy (command original arguments)
+  "Let ORIGINAL copy with ARGUMENTS and report the text saved by COMMAND."
+  (if (not (and (derived-mode-p 'ibuffer-mode) (fboundp 'emacsvox--observe-copy)))
+      (apply original arguments)
+    (let* ((announce (ems-interactive-p command))
+           (arg (car arguments))
+           (targets (emacsvox-ibuffer--copy-targets arg)))
+      (if (not (cl-some #'buffer-live-p targets))
+          ;; On a heading the native fallback can copy the list's own
+          ;; name or try to visit a nil buffer.
+          (if announce (progn (emacsvox--present-copy 'ibuffer 'declined) nil)
+            (apply original arguments))
+        (let* ((files (eq command 'ibuffer-copy-filename-as-kill))
+               (names (string-join
+                       (delq nil
+                             (mapcar (lambda (buf)
+                                       (if files (emacsvox-ibuffer--copy-file buf arg)
+                                         (emacsvox--protect-buffer-name (buffer-name buf))))
+                                     targets))
+                       " "))
+               (prefix (and (eq last-command 'kill-region) (car kill-ring)))
+               (source (if prefix (concat prefix names) names))
+               (outer (bound-and-true-p emacsvox--message-presenter))
+               (emacsvox--message-presenter
+                (lambda (args text)
+                  (or (and (equal (car args) "%s") (equal text names))
+                      (and outer (funcall outer args text)))))
+               (copy (emacsvox--observe-copy original arguments source 'declined))
+               (result (car copy))
+               (saved (cdr copy)))
+          (when (and message-log-max (equal result names))
+            (emacsvox--protect-logged-message names))
+          (when (and prefix (stringp saved) (string-prefix-p prefix saved))
+            (setq saved (substring saved (length prefix))))
+          (cond
+           (announce (emacsvox--present-copy 'ibuffer (or saved 'declined)))
+           ((and emacsvox-speak-messages (not inhibit-message)
+                 (stringp saved) (equal result names))
+            (emacsvox--announce-new-message saved)))
+          result)))))
+
+(defun emacsvox--advice-ibuffer-copy-buffername-as-kill-around (original &rest arguments)
+  "Preserve title marks when ORIGINAL copies buffer names with ARGUMENTS."
+  (emacsvox-ibuffer--copy 'ibuffer-copy-buffername-as-kill original arguments))
+
+(defun emacsvox--advice-ibuffer-copy-filename-as-kill-around (original &rest arguments)
+  "Preserve title marks when ORIGINAL copies file names with ARGUMENTS."
+  (emacsvox-ibuffer--copy 'ibuffer-copy-filename-as-kill original arguments))
+
+(advice-add 'ibuffer-copy-buffername-as-kill :around
+            #'emacsvox--advice-ibuffer-copy-buffername-as-kill-around '((name . emacsvox)))
+
+(advice-add 'ibuffer-copy-filename-as-kill :around
+            #'emacsvox--advice-ibuffer-copy-filename-as-kill-around '((name . emacsvox)))
 
 (defun emacsvox--advice-ibuffer-pop-filter-after (&rest _)
   "Cue and speak after interactively popping an Ibuffer filter."

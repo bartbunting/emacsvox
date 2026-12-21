@@ -88,17 +88,17 @@
     ('buffer 'buffer)
     (_ (error "Unknown aural override scope: %S" scope))))
 
-(defun emacsvox-aural-overrides--source-label (scope source)
-  "Return diagnostic source label for SCOPE and SOURCE."
+(defun emacsvox-aural-overrides--source-label (scope source &optional live)
+  "Describe SCOPE and SOURCE for diagnostics or LIVE Help."
   (pcase scope
     ('personal emacsvox-aural-schemes-file)
     ('session "session")
     ('buffer
-     (format
-     "buffer:%s"
-      (if (buffer-live-p source)
-          (buffer-name source)
-        "unavailable")))))
+     (format "buffer:%s"
+             (cond
+              ((not (buffer-live-p source)) "unavailable")
+              (live (emacsvox-aural--spoken-buffer-name source))
+              (t (emacsvox-aural--feedback-buffer-name source)))))))
 
 (defun emacsvox-aural-overrides--collect (&optional source)
   "Return personal, session, and SOURCE-buffer override records."
@@ -475,12 +475,12 @@
        (format
         "Change: %s\n"
         (emacsvox-aural-overrides--change-summary record)))
-      (princ
-       (format
-        "Source: %s\n"
-        (emacsvox-aural-overrides--source-label
-         scope
-         (emacsvox-aural-override-record-source-buffer record))))
+      (with-current-buffer standard-output
+        (insert
+         (format
+          "Source: %s\n"
+          (emacsvox-aural-overrides--source-label
+           scope (emacsvox-aural-override-record-source-buffer record) t))))
       (princ
        (format
         "\nCompatibility baseline: %s\n"
@@ -508,7 +508,9 @@
            (buffer-live-p source)
            (emacsvox-aural-inspection-call-in-source
             (lambda ()
-              (let* ((facts (emacsvox-aural-facts-at-point))
+              (let* ((facts
+                      (emacsvox-aural-inspection--example-facts
+                       (emacsvox-aural-facts-at-point)))
                      (context (emacsvox-aural-context-at-point))
                      (input
                       (emacsvox-aural-normalize-input facts context)))

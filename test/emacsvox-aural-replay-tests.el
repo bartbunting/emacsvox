@@ -279,6 +279,47 @@
        (should-not (emacsvox-aural-replay--operation-timer operation))
        (omnivox-preview-test--clean speaker)))))
 
+(ert-deftest emacsvox-aural-replay-cues-follow-the-frame-that-requested-playback ()
+  "A cue, speech and a final cue must stay together across callbacks."
+  (require 'emacsvox-frame-speech)
+  (dolist (scenario '(complete detach timeout))
+    (ert-info ((format "%s" scenario))
+      (let* ((record (emacsvox-replay-test--record))
+             (plan (emacsvox-aural-presentation-record-plan record)))
+        (setf (emacsvox-aural-concrete-plan-before plan)
+              (list (emacsvox-aural--make-concrete-action :kind 'pause :duration 10))
+              (emacsvox-aural-concrete-plan-after plan)
+              (list (emacsvox-aural--make-concrete-action :kind 'pause :duration 20)))
+        (emacsvox-test--with-complete-preview
+         (omnivox-preview-test--bundle speaker)
+         (process-put speaker tts--tracked-playback-completion-property t)
+         (let* ((frame (selected-frame))
+                (owner (emacsvox-frame-speech-attach frame speaker notifier "omnivox"))
+                (tts-speaker-process notifier) (tts-notify-process nil))
+           (unwind-protect
+               (let* ((op (emacsvox-frame-speech-call owner #'emacsvox-aural-replay--play record))
+                      (timer (emacsvox-aural-replay--operation-timer op)))
+                 (if (eq scenario 'timeout)
+                     (progn
+                       (apply (timer--function timer) (timer--args timer))
+                       (should (eq (emacsvox-aural-replay--operation-finished op) 'failed))
+                       (should (= stops 2)))
+                   (when (eq scenario 'detach) (emacsvox-frame-speech-detach frame))
+                   (emacsvox-replay-test--complete speaker (emacsvox-aural-replay--operation-dispatch op))
+                   (if (eq scenario 'detach)
+                       (progn
+                         (should (eq (emacsvox-aural-replay--operation-finished op) 'cancelled))
+                         (should (= (length writes) 1)))
+                     (should (string-prefix-p "omnivox_control " (car writes)))
+                     (emacsvox-replay-test--reply speaker 41)
+                     (should (string-match-p "emacsvox_tracked_dispatch " (car writes)))
+                     (emacsvox-replay-test--complete speaker (emacsvox-aural-replay--operation-dispatch op))
+                     (should (eq (emacsvox-aural-replay--operation-finished op) 'completed))))
+                 (should-not (process-get speaker 'emacsvox-aural-replay))
+                 (should-not (emacsvox-aural-replay--operation-timer op))
+                 (omnivox-preview-test--clean speaker))
+             (emacsvox-frame-speech-detach frame))))))))
+
 (ert-deftest emacsvox-aural-replay-spoken-label-keeps-its-own-actual-voice ()
   (emacsvox-replay-test--with-runtime
    (let* ((run (omnivox-choice-timeline-test--run 'bolden nil nil "Content"))

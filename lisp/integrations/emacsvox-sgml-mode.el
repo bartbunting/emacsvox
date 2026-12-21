@@ -33,64 +33,138 @@
 ;;;  requires
 (require 'emacsvox-preamble)
 (require 'sgml-mode)
+(require 'emacsvox-aural-submission)
+(require 'emacsvox-advice-editing)
+(require 'emacsvox-aural-provider-workflows)
 
 ;;;  advice interactive commands 
 
-(defmacro emacsvox-sgml--define-navigation-advice (targets)
-  "Define native navigation feedback for SGML TARGETS."
-  (declare (indent 1) (debug (sexp)))
-  `(progn
-     ,@(mapcar
-        (lambda (target)
-          (let ((function
-                 (intern (format "emacsvox--advice-%s-after" target))))
-            `(progn
-               (defun ,function (&rest _)
-                 "Speak the SGML navigation destination."
-                 (when (ems-interactive-p ',target)
-                   (emacsvox-icon 'large-movement)
-                   (emacsvox-speak-line)))
-               (advice-add ',target :after #',function))))
-        targets)))
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
-(emacsvox-sgml--define-navigation-advice
-    (sgml-skip-tag-forward sgml-skip-tag-backward))
+(defun emacsvox-sgml--skip-tag (original count)
+  "Read a tag reached by ORIGINAL, or name the boundary after a failed step."
+  (let ((forward (ems-interactive-p 'sgml-skip-tag-forward))
+        (start (point)))
+    (if (not (or forward (ems-interactive-p 'sgml-skip-tag-backward)))
+        (funcall original count)
+      (prog1 (funcall original count)
+        ;; Forward motion can skip the final stretch of ordinary text.
+        (when (> count 0)
+          (if (if forward
+                  (and (> (point) start) (eq (char-before) ?>))
+                (and (< (point) start) (eq (char-after) ?<)))
+              (emacsvox-speak--present-physical-line
+               nil (list (emacsvox-aural-compatibility-icon 'large-movement)))
+            (emacsvox-aural-submit
+             (if forward "No next tag" "No previous tag")
+             :module 'sgml-mode :occasion 'navigation
+             :facts '(:events (operation-failed)))))))))
 
-(defun emacsvox--advice-sgml-slash-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'sgml-slash)
-    (emacsvox-speak-this-char (preceding-char))))
+(advice-add 'sgml-skip-tag-forward :around #'emacsvox-sgml--skip-tag)
+(advice-add 'sgml-skip-tag-backward :around #'emacsvox-sgml--skip-tag)
 
-(advice-add 'sgml-slash :after #'emacsvox--advice-sgml-slash-after)
+(defun emacsvox-sgml--present-close (start)
+  "Read the text inserted from START to point with the closing cue."
+  (emacsvox-aural-submit
+   (emacsvox-aural-source-substring start (point))
+   :module 'sgml-mode :occasion 'edit :facts '(:events (object-changed))
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object 'after))))
 
-(defun emacsvox--advice-sgml-delete-tag-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'sgml-delete-tag)
-    (emacsvox-icon 'delete-object)))
+(defun emacsvox-sgml--restore-close (start)
+  "Retain explicit speech marks on an end tag inserted from START."
+  (save-match-data
+    (save-excursion
+      (when-let* ((end (1- (point)))
+                  (close (search-backward "</" (max start (pos-bol)) t))
+                  (tag (car (last (sgml-get-context))))
+                  (name (sgml-tag-name tag))
+                  (from (1+ (sgml-tag-start tag)))
+                  (to (+ from (length name)))
+                  ((and (<= to close)
+                        (equal name (buffer-substring-no-properties from to))
+                        (equal name (buffer-substring-no-properties (+ close 2) end)))))
+        (emacsvox--restore-inserted-masks
+         (+ close 2) (emacsvox-aural--source-masks from to))
+        (emacsvox--restore-inserted-voices
+         (+ close 2) end (buffer-substring from to))))))
+
+(defun emacsvox-sgml--close-tag (original)
+  "Preserve the matching name and read the result of a direct call to ORIGINAL.
+Automatic closing is announced by the outer slash command."
+  (let ((direct (ems-interactive-p 'sgml-close-tag))
+        (start (point-marker)))
+    (unwind-protect
+        (prog1 (funcall original)
+          (cond
+           ((< start (point))
+            (when (eq (char-before) ?>)
+              (emacsvox-sgml--restore-close start))
+            (when direct (emacsvox-sgml--present-close (marker-position start))))
+           (direct
+            (emacsvox-aural-submit "Nothing to close" :module 'sgml-mode
+                                    :occasion 'state-change :facts '(:events (operation-failed))))))
+      (set-marker start nil))))
+
+(advice-add 'sgml-close-tag :around #'emacsvox-sgml--close-tag)
+
+(defun emacsvox--advice-sgml-slash-around (original &rest args)
+  "Read a closing tag or a slash if ORIGINAL inserted text for ARGS.
+With automatic closing, SGML can remove the opening angle bracket
+and leave point on the preceding word when there is no tag to close."
+  (if (not (ems-interactive-p 'sgml-slash))
+      (apply original args)
+    (let ((start (point-marker)))
+      (unwind-protect
+          (prog1 (apply original args)
+            (when (< start (point))
+              (if (eq (char-before) ?>)
+                  (emacsvox-sgml--present-close (marker-position start))
+                (emacsvox-speak-this-char (preceding-char)))))
+        (set-marker start nil)))))
+
+(advice-add 'sgml-slash :around #'emacsvox--advice-sgml-slash-around)
+
+(defun emacsvox--advice-sgml-delete-tag-after (count)
+  "Confirm an interactive deletion when COUNT included a tag."
+  (when (and (ems-interactive-p 'sgml-delete-tag) (> count 0))
+    (emacsvox-aural-submit-actions
+     :module 'sgml-mode :occasion 'edit
+     :facts '(:role code-construct :code-edit-kind sgml-delete-tag :events (object-changed))
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'delete-object)))))
 
 (advice-add 'sgml-delete-tag :after
             #'emacsvox--advice-sgml-delete-tag-after)
 
-(defun emacsvox--advice-sgml-name-char-around (orig-fun &rest args)
-  "Speak the character you typed"
-  (if (ems-interactive-p 'sgml-name-char)
-      (let ((start (point)))
-        (message "Type the char: ")
-        (let ((result (apply orig-fun args)))
-          (emacsvox-speak-region start (point))
-          result))
-    (apply orig-fun args)))
+(defun emacsvox--advice-sgml-name-char-around (original &rest args)
+  "Let the character reader prompt once and report what ORIGINAL inserts for ARGS."
+  (if (not (ems-interactive-p 'sgml-name-char))
+      (apply original args)
+    (let ((start (point)))
+      (prog1 (apply original args)
+        (when (< start (point))
+          (emacsvox-aural-submit
+           (emacsvox-aural-source-substring start (point))
+           :module 'sgml-mode :occasion 'edit :facts '(:events (object-changed))))))))
 
 (advice-add 'sgml-name-char :around
             #'emacsvox--advice-sgml-name-char-around)
 
-(defun emacsvox--advice-sgml-tags-invisible-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'sgml-tags-invisible)
-    (emacsvox-icon 'button) (tts-speak "Toggled display of tags")))
+(defun emacsvox--advice-sgml-tags-invisible-around (original &rest args)
+  "Read the state set by ORIGINAL with ARGS and cue only a change."
+  (if (not (ems-interactive-p 'sgml-tags-invisible))
+      (apply original args)
+    (let ((before sgml-tags-invisible))
+      (prog1 (let ((emacsvox-speak-messages nil)) (apply original args))
+        (emacsvox-aural-submit
+         (if sgml-tags-invisible "Tags hidden" "Tags shown")
+         :module 'sgml-mode :occasion 'state-change
+         :compatibility-actions
+         (unless (eq before sgml-tags-invisible)
+           (list (emacsvox-aural-compatibility-icon
+                  (if sgml-tags-invisible 'close-object 'open-object)))))))))
 
-(advice-add 'sgml-tags-invisible :after
-            #'emacsvox--advice-sgml-tags-invisible-after)
+(advice-add 'sgml-tags-invisible :around
+            #'emacsvox--advice-sgml-tags-invisible-around)
 
 (provide  'emacsvox-sgml-mode)
 

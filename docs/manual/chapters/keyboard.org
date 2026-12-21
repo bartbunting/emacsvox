@@ -112,9 +112,9 @@ defines Emacs's names for copying, cutting and pasting.
   questions have their own keys; stopping does not undo accepted changes.
   See [[info:emacsvox#Reviewing Text Replacements][Scoped replacement and match-by-match decisions]].
 
-Copying is not a permanent backup. Message repetition and filename speech can
-also change the kill ring; [[info:emacsvox#Copying Text Between Buffers][the transfer guide]] explains how to inspect it
-without accidentally replacing the next paste.
+Keep important work in a file. Reading a message, filename or text
+property can change the next paste. The [[info:emacsvox#Copying Text Between Buffers][transfer guide]] explains how
+to check the current copy without replacing it.
 
 ** Files, buffers and windows
 :PROPERTIES:
@@ -187,9 +187,10 @@ editing command, check that you have returned to the intended document.
   [[info:emacsvox#Finding Help In Info][Manual lookup and return navigation]].
 
 ~C-e f~ speaks a filename or default directory. ~C-e a~ reads the last
-line in =*Messages*= and ~C-u C-e a~ repeats the last message as announced.
-All three put text in the kill ring and can affect the next paste. See
-[[info:emacsvox#Status Information][Status commands and their side effects]].
+line in =*Messages*=. With ~C-u C-e a~ you hear the retained message,
+which masks words marked as secret. All three copy text to the kill ring.
+Inspecting a text property with ~C-e M-p~ can also change your next paste.
+See [[info:emacsvox#Status Information][Status commands and their side effects]].
 
 ** Speech and settings
 :PROPERTIES:

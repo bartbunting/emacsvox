@@ -560,9 +560,15 @@ scratch-buffer cleanup, so replacement text must inherit the plan at the
 start of the source match."
   (let* ((start (match-beginning (or subexp 0)))
          (plan (get-text-property start emacsvox-aural-concrete-plan-property))
+         ;; A pronunciation can span a public prefix and a marked word.
+         ;; Its replacement has no reliable character mapping.
+         (redact (text-property-not-all start (match-end (or subexp 0))
+                                        'emacsvox-aural--password-source nil))
          (pause (get-text-property start 'pause))
          (positioned (get-text-property start emacsvox-aural-concrete-positioned-actions-property)))
     (replace-match replacement fixedcase literal nil subexp)
+    (when redact
+      (put-text-property start (point) 'emacsvox-aural--password-source t))
     (when plan
       (put-text-property
        start (point) emacsvox-aural-concrete-plan-property plan))
@@ -1227,6 +1233,20 @@ the same region and avoids extracting it again."
               payload-position next-payload-position)))
     (nreverse result)))
 
+(defun tts--speech-payload (start end)
+  "Copy START to END for delivery, retaining only the redaction marks.
+The voice receives the actual text.  The same run can contain public
+words and marked words that must be removed from the recorded copy."
+  (let ((text (buffer-substring-no-properties start end))
+        (property 'emacsvox-aural--password-source)
+        (pos start))
+    (while (setq pos (text-property-not-all pos end property nil))
+      (let ((next (next-single-property-change pos property nil end)))
+        (put-text-property (- pos start) (- next start) property
+                           (get-text-property pos property) text)
+        (setq pos next)))
+    text))
+
 (defun tts-audio-format (start end)
   "Format and speak text from `start' to `end'. "
   (if (emacsvox-aural-concrete-plan-at start)
@@ -1238,8 +1258,7 @@ the same region and avoids extracting it again."
                   (next-single-property-change
                    position emacsvox-aural-concrete-plan-property
                    (current-buffer) end))
-                 (payload
-                  (buffer-substring-no-properties position next))
+                 (payload (tts--speech-payload position next))
                  (slice
                   (tts--concrete-plan-slice plan position next)))
             (push
@@ -2684,6 +2703,28 @@ by the audio device's buffering latency."
     (emacsvox-aural-call-with-delivery-transaction
      tts-speaker-process #'tts--speak-transaction text)))
 
+(defun tts--selective-display-text (text)
+  "Apply carriage-return folding to raw spans of TEXT.
+Captured spans already carry the source buffer's visibility.  A visible
+carriage return there does not indicate a fold in the current buffer."
+  (save-match-data
+    (let ((captured emacsvox-aural--source-visibility-captured-property)
+          (start 0) (keep 0) pos cue parts)
+      (while (setq pos (string-match "\r" text start))
+        (if (get-text-property pos captured text)
+            (progn
+              (when (get-text-property pos emacsvox-aural-source-invisible-property text)
+                (setq cue t))
+              (setq start (1+ pos)))
+          (push (substring text keep pos) parts)
+          (setq cue t
+                start (next-single-property-change
+                       pos captured text
+                       (or (string-match "\n" text pos) (length text)))
+                keep start)))
+      (when cue (emacsvox-icon 'ellipses))
+      (if parts (apply #'concat (nreverse (cons (substring text keep) parts))) text))))
+
 (defun tts--speak-transaction (text)
   "Prepare and queue one complete speech transaction for TEXT."
   (unless (emacsvox-aural-prepared-text-p text)
@@ -2700,10 +2741,8 @@ by the audio device's buffering latency."
     (if tts--current-preparation
         (setf (tts--preparation-legacy-stop tts--current-preparation) t)
       (tts-stop)))
-  (when selective-display
-    (let ((ctrl-m (string-match "\015" text)))
-      (and ctrl-m (setq text (substring text 0 ctrl-m))
-           (emacsvox-icon 'ellipses))))
+  (when (eq selective-display t)
+    (setq text (tts--selective-display-text text)))
   (let (                                ;snapshot relevant state
         (orig-mode major-mode)
         (char-alias  char-property-alias-alist)

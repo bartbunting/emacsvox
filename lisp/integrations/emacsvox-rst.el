@@ -35,6 +35,8 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
+(require 'emacsvox-aural-submission)
 
 ;;;  Map Faces
 
@@ -76,44 +78,135 @@
   (emacsvox-icon 'large-movement)
   (emacsvox-speak-line))
 
-(dolist
-    (target
-     '(rst-goto-section
-       rst-forward-section
-       rst-backward-section
-       rst-forward-indented-block))
-  (eval
-   `(emacsvox-rst--define-after-advice ,target
-      (emacsvox-icon 'section)
-      (emacsvox-speak-line))))
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(declare-function emacsvox-speak--destination-text "emacsvox-speak-status" ())
+(declare-function rst-all-ttls "rst")
+(declare-function rst-Ttl-contains "rst")
+(declare-function rst-Ttl-get-title-beginning "rst")
+
+(defun emacsvox-rst--section (original offset)
+  "Report the heading reached by ORIGINAL with OFFSET, or the boundary."
+  (let ((forward (ems-interactive-p 'rst-forward-section)))
+    (if (not (or forward (ems-interactive-p 'rst-backward-section)))
+        (funcall original offset)
+      (let ((start (point))
+            (step (if forward offset (- offset))))
+        (prog1 (funcall original offset)
+          ;; RST refreshes its title cache during movement.  At an edge
+          ;; it can leave point at the start of the same title or at EOB.
+          (cond
+           ((zerop step) (emacsvox-speak--present-physical-line))
+           ((cl-some (lambda (title)
+                       (and (= (point) (rst-Ttl-get-title-beginning title))
+                            (not (zerop (rst-Ttl-contains title start)))))
+                     (rst-all-ttls))
+            (emacsvox-speak--present-physical-line
+             nil (list (emacsvox-aural-compatibility-icon 'section))))
+           (t (emacsvox-aural-submit
+               (if (< step 0) "No previous heading" "No next heading")
+               :module 'rst :occasion 'navigation))))))))
+
+(dolist (command '(rst-forward-section rst-backward-section))
+  (advice-add command :around #'emacsvox-rst--section))
+
+(emacsvox-rst--define-after-advice rst-forward-indented-block
+  (emacsvox-icon 'section)
+  (emacsvox-speak-line))
 
 (dolist
     (target
-     '(rst-compile
-       rst-compile-alt-toolset
-       rst-adjust
+     '(rst-adjust
        rst-adjust-section-title
-       rst-compile-find-conf
-       rst-compile-pdf-preview
-       rst-compile-pseudo-region
-       rst-compile-slides-preview
        rst-display-adornments-hierarchy))
   (eval
    `(emacsvox-rst--define-after-advice ,target
       (emacsvox-icon 'task-done)
       (emacsvox-speak-line))))
 
+;; The PDF and slide commands only launch a process.  Its last
+;; operation removes a temporary file, so even a failed conversion
+;; can return status zero.  Leave regular builds to compilation-mode.
+
+(defun emacsvox-rst--preview-started (process)
+  "Confirm a request once Emacs returns the preview PROCESS."
+  (when (and (or (ems-interactive-p 'rst-compile-pdf-preview)
+                 (ems-interactive-p 'rst-compile-slides-preview))
+             (processp process))
+    (emacsvox-aural-submit-notification
+     (and emacsvox-speak-messages (not inhibit-message) "Preview requested")
+     :module 'rst :occasion 'state-change
+     :facts '(:events (operation-started))
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'progress))))
+  process)
+
+(dolist (command '(rst-compile-pdf-preview rst-compile-slides-preview))
+  (advice-add command :filter-return #'emacsvox-rst--preview-started))
+
+(defun emacsvox-rst--preview-result (status)
+  "Confirm the pseudo-XML conversion only on a successful STATUS."
+  (when (and (ems-interactive-p 'rst-compile-pseudo-region) (equal status 0))
+    (emacsvox-icon 'task-done))
+  status)
+
+(advice-add 'rst-compile-pseudo-region :filter-return #'emacsvox-rst--preview-result)
+
+(defun emacsvox-rst--config-result (file)
+  "Report FILE or a miss for an explicit configuration search."
+  (when (ems-interactive-p 'rst-compile-find-conf)
+    (emacsvox-aural-submit
+     (or file "No configuration file") :module 'rst :occasion 'navigation
+     :compatibility-actions (and file (list (emacsvox-aural-compatibility-icon 'task-done)))))
+  file)
+
+(advice-add 'rst-compile-find-conf :filter-return #'emacsvox-rst--config-result)
+
+(defun emacsvox-rst--title-copy (target title)
+  "Return TITLE with explicit speech marks from its link TARGET."
+  (with-current-buffer (marker-buffer target)
+    (save-excursion
+      (save-match-data
+        (goto-char target)
+        (let ((case-fold-search nil))
+          (when (search-forward title (pos-eol) t)
+            (emacsvox--plain-yank-choice
+             (emacsvox-aural-source-substring (- (point) (length title)) (point)))))))))
+
+(defun emacsvox-rst--toc-link (prefix _section source _keymap)
+  "Keep explicit speech marks from SOURCE on the title after PREFIX.
+RST builds both kinds of contents list from plain strings.  Each link
+points to its own heading, even when two titles are identical."
+  (when-let* ((start (+ (pos-bol 0) (length prefix)))
+              (end (pos-eol 0))
+              ((< start end))
+              (target (get-text-property start 'rst-toc-target))
+              ((and (markerp target) (buffer-live-p source)
+                    (eq source (marker-buffer target))))
+              (copy (emacsvox-rst--title-copy
+                     target (buffer-substring-no-properties start end))))
+    (pcase-dolist (`(,from ,to ,props) (object-intervals copy))
+      (when props
+        (add-text-properties (+ start from) (+ start to) props)))))
+
+(advice-add 'rst-toc-insert-link :after #'emacsvox-rst--toc-link)
+
 (emacsvox-rst--define-after-advice rst-toc
   (emacsvox-icon 'open-object)
   (emacsvox-speak-mode-line))
 
-(emacsvox-rst--define-after-advice rst-toc-mode-goto-section
-  (emacsvox-icon 'large-movement)
-  (emacsvox-speak-line))
+(dolist (target '(rst-toc-follow-link rst-toc-mode-follow-link-kill
+                  rst-goto-section rst-toc-mode-goto-section))
+  (eval
+   `(emacsvox-rst--define-after-advice ,target
+      (emacsvox-speak--present-physical-line
+       nil (list (emacsvox-aural-compatibility-icon 'large-movement))))))
 
-(emacsvox-rst--define-after-advice rst-toc-quit-window
-  (emacsvox-icon 'close-object)
-  (emacsvox-speak-mode-line))
+(dolist (target '(rst-toc-mode-return rst-toc-mode-return-kill rst-toc-quit-window))
+  (eval
+   `(emacsvox-rst--define-after-advice ,target
+      (emacsvox-aural-submit
+       (emacsvox-speak--destination-text)
+       :module 'rst :occasion 'state-change :interruption-policy 'lane
+       :compatibility-actions (list (emacsvox-aural-compatibility-icon 'close-object))))))
 
 (emacsvox-rst--define-after-advice rst-force-fill-paragraph
   (emacsvox-icon 'fill-object)
@@ -123,15 +216,31 @@
   (emacsvox-icon 'mark-object)
   (emacsvox-speak-line))
 
-(dolist
-    (target
-     '(rst-bullet-list-region
-       rst-convert-bullets-to-enumeration
-       rst-enumerate-region))
-  (eval
-   `(emacsvox-rst--define-after-advice ,target
-      (emacsvox-icon 'item)
-      (message "Bulletized. "))))
+(defun emacsvox-rst--list (original beg end &rest args)
+  "Compare the lines at BEG through END after ORIGINAL runs with ARGS."
+  (let ((bullet (ems-interactive-p 'rst-bullet-list-region)))
+    (if (not (or bullet (ems-interactive-p 'rst-enumerate-region)
+                 (ems-interactive-p 'rst-convert-bullets-to-enumeration)))
+        (apply original beg end args)
+      ;; RST can replace a number with the same number, or edit at
+      ;; the start of a line when the region starts inside its text.
+      (let* ((start (save-excursion (goto-char beg) (pos-bol)))
+             (limit (save-excursion (goto-char end) (copy-marker (pos-eol) t)))
+             (before (buffer-substring-no-properties start limit)))
+        (unwind-protect
+            (prog1 (apply original beg end args)
+              (let ((changed (not (equal before (buffer-substring-no-properties start limit)))))
+                (emacsvox-aural-submit
+                 (cond ((not changed) "List unchanged")
+                       (bullet "Bulleted list") (t "Numbered list"))
+                 :module 'rst :occasion 'state-change
+                 :compatibility-actions
+                 (and changed (list (emacsvox-aural-compatibility-icon 'item))))))
+          (set-marker limit nil))))))
+
+(dolist (target '(rst-bullet-list-region rst-convert-bullets-to-enumeration
+                  rst-enumerate-region))
+  (advice-add target :around #'emacsvox-rst--list))
 
 (dolist
     (target

@@ -615,6 +615,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-hideshow:: speech-enable hideshow.
 * emacsvox-hydra:: Speech-Enable hydra.
 * emacsvox-ibuffer:: speech-enable ibuffer.
+* emacsvox-icomplete:: Speech for Icomplete and Fido.
 * emacsvox-ido:: speech-enable ido.
 * emacsvox-iedit:: Speech-enable IEDIT.
 * emacsvox-indentation:: Indentation feedback menu.
@@ -787,6 +788,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-registry:: Register terminal readers and editor profiles.
 * emacsvox-terminal-render:: Collect output across appends and repaints.
 * emacsvox-terminal-repl:: Interactive Python and psql.
+* emacsvox-terminal-reply:: Identify visible shell replies.
 * emacsvox-terminal-result-review:: Read and browse shell replies.
 * emacsvox-terminal-results:: Retain recent shell output for review.
 * emacsvox-terminal-review:: Inspect a terminal view.
@@ -795,6 +797,7 @@ when learning to use the Emacs Web Browser (EWW), read the *Note
 * emacsvox-terminal-session:: Terminal scope and foreground checks.
 * emacsvox-terminal-settings:: Speech preferences shared by terminal adapters.
 * emacsvox-terminal-shell:: Shell prompts and visible replies.
+* emacsvox-terminal-shell-identity:: Match shells across layout changes.
 * emacsvox-terminal-snapshot:: Read terminal snapshot cells.
 * emacsvox-terminal-tmux:: Follow tmux controls.
 * emacsvox-terminal-transition:: Handle changes of terminal context.
@@ -2328,7 +2331,9 @@ been my authoring environment of choice for writing LaTeX since 1991.
 
  -- Command: emacsvox-auctex-tex-tie-current-word (n)
 
-     Tie the next n  words.
+     Tie adjacent words with up to N tildes, one by default.
+     Replace spaces or tabs on this line.  Stop at punctuation or the end
+     of the line.  A universal prefix makes up to four ties.
 
      (fn N)
 
@@ -5151,7 +5156,7 @@ presentations.
 ------------------------------------
 
  -- Variable: User Option emacsvox-folded-content-feedback
-     How to indicate folded text in Org and Markdown table readings.
+     How to cue folded text in Org, Markdown, and the table browser.
      By default, play the ellipses sound once if the reading skips text.
      Also say “Hidden text” for a value that is entirely folded.  Choose
      speech or both to hear that phrase at each gap in a value too.
@@ -5257,7 +5262,7 @@ adapters until their callers migrate to this service.
 
      When enabling logging, reuse the last configured file or default to
      ~/.emacsvox-aural-diagnostics.log.  With prefix argument CHOOSE-FILE, prompt
-     for the log file.  Diagnostic records include complete spoken text.
+     for the log file.  The log masks marked secrets but can include private text.
 
      (fn &optional CHOOSE-FILE)
 
@@ -5268,11 +5273,11 @@ adapters until their callers migrate to this service.
      File receiving opt-in aural submission diagnostics.
 
      When non-nil, Emacsvox appends one Lisp plist per line with command,
-     submission, dispatch-send, mixer-source observation, and terminal timing, plus
-     complete submitted text.  Dispatch records carry the native submission and
-     Omnivox dispatch IDs when available.  The log can therefore contain sensitive
-     material and is disabled by default.  Emacsvox creates the file with owner-only
-     permissions and tightens an existing file before appending to it.
+     submission, dispatch-send, mixer-source observation, and terminal timing.
+     The log masks words marked as secret.  Other speech text can include
+     private information.  Dispatch records include submission and Omnivox
+     dispatch IDs when available.  Logging is off by default.  Emacsvox
+     restricts file permissions to the owner before writing.
 
      Default Value:
 

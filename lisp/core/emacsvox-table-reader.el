@@ -263,13 +263,17 @@ MOVEMENT enables optional coordinate and repeated-title feedback."
 (defun emacsvox-table-reader--spoken-value (cell row column value &optional face)
   "Read VALUE at ROW and COLUMN in CELL, using FACE for a title.
 Overlays can change without invalidating the plain source index.
-Capture only the cells we read, leaving rendered adapters alone."
+Capture just the cells being read, including those in the table browser."
   (if-let* ((clean (plist-get cell :source-clean))
             (span (nth column (aref (plist-get cell :source-spans) row))))
       (save-match-data
         ;; Expand masks before a string of stars can become emphasis.
-        (let* ((source (emacsvox-aural-source-substring (car span) (cdr span)))
-               (value (funcall clean (string-trim (emacsvox-aural--describe-passwords source))))
+        (let* ((start (max (point-min) (car span)))
+               (end (min (point-max) (cdr span)))
+               (source (if (< start end)
+                           (emacsvox-aural-source-substring start end)
+                         ""))
+               (value (funcall clean (string-trim (emacsvox-aural--describe-passwords source t))))
                (text (emacsvox-aural--describe-folds value)))
           (if face (emacsvox-table-reader--title-face text face) text)))
     value))
@@ -411,17 +415,30 @@ Capture only the cells we read, leaving rendered adapters alone."
                  entries))
     (string-join (nreverse entries) " ")))
 
-(declare-function emacsvox--plain-copy-source "emacsvox-advice-editing")
+(declare-function emacsvox--filter-kill "emacsvox-advice-editing")
+(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
+
+(defun emacsvox-table-reader--copy-span (start end)
+  "Keep the original value and its speech marks from START to END.
+A table browser copy includes the whole logical value, even when
+narrowing limits what you can review."
+  (save-restriction
+    (unless (<= (point-min) start end (point-max)) (widen))
+    (emacsvox--filter-kill
+     start end
+     (lambda () (emacsvox--plain-yank-choice (buffer-substring start end))))))
 
 (defun emacsvox-table-reader--plain-cell (cell row column data)
-  "Get plain DATA for copying ROW and COLUMN in CELL, retaining speech masks."
+  "Get plain DATA for copying ROW and COLUMN in CELL, keeping voices and marks."
   (if-let* ((clean (plist-get cell :source-clean))
             (span (nth column (aref (plist-get cell :source-spans) row))))
       (save-match-data
         ;; Follow protected characters through markup removal.  A spoken
         ;; description of a password cannot substitute for the copied value.
-        (funcall clean (string-trim (emacsvox--plain-copy-source (car span) (cdr span)))))
-    (substring-no-properties (string-trim (or data "")))))
+        (funcall clean
+                 (string-trim
+                  (emacsvox-table-reader--copy-span (car span) (cdr span)))))
+    (emacsvox--plain-yank-choice (string-trim (or data "")))))
 
 (defun emacsvox-table-reader--exit-destination (region direction)
   "Return a useful point outside table REGION in DIRECTION."
@@ -639,13 +656,14 @@ Rendered adapters retain their own mapping and are never cached here.")
 (declare-function emacsvox-aural-submit-actions "emacsvox-aural-submission")
 (declare-function emacsvox-aural-compatibility-icon "emacsvox-aural-submission")
 
-(defun emacsvox-table-reader--submit-source (text module facts occasion icon)
-  "Present source table TEXT for MODULE under FACTS and OCCASION with ICON.
+(defun emacsvox-table-reader--submit-source
+    (text module facts occasion icon &optional lane)
+  "Present table TEXT for MODULE under FACTS and OCCASION with ICON on LANE.
 Indicate a fold only if it survived title selection and formatting."
   (let* ((folded (text-property-not-all 0 (length text) 'emacsvox-aural--folded nil text))
          (cues (delq nil (list icon (and folded (not (eq emacsvox-folded-content-feedback 'speech))
                                          'ellipses))))
-         (args (list :module module :occasion occasion
+         (args (list :module module :occasion occasion :lane lane
                      :facts (if folded
                                 (emacsvox-aural-merge-facts
                                  facts '(:states (folded) :visibility folded))
@@ -807,6 +825,7 @@ With QUIET, let the following movement submit the single entry announcement."
 
 (defun emacsvox-table-reader--copy (object)
   "Copy the logical table OBJECT and confirm the result once."
+  (require 'emacsvox-advice-editing)
   (let* ((cell (emacsvox-table-reader--cell))
          (text (emacsvox-table-reader--copy-text cell object))
          (copy (emacsvox--observe-copy #'kill-new (list text) t 'declined)))

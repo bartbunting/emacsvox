@@ -203,7 +203,7 @@ Smartparens can pass the bounds in either order.  Restore these properties
 on insertion, before reindentation moves words in a multiline expression.
 Pass ARGUMENTS and the original bounds to Smartparens unchanged."
   (let ((source (current-buffer))
-        (mask (emacsvox-aural-source-substring from to)))
+        (mask (emacsvox-aural--source-masks from to)))
     (if (not (or (emacsvox--protected-deletion-p mask)
                  (text-property-not-all 0 (length mask) 'personality nil mask)))
         (apply original from to arguments)

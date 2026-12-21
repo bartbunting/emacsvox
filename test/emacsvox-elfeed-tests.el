@@ -2,6 +2,7 @@
 
 ;;; Code:
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'package)
 (package-initialize)
 (dolist (feature '(elfeed elfeed-db elfeed-search elfeed-show))
@@ -64,6 +65,85 @@
   (with-temp-buffer
     (should (equal (emacsvox-elfeed-filter-entry-at-point) "No link under point."))
     (should (equal (emacsvox-elfeed-eww-entry-at-point) "No link under point."))))
+
+(ert-deftest emacsvox-elfeed-search-reads-the-displayed-title ()
+  "Read the renamed entry with row overlays and the unabridged ending."
+  (let* ((elfeed-db t)
+         (elfeed-db-feeds (make-hash-table :test #'equal))
+         (elfeed-tag-hook nil)
+         (elfeed-search-title-min-width 32)
+         (elfeed-search-title-max-width 32)
+         (title (concat "Red"
+                        " " (propertize "Pears" 'secret t)
+                        " Jelly " (propertize "Limes" 'personality 'inaudible)
+                        " Honey orchard "
+                        (propertize "harvest" 'personality 'voice-animate)))
+         (entry (elfeed-entry--create
+                 :title "Stale" :meta (list :title title) :date 1000.0
+                 :feed-id "Orchard" :tags '(unread))))
+    (with-temp-buffer
+      (setq-local voice-lock-mode t)
+      (insert "First\n")
+      (elfeed-search--print-entry entry)
+      (goto-char (point-min))
+      (should-not (search-forward "harvest" nil t))
+      (dolist (pair '(("Jelly" . secret) ("Honey" . invisible)))
+        (search-forward (car pair))
+        (overlay-put (make-overlay (match-beginning 0) (point)) (cdr pair) t))
+      (goto-char (point-min))
+      (let* ((out (emacsvox-test--command-output #'emacsvox-elfeed-next-entry))
+             (wire (car out)))
+        (should (eq (emacsvox-elfeed-entry-at-point) entry))
+        (should (memq 'seen (elfeed-entry-tags entry)))
+        (should (string-search "harvest" wire))
+        (should-not (string-match-p (rx (or "Stale" "Limes" "Honey")) wire))
+        (should
+         (cl-some
+          (lambda (plan)
+            (let ((content (emacsvox-aural-concrete-plan-content plan)))
+              (and (eq 'animate (emacsvox-aural-concrete-content-voice-request content))
+                   (string-search "harvest"
+                                  (emacsvox-aural-concrete-content-text content)))))
+          (cadr out)))
+        (emacsvox-test--check-live-only out "Pears")
+        (emacsvox-test--check-live-only out "Jelly")
+        (should (equal (elfeed-entry-title entry) "Stale"))
+        (should-not (get-text-property 4 'personality title))))))
+
+(ert-deftest emacsvox-elfeed-custom-row-keeps-entry-and-row-marks ()
+  "A plain formatter can lose the original marks and add its own."
+  (let* ((elfeed-tag-hook nil)
+         (title (concat (propertize "Pears" 'secret t)
+                        " Jelly " (propertize "Mint" 'personality 'inaudible)))
+         (elfeed-search-print-entry-function
+          (lambda (entry)
+            (insert "Fruit " (substring-no-properties (elfeed-entry-title entry))))))
+    (with-temp-buffer
+      (setq-local voice-lock-mode t)
+      (elfeed-search--print-entry (elfeed-entry--create :title title))
+      (goto-char (point-min))
+      (search-forward "Jelly")
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+      (let ((out (emacsvox-test--command-output #'emacsvox-elfeed-speak-entry-at-point)))
+        (emacsvox-test--check-live-only out "Pears")
+        (emacsvox-test--check-live-only out "Jelly")
+        (should-not (string-match-p (rx (or "Mint" "Fruit")) (car out)))))))
+
+(ert-deftest emacsvox-elfeed-search-reads-a-link-for-a-missing-title ()
+  "The default listing uses the link for an empty or absent title."
+  (let ((elfeed-db t)
+        (elfeed-db-feeds (make-hash-table :test #'equal))
+        (elfeed-tag-hook nil))
+    (dolist (title '(nil ""))
+      (with-temp-buffer
+        (elfeed-search--print-entry
+         (elfeed-entry--create
+          :title title :link "https://example.invalid/Plums"
+          :date 1000.0 :feed-id "Orchard"))
+        (goto-char (point-min))
+        (should (string-search
+                 "Plums" (car (emacsvox-test--command-output
+                               #'emacsvox-elfeed-speak-entry-at-point))))))))
 
 (provide 'emacsvox-elfeed-tests)
 ;;; emacsvox-elfeed-tests.el ends here

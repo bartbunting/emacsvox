@@ -72,6 +72,7 @@
 
 (declare-function tts--preparation-output-guard "tts-lifecycle" (process))
 
+(defvar emacsvox-play-program)
 (defvar emacsvox-speak-messages)
 (defvar tts-speaker-process)
 (defvar tts--marker-event-function)
@@ -2136,7 +2137,10 @@ interruption; a prior candidate or placeholder ID never authorises a write."
       (omnivox--prepare-choice-dispatch
        (nth 2 registration) snapshot span-index
        (and (plist-get envelope :language) emacsvox-aural--reading-context)))
-    (when emacsvox-aural--history-captured-plans
+    ;; Actual voice replay maps to exact wire offsets.  A redacted
+    ;; transcript cannot supply that mapping or retain those spans.
+    (when (and emacsvox-aural--history-captured-plans
+               (not (cl-some (lambda (run) (emacsvox-aural--marked-string-p (cadr run))) runs)))
       (require 'emacsvox-aural-replay)
       (emacsvox-aural-replay--attach
        (nth 2 registration) snapshot (list envelope bindings span-index) runs
@@ -2324,6 +2328,11 @@ interruption; a prior candidate or placeholder ID never authorises a write."
 
 TEXT is the final payload when TEXT-SUPPLIED-P is non-nil.  PAUSE is the
 run's leading transport pause."
+  (when (emacsvox-aural--marked-string-p text)
+    (when emacsvox-aural--recording-observer
+      (emacsvox-aural--recording-event 'redacted))
+    ;; Deferred callbacks must also capture only the redacted payload.
+    (setq text (emacsvox-aural--history-string text)))
   (let* ((emacsvox-aural--history-respect-icon-policy t)
          (presented-plan
           (when emacsvox-aural--presented-plan-collector
@@ -2519,6 +2528,25 @@ POSITIONED-ACTIONS occur at UTF-8 offsets inside that final text."
       (stringp text)
       (not (string-empty-p text))))))
 
+(defun emacsvox-aural--play-standalone-cue (cue)
+  "Try CUE, returning nil if a local player failed to start playback."
+  (let ((resource (emacsvox-aural-concrete-action-resource cue))
+        (sample-id (emacsvox-aural-concrete-action-sample-id cue))
+        (balance (emacsvox-aural-concrete-action-balance cue)))
+    (condition-case err
+        (progn
+          (if (and (numberp balance) (not (zerop balance)))
+              (emacsvox-sounds-play-concrete-cue resource sample-id balance)
+            (emacsvox-sounds-play-concrete-cue resource sample-id))
+          t)
+      ((file-error emacsvox-sounds--sample-error)
+       ;; A failed progress cue must not abort the command it accompanies.
+       (unless emacsvox-play-program (signal (car err) (cdr err)))
+       (emacsvox-aural-diagnostic-log-event
+        'cue-playback-error :cue (emacsvox-aural-concrete-action-cue cue)
+        :condition (car err))
+       nil))))
+
 (defun emacsvox-aural-present-legacy-icon (icon &optional context)
   "Present legacy ICON through concrete transport.
 Resolve it using CONTEXT or the dynamically captured submission context."
@@ -2553,22 +2581,13 @@ Resolve it using CONTEXT or the dynamically captured submission context."
          (emacsvox-aural-concrete-plan-context plan))))
     (cond
      ((and cue icons-enabled)
-      (let ((balance
-             (emacsvox-aural-concrete-action-balance cue)))
-        (if (and (numberp balance) (not (zerop balance)))
-            (emacsvox-sounds-play-concrete-cue
-             (emacsvox-aural-concrete-action-resource cue)
-             (emacsvox-aural-concrete-action-sample-id cue)
-             balance)
-          (emacsvox-sounds-play-concrete-cue
-           (emacsvox-aural-concrete-action-resource cue)
-           (emacsvox-aural-concrete-action-sample-id cue))))
-      (emacsvox-aural-record-presentation plan)
-      (when emacsvox-aural-plan-presented-hook
-        (emacsvox-aural--ensure-speaker)
-        (run-hook-with-args
-         'emacsvox-aural-plan-presented-hook plan)
-        (tts--protocol-dispatch)))
+      (when (emacsvox-aural--play-standalone-cue cue)
+        (emacsvox-aural-record-presentation plan)
+        (when emacsvox-aural-plan-presented-hook
+          (emacsvox-aural--ensure-speaker)
+          (run-hook-with-args
+           'emacsvox-aural-plan-presented-hook plan)
+          (tts--protocol-dispatch))))
      (cue nil)
      ((or
        (emacsvox-aural-concrete-plan-before plan)

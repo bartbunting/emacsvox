@@ -544,10 +544,28 @@ meaning of `next'."
                'face f)))))
     (message msg)))
 
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--mark-printed-value "emacsvox-advice-editing"
+                  (start end value &optional sensitive))
+
+(defun emacsvox-wizards--property-text (value input)
+  "Format VALUE with its recording marks or the marks of its EWW INPUT."
+  (let ((text (format "%s" value)))
+    (cond
+     ((stringp value) (emacsvox-aural--replay-copy text t))
+     ((or input (emacsvox-aural--private-printed-value-p value))
+      (with-temp-buffer
+        (insert text)
+        (emacsvox--mark-printed-value (point-min) (point-max) (or input value))
+        (buffer-string)))
+     (t text))))
+
 ;;;###autoload
 (defun emacsvox-show-property-at-point (&optional property)
   "Show and copy PROPERTY at point.  Prompt when several properties apply.
-Leave the kill ring unchanged for protected values."
+Retain marks on visible words.  Leave passwords out of the kill ring.
+Read each interactive result even when message speech is off.  If a
+copy filter declines the value, also say “Nothing copied”."
   (interactive
    (let
        ((properties (text-properties-at (point))))
@@ -562,21 +580,33 @@ Leave the kill ring unchanged for protected values."
           "Display property: "
           (cl-loop
            for p in properties and i from 0 if (cl-evenp i) collect p)))))
-      (t (message "No property set at point ")
+      (t (emacsvox-speak--status-report "No property set at point" t t)
          nil))))
   (when property
-    (let ((value (get-text-property (point) property)))
+    (let* ((requested (called-interactively-p 'any))
+           input
+           (value (emacsvox-aural--field-property-copy
+                   property (get-text-property (point) property)
+                   (lambda (text) (setq input text)))))
       (cond
        ;; Widget stores the original character in `secret'.  EWW puts
        ;; the password itself in two properties, even on padding.
        ((and value
              (or (eq property 'secret)
                  (and (memq property '(eww-form field))
-                      (equal (plist-get value :type) "password"))))
-        (message "Hidden password. Nothing copied"))
-       ((emacsvox-aural--private-printed-value-p value)
-        (message "Hidden text. Nothing copied"))
-       (t (kill-new (message "%s" value)))))))
+                      (consp value)
+                      (or (equal (plist-get value :type) "password")
+                          (and (widgetp value) (widget-get value :secret))))
+                 (emacsvox-aural--private-printed-value-p value nil t)))
+        (emacsvox-speak--status-report "Hidden password. Nothing copied" requested t))
+       (t
+        (require 'emacsvox-advice-editing)
+        (let* ((text (emacsvox-wizards--property-text value input))
+               (copy (emacsvox--observe-copy #'kill-new (list text) t 'declined)))
+          (emacsvox-speak--status-report
+           (if (eq (cdr copy) 'declined) (concat text ". Nothing copied") text)
+           requested t)
+          (car copy)))))))
 
 ;;;   moving across blank lines
 
@@ -2507,13 +2537,12 @@ personality at point. "
 
 ;;;###autoload
 (defun emacsvox-wizards-end-of-word (arg)
-  "move to end of word"
-  (interactive "P")
-  (if arg
-      (forward-word arg)
-    (forward-word 1))
+  "Move forward ARG words and read the line with point indicated.
+With a negative ARG, move backward to a word beginning."
+  (interactive "p")
+  (forward-word (or arg 1))
   (when (called-interactively-p 'interactive)
-    (let ((emacsvox-show-point  t))
+    (let ((emacsvox-show-point t))
       (emacsvox-speak-line))))
 
 ;;;###autoload
@@ -2525,23 +2554,22 @@ personality at point. "
 
 ;;;###autoload
 (defun emacsvox-wizards-lacheck-buffer-file ()
-  "Run Lacheck on current buffer."
+  "Run Lacheck on the file visited by the current buffer."
   (interactive)
-  (compile (format "lacheck %s"
-                   (buffer-file-name (current-buffer)))))
+  (unless buffer-file-name
+    (user-error "Buffer is not visiting a file"))
+  (compile (concat "lacheck " (shell-quote-argument buffer-file-name))))
+
+(declare-function emacsvox--tie-tex-words "emacsvox-advice-editing")
 
 ;;;###autoload
 (defun emacsvox-wizards-tex-tie-current-word (n)
-  "Tie the next n  words."
-  (interactive "P")
-  (or n (setq n 1))
-  (while
-      (> n 0)
-    (setq n (- n 1))
-    (forward-word 1)
-    (delete-horizontal-space)
-    (insert-char 126 1))
-  (forward-word 1))
+  "Tie adjacent words with up to N tildes, one by default.
+Replace spaces or tabs on this line.  Stop at punctuation or the end
+of the line.  A universal prefix makes up to four ties."
+  (interactive "p")
+  (require 'emacsvox-advice-editing)
+  (emacsvox--tie-tex-words n 'wizards 'emacsvox-wizards-tex-tie-current-word))
 
 ;;; Snarf contents of a delimiter
 

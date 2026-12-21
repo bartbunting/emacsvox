@@ -1428,6 +1428,16 @@ When RENAME is non-nil, remove the direct SOURCE entry in the same save."
       (user-error "Renaming this personal entry would reveal its inherited voice; copy it first")))
   (emacsvox-aural-voice-palettes--check-voice-references voice "renaming" t))
 
+(defun emacsvox-aural-voice-palettes--map-buffer-uses (function)
+  "Pass each local source name, rule list and face map to FUNCTION."
+  (dolist (buffer (buffer-list))
+    (with-current-buffer buffer
+      (let ((faces (bound-and-true-p voice-setup-local-map)))
+        (when (or emacsvox-aural-buffer-rules
+                  (and (hash-table-p faces) (> (hash-table-count faces) 0)))
+          (funcall function (emacsvox-aural--spoken-buffer-name)
+                   emacsvox-aural-buffer-rules faces))))))
+
 (defun emacsvox-aural-voice-palettes--check-voice-references (voice action &optional remap)
   "Reject ACTION when registered mappings or presets still use VOICE.
 When REMAP is non-nil, allow personal rules and live face mappings to migrate."
@@ -1450,10 +1460,10 @@ When REMAP is non-nil, allow personal rules and live face mappings to migrate."
       (maphash (lambda (id entry) (check (funcall (cdr pair) entry) id)) (car pair)))
     (unless remap
       (faces (bound-and-true-p voice-setup-face-voice-table) "the global face map")
-      (dolist (buffer (buffer-list))
-        (with-current-buffer buffer
-          (check emacsvox-aural-buffer-rules (buffer-name))
-          (faces (bound-and-true-p voice-setup-local-map) (buffer-name)))))))
+      (emacsvox-aural-voice-palettes--map-buffer-uses
+       (lambda (name rules table)
+         (check rules name)
+         (faces table name))))))
 
 (defun emacsvox-aural-voice-palettes--delete-voice (palette voice &optional reset)
   "Remove direct VOICE from PALETTE after confirmation.
@@ -1865,10 +1875,10 @@ When SPEAK is non-nil, include the selected row's full description."
                       (,emacsvox-aural-voice-palette-registry emacsvox-aural-voice-palette-data-form "Palette")))
         (maphash (lambda (id entry) (check (funcall (cadr pair) entry) (format "%s %s" (nth 2 pair) id))) (car pair)))
       (faces (bound-and-true-p voice-setup-face-voice-table) "Global")
-      (dolist (buffer (buffer-list))
-        (with-current-buffer buffer
-          (check emacsvox-aural-buffer-rules (format "Buffer %s: rules" (buffer-name)))
-          (faces (bound-and-true-p voice-setup-local-map) (format "Buffer %s" (buffer-name))))))
+      (emacsvox-aural-voice-palettes--map-buffer-uses
+       (lambda (name rules table)
+         (check rules (format "Buffer %s: rules" name))
+         (faces table (format "Buffer %s" name)))))
     (sort (delete-dups uses) #'string-lessp)))
 
 (defun emacsvox-aural-voice-palettes--descendants (palette)
@@ -1917,7 +1927,8 @@ When SPEAK is non-nil, include the selected row's full description."
         (princ "Edit here creates or updates this palette's entry. Open Source visits its defining palette.\n"))
       (princ (format "\nDescendant palettes: %s\n" (or descendants "none")))
       (princ "\nKnown loaded references\n")
-      (if uses (dolist (use uses) (princ (concat use "\n"))) (princ "None found.\n")))
+      (with-current-buffer standard-output
+        (if uses (dolist (use uses) (insert use "\n")) (insert "None found.\n"))))
     (emacsvox-aural-ui-speak (format "%s. %d known references; %d descendant palettes."
                                     (or voice palette) (length uses) (length descendants)))))
 

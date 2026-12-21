@@ -32,71 +32,109 @@
 
 ;;; Dependencies and declarations:
 
+(require 'cl-lib)
 (require 'emacsvox-preamble)
 (require 'hideshow)
 
 ;;;  speech enable interactive commands 
 
-(defun emacsvox--advice-hs-hide-all-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'hs-hide-all)
-    (emacsvox-icon 'close-object) (message "Hid all blocks.")))
+(defvar emacsvox--message-presenter)
+(defvar emacsvox--quiet-progress-text nil)
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status")
 
-(advice-add 'hs-hide-all :after
-            #'emacsvox--advice-hs-hide-all-after)
+(declare-function emacsvox-speak--folded-ranges "emacsvox-speak")
 
-(defun emacsvox--advice-hs-show-all-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'hs-show-all)
-    (emacsvox-icon 'open-object) (message "Exposed all blocks.")))
+(defun emacsvox-hideshow--ranges ()
+  "Return accessible ranges folded by Hideshow."
+  (emacsvox-speak--folded-ranges (overlays-in (point-min) (point-max)) 'hs))
 
-(advice-add 'hs-show-all :after
-            #'emacsvox--advice-hs-show-all-after)
+(defun emacsvox-hideshow--apply (target original args)
+  "Run ORIGINAL with ARGS, leaving TARGET's progress messages on screen."
+  (let* ((outer emacsvox--message-presenter)
+         (emacsvox--message-presenter
+          (lambda (arguments result)
+            (or (and (stringp result)
+                     (string-match-p
+                      "\\`\\(?:Showing all\\|Hiding\\(?: all\\)?\\) blocks *\\.\\.\\."
+                      result))
+                (and outer (funcall outer arguments result)))))
+         (emacsvox--quiet-progress-text
+          (if (eq target 'hs-hide-all)
+              "Hiding all blocks..."
+            emacsvox--quiet-progress-text)))
+    (apply original args)))
 
-(defun emacsvox--advice-hs-hide-block-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'hs-hide-block)
-    (emacsvox-icon 'close-object) (message "Hid current block.")))
+(defun emacsvox-hideshow--change (target text original args)
+  "Announce TEXT for an interactive change by TARGET after ORIGINAL takes ARGS."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let ((before (emacsvox-hideshow--ranges)))
+      (prog1 (emacsvox-hideshow--apply target original args)
+        (let ((after (emacsvox-hideshow--ranges)))
+          (unless (equal before after)
+            (let ((show (if (eq target 'hs-toggle-hiding)
+                            (< (cl-loop for (beg . end) in after sum (- end beg))
+                               (cl-loop for (beg . end) in before sum (- end beg)))
+                          (memq target '(hs-show-block hs-show-all)))))
+              (emacsvox-speak--echo-result
+               'hideshow (or text (if show "Exposed block" "Hid block"))
+               nil 'state-change (if show 'open-object 'close-object)))))))))
 
-(advice-add 'hs-hide-block :after
-            #'emacsvox--advice-hs-hide-block-after)
+(defun emacsvox--advice-hs-hide-all-around (original &rest args)
+  "Report a change in visibility when running `hs-hide-all'."
+  (emacsvox-hideshow--change
+   'hs-hide-all "Hid all blocks." original args))
 
-(defun emacsvox--advice-hs-show-block-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'hs-show-block)
-    (emacsvox-icon 'open-object) (message "Exposed current  block.")))
+(advice-add 'hs-hide-all :around
+            #'emacsvox--advice-hs-hide-all-around)
 
-(advice-add 'hs-show-block :after
-            #'emacsvox--advice-hs-show-block-after)
+(defun emacsvox--advice-hs-show-all-around (original &rest args)
+  "Report a change in visibility when running `hs-show-all'."
+  (emacsvox-hideshow--change
+   'hs-show-all "Exposed all blocks." original args))
 
-(defun emacsvox--advice-hs-hide-level-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'hs-hide-level)
-    (emacsvox-icon 'close-object)
-    (message "Hid all blocks below specified level.")))
+(advice-add 'hs-show-all :around
+            #'emacsvox--advice-hs-show-all-around)
 
-(advice-add 'hs-hide-level :after
-            #'emacsvox--advice-hs-hide-level-after)
+(defun emacsvox--advice-hs-hide-block-around (original &rest args)
+  "Report a change in visibility when running `hs-hide-block'."
+  (emacsvox-hideshow--change
+   'hs-hide-block "Hid current block." original args))
 
-(defun emacsvox--advice-hs-toggle-hiding-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'hs-toggle-hiding)
-    (cond
-     ((hs-already-hidden-p) (emacsvox-icon 'close-object)
-      (message "Hid block"))
-     (t (emacsvox-icon 'open-object) (message "Exposed block")))))
+(advice-add 'hs-hide-block :around
+            #'emacsvox--advice-hs-hide-block-around)
 
-(advice-add 'hs-toggle-hiding :after
-            #'emacsvox--advice-hs-toggle-hiding-after)
+(defun emacsvox--advice-hs-show-block-around (original &rest args)
+  "Report a change in visibility when running `hs-show-block'."
+  (emacsvox-hideshow--change
+   'hs-show-block "Exposed current block." original args))
 
-(defun emacsvox--advice-hs-hide-initial-comment-block-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'hs-hide-initial-comment-block)
-    (emacsvox-icon 'close-object)
-    (message "Hid initial comment block.")))
+(advice-add 'hs-show-block :around
+            #'emacsvox--advice-hs-show-block-around)
 
-(advice-add 'hs-hide-initial-comment-block :after
-            #'emacsvox--advice-hs-hide-initial-comment-block-after)
+(defun emacsvox--advice-hs-hide-level-around (original &rest args)
+  "Report a change in visibility when running `hs-hide-level'."
+  (emacsvox-hideshow--change
+   'hs-hide-level "Hid all blocks below specified level." original args))
+
+(advice-add 'hs-hide-level :around
+            #'emacsvox--advice-hs-hide-level-around)
+
+(defun emacsvox--advice-hs-toggle-hiding-around (original &rest args)
+  "Report a change in visibility when running `hs-toggle-hiding'."
+  (emacsvox-hideshow--change
+   'hs-toggle-hiding nil original args))
+
+(advice-add 'hs-toggle-hiding :around
+            #'emacsvox--advice-hs-toggle-hiding-around)
+
+(defun emacsvox--advice-hs-hide-initial-comment-block-around (original &rest args)
+  "Report a change in visibility when running `hs-hide-initial-comment-block'."
+  (emacsvox-hideshow--change
+   'hs-hide-initial-comment-block "Hid initial comment block." original args))
+
+(advice-add 'hs-hide-initial-comment-block :around
+            #'emacsvox--advice-hs-hide-initial-comment-block-around)
 
 (provide 'emacsvox-hideshow)
 

@@ -7108,6 +7108,86 @@ is the default inherited by a newly created TTS scratch buffer."
         (emacsvox-aural-concrete-action-resource cue)))
       (should (emacsvox-aural-concrete-plan-degradations plan)))))
 
+(ert-deftest emacsvox-aural-transport-pulse-waits-for-real-upload-status ()
+  "Exercise the actual subprocess return path before requesting playback."
+  (let* ((success (executable-find "true"))
+         (failure (executable-find "false"))
+         (emacsvox-pactl success)
+         (emacsvox-play-program success)
+         (emacsvox-sounds-owned-samples (make-hash-table :test #'equal))
+         (id "owned-one"))
+    (skip-unless (and success failure))
+    ;; A detached call-process returns nil even for a successful process.
+    (let ((player (emacsvox-sounds-play-concrete-cue "one.ogg" id)))
+      (should (processp player))
+      (should (equal (gethash id emacsvox-sounds-owned-samples) "one.ogg")))
+    (let ((emacsvox-pactl failure))
+      (should (equal id (emacsvox-sounds-ensure-sample "one.ogg" id)))
+      (should-error (emacsvox-sounds-ensure-sample "two.ogg" id)
+                    :type 'emacsvox-sounds--sample-error)
+      (should-not (gethash id emacsvox-sounds-owned-samples)))
+    (should (equal id (emacsvox-sounds-ensure-sample "two.ogg" id)))
+    (should (equal (gethash id emacsvox-sounds-owned-samples) "two.ogg"))))
+
+(ert-deftest emacsvox-aural-transport-pulse-forgets-a-lost-sample ()
+  "Retry on a later request after the player loses a cached sample."
+  (let* ((failure (executable-find "false"))
+         (success (executable-find "true"))
+         (emacsvox-sounds-owned-samples (make-hash-table :test #'equal))
+         (resource "one.ogg")
+         (id "owned-one"))
+    (skip-unless (and success failure))
+    (let ((emacsvox-pactl success))
+      (emacsvox-sounds-ensure-sample resource id))
+    (let* ((emacsvox-pactl failure)
+           (emacsvox-play-program failure)
+           (player (emacsvox-sounds-play-concrete-cue resource id)))
+      (while (accept-process-output player 1))
+      (should (eq (process-status player) 'exit))
+      (should-not (zerop (process-exit-status player)))
+      (should-not (gethash id emacsvox-sounds-owned-samples)))
+    (let* ((emacsvox-pactl success)
+           (emacsvox-play-program success)
+           (player (emacsvox-sounds-play-concrete-cue resource id)))
+      (while (accept-process-output player 1))
+      (should (zerop (process-exit-status player)))
+      (should (equal (gethash id emacsvox-sounds-owned-samples) resource)))))
+
+(ert-deftest emacsvox-aural-transport-pulse-failure-keeps-commands-running ()
+  "An unavailable local cue neither stops a command nor reports success."
+  (emacsvox-test--with-transport-scheme
+    (let* ((failure (executable-find "false"))
+           (success (executable-find "true"))
+           (missing (make-temp-name
+                     (expand-file-name "no-player-" temporary-file-directory)))
+           (emacsvox-use-icons t)
+           (emacsvox-sounds-owned-samples (make-hash-table :test #'equal))
+           (emacsvox-aural-diagnostic-log-file
+            (and success failure (make-temp-file "cue-log-")))
+           (emacsvox-aural-plan-presented-hook
+            (list (lambda (_) (ert-fail "Announced a failed cue")))))
+      (skip-unless (and success failure))
+      (unwind-protect
+          (progn
+            (dolist (player (list failure missing))
+              (let ((emacsvox-pactl player)
+                    (emacsvox-play-program player))
+                (emacsvox-icon 'time)
+                (should-not emacsvox-aural-presentation-history)
+                (should (zerop (hash-table-count emacsvox-sounds-owned-samples)))))
+            (with-temp-buffer
+              (insert-file-contents emacsvox-aural-diagnostic-log-file)
+              (should (= 2 (how-many ":event cue-playback-error")))
+              (should-not (search-forward missing nil t)))
+            ;; Reattempt the same cue after recovery.
+            (let ((emacsvox-pactl success)
+                  (emacsvox-play-program success)
+                  (emacsvox-aural-plan-presented-hook nil))
+              (emacsvox-icon 'time)
+              (should (= 1 (length emacsvox-aural-presentation-history)))
+              (should (= 1 (hash-table-count emacsvox-sounds-owned-samples)))))
+        (delete-file emacsvox-aural-diagnostic-log-file)))))
+
 (ert-deftest emacsvox-aural-transport-owns-and-releases-pulse-samples ()
   "Only successful Emacsvox uploads are cached and later unloaded."
   (let ((emacsvox-pactl "/usr/bin/pactl")
@@ -7121,6 +7201,7 @@ is the default inherited by a newly created TTS scratch buffer."
       (emacsvox-sounds-ensure-sample "/sounds/one.ogg" "owned-one")
       (emacsvox-sounds-ensure-sample "/sounds/one.ogg" "owned-one")
       (emacsvox-sounds-ensure-sample "/sounds/two.ogg" "owned-two")
+      (emacsvox-sounds-ensure-sample "/sounds/new.ogg" "owned-one")
       (emacsvox-sounds-release-samples '("owned-two"))
       (should-not
        (gethash "owned-one" emacsvox-sounds-owned-samples))
@@ -7133,7 +7214,18 @@ is the default inherited by a newly created TTS scratch buffer."
         (nreverse calls)
         '(("upload-sample" "/sounds/one.ogg" "owned-one")
           ("upload-sample" "/sounds/two.ogg" "owned-two")
-          ("unload-sample" "owned-one")))))))
+          ("remove-sample" "owned-one")
+          ("upload-sample" "/sounds/new.ogg" "owned-one")
+          ("remove-sample" "owned-one")))))))
+
+(ert-deftest emacsvox-aural-transport-pulse-cleanup-after-player-removal ()
+  "Shutdown and theme changes can finish if the player disappears."
+  (let ((emacsvox-pactl
+         (make-temp-name (expand-file-name "no-player-" temporary-file-directory)))
+        (emacsvox-sounds-owned-samples (make-hash-table :test #'equal)))
+    (puthash "owned-one" "one.ogg" emacsvox-sounds-owned-samples)
+    (emacsvox-sounds-release-samples)
+    (should (zerop (hash-table-count emacsvox-sounds-owned-samples)))))
 
 (ert-deftest emacsvox-aural-transport-presents-mixed-face-heading-once ()
   "Formatting runs retain voices without repeating semantic heading feedback."
@@ -7414,7 +7506,7 @@ is the default inherited by a newly created TTS scratch buffer."
                                                emacsvox-aural-presentation-history)))))))
 
 (ert-deftest emacsvox-aural-submission-protects-secret-properties-and-overlays ()
-  "Only the protected description can reach diagnostics or the speech timeline."
+  "The timeline reads visible values.  Records and password fields retain masks."
   (require 'wid-edit)
   (emacsvox-test--with-transport-scheme
     (dolist (kind '(text overlay widget legacy))
@@ -7443,11 +7535,15 @@ is the default inherited by a newly created TTS scratch buffer."
                  (result (emacsvox-test--capture-native-timeline text))
                  (spans (plist-get (plist-get result :timeline) :spans))
                  (spoken (mapconcat (lambda (span) (plist-get span :text)) spans "")))
-            (should (equal spoken "Keep hidden password after"))
+            (should (equal spoken (if (eq kind 'widget) "Keep hidden password after"
+                                    "Keep MangoSample after")))
+            (let ((history (prin1-to-string emacsvox-aural-presentation-history)))
+              (should (string-search "Keep hidden password after" history))
+              (should-not (string-search secret history)))
             (unless (eq kind 'legacy)
               ;; Wid-edit stores the original character as the property value.
               (should-not (text-property-not-all 0 (length captured) 'secret nil captured))
-              (should-not (string-search secret captured)))
+              (should (eq (not (string-search secret captured)) (eq kind 'widget))))
             (with-temp-buffer
               (insert-file-contents emacsvox-aural-diagnostic-log-file)
               (should-not (string-search secret (buffer-string)))
@@ -7534,7 +7630,7 @@ is the default inherited by a newly created TTS scratch buffer."
         (should-not emacsvox-aural-presentation-history)))))
 
 (ert-deftest emacsvox-aural-protected-descriptions-have-word-boundaries ()
-  "Keep visible words distinct in speech and replay without exposing the value."
+  "Keep recorded placeholders separate from the public words around them."
   (emacsvox-test--with-transport-scheme
     (let ((password (propertize "RedApple" 'secret t))
           (hidden (propertize "GreenPear" 'emacsvox-aural--password-source 'hidden))
@@ -7554,7 +7650,9 @@ is the default inherited by a newly created TTS scratch buffer."
                (result (emacsvox-test--capture-native-timeline text))
                (spans (plist-get (plist-get result :timeline) :spans)))
           (should (equal (mapconcat (lambda (span) (plist-get span :text)) spans "")
-                         expected))
+                         (cond ((string-suffix-p completion text) expected)
+                               ((string-prefix-p "Left" text) "LeftGreenPearRight")
+                               (t text))))
           (should (equal (emacsvox-aural--feedback-copy text) expected))
           (should-not (string-match-p (rx (or "RedApple" "GreenPear"))
                                       (prin1-to-string emacsvox-aural-presentation-history)))))

@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'kmacro)
 
 (let ((module
@@ -17,14 +18,15 @@
   (load module nil nil))
 
 (defconst emacsvox-test--kmacro-advice
-  '((kmacro-start-macro :before
-                        emacsvox--advice-kmacro-start-macro-before)
+  '((kmacro-start-macro :around
+                        emacsvox--advice-kmacro-start-macro-around)
     (kmacro-start-macro-or-insert-counter
-     :before emacsvox--advice-kmacro-start-macro-or-insert-counter-before)
+     :around emacsvox--advice-kmacro-start-macro-or-insert-counter-around)
+    (kmacro-end-macro :around emacsvox--advice-kmacro-end-macro-around)
     (kmacro-end-or-call-macro
-     :before emacsvox--advice-kmacro-end-or-call-macro-before)
+     :around emacsvox--advice-kmacro-end-or-call-macro-around)
     (kmacro-end-or-call-macro-repeat
-     :before emacsvox--advice-kmacro-end-or-call-macro-repeat-before)
+     :around emacsvox--advice-kmacro-end-or-call-macro-repeat-around)
     (kmacro-edit-macro-repeat
      :after emacsvox--advice-kmacro-edit-macro-repeat-after)
     (kmacro-call-ring-2nd-repeat
@@ -43,68 +45,137 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-kmacro-start-feedback-is-target-aware ()
-  "Only the matching Kmacro start command announces recording."
-  (let ((ems--interactive-fn-name 'kmacro-start-macro)
-        (defining-kbd-macro nil)
-        (executing-kbd-macro nil)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push (apply #'format format-string arguments) events))))
-      (emacsvox--advice-kmacro-start-macro-or-insert-counter-before)
-      (emacsvox--advice-kmacro-start-macro-before))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) "Defining new kbd macro.")))))
+(defun emacsvox-test--kmacro-output (command &optional prefix expected-error)
+  "Capture COMMAND with PREFIX even on an EXPECTED-ERROR."
+  (when (display-graphic-p) (redisplay t))
+  (let* ((emacsvox-speak-messages t)
+         (emacsvox-last-message nil)
+         failure
+         (out
+          (emacsvox-test--command-output
+           (lambda ()
+             (interactive)
+             (let ((this-command command) (real-this-command command))
+               (condition-case err (call-interactively command)
+                 (error (setq failure err)))))
+           prefix)))
+    (should (eq (car failure) expected-error))
+    (car out)))
 
-(ert-deftest emacsvox-kmacro-counter-start-respects-recording-state ()
-  "Counter insertion does not announce a new macro while one is active."
-  (let ((ems--interactive-fn-name
-         'kmacro-start-macro-or-insert-counter)
-        (defining-kbd-macro t)
-        (executing-kbd-macro nil)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push icon events)))
-              ((symbol-function 'message)
-               (lambda (&rest arguments) (push arguments events))))
-      (emacsvox--advice-kmacro-start-macro-or-insert-counter-before))
-    (should-not events)))
+(ert-deftest emacsvox-kmacro-refused-calls ()
+  "An unavailable macro cannot be played or extended."
+  (skip-when (or defining-kbd-macro executing-kbd-macro))
+  (let ((kmacro-ring nil) (last-kbd-macro nil) (kmacro-repeat-no-prefix nil))
+    (dolist (command '(kmacro-end-or-call-macro kmacro-end-or-call-macro-repeat))
+      (let ((out (emacsvox-test--kmacro-output command nil 'error)))
+        (should-not (string-match-p "Calling\\|/open-object\\|/select-object" out))))
+    (let ((out (emacsvox-test--kmacro-output 'kmacro-start-macro '(4)
+                                             'wrong-type-argument)))
+      (should-not (string-match-p "Defining\\|/open-object" out)))
+    (dolist (last-kbd-macro '(nil "a"))
+      (dolist (command '(kmacro-end-or-call-macro kmacro-end-or-call-macro-repeat
+                         kmacro-call-ring-2nd-repeat))
+        (let ((out (emacsvox-test--kmacro-output command '(4))))
+          (should-not (string-match-p "Calling\\|/open-object\\|/select-object" out))
+          (when (display-graphic-p)
+            (should (string-search (if last-kbd-macro "Only one keyboard macro"
+                                     "No keyboard macro") out))))))))
 
-(ert-deftest emacsvox-kmacro-end-feedback-reports-recording-state ()
-  "Ending an active macro retains close feedback."
-  (let ((ems--interactive-fn-name 'kmacro-end-or-call-macro)
-        (defining-kbd-macro t)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push (apply #'format format-string arguments) events))))
-      (emacsvox--advice-kmacro-end-or-call-macro-before))
-    (should
-     (equal
-      (nreverse events)
-      '((icon close-object) "Finished defining kbd macro.")))))
+(ert-deftest emacsvox-kmacro-record-and-insert-counter ()
+  "Only a real start gets the recording cue. Ending never announces playback."
+  (skip-when (or defining-kbd-macro executing-kbd-macro))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((kmacro-ring nil) (last-kbd-macro nil) (kmacro-repeat-no-prefix nil)
+            (kmacro-call-repeat-key t) (kmacro-counter 0)
+            (kmacro-initial-counter-value nil) (kmacro-last-counter nil)
+            (kmacro-counter-format "%d") (kmacro-default-counter-format "%d")
+            (kmacro-counter-value-start nil) (kmacro-counter-format-start nil))
+        (unwind-protect
+            (progn
+              (let ((out (emacsvox-test--kmacro-output 'kmacro-start-macro)))
+                (should defining-kbd-macro)
+                (should (string-search "/open-object." out))
+                (should (string-search "Recording keyboard macro" out)))
+              (let ((out (emacsvox-test--kmacro-output 'kmacro-start-macro)))
+                (should-not (string-match-p "/open-object\\|Defining new" out))
+                (when (display-graphic-p)
+                  (should (string-search "Already defining" out))))
+              (let ((out (emacsvox-test--kmacro-output
+                          'kmacro-start-macro-or-insert-counter)))
+                (should (equal (buffer-string) "0"))
+                (should-not (string-match-p "/yank-object\\|Defining" out)))
+              (let ((out (emacsvox-test--kmacro-output 'kmacro-end-or-call-macro-repeat)))
+                (should-not defining-kbd-macro)
+                (should-not (string-match-p "/open-object\\|Calling macro" out)))
+              (setq last-kbd-macro "a")
+              (let ((out (emacsvox-test--kmacro-output
+                          'kmacro-start-macro-or-insert-counter '(4))))
+                (should (eq defining-kbd-macro 'append))
+                (should (string-search "/open-object." out))
+                (should (string-search "Appending to keyboard macro" out))
+                (should-not (string-search "Recording keyboard macro" out)))
+              (let ((out (emacsvox-test--kmacro-output 'kmacro-end-or-call-macro)))
+                (should-not defining-kbd-macro)
+                (should (string-search "/close-object." out))
+                (should-not (string-search "Calling macro" out))))
+          (when defining-kbd-macro (end-kbd-macro)))))))
 
-(ert-deftest emacsvox-kmacro-call-fallback-retains-reference-feedback ()
-  "The reference-defined macro-call fallback remains unconditional."
-  (let ((defining-kbd-macro nil)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push (apply #'format format-string arguments) events))))
-      (emacsvox--advice-kmacro-end-or-call-macro-repeat-before))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object) "Calling macro.")))))
+(ert-deftest emacsvox-kmacro-recording-cues-follow-real-state ()
+  "Ending an empty recording may restore a prior macro from the ring."
+  (skip-when (or defining-kbd-macro executing-kbd-macro))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((kmacro-ring nil) (last-kbd-macro "a") (kmacro-repeat-no-prefix nil)
+            (kmacro-execute-before-append nil)
+            (kmacro-counter 0) (kmacro-last-counter nil)
+            (kmacro-counter-format "%d") (kmacro-default-counter-format "%d")
+            (kmacro-counter-value-start nil) (kmacro-counter-format-start nil))
+        (unwind-protect
+            (dolist (messages '(t nil))
+              (dolist (pair '(("<f3>" "<f4>") ("<f13>" "<f14>") ("C-x (" "C-x )")))
+                (let ((emacsvox-speak-messages messages)
+                      (kmacro-call-repeat-key (equal (car pair) "<f4>")))
+                  (pcase-dolist (`(,key ,cue ,text)
+                                 (list (list (car pair) "/open-object." "Recording keyboard macro")
+                                       (list (cadr pair) "/close-object." "Empty macro ignored")))
+                    (let* ((cmd (key-binding (kbd key)))
+                           (out (emacsvox-test--command-output cmd))
+                           (wire (car out)))
+                      (should (string-search cue wire))
+                      (should (= 1 (length (cadr out))))
+                      (should (eq messages (and (string-search text wire) t)))
+                      (should-not (string-match-p
+                                   "/key\\.\\|/yank-object\\.\\|Finished defining\\|Ignore empty" wire))))
+                  (should-not defining-kbd-macro)
+                  (should (equal (append last-kbd-macro nil) '(?a))))))
+          (when defining-kbd-macro (end-kbd-macro)))))))
+
+(ert-deftest emacsvox-kmacro-repeat-announces-one-call ()
+  "Run the right macro and give just the command's own cue."
+  (skip-when (or defining-kbd-macro executing-kbd-macro))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let ((last-kbd-macro "b") (kmacro-ring nil)
+            (kmacro-call-repeat-key nil) (kmacro-repeat-no-prefix nil))
+        (kmacro-push-ring)
+        (setq last-kbd-macro "a")
+        (let ((out (emacsvox-test--kmacro-output 'kmacro-end-or-call-macro-repeat 2)))
+          (should (equal (buffer-string) "aa"))
+          (should (string-search "/select-object." out))
+          (should-not (string-search "/open-object." out))
+          (when (display-graphic-p)
+            (should (= 2 (length (split-string out "Calling macro"))))))
+        (let ((out (emacsvox-test--kmacro-output 'kmacro-end-or-call-macro '(4))))
+          (should (equal (buffer-string) "aab"))
+          (should (string-search "/open-object." out)))
+        (let ((out (emacsvox-test--kmacro-output 'kmacro-call-ring-2nd-repeat)))
+          (should (equal (buffer-string) "aabb"))
+          (when (display-graphic-p)
+            (should (string-search "second macro" out))))))))
 
 (ert-deftest emacsvox-kmacro-call-macro-runs-once-with-silenced-messages ()
   "Calling a Kmacro invokes the original once with message speech off."

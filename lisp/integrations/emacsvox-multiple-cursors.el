@@ -37,40 +37,83 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-provider-workflows)
+(require 'emacsvox-aural-submission)
 (require 'multiple-cursors nil 'noerror)
 
-(defvar mc/num-cursors)
+(declare-function mc/num-cursors "multiple-cursors-core" ())
 
 (defvar emacsvox-multiple-cursors--advice nil
   "Current multiple-cursors targets and native advice functions.")
 (setq emacsvox-multiple-cursors--advice nil)
 
-(defun emacsvox-multiple-cursors--register-after-group (targets icon)
-  "Define and register after advice for TARGETS using ICON."
-  (dolist (target targets)
-    (let ((advice-function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (eval
-       `(defun ,advice-function (&rest _)
-          ,(format "Report cursor count after `%s'." target)
-          (when (ems-interactive-p ',target)
-            (tts-speak (format "%s cursors" mc/num-cursors))
-            (emacsvox-icon ',icon))))
-      (push (list target :after advice-function)
-            emacsvox-multiple-cursors--advice))))
+(defconst emacsvox-multiple-cursors--steps
+  '(mc/mark-next-like-this mc/mark-previous-like-this
+    mc/mark-next-like-this-word mc/mark-previous-like-this-word
+    mc/mark-next-like-this-symbol mc/mark-previous-like-this-symbol
+    mc/mark-next-word-like-this mc/mark-previous-word-like-this
+    mc/mark-next-symbol-like-this mc/mark-previous-symbol-like-this)
+  "Commands that skip a selection with a zero prefix.")
 
-(emacsvox-multiple-cursors--register-after-group
- '(mc/mark-next-like-this mc/mark-previous-like-this
-   mc/mark-all-like-this mc/mark-all-in-region mc/edit-lines)
- 'mark-object)
+(defun emacsvox-multiple-cursors--count (n)
+  "Describe the N cursors including the real one."
+  (if (= n 1) "1 cursor" (format "%d cursors" n)))
 
-(emacsvox-multiple-cursors--register-after-group
- '(mc/unmark-next-like-this mc/unmark-previous-like-this)
- 'deselect-object)
+(defun emacsvox-multiple-cursors--around (target original args)
+  "Report the result of interactive TARGET after calling ORIGINAL with ARGS."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let* ((before (mc/num-cursors))
+           (result
+            (condition-case err
+                (apply original args)
+              ;; A skip removes the furthest cursor before searching.
+              ;; Retain the original error if the count did not change.
+              (user-error
+               (let ((left (mc/num-cursors)))
+                 (signal (car err)
+                         (if (and (/= before left) (stringp (cadr err)))
+                             (cons (concat (cadr err) " "
+                                           (emacsvox-multiple-cursors--count left)
+                                           " remaining")
+                                   (cddr err))
+                           (cdr err)))))))
+           (count (mc/num-cursors))
+           (icon
+            (cond
+             ((> count before) 'mark-object)
+             ((< count before) 'deselect-object)
+             ((or (memq target '(mc/skip-to-next-like-this mc/skip-to-previous-like-this))
+                  (and (memq target emacsvox-multiple-cursors--steps)
+                       (eq 0 (car args))))
+              'select-object))))
+      ;; An empty search returns the package's cancellation message.
+      (unless (and (eq target 'mc/mark-all-in-region) (equal result "Mark aborted"))
+        (emacsvox-aural-submit
+         (emacsvox-multiple-cursors--count count)
+         :module 'multiple-cursors :occasion (if icon 'state-change 'inspection)
+         :facts (and icon '(:events (operation-completed)))
+         :compatibility-actions
+         (and icon (list (emacsvox-aural-compatibility-icon icon 'after)))))
+      result)))
 
-(emacsvox-multiple-cursors--register-after-group
- '(mc/skip-to-next-like-this mc/skip-to-previous-like-this)
- 'select-object)
+(dolist (target
+         (append emacsvox-multiple-cursors--steps
+                 '(mc/mark-all-like-this mc/mark-all-in-region mc/edit-lines
+                   mc/mark-all-words-like-this mc/mark-all-symbols-like-this
+                   mc/mark-all-like-this-in-defun mc/mark-all-like-this-dwim
+                   mc/mark-all-words-like-this-in-defun
+                   mc/mark-all-symbols-like-this-in-defun
+                   mc/unmark-next-like-this mc/unmark-previous-like-this
+                   mc/skip-to-next-like-this mc/skip-to-previous-like-this)))
+  (let ((advice-function
+         (intern (format "emacsvox--advice-%s-around" target))))
+    (eval
+     `(defun ,advice-function (original &rest args)
+        ,(format "Report the cursor count after `%s'." target)
+        (emacsvox-multiple-cursors--around ',target original args)))
+    (push (list target :around advice-function)
+          emacsvox-multiple-cursors--advice)))
 
 (defun emacsvox-multiple-cursors--install-advice ()
   "Install native advice after multiple-cursors loads."

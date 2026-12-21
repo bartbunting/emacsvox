@@ -112,21 +112,38 @@ the existing Emacs message log."
                  "space")))
       (apply original arguments))))
 
+(defvar emacsvox--quiet-progress-text nil
+  "Progress message whose cues are supplied by the current command.")
+
+(defun emacsvox--quiet-progress-p (reporter)
+  "Whether REPORTER already has feedback from its calling command."
+  (and emacsvox--quiet-progress-text
+       (consp reporter)
+       (equal emacsvox--quiet-progress-text
+              (if (fboundp 'progress-reporter-text)
+                  (progress-reporter-text reporter)
+                ;; Emacs 30 has the same slot but no accessor.
+                (aref (cdr reporter) 3)))))
+
 (defun emacsvox--advice-progress-reporter-do-update-around
     (original &rest arguments)
-  "Silence progress reporters."
+  "Quietly run ORIGINAL with ARGUMENTS and cue a progress update."
   (let (result)
     (ems-with-messages-silenced
-      (setq result (apply original arguments)))
-    (when result (emacsvox-icon 'progress))
+     (setq result (apply original arguments)))
+    (when (and result (not (emacsvox--quiet-progress-p (car arguments))))
+      (emacsvox-icon 'progress))
     result))
 
-(defun emacsvox--advice-progress-reporter-done-after (&rest _)
-  "speak." (emacsvox-icon 'time))
+(defun emacsvox--advice-progress-reporter-done-after (&optional reporter &rest _)
+  "Cue completion unless another command handles REPORTER."
+  (unless (emacsvox--quiet-progress-p reporter)
+    (emacsvox-icon 'time)))
 
 (defun emacsvox--announce-new-message (text)
   "Present TEXT once, respecting visibility, filters and the prompt cache."
-  (when-let* ((copy (emacsvox-aural--feedback-copy text))
+  (when-let* ((copy (emacsvox-aural--feedback-copy
+                     text (not (emacsvox-aural--password-input-start))))
               (output (string-trim copy)))
     (unless (or (string-empty-p output)
                 (string= output (string-trim (or emacsvox-last-message "")))
@@ -149,6 +166,38 @@ the operation owns the announcement.")
         (emacsvox--announce-new-message (current-message))))
     result))
 
+(defun emacsvox--mark-status-quote (copy word kind)
+  "Restore KIND on occurrences of the nonempty WORD in status COPY.
+Keep any stronger concealment from a password field description."
+  (let ((mark 'emacsvox-aural--password-source)
+        (pos 0) start)
+    (while (setq start (string-search word copy pos))
+      (setq pos (+ start (length word)))
+      (while (setq start (text-property-any start pos mark nil copy))
+        (let ((limit (next-single-property-change start mark copy pos)))
+          (put-text-property start limit mark kind copy)
+          (setq start limit))))))
+
+(defun emacsvox--minibuffer-status (text)
+  "Return TEXT for live inline feedback, retaining marks on quoted input.
+A visible status has its own display even beside a folded prefix.
+Some callers build it from the plain minibuffer contents.  Restore
+marks on runs that occur in the status without modifying the prompt."
+  (let ((beg (minibuffer-prompt-end)) (end (point-max)))
+    (when (and (stringp text) (not (emacsvox-aural--concealed-input-p beg end)))
+      (if (not (emacsvox-aural--masked-completion-p beg end))
+          text
+        (let* ((source (emacsvox-aural-source-substring beg end))
+               (mask (emacsvox-aural--mask-passwords source))
+               (prop 'emacsvox-aural--masked-password)
+               (copy (copy-sequence text))
+               (to 0) from)
+          (while (setq from (text-property-not-all to (length mask) prop nil mask))
+            (setq to (next-single-property-change from prop mask (length mask)))
+            (emacsvox--mark-status-quote
+             copy (substring-no-properties source from to) (get-text-property from prop mask)))
+          copy)))))
+
 (defvar emacsvox--minibuffer-completion-status nil
   "Input buffer and last inline status while a completion owns the feedback.")
 
@@ -159,16 +208,18 @@ the operation owns the announcement.")
     ;; Outside the minibuffer Emacs delegates to `message'.  Inside it the
     ;; transient overlay may already have been removed when Emacs returns.
     (let ((capture (eq (car emacsvox--minibuffer-completion-status) (current-buffer))))
-      (when (and (or capture (and emacsvox-speak-messages (not inhibit-message)))
-                 (minibufferp (current-buffer) t)
-                 (not (emacsvox-aural--protected-input-p)))
-        (let ((text (if (cdr arguments)
-                        (apply #'format-message (car arguments)
-                               (mapcar #'emacsvox-aural--feedback-argument (cdr arguments)))
-                      (car arguments))))
-          (if capture
-              (setcdr emacsvox--minibuffer-completion-status text)
-            (emacsvox--announce-new-message text)))))))
+      (when-let* (((or capture (and emacsvox-speak-messages (not inhibit-message))))
+                  ((minibufferp (current-buffer) t))
+                  (text (emacsvox--minibuffer-status
+                         (if (cdr arguments)
+                             (apply #'format-message
+                                    (emacsvox--protect-message-format
+                                     (car arguments) (cdr arguments))
+                                    (cdr arguments))
+                           (car arguments)))))
+        (if capture
+            (setcdr emacsvox--minibuffer-completion-status text)
+          (emacsvox--announce-new-message text))))))
 
 (defun emacsvox--advice-set-minibuffer-message-around
     (original &rest arguments)
@@ -179,10 +230,11 @@ the operation owns the announcement.")
     (when (and (or displayed
                    (and emacsvox-frame-speech--prefix-echo
                         (eq (car arguments) emacsvox-frame-speech--prefix-echo)))
-               emacsvox-speak-messages (not inhibit-message)
-               (not (and (minibufferp (current-buffer) t)
-                         (emacsvox-aural--protected-input-p))))
-      (emacsvox--announce-new-message (car arguments)))
+               emacsvox-speak-messages (not inhibit-message))
+      (when-let* ((text (if (minibufferp (current-buffer) t)
+                            (emacsvox--minibuffer-status (car arguments))
+                          (car arguments))))
+        (emacsvox--announce-new-message text)))
     displayed))
 
 (defun emacsvox--mask-source-folds (text)
@@ -220,32 +272,45 @@ Emacs can truncate the leading lines of TEXT or append a repetition count."
                           (buffer-substring-no-properties (point) end)))
           offset)))))
 
+;; Only the voice and redaction mark belong on Emacs's plain log entry.
+(defun emacsvox--restore-log-properties (text offset)
+  "Restore marks and voices from TEXT at point, starting at surviving OFFSET."
+  (let ((base (- (point) offset)))
+    (with-silent-modifications
+      (pcase-dolist (`(,start ,end ,props) (object-intervals text))
+        (when (> end offset)
+          (let* ((from (+ base (max offset start))) (to (+ base end))
+                 (mask (if (equal (plist-get (plist-get props 'eww-form) :type) "password")
+                           'concealed
+                         (plist-get props 'emacsvox-aural--password-source)))
+                 (mirror (plist-get props 'emacsvox--overlay-personality))
+                 (voice (plist-get props 'personality)))
+            (when mask
+              (put-text-property from to 'emacsvox-aural--password-source mask))
+            (when (and (consp mirror) (equal (car mirror) voice))
+              (setq voice (cdr mirror)))
+            (when voice (put-text-property from to 'personality voice))))))))
+
 (defun emacsvox--protect-logged-message (text)
-  "Restore explicit masks that Emacs strips when logging TEXT.
+  "Restore explicit masks and voices that Emacs strips when logging TEXT.
 Match only the new entry, allowing for a repetition count at the end.
 Keep the characters and omit all form data from the markings.
 Messages has its own visibility.  The cached announcement keeps the
 original view of the echo area."
-  (let* ((mask (emacsvox-aural--mask-passwords text))
-         (limit (length text))
-         (property 'emacsvox-aural--masked-password))
-    (when (text-property-not-all 0 limit property nil mask)
+  (let ((limit (length text)))
+    (when (or (emacsvox-aural--marked-string-p text)
+              (text-property-not-all 0 limit 'personality nil text))
+      (setq text (emacsvox-aural--mark-visible-secrets text))
       (with-current-buffer (messages-buffer)
         (save-restriction
           (widen)
           (save-excursion
-            (when-let* ((offset (emacsvox--logged-message-offset text))
-                        (base (- (point) offset))
-                        (start (text-property-not-all offset limit property nil mask)))
-              (with-silent-modifications
-                (while start
-                  (let ((end (next-single-property-change start property mask limit)))
-                    (put-text-property (+ base start) (+ base end)
-                                       'emacsvox-aural--password-source
-                                       (get-text-property start property mask))
-                    (setq start (text-property-not-all end limit property nil mask))))))))))))
+            (when-let* ((offset (emacsvox--logged-message-offset text)))
+              (emacsvox--restore-log-properties text offset))))))))
 
 (defvar emacsvox--private-completion-source)
+
+(defvar emacsvox--marked-cursor-report nil)
 
 (defun emacsvox--protect-message-format (control args)
   "Mark conversions in CONTROL that print private data from ARGS.
@@ -255,7 +320,13 @@ both conversions discard protection on strings inside containers."
   (let ((start 0) (index 0) copy
         (private (or (eq (current-buffer) (bound-and-true-p emacsvox--private-completion-source))
                      (and (minibufferp (current-buffer) t)
-                          (emacsvox-aural--protected-input-p)))))
+                          (emacsvox-aural--masked-input-p)))))
+    ;; The character, numeric codes and display name come from a
+    ;; single marked letter.  Its position is independent of the text.
+    (when (and emacsvox--marked-cursor-report (string-prefix-p "Char: " control))
+      (setq copy (copy-sequence control))
+      (put-text-property 6 (or (string-search " point=" control) (length control))
+                         'emacsvox-aural--password-source 'hidden copy))
     (save-match-data
       (while (string-match "%\\(?:\\([0-9]+\\)\\$\\)?[-+ #0-9.]*\\(.\\)" control start)
         (setq start (match-end 0))
@@ -272,8 +343,13 @@ both conversions discard protection on strings inside containers."
                                (emacsvox-aural--private-printed-value-p
                                 value (eq conversion ?s)))))
                 (unless copy (setq copy (copy-sequence control)))
-                (put-text-property (match-beginning 0) start
-                                   'emacsvox-aural--password-source 'hidden copy)))))))
+                (put-text-property
+                 (match-beginning 0) start 'emacsvox-aural--password-source
+                 (save-match-data
+                   (if (and private (emacsvox-aural--concealed-input-p))
+                       'concealed-text
+                     (emacsvox-aural--printed-mask value (eq conversion ?s))))
+                 copy)))))))
     (or copy control)))
 
 (defvar emacsvox--replacement-status nil
@@ -301,7 +377,9 @@ both conversions discard protection on strings inside containers."
                        '("Replaced %d occurrence%s" "Replaced %d occurrences%s")))
       (setq emacsvox--replacement-status (cons (cadr arguments) result)))
     (when (and message-log-max (stringp result))
-      (emacsvox--protect-logged-message result))
+      (emacsvox--protect-logged-message
+       (or (and (minibufferp (current-buffer) t) (emacsvox--minibuffer-status result))
+           result)))
     result))
 
 (defun emacsvox--line-report-around (command original arguments)
@@ -324,25 +402,109 @@ both conversions discard protection on strings inside containers."
 
 (defun emacsvox--advice-display-message-or-buffer-around
     (original &rest arguments)
-  "Call ORIGINAL and speak its message or displayed buffer."
-  (let ((result (emacsvox--message-around original arguments)))
-    (when (bufferp result)
-      (emacsvox--announce-message
-       (format "Displayed message in buffer  %s" (nth 1 arguments))))
+  "Let `message' read a short notice and announce a buffer shown by ORIGINAL.
+Pass ARGUMENTS through and return the original result."
+  ;; Looking at the echo area again repeats a redacted notice or
+  ;; replays an unrelated message when Emacs displayed a window.
+  (let* ((result (apply original arguments))
+         (name (cond
+                ((and (window-live-p result) emacsvox-speak-messages
+                      (not inhibit-message))
+                 (emacsvox-aural--spoken-buffer-name (window-buffer result)))
+                ((bufferp result)
+                 (or (nth 1 arguments) (emacsvox-aural--spoken-buffer-name result))))))
+    (when name
+      (emacsvox--announce-message (format "Displayed message in buffer  %s" name)))
     result))
 
 (defvar emacsvox--last-docs nil
   "Last docs considered in `emacsvox-speak-eldoc'.")
 
+(defvar emacsvox--eldoc-presenter nil
+  "Function to reserve an explicit ElDoc reading for the current command.")
+
 (defun emacsvox-speak-eldoc (docs interactive)
   "Speak eldoc.  Intended for `eldoc-display-functions'."
-  (with-current-buffer (get-buffer-create " *emacsvox-eldoc*")
-    (erase-buffer)
-    (insert (mapconcat #'car docs "\n"))
-    (unless (equal docs emacsvox--last-docs)
-      (emacsvox-icon 'doc))
-    (when interactive (tts-notify  (buffer-string))))
+  (unless (and interactive emacsvox--eldoc-presenter
+               (funcall emacsvox--eldoc-presenter docs))
+    (with-current-buffer (get-buffer-create " *emacsvox-eldoc*")
+      (erase-buffer)
+      (insert (mapconcat #'car docs "\n"))
+      (unless (equal docs emacsvox--last-docs)
+        (emacsvox-icon 'doc))
+      (when interactive (tts-notify (buffer-string)))))
   (setq emacsvox--last-docs docs))
+
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox--present-diagnostic-line (module diagnostic new-doc)
+  "Read MODULE's DIAGNOSTIC then the line, keeping the cue for NEW-DOC."
+  (let ((cue (list (emacsvox-aural-compatibility-icon 'large-movement))))
+    ;; Keep the diagnostic even when the destination uses only a line tone.
+    (when diagnostic
+      (when new-doc
+        (push (emacsvox-aural-compatibility-icon 'doc) cue))
+      (setq emacsvox-last-message (emacsvox-aural--replay-copy diagnostic))
+      (tts-with-punctuations 'all
+        (emacsvox-aural-submit
+         diagnostic :module module :occasion 'navigation
+         :compatibility-actions cue))
+      (setq cue nil))
+    (emacsvox-aural-call-with-submission
+     #'emacsvox-speak--present-physical-line
+     :arguments (list nil cue) :module module :occasion 'navigation
+     :facts '(:events (focus-entered))
+     :delivery-policy (when diagnostic 'ordered)
+     :interruption-policy (when diagnostic 'none))))
+
+(defun emacsvox--navigate-diagnostic (module original args property &optional origin)
+  "Visit MODULE's diagnostic with ORIGINAL and ARGS.
+PROPERTY identifies the overlay at the destination.  Keep its echoed
+message or explicit ElDoc reading from ORIGIN with the line."
+  (let* ((outer emacsvox--message-presenter)
+         (prior emacsvox--eldoc-presenter)
+         diagnostic new-doc
+         (doc-presenter
+          (if (not origin) prior
+            (lambda (docs)
+              (or (and prior (funcall prior docs))
+                  (when (cl-some (lambda (doc) (eq (plist-get (cdr doc) :origin) origin))
+                                 docs)
+                    ;; Explicit ElDoc readings also work with messages off.
+                    (setq diagnostic (mapconcat #'car docs "\n")
+                          new-doc (not (equal docs emacsvox--last-docs)))
+                    t)))))
+         (presenter
+          (lambda (arguments result)
+            (or (and outer (funcall outer arguments result))
+                (when (and property (equal (car arguments) "%s")
+                           (get-char-property (point) property)
+                           (stringp result))
+                  (when (and emacsvox-speak-messages (not inhibit-message)
+                             (not (and (bound-and-true-p ems--message-filter)
+                                       (string-match-p ems--message-filter result))))
+                    (let ((text (emacsvox-aural--feedback-copy result t)))
+                      (unless (string-blank-p text) (setq diagnostic text))))
+                  t)))))
+    (prog1 (let ((emacsvox--message-presenter presenter)
+                 (emacsvox--eldoc-presenter doc-presenter))
+             (apply original args))
+      (emacsvox--present-diagnostic-line module diagnostic new-doc))))
+
+(defun emacsvox--eldoc-echo-around (original docs interactive)
+  "Display DOCS with ORIGINAL, leaving an explicit reading uninterrupted.
+When INTERACTIVE, ElDoc runs the speech and display hooks with the
+same list.  Keep a different echo, such as one naming the symbol."
+  (if (not (and interactive docs (eq docs emacsvox--last-docs)))
+      (funcall original docs interactive)
+    (let* ((outer emacsvox--message-presenter)
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (and (equal (car args) "%s") (stringp result)
+                       ;; A shortened echo must not replace the full reading.
+                       (string-prefix-p result (mapconcat #'car docs "\n")))
+                  (and outer (funcall outer args result))))))
+      (funcall original docs interactive))))
 
 (defvar ange-ftp-last-percent)
 
@@ -362,15 +524,73 @@ both conversions discard protection on strings inside containers."
 (defvar ems--lazy-error-time (current-time)
   "Time error was spoken")
 
+(declare-function emacsvox--mark-printed-value "emacsvox-advice-editing"
+                  (start end value &optional sensitive))
+
+(defun emacsvox--marked-command-error (data)
+  "Keep marked string arguments in the displayed error for DATA.
+The error printer can drop a filename's properties or quote the
+argument.  Restore verified spans, and redact the whole report
+from records if the printer changed the marked text."
+  (let ((text (error-message-string data)))
+    (require 'emacsvox-advice-editing)
+    (with-temp-buffer
+      (insert text)
+      (dolist (value (cdr data))
+        (when (emacsvox-aural--private-printed-value-p value)
+          (emacsvox--mark-printed-value (point-min) (point-max) value)))
+      (buffer-string))))
+
+(defun emacsvox--format-command-error (data)
+  "Read the visible details of DATA using the string’s own marks."
+  (let ((detail (cadr data)))
+    (cond
+     ;; A quit can include a progress report.  Avoid reading quotation
+     ;; marks around the report as part of the error.
+     ((and (stringp detail) (null (cddr data))
+           (memq 'quit (get (car data) 'error-conditions)))
+      (concat (error-message-string (list (car data))) ", "
+              (emacsvox-aural--replay-copy detail t)))
+     ((and (memq (car data) '(user-error error)) (stringp detail) (null (cddr data)))
+      (emacsvox-aural--replay-copy detail t))
+     ((and (cl-some #'emacsvox-aural--marked-string-p (cdr data))
+           (not (emacsvox-aural--private-printed-value-p data nil t)))
+      (emacsvox--marked-command-error data))
+     (t (emacsvox-aural--format-error-text data)))))
+
+(defun emacsvox--error-keeps-input-mark-p (text)
+  "Check that TEXT quotes the marked span at point once, fully marked.
+A mark on another word can survive when the input loses its mark.
+Limit the search in the source buffer to the length of the report."
+  (when (emacsvox-aural--marked-string-p text)
+    (let ((start (point)) (end (point)) (limit (length text)))
+      (while (and (<= (- end start) limit) (emacsvox-aural--marked-at-p (1- start)))
+        (cl-decf start))
+      (while (and (<= (- end start) limit) (emacsvox-aural--marked-at-p end))
+        (cl-incf end))
+      (when (< 0 (- end start) (1+ limit))
+        (let* ((word (buffer-substring-no-properties start end))
+               (pos (string-search word text))
+               (key (downcase word)) (folded (downcase text)))
+          (and pos (equal pos (string-search key folded))
+               (not (string-search key folded (1+ pos)))
+               (not (text-property-any
+                     pos (+ pos (length word)) 'emacsvox-aural--masked-password nil
+                     (emacsvox-aural--mask-passwords text)))))))))
+
 (defun emacsvox--command-error-text (data)
-  "Return safe text for command error DATA before displaying or caching it."
-  ;; A quit can include a progress report.  Read it as text, without
-  ;; making the punctuation reader announce Lisp string delimiters.
-  (when (and (stringp (cadr data)) (null (cddr data))
-             (memq 'quit (get (car data) 'error-conditions)))
-    (setq data (list 'user-error
-                     (concat (error-message-string (list (car data))) ", " (cadr data)))))
-  (emacsvox-aural--feedback-error-text data "Command failed in hidden input"))
+  "Keep visible command error DATA readable and mark it for redaction."
+  (if (and (cdr data) (emacsvox-aural--concealed-input-p))
+      "Command failed in hidden input"
+    (let ((text (emacsvox--format-command-error data)))
+      (cond
+       ((string-empty-p text) "Command failed")
+       ;; An error can quote marked input after stripping its
+       ;; properties.  Redact the report if the span is uncertain.
+       ((and (cdr data) (emacsvox-aural--masked-input-p)
+             (not (emacsvox--error-keeps-input-mark-p text)))
+        (propertize text 'emacsvox-aural--password-source 'hidden))
+       (t text)))))
 
 (defvar-local emacsvox--last-navigation-boundary nil
   "Last buffer edge, motion, prefix, window, input count and time.")
@@ -407,7 +627,7 @@ consecutive input commands instead of buffer positions."
          (facts
           (unless quit-p
             '(:events (operation-failed)))))
-    (setq emacsvox-last-message text)
+    (setq emacsvox-last-message (emacsvox-aural--replay-copy text))
     (let ((emacsvox-speak-messages nil))
       (message "%s" content))
     (unless (and edge (emacsvox--repeat-navigation-boundary-p edge))
@@ -436,14 +656,15 @@ consecutive input commands instead of buffer positions."
 
 (defun emacsvox-fancy-error-handler (data _ caller)
   "Custom error handler."
-  (let ((m (emacsvox--command-error-text data))
-        (fn (if caller (symbol-name caller) "")))
+  (let* ((m (emacsvox--command-error-text data))
+         (saved (emacsvox-aural--replay-copy m))
+         (fn (if caller (symbol-name caller) "")))
     (when                               ; speak conditionally
         (and
-         (not (string= ems--last-error-msg m)) ; dont repeat
+         (not (string= ems--last-error-msg saved)) ; dont repeat
          (< ems--error-limit               ; rate limit
             (float-time (time-subtract (current-time) ems--lazy-msg-time))))
-      (setq ems--last-error-msg m
+      (setq ems--last-error-msg saved
             ems--lazy-error-time (current-time))
       (emacsvox-icon 'warn-user)
       (message "%s%s"

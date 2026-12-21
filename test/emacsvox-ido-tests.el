@@ -181,7 +181,8 @@
                         (should-not (string-search "ZebraPrivate" exit)))
                     (should (string-search "Reader" spoken))
                     (should (string-search "Writer" spoken))
-                    (dolist (trace (list spoken exit
+                    (should (string-search "ZebraPrivate" spoken))
+                    (dolist (trace (list exit
                                          (prin1-to-string emacsvox-aural-presentation-history)
                                          (with-current-buffer emacsvox-notifications-buffer
                                            (buffer-string))))
@@ -472,26 +473,31 @@ Call READER to use a custom prompt instead of the three sample choices."
                                                          (point-min) (point-max))))
                                         (when-let* ((buffer (get-buffer ido-completion-buffer)))
                                           (with-current-buffer buffer
-                                            (setq help (emacsvox-aural--feedback-copy
+                                            (setq help (emacsvox-aural--replay-copy
                                                         (emacsvox-aural-source-substring
                                                          (point-min) (point-max)))))))
                                       nil t))
                         (ido-completing-read "Pick: " '("StartSampleField" "StartSampleFrost")
                                              nil nil "StartSample"))))
                    (out (emacsvox-ido-test--choose keys nil t read))
-                   (trace (format "%S" (list (cdr out) reviewed help
+                   (trace (format "%S" (list reviewed help
                                              emacsvox-aural-presentation-history
                                              (with-current-buffer emacsvox-notifications-buffer
                                                (buffer-string))))))
               (should (equal (car out) expected))
               (should reviewed)
-              (when (string-search "?" keys) (should help))
+              (when (string-search "?" keys)
+                (should (string-search "Field" help))
+                (should (string-search "Frost" help))
+                (should-not (string-search "Sample" (prin1-to-string help))))
+              (unless (eq kind 'covered)
+                (should (string-match-p "Sample\\|Field\\|Frost" (mapconcat #'cdr (cadr out) ""))))
               (if (memq kind '(plain invisible))
                   (let ((spoken (mapconcat #'cdr (cadr out) "")))
                     (should (string-search "StartSampleFrost" spoken))
                     (should (string-search "StartSampleF" reviewed))
                     (should-not (string-search "hidden" spoken)))
-                (should-not (string-match-p "Sample\\|Field\\|Frost" trace))))
+                (should-not (string-match-p "Sample" trace))))
           (kill-buffer emacsvox-notifications-buffer))))))
 
 (ert-deftest emacsvox-ido-graphical-return-feedback ()
@@ -535,17 +541,18 @@ Call READER to use a custom prompt instead of the three sample choices."
   (dolist (order '(public-first private-first))
     (pcase-dolist
         (`(,keys ,field ,expected)
-         '(("P TAB C-e l RET" "hidden password" nil)
-           ("v TAB C-e l RET" "hidden password" nil)
-           ("P TAB C-a C-e l RET" "hidden password" nil)
-           ("M-p C-a C-e l RET" "hidden password" "PrivateText")
+         '(("P TAB C-e l RET" "Private" nil)
+           ("v TAB C-e l RET" "vate" nil)
+           ("P TAB C-a C-e l RET" "Private" nil)
+           ("M-p C-a C-e l RET" "PrivateText" "PrivateText")
            ("P TAB L TAB C-e l RET" "PrivateLink" "PrivateLink")
-           ("P TAB T TAB C-e l RET" "hidden password" "PrivateText")
+           ("P TAB T TAB C-e l RET" "PrivateText" "PrivateText")
            ("P TAB <home> C-k A n TAB C-e l RET" "Another" "Another")
            ("P TAB T TAB <home> C-k A n TAB C-e l RET" "Another" "Another")
            ("M-p <home> C-k A n TAB C-e l RET" "Another" "Another")))
       (ert-info ((format "%s %s" order keys))
-        (let* ((private (propertize "PrivateText" 'secret t))
+        (let* ((emacsvox-aural-presentation-history nil)
+               (private (propertize "PrivateText" 'secret t))
                (names (if (eq order 'private-first)
                           (list private "PrivateLink" "Another")
                         (list "PrivateLink" private "Another")))
@@ -562,14 +569,15 @@ Call READER to use a custom prompt instead of the three sample choices."
                                           packets))))
           (should (equal (car result) (or expected (car names))))
           (should (string-prefix-p (concat "Pick: " field) review))
-          (should-not (string-search "PrivateText" (mapconcat #'cdr packets)))
+          (should-not (string-search "PrivateText" (prin1-to-string emacsvox-aural-presentation-history)))
           (unless expected
             (let ((tab (mapconcat #'cdr (seq-filter
                                          (lambda (entry) (eq (car entry) 'ido-complete))
                                          packets))))
-              (should (equal "hidden password, 2 choices" tab))))))))
+              (should (equal (concat field ", 2 choices") tab))))))))
   ;; Tab completes a full public name which also begins a private default.
-  (let* ((private (propertize "PrivateText" 'secret t))
+  (let* ((emacsvox-aural-presentation-history nil)
+         (private (propertize "PrivateText" 'secret t))
          (out (emacsvox-ido-test--choose
                "P TAB C-e l RET" 1 t
                (lambda ()
@@ -577,7 +585,7 @@ Call READER to use a custom prompt instead of the three sample choices."
                                       nil nil nil nil private))))
          (packets (nth 1 out)))
     (should (equal (car out) "Private"))
-    (should-not (string-search "PrivateText" (mapconcat #'cdr packets)))
+    (should-not (string-search "PrivateText" (prin1-to-string emacsvox-aural-presentation-history)))
     (should (string-search "Pick: Private" (mapconcat #'cdr packets)))))
 
 (ert-deftest emacsvox-ido-graphical-incomplete-regexp ()
@@ -695,7 +703,8 @@ Call READER to use a custom prompt instead of the three sample choices."
           (dolist (action '(show prefix frame blocked fallback))
             (ert-info ((symbol-name action))
               (delete-other-windows)
-              (let* ((display-buffer-alist
+              (let* ((emacsvox-aural-presentation-history nil)
+                     (display-buffer-alist
                       (list (cons (regexp-quote (buffer-name target))
                                   (if (eq action 'blocked)
                                       '((display-buffer-no-window) (allow-no-window . t))
@@ -717,7 +726,7 @@ Call READER to use a custom prompt instead of the three sample choices."
                 (should (eq (plist-get context :module) (if (eq action 'fallback) 'core 'ido)))
                 (should (eq (plist-get context :occasion) 'state-change))
                 (should-not (string-search "Display origin top" spoken))
-                (should-not (string-search "Private" spoken))
+                (should-not (string-search "Zvq Private" (prin1-to-string emacsvox-aural-presentation-history)))
                 (if (eq action 'blocked)
                     (progn
                       (should-not window)
@@ -725,7 +734,7 @@ Call READER to use a custom prompt instead of the three sample choices."
                       (should (string-search "No window opened" spoken))
                       (should (equal (plist-get facts :events) '(operation-failed))))
                   (should (eq (window-buffer window) target))
-                  (should (string-match "Displayed hidden password Note" spoken))
+                  (should (string-match "Displayed Zvq Private Note" spoken))
                   (should-not (string-search "Displayed" spoken (match-end 0)))
                   (should (eq (plist-get facts :role) 'buffer-entry))
                   (should (memq 'read-only (plist-get facts :states)))
@@ -835,10 +844,12 @@ Call READER to use a custom prompt instead of the three sample choices."
           (with-current-buffer target
             (setq-local header-line-format (propertize "Zvq" 'secret t)
                         kill-buffer-query-functions (list #'ignore)))
-          (let ((out (emacsvox-ido-test--buffer-command target "z v TAB <home> C-k C-g")))
+          (let* ((emacsvox-aural-presentation-history nil)
+                 (out (emacsvox-ido-test--buffer-command target "z v TAB <home> C-k C-g")))
             (should (buffer-live-p target))
-            (should-not (string-search "Zvq" (mapconcat #'cdr (nth 1 out))))
-            (should (member '(ido-kill-buffer-at-head . "dot") (nth 1 out))))
+            (should (string-search "Zvq" (mapconcat #'cdr (nth 1 out))))
+            (should-not (string-search "Zvq" (prin1-to-string emacsvox-aural-presentation-history)))
+            (should (equal (cdr (assq 'ido-kill-buffer-at-head (nth 1 out))) "Zvq Sample")))
           (let* ((out (emacsvox-ido-test--buffer-command target "z v C-k C-k C-g"))
                  (plan (assq 'ido-kill-buffer-at-head (nth 2 out))))
             (should (buffer-live-p target))

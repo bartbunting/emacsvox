@@ -55,6 +55,39 @@
        (emacsvox-icon 'select-object)
        (emacsvox-speak-line)))))
 
+(defvar elisp-refs--path)
+(declare-function emacsvox-aural-source-substring "emacsvox-aural-source")
+(declare-function emacsvox-aural--mask-passwords "emacsvox-aural-source")
+(declare-function emacsvox--restore-inserted-masks "emacsvox-advice-editing")
+(declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
+
+(defun emacsvox-elisp-refs--source-passage (source from to)
+  "Return SOURCE's marked text if FROM to TO matches the current buffer."
+  (let ((copy (current-buffer)))
+    (with-current-buffer source
+      (save-excursion
+        (save-restriction
+          (widen)
+          (let ((case-fold-search nil))
+            (when (and (<= to (point-max))
+                       (zerop (compare-buffer-substrings copy from to nil from to)))
+              (emacsvox-aural-source-substring from to))))))))
+
+(defun emacsvox-elisp-refs--mark-result (buffer start end)
+  "Keep speech marks on the lines containing START to END in BUFFER.
+Elisp Refs reads files into disposable buffers.  Match the passage
+to an open source before the package expands tabs and unindents it."
+  (with-current-buffer buffer
+    (when-let* ((path (and (featurep 'emacsvox-advice-editing)
+                           (not buffer-file-name)
+                           (bound-and-true-p elisp-refs--path)))
+                (source (get-file-buffer path))
+                (from (save-excursion (goto-char start) (pos-bol)))
+                (to (save-excursion (goto-char end) (pos-eol)))
+                (text (emacsvox-elisp-refs--source-passage source from to)))
+      (emacsvox--restore-inserted-masks from (emacsvox-aural--mask-passwords text))
+      (emacsvox--restore-inserted-voices from to text))))
+
 (defun emacsvox-elisp-refs--install-advice ()
   "Install native advice after the optional Elisp Refs package loads."
   (dolist (target emacsvox-elisp-refs--advice-targets)
@@ -65,7 +98,12 @@
         (advice-add target :after function '((name . emacsvox)))))))
 
 (with-eval-after-load 'elisp-refs
-  (emacsvox-elisp-refs--install-advice))
+  (emacsvox-elisp-refs--install-advice)
+  (when (and (fboundp 'elisp-refs--containing-lines)
+             (not (advice-member-p #'emacsvox-elisp-refs--mark-result
+                                   'elisp-refs--containing-lines)))
+    (advice-add 'elisp-refs--containing-lines :before
+                #'emacsvox-elisp-refs--mark-result '((name . emacsvox)))))
 
 (provide 'emacsvox-elisp-refs)
 

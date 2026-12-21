@@ -9,6 +9,7 @@
 (require 'ert)
 (require 'ispell)
 (defvar ispell-save-corrections-as-abbrevs)
+(defvar message-auto-save-directory)
 
 (let ((module
        (expand-file-name
@@ -21,9 +22,13 @@
   '((ispell-command-loop (miss guess word start end))
     (ispell-comments-and-strings (&optional start end))
     (ispell-comment-or-string-at-point nil)
+    (ispell nil)
     (ispell-continue nil)
+    (ispell-complete-word (&optional interior-frag))
+    (ispell-get-word (following &optional extra-otherchars))
     (ispell-help nil)
     (ispell-buffer nil)
+    (ispell-message nil)
     (ispell-buffer-with-debug (&optional append))
     (ispell-region (reg-start reg-end &optional recheckp shift))
     (ispell-word (&optional following quietly continue region)))
@@ -32,6 +37,8 @@
 (defconst emacsvox-test--ispell-simple-advice
   '((ispell-command-loop
      :around emacsvox--advice-ispell-command-loop-around)
+    (ispell-complete-word :around emacsvox--advice-ispell-complete-word-around)
+    (ispell-get-word :filter-return emacsvox-ispell--completion-word)
     (ispell-help :before emacsvox--advice-ispell-help-before))
   "Directly migrated simple Ispell advice.")
 
@@ -40,8 +47,10 @@
      :around emacsvox--advice-ispell-comments-and-strings-around)
     (ispell-comment-or-string-at-point
      :around emacsvox--advice-ispell-comment-or-string-at-point-around)
+    (ispell :around emacsvox--advice-ispell-around)
     (ispell-continue :around emacsvox--advice-ispell-continue-around)
     (ispell-buffer :around emacsvox--advice-ispell-buffer-around)
+    (ispell-message :around emacsvox--advice-ispell-message-around)
     (ispell-buffer-with-debug :around emacsvox--advice-ispell-buffer-with-debug-around)
     (ispell-region :around emacsvox--advice-ispell-region-around))
   "Directly migrated Ispell session advice.")
@@ -169,10 +178,10 @@
             (should (equal (buffer-string) (concat "Some " expected " text.")))
             (let ((case-fold-search t)
                   (speech (apply #'concat (nreverse packets))))
-              (should (string-search "hidden" speech))
+              (should (string-search original (downcase speech)))
+              (should (string-search expected (downcase speech)))
               (dolist (text
-                       (list speech
-                             (prin1-to-string emacsvox-aural-presentation-history)
+                       (list (prin1-to-string emacsvox-aural-presentation-history)
                              (with-current-buffer (messages-buffer)
                                (emacsvox-aural--describe-passwords
                                 (buffer-substring log-start (point-max))))))
@@ -222,7 +231,7 @@
          (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
          (queue (symbol-function 'tts--protocol-queue-text)))
     (unwind-protect
-        (dolist (case '(plain muted face nearby folded protected flagged))
+        (dolist (case '(plain muted face nearby folded protected password flagged))
           (ert-info ((symbol-name case))
             (with-temp-buffer
               (insert "Some mispeled text.")
@@ -236,6 +245,7 @@
                 ('nearby (put-text-property 15 19 'face 'bold))
                 ('folded (overlay-put (make-overlay 15 19) 'invisible t))
                 ('protected (overlay-put (make-overlay 7 10) 'secret ?*))
+                ('password (put-text-property 6 14 'emacsvox-aural--password-source 'concealed))
                 ('flagged
                  (setq-local flyspell-mode t)
                  (make-flyspell-overlay 6 14 'flyspell-incorrect 'highlight)))
@@ -257,13 +267,13 @@
                        (context (emacsvox-aural-concrete-plan-context (car plans))))
                   (should (string-search "Some" wire))
                   (should-not (string-search "/help." (apply #'concat packets)))
-                  (if (eq case 'protected)
-                      (progn
-                        (should-not (string-search "misspelled" wire))
-                        (should (string-search "hidden text" wire))
-                        (should-not (string-search "misspelled" (prin1-to-string record))))
+                  (if (eq case 'password)
+                      (should-not (string-search "misspelled" wire))
                     (should (string-search "misspelled" wire)))
-                  (if (memq case '(muted face protected))
+                  (when (memq case '(protected password))
+                    (should-not (string-search "misspelled" (prin1-to-string record)))
+                    (should-not (string-search "mispeled" (prin1-to-string record))))
+                  (if (memq case '(muted face password))
                       (should-not (string-search "mispeled" wire))
                     (should (string-search "mispeled" wire)))
                   (if (memq case '(nearby folded))
@@ -380,7 +390,9 @@
   "Keep the original call and return value for Lisp and interactive callers."
   (pcase-dolist
       (`(,target ,advice ,arguments)
-       '((ispell-region emacsvox--advice-ispell-region-around (1 9 t 2))
+       '((ispell emacsvox--advice-ispell-around nil)
+         (ispell-message emacsvox--advice-ispell-message-around nil)
+         (ispell-region emacsvox--advice-ispell-region-around (1 9 t 2))
          (ispell-word emacsvox--advice-ispell-word-around (t nil nil t))
          (ispell-comment-or-string-at-point
           emacsvox--advice-ispell-comment-or-string-at-point-around nil)
@@ -435,11 +447,18 @@ If supplied, call CHECK in the source buffer after the command."
         (save-window-excursion
           (with-temp-buffer
             (switch-to-buffer (current-buffer))
-            (if (memq command '(ispell-comments-and-strings
-                                ispell-comment-or-string-at-point))
-                (progn (emacs-lisp-mode) (insert ";; Some mispeled text.\n"))
+            (cond
+             ((eq command 'ispell-message)
+              (let ((message-auto-save-directory nil)) (message-mode))
+              (setq-local buffer-offer-save nil)
+              (insert "To: Example <reader@example.invalid>\nSubject: mispeled\n"
+                      mail-header-separator "\nSome mispeled text.\n\n"
+                      "> A mistayke in a quote.\n"))
+             ((memq command '(ispell-comments-and-strings ispell-comment-or-string-at-point))
+              (emacs-lisp-mode) (insert ";; Some mispeled text.\n"))
+             (t
               (text-mode)
-              (insert (if (equal keys "") "Some xylophone text." "Some mispeled text.")))
+              (insert (if (equal keys "") "Some xylophone text." "Some mispeled text."))))
             (setq-local voice-lock-mode t)
             (when (memq kind '(voice-animate inaudible))
               (put-text-property 6 14 'personality kind))
@@ -452,7 +471,7 @@ If supplied, call CHECK in the source buffer after the command."
             (goto-char 8)
             (when (and (eq command 'ispell-continue) (not (equal keys "")))
               (set-marker ispell-region-end (point-max)))
-            (when (eq command 'ispell-region)
+            (when (or (eq command 'ispell-region) (eq kind 'selection))
               (goto-char 1)
               (push-mark (point-max) t t)
               (setq mark-active t transient-mark-mode t))
@@ -562,7 +581,7 @@ If supplied, call CHECK in the source buffer after the command."
 
 (ert-deftest emacsvox-ispell-stop-is-not-completion ()
   "Exercise exit and suspension through all interactive entry points."
-  (dolist (command '(ispell-word ispell-buffer ispell-buffer-with-debug ispell-region
+  (dolist (command '(ispell ispell-word ispell-buffer ispell-buffer-with-debug ispell-region
                      ispell-comments-and-strings ispell-comment-or-string-at-point
                      ispell-continue))
     (dolist (key '("X" "x" "C-g"))
@@ -603,14 +622,15 @@ If supplied, call CHECK in the source buffer after the command."
                    (emacsvox-test--ispell-result command "" 'elsewhere)))
         (should (string-search "Must continue ispell from buffer" speech))
         (should (string-search "Project" speech))
-        (should-not (string-search "SyntheticHidden" speech))
-        (should-not (string-search "SyntheticHidden" packets))
+        (should (string-search "SyntheticHidden" speech))
+        (should (string-search "SyntheticHidden" packets))
+        (should-not (string-search "SyntheticHidden" (emacsvox-aural--feedback-copy speech)))
         (should (= end (point-max)))
         (should (equal events '(operation-failed)))))))
 
 (ert-deftest emacsvox-ispell-finishes-buffer-comment-and-resumed-checks ()
   "A completed check has one completion cue, including on a correction."
-  (dolist (command '(ispell-buffer ispell-buffer-with-debug
+  (dolist (command '(ispell ispell-buffer ispell-buffer-with-debug
                      ispell-comment-or-string-at-point ispell-continue))
     (pcase-let ((`(,_ ,packets ,events ,end ,_)
                  (emacsvox-test--ispell-result
@@ -620,12 +640,196 @@ If supplied, call CHECK in the source buffer after the command."
       (should (string-search "/task-done." packets))
       (should (equal events '(operation-completed spelling-error-located))))))
 
+(ert-deftest emacsvox-ispell-message-checks-report-the-whole-draft ()
+  "Exiting one part need not end the check.  A skipped part stays skipped."
+  (pcase-dolist (`(,keys ,text)
+                 '(("0 0" nil) ("x 0" "1 section skipped")
+                   ("0 x" "1 section skipped") ("x x" "2 sections skipped")))
+    (ert-info ((format "Message check with %s" keys))
+      (pcase-let ((`(,speech ,packets ,events ,end ,results)
+                   (emacsvox-test--ispell-result
+                    'ispell-message keys nil
+                    (lambda ()
+                      (goto-char (point-min))
+                      (search-forward (if (string-prefix-p "0" keys)
+                                          "Subject: misspelled" "Subject: mispeled"))
+                      (search-forward (if (string-suffix-p "0" keys)
+                                          "Some misspelled text." "Some mispeled text."))
+                      (search-forward "> A mistayke in a quote.")))))
+        (should-not end)
+        (should (= 2 (cl-count 'spelling-error-located events)))
+        (if text
+            (progn
+              (should (string-search text speech))
+              (should-not (string-search "/task-done." packets))
+              (should (memq 'activity-ended events))
+              (should (equal results '(exited))))
+          (should (= 2 (length (split-string packets "/task-done\\."))))
+          (should (memq 'operation-completed events))))))
+  (let ((err (should-error (emacsvox-test--ispell-result 'ispell-message "X"))))
+    (should (equal "Message send aborted" (error-message-string err)))))
+
+(ert-deftest emacsvox-ispell-dispatches-to-the-selection-once ()
+  "A selection checked with M-x ispell gives one result, even on exit."
+  (dolist (key '("0" "x" "X"))
+    (pcase-let ((`(,speech ,packets ,events ,end ,_)
+                 (emacsvox-test--ispell-result 'ispell key 'selection)))
+      (if (equal key "0")
+          (progn
+            (should (string-search "/task-done." packets))
+            (should (equal events '(operation-completed spelling-error-located))))
+        (should-not (string-search "/task-done." packets))
+        (should (equal events '(activity-ended spelling-error-located)))
+        (should (eq (not (null end)) (equal key "X")))
+        (should (string-search (if end "control u meta dollar to resume" "Exited") speech))))))
+
 (ert-deftest emacsvox-ispell-word-advice-is-directly-registered ()
   "Ispell word advice uses native advice directly."
   (should
    (advice-member-p
     #'emacsvox--advice-ispell-word-around
     'ispell-word)))
+
+(defun emacsvox-test--ispell-complete (word command kind key check)
+  "Look up WORD with COMMAND.  Apply KIND, press KEY and run CHECK on speech."
+  (unless (and (executable-find "grep") (executable-find "hunspell")
+               (file-exists-p "/usr/share/hunspell/en_AU.dic"))
+    (ert-skip "Needs grep and Hunspell with en_AU"))
+  (require 'emacsvox-test-speech)
+  (let* ((ispell-program-name "hunspell") (ispell-dictionary "en_AU")
+         (ispell-process nil) (ispell-quit nil) (ispell-look-command nil)
+         (ispell-pdict-modified-p nil) (ispell-save-corrections-as-abbrevs nil)
+         (ispell-complete-word-dict
+          (make-temp-file "fruit-words" nil ".txt" "peach\npear\npearl\npears\n"))
+         (emacsvox-last-message nil))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (setq-local voice-lock-mode t emacsvox-speak-messages t)
+            (insert "Some " word " here.")
+            (goto-char (+ 6 (length word)))
+            (pcase kind
+              ('secret (put-text-property 6 (point) 'secret t))
+              ('overlay (overlay-put (make-overlay 6 (point)) 'secret t))
+              ('partial (put-text-property 7 9 'secret t))
+              ('fold (put-text-property 6 (point) 'invisible t))
+              ((or 'inaudible 'voice-animate) (put-text-property 6 (point) 'personality kind)))
+            (ispell-set-spellchecker-params)
+            (ispell-accept-buffer-local-defs)
+            (let* ((unread-command-events (delq nil (list key ?x 7)))
+                   (result (emacsvox-test--command-output command)))
+              (funcall check result (emacsvox-test--command-output #'emacsvox-speak-line)))))
+      (when (process-live-p ispell-process) (delete-process ispell-process))
+      (delete-file ispell-complete-word-dict))))
+
+(ert-deftest emacsvox-ispell-completion-keeps-marked-letters ()
+  "Read visible marked letters and preserve their marks on completion and copy."
+  (pcase-dolist (`(,word ,kind ,key ,value ,command)
+                 '(("peazz" secret nil "peazz" ispell-complete-word)
+                   ("eazz" overlay nil "eazz" ispell-complete-word-interior-frag)
+                   ("pear" secret ?1 "pearl" ispell-complete-word)
+                   ("earl" overlay ?0 "pearl" ispell-complete-word-interior-frag)))
+    (ert-info ((format "%s %s" command word))
+      (emacsvox-test--ispell-complete
+       word command kind key
+       (lambda (out review)
+         (should (equal (buffer-string) (format "Some %s here." value)))
+         (when (and (not key) (display-graphic-p))
+           (should (string-search "No match" (car out)))
+           (let* ((kill-ring nil) (kill-ring-yank-pointer nil)
+                  (interprogram-cut-function nil)
+                  (repeat (emacsvox-test--command-output #'emacsvox-speak-message-again)))
+             (should (string-search "No match" (car repeat)))
+             (emacsvox-test--check-live-only repeat word)
+             (should (string-search word (car kill-ring)))
+             (should-not (string-search word (emacsvox-aural--replay-copy (car kill-ring))))))
+         (when (or key (display-graphic-p))
+           (emacsvox-test--check-live-only out word))
+         (emacsvox-test--check-live-only review word)
+         (should (string-search value (car review)))
+         (should (string-search "Some" (car review)))
+         (should (string-search "here" (car review))))))))
+
+(ert-deftest emacsvox-ispell-completion-leaves-visible-letters-readable ()
+  "Check the visible result after completion, including partial masks and voices."
+  (dolist (kind '(plain fold partial voice-animate inaudible))
+    (ert-info ((symbol-name kind))
+      (emacsvox-test--ispell-complete
+       "pea" 'ispell-complete-word kind ?2
+       (lambda (_ review)
+         (should (equal (buffer-string) "Some pearl here."))
+         (let ((wire (car review)))
+           (pcase kind
+             ('partial
+              (emacsvox-test--check-live-only review "pearl")
+              (should (string-search "rl" (nth 2 review))))
+             ('inaudible (should-not (string-search "pearl" wire)))
+             (_ (should (string-search "pearl" wire))))
+           (when (memq kind '(voice-animate inaudible))
+             (should-not (text-property-not-all 6 11 'personality kind))
+             (should-not (get-text-property 11 'personality)))))))))
+
+(ert-deftest emacsvox-ispell-confirms-only-an-inserted-completion ()
+  "Read the actual completion after the choices, including interior fragments."
+  (pcase-dolist
+      (`(,command ,word ,kind ,key ,expected)
+       '((ispell-complete-word "pea" plain ?1 "pear")
+         (ispell-complete-word "PEA" plain ?1 "PEAR")
+         (ispell-complete-word "pea" fold ?2 "pearl")
+         (ispell-complete-word "pea" partial ?2 "pearl")
+         (ispell-complete-word "pea" inaudible ?2 silent)
+         (ispell-complete-word-interior-frag "earl" overlay ?0 "pearl")
+         (ispell-complete-word "pea" plain ?\s nil)
+         (ispell-complete-word "pea" plain ?x nil)
+         (ispell-complete-word "peazz" plain nil nil)))
+    (ert-info ((format "%s %s %s %s" command word kind key))
+      (emacsvox-test--ispell-complete
+       word command kind key
+       (lambda (out _review)
+         (let* ((parts (split-string (car out) "/complete\\."))
+                (answer (cadr parts))
+                (accepted
+                 (cl-count-if
+                  (lambda (plan)
+                    (memq 'accepted (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                               :events)))
+                  (nth 1 out))))
+           (should (= (if expected 1 0) accepted))
+           (should (= (if expected 2 1) (length parts)))
+           (when expected
+             (should-not (string-match-p "here\\|Some\\|Choose by key" answer))
+             (if (eq expected 'silent)
+                 (should-not (string-search "pearl" answer))
+               (should (string-search expected answer)))
+             (when (memq kind '(partial overlay))
+               (emacsvox-test--check-live-only out word)))))))))
+
+(ert-deftest emacsvox-ispell-completion-identifies-the-visible-choices ()
+  "Completing a word does not establish a spelling error."
+  (let ((emacsvox-ispell-max-choices 2))
+    (emacsvox-test--ispell-complete
+     "pea" 'ispell-complete-word 'plain ?1
+     (lambda (out _review)
+       (should (equal (buffer-string) "Some pear here."))
+       (let ((wire (car out)) items)
+         (should (string-search "peach" wire))
+         (should (string-search "pear" wire))
+         (should-not (string-search "pearl" wire))
+         (should-not (string-search "corrections available" wire))
+         (should (string-search "completions available" wire))
+         (dolist (plan (nth 1 out))
+           (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
+             (should-not (memq 'spelling-error-located (plist-get facts :events)))
+             (when (eq (plist-get facts :role) 'candidate)
+               (should (eq 'ispell (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                              :module)))
+               (should-not (memq 'selected (plist-get facts :states)))
+               (cl-pushnew (cons (plist-get facts :completion-index)
+                                 (emacsvox-aural-concrete-plan-object-id plan))
+                           items :test #'equal))))
+         (should (equal (sort (mapcar #'car items) #'<) '(-1 0 1)))
+         (should (= 3 (length (delete-dups (delq nil (mapcar #'cdr items)))))))))))
 
 (provide 'emacsvox-ispell-tests)
 ;;; emacsvox-ispell-tests.el ends here

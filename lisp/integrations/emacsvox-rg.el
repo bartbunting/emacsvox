@@ -35,7 +35,16 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
+(require 'emacsvox-aural-source)
 (require 'rg "rg" 'no-error)
+
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+(defvar rg-cur-search)
+(defvar rg-hit-count)
+(defvar rg-group-result)
+(declare-function rg-search-full-command "rg-result")
+(declare-function rg-search-p "rg-result")
 
 ;;;  Map Faces:
 
@@ -58,48 +67,81 @@
 
 ;;;  Interactive Commands:
 
-(defvar emacsvox-rg--advice nil
+;; The compilation sentinel owns the result, including searches rerun
+;; from the results buffer.  The initiating command only starts a process.
+(defun emacsvox-rg--empty-search-p ()
+  "Return non-nil for a generated search without hits.
+A command edited at the confirmation prompt can use other exit codes."
+  (and (bound-and-true-p rg-cur-search)
+       (fboundp 'rg-search-p) (rg-search-p rg-cur-search)
+       (fboundp 'rg-search-full-command)
+       (eq (bound-and-true-p rg-hit-count) 0)
+       (not (rg-search-full-command rg-cur-search))))
+
+(defun emacsvox-rg--group-name ()
+  "Read the filename above the first match, using its displayed text."
+  (when (bound-and-true-p rg-group-result)
+    (save-excursion
+      (when (and (zerop (forward-line -1)) (get-text-property (point) 'rg-file-message))
+        ;; Both output formats give the File tag a separate property.
+        (let ((end (pos-eol)))
+          (goto-char (next-single-property-change (point) 'rg-file-message nil end))
+          (when (eq (char-after) ?\s) (forward-char))
+          (when (< (point) end) (emacsvox-aural-source-substring (point) end)))))))
+
+(defun emacsvox-rg--file-around (original n)
+  "Read the file and match reached by ORIGINAL with count N."
+  (let ((step (cond ((ems-interactive-p 'rg-next-file) n)
+                    ((ems-interactive-p 'rg-prev-file) (- n))))
+        (start (pos-bol)))
+    (prog1 (funcall original n)
+      (when step
+        (cond
+         ((/= start (pos-bol))
+          (let ((emacsvox-aural-submission-module 'rg)
+                (emacsvox-aural-submission-facts '(:events (focus-entered))))
+            (emacsvox-speak--present-physical-line
+             nil (list (emacsvox-aural-compatibility-icon 'select-object))
+             (list 'rg-match (pos-bol)) nil (emacsvox-rg--group-name))))
+         ((not (zerop step))
+          (emacsvox-aural-submit
+           (cond ((eq (bound-and-true-p rg-hit-count) 0) "No matches")
+                 ((> step 0) "No next file")
+                 (t "No previous file"))
+           :module 'rg :occasion 'navigation :facts '(:events (operation-failed)))))))))
+
+(defun emacsvox-rg--save-around (original &rest args)
+  "Confirm the results buffer that ORIGINAL renames with ARGS."
+  (if (not (and (or (ems-interactive-p 'rg-save-search)
+                    (ems-interactive-p 'rg-save-search-as-name))
+                (fboundp 'rg-get-rename-target)))
+      (apply original args)
+    ;; The search can be saved from another window.  Capture rg's choice
+    ;; without evaluating a custom buffer name function a second time.
+    (let ((choose (symbol-function 'rg-get-rename-target)) buffer name)
+      (prog1
+          (cl-letf (((symbol-function 'rg-get-rename-target)
+                     (lambda ()
+                       (setq buffer (funcall choose)
+                             name (and buffer (buffer-name buffer)))
+                       buffer)))
+            (apply original args))
+        (when (and (buffer-live-p buffer) (not (equal name (buffer-name buffer))))
+          (with-current-buffer buffer
+            (emacsvox-aural-submit
+             (propertize (emacsvox-aural--spoken-buffer-name)
+                         emacsvox-aural-object-property 'rg-results)
+             :module 'rg :occasion 'state-change :facts '(:events (object-changed))
+             :compatibility-actions (list (emacsvox-aural-compatibility-icon 'select-object))
+             :delivery-policy 'replaceable :replacement-key 'speaker
+             :interruption-policy 'lane)))))))
+
+(defconst emacsvox-rg--advice
+  '((rg-next-file :around emacsvox-rg--file-around)
+    (rg-prev-file :around emacsvox-rg--file-around)
+    (rg-save-search-as-name :around emacsvox-rg--save-around)
+    (rg-save-search :around emacsvox-rg--save-around))
   "Current rg targets and their native advice functions.")
-(setq emacsvox-rg--advice nil)
-
-(defun emacsvox-rg--register-after-group (targets feedback)
-  "Define and register after advice for TARGETS using FEEDBACK."
-  (dolist (target targets)
-    (let ((advice-function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (eval
-       `(defun ,advice-function (&rest _)
-          ,(format "Provide speech feedback after `%s'." target)
-          (when (ems-interactive-p ',target)
-            (,feedback))))
-      (push (list target :after advice-function) emacsvox-rg--advice))))
-
-(defun emacsvox-rg--task-feedback ()
-  "Announce completion of an rg search task."
-  (emacsvox-icon 'task-done))
-
-(emacsvox-rg--register-after-group
- '(rg rg-dwim rg-project rg-rerun-change-dir rg-rerun-change-regexp
-   rg-rerun-change-files rg-rerun-toggle-ignore rg-rerun-toggle-case)
- #'emacsvox-rg--task-feedback)
-
-(defun emacsvox-rg--file-feedback ()
-  "Speak the selected rg file."
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-line))
-
-(emacsvox-rg--register-after-group
- '(rg-next-file rg-prev-file)
- #'emacsvox-rg--file-feedback)
-
-(defun emacsvox-rg--save-feedback ()
-  "Speak after saving an rg search."
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-mode-line))
-
-(emacsvox-rg--register-after-group
- '(rg-save-search-as-name rg-save-search)
- #'emacsvox-rg--save-feedback)
 
 (defun emacsvox-rg--install-advice ()
   "Install native advice after rg loads."

@@ -32,16 +32,37 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-provider-workflows)
+(require 'emacsvox-aural-submission)
 (require 'tar-mode)
+(require 'emacsvox-arc)
 
 ;;;  Helpers
 
+(defun emacsvox-tar--entry-facts (entry)
+  "Identify the type and deletion flag of the current Tar ENTRY."
+  (append
+   (list :role 'filesystem-entry
+         :entry-kind (pcase (tar-header-link-type entry)
+                       ((or 'nil 0) 'file)
+                       ((or 5 20) 'directory)
+                       (2 'symbolic-link)
+                       (_ 'other)))
+   (when (eq (char-after (line-beginning-position)) ?D)
+     '(:states (deletion-flagged)))))
+
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
 (defun emacsvox-tar-speak-line ()
-  "Speak line in tar mode intelligently"
-  (cond
-   ((= (following-char) 0)
-    (message "No file on this line"))
-   (t (emacsvox-speak-line))))
+  "Speak the current listing line with the member's identity."
+  (if-let* ((entry (tar-current-descriptor t)))
+      (let ((emacsvox-aural-submission-module 'tar)
+            (emacsvox-aural-submission-occasion 'navigation)
+            (emacsvox-aural-submission-facts
+             (append (emacsvox-tar--entry-facts entry) '(:events (focus-entered)))))
+        (emacsvox-speak--present-physical-line
+         nil nil (list 'tar 'position (line-beginning-position))))
+    (message "No file on this line")))
 
 ;;;  Advice
 
@@ -61,53 +82,44 @@
 (advice-add 'tar-previous-line :after
             #'emacsvox--advice-tar-previous-line-after)
 
-(defun emacsvox--advice-tar-flag-deleted-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'tar-flag-deleted)
-    (emacsvox-icon 'delete-object) (emacsvox-tar-speak-line)))
+(defun emacsvox-tar--mark-row (destination)
+  "Return the member name and facts, using the full line at DESTINATION."
+  (when-let* ((entry (tar-current-descriptor t)))
+    (let* ((name (tar-header-name entry))
+           (end (- (line-end-position)
+                   (if (memq (tar-header-link-type entry) '(1 2))
+                       (+ 5 (length (tar-header-link-name entry))) 0)))
+           (start (- end (length name))))
+      (cons
+       (cond (destination
+              (emacsvox-aural-source-substring (line-beginning-position) (line-end-position)))
+             ((and (>= start (line-beginning-position))
+                   (equal name (buffer-substring-no-properties start end)))
+              (emacsvox-aural-source-substring start end))
+             (t name))
+       (emacsvox-tar--entry-facts entry)))))
 
-(advice-add 'tar-flag-deleted :after
-            #'emacsvox--advice-tar-flag-deleted-after)
+(defun emacsvox-tar--mark-around (original &rest args)
+  "Report actual changes made by ORIGINAL with ARGS."
+  (if (or (ems-interactive-p 'tar-flag-deleted)
+          (ems-interactive-p 'tar-unflag)
+          (ems-interactive-p 'tar-unflag-backwards))
+      (emacsvox-arc--mark 'tar #'emacsvox-tar--mark-row original args)
+    (apply original args)))
 
-(defun emacsvox--advice-tar-unflag-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'tar-unflag)
-    (emacsvox-icon 'yank-object) (emacsvox-tar-speak-line)))
+(advice-add 'tar-flag-deleted :around #'emacsvox-tar--mark-around)
 
-(advice-add 'tar-unflag :after
-            #'emacsvox--advice-tar-unflag-after)
-
-(defun emacsvox--advice-tar-unflag-backwards-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'tar-unflag-backwards)
-    (emacsvox-icon 'yank-object) (emacsvox-tar-speak-line)))
-
-(advice-add 'tar-unflag-backwards :after
-            #'emacsvox--advice-tar-unflag-backwards-after)
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
 
 (defun emacsvox--advice-tar-extract-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'tar-extract)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
+  "Read the selected Tar member after stopping the previous speech."
+  (when (or (ems-interactive-p 'tar-extract)
+            (ems-interactive-p 'tar-extract-other-window)
+            (ems-interactive-p 'tar-view))
+    (let ((emacsvox-aural-submission-module 'tar))
+      (emacsvox-speak--destination 'open-object 'all))))
 
-(advice-add 'tar-extract :after
-            #'emacsvox--advice-tar-extract-after)
-
-(defun emacsvox--advice-tar-extract-other-window-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'tar-extract-other-window)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
-
-(advice-add 'tar-extract-other-window :after
-            #'emacsvox--advice-tar-extract-other-window-after)
-
-(defun emacsvox--advice-tar-view-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'tar-view)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
-
-(advice-add 'tar-view :after
-            #'emacsvox--advice-tar-view-after)
+(advice-add 'tar-extract :after #'emacsvox--advice-tar-extract-after)
 
 ;;;  additional interactive commands
 
@@ -116,41 +128,42 @@
   ;; The first character describes the file type.
   (substring (file-modes-number-to-symbolic mode) 1))
 
-(defun emacsvox-tar-speak-file-permissions()
+(defun emacsvox-tar--inspect (field)
+  "Report FIELD for the current member on each request."
+  (unless (eq major-mode 'tar-mode)
+    (error "This command should be called only in tar mode"))
+  (let* ((entry (tar-current-descriptor))
+         (text
+          (pcase field
+            ('permissions (concat "Permissions " (ems--tar-mode-to-string (tar-header-mode entry))))
+            ('size (format "File size %s" (tar-header-size entry)))
+            ('modification-time
+             (concat "Modified on "
+                     (format-time-string emacsvox-speak-time-format (tar-header-date entry)))))))
+    (let ((emacsvox-speak-messages nil))
+      (message "%s" text))
+    (emacsvox-aural-submit
+     (propertize text emacsvox-aural-object-property
+                 (list 'tar 'position (line-beginning-position)))
+     :module 'tar :occasion 'inspection
+     :facts (append (emacsvox-tar--entry-facts entry)
+                    (list :events '(entry-inspected) :entry-inspection-kind field)))
+    text))
+
+(defun emacsvox-tar-speak-file-permissions ()
   "Speak permissions of file current entry "
   (interactive)
-  (unless (eq major-mode 'tar-mode)
-    (error "This command should be called only in tar mode"))
-  (if-let* ((entry (tar-current-descriptor)))
-      (message "Permissions %s" (ems--tar-mode-to-string (tar-header-mode entry)))
-    (message "No file on this line")))
+  (emacsvox-tar--inspect 'permissions))
 
-(defun emacsvox-tar-speak-file-size()
+(defun emacsvox-tar-speak-file-size ()
   "Speak size of file current entry "
   (interactive)
-  (unless (eq major-mode 'tar-mode)
-    (error "This command should be called only in tar mode"))
-  (let ((entry (tar-current-descriptor)))
-    (cond
-     ((null entry)
-      (message "No file on this line"))
-     (t (message  "File size %s "
-                  (tar-header-size entry))))))
+  (emacsvox-tar--inspect 'size))
 
-(defun emacsvox-tar-speak-file-date()
+(defun emacsvox-tar-speak-file-date ()
   "Speak date of file current entry "
   (interactive)
-  
-  (unless (eq major-mode 'tar-mode)
-    (error "This command should be called only in tar mode"))
-  (let ((entry (tar-current-descriptor)))
-    (cond
-     ((null entry)
-      (message "No file on this line"))
-     (t (message  "Modified on  %s "
-                  (format-time-string
-                   emacsvox-speak-time-format
-                   (tar-header-date entry)))))))
+  (emacsvox-tar--inspect 'modification-time))
 
 (defun emacsvox-tar-setup-keys ()
   "Setup emacsvox keys for tar mode"
@@ -160,8 +173,7 @@
   (define-key tar-mode-map "c" 'emacsvox-tar-speak-file-date)
   )
 
-(cl-eval-when (load)
-  (emacsvox-tar-setup-keys))
+(emacsvox-tar-setup-keys)
 
 (provide 'emacsvox-tar)
 

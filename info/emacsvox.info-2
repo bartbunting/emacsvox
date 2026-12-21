@@ -14,6 +14,33 @@ END-INFO-DIR-ENTRY
 This manual documents *Emacsvox, The Complete Audio Desktop*.
 
 
+File: emacsvox.info,  Node: Sound Pack Walkthrough,  Next: Changing One Sound,  Up: Sounds And Space
+
+8.10.3 Walkthrough: Try A Sound Pack
+------------------------------------
+
+  1. Open ‘C-e H o p’ and note the active pack.  Select another of kind
+     _sound_ and press ‘P’ to preview without activating.
+  2. Enter with ‘<RET>’ and inspect _Availability_ and _Provider_.  Cues
+     may come from the pack, parent, or registered fallback.  ‘P’
+     previews and ‘S’ stops.
+  3. Press ‘s’ to return to the manager, then ‘v’ to validate.  Resolve
+     missing files or cues before relying on the pack.  Activate with
+     ‘a’, return through the browser/menu, and repeat a familiar action
+     such as entering a list.
+  4. To retain the selection, open ‘C-e H p p’ for profiles.  ‘N’
+     captures a new setup and ‘w’ deliberately updates the selected
+     profile.  Review all fields: this saves more than the sound-pack
+     selection.  See *note Save, Switch, and Share Your Setup:
+     (emacsvox)Presentation Profiles.
+  5. Restore the original pack by activating it.  If the experiment was
+     saved in a profile, restore/update that profile too.  Preview alone
+     needs no undo.
+
+   For a different recording on one cue, assign from the library below.
+To suppress the cue or change when it plays, use its feedback rule.
+
+
 File: emacsvox.info,  Node: Changing One Sound,  Next: Changing Tones,  Prev: Sound Pack Walkthrough,  Up: Sounds And Space
 
 8.10.4 Walkthrough: Silence One Cue
@@ -928,8 +955,9 @@ retained.
    Press ‘N’ to preview the active route.  Choose the previous route to
 reverse an experiment; ‘S’ separately saves routing and spatial defaults
 for startup.  If a change is reported as unconfirmed, choose its route
-again before saving.  ‘h’ inspects a notification-history snapshot,
-returning with ‘q’.
+again before saving.  Press ‘h’ to review notification history.  Words
+marked as secret are masked there, even if you heard them in the
+notification.  Press ‘q’ to return.
 
    Older Omnivox workers, remote speech and other backends retain the
 _next restart_ menu.  There, selecting only sets the next route; ‘N’
@@ -1478,7 +1506,8 @@ snapshot, and ‘q’ to return.
    Saved expressions normally appear as recorded.  For the Bookshare and
 Google Knowledge Graph API keys, the snapshot shows and speaks
 _Configured_ or _Unset_ in place of each value.  A saved expression for
-either key appears as _Expression hidden_.
+either key appears as _Expression hidden_.  If you open the option in
+Help or Customize, you hear the value that Emacs displays there.
 
    Editor and cue drafts appear separately.  The snapshot does not
 reread files, query the speech host, establish that saved data is active
@@ -1504,13 +1533,13 @@ or log contents, but it can contain personal paths and configuration.
 Review that copy before sharing it.  The log row identifies paths
 without opening files.
 
-   Enable detailed logging only for a reproduction whose spoken content
-you are prepared to handle as sensitive data.  In the diagnostics menu,
-lowercase ‘l’ toggles logging for this session, including complete
-spoken text.  Note its previous state and restore that state after the
-reproduction.  Capital ‘A’ opens log-file, size, retention and
-buffer-visibility options in Customize.  Apply and Save there are
-explicit; buffer-naming changes take effect after speech restarts.
+   Use detailed logging only for a short test.  In the diagnostics menu,
+lowercase ‘l’ toggles logging for this session.  Emacsvox masks words
+marked as secret, but the log can still include private text.  Restore
+the previous setting after the test.  Capital ‘A’ opens log-file, size,
+retention and buffer-visibility options in Customize.  Apply and Save
+there are explicit; buffer-naming changes take effect after speech
+restarts.
 
    Review logs separately before sharing excerpts.  Remove credentials,
 message content, personal paths and unrelated text; do not assume a
@@ -5640,52 +5669,3 @@ acknowledgement, the terminal sent the keys and Emacsvox could not
 confirm the result.  Screen can repeat a message without changing the
 display.  Check the result with ‘C-e q b’ or ‘C-e q r’ before repeating
 a command.
-
-
-File: emacsvox.info,  Node: EAT Full-screen Applications,  Next: Nano in EAT,  Prev: Terminal Multiplexers,  Up: Terminal Speech
-
-12.7 Full-screen Applications And Limitations
-=============================================
-
-A shell, pager and editor can use the same alternate screen in turn.
-Use semi-character or character mode so the program receives your keys.
-For pages, process lists, selected controls and Git staging questions,
-leave foreground speech on and choose normal or verbose detail.  Inside
-*note tmux or GNU Screen: (emacsvox)Terminal Multiplexers., Emacsvox
-looks at the active pane or region.
-
-* Menu:
-
-* Read a file with less: Terminal Pager.  Read a page or advance one line at a time.
-* Filter a list with fzf: Terminal Finder.  Hear the query, match count and selected item.
-* Read process lists in top and htop: Terminal Process Lists.  Hear the first visible process or follow the highlighted row.
-* Browse files in Midnight Commander: Midnight Commander.  Move between panels, answer a question and read a file.
-* Choose an item in whiptail or dialog: Terminal Dialogues.  Hear the question and check the selected control.
-* Review a change before staging it in Git: Interactive Git Staging.  Check the current hunk and the answer Git expects.
-* Check a control in alsamixer: Terminal Mixer.  Hear a control, its level and its switch state.
-* Review a full-screen application: Terminal Display Recovery.  Check a missed update, a silent key or an incorrectly drawn screen.
-
-12.7.1 Check the application profile
-------------------------------------
-
-Each terminal starts on Automatic.  Emacsvox uses the Terminal profile
-for shells, interpreters, pages, lists and controls.  When it recognises
-*note GNU nano: Nano in EAT. or *note Vim: Vim in EAT. in the active
-area, it switches to that editor's profile.  You can move between
-editors and shells in different panes without choosing a profile each
-time.
-
-   Press ‘C-e q a’ to hear the current choice and, on Automatic, the
-profile in use.  Browse with the arrows and press ‘<RET>’ to apply a
-choice or ‘q’ to cancel.  You can also press a number.
-
-   • ‘1’ chooses Terminal.  Use this if editor feedback continues at a
-     shell.
-   • ‘2’ chooses Vim, useful if a custom display hides the ruler.
-   • ‘3’ restores Automatic immediately.
-   • ‘4’ chooses Nano, useful if a narrow title hides the program name.
-
-   A manual choice lasts until you leave the pane or Emacsvox recognises
-that the application has ended.  On your return, Automatic checks the
-display again.  A custom display may need another manual choice.  Press
-‘C-e q e’ to check the profile and layout without changing them.

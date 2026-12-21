@@ -40,7 +40,7 @@
 (require 'emacsvox-aural-submission)
 
 (declare-function emacsvox-advice--navigation-facts "emacsvox-advice")
-(declare-function emacsvox--overlay-nonsticky "emacsvox-advice")
+(declare-function emacsvox--overlay-nonsticky "emacsvox-advice-editing")
 (declare-function emacsvox--text-for-insertion "emacsvox-advice-editing" (text))
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (declare-function emacsvox-speak--highlight-text "emacsvox-speak" (text start end voice))
@@ -57,11 +57,8 @@
 (defvar emacsvox-replace--prompt-state nil
   "Current replacement context, or nil outside replacement.
 `automatic' needs no decision unless the template asks for editing.
-`private' protects one match.  `private-query' protects every match.")
-
-(defun emacsvox-search--private-p (string)
-  "Return non-nil if STRING contains protected or hidden text."
-  (not (equal-including-properties string (emacsvox-aural--feedback-copy string))))
+`private' marks the prompt for redaction on replay.  `concealed'
+omits one match from the prompt, `concealed-query' the whole search.")
 
 (defun emacsvox-search--masked-p (string)
   "Return non-nil if a password or secret in STRING needs protection on copy."
@@ -69,12 +66,36 @@
        (text-property-not-all 0 (length string) 'emacsvox-aural--masked-password nil
                               (emacsvox-aural--mask-passwords string))))
 
-(defun emacsvox-search--hidden-hit (start)
-  "Identify a protected match at START without quoting any copy of it."
-  (save-excursion
-    (goto-char start)
-    (format "Hidden match, line %d, column %d"
-            (line-number-at-pos nil t) (current-column))))
+(defun emacsvox-search--result-mask (query)
+  "Return the protected offsets of a literal QUERY, or t for an uncertain match."
+  (when-let* ((mask (emacsvox-search--query-mask query)))
+    (if (and (equal query (regexp-quote query)) (not (string-search "\n" query)))
+        mask
+      t)))
+
+(defun emacsvox-search--mark-result (text mask)
+  "Read visible TEXT and mark copies of the query for redaction using MASK.
+A pattern or a mode's reading transform can change the offsets.  If we
+cannot locate the marked words, keep the whole reading out of records."
+  (if (not (and mask (stringp text))) text
+    (save-match-data
+      (let ((copy (copy-sequence text)) (case-fold-search t) (offset 0) found)
+        (when (consp mask)
+          (let ((pattern (regexp-quote (car mask))))
+            (while (string-match pattern text offset)
+              (let ((start (match-beginning 0)) (end (match-end 0)))
+                (emacsvox-search--copy-query-mask mask copy start end)
+                (setq found t offset (1+ start))))))
+        (unless found (emacsvox-search--hide-span copy 0 (length copy)))
+        copy))))
+
+(defun emacsvox-search--reading-filter (mask)
+  "Apply MASK after the current mode prepares its reading."
+  (let ((prepare emacsvox-speak--reading-transform-function))
+    (if (not mask) prepare
+      (lambda (text start end unit)
+        (emacsvox-search--mark-result
+         (if prepare (funcall prepare text start end unit) text) mask)))))
 
 (defconst emacsvox-search--commands
   '(search-forward search-backward word-search-forward word-search-backward
@@ -84,6 +105,19 @@
     nonincremental-re-search-forward nonincremental-re-search-backward
     nonincremental-repeat-search-forward nonincremental-repeat-search-backward)
   "Commands that locate one nonincremental search result.")
+
+(defun emacsvox-search--retain-protected-query ()
+  "Keep properties in this prompt only while the query is protected."
+  (setq-local minibuffer-allow-text-properties
+              (emacsvox-search--masked-p (minibuffer-contents))))
+
+(defun emacsvox-search--prepare-query ()
+  "Protect pasted input to nonincremental search commands.
+Emacs reads their string arguments directly, bypassing Lisp readers.
+Keep ordinary search history plain unless properties were already enabled."
+  (when (and (memq this-command emacsvox-search--commands)
+             (not minibuffer-allow-text-properties))
+    (add-hook 'post-command-hook #'emacsvox-search--retain-protected-query nil t)))
 
 (defun emacsvox-search--command-query (command input)
   "Return the query used by COMMAND, including history for empty menu INPUT."
@@ -99,22 +133,24 @@
          (emacsvox-aural-submission-occasion 'navigation)
          (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
          (actions (list (emacsvox-aural-compatibility-icon 'search-hit 'after)))
-         (text (cond
-                ((emacsvox-search--masked-p query) (emacsvox-search--hidden-hit start))
-                ;; Preserve mode-specific line presentation and column filtering.
-                ((and (not emacsvox-speak-line-column-filter)
-                      (not emacsvox-speak--reading-transform-function)
-                      (save-excursion
-                        (goto-char start)
-                        (and (< (pos-eol) (1- end)) (<= (1- end) (pos-eol 2)))))
-                 (emacsvox-search--hit-text (if (= (point) start) end start))))))
+         (mask (emacsvox-search--result-mask query))
+         ;; Preserve mode-specific line presentation and column filtering.
+         (text (when (and (not emacsvox-speak-line-column-filter)
+                          (not emacsvox-speak--reading-transform-function)
+                          (save-excursion
+                            (goto-char start)
+                            (and (< (pos-eol) (1- end)) (<= (1- end) (pos-eol 2)))))
+                 (emacsvox-search--hit-text (if (= (point) start) end start)))))
     (if text
         (emacsvox-aural-submit
-         text :module emacsvox-aural-submission-module :occasion 'navigation
+         (emacsvox-search--mark-result text mask)
+         :module emacsvox-aural-submission-module :occasion 'navigation
          :facts emacsvox-aural-submission-facts :compatibility-actions actions)
       (save-excursion
         (when (and (< start end) (= (point) end) (bolp)) (goto-char (1- end)))
-        (let ((emacsvox-speak--line-highlight (list start end 'voice-bolden)))
+        (let ((emacsvox-speak--line-highlight (list start end 'voice-bolden))
+              (emacsvox-speak--reading-transform-function
+               (emacsvox-search--reading-filter mask)))
           (emacsvox-speak--present-physical-line nil actions))))))
 
 (defun emacsvox-search--interactive-around (original command &rest args)
@@ -135,6 +171,65 @@
 
 (declare-function emacsvox--restore-inserted-voices
                   "emacsvox-advice-editing" (start end source))
+
+(declare-function emacsvox-advice-completion--typed-text
+                  "emacsvox-advice-completion" (word start end))
+
+(defvar emacsvox-replace--template nil
+  "Text and speech marks from the current replacement prompt.")
+
+(defun emacsvox-replace--template-input ()
+  "Keep speech marks on the replacement entered in this minibuffer.
+A recalled search and replacement pair uses just one prompt."
+  (let* ((start (minibuffer-prompt-end))
+         (end (point-max))
+         (sep (text-property-any start end 'separator t))
+         (from (if sep (next-single-property-change sep 'separator nil end) start)))
+    (emacsvox--text-for-insertion
+     (emacsvox-advice-completion--typed-text
+      (buffer-substring-no-properties from end) from end))))
+
+(defun emacsvox-replace--read-template (original &rest arguments)
+  "Observe the input before ORIGINAL strips properties from the replacement.
+Pass ARGUMENTS to the usual reader.  Ignore nested prompts."
+  (let* ((depth (1+ (minibuffer-depth)))
+         (emacsvox-replace--template nil)
+         (minibuffer-exit-hook
+          (cons (lambda ()
+                  (when (= depth (minibuffer-depth))
+                    (setq emacsvox-replace--template (emacsvox-replace--template-input))))
+                minibuffer-exit-hook)))
+    (apply original arguments)))
+
+(defun emacsvox-replace--mark-template (text &rest _)
+  "Restore the speech marks on matching replacement TEXT.
+Emacs compiles the same string it just saved in replacement history.
+Keep it readable on recall without carrying display or editing properties."
+  (when (and emacsvox-replace--template (equal text emacsvox-replace--template))
+    (pcase-dolist (`(,start ,end ,props) (object-intervals emacsvox-replace--template))
+      (when props (add-text-properties start end props text))))
+  text)
+
+(defvar read-regexp-map)
+(defvar query-replace-to-history-variable)
+
+(defun emacsvox-search--read-input (original &rest arguments)
+  "Retain speech marks in the regexp and replacement prompts.
+Pass other prompts and ARGUMENTS straight through to ORIGINAL."
+  ;; Map Query Replace reads the list directly after the regexp.
+  ;; The edit keys and embedded prompts use a separate string reader.
+  (if (or (and (bound-and-true-p read-regexp-map)
+               (eq (nth 2 arguments) read-regexp-map))
+          (and (stringp (car arguments))
+               (or (and emacsvox-replace--prompt-state
+                        (string-prefix-p "Edit replacement string" (car arguments)))
+                   (and (boundp 'query-replace-to-history-variable)
+                        (eq (nth 4 arguments) query-replace-to-history-variable)
+                        (string-suffix-p " with (space-separated strings): "
+                                         (car arguments))))))
+      (emacsvox-replace--read-template
+       (lambda () (emacsvox-replace--mark-template (apply original arguments))))
+    (apply original arguments)))
 
 (defun emacsvox-replace--annotated-match-p (data)
   "Return non-nil if DATA can contain masks or explicit voices."
@@ -178,9 +273,14 @@ so remember intervening public matches there too."
               (gethash start emacsvox-replace--saved-matches))
         nil)))))
 
+(defvar emacsvox-replace--query-mask nil
+  "Marks in the active search pattern, including automatic replacement prompts.")
+
 (defun emacsvox-replace--read-line (start end)
   "Read the proposed match from START to END on its first line."
-  (let ((emacsvox-speak--line-highlight
+  (let ((emacsvox-speak--reading-transform-function
+         (emacsvox-search--reading-filter emacsvox-replace--query-mask))
+        (emacsvox-speak--line-highlight
          (when-let* (((and start end (bound-and-true-p query-replace-highlight)))
                      (voice (tts-get-voice-for-face 'query-replace)))
            (list start end voice)))
@@ -234,9 +334,11 @@ even when replacing backwards."
   (let* ((command ems--interactive-fn-name)
          (query (nth 2 arguments))
          (emacsvox-replace--saved-matches (when query (make-hash-table :test #'eql)))
+         (emacsvox-replace--query-mask (emacsvox-search--result-mask (car arguments)))
          (emacsvox-replace--prompt-state
           (cond ((not query) 'automatic)
-                ((emacsvox-search--masked-p (car arguments)) 'private-query)
+                ((emacsvox-aural--private-printed-value-p (car arguments) t t)
+                 'concealed-query)
                 (t 'query)))
          (emacsvox--replacement-status
           (when (and (memq command '(query-replace query-replace-regexp
@@ -260,31 +362,72 @@ even when replacing backwards."
 
 (defun emacsvox--advice-replace-highlight-after (&optional start end &rest _)
   "Read a proposed match from START to END when a decision is pending."
-  (cond
-   ;; Emacs also highlights the first match of an automatic replacement
-   ;; before checking whether its template needs editing.
-   ((eq emacsvox-replace--prompt-state 'automatic) nil)
-   ((eq emacsvox-replace--prompt-state 'private-query)
-    (emacsvox-isearch--present (emacsvox-search--hidden-hit start) nil 'focus-entered))
-   (t
-    (when (and emacsvox-replace--prompt-state start end)
-      (setq emacsvox-replace--prompt-state
-            (if (emacsvox-search--private-p
-                 (emacsvox-aural-source-substring start end))
-                'private 'query)))
-    (emacsvox-replace--read-line start end))))
+  (unless (eq emacsvox-replace--prompt-state 'automatic)
+    (when (and emacsvox-replace--prompt-state start end
+               (not (eq emacsvox-replace--prompt-state 'concealed-query)))
+      (let ((match (emacsvox-aural-source-substring start end)))
+        (setq emacsvox-replace--prompt-state
+              (cond
+               ((not (equal match (emacsvox-aural--feedback-copy match t))) 'concealed)
+               ((or emacsvox-replace--query-mask (emacsvox-aural--marked-string-p match))
+                'private)
+               (t 'query)))))
+    (emacsvox-replace--read-line start end)))
 
 (defun emacsvox-replace--protect-key-prompt (args)
-  "Keep captured text from a protected match out of the key prompt in ARGS.
-Emacs 31 reads the answer with `read-key'.  Backreferences in its preview
-can lose the overlay that hid the original.  Leave the replacement intact."
-  (if (and (memq emacsvox-replace--prompt-state '(private private-query))
-           (stringp (car args)) (string-prefix-p "Query replacing " (car args)))
-      (cons "Replace hidden text? Press question mark for help." (cdr args))
-    args))
+  "Keep visible matches in the key prompt in ARGS.
+  Emacs 31 reads the answer with `read-key'.  A backreference can lose
+  its source properties.  Keep the parameters out of replay in that
+  case.  Only replace the displayed question for concealed content."
+  (let ((prompt (car args)))
+    (if (not (and (stringp prompt) (string-prefix-p "Query replacing " prompt)))
+        args
+      (pcase emacsvox-replace--prompt-state
+        ((or 'concealed 'concealed-query)
+         (cons "Replace hidden text? Press question mark for help." (cdr args)))
+        ('private
+         (let* ((copy (copy-sequence (emacsvox-aural--mark-visible-secrets prompt)))
+                (help (substitute-command-keys ": (\\<query-replace-map>\\[help] for help) "))
+                (end (if (string-suffix-p help copy)
+                         (- (length copy) (length help))
+                       (length copy))))
+           (put-text-property (length "Query replacing ") end
+                              'emacsvox-aural--password-source 'hidden copy)
+           (cons copy (cdr args))))
+        (_ args)))))
+
+(defun emacsvox-search--query-mask (text)
+  "Pair TEXT with the protected intervals to carry over to a matching copy."
+  (when (stringp text)
+    (let ((mask (emacsvox-aural--mask-passwords text)))
+      (when (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil mask)
+        (cons text
+              (cl-loop for (start end props) in (object-intervals mask)
+                       when (plist-get props 'emacsvox-aural--masked-password)
+                       collect (cons start end)))))))
+
+(defun emacsvox-search--hide-span (text start end &optional concealed)
+  "Mark TEXT from START to END, preserving any visually CONCEALED field."
+  (let ((pos start) (property 'emacsvox-aural--password-source))
+    (while (< pos end)
+      (let ((next (next-single-property-change pos property text end)))
+        (when (or concealed (not (get-text-property pos property text)))
+          (put-text-property pos next property (if concealed 'concealed-text 'hidden) text))
+        (setq pos next)))
+    (emacsvox--overlay-nonsticky start end (list property) text)))
+
+(defun emacsvox-search--copy-query-mask (mask target start end)
+  "Carry MASK over to TARGET between START and END.
+Isearch can change case.  Quoting or flexible whitespace can change
+offsets, so protect the whole copy when the letters no longer match."
+  (if (and (= (length (car mask)) (- end start))
+           (string-equal-ignore-case (car mask) (substring-no-properties target start end)))
+      (dolist (span (cdr mask))
+        (emacsvox-search--hide-span target (+ start (car span)) (+ start (cdr span))))
+    (emacsvox-search--hide-span target start end)))
 
 (defvar emacsvox-isearch--private-yank nil
-  "Non-nil while Isearch transforms protected text into a query.")
+  "Protected intervals while Isearch transforms text into a query.")
 
 (defvar emacsvox-isearch--ring-start nil
   "Start of the addition while Isearch reads a kill in the minibuffer.")
@@ -299,16 +442,23 @@ This path builds the resumed query without calling `isearch-yank-string'."
 (defun emacsvox-isearch--selected-kill (text)
   "Remember whether TEXT needs protection before Isearch transforms it."
   (when emacsvox-isearch--ring-start
-    (setq emacsvox-isearch--private-yank (emacsvox-search--masked-p text)))
+    (setq emacsvox-isearch--private-yank (emacsvox-search--query-mask text)))
   text)
 
 (defun emacsvox-isearch--protect-resumed-query (query)
   "Restore protection after Isearch lowercases or quotes the selected kill."
   (when (and emacsvox-isearch--ring-start emacsvox-isearch--private-yank
              (< emacsvox-isearch--ring-start (length query)))
-    (put-text-property emacsvox-isearch--ring-start (length query)
-                       'emacsvox-aural--password-source 'hidden query)
+    (emacsvox-search--copy-query-mask
+     emacsvox-isearch--private-yank query emacsvox-isearch--ring-start (length query))
     (setq emacsvox-isearch--private-yank nil)))
+
+(defun emacsvox-isearch--range-mask (start end)
+  "Keep the mask for START to END while Isearch copies the same characters.
+A password field can contain mask characters in the speech copy."
+  (when-let* ((mask (emacsvox-search--query-mask
+                     (emacsvox-aural-source-substring start end))))
+    (cons (buffer-substring-no-properties start end) (cdr mask))))
 
 (defun emacsvox--advice-isearch-yank-internal-around (original jump)
   "Remember the source range before ORIGINAL strips its properties.
@@ -318,30 +468,29 @@ JUMP runs at the actual yank position, even in failed or reverse searches."
              (lambda ()
                (let* ((start (point)) (end (funcall jump)))
                  (setq emacsvox-isearch--private-yank
-                       (emacsvox-search--masked-p
-                        (emacsvox-aural-source-substring start end)))
+                       (emacsvox-isearch--range-mask start end))
                  end)))))
 
 (defun emacsvox--advice-isearch-yank-string-around (original string)
   "Carry protection through case conversion and regexp quoting in ORIGINAL."
   (let ((emacsvox-isearch--private-yank
          (or emacsvox-isearch--private-yank
-             (emacsvox-search--masked-p string)
+             (emacsvox-search--query-mask string)
              ;; These commands copy the text at point without properties.
              (and (memq this-command '(isearch-forward-symbol-at-point
                                        isearch-forward-thing-at-point))
                   (let ((end (+ (point) (length string))))
                     (and (<= end (point-max))
-                         (emacsvox-search--masked-p
-                          (emacsvox-aural-source-substring (point) end))))))))
+                         (emacsvox-isearch--range-mask (point) end)))))))
     (funcall original string)))
 
 (defun emacsvox--advice-isearch-process-search-string-args (args)
   "Protect the query addition in ARGS without changing what it matches."
   (if (not emacsvox-isearch--private-yank) args
-    (setq emacsvox-isearch--private-yank nil)
-    (cons (propertize (car args) 'emacsvox-aural--password-source 'hidden)
-          (cdr args))))
+    (let ((text (copy-sequence (car args))))
+      (emacsvox-search--copy-query-mask emacsvox-isearch--private-yank text 0 (length text))
+      (setq emacsvox-isearch--private-yank nil)
+      (cons text (cdr args)))))
 
 (defvar emacsvox-isearch--query-cue nil
   "Cue for an interactive yank or search history selection.")
@@ -444,16 +593,14 @@ retains its original folds.  Leave the search string and history intact."
   "Present a single hit with its cue, or just the cue during rapid input."
   (if (not (sit-for 0.1))
       (emacsvox-isearch--present nil 'search-hit 'focus-entered)
-    (let* ((private (emacsvox-search--masked-p isearch-string))
-           (text (if private
-                     (emacsvox-search--hidden-hit
-                      (min (point) (or isearch-other-end (point))))
-                   (emacsvox-search--hit-text (or isearch-other-end (point)))))
+    (let* ((text (emacsvox-search--mark-result
+                  (emacsvox-search--hit-text (or isearch-other-end (point)))
+                  (emacsvox-search--result-mask isearch-string)))
            (blank (cond ((string-empty-p text) 'empty)
                         ((string-match-p emacsvox-speak-blank-line-regexp text)
                          'whitespace-only))))
       (when (and emacsvox-isearch--query-cue (not blank))
-        (unless (or private (equal text isearch-string))
+        (unless (equal text isearch-string)
           (setq text (concat text ", " (emacsvox-isearch--spoken-query))))
         (when isearch-lazy-count
           (setq text (concat (isearch-lazy-count-format) text
@@ -555,23 +702,24 @@ Extending a reverse match can skip `isearch-search' altogether."
 (defun emacsvox-isearch--protect-occur-regexp (args)
   "Restore protection lost when Isearch quoted its query for Occur in ARGS.
 The regexp is also saved in the results buffer for later refreshes."
-  (if (and (eq ems--interactive-fn-name 'isearch-occur)
-           (emacsvox-search--masked-p isearch-string))
-      (cons (propertize (car args) 'emacsvox-aural--password-source 'hidden)
-            (cdr args))
+  (if-let* (((eq ems--interactive-fn-name 'isearch-occur))
+            (mask (emacsvox-search--query-mask isearch-string)))
+      (let ((pattern (copy-sequence (car args))))
+        (emacsvox-search--copy-query-mask mask pattern 0 (length pattern))
+        (cons pattern (cdr args)))
     args))
 
 (defvar emacsvox-occur--collection nil
   "The active Occur collection pattern, or nil for a regular listing.")
 
 (defvar emacsvox-occur--private-query nil
-  "Non-nil when an Occur result could disclose a protected query.")
+  "Mask for a literal query, t for an ambiguous one, nil for public text.")
 
 (defun emacsvox-occur--collect-around (original regexp lines &rest args)
   "Track query protection while ORIGINAL gathers matches for REGEXP.
 When LINES is a string, Occur substitutes captures instead of copying lines."
   (let* ((emacsvox-occur--collection (and (stringp lines) lines))
-         (emacsvox-occur--private-query (emacsvox-search--masked-p regexp))
+         (emacsvox-occur--private-query (emacsvox-search--result-mask regexp))
          (command ems--interactive-fn-name)
          result found
          (emacsvox--message-presenter
@@ -583,14 +731,14 @@ When LINES is a string, Occur substitutes captures instead of copying lines."
                 ;; Its return value can also come from a custom Occur hook.
                 (when (and (equal (car args) "Searched %d %s%s; %s %s%s")
                            (stringp (nth 4 args)) (stringp text))
-                  (setq result (emacsvox-aural--feedback-copy text)
+                  (setq result (emacsvox-aural--feedback-copy text t)
                         found (> (string-to-number (nth 4 args)) 0)
                         emacsvox--message-presenter nil)
                   t))
             emacsvox--message-presenter)))
     (prog1 (apply original regexp lines args)
       (when result
-        (setq emacsvox-last-message result)
+        (setq emacsvox-last-message (emacsvox-aural--replay-copy result))
         (emacsvox-aural-submit
          result :module (or emacsvox-aural-module 'core) :occasion 'state-change
          :facts (if found '(:events (operation-completed)) '(:events (activity-ended)))
@@ -620,36 +768,39 @@ Preserve its characters and offsets, even when copying without properties."
         (pos start))
     (while (< pos end)
       (let ((next (next-char-property-change pos end)))
-        (when (or emacsvox-occur--private-query
-                  (emacsvox-aural--password-at-p pos)
-                  (get-char-property pos 'secret))
-          (put-text-property (- pos start) (- next start)
-                             'emacsvox-aural--password-source 'hidden line)
-          (emacsvox--overlay-nonsticky
-           (- pos start) (- next start) '(emacsvox-aural--password-source) line))
+        (let ((concealed (emacsvox-aural--concealed-at-p pos)))
+          (when (or concealed (eq emacsvox-occur--private-query t)
+                    (emacsvox-aural--marked-at-p pos))
+            (emacsvox-search--hide-span line (- pos start) (- next start) concealed)))
         (setq pos next)))
+    ;; Use the same case folding and non-overlapping matches as Occur.
+    ;; Context lines keep their own marks even when there is no match.
+    (when (consp emacsvox-occur--private-query)
+      (save-match-data
+        (let ((pattern (car emacsvox-occur--private-query)) (offset 0))
+          (while (and (< offset (length line)) (string-match pattern line offset))
+            (let ((from (match-beginning 0)) (to (match-end 0)))
+              (emacsvox-search--copy-query-mask emacsvox-occur--private-query line from to)
+              (setq offset (max (1+ from) to)))))))
     line))
 
 (defun emacsvox-occur--protected-results-p (buffer)
-  "Return non-nil when BUFFER lists matches for a protected query."
+  "Return the mask to use when visiting a result from BUFFER."
   (and (buffer-live-p buffer)
        (with-current-buffer buffer
          (and (derived-mode-p 'occur-mode)
-              (emacsvox-search--masked-p (car occur-revert-arguments))))))
+              (emacsvox-search--result-mask (car occur-revert-arguments))))))
 
 (defun emacsvox-occur--present-target (private cue)
-  "Announce an Occur destination and CUE, giving only the position if PRIVATE."
-  (let ((emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
+  "Announce an Occur destination and CUE, retaining PRIVATE query marks."
+  (let ((emacsvox-speak--reading-transform-function
+         (emacsvox-search--reading-filter private))
+        (emacsvox-aural-submission-module (or emacsvox-aural-module 'core))
         (emacsvox-aural-submission-occasion 'navigation)
         (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts))
         (actions (list (emacsvox-aural-compatibility-icon
                         cue (if (eq cue 'open-object) 'before 'after)))))
-    (if private
-        (emacsvox-aural-submit
-         (emacsvox-search--hidden-hit (point))
-         :module emacsvox-aural-submission-module :occasion 'navigation
-         :facts emacsvox-aural-submission-facts :compatibility-actions actions)
-      (emacsvox-speak--present-physical-line nil actions))))
+    (emacsvox-speak--present-physical-line nil actions)))
 
 (defun emacsvox-occur--move-around (original &rest args)
   "Mark point on the result line when ORIGINAL moved to another match."

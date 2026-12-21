@@ -49,6 +49,7 @@
 (declare-function mu4e-message-field "mu4e-message" (msg field))
 (declare-function mu4e-contact-name "mu4e-contacts" (contact))
 (declare-function mu4e-contact-email "mu4e-contacts" (contact))
+(declare-function mu4e-get-headers-buffer "mu4e-window" (&optional buffer-name create))
 
 ;;;  Map Faces:
 
@@ -90,17 +91,93 @@
 
 ;;;  Helpers:
 
+(defvar mu4e-headers-fields)
+(defvar mu4e-headers-precise-alignment)
+(defvar mu4e--mark-fringe-len)
+
+(defun emacsvox-mu4e--header-column (fields)
+  "Return the displayed bounds of the first of FIELDS on this header.
+Skip mu4e's invisible document number and mark.  Fixed-width columns
+use character widths.  Precisely aligned columns end in a display space."
+  (when (and (derived-mode-p 'mu4e-headers-mode)
+             (bound-and-true-p mu4e--mark-fringe-len)
+             (get-text-property (pos-bol) 'invisible))
+    (let* ((end (pos-eol))
+           (start (+ mu4e--mark-fringe-len
+                     (next-single-property-change (pos-bol) 'invisible nil end))))
+      (cl-loop
+       for (field . width) in mu4e-headers-fields
+       while (< start end)
+       for stop =
+       (cond
+        ((not (natnump width)) end)
+        ((bound-and-true-p mu4e-headers-precise-alignment)
+         (let ((pos start))
+           (while (and (< pos end)
+                       (not (eq 'space (car-safe (get-text-property pos 'display)))))
+             (setq pos (next-single-property-change pos 'display nil end)))
+           (min (1+ pos) end)))
+        (t (+ start (length (truncate-string-to-width
+                             (buffer-substring-no-properties start end) width)))))
+       when (memq field fields) return (cons start stop)
+       do (setq start (1+ stop))))))
+
+(defun emacsvox-mu4e--header-value (value fields)
+  "Keep VALUE in full, with speech marks from matching header FIELDS.
+A thread indicator or contact prefix can precede the visible text."
+  (when-let* (((not (string-empty-p value)))
+              (bounds (emacsvox-mu4e--header-column fields))
+              (column (string-trim-right
+                       (buffer-substring-no-properties (car bounds) (cdr bounds))))
+              (printed (string-remove-suffix "..." (string-remove-suffix "…" column)))
+              (at (or (string-search value column)
+                      (cl-loop for i below (length printed)
+                               when (string-prefix-p (substring printed i) value)
+                               return i)))
+              (start (+ (car bounds) at))
+              (len (if (string-prefix-p value (substring column at))
+                       (length value) (- (length printed) at)))
+              (row (emacsvox-aural-source-substring start (+ start len))))
+    (setq value (copy-sequence value))
+    ;; Keep unrelated message metadata out of the summary.  Transferring
+    ;; the column face to a clipped prefix could split a word across voices.
+    (pcase-dolist (`(,from ,to ,props) (object-intervals row))
+      (when (plist-get props 'emacsvox-aural--masked-password)
+        (put-text-property from to 'emacsvox-aural--password-source 'concealed value))
+      (dolist (key (list 'emacsvox-aural--password-source
+                         emacsvox-aural-source-invisible-property))
+        (when-let* ((setting (plist-get props key)))
+          (put-text-property from to key setting value)))
+      (let* ((voice (plist-get props 'personality))
+             (mirror (plist-get props 'emacsvox--overlay-personality)))
+        ;; The highlight moves with point.  Keep the voice underneath it
+        ;; and honour a mute supplied by the highlight itself.
+        (when (and (consp mirror) (equal voice (car mirror))
+                   (not (emacsvox-aural-voice-inaudible-p voice))
+                   (eq (get-char-property (+ start from) 'face)
+                       'mu4e-header-highlight-face))
+          (setq voice (cdr mirror)))
+        (when voice (put-text-property from to 'personality voice value)))))
+  value)
+
+(defun emacsvox-mu4e--subject (msg)
+  "Return the subject of MSG, with a fallback for mu4e's empty string."
+  (let ((value (mu4e-message-field msg :subject)))
+    (if (string-empty-p (or value "")) "No subject"
+      (emacsvox-mu4e--header-value value '(:subject :thread-subject)))))
+
+(defun emacsvox-mu4e--sender (msg)
+  "Return the first sender of MSG, preserving the displayed name's voice."
+  (let ((contact (car (mu4e-message-field msg :from))))
+    (if-let* ((name (or (plist-get contact :name) (plist-get contact :email))))
+        (emacsvox-mu4e--header-value name '(:from :from-or-to))
+      "Unknown")))
+
 (defun emacsvox-mu4e-speak-header-summary ()
   "Speak a summary of the message at point in headers view."
   (when-let* ((msg (mu4e-message-at-point 'noerror)))
-    (let* ((subject (or (mu4e-message-field msg :subject) "No subject"))
-           (from (mu4e-message-field msg :from))
-           (sender (if from
-                       (let ((contact (car from)))
-                         (or (plist-get contact :name)
-                             (plist-get contact :email)
-                             "Unknown"))
-                     "Unknown"))
+    (let* ((subject (emacsvox-mu4e--subject msg))
+           (sender (emacsvox-mu4e--sender msg))
            (flags (mu4e-message-field msg :flags))
            (flag-str
             (mapconcat
@@ -123,14 +200,8 @@
 (defun emacsvox-mu4e-speak-message-summary ()
   "Speak a summary of the message in the view buffer."
   (when-let* ((msg (mu4e-message-at-point 'noerror)))
-    (let* ((subject (or (mu4e-message-field msg :subject) "No subject"))
-           (from (mu4e-message-field msg :from))
-           (sender (if from
-                       (let ((contact (car from)))
-                         (or (plist-get contact :name)
-                             (plist-get contact :email)
-                             "Unknown"))
-                     "Unknown"))
+    (let* ((subject (emacsvox-mu4e--subject msg))
+           (sender (emacsvox-mu4e--sender msg))
            (date (mu4e-message-field msg :date))
            (date-str (if date (format-time-string "%B %d" date) "")))
       (tts-speak
@@ -154,23 +225,35 @@
             (,feedback ',target))))
       (push (list target :after advice-function) emacsvox-mu4e--advice))))
 
-(defun emacsvox-mu4e--header-selection-feedback (_target)
-  "Speak the selected Mu4e header."
-  (emacsvox-icon 'select-object)
-  (emacsvox-mu4e-speak-header-summary))
+(defun emacsvox-mu4e--headers ()
+  "Return the headers buffer for the current list or message."
+  (if (derived-mode-p 'mu4e-headers-mode)
+      (current-buffer)
+    (and (fboundp 'mu4e-get-headers-buffer) (mu4e-get-headers-buffer))))
 
-(emacsvox-mu4e--register-after-group
- '(mu4e-headers-next mu4e-headers-prev)
- #'emacsvox-mu4e--header-selection-feedback)
+(defconst emacsvox-mu4e--movement-commands
+  '(mu4e-headers-next mu4e-headers-prev mu4e-view-headers-next mu4e-view-headers-prev))
 
-(defun emacsvox-mu4e--message-selection-feedback (_target)
-  "Speak the selected Mu4e message."
-  (emacsvox-icon 'select-object)
-  (emacsvox-mu4e-speak-message-summary))
+(defun emacsvox-mu4e--move-around (original &rest args)
+  "Read the message reached by ORIGINAL with ARGS.
+The view can still show the old message while the server processes
+the request.  Check the returned document number against the list."
+  (if (not (seq-some #'ems-interactive-p emacsvox-mu4e--movement-commands))
+      (apply original args)
+    (let* ((in-headers (derived-mode-p 'mu4e-headers-mode))
+           (headers (emacsvox-mu4e--headers))
+           (from (plist-get (mu4e-message-at-point t) :docid))
+           (id (apply original args)))
+      (when (and id (not (equal id from)) (buffer-live-p headers))
+        (with-current-buffer headers
+          (when (equal id (plist-get (mu4e-message-at-point t) :docid))
+            (emacsvox-icon 'select-object)
+            (if in-headers (emacsvox-mu4e-speak-header-summary)
+              (emacsvox-mu4e-speak-message-summary)))))
+      id)))
 
-(emacsvox-mu4e--register-after-group
- '(mu4e-view-headers-next mu4e-view-headers-prev)
- #'emacsvox-mu4e--message-selection-feedback)
+(dolist (target emacsvox-mu4e--movement-commands)
+  (push (list target :around #'emacsvox-mu4e--move-around) emacsvox-mu4e--advice))
 
 (defun emacsvox-mu4e--open-message-feedback (_target)
   "Speak a newly opened Mu4e message."
@@ -252,14 +335,29 @@
  '(mu4e-headers-mark-for-unmark)
  #'emacsvox-mu4e--unmark-feedback)
 
-(defun emacsvox-mu4e--execute-feedback (_target)
-  "Announce execution of all Mu4e marks."
-  (emacsvox-icon 'task-done)
-  (tts-speak "Executed all marks"))
+(defun emacsvox--advice-mu4e-mark-execute-all-around (original &rest args)
+  "Confirm mark actions only when ORIGINAL applies them with ARGS.
+mu4e can clear every mark after a refusal.  Its execution hook runs
+in the headers buffer, even when the command starts in a message."
+  (if (not (ems-interactive-p 'mu4e-mark-execute-all))
+      (apply original args)
+    (let* ((headers (emacsvox-mu4e--headers))
+           executed
+           (observe (lambda (_mark _msg) (setq executed t))))
+      (when (buffer-live-p headers)
+        (with-current-buffer headers
+          (add-hook 'mu4e-mark-execute-pre-hook observe nil t)))
+      (unwind-protect
+          (prog1 (apply original args)
+            (when executed
+              (emacsvox-icon 'task-done)
+              (tts-speak "Executed all marks")))
+        (when (buffer-live-p headers)
+          (with-current-buffer headers
+            (remove-hook 'mu4e-mark-execute-pre-hook observe t)))))))
 
-(emacsvox-mu4e--register-after-group
- '(mu4e-mark-execute-all)
- #'emacsvox-mu4e--execute-feedback)
+(push '(mu4e-mark-execute-all :around emacsvox--advice-mu4e-mark-execute-all-around)
+      emacsvox-mu4e--advice)
 
 (defun emacsvox-mu4e--open-feedback (_target)
   "Speak the Mu4e main view."

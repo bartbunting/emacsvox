@@ -41,12 +41,165 @@
 (eval-when-compile (require 'cl-lib))
 (require 'let-alist)
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
+(require 'emacsvox-advice-input)
 
 ;;;  Interactive Commands:
 
 (defvar emacsvox-sdcv--advice nil
   "Current SDCV targets and their native advice functions.")
-(setq emacsvox-sdcv--advice nil)
+(setq emacsvox-sdcv--advice
+      '((sdcv-region-or-word :filter-return emacsvox-sdcv--query)
+        (sdcv-filter :filter-return emacsvox-sdcv--result)
+        (sdcv-search-simple :around emacsvox-sdcv--popup)
+        (sdcv-search-with-dictionary-args :filter-return emacsvox-sdcv--arguments)
+        (sdcv-search-detail :around emacsvox-sdcv--search)
+        (sdcv-previous-dictionary :around emacsvox-sdcv--dictionary-around)
+        (sdcv-next-dictionary :around emacsvox-sdcv--dictionary-around)
+        (sdcv-next-line :around emacsvox-sdcv--line-around)
+        (sdcv-prev-line :around emacsvox-sdcv--line-around)))
+
+(defvar sdcv-buffer-name)
+(defvar sdcv-current-translate-object)
+(defvar sdcv-word-pronounce)
+(defvar sdcv-dictionary-simple-list)
+(defvar sdcv-mode-map)
+(defvar emacsvox-sdcv--popup-command nil)
+(declare-function sdcv-region-or-word "sdcv" ())
+
+(defun emacsvox-sdcv--pronounce-p (word)
+  "Allow SDCV's automatic pronunciation of WORD unless it is protected."
+  (and sdcv-word-pronounce (stringp word)
+       (not (text-property-not-all
+             0 (length word) 'emacsvox-aural--masked-password nil
+             (emacsvox-aural--mask-passwords word)))))
+
+(defun emacsvox-sdcv--popup (original &optional word)
+  "Call ORIGINAL with WORD and protect the popup's shell arguments."
+  (let* ((query (or word (sdcv-region-or-word)))
+         (sdcv-word-pronounce (emacsvox-sdcv--pronounce-p query))
+         (emacsvox-sdcv--popup-command t))
+    (funcall original query)))
+
+(defun emacsvox-sdcv--arguments (arguments)
+  "Quote ARGUMENTS only where SDCV joins them into a shell command."
+  (if emacsvox-sdcv--popup-command
+      (mapcar #'shell-quote-argument arguments)
+    arguments))
+
+(defun emacsvox-sdcv--query (word)
+  "Keep explicit masks and voices on the selected WORD for this lookup."
+  (save-match-data
+    (let ((bounds (if mark-active (cons (region-beginning) (region-end))
+                    (bounds-of-thing-at-point 'word))))
+      (if (and bounds (equal word (buffer-substring-no-properties (car bounds) (cdr bounds))))
+          (let ((copy (emacsvox--plain-yank-choice
+                       (buffer-substring (car bounds) (cdr bounds)))))
+            (emacsvox--protect-default-copies word (list (car bounds)) copy)
+            copy)
+        word))))
+
+(defun emacsvox-sdcv--result (text)
+  "Carry the lookup's speech properties to whole copies in result TEXT."
+  (let ((word sdcv-current-translate-object))
+    (when (and (stringp word) (object-intervals word) (not (string-empty-p word)))
+      (save-match-data
+        (let ((value (emacsvox--plain-yank-choice word))
+              (case-fold-search t)
+              (pattern (concat (when (string-match-p "\\`\\w" word) "\\<")
+                               (regexp-quote (substring-no-properties word))
+                               (when (string-match-p "\\w\\'" word) "\\>")))
+              (start 0))
+          (setq text (copy-sequence text))
+          (while (string-match pattern text start)
+            (pcase-dolist (`(,from ,to ,props) (object-intervals value))
+              (add-text-properties (+ (match-beginning 0) from)
+                                   (+ (match-beginning 0) to) props text))
+            (setq start (match-end 0)))))))
+  text)
+
+(defvar-local emacsvox-sdcv--pending nil
+  "Process whose output belongs in this results buffer.")
+
+(declare-function sdcv-pronounce-word "sdcv" (&optional word))
+
+(defun emacsvox-sdcv--report (process)
+  "Report PROCESS's actual result in its destination buffer."
+  (let* ((status (and (eq (process-status process) 'exit)
+                      (process-exit-status process)))
+         (heading
+          (and (eq status 0)
+               (save-excursion
+                 (goto-char (point-min))
+                 (when (re-search-forward "^-->\\(.+\\)\n-->\\(.+\\)$" nil t)
+                   (let ((word-start (match-beginning 2)) (word-end (match-end 2)))
+                     (concat (emacsvox-aural-source-substring
+                              (match-beginning 1) (match-end 1))
+                             " " (emacsvox-aural-source-substring word-start word-end))))))))
+    (emacsvox-aural-submit
+     (cond (heading)
+           ;; SDCV exits with 2 for an unsuccessful search.
+           ((memq status '(0 2)) "No definitions found")
+           (t "Dictionary lookup failed"))
+     :module 'sdcv :occasion 'state-change
+     :facts (if heading '(:events (operation-completed)) '(:events (operation-failed)))
+     :compatibility-actions
+     (when heading (list (emacsvox-aural-compatibility-icon 'task-done))))))
+
+(defun emacsvox-sdcv--finish (finish process event buffer query announce)
+  "Run FINISH for PROCESS and EVENT if BUFFER still expects QUERY.
+ANNOUNCE a direct search only after SDCV has formatted its output."
+  (when (and (buffer-live-p buffer)
+             (eq (buffer-local-value 'emacsvox-sdcv--pending buffer) process)
+             (memq (process-status process) '(exit signal)))
+    (with-current-buffer buffer (setq emacsvox-sdcv--pending nil))
+    (let ((sdcv-current-translate-object query)
+          (sdcv-buffer-name (buffer-name buffer)))
+      (if (not announce)
+          (funcall finish process event)
+        ;; The initial dictionary jump and its status messages would
+        ;; otherwise compete with the result, even on an empty page.
+        (let ((init (symbol-function 'sdcv-mode-reinit)))
+          (cl-letf (((symbol-function 'sdcv-mode-reinit)
+                     (lambda ()
+                       (let ((emacsvox-speak-messages nil))
+                         (cl-letf (((symbol-function 'emacsvox-speak-line) #'ignore)
+                                   ((symbol-function 'emacsvox-speak-visual-line) #'ignore))
+                           (funcall init))))))
+            (funcall finish process event)))
+        (with-current-buffer buffer (emacsvox-sdcv--report process))))))
+
+(defun emacsvox-sdcv--search (original &optional word)
+  "Keep ORIGINAL's full lookup tied to WORD and its own buffer."
+  (let* ((announce (or (ems-interactive-p 'sdcv-search-pointer)
+                       (ems-interactive-p 'sdcv-search-input)))
+         (buffer (get-buffer-create sdcv-buffer-name))
+         (old (buffer-local-value 'emacsvox-sdcv--pending buffer))
+         (pronounce (emacsvox-sdcv--pronounce-p word))
+         (emacsvox-sdcv--popup-command nil))
+    (when (and old (eq (process-buffer old) buffer))
+      ;; Let the old process finish without writing into the new result.
+      (set-process-filter old #'ignore)
+      (set-process-sentinel old #'ignore)
+      (set-process-buffer old nil))
+    (let* ((before (get-buffer-process buffer))
+           ;; Install the sentinel before the pause for pronunciation.
+           ;; Emacs can receive the entire result during that pause.
+           (result (let ((sdcv-word-pronounce nil)) (funcall original word)))
+           (query (or word sdcv-current-translate-object))
+           (process (get-buffer-process buffer)))
+      (when-let* ((process) ((not (eq process before)))
+                  (finish (process-sentinel process)))
+        (with-current-buffer buffer (setq emacsvox-sdcv--pending process))
+        (set-process-sentinel
+         process (lambda (proc event)
+                   (emacsvox-sdcv--finish finish proc event buffer query announce))))
+      (if pronounce
+          (progn
+            (sleep-for 1)
+            (when (and process (eq buffer (process-buffer process)))
+              (sdcv-pronounce-word word)))
+        result))))
 
 (defun emacsvox-sdcv--register-after-group (targets feedback)
   "Define and register after advice for TARGETS using FEEDBACK."
@@ -65,26 +218,44 @@
   (emacsvox-icon 'task-done))
 
 (emacsvox-sdcv--register-after-group
- '(sdcv-search-input sdcv-search-input+ sdcv-search-pointer
-   sdcv-search-pointer+)
+ '(sdcv-search-input+ sdcv-search-pointer+)
  #'emacsvox-sdcv--task-feedback)
 
-(defun emacsvox-sdcv--dictionary-feedback ()
-  "Speak the selected SDCV dictionary."
-  (emacsvox-speak-line)
-  (emacsvox-icon 'large-movement))
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
-(emacsvox-sdcv--register-after-group
- '(sdcv-previous-dictionary sdcv-next-dictionary)
- #'emacsvox-sdcv--dictionary-feedback)
+(defun emacsvox-sdcv--dictionary-around (original &rest args)
+  "Read a new dictionary reached by ORIGINAL with ARGS."
+  (if (not (or (ems-interactive-p 'sdcv-next-dictionary)
+               (ems-interactive-p 'sdcv-previous-dictionary)))
+      (apply original args)
+    (let ((start (point)))
+      ;; The forward search uses interactive line movement internally.
+      (prog1 (cl-letf (((symbol-function 'emacsvox-speak-line) #'ignore)
+                       ((symbol-function 'emacsvox-speak-visual-line) #'ignore))
+               (apply original args))
+        (unless (= start (point))
+          (let ((emacsvox-aural-submission-module 'sdcv)
+                (emacsvox-aural-submission-facts '(:role heading :events (focus-entered))))
+            (emacsvox-speak--present-physical-line
+             nil (list (emacsvox-aural-compatibility-icon 'large-movement))
+             (list 'sdcv-dictionary (pos-bol)))))))))
 
-(defun emacsvox-sdcv--line-feedback ()
-  "Play the selection icon after SDCV line movement."
-  (emacsvox-icon 'select-object))
-
-(emacsvox-sdcv--register-after-group
- '(sdcv-next-line sdcv-prev-line)
- #'emacsvox-sdcv--line-feedback)
+(defun emacsvox-sdcv--line-around (original &rest args)
+  "Keep ordinary line reading and cue an actual step by ORIGINAL with ARGS."
+  (if (not (or (ems-interactive-p 'sdcv-next-line)
+               (ems-interactive-p 'sdcv-prev-line)))
+      (apply original args)
+    ;; A failed step can still put point at the end of the same row.
+    (let* ((row (lambda ()
+                  (if (or line-move-visual visual-line-mode)
+                      (save-excursion (beginning-of-visual-line) (point))
+                    (pos-bol))))
+           (start (funcall row))
+           (emacsvox-aural-submission-module 'sdcv))
+      (prog1 (apply original args)
+        (unless (= start (funcall row))
+          (emacsvox-aural-present-legacy-icon
+           'select-object (emacsvox-aural-capture-context 'sdcv 'navigation)))))))
 
 (defun emacsvox-sdcv--install-advice ()
   "Install native advice after SDCV loads."
@@ -122,12 +293,19 @@
    do
    (emacsvox-keymap-update sdcv-mode-map binding)))
 
-(defun emacsvox--advice-sdcv-quit-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'sdcv-quit)
-    (emacsvox-icon 'close-object) (emacsvox-speak-mode-line)))
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
 
-(advice-add 'sdcv-quit :after #'emacsvox--advice-sdcv-quit-after)
+(defun emacsvox--advice-sdcv-quit-around (original &rest arguments)
+  "Read the destination when ORIGINAL with ARGUMENTS leaves SDCV."
+  (if (not (ems-interactive-p 'sdcv-quit))
+      (apply original arguments)
+    (let ((source (window-buffer)))
+      (prog1 (apply original arguments)
+        (unless (eq source (window-buffer))
+          (let ((emacsvox-aural-submission-module 'sdcv))
+            (emacsvox-speak--destination 'close-object 'all)))))))
+
+(advice-add 'sdcv-quit :around #'emacsvox--advice-sdcv-quit-around)
 
 (when (bound-and-true-p sdcv-mode-map)
   (emacsvox-sdcv-setup))

@@ -35,7 +35,8 @@
 
 (require 'emacsvox-preamble)
 
-(require 'table )
+(require 'emacsvox-advice-editing)
+(require 'table)
 
 ;;;  Update command remap list.
 
@@ -61,12 +62,73 @@
 
 ;;;  Advice edit commands
 
+(defun emacsvox-etable--source-line (end)
+  "Return table text matching the current cache line from point to END.
+Take overlays from the document only while it is up to date.  Before
+redisplay, identical letters can have different voices or marks."
+  (unless table-update-timer
+    (let ((coord (table--transcoord-cache-to-table))
+          (line (buffer-substring-no-properties (point) end)))
+      (with-current-buffer table-cell-buffer
+        (save-excursion
+          (goto-char (point-min))
+          (when (and (zerop (forward-line (cdr coord)))
+                     (= (move-to-column (car coord)) (car coord)))
+            (let ((limit (+ (point) (length line))))
+              (when (and (<= limit (line-end-position))
+                         (equal line (buffer-substring-no-properties (point) limit)))
+                (emacsvox-aural-source-substring (point) limit)))))))))
+
+(defun emacsvox-etable--deleted-text (start end)
+  "Read the cache range START to END without adjacent cells or padding."
+  (let (pieces)
+    (save-excursion
+      (goto-char start)
+      (while (< (point) end)
+        (let ((to (min end (line-end-position))))
+          (when (< (point) to)
+            (push (or (emacsvox-etable--source-line to)
+                      (emacsvox-aural-source-substring (point) to))
+                  pieces))
+          (goto-char to)
+          (when (< to end) (push "\n" pieces) (forward-char)))))
+    (apply #'concat (nreverse pieces))))
+
+(defun emacsvox-etable--delete-around (target original args)
+  "Report the characters TARGET removes while calling ORIGINAL with ARGS.
+Table edits the cell cache, trimming padding before deletion and
+potentially reflowing the remaining text afterwards.  Overwrite mode
+can remove several characters one at a time, moving backwards."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let* ((source (current-buffer))
+           (count (if (eq target '*table--cell-delete-char)
+                      (car args) (- (car args))))
+           (replace (and overwrite-mode (< count 0)))
+           pieces
+           (result
+            (let ((emacsvox--delete-char-observer
+                   (lambda (n)
+                     (when (and (eq (current-buffer) (get-buffer table-cache-buffer-name))
+                                (eq table-cell-buffer source)
+                                (if replace
+                                    (= (abs n) 1)
+                                  (and (not pieces) (/= n 0) (= n count)))
+                                (<= (point-min) (+ (point) n) (point-max)))
+                       (push (emacsvox-etable--deleted-text
+                              (+ (point) (min 0 n)) (+ (point) (max 0 n)))
+                             pieces)))))
+              (apply original args))))
+      (when (and pieces (eq source (current-buffer)))
+        (let ((text (apply #'concat pieces)))
+          (if (emacsvox--horizontal-deletion-p text)
+              (emacsvox--present-whitespace-deletion text)
+            (emacsvox--present-deletion 'delete-char text))))
+      result)))
+
 (defun emacsvox--advice-*table--cell-delete-char-around (orig-fun &rest args)
-  "Speak character you're deleting."
-  (when (ems-interactive-p '*table--cell-delete-char)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-char t))
-  (apply orig-fun args))
+  "Read the text removed by forward deletion."
+  (emacsvox-etable--delete-around '*table--cell-delete-char orig-fun args))
 
 (advice-add
  '*table--cell-delete-char :around
@@ -75,11 +137,8 @@
 
 (defun emacsvox--advice-*table--cell-delete-backward-char-around
     (orig-fun &rest args)
-  "Speak character you're deleting."
-  (when (ems-interactive-p '*table--cell-delete-backward-char)
-    (emacsvox-speak-edit-operation 'deletion)
-    (emacsvox-speak-this-char (preceding-char)))
-  (apply orig-fun args))
+  "Read the text removed by Backspace."
+  (emacsvox-etable--delete-around '*table--cell-delete-backward-char orig-fun args))
 
 (advice-add
  '*table--cell-delete-backward-char :around

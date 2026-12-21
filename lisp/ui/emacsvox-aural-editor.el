@@ -89,8 +89,7 @@
   "Speak the selected rule or setting, including its current value."
   (interactive)
   (emacsvox-aural-ui--speak-control
-   (string-trim (buffer-substring-no-properties
-                 (line-beginning-position) (line-end-position)))))
+   (string-trim (emacsvox-aural-source-substring (pos-bol) (pos-eol)))))
 
 (defun emacsvox-aural-editor--path-value (data path)
   "Return DATA's value at PATH of property names or action indices."
@@ -273,7 +272,7 @@
      (format
       "buffer-local overrides for %s"
       (if (buffer-live-p emacsvox-aural-editor-target)
-          (buffer-name emacsvox-aural-editor-target)
+          (emacsvox-aural--spoken-buffer-name emacsvox-aural-editor-target)
         "a killed buffer")))
     ('fragment
      (format "personal feature fragment %s" emacsvox-aural-editor-target))))
@@ -1900,12 +1899,18 @@ Return the editor buffer.  Reopening a modified editor preserves its draft."
            "*Aural Editor: %s*"
            (pcase scope
              ('fragment fragment)
-             ('buffer (format "buffer %s" (buffer-name source-buffer)))
+             ('buffer (format "buffer %s" (emacsvox-aural--spoken-buffer-name source-buffer)))
              (_ scope))))
          (buffer
           (or (emacsvox-aural-editor--find-buffer
                scope (if (eq scope 'fragment) fragment source-buffer))
-              (generate-new-buffer name))))
+              (if (emacsvox-aural--marked-string-p name)
+                  ;; Creation strips properties.  Renaming a fresh buffer
+                  ;; preserves them even when Emacs adds a numeric suffix.
+                  (with-current-buffer (generate-new-buffer "*Aural Editor*")
+                    (rename-buffer name t)
+                    (current-buffer))
+                (generate-new-buffer name)))))
     (with-current-buffer buffer
       (unless emacsvox-aural-editor-dirty
         (emacsvox-aural-scheme-editor-mode)

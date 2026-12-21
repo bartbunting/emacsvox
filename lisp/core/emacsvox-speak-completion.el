@@ -235,26 +235,34 @@ Stay on the current choice when the search fails."
 (defvar pcomplete-last)
 (defvar ems--interactive-fn-name)
 
-(defun emacsvox-speak-completion--private-source-p ()
-  "Check the input for masks before generating matches or replacing text."
-  (if (minibufferp)
+(defun emacsvox-speak-completion--field ()
+  "Return the bounds of the input producing the current list."
+  (cond
+   ((minibufferp) (list (minibuffer-prompt-end) (point-max)))
+   ;; PComplete displays its list while the parsed argument is in scope.
+   ((and (bound-and-true-p pcomplete-last)
+         (memq (bound-and-true-p ems--interactive-fn-name) '(pcomplete pcomplete-list)))
+    (list (pcomplete-begin 'last) (point)))
+   ((bound-and-true-p completion-in-region-mode)
+    (bound-and-true-p completion-in-region--data))))
+
+(defun emacsvox-speak-completion--private-source-p (&optional live)
+  "Check for concealed input or, without LIVE, a mark to redact in records."
+  (let ((field (emacsvox-speak-completion--field)))
+    (cond
+     (live (emacsvox-aural--concealed-input-p (car field) (cadr field)))
+     ((minibufferp)
       (or (emacsvox-speak-completion--protected-field-p)
           (and (fboundp 'emacsvox--completion-field-mask)
-               (emacsvox--completion-field-mask (point-max))))
-    ;; PComplete displays its own list while the parsed argument is in scope.
-    (if (and (bound-and-true-p pcomplete-last)
-             (memq (bound-and-true-p ems--interactive-fn-name) '(pcomplete pcomplete-list)))
-        (emacsvox-aural--masked-completion-p (pcomplete-begin 'last) (point))
-      (let ((data (and (bound-and-true-p completion-in-region-mode)
-                       (bound-and-true-p completion-in-region--data))))
-        (emacsvox-aural--masked-completion-p (car data) (cadr data))))))
+               (emacsvox--completion-field-mask (point-max)))))
+     (t (emacsvox-aural--masked-completion-p (car field) (cadr field) t)))))
 
 (defun emacsvox-completion-setup-hook ()
   "Set things up for emacsvox."
   ;; The list can outlive its source and gain more rows during scrolling.
   ;; Keep the mask on the list without changing the values Emacs can insert.
   (when (bufferp standard-output)
-    (let ((private (and (emacsvox-speak-completion--private-source-p) t)))
+    (let ((private (and (emacsvox-speak-completion--private-source-p t) t)))
       (with-current-buffer standard-output
         (setq-local emacsvox-aural--private-completions private))))
   (emacsvox-icon 'help))

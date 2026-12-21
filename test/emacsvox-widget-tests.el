@@ -36,8 +36,8 @@
      :after emacsvox--advice-widget-beginning-of-line-after)
     (widget-end-of-line
      :after emacsvox--advice-widget-end-of-line-after)
-    (widget-forward :after emacsvox--advice-widget-forward-after)
-    (widget-backward :after emacsvox--advice-widget-backward-after)
+    (widget-forward :around emacsvox--advice-widget-forward-around)
+    (widget-backward :around emacsvox--advice-widget-backward-around)
     (widget-kill-line :around emacsvox--advice-widget-kill-line-around)
     (widget-setup :after emacsvox--advice-widget-setup-after))
   "Directly migrated Widget motion and setup advice.")
@@ -67,6 +67,7 @@
 (ert-deftest emacsvox-widget-echo-help-calls-original-once ()
   "Help echo calls once, suppresses its message, and preserves its result."
   (let ((calls 0)
+        (pos (point))
         observed)
     (should
      (eq
@@ -76,33 +77,17 @@
          (cl-incf calls)
          (setq observed (list pos inhibit-message))
          'echo-result)
-       17)))
+       pos)))
     (should (= calls 1))
-    (should (equal observed '(17 t)))))
+    (should (equal observed (list pos t)))))
 
 (ert-deftest emacsvox-widget-line-feedback-is-target-aware ()
-  "Only matching interactive field movement announces its destination."
-  (let ((ems--interactive-fn-name 'widget-end-of-line)
-        events)
-    (cl-letf (((symbol-function 'widget-at)
-               (lambda (_pos) '(editable-field)))
-              ((symbol-function 'widget-value)
-               (lambda (_widget) "field value"))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'message)
-               (lambda (format-string &rest arguments)
-                 (push
-                  (list 'message
-                        (apply #'format format-string arguments))
-                  events))))
-      (emacsvox--advice-widget-beginning-of-line-after)
-      (emacsvox--advice-widget-end-of-line-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object)
-        (message "Moved to end of text field field value"))))))
+  "An internal widget movement should not announce a destination."
+  (with-temp-buffer
+    (let ((ems--interactive-fn-name 'ignore))
+      (cl-letf (((symbol-function 'emacsvox-speak--present-physical-line)
+                 (lambda (&rest _) (ert-fail "Unrequested line reading"))))
+        (emacsvox--advice-widget-end-of-line-after)))))
 
 (ert-deftest emacsvox-widget-navigation-feedback-is-target-aware ()
   "Only matching interactive Widget navigation summarizes the new item."
@@ -112,14 +97,14 @@
                (lambda (_pos) 'next-widget))
               ((symbol-function 'emacsvox-icon)
                (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-widget-summarize)
-               (lambda (widget) (push (list 'summary widget) events))))
-      (emacsvox--advice-widget-backward-after)
-      (emacsvox--advice-widget-forward-after))
+              ((symbol-function 'emacsvox-widget--present)
+               (lambda (widget cue) (push (list 'summary widget cue) events))))
+      (emacsvox--advice-widget-backward-around #'ignore)
+      (emacsvox--advice-widget-forward-around #'ignore))
     (should
      (equal
       (nreverse events)
-      '((icon item) (summary next-widget))))))
+      '((summary next-widget item))))))
 
 (ert-deftest emacsvox-widget-kill-line-reports-only-actual-deletions ()
   "Exercise both the field and delegated line kills, including an empty kill."
@@ -164,13 +149,31 @@
         (widget-kill-line))
       (should (equal (widget-value field) "")))))
 
+(defvar custom-field-keymap)
+
+(ert-deftest emacsvox-widget-setup-includes-the-custom-field-map ()
+  "Customize can copy the field map before the first widget is set up."
+  (require 'cus-edit)
+  (let ((map (copy-keymap custom-field-keymap)))
+    (define-key map (kbd "C-e") #'widget-end-of-line)
+    (cl-progv '(custom-field-keymap) (list map)
+      (with-temp-buffer
+        (use-local-map widget-keymap)
+        (let ((field (widget-create 'editable-field :keymap map :value "Blue")))
+          (widget-setup)
+          (goto-char (widget-field-start field))
+          (should (eq (key-binding (kbd "C-e C-e")) 'widget-end-of-line))
+          (should (eq (key-binding (kbd "C-e l")) 'emacsvox-speak-line))
+          (should (eq (key-binding (kbd "C-c C-c")) 'Custom-set))
+          (should (eq (key-binding (kbd "C-x C-s")) 'Custom-save)))))))
+
 (ert-deftest emacsvox-widget-setup-preserves-emacsvox-bindings ()
   "Widget setup restores Emacsvox bindings in both field keymaps."
   (let ((field-map (make-sparse-keymap))
         (text-map (make-sparse-keymap)))
     (cl-progv
-        '(widget-field-keymap widget-text-keymap)
-        (list field-map text-map)
+        '(widget-field-keymap widget-text-keymap custom-field-keymap)
+        (list field-map text-map nil)
       (emacsvox--advice-widget-setup-after))
     (dolist (map (list field-map text-map))
       (should (eq (lookup-key map emacsvox-prefix) 'emacsvox-keymap))
@@ -191,10 +194,11 @@
     (let ((emacsvox-prefix (kbd prefix))
           (emacsvox-keymap (copy-keymap emacsvox-keymap))
           (widget-field-keymap (make-sparse-keymap))
-          (widget-text-keymap (make-sparse-keymap)))
+          (widget-text-keymap (make-sparse-keymap))
+          (custom-field-keymap (make-sparse-keymap)))
       (cl-letf (((symbol-function 'emacsvox-keymap) emacsvox-keymap))
         (dotimes (_ 2) (emacsvox--advice-widget-setup-after))
-        (dolist (map (list widget-field-keymap widget-text-keymap))
+        (dolist (map (list widget-field-keymap widget-text-keymap custom-field-keymap))
           (should (eq (lookup-key map (vconcat emacsvox-prefix "e"))
                       'widget-end-of-line))
           (should (eq (lookup-key map (vconcat emacsvox-prefix (kbd "C-c")))
@@ -215,14 +219,15 @@
 (ert-deftest emacsvox-widget-button-press-calls-original-once ()
   "Ordinary button activation calls once, preserves args, and summarizes."
   (let ((calls 0)
+        (button-position (point))
         events)
     (cl-letf (((symbol-function 'widget-at)
                (lambda (pos)
-                 (when (= pos 7) 'pressed-widget)))
+                 (when (= pos button-position) 'pressed-widget)))
               ((symbol-function 'emacsvox-icon)
                (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-widget-summarize)
-               (lambda (widget) (push (list 'summary widget) events))))
+              ((symbol-function 'emacsvox-widget--present)
+               (lambda (widget cue) (push (list 'summary widget cue) events))))
       (should
        (eq
         'button-result
@@ -231,47 +236,44 @@
            (cl-incf calls)
            (push (list 'call arguments) events)
            'button-result)
-         7 'mouse-event))))
+         button-position 'mouse-event))))
     (should (= calls 1))
     (should
      (equal
       (nreverse events)
-      '((call (7 mouse-event))
-        (icon button)
-        (summary pressed-widget))))))
+      `((call (,button-position mouse-event))
+        (summary pressed-widget button))))))
 
 (ert-deftest emacsvox-widget-button-movement-speaks-destination ()
-  "Button movement cues a large move and falls back to the current line."
+  "Move to plain text with a previous message still in the echo area."
   (with-temp-buffer
-    (insert "button destination")
-    (goto-char (point-min))
-    (let ((calls 0)
-          events)
-      (cl-letf (((symbol-function 'widget-at)
-                 (lambda (pos)
-                   (when (= pos 1) 'source-widget)))
-                ((symbol-function 'emacsvox-icon)
-                 (lambda (icon) (push (list 'icon icon) events)))
-                ((symbol-function 'emacsvox-widget-summarize)
-                 (lambda (widget)
-                   (push (list 'summary widget) events)
-                   nil))
-                ((symbol-function 'emacsvox-speak-line)
-                 (lambda (&rest _) (push 'line events))))
-        (should
-         (eq
-          'moved
-          (emacsvox--advice-widget-button-press-around
-           (lambda (&rest _)
-             (cl-incf calls)
-             (goto-char 8)
-             'moved)
-           1))))
-      (should (= calls 1))
-      (should
-       (equal
-        (nreverse events)
-        '((icon large-movement) (summary nil) line))))))
+    (use-local-map widget-keymap)
+    (let* ((calls 0)
+           (w (widget-create
+               'push-button :tag "Visit"
+               :action (lambda (&rest _)
+                         (cl-incf calls)
+                         (goto-char (point-max))
+                         (beginning-of-line)
+                         'moved))))
+      (widget-insert "\nDestination")
+      (widget-setup)
+      (goto-char (1+ (widget-get w :from)))
+      (let ((emacsvox-speak-messages nil)) (message "Old notice"))
+      (pcase-let ((`(,wire ,plans ,history ,log)
+                   (emacsvox-test--command-output 'widget-button-press)))
+        (should (= 1 calls))
+        (should (looking-at "Destination"))
+        (should-not (widget-at))
+        (dolist (text (list wire history log))
+          (should-not (string-search "Old notice" text))
+          (should (string-search "Destination" text)))
+        (should (= 1 (length plans)))
+        (let ((context (emacsvox-aural-concrete-plan-context (car plans))))
+          (should (eq 'widget (plist-get context :module)))
+          (should (eq 'navigation (plist-get context :occasion))))
+        (should (< (string-search "/large-movement." wire)
+                   (string-search "Destination" wire)))))))
 
 (ert-deftest emacsvox-widget-buffer-changing-button-defers-to-destination ()
   "A new buffer owns its feedback without a stale widget summary or nil line."
@@ -290,8 +292,8 @@
                     (and (eq (current-buffer) source) 'source-widget)))
                  ((symbol-function 'emacsvox-icon)
                   (lambda (icon) (push (list 'icon icon) events)))
-                 ((symbol-function 'emacsvox-widget-summarize)
-                  (lambda (widget) (push (list 'summary widget) events)))
+                 ((symbol-function 'emacsvox-widget--present)
+                  (lambda (widget cue) (push (list 'summary widget cue) events)))
                  ((symbol-function 'emacsvox-speak-line)
                   (lambda (&rest _) (push 'line events))))
               (should
@@ -389,6 +391,30 @@
         (get-text-property 2 'personality)
         'original-personality)))))
 
+(ert-deftest emacsvox-widget-button-conversion-preserves-distinct-voices ()
+  "Turning text into a button must not change its words or dirty the buffer."
+  (with-temp-buffer
+    (setq-local voice-lock-mode t)
+    (insert (propertize "Blue" 'personality 'voice-animate)
+            " " (propertize "Oranges" 'personality 'inaudible)
+            " " (propertize "Jam" 'personality 'voice-lighten))
+    (goto-char (point-min))
+    (set-buffer-modified-p nil)
+    (let ((button (widget-convert-button 'push-button (point-min) (point-max)
+                                         :tag "Choose")))
+      (widget-setup)
+      (should (eq button (widget-at)))
+      (let ((wire (car (emacsvox-test--command-output 'emacsvox-speak-line))))
+        (should (string-search "Blue" wire))
+        (should (string-search "Jam" wire))
+        (should-not (string-search "Oranges" wire)))
+      (should (equal '(voice-animate inaudible voice-lighten)
+                     (mapcar (lambda (pos) (get-text-property pos 'personality))
+                             '(1 6 14))))
+      (should (eq (tts-get-voice-for-face 'widget-button)
+                  (get-text-property 5 'personality)))
+      (should-not (buffer-modified-p)))))
+
 (ert-deftest emacsvox-widget-masked-field-and-parent-hide-values ()
   "Keep masked values out of navigation, messages and aggregate summaries."
   (with-temp-buffer
@@ -404,7 +430,8 @@
            speech messages)
       (widget-setup)
       (goto-char (widget-field-start alias))
-      (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text speech)))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push text speech)))
                 ((symbol-function 'emacsvox-icon) #'ignore)
                 ((symbol-function 'message)
                  (lambda (fmt &rest args)
@@ -417,8 +444,9 @@
         (call-interactively #'widget-backward))
       (should (equal (widget-value key) secret))
       (should-not (string-match-p secret (prin1-to-string (list speech messages))))
-      (should (string-match-p "Key.*hidden" (nth 2 speech)))
-      (should (string-match-p "Account.*hidden" (nth 1 speech)))
+      (should (string-match-p "Key.*hidden" (nth 3 speech)))
+      (should (string-match-p "Account.*hidden" (nth 2 speech)))
+      (should (string-match-p "hidden" (nth 1 speech)))
       (should (string-match-p "Example" (car speech)))
       (should (seq-some (lambda (msg) (string-match-p "start.*hidden" msg)) messages))
       (should (seq-some (lambda (msg) (string-match-p "end.*hidden" msg)) messages)))))
@@ -433,7 +461,8 @@
            (minibuffer-history nil)
            observed speech)
       (widget-setup)
-      (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text speech)))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest _) (push text speech)))
                 ((symbol-function 'emacsvox-icon) #'ignore)
                 ((symbol-function 'emacsvox-test--edit-field)
                  (lambda ()
@@ -456,7 +485,7 @@
       (should (string-match-p "Key.*hidden" (car speech))))))
 
 (ert-deftest emacsvox-widget-protected-span-stays-in-place ()
-  "Do not expand a protected part of a field into speech or a prompt."
+  "Speak the marked field.  Keep the group, messages and prompts protected."
   (dolist (kind '(text overlay paste))
     (ert-info ((format "Protection by %s" kind))
       (with-temp-buffer
@@ -469,7 +498,7 @@
                         :value (list "Example" value)))
                (name (car (widget-get parent :children)))
                (note (cadr (widget-get parent :children)))
-               speech messages)
+               (emacsvox-speak-messages nil) speech messages)
           (widget-setup)
           (goto-char (widget-field-start note))
           (search-forward "PrivateSample")
@@ -479,8 +508,8 @@
               ('overlay (overlay-put (make-overlay beg end) 'secret ?*))
               ('paste (emacsvox--protect-yanked-range beg end t)))
             (goto-char (widget-field-start name))
-            (cl-letf (((symbol-function 'tts-speak)
-                       (lambda (text) (push text speech)))
+            (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                       (lambda (text &rest _) (push text speech)))
                       ((symbol-function 'emacsvox-icon) #'ignore)
                       ((symbol-function 'message)
                        (lambda (fmt &rest args)
@@ -491,10 +520,10 @@
               (call-interactively #'widget-end-of-line)
               (call-interactively #'widget-beginning-of-line)
               (call-interactively #'widget-backward))
-            (should-not (string-match-p
-                         "PrivateSample" (prin1-to-string (list speech messages))))
-            (should (string-match-p "Note.*hidden" (nth 2 speech)))
-            (should (string-match-p "Form.*hidden" (nth 1 speech)))
+            (should-not (string-match-p "PrivateSample" (prin1-to-string messages)))
+            (should (string-match-p "Note.*PrivateSample" (nth 3 speech)))
+            (should (string-match-p "Form.*hidden" (nth 2 speech)))
+            (should (string-match-p "Before.*PrivateSample.*After" (nth 1 speech)))
             (should (string-match-p "Example" (car speech)))
             (goto-char (widget-field-start note))
             (cl-letf (((symbol-function 'read-from-minibuffer)
@@ -505,6 +534,447 @@
             (should (equal value (widget-value note)))
             (should (or (get-char-property beg 'secret)
                         (emacsvox-aural--password-at-p beg)))))))))
+
+(require 'emacsvox-test-speech)
+
+(ert-deftest emacsvox-widget-field-review-reads-visible-parts ()
+  "Inspect a field with a marked word, a fold or a temporary display change."
+  (dolist (kind '(secret overlay paste folded visible))
+    (ert-info ((format "Field with %s" kind))
+      (with-temp-buffer
+        (use-local-map widget-keymap)
+        (let* ((name (widget-create 'editable-field :tag "Name" :value "Pear"))
+               (note (widget-create 'editable-field :tag "Note" :value "Blue Oranges Jam"))
+               (buffer-invisibility-spec '(fold)))
+          (widget-setup)
+          (goto-char (widget-field-start note))
+          (search-forward "Oranges")
+          (let ((start (match-beginning 0)) (end (point))
+                (inhibit-modification-hooks t))
+            (pcase kind
+              ('secret (put-text-property start end 'secret ?*))
+              ('overlay (overlay-put (make-overlay start end) 'secret ?*))
+              ('paste (emacsvox--protect-yanked-range start end t))
+              ('folded (overlay-put (make-overlay start end) 'invisible 'fold))
+              ('visible (put-text-property start end 'invisible 'other))))
+          (goto-char (widget-field-start name))
+          (dolist (cmd '(widget-forward emacsvox-widget-summarize-widget-under-point))
+            (let* ((out (emacsvox-test--command-output cmd))
+                   (wire (car out)))
+              (should (eq note (widget-at (point))))
+              (should (string-search "Blue" wire))
+              (should (string-search "Jam" wire))
+              (pcase kind
+                ('visible (should (string-search "Oranges" wire)))
+                ('folded (should-not (string-search "Oranges" (prin1-to-string out))))
+                (_ (emacsvox-test--check-live-only out "Oranges")))))
+          (should (equal "Blue Oranges Jam" (widget-value note))))))))
+
+(ert-deftest emacsvox-widget-field-review-preserves-explicit-voices ()
+  "Review text with its own emphasis and mute, even in a padded field."
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (setq-local voice-lock-mode t)
+    (let ((w (widget-create 'editable-field :tag "Note" :size 30 :value "Blue Oranges Jam")))
+      (widget-setup)
+      (goto-char (widget-field-start w))
+      (let ((inhibit-modification-hooks t))
+        (search-forward "Blue")
+        (put-text-property (match-beginning 0) (point) 'personality 'voice-animate)
+        (search-forward "Oranges")
+        (put-text-property (match-beginning 0) (point) 'personality 'inaudible))
+      (pcase-let ((`(,wire ,_ ,history . ,_)
+                   (emacsvox-test--command-output 'emacsvox-widget-summarize-widget-under-point)))
+        (should (string-search "Blue" wire))
+        (should (string-search "Jam" wire))
+        (should-not (string-search "Oranges" wire))
+        (should (cl-loop for rec in (read history)
+                         thereis
+                         (cl-loop for (plan text) in (emacsvox-aural-presentation-record-runs rec)
+                                  thereis (and (stringp text) (string-search "Blue" text)
+                                               (eq 'animate
+                                                   (emacsvox-aural-concrete-content-voice-request
+                                                    (emacsvox-aural-concrete-plan-content
+                                                     plan)))))))))))
+
+(ert-deftest emacsvox-widget-field-ends-redact-only-the-recorded-word ()
+  "Read the visible field live and keep its marked word out of generated notices."
+  (skip-unless (display-graphic-p))
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (let ((w (widget-create 'editable-field :tag "Note" :value "Blue Oranges Jam"))
+          (emacsvox-speak-messages t))
+      (widget-setup)
+      (goto-char (widget-field-start w))
+      (search-forward "Oranges")
+      (overlay-put (make-overlay (match-beginning 0) (point)) 'secret ?*)
+      (dolist (cmd '(widget-end-of-line widget-beginning-of-line))
+        (pcase-let ((`(,wire ,_ ,history ,log)
+                     (emacsvox-test--command-output cmd)))
+          (when (eq cmd 'widget-end-of-line)
+            (should (= 1 (cl-count-if
+                          (lambda (line) (string-search "/right." line))
+                          (split-string wire "\n")))))
+          (should (string-search "Oranges" wire))
+          (dolist (output (list history log (current-message)))
+            (should (string-search "Blue" output))
+            (should (string-search "Jam" output))
+            (should-not (string-search "Oranges" output)))))
+      (let ((kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil))
+        (dolist (prefix '(nil (4)))
+          (let ((wire (car (emacsvox-test--command-output
+                            'emacsvox-speak-message-again prefix))))
+            (dolist (copy (list wire (car kill-ring)))
+              (should (string-search "Blue" copy))
+              (should (string-search "Jam" copy))
+              (should-not (string-search "Oranges" copy)))))))))
+
+(ert-deftest emacsvox-widget-computed-help-keeps-marked-values-out-of-replay ()
+  "Moving to a field can ask its help function for the unmasked value."
+  (skip-unless (display-graphic-p))
+  (dolist (kind '(password overlay))
+    (with-temp-buffer
+      (use-local-map widget-keymap)
+      (let* ((message-log-max t)
+             (kill-ring nil) (kill-ring-yank-pointer nil)
+             (interprogram-cut-function nil) (interprogram-paste-function nil)
+             (name (widget-create 'editable-field :value "Pear"))
+             (calls 0)
+             (note (widget-create
+                    'editable-field :tag "Note"
+                    :secret (and (eq kind 'password) ?*)
+                    :value "Blue Oranges Jam"
+                    :help-echo (lambda (w)
+                                 (cl-incf calls)
+                                 (format "Current value %s" (widget-value w))))))
+        (widget-setup)
+        (when (eq kind 'overlay)
+          (goto-char (widget-field-start note))
+          (search-forward "Oranges")
+          (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
+        (goto-char (widget-field-start name))
+        (message "Public notice")
+        (pcase-let ((`(,wire ,_ ,history ,log)
+                     (emacsvox-test--command-output 'widget-forward)))
+          (should (eq note (widget-at (point))))
+          (should (= 1 calls))
+          (if (eq kind 'password)
+              (progn
+                (should (string-search "hidden value" wire))
+                (should-not (string-search "Oranges" wire)))
+            (should (string-search "Oranges" wire)))
+          (dolist (output (list history log))
+            (should-not (string-search "Oranges" output))))
+        (let ((wire (car (emacsvox-test--command-output 'emacsvox-speak-message-again))))
+          (dolist (output (list wire (car kill-ring)))
+            (should-not (string-search "Oranges" output))
+            (should (string-search "Public notice" output))))
+        (let* ((emacsvox-speak-messages t)
+               (out (emacsvox-test--command-output (key-binding (kbd "M-h")))))
+          (should (= 1 calls))
+          (if (eq kind 'password)
+              (progn
+                (should (string-search "hidden value" (car out)))
+                (should-not (string-search "Oranges" (prin1-to-string out))))
+            (emacsvox-test--check-live-only out "Oranges"))
+          (should-not (string-search "Oranges" (current-message))))
+        (should (equal "Blue Oranges Jam" (widget-value note)))))))
+
+(ert-deftest emacsvox-widget-only-target-and-explicit-help ()
+  "Give a single explanation when there is nowhere else to go."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (use-local-map widget-keymap)
+      (widget-insert "Fruit\n")
+      (let ((w (widget-create 'editable-field :tag "Colour" :value "Red"
+                              :help-echo (concat "Mix " (propertize "Oranges" 'secret t)))))
+        (widget-setup)
+        (goto-char (1+ (widget-field-start w)))
+        (dolist (enabled '(nil t))
+          (setq-local emacsvox-speak-messages enabled)
+          (dolist (cmd '(widget-forward widget-backward))
+            (let* ((out (emacsvox-test--command-output cmd))
+                   (wire (car out)))
+              (should (eq (widget-at) w))
+              (should (string-search "Only one field or button" wire))
+              (should (string-search "Red" wire))
+              (should-not (string-match-p "/item\\.\\|Only one tabable" wire))
+              (emacsvox-test--check-live-only out "Oranges")))
+          (dolist (key '("M-h" "M-p"))
+            (dotimes (_ 2)
+              (let* ((out (emacsvox-test--command-output (key-binding (kbd key))))
+                     (wire (car out)))
+                (if (equal key "M-p")
+                    (should (string-search "has no parent" wire))
+                  (should (string-search "Mix" wire))
+                  (emacsvox-test--check-live-only out "Oranges")
+                  (should-not (string-search "Oranges" (or (current-message) ""))))
+                (should (eq enabled emacsvox-speak-messages))))))))))
+
+(defvar emacsvox-test--widget-hints 0)
+
+(defun emacsvox-test--widget-hint (_)
+  "Return a changing widget hint, including a muted word and a recording mark."
+  (concat (if (= (cl-incf emacsvox-test--widget-hints) 1) "First " "Repeated ")
+          (propertize "Oranges" 'secret t) " " (propertize "Lemons" 'personality 'inaudible)))
+
+(ert-deftest emacsvox-widget-movement-uses-the-original-help-answer ()
+  "Both directions use the hint that Emacs already computed, even for a closure."
+  (dolist (hint (list #'emacsvox-test--widget-hint
+                      (lambda (w) (emacsvox-test--widget-hint w))))
+    (with-temp-buffer
+      (use-local-map widget-keymap)
+      (setq-local voice-lock-mode t)
+      (let ((emacsvox-speak-messages nil)
+            (first (widget-create 'editable-field :tag "Size" :value "Small"))
+            (middle (widget-create 'editable-field :tag "Colour" :value "Red" :help-echo hint))
+            (last (widget-create 'editable-field :tag "Shape" :value "Round")))
+        (widget-setup)
+        (dolist (command '(widget-forward widget-backward))
+          (goto-char (widget-field-start (if (eq command 'widget-forward) first last)))
+          (let* ((emacsvox-test--widget-hints 0)
+                 (out (emacsvox-test--command-output command))
+                 (wire (car out)))
+            (should (eq (widget-at) middle))
+            (should (= 1 emacsvox-test--widget-hints))
+            (should (string-search "Colour" wire))
+            (should (string-search "First" wire))
+            (should (string-search "Red" wire))
+            (should-not (string-match-p "Lemons\\|Repeated" wire))
+            (emacsvox-test--check-live-only out "Oranges")))))))
+
+(ert-deftest emacsvox-widget-help-reads-literal-and-computed-descriptions ()
+  "Use the widget Help key, including descriptions computed on demand."
+  (skip-unless (display-graphic-p))
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (let ((emacsvox-speak-messages t)
+          (rate (widget-create 'editable-field :tag "Rate" :value "5"
+                               :help-echo "Amount as % of total"))
+          (name (widget-create 'editable-field :tag "Pear" :value "Juice"
+                               :help-echo (lambda (w) (concat "Use " (widget-get w :tag))))))
+      (widget-create '(editable-list (integer :tag "Number")) :value '(1 2))
+      (widget-setup)
+      (goto-char (widget-field-start rate))
+      (should (eq 'emacsvox-widget-help (key-binding (kbd "M-h"))))
+      (should (string-search "total" (car (emacsvox-test--command-output
+                                         (key-binding (kbd "M-h"))))))
+      (should (equal "Amount as % of total" (current-message)))
+      (goto-char (widget-field-start name))
+      (should (string-search "Use Pear" (car (emacsvox-test--command-output
+                                             (key-binding (kbd "M-h"))))))
+      (widget-forward 1)
+      (should (eq 'insert-button (widget-type (widget-at))))
+      (dotimes (_ 2)
+        (let* ((out (emacsvox-test--command-output 'emacsvox-widget-help))
+               (context (emacsvox-aural-concrete-plan-context (car (last (cadr out))))))
+          (should (string-search "Insert a new item" (car out)))
+          (should (eq 'widget (plist-get context :module)))
+          (should (eq 'inspection (plist-get context :occasion))))))))
+
+(ert-deftest emacsvox-widget-help-keeps-original-text-and-voices ()
+  "The default label and Help styles must leave marked words alone."
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (setq-local voice-lock-mode t)
+    (let* ((help (concat "Use " (propertize "Oranges" 'personality 'inaudible)
+                         " " (propertize "Jam" 'personality 'voice-lighten)))
+           (original (copy-sequence help))
+           (tag (concat "Blue " (propertize "Pears" 'personality 'inaudible)))
+           (field (widget-create 'editable-field :tag tag :help-echo help :value "Green")))
+      (widget-setup)
+      (goto-char (widget-field-start field))
+      (let ((wire (car (emacsvox-test--command-output
+                        'emacsvox-widget-summarize-widget-under-point))))
+        (should (string-search "Blue" wire))
+        (should (string-search "Use" wire))
+        (should (string-search "Jam" wire))
+        (should-not (string-search "Pears" wire))
+        (should-not (string-search "Oranges" wire)))
+      (should (equal-including-properties original help))
+      (let ((spoken (emacsvox-widget-help-echo field)))
+        (should (eq 'voice-animate (get-text-property 0 'personality spoken)))
+        (should (eq 'voice-lighten (get-text-property 12 'personality spoken)))))))
+
+(ert-deftest emacsvox-widget-review-interprets-raw-prefixes ()
+  "Compare numerical and raw prefix forms on a nested field."
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (let* ((first (widget-create
+                   '(group :tag "Market"
+                           (group :tag "Produce"
+                                  (group :tag "Basket"
+                                         (group :tag "Fruit" (editable-field :tag "Name")))))
+                   :value '(((("Pears"))))))
+           (field first)
+           (cmd 'emacsvox-widget-summarize-widget-under-point))
+      (widget-setup)
+      (dotimes (_ 4) (setq field (car (widget-get field :children))))
+      (goto-char (widget-field-start field))
+      (dolist (prefix '(nil - -1 0 1))
+        (let ((wire (car (emacsvox-test--command-output cmd prefix))))
+          (should (string-search (if (eq prefix 1) "Fruit" "Name") wire))
+          (should (string-search "Pears" wire))))
+      (dolist (prefix '(4 (4)))
+        (should (string-search "Market" (car (emacsvox-test--command-output cmd prefix)))))
+      (should (eq field (widget-at))))))
+
+(ert-deftest emacsvox-widget-browser-stops-at-the-leaf-and-on-exit ()
+  "Follow real browser keys without replaying a field over its boundary."
+  (skip-unless (display-graphic-p))
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (let ((emacsvox-speak-messages t)
+          (group (widget-create '(group :tag "Fruit" (editable-field :tag "Name"))
+                                :value '("Pears"))))
+      (widget-setup)
+      (goto-char (widget-field-start (car (widget-get group :children))))
+      (let* ((unread-command-events (append (kbd "d u d . q") '(7)))
+             (wire (car (emacsvox-test--command-output
+                         'emacsvox-widget-browse-widget-interactively))))
+        (should (string-match-p "Name\\(?:.\\|\n\\)*Leaf widget\\(?:.\\|\n\\)*Fruit" wire))
+        (should (= 3 (1- (length (split-string wire "Name")))))
+        (should (string-search "exiting widget browser" wire))))))
+
+(ert-deftest emacsvox-widget-navigation-keeps-one-cue-and-the-field-identity ()
+  "Tab and backtab give one interruptible reading of the field reached."
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (let* ((name (widget-create 'editable-field :tag "Fruit" :value "Pears"))
+           (note (widget-create 'editable-field :tag "Note" :value "")))
+      (widget-setup)
+      (goto-char (widget-field-start name))
+      (dolist (cmd '(widget-forward emacsvox-widget-summarize-widget-under-point
+                     widget-backward))
+        (pcase-let* ((`(,wire ,plans ,history ,_)
+                      (emacsvox-test--command-output cmd))
+                     (plan (car plans))
+                     (context (emacsvox-aural-concrete-plan-context plan))
+                     (facts (emacsvox-aural-concrete-plan-facts plan))
+                     (review (eq cmd 'emacsvox-widget-summarize-widget-under-point))
+                     (empty (not (eq cmd 'widget-backward)))
+                     (label (if empty "Note" "Fruit")))
+          (should (= 1 (length plans)))
+          (should (eq (widget-at) (if empty note name)))
+          (should (eq 'widget (plist-get context :module)))
+          (should (eq 'field (plist-get facts :role)))
+          (should (eq empty (and (memq 'empty (plist-get facts :states)) t)))
+          (should (equal (list 'widget 'editable-field (point))
+                         (emacsvox-aural-concrete-plan-object-id plan)))
+          (should (string-search label history))
+          (should (string-search label wire))
+          (if review
+              (progn
+                (should (eq 'inspection (plist-get context :occasion)))
+                (should-not (string-search "/item." wire))
+                (should-not (memq 'focus-entered (plist-get facts :events))))
+            (should (eq 'navigation (plist-get context :occasion)))
+            (should (memq 'focus-entered (plist-get facts :events)))
+            (should (= 1 (1- (length (split-string wire "/item\\.")))))
+            (should (< (string-search "s\n" wire) (string-search "/item." wire)
+                       (string-search label wire)))))))))
+
+(ert-deftest emacsvox-widget-visibility-keeps-both-cues-before-the-label ()
+  "Navigate to a disclosure button, then open it with Return."
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (let ((name (widget-create 'editable-field :tag "Fruit" :value "Pears"))
+          (button (widget-create 'visibility :tag "Details" :value nil)))
+      (widget-setup)
+      (goto-char (widget-field-start name))
+      (dolist (key '("TAB" "RET"))
+        (pcase-let* ((`(,wire ,plans . ,_)
+                      (emacsvox-test--command-output (key-binding (kbd key))))
+                     (plan (car plans))
+                     (facts (emacsvox-aural-concrete-plan-facts plan))
+                     (open (equal key "RET")))
+          (should (eq (widget-at) button))
+          (should (eq open (widget-value button)))
+          (should (eq 'button (plist-get facts :role)))
+          (should (eq (if open 'expanded 'folded) (plist-get facts :visibility)))
+          (should (memq (if open 'operation-completed 'focus-entered)
+                        (plist-get facts :events)))
+          (should (= 1 (length plans)))
+          (should (< (string-search "s\n" wire)
+                     (string-search (if open "/button." "/item.") wire)
+                     (string-search (if open "/open-object." "/close-object.") wire)
+                     (string-search "Details" wire))))))))
+
+(ert-deftest emacsvox-widget-rapid-navigation-keeps-the-final-field ()
+  "A zero count on plain text finds nothing.  Two reverse steps reach the first."
+  (with-temp-buffer
+    (use-local-map widget-keymap)
+    (widget-insert "Fruit\n")
+    (widget-create 'editable-field :tag "First" :value "Lime")
+    (widget-create 'editable-field :tag "Second" :value "Orange")
+    (let ((end (widget-create 'editable-field :tag "Third" :value "Pear")))
+      (widget-setup)
+      (goto-char (point-min))
+      (let ((out (emacsvox-test--command-output 'widget-forward 0)))
+        (should-not (widget-at))
+        (should-not (cadr out))
+        (should-not (string-search "/item." (car out))))
+      (goto-char (widget-field-start end))
+      (pcase-let ((`(,wire ,plans ,history . ,_)
+                   (emacsvox-test--command-output 'widget-backward nil 2)))
+        (should (= 1 (length plans)))
+        (should (= 1 (1- (length (split-string wire "/item\\.")))))
+        (dolist (text (list wire history))
+          (should (string-search "Lime" text))
+          (should-not (string-search "Orange" text)))))))
+
+(ert-deftest emacsvox-widget-field-end-repeats-the-current-line ()
+  "Keep the right cue and the text together on every field end."
+  (dolist (emacsvox-speak-messages '(nil t))
+    (with-temp-buffer
+      (use-local-map widget-keymap)
+      (let ((multi (widget-create 'text :tag "Note" :value "Melon\nGrape\nPear"))
+            (single (progn
+                      (widget-insert "Fruit ")
+                      (widget-create 'editable-field :size 12 :value "Lime"))))
+        (widget-setup)
+        (dolist (field (list multi single))
+          (goto-char (widget-field-start field))
+          (when (eq field multi) (search-forward "Gra"))
+          (dotimes (_ 2)
+            (let* ((key (key-binding (kbd "C-e C-e")))
+                   (out (emacsvox-test--command-output key))
+                   (wire (car out)))
+              (should (eq key 'widget-end-of-line))
+              (if (eq field multi)
+                  (should (looking-back "Grape" (pos-bol)))
+                (should (<= (widget-field-text-end field) (point) (widget-field-end field))))
+              (should (= 1 (cl-count-if
+                            (lambda (line) (string-search "/right." line))
+                            (split-string wire "\n"))))
+              (should-not (string-match-p "/select-object\\.\\|/key\\.\\|Moved to" wire))
+              (should (string-search (if (eq field multi) "Grape" "Lime") wire))
+              (should-not (string-match-p "Melon\\|Pear\\|Fruit" wire)))))))))
+
+(ert-deftest emacsvox-widget-label-uses-the-local-button-voice ()
+  "Use the button face for plain words without overriding deliberate styles."
+  (with-temp-buffer
+    (setq-local voice-lock-mode t
+                voice-setup-local-map (make-hash-table :test #'eq))
+    (let ((w (widget-create 'editable-field :value "Green" :tag
+                            (concat "Note " (propertize "quiet" 'personality 'inaudible)
+                                    (propertize " loud" 'personality 'voice-lighten)))))
+      (widget-setup)
+      (goto-char (widget-field-start w))
+      (puthash 'widget-button 'voice-animate voice-setup-local-map)
+      (let ((label (emacsvox-widget-label w)))
+        (should (eq (get-text-property 1 'personality label) 'voice-animate))
+        (should (eq (get-text-property 6 'personality label) 'inaudible))
+        (should (eq (get-text-property 13 'personality label) 'voice-lighten)))
+      (puthash 'widget-button 'inaudible voice-setup-local-map)
+      (let ((wire (car (emacsvox-test--command-output
+                        'emacsvox-widget-summarize-widget-under-point))))
+        (should (string-search "Green" wire))
+        (should (string-search "loud" wire))
+        (should-not (string-match-p "Note\\|quiet" wire))))))
 
 (provide 'emacsvox-widget-tests)
 ;;; emacsvox-widget-tests.el ends here

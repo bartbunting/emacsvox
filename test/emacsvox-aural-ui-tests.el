@@ -225,8 +225,8 @@
         (kill-buffer view)
         (kill-buffer source)))))
 
-(ert-deftest emacsvox-aural-ui-graphical-quit-keeps-protected-titles-private ()
-  "Keep the protected name out of settings and Help returns, including replay."
+(ert-deftest emacsvox-aural-ui-graphical-quit-redacts-recorded-titles ()
+  "Read the visible name on settings and Help returns, redacting the record."
   (skip-unless (display-graphic-p))
   (require 'emacsvox-speak-status)
   (require 'emacsvox-test-speech)
@@ -260,9 +260,9 @@
                              (emacsvox-test--command-output command)))
                   (should (eq source (current-buffer)))
                   (should (string-search "Scope" history))
-                  (dolist (text (list wire history log))
+                  (dolist (text (list history log))
                     (should-not (string-search name text)))
-                  (should (= 2 (length (split-string wire "hidden password"))))
+                  (should (= 2 (length (split-string wire (regexp-quote name)))))
                   (should (= 2 (length (split-string wire "/close-object\\."))))
                   (should (string-search "Scope" wire))
                   (unless help (should (string-search "Unsaved changes" wire)))

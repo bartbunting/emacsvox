@@ -34,12 +34,16 @@
 (require 'emacsvox-preamble)
 
 ;;;   customizations:
-(declare-function rmail-display-labels "rmail" nil)
-(declare-function rmail-msgend "rmail" (n))
-(declare-function rmail-msgbeg "rmail" (n))
-(declare-function rmail-get-header "rmail" (name &optional msgnum))
+(declare-function emacsvox-speak--destination "emacsvox-speak-status" (icon &optional all))
+(declare-function rmail-apply-in-message "rmail" (msgnum function &rest args))
+(declare-function rmail-message-deleted-p "rmail" (n))
+(declare-function rmail-buffers-swapped-p "rmail" ())
+(declare-function rmail-get-labels "rmail" (&optional msg))
+(declare-function emacsvox-aural-source-substring "emacsvox-aural-source"
+                  (start end &optional buffer))
 
-(cl-declaim (special rmail-current-message rmail-ignored-headers))
+(cl-declaim (special rmail-buffer rmail-current-message rmail-total-messages
+                     rmail-ignored-headers))
 (setq rmail-ignored-headers
       (concat "^X-\\|"
               "^Content-\\|"
@@ -48,21 +52,55 @@
 
 ;;;   helper functions:
 
+(defun emacsvox-rmail--header (name)
+  "Return the displayed value of NAME in the narrowed headers."
+  (goto-char (point-min))
+  (let ((case-fold-search t))
+    (when (re-search-forward (concat "^" name "[ \t]*:[ \t]*") nil t)
+      (let ((start (point)))
+        (end-of-line)
+        (while (looking-at "\n[ \t]")
+          (forward-line)
+          (end-of-line))
+        (unless (= start (point))
+          (emacsvox-aural-source-substring start (point)))))))
+
+(defun emacsvox-rmail--fields ()
+  "Collect headers and the line count from one view of a message."
+  (save-match-data
+    (save-excursion
+      (save-restriction
+        (let ((lines (count-lines (point-min) (point-max))))
+          (goto-char (point-min))
+          (if (search-forward "\n\n" nil t)
+              (narrow-to-region (point-min) (1- (point)))
+            (narrow-to-region (point-min) (point-min)))
+          (list (emacsvox-rmail--header "From") (emacsvox-rmail--header "To")
+                (emacsvox-rmail--header "Subject") lines))))))
+
+(defun emacsvox-rmail--summary (message)
+  "Return the summary of MESSAGE in the current Rmail folder."
+  (when (and (buffer-live-p rmail-buffer) (integerp message))
+    (with-current-buffer rmail-buffer
+      (when (and (integerp rmail-total-messages) (<= 1 message rmail-total-messages))
+        ;; Rmail swaps the decoded view into the folder buffer.  The
+        ;; message vector still points into the stored mailbox.
+        (pcase-let ((`(,from ,to ,subject ,lines)
+                     (if (and (= message rmail-current-message) (rmail-buffers-swapped-p))
+                         (emacsvox-rmail--fields)
+                       (rmail-apply-in-message message #'emacsvox-rmail--fields)))
+                    (labels (string-trim (rmail-get-labels message))))
+          (string-join
+           (delq nil (list from (when (and to (< (length to) 80)) (concat "to " to))
+                           (when subject (concat "on " subject))
+                           (format "%d lines" lines)
+                           (format "%d of %d" message rmail-total-messages)
+                           (unless (string-empty-p labels) (concat "labelled " labels))))
+           ", "))))))
+
 (defun emacsvox-rmail-summarize-message (message)
   "Summarize message in rmail identified by message number message"
-  (let ((subject (rmail-get-header "Subject" message))
-        (to (rmail-get-header "To" message))
-        (from (rmail-get-header "From" message))
-        (lines (count-lines (rmail-msgbeg message) (rmail-msgend message)))
-        (labels (rmail-display-labels)))
-    (tts-speak
-     (format "%s %s   %s %s labelled %s "
-             (or from "")
-             (if (and to (< (length to) 80))
-                 (format "to %s" to) "")
-             (if subject (format "on %s" subject) "")
-             (if lines (format "%s lines" lines) "")
-             labels))))
+  (tts-speak (or (emacsvox-rmail--summary message) "No messages")))
 
 ;;;   Advice some commands.
 
@@ -85,16 +123,13 @@
 ;;;   buffer selection
 
 (emacsvox-rmail--define-advice rmail-quit :after
-  (emacsvox-icon 'close-object)
-  (emacsvox-speak-mode-line))
+  (emacsvox-speak--destination 'close-object 'all))
 
 (emacsvox-rmail--define-advice rmail-bury :after
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-mode-line))
+  (emacsvox-speak--destination 'select-object 'all))
 
 (emacsvox-rmail--define-advice rmail :after
-  (emacsvox-icon 'select-object)
-  (emacsvox-rmail-summarize-current-message))
+  (emacsvox-rmail--present-current))
 
 (emacsvox-rmail--define-advice rmail-expunge-and-save :after
   (emacsvox-icon 'save-object))
@@ -107,20 +142,63 @@
 
 ;;;   folder navigation
 
-(dolist
-    (target
-     '(rmail-first-message
-       rmail-first-unseen-message
-       rmail-last-message
-       rmail-next-undeleted-message
-       rmail-next-message
-       rmail-previous-undeleted-message
-       rmail-previous-message
-       rmail-show-message))
+(defvar emacsvox--message-presenter)
+
+(defun emacsvox-rmail--run (original args)
+  "Run ORIGINAL with ARGS.  Leave the boundary announcement to the caller."
+  (let* ((folder rmail-buffer)
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (emacsvox--message-presenter
+          (lambda (arguments text)
+            (or (and (eq (current-buffer) folder)
+                     (member text '("No mail." "No previous message" "No following message"
+                                    "No previous nondeleted message"
+                                    "No following nondeleted message")))
+                (and outer (funcall outer arguments text))))))
+    (apply original args)))
+
+(defun emacsvox-rmail--present-current (&optional boundary review)
+  "Read the current message or explain a failed step at BOUNDARY.
+Omit the movement sound for a zero-count REVIEW."
+  (let ((summary (unless boundary (emacsvox-rmail--summary rmail-current-message))))
+    (emacsvox-aural-submit
+     (or summary (and (> rmail-total-messages 0) boundary) "No messages")
+     :module 'rmail :occasion 'navigation
+     :facts (if summary '(:role message :events (focus-entered))
+              '(:events (operation-failed)))
+     :compatibility-actions
+     (and summary (not review) (list (emacsvox-aural-compatibility-icon 'select-object))))))
+
+(defconst emacsvox-rmail--step-commands
+  '(rmail-next-message rmail-previous-message
+    rmail-next-undeleted-message rmail-previous-undeleted-message))
+
+(defun emacsvox-rmail--edge (command count)
+  "Name the end reached by a failed COMMAND with signed COUNT."
+  (let ((step (if (memq command '(rmail-next-message rmail-next-undeleted-message
+                                 rmail-delete-forward))
+                  count (- count))))
+    (cond ((< step 0) "First message") ((> step 0) "Last message"))))
+
+(defun emacsvox-rmail--step (original &rest args)
+  "Preserve the movement and result of ORIGINAL with ARGS."
+  (if-let* ((command (cl-find-if #'ems-interactive-p emacsvox-rmail--step-commands)))
+      (let ((start rmail-current-message))
+        (prog1 (emacsvox-rmail--run original args)
+          (emacsvox-rmail--present-current
+           (when (= start rmail-current-message)
+             (emacsvox-rmail--edge command (car args)))
+           (zerop (car args)))))
+    (apply original args)))
+
+(dolist (target emacsvox-rmail--step-commands)
+  (advice-add target :around #'emacsvox-rmail--step))
+
+(dolist (target '(rmail-first-message rmail-first-unseen-message
+                  rmail-last-message rmail-show-message))
   (eval
    `(emacsvox-rmail--define-advice ,target :after
-      (emacsvox-icon 'select-object)
-      (emacsvox-rmail-summarize-message rmail-current-message))))
+      (emacsvox-rmail--present-current))))
 
 (defmacro emacsvox-rmail--define-labeled-advice (target)
   "Define direct around advice for labeled-message TARGET."
@@ -149,34 +227,93 @@
 
 ;;;  delete and undelete messages
 
-(emacsvox-rmail--define-advice rmail-undelete-previous-message :after
-  (emacsvox-icon 'select-object)
-  (emacsvox-rmail-summarize-current-message))
+(defconst emacsvox-rmail--flag-commands
+  '(rmail-delete-forward rmail-delete-backward
+    rmail-delete-message rmail-undelete-previous-message))
 
-(emacsvox-rmail--define-advice rmail-delete-message :after
-  (emacsvox-icon 'delete-object)
-  (message "Message discarded."))
+(defvar emacsvox-rmail--flag-observer nil
+  "Function to call after a deletion flag actually changes.")
 
-(dolist
-    (target '(rmail-delete-forward rmail-delete-backward))
-  (eval
-   `(emacsvox-rmail--define-advice ,target :after
-      (emacsvox-icon 'delete-object)
-      (emacsvox-rmail-summarize-current-message))))
+(defun emacsvox-rmail--observe-flag (original number state)
+  "Observe the flag ORIGINAL sets for NUMBER to STATE during a mark command."
+  (if (not emacsvox-rmail--flag-observer)
+      (funcall original number state)
+    (let ((old (rmail-message-deleted-p number)))
+      (prog1 (funcall original number state)
+        (unless (eq old (rmail-message-deleted-p number))
+          (funcall emacsvox-rmail--flag-observer number))))))
+
+(advice-add 'rmail-set-message-deleted-p :around #'emacsvox-rmail--observe-flag)
+
+(defun emacsvox-rmail--flag-result (start count title restore)
+  "Report COUNT changes from START, naming TITLE for a single change.
+RESTORE means that Rmail cleared deletion flags."
+  (let* ((moved (/= start rmail-current-message))
+         (change (cond ((> count 1)
+                        (format "%d messages %s" count
+                                (if restore "restored" "flagged for deletion")))
+                       ((and moved restore) "Restored")
+                       (t (concat (if restore "Restored " "Flagged for deletion ") title))))
+         (destination (and moved (emacsvox-rmail--summary rmail-current-message))))
+    (emacsvox-aural-submit
+     (if destination (concat change ". " destination) change)
+     :module 'rmail :occasion 'state-change :facts '(:role message)
+     :compatibility-actions
+     (list (emacsvox-aural-compatibility-icon
+            (if restore 'deselect-object 'mark-object))))))
+
+(defun emacsvox-rmail--flag (original &rest args)
+  "Report only changes made by ORIGINAL with ARGS in this folder."
+  (if-let* ((command (cl-find-if #'ems-interactive-p emacsvox-rmail--flag-commands)))
+      (let* ((folder rmail-buffer)
+             (start rmail-current-message)
+             (restore (eq command 'rmail-undelete-previous-message))
+             (count 0)
+             title
+             ;; A repeated delete can visit the last message several times.
+             ;; Capture its displayed subject before Rmail moves on.
+             (emacsvox-rmail--flag-observer
+              (lambda (number)
+                (when (and (eq folder (current-buffer)) (= number rmail-current-message))
+                  (when (= 1 (cl-incf count))
+                    (setq title (or (nth 2 (emacsvox-rmail--fields))
+                                    (format "message %d" number))))))))
+        (prog1
+            (condition-case err
+                (emacsvox-rmail--run original args)
+              (error
+               (if (and restore (> count 0)
+                        (equal err '(error "No previous deleted message")))
+                   (error "%s, %d restored" (cadr err) count)
+                 (signal (car err) (cdr err)))))
+          (with-current-buffer folder
+            (cond ((> count 0) (emacsvox-rmail--flag-result start count title restore))
+                  ((or (/= start rmail-current-message) (zerop rmail-total-messages))
+                   (emacsvox-rmail--present-current))
+                  ((and (memq command '(rmail-delete-forward rmail-delete-backward))
+                        (not (zerop (car args))))
+                   (emacsvox-rmail--present-current
+                    (emacsvox-rmail--edge command (car args))))))))
+    (apply original args)))
+
+(dolist (target emacsvox-rmail--flag-commands)
+  (advice-add target :around #'emacsvox-rmail--flag))
 
 ;;;   Additional interactive commands
 
 (defun emacsvox-rmail-summarize-current-message ()
   "Summarize current message"
   (interactive)
-  
   (emacsvox-rmail-summarize-message rmail-current-message))
-(defun  emacsvox-rmail-speak-current-message-labels ()
+
+(defun emacsvox-rmail-speak-current-message-labels ()
   "Speak labels of current message"
   (interactive)
-  (tts-speak
-   (format "Labels are %s"
-           (rmail-display-labels))))
+  (let ((labels (when (and (integerp rmail-current-message) (> rmail-current-message 0))
+                  (string-trim (rmail-get-labels)))))
+    (tts-speak (cond ((not labels) "No messages")
+                     ((string-empty-p labels) "No labels")
+                     (t (concat "Labels are " labels))))))
 
 ;;;   key bindings
 (when (and (boundp 'rmail-mode-map) (keymapp rmail-mode-map))  

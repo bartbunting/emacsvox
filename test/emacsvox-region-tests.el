@@ -384,10 +384,9 @@
                          (wire (car output)))
                     (should (string-search "Before" wire))
                     (should (string-search "After" wire))
-                    (if (memq kind '(public folded))
-                        (should (string-search "HiddenWord" wire))
-                      (dolist (text (cons wire (cddr output)))
-                        (should-not (string-search "HiddenWord" text))))))))))))))
+                    (should (string-search "HiddenWord" wire))
+                    (when (memq kind '(overlay property))
+                      (emacsvox-test--check-live-only output "HiddenWord"))))))))))))
 
 (defvar kill-region-dwim)
 

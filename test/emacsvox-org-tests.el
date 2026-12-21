@@ -1155,7 +1155,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
       (should (equal (car words) "Checked"))
       (dolist (word '("Title" "Review")) (should (member word words)))
       (should-not (member "quiet" words))
-      (should-not (string-search "notes" (prin1-to-string output)))
+      (emacsvox-test--check-live-only output "notes")
       (should (string-search "notes quiet" (buffer-string))))))
 
 (ert-deftest emacsvox-org-checkbox-uses-the-box-voice ()
@@ -2383,8 +2383,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
          (pcase-let ((`(,wire ,_ ,history)
                       (emacsvox-test--org-command-output 'org-refile 3 t)))
            (should (eq source (window-buffer)))
-           (should (string-search "Destina" wire))
-           (should-not (string-search "Destination" wire))
+           (should (string-search "Destination" wire))
+           (should (string-search "Destina" (prin1-to-string history)))
            (should-not (string-search "Destination" (prin1-to-string history)))))))))
 
 (ert-deftest emacsvox-org-visibility-and-indirect-feedback-is-native ()
@@ -2459,7 +2459,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                  (should (string-search (if (eq mode 'title) "Green Book" file) wire))
                  (should (string-search "Instructions" wire))
                  (should (string-search "Tail" wire)))
-               (should-not (string-search "Mango" (format "%S" (list wire history))))
+               (should (eq expected (and (string-search "Mango" wire) t)))
+               (should-not (string-search "Mango" (format "%S" (list plans history))))
                (should-not (string-search "Muted" wire))
                (should (eq (plist-get facts :role) 'org-agenda-entry))
                (should-not (plist-get facts :level))
@@ -2524,7 +2525,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
            (should (string-search "Apples" wire))
            (should (string-search "Paragraph" wire))
            (should (string-search "Ending" wire))
-           (should-not (string-match-p "Otherwords\\|Bananas\\|Private\\|Muted\\|Drawerword" wire))
+           (should (string-search "Private" wire))
+           (should-not (string-match-p "Otherwords\\|Bananas\\|Muted\\|Drawerword" wire))
            (should (= 1 (length history)))
            (should (equal (emacsvox-aural-presentation-record-source-buffer-name (car history))
                           (buffer-name source)))
@@ -3052,7 +3054,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
      (pcase-let ((`(,wire ,_ ,history)
                   (emacsvox-test--org-command-output (key-binding (kbd "m")) nil t)))
        (should (equal (take 2 (emacsvox-test--org-queued-words wire)) '("Marked" "Apples")))
-       (should-not (string-search "Oranges" wire))
+       (should (string-search "Oranges" wire))
        (should-not (string-search "Oranges" (prin1-to-string history)))
        (with-current-buffer source
          (goto-char 1)
@@ -4957,8 +4959,8 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
            (should (eq (plist-get facts :org-action) 'capture-target))
            (should (equal (plist-get facts :events) '(focus-entered)))))))))
 
-(ert-deftest emacsvox-org-capture-jump-keeps-marked-text-private ()
-  "Keep the note intact and mask a marked word on landing and in history."
+(ert-deftest emacsvox-org-capture-jump-omits-marked-text-from-history ()
+  "Read the note on landing and omit the marked word from history."
   (emacsvox-test--org-with-capture
    nil
    (lambda (_file)
@@ -4967,7 +4969,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
                   (emacsvox-test--org-command-output 'org-capture-finalize '(4) t)))
        (should (looking-at-p "[*] Note sample"))
        (should (member "Note" (emacsvox-test--org-queued-words wire)))
-       (should-not (string-search "sample" wire))
+       (should (string-search "sample" wire))
        (should history)
        (should-not (string-search "sample" (prin1-to-string history)))))))
 
@@ -5054,7 +5056,7 @@ If INCLUDE-HISTORY is non-nil, return Recent Feedback as the third value."
   (dolist (case '(("abcXYZ" 4 -1 "abXYZ" "c") ("abcXYZ" 4 2 "abcZ" "XY")
                   ("abcXYZ" 4 -2 "aXYZ" "bc") ("abcXYZ" 4 0 "abcXYZ" nil)
                   ("ab?XYZ" 3 nil "abXYZ" "question mark")
-                  ("abQxyz" 4 -1 "abxyz" "dot" secret)
+                  ("abQxyz" 4 -1 "abxyz" "Q" secret)
                   ("abQxyz" 3 nil "abxyz" muted mute)
                   ("abQxyz" 3 nil "abxyz" "Deleted hidden text" fold)))
     (ert-info ((format "%S" case))

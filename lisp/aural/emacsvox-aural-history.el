@@ -141,6 +141,30 @@ The delivery transport calls this function while capturing a packet.  It
 returns a no-argument effect that commits the transaction's frozen history
 record only if that packet is actually sent.")
 
+(declare-function emacsvox-aural--describe-passwords "emacsvox-aural-source")
+
+(defun emacsvox-aural--marked-string-p (text)
+  "Return non-nil for a string with text to redact from records."
+  (and (stringp text)
+       (or (text-property-not-all 0 (length text) 'emacsvox-aural--password-source nil text)
+           (text-property-not-all 0 (length text) 'secret nil text)
+           (text-property-not-all 0 (length text) 'emacsvox--overlay-secret nil text)
+           (let ((pos 0) (end (length text)) hidden)
+             (while (and (not hidden)
+                         (setq pos (text-property-not-all pos end 'eww-form nil text)))
+               (setq hidden (equal (plist-get (get-text-property pos 'eww-form text)
+                                              :type)
+                                   "password")
+                     pos (next-single-property-change pos 'eww-form text end)))
+             hidden))))
+
+(defun emacsvox-aural--history-string (text)
+  "Freeze the public part of TEXT before removing its properties."
+  (when (emacsvox-aural--marked-string-p text)
+    (require 'emacsvox-aural-source)
+    (setq text (emacsvox-aural--describe-passwords text)))
+  (substring-no-properties text))
+
 (defun emacsvox-aural--history-value (value)
   "Return a data-only copy of VALUE that cannot retain a source buffer."
   (cond
@@ -151,7 +175,7 @@ record only if that packet is actually sent.")
      :source-buffer-name
      (and (marker-buffer value)
           (emacsvox-aural--feedback-buffer-name (marker-buffer value)))))
-   ((stringp value) (substring-no-properties value))
+   ((stringp value) (emacsvox-aural--history-string value))
    ((recordp value)
     (let ((copy (copy-sequence value)))
       (cl-loop
@@ -219,7 +243,7 @@ record only if that packet is actually sent.")
       (setf
        (emacsvox-aural-concrete-content-text
         (emacsvox-aural-concrete-plan-content frozen))
-       (and text (substring-no-properties text))))
+       (and text (emacsvox-aural--history-string text))))
     frozen))
 
 (defun emacsvox-aural--retain-presentation-record (record)

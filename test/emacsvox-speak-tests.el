@@ -949,26 +949,31 @@
                   ((symbol-function 'emacsvox-icon) #'ignore)
                   ((symbol-function 'tts-speak-tracked)
                    (lambda (text completed)
-                     (push (string-trim text) spoken)
+                     (push (string-trim (emacsvox-aural--feedback-copy text t)) spoken)
                      (setq callback completed)
                      (cl-incf identifier))))
-          (with-temp-buffer
-            (setq buffer-invisibility-spec '(folded))
-            (insert "Before.\n")
-            (let ((start (point)))
-              (dotimes (_ 140) (insert "Hidden sentence.\n"))
-              (overlay-put (make-overlay start (point)) 'invisible 'folded))
-            (let ((visible (point)))
-              (insert (propertize "After.\n" 'invisible 'inactive-category)
-                      (propertize "Hidden tail." 'invisible 'folded))
-              (goto-char (point-min))
-              (emacsvox-speak-rest-of-buffer)
-              (funcall callback identifier 'completed)
-              (should (= (point) visible))
-              (funcall callback identifier 'completed)
-              (should (equal (nreverse spoken) '("Before." "After.")))
-              (should (= (point) (point-max)))
-              (should-not emacsvox--tracked-reading-session))))
+          (dolist (mode '(nil t 2))
+            (with-temp-buffer
+              (setq buffer-invisibility-spec '(folded) selective-display mode)
+              (insert "Before." (if (eq mode t) "\r  " "\n"))
+              (let ((start (point)))
+                (dotimes (_ 140)
+                  (insert "  Hidden sentence." (if (eq mode t) "  " "\n")))
+                (when (eq mode t) (insert "\n"))
+                (unless mode
+                  (overlay-put (make-overlay start (point)) 'invisible 'folded)))
+              (let ((visible (point)))
+                (insert (propertize "After.\n" 'invisible 'inactive-category)
+                        (propertize "Hidden tail." 'invisible 'folded))
+                (goto-char (point-min))
+                (setq spoken nil)
+                (emacsvox-speak-rest-of-buffer)
+                (funcall callback identifier 'completed)
+                (should (= (point) visible))
+                (funcall callback identifier 'completed)
+                (should (equal (nreverse spoken) '("Before." "After.")))
+                (should (= (point) (point-max)))
+                (should-not emacsvox--tracked-reading-session)))))
       (emacsvox--tracked-reading-cancel))))
 
 (ert-deftest emacsvox-speak-rest-of-buffer-interrupts-at-current-chunk ()
@@ -1257,7 +1262,7 @@
 (ert-deftest emacsvox-character-hidden-review-skips-source-and-display ()
   "Hidden text must not reach character, phonetic or display speech."
   (require 'emacsvox-advice)
-  (dolist (kind '(hidden folded secret inactive))
+  (dolist (kind '(hidden folded password inactive))
     (emacsvox-speak-tests--with-delayed-phonetics
       (let ((overlay (make-overlay 2 3)) icons)
         (setq-local buffer-invisibility-spec '((fold . t)))
@@ -1266,7 +1271,7 @@
                    (overlay-put overlay 'display "private display")
                    (overlay-put overlay 'auditory-icon 'task-done))
           ('folded (put-text-property 2 3 'invisible 'fold))
-          ('secret (put-text-property 2 3 'secret ?z))
+          ('password (put-text-property 2 3 'eww-form '(:type "password")))
           ('inactive (overlay-put overlay 'invisible 'unused)))
         (goto-char 1)
         (cl-letf (((symbol-function 'emacsvox-icon)
@@ -1283,11 +1288,11 @@
           (should-not scheduled)
           (should (equal spoken
                          (make-list 4 (list 'phonetic
-                                            (if (eq kind 'secret)
+                                            (if (eq kind 'password)
                                                 "dot" "Hidden text"))))))))))
 
 (ert-deftest emacsvox-delayed-phonetics-rechecks-visibility-and-passwords ()
-  "A mask or fold added after motion invalidates the pending letter."
+  "A new fold or password mask cancels the pending letter.  A mark redacts it."
   (dolist (property '(invisible secret eww-form))
     (emacsvox-speak-tests--with-delayed-phonetics
       (let ((emacsvox-aural-submission-occasion 'navigation))
@@ -1295,7 +1300,11 @@
       (put-text-property 2 3 property (if (eq property 'eww-form)
                                           '(:type "password") t))
       (emacsvox-speak-tests--expire-phonetics (nth 2 (car scheduled)))
-      (should (equal spoken '((letter "a")))))))
+      (if (eq property 'secret)
+          (progn
+            (should (equal spoken '((phonetic "alpha") (letter "a"))))
+            (should (equal (emacsvox-aural--history-string (cadar spoken)) "hidden password")))
+        (should (equal spoken '((letter "a"))))))))
 
 (ert-deftest emacsvox-character-deleting-hidden-text-omits-its-value ()
   "Deleting a hidden character must not feed its value to the letter path."

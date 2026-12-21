@@ -521,6 +521,29 @@
                 (should-error (call-interactively command) :type 'buffer-read-only))
               (should-not events))))))))
 
+(ert-deftest emacsvox-selective-display-preserves-marked-lines-on-save ()
+  "An indentation command must leave carriage-return folding intact."
+  (let ((file (make-temp-file "folded-lines"))
+        (coding-system-for-write 'utf-8-unix)
+        (last-command-event ?\C-c)
+        (current-prefix-arg 2)
+        cue)
+    (unwind-protect
+        (with-temp-buffer
+          (insert "Garden\rPears\rEnd\nVines\n")
+          (setq selective-display t)
+          (cl-letf (((symbol-function 'emacsvox-icon)
+                     (lambda (icon) (setq cue icon))))
+            (should-error (call-interactively #'emacsvox-selective-display)
+                          :type 'user-error))
+          (should (eq selective-display t))
+          (should-not cue)
+          (write-region (point-min) (point-max) file nil 'silent)
+          (with-temp-buffer
+            (insert-file-contents-literally file)
+            (should (equal (buffer-string) "Garden\nPears\nEnd\nVines\n"))))
+      (delete-file file))))
+
 (ert-deftest emacsvox-selective-display-uses-explicit-argument ()
   "Interactive selective-display feedback reports its native argument."
   (let ((ems--interactive-fn-name 'set-selective-display)
@@ -1231,10 +1254,14 @@
           (should (string-prefix-p (concat "Right window " name) (pop speech)))
           (setq-local header-line-format (concat "Review " (propertize "Private" 'secret t)))
           (call-interactively #'other-window)
-          (should (equal speech (list (concat "Left window " name " Review hidden password"))))
+          (should (equal speech (list (concat "Left window " name " Review Private"))))
+          (should (equal (emacsvox-aural--replay-copy (car speech))
+                         (concat "Left window " name " Review hidden password")))
           (setq speech nil)
           (funcall-interactively #'switch-to-buffer (current-buffer))
-          (should (equal speech (list (concat name " Review hidden password")))))))))
+          (should (equal speech (list (concat name " Review Private"))))
+          (should (equal (emacsvox-aural--replay-copy (car speech))
+                         (concat name " Review hidden password"))))))))
 
 (ert-deftest emacsvox-core-window-deletion-follows-the-actual-layout ()
   "Keep protected windows and announce only the windows actually deleted."
@@ -1333,6 +1360,43 @@
           ('none (should (equal speech '(("No abbreviation to expand" abbrev state-change
                                           (:events (operation-failed)))))))
           (_ (should-not speech)))))))
+
+(ert-deftest emacsvox-expand-abbrev-reads-visible-results-and-redacts-records ()
+  "Use the visible replacement even beside a mark or on a marked shortcut."
+  (require 'abbrev)
+  (require 'emacsvox-test-speech)
+  (dolist (kind '(shortcut adjacent marked muted missed))
+    (ert-info ((symbol-name kind))
+      (with-temp-buffer
+        (setq-local voice-lock-mode t)
+        (let ((local-abbrev-table (make-abbrev-table))
+              (global-abbrev-table (make-abbrev-table))
+              (abbrev-suggest nil)
+              last-abbrev last-abbrev-text last-abbrev-location)
+          (unless (eq kind 'missed)
+            (define-abbrev local-abbrev-table "fr"
+              (concat "Red Pear "
+                      (pcase kind
+                        ('marked (propertize "Oranges" 'secret t))
+                        ('muted (propertize "Oranges" 'personality 'inaudible))
+                        (_ "Oranges")))))
+          (insert "Home " (if (eq kind 'shortcut) (propertize "fr" 'secret t) "fr"))
+          (save-excursion (insert " Fresh"))
+          (when (memq kind '(adjacent missed))
+            (overlay-put (make-overlay (point) (1+ (point)) nil t nil) 'secret t))
+          (let* ((out (emacsvox-test--command-output 'expand-abbrev))
+                 (wire (car out)))
+            (should-not (string-match-p "Home\\|Fresh" wire))
+            (if (eq kind 'missed)
+                (should (string-search "No abbreviation to expand" wire))
+              (should (equal "Home Red Pear Oranges Fresh" (buffer-string)))
+              (should (string-search "Red Pear" wire))
+              (pcase kind
+                ('marked
+                 (emacsvox-test--check-live-only out "Oranges")
+                 (should (string-search "Red Pear" (nth 2 out))))
+                ('muted (should-not (string-search "Oranges" wire)))
+                (_ (should (string-search "Oranges" wire)))))))))))
 
 (ert-deftest emacsvox-expand-abbrev-at-a-folded-heading ()
   "Read an expanded heading up to the start of its collapsed body."
@@ -1471,7 +1535,7 @@
       (when (buffer-live-p other) (kill-buffer other)))))
 
 (ert-deftest emacsvox-core-graphical-display-buffer-verifies-window ()
-  "Report a displayed buffer once, with a safe label and a surviving cue."
+  "Report a displayed buffer once, with its visible label and a surviving cue."
   (skip-unless (display-graphic-p))
   (let* ((origin (generate-new-buffer "Window origin"))
          (target (generate-new-buffer "PrivateWindow: Reader"))
@@ -1524,7 +1588,7 @@
                   (should-not (eq result (selected-window)))
                   (should (string-match "open-object" wire))
                   (should-not (string-match-p "open-object\\|^s$" wire (match-end 0)))
-                  (should (string-match "Displayed hidden password" wire (match-end 0)))
+                  (should (string-match "Displayed PrivateWindow" wire (match-end 0)))
                   (should-not (string-search "Displayed" wire (match-end 0)))
                   (should (string-match "Reader" wire (match-end 0)))
                   (let* ((entry (car plans))
@@ -1534,9 +1598,10 @@
                     (should (eq (plist-get context :occasion) 'state-change))
                     (should (eq (plist-get facts :role) 'buffer-entry))
                     (should (memq 'read-only (plist-get facts :states)))))
-                (should-not (string-search "PrivateWindow" wire))
-                (should-not (string-search "PrivateWindow"
-                                           (prin1-to-string emacsvox-aural-presentation-history)))))))
+                (should-not
+                 (string-search "PrivateWindow"
+                                (prin1-to-string
+                                 (list plans emacsvox-aural-presentation-history))))))))
       (delete-process tts-speaker-process)
       (kill-buffer origin)
       (kill-buffer target))))

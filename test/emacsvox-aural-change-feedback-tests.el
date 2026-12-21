@@ -647,6 +647,7 @@
 (ert-deftest emacsvox-aural-guided-graphical-sound-timing-choice ()
   "Real completion shows current timing and leaves changes in the draft."
   (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
   (emacsvox-test--with-guided-feedback
     (setq emacsvox-aural-session-rules
           '((:id original-cue :match (:role heading)
@@ -671,7 +672,11 @@
                 (should-not emacsvox-aural-change-feedback-render))
               (setq unread-command-events
                     (append (string-to-list "Before speech") (list ?\r))))
-          (emacsvox-aural-change-feedback--change "Change sound timing")))
+          ;; The insertion cue needs a speaker even when text is stubbed.
+          (emacsvox-test--command-output
+           (lambda ()
+             (interactive)
+             (emacsvox-aural-change-feedback--change "Change sound timing")))))
       (should (eq (current-buffer) editor))
       (should (equal original emacsvox-aural-session-rules))
       (let ((plan (emacsvox-test--guided-proposed)))

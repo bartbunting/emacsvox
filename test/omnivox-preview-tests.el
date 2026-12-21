@@ -338,6 +338,51 @@
    (should (= stops 0)) (should-not writes)
    (omnivox-preview-test--clean speaker)))
 
+(ert-deftest omnivox-preview-comparison-follows-the-initiating-frame ()
+  "Replies and timeouts can arrive while a different worker is current."
+  (require 'emacsvox-frame-speech)
+  (dolist (scenario '(attached desktop recovery timeout))
+    (ert-info ((format "%s" scenario))
+      (emacsvox-test--with-complete-preview
+       (omnivox-preview-test--bundle speaker)
+       (let* ((frame (selected-frame))
+              (local (eq scenario 'desktop))
+              (tts-speaker-process (if local speaker notifier))
+              (tts-notify-process nil)
+              (endpoint (emacsvox-frame-speech-attach
+                         frame (if local notifier speaker) nil "omnivox")))
+         (unwind-protect
+             (let ((operation
+                    (emacsvox-frame-speech-call
+                     (unless local endpoint) #'omnivox--preview-layered-sequence
+                     (list (omnivox-preview-test--layered) (omnivox-preview-test--layered))
+                     (lambda (result)
+                       (push (list (plist-get result :status) tts-speaker-process) results)))))
+               (pcase scenario
+                 ('timeout
+                  (let ((timer (omnivox--preview-timer operation)))
+                    (apply (timer--function timer) (timer--args timer)))
+                  (should (equal results (list (list 'failed speaker))))
+                  (should (= stops 2)))
+                 ('recovery
+                  ;; Expire the handle even if the same process is reattached.
+                  (emacsvox-frame-speech-attach frame speaker nil "omnivox" nil endpoint)
+                  (let ((tts-speaker-process speaker))
+                    (omnivox-preview-test--control-line speaker (omnivox-preview-test--terminal)))
+                  (should (equal results '((cancelled nil))))
+                  (should (= (length writes) 1))
+                  (should (= stops 1)))
+                 (_
+                  (emacsvox-frame-speech-call
+                   (and local endpoint)
+                   (lambda ()
+                     (omnivox-preview-test--control-line speaker (omnivox-preview-test--terminal))
+                     (should (= (length writes) 2))
+                     (omnivox-preview-test--control-line speaker (omnivox-preview-test--terminal 42))))
+                  (should (equal results (list (list 'completed speaker))))))
+               (omnivox-preview-test--clean speaker))
+           (emacsvox-frame-speech-detach frame)))))))
+
 (ert-deftest omnivox-preview-v2-freezes-comparison-and-keeps-private-evidence ()
   (emacsvox-test--with-complete-preview
    (omnivox-preview-test--bundle speaker)

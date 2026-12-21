@@ -9,6 +9,7 @@
 (require 'ert)
 (require 'ibuffer)
 (require 'ibuf-ext)
+(require 'emacsvox-test-speech)
 (require 'replace)
 
 (let ((module
@@ -54,11 +55,12 @@
     ibuffer-visit-buffer-other-frame
     ibuffer-diff-with-file
     ibuffer-do-view ibuffer-do-view-horizontally
-    ibuffer-do-view-other-frame ibuffer-do-save)
+    ibuffer-do-view-other-frame)
   "Ibuffer entry and navigation commands with direct after advice.")
 
 (ert-deftest emacsvox-ibuffer-entry-navigation-advice-is-directly-registered ()
   "Ibuffer entry and navigation advice uses native advice directly."
+  (should (advice-member-p #'emacsvox--advice-ibuffer-do-save-around 'ibuffer-do-save))
   (dolist (target emacsvox-test--ibuffer-entry-navigation-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -179,22 +181,11 @@
       '((icon close-object) speak-mode-line)))))
 
 (defconst emacsvox-test--ibuffer-mark-operation-after-targets
-  '(ibuffer-mark-forward
-    ibuffer-mark-for-delete ibuffer-mark-for-delete-backwards
-    ibuffer-unmark-forward ibuffer-unmark-backward ibuffer-unmark-all
-    ibuffer-toggle-marks
-    ibuffer-do-shell-command-pipe-replace
+  '(ibuffer-do-shell-command-pipe-replace
     ibuffer-do-shell-command-pipe ibuffer-do-shell-command-file
     ibuffer-do-rename-uniquely ibuffer-do-replace-regexp
-    ibuffer-do-kill-lines ibuffer-copy-filename-as-kill
-    ibuffer-mark-by-name-regexp ibuffer-mark-by-mode-regexp
-    ibuffer-mark-by-file-name-regexp ibuffer-mark-by-mode
-    ibuffer-mark-modified-buffers ibuffer-mark-unsaved-buffers
-    ibuffer-mark-dissociated-buffers ibuffer-mark-help-buffers
-    ibuffer-mark-compressed-file-buffers ibuffer-mark-old-buffers
-    ibuffer-mark-special-buffers ibuffer-mark-read-only-buffers
-    ibuffer-mark-dired-buffers)
-  "Ibuffer marking and buffer operations with direct after advice.")
+    ibuffer-do-kill-lines)
+  "Ibuffer operations with direct after advice.")
 
 (ert-deftest emacsvox-ibuffer-mark-operation-advice-is-directly-registered ()
   "Ibuffer marking and operation advice uses native advice directly."
@@ -206,17 +197,14 @@
       (should (advice-member-p function target)))))
 
 (ert-deftest emacsvox-ibuffer-mark-feedback-is-target-aware ()
-  "Only the matching interactive mark command cues and speaks."
-  (let ((ems--interactive-fn-name 'ibuffer-unmark-forward)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-ibuffer--present-row)
-               (lambda (&rest args) (push args events))))
-      (emacsvox--advice-ibuffer-mark-forward-after)
-      (emacsvox--advice-ibuffer-unmark-forward-after))
-    (should
-     (equal
-      (nreverse events)
-      '((deselect-object))))))
+  "A programmatic mark still runs without speech."
+  (dolist (target '(ibuffer-mark-forward ibuffer-mark-for-delete ibuffer-unmark-all-marks
+                    ibuffer-toggle-marks ibuffer-mark-modified-buffers))
+    (should (advice-member-p #'emacsvox-ibuffer--mark target)))
+  (let ((ems--interactive-fn-name 'ibuffer-update))
+    (cl-letf (((symbol-function 'emacsvox-ibuffer--report-marks)
+               (lambda (&rest _) (ert-fail "Unexpected mark feedback"))))
+      (should (eq 'done (emacsvox-ibuffer--mark #'identity 'done))))))
 
 (ert-deftest emacsvox-ibuffer-operation-feedback-is-target-aware ()
   "Only the matching interactive buffer operation emits its cue."
@@ -228,32 +216,14 @@
       (emacsvox--advice-ibuffer-do-rename-uniquely-after))
     (should (equal events '(task-done)))))
 
-(ert-deftest emacsvox-ibuffer-copy-filename-feedback-is-not-duplicated ()
-  "Copying filenames emits the effective legacy feedback exactly once."
-  (let ((ems--interactive-fn-name 'ibuffer-copy-filename-as-kill)
-        (registrations 0)
-        events)
-    (advice-mapc
-     (lambda (function _properties)
-       (when
-           (eq
-            function
-            #'emacsvox--advice-ibuffer-copy-filename-as-kill-after)
-         (cl-incf registrations)))
-     'ibuffer-copy-filename-as-kill)
-    (cl-letf (((symbol-function 'ibuffer-count-marked-lines)
-               (lambda (&rest _) 3))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'tts-speak)
-               (lambda (text) (push (list 'speak text) events))))
-      (emacsvox--advice-ibuffer-copy-filename-as-kill-after))
-    (should (= registrations 1))
-    (should
-     (equal
-      (nreverse events)
-      '((icon delete-object)
-        (speak "copied 3 filenames."))))))
+(ert-deftest emacsvox-ibuffer-copy-commands-are-registered-once ()
+  "Each copy command has one result observer."
+  (dolist (target '(ibuffer-copy-buffername-as-kill ibuffer-copy-filename-as-kill))
+    (let ((expected (intern (format "emacsvox--advice-%s-around" target)))
+          (count 0))
+      (advice-mapc (lambda (function _)
+                     (when (eq function expected) (cl-incf count))) target)
+      (should (= count 1)))))
 
 (defconst emacsvox-test--ibuffer-filter-sort-after-targets
   '(ibuffer-interactive-filter-by-mode
@@ -471,6 +441,375 @@
                              '(select-object)))
               (should (eq (emacsvox-aural-compatibility-action-phase (car actions))
                           'after)))))))))
+
+(defun emacsvox-test--ibuffer-row (buffer)
+  "Go to the actual row for BUFFER."
+  (goto-char (point-min))
+  (while (and (not (eobp)) (not (eq buffer (ibuffer-current-buffer))))
+    (forward-line 1))
+  (should (eq buffer (ibuffer-current-buffer))))
+
+(ert-deftest emacsvox-ibuffer-graphical-protect-the-visible-name-before-clipping ()
+  "Follow the real title through full, left and right clipped names."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer "Report Oranges.md" t)
+      (setq-local header-line-format (list (propertize "Oranges" 'secret t)))
+      (let ((target (current-buffer)))
+        (pcase-dolist
+            (`(,column ,visible ,public ,private)
+             '((name "Report Oranges.md" "Report" "Oranges")
+               ((name 13 13 :left :elide) "Report Ora..." "Report" "Ora")
+               ((name -10 10 :left :elide) "...nges.md" "md" "nges")))
+          (let ((list-name (generate-new-buffer-name "*Test Ibuffer*")))
+            (unwind-protect
+                (progn
+                  (ibuffer nil list-name '((name . "^Report ")) nil nil nil
+                           (list (list 'mark " " column)))
+                  (emacsvox-test--ibuffer-row target)
+                  (should (string-search visible (buffer-substring-no-properties
+                                                 (pos-bol) (pos-eol))))
+                  (forward-line -1)
+                  (dolist (cmd '(ibuffer-forward-line emacsvox-speak-line))
+                    (let* ((out (emacsvox-test--command-output cmd))
+                           (wire (car out)))
+                      (should (eq target (ibuffer-current-buffer)))
+                      (should (string-search public wire))
+                      (emacsvox-test--check-live-only out private)))
+                  (with-current-buffer target
+                    (setq-local header-line-format (list (buffer-name))))
+                  (ibuffer-update nil t)
+                  (emacsvox-test--ibuffer-row target)
+                  (should (string-search
+                           private (car (emacsvox-test--command-output 'emacsvox-speak-line)))))
+              (with-current-buffer target
+                (setq-local header-line-format (list (propertize "Oranges" 'secret t))))
+              (when (get-buffer list-name) (kill-buffer list-name)))))))))
+
+(ert-deftest emacsvox-ibuffer-graphical-mark-results-and-destinations ()
+  "Read actual mark changes once, including a wrap, a mixed toggle and U."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let* ((names '("Mark Test Apples" "Mark Test Blue" "Mark Test Gold" "Mark Test Red"))
+           (buffers (mapcar #'generate-new-buffer names))
+           (menu (generate-new-buffer-name "*Test Ibuffer*"))
+           (ibuffer-default-sorting-mode 'alphabetic)
+           (case-fold-search t))
+      (unwind-protect
+          (progn
+            (with-current-buffer (car buffers)
+              (setq-local header-line-format (list (propertize "Apples" 'secret t))))
+            (ibuffer nil menu '((name . "^Mark Test ")) nil nil nil '((mark " " name)))
+            (setq-local emacsvox-speak-messages t)
+            (emacsvox-test--ibuffer-row (car buffers))
+            (cl-labels
+                ((run (key icon &optional count)
+                   (let* ((out (emacsvox-test--command-output (key-binding (kbd key)) count))
+                          (wire (car out)))
+                     (when icon
+                       (should (= 1 (1- (length (split-string wire (concat "/" icon "\\.")))))))
+                     (should (= (if icon 1 0)
+                                (1- (length (split-string
+                                             wire "/\\(mark\\|deselect\\|modified\\)-object\\.")))))
+                     (dolist (text (cddr out))
+                       (should-not (string-search "Apples" text)))
+                     wire)))
+              (should (string-empty-p (run "m" nil 0)))
+              (let ((wire (run "m" "mark-object")))
+                (should (< (string-match "Marked Mark Test Apples" wire)
+                           (string-match "Mark Test Blue" wire))))
+              (let ((wire (run "d" "mark-object")))
+                (should (< (string-match "Marked for deletion Mark Test Blue" wire)
+                           (string-match "Mark Test Gold" wire))))
+              (should (string-search "Mark Test Red" (run "u" nil)))
+              (let ((wire (run "t" "modified-object")))
+                (should (string-search "2 marked" wire))
+                (should (string-search "1 unmarked" wire))
+                (should-not (string-match-p "buffers marked" wire)))
+              (should (string-match-p "Unmarked 3 buffers" (run "U" "deselect-object")))
+              (should (zerop (ibuffer-count-marked-lines t)))
+              (run "U" nil)
+              (setq-local emacsvox-speak-messages nil)
+              (emacsvox-test--ibuffer-row (car buffers))
+              (should (string-match-p "Marked 4 buffers" (run "m" "mark-object" 5)))
+              (should (eq (ibuffer-current-buffer) (nth 1 buffers)))
+              (should (string-search "Mark Test Gold" (run "m" nil)))
+              (let ((wire (run "DEL" "deselect-object")))
+                (should (string-match-p "Unmarked" wire))
+                (should (= 1 (1- (length (split-string wire "Mark Test Blue"))))))
+              (should (string-match-p "Unmarked 3 buffers" (run "U" "deselect-object")))))
+        (when (get-buffer menu) (kill-buffer menu))
+        (mapc #'kill-buffer buffers)))))
+
+(ert-deftest emacsvox-ibuffer-graphical-save-counts-only-completed-saves ()
+  "Save a mixed selection twice and check the file as well as the result."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let ((path (make-temp-file "ibuffer-save-"))
+          (list-name (generate-new-buffer-name "*Test Ibuffer*"))
+          (make-backup-files nil))
+      (unwind-protect
+          (with-temp-buffer
+            (rename-buffer "Save Sample First" t)
+            (let ((first (current-buffer)))
+              (with-temp-buffer
+                (rename-buffer "Save Sample Second" t)
+                (setq-local buffer-file-name path)
+                (set-visited-file-modtime)
+                (insert "Pears")
+                (let ((second (current-buffer)))
+                  (ibuffer nil list-name '((name . "^Save Sample ")))
+                  (setq-local emacsvox-speak-messages t)
+                  (emacsvox-test--ibuffer-row first)
+                  (ibuffer-set-mark ibuffer-marked-char)
+                  (emacsvox-test--ibuffer-row second)
+                  (ibuffer-set-mark ibuffer-marked-char)
+                  (should (= (ibuffer-count-marked-lines) 2))
+                  (dolist (changed '(t nil))
+                    (let* ((out (emacsvox-test--command-output (key-binding "S")))
+                           (wire (car out))
+                           (plans (cl-remove-if-not
+                                   (lambda (p)
+                                     (eq (plist-get (emacsvox-aural-concrete-plan-context p)
+                                                    :module) 'ibuffer))
+                                   (nth 1 out))))
+                      (should (equal (with-temp-buffer (insert-file-contents path)
+                                                       (buffer-string))
+                                     "Pears"))
+                      (should-not (string-search "saved 2" wire))
+                      (should-not (string-search "Saving marked buffers" wire))
+                      (should (string-match-p
+                               (if changed "saved 1 buffer" "no buffers saved") wire))
+                      (should (= (length plans) 1))
+                      (should (equal (and changed '(operation-completed))
+                                     (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
+                                                :events)))
+                      (should (= (if changed 1 0)
+                                 (1- (length (split-string wire "/save-object\\.")))))))))))
+        (when (get-buffer list-name) (kill-buffer list-name))
+        (delete-file path)))))
+
+(ert-deftest emacsvox-ibuffer-graphical-save-current-file-with-messages-off ()
+  "Save at point without marks.  Ignore a later edit by a save hook."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let ((path (make-temp-file "ibuffer-save-current-"))
+          (list-name (generate-new-buffer-name "*Test Ibuffer*"))
+          (make-backup-files nil))
+      (unwind-protect
+          (with-temp-buffer
+            (rename-buffer "Save Current Oranges" t)
+            (setq-local buffer-file-name path emacsvox-speak-messages nil)
+            (set-visited-file-modtime)
+            (insert "Fruit")
+            (add-hook 'after-save-hook (lambda () (insert " again")) nil t)
+            (let ((target (current-buffer)))
+              (ibuffer nil list-name '((name . "^Save Current ")))
+              (setq-local emacsvox-speak-messages nil)
+              (emacsvox-test--ibuffer-row target)
+              (should (zerop (ibuffer-count-marked-lines)))
+              (let ((wire (car (emacsvox-test--command-output 'ibuffer-do-save))))
+                (should (string-match-p "saved 1 buffer" wire))
+                (should (= 1 (1- (length (split-string wire "/save-object\\.")))))
+                (should-not (string-search "Saving marked buffers" wire))
+                (should (equal "Fruit" (with-temp-buffer (insert-file-contents path)
+                                                         (buffer-string))))
+                (with-current-buffer target
+                  (should (buffer-modified-p))
+                  (should (equal (buffer-string) "Fruit again"))
+                  (set-buffer-modified-p nil)))
+              (let ((wire (car (emacsvox-test--command-output 'ibuffer-do-save))))
+                (should (string-match-p "No buffers saved" wire))
+                (should-not (string-search "/save-object." wire)))))
+        (when (get-buffer list-name) (kill-buffer list-name))
+        (delete-file path)))))
+
+(ert-deftest emacsvox-ibuffer-graphical-copy-protects-marked-buffer-names ()
+  "Review the announcement, message, kill entry and paste of an Ibuffer name."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer "Sample Oranges.md" t)
+      (setq-local header-line-format (list (propertize "Oranges" 'secret t)))
+      (let ((target (current-buffer))
+            (list-name (generate-new-buffer-name "*Test Ibuffer*"))
+            (kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (select-active-regions nil)
+            (save-interprogram-paste-before-kill nil))
+        (unwind-protect
+            (progn
+              (ibuffer nil list-name '((name . "^Sample ")) nil nil nil '((mark " " name)))
+              (emacsvox-test--ibuffer-row target)
+              (setq-local emacsvox-speak-messages t)
+              (dolist (mode '(first append upcase refuse))
+                (let* ((last-command (when (eq mode 'append) 'kill-region))
+                       (kill-transform-function
+                        (pcase mode ('upcase #'upcase) ('refuse #'ignore)))
+                       (emacsvox-last-message nil)
+                       (clipboard nil)
+                       (interprogram-cut-function (lambda (s) (push s clipboard)))
+                       (case-fold-search t)
+                       (expected (pcase mode
+                                   ('append (concat "Old " (buffer-name target)))
+                                   ('upcase (upcase (buffer-name target)))
+                                   ('refuse "Old ")
+                                   (_ (buffer-name target))))
+                       (out
+                        (progn
+                          (setq kill-ring (list "Old ") kill-ring-yank-pointer kill-ring)
+                          (emacsvox-test--command-output 'ibuffer-copy-buffername-as-kill))))
+                  (should (equal (car kill-ring) expected))
+                  (should (equal clipboard (unless (eq mode 'refuse) (list expected))))
+                  (dolist (part (if (eq mode 'refuse) (cons (car out) (cddr out)) (cddr out)))
+                    (should-not (string-match-p "Oranges" part)))
+                  (unless (eq mode 'refuse)
+                    (with-current-buffer (messages-buffer)
+                      (save-excursion
+                        (goto-char (point-max))
+                        (let ((case-fold-search nil)) (search-backward (buffer-name target)))
+                        (should (string-search
+                                 "hidden password"
+                                 (emacsvox-aural--feedback-copy
+                                  (buffer-substring (pos-bol) (pos-eol)))))))
+                    (with-temp-buffer
+                      (let ((paste (emacsvox-test--command-output 'yank)))
+                        (should (equal (buffer-string) expected))
+                        (should (string-search (if (eq mode 'upcase) "ORANGES" "Oranges") (car paste)))
+                        (unless (eq mode 'upcase) (should (string-search "Sample" (car paste))))
+                        (dolist (part (cddr paste))
+                          (should-not (string-match-p "Oranges" part)))))))))
+          (when (get-buffer list-name) (kill-buffer list-name)))))))
+
+(ert-deftest emacsvox-ibuffer-graphical-copy-count-and-marks-retain-public-names ()
+  "Keep a neighbouring public name readable with a prefix or a mark."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let ((list-name (generate-new-buffer-name "*Test Ibuffer*"))
+          (private (generate-new-buffer "Copy Test Oranges.md"))
+          (public (generate-new-buffer "Copy Test Pears.md"))
+          (kill-ring nil) (kill-ring-yank-pointer nil)
+          (interprogram-cut-function nil) (interprogram-paste-function nil)
+          (last-command nil) (select-active-regions nil))
+      (unwind-protect
+          (progn
+            (with-current-buffer private
+              (setq-local header-line-format (list (propertize "Oranges" 'secret t))))
+            (let ((ibuffer-default-sorting-mode 'alphabetic))
+              (ibuffer nil list-name '((name . "^Copy Test ")) nil nil nil '((mark " " name))))
+            (emacsvox-test--ibuffer-row private)
+            (ibuffer-set-mark ibuffer-marked-char)
+            (emacsvox-test--ibuffer-row public)
+            (ibuffer-set-mark ibuffer-marked-char)
+            (dolist (arg '(nil -1 2))
+              (emacsvox-test--ibuffer-row (if (equal arg 2) private public))
+              (emacsvox-test--command-output 'ibuffer-copy-buffername-as-kill arg)
+              (let ((copy (emacsvox-aural--feedback-copy (car kill-ring))))
+                (should (equal (car kill-ring)
+                               (if (equal arg -1) (buffer-name private)
+                                 (concat (buffer-name private) " " (buffer-name public)))))
+                (should (string-search "hidden password.md" copy))
+                (should-not (string-search "Oranges" copy))
+                (unless (equal arg -1)
+                  (should (string-search (buffer-name public) copy))))))
+        (when (get-buffer list-name) (kill-buffer list-name))
+        (kill-buffer private)
+        (kill-buffer public)))))
+
+(ert-deftest emacsvox-ibuffer-graphical-copy-uses-the-actual-selection ()
+  "One selected file gives one copy.  Headings need a mark or a numeric target."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let* ((list-name (generate-new-buffer-name "*Test Ibuffer*"))
+           (file (generate-new-buffer "Sample File.md"))
+           (plain (generate-new-buffer "Sample Draft"))
+           (name (buffer-name file))
+           (path (expand-file-name (concat "example/" name) temporary-file-directory))
+           (select-active-regions nil)
+           (kill-ring (list "Unchanged")) (kill-ring-yank-pointer kill-ring)
+           (interprogram-cut-function nil) (interprogram-paste-function nil)
+           (last-command 'ignore))
+      (unwind-protect
+          (progn
+            (with-current-buffer file (setq-local buffer-file-name path))
+            (let ((ibuffer-default-sorting-mode 'alphabetic))
+              (ibuffer nil list-name '((name . "^Sample ")) nil nil nil '((mark " " name))))
+            (setq-local ibuffer-default-directory temporary-file-directory)
+            (goto-char (point-min))
+            (should-not (ibuffer-current-buffer))
+            (dolist (cmd '(ibuffer-copy-filename-as-kill ibuffer-copy-buffername-as-kill))
+              (let* ((kill-transform-function (lambda (_) (ert-fail "Unexpected copy")))
+                     (wire (car (emacsvox-test--command-output cmd))))
+                (should (string-search "Nothing copied" wire))
+                (should-not (string-match-p "^[apt] " wire))
+                (should (equal kill-ring '("Unchanged")))))
+            (let ((count (save-excursion
+                           (emacsvox-test--ibuffer-row file)
+                           (line-number-at-pos))))
+              (emacsvox-test--check-copy 'ibuffer 'ibuffer-copy-filename-as-kill name count))
+            (emacsvox-test--ibuffer-row plain)
+            (should (string-search "Nothing copied"
+                                   (car (emacsvox-test--command-output
+                                         'ibuffer-copy-filename-as-kill))))
+            (should (equal kill-ring '("Unchanged")))
+            (emacsvox-test--ibuffer-row file)
+            (dolist (messages '(t nil))
+              (let ((emacsvox-speak-messages messages))
+                (dolist (cmd '(ibuffer-copy-filename-as-kill ibuffer-copy-buffername-as-kill))
+                  (let ((wire (car (emacsvox-test--check-copy 'ibuffer cmd name))))
+                    (should (= 2 (length (split-string wire "Sample File")))))
+                  (emacsvox-test--check-copy 'ibuffer cmd nil))))
+            (ibuffer-set-mark ibuffer-marked-char)
+            (emacsvox-test--ibuffer-row plain)
+            (ibuffer-set-mark ibuffer-marked-char)
+            (goto-char (point-min))
+            (dolist (arg '(nil 0 (4)))
+              (emacsvox-test--check-copy
+               'ibuffer 'ibuffer-copy-filename-as-kill
+               (pcase arg (0 path) ('(4) (concat "example/" name)) (_ name)) arg))
+            (let ((kill-transform-function #'upcase))
+              (should (string-search
+                       "SAMPLE FILE"
+                       (car (emacsvox-test--check-copy
+                             'ibuffer 'ibuffer-copy-filename-as-kill (upcase name)))))))
+        (when (get-buffer list-name) (kill-buffer list-name))
+        (kill-buffer file)
+        (kill-buffer plain)))))
+
+(ert-deftest emacsvox-ibuffer-graphical-file-column-and-copy-keep-title-marks ()
+  "Mark only the matching basename, including when Ibuffer copies the path."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer "Sample Oranges.md" t)
+      (setq-local header-line-format (list (propertize "Oranges" 'secret t))
+                  buffer-file-name (expand-file-name (buffer-name) temporary-file-directory))
+      (let ((file (current-buffer)) (path buffer-file-name)
+            (list-name (generate-new-buffer-name "*Test Ibuffer*"))
+            (kill-ring nil) (kill-ring-yank-pointer nil)
+            (interprogram-cut-function nil) (interprogram-paste-function nil)
+            (select-active-regions nil) (last-command 'ignore))
+        (unwind-protect
+            (progn
+              (ibuffer nil list-name '((name . "^Sample ")) nil nil nil
+                       '((mark " " name " " filename " " filename-and-process)))
+              (emacsvox-test--ibuffer-row file)
+              (let ((row (buffer-substring (pos-bol) (pos-eol))))
+                (should (= 4 (length (split-string row "Oranges"))))
+                (should-not (string-search "Oranges" (emacsvox-aural--feedback-copy row))))
+              (dolist (arg '(nil 0))
+                (let ((out (emacsvox-test--command-output 'ibuffer-copy-filename-as-kill arg)))
+                  (should (equal (car kill-ring) (if arg path (buffer-name file))))
+                  (should (string-search "Sample" (car out)))
+                  (should (string-search "mark-object" (car out)))
+                  (should-not (string-search "Oranges"
+                                             (emacsvox-aural--feedback-copy (car kill-ring))))
+                  (dolist (part (cddr out))
+                    (should-not (string-search "Oranges" part)))))
+              (let ((other "Oranges/Another Oranges.md"))
+                (should (eq other (emacsvox-ibuffer--name file other t)))))
+          (when (get-buffer list-name) (kill-buffer list-name)))))))
 
 (provide 'emacsvox-ibuffer-tests)
 ;;; emacsvox-ibuffer-tests.el ends here

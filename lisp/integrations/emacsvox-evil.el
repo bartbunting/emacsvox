@@ -82,10 +82,48 @@
 
 ;;;  Structured  Motion:
 
+(declare-function emacsvox-speak--line-object "emacsvox-speak")
+(defvar emacsvox-speak--passage-icon)
+(defvar emacsvox-speak--word-navigation-p)
+
+(defun emacsvox-evil--read-line (&optional icon hint)
+  "Keep ICON and a trailing HINT together with the active reader's line.
+Markdown and Agent Shell supply their own text, facts and objects.
+Let the ordinary reader keep its line conditions and point cues."
+  (let* ((emacsvox-aural-module (or emacsvox-aural-module 'evil))
+         (buffer (current-buffer))
+         (line (list 'evil 'line (line-beginning-position)))
+         (submit (symbol-function 'emacsvox-aural-submit))
+         (actions (symbol-function 'emacsvox-aural-submit-actions)))
+    (cl-labels
+        ((present (text options)
+           (when (and icon (eq buffer (current-buffer))
+                      (eq (or (plist-get options :occasion)
+                              emacsvox-aural-submission-occasion) 'navigation))
+             (setq options (plist-put options :compatibility-actions
+                                      (cons (emacsvox-aural-compatibility-icon icon)
+                                            (plist-get options :compatibility-actions)))
+                   icon nil)
+             (when hint
+               (setq text (if text (concat text " " hint) hint))))
+           (if text
+               (apply submit
+                      (if (and (eq buffer (current-buffer))
+                               (eq (plist-get options :module) 'evil)
+                               (eq (plist-get options :occasion) 'navigation))
+                          (emacsvox-speak--line-object text line)
+                        text)
+                      options)
+             (apply actions options))))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (text &rest options) (present text options)))
+                ((symbol-function 'emacsvox-aural-submit-actions)
+                 (lambda (&rest options) (present nil options))))
+        (emacsvox-speak-line)))))
+
 (defun emacsvox-evil--selected-line-feedback ()
   "Speak the selected Evil line."
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-line))
+  (emacsvox-evil--read-line 'select-object))
 
 (emacsvox-evil--register-after-group
  '(evil-beginning-of-line evil-end-of-line evil-ret evil-window-top)
@@ -95,7 +133,7 @@
 ;; auditory icons when they execute
 (defun emacsvox-evil--line-feedback ()
   "Speak the current line."
-  (emacsvox-speak-line))
+  (emacsvox-evil--read-line))
 
 (emacsvox-evil--register-after-group
  '(evil-next-line evil-previous-line)
@@ -104,7 +142,8 @@
 ;; read visual lines when moving in visual lines 
 (defun emacsvox-evil--visual-line-feedback ()
   "Speak the current visual line."
-  (emacsvox-speak-visual-line))
+  (let ((emacsvox-aural-module (or emacsvox-aural-module 'evil)))
+    (emacsvox-speak-visual-line)))
 
 (emacsvox-evil--register-after-group
  '(evil-next-visual-line evil-previous-visual-line)
@@ -113,8 +152,7 @@
 (defun emacsvox-evil--large-movement-feedback ()
   "Speak after a large Evil movement."
   (let ((emacsvox-show-point t))
-    (emacsvox-icon 'large-movement)
-    (emacsvox-speak-line)))
+    (emacsvox-evil--read-line 'large-movement)))
 
 (emacsvox-evil--register-after-group
  '(evil-goto-mark evil-goto-mark-line
@@ -132,8 +170,9 @@
 
 (defun emacsvox-evil--scroll-feedback ()
   "Speak the current window after an Evil scroll."
-  (emacsvox-icon 'large-movement)
-  (emacsvox-speak-current-window))
+  (let ((emacsvox-aural-module (or emacsvox-aural-module 'evil))
+        (emacsvox-speak--passage-icon 'large-movement))
+    (emacsvox-speak-current-window)))
 
 (emacsvox-evil--register-after-group
  '(evil-scroll-down evil-scroll-up)
@@ -143,7 +182,10 @@
 
 (defun emacsvox-evil--word-feedback ()
   "Speak the current word after Evil word motion."
-  (emacsvox-speak-word))
+  (let ((emacsvox-aural-submission-occasion 'navigation)
+        (emacsvox-aural-module (or emacsvox-aural-module 'evil))
+        (emacsvox-speak--word-navigation-p t))
+    (emacsvox-speak-word)))
 
 (emacsvox-evil--register-after-group
  '(evil-backward-word-begin evil-backward-word-end
@@ -175,6 +217,118 @@
        (emacsvox--deletion-around
         ',target original args (when (eq (nth 2 args) 'block) "\n")))))
  (push (list target :around advice-function) emacsvox-evil--advice))
+
+;;;  Pasting:
+
+(declare-function emacsvox--present-yank "emacsvox-advice" (rows &optional module))
+
+(defun emacsvox-evil--insert-paste (original count register handler)
+  "Keep explicit speech marks on the copies ORIGINAL pastes with COUNT.
+Read REGISTER or the kill ring only when Evil does.  An expression
+register or a clipboard import can have side effects.  Visual paste
+delegates to the same commands after deleting its selection."
+  (if (eq (bound-and-true-p evil-state) 'visual)
+      (funcall original count register handler)
+    (let* ((buffer (current-buffer))
+           (reader (if register 'evil-get-register 'current-kill))
+           (read-value (symbol-function reader))
+           (paste (symbol-function 'insert-for-yank))
+           source mask)
+      ;; Evil removes all properties from its local copy before a
+      ;; character paste.  Keep its editing and transform functions intact.
+      (cl-letf (((symbol-function reader)
+                 (lambda (&rest args)
+                   (let ((value (apply read-value args)))
+                     (when (and (not source) (eq buffer (current-buffer)) (stringp value))
+                       (setq source value mask (emacsvox-aural--mask-passwords value)))
+                     value)))
+                ((symbol-function 'insert-for-yank)
+                 (lambda (text)
+                   (if (or (not source) (not (eq buffer (current-buffer)))
+                           (not (equal source text))
+                           (text-property-not-all 0 (length text) 'yank-handler nil text))
+                       (funcall paste text)
+                     (let ((start (point)))
+                       (prog1 (funcall paste text)
+                         (when (and (eq buffer (current-buffer)) (< start (point)))
+                           (emacsvox--protect-insertion source mask start (point))
+                           (emacsvox--restore-inserted-voices start (point) source))))))))
+        (funcall original count register handler)))))
+
+(defvar emacsvox-evil--block-row nil
+  "While Evil pads a block, wait for the row it prepares for insertion.")
+
+(defun emacsvox-evil--paste-around (original count &optional register handler)
+  "Report what ORIGINAL pastes with COUNT, REGISTER and HANDLER.
+Line and block handlers move point after pasting.  Follow the actual
+insertions through any removal of a trailing newline.  Leave Evil's
+markers, selection and cursor intact."
+  (if (not (cl-some #'ems-interactive-p
+                    '(evil-paste-before evil-paste-after
+                      evil-paste-before-cursor-after evil-paste-after-cursor-after)))
+      (emacsvox-evil--insert-paste original count register handler)
+    (let* ((buffer (current-buffer))
+           (insert-text (symbol-function 'insert-for-yank))
+           rows
+           (record
+            (lambda (start end old)
+              (when (and (eq buffer (current-buffer)) (zerop old) (< start end)
+                         (or (null emacsvox-evil--block-row)
+                             (and (stringp emacsvox-evil--block-row)
+                                  (equal emacsvox-evil--block-row
+                                         (buffer-substring-no-properties start end)))))
+                (when emacsvox-evil--block-row
+                  (setq emacsvox-evil--block-row 'waiting))
+                (if (and rows (= start (nth 2 (car rows))))
+                    (set-marker (nth 2 (car rows)) end)
+                  (push (list nil (copy-marker start) (copy-marker end)) rows))))))
+      ;; Only watch the insertion, excluding visual deletion and any
+      ;; side effects from evaluating a register or reading the clipboard.
+      (cl-letf (((symbol-function 'insert-for-yank)
+                 (lambda (text)
+                   (let ((emacsvox-evil--block-row
+                          (and (> (length text) 0)
+                               (eq (car-safe (get-text-property 0 'yank-handler text))
+                                   'evil-yank-block-handler)
+                               'waiting))
+                         (after-change-functions (cons record after-change-functions)))
+                     (funcall insert-text text)))))
+        (prog1 (emacsvox-evil--insert-paste original count register handler)
+          (when (eq buffer (current-buffer))
+            (let ((pieces (cl-loop for (_ start end) in (nreverse rows)
+                                   when (<= (point-min) start end (point-max))
+                                   collect (list nil (marker-position start)
+                                                 (marker-position end)))))
+              (save-mark-and-excursion
+                (set-marker (mark-marker) (or (cadar pieces) (point)))
+                (when pieces (goto-char (nth 2 (car (last pieces)))))
+                (emacsvox--present-yank pieces 'evil)))))))))
+
+(dolist (target '(evil-paste-before evil-paste-after))
+  (push (list target :around #'emacsvox-evil--paste-around) emacsvox-evil--advice))
+
+(defun emacsvox-evil--filter-paste (original text)
+  "Retain speech marks on the line or block row filtered by ORIGINAL.
+Evil has already determined the exact TEXT to insert, including
+repetitions and trimmed padding.  Its final cursor position does
+not delimit this text."
+  (let ((source (emacsvox--plain-yank-choice text))
+        (size (length text)))
+    (prog1 (funcall original text)
+      (dolist (property '(emacsvox-aural--password-source personality))
+        (let ((pos 0))
+          (while (setq pos (text-property-not-all pos size property nil source))
+            (let ((next (next-single-property-change pos property source size)))
+              (put-text-property pos next property (get-text-property pos property source) text)
+              (emacsvox--overlay-nonsticky pos next (list property) text)
+              (setq pos next)))))
+      ;; Evil has already added any padding to the left of a block.
+      (when emacsvox-evil--block-row (setq emacsvox-evil--block-row text))
+      (when (memq emacsvox--yank-handler '(evil-yank-line-handler evil-yank-block-handler))
+        (setq emacsvox--yank-handler 'protected)))))
+
+(push '(evil-remove-yank-excluded-properties :around emacsvox-evil--filter-paste)
+      emacsvox-evil--advice)
 
 ;;;  Searching:
 (defun emacsvox-evil--search-feedback ()
@@ -209,10 +363,8 @@
 (defun emacsvox--advice-evil-set-marker-after (char &rest _)
   "Speak after setting Evil marker CHAR."
   (when (ems-interactive-p 'evil-set-marker)
-    (emacsvox-icon 'mark-object)
     (let ((emacsvox-show-point t))
-      (emacsvox-speak-line)
-      (tts-notify (format "Marker %c" char)))))
+      (emacsvox-evil--read-line 'mark-object (format "Marker %c" char)))))
 
 (push '(evil-set-marker :after emacsvox--advice-evil-set-marker-after)
       emacsvox-evil--advice)
@@ -258,14 +410,26 @@
 
 ;;;  State Hooks:
 
+(defvar evil-next-state)
+(defvar evil-previous-state)
+(defvar evil-state)
+
+(defun emacsvox-evil--announce-state (state cue words)
+  "Present CUE together with WORDS for a change to STATE."
+  (emacsvox-aural-submit-notification
+   (propertize words emacsvox-aural-object-property (list 'evil 'state state))
+   :module 'evil :occasion 'state-change :facts '(:events (state-changed))
+   :delivery-policy (if tts-stop-immediately 'urgent 'ordered)
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon cue))))
+
 (defun emacsvox-evil-state-change-hook ()
   "State change feedback."
   ;; Evil temporarily changes state while running commands such as Help.
   (when (and (not (bound-and-true-p evil-no-display))
              evil-previous-state evil-next-state
              (not (eq evil-previous-state evil-next-state)))
-    (emacsvox-icon 'select-object)
-    (tts-notify
+    (emacsvox-evil--announce-state
+     evil-next-state 'select-object
      (format "Changing state from %s to %s"
              evil-previous-state evil-next-state))))
 
@@ -278,13 +442,17 @@
  do
  (add-hook hook #'emacsvox-evil-state-change-hook))
 
-(defun emacsvox--advice-evil-exit-emacs-state-after (&rest _)
-  "Report leaving Evil's Emacs state."
-  (when (ems-interactive-p 'evil-exit-emacs-state)
-    (emacsvox-icon 'open-object) (tts-notify "Leaving Emacs state.")))
+(defun emacsvox--advice-evil-exit-emacs-state-around (original &rest args)
+  "Confirm leaving Emacs state only if ORIGINAL with ARGS actually leaves it."
+  (let ((leaving (and (ems-interactive-p 'evil-exit-emacs-state)
+                      (eq evil-state 'emacs)
+                      (not (bound-and-true-p evil-no-display)))))
+    (prog1 (apply original args)
+      (when (and leaving evil-state (not (eq evil-state 'emacs)))
+        (emacsvox-evil--announce-state evil-state 'open-object "Leaving Emacs state.")))))
 
-(push '(evil-exit-emacs-state :after
-        emacsvox--advice-evil-exit-emacs-state-after)
+(push '(evil-exit-emacs-state :around
+        emacsvox--advice-evil-exit-emacs-state-around)
       emacsvox-evil--advice)
 
 (defun emacsvox-evil--install-advice ()

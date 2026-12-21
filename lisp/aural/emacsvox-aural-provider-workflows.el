@@ -1897,12 +1897,48 @@
            :kind speech :text "expanded"))))))))
   "Optional built-in presentation layers for Agent Shell transcript blocks.")
 
+(defun emacsvox-aural--track-entry-marks (function arguments)
+  "Return the result of FUNCTION on ARGUMENTS and the rows whose marks changed."
+  ;; Dired, Archive and Tar replace one character at each line start.
+  ;; Watch those edits only, even in a very large directory.
+  (let* ((source (current-buffer))
+         rows
+         (result
+          (let ((before-change-functions
+                 (cons (lambda (start end)
+                         (when (and (eq source (current-buffer))
+                                    (= (1+ start) end)
+                                    (or (= start (point-min)) (eq (char-before start) ?\n)))
+                           (push (cons start (char-after start)) rows)))
+                       before-change-functions)))
+            (apply function arguments))))
+    (cons result (cl-delete-if
+                  (lambda (row) (eq (cdr row) (char-after (car row)))) rows))))
+
 (defun emacsvox-aural--buffer-entry-facts (buffer)
   "Describe the independent modified and read-only states of BUFFER."
   (let ((states (delq nil (list (when (buffer-modified-p buffer) 'modified)
                                 (when (buffer-local-value 'buffer-read-only buffer)
                                   'read-only)))))
     (append '(:role buffer-entry) (when states (list :states states)))))
+
+(defun emacsvox-aural--buffer-mark-label (action buffers destination)
+  "Describe ACTION on changed BUFFERS before reading DESTINATION.
+When the one affected buffer is also the destination, let its row
+supply the name.  Keep the change separate from the new row's state."
+  (when buffers
+    (let ((target (and (null (cdr buffers)) (car buffers))))
+      (propertize
+       (concat (pcase action
+                 ('save "Marked for saving") ('delete "Marked for deletion")
+                 ('unmark "Unmarked") (_ "Marked"))
+               (cond ((not target) (format " %d buffers" (length buffers)))
+                     ((eq target destination) "")
+                     (t (concat " " (emacsvox-aural--spoken-buffer-name target)))))
+       'emacsvox-aural-object 'buffer-mark
+       'emacsvox-aural-occasion 'state-change
+       'emacsvox-aural-facts (if target (emacsvox-aural--buffer-entry-facts target)
+                              '(:role buffer-entry))))))
 
 (defun emacsvox-aural-register-workflow-provider ()
   "Register the shared cross-module workflow semantic vocabulary."

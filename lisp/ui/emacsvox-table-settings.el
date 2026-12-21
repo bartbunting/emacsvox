@@ -298,10 +298,10 @@ Preserve the source buffer and runtime settings."
              (cell '(:data "Engineer" :row-title "Alice" :column-title "Role"
                            :row-index 1 :column-index 1 :row-count 3 :column-count 2
                            :column-titles-p t :rows (("Name" "Role") ("Alice" "Engineer") ("Bob" ""))))
-             (text (concat "Table. "
-                           (when (eq (emacsvox-table-reader--preference 'entry-detail) 'full)
-                             (concat (emacsvox-table-reader--dimensions-speech cell) " "))
-                           (emacsvox-table-reader--format cell 'cell t) " ")))
+             (text (concat (if (eq (emacsvox-table-reader--preference 'entry-detail) 'full)
+                               (emacsvox-table-reader--dimensions-speech cell)
+                             "Table.")
+                           " " (emacsvox-table-reader--format cell 'cell t) " ")))
         (setq cell (copy-sequence cell))
         (setq cell (plist-put cell :data ""))
         (setq cell (plist-put cell :row-title "Bob"))
@@ -459,7 +459,7 @@ Apply temporarily to that buffer, or explicitly save common or mode defaults."
                   (let ((source (plist-get (emacsvox-aural-menu--context) :source)))
                     (if (buffer-live-p source)
                         (format "Tables for %s (%s): reading preferences"
-                                (buffer-name source)
+                                (emacsvox-aural--spoken-buffer-name source)
                                 (with-current-buffer source (emacsvox-table-reader--mode)))
                       "Tables: source closed")))
    ("t" (lambda () (emacsvox-table-settings--label 'titles))

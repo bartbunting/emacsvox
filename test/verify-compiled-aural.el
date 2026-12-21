@@ -502,8 +502,10 @@
       (error "No compiled %S contracts were loaded" tag)))
   (let ((stats
          (ert-run-tests-batch
-          ;; These tests need a graphical frame; graphical-voice-test runs them.
-          '(and (not (member emacsvox-emoji-graphical-explanation-is-visible
+          ;; The filter prompt runs in graphical-speak-test.  The other
+          ;; frame-dependent tests run in graphical-voice-test.
+          '(and (not (member emacsvox-speak-filters-offer-characters-before-point
+                             emacsvox-emoji-graphical-explanation-is-visible
                              emacsvox-aural-voice-bulk-graphical-browser-review-cancel-and-save
                              emacsvox-aural-voice-editor-graphical-save-remains-visible
                              emacsvox-aural-voice-editor-graphical-more-controls-below-button

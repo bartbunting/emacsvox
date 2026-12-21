@@ -68,6 +68,34 @@
   (emacsvox-dired--submit-text
    text (emacsvox-wdired--edit-facts kind) 'edit icon))
 
+(defun emacsvox-wdired--edit-around (original arguments target kind text icon)
+  "Confirm TARGET's edit of KIND once with TEXT and ICON.
+Run ORIGINAL with ARGUMENTS.  A case command can move without editing,
+and setting a permission can replace a bit with the same character."
+  (cond
+   ((not (ems-interactive-p target)) (apply original arguments))
+   ((eq target 'wdired-mouse-toggle-bit)
+    ;; A click can select a different window before toggling its bit.
+    (prog1 (apply original arguments)
+      (emacsvox-wdired--present-edit kind text icon)))
+   ((memq kind '(permission-set permission-toggled))
+    (let ((position (point)) (bit (char-after)))
+      (prog1 (apply original arguments)
+        (unless (eq bit (char-after position))
+          (emacsvox-wdired--present-edit kind text icon)))))
+   (t
+    (let* ((source (current-buffer))
+           changed
+           (record (lambda (start _end _old-length)
+                     (when (eq source (current-buffer)) (setq changed start))))
+           (result (let ((after-change-functions (cons record after-change-functions)))
+                     (apply original arguments))))
+      (when changed
+        (save-excursion
+          (goto-char changed)
+          (emacsvox-wdired--present-edit kind text icon)))
+      result))))
+
 (defmacro emacsvox-wdired--define-edit-advice (&rest specifications)
   "Define Wdired edit advice from SPECIFICATIONS.
 Each specification is (TARGET KIND TEXT ICON)."
@@ -80,15 +108,14 @@ Each specification is (TARGET KIND TEXT ICON)."
           (pcase-let*
               ((`(,target ,kind ,text ,icon) specification)
                (function
-                (intern (format "emacsvox--advice-%s-after" target))))
+                (intern (format "emacsvox--advice-%s-around" target))))
             `(progn
-               (defun ,function (&rest _)
+               (defun ,function (original &rest arguments)
                  ,(format "Present the edit made by `%s'." target)
-                 (when (ems-interactive-p ',target)
-                   (emacsvox-wdired--present-edit
-                    ',kind ,text ',icon)))
+                 (emacsvox-wdired--edit-around
+                  original arguments ',target ',kind ,text ',icon))
                (advice-add
-                ',target :after #',function '((name . emacsvox))))))
+                ',target :around #',function '((name . emacsvox))))))
         specifications)))
 
 (emacsvox-wdired--define-edit-advice
@@ -98,6 +125,31 @@ Each specification is (TARGET KIND TEXT ICON)."
   (wdired-set-bit permission-set "Set permission bit" button)
   (wdired-toggle-bit permission-toggled "Toggled permission bit" button)
   (wdired-mouse-toggle-bit permission-toggled "Toggled permission bit" button))
+
+(defun emacsvox-wdired--flag-for-deletion (original &rest arguments)
+  "Count changed flags while ORIGINAL applies ARGUMENTS to the refreshed listing."
+  (if (not emacsvox-dired--wdired-change) (apply original arguments)
+    (pcase-let ((`(,result . ,rows)
+                 (emacsvox-aural--track-entry-marks original arguments)))
+      (funcall emacsvox-dired--wdired-change (length rows))
+      result)))
+
+(defun emacsvox-wdired--saved-attributes (result)
+  "Notice permission or link changes in RESULT, even without a rename."
+  (when (and emacsvox-dired--wdired-change (car result))
+    (funcall emacsvox-dired--wdired-change 'saved))
+  result)
+
+(defun emacsvox-wdired--saved-names (result)
+  "Notice successful renames in RESULT."
+  (when (and emacsvox-dired--wdired-change (cdr result))
+    (funcall emacsvox-dired--wdired-change 'saved))
+  result)
+
+(advice-add 'wdired-flag-for-deletion :around #'emacsvox-wdired--flag-for-deletion)
+(advice-add 'wdired-do-symlink-changes :filter-return #'emacsvox-wdired--saved-attributes)
+(advice-add 'wdired-do-perm-changes :filter-return #'emacsvox-wdired--saved-attributes)
+(advice-add 'wdired-do-renames :filter-return #'emacsvox-wdired--saved-names)
 
 (defmacro emacsvox-wdired--define-operation-advice (&rest specifications)
   "Define Wdired operation advice from SPECIFICATIONS.
@@ -120,7 +172,7 @@ Each specification is (TARGET OPERATION ICON FALLBACK)."
         specifications)))
 
 (emacsvox-wdired--define-operation-advice
-  (wdired-abort-changes wdired-abort close-object "Canceled Wdired changes")
+  (wdired-abort-changes wdired-abort close-object "Changes aborted")
   (wdired-finish-edit wdired-commit save-object "Committed Wdired changes")
   (wdired-exit wdired-exit close-object "Exited writable Dired"))
 

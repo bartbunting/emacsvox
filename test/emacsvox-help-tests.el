@@ -457,10 +457,10 @@
                                (emacsvox-aural-source-substring (point-min) (point-max)))))
                   (should (string-search "Open " review))
                   (should (string-search " now" review))
-                  (if (memq kind '(public inactive))
+                  (should (string-search "Open draft now" (buffer-string)))
+                  (if (memq kind '(public inactive fold))
                       (should (string-search "Open draft now" review))
-                    (should-not (string-search "draft" review))
-                    (should-not (string-search "draft" (buffer-string)))))))
+                    (should-not (string-search "draft" review))))))
             (should (equal (button-label button) "Open draft now"))
             (should (eq (button-activate button) button))))))))
 
@@ -490,15 +490,15 @@
                 (should (string-search "Keep this" review))
                 (should (string-search "help-echo" review))
                 (should (string-search "display" review))
-                (if (memq kind '(public inactive))
+                (should (string-search "draft" (buffer-string)))
+                (if (memq kind '(public inactive hidden))
                     (should (string-search "draft" review))
-                  (should-not (string-search "draft" review))
-                  (should-not (string-search "draft" (buffer-string)))))))
+                  (should-not (string-search "draft" review))))))
           (should (eq (get-char-property 1 'help-echo) value))
           (should (eq (get-text-property 1 'display) value)))))))
 
 (ert-deftest emacsvox-help-show-protects-a-long-property-on-review ()
-  "Show keeps a protected value out of later speech in the result buffer."
+  "Show keeps the printed value visible and its marked words out of replay."
   (skip-unless (display-graphic-p))
   (require 'descr-text)
   (save-window-excursion
@@ -524,10 +524,9 @@
                   (should (get-buffer-window (current-buffer)))
                   (let ((review (emacsvox-aural--feedback-copy
                                  (emacsvox-aural-source-substring (point-min) (point-max)))))
+                    (should (string-search "draft" (buffer-string)))
                     (if secret
-                        (progn
-                          (should-not (string-search "draft" (buffer-string)))
-                          (should-not (string-search "draft" review)))
+                        (should-not (string-search "draft" review))
                       (should (string-search "draft" review))))))))
         (when-let* ((buffer (get-buffer name))) (kill-buffer buffer))
         (when old (with-current-buffer old (rename-buffer name)))))))
@@ -586,8 +585,9 @@
 (defvar emacsvox-test--help-value nil
   "Public explanation of this option.")
 
-(ert-deftest emacsvox-help-sensitive-option-status-keeps-the-edit-link ()
-  "Show whether a key is set and reserve the value for the edit command."
+(ert-deftest emacsvox-help-sensitive-option-keeps-the-edit-link ()
+  "Read the displayed setting live and retain the link for deliberate editing."
+  (require 'emacsvox-test-speech)
   (require 'help-fns)
   (require 'emacsvox-bookshare)
   (save-window-excursion
@@ -604,8 +604,7 @@
                   (describe-variable variable source)
                   (with-current-buffer (help-buffer)
                     (goto-char (point-min))
-                    (should (search-forward (if (equal value "SyntheticBookKey")
-                                                "Configured" "Unset") nil t))
+                    (should (search-forward (prin1-to-string value) nil t))
                     (backward-char)
                     (let* ((edit (get-text-property (point) 'help-fns--edit-variable))
                            (line (emacsvox-aural-source-substring
@@ -616,9 +615,12 @@
                       (should (equal (cadr edit) value))
                       (should (eq (nth 2 edit) source))
                       (should (eq (key-binding "e") 'help-fns-edit-variable))
-                      (should-not (string-search "SyntheticBookKey" (buffer-string)))
+                      (when (equal value "SyntheticBookKey")
+                        (emacsvox-test--check-live-only
+                         (emacsvox-test--command-output #'emacsvox-speak-line) value))
                       (should (string-search "help-fns--edit-variable" report))
-                      (should-not (string-search "SyntheticBookKey" (prin1-to-string report)))
+                      (should-not (string-search "SyntheticBookKey"
+                                                 (emacsvox-aural--feedback-copy report)))
                       (should-not (string-search "SyntheticBookKey"
                                                  (prin1-to-string
                                                   (emacsvox-aural--replay-copy line))))))))))
@@ -669,16 +671,16 @@
                       (should (string-search "Public explanation" review))
                       (when help-enable-variable-value-editing
                         (goto-char (point-min))
-                        (search-forward "hidden password")
+                        (search-forward "draft")
                         (should (eq private (cadr (get-text-property
                                                    (1- (point)) 'help-fns--edit-variable)))))
                       (when (eq kind 'title) (should (string-search " title" review)))
                       (when (memq kind '(global title)) (should (string-search "LocalSetting" review)))
                       (when (memq kind '(local standard))
                         (should (string-search "GlobalSetting" review)))
-                      (if (memq kind '(inactive public))
+                      (should (string-search "draft" (buffer-string)))
+                      (if (memq kind '(inactive public hidden))
                           (should (string-search "draft" review))
-                        (should-not (string-search "draft" (buffer-string)))
                         (should-not (string-search "draft" review)))))))))
         (set-default variable original)
         (setplist variable properties)
@@ -722,6 +724,34 @@
                 (should (string-prefix-p "hidden password" (car notifications)))
                 (should-not (string-search "Char:" (car notifications))))))))))))
 
+(ert-deftest emacsvox-help-visible-character-retains-codes-only-live ()
+  "A visible letter has the same character report with and without a mark."
+  (require 'emacsvox-test-speech)
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (dolist (cmd '(what-cursor-position details describe-char))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "aZebraQ")
+        (overlay-put (make-overlay 2 7) 'secret t)
+        (goto-char 2)
+        (let* ((emacsvox-speak-messages t) (emacsvox-last-message nil)
+               (help-window-select t)
+               (out (emacsvox-test--command-output
+                     (if (eq cmd 'details) 'what-cursor-position cmd)
+                     (when (eq cmd 'details) '(4)))))
+          (if (eq cmd 'describe-char)
+              (emacsvox-test--check-live-only out "LATIN CAPITAL LETTER Z")
+            (should (string-search "90" (car out)))
+            (should-not (string-search "#x5a" emacsvox-last-message)))
+          (unless (eq cmd 'what-cursor-position)
+            (with-current-buffer (help-buffer)
+              (goto-char (point-min))
+              (search-forward "LATIN CAPITAL LETTER Z")
+              (emacsvox-test--check-live-only
+               (emacsvox-test--command-output #'emacsvox-speak-line)
+               "LATIN CAPITAL LETTER Z"))))))))
+
 (ert-deftest emacsvox-help-does-not-announce-a-folded-character ()
   "Character reports follow the active fold and keep the real cursor position."
   (dolist (kind '(folded inactive secret))
@@ -746,10 +776,10 @@
                       ((symbol-function 'emacsvox-speak-help)
                        (lambda () (setq help t))))
               (call-interactively (if (eq command 'details) 'what-cursor-position command)))
-            (if (eq kind 'inactive)
+            (if (not (eq kind 'folded))
                 (if (eq command 'describe-char) (should help)
                   (should-not (member "Hidden text, point 2, column 1" notices)))
-              (let ((label (if (eq kind 'secret) "hidden password" "Hidden text")))
+              (let ((label "Hidden text"))
                 (should-not help)
                 (should (equal notices
                                (list (if (eq command 'describe-char) label

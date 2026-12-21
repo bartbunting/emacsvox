@@ -1888,10 +1888,21 @@ line and region reading skip its body. You can still hear the heading.
 Open the section to hear the body too. Folding leaves the text in the
 document@comma{} so a selection can include more than you hear.
 
-A voice you set to silence can mute a visible word. Emacsvox also
-masks passwords and text explicitly marked as secret@comma{} even after you
-open a fold. Ordinary words you hear can appear in Recent Feedback
-and@comma{} if you enable speech diagnostics@comma{} in the log.
+Ordinary reading follows the words Emacs displays in the passage.
+A voice you set to silence can still mute a visible word. If a
+password field shows dots or stars@comma{} Emacsvox keeps the password
+hidden.
+
+@cindex secret marks, reading and replay
+
+Emacs or a package can mark a visible word as secret. For example@comma{}
+Help or Customize can show the value of a sensitive setting such as
+an API key. You hear the displayed value@comma{} so check who can hear your
+speech before opening the page.
+
+Emacsvox leaves marked words out of Recent Feedback@comma{} replay and its
+diagnostic log. Ordinary text can appear in all three. See
+@ref{Backend Diagnostics And Ownership,speech server logs and recordings,,emacsvox,} before sharing a diagnostic file.
 
 The default keys are collected here. The sections below explain
 which preserve point@comma{} how to stop and start again@comma{} and the limits of large
@@ -2325,10 +2336,10 @@ the text at the destination. You hear the body if it is visible there.
 For a paste of 40@comma{}000 characters or more@comma{} you normally hear a character
 count. If the passage includes hidden text@comma{} you hear a notice instead.
 
-Use @kbd{C-e m} and @kbd{C-e l} to check the destination. Save @kbd{C-e f} and
-@kbd{C-e a} for later. Both put their result in the kill ring and can
-change the next paste. Copying text in another application can also
-change what @kbd{C-y} inserts.
+Use @kbd{C-e m} and @kbd{C-e l} to check the destination. Leave @kbd{C-e f}@comma{}
+@kbd{C-e a} and @kbd{C-e M-p} until after the paste. These @ref{Status Information, , status commands}
+also copy text to the kill ring. Copying in another application
+can change what @kbd{C-y} inserts@comma{} too.
 
 If the text goes to the wrong place@comma{} stop and use
 @ref{Recovering Text Edits, , Recover a text edit before saving} rather than pasting more copies.
@@ -2437,11 +2448,11 @@ the new pieces in row order and counts only those pieces towards
 the limit. If the register holds a string with no characters@comma{}
 you hear “Nothing pasted” without the paste sound.
 
-Emacs can display the full text of a register@comma{} including a word
-marked as secret. Emacsvox masks that word in speech and Recent
-Feedback. The original word is still there when you insert the
-text. Save important work in a file@comma{} since a register or the kill
-ring can be overwritten.
+When you check a register@comma{} you hear the words Emacs displays.
+If a word carries a secret mark@comma{} the record of that reading omits
+the word. Inserting the passage still gives you the original text.
+Save important work in a file@comma{} since a register or the kill ring
+can be overwritten.
 
 @node Recovering Text Edits
 @subsection Recover a text edit before saving
@@ -2901,8 +2912,22 @@ belong to that chapter rather than to a Voice Lock toggle.
 @node Status Information
 @section Find Out Where You Are
 
-These commands report context without moving point: the last message@comma{} current
-buffer/modes@comma{} or position.
+Check the last message@comma{} the current buffer or your position without
+moving point. Some of these commands also change the next paste.
+
+@kindex C-e M-p
+@findex emacsvox-show-property-at-point
+
+Press @kbd{C-e M-p} to inspect a text property. If several properties
+apply@comma{} choose one@comma{} such as @code{help-echo} for a tooltip. You hear the
+value on each request@comma{} even with message speech off. Emacsvox
+copies it to the kill ring with any secret marks intact. If a copy
+filter refuses it@comma{} you hear the value followed by “Nothing copied”.
+The previous entry stays available for pasting.
+
+A masked password stays out of the copy. If EWW still holds the
+old field value after an edit@comma{} you get “Update pending”. Check
+again after EWW updates the field.
 
 @table @kbd
 @item C-e a
@@ -2912,10 +2937,13 @@ buffer/modes@comma{} or position.
 
 @code{emacsvox-speak-message-again}
 
-Read and copy the last line in @code{*Messages*}. Press @kbd{C-u C-e a} to
-repeat and copy the last message as Emacsvox announced it. For
-example@comma{} a word hidden in the echo area may be visible in the log.
-In that case@comma{} only @kbd{C-e a} includes the word.
+Read and copy the last line in @code{*Messages*}. You hear the words
+visible there@comma{} even if the echo area hid some of them. The copy
+keeps any secret marks on the visible words.
+
+Press @kbd{C-u C-e a} to read and copy the message Emacsvox retained.
+This version omits text hidden in the original announcement
+and masks words marked as secret@comma{} even if you heard them live.
 
 During a multiple-choice question@comma{} either command reads and copies
 the full explanation and choices. The copy goes into the kill ring
@@ -4049,11 +4077,11 @@ apply it to a different target.
 
 @subsection Distinguish a record from a simulation
 
-When retained feedback matches the source buffer@comma{} position@comma{} and unchanged
-text@comma{} the report describes the exact output queued@comma{} including the source and
-resolved resources. It does not reinterpret old output with your latest
-settings. Without an exact record@comma{} the report is labelled as a simulation of
-what the current rules would produce at point.
+If the source buffer@comma{} position and text still match a retained record@comma{}
+the report shows what Emacsvox queued with the settings in effect at
+the time. It masks words marked as secret@comma{} even if you heard them live.
+Without a matching record@comma{} the report shows a simulation of what the
+current rules would produce at point.
 
 A simulation uses captured text and context. @emph{Play simulation} plays that
 baseline@comma{} not a recording of earlier sound. It supports field review and draft
@@ -4216,13 +4244,15 @@ change. It synthesises speech again at the current reading speed and host
 pronunciation settings. History stores no audio. Cue and pause order remains@comma{}
 but timing may differ from the first delivery.
 
-Replay requires a completed presentation with complete Omnivox voice receipts.
-Older@comma{} interrupted@comma{} truncated@comma{} or unsupported records remain inspectable but
-report replay unavailable rather than guessing a voice. Cues positioned inside
-speech@comma{} or voice changes that cannot be aligned after host text processing@comma{}
-also prevent original replay. An unavailable recorded voice stops playback
-instead of substituting another. Navigate over the source to capture a new
-example.
+Original replay needs a completed presentation and full Omnivox
+voice receipts. When Emacsvox masks words in a record@comma{} you can
+inspect the remaining text. To hear the original words@comma{} return to
+the source and read them again.
+
+Older@comma{} interrupted@comma{} truncated or unsupported records can also lack
+the information needed for replay. Cues within speech or changes to
+the text on the server can prevent Emacsvox from matching the words
+to their voices. If a recorded voice is unavailable@comma{} replay stops.
 
 A simulated report labels its baseline throughout the report and change editor.
 Proposed playback uses current rules@comma{} captured buffer context@comma{} and linked drafts
@@ -6640,7 +6670,9 @@ output selections are retained.
 Press @kbd{N} to preview the active route. Choose the previous route to reverse
 an experiment; @kbd{S} separately saves routing and spatial defaults for startup.
 If a change is reported as unconfirmed@comma{} choose its route again before saving.
-@kbd{h} inspects a notification-history snapshot@comma{} returning with @kbd{q}.
+Press @kbd{h} to review notification history. Words marked as secret
+are masked there@comma{} even if you heard them in the notification.
+Press @kbd{q} to return.
 
 Older Omnivox workers@comma{} remote speech and other backends retain the @emph{next
 restart} menu. There@comma{} selecting only sets the next route; @kbd{N} still previews
@@ -7167,7 +7199,8 @@ row with its scope@comma{} @kbd{g} to refresh the snapshot@comma{} and @kbd{q} t
 Saved expressions normally appear as recorded. For the Bookshare and
 Google Knowledge Graph API keys@comma{} the snapshot shows and speaks @emph{Configured}
 or @emph{Unset} in place of each value. A saved expression for either key appears
-as @emph{Expression hidden}.
+as @emph{Expression hidden}. If you open the option in Help or Customize@comma{}
+you hear the value that Emacs displays there.
 
 Editor and cue drafts appear separately. The snapshot does not reread files@comma{}
 query the speech host@comma{} establish that saved data is active or include options
@@ -7192,11 +7225,11 @@ In Aural Doctor@comma{} @kbd{y} copies the report. It does not copy spoken text 
 contents@comma{} but it can contain personal paths and configuration. Review that
 copy before sharing it. The log row identifies paths without opening files.
 
-Enable detailed logging only for a reproduction whose spoken content you are
-prepared to handle as sensitive data. In the diagnostics menu@comma{} lowercase @kbd{l}
-toggles logging for this session@comma{} including complete spoken text. Note its
-previous state and restore that state after the reproduction. Capital @kbd{A}
-opens log-file@comma{} size@comma{} retention and buffer-visibility options in Customize.
+Use detailed logging only for a short test. In the diagnostics menu@comma{}
+lowercase @kbd{l} toggles logging for this session. Emacsvox masks words
+marked as secret@comma{} but the log can still include private text. Restore
+the previous setting after the test. Capital @kbd{A} opens log-file@comma{} size@comma{}
+retention and buffer-visibility options in Customize.
 Apply and Save there are explicit; buffer-naming changes take effect after
 speech restarts.
 
@@ -14120,18 +14153,21 @@ installation. For development source staging@comma{} run
 @item A process starts and later fails
 The POSIX/WSL launcher retains private bounded stderr logs at
 @code{$XDG_STATE_HOME/emacsvox/omnivox}@comma{} normally
-@code{~/.local/state/emacsvox/omnivox}. Spoken text is excluded unless
-@code{OMNIVOX_LOG_SYNTHESIS_TEXT} is explicitly enabled; that can expose
-passwords@comma{} mail@comma{} and documents.
+@code{~/.local/state/emacsvox/omnivox}. By default Omnivox leaves
+speech text out of these logs. If you explicitly enable
+@code{OMNIVOX_LOG_SYNTHESIS_TEXT}@comma{} Omnivox can log everything sent
+to the voice. That includes visible words marked as secret@comma{}
+even when Emacsvox masks them in its own records.
 @item Speech works but is delayed
-The Emacs diagnostic log includes the full text sent for speech.
-Logging is off by default. Use a short example without private
+The separate Emacsvox diagnostic log is off by default. It masks
+words marked as secret. Other speech text@comma{} including mail or file
+names@comma{} can still appear. Use a short example without private
 information and check whether logging is already on.
 
 If needed@comma{} press @kbd{C-e d D} to start logging for this session. Emacsvox
 reuses the last file or defaults to @code{~/.emacsvox-aural-diagnostics.log}.
 To choose a file as you start logging@comma{} use @kbd{C-u C-e d D}. The diagnostics
-menu also offers @kbd{l} with a privacy warning. Reproduce the delay once@comma{}
+menu also offers @kbd{l} to toggle logging. Reproduce the delay once@comma{}
 then turn logging off again if you enabled it for this test.
 
 Find the dispatch ID shared by @code{dispatch-sent}@comma{} @code{mixer-source-observed}
@@ -14147,10 +14183,16 @@ captures one delivery on that stream@comma{} excluding its own announcements
 and independent speech from callbacks. Diagnostic logging stays as
 you set it.
 
-Run @kbd{M-x emacsvox-aural-recording-status @key{RET}} to check the capture@comma{}
-its size and the result in Emacs. The limit is 256 KiB@. For larger
-or unsupported input@comma{} you get an incomplete summary and speech
-continues.
+After the action@comma{} run @kbd{M-x emacsvox-aural-recording-status @key{RET}} to
+check the capture@comma{} its size and the result. Opening @kbd{M-x} while
+the recorder is waiting can itself trigger a recording. To check
+while it waits@comma{} bind the status command directly to a key.
+
+If the speech includes a word marked as secret@comma{} you get an
+incomplete summary. You can still hear the word live. The summary
+leaves out the text@comma{} so you cannot use it to reconstruct the
+request. Input over 256 KiB or in an unsupported format also
+produces an incomplete summary.
 
 Use @kbd{M-x emacsvox-aural-export-recording @key{RET}} to save a local JSON
 file. The prompt warns that the file may contain speech text and
@@ -14306,9 +14348,9 @@ questions have their own keys; stopping does not undo accepted changes.
 See @ref{Reviewing Text Replacements,Scoped replacement and match-by-match decisions,,emacsvox,}.
 @end table
 
-Copying is not a permanent backup. Message repetition and filename speech can
-also change the kill ring; @ref{Copying Text Between Buffers,the transfer guide,,emacsvox,} explains how to inspect it
-without accidentally replacing the next paste.
+Keep important work in a file. Reading a message@comma{} filename or text
+property can change the next paste. The @ref{Copying Text Between Buffers,transfer guide,,emacsvox,} explains how
+to check the current copy without replacing it.
 
 @node Everyday Workspace Commands
 @section Files@comma{} buffers and windows
@@ -14393,9 +14435,10 @@ in Info to look up a subject and @kbd{l} to retrace a link. See
 @end table
 
 @kbd{C-e f} speaks a filename or default directory. @kbd{C-e a} reads the last
-line in @code{*Messages*} and @kbd{C-u C-e a} repeats the last message as announced.
-All three put text in the kill ring and can affect the next paste. See
-@ref{Status Information,Status commands and their side effects,,emacsvox,}.
+line in @code{*Messages*}. With @kbd{C-u C-e a} you hear the retained message@comma{}
+which masks words marked as secret. All three copy text to the kill ring.
+Inspecting a text property with @kbd{C-e M-p} can also change your next paste.
+See @ref{Status Information,Status commands and their side effects,,emacsvox,}.
 
 @node Everyday Speech Commands
 @section Speech and settings
@@ -15424,8 +15467,10 @@ while @code{submission-complete} still reports that the API call completed.
 Compatibility work can be scheduled until idle. Pre-write rejection@comma{} an
 uncertain attempted send@comma{} a successful write and cancellation are distinct
 outcomes. Independent callback speech and pending deliveries keep their own
-result identities. These records add no payload capture beyond the existing
-opt-in diagnostic log@comma{} which can contain complete speech text.
+result identities. These records add no payload capture. Emacsvox masks
+words marked as secret in the log and in Recent Feedback. A visible
+marked word still reaches the speech server for live delivery. Keep
+the mark when transforming text for pronunciation or punctuation.
 
 Marker events report playback start and positioned playback boundaries;
 tracked status reports terminal completion. Emacs records successful dispatch
@@ -15442,8 +15487,11 @@ Recent Feedback retains a separate@comma{} data-only playback snapshot. Owned@co
 validated start and voice-choice events associate actual physical voices with
 the frozen registry layers and retained run ranges. A presentation shares a
 64 KiB evidence budget@comma{} with at most 128 dispatches and 128 spans per dispatch;
-speech text remains subject to the existing 4096-byte history limit. Exhausted
-or incomplete evidence disables original replay without blocking delivery.
+speech text remains subject to the existing 4096-byte history limit.
+A dispatch with marked words has no original playback snapshot.
+Redaction can change text offsets@comma{} so recorded voice spans would no
+longer map to the retained text. Missing or incomplete evidence
+disables original replay without blocking delivery.
 Completed snapshots drive exact private voice previews with fallback disabled.
 They never rewrite the named-voice registry or borrow another lane's latest
 logical-voice realisation. Ordinary history navigation retains the requested
@@ -15458,8 +15506,10 @@ until export or cancellation. No automatic capture ring or logging is enabled.
 
 Its versioned JSON contains plain tagged data@comma{} source revision@comma{} Emacs version@comma{}
 protocol fields and hashes of the document@comma{} semantic bindings and prepared wire.
-The 256 KiB allowance includes metadata; a shared 4096-operation/observation limit
-also applies. Exhaustion discards detailed inputs and keeps an incomplete summary.
+The 256 KiB allowance includes metadata. A shared limit of 4096 operations
+and observations also applies. Exhaustion discards detailed inputs and
+keeps an incomplete summary. When live speech contains a marked word@comma{}
+the recorder reports @code{protected-text} and omits the inputs and hashes.
 Export is explicit@comma{} local and atomic@comma{} with owner-only permissions on systems that
 support them. Text and resource paths may be sensitive.
 

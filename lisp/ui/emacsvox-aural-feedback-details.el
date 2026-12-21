@@ -38,6 +38,8 @@
 (require 'emacsvox-aural-recent-feedback)
 (require 'emacsvox-aural-planner)
 
+(declare-function emacsvox-outline--buffer-view "emacsvox-outline" (&optional level))
+(declare-function emacsvox-outline--view-description "emacsvox-outline" (view changed))
 (declare-function emacsvox-speak-line "emacsvox-speak" (&optional arg))
 (declare-function emacsvox-aural-replay--play "emacsvox-aural-replay"
                   (record &optional indices speech-action))
@@ -427,8 +429,7 @@ The existing sound override editor owns its separate unsaved rule draft."
   (dolist (index indices)
     (let* ((plan (emacsvox-aural-feedback-details--plan index))
            (content (emacsvox-aural-concrete-plan-content plan)))
-      (insert (propertize (or (emacsvox-aural-concrete-content-text content) "")
-                          'emacsvox-aural-recent-feedback-voice content)))))
+      (insert (emacsvox-aural-recent-feedback--voiced-text content)))))
 
 (defun emacsvox-aural-feedback-details-toggle ()
   "Expand or collapse the selected field, including its voice spans."
@@ -860,13 +861,24 @@ Only generated headings qualify; recorded text is never interpreted as markup."
 (defun emacsvox-aural-feedback-details--outline-cycle (&optional whole)
   "Cycle the heading, or WHOLE report, and announce its resulting state."
   (let ((emacsvox-speak-messages nil))
-    (if whole (outline-cycle-buffer) (outline-cycle)))
-  (emacsvox-aural-ui--speak-control
-   (buffer-substring (line-beginning-position) (line-end-position))
-   (emacsvox-aural-feedback-details--outline-visibility) 'state-change))
+    (if whole
+        (progn
+          (outline-cycle-buffer)
+          (pcase-let ((`(,view . ,visibility) (emacsvox-outline--buffer-view)))
+            (emacsvox-aural-ui--speak-control view visibility 'state-change)))
+      (let ((before (outline--cycle-state)))
+        (outline-cycle)
+        (let* ((view (outline--cycle-state))
+               (changed (not (eq view before)))
+               (text (concat (buffer-substring (line-beginning-position) (line-end-position))
+                             " " (emacsvox-outline--view-description view changed))))
+          (if changed
+              (emacsvox-aural-ui--speak-control
+               text (emacsvox-aural-feedback-details--outline-visibility) 'state-change)
+            (emacsvox-aural-ui-speak text)))))))
 
 (defun emacsvox-aural-feedback-details--outline-cycle-buffer ()
-  "Cycle the report and announce the current heading's resulting state."
+  "Cycle the report and announce the resulting view."
   (interactive)
   (emacsvox-aural-feedback-details--outline-cycle t))
 
@@ -995,8 +1007,7 @@ the next visible action.  Press o to compare with the original report."
                             (lambda (index)
                               (let ((content (emacsvox-aural-concrete-plan-content
                                               (emacsvox-aural-feedback-details--plan index))))
-                                (propertize (or (emacsvox-aural-concrete-content-text content) "")
-                                            'emacsvox-aural-recent-feedback-voice content))) indices))))
+                                (emacsvox-aural-recent-feedback--voiced-text content))) indices))))
           (emacsvox-aural-ui--speak-control (concat label ". " text)))
       (emacsvox-aural-feedback-details-speak-line))))
 

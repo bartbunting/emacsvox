@@ -116,7 +116,7 @@
         (emacsvox-test--check-deletion
          'c (key-binding (kbd "DEL")) nil
          (if (eq kind 'single) "abcd   " "abcd")
-         (pcase kind ('single "tab") ('protected "dot") (_ "Column 4")))))))
+         (pcase kind ('single "tab") (_ "Column 4")))))))
 
 (ert-deftest emacsvox-c-deletion-no-change-or-failure ()
   "A custom deletion can do nothing or fail without an edit cue."

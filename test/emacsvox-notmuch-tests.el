@@ -334,7 +334,7 @@ Return the beginning of the inserted row."
                         (should-not (string-search "/close-object." wire (1+ icon)))
                         (should-not (string-search "Fruit" wire (1+ name))))
                       (should (string-search "Apples" wire))
-                      (should-not (string-match-p "Private" (concat wire history log))))))
+                      (emacsvox-test--check-live-only (list wire plans history log) "Private"))))
               (when (buffer-live-p source) (kill-buffer source)))))))))
 
 (ert-deftest emacsvox-notmuch-tree-quit-preview-reads-the-selection ()
@@ -608,7 +608,14 @@ Return the beginning of the inserted row."
         '((icon item) (speak "inbox, 42 messages")))))))
 
 (ert-deftest emacsvox-notmuch-hello-speaks-formatted-counts-and-empty-search ()
-  "Tab identifies an empty editor and reads grouped counts as whole numbers."
+  "Read the search field and formatted counts with widget speech loaded."
+  ;; A session can load general widget support after the mail reader.
+  (unless (featurep 'emacsvox-widget)
+    (load (expand-file-name
+           (concat "lisp/integrations/emacsvox-widget.el"
+                   (if (eq emacsvox-notmuch-test--module-load-kind 'compiled) "c" ""))
+           emacsvox-notmuch-test--repository-directory)
+          nil t t))
   (dolist (separator '(" " "," "." " " ""))
     (with-temp-buffer
       (notmuch-hello-mode)
@@ -623,9 +630,11 @@ Return the beginning of the inserted row."
         (goto-char (point-min))
         (cl-letf (((symbol-function 'emacsvox-aural-submit)
                    (lambda (text &rest _) (push text spoken))))
-          (dotimes (_ 3) (call-interactively (key-binding (kbd "TAB")))))
+          (dolist (key '("TAB" "TAB" "TAB" "<backtab>" "<backtab>"))
+            (call-interactively (key-binding (kbd key)))))
         (should (equal (nreverse spoken)
-                       '("Search field" "Review 123, 13456 messages" "Next, 1234567 messages")))))))
+                       '("Search field" "Review 123, 13456 messages" "Next, 1234567 messages"
+                         "Review 123, 13456 messages" "Search field")))))))
 
 (ert-deftest emacsvox-notmuch-hello-widget-label-is-bounded ()
   "Automatic Hello navigation does not submit an arbitrary widget label."
@@ -3756,7 +3765,8 @@ Return the beginning of the inserted row."
                   (should (eq tree (current-buffer)))
                   (should (eq tree (window-buffer)))
                   (should (string-search "/scroll." wire))
-                  (should-not (string-match-p "Folded\\|Masked" (concat wire history log)))
+                  (should-not (string-match-p "Folded" (concat wire history log)))
+                  (emacsvox-test--check-live-only (list wire plans history log) "Masked")
                   (should (eq 'scroll (plist-get facts :mail-action-kind)))
                   (should (eq 'tree (plist-get facts :mail-view-kind)))
                   (should (string-search ":mail-view-kind tree" history))
@@ -5056,7 +5066,9 @@ Return the beginning of the inserted row."
             (should (= (length plans) 1))
             (should (string-match-p "Undo.*Remove flagged.*Add inbox"
                                     (replace-regexp-in-string "\n" " " wire)))
-            (should-not (string-match-p "private-" (concat wire history log)))
+            (should (string-search "private-tag" wire))
+            (should-not (string-search "private-id" wire))
+            (should-not (string-match-p "private-" (concat history log (prin1-to-string plans))))
             (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
                         'notmuch))
             (should (eq (plist-get facts :mail-action-kind) 'tag-undo))
@@ -6718,16 +6730,21 @@ Return the beginning of the inserted row."
                 (should (eq (plist-get facts :message-part-kind) 'page))))))))))
 
 (ert-deftest emacsvox-notmuch-hello-search-respects-field-protection ()
-  "Tab in either direction reads an ordinary query and protects a secret."
+  "Read a visible query on Tab and keep marked words out of records."
   (save-window-excursion
-    (dolist (kind '(widget overlay text ordinary))
+    (dolist (kind '(widget overlay text whole ordinary))
       (ert-info ((format "Query type %s" kind))
         (with-temp-buffer
           (switch-to-buffer (current-buffer))
           (notmuch-hello-mode)
           (let* ((inhibit-read-only t)
-                 (query "SampleQuery")
-                 (expected (if (eq kind 'ordinary) query "hidden value"))
+                 (query "Red SampleQuery Jam")
+                 (visible (if (eq kind 'widget) "hidden value" query))
+                 (expected (pcase kind
+                             ('ordinary query)
+                             ('widget "hidden value")
+                             ('whole "hidden password")
+                             (_ "Red hidden password Jam")))
                  (tts-speaker-process (make-pipe-process :name "hello" :noquery t))
                  (tts-notify-process tts-speaker-process)
                  (tts-quiet nil) (tts-program "log-null") (emacsvox-use-icons nil)
@@ -6745,11 +6762,13 @@ Return the beginning of the inserted row."
                     (notmuch-hello-insert-buttons
                      '((:name "Review" :query "tag:x" :count 2)))
                     (widget-setup)
-                    (let ((beg (1+ (widget-field-start field)))
+                    (let ((start (widget-field-start field))
                           (end (widget-field-end field)))
                       (pcase kind
-                        ('text (put-text-property beg end 'secret ?*))
-                        ('overlay (overlay-put (make-overlay beg end) 'secret ?*))))
+                        ('whole (put-text-property start end 'secret ?*))
+                        ('text (put-text-property (+ start 4) (- end 4) 'secret ?*))
+                        ('overlay (overlay-put (make-overlay (+ start 4) (- end 4))
+                                               'secret ?*))))
                     (goto-char (point-min))
                     (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
                               ((symbol-function 'tts--protocol-queue-text)
@@ -6760,7 +6779,7 @@ Return the beginning of the inserted row."
                         (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
                         (should (equal (apply #'concat (nreverse packets))
                                        (if (eq (widget-at (point)) field)
-                                           (concat "Search field, " expected)
+                                           (concat "Search field, " visible)
                                          "Review, 2 messages")))))
                     (should (eq (widget-at (point)) field))
                     (should (equal (widget-value field) query)))
@@ -6771,7 +6790,7 @@ Return the beginning of the inserted row."
                     (dolist (output (list history log))
                       (should (string-search expected output))
                       (unless (eq kind 'ordinary)
-                        (should-not (string-search query output))))))
+                        (should-not (string-search "SampleQuery" output))))))
               (delete-process tts-speaker-process)
               (delete-file emacsvox-aural-diagnostic-log-file))))))))
 

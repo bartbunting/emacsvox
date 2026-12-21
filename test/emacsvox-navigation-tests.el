@@ -9,6 +9,7 @@
 (require 'cl-lib)
 (require 'ert)
 (require 'emacsvox-advice)
+(require 'emacsvox-test-speech)
 (require 'text-property-search)
 
 (defconst emacsvox-test--navigation-direct-advice
@@ -221,6 +222,61 @@
             '((icon open-object) speak-header-line))))
       (when (buffer-live-p working-buffer)
         (kill-buffer working-buffer)))))
+
+(ert-deftest emacsvox-inserted-key-help-keeps-voices-and-recording-marks ()
+  "Reading the inserted key name respects its own marks and voice."
+  (cl-letf (((symbol-function 'orchard-test) (lambda () (interactive) t)))
+    (dolist (command '(describe-key-briefly where-is))
+      (dolist (kind '(all marked muted))
+        (with-temp-buffer
+          (use-local-map (make-sparse-keymap))
+          (local-set-key (kbd "C-c ?") 'orchard-test)
+          (setq-local voice-lock-mode t)
+          (insert "Before. After.")
+          (goto-char 9)
+          (if (eq kind 'all)
+              (overlay-put (make-overlay 2 12) 'secret t)
+            (add-hook
+             'after-change-functions
+             (lambda (start end _old)
+               (save-match-data
+                 (save-excursion
+                   (goto-char start)
+                   (when (search-forward "?" end t)
+                     (with-silent-modifications
+                       (add-text-properties
+                        (1- (point)) (point)
+                        (if (eq kind 'muted) '(personality inaudible) '(secret t))))))))
+             nil t))
+          (let ((out (emacsvox-test--command-output
+                      (lambda ()
+                        (interactive)
+                        (let ((this-command command))
+                          (if (eq command 'where-is)
+                              (funcall-interactively command 'orchard-test '(4))
+                            (funcall-interactively command (kbd "C-c ?") '(4)
+                                                   (current-buffer))))))))
+            (should (string-search "C-c ?" (buffer-string)))
+            (should (string-search "control c" (car out)))
+            (if (eq kind 'muted)
+                (should-not (string-search "question mark" (car out)))
+              (emacsvox-test--check-live-only out "question mark"))
+            (if (eq kind 'all)
+                (emacsvox-test--check-live-only out "orchard-test")
+              (should (string-search "orchard-test" (nth 2 out))))))))))
+
+(ert-deftest emacsvox-key-names-keep-modifier-voices-local ()
+  "A marked modifier and a voiced key can occur together."
+  (dolist (prefix '("H-" "C-x @ h "))
+    (let ((name (ems-canonicalize-key-description
+                 (concat (propertize prefix 'secret t)
+                         (propertize "?" 'personality 'animate)))))
+      (should (equal name "hyper question mark"))
+      (should-not (text-property-not-all 6 (length name) 'personality 'animate name))
+      (should-not (get-text-property 0 'personality name))
+      (let ((saved (emacsvox-aural--feedback-copy name)))
+        (should (string-search "question mark" saved))
+        (should-not (string-search "hyper" saved))))))
 
 (ert-deftest emacsvox-where-is-speaks-each-named-key ()
   "Read each key in a list of bindings and preserve command names."

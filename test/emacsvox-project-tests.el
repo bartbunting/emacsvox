@@ -8,6 +8,8 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'project)
+(require 'emacsvox-test-speech)
 
 (let ((module
        (expand-file-name
@@ -29,19 +31,24 @@
       (should (advice-member-p function target)))))
 
 (ert-deftest emacsvox-project-feedback-is-target-aware ()
-  "Only the matching interactive Project command produces feedback."
-  (let ((ems--interactive-fn-name 'project-find-file)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'speak-mode-line events))))
-      (emacsvox--advice-project-dired-after)
-      (emacsvox--advice-project-find-file-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) speak-mode-line)))))
+  "Read the chosen buffer and header once, only on an explicit switch."
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer (generate-new-buffer-name "GardenNotes"))
+      (setq-local header-line-format (concat "Fresh " (propertize "Pears" 'secret t)))
+      (let ((target (current-buffer)) (emacsvox-speak-messages nil))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (cl-letf (((symbol-function 'project--read-project-buffer) (lambda () target)))
+            (let* ((out (emacsvox-test--command-output #'project-switch-to-buffer))
+                   (wire (car out)))
+              (should (eq target (window-buffer)))
+              (should (< (string-search "GardenNotes" wire) (string-search "Fresh" wire)))
+              (should (= 2 (length (split-string wire "GardenNotes"))))
+              (emacsvox-test--check-live-only out "Pears")))
+          (should-not
+           (nth 1 (emacsvox-test--command-output
+                   (lambda () (interactive) (project-switch-to-buffer target))))))))))
 
 (provide 'emacsvox-project-tests)
 ;;; emacsvox-project-tests.el ends here

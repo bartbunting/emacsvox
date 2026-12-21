@@ -87,18 +87,25 @@
         (apply action link args)
       (message "No link under point."))))
 
+(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
+(declare-function emacsvox--observe-choice-copy "emacsvox-advice-editing")
+(declare-function emacsvox--present-copy "emacsvox-advice-editing")
+
 (defun emacsvox-webspace-yank-link ()
-  "Yank link under point into kill ring."
+  "Copy the link at point to the kill ring."
   (interactive)
-  (let ((button (button-at (point))))
-    (cond
-     (button (emacsvox-icon 'yank-object)
-             (message "%s"
-                      (kill-new
-                       (or (cl-second (button-get button 'feed))
-                           (button-get button 'link)
-                           (button-get button 'url)))))
-     (t (error "No link under point")))))
+  (let* ((button (button-at (point)))
+         (link (and button
+                    (or (cl-second (button-get button 'feed))
+                        (button-get button 'link)
+                        (button-get button 'url)))))
+    (unless (stringp link) (error "No link under point"))
+    (require 'emacsvox-advice-editing)
+    (let ((saved (cdr (emacsvox--observe-choice-copy
+                       #'kill-new (list link) (emacsvox--plain-yank-choice link)))))
+      (emacsvox--present-copy 'webspace saved)
+      (let ((emacsvox-speak-messages nil))
+        (message "%s" (if (stringp saved) saved "Nothing copied"))))))
 
 (defun emacsvox-webspace-open ()
   "Open headline at point by following its link property."
@@ -123,8 +130,11 @@ Infolets use the same structure as mode-line-format and header-line-format.
 Generates auditory and visual display."
   
   (setq header-line-format infolet)
-  (tts-speak (format-mode-line header-line-format))
-  (emacsvox-icon 'progress))
+  (emacsvox-aural-submit
+   (format-mode-line header-line-format)
+   :module 'webspace :occasion 'state-change :lane 'main
+   :compatibility-actions (list (emacsvox-aural-compatibility-icon 'progress))
+   :delivery-policy 'replaceable :replacement-key 'speaker :interruption-policy 'lane))
 
 ;;;###autoload
 (define-prefix-command 'emacsvox-webspace 'emacsvox-webspace-keymap)
@@ -207,12 +217,15 @@ Newly found headlines are inserted into the ring within our feedstore."
          (emacsvox-webspace-fs-next emacsvox-webspace-headlines))
       (error nil))))
 
-(defun emacsvox-webspace-headlines-refresh ()
-  "Update headlines."
-  
+(defun emacsvox-webspace--fetch-next ()
+  "Fetch from the next ticker feed if it is due for an update."
   (with-local-quit
     (emacsvox-webspace-headlines-fetch
-     (emacsvox-webspace-fs-next emacsvox-webspace-headlines)))
+     (emacsvox-webspace-fs-next emacsvox-webspace-headlines))))
+
+(defun emacsvox-webspace-headlines-refresh ()
+  "Update headlines."
+  (emacsvox-webspace--fetch-next)
   (emacsvox-icon 'progress)
   t)
 
@@ -239,13 +252,13 @@ Updated headlines found in emacsvox-webspace-headlines."
   "Return next headline to display."
   
   (let ((titles (emacsvox-webspace-fs-titles emacsvox-webspace-headlines)))
-    (cond
-     ((ring-empty-p titles)
-      (emacsvox-webspace-headlines-refresh)
-      "No News Is Good News")
-     (t (let ((h (ring-remove titles 0)))
-          (ring-insert-at-beginning titles h)
-          (cl-first h))))))
+    (when (ring-empty-p titles)
+      (emacsvox-webspace--fetch-next))
+    (if (ring-empty-p titles)
+        "No News Is Good News"
+      (let ((headline (ring-remove titles 0)))
+        (ring-insert-at-beginning titles headline)
+        (car headline)))))
 (defcustom emacsvox-webspace-feeds
   nil
   "Feeds to use in Headline Ticker."
@@ -264,7 +277,7 @@ Updated headlines found in emacsvox-webspace-headlines."
           (make-emacsvox-webspace-fs
            :feeds
            (apply #'vector emacsvox-webspace-feeds)
-           :titles (make-ring (* 10 (length emacsvox-feeds)))
+           :titles (make-ring (* 10 (length emacsvox-webspace-feeds)))
            :index 0)))
   (unless (emacsvox-webspace-fs-timer emacsvox-webspace-headlines)
     (call-interactively 'emacsvox-webspace-headlines-update))
@@ -273,32 +286,59 @@ Updated headlines found in emacsvox-webspace-headlines."
 (defvar emacsvox-webspace-headlines-buffer "*Headlines*"
   "Name of buffer that displays headlines.")
 
+(defvar-local emacsvox-webspace--listing nil
+  "Identity and original modification tick of this generated list.")
+
+(defun emacsvox-webspace--find-list (kind name)
+  "Find an untouched Webspace list of KIND requested under NAME."
+  (cl-find-if
+   (lambda (buffer)
+     (and (buffer-local-value 'emacsvox-webspace--listing buffer)
+          (with-current-buffer buffer
+            (and (eq major-mode 'emacsvox-webspace-mode)
+                 (not buffer-file-name)
+                 (not (buffer-base-buffer))
+                 (not (buffer-modified-p))
+                 (not (buffer-narrowed-p))
+                 (equal emacsvox-webspace--listing
+                        (list kind name (buffer-name) (buffer-chars-modified-tick)))))))
+   (buffer-list)))
+
+(defun emacsvox-webspace--finish-list (kind name)
+  "Record the generated list of KIND and requested NAME before mode hooks run."
+  (let ((listing (list kind name (buffer-name) (buffer-chars-modified-tick))))
+    (set-buffer-modified-p nil)
+    (emacsvox-webspace-mode)
+    (setq emacsvox-webspace--listing listing)))
+
 (defun emacsvox-webspace-headlines-browse ()
   "Display buffer of browsable headlines."
   (interactive)
   (unless emacsvox-webspace-headlines
     (error "No cached headlines in this Emacs session."))
-  (with-current-buffer
-      (get-buffer-create emacsvox-webspace-headlines-buffer)
-    (setq buffer-undo-list  t)
-    (let ((inhibit-read-only t))
-      (erase-buffer)
-      (goto-char (point-min))
-      (insert "Press enter to open stories.\n\n")
-      (put-text-property (point-min) (point) 'face 'font-lock-doc-face)
-      (cl-loop
-       for h in
-       (delq nil
-             (ring-elements
-              (emacsvox-webspace-fs-titles emacsvox-webspace-headlines)))
-       and position  from 1
-       do
-       (insert (format "\n%d\t" position))
-       (emacsvox-webspace-headlines-insert-button h))
-      (goto-char (point-min))
-      (flush-lines "^ *$")
-      (emacsvox-webspace-mode)))
-  (switch-to-buffer emacsvox-webspace-headlines-buffer)
+  (let* ((name emacsvox-webspace-headlines-buffer)
+         (buffer (or (emacsvox-webspace--find-list 'headlines name)
+                     (generate-new-buffer name))))
+    (with-current-buffer buffer
+      (setq buffer-undo-list  t)
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (goto-char (point-min))
+        (insert "Press enter to open stories.\n\n")
+        (put-text-property (point-min) (point) 'face 'font-lock-doc-face)
+        (cl-loop
+         for h in
+         (delq nil
+               (ring-elements
+                (emacsvox-webspace-fs-titles emacsvox-webspace-headlines)))
+         and position  from 1
+         do
+         (insert (format "\n%d\t" position))
+         (emacsvox-webspace-headlines-insert-button h))
+        (goto-char (point-min))
+        (flush-lines "^ *$")
+        (emacsvox-webspace--finish-list 'headlines name)))
+    (switch-to-buffer buffer))
   (goto-char (point-min))
   (emacsvox-icon 'open-object)
   (emacsvox-speak-mode-line))
@@ -352,31 +392,34 @@ Updated headlines found in emacsvox-webspace-headlines."
 Optional interactive prefix arg forces a refresh."
   (interactive "P")
   
-  (when (or refresh
-            (not (buffer-live-p (get-buffer
-                                 emacsvox-webspace-reader-buffer))))
+  (if-let* ((buffer (and (not refresh)
+                         (emacsvox-webspace--find-list
+                          'reader emacsvox-webspace-reader-buffer))))
+      (switch-to-buffer buffer)
     (emacsvox-webspace-feed-reader-create))
-  (switch-to-buffer emacsvox-webspace-reader-buffer)
   (goto-char (point-min))
   (emacsvox-speak-mode-line)
   (emacsvox-icon 'open-object))
+
 (defun emacsvox-webspace-feed-reader-create ()
-  "Prepare Reader buffer."
-  
-  (with-current-buffer (get-buffer-create emacsvox-webspace-reader-buffer)
-    (let ((inhibit-read-only t))
-      (erase-buffer)
-      (goto-char (point-min))
-      (insert "Press enter to open feeds.\n\n")
-      (put-text-property (point-min) (point) 'face 'font-lock-doc-face)
-      (cl-loop
-       for f in emacsvox-feeds
-       and position  from 1 do
-       (insert (format "%d\t" position))
-       (emacsvox-webspace-feed-reader-insert-button f)
-       (insert "\n"))
-      (switch-to-buffer emacsvox-webspace-reader-buffer)
-      (emacsvox-webspace-mode))))
+  "Prepare the feed reader, leaving other buffers and edited lists intact."
+  (let* ((name emacsvox-webspace-reader-buffer)
+         (buffer (or (emacsvox-webspace--find-list 'reader name)
+                     (generate-new-buffer name))))
+    (with-current-buffer buffer
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (goto-char (point-min))
+        (insert "Press enter to open feeds.\n\n")
+        (put-text-property (point-min) (point) 'face 'font-lock-doc-face)
+        (cl-loop
+         for f in emacsvox-feeds
+         and position  from 1 do
+         (insert (format "%d\t" position))
+         (emacsvox-webspace-feed-reader-insert-button f)
+         (insert "\n"))
+        (emacsvox-webspace--finish-list 'reader name)))
+    (switch-to-buffer buffer)))
 
 (provide 'emacsvox-webspace)
 

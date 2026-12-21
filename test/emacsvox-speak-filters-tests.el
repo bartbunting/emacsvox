@@ -9,6 +9,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'ert-x)
 (require 'emacsvox-speak)
 
 (ert-deftest emacsvox-speak-filters-preserve-text-and-other-properties ()
@@ -120,6 +121,128 @@
             (emacsvox-speak-line-with-speaker
              (lambda (text) (setq spoken (funcall speaker text))) 1)
             (should (equal spoken "HIDDEN after"))))))))
+
+(ert-deftest emacsvox-speak-filters-ignore-malformed-ranges ()
+  "Bad ranges must not break subsequent speech or replace a saved filter."
+  (require 'emacsvox-test-speech)
+  (let ((emacsvox-speak-filter-table (make-hash-table)))
+    (with-temp-buffer
+      (insert "Red Apple")
+      (goto-char 5)
+      (dolist (bad '(((hello 3)) ((0 . 4)) ((0 3.5)) ((0 4) . 3)
+                     ((0 0)) ((-1 3)) ((4 3)) ((0 3) (5))))
+        (ert-info ((format "%S" bad))
+          (emacsvox-speak-line-set-column-filter '((0 2)))
+          (emacsvox-speak-line-set-column-filter bad)
+          (should (string-search
+                   "Red Apple" (car (emacsvox-test--command-output #'emacsvox-speak-line))))
+          (should-not emacsvox-speak-line-column-filter)
+          (should (equal (gethash major-mode emacsvox-speak-filter-table) '((0 2))))
+          ;; Earlier sessions could save a malformed range.
+          (puthash major-mode bad emacsvox-speak-filter-table)
+          (should (equal (emacsvox-speak-lookup-persistent-filter major-mode) '((0 4)))))))))
+
+(ert-deftest emacsvox-speak-filters-offer-characters-before-point ()
+  "Accepting the suggested range skips the same characters at any display width."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (prefix '("A\tB\t" "口口" ""))
+      (let ((emacsvox-speak-filter-table (make-hash-table))
+            (emacsvox-speak-filters-loaded-p t))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (text-mode)
+          (insert prefix "Orange Pear")
+          (goto-char (1+ (length prefix)))
+          (let ((unread-command-events '(13 7)))
+            (emacsvox-test--command-output #'emacsvox-speak-line-set-column-filter))
+          (let ((wire (car (emacsvox-test--command-output #'emacsvox-speak-line))))
+            (should (string-search "q {Orange Pear " wire))
+            (should (equal emacsvox-speak-line-column-filter
+                           (unless (string-empty-p prefix)
+                             (list (list 0 (length prefix))))))))))))
+
+(ert-deftest emacsvox-speak-filters-omit-descriptions-only-for-skipped-masks ()
+  "Keep the visible part of a marked word out of records when skipping columns."
+  (require 'emacsvox-test-speech)
+  (dolist (ranges '(((4 10)) ((4 7) (7 10)) ((6 8)) nil))
+    (with-temp-buffer
+      (insert "Red " (propertize "Apples" 'secret t) " Green")
+      (goto-char 5)
+      (setq-local emacsvox-speak-line-column-filter ranges)
+      (let* ((out (emacsvox-test--command-output #'emacsvox-speak-line))
+             (wire (car out)))
+        (should-not (string-search "Apples" (prin1-to-string (cdr out))))
+        (should (string-search "Red" wire))
+        (should (string-search "Green" wire))
+        (should-not (string-search "hidden password" wire))
+        (cond
+         ((null ranges) (should (string-search "Apples" wire)))
+         ((equal ranges '((6 8)))
+          (should (string-search "Ap" wire))
+          (should (string-search "es" wire))
+          (should-not (string-search "Apples" wire)))
+         (t (should-not (string-search "Ap" wire))))
+        (should (get-text-property 5 'secret))))))
+
+(ert-deftest emacsvox-speak-filters-preserve-open-settings ()
+  "The exit hook and manual save both respect edits in an open file."
+  (require 'emacsvox-test-speech)
+  (ert-with-temp-directory directory
+    (let* ((emacsvox-speak-filter-persistent-store
+            (expand-file-name ".filters" directory))
+           (emacsvox-speak-filter-table (make-hash-table))
+           (noninteractive nil)
+           (emacsvox-speak-filters-loaded-p nil)
+           (kill-emacs-hook nil)
+           (emacsvox-speak-messages t)
+           (emacsvox-last-message nil)
+           (file emacsvox-speak-filter-persistent-store)
+           (initial ";; Before\n;; After\n"))
+      (with-temp-file file (insert initial))
+      (emacsvox-speak-load-filter-settings)
+      (emacsvox-speak-set-persistent-filter "text-mode" '((0 6)))
+      (let ((editor (find-file-noselect file)))
+        (unwind-protect
+            (progn
+              (with-current-buffer editor
+                (goto-char (point-min))
+                (insert ";; Manual change\n"))
+              (let ((out (emacsvox-test--command-output
+                          'emacsvox-speak-persist-filter-settings)))
+                (when (display-graphic-p)
+                  (should (string-search "has unsaved edits" (car out)))
+                  (should-not (string-search "Manual change" (car out)))))
+              (run-hooks 'kill-emacs-hook)
+              (should (buffer-live-p editor))
+              (with-temp-buffer
+                (insert-file-contents file)
+                (should (equal (buffer-string) initial)))
+              (with-current-buffer editor
+                (should (buffer-modified-p))
+                (should (equal (buffer-string) (concat ";; Manual change\n" initial)))
+                (save-buffer)
+                (narrow-to-region 1 (pos-eol)))
+              (emacsvox-speak-persist-filter-settings)
+              (should (buffer-live-p editor))
+              (with-current-buffer editor
+                (should-not (buffer-modified-p))
+                (widen)
+                (should-not (string-search ";; After" (buffer-string)))
+                (should (equal (buffer-string)
+                               (with-temp-buffer
+                                 (insert-file-contents file)
+                                 (buffer-string)))))
+              (setq emacsvox-speak-filter-table (make-hash-table)
+                    emacsvox-speak-filters-loaded-p nil)
+              (emacsvox-speak-load-filter-settings)
+              (should (equal (gethash 'text-mode emacsvox-speak-filter-table)
+                             '((0 6)))))
+          (when (buffer-live-p editor)
+            (with-current-buffer editor
+              (set-buffer-modified-p nil)
+              (kill-buffer))))))))
 
 (provide 'emacsvox-speak-filters-tests)
 ;;; emacsvox-speak-filters-tests.el ends here

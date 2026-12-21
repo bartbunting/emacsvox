@@ -46,6 +46,10 @@
 
 (require 'emacsvox-preamble)
 
+(declare-function emacsvox-advice-completion--typed-text "emacsvox-advice-completion")
+(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
 ;;; Forward variable declarations:
 
 (defvar case-fold-search)
@@ -66,6 +70,29 @@
   "Holds filtertext info structure.")
 (make-variable-buffer-local 'emacsvox-filtertext-info)
 
+(defvar-local emacsvox-filtertext--source nil
+  "Buffer that supplied the original selection for this result.")
+
+(defvar-local emacsvox-filtertext--original-tick nil
+  "Character modification tick of the unfiltered result.")
+
+(defun emacsvox-filtertext--result-buffer ()
+  "Reuse only an untouched FilterText result for the current source."
+  (let* ((source (current-buffer))
+         (name (concat "filter-" (buffer-name)))
+         (buffer (get-buffer name)))
+    (if (and buffer
+             (with-current-buffer buffer
+               (and (eq major-mode 'emacsvox-filtertext-mode)
+                    (eq emacsvox-filtertext--source source)
+                    (not buffer-file-name)
+                    (not (buffer-modified-p))
+                    (not (buffer-narrowed-p))
+                    (equal emacsvox-filtertext--original-tick
+                           (buffer-chars-modified-tick)))))
+        buffer
+      (generate-new-buffer name))))
+
 (define-derived-mode emacsvox-filtertext-mode text-mode 
   "FilterText mode"
   "Major mode for FilterText interaction. \n\n
@@ -81,17 +108,25 @@
 (defun emacsvox-filtertext(start end)
   "Copy over text in region to special filtertext buffer to  filter text. "
   (interactive "r")
-  (let ((this (buffer-substring-no-properties start end))
-        (buffer (get-buffer-create
-                 (format "filter-%s" (buffer-name)))))
+  ;; The result is plain text with its own visibility.  Keep only the
+  ;; explicit speech marks that belong to the selected words.
+  (let ((this (emacsvox--text-for-insertion
+               (emacsvox-advice-completion--typed-text
+                (buffer-substring-no-properties start end)
+                (min start end) (max start end))))
+        (source (current-buffer))
+        (buffer (emacsvox-filtertext--result-buffer)))
     (save-current-buffer
       (set-buffer buffer)
       (setq case-fold-search t)
       (erase-buffer)
       (make-local-variable 'emacsvox-filtertext-info)
       (insert this)
+      (set-buffer-modified-p nil)
       (emacsvox-filtertext-mode)
-      (setq emacsvox-filtertext-info
+      (setq emacsvox-filtertext--source source
+            emacsvox-filtertext--original-tick (buffer-chars-modified-tick)
+            emacsvox-filtertext-info
             (emacsvox-filtertext-constructor :text this))
       (goto-char (point-min)))
     (switch-to-buffer buffer)
@@ -106,8 +141,14 @@
   (when emacsvox-filtertext-info
     (erase-buffer)
     (insert (emacsvox-filtertext-text emacsvox-filtertext-info))
-    (emacsvox-icon 'unmodified-object)
-    (message "Reverted filtered text.")))
+    (goto-char (point-min))
+    (unless buffer-file-name
+      (set-buffer-modified-p nil)
+      (setq emacsvox-filtertext--original-tick (buffer-chars-modified-tick)))
+    (let ((emacsvox-speak-messages nil))
+      (message "Reverted filtered text."))
+    (emacsvox-speak--present-physical-line
+     nil (list (emacsvox-aural-compatibility-icon 'unmodified-object)))))
 
 (provide 'emacsvox-filtertext)
 

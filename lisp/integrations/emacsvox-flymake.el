@@ -34,6 +34,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-messages)
 (require 'flymake)
 
 ;;;  Map Faces:
@@ -46,31 +47,21 @@
 
 ;;;  Interactive Commands:
 
-(cl-loop
- for target in
- '(flymake-goto-diagnostic
-   flymake-goto-next-error
-   flymake-goto-prev-error)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after an interactive Flymake navigation command."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'large-movement)
-         (emacsvox-speak-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-flymake--navigate (command original &rest arguments)
+  "Read the diagnostic displayed by COMMAND running ORIGINAL with ARGUMENTS."
+  (if (ems-interactive-p command)
+      (emacsvox--navigate-diagnostic
+       'flymake original arguments
+       (unless (eq command 'flymake-goto-diagnostic) 'flymake-diagnostic))
+    (apply original arguments)))
 
-(defun emacsvox--advice-flymake-proc-compile-after (&rest _)
-  "Cue completion after an interactive legacy Flymake compilation."
-  (when (ems-interactive-p 'flymake-proc-compile)
-    (emacsvox-icon 'task-done)))
+(dolist (command '(flymake-goto-diagnostic flymake-goto-next-error flymake-goto-prev-error))
+  (advice-add command :around (apply-partially #'emacsvox-flymake--navigate command)
+              '((name . emacsvox))))
 
-(with-eval-after-load 'flymake-proc
-  (advice-add 'flymake-proc-compile :after
-              #'emacsvox--advice-flymake-proc-compile-after))
+;; `flymake-proc-compile' calls `compile' interactively.  Its return
+;; only means that compilation started.  The compilation hooks report
+;; the launch and the eventual outcome.
 
 (provide 'emacsvox-flymake)
 

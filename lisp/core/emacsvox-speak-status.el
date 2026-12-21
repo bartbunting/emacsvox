@@ -43,6 +43,7 @@
 (defvar emacsvox-comint-autospeak)
 (defvar emacsvox-last-message)
 (defvar emacsvox--message-leading-icon)
+(defvar emacsvox--message-presenter)
 (defvar emacsvox-speak-messages)
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 (declare-function which-function "which-func" ())
@@ -69,7 +70,7 @@ speech library load independently during native compilation.")
     (format-mode-line frame-title-format (and plain 'default) window (current-buffer))))
 
 (defun emacsvox-speak--frame-title (frame)
-  "Return the current title of FRAME with protected fields masked."
+  "Return FRAME's visible title with redaction marks intact."
   (let* ((window (frame-selected-window frame))
          (buffer (window-buffer window))
          (automatic (and (display-graphic-p frame)
@@ -84,7 +85,7 @@ speech library load independently during native compilation.")
       ;; A frame title can itself mark the name.  Protect its other
       ;; copies in the mode line and the source label before submission.
       (when automatic (emacsvox-speak--remember-frame-title title))
-      (emacsvox-aural--feedback-copy (emacsvox-speak--format-status title t)))))
+      (emacsvox-aural--feedback-copy (emacsvox-speak--format-status title t) t))))
 
 (defsubst emacsvox-speak-frame-title ()
   "Speak Frame Title"
@@ -209,7 +210,7 @@ indicating the arrival  of new mail when displaying the mode line.")
     (let ((title (emacsvox-speak--frame-title frame)))
       (unless (or (string-empty-p title)
                   (and (not (frame-parameter frame 'explicit-name))
-                       (equal title (emacsvox-aural--feedback-buffer-name
+                       (equal title (emacsvox-aural--spoken-buffer-name
                                      (window-buffer (frame-selected-window frame))))))
         (let ((text (concat " " title " ")) (start 0))
           (while (< start (length text))
@@ -228,7 +229,7 @@ indicating the arrival  of new mail when displaying the mode line.")
   (line-number-at-pos nil t))
 
 (defun emacsvox-speak--hidden-function-source-p (name)
-  "Check the definition of NAME for hidden or masked components.
+  "Restore source marks to NAME and report any visually hidden parts.
 Providers such as Python can include an enclosing class even when the
 buffer is narrowed to a method.  Check those qualifiers from inside out."
   (save-restriction
@@ -236,6 +237,7 @@ buffer is narrowed to a method.  Check those qualifiers from inside out."
     (let* ((case-fold-search nil)
            (bounds (ignore-errors (bounds-of-thing-at-point 'defun)))
            (limit (cdr bounds))
+           (offset (1+ (length name)))
            (parts (if (derived-mode-p 'python-base-mode 'python-mode)
                       (reverse (split-string name "\\." t))
                     (list name))))
@@ -247,24 +249,30 @@ buffer is narrowed to a method.  Check those qualifiers from inside out."
                                           (search-forward part limit t)))
                            (re-search-backward symbol nil t)
                            (and (not bounds) (re-search-forward symbol nil t)))))
-           (setq limit nil)
+           (setq limit nil offset (- offset (length part) 1))
            (when found
              (goto-char (match-beginning 0))
-             (not (equal part
-                         (emacsvox-aural--feedback-copy
-                          (emacsvox-aural-source-substring (point) (match-end 0))))))))
+             (let ((source (emacsvox-aural--feedback-copy
+                            (emacsvox-aural-source-substring (point) (match-end 0)) t)))
+               (if (not (equal part source)) t
+                 (dolist (property '(emacsvox-aural--password-source personality))
+                   (pcase-dolist (`(,from ,to ,props) (object-intervals source))
+                     (when-let* ((value (plist-get props property)))
+                       (put-text-property (+ offset from) (+ offset to) property value name))))
+                 nil)))))
        parts))))
 
 (defun emacsvox-speak--function-name ()
-  "Return the current function name, `hidden' for a protected name, or nil.
+  "Return the current function name, `hidden' for a concealed name, or nil.
 Some `which-function' providers return plain text even when the source
 name is covered by an overlay.  Check the definition before quoting it."
   (require 'which-func)
   (save-excursion
     (save-match-data
       (when-let* ((name (which-function))
-                  ((stringp name)) ((not (string-empty-p name))))
-        (if (or (not (equal name (emacsvox-aural--feedback-copy name)))
+                  ((stringp name)) ((not (string-empty-p name)))
+                  (name (copy-sequence name)))
+        (if (or (not (equal name (emacsvox-aural--feedback-copy name t)))
                 (emacsvox-speak--hidden-function-source-p name))
             'hidden
           name)))))
@@ -370,8 +378,18 @@ name, or just the title or author as a separate field."
     text))
 
 (defun emacsvox-speak--status-field (form &optional literal)
-  "Protect FORM before changing case.  With LITERAL, FORM is text."
-  (downcase (emacsvox-aural--feedback-copy (emacsvox-speak--format-status form literal))))
+  "Lowercase visible FORM, keeping voices and redaction marks.
+With LITERAL, FORM is already text.  Emacs can drop properties when
+changing the case of a multibyte string, or change its length."
+  (let* ((text (emacsvox-aural--feedback-copy (emacsvox-speak--format-status form literal) t))
+         (runs (object-intervals text)))
+    (if (not runs) (downcase text)
+      (mapconcat
+       (pcase-lambda (`(,start ,end ,props))
+         (let ((part (downcase (substring-no-properties text start end))))
+           (when props (set-text-properties 0 (length part) props part))
+           part))
+       runs))))
 
 (defun emacsvox-speak--join-status-fields (&rest fields)
   "Separate populated FIELDS even when they share a voice."
@@ -395,12 +413,22 @@ name, or just the title or author as a separate field."
 (defconst emacsvox-speak--header-separator "[[:space:]|:–—]"
   "Boundary between the buffer name and other header fields.")
 
-(defun emacsvox-speak--header-name-pattern (name &optional protected)
-  "Match NAME as a complete header field, capturing its text in group one.
-A PROTECTED phrase can also end before a file extension."
-  (let ((separator emacsvox-speak--header-separator))
-    (concat "\\(?:\\`\\|" separator "\\)\\(" (regexp-quote name)
-            "\\)\\(?:\\'\\|" separator (when protected "\\|[.]") "\\)")))
+(defun emacsvox-speak--header-name-pattern (name &optional protected-name)
+  "Match NAME as a whole field, capturing its text in group one.
+For a marked phrase in PROTECTED-NAME also accept filename separators
+and extensions, or the outer stars and number of a special buffer."
+  (let* ((separator
+          (concat emacsvox-speak--header-separator
+                  ;; Denote uses these to separate the date, title,
+                  ;; keywords and signature. Leave public headers alone.
+                  (when protected-name "\\|[-_]\\|==\\|@@")))
+         (suffix (rx "*" (? "<" (+ digit) ">") string-end))
+         (special (and protected-name (string-prefix-p "*" protected-name)
+                       (string-match-p suffix protected-name))))
+    (concat "\\(?:\\`\\|" separator (when special "\\|\\`[*]")
+            "\\)\\(" (regexp-quote name) "\\)\\(?:\\'\\|" separator
+            (when protected-name "\\|[.]")
+            (when special (concat "\\|" suffix)) "\\)")))
 
 (defun emacsvox-speak--protected-title-fields (name header masked)
   "Separate protected fields of NAME from accompanying HEADER text.
@@ -467,8 +495,7 @@ the marked name and remaining detail, or nil without a whole field."
 The caller supplies the event and its cue, and owns interruption."
   (if header-line-format
       (emacsvox-speak--destination-header (emacsvox-speak--formatted-header))
-    (propertize (emacsvox-aural--feedback-buffer-name)
-                'personality 'voice-lighten-medium
+    (propertize (emacsvox-aural--spoken-buffer-name nil 'voice-lighten-medium)
                 emacsvox-aural-object-property 'destination-buffer)))
 
 (defun emacsvox-speak--destination (icon &optional all)
@@ -491,6 +518,32 @@ the sound before the server starts it.  A nil ICON reviews unchanged status."
                (emacsvox-speak--destination-text))))
         (when icon (emacsvox-icon icon))
         (emacsvox-speak-mode-line)))))
+
+(defun emacsvox-speak--file-visit (module visit misses destination)
+  "Report an interactive file search for MODULE and return the result of VISIT.
+MISSES lists the messages returned by a failed search.  Otherwise call
+DESTINATION with the result to find the window to announce, if any."
+  (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+         (result
+          (let ((emacsvox--message-presenter
+                 (lambda (args value)
+                   (or (member value misses)
+                       (and outer (funcall outer args value))))))
+            (funcall visit))))
+    (if (member result misses)
+        (emacsvox-aural-submit
+         result :module module :occasion 'state-change
+         :facts '(:events (operation-failed)) :interruption-policy 'lane)
+      (when-let* ((window (funcall destination result))
+                  ((window-live-p window)))
+        (with-selected-window window
+          (tts-stop 'all)
+          (emacsvox-aural-submit
+           (emacsvox-speak--destination-text)
+           :module module :occasion 'navigation :facts '(:events (focus-entered))
+           :compatibility-actions (list (emacsvox-aural-compatibility-icon 'open-object))
+           :interruption-policy 'none))))
+    result))
 
 (defun emacsvox-speak--window-destination (icon &optional split)
   "Announce the selected window and its usual status with ICON.
@@ -584,8 +637,7 @@ Interactive prefix arg speaks buffer info."
              emacsvox-speak--window-context
              autospeak
              dir-info
-             (propertize (emacsvox-aural--feedback-buffer-name) 'personality
-                         'voice-lighten-medium)
+             (emacsvox-aural--spoken-buffer-name nil 'voice-lighten-medium)
              (string-trim (emacsvox-get-current-percentage-verbosely))
              (when window-count
                (propertize window-count 'personality 'voice-smoothen))
@@ -616,7 +668,7 @@ Interactive prefix arg speaks buffer info."
 (defun emacsvox-speak-current-buffer-name ()
   "Speak name of current buffer."
   (tts-with-punctuations 'all
-    (tts-speak (emacsvox-aural--feedback-buffer-name))))
+    (tts-speak (emacsvox-aural--spoken-buffer-name))))
 
 (defconst ems--vol-cmd
   (when emacsvox-wpctl "wpctl get-volume @DEFAULT_AUDIO_SINK@")
@@ -694,7 +746,7 @@ Keep the header's protection on every matching field."
               (cl-loop for (from to props) in (object-intervals name)
                        thereis (and (plist-get props 'emacsvox-aural--password-source)
                                     (equal field (substring name from to))))))
-         (pattern (if phrase (emacsvox-speak--header-name-pattern field t)
+         (pattern (if phrase (emacsvox-speak--header-name-pattern field name)
                     (concat "\\(?:\\`\\|[|:–—][ \t]*\\)\\(" (regexp-quote field)
                             "\\)\\(?:[ \t]*[|:–—]\\|\\'\\)")))
          (pos 0) parts)
@@ -730,7 +782,8 @@ Keep the header's protection on every matching field."
   "Separate the name, remaining detail and matching label in HEADER.
 Only a field shown in this title can replace its mask from PRIOR."
   (let* ((name (buffer-name))
-         (base (if (equal name prior) prior name))
+         ;; Keep marks on the buffer name independent of a title's lifetime.
+         (base (if (equal name prior) prior (substring-no-properties name)))
          (case-fold-search nil)
          (pattern (emacsvox-speak--header-name-pattern name))
          (trim (concat emacsvox-speak--header-separator "+"))
@@ -754,18 +807,30 @@ Only a field shown in this title can replace its mask from PRIOR."
            (source (or (car fields) label base)))
       (list source (or (cdr fields) rest) label))))
 
+(defvar-local emacsvox-speak--direct-name nil
+  "Last buffer name with masks supplied directly by its text properties.")
+
+(defun emacsvox-speak--name-masks (name)
+  "Return a copy of NAME carrying just its explicit masks, or nil."
+  (when (or (text-properties-at 0 name) (next-property-change 0 name))
+    (let ((masked (emacsvox-speak--name-with-title-masks name)))
+      (when (text-property-not-all 0 (length name) 'emacsvox-aural--password-source nil masked)
+        masked))))
+
 (defun emacsvox-speak--remember-name (source)
-  "Combine the header's SOURCE with the frame masks and return its speech copy."
-  (when (equal source emacsvox-speak--frame-name)
-    (setq source (copy-sequence source))
-    (pcase-dolist (`(,from ,to ,props) (object-intervals emacsvox-speak--frame-name))
-      (when props (add-text-properties from to props source))))
+  "Combine the header's SOURCE with masks from the buffer name and frame."
+  (setq emacsvox-speak--direct-name (emacsvox-speak--name-masks (buffer-name)))
+  (dolist (masks (list emacsvox-speak--frame-name emacsvox-speak--direct-name))
+    (when (equal source masks)
+      (setq source (copy-sequence source))
+      (pcase-dolist (`(,from ,to ,props) (object-intervals masks))
+        (when props (add-text-properties from to props source)))))
   (let ((title (emacsvox-aural--feedback-copy source)))
     (setq emacsvox-aural--protected-source-name
           (unless (equal title (buffer-name))
             (cons (emacsvox-speak--name-with-title-masks source)
                   (substring-no-properties title))))
-    title))
+    (emacsvox-aural--feedback-copy source t)))
 
 (defun emacsvox-speak--remember-frame-title (title)
   "Update only the name fields protected by the frame TITLE."
@@ -787,7 +852,7 @@ Only a field shown in this title can replace its mask from PRIOR."
   "Put the buffer name before HEADER once and remember its protection."
   (pcase-let* ((`(,source ,rest ,label)
                 (emacsvox-speak--title-parts header emacsvox-speak--header-name))
-               (detail (string-trim (emacsvox-aural--feedback-copy rest)))
+               (detail (string-trim (emacsvox-aural--feedback-copy rest t)))
                (title (emacsvox-speak--remember-name source)))
     (setq emacsvox-speak--header-name (emacsvox-speak--name-with-title-masks source))
     (unless (string-empty-p detail)
@@ -796,7 +861,8 @@ Only a field shown in this title can replace its mask from PRIOR."
                          'destination-header detail)
       (unless (get-text-property 0 'auditory-icon detail)
         (put-text-property 0 1 'auditory-icon 'item detail)))
-    (unless label (setq title (propertize title 'personality 'voice-lighten-medium)))
+    (setq title (emacsvox-aural--voice-buffer-name
+                 title (unless label 'voice-lighten-medium)))
     (concat
      (propertize (if (or (string-empty-p title) (string-empty-p detail))
                      title (concat title " "))
@@ -833,6 +899,12 @@ Only a field shown in this title can replace its mask from PRIOR."
 (defun emacsvox-speak--prepare-source-name (name)
   "Protect NAME even if the first command reads text before either title.
 Check literal fields here.  Read dynamic titles only during review."
+  (unless (equal-including-properties emacsvox-speak--direct-name
+                                      (emacsvox-speak--name-masks name))
+    (emacsvox-speak--remember-name
+     (if (equal name emacsvox-speak--header-name)
+         emacsvox-speak--header-name
+       (substring-no-properties name))))
   (when (and header-line-format
              (not (and (equal name (car emacsvox-speak--checked-header))
                        (equal-including-properties header-line-format
@@ -879,7 +951,7 @@ With separate speakers the sounds stay on the main speaker."
 (defun emacsvox-speak--brief-buffer-status ()
   "Return the protected buffer name and the configured short time."
   (emacsvox-speak--join-status-fields
-   (propertize (emacsvox-aural--feedback-buffer-name) 'personality 'voice-smoothen)
+   (emacsvox-aural--spoken-buffer-name nil 'voice-smoothen)
    (string-trim (format-time-string emacsvox-speak-time-brief-format))))
 
 (defun emacsvox-speak-header-line ()
@@ -904,7 +976,7 @@ When you check an empty header, report the buffer name and time."
                 (tts-speak (emacsvox-speak--with-window-position destination)))
             (emacsvox-speak--notify-header
              (if (and (called-interactively-p 'any)
-                      (string-blank-p (emacsvox-aural--feedback-copy header)))
+                      (string-blank-p (emacsvox-aural--feedback-copy header t)))
                  (emacsvox-speak--brief-buffer-status)
                header)
              (append (when cue (list cue))

@@ -729,8 +729,17 @@ plans when adding explanation evidence; never alter retained source plans."
             (let* ((policy (and plan (plist-get (emacsvox-aural-concrete-plan-context plan) :emoji-policy)))
                    (result (emacsvox-emoji--prepare (substring text position end) policy))
                    (output (plist-get result :text))
+                   ;; Naming evidence is shared by every run of the object.
+                   ;; Exclude a marked emoji and its expanded name together.
+                   (replacements
+                    (cl-remove-if
+                     (lambda (entry)
+                       (text-property-not-all
+                        (plist-get entry :output-start) (plist-get entry :output-end)
+                        'emacsvox-aural--password-source nil output))
+                     (plist-get result :replacements)))
                    (offset 0) (copies (make-hash-table :test #'eq)))
-              (when (or (plist-get result :replacements) (plist-get result :diagnostics))
+              (when (or replacements (plist-get result :diagnostics))
                 (while (< offset (length output))
                   (let* ((original (get-text-property offset emacsvox-aural-concrete-plan-property output))
                          (limit (next-single-property-change offset emacsvox-aural-concrete-plan-property
@@ -741,7 +750,7 @@ plans when adding explanation evidence; never alter retained source plans."
                                         (setf (emacsvox-aural-concrete-plan-context copy)
                                               (plist-put (copy-tree (emacsvox-aural-concrete-plan-context original))
                                                          :emoji-naming
-                                                         (list :replacements (plist-get result :replacements)
+                                                         (list :replacements replacements
                                                                :diagnostics (plist-get result :diagnostics))))
                                         (puthash original copy copies)))))
                         (put-text-property offset limit emacsvox-aural-concrete-plan-property copy output)))

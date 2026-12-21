@@ -365,9 +365,9 @@
          (wire (nth 3 out)))
     (should (equal (cadr out) '("PrivateName")))
     (should (string-match "Marked" wire))
-    (should (string-match "hidden password" wire (match-end 0)))
+    (should (string-match "PrivateName" wire (match-end 0)))
     (should (string-match "blue" wire (match-end 0)))
-    (should-not (string-search "PrivateName" wire))))
+    (should-not (string-search "PrivateName" (prin1-to-string (nth 2 out))))))
 
 (ert-deftest emacsvox-ivy-graphical-private-buffer-name ()
   "Protect the buffer default, spoken selection, displayed list and inserted name."
@@ -433,8 +433,7 @@
                                   (split-string (buffer-string) "\n"))))
                 (let ((spoken (apply #'concat (nreverse packets))))
                   (should (string-match-p "[0-9]+ of [0-9]+" spoken))
-                  (should-not (string-search "ebraPrivate" spoken))
-                  (should (string-search "hidden password: Writer" spoken))
+                  (should (string-search "ZebraPrivate: Writer" spoken))
                   (when (eq action 'review) (should (string-search "Public item" spoken)))
                   (when (eq action 'marked) (should (string-search "Check " spoken))))
                 (should-not (string-search "ebraPrivate"
@@ -513,7 +512,8 @@
                       (should (string-search "StartSampleF" reviewed))
                       (should-not (string-search "hidden" spoken)))
                   (should (stringp reviewed))
-                  (dolist (trace (list spoken reviewed
+                  (unless (eq kind 'covered) (should (string-search "StartSample" spoken)))
+                  (dolist (trace (list reviewed
                                        (prin1-to-string emacsvox-aural-presentation-history)))
                     (should-not (string-match-p "Start\\|Field\\|Frost" trace))))))))
       (delete-process tts-speaker-process))))
@@ -591,7 +591,8 @@
                   (should (string-search expected spoken)))
                 (if (eq source 'plain)
                     (should (string-search expected spoken))
-                  (dolist (trace (list spoken reviewed
+                  (should (string-search "Private" spoken))
+                  (dolist (trace (list reviewed
                                        (prin1-to-string emacsvox-aural-presentation-history)))
                     (should-not (string-search "Private" trace))
                     (when (memq source '(field overlay))

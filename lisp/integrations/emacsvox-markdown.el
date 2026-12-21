@@ -243,6 +243,26 @@ For LINE reading, identify a Setext underline without repeating its title."
             (get-text-property start emacsvox-aural-facts-property text) entry)
            text)
           (setq start next)))))
+  ;; A tree can announce entry, depth or exit before the label.
+  ;; Only the label can carry Markdown fields.  Give each indicator
+  ;; its own object so its actions and the label's rules all run.
+  (when (and (> (length text) 0)
+             (eq (plist-get (get-text-property 0 emacsvox-aural-facts-property text)
+                            :role)
+                 'tree-indicator))
+    (setq text (copy-sequence text))
+    (let ((pos 0))
+      (while (< pos (length text))
+        (let ((local (get-text-property pos emacsvox-aural-facts-property text))
+              (end (next-single-property-change
+                    pos emacsvox-aural-facts-property text (length text))))
+          (if (eq (plist-get local :role) 'tree-indicator)
+              (put-text-property pos end emacsvox-aural-object-property
+                                 (list 'tree-indicator pos) text)
+            (put-text-property pos end emacsvox-aural-facts-property
+                               (emacsvox-aural-merge-facts facts local) text))
+          (setq pos end))))
+    (setq facts nil))
   (let ((emacsvox-aural-submission-facts facts))
     (emacsvox-aural-submit
      text :facts facts :module 'markdown :occasion occasion :context context
@@ -733,12 +753,16 @@ FOOTNOTE distinguishes note text from a URL with an optional title."
   "Read CODE literally, using the presentation rules for whole fences.
 ARG restricts the source range as for `emacsvox-speak-line'."
   (let ((facts (emacsvox-markdown--code-facts code 'focus-entered (unless arg 'line))))
-    (cond
-     ((or arg (not emacsvox-markdown-reading-mode) (eq (car code) 'body))
-      (emacsvox-markdown--present-current-line facts 'navigation arg))
-     ((and (eq (car code) 'opening) (cdr code))
-      (emacsvox-markdown--submit-text (cdr code) facts 'navigation))
-     (t (emacsvox-markdown--submit-actions facts 'navigation)))))
+    (if (or arg (not emacsvox-markdown-reading-mode) (eq (car code) 'body))
+        (emacsvox-markdown--present-current-line facts 'navigation arg)
+      ;; Reading mode omits the fence itself.  Give its actions a span
+      ;; after an exit announcement even if the fence has no label.
+      (let* ((language (and (eq (car code) 'opening) (cdr code)))
+             (exit (emacsvox-text-tree--document-line
+                    (or language " ") (pos-bol) (pos-eol))))
+        (if (or exit language)
+            (emacsvox-markdown--submit-text (or exit language) facts 'navigation)
+          (emacsvox-markdown--submit-actions facts 'navigation))))))
 
 (defun emacsvox--advice-markdown-speak-line-around (original &rest arguments)
   "Present a Markdown line natively or call ORIGINAL with ARGUMENTS elsewhere.
@@ -829,7 +853,7 @@ STEP gives the direction, or nil for a direct return to the heading."
   ;; Expand password masks before a string of stars can become emphasis.
   (emacsvox-markdown--table-plain-text
    (emacsvox-aural--describe-passwords
-    (emacsvox-aural-source-substring start end))))
+    (emacsvox-aural-source-substring start end) t)))
 
 (defun emacsvox-markdown--link-target (link label-start)
   "Read the source destination of an unlabeled LINK with optional LABEL-START."
@@ -1015,7 +1039,7 @@ change in the list must leave the source document alone."
 (defun emacsvox-markdown--label-source (start end)
   "Keep the spelling and speech mask for a label from START to END.
 The speech copy can already contain stars in place of protected letters."
-  (cons (buffer-substring start end) (emacsvox-aural-source-substring start end)))
+  (cons (buffer-substring start end) (emacsvox-aural--source-masks start end)))
 
 (defun emacsvox-markdown--restore-label (start source)
   "Restore explicit voices and masks on a copy of SOURCE at START.
@@ -1328,7 +1352,7 @@ A custom handler can follow the section without calling this function."
       ;; A custom handler can work in a buffer it never displays.
       (with-current-buffer (window-buffer)
         (let ((name (unless (eq source (current-buffer))
-                      (emacsvox-aural--feedback-buffer-name))))
+                      (emacsvox-aural--spoken-buffer-name))))
           (cond
            ((eq emacsvox-markdown--following-link 'section-skipped)
             (emacsvox-markdown--submit-text
@@ -1365,7 +1389,7 @@ A custom handler can follow the section without calling this function."
   "Read the first reference BUTTON and its line number as one destination."
   (let ((line (emacsvox-aural--feedback-copy
                (emacsvox-aural-source-substring (line-beginning-position)
-                                                (line-end-position)))))
+                                                (line-end-position)) t)))
     ;; The movement cue already identifies the selected button.
     (remove-text-properties 0 (length line) '(auditory-icon nil) line)
     (put-text-property 0 (length line) emacsvox-aural-object-property
@@ -1657,7 +1681,7 @@ ADDED distinguishes a new checkbox from a change to an existing one."
               (remove-text-properties 0 (length label) '(auditory-icon nil) label)))
           (when (and emacsvox-markdown-reading-mode (not (emacsvox-markdown--code-at-point)))
             (setq item (emacsvox-markdown--table-plain-text
-                        (emacsvox-aural--describe-passwords item))))
+                        (emacsvox-aural--describe-passwords item t))))
           (emacsvox-markdown--submit-text
            (string-trim-right (concat label " " item)) facts 'state-change nil '(button)))))))
 

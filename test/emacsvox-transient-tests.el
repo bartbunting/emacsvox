@@ -985,6 +985,30 @@
   ["Options" ("-n" "Dry run" "--dry-run")]
   ["Actions" ("a" "Test action" ignore)])
 
+(ert-deftest emacsvox-transient-quit-keeps-marked-name-live-only ()
+  "Read the visible name on return without retaining a marked word."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (rename-buffer "Audit Indigo.md" t)
+      (text-mode)
+      (setq-local header-line-format
+                  (concat "Audit " (propertize "Indigo" 'secret t)))
+      (local-set-key (kbd "<f8>") #'emacsvox-test--feedback-menu)
+      (let* ((transient-show-menu 0)
+             (out (emacsvox-test--command-output
+                   (lambda () (interactive) (execute-kbd-macro (kbd "<f8> C-q")))))
+             (wire (car out)))
+        (should-not transient--prefix)
+        (should (string-search "Audit Indigo.md" wire))
+        (should (string-search "text" wire))
+        (should (string-search "/close-object." wire))
+        (should (string-search "Audit " (nth 2 out)))
+        (dolist (record (cddr out))
+          (should-not (string-search "Indigo" record)))))))
+
 (ert-deftest emacsvox-transient-by-movement-keeps-navigation-and-cues ()
   "Section speech omits items; item speech omits sections in every style."
   (skip-unless (display-graphic-p))

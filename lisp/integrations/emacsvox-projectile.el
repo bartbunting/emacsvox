@@ -38,12 +38,15 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(defvar emacsvox-aural-submission-module)
+
 ;;;  Emacsvox Helpers:
 
 (defun emacsvox-projectile-file-action ()
   "speak for file open actions."
-  (emacsvox-icon 'open-object)
-  (emacsvox-speak-mode-line))
+  (let ((emacsvox-aural-submission-module 'projectile))
+    (emacsvox-speak--destination 'open-object 'all)))
 
 ;;;  Speech-enable Interactive Commands:
 
@@ -52,9 +55,9 @@
 (setq emacsvox-projectile--advice nil)
 
 (defun emacsvox--advice-projectile-vc-after (&rest _)
-  "speak."
+  "Read the version control view opened by Projectile."
   (when (ems-interactive-p 'projectile-vc)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
+    (emacsvox-projectile-file-action)))
 
 (push '(projectile-vc :after emacsvox--advice-projectile-vc-after)
       emacsvox-projectile--advice)
@@ -72,19 +75,38 @@
       (push (list target :after advice-function)
             emacsvox-projectile--advice))))
 
-(defun emacsvox-projectile--task-feedback ()
-  "Speak after completing a Projectile task."
-  (emacsvox-icon 'task-done)
-  (emacsvox-speak-line))
+(defvar projectile-known-projects)
 
-(emacsvox-projectile--register-after-group
- '(projectile-ag projectile-cleanup-known-projects
-   projectile-clear-known-projects projectile-compile-project
-   projectile-run-async-shell-command-in-root
-   projectile-run-command-in-root projectile-run-project
-   projectile-run-shell-command-in-root projectile-test-project
-   projectile-ibuffer)
- #'emacsvox-projectile--task-feedback)
+(defun emacsvox-projectile--remove-projects (original &rest arguments)
+  "Cue projects removed by ORIGINAL with ARGUMENTS.
+Projectile merges the on-disk list during cleanup, so check which
+entries disappeared even when the total stayed the same."
+  (let* ((command ems--interactive-fn-name)
+         (before (and (memq command '(projectile-clear-known-projects
+                                      projectile-cleanup-known-projects))
+                      (ems-interactive-p command)
+                      (copy-sequence projectile-known-projects))))
+    (prog1 (apply original arguments)
+      (when (and before (not (equal before projectile-known-projects))
+                 (seq-difference before projectile-known-projects))
+        (emacsvox-icon 'task-done)))))
+
+(dolist (target '(projectile-cleanup-known-projects projectile-clear-known-projects))
+  (push (list target :around #'emacsvox-projectile--remove-projects)
+        emacsvox-projectile--advice))
+
+;; Builds and searches report their own outcome when the process exits.
+;; Commands run at the project root supply their own feedback too.
+(defun emacsvox--advice-projectile-ibuffer-after (&rest _)
+  "Read the selected row in the project's buffer list."
+  (when (and (ems-interactive-p 'projectile-ibuffer)
+             (derived-mode-p 'ibuffer-mode))
+    (emacsvox-icon 'task-done)
+    (emacsvox-speak-line)))
+
+(push '(projectile-ibuffer :after emacsvox--advice-projectile-ibuffer-after)
+      emacsvox-projectile--advice)
+
 (add-hook 'projectile-find-file-hook 'emacsvox-projectile-file-action)
 
 (defun emacsvox--advice-projectile-edit-dir-locals-after (&rest _)

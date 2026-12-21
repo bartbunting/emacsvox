@@ -420,8 +420,9 @@ When SUPERSEDED, the replacement's guarded stop retires the private preview."
                  ('pause (tts--protocol-silence (cadr step)))
                  ('action (emacsvox-aural-queue-concrete-action (cadr step) (caddr step)))))
              (tts--protocol-dispatch-tracked
-              (lambda (_id status)
-                (emacsvox-aural-replay--receive operation ticket (list :status status))))))))
+              (omnivox--preview-bind-origin
+               (lambda (_id status)
+                 (emacsvox-aural-replay--receive operation ticket (list :status status)))))))))
     (unless identifier (error "Recorded cues could not be submitted"))
     (setf (emacsvox-aural-replay--operation-observer operation) observer
           (emacsvox-aural-replay--operation-dispatch operation) identifier
@@ -431,14 +432,15 @@ When SUPERSEDED, the replacement's guarded stop retires the private preview."
     (setf (emacsvox-aural-replay--operation-timer operation)
           (run-at-time
            60 nil
-           (lambda ()
-             (when (eq ticket (emacsvox-aural-replay--operation-pending operation))
-               (let ((current (emacsvox-aural-replay--current-p operation))
-                     (guard (emacsvox-aural-replay--operation-guard operation)))
-                 (emacsvox-aural-replay--receive operation ticket
-                                                 '(:status failed :message "Recorded cue playback timed out"))
-                 (when (and current guard (tts-queue--guard-valid-p guard))
-                   (tts--interrupt-process process)))))))))
+           (omnivox--preview-bind-origin
+            (lambda ()
+              (when (eq ticket (emacsvox-aural-replay--operation-pending operation))
+                (let ((current (emacsvox-aural-replay--current-p operation))
+                      (guard (emacsvox-aural-replay--operation-guard operation)))
+                  (emacsvox-aural-replay--receive operation ticket
+                                                  '(:status failed :message "Recorded cue playback timed out"))
+                  (when (and current guard (tts-queue--guard-valid-p guard))
+                    (tts--interrupt-process process))))))))))
 
 (defun emacsvox-aural-replay--drive (operation)
   "Advance OPERATION with one owned speech or cue stage outstanding."

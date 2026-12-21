@@ -1424,7 +1424,7 @@ Org's echo-area version drops source properties and truncates at the frame edge.
                        "\\[[0-9]+%\\]\\|\\[[0-9]+/[0-9]+\\]" "" heading)))
                     parents))))
         (emacsvox-aural--feedback-copy
-         (org-format-outline-path parents most-positive-fixnum name ", "))))))
+         (org-format-outline-path parents most-positive-fixnum name ", ") t)))))
 
 (defun emacsvox-org--agenda-row (moved &optional cue outline)
   "Read the current row with its identity.  A real move can add CUE and OUTLINE."
@@ -2387,7 +2387,7 @@ FALLBACK is used when neither provides useful content."
       (beginning-of-line)
       (when (looking-at org-list-full-item-re)
         (pcase (match-string-no-properties 3)
-          ("[X]" 'checked)
+          ((or "[X]" "[x]") 'checked)
           ("[ ]" 'unchecked)
           ("[-]" 'partial)
           (_ 'absent))))))
@@ -2413,17 +2413,21 @@ FALLBACK is used when neither provides useful content."
                  (emacsvox-aural-source-substring body (line-end-position))
                  (ems--display-props-get)))))))
 
-(defun emacsvox-org--present-checkbox (before state radio)
-  "Describe a checkbox or RADIO choice that went from BEFORE to STATE."
+(defun emacsvox-org--present-checkbox (before state radio &optional module)
+  "Describe a checkbox or RADIO choice that went from BEFORE to STATE.
+MODULE identifies the list integration, defaulting to Org."
   (let* ((changed (not (eq before state)))
          (action (if radio 'radio-button-toggled 'checkbox-toggled)))
-    (emacsvox-org--submit-text
+    (emacsvox-aural-submit
      (if (and (eq state 'absent) (not changed)) "No checkbox"
        (emacsvox-org--checkbox-text state))
-     (append (emacsvox-org--feedback-facts
-              'org-item (and changed 'state-changed) (and changed action))
-             (list :org-checkbox-state state))
-     (if changed 'state-change 'inspection) (and changed 'button))))
+     :module (or module 'org)
+     :facts (append (emacsvox-org--feedback-facts
+                     'org-item (and changed 'state-changed) (and changed action))
+                    (list :org-checkbox-state state))
+     :occasion (if changed 'state-change 'inspection)
+     :compatibility-actions
+     (when changed (list (emacsvox-aural-compatibility-icon 'button))))))
 
 (defun emacsvox-org--checkbox-selection ()
   "Return the items targeted by a region or heading checkbox command."
@@ -2609,7 +2613,15 @@ FALLBACK is used when neither provides useful content."
   (let* ((base (buffer-base-buffer))
          (no-save (org-capture-get :no-save 'local))
          (emacsvox-org--capture-visit (make-marker))
-         (stored (apply original arguments)))
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (stored
+          (let ((emacsvox--message-presenter
+                 (lambda (args result)
+                   (or (and (eq (current-buffer) base)
+                            (equal (car args) "Saving file %s...")
+                            (equal (cadr args) buffer-file-name))
+                       (and outer (funcall outer args result))))))
+            (apply original arguments))))
     (when (and stored (not org-note-abort))
       ;; Org saves a newly opened target before closing it even with :no-save.
       (let* ((pending (and no-save (buffer-live-p base) (buffer-modified-p base)))
@@ -3526,7 +3538,7 @@ while Org owns the single `open-object' cue confirming the transition."
         (widen)
         (goto-char marker)
         (let ((parent (and (org-up-heading-safe) (emacsvox-org--line-content)))
-              (file (emacsvox-aural--feedback-buffer-name)))
+              (file (emacsvox-aural--spoken-buffer-name)))
           (cond
            ((or (not parent) (string-blank-p parent)) file)
            ((eq source (current-buffer)) parent)

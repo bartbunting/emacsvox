@@ -510,7 +510,8 @@
           (should (string-search "Green" (car out)))
           (should (string-search "Red" (car out)))
           (should-not (string-search "Pears" (car out)))
-          (dolist (record (cons (car out) (cddr out)))
+          (should (string-search "Apples" (car out)))
+          (dolist (record (cdr out))
             (should-not (string-search "Apples" (format "%s" record)))))))))
 
 (ert-deftest emacsvox-overlay-transfer-keeps-the-underlying-properties ()

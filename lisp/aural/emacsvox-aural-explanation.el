@@ -138,15 +138,15 @@ plan at point always supplies its actual occasion as the initial default."
          (facts
           (if plan
               (copy-tree (emacsvox-aural-concrete-plan-facts plan))
-            (copy-tree (emacsvox-aural-facts-at-point))))
+            (emacsvox-aural-inspection--example-facts
+             (copy-tree (emacsvox-aural-facts-at-point)))))
          (_content
           (unless (plist-member facts :content)
             (setq facts (plist-put facts :content
                                    (or (and plan
                                             (emacsvox-aural-concrete-content-text
                                              (emacsvox-aural-concrete-plan-content plan)))
-                                     (buffer-substring-no-properties
-                                      (line-beginning-position) (line-end-position)))))))
+                                     (emacsvox-aural-inspection--example-text))))))
          (_voice
           (when (and (not plan) (not (plist-get context :legacy-personality)))
             (when-let* ((voice (cl-loop for face in (plist-get context :legacy-faces)

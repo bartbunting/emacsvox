@@ -374,12 +374,12 @@
              (should (= old (mark t)))
              (unless (eq case 'regexp) (should (= (point) comint-last-input-end)))
              (should (< (string-search "large-movement" wire) (string-search "Bananas" wire)))
-             (unless (eq case 'protected) (should (string-search "Apples" wire)))
+             (should (string-search "Apples" wire))
              (dolist (record (list wire history diagnostics))
                (dolist (word '("Test $" "Draft" "Previous command"))
-                 (should-not (string-search word record)))
-               (when (eq case 'protected)
-                 (should-not (string-search "Apples" record))))
+                 (should-not (string-search word record))))
+             (when (eq case 'protected)
+               (emacsvox-test--check-live-only (list wire plans history diagnostics) "Apples"))
              (should plans)
              (dolist (plan plans)
                (should (eq 'shell (plist-get (emacsvox-aural-concrete-plan-context plan)
@@ -652,9 +652,8 @@
            (should (equal kill-ring '("Pears\n" "Apples\n" "old")))
            (should (string-search "Output cleared" wire))
            (should-not (string-search "Pears" wire))
-           (let ((review (car (emacsvox-test--command-output 'emacsvox-speak-current-kill))))
-             (should-not (string-search "Pears" review))
-             (should (string-search "hidden password" review)))))))))
+           (emacsvox-test--check-live-only
+            (emacsvox-test--command-output 'emacsvox-speak-current-kill) "Pears")))))))
 
 (ert-deftest emacsvox-comint-clear-output-reports-one-change ()
   "Deleting output must not turn a successful change into a speech error."
@@ -713,8 +712,7 @@
                        (should-not (string-search "Draft" wire)))
                ('second (should (string-search "Next" wire))
                         (should-not (string-search "Draft" wire)))
-               ('secret (dolist (record (list wire history log))
-                          (should-not (string-search "raf" record)))))
+               ('secret (emacsvox-test--check-live-only (list wire plans history log) "raf")))
              (should (= 1 (length plans)))
              (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
                (should (eq 'accumulate (plist-get facts :command-operation)))
@@ -1655,8 +1653,9 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                    (should (string-suffix-p "echo Public" (buffer-string)))
                    (pcase-let ((`(,wire ,_ ,history ,log)
                                 (emacsvox-test--command-output (key-binding (kbd "M-n")))))
-                     (unless (eq kind 'voice)
-                       (should-not (string-search "Blue" wire)))
+                     (if (eq kind 'mute)
+                         (should-not (string-search "Blue" wire))
+                       (should (string-search "Blue" wire)))
                      (unless (memq kind '(mute voice))
                        (dolist (record (list history log))
                          (should-not (string-search "Blue" record))))))
@@ -1668,9 +1667,7 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                     (should (eq 'voice-animate (get-text-property start 'personality)))
                     (should (string-search "Blue" wire)))
                    ('mute (should-not (string-search "Blue" wire)))
-                   (_ (dolist (record (list wire history log))
-                        (should-not (string-search "Blue" record)))
-                      (should (string-search "hidden password" wire)))))
+                   (_ (emacsvox-test--check-live-only (list wire nil history log) "Blue"))))
                (insert-and-inherit "More")
                (should-not (get-text-property (1- (point)) 'emacsvox-aural--password-source))
                (should-not (get-text-property (1- (point)) 'personality))))))))))
@@ -1774,8 +1771,7 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                         (string-search "Second" wire)
                         (string-search "Third" wire)))
              (should-not (string-match-p "Test \\|Unfinished\\|History item\\|Old output" wire))
-             (dolist (record (list wire history log))
-               (should-not (string-search "Private" record))))
+             (emacsvox-test--check-live-only (list wire plans history log) "Private"))
            (setq last-command (key-binding (kbd (car keys))))
            (pcase-let ((`(,wire ,plans . ,_)
                         (emacsvox-test--command-output (key-binding (kbd (cadr keys))))))
@@ -1901,7 +1897,7 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
            (should (string-search "yank-object" wire))))))))
 
 (ert-deftest emacsvox-comint-argument-preserves-protection-and-skips-false-paste ()
-  "Do not reveal protected arguments or play Paste for a missing argument."
+  "Do not log protected arguments or play Paste for a missing argument."
   (dolist (index '(-1 5))
     (emacsvox-test--with-comint-output
      'shell-mode "Apples\nTest $ "
@@ -1911,12 +1907,14 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
          (ring-insert comint-input-ring (concat "echo " (propertize "Private" 'secret ?*)))
          (pcase-let ((`(,wire ,_ ,history ,log)
                       (emacsvox-test--command-output (key-binding (kbd "C-c .")) index)))
-           (dolist (record (list wire history log))
+           (dolist (record (list history log))
              (should-not (string-search "Private" record)))
            (if (< index 0)
                (progn
                  (should (string-suffix-p "Draft text Private" (buffer-string)))
+                 (should (string-search "Private" wire))
                  (should (string-search "yank-object" wire)))
+             (should-not (string-search "Private" wire))
              (should (string-search "No such argument" wire))
              (should-not (string-search "yank-object" wire)))))))))
 
@@ -1950,8 +1948,9 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                        (should (string-search "Draft" wire))
                        (should-not (string-search "text" wire)))
                    (should (string-search "text" wire))
-                   (dolist (record (list wire log history))
-                     (should-not (string-search "Draft" record))))
+                   (if (eq case 'secret)
+                       (emacsvox-test--check-live-only (list wire plans history log) "Draft")
+                     (should-not (string-search "Draft" wire))))
                  (should (= (length plans) 1))
                  (let ((facts (emacsvox-aural-concrete-plan-facts (car plans))))
                    (should (eq 'command-input (plist-get facts :role)))
@@ -2035,7 +2034,7 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                       ("M-2 C-d" "abcXYZ" "abcZ" "XY")
                       ("M-0 C-d" "abcXYZ" "abcXYZ" nil)
                       ("C-d" "abc?" "abc" "question mark")
-                      ("C-d" "abcQ" "abc" "dot" secret)
+                      ("C-d" "abcQ" "abc" "Q" secret)
                       ("C-d" "abcQ" "abc" "Deleted hidden text" fold)
                       ("C-d" "abcQ" "abc" muted mute)))
         (ert-info ((format "%s %S" mode case))
@@ -2351,7 +2350,7 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
 
 (ert-deftest emacsvox-comint-output-checks-folds-when-the-line-is-ready ()
   "A temporary fold can open or close while Comint waits for a newline."
-  (dolist (case '(opened closed retained secret marked replaced))
+  (dolist (case '(opened closed retained folded-mark secret marked replaced))
     (dolist (limit '(2 8192))
       (ert-info ((format "%s, accumulator limit %d" case limit))
         (emacsvox-test--with-comint-output
@@ -2364,7 +2363,7 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                   fold
                   (comint-output-filter-functions
                    (list (lambda (text)
-                           (when (and (equal "Pine" text) (not (memq case '(closed marked))))
+                           (when (and (equal "Pine" text) (not (memq case '(closed marked folded-mark))))
                              (setq fold (make-overlay start (process-mark proc)))
                              (overlay-put fold (if (eq case 'secret) 'secret 'invisible) t))))))
              (pcase-let ((`(,wire ,_ ,history ,log)
@@ -2374,21 +2373,25 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                              (comint-output-filter proc "Pine")
                              (when (and fold (not (eq case 'retained))) (delete-overlay fold))
                              (pcase case
-                               ('closed (overlay-put (make-overlay start (+ start 4)) 'invisible t))
+                               ((or 'closed 'folded-mark)
+                                (overlay-put (make-overlay start (+ start 4)) 'invisible t)
+                                (when (eq case 'folded-mark)
+                                  (overlay-put (make-overlay start (+ start 4)) 'secret t)))
                                ('marked (put-text-property start (+ start 4)
                                                            'emacsvox-aural--password-source t))
                                ('replaced (subst-char-in-region start (+ start 4) ?P ?V)))
                              (comint-output-filter proc "apple\n")))))
                (dolist (trace (list wire history log))
                  (should (string-search "apple" trace))
-                 (if (eq case 'opened)
+                 (if (or (eq case 'opened)
+                         (and (eq trace wire) (memq case '(secret marked))))
                      (should (string-search "Pineapple" trace))
                    (should-not (string-search "Pine" trace))))
                (when (memq case '(secret marked))
-                 (should (string-search "hidden password" wire)))))))))))
+                 (should (string-search "hidden password" history)))))))))))
 
 (ert-deftest emacsvox-comint-output-preserves-the-filters-mask ()
-  "Protect filtered text before buffering, speaking and recording it."
+  "Read a filtered word across chunks without recording the marked text."
   (dolist (case '((8 "MangoSample" "") (8192 "MangoSample" "")
                   (8 "Man" "goSample") (8192 "Man" "goSample")
                   (8 "Man" "goSample" prompt) (8192 "Man" "goSample" exit)
@@ -2429,7 +2432,10 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                         (comint-process-echoes nil))
                     (call-interactively #'comint-send-input)))
                 (comint-output-filter source (concat "Apricot " (nth 1 case)))
-                (should-not (string-search "MangoSample" (emacsvox-comint--pending-output-text)))
+                (should-not
+                 (string-search "MangoSample"
+                                (emacsvox-aural--history-string
+                                 (emacsvox-comint--pending-output-text))))
                 (comint-output-filter source (concat (nth 2 case) " Peach"
                                                      (cond (prompt " $ ") (exit "") (t "\n$ "))))
                 (when exit
@@ -2445,9 +2451,8 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                   (when (or shell (not prompt))
                     (let ((spoken (apply #'concat (reverse packets))))
                       (should (string-search "submission-start" diagnostics))
-                      (should (string-search "hidden password" spoken))
-                      (should-not (string-search "Man" spoken)))
-                    (dolist (evidence (list packets emacsvox-aural-presentation-history diagnostics))
+                      (should (string-search "MangoSample" spoken)))
+                    (dolist (evidence (list emacsvox-aural-presentation-history diagnostics))
                       (let ((printed (format "%S" evidence)))
                         (should (string-search "Apricot" printed))
                         (should (string-search "Peach" printed))
@@ -2502,8 +2507,7 @@ PROCESS-MARKER is advanced past INSERTED-OUTPUT, which defaults to RAW-OUTPUT."
                   (let ((spoken (apply #'concat (reverse packets))))
                     (should (string-search "Apricot" spoken))
                     (should (string-search "Peach" spoken))
-                    (should (string-search "hidden password" spoken))
-                    (should-not (string-search "MangoSample" spoken)))
+                    (should (string-search "MangoSample" spoken)))
                   (should emacsvox-aural-presentation-history)
                   (should-not (string-search "MangoSample"
                                              (format "%S" emacsvox-aural-presentation-history)))

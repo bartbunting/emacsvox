@@ -195,6 +195,16 @@ icon-name, as string."
 
 Keys are sample identifiers and values are their concrete resource paths.")
 
+(define-error 'emacsvox-sounds--sample-error
+  "Could not upload Pulse/PipeWire sample")
+
+(defun emacsvox-sounds--release-sample (sample-id)
+  "Forget owned SAMPLE-ID and finish its removal before reusing the name."
+  (remhash sample-id emacsvox-sounds-owned-samples)
+  (when emacsvox-pactl
+    (ignore-error file-error
+      (call-process emacsvox-pactl nil nil nil "remove-sample" sample-id))))
+
 (defun emacsvox-sounds-ensure-sample (resource sample-id)
   "Ensure RESOURCE is uploaded to Pulse/PipeWire as SAMPLE-ID."
   (unless emacsvox-pactl
@@ -203,18 +213,17 @@ Keys are sample identifiers and values are their concrete resource paths.")
          (gethash sample-id emacsvox-sounds-owned-samples)))
     (unless (equal existing resource)
       (when existing
-        (call-process
-         emacsvox-pactl nil 0 nil "unload-sample" sample-id))
+        (emacsvox-sounds--release-sample sample-id))
+      ;; Playback needs the sample and only a completed upload has a status.
       (let ((status
              (call-process
-              emacsvox-pactl nil 0 nil
+              emacsvox-pactl nil nil nil
               "upload-sample" resource sample-id)))
         (unless (and (integerp status) (zerop status))
-          (error
-           "Could not upload Pulse/PipeWire sample %s from %s"
-           sample-id resource))
-        (puthash
-         sample-id resource emacsvox-sounds-owned-samples))))
+          (signal 'emacsvox-sounds--sample-error (list sample-id resource)))
+        ;; Identify this upload even if a later one uses the same path.
+        (puthash sample-id (copy-sequence resource)
+                 emacsvox-sounds-owned-samples))))
   sample-id)
 
 (defun emacsvox-sounds-release-samples (&optional keep)
@@ -226,10 +235,7 @@ Keys are sample identifiers and values are their concrete resource paths.")
          (push sample-id remove)))
      emacsvox-sounds-owned-samples)
     (dolist (sample-id remove)
-      (when emacsvox-pactl
-        (call-process
-         emacsvox-pactl nil 0 nil "unload-sample" sample-id))
-      (remhash sample-id emacsvox-sounds-owned-samples)))
+      (emacsvox-sounds--release-sample sample-id)))
   t)
 
 (add-hook 'kill-emacs-hook #'emacsvox-sounds-release-samples)
@@ -267,9 +273,17 @@ It is called  to cache sounds in our theme and prompts directories."
        (puthash
         sample-id v emacsvox-sounds-owned-samples)))))
 
-(defsubst ems--samples-not-loaded-p (sample)
-  "Verify if sample loaded"
-  (= 1 (call-process emacsvox-pactl nil nil nil "play-sample" sample)))
+(defsubst ems--samples-not-loaded-p (sample &rest others)
+  "Return non-nil when a working server lacks SAMPLE or any of OTHERS."
+  (with-temp-buffer
+    (when (eq 0 (ignore-error file-error
+                  (call-process emacsvox-pactl nil t nil
+                                "list" "short" "samples")))
+      ;; The short list gives the index and name in the first two columns.
+      (let ((loaded (cl-loop for line in (split-string (buffer-string) "\n" t)
+                             collect (cadr (split-string line "\t")))))
+        (cl-some (lambda (name) (not (member name loaded)))
+                 (cons sample others))))))
 
 (defvar emacsvox-sounds-current-pack 'chimes
   "Registered resource pack supplying the current auditory cues.
@@ -419,16 +433,11 @@ directory.")
       (emacsvox-sounds-cache-prompts)
       (emacsvox-sounds-cache-rebuild theme-directory)))
     (emacsvox-sounds-cache-install-fallbacks)
-  (when                                 ; upload samples if needed
-      (and
-       emacsvox-play-program           ; avoid nil nil comparison
-       emacsvox-pactl
-       (string= emacsvox-play-program emacsvox-pactl)
-       (or
-        (called-interactively-p 'interactive) ; upload on theme change
-        (ems--samples-not-loaded-p "item")
-        (ems--samples-not-loaded-p "waking-up")))
-    (ems--upload-pulse-samples))
+    (when (and emacsvox-play-program emacsvox-pactl
+               (string= emacsvox-play-program emacsvox-pactl)
+               (or (called-interactively-p 'interactive)
+                   (ems--samples-not-loaded-p "item" "waking-up")))
+      (ems--upload-pulse-samples))
     (setq
      emacsvox-sounds-current-pack pack-id
      emacsvox-sounds-current-theme theme-directory)
@@ -566,6 +575,23 @@ near channel and attenuates the far channel without changing total ordering."
      (format "1v%.6f" left)
      (format "2v%.6f" right))))
 
+(defun emacsvox-sounds--play-sample (resource sample-id)
+  "Request playback of RESOURCE and forget a lost SAMPLE-ID."
+  (emacsvox-sounds-ensure-sample resource sample-id)
+  (let* ((owned emacsvox-sounds-owned-samples)
+         (upload (gethash sample-id owned)))
+    (make-process
+     :name "Play" :buffer nil
+     :command (list emacsvox-pactl "play-sample" sample-id)
+     :sentinel
+     (lambda (player _event)
+       ;; A server restart loses samples. Reload on the next request
+       ;; without replaying a stale cue or dropping a newer upload.
+       (when (and (memq (process-status player) '(exit signal failed))
+                  (not (zerop (process-exit-status player)))
+                  (eq upload (gethash sample-id owned)))
+         (remhash sample-id owned))))))
+
 (defun emacsvox-sounds-play-concrete-cue
     (resource sample-id &optional balance)
   "Play concrete cue RESOURCE, using SAMPLE-ID for Pulse/PipeWire.
@@ -581,9 +607,7 @@ Apply normalized stereo BALANCE when the selected local player supports it."
      ((and
        emacsvox-pactl
        (string= emacsvox-play-program emacsvox-pactl))
-      (emacsvox-sounds-ensure-sample resource sample-id)
-      (start-process
-       "Play" nil emacsvox-pactl "play-sample" sample-id))
+      (emacsvox-sounds--play-sample resource sample-id))
      (t
       (apply
        #'start-process

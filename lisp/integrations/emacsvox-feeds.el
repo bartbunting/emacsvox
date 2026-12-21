@@ -43,7 +43,17 @@
 (require 'url)
 (require 'eww)
 (require 'browse-url)
+(defvar emacsvox-eww-post-hook)
+(defvar emacsvox-we-xsl-p)
+(defvar emacsvox-feeds--post-hook nil
+  "Actions to run after displaying the feed requested by this command.")
+
 (declare-function emacsvox-eww-autospeak "emacsvox-eww" ())
+(declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
+(declare-function emacsvox-eww--restore-feed "emacsvox-eww" ())
+(declare-function emacsvox-eww-run-post-process-hook "emacsvox-eww")
+(declare-function emacsvox--save-generated-settings "emacsvox-speak" (file generate))
+(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing" (text))
 
 ;;;   feed cache
 
@@ -55,16 +65,11 @@
   "Hash table to enable efficient feed look up when adding feeds.")
 
 (defun emacsvox-feeds-cache-feeds (&optional feeds)
-  "Cache feeds in  `feeds' in a hash table."
-  
-  (or feeds (setq feeds emacsvox-feeds))
-  (cl-loop
-   for f in feeds
-   do
-   (set-text-properties 0 (length (cl-second f)) nil (cl-second f))
-   (puthash
-    (cl-second f)                       ; URL is the key
-    f emacsvox-feeds-feeds-table)))
+  "Index FEEDS or the current subscriptions by URL."
+  (dolist (feed (or feeds emacsvox-feeds))
+    ;; Keep the original URL's speech properties for the feed reader.
+    (puthash (substring-no-properties (cl-second feed)) feed
+             emacsvox-feeds-feeds-table)))
 
 (defcustom emacsvox-feeds
   '(
@@ -99,14 +104,20 @@ The feed list is persisted to file saved-feeds on exit."
       (emacsvox-feeds-cache-feeds val))
   :group 'emacsvox-feeds)
 
+(defun emacsvox-feeds--archive-entries ()
+  "Keep speech marks on feed names and URLs without saving live objects."
+  (require 'emacsvox-advice-editing)
+  (cl-loop for (title url . rest) in emacsvox-feeds
+           collect (cons (emacsvox--plain-yank-choice title)
+                         (cons (emacsvox--plain-yank-choice url) rest))))
+
 (add-hook
  'kill-emacs-hook
- #'(lambda nil
-     (when (bound-and-true-p emacsvox-feeds)
+ (lambda ()
+   (when (and (not noninteractive) (bound-and-true-p emacsvox-feeds))
+     (let ((emacsvox-feeds (emacsvox-feeds--archive-entries)))
        (emacsvox--persist-variable
-        'emacsvox-feeds
-        (expand-file-name "saved-feeds"
-                          emacsvox-user-directory)))))
+        'emacsvox-feeds (expand-file-name "saved-feeds" emacsvox-user-directory))))))
 
 (defun emacsvox-feeds-added-p (feed-url)
   "Check if this feed has been added before."
@@ -149,91 +160,105 @@ The feed list is persisted to file saved-feeds on exit."
   "Feed archive.")
 
 (defun emacsvox-feeds-archive-feeds ()
-  "Archive list of subscribed fees to personal resource directory.
-Archiving is useful when synchronizing feeds across multiple machines."
+  "Save your feed subscriptions in `emacsvox-feeds-archive-file'.
+Skip the save if the archive has unsaved edits."
   (interactive)
-  (let ((buffer (find-file-noselect emacsvox-feeds-archive-file))
-        (print-level nil)
-        (print-length nil))
-    (with-current-buffer buffer
-      (erase-buffer)
-      (ems-with-messages-silenced (cl-prettyprint emacsvox-feeds))
-      (save-buffer)
+  (require 'emacsvox-speak)
+  (let ((feeds (emacsvox-feeds--archive-entries)))
+    (when (eq t (emacsvox--save-generated-settings
+                 emacsvox-feeds-archive-file
+                 (lambda () (ems-with-messages-silenced (cl-prettyprint feeds)))))
       (emacsvox-icon 'save-object)
-      (message "Archived emacsvox-feeds containing %d feeds in %s"
-               (length emacsvox-feeds)
+      (message "Archived %d %s in %s" (length feeds)
+               (if (= (length feeds) 1) "feed" "feeds")
                emacsvox-feeds-archive-file))))
 
+(defun emacsvox-feeds--read-archive ()
+  "Read the complete feed list without disturbing an open archive."
+  (if-let* ((editor (find-buffer-visiting emacsvox-feeds-archive-file)))
+      (with-current-buffer editor
+        (save-excursion
+          (save-restriction
+            (widen)
+            (goto-char (point-min))
+            (read (current-buffer)))))
+    (with-temp-buffer
+      (insert-file-contents emacsvox-feeds-archive-file)
+      (read (current-buffer)))))
+
 (defun emacsvox-feeds-restore-feeds ()
-  "Restore list of subscribed fees from  personal resource directory.
-Archiving is useful when synchronizing feeds across multiple machines."
+  "Replace your subscriptions with the archived feeds, sorted by title.
+If you have the archive open, read its current contents."
   (interactive)
-  
   (unless (file-exists-p emacsvox-feeds-archive-file)
     (user-error "No archived feeds to restore. "))
-  (with-current-buffer (find-file-noselect emacsvox-feeds-archive-file)
-    (goto-char (point-min))
-    (setq emacsvox-feeds (read (current-buffer))))
-  (emacsvox-feeds-cache-feeds)
-  (setopt emacsvox-feeds emacsvox-feeds))
+  (setopt emacsvox-feeds (emacsvox-feeds--read-archive)))
 
 (defun emacsvox-feeds-fastload-feeds ()
-  "Fast load list of feeds from archive.
-This directly updates emacsvox-feeds from the archive, rather
-than adding those entries to the current set of subscribed
-feeds."
+  "Replace your subscriptions in archive order and offer to save the setting.
+If you have the archive open, read its current contents."
   (interactive)
-  
   (unless (file-exists-p emacsvox-feeds-archive-file)
     (error "No archived feeds to restore. "))
-  (let ((buffer (find-file-noselect emacsvox-feeds-archive-file)))
-    (setq emacsvox-feeds (read buffer))
-    (kill-buffer buffer)
-    (when
-        (y-or-n-p
+  (setq emacsvox-feeds (emacsvox-feeds--read-archive))
+  (clrhash emacsvox-feeds-feeds-table)
+  (emacsvox-feeds-cache-feeds)
+  (when (y-or-n-p
          (format "After restoring  we have a total of %d feeds. Save? "
                  (length emacsvox-feeds)))
-      (customize-save-variable 'emacsvox-feeds emacsvox-feeds))))
+    (customize-save-variable 'emacsvox-feeds emacsvox-feeds)))
 
 ;;;  display  feeds:
 ;;;###autoload
-(defun emacsvox-feeds-feed-display(feed-url style &optional speak)
-  "Fetch feed asynchronously via Emacs and display using xsltproc."
-  (let ((read-process-output-max  (* 1024 1024)))
+(defun emacsvox-feeds-feed-display (feed-url style &optional speak)
+  "Fetch FEED-URL asynchronously and display it with STYLE.
+If SPEAK is non-nil, read the first screen when the feed arrives."
+  (let ((read-process-output-max (* 1024 1024))
+        (actions emacsvox-feeds--post-hook))
     (url-retrieve
-     feed-url #'emacsvox-feeds-render
-     (list feed-url  style  speak)))
+     feed-url
+     (lambda (status)
+       (let ((emacsvox-feeds--post-hook actions))
+         (emacsvox-feeds-render status feed-url style speak)))))
   (message "pulling feed.")
   (emacsvox-icon 'item))
 
-(defun emacsvox-feeds-render  (_status feed-url style   speak)
-  "Render the result of asynchronously retrieving feed-url."
-  (let ((inhibit-read-only t)
-        (browse-url-browser-function  'eww-browse-url)
-        (data-buffer (current-buffer))
-        (coding-system-for-read 'utf-8)
-        (coding-system-for-write 'utf-8)
-        (emacsvox-xslt-options "--nonet --novalid"))
-    (with-current-buffer data-buffer
-      (when speak (emacsvox-eww-autospeak))
-      (add-hook
-       'emacsvox-eww-post-hook
-       #'(lambda ()
-           (setq eww-current-url feed-url
-                 emacsvox-eww-feed t
-                 emacsvox-eww-style style)
-           (plist-put eww-data :url feed-url)))
+(defun emacsvox-feeds-render (status feed-url style speak)
+  "Check retrieval STATUS and display FEED-URL with STYLE.
+If SPEAK is non-nil, read the rendered feed."
+  (if-let* ((failure (plist-get status :error)))
+      (message "%s" (error-message-string failure))
+    (require 'emacsvox-eww)
+    (let ((inhibit-read-only t)
+          (browse-url-browser-function 'eww-browse-url)
+          (coding-system-for-read 'utf-8)
+          (coding-system-for-write 'utf-8)
+          (emacsvox-xslt-options "--nonet --novalid")
+          (actions emacsvox-feeds--post-hook))
       (goto-char (point-min))
       (search-forward "\n\n")
       (delete-region (point-min) (point))
       (decode-coding-region (point-min) (point-max) 'utf-8)
       (emacsvox-xslt-region
        style (point-min) (point-max)
-       (list (cons "base" (format "\"'%s'\"" feed-url))))
-      (setq eww-current-url feed-url
-            emacsvox-eww-feed t
-            emacsvox-eww-style style)
-      (emacsvox-xslt-without-xsl (browse-url-of-buffer)))))
+       (list (cons "base" (format "\"'%s'\"" feed-url))) 'no-comment)
+      ;; A failed converter can leave an empty buffer after reporting
+      ;; its error.  Do not open a blank page as a successful feed.
+      (unless (save-excursion
+                (goto-char (point-min))
+                (skip-chars-forward " \t\r\n")
+                (eobp))
+        ;; A different EWW page may have opened while the feed was loading.
+        (let ((emacsvox-we-xsl-p nil))
+          (emacsvox-eww--browse-with-reader
+           (lambda ()
+             (setq eww-data (plist-put eww-data :url feed-url)
+                   eww-data (plist-put eww-data :emacsvox-feed-style style))
+             (emacsvox-eww--restore-feed)
+             (let ((emacsvox-eww-post-hook (copy-sequence actions)))
+               (when speak (emacsvox-eww-autospeak))
+               (emacsvox-eww-run-post-process-hook)))
+           nil 'transient))))))
 
 ;;;###autoload
 (defun emacsvox-feeds-rss-display (feed-url)
@@ -296,9 +321,8 @@ Argument `feed' is a feed structure (label url type)."
    (list
     (let ((completion-ignore-case t))
       (completing-read "Feed:" emacsvox-feeds nil 'must-match))))
-  (add-hook 'emacsvox-eww-post-hook
-            #'(lambda nil (emacsvox-icon 'open-object)))
-  (emacsvox-feeds-browse-feed (assoc feed emacsvox-feeds) 'speak))
+  (let ((emacsvox-feeds--post-hook (list (lambda () (emacsvox-icon 'open-object)))))
+    (emacsvox-feeds-browse-feed (assoc feed emacsvox-feeds) 'speak)))
 
 ;;;  Finding Feeds:
 

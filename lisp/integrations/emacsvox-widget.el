@@ -58,56 +58,91 @@
 
 ;;;   helpers 
 
+(defun emacsvox-widget--styled (text voice)
+  "Apply VOICE to ordinary words in a copy of TEXT."
+  (let ((copy (copy-sequence text))
+        (pos 0))
+    (while (< pos (length copy))
+      (let ((next (next-property-change pos copy (length copy)))
+            (faces (get-text-property pos emacsvox-aural-source-faces-property copy)))
+        (unless (or (get-text-property pos 'personality copy)
+                    (emacsvox-aural--string-style copy pos faces))
+          (put-text-property pos next 'personality voice copy))
+        (setq pos next)))
+    copy))
+
 (defun emacsvox-widget-label (w)
   "Construct a label for a widget.
 Returns a string with appropriate personality."
-  (let ((inhibit-read-only t)
-        (type   (widget-type w))
-        (tag (widget-get w :tag)))
-    (setq tag     
-          (format " %s "
-                  (or tag type)))
-    (put-text-property 0 (length tag)
-                       'personality 'emacsvox-widget-button-personality tag)
-    tag))
+  (emacsvox-widget--styled
+   (format " %s " (or (widget-get w :tag) (widget-type w)))
+   (voice-setup-get-voice-for-face 'widget-button)))
+
+(defvar emacsvox-widget--move-help nil
+  "Widget and Help text obtained by Emacs during a single interactive step.")
+
+(defun emacsvox-widget--help-text (widget &optional explicit)
+  "Return Help for WIDGET.  Resolve anonymous functions on EXPLICIT review."
+  (when widget
+    (let ((help (widget-get widget :help-echo)))
+      (cond
+       ((and (not explicit) (eq (car-safe emacsvox-widget--move-help) widget))
+        (cdr emacsvox-widget--move-help))
+       ((stringp help) help)
+       ((and (or explicit (symbolp help)) (functionp help))
+        (if (emacsvox-widget--masked-p widget)
+            (emacsvox-widget--field-value widget)
+          (let ((text (widget-apply widget :help-echo)))
+            (when (stringp text) text))))))))
 
 (defun emacsvox-widget-help-echo (w)
   "Return help-echo with appropriate personality."
-  
-  (let ((inhibit-read-only t)
-        (h (widget-get w :help-echo))
-        (help nil))
-    (setq help
-          (cond
-           ((and h
-                 (symbolp h)
-                 (fboundp h))
-            (widget-apply w :help-echo))
-           ((and h (stringp h)) h)
-           (t nil)))
-    (when help
-      (put-text-property 0 (length help)
-                         'personality 'voice-animate help)
-      help)))
+  (when-let* ((help (emacsvox-widget--help-text w)))
+    (emacsvox-widget--styled help 'voice-animate)))
 
 ;;;   define summarizer
+
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
+                  (module text facts occasion &optional icon))
+
+(declare-function emacsvox--announce-new-message "emacsvox-advice-messages" (text))
+
+(defun emacsvox-widget--echo (text)
+  "Read TEXT live and keep marked words out of the generated notice."
+  (let ((notice (emacsvox-aural--replay-copy text)))
+    (if (equal notice text)
+        (emacsvox-speak--echo-result 'widget notice nil 'inspection)
+      (let ((emacsvox-speak-messages nil)) (message "%s" notice))
+      (when (and emacsvox-speak-messages (not inhibit-message))
+        (emacsvox-aural-call-with-submission
+         #'emacsvox--announce-new-message :arguments (list text)
+         :module 'widget :occasion 'inspection :lane 'notification)))))
+
+(declare-function emacsvox--announce-message "emacsvox-advice-messages" (text &optional echo-area))
+
+(defun emacsvox-widget--inspect (text requested)
+  "Speak TEXT for each REQUESTED inspection.  Log only the redacted notice."
+  (if (not requested)
+      (emacsvox-widget--echo text)
+    (let ((emacsvox-speak-messages nil))
+      (message "%s" (emacsvox-aural--replay-copy text)))
+    (emacsvox-aural-call-with-submission
+     #'emacsvox--announce-message
+     :arguments (list (string-trim (emacsvox-aural--feedback-copy text t)) emacsvox-speak-messages)
+     :module 'widget :occasion 'inspection :lane 'notification)))
 
 (defun emacsvox-widget-help ()
   "Speak help for widget under point."
   (interactive)
   (let* ((w (widget-at (point)))
-         (tag (widget-get w :tag))
-         (type (widget-type w))
-         (help-echo (when w (widget-get w :help-echo)))
-         (p (widget-get w :parent))
-         (parent-help (when  p (widget-get  p :help-echo))))
-    (cond
-     (help-echo (message help-echo))
-     (parent-help (message " %s to %s "
-                           (or tag type)
-                           parent-help))
-     (w (message (format " %s " type)))
-     (t (message " Not on a widget. ")))))
+         (text
+          (if (not w) " Not on a widget. "
+            (or (emacsvox-widget--help-text w t)
+                (when-let* ((parent (widget-get w :parent))
+                            (help (emacsvox-widget--help-text parent t)))
+                  (format " %s to %s " (or (widget-get w :tag) (widget-type w)) help))
+                (format " %s " (widget-type w))))))
+    (emacsvox-widget--inspect text (called-interactively-p 'interactive))))
 
 (defun emacsvox-widget-summarize-parent ()
   "Summarize parent of widget at point."
@@ -116,7 +151,8 @@ Returns a string with appropriate personality."
          (p (when w (widget-get w :parent))))
     (cond
      (p (emacsvox-widget-summarize p))
-     (t (message "Widget at point has no parent")))))
+     (t (emacsvox-widget--inspect
+         "Widget at point has no parent" (called-interactively-p 'interactive))))))
 
 (defun emacsvox-widget--protected-field-p (widget)
   "Check WIDGET before its value reader removes protection and overlays."
@@ -138,19 +174,86 @@ Returns a string with appropriate personality."
       (emacsvox-widget--protected-field-p widget)
       (cl-some #'emacsvox-widget--masked-p (widget-get widget :children))))
 
+(defun emacsvox-widget--field-text (widget)
+  "Return the displayed value of WIDGET without its padding.
+The widget value reader removes text properties and can reconstruct
+a password from its mask.  Keep visible values, voices and redaction
+marks for live speech.  Only a masked copy goes to the message log."
+  (with-current-buffer (widget-field-buffer widget)
+    (save-restriction
+      (widen)
+      (let ((text (emacsvox-aural-source-substring
+                   (widget-field-start widget) (widget-field-text-end widget))))
+        (emacsvox-aural--replace-property-runs
+         (emacsvox-aural--replace-property-runs
+          text 'emacsvox-aural--masked-password (lambda (_ _length) "hidden value") t)
+         emacsvox-aural-source-invisible-property (lambda (_ _length) ""))))))
+
+(defun emacsvox-widget--field-value (widget)
+  "Return a value of WIDGET suitable for speech and the echo area."
+  (cond
+   ((null widget) "")
+   ((widget-get widget :secret) "hidden value")
+   ((widget-field-buffer widget) (emacsvox-widget--field-text widget))
+   ((emacsvox-widget--masked-p widget) "hidden value")
+   (t (widget-value widget))))
+
 (defun emacsvox-widget--summary (widget)
   "Describe WIDGET without expanding a masked field or its parent value."
   (let ((help (widget-get widget :emacsvox-help)))
     (cond
      ((emacsvox-widget--masked-p widget)
-      (concat (emacsvox-widget-label widget) "hidden value"))
-     ((and help (fboundp help)) (funcall help widget))
-     (t (current-message)))))
+      (concat (emacsvox-widget-label widget) (emacsvox-widget--field-value widget)))
+     ((and help (fboundp help)) (funcall help widget)))))
+
+(defun emacsvox-widget--present (widget &optional icon prefix)
+  "Present WIDGET with ICON, optional PREFIX and summary in one request."
+  (let* ((move (memq icon '(item large-movement)))
+         (field (and widget (widget-field-buffer widget)))
+         (type (and widget (widget-type widget)))
+         (from (and widget (widget-get widget :from)))
+         (icons (when icon (list icon)))
+         (summary (when widget
+                    (ems-with-messages-silenced
+                      (cl-letf (((symbol-function 'emacsvox-icon)
+                                 (lambda (cue) (push cue icons))))
+                        (emacsvox-widget--summary widget)))))
+         (text (if prefix (concat prefix summary) summary))
+         (facts
+          (append
+           (cond
+            (field
+             (append '(:role field)
+                     (when (and (not (widget-get widget :secret))
+                                (= (widget-field-start widget)
+                                   (widget-field-text-end widget)))
+                       '(:states (empty)))))
+            ((or (eq icon 'button) (and widget (widget-get widget :button-overlay)))
+             '(:role button)))
+           (when (eq type 'visibility)
+             (if (widget-value widget) '(:visibility expanded)
+               '(:visibility folded :states (folded))))
+           (cond
+            (move '(:events (focus-entered)))
+            ((eq icon 'button) '(:events (operation-completed))))))
+         (args (list :module 'widget :facts facts
+                     :occasion (if move 'navigation 'inspection)
+                     :interruption-policy (if tts-stop-immediately 'lane 'none)
+                     :compatibility-actions
+                     (mapcar #'emacsvox-aural-compatibility-icon (nreverse icons)))))
+    (cond
+     ((and text (not (string-blank-p text)))
+      (apply #'emacsvox-aural-submit
+             (if (and (markerp from) (marker-position from))
+                 (propertize text emacsvox-aural-object-property
+                             (list 'widget type (marker-position from)))
+               text)
+             args))
+     (icons (apply #'emacsvox-aural-submit-actions args)))))
 
 (defun emacsvox-widget-summarize (widget)
   "Summarize specified widget."
-  (ems-with-messages-silenced
-   (tts-speak (emacsvox-widget--summary widget))))
+  (emacsvox-widget--present widget))
 
 ;;;  advice activators 
 
@@ -182,7 +285,7 @@ Returns a string with appropriate personality."
 
 (defun emacsvox-widget-help-editable-field (widget)
   "Summarize an editable field"
-  (let* ((v  (widget-value widget))
+  (let* ((v (emacsvox-widget--field-value widget))
          (value (when v
                   (format " %s " v)))
          (help-echo (emacsvox-widget-help-echo widget))
@@ -491,64 +594,110 @@ Returns a string with appropriate personality."
     (original &rest arguments)
   "Call ORIGINAL once with help-echo messages silenced."
   (ems-with-messages-silenced
-    (apply original arguments)))
+    ;; A help function can read the unmasked widget value and format
+    ;; it as plain text.  `inhibit-message' alone still logs that text.
+    (let* ((widget (widget-at (car arguments)))
+           (help (and widget (widget-get widget :help-echo)))
+           (protected (and help (not (stringp help))
+                           (emacsvox-widget--masked-p widget)))
+           (message-log-max (unless protected message-log-max))
+           (text (apply original arguments)))
+      (when (and emacsvox-widget--move-help widget)
+        (setq emacsvox-widget--move-help
+              (cons widget (and (not protected) (stringp text) text))))
+      text)))
 
 (advice-add
  'widget-echo-help :around #'emacsvox--advice-widget-echo-help-around
  '((name . emacsvox)))
-
-(defun emacsvox-widget--field-value (widget)
-  "Return the value of WIDGET suitable for the echo area."
-  (cond
-   ((null widget) "")
-   ((emacsvox-widget--masked-p widget) "hidden value")
-   (t (widget-value widget))))
 
 (defun emacsvox--advice-widget-beginning-of-line-after (&rest _)
   "speak"
   (when (ems-interactive-p 'widget-beginning-of-line)
     (let ((widget (widget-at (point))))
       (emacsvox-icon 'select-object)
-      (message "Moved to start of text field %s"
-               (emacsvox-widget--field-value widget)))))
+      (emacsvox-widget--echo
+       (format "Moved to start of text field %s"
+               (or (emacsvox-widget--field-value widget) ""))))))
 
 (advice-add
  'widget-beginning-of-line :after
  #'emacsvox--advice-widget-beginning-of-line-after
  '((name . emacsvox)))
 
+(defvar emacsvox-aural-submission-module)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
 (defun emacsvox--advice-widget-end-of-line-after (&rest _)
-  "speak"
+  "Read the line reached, bounded by the field and without padding."
   (when (ems-interactive-p 'widget-end-of-line)
-    (let ((widget (widget-at (point))))
-      (emacsvox-icon 'select-object)
-      (message "Moved to end of text field %s"
-               (emacsvox-widget--field-value widget)))))
+    (let ((emacsvox-aural-submission-module 'widget)
+          (field (widget-field-find (point))))
+      (save-excursion
+        (save-restriction
+          (when field
+            (let ((start (widget-field-start field))
+                  (end (widget-field-text-end field)))
+              ;; Preserve the echo area notice only for a complete field.
+              (when (and (<= (line-beginning-position) start)
+                         (= (point) end) (<= end (line-end-position)))
+                (let ((emacsvox-speak-messages nil))
+                  (message "Moved to end of text field %s"
+                           (emacsvox-aural--replay-copy (emacsvox-widget--field-value field)))))
+              (narrow-to-region (max (point-min) start)
+                                (max (point-min) (min (point-max) end)))))
+          (emacsvox-speak--present-physical-line
+           ;; An after-string on a field boundary already cues Right
+           ;; in the line reader, including Emacs 31's invisible padding.
+           nil (unless (and (get-char-property (point) 'after-string)
+                            (not (get-char-property (point) 'before-string)))
+                 (list (emacsvox-aural-compatibility-icon 'right 'after)))
+           (list 'widget 'line (line-beginning-position))))))))
 
 (advice-add
  'widget-end-of-line :after
  #'emacsvox--advice-widget-end-of-line-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-widget-forward-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'widget-forward)
-    (emacsvox-icon 'item)
-    (emacsvox-widget-summarize (widget-at (point)))))
+(defvar emacsvox--message-presenter)
+
+(defun emacsvox-widget--move (command original arguments)
+  "Present the final widget of COMMAND after ORIGINAL handles ARGUMENTS.
+Emacs resolves Help while moving.  Keep that answer for this step
+only, including a nil answer, since the next call may differ."
+  (if (not (ems-interactive-p command))
+      (apply original arguments)
+    (let* ((emacsvox-widget--move-help 'pending)
+           (outer emacsvox--message-presenter)
+           (only nil)
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (if (equal (car args) "Only one tabable widget")
+                  (setq only t)
+                (and outer (funcall outer args result))))))
+      (prog1 (apply original arguments)
+        (when-let* ((widget (widget-at (point))))
+          (if only
+              (emacsvox-widget--present widget nil "Only one field or button. ")
+            (emacsvox-widget--present widget 'item)))))))
+
+(defun emacsvox--advice-widget-forward-around (original &rest arguments)
+  "Read the field or button reached by ORIGINAL with ARGUMENTS."
+  (emacsvox-widget--move 'widget-forward original arguments))
+
+;; A mode such as Notmuch Hello can describe its own fields.  Let that
+;; reader claim an interactive step first, in either load order.
+(advice-add
+ 'widget-forward :around #'emacsvox--advice-widget-forward-around
+ '((name . emacsvox) (depth . 10)))
+
+(defun emacsvox--advice-widget-backward-around (original &rest arguments)
+  "Read the field or button reached by ORIGINAL with ARGUMENTS."
+  (emacsvox-widget--move 'widget-backward original arguments))
 
 (advice-add
- 'widget-forward :after #'emacsvox--advice-widget-forward-after
- '((name . emacsvox)))
-
-(defun emacsvox--advice-widget-backward-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'widget-backward)
-    (emacsvox-icon 'item)
-    (emacsvox-widget-summarize (widget-at (point)))))
-
-(advice-add
- 'widget-backward :after #'emacsvox--advice-widget-backward-after
- '((name . emacsvox)))
+ 'widget-backward :around #'emacsvox--advice-widget-backward-around
+ '((name . emacsvox) (depth . 10)))
 
 (defun emacsvox--advice-widget-kill-line-around (original &rest arguments)
   "Report the part deleted from the field by ORIGINAL with ARGUMENTS.
@@ -566,7 +715,6 @@ interactive line kill, which already reports its own deletion."
  '((name . emacsvox)))
 
 ;;;   activating widgets:
-;; forward declaration:
 
 (defun emacsvox--advice-widget-button-press-around
     (original pos &rest arguments)
@@ -590,12 +738,15 @@ Destination-specific feedback owns activation that changes buffers."
         (cond
          ((not (eq old-buffer (current-buffer))))
          ((= old-position (point))
-          (emacsvox-icon 'button)
-          (emacsvox-widget-summarize (widget-at pos)))
+          (emacsvox-widget--present
+           (and (<= (point-min) pos (point-max)) (widget-at pos)) 'button))
+         ((widget-at (point))
+          (emacsvox-widget--present (widget-at (point)) 'large-movement))
          (t
-          (emacsvox-icon 'large-movement)
-          (or (emacsvox-widget-summarize (widget-at (point)))
-              (emacsvox-speak-line))))
+          (let ((emacsvox-aural-submission-module 'widget))
+            (emacsvox-speak--present-physical-line
+             nil (list (emacsvox-aural-compatibility-icon 'large-movement))
+             (list 'widget 'line (line-beginning-position))))))
         result)))))
 
 (advice-add
@@ -610,62 +761,65 @@ Destination-specific feedback owns activation that changes buffers."
 Optional interactive prefix specifies how many levels to go up from current
 widget before summarizing."
   (interactive "P")
-  (let ((widget (widget-at (point))))
-    (when(and widget  level)
-      (cl-loop for i from 1 to level
-               do
-               (setq widget (widget-get  widget :parent))))
-    (cond
-     (widget (emacsvox-widget-summarize widget))
-     (t (message "No widget under point")))))
+  (let ((widget (widget-at (point)))
+        (steps (if level (prefix-numeric-value level) 0)))
+    (while (and widget (> steps 0))
+      (setq widget (widget-get widget :parent))
+      (cl-decf steps))
+    (if widget (emacsvox-widget-summarize widget)
+      (message "No widget under point"))))
 
 (defun emacsvox-widget-browse-widget-interactively ()
   "Allows you to browse a widget"
   (interactive)
-  (let ((level nil)
-        (key nil)
+  (let ((level 0)
         (continue t))
     (emacsvox-widget-summarize-widget-under-point)
-    (while  continue
-      (setq key (read-char))
-      (cond
-       ((= key ?q) (setq continue nil)
-        (message "exiting widget browser"))
-       ((= key ?.) nil)
-       ((= key ?u)
-        (if (numberp level)
-            (cl-incf level)
-          (setq level 1)))
-       ((= key ?d)
-        (if (> level  0)
-            (cl-decf level)
-          (message "Leaf widget")))
-       (t (read-key-sequence "Press any key to continue")))
-      (emacsvox-widget-summarize-widget-under-point level))))
+    (while continue
+      (pcase (read-char)
+        (?q (setq continue nil)
+            (message "exiting widget browser"))
+        (?u (emacsvox-widget-summarize-widget-under-point (cl-incf level)))
+        (?d (if (zerop level)
+                (message "Leaf widget")
+              (emacsvox-widget-summarize-widget-under-point (cl-decf level))))
+        (key
+         (unless (eq key ?.) (read-key-sequence "Press any key to continue"))
+         (emacsvox-widget-summarize-widget-under-point level))))))
 
 ;;;  work around widget problems
 
 (defun emacsvox--advice-widget-convert-text-around
     (original type from to &rest arguments)
-  "Protect value of personality if set originally"
+  "Preserve each explicit voice in the text converted by ORIGINAL."
   (let ((inhibit-read-only t)
-        (personality (get-text-property from 'personality)))
-    (let ((result (apply original type from to arguments)))
-      (when personality
-        (put-text-property from to 'personality personality))
-      result)))
+        (pos from)
+        voices)
+    (while (< pos to)
+      (let ((next (next-single-property-change pos 'personality nil to))
+            (voice (get-text-property pos 'personality)))
+        (when voice (push (list pos next voice) voices))
+        (setq pos next)))
+    (prog1 (apply original type from to arguments)
+      (dolist (span voices)
+        (pcase-let ((`(,start ,end ,voice) span))
+          (when (text-property-not-all start end 'personality voice)
+            (with-silent-modifications
+              (put-text-property start end 'personality voice))))))))
 
 (advice-add
  'widget-convert-text :around
  #'emacsvox--advice-widget-convert-text-around
  '((name . emacsvox)))
 
-;;;  update widget related keymaps so we dont loose the
-;;emacsvox prefix 
+;;;  Field keymaps
 
 (defun emacsvox--advice-widget-setup-after (&rest _)
-  "Update widget keymaps."
-  (cl-loop for map in (list widget-field-keymap widget-text-keymap) do
+  "Keep the speech prefix and field commands available in widgets."
+  ;; Customize installs a copy for every editable field.  It can make
+  ;; the copy before widget setup installs the speech bindings.
+  (cl-loop for map in (list widget-field-keymap widget-text-keymap
+                            (bound-and-true-p custom-field-keymap)) do
            (when (keymapp map)
              (define-key map emacsvox-prefix 'emacsvox-keymap)
              (emacsvox-keymap--bind-recovery map 'widget-end-of-line t)

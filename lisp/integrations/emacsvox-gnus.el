@@ -980,35 +980,66 @@ Gnus can leave the cursor near the bottom after scrolling backwards."
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
+(defun emacsvox-gnus--read-button ()
+  "Read the button reached in the article window."
+  (when-let* ((button (button-at (point))))
+    (emacsvox-aural--submit-button-movement
+     (button-start button) (button-end button) 'gnus
+     (emacsvox-gnus-message-part-facts 'button 'select 'focus-entered))))
+
 (defun emacsvox--advice-gnus-summary-button-forward-after (&rest _)
-  "Cue and identify the current Gnus article button."
+  "Read the article button reached from the summary."
   (when (ems-interactive-p 'gnus-summary-button-forward)
-    (let ((button (button-at (point))))
-      (emacsvox-gnus--call-with-aural-presentation
-       (emacsvox-gnus-message-part-facts
-        'button 'select 'focus-entered)
-       'navigation
-       (lambda ()
-         (emacsvox-icon 'large-movement)
-         (when button
-           (message "%s" (button-label button))))))))
+    (emacsvox-gnus--read-button)))
 
 (advice-add
  'gnus-summary-button-forward :after
  #'emacsvox--advice-gnus-summary-button-forward-after
  '((name . emacsvox)))
 
-(defun emacsvox--advice-gnus-article-press-button-before (&rest _)
-  "Cue before interactively pressing a Gnus article button."
-  (when (ems-interactive-p 'gnus-article-press-button)
-    (emacsvox-gnus--present-feedback
-     (emacsvox-gnus-message-part-facts
-      'button 'activate 'operation-completed)
-     'state-change 'button #'ignore)))
+(defun emacsvox--advice-gnus-summary-button-backward-after (&rest _)
+  "Read the preceding article button reached from the summary."
+  (when (ems-interactive-p 'gnus-summary-button-backward)
+    (emacsvox-gnus--read-button)))
 
 (advice-add
- 'gnus-article-press-button :before
- #'emacsvox--advice-gnus-article-press-button-before
+ 'gnus-summary-button-backward :after
+ #'emacsvox--advice-gnus-summary-button-backward-after
+ '((name . emacsvox)))
+
+(defun emacsvox--advice-gnus-article-press-button-around (original &rest args)
+  "Call ORIGINAL with ARGS and report the outcome of a Gnus button press."
+  (if (not (ems-interactive-p 'gnus-article-press-button))
+      (apply original args)
+    ;; Gnus calls the callback directly.  It can return nil on success
+    ;; or replace the article, so check the target before activation.
+    (let* ((event (car args))
+           (posn (and (consp event) (mouse-event-p event) (event-end event)))
+           (window (and posn (posn-window posn)))
+           (position (and posn (posn-point posn)))
+           (buffer (if (window-live-p window) (window-buffer window) (current-buffer)))
+           (callback (with-current-buffer buffer
+                       (get-text-property
+                        (if (integer-or-marker-p position) position (point))
+                        'gnus-callback)))
+           (context (with-current-buffer buffer
+                      (emacsvox-aural-capture-context
+                       'gnus (if callback 'state-change 'inspection)))))
+      (prog1 (apply original args)
+        (if callback
+            (emacsvox-aural-submit-actions
+             :context context
+             :facts (emacsvox-gnus-message-part-facts
+                     'button 'activate 'operation-completed)
+             :compatibility-actions (list (emacsvox-aural-compatibility-icon 'button)))
+          (emacsvox-aural-submit
+           "No button here" :context context
+           :facts (emacsvox-gnus-message-part-facts
+                   'button 'activate 'operation-failed)))))))
+
+(advice-add
+ 'gnus-article-press-button :around
+ #'emacsvox--advice-gnus-article-press-button-around
  '((name . emacsvox)))
 
 (cl-loop

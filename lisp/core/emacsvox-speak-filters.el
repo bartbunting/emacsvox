@@ -44,11 +44,10 @@
 ;;;  filtering columns
 
 (defvar-local emacsvox-speak-line-column-filter nil
-  "List that specifies columns to be filtered.
-The list when set holds pairs of start-col.end-col pairs
-that specifies the columns that should not be spoken.
-Each column contains a single character --this is inspired
-by cut -c on UNIX.")
+  "Character ranges omitted during whole-line reading.
+Each pair (START END) counts from zero and excludes END.
+A tab counts as one character.  Invert the filter to read only
+the specified ranges.")
 
 (defvar emacsvox-speak-filter-table (make-hash-table)
   "Hash table holding persistent filters.")
@@ -84,6 +83,16 @@ current local  value to the result.")
             (add-text-properties start end hidden line)))))
     (when (and invert (< cursor limit))
       (add-text-properties cursor limit hidden line))
+    ;; The captured copy already contains stars in place of secrets.
+    ;; Expanding a mask to words discards filters, so omit the label
+    ;; when all its columns were skipped.  A partial mask keeps one label.
+    (let ((mask 'emacsvox-aural--masked-password)
+          (end 0) start)
+      (while (setq start (text-property-not-all end limit mask nil line))
+        (setq end (next-single-property-change start mask line limit))
+        (unless (text-property-not-all
+                 start end emacsvox-aural-source-invisible-property t line)
+          (remove-text-properties start end (list mask nil) line))))
     line))
 
 (defun emacsvox-speak-persist-filter-entry (k v)
@@ -101,14 +110,24 @@ emacsvox-speak-filter-table)\n" k v)))
 (defvar emacsvox-speak-filters-loaded-p nil
   "Records if we    have loaded filters in this session.")
 
-(defun emacsvox-speak-lookup-persistent-filter (key)
-  "Lookup a filter setting we may have persisted."
+(defun emacsvox-speak--valid-column-filter-p (ranges)
+  "Return non-nil if RANGES is a proper list of nonempty character ranges."
+  (and (proper-list-p ranges)
+       (cl-every (lambda (range)
+                   (and (eql 2 (proper-list-p range))
+                        (natnump (car range)) (integerp (cadr range))
+                        (< (car range) (cadr range))))
+                 ranges)))
 
-  (or
-   (gethash
-    (if (symbolp key) key (intern key))
-    emacsvox-speak-filter-table)
-   (list (list 0 (current-column)))))
+(defun emacsvox-speak-lookup-persistent-filter (key)
+  "Offer the saved ranges for KEY or the characters before point."
+  (let ((saved (gethash (if (symbolp key) key (intern key))
+                        emacsvox-speak-filter-table))
+        (inhibit-field-text-motion t))
+    (if (and saved (emacsvox-speak--valid-column-filter-p saved))
+        saved
+      (let ((count (- (point) (pos-bol))))
+        (when (> count 0) (list (list 0 count)))))))
 
 (defun emacsvox-speak-set-persistent-filter (key value)
   "Persist filter setting for future use."
@@ -139,16 +158,15 @@ emacsvox-speak-filter-table)\n" k v)))
     (add-hook 'kill-emacs-hook 'emacsvox-speak-persist-filter-settings)))
 
 (defun emacsvox-speak-line-set-column-filter (filter)
-  "Set up filter for selectively speaking or ignoring portions of lines.
-The filter is specified as a list of pairs.
-For example, to filter  columns 1 -- 10 and 20 -- 25,
-specify filter as
-((0 9) (20 25)). Filter settings are persisted across sessions.  A
-persisted filter is used as the default when prompting for a filter.
-This allows one to accumulate a set of filters for specific files like
-/var/adm/messages and /var/adm/maillog over time.
-Option emacsvox-speak-line-invert-filter determines
-the sense of the filter. "
+  "Use FILTER to skip character ranges when reading whole lines.
+Enter pairs of zero-based start and end positions.  The end is
+excluded.  For example, ((0 10) (19 25)) skips characters 1
+through 10 and 20 through 25.  A tab counts as one character.
+Ignore ranges extending past the end of a short line.
+
+With `emacsvox-speak-line-invert-filter' enabled, read only the
+selected ranges.  Remember the ranges for this file or major mode
+for the next prompt.  Enter nil to clear them."
   (interactive
    (list
     (progn
@@ -162,12 +180,7 @@ the sense of the filter. "
         (emacsvox-speak-lookup-persistent-filter
          (or (buffer-file-name) (symbol-name major-mode))))))))
   (cond
-   ((and (listp filter)
-         (cl-every
-          #'(lambda (l)
-              (and (listp l)
-                   (= 2 (length l))))
-          filter))
+   ((emacsvox-speak--valid-column-filter-p filter)
     (setq emacsvox-speak-line-column-filter filter)
     (when (or (buffer-file-name) major-mode)
       (emacsvox-speak-set-persistent-filter

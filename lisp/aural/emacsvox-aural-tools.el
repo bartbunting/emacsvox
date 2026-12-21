@@ -81,7 +81,9 @@ message notification policy."
       "Preview aural rule: "
       (emacsvox-aural-tools--rule-candidates)
       nil 'must-match))))
-  (let* ((point-facts (and (null facts) (emacsvox-aural-facts-at-point)))
+  (let* ((point-facts
+          (and (null facts)
+               (emacsvox-aural-inspection--example-facts (emacsvox-aural-facts-at-point))))
          (lookup-context
           (or context (emacsvox-aural-context-at-point)))
          (rule
@@ -192,7 +194,7 @@ When COMPONENT is non-nil, select the retained part to remap."
            (let* ((context (emacsvox-aural-context-at-point))
                   (facts
                    (or
-                    (emacsvox-aural-facts-at-point)
+                    (emacsvox-aural-inspection--example-facts (emacsvox-aural-facts-at-point))
                     ;; Face-only text, including Comint prompts, can use the
                     ;; existing face selector without a retained presentation.
                     (when (and (eq component 'voice)
@@ -203,10 +205,7 @@ When COMPONENT is non-nil, select the retained part to remap."
                                                  thereis (voice-setup-get-voice-for-face face)))))
                         (setq context (plist-put context :legacy-personality voice)
                               context (plist-put context :legacy-source 'face)))
-                      (list :content
-                            (buffer-substring-no-properties
-                             (line-beginning-position)
-                             (line-end-position))))))
+                      (list :content (emacsvox-aural-inspection--example-text)))))
                   (_
                    (unless facts
                      (user-error

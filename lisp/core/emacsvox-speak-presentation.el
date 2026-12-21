@@ -313,13 +313,20 @@ pitch still rises with indentation; duration-coded tones remain unchanged."
                               :indentation-tone-shape (copy-tree emacsvox-indentation-pitch-tone-shape))))))
       facts)))
 
+(defun emacsvox-speak--first-visible-token (text)
+  "Return the start of the first visible word or the length of TEXT."
+  (let ((start (string-match "[^ \t]" text)))
+    (while (and start (emacsvox-aural--string-invisible-p text start))
+      (setq start (string-match "[^ \t]" text (next-property-change start text (length text)))))
+    (or start (length text))))
+
 (defun emacsvox-speak--annotate-indentation (text facts)
   "Attach indentation FACTS across the first content token in TEXT.
 
 Covering the token keeps its first character in the same synthesis span as
 the rest of the word.  Existing range-local facts remain range-local."
   (when (and facts (> (length text) 0))
-    (let* ((start (or (string-match "[^ \t]" text) 0))
+    (let* ((start (emacsvox-speak--first-visible-token text))
            (end (or (string-match "[ \t]" text start) (length text)))
            (position start))
       (while (< position end)

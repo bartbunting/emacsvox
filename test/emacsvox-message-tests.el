@@ -371,6 +371,75 @@
     (should
      (equal notifications '(("Quit" dont-log))))))
 
+(ert-deftest emacsvox-eldoc-matching-echo-does-not-interrupt-the-reading ()
+  "Keep the actual ElDoc display and one explicit reading on each request."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (require 'eldoc)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((extra nil)
+             (emacsvox--last-docs nil)
+             (emacsvox-last-message nil)
+             (eldoc-documentation-strategy #'eldoc-documentation-default)
+             (eldoc-documentation-functions
+              (list (lambda (callback &rest _)
+                      (apply callback (concat "Red " (propertize "Pear" 'secret t) " Pie") extra)))))
+        (dolist (emacsvox-speak-messages '(t t nil))
+          (let* ((out (emacsvox-test--command-output #'eldoc-print-current-symbol-info))
+                 (wire (car out)))
+            (emacsvox-test--check-live-only out "Pear")
+            (should-not (string-search "Pear" wire (1+ (string-search "Pear" wire))))
+            (should (equal (current-message) "Red Pear Pie"))))
+        (setq extra '(:echo "Brief orchard" :thing "Branch"))
+        (let* ((emacsvox-speak-messages t)
+               (out (emacsvox-test--command-output #'eldoc-print-current-symbol-info)))
+          (emacsvox-test--check-live-only out "Pear")
+          (should (string-search "Brief orchard" (car out)))
+          (should (equal (current-message) "Branch: Brief orchard")))))))
+
+(ert-deftest emacsvox-display-message-or-buffer-reads-a-marked-notice-once ()
+  "A short notice already goes through `message'.  Keep one live reading."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (dolist (ending '("" "\n"))
+    (let* ((emacsvox-last-message nil)
+           (emacsvox-speak-messages t)
+           (notice (concat "Red " (propertize "Pear" 'secret t) " Pie" ending))
+           (out (emacsvox-test--command-output
+                 (lambda () (interactive) (display-message-or-buffer notice)))))
+      (emacsvox-test--check-live-only out "Pear")
+      (should-not (string-search "Pear" (car out) (1+ (string-search "Pear" (car out)))))
+      (should-not (string-search "Pear" emacsvox-last-message))
+      (should (equal (current-message) "Red Pear Pie")))))
+
+(ert-deftest emacsvox-display-message-or-buffer-follows-the-window ()
+  "A long notice leaves the earlier echo-area text unrelated to the display."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (let* ((name (generate-new-buffer-name "*Fruit Notices*"))
+           (buffer (get-buffer-create name)) (emacsvox-last-message nil)
+           (resize-mini-windows nil)
+           result)
+      (unwind-protect
+          (progn
+            (with-current-buffer buffer
+              (insert "Red\nGreen\nBlue\n")
+              (setq-local header-line-format (list (propertize "Fruit" 'secret t) " Notices")))
+            (dolist (emacsvox-speak-messages '(t nil))
+              (let ((emacsvox-speak-messages nil)) (message "Earlier notice"))
+              (let ((out (emacsvox-test--command-output
+                          (lambda () (interactive)
+                            (setq result (display-message-or-buffer buffer))))))
+                (should (eq (window-buffer result) buffer))
+                (should-not (string-search "Earlier notice" (car out)))
+                (if emacsvox-speak-messages
+                    (emacsvox-test--check-live-only out "Fruit")
+                  (should-not (nth 1 out))))))
+        (kill-buffer buffer)))))
+
 (ert-deftest emacsvox-display-message-or-buffer-announces-buffer-result ()
   "A displayed buffer is announced after one call and returned unchanged."
   (let ((buffer (generate-new-buffer " *emacsvox-message-result*"))
@@ -480,10 +549,10 @@
                      text)))))
 
 (ert-deftest emacsvox-command-error-hides-private-expansion-input ()
-  "Dabbrev errors quote the input even when they lose its text properties."
+  "A fold in the source leaves the error visible.  Passwords stay concealed."
   (require 'dabbrev)
   (require 'eww)
-  (dolist (kind '(password hidden plain))
+  (dolist (kind '(password hidden trailing marked plain))
     (with-temp-buffer
       (eww-form-text
        `(input ((type . ,(if (eq kind 'password) "password" "text"))
@@ -491,6 +560,10 @@
       (goto-char (+ (point-min) (length "MangoSample")))
       (when (eq kind 'hidden)
         (overlay-put (make-overlay (point-min) (point-max)) 'invisible t))
+      (when (eq kind 'trailing)
+        (overlay-put (make-overlay (point) (point-max)) 'invisible t))
+      (when (eq kind 'marked)
+        (overlay-put (make-overlay (point-min) (point-max)) 'secret t))
       (let ((dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
             (emacsvox-last-message nil) (emacsvox-use-icons nil)
             (emacsvox-speak-messages nil) (last-command nil)
@@ -504,16 +577,96 @@
                      (lambda (content &rest arguments)
                        (setq spoken (list content (plist-get arguments :facts))))))
             (emacsvox-error-handler failure nil this-command)))
-        (should (equal display emacsvox-last-message))
+        (if (eq kind 'marked)
+            (should-not (string-search "MangoSample" emacsvox-last-message))
+          (should (equal display emacsvox-last-message)))
         (should (equal spoken (list display '(:events (operation-failed)))))
-        (if (eq kind 'plain)
+        (if (not (eq kind 'password))
             (should (string-search "MangoSample" display))
           (should (equal display "Command failed in hidden input")))))))
+
+(ert-deftest emacsvox-command-error-reads-the-visible-name-and-redacts-replay ()
+  "The error retains the displayed filename and the repeat does not."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let ((name (concat "File Red " (propertize "Pear" 'secret t) " Jam.txt"))
+          (emacsvox-last-message nil)
+          (emacsvox-speak-messages nil))
+      (dolist (data (list (list 'user-error name)
+                          (list 'file-missing "Cannot open" name)
+                          (list 'search-failed name)
+                          (list 'wrong-type-argument 'symbolp name)))
+        (let ((reading
+               (emacsvox-test--command-output
+                (lambda () (interactive) (emacsvox-error-handler data nil nil)))))
+          (emacsvox-test--check-live-only reading "Pear")
+          (should (string-search "File Red hidden password Jam.txt" emacsvox-last-message))
+          (when (display-graphic-p)
+            (should (equal (current-message) (error-message-string data)))))))))
+
+(ert-deftest emacsvox-command-error-printed-tooltip-redacts-both-values ()
+  "A wrong-type error can include a marked name and the text of its tooltip."
+  (let* ((print-circle t)
+         (name (concat "Red " (propertize "Pear" 'secret t) " Jam"))
+         (label (propertize name 'help-echo (propertize "Blackberry" 'secret t)))
+         (data (list 'wrong-type-argument 'symbolp label))
+         (live (emacsvox--command-error-text data))
+         (record (emacsvox-aural--replay-copy live)))
+    (should (equal live (error-message-string data)))
+    (should (string-search "Blackberry" live))
+    (should-not (string-search "Blackberry" record))
+    (should-not (string-search "Pear" record))))
+
+(ert-deftest emacsvox-command-error-replays-public-words-beside-a-mark ()
+  "Keep a verifiable marked span out of the replay, including at point."
+  (require 'emacsvox-test-speech)
+  (require 'dabbrev)
+  (with-temp-buffer
+    (insert "Blue" (propertize "Pear" 'secret t))
+    (let* ((dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
+           (this-command 'dabbrev-expand) last-command
+           (emacsvox-last-message nil) (emacsvox-speak-messages nil)
+           (failure (should-error (call-interactively #'dabbrev-expand) :type 'user-error)))
+      (dolist (data (list failure '(search-failed "BluePear") '(quit "BluePear")
+                          (list 'user-error (concat "Pear in " (propertize "Jam" 'secret t)))
+                          (list 'user-error (concat "Pear in " (buffer-string)))
+                          (list 'user-error (concat "PEAR in " (buffer-string)))
+                          (list 'user-error (concat "Blue" (propertize "Pe" 'secret t) "ar"))))
+        (let ((out (emacsvox-test--command-output
+                    (lambda () (interactive) (emacsvox-error-handler data nil nil)))))
+          (emacsvox-test--check-live-only out "Pear")
+          (should-not (string-search "Pear" emacsvox-last-message))
+          (should-not (string-search "PEAR" (upcase (prin1-to-string (cdr out)))))
+          (should-not (string-search "Jam" (prin1-to-string (cdr out))))
+          (when (eq data failure)
+            (should (string-search "dynamic expansion" emacsvox-last-message))
+            (should (string-search "Blue" emacsvox-last-message))))))))
+
+(ert-deftest emacsvox-command-errors-beside-a-fold-keep-their-detail ()
+  "Display the error even when the next newline begins a fold."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (insert "Heading")
+    (save-excursion (insert "\nBody\n"))
+    (overlay-put (make-overlay (point) (point-max)) 'invisible t)
+    (let ((emacsvox-last-message nil) (emacsvox-speak-messages nil))
+      (dolist (data '((user-error "No tags here")
+                      (file-missing "Cannot open" "Peaches")
+                      (quit "1 scheduled")))
+        (let ((text (if (eq (car data) 'quit) "Quit, 1 scheduled"
+                      (error-message-string data))))
+          (emacsvox-test--command-output
+           (lambda () (interactive) (emacsvox-error-handler data nil nil)))
+          (should (equal text emacsvox-last-message))
+          (when (display-graphic-p) (should (equal text (current-message))))))
+      (should (invisible-p (point)))
+      (should (equal (emacsvox-aural--feedback-error-text '(error "Other"))
+                     "Error details hidden")))))
 
 (ert-deftest emacsvox-command-errors-keep-safe-details ()
   "Fixed errors remain useful and copied error text respects its own masks."
   (with-temp-buffer
-    (insert (propertize "a" 'secret ?a))
+    (insert (propertize "a" 'eww-form '(:type "password")))
     (dolist (data '((quit) (end-of-buffer) (beginning-of-buffer)))
       (should (equal (emacsvox--command-error-text data)
                      (error-message-string data))))
@@ -700,9 +853,9 @@
           (should (eq (car spoken) 'notification)))))))
 
 (ert-deftest emacsvox-message-graphical-minibuffer-status-tracks-the-current-message ()
-  "Speak current transient and persistent status once, keeping private input out."
+  "Speak visible status once, even beside a fold.  Keep passwords quiet."
   (skip-unless (display-graphic-p))
-  (dolist (kind '(plain password hidden))
+  (dolist (kind '(plain marked password hidden))
     (let ((emacsvox-last-message nil) (emacsvox-speak-messages t)
           (inhibit-message nil) (ems--message-filter "Filtered")
           (minibuffer-message-timeout 0.01) (emacsvox-use-icons nil)
@@ -714,14 +867,16 @@
         (minibuffer-with-setup-hook
             (lambda ()
               (pcase kind
-                ('password (put-text-property (minibuffer-prompt-end) (point-max)
-                                              'emacsvox-aural--password-source t))
+                ((or 'marked 'password)
+                 (put-text-property (minibuffer-prompt-end) (point-max)
+                                    'emacsvox-aural--password-source
+                                    (if (eq kind 'password) 'concealed t)))
                 ('hidden (overlay-put (make-overlay (minibuffer-prompt-end) (point-max))
                                       'invisible t)))
               (setq events nil emacsvox-last-message nil)
               (minibuffer-message "No match")
               (minibuffer-message "Missing %s" "Mango")
-              (minibuffer-message "Check %S" (propertize "Pear" 'secret ?*))
+              (minibuffer-message "Check %s" (propertize "Pear" 'secret ?*))
               (minibuffer-message "At 75%")
               (set-minibuffer-message "First result")
               (set-minibuffer-message "Second result")
@@ -738,20 +893,64 @@
               (minibuffer-message "Try again")
               (setq cache emacsvox-last-message unread-command-events '(13)))
           (read-from-minibuffer "Pick: " "Mango")))
-      (if (eq kind 'plain)
+      (if (not (eq kind 'password))
           (progn
             (should (equal cache "Try again"))
-            (should (equal logged "Echo Mango"))
+            (should (equal logged (if (eq kind 'marked) "Echo hidden text" "Echo Mango")))
             (should (equal (nreverse events)
-                           '("No match" "Missing Mango" "Check \"hidden password\""
+                           '("No match" "Missing Mango" "Check Pear"
                              "At 75%" "First result"
                              "Second result" "Echo Mango" "Next status" "Try again"))))
         (should (equal logged "Echo hidden text"))
         (should-not cache)
         (should-not events)))))
 
+(ert-deftest emacsvox-message-graphical-inline-words-follow-the-status ()
+  "Speak the visible status and carry marks into records even after formatting."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (let ((unread-command-events nil)
+        (minibuffer-message-timeout 0.01)
+        (ems--message-filter "Filtered")
+        (inhibit-message nil) out logged cached)
+    (minibuffer-with-setup-hook
+        (lambda ()
+          (let ((emacsvox-speak-messages t)
+                (emacsvox-last-message nil)
+                (start (+ 4 (minibuffer-prompt-end))))
+            (put-text-property start (+ start 5) 'secret t)
+            (setq out
+                  (emacsvox-test--command-output
+                   (lambda ()
+                     (interactive)
+                     (minibuffer-message "Check %s" (propertize "Indigo" 'secret t))
+                     (minibuffer-message "Found %S" (propertize "Lime" 'secret t))
+                     (minibuffer-message
+                      "Masked %s" (propertize "Mango" 'emacsvox-aural--password-source 'concealed))
+                     (set-minibuffer-message
+                      (concat "Showing " (minibuffer-contents-no-properties)))
+                     (message (concat "Echo " (minibuffer-contents-no-properties)))))
+                  cached emacsvox-last-message
+                  logged (with-current-buffer (messages-buffer)
+                           (save-excursion
+                             (goto-char (point-max)) (forward-line -1)
+                             (ems--this-line)))))
+          (setq unread-command-events '(13)))
+      (read-from-minibuffer "Pick: " "Red Mango Jam"))
+    (dolist (word '("Indigo" "Lime" "Mango"))
+      (emacsvox-test--check-live-only out word))
+    (should (string-search "Showing Red Mango Jam" (car out)))
+    (should (string-search "Echo Red Mango Jam" (car out)))
+    (should-not (string-search "Masked Mango" (car out)))
+    (should (= 3 (length (split-string (car out) "Mango"))))
+    (should (string-search "Red Mango Jam" logged))
+    (dolist (record (list (emacsvox-aural--feedback-copy logged) cached))
+      (should (string-search "Red " record))
+      (should (string-search " Jam" record))
+      (should-not (string-search "Mango" record)))))
+
 (ert-deftest emacsvox-message-printed-values-stay-protected-during-replay ()
-  "Protect printed fields on the way to speech, Messages and the kill ring."
+  "Keep actual password fields masked and visible printouts out of replay."
   (require 'emacsvox-speak-messages)
   (let* ((field (propertize "MangoSample" 'eww-form
                             '(:type "password" :value "PreviousSample")))
@@ -800,9 +999,13 @@
                     ((symbol-function 'tts-speak)
                      (lambda (text) (push text spoken))))
             (call-interactively #'emacsvox-speak-message-again))
-          (should (equal (car kill-ring) expected))
-          (should (equal (car spoken) expected))
-          (should-not (string-search "Sample" (prin1-to-string (list spoken kill-ring)))))))
+          (should (equal (emacsvox-aural--replay-copy (car kill-ring)) expected))
+          (if (or (eq fold (car (last args))) (equal control "%2$s %1$S"))
+              (progn
+                (should (equal (car spoken) (apply #'format-message control args)))
+                (should (equal (car spoken) (car kill-ring))))
+            (should (equal (car spoken) expected))
+            (should-not (string-search "Sample" (prin1-to-string (list spoken (car kill-ring)))))))))
     (dolist (data (list table (vector fold) cycle command compiled
                         (list 'data field) (list label) (vector button)))
       (let* ((print-circle t)

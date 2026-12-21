@@ -33,6 +33,9 @@
 (require 'omnivox-choice-codec)
 (require 'omnivox-native-codec)
 
+(defvar emacsvox-frame-speech--active)
+(declare-function emacsvox-frame-speech--with-origin "emacsvox-frame-speech"
+                  (owner function &rest args))
 (defvar tts-speaker-process)
 (defvar tts-stopped-hook)
 (defvar omnivox-voice-preview-timeout)
@@ -275,6 +278,16 @@ NATIVE requires the native wire form even when no row has native overrides."
       (user-error "Private preview requires complete voice entries"))
     (omnivox--preview-sequence entries callback nil current)))
 
+(defun omnivox--preview-bind-origin (callback)
+  "Keep CALLBACK on the speech connection where the preview began.
+Replies, timeouts and recorded cues may run during another frame's
+command.  An expired attachment still needs cancellation and cleanup."
+  (let ((owner (bound-and-true-p emacsvox-frame-speech--active)))
+    (lambda (&rest args)
+      (if (fboundp 'emacsvox-frame-speech--with-origin)
+          (apply #'emacsvox-frame-speech--with-origin owner callback args)
+        (apply callback args)))))
+
 (defun omnivox--preview-current-p (operation)
   "Whether OPERATION still owns the frozen foreground connection and settings."
   (let ((process (omnivox--preview-process operation)))
@@ -405,14 +418,18 @@ No user code runs until the interrupt has left its write and observer stacks."
     (unwind-protect
         (progn
           (setf (omnivox--preview-pending operation) identifier)
-          (puthash identifier (lambda (owner response)
-                                (omnivox--preview-receive operation item identifier owner response)) pending)
+          (puthash identifier
+                   (omnivox--preview-bind-origin
+                    (lambda (owner response)
+                      (omnivox--preview-receive operation item identifier owner response)))
+                   pending)
           (let ((timer (run-at-time
                         omnivox-voice-preview-timeout nil
-                        (lambda ()
-                          (when (eql identifier (omnivox--preview-pending operation))
-                            (omnivox--preview-finish operation 'failed
-                                                     "Voice preview timed out; playback unconfirmed" t))))))
+                        (omnivox--preview-bind-origin
+                         (lambda ()
+                           (when (eql identifier (omnivox--preview-pending operation))
+                             (omnivox--preview-finish
+                              operation 'failed "Voice preview timed out; playback unconfirmed" t)))))))
             (if (omnivox--preview-finished operation)
                 (when timer (cancel-timer timer))
               (setf (omnivox--preview-timer operation) timer)))
@@ -525,7 +542,9 @@ CURRENT is an optional pure view/revision predicate. Return the operation token.
       (user-error "Preview needs an unchanged, proven speech input boundary"))
     (setq operation (omnivox--preview-create
                      :process process :generation generation :capabilities capabilities :guard guard
-                     :items (nreverse items) :callback callback :individual individual :busy t :current current))
+                     :items (nreverse items)
+                     :callback (and (functionp callback) (omnivox--preview-bind-origin callback))
+                     :individual individual :busy t :current current))
     (setf (omnivox--preview-observer operation)
           (lambda (owner)
             (when (eq owner process)

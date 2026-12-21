@@ -86,6 +86,36 @@ For a negative count read the affected span.  Cue OPERATION only on change."
             (emacsvox-speak-word)))))
       result)))
 
+(defun emacsvox--tie-tex-words (n module command)
+  "Join words across N horizontal gaps and report COMMAND in MODULE."
+  (let ((count (prefix-numeric-value n))
+        (speak (ems-interactive-p command))
+        start end)
+    (when (> count 0)
+      (save-match-data
+        (save-excursion
+          (skip-chars-forward " \t")
+          (when (looking-at "[[:alnum:]]")
+            (skip-chars-backward "[:alnum:]")
+            (setq start (point))
+            (skip-chars-forward "[:alnum:]")
+            (while (and (> count 0) (looking-at "\\([ \t]+\\)[[:alnum:]]"))
+              (delete-region (point) (match-end 1))
+              (insert "~")
+              (skip-chars-forward "[:alnum:]")
+              (setq end (point) count (1- count)))))))
+    (when end
+      (goto-char end)
+      (when speak
+        (emacsvox-aural-submit
+         (subst-char-in-string ?~ ?\s (emacsvox-aural-source-substring start end))
+         :module module :occasion 'edit
+         :facts (list :role 'code-construct :events '(object-changed)
+                      :code-edit-kind command)
+         :compatibility-actions (list (emacsvox-aural-compatibility-icon 'modified-object))
+         :delivery-policy 'replaceable :replacement-key 'speaker
+         :interruption-policy 'lane)))))
+
 (defun emacsvox--advice-upcase-word-around (original &rest arguments)
   "Report the result of `upcase-word'."
   (emacsvox--case-word-around
@@ -106,10 +136,8 @@ For a negative count read the affected span.  Cue OPERATION only on change."
 
 (defun emacsvox--advice-insert-char-after (character &optional count &rest _)
   "Speak the name of CHARACTER when COUNT copies were inserted."
-  (when (and (ems-interactive-p 'insert-char)
-             (> (or count 1) 0)
-             (not (emacsvox-speak--protected-insertion)))
-    (emacsvox-speak-char-name character)))
+  (when (and (ems-interactive-p 'insert-char) (> (or count 1) 0))
+    (emacsvox-speak--inserted-character character t)))
 
 (defun emacsvox--protected-deletion-p (text)
   "Return non-nil if the removal includes protected characters in TEXT."
@@ -121,6 +149,9 @@ For a negative count read the affected span.  Cue OPERATION only on change."
   (and (> (length text) 0)
        (not (text-property-not-all
              0 (length text) emacsvox-aural-source-invisible-property t text))))
+
+(defvar emacsvox-speak--redact-character)
+(declare-function emacsvox-speak--character-text "emacsvox-speak-characters" (text))
 
 (defun emacsvox--deleted-character-voice (text)
   "Return the active source voice of the first character removed in TEXT."
@@ -162,7 +193,9 @@ Use DESCRIPTION for an edit such as a change in indentation."
                      (char-to-string char)
                    (tts-char-to-speech char))))
       (unless (emacsvox-aural-voice-inaudible-p voice)
-        (if voice (propertize name 'personality voice) name))))
+        (let ((emacsvox-speak--redact-character
+               (get-text-property 0 'emacsvox-aural--password-source text)))
+          (emacsvox-speak--character-text (if voice (propertize name 'personality voice) name))))))
    (t
     (remove-text-properties 0 (length text) '(auditory-icon nil) text)
     text)))
@@ -178,7 +211,9 @@ Use DESCRIPTION for an edit such as a change in indentation."
 (defun emacsvox--speak-deleted-character (text)
   "Use the character reader for TEXT unless its voice is muted."
   (unless (emacsvox-aural-voice-inaudible-p (emacsvox--deleted-character-voice text))
-    (emacsvox-speak-this-char (aref text 0))))
+    (let ((emacsvox-speak--redact-character
+           (get-text-property 0 'emacsvox-aural--password-source text)))
+      (emacsvox-speak-this-char (aref text 0)))))
 
 (defun emacsvox--present-deletion (target text)
   "Announce TEXT removed by TARGET, using the character reader for one key."
@@ -351,8 +386,14 @@ with a count or when ordinary deletion ignores the selection."
   "Announce the text removed by delete-forward-char."
   (emacsvox--deletion-around 'delete-forward-char original arguments))
 
+(defvar emacsvox--delete-char-observer nil
+  "Function to observe a delegated `delete-char' before it removes text.
+Receives the signed count.  The calling command owns confirmation.")
+
 (defun emacsvox--advice-delete-char-around (original &rest arguments)
   "Announce the text removed by delete-char."
+  (when emacsvox--delete-char-observer
+    (funcall emacsvox--delete-char-observer (car arguments)))
   (emacsvox--deletion-around 'delete-char original arguments))
 
 (defun emacsvox--advice-kill-word-around (original &rest arguments)
@@ -596,8 +637,19 @@ range, and ARGUMENTS contains any remaining arguments for ORIGINAL."
   (emacsvox--region-deletion-around
    'delete-region original beginning end nil))
 
-(declare-function emacsvox--overlay-nonsticky "emacsvox-advice"
-                  (start end properties &optional object))
+(defun emacsvox--overlay-nonsticky (start end properties &optional object)
+  "Keep mirrored PROPERTIES on START through END out of following text.
+Protect every character since the overlay may shrink before insertion.
+Preserve other stickiness choices in OBJECT."
+  (while (< start end)
+    (let ((next (next-single-property-change start 'rear-nonsticky object end))
+          (nonsticky (get-text-property start 'rear-nonsticky object)))
+      (unless (eq nonsticky t)
+        (let ((missing (cl-set-difference properties nonsticky)))
+          (when missing
+            (put-text-property start next 'rear-nonsticky
+                               (append missing nonsticky) object))))
+      (setq start next))))
 
 (declare-function org-fold-folded-p "org-fold" (&optional pos spec-or-alias))
 
@@ -623,6 +675,7 @@ the original properties and lower overlays before allowing explicit review."
 (defun emacsvox--kill-protection-at (pos)
   "Return the protection or effective source visibility to keep at POS."
   (cond
+   ((emacsvox-aural--concealed-at-p pos) 'concealed)
    ((eq (get-text-property pos 'emacsvox-aural--password-source) 'hidden) 'hidden)
    ((or (get-char-property pos 'secret) (emacsvox-aural--password-at-p pos)) t)
    ((invisible-p pos) (if (emacsvox--org-copy-fold-p pos) 'org-fold 'folded))
@@ -640,6 +693,12 @@ text from a previous cut.  Capture ranges before either filter runs."
          (pos (if source start (max (point-min) start)))
          (stop (if source limit (min (point-max) limit)))
          ranges fallback)
+    ;; A copy can span many lines with identical text properties.  Keep
+    ;; selective display separately so it can overlap a redaction mark.
+    ;; A changed filter result no longer has these source positions.
+    (when (and (not source) selective-display (< pos stop))
+      (pcase-dolist (`(,from . ,to) (emacsvox-aural--selective-ranges pos stop))
+        (push (list (- from start) (- to start) 'folded) ranges)))
     (while (< pos stop)
       (let ((next (if source (next-property-change pos source stop)
                     (next-char-property-change pos stop)))
@@ -762,7 +821,9 @@ substitute for the source mask.  Only a mark on the text survives undo."
                     from 'emacsvox-aural--masked-password mask limit))
       (emacsvox--protect-yanked-range
        (+ start from) (+ start offset)
-       (get-text-property from 'emacsvox-aural--masked-password mask) t))))
+       (let ((kind (get-text-property from 'emacsvox-aural--masked-password mask)))
+         (if (eq kind 'concealed) t kind))
+       t))))
 
 (defun emacsvox--restore-inserted-voices (start end source)
   "Restore explicit voices from SOURCE when it matches START through END.
@@ -784,6 +845,31 @@ of highlighted text, leaving temporary overlays and faces to the mode."
             (when voice
               (put-text-property (+ start from) (+ start offset) 'personality voice)
               (emacsvox--overlay-nonsticky (+ start from) (+ start offset) '(personality)))))))))
+
+(defun emacsvox--mark-printed-value (start end value &optional sensitive)
+  "Keep marks and voices on VALUE as printed from START to END.
+Protect the complete printed form for SENSITIVE settings, nested
+values or an escaped string whose original offsets cannot be verified."
+  (when (< start end)
+    (save-excursion
+      (save-match-data
+        (let ((case-fold-search nil) (buffer-invisibility-spec nil) found)
+          (when (and (stringp value) (not (string-empty-p value)))
+            (goto-char start)
+            ;; The property list can contain more than one copy of a
+            ;; field value.  Mark each one before speaking the result.
+            (while (search-forward value end t)
+              (let ((from (- (point) (length value))))
+                (setq found t)
+                (emacsvox--restore-inserted-voices from (point) value)
+                (when (emacsvox-aural--marked-string-p value)
+                  (emacsvox--restore-inserted-masks from (emacsvox-aural--mask-passwords value))))))
+          ;; The printer can also include a tooltip or button action
+          ;; inside the string's own properties, beyond the matched text.
+          (when (or sensitive
+                    (and found (emacsvox-aural--private-printed-value-p (object-intervals value)))
+                    (and (not found) (emacsvox-aural--private-printed-value-p value)))
+            (put-text-property start end 'emacsvox-aural--password-source 'hidden)))))))
 
 (defun emacsvox--correction-voice (start end)
   "Return the explicit voice shared by the whole spelling from START to END.
@@ -827,6 +913,13 @@ same value for a new reason.  Leave the original string intact."
             (when (and (consp record) (equal (car record) (get-text-property from property text)))
               (put-text-property from pos property (cdr record) copy)))
           (remove-list-of-text-properties from pos (list marker) copy))))
+    ;; A copied mask still applies when inspecting the kill.  On
+    ;; insertion the new field controls what is visible.
+    (let ((pos 0) (property 'emacsvox-aural--password-source) from)
+      (while (setq from (text-property-any pos size property 'concealed text))
+        (unless copy (setq copy (copy-sequence text)))
+        (setq pos (next-single-property-change from property text size))
+        (put-text-property from pos property t copy)))
     (when (or (text-property-not-all 0 size emacsvox-aural-source-invisible-property nil text)
               (text-property-not-all
                0 size emacsvox-aural--source-visibility-captured-property nil text))
@@ -835,6 +928,43 @@ same value for a new reason.  Leave the original string intact."
        0 size (list emacsvox-aural-source-invisible-property
                     emacsvox-aural--source-visibility-captured-property) copy))
     (or copy text)))
+
+(defun emacsvox--plain-yank-choice (text)
+  "Make a plain choice from TEXT with its explicit masks and voices.
+The chooser displays the words in its own buffer.  Leave behind source
+folds, transient highlights and properties that can change the paste."
+  (let* ((source (emacsvox--text-for-insertion text))
+         (size (length source))
+         (copy (emacsvox--filter-kill
+                0 size (lambda () (substring-no-properties source)) source))
+         (pos 0))
+    (while (setq pos (text-property-not-all pos size 'personality nil source))
+      (let ((next (next-single-property-change pos 'personality source size)))
+        (put-text-property pos next 'personality (get-text-property pos 'personality source) copy)
+        (emacsvox--overlay-nonsticky pos next '(personality) copy)
+        (setq pos next)))
+    copy))
+
+(defun emacsvox--observe-choice-copy (original arguments source)
+  "Observe ORIGINAL with ARGUMENTS and reapply speech marks from SOURCE.
+SOURCE is the result of `emacsvox--plain-yank-choice' or t to use the
+actual argument to `kill-new'.  Give filters the usual input and retain
+voices only when the saved text matches."
+  (let* ((transform kill-transform-function)
+         (kill-transform-function
+          (lambda (text)
+            (let* ((kill-transform-function transform)
+                   (choice (if (and interprogram-cut-function (eq source t))
+                               (emacsvox--plain-yank-choice text)
+                             source))
+                   (saved (if transform (funcall transform text) text)))
+              (if (and interprogram-cut-function (equal choice saved))
+                  (let ((copy (copy-sequence saved)))
+                    (pcase-dolist (`(,from ,to ,props) (object-intervals choice))
+                      (when props (add-text-properties from to props copy)))
+                    copy)
+                saved)))))
+    (emacsvox--observe-copy original arguments source 'declined)))
 
 (defvar emacsvox--yank-rows nil
   "During a rectangle insertion, the target buffer followed by its rows.
@@ -862,6 +992,11 @@ that changed the rectangle can only affect the inserted pieces."
           (emacsvox--protect-yanked-range start end 'hidden t))
         (setq offset (1+ limit))))))
 
+(defvar emacsvox--yank-handler nil
+  "Single handler for the current paste, or nil.
+Set to `protected' when the handler has applied the masks to the
+text it inserts itself.  Point can move across unrelated text.")
+
 (defun emacsvox--advice-insert-for-yank-around (original string)
   "Keep protected parts of STRING private if ORIGINAL strips their properties."
   (let* ((buffer (current-buffer)) (start (point))
@@ -875,20 +1010,23 @@ that changed the rectangle can only affect the inserted pieces."
                         (text-property-not-all 0 (length string) 'yank-handler nil string))
                     (emacsvox-aural--mask-passwords string)))
          (parent emacsvox--yank-rows)
+         (emacsvox--yank-handler
+          (and mask (> (length string) 0)
+               (not (next-single-property-change 0 'yank-handler string))
+               (car-safe (get-text-property 0 'yank-handler string))))
          ;; Emacs hands each row back to `insert-for-yank'.  Record the
          ;; actual bounds after padding, tab expansion and transforms.
          (emacsvox--yank-rows
           (and mask (or parent (not (eq string mask)))
-               (eq (car-safe (get-text-property 0 'yank-handler string))
-                   'rectangle--insert-for-yank)
-               (not (next-single-property-change 0 'yank-handler string))
+               (eq emacsvox--yank-handler 'rectangle--insert-for-yank)
                (list buffer))))
     (prog1 (funcall original (if (stringp string) (emacsvox--text-for-insertion string) string))
       (when (and (eq (car parent) buffer) (eq (current-buffer) buffer) (<= start (point)))
         (setcdr parent (append (or (cdr emacsvox--yank-rows)
                                   (list (list string start (point))))
                               (cdr parent))))
-      (when (and mask (eq buffer (current-buffer)) (<= (point-min) start) (< start (point)))
+      (when (and mask (not (eq emacsvox--yank-handler 'protected))
+                 (eq buffer (current-buffer)) (<= (point-min) start) (< start (point)))
         ;; Emacs can strip all properties after the insertion hook ran.
         (when (bound-and-true-p emacsvox--secret-overlays)
           (emacsvox--refresh-overlay-secrets start (point)))
@@ -917,8 +1055,8 @@ that changed the rectangle can only affect the inserted pieces."
 
 (defun emacsvox--insertion-invisible-p (start end)
   "Check the whole insertion from START to END before speech masks replace text."
-  (while (and (< start end) (invisible-p start))
-    (setq start (next-char-property-change start end)))
+  (while-let ((next (emacsvox-aural--hidden-end start end)))
+    (setq start next))
   (= start end))
 
 (defun emacsvox--password-yank-p (start end)
@@ -932,7 +1070,7 @@ An isolated password at the start of a copy only masks its own span."
                         :type)
              "password")
       (and (< start end)
-           (emacsvox-aural--password-at-p start)
+           (emacsvox-aural--concealed-at-p start)
            (>= (next-char-property-change start end) end))))
 
 (declare-function emacsvox-speak--copy-content "emacsvox-speak" (text &optional source))
@@ -1075,7 +1213,7 @@ Use the count in ARGUMENTS even when Emacs inserts one newline at a time."
        ((not (and (<= (point-min) start end (point-max))
                   (equal text (buffer-substring-no-properties start end))))
         (setq content "Transposed"))
-       ((and (invisible-p start)
+       ((and (emacsvox-aural--hidden-at-p start)
              (not (save-match-data (emacsvox-speak--visible-text-p start end))))
         (setq content "Moved hidden text"))
        (t
@@ -1140,16 +1278,17 @@ and mark, which can leave point on either boundary."
   (if (not (ems-interactive-p 'expand-abbrev))
       (apply original arguments)
     (let ((start (save-excursion (backward-word 1) (point-marker)))
-          (protected (emacsvox-aural--masked-input-p))
+          (concealed (emacsvox-aural--concealed-input-p))
           (tick (buffer-chars-modified-tick)))
       (unwind-protect
           (let ((result (apply original arguments)))
             (when (and (eq (marker-buffer start) (current-buffer))
                        (not (and result (emacsvox-speak--password-edit
                                          (1- (point)) (point))))
-                       (not protected)
-                       (not (if result (emacsvox-aural--masked-input-p)
-                              (emacsvox-aural--protected-input-p))))
+                       ;; The result carries its own marks.  A refusal
+                       ;; names the operation without quoting the input.
+                       (not concealed)
+                       (not (emacsvox-aural--concealed-input-p)))
               (cond
                ((not result)
                 (emacsvox-aural-submit

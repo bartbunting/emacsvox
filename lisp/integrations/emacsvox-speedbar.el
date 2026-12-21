@@ -42,59 +42,74 @@
 
 (defvar speedbar-hide-button-brackets-flag)
 (defvar speedbar-mode-map)
+(defvar emacsvox-aural-submission-module)
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
 ;;   Required modules:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
 (require 'speedbar "speedbar" 'no-error)
 
 ;;;  Helper:
 
+(defun emacsvox-speedbar--row-text ()
+  "Return the displayed row with its expansion indicator and depth."
+  (save-match-data
+    (save-excursion
+      (beginning-of-line)
+      (if (looking-at "\\([0-9]+\\):[ \t]*")
+          (let ((depth (string-to-number (match-string 1))))
+            (goto-char (match-end 0))
+            (concat (when (> depth 0) (format "Level %d. " depth))
+                    (emacsvox-aural-source-substring (point) (pos-eol))))
+        (ems--this-line)))))
+
 (defun emacsvox-speedbar-speak-line ()
   "Speak the Speedbar row and its depth, preserving the expansion indicator."
-  (save-excursion
-    (beginning-of-line)
-    (if (looking-at "\\([0-9]+\\):[ \t]*")
-        (let ((depth (string-to-number (match-string 1))))
-          (goto-char (match-end 0))
-          (tts-speak (concat (when (> depth 0) (format "Level %d. " depth))
-                             (emacsvox-aural-source-substring (point) (line-end-position)))))
-      (tts-speak (ems--this-line)))))
+  (tts-speak (emacsvox-speedbar--row-text)))
+
+(defun emacsvox-speedbar--read-row (icon)
+  "Read the current row with ICON, skipping the empty line at the end."
+  (unless (= (pos-bol) (point-max))
+    (let ((emacsvox-aural-module 'speedbar))
+      (emacsvox-aural--submit-passage (emacsvox-speedbar--row-text) icon))))
 
 ;;;  Advice interactive commands:
 
 (defun emacsvox--advice-dframe-close-frame-around (orig-fun &rest args)
   "Cue the buffer selected after closing a Speedbar frame."
-  (let ((speedbar-p (derived-mode-p 'speedbar-mode)))
+  (let ((bar (and (derived-mode-p 'speedbar-mode) (current-buffer))))
     (prog1 (apply orig-fun args)
-      (when (and speedbar-p
-                 (ems-interactive-p 'dframe-close-frame))
-        (emacsvox-icon 'close-object)
-        (emacsvox-speak-mode-line)))))
+      (when (and bar (ems-interactive-p 'dframe-close-frame)
+                 (not (eq bar (window-buffer))))
+        (let ((emacsvox-aural-submission-module 'speedbar))
+          (emacsvox-speak--destination 'close-object 'all))))))
 
 (advice-add 'dframe-close-frame :around
             #'emacsvox--advice-dframe-close-frame-around)
 
+(defun emacsvox-speedbar--move (target original arg icon)
+  "Run ORIGINAL with ARG and cue TARGET with ICON only on reaching another row."
+  (if (not (ems-interactive-p target))
+      (funcall original arg)
+    (let ((emacsvox-speak-messages nil)
+          (start (pos-bol)))
+      (prog1 (funcall original arg)
+        (emacsvox-speedbar--read-row
+         (unless (= start (pos-bol)) icon))))))
+
 (defun emacsvox--advice-speedbar-next-around (orig-fun arg)
   "Provide spoken feedback after moving forward by ARG."
-  (if (ems-interactive-p 'speedbar-next)
-      (let ((emacsvox-speak-messages nil))
-        (prog1 (funcall orig-fun arg)
-          (emacsvox-speedbar-speak-line)
-          (emacsvox-icon 'select-object)))
-    (funcall orig-fun arg)))
+  (emacsvox-speedbar--move 'speedbar-next orig-fun arg 'select-object))
 
 (advice-add 'speedbar-next :around
             #'emacsvox--advice-speedbar-next-around)
 
 (defun emacsvox--advice-speedbar-prev-around (orig-fun arg)
   "Provide spoken feedback after moving backward by ARG."
-  (if (ems-interactive-p 'speedbar-prev)
-      (let ((emacsvox-speak-messages nil))
-        (prog1 (funcall orig-fun arg)
-          (emacsvox-speedbar-speak-line)
-          (emacsvox-icon 'select-object)))
-    (funcall orig-fun arg)))
+  (emacsvox-speedbar--move 'speedbar-prev orig-fun arg 'select-object))
 
 (advice-add 'speedbar-prev :around
             #'emacsvox--advice-speedbar-prev-around)
@@ -109,64 +124,88 @@
 
 (defun emacsvox--advice-speedbar-tag-find-after (&rest _)
   "Speak the line selected by a tag operation."
-  (emacsvox-speedbar-speak-line))
+  (unless (derived-mode-p 'speedbar-mode)
+    (let ((emacsvox-aural-submission-module 'speedbar))
+      (emacsvox-speak--present-physical-line
+       nil (when (or (ems-interactive-p 'speedbar-edit-line)
+                     (ems-interactive-p 'emacsvox-speedbar-click))
+             (list (emacsvox-aural-compatibility-icon 'large-movement)))))))
 
 (advice-add 'speedbar-tag-find :after
             #'emacsvox--advice-speedbar-tag-find-after)
 
 (defun emacsvox--advice-speedbar-find-file-after (&rest _)
-  "Speak the mode line after selecting a file."
-  (emacsvox-icon 'select-object)
-  (emacsvox-speak-mode-line))
+  "Name the file selected by Speedbar and any distinct header."
+  ;; Return delegates to this handler.  It needs only one selection cue.
+  (ems-interactive-p 'speedbar-edit-line)
+  (unless (derived-mode-p 'speedbar-mode)
+    (let ((emacsvox-aural-submission-module 'speedbar))
+      (emacsvox-speak--destination 'select-object 'all))))
 
 (advice-add 'speedbar-find-file :after
             #'emacsvox--advice-speedbar-find-file-after)
 
-(defun emacsvox--advice-speedbar-expand-line-after (&rest _)
-  "Speak the line expanded interactively."
-  (when (ems-interactive-p 'speedbar-expand-line)
-    (emacsvox-speedbar-speak-line)
-    (emacsvox-icon 'open-object)))
+(defun emacsvox-speedbar--indicator ()
+  "Return the expansion character on this row, if present."
+  (save-match-data
+    (save-excursion
+      (beginning-of-line)
+      (when (looking-at "[0-9]+:[ \t]*.\\([-+]\\). ")
+        (char-after (match-beginning 1))))))
 
-(advice-add 'speedbar-expand-line :after
-            #'emacsvox--advice-speedbar-expand-line-after)
+(defun emacsvox-speedbar--read-expansion (before)
+  "Read this row, cueing a change from its BEFORE indicator."
+  (let ((after (emacsvox-speedbar--indicator)))
+    (emacsvox-speedbar--read-row
+     (cond ((and (eq before ?+) (eq after ?-)) 'open-object)
+           ((and (eq before ?-) (eq after ?+)) 'close-object)))))
 
-(defun emacsvox--advice-speedbar-contract-line-after (&rest _)
-  "Speak the line contracted interactively."
-  (when (ems-interactive-p 'speedbar-contract-line)
-    (emacsvox-speedbar-speak-line)
-    (emacsvox-icon 'close-object)))
+(defun emacsvox-speedbar--change-expansion (target original args)
+  "Call ORIGINAL with ARGS and report an interactive TARGET's result."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let ((before (emacsvox-speedbar--indicator)))
+      (prog1 (apply original args)
+        (emacsvox-speedbar--read-expansion before)))))
 
-(advice-add 'speedbar-contract-line :after
-            #'emacsvox--advice-speedbar-contract-line-after)
+(defun emacsvox--advice-speedbar-expand-line-around (original &rest args)
+  "Read the row after an expansion request."
+  (emacsvox-speedbar--change-expansion 'speedbar-expand-line original args))
+
+(advice-add 'speedbar-expand-line :around
+            #'emacsvox--advice-speedbar-expand-line-around)
+
+(defun emacsvox--advice-speedbar-contract-line-around (original &rest args)
+  "Read the row after a contraction request."
+  (emacsvox-speedbar--change-expansion 'speedbar-contract-line original args))
+
+(advice-add 'speedbar-contract-line :around
+            #'emacsvox--advice-speedbar-contract-line-around)
 
 (defun emacsvox--advice-speedbar-up-directory-around (orig-fun)
   "Cue and speak the directory selected by an interactive move."
-  (prog1 (funcall orig-fun)
-    (when (ems-interactive-p 'speedbar-up-directory)
-      (emacsvox-icon 'large-movement)
-      (emacsvox-speedbar-speak-line))))
+  (let ((before default-directory))
+    (prog1 (funcall orig-fun)
+      (when (ems-interactive-p 'speedbar-up-directory)
+        (emacsvox-speedbar--read-row
+         (unless (equal before default-directory) 'large-movement))))))
 
 (advice-add 'speedbar-up-directory :around
             #'emacsvox--advice-speedbar-up-directory-around)
 
-(defun emacsvox--advice-speedbar-restricted-next-after (&rest _)
+(defun emacsvox--advice-speedbar-restricted-next-around (original arg)
   "Speak after restricted forward movement."
-  (when (ems-interactive-p 'speedbar-restricted-next)
-    (emacsvox-icon 'large-movement)
-    (emacsvox-speedbar-speak-line)))
+  (emacsvox-speedbar--move 'speedbar-restricted-next original arg 'large-movement))
 
-(advice-add 'speedbar-restricted-next :after
-            #'emacsvox--advice-speedbar-restricted-next-after)
+(advice-add 'speedbar-restricted-next :around
+            #'emacsvox--advice-speedbar-restricted-next-around)
 
-(defun emacsvox--advice-speedbar-restricted-prev-after (&rest _)
+(defun emacsvox--advice-speedbar-restricted-prev-around (original arg)
   "Speak after restricted backward movement."
-  (when (ems-interactive-p 'speedbar-restricted-prev)
-    (emacsvox-icon 'large-movement)
-    (emacsvox-speedbar-speak-line)))
+  (emacsvox-speedbar--move 'speedbar-restricted-prev original arg 'large-movement))
 
-(advice-add 'speedbar-restricted-prev :after
-            #'emacsvox--advice-speedbar-restricted-prev-after)
+(advice-add 'speedbar-restricted-prev :around
+            #'emacsvox--advice-speedbar-restricted-prev-around)
 
 ;;;  additional navigation
 
@@ -186,39 +225,26 @@ An automatically updating speedbar consumes resources.")
   (when emacsvox-speedbar-disable-updates 
     (speedbar-stealthy-updates)
     (speedbar-disable-update))
-  (emacsvox-icon 'select-object)
-  (tts-speak
-   (concat "Speedbar: "
-           (let ((start nil))
-             (save-excursion 
-               (beginning-of-line)
-               (setq start (point))
-               (end-of-line)
-               (buffer-substring start (point)))))))
+  (let ((emacsvox-aural-module 'speedbar))
+    (emacsvox-aural--submit-passage
+     (concat "Speedbar: " (emacsvox-speedbar--row-text)) 'select-object)))
 
 (defun emacsvox-speedbar-click ()
   "Does the equivalent of the mouse click from the keyboard"
   (interactive)
   (save-excursion
-    (beginning-of-line)
-    (let ((target
-           (if (get-text-property (point) 'speedbar-function)
-               (point)
-             (next-single-property-change (point)
-                                          'speedbar-function)))
-          (action-char nil))
-      (cond 
-       (target (goto-char target)
-               (speedbar-do-function-pointer)
-               (forward-char 1)
-               (setq action-char (following-char))
-               (emacsvox-speedbar-speak-line)
-               (emacsvox-icon
-                (cl-case action-char
-                  (?+ 'open-object)
-                  (?- 'close-object)
-                  (t 'large-movement))))
-       (t (message "No target on this line"))))))
+    (let ((target (text-property-not-all (pos-bol) (pos-eol) 'speedbar-function nil))
+          (indicator (emacsvox-speedbar--indicator))
+          (bar (current-buffer)))
+      (if (not target)
+          (message "No target on this line")
+        (goto-char target)
+        (speedbar-do-function-pointer)
+        ;; A file or tag handler already positioned point and spoke the target.
+        (when (eq bar (current-buffer))
+          (if indicator
+              (emacsvox-speedbar--read-expansion indicator)
+            (emacsvox-speedbar--read-row 'large-movement)))))))
 
 ;;;   hooks
 (cl-eval-when (load)
@@ -265,25 +291,21 @@ An automatically updating speedbar consumes resources.")
 
 (defun emacsvox--advice-speedbar-make-button-after
     (start end face &rest _)
-  "Voiceify the button between START and END according to FACE."
-  (let ((personality nil))
-    (setq personality
-          (cond
-           ((eq face 'speedbar-button-face)
-            emacsvox-speedbar-button-personality)
-           ((eq face 'speedbar-selected-face)
-            emacsvox-speedbar-selected-personality)
-           ((eq face 'speedbar-directory-face)
-            emacsvox-speedbar-directory-personality)
-           ((eq face 'speedbar-file-face)
-            emacsvox-speedbar-file-personality)
-           ((eq face 'speedbar-highlight-face)
-            emacsvox-speedbar-highlight-personality)
-           ((eq face 'speedbar-tag-face)
-            emacsvox-speedbar-tag-personality)
-           (t 'emacsvox-speedbar-default-personality)))
-    (put-text-property start end 'personality personality)
-    (save-excursion (save-match-data (beginning-of-line)))))
+  "Use FACE's button voice between START and END on unvoiced text."
+  (let ((voice
+         (pcase face
+           ('speedbar-button-face emacsvox-speedbar-button-personality)
+           ('speedbar-selected-face emacsvox-speedbar-selected-personality)
+           ('speedbar-directory-face emacsvox-speedbar-directory-personality)
+           ('speedbar-file-face emacsvox-speedbar-file-personality)
+           ('speedbar-highlight-face emacsvox-speedbar-highlight-personality)
+           ('speedbar-tag-face emacsvox-speedbar-tag-personality)
+           (_ emacsvox-speedbar-default-personality))))
+    (when voice
+      (while (setq start (text-property-any start end 'personality nil))
+        (let ((next (next-single-property-change start 'personality nil end)))
+          (put-text-property start next 'personality voice)
+          (setq start next))))))
 
 (advice-add 'speedbar-make-button :after
             #'emacsvox--advice-speedbar-make-button-after)

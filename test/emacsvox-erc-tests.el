@@ -8,6 +8,7 @@
 
 (require 'ert)
 (require 'erc)
+(require 'emacsvox-test-speech)
 
 (let ((module
        (expand-file-name
@@ -23,7 +24,7 @@
        '((erc-mode :after emacsvox--advice-erc-mode-after)
          (erc-select :after emacsvox--advice-erc-select-after)
          (erc-send-current-line
-          :after emacsvox--advice-erc-send-current-line-after)
+          :around emacsvox--advice-erc-send-current-line-around)
          (erc-insert-line :around emacsvox--advice-erc-insert-line-around)
          (erc-parse-server-response
           :around emacsvox--advice-erc-parse-server-response-around)))
@@ -68,19 +69,30 @@
     (should voice-lock-mode)))
 
 (ert-deftest emacsvox-erc-command-feedback-is-target-aware ()
-  "ERC selection and sending retain distinct interactive feedback."
-  (let ((ems--interactive-fn-name 'erc-send-current-line)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'mode-line events))))
-      (emacsvox--advice-erc-select-after)
-      (emacsvox--advice-erc-send-current-line-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object))))))
+  "Only an accepted interactive input gets a cue, even in a disconnected room."
+  (with-temp-buffer
+    (let ((erc-mode-hook nil) (erc-modules nil))
+      (erc-mode)
+      (erc--initialize-markers (point) nil))
+    (let* ((erc-warn-about-blank-lines nil)
+           (erc-accidental-paste-threshold-seconds nil)
+           cues accepted
+           (erc-send-completed-hook
+            (list (lambda (line) (push line accepted)))))
+      (cl-letf (((symbol-function 'emacsvox-icon) (lambda (cue) (push cue cues)))
+                ;; Leave validation and completion to ERC.  Never contact a server.
+                ((symbol-function 'erc--send-input-lines) #'ignore))
+        (call-interactively #'erc-send-current-line)
+        (should-not cues)
+        (should-not accepted)
+        (insert "/help")
+        (call-interactively #'erc-send-current-line)
+        (should (equal accepted '("/help")))
+        (should (equal cues '(select-object)))
+        (insert "/help")
+        (erc-send-current-line)
+        (should (equal accepted '("/help" "/help")))
+        (should (equal cues '(select-object)))))))
 
 (ert-deftest emacsvox-erc-inserted-monitored-message-is-spoken ()
   "A monitored inserted message is announced once in its ERC buffer."
@@ -200,13 +212,13 @@
                       (should emacsvox-aural-presentation-history))
                     (when (eq kind 'replace)
                       (should (string-search "Public" (format "%S" packets))))
-                    (when (eq kind 'normal)
-                      (should (string-search "Internal" (format "%S" packets))))
+                    (if (memq kind '(normal secret))
+                        (should (string-search "Internal" (format "%S" packets)))
+                      (should-not (string-search "Internal" (format "%S" packets))))
                     (unless (eq kind 'normal)
                       (should-not (string-search
                                    "Internal"
-                                   (format "%S" (list packets messages
-                                                      emacsvox-aural-presentation-history))))
+                                   (format "%S" (list messages emacsvox-aural-presentation-history))))
                       (with-temp-buffer
                         (insert-file-contents emacsvox-aural-diagnostic-log-file)
                         (should-not (string-search "Internal" (buffer-string))))))
@@ -230,6 +242,10 @@
                         ("Guest[" t nil "<Blair> Guest[: hello" t)
                         ("Guest[" t nil "<Blair> other people" nil)
                         ("" nil nil "<Alex> hello" t)
+                        ("" nil nil "<@Alex> hello" t)
+                        ("" nil nil "* Alex smiles" t)
+                        ("Blair" t nil "* Blair smiles" nil)
+                        ("Blair" t nil "* Chris waves to Blair" t)
                         ("Test" nil nil "<Blair> Test: hello" nil)
                         ("Test" nil t "<Blair> unrelated" t)
                         ("Test" t t "<Alex> Test: hello" t)))
@@ -297,6 +313,69 @@
                       (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
                       (should (string-search msg (apply #'concat (reverse packets)))))))))))
       (delete-process tts-speaker-process))))
+
+(ert-deftest emacsvox-erc-identifies-the-speaker-separately-from-a-mention ()
+  "Use ERC's nickname even with timestamps, status prefixes and display names."
+  (let ((erc-mode-hook nil) (erc-modules nil))
+    (with-temp-buffer
+      (erc-mode)
+      (dolist (name '("Alex" "<ALEX>" "<@Alex>"))
+        (dolist (line (list "<Alex>" "<+Alex> says <Blair>" "* Alex smiles"
+                            (concat "[12:00] <@" (erc--speakerize-nick "Alex" "A Lee")
+                                    "> has 3 < 5")
+                            (concat "* " (erc--speakerize-nick "Alex") " smiles")))
+          (setq-local emacsvox-erc-people-to-monitor (list name)
+                      emacsvox-erc-my-nick "Alex"
+                      emacsvox-erc-monitor-my-messages t)
+          (should (equal (emacsvox-erc-compute-message line (current-buffer)) line))
+          (setq-local emacsvox-erc-people-to-monitor nil)
+          (should-not (emacsvox-erc-compute-message line (current-buffer)))))
+      (should (emacsvox-erc-compute-message "* Alex mentions Alex" (current-buffer)))
+      (should (emacsvox-erc-compute-message "* Blair waves to Alex" (current-buffer)))
+      (should-not (emacsvox-erc-compute-message "* Blair waves to Alexia" (current-buffer))))))
+
+(ert-deftest emacsvox-erc-monitor-changes-and-repeats ()
+  "Offer the original sender and confirm only real changes with a sound."
+  (let ((erc-mode-hook nil) (erc-modules nil) (emacsvox-speak-messages nil))
+    (with-temp-buffer
+      (erc-mode)
+      (let ((inhibit-read-only t))
+        (insert "<Alex> one <Tag> and three < five"))
+      (cl-letf (((symbol-function 'read-from-minibuffer)
+                 (lambda (_ initial &rest _) initial)))
+        (should (equal (emacsvox-erc-read-person "Add") "<Alex>")))
+      (dolist (test '(("C-c C-a" "Alex" "Monitoring Alex" "select-object" 1)
+                      ("C-c C-a" "<@ALEX>" "Already monitored" nil 1)
+                      ("C-c C-d" "<+Alex>" "Stopped monitoring Alex" "delete-object" 0)
+                      ("C-c C-d" "Alex" "Not monitored" nil 0)))
+        (pcase-let ((`(,key ,name ,words ,icon ,count) test))
+          (cl-letf (((symbol-function 'emacsvox-erc-read-person)
+                     (lambda (_) name)))
+            (let ((text (car (emacsvox-test--command-output (key-binding (kbd key))))))
+              (should (= count (length emacsvox-erc-people-to-monitor)))
+              (should (= 1 (1- (length (split-string text words)))))
+              (if icon (should (string-search icon text))
+                (should-not (string-match-p "select-object\\|delete-object" text))))))))))
+
+(ert-deftest emacsvox-erc-monitor-keeps-visible-names-out-of-records ()
+  "A read-only line can supply an editable name with its speech marks."
+  (skip-unless (display-graphic-p))
+  (let ((erc-mode-hook nil) (erc-modules nil) (minibuffer-history nil)
+        (emacsvox-speak-messages t) (unread-command-events nil))
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (erc-mode)
+        (erc--initialize-markers (point) nil)
+        (let ((inhibit-read-only t))
+          (insert "<@" (propertize (erc--speakerize-nick "Plum") 'read-only t 'secret t)
+                  "> message <Tag>"))
+        (let ((out (minibuffer-with-setup-hook
+                       (lambda () (setq unread-command-events (append (kbd "RET") '(7))))
+                     (emacsvox-test--command-output #'emacsvox-erc-add-name-to-monitor))))
+          (should (equal emacsvox-erc-people-to-monitor '("<Plum>")))
+          (should (string-search "Monitoring Plum" (car out)))
+          (emacsvox-test--check-live-only out "Plum"))))))
 
 (provide 'emacsvox-erc-tests)
 ;;; emacsvox-erc-tests.el ends here

@@ -35,15 +35,26 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'desktop)
+(require 'emacsvox-aural-provider-workflows)
+
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status")
+
 ;;; Interactive Command: Preserve buffer
 ;;;###autoload
 (defun emacsvox-desktop-preserve (buffer)
   "Preserve: Dont kill this buffer when clearing desktop."
   (interactive
    (list (read-buffer "Preserve Buffer: " (current-buffer) t)))
-  
-  (cl-pushnew buffer desktop-clear-preserve-buffers)
-  (message "Preserving %s for this session." buffer))
+  (let* ((live (get-buffer buffer))
+         (name (if live (buffer-name live) buffer))
+         (label (if live (emacsvox-aural--spoken-buffer-name live) name)))
+    ;; Desktop anchors the list of regular expressions at both ends.
+    (cl-pushnew (regexp-quote name) desktop-clear-preserve-buffers :test #'equal)
+    (emacsvox-speak--echo-result
+     'desktop (format "Preserving %s for this session." label)
+     (append (when live (emacsvox-aural--buffer-entry-facts live))
+             '(:events (operation-completed)))
+     'state-change)))
 
 ;;;   desktop
 

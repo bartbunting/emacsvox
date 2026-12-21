@@ -43,27 +43,67 @@
 
 ;;;  Interactive Commands:
 
+(declare-function emacsvox-speak--file-visit "emacsvox-speak-status"
+                  (module visit misses destination))
+
+(declare-function ffap-url-p "ffap" (string))
+
+(defun emacsvox-ffap--visit-window (command source result filename)
+  "Identify a visit by COMMAND from SOURCE using RESULT and FILENAME."
+  (cond
+   ((eq command 'ffap-list-directory) (get-buffer-window "*Directory*" t))
+   ;; File and URL handlers need not return the buffer they selected.
+   ((not (eq source (window-buffer))) (selected-window))
+   ;; FFAP can return the source buffer after an external URL handoff.
+   ((and (eq command 'ffap-read-only) (stringp filename) (ffap-url-p filename)) nil)
+   ((or (eq result (window-buffer))
+        (and (consp result) (bufferp (car result)) (memq (window-buffer) result))
+        (and (eq command 'ffap-at-mouse)
+             (stringp result) (not (ffap-url-p result))))
+    (selected-window))))
+
+(defun emacsvox-ffap--visit (command original arguments)
+  "Call ORIGINAL with ARGUMENTS and read the destination of COMMAND once."
+  (if (not (ems-interactive-p command))
+      (apply original arguments)
+    (let* ((source (window-buffer))
+           ;; These paths delegate to commands with their own feedback.
+           (delegated
+            (or (eq original 'find-file-at-point)
+                (and (not noninteractive)
+                     (or (eq command 'ffap-next-url)
+                         (and (memq command '(ffap find-file-at-point))
+                              (if ffap-require-prefix (not current-prefix-arg)
+                                current-prefix-arg)
+                              (memq ffap-file-finder '(find-file find-file-other-window)))))))
+           ;; FFAP tests `called-interactively-p' for prefixes and mouse clicks.
+           (visit (lambda () (apply #'funcall-interactively original arguments))))
+      (if delegated (funcall visit)
+        (emacsvox-speak--file-visit
+         'ffap visit
+         (when (memq command '(ffap-next ffap-next-url))
+           '("No more files or URLs found" "No files or URLs found"))
+         (lambda (result)
+           (emacsvox-ffap--visit-window command source result (car arguments))))))))
+
 (cl-loop
  for target in
  '(
-   ffap ffap-alternate-file ffap-alternate-file-other-window ffap-at-mouse
+   find-file-at-point ffap ffap-alternate-file ffap-alternate-file-other-window ffap-at-mouse
    ffap-dired-other-frame ffap-dired-other-window
    ffap-list-directory ffap-literally
    ffap-next ffap-next-url
    ffap-other-frame ffap-other-tab ffap-other-window
    ffap-read-only ffap-read-only-other-frame
    ffap-read-only-other-tab ffap-read-only-other-window)
- for function = (intern (format "emacsvox--advice-%s-after" target))
+ for function = (intern (format "emacsvox--advice-%s-around" target))
  do
  (eval
   `(progn
-     (defun ,function (&rest _)
-       "Cue and speak the result of an interactive FFAP command."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'open-object)
-         (emacsvox-speak-mode-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+     (defun ,function (original &rest arguments)
+       "Report one destination for an interactive FFAP visit."
+       (emacsvox-ffap--visit ',target original arguments))
+     (advice-add ',target :around #',function '((name . emacsvox))))))
 
 (provide 'emacsvox-ffap)
 ;;;  end of file

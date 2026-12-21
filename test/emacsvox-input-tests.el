@@ -389,7 +389,7 @@ Return the reader's result and the speech and stop events in order."
                (lambda (text) (push (list 'letter text) events)))
               ((symbol-function 'tts-speak)
                (lambda (text)
-                 (push (list 'speak (substring-no-properties text)) events)))
+                 (push (list 'speak text) events)))
               ((symbol-function 'emacsvox-test--password-command)
                (lambda ()
                  (interactive)
@@ -480,6 +480,18 @@ Return the reader's result and the speech and stop events in order."
        (equal (mapcar #'cadr (seq-filter (lambda (e) (eq (car e) 'speak)) events))
               (list prompt (concat prompt "hidden password")
                     (concat prompt "demox") (concat prompt "hidden password")))))))
+
+(ert-deftest emacsvox-read-passwd-revealed-text-stays-out-of-records ()
+  "Revealing the input permits live speech and keeps the redaction mark."
+  (pcase-let* ((`(,result ,events)
+                (emacsvox-test--read-password "Lime TAB s <f6> RET"))
+               (line (cadr (assq 'speak (reverse events)))))
+    (should (equal result "Limes"))
+    (should (string-suffix-p "Limes" line))
+    (should-not (string-match-p "Lime" (emacsvox-aural--history-string line)))
+    (let ((echo (cadr (assoc 'notify (reverse events)))))
+      (should (equal echo "s"))
+      (should (equal "hidden password" (emacsvox-aural--history-string echo))))))
 
 (ert-deftest emacsvox-read-passwd-selection-and-search-feedback ()
   "Keep masked input out of spoken selections, search hits and messages."
@@ -675,7 +687,7 @@ Return the reader's result and the speech and stop events in order."
     (should (equal events '((icon help))))))
 
 (ert-deftest emacsvox-read-passwd-masked-kills-remain-private-when-replayed ()
-  "Preserve killed text while protecting review, paste and subsequent reading."
+  "Keep a masked kill private until the destination actually shows it."
   (let ((kill-ring nil)
         (kill-ring-yank-pointer nil)
         (interprogram-paste-function nil)
@@ -706,19 +718,19 @@ Return the reader's result and the speech and stop events in order."
                  (lambda (text) (push text queued))))
         (call-interactively #'emacsvox-speak-current-kill)
         (should (string-match-p "hidden password" (apply #'concat (reverse queued))))
+        (should-not (string-match-p "MangoSample" (prin1-to-string queued)))
         (insert "Public ")
         (call-interactively #'yank)
         (should (equal (buffer-string) "Public MangoSample"))
         (goto-char (+ (point-min) 7))
         (call-interactively #'emacsvox-speak-char)
-        (should (equal (car queued) "dot"))
+        (should-not (equal (car queued) "dot"))
         (call-interactively #'emacsvox-speak-line)
-        (should (string-match-p "Public hidden password"
+        (should (string-match-p "Public MangoSample"
                                 (apply #'concat (reverse queued))))))
     (should emacsvox-aural-presentation-history)
-    (should-not (string-match-p
-                 "MangoSample"
-                 (prin1-to-string (list queued emacsvox-aural-presentation-history))))))
+    (should-not (string-match-p "MangoSample"
+                                (prin1-to-string emacsvox-aural-presentation-history)))))
 
 (ert-deftest emacsvox-read-passwd-failed-expansion-never-repeats-input ()
   "Emacs includes the typed text in failed expansion errors."
@@ -752,11 +764,35 @@ Return the reader's result and the speech and stop events in order."
       (should (equal reported '("Command failed in hidden input")))
       (should (equal cached (car reported))))))
 
+(ert-deftest emacsvox-input-graphical-delegated-typing-count ()
+  "Org and electric keys can call self insertion under a different command name."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (require 'org)
+  (dolist (command (list 'org-self-insert-command
+                         (lambda () (interactive) (call-interactively 'self-insert-command))))
+    (dolist (count '(0 2))
+      (with-temp-buffer
+        (if (eq command 'org-self-insert-command) (org-mode) (text-mode))
+        (insert (if (zerop count) "Red " "Red"))
+        (let* ((last-command-event ?\s)
+               (emacsvox-character-echo t)
+               (emacsvox-word-echo t)
+               (out (emacsvox-test--command-output command count)))
+          (if (zerop count)
+              (progn
+                (should (equal (buffer-string) "Red "))
+                ;; No edit means no line to interrupt and no word to echo.
+                (should (string-empty-p (car out))))
+            (should (equal (buffer-string) "Red  "))
+            (should (string-search "Red" (car out)))
+            (should-not (string-search "space" (car out)))))))))
+
 (ert-deftest emacsvox-input-character-echo-respects-the-inserted-character ()
   "Protect real insertions, including widget replacements and quoted input."
   (require 'wid-edit)
   (dolist (method '(self-insert-command quoted-insert insert-char))
-    (dolist (kind '(secret hidden widget visible zero))
+    (dolist (kind '(secret hidden muted widget visible zero))
       (ert-info ((format "%s %s" method kind))
         (with-temp-buffer
           (if (eq kind 'widget)
@@ -766,6 +802,8 @@ Return the reader's result and the speech and stop events in order."
             (insert "Ax")
             (pcase kind
               ('secret (overlay-put (make-overlay 1 3) 'secret ?*))
+              ('muted (setq-local voice-lock-mode t)
+                      (overlay-put (make-overlay 1 3) 'personality 'inaudible))
               ('hidden (overlay-put (make-overlay 1 3) 'invisible t))))
           (goto-char 2)
           (let ((emacsvox-character-echo t)
@@ -787,11 +825,14 @@ Return the reader's result and the speech and stop events in order."
             (should (= (point) (+ 2 count)))
             (should (equal speech
                            (pcase kind
-                             ('zero nil)
-                             ('visible (if (eq method 'insert-char)
-                                           '("latin small letter z") '("z")))
+                             ((or 'zero 'muted) nil)
+                             ((or 'visible 'secret)
+                              (if (eq method 'insert-char)
+                                  '("latin small letter z") '("z")))
                              ('hidden '("Hidden text"))
-                             (_ '("dot")))))))))))
+                             (_ '("dot")))))
+            (when (eq kind 'secret)
+              (should (equal "hidden password" (emacsvox-aural--feedback-copy (car speech)))))))))))
 
 (ert-deftest emacsvox-input-typing-echo-requires-a-new-character-or-word ()
   "Space must not reread an older word, the next word or a prompt."
@@ -993,13 +1034,11 @@ Return the reader's result and the speech and stop events in order."
                       (call-interactively #'emacsvox-speak-line)
                       (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
                     (should emacsvox-aural-presentation-history)
-                    (if (and property (not (eq property 'invisible)))
-                        (progn
-                          (should (string-match-p "hidden" (apply #'concat packets)))
-                          (should-not (string-match-p
-                                       "plePhras"
-                                       (format "%S" (list packets emacsvox-aural-presentation-history)))))
-                      (should (string-match-p "SamplePhrase" (apply #'concat packets))))))))))
+                    (should (string-match-p "SamplePhras" (apply #'concat packets)))
+                    (when (and property (not (eq property 'invisible)))
+                      (should-not (string-match-p
+                                   "plePhras"
+                                   (prin1-to-string emacsvox-aural-presentation-history))))))))))
       (delete-process tts-speaker-process))))
 
 (ert-deftest emacsvox-input-protection-outlives-the-destination-overlay ()
@@ -1028,7 +1067,7 @@ Return the reader's result and the speech and stop events in order."
             (call-interactively cmd)
             (undo-boundary)
             (should (equal (buffer-string) "xyMangoZed."))
-            (should-not (string-search "Mango" (emacsvox-aural-source-substring 1 (point-max))))
+            (should (string-search "Mango" (emacsvox-aural-source-substring 1 (point-max))))
             (should (equal (emacsvox-aural--mask-passwords (buffer-string)) "***********"))
             (delete-overlay overlay))
           (cl-flet ((read-back ()
@@ -1040,7 +1079,7 @@ Return the reader's result and the speech and stop events in order."
             (should (equal (read-back) review))))))))
 
 (ert-deftest emacsvox-input-yank-retains-protection-after-removing-properties ()
-  "A plain-text paste still protects passwords in speech and later review."
+  "Read the visible paste and retain marks even after removing formatting."
   (let* ((tts-speaker-process (make-pipe-process :name "clean-paste" :noquery t))
          (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
          (interprogram-cut-function nil) (interprogram-paste-function nil)
@@ -1101,7 +1140,8 @@ Return the reader's result and the speech and stop events in order."
                         (should (string-search "after" (apply #'concat packets))))
                       (should (string-search "submission" diagnostics))
                       (should emacsvox-aural-presentation-history)
-                      (dolist (data (list packets diagnostics emacsvox-aural-presentation-history))
+                      (should (string-search "samplephrase" (apply #'concat packets)))
+                      (dolist (data (list diagnostics emacsvox-aural-presentation-history))
                         (let ((found (string-search "samplephrase" (format "%S" data))))
                           (if kind (should-not found) (should found))))))
                 (delete-file emacsvox-aural-diagnostic-log-file)))))
@@ -1193,16 +1233,12 @@ Return the reader's result and the speech and stop events in order."
                 (let* ((output (emacsvox-test--command-output review))
                        (wire (car output)))
                   (when (eq review 'yank) (should (equal (buffer-string) (car kill-ring))))
-                  (if (or (eq kind 'public)
-                          (and (eq kind 'fold) (memq review '(yank emacsvox-speak-line))))
-                      (should (string-search "SamplePhrase" wire))
-                    (unless (eq kind 'changed)
-                      (should (string-search "First" wire))
-                      (should (string-search "Last" wire)))
-                    (should (string-search (if (and (eq kind 'changed) (eq review 'yank))
-                                               "dot" "hidden") wire))
-                    (dolist (text (cons wire (cddr output)))
-                      (should-not (string-search "SamplePhrase" text)))))))))))))
+                  (if (and (eq kind 'fold) (eq review 'emacsvox-speak-current-kill))
+                      (should (string-search "hidden" wire))
+                    (should (string-search "SamplePhrase" wire)))
+                  (when (or (not (memq kind '(public fold)))
+                            (and (eq kind 'fold) (eq review 'emacsvox-speak-current-kill)))
+                    (should-not (string-search "SamplePhrase" (prin1-to-string (cdr output))))))))))))))
 
 (ert-deftest emacsvox-input-kill-review-uses-visibility-from-the-source ()
   "Review a copied or killed fold after leaving its buffer and visibility settings."
@@ -1310,18 +1346,17 @@ Return the reader's result and the speech and stop events in order."
                 (should (= 2 (length outputs)))
                 (dolist (out outputs)
                   (should (string-search "end" (car out)))
-                  ;; A legacy delivery may log only the outcome.
-                  (if (eq kind 'overlay)
-                      (should (string-search "SamplePhrase" (car out)))
-                    (dolist (text (cons (car out) (cddr out)))
-                      (should-not (string-search "SamplePhrase" text)))))
+                  (if (eq kind 'property)
+                      (should-not (string-search "SamplePhrase" (car out)))
+                    (should (string-search "SamplePhrase" (car out))))
+                  (unless (eq kind 'overlay)
+                    (should-not (string-search "SamplePhrase" (prin1-to-string (cdr out))))))
                 (should (equal (buffer-string) source))
                 (should-not (invisible-p 9))
                 (dolist (out (list output (emacsvox-test--command-output 'emacsvox-speak-line)))
+                  (should (string-search "SamplePhrase" (car out)))
                   (if (eq kind 'secret)
-                      (dolist (text (cons (car out) (cddr out)))
-                        (should-not (string-search "SamplePhrase" text)))
-                    (should (string-search "SamplePhrase" (car out)))
+                      (should-not (string-search "SamplePhrase" (prin1-to-string (cdr out))))
                     (should (string-search "SamplePhrase" (nth 2 out)))))))))))))
 
 (ert-deftest emacsvox-input-graphical-paste-follows-the-destination ()
@@ -1419,16 +1454,44 @@ Return the reader's result and the speech and stop events in order."
                          (if (eq style 'transformed)
                              "WestLimeEast\nWestPear sliceEast\nWestPlumEast"
                            "WestLimeEast\nWestPearEast\nWestPlumEast")))
-          (should-not (string-search "Pear" (prin1-to-string paste)))
+          (should (string-search "Pear" (car paste)))
+          (should-not (string-search "Pear" (prin1-to-string (cdr paste))))
           (goto-char (point-min))
           (let ((review (emacsvox-test--command-output 'emacsvox-speak-buffer)))
             (should (string-search "WestLimeEast" (car review)))
             (should (string-search "WestPlumEast" (car review)))
             (should (string-search (if (eq style 'transformed)
-                                       "West hidden text East"
-                                     "West hidden password East")
+                                       "WestPear sliceEast"
+                                     "WestPearEast")
                                    (car review)))
-            (should-not (string-match-p "Pear\\|slice" (prin1-to-string review)))))))))
+            (should-not (string-match-p "Pear\\|slice" (prin1-to-string (cdr review))))))))))
+
+(ert-deftest emacsvox-input-selective-display-on-copy-and-paste ()
+  "Review the captured fold, then use the visibility of each destination."
+  (require 'emacsvox-test-speech)
+  (dolist (mode '(t 2))
+    (let ((kill-ring nil) (kill-ring-yank-pointer nil) (last-command nil)
+          (interprogram-cut-function nil) (interprogram-paste-function nil)
+          (select-active-regions nil) (global-mark-ring nil))
+      (with-temp-buffer
+        (setq selective-display mode)
+        (insert "Red" (if (eq mode t) "\r" "\n  ")
+                (propertize "Berries" 'secret t) "\nGreen")
+        (copy-region-as-kill (point-min) (point-max)))
+      (with-temp-buffer
+        (let ((out (emacsvox-test--command-output 'emacsvox-speak-current-kill)))
+          (should (string-search "Red" (car out)))
+          (should (string-search "Green" (car out)))
+          (should-not (string-search "Berries" (prin1-to-string out))))
+        (emacsvox-test--check-live-only
+         (emacsvox-test--command-output 'yank) "Berries"))
+      (with-temp-buffer
+        (setq selective-display mode)
+        (insert "Apple" (if (eq mode t) "\r" "\n  "))
+        (let* ((kill-ring (list "Pear")) (kill-ring-yank-pointer kill-ring)
+               (wire (car (emacsvox-test--command-output 'yank))))
+          (should (string-search "Pasted hidden text" wire))
+          (should-not (string-search "Pear" wire)))))))
 
 (ert-deftest emacsvox-input-yank-distinguishes-current-folds-and-secrets ()
   "Check visibility after insertion with an active, inactive or new fold."
@@ -1462,8 +1525,9 @@ Return the reader's result and the speech and stop events in order."
             (should (eq (not (invisible-p 1)) (and (memq kind '(inactive new)) t)))
             (should (eq (not (invisible-p 7)) (and (memq kind '(active inactive)) t)))
             (when (eq kind 'all) (should (string-search "Pasted hidden text" wire)))
+            (should (eq (not (string-search "PrivateValue" wire)) (eq kind 'all)))
+            (should-not (string-search "PrivateValue" (prin1-to-string (cdr output))))
             (dolist (text (cons wire (cddr output)))
-              (should-not (string-search "PrivateValue" text))
               (should (eq (not (string-search "Pears" text)) (and (invisible-p 1) t)))
               (should (eq (not (string-search "Apples" text)) (and (invisible-p 7) t))))))))))
 
@@ -1493,7 +1557,8 @@ Return the reader's result and the speech and stop events in order."
     (should visible)
     (should (= 2 (length outputs)))
     (dolist (out outputs)
-      (dolist (text (cons (car out) (cddr out)))
+      (should (string-search "PrivateValue" (car out)))
+      (dolist (text (cddr out))
         (should (string-search "Pears" text))
         (should-not (string-search "PrivateValue" text))))))
 
@@ -1583,13 +1648,13 @@ Return the reader's result and the speech and stop events in order."
                   (should (eq (y-or-n-p prompt) (= answer ?y)))
                   (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
                   (emacsvox-aural-flush-pending-deliveries tts-notify-process))
-                (should (string-match-p "Continue" (apply #'concat (reverse main))))
+                (should (string-match-p "Continue PrivateValue" (apply #'concat (reverse main))))
                 (should (equal notify (list (char-to-string answer))))
                 (should (string-match-p "Continue" emacsvox-last-message))
                 (should (string-suffix-p (char-to-string answer) emacsvox-last-message))
                 (should-not (string-match-p
                              "PrivateValue"
-                             (format "%S" (list main notify emacsvox-last-message
+                             (format "%S" (list notify emacsvox-last-message
                                                 emacsvox-aural-presentation-history))))))))
       (delete-process tts-notify-process)
       (delete-process tts-speaker-process))))
@@ -1646,14 +1711,14 @@ Return the reader's result and the speech and stop events in order."
                   (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
                   (emacsvox-aural-flush-pending-deliveries tts-notify-process))
                 (let ((spoken (apply #'concat (reverse main))))
-                  (should (= (length (split-string spoken "Apply")) 2))
+                  (should (= (length (split-string spoken "Apply PrivateValue")) 2))
                   (should (string-match-p "y, space, n, delete, !, q, escape, return" spoken)))
                 (should (equal notify (list (cadr sample))))
                 (should (string-match-p "Apply" emacsvox-last-message))
                 (should (string-suffix-p (cadr sample) emacsvox-last-message))
                 (should-not (string-match-p
                              "PrivateValue"
-                             (format "%S" (list main notify emacsvox-last-message
+                             (format "%S" (list notify emacsvox-last-message
                                                 emacsvox-aural-presentation-history))))))))
       (delete-process tts-notify-process)
       (delete-process tts-speaker-process))))
@@ -1802,8 +1867,9 @@ Return the reader's result and the speech and stop events in order."
                           (let ((spoken (apply #'concat (reverse packets))))
                             (should (string-search "Heading" spoken))
                             (should (string-search "Tail" spoken))
-                            (should (string-search "hidden" spoken))
-                            (should-not (string-search "SecretValue" spoken))
+                            (when (eq this-command 'emacsvox-speak-current-kill)
+                              (should (string-search "hidden" spoken)))
+                            (should (string-search "SecretValue" spoken))
                             (if (eq this-command 'yank)
                                 (dolist (word '("Paragraph" "Target" "OtherMask" "LowerMask"))
                                   (should (string-search word spoken)))
@@ -1817,7 +1883,7 @@ Return the reader's result and the speech and stop events in order."
                       (should-not
                        (string-match-p
                         "SecretValue"
-                        (format "%S" (list diagnostics packets emacsvox-aural-presentation-history))))))
+                        (format "%S" (list diagnostics emacsvox-aural-presentation-history))))))
                 (delete-file emacsvox-aural-diagnostic-log-file)))))
       (delete-process tts-speaker-process))))
 
@@ -1886,6 +1952,7 @@ Return the reader's result and the speech and stop events in order."
                   (emacsvox-speak-messages (not (memq kind '(quiet-short quiet-modal))))
                   (y-or-n-p-use-read-key (memq kind '(modal quiet-modal)))
                   (unread-command-events (if (eq kind 'long) '(?n ?o ?\r) '(?n)))
+                  (emacsvox-aural-presentation-history nil)
                   (emacsvox-last-message nil) questions main)
               (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () ""))
                         ((symbol-function 'tts--protocol-queue-text)
@@ -1902,8 +1969,10 @@ Return the reader's result and the speech and stop events in order."
                 (should-not (if (eq kind 'long) (yes-or-no-p prompt) (y-or-n-p prompt)))
                 (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
                 (emacsvox-aural-flush-pending-deliveries tts-notify-process))
-              (should (string-search "Remove hidden password" (apply #'concat (reverse main))))
-              (should-not (string-search "SecretSample" (format "%S" (list main questions))))
+              (should (string-search "Remove SecretSample" (apply #'concat (reverse main))))
+              (should emacsvox-aural-presentation-history)
+              (should-not (string-search "SecretSample"
+                                         (prin1-to-string emacsvox-aural-presentation-history)))
               (should (= 1 (length questions)))
               (let* ((question (car questions))
                      (id (list 'submission (emacsvox-aural-submission-id question)))
@@ -1964,7 +2033,7 @@ Return the reader's result and the speech and stop events in order."
       (delete-process tts-speaker-process))))
 
 (ert-deftest emacsvox-choice-graphical-modal-echo-respects-masked-prompts ()
-  "Skip the native echo after masking, but keep an invalid answer audible."
+  "Read the visible prompt once for each attempt and redact retained speech."
   (skip-unless (display-graphic-p))
   (let* ((tts-speaker-process (make-pipe-process :name "echo" :noquery t))
          (tts-notify-process tts-speaker-process)
@@ -1988,7 +2057,11 @@ Return the reader's result and the speech and stop events in order."
                                      source '((?y "yes") (?n "no")) "Check both files."))))
                 (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
               (let ((text (apply #'concat (nreverse pieces))))
-                (should-not (string-search "Ginger" text))
+                (should (eq (not (null (string-search "Ginger" text)))
+                            (not (null (text-property-not-all
+                                        0 (length source) 'secret nil source)))))
+                (should-not (string-search "Ginger"
+                                           (prin1-to-string emacsvox-aural-presentation-history)))
                 (should (string-search "Check both files" text))
                 (should (eq (not (null (string-search "Invalid choice" text))) retry))
                 (should (= (length (split-string text "Replace" nil)) (if retry 3 2)))))))
@@ -2068,11 +2141,11 @@ Return the reader's result and the speech and stop events in order."
                   ('number (should (= 2 (length (split-string wire "22")))))
                   ((or 'shown 'initial 'separate 'compact 'folded-value 'folded-input)
                    (should (= 2 (length (split-string wire plain)))))
-                  (_ (should-not (string-search plain wire))
+                  (_ (if (eq case 'folded-prompt)
+                         (should-not (string-search plain wire))
+                       (should (= 2 (length (split-string wire plain)))))
                      (should-not (string-search
-                                  plain (format "%S" emacsvox-aural-presentation-history)))
-                     (unless (eq case 'folded-prompt)
-                       (should (= 2 (length (split-string wire "hidden password")))))))))))
+                                  plain (format "%S" emacsvox-aural-presentation-history)))))))))
       (delete-process tts-speaker-process))))
 
 (ert-deftest emacsvox-input-graphical-file-default ()
@@ -2109,8 +2182,7 @@ Return the reader's result and the speech and stop events in order."
                 (should emacsvox-aural-presentation-history)
                 (pcase case
                   ((or 'marked-default 'marked-prompt)
-                   (should (string-search "hidden password" wire))
-                   (should-not (string-search plain wire))
+                   (should (string-search plain wire))
                    (should-not (string-search plain
                                               (prin1-to-string emacsvox-aural-presentation-history))))
                   ('elsewhere (should (string-search "Other/Packing list.txt" wire)))
@@ -2167,10 +2239,8 @@ Return the reader's result and the speech and stop events in order."
               (should (equal result "PrivateTitle: Writer"))
               (should emacsvox-aural-presentation-history)
               (let ((wire (apply #'concat (nreverse packets))))
-                (if (eq reader 'unrelated)
-                    (should (string-search result wire))
-                  (should (string-search "hidden password: Writer" wire))
-                  (should-not (string-search "PrivateTitle" wire))
+                (should (string-search result wire))
+                (unless (eq reader 'unrelated)
                   (should-not (string-search
                                "PrivateTitle" (format "%S" emacsvox-aural-presentation-history))))))))
       (delete-process tts-speaker-process)
@@ -2184,26 +2254,40 @@ Return the reader's result and the speech and stop events in order."
          (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
          (queue (symbol-function 'tts--protocol-queue-text)))
     (unwind-protect
-        (dolist (case '(accept clear masked hidden))
+        (dolist (case '(accept clear masked hidden marked-input folded-input))
           (ert-info ((symbol-name case))
             (let ((value (pcase case
                            ('hidden (propertize "New" 'invisible t))
                            ('masked (propertize "New" 'secret t))
                            (_ "New")))
+                  (initial (pcase case
+                             ('marked-input (propertize "Old" 'secret t))
+                             ('folded-input (concat "O" (propertize "ld" 'invisible t)))
+                             (_ "Old")))
                   (minibuffer-history nil)
+                  (emacsvox-aural-presentation-history nil)
                   (unread-command-events
                    (append (kbd (if (eq case 'clear) "C-a C-k RET" "RET")) '(7)))
                   packets result)
               (cl-letf (((symbol-function 'process-send-string) #'ignore)
                         ((symbol-function 'tts--protocol-queue-text)
                          (lambda (text) (push text packets) (funcall queue text))))
-                (setq result (read-string "Pick: " "Old" nil value))
+                (setq result (read-string "Pick: " initial nil value))
                 (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
               (should (equal result (if (eq case 'clear) "New" "Old")))
               (let ((wire (apply #'concat (nreverse packets))))
                 (pcase case
                   ('hidden (should (equal wire "Pick: Old")))
-                  ('masked (should (equal wire "Pick: Old, default hidden password")))
+                  ('folded-input (should (equal wire "Pick: O, default New")))
+                  ('marked-input
+                   (should (equal wire "Pick: Old, default New"))
+                   (let ((saved (prin1-to-string emacsvox-aural-presentation-history)))
+                     (should (string-search "New" saved))
+                     (should-not (string-search "Old" saved))))
+                  ('masked
+                   (should (equal wire "Pick: Old, default New"))
+                   (should-not (string-search
+                                "New" (prin1-to-string emacsvox-aural-presentation-history))))
                   (_ (should (string-prefix-p "Pick: Old, default New" wire))))))))
       (delete-process tts-speaker-process))))
 
@@ -2243,8 +2327,7 @@ Return the reader's result and the speech and stop events in order."
               (should (eq (current-buffer) (if history private target)))
               (let ((wire (apply #'concat (nreverse packets))))
                 (should (string-search "switch-to-buffer" wire))
-                (should (string-search "hidden password" wire))
-                (should-not (string-match-p "ZebraPrivate\\|Weird" wire)))
+                (should (string-match-p "ZebraPrivate\\|Weird" wire)))
               (should emacsvox-aural-presentation-history)
               (should-not (string-match-p "ZebraPrivate\\|Weird"
                                           (format "%S" emacsvox-aural-presentation-history))))))

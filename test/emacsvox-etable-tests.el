@@ -8,6 +8,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'emacsvox-test-speech)
 
 (let ((module
        (expand-file-name
@@ -44,27 +45,63 @@
       (should (fboundp function))
       (should (advice-member-p function target)))))
 
-(ert-deftest emacsvox-etable-delete-char-calls-original-once-after-feedback ()
-  "Interactive forward deletion cues once before one original call."
-  (let ((ems--interactive-fn-name '*table--cell-delete-char)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
-               (lambda (operation)
-                 (push (list 'edit operation) events)))
-              ((symbol-function 'emacsvox-speak-char)
-               (lambda (&rest _) (push 'speak-char events))))
-      (should
-       (eq
-        'original-result
-        (emacsvox--advice-*table--cell-delete-char-around
-         (lambda (&rest _)
-           (push 'original events)
-           'original-result)
-         1)))
-      (should
-       (equal
-        (nreverse events)
-        '((edit deletion) speak-char original))))))
+(defun emacsvox-etable-test--delete (command offset count &optional overwrite)
+  "At cell OFFSET, run COMMAND with COUNT and optional OVERWRITE.
+Return the resulting row and captured feedback."
+  (let ((real-last-command nil)
+        (table-cache-buffer-name (generate-new-buffer-name " *etable-test*"))
+        (table-cell-buffer nil) (table-cell-info-lu-coordinate nil)
+        (table-update-timer nil)
+        (emacsvox-speak-messages nil))
+    (save-window-excursion
+      (unwind-protect
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (insert "+------------+--------+\n|Ap?le Cider |Bananas |\n+------------+--------+\n")
+            (goto-char (point-min))
+            (forward-line)
+            (forward-char)
+            (table-recognize)
+            (table--finish-delayed-tasks)
+            (goto-char (point-min))
+            (forward-line)
+            (forward-char)
+            (setq-local voice-lock-mode t)
+            (when overwrite (overwrite-mode 1))
+            (put-text-property (+ (point) 2) (+ (point) 3) 'personality 'inaudible)
+            (overlay-put (make-overlay (+ (point) 6) (+ (point) 11)) 'secret t)
+            (forward-char offset)
+            (let ((out (emacsvox-test--command-output command count)))
+              (table--finish-delayed-tasks)
+              (cons (buffer-substring-no-properties
+                     (line-beginning-position) (line-end-position)) out)))
+        (when table-update-timer (cancel-timer table-update-timer))
+        (when (get-buffer table-cache-buffer-name)
+          (kill-buffer table-cache-buffer-name))))))
+
+(ert-deftest emacsvox-etable-delete-count-is-the-actual-removal ()
+  "Either key can remove text in either direction.  Ignore cell padding."
+  (dolist (case '((*table--cell-delete-backward-char 11 5)
+                  (*table--cell-delete-char 6 5)
+                  (*table--cell-delete-backward-char 6 -5)
+                  (*table--cell-delete-char 11 -5)))
+    (let ((result (apply #'emacsvox-etable-test--delete case)))
+      (should (equal (car result) "|Ap?le       |Bananas |"))
+      (emacsvox-test--check-live-only (cdr result) "Cider")
+      (should-not (string-search "Bananas" (cadr result))))))
+
+(ert-deftest emacsvox-etable-repeat-keeps-each-characters-voice ()
+  "Two identical letters can have different voices before redisplay."
+  (let* ((command
+          (lambda ()
+            (interactive)
+            (subst-char-in-region (point) (+ (point) 2) ?? ?p)
+            (call-interactively #'*table--cell-delete-char)
+            (let ((real-last-command '*table--cell-delete-char))
+              (call-interactively #'*table--cell-delete-char))))
+         (result (emacsvox-etable-test--delete command 1 1)))
+    (should (equal (car result) "|Ale Cider   |Bananas |"))
+    (should (= 1 (cl-count "l {p}" (split-string (cadr result) "\n") :test #'equal)))))
 
 (ert-deftest emacsvox-etable-delete-char-is-quiet-programmatically ()
   "Programmatic forward deletion calls the original exactly once."
@@ -85,31 +122,24 @@
       (should (= calls 1))
       (should-not events))))
 
-(ert-deftest
-    emacsvox-etable-delete-backward-calls-original-once-after-feedback ()
-  "Interactive backward deletion speaks once before one original call."
-  (let ((ems--interactive-fn-name '*table--cell-delete-backward-char)
-        events)
-    (with-temp-buffer
-      (insert "x")
-      (cl-letf (((symbol-function 'emacsvox-speak-edit-operation)
-                 (lambda (operation)
-                   (push (list 'edit operation) events)))
-                ((symbol-function 'emacsvox-speak-this-char)
-                 (lambda (character)
-                   (push (list 'speak-char character) events))))
-        (should
-         (eq
-          'original-result
-          (emacsvox--advice-*table--cell-delete-backward-char-around
-           (lambda (&rest _)
-             (push 'original events)
-             'original-result)
-           1)))
-        (should
-         (equal
-          (nreverse events)
-          '((edit deletion) (speak-char 120) original)))))))
+(ert-deftest emacsvox-etable-delete-honours-mutes-and-zero ()
+  "A muted character gets only the normal edit cue.  Zero stays quiet."
+  (dolist (case '((*table--cell-delete-backward-char 3)
+                  (*table--cell-delete-char 2)))
+    (let ((muted (apply #'emacsvox-etable-test--delete (append case '(1))))
+          (zero (apply #'emacsvox-etable-test--delete (append case '(0)))))
+      (should (equal (car muted) "|Aple Cider  |Bananas |"))
+      (should (string-match-p "^t " (cadr muted)))
+      (should-not (string-match-p "question mark" (cadr muted)))
+      (should (equal (car zero) "|Ap?le Cider |Bananas |"))
+      (should-not (string-match-p "^[tql] " (cadr zero))))))
+
+(ert-deftest emacsvox-etable-overwrite-stops-at-cell-start ()
+  "Count only the characters replaced by spaces before reaching the edge."
+  (let ((result (emacsvox-etable-test--delete
+                 '*table--cell-delete-backward-char 2 4 t)))
+    (should (equal (car result) "|  ?le Cider |Bananas |"))
+    (should (string-search "Ap" (cadr result)))))
 
 (ert-deftest emacsvox-etable-newline-and-indent-calls-original-once-last ()
   "Indent feedback precedes one original call and preserves its result."

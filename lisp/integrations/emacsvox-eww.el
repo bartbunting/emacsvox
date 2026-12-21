@@ -453,6 +453,8 @@
 (defvar emacsvox-eww-el-nav-history)
 (defvar emacsvox-eww-filter-renderers)
 (defvar emacsvox-eww-pre-process-hook)
+(defvar emacsvox-eww-post-hook)
+(defvar emacsvox-feeds--post-hook)
 (defvar emacsvox-eww-rename-buffer)
 (defvar emacsvox-last-message)
 (defvar emacsvox-speak--header-leading-icon)
@@ -492,7 +494,7 @@
 (declare-function
  emacsvox-m-player "emacsvox-m-player" (resource &optional play-list))
 (declare-function emacsvox-m-player-url "emacsvox-m-player" (url &optional playlist-p))
-(declare-function emacsvox-table-prepare-table-buffer "emacsvox-table-ui" (table buffer))
+(declare-function emacsvox-table-ui--display "emacsvox-table-ui" (table name source))
 (declare-function emacsvox-url-template-get "emacsvox-url-template" (key))
 (declare-function emacsvox-url-template-open "emacsvox-url-template" (ut))
 
@@ -857,6 +859,11 @@ are available are cued by an auditory icon on the header line."
 (defvar-local emacsvox-eww-feed nil
   "Record if this eww buffer is displaying a feed.")
 
+(defun emacsvox-eww--restore-feed ()
+  "Use the feed style saved with this page, clearing it on other pages."
+  (setq emacsvox-eww-style (plist-get eww-data :emacsvox-feed-style)
+        emacsvox-eww-feed (and emacsvox-eww-style t)))
+
 (defvar-local emacsvox-eww-url-template nil
   "Record if this eww buffer is displaying a url-template.")
 
@@ -895,8 +902,10 @@ speech rate and any explicit punctuation override."
          (s emacsvox-eww-style)
          (p tts-punctuation-mode-override))
       (kill-buffer)
-      (emacsvox-eww--queue-reading-settings-restore r p)
-      (emacsvox-feeds-feed-display u s 'speak)))
+      (let ((emacsvox-eww-post-hook nil))
+        (emacsvox-eww--queue-reading-settings-restore r p)
+        (let ((emacsvox-feeds--post-hook emacsvox-eww-post-hook))
+          (emacsvox-feeds-feed-display u s 'speak)))))
    ((and (eww-current-url) emacsvox-eww-url-template)
     (let ((n emacsvox-eww-url-template)
           (r tts-speech-rate)
@@ -942,7 +951,7 @@ speech rate and any explicit punctuation override."
 
 (defun emacsvox-eww-after-render-hook ()
   "Setup Emacsvox for rendered buffer. "
-  
+  (emacsvox-eww--restore-feed)
   (emacsvox-eww--clear-filter-choices)
   (let ((title (emacsvox-eww-current-title))
         (reload (and eww-data (eq eww-data emacsvox-eww--reload-page)))
@@ -1100,6 +1109,9 @@ Note that the Web browser should reset this hook after using it.")
        (setq emacsvox-eww-post-hook nil)))
     (setq emacsvox-eww-post-hook nil)))
 
+(defvar-local emacsvox-eww--preprocessed-page nil
+  "Generated page awaiting display without another XSL transformation.")
+
 (defun emacsvox-eww--defer-reader (url reader &optional temporary-file)
   "Run READER only for the pending page at URL.
 If EWW takes ownership of TEMPORARY-FILE, remove it after rendering
@@ -1109,6 +1121,9 @@ or when the waiting buffer is killed."
                (not (emacsvox-eww-current-dom)))
       (let ((page eww-data) prepare cleanup)
         (when temporary-file
+          ;; A deferred local read outlives the caller's XSL setting.
+          (unless emacsvox-we-xsl-p
+            (setq emacsvox-eww--preprocessed-page page))
           (setq cleanup
                 (lambda ()
                   (remove-hook 'kill-buffer-hook cleanup t)
@@ -1119,6 +1134,8 @@ or when the waiting buffer is killed."
               (lambda ()
                 (remove-hook 'eww-after-render-hook prepare t)
                 (when cleanup (funcall cleanup))
+                (when (eq page emacsvox-eww--preprocessed-page)
+                  (setq emacsvox-eww--preprocessed-page nil))
                 (when (and (eq eww-data page) (equal url (eww-current-url)))
                   (add-hook 'emacsvox-eww-post-hook reader 'at-end))))
         (add-hook 'eww-after-render-hook prepare -10 t)
@@ -1147,12 +1164,18 @@ For a TRANSIENT buffer release its generated HTML file after use."
 
 ;;;  xslt transform on request:
 
-(defun emacsvox--advice-eww-display-html-before (&rest _)
+(defun emacsvox--advice-eww-display-html-before
+    (_charset url &optional _document _point buffer)
   "Apply XSLT transform if requested."
   (save-excursion
     (cond
      (emacsvox-eww-pre-process-hook
       (emacsvox-eww-run-pre-process-hook))
+     ((and (buffer-live-p buffer)
+           (with-current-buffer buffer
+             (and emacsvox-eww--preprocessed-page
+                  (eq eww-data emacsvox-eww--preprocessed-page)
+                  (equal url (eww-current-url))))) nil)
      ((and emacsvox-we-xsl-p emacsvox-we-xsl-transform)
       (emacsvox-xslt-region emacsvox-we-xsl-transform (point)
                             (point-max) emacsvox-we-xsl-params)))))
@@ -1272,6 +1295,7 @@ For a TRANSIENT buffer release its generated HTML file after use."
 (defun emacsvox--advice-eww-restore-history-after (&rest _)
   "Restore the automatic buffer title and the page's filter choices."
   ;; History can restore saved text without running the render hook.
+  (emacsvox-eww--restore-feed)
   (when-let* ((title (plist-get eww-data :emacsvox-buffer-title))
               (emacsvox-eww-rename-buffer)
               ((equal (buffer-name) emacsvox-eww--automatic-name)))
@@ -1439,7 +1463,64 @@ For a TRANSIENT buffer release its generated HTML file after use."
       (when (and (equal (plist-get form :type) "password")
                  (not (eq form (get-text-property start 'eww-form))))
         (with-silent-modifications
-          (put-text-property start end 'emacsvox-aural--password-source t))))))
+          (put-text-property start end 'emacsvox-aural--password-source 'concealed))))))
+
+(defconst emacsvox-eww--field-speech-properties
+  '(secret emacsvox-aural--password-source emacsvox--overlay-secret
+    personality emacsvox--overlay-personality)
+  "Properties that belong to individual words in an EWW input.")
+
+(defun emacsvox-eww--field-speech-runs (start end)
+  "Record speech properties from START to END across changes to field padding."
+  (let (runs)
+    (dolist (property emacsvox-eww--field-speech-properties)
+      (let ((pos start) from)
+        (while (setq from (text-property-not-all pos end property nil))
+          (setq pos (next-single-property-change from property nil end))
+          (push (list (copy-marker from t) (copy-marker pos)
+                      property (get-text-property from property))
+                runs))))
+    runs))
+
+(declare-function emacsvox--overlay-nonsticky "emacsvox-advice-editing")
+
+(defun emacsvox-eww--refresh-text-input (original beg end old-length)
+  "Let ORIGINAL refresh an EWW field without copying one word's speech settings.
+EWW replaces all properties using a neighbouring character.  Emacs 30
+formats the entire field.  Emacs 31 formats the edit from BEG to END
+and can add padding if OLD-LENGTH was longer."
+  (let* ((tracked (bound-and-true-p eww--change-tracker-id))
+         (pos (and (integerp old-length)
+                   (if tracked
+                       (if (get-text-property end 'eww-form) end (max (point-min) (1- beg)))
+                     (field-beginning (point)))))
+         (form (and pos (get-text-property pos 'eww-form)))
+         (type (plist-get form :type)))
+    (if (or (equal type "password") (not (member type eww-text-input-types)))
+        (funcall original beg end old-length)
+      (let* ((start (max (point-min) (or (cdr (assq :start form)) (min beg pos))))
+             (limit (if tracked
+                        (next-single-property-change pos 'eww-form nil (point-max))
+                      (+ (or (cdr (assq :end form)) end) (max 0 (- end beg old-length)))))
+             (stop (min (point-max) (max limit end)))
+             (runs (emacsvox-eww--field-speech-runs start stop)))
+        (if (null runs)
+            (funcall original beg end old-length)
+          (let ((last (copy-marker stop t)))
+            (unwind-protect
+                (funcall original beg end old-length)
+              (with-silent-modifications
+                (remove-list-of-text-properties start last emacsvox-eww--field-speech-properties)
+                (pcase-dolist (`(,from ,to ,property ,value) runs)
+                  (when (< from to)
+                    (put-text-property from to property value)
+                    (emacsvox--overlay-nonsticky from to (list property))))))))))))
+
+(if (fboundp 'eww--process-text-input)
+    (advice-add 'eww--process-text-input :around #'emacsvox-eww--refresh-text-input
+                '((name . emacsvox)))
+  (advice-add 'eww-process-text-input :around #'emacsvox-eww--refresh-text-input
+              '((name . emacsvox))))
 
 (defun emacsvox-eww--local-field-inheritance (original &rest arguments)
   "Keep EWW field properties local while ORIGINAL starts the mode with ARGUMENTS.
@@ -2419,7 +2500,9 @@ Keep the working set intact if writing the file fails."
      ((gethash name updated) (remhash name updated))
      (t (user-error "No such EWW mark")))
     (let ((emacsvox-eww-marks updated))
-      (ems-with-messages-silenced (emacsvox-eww-marks-save)))
+      (when (eq (ems-with-messages-silenced (emacsvox-eww-marks-save))
+                'unsaved-edits)
+        (user-error "EWW marks file has unsaved edits")))
     (setq emacsvox-eww-marks updated)))
 
 (defun emacsvox-eww-add-mark (name)
@@ -2730,6 +2813,8 @@ with an interactive prefix arg. "
 
 ;;; Form filling:
 
+(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+
 (defun emacsvox-eww-fillin-field ()
   "Fill in user or passwd field using auth-source backend."
   (interactive)
@@ -2742,9 +2827,12 @@ with an interactive prefix arg. "
                    (?p (url-password-for-url url))))
     (cl-assert result t "No value found to insert here")
     (insert result)
-    ;; Also protect a password requested while point is in a plain field.
-    (if (or (eq choice ?p) (emacsvox-aural--password-at-p start (point)))
+    (if (emacsvox-aural--concealed-at-p start (point))
         (tts-speak "hidden password")
+      ;; A deliberate password fill can target an ordinary, visible field.
+      ;; Keep the inserted value out of recordings on later review too.
+      (when (eq choice ?p)
+        (emacsvox--protect-yanked-range start (point) t t))
       (emacsvox-speak-line))))
 
 ;;; Enable Table Browsing:
@@ -2908,8 +2996,9 @@ Value is specified as a position in the list of table cells.")
             (not (cl-some (lambda (cell) (eq (dom-tag cell) 'th))
                           (car (emacsvox-eww--table-dom-rows)))))
       (setf (emacsvox-table-column-header table) nil))
-    (emacsvox-table-prepare-table-buffer
-     table (get-buffer-create (format "Table: %s" (emacsvox-eww-current-title))))))
+    (emacsvox-table-ui--display
+     table (format "Table: %s" (emacsvox-eww-current-title))
+     (list 'eww (current-buffer) (buffer-chars-modified-tick)))))
 
 ;;; Dive Into DOM: div
 

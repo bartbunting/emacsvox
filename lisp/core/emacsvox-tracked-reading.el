@@ -46,7 +46,12 @@
 (declare-function emacsvox-icon "emacsvox-sounds" (icon))
 (declare-function emacsvox-aural-source-substring "emacsvox-aural-source"
                   (start end &optional buffer))
+(declare-function emacsvox-aural--hidden-end "emacsvox-aural-source" (position limit))
 
+(declare-function emacsvox-frame-speech-call "emacsvox-frame-speech")
+(declare-function emacsvox-frame-speech-endpoint "emacsvox-frame-speech")
+(defvar emacsvox-frame-speech--active)
+(defvar emacsvox-frame-speech-detach-hook)
 (defvar emacsvox-aural-submission-facts)
 (defvar emacsvox-aural-submission-module)
 (defvar tts-program)
@@ -66,7 +71,7 @@ position retained after interruption reasonably close to audible playback."
      (:constructor emacsvox--make-tracked-reading-session))
   "State for one interruptible rest-of-buffer reading session."
   buffer window limit next current-start current-end identifier generation
-  process)
+  process endpoint)
 
 (defvar emacsvox--tracked-reading-session nil
   "The active interruptible rest-of-buffer reading session.")
@@ -98,11 +103,34 @@ position retained after interruption reasonably close to audible playback."
     (when (markerp marker)
       (set-marker marker nil))))
 
+(defun emacsvox--tracked-reading-call (session function &rest args)
+  "Run FUNCTION with ARGS on SESSION's speech connection.
+Return non-nil if it ran.  A late completion must never send more
+text, or a stop, to a different frame or a replacement worker."
+  (let* ((endpoint (emacsvox--tracked-reading-session-endpoint session))
+         (run (lambda ()
+                (when (and (eq tts-speaker-process
+                               (emacsvox--tracked-reading-session-process session))
+                           (process-live-p tts-speaker-process))
+                  (apply function args)
+                  t))))
+    (if (fboundp 'emacsvox-frame-speech-call)
+        (emacsvox-frame-speech-call endpoint run)
+      (unless endpoint (funcall run)))))
+
+(defun emacsvox--tracked-reading-detach (frame)
+  "Cancel reading before FRAME loses its speech connection."
+  (when-let* ((session emacsvox--tracked-reading-session)
+              (endpoint (emacsvox--tracked-reading-session-endpoint session))
+              ((eq endpoint (emacsvox-frame-speech-endpoint frame))))
+    (emacsvox--tracked-reading-cancel t)))
+
 (defun emacsvox--tracked-reading-cancel (&optional stop-speech)
   "Cancel tracked reading, optionally stopping current speech."
   (when-let* ((session emacsvox--tracked-reading-session))
     (setq emacsvox--tracked-reading-session nil)
     (remove-hook 'pre-command-hook #'emacsvox--tracked-reading-pre-command)
+    (remove-hook 'emacsvox-frame-speech-detach-hook #'emacsvox--tracked-reading-detach)
     (remove-hook 'tts-stopped-hook #'emacsvox--tracked-reading-stopped)
     (when-let* ((identifier
                  (emacsvox--tracked-reading-session-identifier session)))
@@ -115,7 +143,7 @@ position retained after interruption reasonably close to audible playback."
            'kill-buffer-hook #'emacsvox--tracked-reading-buffer-killed t))))
     (emacsvox--tracked-reading-release-markers session)
     (when stop-speech
-      (tts-stop 'all))))
+      (emacsvox--tracked-reading-call session #'tts-stop 'all))))
 
 (defun emacsvox--tracked-reading-pre-command ()
   "Stop tracked reading before the next user command."
@@ -180,32 +208,30 @@ position retained after interruption reasonably close to audible playback."
         (emacsvox--tracked-reading-set-point session (marker-position limit)))
       (emacsvox--tracked-reading-cancel))))
 
+(defun emacsvox--tracked-reading-advance (session status)
+  "Advance SESSION on completion or retire it after another STATUS."
+  (if (eq status 'completed)
+      (progn
+        (when-let* ((end (marker-position
+                          (emacsvox--tracked-reading-session-current-end session))))
+          ;; Completion can arrive while a shorter buffer is current.
+          (set-marker (emacsvox--tracked-reading-session-next session) end
+                      (emacsvox--tracked-reading-session-buffer session))
+          (emacsvox--tracked-reading-set-point session end))
+        (emacsvox--tracked-reading-next (emacsvox--tracked-reading-session-generation session)))
+    (emacsvox--tracked-reading-cancel)
+    (when (eq status 'failed)
+      (message "Tracked speech playback failed"))))
+
 (defun emacsvox--tracked-reading-complete (generation identifier status)
   "Handle tracked reading IDENTIFIER with STATUS for GENERATION."
-  (when-let* ((session emacsvox--tracked-reading-session))
-    (when
-        (and
-         (= generation
-            (emacsvox--tracked-reading-session-generation session))
-         (eql
-          identifier
-          (emacsvox--tracked-reading-session-identifier session)))
-      (setf (emacsvox--tracked-reading-session-identifier session) nil)
-      (if (eq status 'completed)
-          (progn
-            (let ((end
-                   (marker-position
-                    (emacsvox--tracked-reading-session-current-end session))))
-              (when end
-                ;; Completion can arrive while a shorter buffer is current.
-                (set-marker
-                 (emacsvox--tracked-reading-session-next session) end
-                 (emacsvox--tracked-reading-session-buffer session))
-                (emacsvox--tracked-reading-set-point session end)))
-            (emacsvox--tracked-reading-next generation))
-        (emacsvox--tracked-reading-cancel)
-        (when (eq status 'failed)
-          (message "Tracked speech playback failed"))))))
+  (when-let* ((session emacsvox--tracked-reading-session)
+              ((= generation (emacsvox--tracked-reading-session-generation session)))
+              ((eql identifier (emacsvox--tracked-reading-session-identifier session))))
+    (setf (emacsvox--tracked-reading-session-identifier session) nil)
+    (unless (emacsvox--tracked-reading-call
+             session #'emacsvox--tracked-reading-advance session status)
+      (emacsvox--tracked-reading-cancel))))
 
 (defun emacsvox--tracked-reading-continuation (generation)
   "Keep the source description for later chunks in GENERATION.
@@ -248,9 +274,8 @@ happened only once, at the start of the reading."
           ;; marker.  Leave point at the saved reading limit.
           (goto-char (min next limit))
           (skip-chars-forward " \t\r\n" limit)
-          (while (and (< (point) limit) (invisible-p (point)))
-            (goto-char
-             (next-single-char-property-change (point) 'invisible nil limit))
+          (while-let ((next (emacsvox-aural--hidden-end (point) limit)))
+            (goto-char next)
             (skip-chars-forward " \t\r\n" limit))
           (let ((generation (emacsvox--tracked-reading-session-generation session)))
             (if (>= (point) limit)
@@ -298,8 +323,11 @@ the sentence-oriented chunk that was audible when interruption occurred."
            :current-start (copy-marker position)
            :current-end (copy-marker position t)
            :generation generation
-           :process tts-speaker-process)))
+           :process tts-speaker-process
+           :endpoint (bound-and-true-p emacsvox-frame-speech--active))))
     (setq emacsvox--tracked-reading-session session)
+    (when (emacsvox--tracked-reading-session-endpoint session)
+      (add-hook 'emacsvox-frame-speech-detach-hook #'emacsvox--tracked-reading-detach))
     (add-hook 'pre-command-hook #'emacsvox--tracked-reading-pre-command)
     (add-hook 'tts-stopped-hook #'emacsvox--tracked-reading-stopped)
     (add-hook

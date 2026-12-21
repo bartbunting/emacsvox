@@ -54,53 +54,100 @@
         ',target ,where #',function
         '((name . ,function))))))
 
-(emacsvox-custom--define-advice Custom-reset-current :after
-  (emacsvox-icon 'item)
-  (tts-speak "Reset current"))
+(defvar emacsvox--batch-save-observer)
 
-(emacsvox-custom--define-advice Custom-reset-saved :after
-  (emacsvox-icon 'unmodified-object)
-  (tts-speak "Reset to saved"))
+(defun emacsvox-custom--states ()
+  "Return the displayed states without inspecting any option values."
+  (mapcar (lambda (widget) (widget-get widget :custom-state)) custom-options))
 
-(emacsvox-custom--define-advice Custom-reset-standard :after
-  (emacsvox-icon 'delete-object)
-  (tts-speak "Erase customization"))
+(defun emacsvox-custom--settings-file-p ()
+  "Return non-nil when the current buffer visits the customization file."
+  (let ((file (custom-file t)))
+    (and file buffer-file-name (file-equal-p buffer-file-name file))))
 
-(emacsvox-custom--define-advice Custom-set :after
-  (emacsvox-icon 'button)
-  (tts-speak "Set for current session"))
+(defun emacsvox-custom--change (target original arguments icon text)
+  "Confirm an edit or write made by TARGET with ICON and TEXT.
+Call ORIGINAL with ARGUMENTS once.  Customize can return nil whether
+you decline the question or save the settings."
+  (if (not (ems-interactive-p target))
+      (apply original arguments)
+    (let* ((before (emacsvox-custom--states))
+           (save (eq target 'Custom-save))
+           written
+           (emacsvox--batch-save-observer
+            (if (not save) emacsvox--batch-save-observer
+              (lambda ()
+                (when (emacsvox-custom--settings-file-p) (setq written t))))))
+      (prog1 (apply original arguments)
+        (let ((changed (not (equal before (emacsvox-custom--states)))))
+          (when (if save written changed)
+            (emacsvox-aural-submit
+             (if changed text "Saved customizations.")
+             :module 'custom :occasion 'state-change
+             :facts '(:events (operation-completed))
+             :compatibility-actions (list (emacsvox-aural-compatibility-icon icon)))))))))
 
-(defun emacsvox--advice-Custom-save-around
-    (original &rest arguments)
-  "Call ORIGINAL once and report an interactive Customize save."
-  (let ((interactive-p (ems-interactive-p 'Custom-save)))
-    (let ((result (apply original arguments)))
-      (when interactive-p
-        (emacsvox-icon 'save-object)
-        (tts-speak "Set and saved"))
-      result)))
+(defun emacsvox--advice-Custom-reset-current-around (original &rest arguments)
+  "Confirm resetting edited text to current values."
+  (emacsvox-custom--change 'Custom-reset-current original arguments
+                           'item "Reset current"))
 
-(advice-add
- 'Custom-save :around
- #'emacsvox--advice-Custom-save-around
- '((name . emacsvox--advice-Custom-save-around)))
+(defun emacsvox--advice-Custom-reset-saved-around (original &rest arguments)
+  "Confirm restoring saved values."
+  (emacsvox-custom--change 'Custom-reset-saved original arguments
+                           'unmodified-object "Reset to saved"))
+
+(defun emacsvox--advice-Custom-reset-standard-around (original &rest arguments)
+  "Confirm erasing customizations."
+  (emacsvox-custom--change 'Custom-reset-standard original arguments
+                           'delete-object "Erase customization"))
+
+(defun emacsvox--advice-Custom-set-around (original &rest arguments)
+  "Confirm settings applied to the current session."
+  (emacsvox-custom--change 'Custom-set original arguments
+                           'button "Set for current session"))
+
+(defun emacsvox--advice-Custom-save-around (original &rest arguments)
+  "Confirm settings written to the customization file."
+  (emacsvox-custom--change 'Custom-save original arguments
+                           'save-object "Set and saved"))
+
+(dolist (target '(Custom-reset-current Custom-reset-saved Custom-reset-standard
+                  Custom-set Custom-save))
+  (let ((function (intern (format "emacsvox--advice-%s-around" target))))
+    (advice-add target :around function `((name . ,function)))))
 
 (emacsvox-custom--define-advice Custom-buffer-done :after
   (emacsvox-icon 'close-object)
   (emacsvox-speak-line))
 
-(dolist
-    (target '(customize-save-customized custom-save-all))
-  (eval
-   `(emacsvox-custom--define-advice ,target :after
-      (emacsvox-icon 'save-object)
-      (message "Saved customizations."))))
+(emacsvox-custom--define-advice custom-save-all :after
+  (emacsvox-icon 'save-object)
+  (message "Saved customizations."))
+
+(declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
+                  (module text facts occasion &optional icon))
+(defvar emacsvox-last-message)
 
 (defun emacsvox--advice-customize-save-customized-around
     (original &rest arguments)
-  "Call ORIGINAL once with speech silenced."
-  (let ((tts-quiet t))
-    (apply original arguments)))
+  "Quiet intermediate messages and confirm each interactive save by ORIGINAL."
+  (let* ((requested (ems-interactive-p 'customize-save-customized))
+         written
+         (emacsvox--batch-save-observer
+          (if (not requested) emacsvox--batch-save-observer
+            (lambda ()
+              (when (emacsvox-custom--settings-file-p) (setq written t))))))
+    (prog1 (let ((tts-quiet t)) (apply original arguments))
+      (when written
+        (let ((text "Saved customizations."))
+          (cl-flet ((report ()
+                      (emacsvox-speak--echo-result
+                       'custom text '(:events (operation-completed))
+                       'state-change 'save-object)))
+            (if (equal (bound-and-true-p emacsvox-last-message) text)
+                (let ((emacsvox-last-message nil)) (report))
+              (report))))))))
 
 (advice-add
  'customize-save-customized :around
@@ -110,9 +157,7 @@
 (defun emacsvox-custom--advice-customize-after (&rest _)
   "Open and speak the first group after interactive `customize'."
   (when (ems-interactive-p 'customize)
-    (emacsvox-icon 'open-object)
-    (emacsvox-custom-goto-group)
-    (emacsvox-speak-line)))
+    (emacsvox-custom--goto-section 'group 'open-object)))
 
 ;; Replace the generic core feedback carrying this same stable name.
 (advice-add
@@ -121,13 +166,44 @@
  '((name . emacsvox)))
 
 (emacsvox-custom--define-advice customize-group :after
-  (emacsvox-icon 'open-object)
-  (emacsvox-custom-goto-group)
-  (emacsvox-speak-line))
+  (emacsvox-custom--goto-section 'group 'open-object))
 
 (emacsvox-custom--define-advice customize-browse :after
   (emacsvox-icon 'open-object)
   (emacsvox-speak-mode-line))
+
+(defvar emacsvox-aural-submission-module)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox-custom--protect-field (field &rest _)
+  "Mark the editable FIELD of a sensitive option for redaction in records.
+Customize puts its value first in the list of children.  The other
+children include the comment, which is independent of the value."
+  (when (and (derived-mode-p 'Custom-mode) (not (widget-get field :secret)))
+    (let ((child field) (parent (widget-get field :parent)))
+      (while (and parent (not (eq (widget-type parent) 'custom-variable)))
+        (setq child parent parent (widget-get parent :parent)))
+      (when (and parent (eq child (car (widget-get parent :children)))
+                 (get (widget-get parent :value) 'emacsvox-sensitive))
+        ;; This overlay follows edits.  Widget's own :secret option
+        ;; would replace the displayed characters as well.
+        (overlay-put (widget-get field :field-overlay) 'secret t)))))
+
+(advice-add 'widget-specify-field :after #'emacsvox-custom--protect-field)
+
+(defun emacsvox-custom--open-option (symbol)
+  "Read the option Customize displayed for SYMBOL, including aliases."
+  (when-let* ((widget (cl-find (indirect-variable symbol) custom-options
+                               :key (lambda (w) (widget-get w :value))))
+              (start (widget-get widget :from))
+              ((eq (marker-buffer start) (current-buffer)))
+              ((<= (point-min) start (point-max))))
+    (goto-char start)
+    (beginning-of-line)
+    (let ((emacsvox-aural-submission-module 'custom))
+      (emacsvox-speak--present-physical-line
+       nil (list (emacsvox-aural-compatibility-icon 'open-object))
+       (list 'custom 'option (marker-position start))))))
 
 (defmacro emacsvox-custom--define-option-advice (target)
   "Define direct after advice for option-opening TARGET."
@@ -137,10 +213,7 @@
        (defun ,function (symbol &rest _)
          ,(format "Report the option opened by `%s'." target)
          (when (ems-interactive-p ',target)
-           (emacsvox-icon 'open-object)
-           (search-forward (custom-unlispify-tag-name symbol))
-           (forward-line 0)
-           (emacsvox-speak-line)))
+           (emacsvox-custom--open-option symbol)))
        (advice-add
         ',target :after #',function
         '((name . ,function))))))
@@ -153,9 +226,26 @@
   (forward-line 0)
   (emacsvox-speak-line))
 
+(defun emacsvox-custom--group-heading ()
+  "Find the displayed group heading after any parent links."
+  (when-let* ((widget (cl-find 'custom-group custom-options :key #'widget-type))
+              (sample (widget-get widget :sample-overlay))
+              ((eq (overlay-buffer sample) (current-buffer)))
+              (start (overlay-start sample))
+              ((<= (point-min) start (point-max))))
+    start))
+
 (emacsvox-custom--define-advice Custom-goto-parent :after
-  (emacsvox-icon 'large-movement)
-  (emacsvox-speak-line))
+  ;; Customize restores the calling buffer while the window shows the parent.
+  (unless (eq (current-buffer) (window-buffer))
+    (with-current-buffer (window-buffer)
+      (when (derived-mode-p 'Custom-mode)
+        (save-excursion
+          (when-let* ((start (emacsvox-custom--group-heading))) (goto-char start))
+          (let ((emacsvox-aural-submission-module 'custom))
+            (emacsvox-speak--present-physical-line
+             nil (list (emacsvox-aural-compatibility-icon 'large-movement))
+             (list 'custom 'group (line-beginning-position)))))))))
 
 (emacsvox-custom--define-advice Custom-newline :after
   (emacsvox-icon 'button))
@@ -203,31 +293,50 @@
   "^/-"
   "Pattern identifying start of custom group.")
 
-(defun emacsvox-custom-goto-group ()
-  "Jump to custom group when in a customization buffer."
-  (interactive)
-  
-  (when (eq major-mode 'custom-mode)
-    (goto-char (point-min))
-    (re-search-forward emacsvox-custom-group-regexp
-                       nil t)
-    (emacsvox-icon 'large-movement)
-    (emacsvox-speak-line)))
-
 (defvar emacsvox-custom-toolbar-regexp
   "^Operate on everything in this buffer:"
   "Pattern that identifies toolbar section.")
 
+(defun emacsvox-custom--first-widget (widgets)
+  "Return the first accessible start in WIDGETS in display order."
+  (let (first)
+    (dolist (widget widgets first)
+      (let ((start (widget-get widget :from)))
+        (when (and (markerp start) (eq (marker-buffer start) (current-buffer))
+                   (<= (point-min) start (point-max))
+                   (or (null first) (< start first)))
+          (setq first (marker-position start)))))))
+
+(defun emacsvox-custom--goto-section (section icon)
+  "Read SECTION with ICON, using Customize's widgets in either layout."
+  (when (derived-mode-p 'Custom-mode)
+    (let* ((toolbar (eq section 'toolbar))
+           (start (or (if toolbar
+                          (emacsvox-custom--first-widget custom-command-buttons)
+                        (or (emacsvox-custom--group-heading)
+                            (emacsvox-custom--first-widget custom-options)))
+                      (save-excursion
+                        (goto-char (point-min))
+                        (re-search-forward
+                         (if toolbar emacsvox-custom-toolbar-regexp
+                           emacsvox-custom-group-regexp) nil t))))
+           (emacsvox-aural-submission-module 'custom))
+      (when start
+        (goto-char start)
+        (beginning-of-line)
+        (emacsvox-speak--present-physical-line
+         nil (list (emacsvox-aural-compatibility-icon icon))
+         (list 'custom section (point)))))))
+
+(defun emacsvox-custom-goto-group ()
+  "Jump to custom group when in a customization buffer."
+  (interactive)
+  (emacsvox-custom--goto-section 'group 'large-movement))
+
 (defun emacsvox-custom-goto-toolbar ()
   "Jump to custom toolbar when in a customization buffer."
   (interactive)
-  
-  (when (eq major-mode 'custom-mode)
-    (goto-char (point-min))
-    (re-search-forward emacsvox-custom-toolbar-regexp nil
-                       t)
-    (emacsvox-icon 'large-movement)
-    (emacsvox-speak-line)))
+  (emacsvox-custom--goto-section 'toolbar 'large-movement))
 
 ;;;   bind emacsvox commands 
 

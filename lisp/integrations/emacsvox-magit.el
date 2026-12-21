@@ -2102,12 +2102,12 @@ Preserve other messages, including errors from ORIGINAL handling EVENT."
              (emacsvox-aural-face-names (overlay-get overlay 'face))
              (emacsvox-aural-face-names (overlay-get overlay 'font-lock-face))))))))
 
-(defun emacsvox-magit--preserve-highlighted-source (original overlay face)
-  "Use ORIGINAL to resolve FACE unless OVERLAY represents Magit focus.
+(defun emacsvox-magit--preserve-highlighted-source (original overlay face &optional position)
+  "Use ORIGINAL to resolve FACE at POSITION unless OVERLAY marks Magit focus.
 Keep deliberate personalities, including custom hash voices, during
 highlight creation, movement and removal."
   (unless (emacsvox-magit--focus-overlay-p overlay)
-    (funcall original overlay face)))
+    (funcall original overlay face position)))
 
 (defun emacsvox-magit--source-faces (original &optional position buffer)
   "Capture source faces through ORIGINAL at POSITION in BUFFER.

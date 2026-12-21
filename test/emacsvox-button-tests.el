@@ -79,7 +79,7 @@
             (should (string-search "focus-entered" history))))))))
 
 (ert-deftest emacsvox-button-navigation-preserves-label-protection ()
-  "One cue precedes the public words even if the label spans a secret."
+  "One movement cue precedes the whole visible label, including marked words."
   (dolist (kind '(property overlay))
     (with-temp-buffer
       (insert "Start ")
@@ -92,10 +92,12 @@
                    (emacsvox-button-test--command #'forward-button)))
         (should (= 1 (1- (length (split-string wire "/large-movement\\.")))))
         (should-not (string-search "/button." wire))
-        (should (string-search "hidden password" wire))
+        (should (string-search "PrivateWord" wire))
+        (should-not (string-search "PrivateWord" (prin1-to-string plans)))
         (dolist (text (list wire history diagnostics))
           (should (string-search "Public" text))
-          (should (string-search "After" text))
+          (should (string-search "After" text)))
+        (dolist (text (list history diagnostics))
           (should-not (string-search "PrivateWord" text)))
         (should (= 1 (length plans)))
         (should (equal '(button 7 31)
@@ -213,7 +215,7 @@
         (should (= 1 (emacsvox-button-test--count #'emacsvox-speak-line prefix)))))))
 
 (ert-deftest emacsvox-button-reading-cues-a-label-with-a-masked-start ()
-  "The first public part still identifies a button after the label is masked."
+  "Read the visible label once and redact its marked start from the record."
   (dolist (kind '(property overlay))
     (with-temp-buffer
       (insert "See ")
@@ -222,9 +224,11 @@
           (overlay-put (make-overlay 5 16) 'secret ?*)
         (put-text-property 5 16 'secret ?*))
       (goto-char 1)
-      (let ((wire (car (emacsvox-button-test--command #'emacsvox-speak-line))))
+      (let* ((out (emacsvox-button-test--command #'emacsvox-speak-line))
+             (wire (car out)))
         (should (string-search "More" wire))
-        (should-not (string-search "PrivateWord" wire))
+        (should (string-search "PrivateWord" wire))
+        (should-not (string-search "PrivateWord" (prin1-to-string (butlast (cdr out)))))
         (should (= 1 (1- (length (split-string wire "/button\\.")))))))))
 
 (ert-deftest emacsvox-button-reading-cues-each-visible-control-once ()
@@ -241,7 +245,7 @@
           (should (= 1 (1- (length (split-string wire "/button\\.")))))
           (should (string-search "Red" wire))
           (should (string-search "Green" wire))
-          (unless (eq property 'face) (should-not (string-search "Blue" wire)))))
+          (should (eq (not (string-search "Blue" wire)) (eq property 'invisible)))))
       (overlay-put (make-overlay 5 19) 'invisible t)
       (goto-char 8)
       (should (= 0 (emacsvox-button-test--count #'emacsvox-speak-line))))))

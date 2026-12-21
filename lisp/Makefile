@@ -416,6 +416,7 @@ core/emacsvox-hide.elc \
 integrations/emacsvox-hideshow.elc \
 integrations/emacsvox-hydra.elc \
 integrations/emacsvox-ibuffer.elc \
+integrations/emacsvox-icomplete.elc \
 integrations/emacsvox-ido.elc \
 integrations/emacsvox-iedit.elc \
 integrations/emacsvox-info.elc\

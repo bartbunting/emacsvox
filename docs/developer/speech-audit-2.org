@@ -1,5 +1,5 @@
 #+title: Second speech output audit
-#+date: 2026-12-20
+#+date: 2026-12-22
 #+startup: overview
 
 * Scope and evidence
@@ -28,11 +28,11 @@ Use a fresh Emacs with source or verified byte-code. Check the final
 point, selection or edit against the presentation facts, delivery and
 replay. Use only synthetic data for speech captures.
 
-** Restart checkpoint for 20 December 2026
+** Restart checkpoint for 22 December 2026
 
 Use =git worktree list= to locate =fix/speech-audit-2=. The
-[[*How to interpret hidden content][visibility review]] started from =16d388ac6=. The merge at
-=c2e120397= includes local master through =f02a5eee3=. Check
+[[*How to interpret hidden content][visibility review]] started from =16d388ac6=. The audit branch
+continued from local master at =0b17fb3e3=. Check
 =git status --short= and compare the branch tip with master.
 Read =AGENTS.md= and run =make check-emacs=. Run
 =make bytecode-check= before starting a fresh profile and
@@ -40,24 +40,59 @@ Read =AGENTS.md= and run =make check-emacs=. Run
 
 Use isolated Emacs processes for tests. Leave running sessions,
 personal settings and unrelated changes alone. Keep commits local.
-Leave EAT, VTerm and Term to the terminal audit.
+Leave EAT, Ghostel, VTerm and Term to the terminal audit.
 
-The [[*Visibility review checks][visibility review checks]] cover the changes through =a65749b25=.
-The [[*Limits and acceptance][listening checks]] remain open.
+Start with [[*How to interpret hidden content][visible text and recorded feedback]]. Since 21 December
+2026, Emacsvox reads a visible marked value live and redacts it in
+records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
+[[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Start with
-   [[file:speech-audit-priorities.org::*Completion and choice][Icomplete and Fido]] in everyday speech. Continue with documents
-   and communication, then development tools, navigation and settings.
+1. Resume at [[file:speech-audit-priorities.org::*Errors, code navigation and debugging][group 4, diagnostics and source navigation]]. Start with
+   the [[*Flycheck diagnostics and ElDoc][Flycheck]], [[*Flymake diagnostic before the source line][Flymake]] and [[*Following Xref results and source visits][Xref]] lists. Check [[*Source visits and debugger stops][source visits]]
+   and [[*Project commands][project commands]] with other backends.
+   Groups 2 and 3 still have open checks in the [[file:speech-audit-priorities.org][priority list]].
+   Check Query Replace and Ispell decisions under [[*Pasting a replacement][replacement prompts]]
+   and [[*Ispell completion and message checks][spelling checks]]. Review [[*Evil paste][Evil paste]],
+   [[*Editing repeated matches][editing repeated matches]], [[*Templates, typing and keyboard macros][templates and macros]] and [[*Partly protected fields][widget Help]].
+   Retest the [[*Archive members][Archive extraction guard]], [[*EasyPG choices][EasyPG lists]] and [[*File choosers and Ebuku][Ebuku]] after upgrades.
+   Listen to [[*Ibuffer names and copies][Ibuffer]], [[*BS and Buffer Menu][BS and Buffer Menu]], [[*Dired names and file operations][Dired]] and [[*Editing a Dired listing][Wdired]].
+   In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], listen to [[*Helm sources and actions][Helm sources and actions]],
+   [[*Reading Consult choices and destinations][Consult previews]], [[*Popup menus][Popup]] filters, [[*Embark results][Embark]] and [[*Marginalia annotations][Marginalia]].
    Compare actual commands with speech plans, voices, sounds, queues
-   and replay. Confirm new announcements, voices, tones, icons and
+   and replay. Check [[*Keeping speech on the starting frame][continuous reading and replay]] on separate outputs.
+   Confirm new announcements, voices, tones, icons and
    rule fields before adding them.
-2. Return to [[*Flashcard checks to finish][Org SRS]] and [[*Orgalist checks to finish][Orgalist]]. The choices below are settled.
+2. Return to [[*Flashcard checks to finish][Org SRS]] and listen to [[*Orgalist in text and mail][Orgalist]] in drafts.
    Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]], [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the
    listening checks. Then work through the specialist tools.
 3. Reconcile the manual with the Vertico sole match setting, Shell,
-   EWW, EPUB, Markdown, Notmuch and spelling. Check the generated
-   reference. Run the full unit, integration, graphical and documentation
+   EWW, EPUB, Markdown, Notmuch and spelling. The manual covers
+   live speech, record redaction and the [[*Reviewing recorded voices][recorder status tip]].
+   Run the full unit, integration, graphical and documentation
    checks on the finished branch. Run the listening checks separately.
+
+The Emacs 31 batch run at =6c252c612= passed 6,418 tests and skipped
+764. One EAT test, =emacsvox-eat-mc-unconfirmed-file=, failed. All
+15 Midnight Commander tests passed in isolation on the baseline and
+the audit source. Loading =test/run-tests.el= and limiting the run
+to those 15 tests reproduced the same failure at =0b17fb3e3= and
+=b8002de1c=. Recheck the full run with the terminal work.
+
+The batch run covered the Notmuch and feed fixes. Later checks on
+both Emacs versions covered Nov, Webspace, Elpher, LibriVox searches,
+buffer name voices, mail quotations, mu4e and Gnus.
+
+The next five suites covered [[*LibriVox playlist failures][LibriVox]], [[*Plain Newsticker lists][Newsticker]], [[*Rmail messages and deletion flags][Rmail]],
+[[*Names and monitoring options][ERC]] and [[*Supercite edits][Supercite]]. Graphical Emacs 31 passed all 73 checks
+with both source and byte-code. Emacs 30.2 passed 72 from source and
+skipped the comparison with =dom-inner-text=, which it lacks.
+These checks used local fixtures and silent speech. Listen to the
+commands separately.
+
+Across the separate audit runs, all 1,445 batch and 37 graphical
+integration checks passed. The graphical speech, menu and voice
+suites passed 122, 319 and 42 checks respectively. These counts
+cover automated execution. Listening remains separate.
 
 Resume from the tracked tests and this record. Temporary test profiles,
 captures and scripts can disappear when the host restarts.
@@ -72,17 +107,30 @@ Test ~M-/~ with =pin= in an editable Agent Shell draft below a
 collapsed reply containing =pineapple=. Put =pinwheel= earlier in
 the buffer. A fresh graphical Emacs 31 sent “pineapple” on the first
 press and “pinwheel” on the second. The reply stayed folded. A fold
-over the result suppressed it. A secret mark on the middle of the
-word kept those letters out of speech and replay. These four checks
-passed with Agent Shell 1.0.5 from the pinned dependencies and the
-installed 1.0.10 package, version 20261219.1346.
+over the result suppressed it. The original checks used the pinned
+Agent Shell 1.0.5 and the installed 1.0.10, version 20261219.1346.
+For a mark in the middle of the word, expect the full visible word
+live. The completion regression checks its beginning, middle and end
+separately for redaction in history and diagnostics. (=3df94e575=)
 
-For ~C-e a~, hide a word in an echo area message and leave its copy
-visible in =*Messages*=. Then reverse the two views. Check the spoken
-words and the copy in the kill ring. ~C-e a~ followed the log and
-~C-u C-e a~ followed the original announcement in both cases. A marked
-secret stayed masked. The replay has a dispatch ID even when it has
-no submission ID.
+A broader graphical run found an expansion failure after a package
+installed a two-argument field check. Keep that calling convention
+while distinguishing provisional completion marks. Recheck ~M-/~
+with the adapter loaded. The 37 graphical and 1,444 batch integration
+checks passed on Emacs 31 after the fix. (=484c6d87f=)
+
+For ~C-e a~, hide a word in the echo area and leave its copy visible
+in =*Messages*=. Then reverse the two views. Check both speech and
+the kill ring against the log line. A visible marked word is spoken
+and copied with its mark. ~C-u C-e a~ repeats the cached announcement
+with that word redacted. (=3df94e575=)
+
+Check ~C-e M-p~ twice with message speech off. An ordinary tooltip
+or EWW field should be spoken and copied with its marks. With a
+refusing copy filter, expect the property followed by “Nothing
+copied”. Paste to check that the previous entry is still available.
+A stale form value says “Update pending”. A password field stays
+masked even in a description of its properties. (=3df94e575=)
 
 The native checks used Omnivox 1.19.2 with eSpeak on Linux. Both
 connections acknowledged voice registration. Compare the Emacs plan,
@@ -235,6 +283,41 @@ Each version also passed 63 destination and Help checks. The
 compiled checks passed on Emacs 31. Listen for Close, the name
 and the header on leaving nested settings.
 
+On quitting a Transient menu, the name and mode are read together.
+A marked part of the name stays out of Recent Feedback and the
+diagnostic log. Check a header marking “Indigo” in a buffer called
+“Audit Indigo.md”. All 57 graphical checks passed on both versions
+and with compiled Emacs 31. (=ccbaa74d7=)
+
+** Settings titles and rule previews
+
+To check a buffer name, use “Red Juniper.md” with “Juniper” marked
+in the header. Enable interface recording for the check. Listen to
+the settings title, change a voice for the current buffer and review
+the source in the rule editor, override Help and the captured voice
+context. Inspect the voice’s uses in a buffer rule and a local face
+mapping. These views used to lose the mark while copying or printing
+the name. They now read the full visible name and redact the marked
+part in Recent Feedback and diagnostics. Check the editor again with
+a second buffer already using its name. (=51f2feaa1=, =dc0ff6d73=)
+
+In table settings, preview how much detail to read on entry. The
+preview says “Table” once with the staged choice. (=51f2feaa1=)
+
+Try a rule preview on a heading containing a folded word, a muted
+word and a visible marked word. A plain label could lose all three
+distinctions. Live previews now use the matching source text, taking
+the occurrence at point for repeated labels. They skip active folds,
+respect the mute with Voice Lock on and keep the visible marked
+word out of records. Test a personal override, a presentation option
+and a voice remap. Playback of a simulated example in Feedback
+Details uses its redacted record. (=871095202=)
+
+
+All 665 graphical checks in the affected settings suites passed on
+Emacs 30 and 31. The focused checks also passed with Emacs 31
+byte-code. These checks inspected speech submissions. Listening
+remains open.
 ** How to interpret hidden content
 
 For ordinary reading, use what Emacs currently shows in the requested
@@ -255,17 +338,33 @@ After you accept a choice, check what the editor actually inserted.
 If only the suffix is visible, read the suffix. If the whole result
 is folded, leave it out of speech.
 
-Password fields and explicit secret marks protect the value across
-edits. Keep protected values out of speech, Recent Feedback and
-diagnostics. A voice set to silence controls speech independently of
-folding. Respect that choice where it applies. Never infer secrecy
-from a word’s spelling, a face or an ordinary fold.
+The policy was revised on 21 December 2026. Live speech should give
+you the visible value, including text carrying a =secret= mark and
+the displayed value of an option marked =emacsvox-sensitive=. If a
+password field shows a mask, never read the underlying value. An
+explicitly muted voice still means silence. Keep deliberate marks on
+the text as it moves. Never infer secrecy from spelling, a face or
+an ordinary fold.
 
-An explicit command can request more detail. Examples include
-inspecting an abbreviated Dired name, reading a folded quotation and
-checking a copied Org subtree. Keep independent folds and masks in
-effect. Public text you ask to hear can appear in Recent Feedback
-and enabled diagnostics.
+Keep marked values out of Recent Feedback, replay, notification
+history, Emacsvox diagnostic logs and saved delivery recordings.
+Redact only the marked part when it can be identified. For example,
+with just “Pear” marked in “Red Pear Pie”, live speech should read
+all three words. The record can retain “Red” and “Pie”. Check the
+recorded text and its properties, the buffer name and the source
+context. A recording missing protected input cannot reproduce the
+original delivery exactly.
+
+A speech server receives the words it must say. Omnivox normally
+omits them from its logs. Explicitly enabling
+=OMNIVOX_LOG_SYNTHESIS_TEXT= records even marked words spoken aloud.
+Use synthetic values for that diagnostic session.
+
+Older entries in this audit describe the behaviour when tested.
+Revisit any that suppress a visible marked value in live speech.
+Keep independently folded text out of ordinary reading. An explicit
+command can request more detail, such as a folded quotation, a copied
+Org subtree or an abbreviated Dired name.
 
 Check the actual view when a mode replaces the source with different
 text. For example, an Org SRS study blank can show a hint instead of
@@ -530,6 +629,20 @@ password field until EWW applies its own properties. Graphical
 checks covered typing, filling, pasting, character and word review
 and reading a copy on Emacs 30 and 31. (=9ac5516ae=)
 
+** Marked words in public EWW fields
+
+Repadding a field could drop the voice, mute or explicit secret mark
+on a word. EWW now keeps these properties as the field changes,
+including during the delay before Emacs 31 refreshes its display.
+Visible words in an ordinary field stay readable. (=a262376ae=)
+
+A field property on an ordinary letter can contain the entire value.
+~C-e M-p~ could read and copy a marked word elsewhere in the field.
+Help could also repeat the word. Both commands now mask just the
+marked parts when the stored value matches the field. If an edit leaves
+an old value in the property, they say “Update pending” for that value
+until EWW catches up. The form itself stays intact. (=287ad1964=)
+
 ** Requesting a password in an ordinary field
 
 In EWW, ~C-RET p~ explicitly requests the saved password for the
@@ -547,6 +660,60 @@ text before checking it. A percent sign in a filename could also cause
 a formatting error. The command now checks the original data and treats
 the filename literally.  (=099c4f574=)
 
+** Forms records and fields
+
+Forms could ask for a file twice and edit the second file. Its control
+file now runs once in the form. Declining deletion and saving unchanged
+data no longer sound like successful edits. Record jumps and field
+navigation use the displayed fields, preserving the label, voice and
+field identity. A blank field could previously read the next label.
+(=ebc05b2a9=, =6a8419084=, =cd3273ce2=)
+
+The exclusion filter could remove Apple but leave it on display.
+Saving the stale record then replaced Peach too. With a control
+that filters on opening, even closing a read-only form could write
+the changes to a log already open for editing. Both paths now use
+private copies. Filter again, cancel, quit and save the original.
+Check the record, position, unsaved edits and file independently.
+(=262c08238=)
+
+Forms in Emacs 30.2 and 31.0.90 jumps to record zero after deleting
+the only row. The deleted text remains on display and another delete
+can take the count below zero. An interactive deletion now leaves an
+empty form ready for insertion. On upgrade, delete the last row in
+plain Emacs, try again and insert a new row before retiring this guard.
+Failed steps say “First record”, “Last record” or “No records”.
+An empty field reads its label and “blank”. (=7b41956e1=)
+
+Forms discards text properties while formatting and saving each row.
+Match the fields in the data file with the actual display order.
+Check a private word, a mute and a voice on an edited field, then
+filter and move between records. The view keeps those marks in
+memory. A word folded only in the source is readable in the copy.
+All 20 Forms tests passed graphically on Emacs 30 and 31 and with
+compiled Emacsvox on 31. (=f94958f54=)
+
+** EasyPG choices
+
+An immediate key could skip the question. Waiting could send a
+previous key description to speech and replay. Read the current prompt
+once when the chooser is ready. List entry and exit follow the actual
+view. (=0e243dd2e=, =5e7a0990d=, =22fed15a7=)
+
+On Emacs 30 and 31, mark the second of three invented entries.
+Start a public listing from the third row. Earlier marks and rows
+can survive. Two empty searches can also fail when Emacs tries to
+replace a legend with no following entry. Start each explicit list
+at the top and clear a lone legend before replacing it. Retest both
+cases without the adapter after an Emacs upgrade.
+
+Marking names the affected entry before the next row. A prefix
+reverses the action. Each actual change gets one Mark or Unmark
+sound. File and mail switches say which setting is on or off, even
+with message speech off. All nine tests passed graphically on both
+versions and with Emacs 31 byte-code. The tests substitute invented
+entries for the keyring. (=f26deaa10=)
+
 ** Masked widgets
 
 A masked widget could expose its value when you reviewed the field, its
@@ -556,12 +723,118 @@ checks cover both real masked fields and ordinary text.  (=862d718b8=)
 
 ** Partly protected fields
 
-When only part of a field was marked secret, Tab and the field boundary
-commands could read the entire value. The widget reader discarded the
-protection, and moving the value into an ordinary minibuffer could erase
-it on Return. Emacsvox checks the field and its children before asking
-for a value. Edit protected spans directly in the field. Ordinary
-password widgets still use a password prompt.  (=1a1069cf9=)
+Moving a partly marked value to an ordinary minibuffer could
+erase its marks on Return. Emacsvox checks the field and its
+children before asking for a value. Edit marked spans directly
+in the field. Password widgets use a password prompt. (=1a1069cf9=)
+
+Tab, boundary commands and explicit review read the visible field,
+including words marked for redaction. Omit active folds. Keep the
+marked words out of replay and diagnostics and preserve the voices
+of the surrounding words. A masked password stays masked in live
+speech as well. (=bcd79eb06=, =f53142bc4=)
+
+The Forms, EasyPG and widget suites passed in fresh graphical Emacs
+30.2 and 31, and with compiled Emacsvox on 31. Test Notmuch Hello
+with both a partly marked field and a wholly protected field.
+(=6754fc15e=)
+
+When a password field computed its Help from its value, moving to
+it could also put that value in Messages. Reading the log with
+=C-e a= copied it. Protect the Help on that path. Keep ordinary
+computed Help and percent signs readable on each =M-h=.
+(=02335b8cc=, =a22c1c8d9=)
+
+Converting a label to a button could change the buffer's modified
+flag and apply one voice to all its words. Keep separate voices
+and muted spans. After a jump, read the button's destination
+and leave the previous message behind. In the widget browser check a leaf,
+numeric and plain minus prefixes, and quitting. Keep the cue and
+summary together after stopping old speech. Check the field or
+button role, visibility, focus, module and the last of several fast
+moves. (=49c8891b0=, =cc968b3a4=, =418e5985a=, =90c57a5e9=)
+
+Parent review keeps a group masked if it includes protected text.
+Labels use the widget button mapping, including local overrides,
+without replacing emphasis or muting. In a multiline field, the end
+key reads the line at point. In a single-line field, it reads the
+field with one end cue. All 34 graphical tests passed on both Emacs
+versions and with compiled Emacs 31. (=c5d39f12d=)
+
+Tab and Shift Tab use the hint Emacs obtained for the field.
+The Help function runs once. With one reachable widget, listen
+for “Only one field or button” and the widget without a movement
+sound. Repeat ~M-h~ and ~M-p~ with no parent and message speech
+off. Check that each request gives an answer. All 37 widget
+checks passed graphically on both versions and compiled Emacs 31.
+(=99c1cfd59=)
+
+** Customize commands
+
+Declining a group operation could still sound like a successful
+save, reset or change. Check the resulting states and actual writes.
+Exercise =S=, =s=, =r=, =R= and =E= with disposable settings.
+(=0ffadbdf0=)
+
+An option label can occur in the introductory Help line. An alias
+can be absent from the display. The option commands use the widget
+for the resolved name. (=f1d53c7ad=)
+
+Saving all options set in this session also silenced the result.
+Confirm a write once, with message speech following its setting.
+(=57698fcb7=)
+
+Following the parent group can leave the child buffer current
+inside the command. Read the group in the selected window and
+skip the movement sound at the root. (=919055b8f=)
+
+On entry and Meta g, Customize now selects the group heading or the
+first option on a page without a group. Meta t selects the first
+action row. Check Open on entry and movement on the shortcuts.
+The Bookshare and Google API keys remain editable. With dummy
+values, compare the live reading with the displayed text in
+Customize and Help. Check that neither value enters Recent Feedback
+or diagnostics. Try the speech prefix in an editable widget after
+Customize copies the keymap. (=b76e960d4=, =964e1a0f3=, =ff7140462=,
+=3df94e575=)
+
+** Reviewing recorded voices
+
+Line reading in Recent Feedback, Details and Change Feedback could
+speak a muted word or lose emphasis. Check the recorded voices on
+both ordinary line reading and explicit replay. A deliberate mute
+still applies to a whole entry. A rule that suppresses an announcement
+still allows inspection. The timing test now uses a private speech
+connection throughout the choice. (=f6bad3155=, =f71b9f5c8=)
+
+In a narrowed notification log, incoming text could appear in the
+middle. A cleanup timer could also act on a closed buffer. Append
+to the full log, follow new entries only from the end and keep
+your place in retained text. Test one and two connections. The
+wider speech and recording run passed 795 tests in each graphical
+Emacs. (=8e1fd7460=)
+
+Messages drops text properties. Keep explicit voices, mutes and
+masks on the corresponding log entry, including repeated notices.
+Read words displayed in the log even if they were folded elsewhere.
+Test identical public and protected entries. (=bdde63a7a=)
+
+An explicit recording status check speaks every time. Opening ~M-x~
+can itself consume an armed recording. Bind the [[file:speech-delivery-recording.org][status command]]
+directly to a key to check it while armed. Both lanes and both
+message settings passed on Emacs 30 and 31. (=f630efb13=)
+
+Feedback Details in Outline mode now says the heading and the local
+view on Tab. Shift Tab names the whole view even when the previous
+line disappears. Match Outline’s Open or Close sound once. All 58
+graphical checks passed on Emacs 30 and 31. (=2ea630189=)
+
+In Agent Shell a held arrow used to stop speech and repeat the input
+boundary at every step. Give one warning per run and repeat after a
+pause or another command. Real keystrokes in graphical Emacs 30 and
+31 covered both ends of the draft during streaming. The Emacs 31
+integration runs passed 1,445 tests and 37 graphical checks.
+(=129a8ca19=)
 
 ** Reading beside a protected value
 
@@ -655,6 +928,11 @@ A punctuation key could disappear when speech punctuation was off.
 Both commands now name such keys. Checks included a comma used as a
 key next to commas separating several bindings. Character choice
 prompts keep their existing notation. (=0c87857ce=)
+
+Insert the answer with ~C-u C-h c~ or ~C-u C-h w~. Listen for the
+spoken key names, including punctuation and modifiers. The expanded
+name keeps the original key’s voice, mute or recording mark. Check a
+visible marked key live and in Recent Feedback. (=09897f33b=)
 
 ** Which-Key popup review
 
@@ -813,16 +1091,24 @@ masks the entire list.  (=abd1c4be3=)
 ** Distinguishing editable text from a default
 
 Hearing “Old New” gave no indication of which value Return would
-take. The prompt now says “Old, default New” when the two values
+take. The prompt says “Old, default New” when the two values
 differ and the prompt has no default label. Return takes Old.
-Clearing the field first selects New.  (=9ca8cc0b0=)
+Clearing the field first selects New. (=9ca8cc0b0=)
+
+With “Old” marked, the separate default could go silent. Check
+the visibility and recording marks of each value independently.
+Give the available default once, even if the last letters of the
+initial input are folded. A folded default and a masked password
+stay out of speech. Test with distinct words so the public default
+cannot be mistaken for a marked history entry. (=de46b7aa8=, =7375c44ee=)
 
 ** Protected buffer names in Vertico
 
-The preview, Tab and Return could send a private title to speech and
-diagnostics. Vertico now checks the full name before shortening
-it for speech. The formatted default and the editable answer keep
-the same protection, including after history recall.  (=7c5056a01=)
+Vertico checks the full name before shortening it for speech.
+The formatted default and the editable answer retain the same
+redaction marks, including after history recall. Check the visible
+title in live speech and its redacted form in Recent Feedback after
+preview, Tab and Return. (=7c5056a01=)
 
 ** Protected completion fields in Vertico
 
@@ -836,7 +1122,24 @@ review and both ways of accepting input.  (=297cb5ff0=)
 The speech code ran the match check a second time. One confirmation
 could leave the prompt open after announcing success. Vertico now
 checks the answer once. A refusal keeps the original explanation
-and carries no acceptance.  (=edc66bd1c=)
+and carries no acceptance. (=edc66bd1c=)
+
+With a required match and no results, press Return twice, then
+request the typed input. Each refusal reads “Match required” even
+with message speech off. Confirm that the original question stays
+open and that a custom validator still runs just once. (=306f541f0=)
+
+** Copying a Vertico choice
+
+~M-w~ used to drop explicit voices, muting and redaction. Copy a
+choice containing a visible word marked for redaction and a muted
+word. Listen for Copy with the saved text. Paste and review it.
+The marked word should reach live speech only and the muted word
+should stay silent. With no highlighted choice, Vertico can copy the
+typed input. A copy filter receives plain text. A refusal now says
+“Nothing copied” without the sound. An active selection still uses
+the ordinary region command. All 45 graphical checks passed on
+Emacs 30 and 31 and with Emacs 31 byte-code. (=306f541f0=)
 
 ** Defaults in Vertico
 
@@ -845,11 +1148,10 @@ while a distinct fallback could go unmentioned. The first announcement
 now reads a formatted default once and labels a separate default
 when the editable text is the current choice.  (=cfe0f0f05=)
 
-An earlier test assumed that the private file came first and
-that Emacs always expanded the home directory. The test now
-checks both orders, the actual choice and the queued words.
-The protected name must stay out of the plan and the speech
-in either order. (=24bdc80c3=)
+Test a marked default filename with two directory sort orders.
+Compare the actual selection and the queued words. Read the visible
+filename live and keep its marked text out of the saved plan in
+either order. (=24bdc80c3=)
 
 ** Replacing text with Tab in Vertico
 
@@ -890,8 +1192,16 @@ Another letter could cut off the announcement just as a match became
 unique. By default, each edit that changes the displayed input now
 repeats the sole selected match. Moving the cursor or reviewing the
 line leaves it alone. Turn off =emacsvox-vertico-repeat-sole-match=
-for quieter typing. Explicit navigation works either way. Graphical
-checks used =M-x emacs-versi= in fresh Emacs with Vertico.  (=e7486ac95=)
+for quieter typing. Explicit navigation works either way. (=e7486ac95=)
+
+In graphical Emacs 30.2 and 31 with Vertico 20261126.1927 and basic
+completion, type =M-x emacs-versi=. In the test profile, =emacs-version=
+became the sole match at =v=. Typing =ersi= one key at a time repeated
+the match four times. Sending those keys together gave one repeat
+when Vertico refreshed. With repeats off, both runs announced the
+match only when it became unique. Down, =C-n=, =C-p= and Up each
+read it again with either setting. Repeat the listening check in
+Doom with Orderless.
 
 ** Buffer names in Ido
 
@@ -961,6 +1271,27 @@ those marks without asking the completion provider to run again.
 (=47241986a=) A temporary fold on a choice belongs to that view.
 Standard completion and Ido both read the full answer when Emacs
 inserts a visible copy.
+
+** Reading individual choices with a marked prefix
+
+When a shared prefix ended in a temporary mask, ordinary completion
+could say “dot” and describe every suggestion as “hidden completion”.
+It confirmed even a public choice with just the sound. The field
+check now distinguishes the input's own protection from the marks
+supplied by suggestions. Read the shared letters with the mask, then
+each displayed and accepted choice with its own marks. A marked
+ending still leaves the public beginning readable. Password fields
+and provider messages keep their own protection. (=34d2143c3=)
+
+Tab could lose voices in the prompt or silence the whole result
+when the last character belonged to a masked word. Keep explicit
+voices and muting on the inserted letters, and read the public part
+of a confirmed completion with the mask on the private part.
+Emacs still receives the original answer. (=4792de306=, =7c4b04d7d=)
+
+The combined graphical run passed 268 tests on Emacs 31 and 267
+on Emacs 30. The latter skipped the Emacs 31 column motion case.
+All 14 password tests passed on both versions.
 
 ** Shared letters in standard completion
 
@@ -1039,10 +1370,18 @@ speech. The command stays editable and uses the original name.
 
 ** Errors in private fields
 
-An error can quote the very input the field is hiding. Errors from a
-protected field now give a safe explanation when the original message
-would disclose the value. Ordinary command errors retain their detail.
-(=e4cd66623=)
+An error can quote the very input the field is hiding. Give a
+safe explanation in a masked password field. Keep the displayed
+wording of ordinary errors, including when a fold begins on the
+next character. A quit can include a progress report. Keep that
+detail with the quit. (=e4cd66623=, =02594371b=)
+
+With “Pear” marked in “BluePear”, try a failed expansion. You
+should hear the name live. The repeat keeps “Blue” and the
+explanation when the marked span can be verified. If the error
+loses the mark or repeats the input without it, leave the whole
+report out of records. A mark on another word is insufficient.
+Background diagnostic errors keep their separate checks.
 
 ** Hidden character descriptions
 
@@ -1178,6 +1517,16 @@ keep explicit masks. Checks include a copied filename, the sample
 Emacs shows after copying a long region and a truncated log.
 (=152088bea=)
 
+** Short notices and long message windows
+
+A short notice from =display-message-or-buffer= uses =message=. A
+second echo-area check could repeat a marked word because the cached
+copy was redacted. Only the ordinary message path now speaks the
+notice. For a long notice displayed in another window, message speech
+identifies the buffer that opened. The previous echo-area contents stay
+out of speech. Test a notice ending in a newline, a marked buffer name
+and a long notice with message speech disabled.  (=d680a9bfd=)
+
 ** Minibuffer overlays
 
 A field hidden by an overlay could be read on entry, recall or
@@ -1191,6 +1540,98 @@ A copy can lose an overlay when it leaves its buffer. Emacsvox now
 transfers the speech mask to the affected part of the copy. If a filter
 changes the offsets beyond recognition, the whole result is protected to
 avoid guessing which characters are private.  (=66c257887=)
+
+** Browse Kill Ring
+
+With version 20260503.1620, removing formatting could remove a
+speech mask too. Check the list and the pasted text, including
+equal entries where only one has a mask. Return used to read the
+end of the draft after pasting. Read only the inserted text, using
+the usual paste limit and the actual result of any paste filter.
+Preserve point and mark. (=ee81a2c05=, =58bb0a0b6=)
+
+Move or search past the end of the list. There should be no selection
+sound or repeated entry on failure. Successful moves identify the
+entry reached. All six graphical checks passed on Emacs 30 and 31
+and compiled Emacs 31. (=fdd0924fd=)
+
+The Ido yank menu exposed protected text even when a different
+entry was chosen. Both plain choosers lost explicit voices and
+muting. Keep those marks while leaving source folds, formatting
+and paste handlers behind. Test each chooser before loading general
+advice and check that marks stop at the end of the paste. Seven
+tests per chooser passed on Emacs 30 and 31 and compiled Emacs 31.
+(=89eefad7f=, =d0b7e8737=)
+
+In Ido, =C-j= on empty input could erase the previous paste. The
+command now leaves text, point, mark and undo alone and says
+“Nothing pasted”. Check free text, replacements and long entries with
+the ordinary paste confirmation and limit. (=2a1b71ae0=)
+
+Return, =y= and =i= now read the actual insertion in the destination
+buffer, even if focus stays in the list. Movement and successful
+searches read the entry up to the usual paste limit. In one-line
+mode, generated line breaks are read as breaks and literal text
+stays intact. “First entry”, “Last entry” and “No entries” have no
+selection cue. All ten graphical tests passed on both Emacs versions
+and compiled Emacs 31. (=7682148ce=)
+
+** Editing repeated matches
+
+Multiple Cursors reports the number of cursors after a step, a
+skip or a selection. Word and symbol commands use the same cues.
+A skip can remove a cursor before the search fails. In that case
+the error includes the remaining count. Check both directions and
+zero and negative prefixes. (=58db4d91c=, =b7d05a36a=)
+
+Iedit reads the literal and match count while keeping the generated
+pattern in Messages. Deliberate regexps retain their syntax. The
+first step at an edge names the boundary. The next reads “Wrapped”
+with the destination. Test a literal plus sign, case changes,
+searching invisible text, copying on exit and an identical public
+occurrence. Check exit and unchanged matches separately.
+(=4341cc516=, =892d7bdd3=)
+
+FilterText could overwrite an unrelated draft with the same name.
+Check the source and the result buffer before reuse. Keep masks
+and explicit voices through revert. Read visible words even when
+the original was folded. (=07ac9f110=, =2be1e584e=)
+
+A second selection could still overwrite an earlier filtered result.
+Only an untouched result is reused. Edit or filter the first result
+and try again, including after clearing the modified flag. Verify that
+=r= restores the selection, moves to the first line and reads it with
+the revert sound. (=80c55b1a9=)
+
+** Templates, typing and keyboard macros
+
+Yasnippet could play two selection sounds for one field or one
+when expansion fell back to ordinary editing. Check expansion,
+field position, exit and fallback on the installed keys. Revisit
+direct invocation of =yas-expand-from-trigger-key=. The separate
+Info menu test now activates only the package needed for the menu.
+(=87ae8dded=, =09a47ca35=)
+
+Zero repetitions could echo a character that was never inserted.
+Check delegation to self insertion, Typo's literal keys and direct
+substitutions. Echo a choice once. On a protected character the
+cycling hint must keep both the name and the repeat key out of
+speech, log review and the kill ring. (=2fc0d8239=, =0290ff1ab=)
+
+The keyboard macro repeat command could announce playback while
+ending a recording. An unavailable macro could sound as if it ran.
+Check the recording state, counter and inserted text, including a
+prefix that selects the second macro. With message speech on,
+listen for Open with “Recording keyboard macro” or “Appending to
+keyboard macro” and Close with “Empty macro ignored” when there
+are no keys. Check both function keys and the =C-x= commands.
+All seven tests passed in batch and graphical Emacs 30 and 31,
+and with compiled Emacsvox on 31. (=b01e32ebd=, =98cdbe486=)
+
+Tempo's old string hook no longer runs in Emacs 30 or 31. Inserting
+a template moved to the first mark silently. At a boundary or with
+no marks, moving could read an unrelated line. Decide what to read
+on insertion and when no mark is reached.
 
 ** Choosing an earlier kill
 
@@ -1419,6 +1860,51 @@ hidden. Emacsvox now preserves the original visibility and the remaining
 overlays, including at insertion boundaries and with inactive
 invisibility categories.  (=6a4227bd1=)
 
+** Reading selective display and saving folded files
+
+With =selective-display= set to =t=, a carriage return hides the rest
+of that line. With a positive number, indentation determines which
+following lines are hidden. The first accessible line stays visible.
+Reading now checks the display in the source buffer. It can start
+inside a fold and resume on a later visible line. Continuous reading
+skips whole hidden passages before requesting playback. Recheck
+character Help, spacing, partial line review and a marked word
+copied from a fold into visible text.  (=d268b63db=)
+
+In Folding mode, changing the setting with ~C-e C-c~ could leave
+carriage returns in the saved file. The command now refuses the
+change just as ~C-x $~ does. On upgrades, use a disposable file.
+Fold it, try both commands, save after an edit and compare the
+line breaks with the original.  (=2f93ec260=)
+
+** Hideshow and Hide Lines
+
+Both compare the ranges actually hidden before and after a command.
+A repeated fold or an empty range gets no success cue. Hideshow
+leaves progress visible and reports the change once. Hide Lines
+reads the line at the visible cursor, even when point stays in
+the hidden text. Check both directions and a final line with no
+newline. Test =hs-cycle= separately on Emacs 31.
+(=527c0e722=, =04b07f903=)
+
+** Folding mode commands
+
+In Folding 20250120.1132 a nested mode change could speak before
+setup finished. Now the final mode line follows the button sound.
+Creating a fold keeps the opening cue with its naming hint.
+Check a prefix on =folding-show-current-subtree=, which closes
+the subtree, and repeat the command. A failed heading search and
+an unchanged fold get no success cue. Try entering a fold and
+returning to the whole file.  (=730bfb111=)
+
+On Emacs 30 and 31, run =font-lock-ensure= on a fold marker in
+Emacs Lisp mode with Folding alone. It can signal an unbound
+=font-lock-reference-face=. Recheck this after an upgrade. For a
+separate speech check, set the two Folding marker faces to
+=font-lock-keyword-face= in a disposable session. The experimental
+overlay option can leave text hidden after an open command.
+Inspect the displayed lines before judging the sound.
+
 ** Outline subtrees
 
 Reopening an Outline subtree could clear another feature’s mask inside
@@ -1490,13 +1976,16 @@ The keyboard checks included 16 table moves among 76 uses of
 Listen for the fold, title and general ellipses cue together.
 Compare the result with [[*Cycling a Markdown section][Markdown]].
 
-** Orgalist checks to finish
+** Orgalist in text and mail
 
-- Orgalist in Text and Message modes uses the same selection sound
-  for changing a checkbox, leaving it unchanged and indenting an
-  item. Use Org’s checkbox words and fields with the Orgalist
-  module. Play the change sound only on a change. Give the new
-  indentation and any item text after indenting or outdenting.
+~C-c C-c~ now names the checkbox state, a removal or “No checkbox”.
+Only a real change plays the change sound. Use =:module orgalist=
+with the =org-item= role and =org-checkbox-state= to customise it
+independently of Org. Try both Meta arrows, the tree variants and
+Tab on a new item. You should hear the new indentation and any item
+text. With Orgalist 1.16, all 204 Org and Orgalist checks passed in
+graphical Emacs 30.2 and 31.0.90 and with Emacs 31 byte-code.
+(=b87f587f0=)
 
 ** Temporary folds and voices on copied text
 
@@ -1593,6 +2082,207 @@ The running indicator requested a voice that did not exist. Consult’s
 actual minibuffer glyph now selects Animate. The finished and failed
 glyphs keep Monotone and Lighten. This change does not initiate a new
 announcement.  (=7a9348c57=)
+
+** Replacing pasted text in Consult
+
+All three Consult kill ring commands inserted a choice without the
+usual confirmation. They now use one paste result with the normal
+size limit, including when one command calls another. (=8a631a719=)
+
+Consult version 20261004.957 could leave the mark in the next word.
+In plain Emacs 30 and 31, put point between “Left” and “RightNext”.
+Yank “Yellow”, run ~M-x consult-yank-replace~ and choose “Green”.
+A second replacement with “Blue” produced “LeftGreenBlueext”.
+~M-y~ could also remove part of the existing text. Emacsvox corrects
+the mark only when it can verify the insertion at the previous start
+and the mark lies beyond the new end. After a Consult upgrade, repeat
+both sequences without Emacsvox, including the initial prefix yank.
+Retire the correction when the package consistently keeps the original
+ending and both directions of point and mark.
+
+** Reading Consult choices and destinations
+
+Choosing a line, heading, mark or position register could read
+an explicitly masked or muted word in the prompt. Keep the marks
+on matching text, including in other buffers. A fold in the source
+does not hide text that the prompt actually shows. A diagnostic
+can start partway through a compiler log line. Match the text at
+its marker before applying any protection. (=967c03cb5=, =9efbf0c8a=)
+
+The quick register key and the searchable list both use the result
+of the register action. Inserting a value uses the same limits and
+rectangle handling as ordinary paste. A successful jump reads the
+destination line with the movement cue. (=d2f4455c9=)
+
+Buffer name completion could lose an explicit title mask. Read the
+public part and preserve the extension. After Return, announce the
+destination name and any distinct header once. This includes the
+project buffer and recent file commands. (=9737b961c=, =fde5495b1=)
+
+Choosing a new bookmark used to sound like a jump to the current
+line. Confirm the name Emacs actually stores, including the default
+on empty input. Visiting an existing bookmark reads the destination
+with the selection cue. (=1b702309e=)
+
+A compiler jump submitted the same line twice. One reading could
+cancel the other before playback. The jump hook now owns the line,
+position and focus event. Include the compiler selection cue on
+return from the prompt. Count submissions as well as delivered
+plans in both the source and the compiler log. (=0fe66ed07=)
+
+Graphical checks passed all 30 Consult, bookmark and register tests
+on Emacs 30.2 and 31.0.90. All 11 Consult tests passed with Emacs 31
+byte-code. Listen for prompt closure, the destination cue and the
+first words of the line.
+
+With ~consult-preview-key~ set to ~any~, automatic previews can
+interrupt the numbered choice. Consult still moves the visual
+preview. Speech now reads the prompt and choices, then the
+destination on Return. Compare ~M-x consult-mark~ with ordinary
+completion and Vertico. Try a separate preview key and a delayed
+preview. An explicit preview still reads its line. With
+~M-x consult-goto-line~, typing a number reads the line as the
+number changes. All 13 Consult checks passed on graphical Emacs
+30.2 and 31.0.90, including Emacs 31 byte-code. (=f9f143612=)
+
+In ~M-x consult-grep~, search for two hits in an open file. Mark
+a word on one line for redaction and mute a word on the other.
+With previews on and off, check the first result and move between
+the hits. The list lost both marks because the process returned
+plain text. For a matching file, line and displayed text, the
+visible marked word now reaches live speech only. The muted word
+stays silent. Include a narrowed buffer and a shortened context
+line. Results from unrelated or unopened files stay as returned.
+The check leaves point and narrowing intact. (=cd816d7e3=)
+
+** Helm selection and copying
+
+Helm can highlight the first row before selecting a different one.
+With Plum preselected, speech said Pear and Return took Plum. It also
+counted headings and separators, read one line of a multiline choice
+and called a sole result “0 of 0”. Read the selected label after the
+prompt. Count candidates across the displayed sources. Record the
+selected state, focus event, position and object for that choice.
+Refresh and counted moves read only the final selection.
+(=c59a6bdbd=, =150b30536=)
+
+~C-c C-y~ and ~C-c C-k~ could strip a secret mark or explicit voice
+before copying. ~C-c C-i~ did the same when inserting or copying
+several marked choices. Keep each matching label’s own speech marks,
+including when a filter removes the marked row from view. A distinct
+underlying value keeps its own marks. Protect buffer names before Helm
+adds details or shortens them. A public name stays readable.
+(=5250818aa=, =859a6536a=, =ee233adcb=)
+
+An empty list could replace a search with “nil” or copy “nil” and
+quit. Wait until the source has enough input and any search has
+finished. Say “No match” when the list becomes empty and on each
+deliberate move there. Leave the prompt and kill ring intact on
+~C-c C-y~ or ~C-c C-k~ without a choice. Check the first result from
+a delayed source and a search that exits without output. (=403f9f86c=)
+
+With ~C-c C-i~, read the text inserted into the destination up to
+the paste limit. With a prefix or ~C-c C-k~, read what was saved.
+If there is no target, keep the prompt open. A filter can hide a
+marked row that Helm still uses. ~C-c C-y~ reads the new search
+input with Paste. If a copy filter refused the text, say “Nothing
+copied” after any input change. (=f1efff547=)
+
+~C-SPC~ can mark Pear and leave Apple selected. Name the change
+and affected label first, then read the selection and total marked.
+On a later visit, say “Marked” before a marked choice. A counted
+toggle can mark some rows and unmark others. Give both counts with
+one change sound. ~M-a~ gives the total and plays Mark only when
+something changed. (=ea8df5708=)
+
+Empty results could give an empty mark or a Lisp error. Keep the
+prompt and say “No match” when there is no target. Test ~C-SPC~,
+~M-a~ and ~M-m~. Mark one row, filter out all rows and press ~M-m~.
+With helm-core 20261218.639 the toggle tries to mark an empty list.
+Use Helm’s clear command for those retained marks. Recheck the
+toggle with Emacsvox unloaded after a Helm upgrade. (=ea8df5708=)
+
+In Help each arrow repeated the key hint over the line. Leaving Help
+also changed message speech. Give Open and read the first line after
+Helm fills the page. Append the hint once when messages are on.
+Leave the setting alone. (=bd6e70c8d=, =c3c9892fe=)
+
+All 16 Helm tests passed in graphical Emacs 30.2 and 31.0.90 with
+Helm 20261218.1959 and helm-core 20261218.639, and with Emacs 31
+byte-code. With Down twice 35 milliseconds apart, only the final row
+reached the test connection. Listen again with slower keys, a filter,
+Help and a multiline choice.
+
+*** Helm sources and actions
+
+With several sources, listen for the displayed heading on entry
+and when you cross into another source. The position counts all
+choices. Try a duplicate “Pear” at the end of one source and the
+start of another. Check a delayed source too. A second batch
+leaves the heading quiet when the selection stays there.
+(=d0991eab4=)
+
+Run a command through Helm M-x. Its own result should stand,
+including silence. Switch buffers with Helm and check for Open,
+the buffer name and a distinct header. All 18 graphical checks
+passed on Emacs 30 and 31 and with compiled Emacs 31.
+(=79ab6463f=)
+
+** Popup menus
+
+A label such as “100%” caused a formatting error. A symbol or number
+could also abort the menu, even with message speech off. Use Popup’s
+display text literally. Check the returned value and the queued words.
+(=08a125af8=)
+
+~F1~ could request the documentation twice. A changing provider
+showed one answer and returned a different one to speech after
+Help closed. Read the actual page once while it is open. Five
+graphical tests passed with Popup 20251231.1622. (=71aec3259=)
+
+Opening a menu repeated the choice and could say “key” after each
+move. Page Down read the intervening entries. Read the prompt and
+choice once when the menu opens, even with message speech off. Read
+the highlighted item on a step. Give one scroll sound and the final
+item for a page turn. (=c557d1009=)
+
+~C-s~ could keep saying the first choice after the filter removed it.
+Read the pattern, highlighted item and match count, or “No match”.
+If ~C-g~ restores the list and keeps it open, give the selection
+sound with the restored choice. Keep marked letters out of records.
+All ten graphical tests passed on Emacs 30 and 31 and with compiled
+Emacs 31. (=2c0f613ed=)
+
+** Marginalia annotations
+
+Keep Marginalia’s own display, including any masking it already
+applies. A visible Google key should be readable live. A Bookshare
+key displayed as stars should stay masked. In records, redact the
+value of a sensitive setting and just the marked span of an ordinary
+string. Tests cover quotes, a narrow window, nested lists and vectors,
+and visible words from a folded source. Check the live words and
+the records separately. (=89901727a=, =2e1d6a5db=, =3df94e575=)
+
+Toggling the mode spoke twice. Cycling could interrupt the
+annotator name and suggest a change even with only one choice.
+Read the selected annotator once and cue actual changes. Nine
+graphical tests passed with Marginalia 20261213.1826. (=8411e20fa=)
+
+** Embark results
+
+Collect and Export include the input in the new buffer name. Carry
+the input’s explicit masks to the speech label, including on a
+numbered duplicate. A buffer choice also keeps its own title masks.
+Check the original target, mode line, source labels, Recent Feedback
+and diagnostics. Five graphical tests passed with Embark 20260610.302.
+(=f3f7016cf=)
+
+Collect from an existing list could name the source. From a prompt
+both commands could finish silently after the prompt closed. After
+the deferred action, Open and “Collected into” identify the new
+list. A real export gives Done and “Exported to”. A fallback to
+Collect describes the list created. Seven graphical tests passed
+on both versions and compiled Emacs 31. (=6c37561f7=)
 
 ** Combobulate positions
 
@@ -1861,12 +2551,55 @@ cursor movement. Standalone motion now uses the shared character reader
 and its masking rules. An operator can finish without an unrelated
 character announcement.  (=24ce43606=)
 
+Leaving Emacs state can be requested from Normal state. Announce
+only an actual change. Deliver the sound and state together on the
+notification connection. A line jump or half-page scroll also keeps
+its cue with the destination. Check the blank last line, word moves
+and a Markdown task in reading mode. (=ea61ba71f=, =37bccf770=)
+
+** Evil paste
+
+Character paste could strip masks and voices. Line and block paste
+could apply a mask to neighbouring text. Check both directions,
+counts, Visual replacement and named registers. The =p=, =P=, =gp=
+and =gP= commands now read what was inserted, including transformed
+text. The usual size limit applies to the combined pieces, excluding
+block padding and intervening text. (=07283c1e8=, =4779f7c8c=)
+
+For =m a=, listen for the mark sound, the line or its blank cue,
+then “Marker a” in one reading. All 22 Evil tests passed graphically
+in Emacs 30 and 31 and with compiled Emacsvox on 31. Check page
+movement and search separately. (=ad9d9e32a=)
+
 ** Evil deletion
 
 A failed deletion could sound successful, and a block edit could
 describe the wrong range. Feedback now follows the text removed,
 including counted commands, visual selections and block rows.
 (=3a0eaa089=)
+
+** Character ranges and indentation
+
+The default for =C-e |= now counts characters before point. A tab
+used to skip too much, sometimes leaving a short line unfiltered.
+Check wide characters and malformed saved ranges. When you exclude a
+whole protected field, its description is also skipped. Indentation
+now precedes the first visible word or mask, with the column and
+tone matching Emacs. (=4c989127c=, =436a4e256=, =42bac3433=)
+
+Saving column filters could overwrite unsaved edits and close the
+buffer visiting the settings file. The shared save helper now skips
+that save with a warning and keeps an open buffer open. Check a
+manual save, EWW’s timed save, smart tabs and feeds with disposable
+files. Verify the buffer and the file on disk on both Emacs versions.
+(=f0481e6a1=, =74a1d8b2b=)
+
+** Screen row identity
+
+Continuation cues can be off, unsupported or limited to entry.
+The screen row still carries its position for rules and review.
+Check Down twice and explicit row review. All 179 reading tests
+passed graphically on both Emacs versions. (=2d619b1f2=)
 
 ** Killing a visual line
 
@@ -1899,6 +2632,11 @@ including a zero prefix.  (=ef56417db=)
 A line command could announce an edit that did not happen or miscount
 blank lines. The report now follows the inserted breaks or the number of
 blank lines removed.  (=2d0e05c80=)
+
+A blank line could play its tone and drop words supplied by the
+command. Try a media jump in EWW or a jump to an annotation on
+a blank line. The cue, tone and words share one submission.
+(=4cc7eff27=)
 
 ** Reviewing spacing
 
@@ -1941,6 +2679,20 @@ skipped. Markdown could suppress a letter even with Voice Lock off.
 The single character paths now respect Voice Lock, explicit voices,
 mapped faces and overlays when deciding whether to mute the letter.
 The configured deletion tone remains available. (=b65034c45=)
+
+An overlay with a direct mute silenced character review while
+word and line review still spoke the text. Deleting a letter said
+its name too. Repeat all four checks with Voice Lock on. You should
+hear only the edit cue for the muted deletion. Remove the overlay
+and check that the text has its original voice.
+
+A second review at the same position spells the word. Direct
+spelling and repeated word review both lost the marks when adding
+spaces between letters. Try a single marked syllable between public
+ones and a mix of capitals and lowercase letters. The spelling
+should be audible while the marked letters stay out of replay and
+diagnostic records. An explicit mute still silences those letters
+with Voice Lock on. (=06d173c59=)
 
 ** Deletion in programming modes
 
@@ -2173,6 +2925,67 @@ when inserting a zero-width rectangle. Leave those edits to Emacs.
 
 * Completion
 
+** Icomplete and Fido
+
+Forced completion inserted a protected buffer title in full. A later
+line review could speak the marked part. Both completion paths now
+restore the same title masks. (=dd69e5f64=)
+
+Fido's ~C-k~ could ask about an empty buffer name, fail on an empty
+file list or speak protected text in the question. It now says
+“No match” and leaves an empty prompt open. A real removal names the
+buffer or file. A refusal says “Buffer still open”. Declining the
+question keeps the usual answer feedback. Inside the input, ~C-k~
+still cuts to the end of the line. (=7ce4ba093=)
+
+The confirmation also lost directory masks during file name expansion.
+Path abbreviation kept a marked directory out of speech while its
+name remained in diagnostics. Applying the masks before pronunciation
+protects the directory and leaves the file name readable.
+(=6313853a6=)
+
+Fido could accept a choice before you heard its name. It now reads
+the prompt and first highlighted choice together. Both readers follow
+the displayed selection. Movement reads it with the item sound. Typing
+reads a changed choice, repeats a sole match and gives “No match”
+once when the list empties. Cursor motion leaves the choice quiet.
+The selected position follows the scrolled list. A rotating list
+puts the new selection first. (=0aa732037=)
+
+~RET~ in Fido and ~C-j~ in Icomplete confirm the actual choice with
+one completion sound after the prompt closes. A fast key can arrive
+before the list appears. Emacs's completion callback identifies the
+choice in both cases. Raw input and cancellation keep Close. A refused
+choice repeats “No match” when a match is required. (=9a4a56f60=)
+
+~TAB~ can complete a common prefix. ~C-M-i~ can insert a whole choice.
+Each reads the edited input with the completion sound, shortening a
+file path to its current name. With no edit, check the highlighted
+choice or report “No match”. Reading follows the destination's
+visibility. With a folded prefix, Emacs 30 can extend the fold over
+new letters that Emacs 31 leaves visible. (=371f84606=)
+
+On entering a folder or going up, the selected choice can stay at
+=./=. The default pronunciation dictionary could also remove the
+directory. Fido now names it on entry and on changes, including
+when you omit the initial directory from the input. A distinct
+choice follows. Emacs still handles the files. With
+=insert-default-directory= off, ~RET~ on a relative directory can
+finish the prompt. (=f340d386d=)
+
+A Save prompt can give a full path as the default and offer the
+same file by name alone. An explicitly marked part was masked in
+the question but audible in choices and later review. Match the
+two forms in the same directory. A file in a different folder can
+have the same name and stays readable. (=32e52e302=)
+
+Emacs 30.2 and 31.0.90 passed the 19 graphical checks in
+=test/emacsvox-icomplete-tests.el=. They feed one command at a
+time because Icomplete skips setup in a keyboard macro. They also
+cover rapid Return before the list appears.
+Listen for overlapping typing echo and choices, the completion
+sound after Return and long paths with punctuation off.
+
 ** Auditioning a voice from the list
 
 In Emacs 30, =C-c C-p= called an unavailable function even when the
@@ -2371,6 +3184,64 @@ Return. The annotation and position come from the same choice.
 For a prefix that stays folded or muted, you hear the visible
 suffix. (=d02a85796=)
 
+** Restoring explicit voices on completion
+
+Ordinary completion and Corfu stripped a choice’s voice on insertion.
+A word you had muted could become audible on Tab or Return and on
+later review. Both readers keep explicit voices from the choice and
+from the letters you typed. A mute on either source wins where they
+overlap, including in Company. Faces still follow the document.
+(=697d394fa=, =3e434fab9=)
+
+** Corfu expansion and acceptance
+
+Corfu skipped confirmation when the choice itself supplied a secret
+mark. It now gives the completion sound and reads the public part with
+the mask in place. A password field stays quiet. (=6fcf7e461=)
+
+With a row highlighted, Meta Tab could say “apricot” and record an
+edit while leaving “ap” unchanged. It could also say “apple” for
+“appl”. It now reads a previewed choice on acceptance, the actual
+shared input on expansion or “No common expansion” and the count.
+When the popup has no matches, Tab and Meta Tab repeat the same
+“No completions” warning as Down. (=4bc785653=)
+
+Corfu now protects shared letters when any matching candidate marks
+them as secret. It uses the provider’s actual results, including from
+a function that supplies the list. Choosing a candidate clears masks
+that came only from other suggestions. (=0ab838cd5=)
+
+When the typed input has focus, Return can keep “ap”. Corfu used to
+say “apple”. It now identifies the input, reads it and gives the
+count. On opening, it adds the first suggestion. Speech rules see
+the input separately from the first selected row. (=390b2fd12=)
+
+With completion cycling enabled, Corfu could sound final on the first
+choice and give no selection on repeats. Each step reads the inserted
+choice and position with the item sound, including on wrapping.
+A secret mark on a previous choice stays out of the next insertion.
+(=fd2f59a33=)
+
+A voice on shared letters could last after you picked another word.
+While the letters remain shared, a mute on any suggestion takes
+precedence and other voices need agreement. When you accept or
+cycle to a different word, its own voice applies and any original
+typing voice returns. Only the positions and voices need to be
+remembered between replacements. (=d61792f3c=)
+
+Typing a whole word and accepting its identical suggestion bypassed
+the insertion step. A masked or muted ending became audible on line
+review, or even on acceptance. Keep the marks on both the typed text
+and the confirmed choice, including an exact match that completes
+without a popup. Highlighting a choice leaves the typed text intact. (=1832dba7a=)
+
+Graphical checks on this slice used Company, Corfu and ordinary
+completion in fresh Emacs processes. Emacs 31 passed 117 tests.
+Emacs 30 passed 116 and skipped the graphical column motion test.
+All 37 Corfu tests passed with verified Emacs 31 byte-code. EWW,
+Help and property checks passed 145 tests on each version.
+Listen to rapid cycling and to the selected input separately.
+
 ** Company and private fields
 
 A private Company candidate or its metadata could appear in speech or a
@@ -2385,6 +3256,35 @@ If insertion removes a fold, you hear the visible result. Company
 reinserts plain text, so Emacsvox restores masks and explicit voices
 on the letters kept from the prefix and the choice. Line review
 then agrees with the insertion. (=7d31fae11=)
+
+** Company expansion and repeated navigation
+
+Company can replace the whole prefix when you press Tab. This lost
+explicit voices and could expose a mark on the original input in
+speech, Recent Feedback and diagnostics. Company now keeps the
+input’s masks and voices when it expands shared letters. (=daedb08dc=)
+
+When only one suggestion marked a word as secret, a different order
+of the same choices could change whether review read that word.
+Shared input now combines the matching marks until you accept a
+specific choice. Marks on the letters you typed stay in force.
+(=acb8b2311=)
+
+When Tab expanded “a” to “ap”, speech could stay silent. Tab now
+gives the completion sound, the completed input and the choice count.
+Accepting the sole choice with Tab reads the word with Close as
+Return does. (=37c505291=)
+
+With message speech on, a deliberate Company step repeats the same
+choice if the selection cannot move. With only one candidate, Company
+may send Down back to the editor. The editor still handles that key.
+(=8cdc84be0=)
+
+Company and ordinary in-buffer completion could keep a mute from the
+first match when you chose another. As in Corfu, a mute on any
+matching word applies to the shared part. Other voices apply where
+all matches agree. A specific choice then supplies its own voices
+alongside the marks on the text you typed. (=1cbc335aa=, =a1106a4ba=)
 
 ** Company documentation
 
@@ -2411,6 +3311,13 @@ entire expansion. In a collapsed Org heading, expanding “ny” now reads
 fold stays quiet. Password fields retain their own edit feedback.
 (=ca617bf93=)
 
+With ~C-x '~ a recording mark on the shortcut, the final word or
+the following space could also silence a visible expansion. Read
+the visible result and redact its marked words from records. Check
+an undefined shortcut beside a marked space. All 125 input and core
+migration tests passed in graphical Emacs 30 and 31 and with
+compiled Emacs 31. (=3293ff46a=)
+
 ** Hippie Expand
 
 Cycling through candidates, restoring the original text and failing to
@@ -2432,9 +3339,14 @@ different expansion.  (=3fd45daf3=)
 
 ** Protected words and search results
 
-Dabbrev could include a private part of a word in an error, the
-message log and the spoken explanation. It now carries the marks on
-the abbreviation into failed and repeated searches.  (=0ce674444=)
+Dabbrev can quote the abbreviation in an error. Keep its marks
+through failed and repeated searches. Plain Emacs 30 and 31
+show the whole word in that error, including letters folded in
+the document. Read the visible error without opening the fold.
+On a folded Org heading check ~M-/~ just before the newline.
+Hippie Expand reports “No expansion found” there too. An edit
+still follows the visibility of its actual result.
+(=0ce674444=, =02594371b=)
 
 Replacing an abbreviation could also remove the marks on the typed
 letters. Dabbrev and Hippie Expand keep them through cycling and undo.
@@ -2519,6 +3431,11 @@ focus.  (=c8ea2b651=)
 A replaced or cleared overlay could leave the previous status audible
 one command late. The message hooks now present the current status when
 it is displayed.  (=02ce4f5d1=)
+
+A fold or a mark in the input could silence a separate visible
+message. Read that message as displayed. If it quotes marked input,
+redact the quoted span in records too. Password prompts stay quiet.
+(=ad992fff0=)
 
 ** Tab results
 
@@ -2693,6 +3610,104 @@ literally, preserving the original explanation.  (=b245814da=)
 
 * Files and buffers
 
+** Ibuffer names and copies
+
+Navigation and line reading could disclose part of a protected
+title even when only a few letters fit. Keep the speech mark on
+the name column before Ibuffer shortens it. Check both ends, a
+newly public title and an Embark export. All 22 Ibuffer tests
+passed on Emacs 30.2 and 31.0.90 and with Emacs 31 byte-code.
+(=e5d26fd82=)
+
+~S~ counted all marked buffers as saved, including files that
+needed no write. Count completed writes and give Save only when
+at least one finished. Check the disk contents after a second
+save and after a save hook makes a fresh edit. (=aef7a2722=)
+
+Copying a buffer name lost its title mark. Retain that mark for
+speech records and subsequent paste. Checks include
+appending to a kill, a copy filter, marked rows and both directions
+of a numeric prefix. All 26 Ibuffer tests passed on Emacs 30.2
+and 31.0.90 and with Emacs 31 byte-code. (=0f77fa701=)
+
+The two copy commands read the names actually saved with Copy.
+Check a mixed selection of file and non-file buffers, signed counts
+and a marked name matching the filename in the path column. Keep
+the filename on the clipboard and read it live. Redact the marked
+word in both records. With no target on a group heading or a
+refused copy, expect “Nothing copied” without a sound and the
+previous kill ring entry intact. All 29 graphical checks passed on
+both versions and compiled Emacs 31. (=621d94c4b=)
+
+~S~ reports the actual number saved or “No buffers saved” even
+with message speech off. Check a save with no marks. Ibuffer can
+leave that buffer marked, so a later ~m~ only moves. The mark
+commands report the changed buffer before the destination and
+count each buffer once even if a prefix wraps. Toggle a mixture
+of ordinary and deletion marks with ~t~. It leaves deletion marks
+alone. Listen for one change sound and both counts. ~U~ clears
+all marks. All 27 tests passed graphically on Emacs 30.2 and
+31.0.90 and with Emacs 31 byte-code. (=19c994ab8=)
+
+** BS and Buffer Menu
+
+BS read its own mode for every row. Buffer Menu could read a Lisp
+form as a mode name. Format the label in the target buffer and
+keep explicit title masks in both summaries and printed rows.
+Selection in BS keeps the full mode label and its voices. (=e13318eb6=)
+
+BS cycling spoke a list of other buffers before the destination.
+Keep that list on screen and speak the destination once. The
+temporary preview now describes the returned window and handles
+a suppressed display. A second save of a clean buffer no longer
+plays Save. (=e97c30026=, =6fececaa0=)
+
+Check for a live window and a real entry before reading either
+list. A mark on the last row, a files-only list with no files or
+deleting the final BS entry could raise a speech error. All 24
+tests passed in graphical Emacs 30.2 and 31.0.90 and with Emacs
+31 byte-code. (=82946f58d=)
+
+Try ~C-x C-b~, ~M-x buffer-menu~ and ~M-x buffer-menu-other-window~
+in fresh sessions. All three give Open with the current row or
+“No buffers” and make ~n~, ~p~, comma and ~l~ available. Check
+“First buffer” and “Last buffer” and the original window layout.
+BS retains its own wrapping. (=648ee8c16=, =e47602d35=)
+
+Marking names the operation and affected buffer before reading
+the destination. Multiple changes give totals. Listen for Mark
+or Unmark only when marks change. Check Backspace on the first
+Buffer Menu row. Emacs 30 can leave it marked where 31 unmarks it.
+Try ~x~ on an edited file, a buffer that closes and one that
+refuses. Repeat with message speech off. The counts distinguish
+saves, closes and buffers still open. Done needs a real change.
+All 28 tests passed graphically on both versions and with Emacs
+31 byte-code. (=73a021c45=, =e47602d35=)
+
+** Bookmark windows and prompts
+
+The annotation command could read a previous note or an unrelated
+window. Preview could read the list or a file Emacs declined to
+display. Follow the actual windows for ~a~ and ~C-o~. Keep each
+landing and its opening sound together. Use the list Emacs selected,
+even when it has a custom name. (=a449136cc=, =2192da58b=, =f4ac1b6d1=)
+
+~C-w~ in the name prompt now keeps explicit protection, voices and
+muting. A word visible in the prompt stays readable if the source
+was folded. Eight graphical tests passed on Emacs 30.2 and 31.0.90
+and with Emacs 31 byte-code. (=20342bf1f=)
+
+Setting a bookmark gives Mark and the saved name each time. Entry
+and confirmation keep the explicit marks on the name. Emacs saves
+the name as plain text, so later prompts and lists read it as such.
+Try both a default and an edited name with a marked word.
+
+All three list commands give Open and the selected row or “No
+bookmarks”. A missing note says “No annotation”. Try ~o~ and the
+other window and frame commands with a different destination line
+in each window. Eleven tests passed in graphical Emacs 30.2 and
+31.0.90 and with Emacs 31 byte-code. (=d1baab04b=)
+
 ** Declining to close a buffer
 
 Declining a request to kill the current buffer could still produce
@@ -2776,6 +3791,123 @@ the listing folded.  (=1887dd313=)
 Crossing the fields of a single marked file could repeat its mark sound
 nine times. Entering the row now owns that cue. Field review retains its
 own focus and the existing voice on the value.  (=cf05b4023=)
+
+** Dired names and file operations
+
+Dired can skip a file, even after a positive answer to an earlier
+question. Check the command result and Dired's failure summary.
+A declined deletion, skipped rename or copy over the same file no
+longer gets a success cue. (=3a336bbeb=)
+
+Follow explicitly protected spans from the listing into single
+and multiple file questions, error reports, logs and replay.
+An ordinary fold in the listing still allows the prompt to read a
+visible word. The files keep their original names. (=3905d717b=,
+=2b9509036=)
+
+Preserve voices and muting within a filename, including escaped
+spaces. Keep the marked entry's sound and identity across the
+voiced parts. Recheck other escapes and remote names. (=cd2cf9273=)
+
+Preview with =C-o= can find a file buffer without displaying it.
+Report “No window opened” on each refusal. On success use the
+destination's protected name and distinct header. (=94efee17c=)
+
+** Editing a Dired listing
+
+An unchanged listing could get Save and a completed event.
+Use Wdired's actual result even when it repeats. A successful abort
+gets Close. An edited name can refer to a different file or to
+nothing. Read the proposed spelling with the original entry's type.
+(=b0d2bcbdf=, =209eb6d4f=)
+
+Unchanged case and permission edits stay quiet. Clearing a name
+can flag a file for deletion. Count only new flags and use Mark for
+flags alone. Keep rename, permission and failure results alongside
+the count. All 94 graphical tests passed on both Emacs versions
+and compiled Emacs 31. Batch ran 84 with ten display skips.
+Check mouse permission changes and virtual listings next.
+(=075611f73=, =14383f645=)
+
+** File choosers and Ebuku
+
+Find File in Project can return nil after opening the only match.
+Check the destination before confirming. With FFAP, follow a custom
+handler that selects a buffer without returning it. Read a directory
+listing in its own buffer. A nested visit should announce the file
+once. A failed search or external browser handoff should leave out
+the opening cue. All eleven graphical checks passed on Emacs 30
+and 31 and compiled Emacs 31. (=971e8b148=, =45e369c49=, =0a97843a4=)
+
+=find-file-at-point=, its alias and Find File in Project share
+the destination name and distinct header. An explicit failed search
+repeats its explanation even with messages off. Twelve graphical
+checks passed on Emacs 30 and 31 and compiled Emacs 31. (=09f046320=)
+
+With plain FFAP on both versions, =ffap-read-only-other-tab= can
+leave a writable tab and signal a window error. A browser returning
+a status can make the source buffer read-only with =ffap-read-only=.
+Recheck upstream.
+
+Ebuku announces the count actually listed and the selected title
+on Show All, search, recent bookmarks and refresh. Keep a saved
+exclusion on refresh. Say “No bookmarks” on an empty list and
+name the first or last bookmark when movement stops. Copy reads
+the saved value with its masks. A refusal says “Nothing copied”.
+(=a41d09dd8=, =b8002de1c=, =65741b12a=)
+
+On the first character of the first result, plain Ebuku can miss
+the bookmark. Try Return, ~T~, ~C~ and ~I~ there and one character
+to the right after upgrading. The adapter uses the same bookmark
+from either position without moving point. All eight tests passed
+with Ebuku 20260712.308 on graphical Emacs 30 and 31 and compiled
+Emacs 31. They substitute local results for the Buku process.
+
+** Preserving a Desktop buffer
+
+A name such as =Report[1]= kept =Report1= open during Desktop clear
+and could close the selected buffer. Quote the name as literal text,
+avoid duplicate entries and read the protected name when confirming.
+The five Desktop checks passed graphically on both versions.
+(=2181b4cd3=)
+
+** Archive members
+
+The ZIP and Tar inspection keys now work when loading source as
+well as byte-code. Use the displayed member name for voices, explicit
+mutes and masks. Keep the member type, row identity and mark or
+deletion state with the reading. (=6fc241b2f=, =1fb0223f5=, =4869f2c3b=)
+
+On a successful visit stop old speech before the opening sound and
+destination. A missing ZIP extractor could give Open and repeat the
+listing over the error. Preserve the failure message on every attempt
+when message speech is on. (=174dc427e=, =1ad4b957e=)
+
+All 15 Archive and Tar checks passed in both graphical Emacs versions
+and compiled Emacs 31. Tar fixture preparation silences parser progress
+without silencing the command under test. (=a0cc6208b=)
+
+In plain Emacs 30 and 31, =C= could replace a 13-byte destination
+with an empty file after a failed extraction. A nonzero ZIP exit
+also opened an empty member. The interactive guard stops before
+writing the failed member and leaves earlier copies intact. A failed
+ZIP visit stays in the listing. A successful empty file still opens.
+After an Emacs upgrade, repeat the copy and visit tests without the
+adapter on disposable files. Try a missing program, a nonzero exit
+and a failure after partial output. Retire the guard when the native
+commands handle all of them. (=1bafe917c=)
+
+Archive and Tar share Dired’s check for actual changes in the mark
+column. One sound accompanies the changed file or count, then the
+destination if you moved. Repeating a mark still reads the destination.
+Tar reports size, date and permissions on every request. The combined
+101 graphical tests passed on Emacs 30 and 31 and compiled Emacs 31.
+(=8192d5b2a=, =1223a38fa=)
+
+Check display without selection and remote archives. Decide how far
+an explicit mark on a listing alone should follow a name into a
+different buffer. A normal fold in the listing leaves the visible
+destination readable.
 
 ** Dired confirmations
 
@@ -3021,6 +4153,10 @@ A jump on completion reads the target line with the result. Visiting
 the last capture separately, including with a double prefix, plays
 the movement sound and reads the line once. The generic notice stays
 in Messages. A failed visit still gives Org's error. (=3421181cf=)
+
+When Org saves a new target before closing it, graphical Emacs
+can announce “Saving file” with the full path. Keep that progress
+notice on screen and confirm the actual save once. (=74ebff1fa=)
 
 ** Refile results and destinations
 
@@ -3649,6 +4785,320 @@ plain Markdown Mode in 18 cases on each Emacs version. All 116
 graphical Markdown tests passed on both versions and with compiled
 Emacs 31. (=7939989d3=)
 
+* Structured documents
+
+** Annotate and Denote
+
+With Annotate 20260514.1320, a jump between overlapping highlights
+could read the wrong note. Movement follows Annotate’s ordering and
+reads the line and visible note together. Hidden notes stay quiet.
+Only a new annotation gets the creation cue. Check a blank line,
+an unrelated overlay, an edit and a removal. (=81e59eb72=)
+
+With Denote 4.3.1, declining a rename or keeping the old name could
+sound like a successful edit. Check both rename commands, including
+a front matter change. Empty backlinks and Dired searches keep
+Denote’s explanation. A visit reads the buffer name and distinct
+header together. If the header marks part of the filename, the name
+stays audible and the marked part stays out of records, including
+between Denote separators. Check =denote-sort-dired= separately
+when available. (=db0076714=, =ccb6a0299=)
+
+** Gridtext and the table browser
+
+Saving Gridtext settings or table filters could replace unsaved
+edits and close the editor. The save now warns and leaves those
+edits and the file intact. After a clean save the editor stays open.
+Check both commands with disposable files. (=f48d4233b=)
+
+Opening a table by name could erase another buffer. Gridtext, EWW,
+CSV, saved tables and sorting now reuse only an untouched result
+for the same source. Try a matching draft name, a narrowed result
+and an edit with the modified flag cleared. (=15ca7538f=)
+
+Cell, row and column copies keep explicit voices, muting and marks.
+Reviewing the copy respects source folds. Pasting follows what is
+visible in the destination. Check Org and Markdown as well as the
+table browser. (=441681b75=)
+
+CSV decoding lost these properties, even on a field with a single
+marked word. Try a quoted comma, doubled quotes and a line break.
+The browser reads visible words, keeps explicit mutes and omits
+marked text from records. In 7,500 generated cases per Emacs version
+the decoded values and errors matched the old parser. (=c1eacb56f=)
+
+Cell review previously ignored a fold or a new mark applied after
+the table opened. Check =RET=, =r=, =c= and =w= on a multiline cell.
+Use =emacsvox-folded-content-feedback= to change the fold cue. In a
+narrowed view, reading uses the accessible text and copying keeps
+the logical value. Check the read-only view before changing its text.
+A forced edit invalidates the cell positions. The browser then
+falls back to its original data. (=0e7aecdbc=)
+
+A percent sign in a value could be taken for a formatting
+instruction. Try =10% gain= with direct review and a filter. Then
+sort a column, paste a cell and save a row or column to a register.
+Each value should keep its own marks and voices. A refused copy
+leaves the previous entry in place. Header review and filters follow
+current folds. All 25 browser tests passed graphically on Emacs
+30.2 and 31.0.90 and with Emacs 31 byte-code.
+(=712d55f17=, =336514950=, =85906b283=)
+
+Gridtext still needs a decision about its prompt and activation.
+In a fresh session the =C-e #= prefix lacked =a=, =s= and =l= until
+the module loaded. The prompt asks for tuples, but the reader
+accepts separator positions such as =(4 11)=. It can also drop the
+last value from a short row. Retest with =Tan|Fig= and =Z=.
+
+** Editable text tables and spreadsheets
+
+In an Emacs text table, Backspace could name one character before
+deleting three. It also spoke muted letters and cued failed edits.
+Use =DEL= and =C-d= with positive, negative and zero counts. In
+overwrite mode, check a count larger than the remaining text before
+the first column. You should hear one result for the actual edit,
+without the cell padding. Delete two identical letters quickly with
+only the second muted. The cell cache can be ahead of the display.
+All 11 table tests passed on both Emacs versions and with Emacs 31
+byte-code. (=0b46f772e=)
+
+In SES, =TAB= read the previous cell. It now uses the position
+Emacs computes for redisplay. Try a counted step after adding a
+column. Emacs 30 and 31 can reach different cells. Check that speech
+agrees with the cell you land on. Zero and negative counts give no
+movement cue. Check an unknown cell name and recalculate a failing
+formula twice. You should hear the error each time without the
+completion sound. (=150a7cfea=)
+
+Printing an SES cell could strip a redaction mark or a mute. Compare
+a cell summary with line reading after a recalculation and after
+reopening the sheet. Check both a mark on the original value and a
+mark on the visible cell. You should hear the visible marked word
+and find it redacted in Recent Feedback. A muted word stays quiet
+with Voice Lock on. The test sheet saved on both Emacs versions
+matched the file saved by plain SES byte for byte. All seven SES
+tests passed graphically on both versions and with Emacs 31
+byte-code. (=da0e8effb=)
+
+** Text trees in documents
+
+In a Markdown text fence, reading a tree passed code attributes to
+the tree indicators. Speech stopped with a rule error. Entry, depth
+and exit now keep their own rules while the label keeps its language
+and code role. Check a root and two children in Markdown and GFM.
+The second child at the same level should omit the depth. In reading
+mode, leaving the tree at a fence should announce the exit there,
+before the next paragraph. Test the reverse direction too. (=f946d9f2f=)
+
+In Text mode and an Org example, check the same labels, a muted word,
+a fold and a visible marked word. Check Recent Feedback separately.
+Try explicit line review, then consecutive arrow presses and physical
+line movement with =line-move-visual= off. The usual visual movement
+could succeed even when explicit review failed. All 136 graphical
+Markdown and tree checks passed on Emacs 30 and 31. All 129 Markdown
+checks also passed with Emacs 31 byte-code.
+
+The separate =tabulate= helper has no current speech caller.
+=ems-tabulate-field-separators-in-region= found the shared gap in
+two aligned rows but returned no separators with a final newline.
+Recheck that case before using it for table reading.
+
+** reStructuredText contents
+
+The contents buffer and inserted contents lost speech marks on the
+same titles. Both now take masks and explicit voices from each link’s
+own heading. Try two titles with the same wording. Mark part of one
+and fold part of the other. The visible copy of the folded word is
+readable. Navigation still uses the original markers. (=4f243d09c=)
+
+=RET= and =f= now read the destination with the movement sound.
+=q= and =z= give Close with the buffer name and any distinct header.
+Check both heading directions with a negative count and with zero.
+A failed step says “No previous heading” or “No next heading” even
+when Emacs moves to the start of the title or the end of the buffer.
+
+The three list commands say “Numbered list”, “Bulleted list” or
+“List unchanged”. Renumber an already numbered list to check that
+the item sound requires a change. All 13 tests passed graphically
+on Emacs 30.2 and 31.0.90 and with Emacs 31 byte-code. (=a5617da6f=)
+
+** reStructuredText conversion
+
+Both toolsets could confirm success before a converter failed. The
+compilation hooks now report launch and outcome. Test the direct
+command and the alternate toolset with a command prompt. (=155a1dd0e=)
+
+The pseudo-XML preview interrupted the converter’s error. It now
+plays Done on success. Looking for a configuration file plays Done
+only when Emacs finds one. PDF and slide previews no longer announce
+success on launch. Their final status can describe temporary file
+cleanup. (=5d52c73b7=)
+
+A preview request gives Progress and, with message speech on,
+“Preview requested”. The explicit configuration lookup reads
+the path or “No configuration file” on every request. (=0fb8dba9b=)
+
+** XML end tags
+
+Type slash after a less-than sign on an overindented line. Correcting
+the indentation could leave the speech range outside the buffer.
+The reading now follows the insertion, with Close after an actual
+tag closure. A zero count stays quiet. (=ae906c744=)
+
+Closing or splitting an element lost explicit masks and voices on
+the new names. Check block and inline layouts, a qualified name,
+nested elements with identical names and both copies after a split.
+The spoken confirmation uses the inserted end tag. (=c9a347487=)
+
+Control Meta i after =<= or =</= uses the schema’s choice. Try a
+partial and an exact end name. The last bracket alone could trigger
+a reading of the complete unprotected name. The accepted choice
+now keeps the speech marks and preserves a mute on input. (=8bf05bc4d=)
+
+Folding, reviewing the line and summarising an XML heading now
+read the element name and visible title even if the title starts
+on another line. Test a qualified name, an empty title and a
+separately folded span. Line review gives the ellipses cue.
+Open and Close require a real change. All 11 tests passed
+graphically on both versions and with Emacs 31 byte-code. (=b2d87a684=)
+
+** SGML and HTML edits
+
+=C-c C-n= prompted twice for one character. The native reader now
+asks once, even with message speech off. Verify the actual entity in
+the buffer and in the edit feedback. (=7536091ab=)
+
+A nonpositive count could play Delete or echo the preceding letter.
+Check =C-c C-d=, slash, and slash after a less-than sign with no
+matching tag. Automatic closing can remove that sign and insert
+nothing. Emacsvox leaves the edit intact. (=23c0853b2=)
+
+Automatic and direct closing now carry explicit speech marks from
+the matching opening name. Test two nested tags with identical names,
+attributes, and a mask over just part of the inner name. (=32ab02277=)
+
+Set =sgml-quick-keys= to =close=. Automatic slash and =C-c /= now
+give Close and the inserted text, including a comment ending.
+Check reindentation and a direct close on plain text. It says
+“Nothing to close”. An automatic miss stays quiet.
+
+=C-c C-i= says “Tags shown” or “Tags hidden” and gives Open or
+Close only on a change. A zero prefix can hide tags in Emacs 30
+and show them in Emacs 31. Check “No previous tag” and “No next
+tag” without a movement cue. All 10 tests passed graphically on
+both versions and with Emacs 31 byte-code. (=c9b1798ae=)
+
+** Texinfo insertions
+
+After inserting an end tag or a list item, Emacs can place point
+on a blank line. The corresponding sound plays with the blank-line
+cue. In a table, the item text is spoken. =C-c C-o= has the same
+difference between an example and a table. Decide whether to read
+the inserted directive. A closing directive can have no name when
+there is no open environment.
+
+** Enriched text
+
+Decode an aligned paragraph with bold, italic and underlined words.
+The bold voice could run through the last word. The original encoded
+length could also reach into the next paragraph and unmute it. The
+automatic reading now follows current face mappings. Remove or change
+a face and recheck the same line. The manual voice command stays in
+the selection and leaves existing voices, mutes and cues intact.
+Turning the mode off no longer reactivates indentation or Voice Lock.
+(=ee0281d9a=)
+
+** AUCTeX
+
+Use AUCTeX 14.2.1 with a temporary LaTeX document. Inserting an item
+used to read the internal macro too. Opening the font list could apply
+the document position to a shorter Help page. Removing a font without
+a prefix read part of the next word. Check the command, resulting
+text and edit facts for item, macro and font commands. (=df29e998d=)
+
+Close an environment inside another with the same name. A prefix
+reopens the inner one. Both generated copies now keep explicit voices
+and masks from the matching name. A visible copy of a folded word is
+readable. Check the end line with Close in one presentation. (=a80b33fea=)
+
+The end of word command accepts Control u and a bare minus. Lacheck
+now receives a path with spaces as one argument and requires a visited
+file. Verify the argument count with a local stand-in. (=46b1dfdb0=)
+
+Changing a font or applying a macro reads the formatted selection,
+including the command, in either selection direction. Changing an
+environment reads the opening line. Closing and reopening reads
+both lines together. With character echo on, check “Opening quote”
+and “Closing quote”. A literal dollar sign follows ordinary typing
+echo. (=36f8338bd=, =2958b0955=)
+
+The AUCTeX and Wizards tie commands replace spaces or tabs between
+adjacent words on one line. Control u requests four ties. Listen for
+one change sound and the joined words. A comma, a newline or an
+empty buffer should stop the edit. Forty tests passed in graphical
+Emacs 30.2 and 31.0.90 with AUCTeX 14.2.1 and with Emacs 31 byte-code.
+(=9450f0f13=)
+
+The separate Wizards commands now accept Control u and a bare minus
+at the end of a word. Lacheck gets a complete filename even when it
+contains spaces and requires a file. Twelve graphical tests passed
+on both versions and with Emacs 31 byte-code. (=0bbc8a43a=)
+
+** RefTeX contents and index
+
+Two identical headings can carry different voices and marks.
+Check the live source marker after RefTeX normalises whitespace,
+removes embedded labels and shortens a title. An ordinary fold in
+the source should leave a visible title readable. Six graphical
+tests passed on both versions and with Emacs 31 byte-code.
+(=eb971f1c9=)
+
+In both lists, Space, Tab and Return give one movement sound
+and read the source line. Space leaves focus in the list. At the
+ends, ~p~ and ~n~ give “First entry” and “Last entry” without a
+movement sound. The last step can still move a character within
+the same row. Bolden is temporary and leaves explicit voices and
+mutes intact. Highlighting adds no speech or delay.
+(=b9bb9b80f=, =2a570eac5=)
+
+Repeat an index entry in two places and mark a word in only one.
+Include a subentry, a cross-reference and the optional context
+line. Check each against its own source. A visible marked word
+should reach live speech and stay out of records. An explicitly
+muted word stays silent. RefTeX still owns the index data. The
+adapter checks a matching passage in an open source buffer.
+This includes an unsaved buffer on Emacs 31. After editing, rescan
+to update RefTeX’s positions. Ten graphical tests passed on both
+versions and compiled Emacs 31. (=1b2f2d7ad=)
+
+** BibTeX
+
+BibTeX keeps its own field and entry history. A trip through those
+lists could turn a muted word into ordinary speech. Copy, cut, paste
+and filling a field from another entry keep explicit masks and voices
+on the words they retain. Read-only buffers can still contribute a
+copy. Check both histories with a selection of entries that use the
+same words and different voices. (=e8b865c58=, =7e01bd4d9=)
+
+Entry summaries, cross-reference completion, URL review and the source
+hint for a field could read a protected value after stripping its
+properties. Check a truncated title, year, key and URL in the message,
+queued speech, replay and diagnostics. Visible copies of ordinary folds
+remain readable. (=2d23e56f5=, =83c1c802a=)
+
+Field Help and the line could interrupt one another. Move to a new
+field with Help on and check that the hint follows the field in the
+same presentation. Trying to move from the preamble should leave the
+explanation audible on a repeat. (=e3d201bb5=)
+
+BibTeX uses its own history. A copy or cut identifies the field or
+entry key. Try the copy prefix as well as the dedicated commands.
+Pasting and cycling read the actual insertion with the ordinary
+paste limit. ~C-c C-p~ and ~C-c C-n~ read the new field with Paste
+and keep any source hint in the same presentation. Fourteen tests
+passed in graphical Emacs 30.2 and 31.0.90 and with Emacs 31
+byte-code. (=d36f6c646=)
+
 * Search and replacement
 
 ** Highlighting a match or mark
@@ -3658,11 +5108,98 @@ on the first character after a mark. Search and mark feedback now apply
 the highlight to audible spans only. Query Replace still uses its
 configured voice for the match.  (=b47dfa273=)
 
+** RE Builder
+
+The pattern editor could print a marked word into the kill ring and
+a copy notice, then expose it again on reopening. It keeps protected
+offsets with the accepted expression. If changing syntax or quoting
+makes the offsets ambiguous, the printed expression is protected as
+a unit. An ordinary fold in the old view still allows reading a
+visible copy. The actual regexp stays intact. (=e7e2b2967=)
+
+Forward and backward steps now announce a reached match and preserve
+its highlight. A protected query gives location feedback. A failed
+step no longer claims a move. Entering the builder keeps its opening
+cue. Edits use the current count without replaying old messages or
+the repeat count from Messages. (=bd628979a=, =4e86d30af=)
+
+Forced updates and capture group selection keep the item sound on
+the new highlights. “Invalid regexp” marks entry into an error.
+“No more matches” follows each failed step. Copy reads the saved
+expression or says “Nothing copied” without a cue when a filter
+declines it. All 11 tests passed graphically on Emacs 30 and 31
+and with compiled Emacsvox on 31. (=077f4983d=)
+
+** Ripgrep results
+
+The rg command could give the completion sound before ripgrep even
+started and again on exit. Speech identifies rg as its source and
+announces the result once. A generated search with no matches can
+exit with status one. A custom command can use that status for
+failure. Checks covered plain and JSON output, errors and reruns. (=14c40b65f=)
+
+Saving a search names the result that was actually renamed, even
+from another buffer. Moving between files keeps the movement cue
+with the reached row and identifies the match. A backward step can
+reach a different part of the file with grouping off.
+(=e881db9e1=, =c177756ea=)
+
+A grouped file step reads the file before its first match. Check
+two files with the same matching line, with grouping on and off.
+When rg gives no error and stays put, speech says “No next file”,
+“No previous file” or “No matches”. (=4d9ccec3f=)
+
+** Dictionary lookups
+
+The connection cleanup hook ran before Dictionary had restored the
+windows. Quitting now names the real destination and keeps the close
+cue. The dictionary and strategy choosers read their headings on
+entry. They used to announce a selection before one was made.
+Tests used synthetic server responses. (=eb9f87f70=, =90b2cd378=)
+
+Return confirms the chosen dictionary or strategy once even with
+message speech off. Direct lookups and links report the word and
+number of definitions. A custom display receives one definition.
+Suggestions give “Word not found” and a count without a hit sound.
+Back reads the restored line or the summary at the results heading.
+Explicit speech properties follow the word at point without carrying
+a source fold into the result. All eight tests passed on both Emacs
+versions and compiled Emacs 31. (=55969e6cf=, =ebdefcdcf=)
+
+** SDCV lookups
+
+Starting a popup while a full lookup ran could replace the word in
+the result message. The pending lookup keeps its query. Explicit
+voices, muting and protection follow whole copies of the query in
+the result. An ordinary source fold does not hide a visible result.
+The characters sent to the dictionary stay intact. (=1a652c5d8=)
+
+Quitting reads the restored buffer name and distinct header. Moving
+between dictionaries keeps the cue, heading and identity together.
+At either end the old heading no longer cuts off the native message.
+Line movement keeps the selection cue for steps across wrapped rows.
+Checks included two local StarDict dictionaries and an asynchronous
+test process on both Emacs versions. (=debdc568d=, =4dee5f5fa=)
+
+Only the latest full lookup writes to its result buffer. Older
+requests finish quietly. Each dictionary name and search phrase
+stays together as one argument. A hit announces the first dictionary
+and word when the results arrive. An empty result says “No definitions
+found”. A failed program says “Dictionary lookup failed” without Done.
+Protected queries skip automatic external pronunciation. The local
+lookup and displayed results remain available. Ten graphical tests
+passed on Emacs 30 and 31 and compiled Emacs 31. (=e32574118=,
+=b89cad4e0=)
+
 ** Restarting speech during Query Replace
 
 The match voice changed from Animate to Bolden after a speech restart.
 The defaults now agree on Bolden. A fresh graphical startup and two
 restarts produced the same voice.  (=4e641428d=)
+
+The recheck used fresh graphical Emacs 30 and 31 with log-null.
+Both sent Bolden for the match at startup and after two speech
+restarts. Listen separately with the intended speech engine.
 
 ** Protected incremental search
 
@@ -3739,6 +5276,24 @@ The destination mode still controls ordinary highlighting and
 folds. Checks on both Emacs versions covered 42 voice cases and
 122 cases with protected text. (=008284c14=)
 
+** Pasting a replacement
+
+Pasting a marked word at the second prompt or recalling a pair with
+=M-p= could expose it on later review. A mute or an explicit voice
+could disappear. Replace and Query Replace now carry the speech marks
+with the matching template while leaving source formatting behind.
+Try a partial mark, a case change and a regular expression.
+(=e24d805d8=)
+
+The keys =e= and =E= use another prompt. So does =\?= in a replacement.
+Check the resulting text and read the line after leaving the prompt.
+The same protections now apply there. (=1c7488c05=)
+
+Map Query Replace has a separate prompt for several replacements.
+It can rotate past a protected value, then read it on the next
+cycle. The pattern and replacement list now retain their individual
+marks. (=10fad1432=)
+
 ** Undo inside Query Replace
 
 Emacs saves the original letters without their text properties.
@@ -3788,6 +5343,20 @@ with the same heading identity and the new visibility. Graphical
 checks used real ripgrep output, with and without overlay mirroring
 and with hiding disabled. (=b721672b0=)
 
+Moving to a result could cancel its movement cue. Rows now carry
+the cue and focus event together. Two matches on the same line
+have distinct identities. Visiting a file heading reports its
+current visibility with the same identity used by Tab. Return and
+=o= on settings or beside the results no longer announce a file.
+(=cebb37a52=, =1b25e7d6a=)
+
+After Tab folds a file, =n= can land inside an invisible result.
+Emacs moves point out again after the command. Speech waits for
+the visible destination. Retest with real keystrokes and ripgrep
+output, including a quick change of direction. Return and =o=
+use Open with the destination line or say “No result here” without
+a sound. (=0971ce4be=)
+
 ** Occur listings
 
 Occur keeps password and secret marks on matches and context lines,
@@ -3798,6 +5367,17 @@ Treating a fold like a secret made a visible result say “hidden text”.
 The listing now follows its own visibility. If you keep an active
 fold in the listing, speech skips just that part. Visiting the match
 uses the original buffer’s display. (=902a691d6=)
+
+A term pasted into the Occur prompt could lose its protection before
+Emacs built the list. Verify the query, matching lines, diagnostic
+records and the case with no results. (=10fad1432=)
+
+Search for “blue pearl” with “pearl” marked in “A blue pearl here”.
+The list reads “A blue hidden text here” for a verified literal
+match. Check repeated matches, case folding, refresh and the path
+from Isearch. Ambiguous expressions retain the wider protection.
+All 58 tests passed in graphical Emacs 30.2 and 31.0.90 and with
+Emacs 31 byte-code. (=62a1cbfdd=)
 
 ** Collecting matching text
 
@@ -3849,6 +5429,12 @@ when there is one.  (=9105072a4=)
 A direct search or a history repeat could quote a private term before
 the search began. Protection now starts when the interactive command
 collects its argument and continues through the result.  (=8b75f4d00=)
+
+The built-in interactive reader could drop marks before a direct
+search began. The prompt now retains properties while input needs
+protection. Try both directions and the menu commands. Check the
+actual error handler on a miss and verify that public history
+stays plain. (=a9c3481ad=)
 
 ** Nonincremental highlighting
 
@@ -3934,6 +5520,15 @@ native replacement.  (=1b4b742a5=)
 
 * Magit
 
+** Reading a highlighted word
+
+Loading Magit could break the voice of a temporary highlight in
+another mode. The shared reader now supplies the position of the
+highlight. Magit passes it on when another mode owns that highlight.
+With both Magit and RefTeX loaded, check a temporarily highlighted
+line and an explicitly muted word. All 319 graphical menu checks
+passed after the change. (=ed0cbcc33=)
+
 ** Copying a change
 
 The confirmation could import another application’s clipboard.
@@ -3978,6 +5573,132 @@ Selecting a diagnostic or jumping to its file could leave the
 presentation without a clear focus event. The integration now records a
 single focus change and distinguishes an explicit inspection.
 (=19b1541ca=)
+
+** Flymake diagnostic before the source line
+
+The source line could interrupt the diagnostic and the movement
+sound. Next and previous now queue the line after the diagnostic on
+the same connection. Message speech and its filter still control the
+diagnostic. Return in the diagnostics list reads the source once.
+The legacy compilation command uses the ordinary compilation hooks.
+It used to play Done while the process was still running.  (=ea6a65ce7=)
+
+Check Space in the list and the distinct bindings in Emacs 30.2
+and 31.0.90. Space displays a source preview in silence. In 31.0.90,
+Control o also previews it and n and p use Next Error.
+
+** Flycheck diagnostics and ElDoc
+
+With Flycheck 20261107.814, going to a warning could say the warning
+twice, then interrupt it with the source line. An explicit ElDoc
+reading now survives a duplicate or truncated echo. ElDoc can still
+display a different summary or add a symbol name.  (=ccc169bff=)
+
+Flycheck and Flymake now use the same ordered reading. Test next,
+previous and first, including a long diagnostic with a marked word
+past the end of the echo area. Flycheck's default ElDoc reading
+continues with message speech off. Its optional ordinary message
+display follows the message switch and filters.  (=6e0218e0f=)
+
+An explicit check now gives the completion cue on a finished
+check. A pending check reports its outcome only while you are still
+in the buffer. Starting a compilation leaves completion to the
+process. Clearing an empty list stays quiet. Opening the list
+distinguishes the current window from another window and skips
+the announcement when no window appears.  (=3cead5537=)
+
+Check Flycheck's list movement, Return and refresh separately.
+Try a second request before a check finishes. Listen for the
+diagnostic and source line together when a checker reports late.
+
+** Marks and voices on Xref results
+
+An unrelated unsaved edit can make Xref read a file from disk. This
+can drop a mute or send a marked word to Recent Feedback. For an
+exact match with the source line, Emacsvox transfers explicit marks
+and voices to the result. This includes split summaries when a line
+contains several matches. A mute on either copy holds. A word folded
+only in the source remains audible in a visible row.
+
+This check considers open buffers and the original locations.
+It does not visit files, search for moved lines or guess which marks
+apply after the line changes. Check a refresh with the source open,
+including a narrowed source and a stale result.  (=0b36d81a8=)
+
+** Following Xref results and source visits
+
+A list can have focus while the command still has the original
+buffer current. Definition, reference and apropos searches read the
+selected window. Test the ordinary group heading, moving to the first
+result, previewing it and jumping to it. A missing target can return a
+message in place of a window. A failed manual or automatic visit keeps
+the error clear of success cues. A step that stays on the same result
+no longer announces movement.  (=f1d7a752d=)
+
+On an Emacs upgrade, retest the return value of =xref--show-location=,
+including a stale location. Check the preview, other window and frame
+commands, the forward history command and explicit list boundaries.
+Some of these still give generic feedback or no speech.
+
+** Source visits and debugger stops
+
+Eglot could read the calling line after Xref selected the result
+list. A failed visit then sounded like a successful jump. Eglot
+now uses Xref's destination check and reads the ElDoc buffer
+only when Emacs displays it. Checks included a local test server
+with one, several or no results and a separate failed visit. Retest
+with a language server for a real project.  (=8ece4729a=)
+
+A missing source file could make GUD read the previous stop.
+Check the marker returned by =gud-display-line= on Emacs upgrades.
+An isolated Python debugger stepped through three distinct source
+lines on Emacs 30.2 and 31.0.90. Dumb Jump 20261116.314 uses its
+jump hook for visits and returns. A search found a Python
+definition and returned to the caller. Previews and misses keep
+their own messages. Retest with modified files.  (=dbbee1777=)
+
+Consult 20261004.957 displays separate choices for matches that Xref
+joins on one line. A directory search could read muted words and
+record marked text. Emacsvox checks the pieces against the open
+source line and keeps the file prefix on each choice. Retest with
+two matches on one line and a voice on the second one. Include
+a narrowed source buffer, a stale result and a list with its own
+muted words.  (=2ad9a92b1=)
+
+** Elisp Refs, DevDocs and Speedbar
+
+Elisp Refs copies text before formatting matches. It now keeps
+explicit voices, muting and redaction when a passage still matches
+the open source. Try a source line with tabs and a marked word,
+then change the source and check the stale result.  (=f53baf6b7=)
+
+DevDocs can open a page in another window and keep focus in the
+editor. Speech follows the documentation window to the requested
+section. Try both window settings and a browser search.  (=b21f2129a=)
+
+In Speedbar, selecting a tag could move one more line and interrupt
+the destination. Check ~RET~ on a file and a tag, then expand and
+collapse a directory twice. Only an actual change gets the cue.
+With a side window on Emacs 31, ~q~ can leave it open. The close
+sound now requires a real exit. Recheck ~SPC~ and ~RET~ at the end
+of the list, where plain Emacs could signal an error.  (=3be0be84d=)
+
+** Project commands
+
+Project, Projectile and Related could read a header alone. They now
+use the same destination reading as Consult. Check a buffer name
+with a distinct header and a marked word. A missing Related name
+or a step that wraps to the only buffer stays quiet.  (=ca351110a=)
+
+Projectile 20261130.931 could play Done while a process was still
+running and read the current draft over a command's result. A build,
+test or run now leaves its result to Compilation. Real processes
+exited with status 0, 1 and 2. Removing entries from the project list
+keeps the completion sound only for a change.  (=ce59d3d42=)
+
+Check the launch feedback for long builds and asynchronous shell
+commands. The latter can start silently. Check the project buffer
+list with message speech on, including the extra setup messages.
 
 ** Process outcomes
 
@@ -4044,7 +5765,15 @@ status cues. The server receives no intervening stop.
 A header could replace the name or leave only a sound when empty.
 Returning to a buffer now speaks its name first, followed by any new
 header detail. Matching names are spoken once. Explicit header review
-keeps its own behaviour.  (=f7949781b=)
+keeps its own behaviour. (=f7949781b=)
+
+The default status voice could make a muted word in a buffer name
+audible. Check the mode line and a return to the buffer, with and
+without a header. An explicit voice on the name should survive and
+a word muted in either copy should stay silent. The short status
+and the BS, Dired and Transient summaries use the same rule.
+With a visible marked word, check both live speech and the label
+saved in Recent Feedback. (=9b835a986=)
 
 ** Protected titles in a buffer name
 
@@ -4067,6 +5796,12 @@ An explicit protection mark on a title also covers the same phrase
 before a file extension. For example, if the header protects “Oranges”,
 quitting Help keeps the name private in “Oranges.md” while leaving the
 extension audible. Ordinary file names have no such mark. (=2f7647322=)
+
+Direct masks in a buffer name work before a header is ever read.
+A public header no longer clears those marks. Protected words in a
+header also cover the same words at the edge of a special buffer
+name such as =*rg Orchard*<2>=. A word inside a longer word remains
+audible. (=7083c144c=, =f1002a1a7=)
 
 ** The first line in a protected buffer
 
@@ -4301,6 +6036,29 @@ readings, so the device and audible warning still need checking.
 
 * Speech delivery and interruption
 
+** Local Pulse sounds
+
+A detached upload returned no status, so the first immediate cue
+could fail even after a successful upload. Wait for the result and
+cache a successful upload. An unavailable player or rejected upload
+must not abort another command such as opening a Tar listing. Record
+a local failure in diagnostics without storing a path or reporting
+a successful presentation. (=81a383a1c=, =1382437c5=)
+
+The installed =pactl= rejected =unload-sample=. Use =remove-sample=
+for owned samples. If playback reports a failure after a server
+restart, reload the sample on its next request. Never replay a stale
+cue. A silent theme check now lists the shared names without playing
+Item and Waking Up. (=b2093550e=, =367f3b69c=, =f6d1cfb90=)
+
+Both Emacs versions passed 231 transport and sound checks. Rebuilt
+Emacs 31 passed 33 focused checks. These exercised real subprocess
+statuses and a test player, with no live audio. Check an actual Pulse
+or PipeWire session for latency, concurrent Emacs instances and
+the first cue after a restart. Verify the shared names used by
+=bash-utils/prompt= separately from the owned cue identifiers.
+Omnivox and queued speech use separate routes.
+
 ** Spoken Caps Lock reminders
 
 When you choose Speech for keyboard reminders, “Caps Lock” should
@@ -4351,6 +6109,28 @@ a reading active with no speech to complete it. The next command then
 stopped unrelated speech. The reader now releases its hooks on those
 paths. A test also checks that text arriving during playback leaves
 point at the end saved when reading began.  (=fabb3d38f=)
+
+** Keeping speech on the starting frame
+
+With a separate speech connection on a frame, =C-e i= could send the
+first sentence there and the second to the desktop. A command on the
+desktop could also stop the wrong worker. Each reading now keeps its
+original connection. Detaching the frame stops that reading. A late
+reply after replacement or reconnection cannot advance point or send
+the next sentence. (=97a73df2c=)
+
+An Omnivox voice comparison could stop after its first sample. Original
+playback in Recent Feedback could stop at its first cue. Replies and
+timeouts now use the connection that began the comparison or replay.
+An expired attachment releases its pending requests without playing
+the next part. (=289ee5edd=)
+
+Checks in graphical Emacs 30 and 31 covered replies during another
+frame's command, interruption and reconnection. With compiled Emacsvox
+on Emacs 31, two local Omnivox workers using eSpeak and silent output
+reported both sentences and both voice samples on the intended worker.
+The frame tests also passed with a local workstation service. Listen
+on two physical outputs to confirm where each part is heard.
 
 ** Errors in playback callbacks
 
@@ -4545,6 +6325,72 @@ of a disabled or empty header. This interrupted page setup and speech.
 A nonempty header retains the sound. The rest of the page now finishes
 loading in all three cases. (=7c8d0a609=)
 
+** Feed titles and saved subscriptions
+
+Elfeed can show a new name for an entry while the original title
+stays in its database. Moving through the list now reads the displayed
+name. Check the end of a long title and any explicit voices or muted
+words. A visible word marked for redaction belongs in live speech
+only. (=b07dd6d6d=)
+
+Saving subscriptions could overwrite unsaved changes in a visiting
+buffer and close it. Check both the archive command and the exit save.
+An unsaved edit should prevent the write and leave the buffer open.
+Restore a saved list and look up one of its URLs. Names and addresses
+retain their explicit voices and redaction marks. The archive omits
+references to live buffers and windows. (=ccedf2a1a=)
+
+** Feed requests and EWW history
+
+An unsuccessful request could change the address of the next page
+and start reading it as a feed. Two pending requests could also share
+one opening sound. Each response now carries its own reading actions.
+An empty conversion leaves the current page alone. Check two feeds
+arriving in reverse order with an ordinary page in between. Reload
+one feed with its own speech rate and punctuation. Only that feed
+should use those settings. Back should restore the page's feed style.
+A delayed EWW reader should use the converted page just once and
+release its temporary file. (=6c252c612=)
+
+** Webspace lists
+
+Refreshing the feed reader could erase an unrelated buffer named
+=Reader=. Opening Headlines could also erase =*Headlines*= and disable
+undo there. Each list now reuses only an unchanged, complete buffer
+it created. With a disposable draft under either name, open the list,
+then refresh twice. The draft and undo history must survive. Editing
+or narrowing the generated list should also make the next refresh
+open a separate buffer. (=5b08fedce=)
+
+In either list, =y= could play Paste and say “nil” on a copy.
+Try a normal copy, a filter that returns another URL and a filter
+that declines it. The first two should give Copy and the saved
+address. A refusal should say “Nothing copied” with no copy sound.
+Check the voices of retained words, try a muted word and check a
+visible marked word against Recent Feedback. (=37cfb75a4=)
+
+The headline ticker sized its list using ordinary subscriptions.
+It discarded new headlines if that list was empty. Configure only
+ticker feeds. The first request should give one progress sound
+with the first fetched title. An empty feed should still give
+“No News Is Good News”. The graphical checks used local fixtures
+on Emacs 30.2 and 31. Check rotation and idle updates separately.
+(=36329f2d7=)
+
+** Plain Newsticker lists
+
+In plain Emacs 30.2 and 31, refreshing the plain view can erase an
+unrelated draft named =*newsticker*= and disable undo. Before
+=newsticker-buffer-update= runs, Emacsvox checks for a file, an
+indirect buffer or a buffer outside Newsticker mode under that name.
+It stops with “Newsticker buffer in use” and preserves the contents
+and undo history. After an Emacs upgrade, retest this with a disposable
+draft in plain Emacs, then check an ordinary refresh with Emacsvox.
+
+Next and Previous Feed report “First feed”, “Last feed” or “No feeds”
+without a movement sound if point stays put. Article navigation
+still wraps and reads the line reached once. (=246599a17=)
+
 ** Starting to read a view
 
 Filtered pages and readable articles sent an opening sound, a stop and
@@ -4637,6 +6483,63 @@ The title could interrupt its own opening sound. On one speaker the
 opening and item sounds now follow the interruption and accompany the
 title. With separate speakers the sounds stay on the main speaker.
 (=493d8cd0d=)
+
+** Nov chapter turns and links
+
+In a test EPUB, a link to a section in another chapter read the
+start of the chapter. A web link could also restart the chapter.
+Follow a section link and check the first words against its target.
+Scroll backwards across a chapter boundary. Reading should start on
+the page Nov displays at the end of the previous chapter. Check a
+web link and the first and last chapter boundaries for stray opening
+sounds. Nov keeps control of point and scrolling. History keys =l= and
+=r= still need feedback checks. (=2d6e34b0b=)
+
+** Copying links in Nov and Elpher
+
+In Nov, copy a link with =c=. In Elpher, use =c= on a link and =C=
+for the page. Listen for Copy and the text saved, including any
+change a copy filter made. A refusal should say “Nothing copied”
+without the sound. Check an address with a space or accented letter.
+In Elpher the character keeps its voice, mute or redaction mark
+through URL encoding. Check Elpher's first Tab from ordinary text
+and the following Tab from a button. Both should read the displayed
+label once. The tests used a local EPUB and sample pages.
+(=be65ba5f9=, =b2be56f50=, =b7065765c=)
+
+** LibriVox searches and playlists
+
+An empty book list used to open the playback instructions. An
+external browser could leave the player and the first reading
+waiting for an unrelated EWW page. Now an empty search reports
+“No results.” The player follows the results through Back and
+Forward. A prefix requests an offset for title, author and genre.
+Try a genre containing an ampersand or an apostrophe and a long
+title with a marked word outside the visible header. The visible
+heading should retain the words and their voices. Recent Feedback and
+diagnostics should omit the marked word, even in the source label.
+(=51dfe9dfb=, =7bd77c80a=)
+
+Set a different playlist folder. Use =d= to open it and check
+the spoken directory. A slash in a book title becomes a hyphen
+in the filename. Reading the feed title leaves any buffer visiting the
+file open, including its unsaved changes. (=96995c877=)
+
+** LibriVox playlist failures
+
+A failed conversion could empty a saved playlist and still start the
+player. Emacsvox now checks the download and converts the feed into
+a temporary file beside the destination. It replaces the saved file
+only after successful conversion with nonblank output. A download
+or conversion failure gives the reason. An empty result says
+“No playable tracks”. Unsaved playlist edits also stop the update.
+In each case the saved file stays intact and the player is left alone.
+(=fcc01d003=)
+
+Retest in a temporary cache with a substitute player. Include a
+converter that writes partial output before failing, a linked
+playlist and a local feed with one track. Check for leftover RSS
+and playlist files. Live playback remains a separate check.
 
 ** Adding two books with the same title
 
@@ -5188,6 +7091,61 @@ and leaves the search parameters alone.  (=db5a80de2=)
 
 * Reading and writing mail
 
+** Rmail messages and deletion flags
+
+Rmail swaps the decoded message into the folder buffer. Counting
+lines with offsets from the stored mailbox could raise an error
+after a successful step. The summary now uses the displayed message.
+It reads the sender, a To field shorter than 80 characters, subject,
+displayed line count, position and labels. A failed step says
+“First message”, “Last message” or “No messages” without the selection
+sound. Press =L= for labels and attributes or “No labels”.
+
+In a disposable mailbox, try =d=, =C-d= and =u= with and without a
+count. Listen for one mark or unmark sound, the affected message
+and any destination. Several changes give a total. A request that
+passes the last message counts each changed flag once. If restoring
+stops partway, the error includes how many were restored. (=374b1307a=)
+
+** Supercite edits
+
+Counting after the edit could give the wrong number or raise an
+error when removing quotes. When you quote, requote or unquote a
+region, you now hear the mark sound and the original selection size.
+An identical result says “No change” without the sound. Both work
+with message speech off.
+
+Insert a citation partway along a line and choose a reference style
+with and without text. Listen for just the inserted text with the
+usual paste cue and size limit. An empty insertion stays quiet.
+The =sc-open-line= command reports the number of line breaks and
+stays quiet for zero. (=fd00968f8=)
+
+** Completing and choosing BBDB addresses
+
+BBDB replaces the typed address. Measuring from the old end could
+read only a suffix, a neighbouring field or an invalid range. The
+reading now follows the replacement, including a shorter address.
+A name in a separate completions list keeps explicit voices, mutes
+and marks for redaction through Return and later line review.
+(=f2f6c44b4=)
+
+A numeric prefix can select a different address. Emacsvox used to
+announce the first one before BBDB made its choice. The composer
+now opens the draft once. With message speech on you also hear the
+addresses it received. A declined deletion gives no Delete sound.
+Omitting a contact gives Close only if the list changes. Check both
+commands with disposable contacts. Omitting a contact leaves it in
+the database.  (=79eda8ddb=)
+
+** Directory forms and results
+
+Tab could say just “Edit” for two different fields. The EUDC form now
+uses the labels printed before the fields and reads the first one with
+the server. Results keep muted words and explicit voices. Only a record
+gets the selection sound. The Previous command in Emacs 30.2 and
+31.0.90 can land on a separator. Speech follows that line.  (=2775c94e6=)
+
 ** Finding the article body in Gnus
 
 A short article could raise an error on a server without playback
@@ -5204,6 +7162,14 @@ then be interrupted itself. Emacsvox now stops old speech first. The
 opening identifies the message and its mark. The body has its own role,
 and automatic folding gives a count only when it hid something. Asking
 to fold text explicitly still reports zero.  (=49733cc36=)
+
+** Gnus article buttons
+
+From a summary, Tab could play only the movement sound with message
+speech off. Backtab was silent. Both now read the button in the article
+window with one movement sound. The Gnus button command confirms a
+successful callback even if it returns nil. Without a callback it says
+“No button here”.  (=db5c54d9b=)
 
 ** Moving between article pages
 
@@ -5243,13 +7209,50 @@ only the subject. Emacs had moved to the start while the window still
 showed the previous page. Emacsvox now checks the visible page after
 the move and reads the first page once.  (=984a1b1e3=)
 
+** Gmail searches from Gnus
+
+A search could play Open and repeat the starting group after Gnus
+failed to select a results group. Try the direct query and both
+personal mail shortcuts. A successful selection should give Open
+and the destination together. Otherwise, leave the explanation to
+Gnus. The tests used a local replacement for group selection. They
+did not contact a mail service. (=adbd683e4=)
+
+** Reading mu4e headers and messages
+
+With mu4e 1.12.14 a summary could speak a muted word and save a
+marked word in Recent Feedback. Check the sender and subject with
+ordinary and precisely aligned columns. Even a shortened column
+should give the full summary. Its displayed words keep their
+speech marks. Folded spans stay quiet and a visible marked word
+is audible only live. Check “No subject” on an untitled message.
+(=bdc6dffc5=)
+
+Try Next and Previous in a split view while the new message is
+loading. Hearing the previous sender could make a move sound as if
+it failed. Emacsvox now checks the returned message number against
+the selected header before reading it. A failed step gives no
+selection cue. Check the list separately. (=75cb12827=)
+
+mu4e can clear marks even when you decline execution. The completion
+sound and “Executed all marks” require an action and a normal
+return. The tests used synthetic messages and local actions. They
+check dispatch, without waiting for a server to update the mailbox.
+(=9de025586=)
+
+Decide what to say at list boundaries and how to identify a message
+when marking it also moves point. Compare no change, a single flag
+and a region. Check quitting, search and draft entry separately.
+
 ** Reviewing a draft
 
-The draft summary could expose a protected sender, recipient or subject
-in speech, Recent Feedback and diagnostics. Message drops text properties
-as it combines repeated fields and continuation lines. The summary now
-masks private values before parsing. Ordinary folded headers remain
-available for explicit review. The draft stays unchanged.  (=1a172445b=)
+Message can drop text properties as it combines repeated fields
+and continuation lines. The summary now keeps speech marks across
+those lines. With =C-c C-f C-p=, listen for a marked sender and
+subject. Check that Recent Feedback and diagnostics redact both.
+An actual password field should remain masked. Explicit header
+review still works in a narrowed draft and leaves the draft,
+restriction and point alone. (=1a172445b=, =3df94e575=)
 
 ** Private details in send errors
 
@@ -5399,6 +7402,12 @@ actual depth and use Bolden Medium, Lighten, Lighten Extra and Smoothen
 in order. Deeper replies keep the fourth voice. Inline links and emphasis
 retain their own voices.  (=72024bfd2=)
 
+A visible quotation marker set for redaction could make a reply
+sound like your own text. Check the depth with a text property
+and with an overlay on the second marker. Both should retain the
+second voice. A marker concealed by a password field should not
+increase the depth. (=7a7adeaea=)
+
 ** Shared choices and exceptions
 
 A tone or earcon can help when two voices sound alike. Choose the
@@ -5418,12 +7427,16 @@ that mapping is off. Local silencing still applies.  (=5d743b507=)
 
 ** Search fields in Notmuch Hello
 
-Tab and Shift-Tab could put a protected query in speech, Recent Feedback
-and diagnostics. Notmuch used the original value even when the widget
-displayed a mask. It now uses the protected field reader, which also
-keeps the general widget hint from duplicating the field announcement
-when Notmuch loads on its own. Ordinary queries remain audible.
-(=c842bd87c=)
+The field reader follows the display. A visually masked query
+stays masked. A visible marked word is read live and redacted in
+records. Check both the search field and a saved search. (=c842bd87c=)
+
+Tab and Shift-Tab now give the search field or the saved search name
+and message count in either load order. Loading the general widget
+reader after Notmuch could replace that description with the widget
+type. Both load orders passed the 41 graphical checks for widgets
+and Hello on Emacs 30.2 and 31. All 192 Notmuch checks passed with
+compiled code in graphical Emacs 31. (=5df3da575=)
 
 ** Returning from a thread to Notmuch search
 
@@ -5991,6 +8004,39 @@ remains available. The result is available to rules and Recent
 Feedback. Checks compared 129 commands on Emacs 30 and 31 and
 compiled Emacs 31, including typed replacements. (=2e275e355=)
 
+** Ispell completion and message checks
+
+=M-x ispell-complete-word= exposed a protected spelling in the
+no-match notice. Accepting a word could lose its mask and voice.
+Try the beginning or the middle of a word. Check the notice, =C-e a=,
+the kill ring and later review. Public letters remain readable when a
+fold no longer applies. (=db30b220b=)
+
+The completion prompt marked a correct prefix as an error. A shortened
+list called the choices corrections. Check the word, the numbered keys
+and the spoken choices. The input has index -1. Choices have distinct
+identities and positions, starting at zero. The same prompt in a real
+spelling check still identifies the error. (=6347e768a=)
+
+Accepting a word or a fragment now gives the completion sound and
+reads the insertion once. Try a capitalised word, a partly masked
+choice and Space to keep the input. =M-x ispell= reports the same
+result and resume keys as the buffer and region commands. Thirty
+tests passed in graphical Emacs 31.0.90 from source and byte-code.
+Emacs 30.2 passed 29 and skipped the unsupported saved abbreviation
+case. (=8a7a0548a=)
+With ~M-x ispell-message~, check a disposable draft containing
+misspellings in the subject, body and quoted text. The command
+checks the first two and leaves the quote alone. A complete
+check gives Done once. Press ~x~ in either part to skip the
+remainder. Listen for the number of sections skipped after the
+last check, even when the body was corrected. No Done should
+follow. ~X~ preserves the “Message send aborted” error. Run the
+command directly without sending. Automatic checks during
+sending keep their own behaviour. All 31 graphical checks passed
+on Emacs 31 from source and byte-code. Emacs 30 passed 30 and
+skipped the unsupported saved abbreviation case. (=f0ba4430c=)
+
 ** Folds during spelling correction
 
 Flyspell and Ispell could replace a folded misspelling with a
@@ -6122,6 +8168,22 @@ regular expression error. Whole nicknames now use IRC comparison,
 excluding the sender label. Mentions, selected participants and the
 whole room work independently, so turning off one option leaves the
 others usable.  (=47ff9c7c2=)
+
+ERC identifies the sender even when the displayed name includes a
+status prefix. Monitoring Alex now covers both =<@Alex>= and
+~* Alex smiles~. Existing =<Alex>= entries still work. A later
+occurrence of the nickname in the message can count as a mention.
+
+Try =C-c C-a= and =C-c C-d= on a message containing another name in
+angle brackets. Check that the prompt offers the sender. A change
+names the person. A repeat says “Already monitored” or
+“Not monitored” without a sound. (=81596c0db=)
+
+** Ignored chat input
+
+Return on an empty ERC prompt could play the selection sound. Feedback
+now follows ERC’s input completion hook. The sound indicates that ERC
+processed the input. A server may still reject it.  (=3aaadc9e6=)
 
 ** ERC notices
 

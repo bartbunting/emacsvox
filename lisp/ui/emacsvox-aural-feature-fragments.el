@@ -520,22 +520,18 @@ that lets the greatest number of fragment rules match those facts."
                   (setq best-context context
                         best-count count))))
             (when best-context
-              (unless (plist-member facts :content)
-                (let ((content
-                       (string-trim
-                        (buffer-substring-no-properties
-                         (line-beginning-position)
-                         (line-end-position)))))
-                  (setq
-                   facts
-                   (plist-put
-                    (copy-tree facts)
-                    :content
-                    (if (string-empty-p content) "Example" content)))))
+              (setq facts
+                    (if (plist-member facts :content)
+                        (emacsvox-aural-inspection--example-facts facts)
+                      (plist-put
+                       (copy-sequence facts) :content
+                       (if (save-excursion (beginning-of-line) (looking-at-p "[ \t]*$"))
+                           "Example"
+                         (string-trim (emacsvox-aural-inspection--example-text))))))
               (list
                :kind 'live
                :summary
-               (format "%s at point" (buffer-name))
+               (format "%s at point" (emacsvox-aural--spoken-buffer-name))
                :facts facts
                :context best-context))))))))
 

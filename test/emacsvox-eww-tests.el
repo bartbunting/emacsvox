@@ -202,9 +202,9 @@
         (should (equal speech '("dot")))))))
 
 (ert-deftest emacsvox-eww-password-fill-before-display-update ()
-  "Announce the fill without reading a password or muting ordinary usernames."
+  "Follow the destination field's display and redact a saved password."
   (dolist (case '(("password" ?p "demox" "hidden password")
-                  ("text" ?p "demox" "hidden password")
+                  ("text" ?p "demox" "demox")
                   ("password" ?u "Alex" "hidden password")
                   ("text" ?u "Alex" "Alex")))
     (pcase-let ((`(,type ,key ,value ,expected) case))
@@ -218,10 +218,12 @@
                     ((symbol-function 'url-user-for-url) (lambda (_) "Alex"))
                     ((symbol-function 'url-password-for-url) (lambda (_) "demox"))
                     ((symbol-function 'tts-speak)
-                     (lambda (text) (push (string-trim (substring-no-properties text)) speech))))
+                     (lambda (text) (push (string-trim text) speech))))
             (emacsvox-eww-fillin-field))
           (should (string-prefix-p value (buffer-string)))
-          (should (equal speech (list expected))))))))
+          (should (equal speech (list expected)))
+          (when (eq key ?p)
+            (should-not (string-search value (emacsvox-aural--history-string (car speech))))))))))
 
 (ert-deftest emacsvox-eww-rendered-headings-use-palette-levels ()
   (with-temp-buffer
@@ -842,6 +844,37 @@
                                    "Table, 3 rows, 2 columns."))))
               (kill-buffer (current-buffer)))))))))
 
+(ert-deftest emacsvox-eww-table-data-respects-an-open-draft ()
+  "A page title cannot choose an unrelated draft as a table view."
+  (save-window-excursion
+    (with-temp-buffer
+      (eww-mode)
+      (switch-to-buffer (current-buffer))
+      (let* ((name (generate-new-buffer-name "Table: Orchard"))
+             (draft (get-buffer-create name))
+             (eww-data (list :title (string-remove-prefix "Table: " name)))
+             (inhibit-read-only t)
+             view)
+        (unwind-protect
+            (progn
+              (with-current-buffer draft (insert "Draft"))
+              (shr-insert-document
+               '(table nil (tr nil (th nil "Fruit") (th nil "Colour"))
+                       (tr nil (td nil "Apples") (td nil "Red"))))
+              (goto-char (point-min))
+              (search-forward "Apples")
+              (backward-char)
+              (call-interactively #'emacsvox-eww-table-data)
+              (setq view (current-buffer))
+              (should-not (eq view draft))
+              (should (eq major-mode 'emacsvox-table-mode))
+              (should (string-search "Apples" (buffer-string)))
+              (with-current-buffer draft
+                (should (buffer-modified-p))
+                (should (equal (buffer-string) "Draft"))))
+          (when (buffer-live-p view) (kill-buffer view))
+          (when (buffer-live-p draft) (kill-buffer draft)))))))
+
 (ert-deftest emacsvox-eww-shr-table-advice-calls-original-once ()
   "Table rendering preserves its result and caches the table DOM once."
   (with-temp-buffer
@@ -1195,7 +1228,10 @@
                     (setq diagnostics (with-temp-buffer
                                         (insert-file-contents emacsvox-aural-diagnostic-log-file)
                                         (buffer-string)))
-                    (should (equal packets (if field '("dot") '("hidden password next"))))
+                    (should (equal packets
+                                   (cond (field '("dot"))
+                                         ((eq (cadr case) 'eww-form) '("hidden password next"))
+                                         (t '("PrivateValue next")))))
                     (should emacsvox-aural-presentation-history)
                     (dolist (data (list diagnostics emacsvox-aural-presentation-history))
                       (should-not (string-search "PrivateValue" (format "%S" data)))
@@ -1774,24 +1810,25 @@
           (voice-lock-mode t))
       (pcase-dolist
           (`(,key . ,words)
-           '(("o" "Parent" "Middle" "Tail" "hidden password")
+           '(("o" "Parent" "Middle" "Tail" "Protected")
              ("o" "Child" "Childtail") ("o" "Grandson") ("o" "Another") ("o" "Last")
              ("O" "Another") ("O" "Grandson") ("O" "Child" "Childtail")
-             ("O" "Parent" "Middle" "Tail" "hidden password")))
-        (let* ((result (emacsvox-test--eww-output
-                        (lambda () (call-interactively (key-binding key)))))
+             ("O" "Parent" "Middle" "Tail" "Protected")))
+        (let* ((result (emacsvox-test--command-output
+                        (lambda () (interactive) (call-interactively (key-binding key)))))
                (wire (car result))
                (case-fold-search nil)
                (start 0) found)
           (should (get-text-property (point) 'shr-continuation-indentation))
           (while (string-match
                   (regexp-opt '("Parent" "Middle" "Tail" "Childtail" "Child" "Grandson"
-                                "Another" "Last" "hidden password"))
+                                "Another" "Last" "Protected"))
                   wire start)
             (push (match-string 0 wire) found)
             (setq start (match-end 0)))
           (should (equal words (nreverse found)))
-          (should-not (string-match-p "Protected\\|Outside" (prin1-to-string result))))))))
+          (should-not (string-search "Outside" (prin1-to-string result)))
+          (should-not (string-search "Protected" (prin1-to-string (cdr result)))))))))
 
 (ert-deftest emacsvox-eww-structural-cues-follow-the-element-on-repeat ()
   "Use the destination's cue for direct and repeated jumps in both directions."
@@ -2468,6 +2505,164 @@ With MULTI, supply a universal prefix.  Return speech and plans."
            (should-not (string-search (if (equal expected "Single") "Combined" "Single")
                                       (car result)))))))))
 
+(ert-deftest emacsvox-eww-field-refresh-keeps-masks-and-explicit-voices ()
+  "Pasted words retain their speech settings after EWW pads the field."
+  (require 'emacsvox-test-speech)
+  (let ((shr-width 70) (shr-use-fonts nil)
+        (select-enable-primary nil) (select-enable-clipboard nil)
+        (interprogram-paste-function nil))
+    (dolist (property '(secret emacsvox-aural--password-source))
+      (emacsvox-test--eww-filter-page
+       "<form><p>Fruit <input type='text' name='fruit' size='30'></p></form>"
+       (lambda ()
+         (let* ((start (text-property-any (point-min) (point-max) 'local-map eww-text-map))
+                (voice-lock-mode t)
+                (value (concat "Red " (propertize "Pear" property
+                                                 (if (eq property 'secret) t 'completion-prefix))
+                               " " (propertize "Lime" 'personality 'inaudible)
+                               " " (propertize "Jam" 'personality 'voice-animate)))
+                (kill-ring (list value))
+                (kill-ring-yank-pointer kill-ring))
+           (goto-char start)
+           (dolist (command '(yank self-insert-command))
+             (let ((last-command-event ?s))
+               (emacsvox-test--command-output command))
+             (when (bound-and-true-p eww--change-tracker-id)
+               (eww--track-changes eww--change-tracker-id))
+             (let* ((result (emacsvox-test--command-output #'emacsvox-speak-line))
+                    (wire (car result)))
+               (should (equal (buffer-substring-no-properties start (+ start (length value))) value))
+               (should (string-search "Red" wire))
+               (should (string-search "Jam" wire))
+               (should (string-search "Pear" wire))
+               (should-not (string-search "Pear" (format "%S" (cdr result))))
+               (should-not (string-search "Lime" wire))
+               (should (eq (get-text-property (+ start 4) property)
+                           (get-text-property 4 property value)))
+               (should (eq (get-text-property (+ start 14) 'personality) 'voice-animate))))))))))
+
+(ert-deftest emacsvox-eww-field-refresh-keeps-the-mask-on-its-own-word ()
+  "Formatting taken from the first letter must not hide the rest of a field."
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--eww-filter-page
+   "<form><p>Fruit <input type='text' name='fruit' value='Pear Jam' size='20'></p></form>"
+   (lambda ()
+     (let ((start (text-property-any (point-min) (point-max) 'local-map eww-text-map)))
+       (goto-char (+ start 8))
+       (put-text-property start (+ start 4) 'secret t)
+       (when (bound-and-true-p eww--change-tracker-id)
+         (eww--track-changes eww--change-tracker-id))
+       (let ((result (emacsvox-test--command-output #'emacsvox-speak-line)))
+         (should (string-search "Jam" (car result)))
+         (should (string-search "Pear" (car result)))
+         (should-not (string-search "Pear" (format "%S" (cdr result)))))))))
+
+(ert-deftest emacsvox-eww-field-properties-mask-only-the-marked-words ()
+  "Keep a marked word visible on copy but leave it out of saved feedback."
+  (require 'emacsvox-test-speech)
+  (require 'descr-text)
+  (unless (fboundp 'emacsvox-show-property-at-point) (load "emacsvox-wizards"))
+  (dolist (kind '(text overlay public))
+    (emacsvox-test--eww-filter-page
+     "<form><p>Fruit <input name='fruit' type='text' value='Red Pear Jam' size='24'></p></form>"
+     (lambda ()
+       (let* ((start (text-property-any (point-min) (point-max) 'local-map eww-text-map))
+              (expected (if (eq kind 'public) "Red Pear Jam" "Red hidden password Jam"))
+              (emacsvox-speak-messages t)
+              (select-enable-primary nil) (select-enable-clipboard nil)
+              (interprogram-cut-function nil))
+         (goto-char (1+ start))
+         (pcase kind
+           ('text (put-text-property (+ start 4) (+ start 8) 'secret t))
+           ('overlay (overlay-put (make-overlay (+ start 4) (+ start 8)) 'secret t)))
+         (when (bound-and-true-p eww--change-tracker-id)
+           (eww--track-changes eww--change-tracker-id))
+         (dolist (property '(field eww-form))
+           (let* ((completing-read-function (lambda (&rest _) (symbol-name property)))
+                  (emacsvox-last-message nil) (kill-ring nil) (kill-ring-yank-pointer nil)
+                  (result (emacsvox-test--command-output #'emacsvox-show-property-at-point)))
+             (should (string-search "Red Pear Jam" (car kill-ring)))
+             (should (string-search expected (emacsvox-aural--replay-copy (car kill-ring))))
+             (when (display-graphic-p)
+               (should (string-search "Red Pear Jam" (car result)))
+               (unless (eq kind 'public)
+                 (emacsvox-test--check-live-only result "Pear")))
+             (should (equal "Red Pear Jam" (plist-get (get-text-property start property) :value)))))
+         (let ((source (current-buffer)))
+           (with-temp-buffer
+             (let ((output (current-buffer)))
+               (save-current-buffer (describe-text-properties (1+ start) output source)))
+             (goto-char (point-min))
+             (search-forward "eww-form")
+             ;; A narrow window stores the whole value on a Show button.
+             (let ((report (if (search-forward "[Show]" (line-end-position) t)
+                               (let (text)
+                                 (cl-letf (((symbol-function 'pp-display-expression)
+                                            (lambda (value &rest _)
+                                              (with-temp-buffer
+                                                (let ((standard-output (current-buffer)))
+                                                  (pp value)
+                                                  (setq text (buffer-string)))))))
+                                   (button-activate (button-at (1- (point)))))
+                                 text)
+                             (buffer-string))))
+               (should (string-search "Red Pear Jam" report))
+               (should (string-search expected (emacsvox-aural--replay-copy report)))))))))))
+
+(ert-deftest emacsvox-eww-field-properties-during-a-delete ()
+  "Do not copy a deleted word while EWW still has the old field value."
+  (require 'emacsvox-test-speech)
+  (require 'descr-text)
+  (unless (fboundp 'emacsvox-show-property-at-point) (load "emacsvox-wizards"))
+  (emacsvox-test--eww-filter-page
+   "<form><p>Fruit <input name='fruit' type='text' value='Red Pear Jam' size='24'></p></form>"
+   (lambda ()
+     (let* ((start (text-property-any (point-min) (point-max) 'local-map eww-text-map))
+            (source (current-buffer))
+            (emacsvox-speak-messages t)
+            (completing-read-function (lambda (&rest _) "field"))
+            (select-enable-primary nil) (select-enable-clipboard nil)
+            (interprogram-cut-function nil) (kill-ring nil) (kill-ring-yank-pointer nil))
+       (goto-char (1+ start))
+       (put-text-property (+ start 4) (+ start 8) 'secret t)
+       (when (bound-and-true-p eww--change-tracker-id)
+         (eww--track-changes eww--change-tracker-id))
+       (delete-region (+ start 4) (+ start 9))
+       (let* ((cached (plist-get (get-text-property start 'field) :value))
+              (expected (if (equal cached "Red Jam") "Red Jam" "Update pending"))
+              (result (emacsvox-test--command-output #'emacsvox-show-property-at-point)))
+         (should (string-search expected (car kill-ring)))
+         (should-not (string-search "Pear" (prin1-to-string (cons kill-ring result))))
+         (with-temp-buffer
+           (let ((output (current-buffer)))
+             (save-current-buffer (describe-text-properties (1+ start) output source)))
+           (should-not (string-search "Pear" (prin1-to-string (buffer-string))))))
+       (when (bound-and-true-p eww--change-tracker-id)
+         (eww--track-changes eww--change-tracker-id))
+       (emacsvox-test--command-output #'emacsvox-show-property-at-point)
+       (should (string-search "Red Jam" (car kill-ring)))))))
+
+(ert-deftest emacsvox-eww-field-properties-allow-for-textarea-padding ()
+  "Match each line of the property to the original part of a padded field."
+  (require 'emacsvox-test-speech)
+  (unless (fboundp 'emacsvox-show-property-at-point) (load "emacsvox-wizards"))
+  (emacsvox-test--eww-filter-page
+   "<form><textarea cols='24' rows='3' name='fruit'>Red\nPear Jam</textarea></form>"
+   (lambda ()
+     (let ((completing-read-function (lambda (&rest _) "eww-form"))
+           (emacsvox-speak-messages t) (emacsvox-last-message nil)
+           (select-enable-primary nil) (select-enable-clipboard nil)
+           (interprogram-cut-function nil) (kill-ring nil) (kill-ring-yank-pointer nil))
+       (goto-char (point-min))
+       (search-forward "Pear")
+       (overlay-put (make-overlay (- (point) 4) (point)) 'secret t)
+       (search-backward "Red")
+       (let ((out (emacsvox-test--command-output #'emacsvox-show-property-at-point)))
+         (when (display-graphic-p) (emacsvox-test--check-live-only out "Pear"))
+         (should (string-search "Red\nPear Jam" (car kill-ring)))
+         (should (string-search "Red\nhidden password Jam"
+                                (emacsvox-aural--replay-copy (car kill-ring)))))))))
+
 (ert-deftest emacsvox-eww-immediate-review-of-a-password-edit-is-masked ()
   "Review the line before EWW's next display update and after it."
   (let ((shr-width 70) (shr-use-fonts nil))
@@ -2950,6 +3145,29 @@ With MULTI, supply a universal prefix.  Return speech and plans."
               (emacsvox-test--eww-check-page-title
                (emacsvox-test--eww-output (lambda () (call-interactively #'eww-forward-url)))
                "Second"))))))))
+
+(ert-deftest emacsvox-eww-marks-save-keeps-unsaved-edits-and-working-marks ()
+  "Periodic saves skip unsaved edits.  Explicit changes report the conflict."
+  (ert-with-temp-directory directory
+    (let* ((noninteractive nil)
+           (emacsvox-eww-marks-file (expand-file-name "eww-marks" directory))
+           (emacsvox-eww-marks (make-hash-table :test #'equal))
+           (mark (make-emacsvox-eww-mark :type 'epub :book "book.epub"
+                                         :point 12 :name "Place"))
+           (editor (find-file-noselect emacsvox-eww-marks-file)))
+      (unwind-protect
+          (progn
+            (puthash "Place" mark emacsvox-eww-marks)
+            (with-current-buffer editor (insert ";; Manual edits\n"))
+            (emacsvox-eww-marks-save)
+            (should-error (emacsvox-eww-delete-mark "Place") :type 'user-error)
+            (should (eq (gethash "Place" emacsvox-eww-marks) mark))
+            (should-not (file-exists-p emacsvox-eww-marks-file))
+            (with-current-buffer editor
+              (should (buffer-modified-p))
+              (should (equal (buffer-string) ";; Manual edits\n"))))
+        (when (buffer-live-p editor)
+          (with-current-buffer editor (set-buffer-modified-p nil) (kill-buffer)))))))
 
 (provide 'emacsvox-eww-tests)
 ;;; emacsvox-eww-tests.el ends here

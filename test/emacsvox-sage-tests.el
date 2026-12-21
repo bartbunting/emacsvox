@@ -40,11 +40,11 @@
   (require 'emacsvox-test-speech)
   (pcase-dolist (`(,count ,position ,expected ,speech)
                  '((0 2 "Blue" nil) (2 2 "Be" "lu") (-1 5 "Blu" "e")
-                   (-1 3 "Bue" "l") (1 3 "Ble" "dot")))
+                   (-1 3 "Bue" "l") (1 3 "Ble" "u")))
     (with-temp-buffer
       (insert "Blue")
       (goto-char position)
-      (when (equal speech "dot") (overlay-put (make-overlay 3 4) 'secret ?*))
+      (when (equal speech "u") (overlay-put (make-overlay 3 4) 'secret ?*))
       (let ((facts (emacsvox-test--check-deletion
                     'sage 'sage-shell:delchar-or-maybe-eof count expected speech)))
         (when speech
@@ -133,8 +133,7 @@
               (let ((out (emacsvox-test--check-copy 'sage command expected)))
                 (should (string-search "First" (car out)))
                 (should (string-search "Last" (car out)))
-                (dolist (text (cons (car out) (cddr out)))
-                  (should-not (string-search "Reed" text)))))
+                (emacsvox-test--check-live-only out "Reed")))
             (let ((sage-shell:process-buffer nil) (kill-ring (list "Older"))
                   (interprogram-paste-function (lambda () (ert-fail "Clipboard read"))))
               (should-not (cadr (emacsvox-test--command-output command)))

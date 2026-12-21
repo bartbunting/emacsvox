@@ -37,7 +37,9 @@
 (ert-deftest emacsvox-corfu-opening-announces-first-candidate-and-count ()
   "Opening Corfu announces the first choice and total without selecting it."
   (with-temp-buffer
+    (insert "ema")
     (let ((corfu-mode t)
+          (completion-in-region--data (list (point-min-marker) (point-max-marker)))
           (corfu--candidates '("emacs/" "emacsvox/"))
           (corfu--index -1)
           (corfu--total 2)
@@ -51,9 +53,9 @@
                    (facts (plist-get arguments :facts))
                    (actions
                     (plist-get arguments :compatibility-actions)))
-        (should (equal content "emacs/, 2 completions"))
-        (should
-         (eq (get-text-property 0 'personality content) 'voice-bolden))
+        (should (equal content "Input ema, 2 completions, emacs/"))
+        (should (eq (get-text-property (string-search "emacs/" content) 'personality content)
+                    'voice-bolden))
         (should
          (eq
           (get-text-property
@@ -547,7 +549,7 @@
                         (should (= corfu--total 2))
                         (should (= corfu--index -1))
                         (should
-                         (equal speech '("src/, 2 completions")))
+                         (equal speech '("Input src/, 2 completions, JAWS/")))
                         (corfu--post-command)
                         (should (= (length speech) 1))
                         (call-interactively #'corfu-next)
@@ -640,7 +642,7 @@
                     (progn
                       (should completion-in-region-mode)
                       (corfu--update)
-                      (should (equal speech '("tap, 2 completions"))))
+                      (should (equal speech '("Input t, 2 completions, tap"))))
                   (should-not completion-in-region-mode)
                   (should (equal (buffer-string) "top"))
                   (should (equal speech '("top")))))
@@ -781,6 +783,395 @@
         (should-not
          (string-search "Mango" (prin1-to-string emacsvox-aural-presentation-history)))))))
 
+(defun emacsvox-test--corfu-keys (keys input choices &optional preselect preview threshold)
+  "Run KEYS for INPUT and CHOICES with PRESELECT, PREVIEW and cycle THRESHOLD.
+Return a capture for each command.  Leave the final text for review."
+  (unless (display-graphic-p) (ert-skip "Needs a graphical Corfu popup"))
+  (let* ((completion-styles '(basic))
+         (completion-category-overrides nil)
+         (completion-cycle-threshold threshold)
+         (completion-at-point-functions
+          (list (lambda () (list (point-min) (point) choices))))
+         (corfu-auto nil) (corfu-on-exact-match nil)
+         (corfu-preselect (or preselect 'first))
+         (corfu-cycle nil) (corfu-preview-current preview))
+    (insert input)
+    (use-local-map (make-sparse-keymap))
+    (local-set-key [f9] #'completion-at-point)
+    (local-set-key [f6] #'emacsvox-speak-line)
+    (corfu-mode 1)
+    (unwind-protect
+        (mapcar
+         (lambda (key)
+           (emacsvox-test--command-output
+            (lambda () (interactive) (execute-kbd-macro (kbd key)))))
+         (cons "<f9>" keys))
+      (when completion-in-region-mode (corfu-quit))
+      (corfu-mode -1))))
+
+(ert-deftest emacsvox-corfu-graphical-unselected-input ()
+  "Distinguish an opening suggestion from the input retained on Return."
+  (save-window-excursion
+    (dolist (input '("a" "ap"))
+      (dolist (preview '(nil insert))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (let* ((steps (emacsvox-test--corfu-keys
+                         '("<down>" "<up>" "RET") input '("apple" "apricot") 'prompt preview))
+                 (opening (car steps)) (first (nth 1 steps)) (back (nth 2 steps))
+                 (closed (nth 3 steps)))
+            (should (equal (buffer-string) "ap"))
+            (dolist (step (list opening back))
+              (should (= 1 (length (nth 1 step))))
+              (let ((facts (emacsvox-aural-concrete-plan-facts (car (nth 1 step)))))
+                (should-not (plist-get facts :states))
+                (should (equal -1 (plist-get facts :completion-index))))
+              (should (string-search "Input" (car step)))
+              (should (string-search "ap" (car step)))
+              (should (string-search "2 completions" (car step))))
+            (should (< (string-search "2 completions" (car opening))
+                       (string-search "apple" (car opening))))
+            (should (string-search "apple" (car first)))
+            (should (string-search "1 of 2" (car first)))
+            (should-not (string-search "apple" (car back)))
+            (should (string-search "/close-object." (car closed)))
+            (should (equal '(completion-session-closed)
+                           (plist-get (emacsvox-aural-concrete-plan-facts (car (nth 1 closed)))
+                                      :events)))))))))
+
+(ert-deftest emacsvox-corfu-graphical-cycle-announces-each-insertion ()
+  "The original command and both transient repeats are steps in one cycle."
+  (save-window-excursion
+    (dolist (kind '(ordinary marked muted private))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (setq-local voice-lock-mode t)
+        (let* ((input (if (eq kind 'private) (propertize "ap" 'secret t) "ap"))
+               (other (pcase kind
+                        ('marked (concat "ap" (propertize "ricot" 'secret t)))
+                        ('muted (concat "ap" (propertize "ricot" 'personality 'inaudible)))
+                        (_ "apricot")))
+               (steps (emacsvox-test--corfu-keys
+                       '("<f9>" "<f9>" "<f6>") input (list "apple" other) 'first nil 3)))
+          (should (equal (buffer-string) "apple"))
+          (cl-loop for step in steps for index in '(0 1 0) do
+                   (should (= (length (nth 1 step)) 1))
+                   (let* ((plan (car (nth 1 step)))
+                          (facts (emacsvox-aural-concrete-plan-facts plan))
+                          (wire (car step)))
+                     (should (eq 'corfu (plist-get (emacsvox-aural-concrete-plan-context plan)
+                                                   :module)))
+                     (should (equal '(completion-input-updated) (plist-get facts :events)))
+                     (should (eq index (plist-get facts :completion-index)))
+                     (should (string-search "/item." wire))
+                     (should (string-search (format "%d of 2" (1+ index)) wire))
+                     (cond
+                      ((zerop index) (should (string-search "apple" wire)))
+                      ((eq kind 'marked)
+                       (should (string-search "apricot" wire))
+                       (should-not (string-search "ricot" (prin1-to-string (cdr step)))))
+                      ((eq kind 'muted) (should-not (string-search "ricot" wire)))
+                      (t (should (string-search "apricot" wire))))))
+          (when (eq kind 'private)
+            (dolist (step steps)
+              (should-not (string-match-p "apple\\|apricot" (prin1-to-string (cdr step))))))
+          (should (string-search "apple" (caar (last steps)))))))))
+
+(ert-deftest emacsvox-corfu-graphical-expansion-and-acceptance ()
+  "Meta Tab can expand shared letters or accept a previewed choice."
+  (save-window-excursion
+    (dolist (preview '(nil insert))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let* ((steps (emacsvox-test--corfu-keys
+                       '("<down>" "M-TAB") "ap" '("apple" "apricot") 'first preview))
+               (out (car (last steps)))
+               (facts (emacsvox-aural-concrete-plan-facts (car (nth 1 out)))))
+          (should (= 1 (length (nth 1 out))))
+          (if preview
+              (progn
+                (should (equal (buffer-string) "apricot"))
+                (should (string-search "apricot" (car out)))
+                (should (equal '(accepted) (plist-get facts :events)))
+                (should (eq 1 (plist-get facts :completion-index))))
+            (should (equal (buffer-string) "ap"))
+            (should (string-search "No common expansion" (car out)))
+            (should (string-search "2 completions" (car out)))
+            (should-not (string-search "apricot" (car out)))
+            (should (equal '(operation-completed) (plist-get facts :events))))))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let* ((steps (emacsvox-test--corfu-keys
+                       '("DEL" "M-TAB" "M-TAB") "a" '("apple" "apply") 'first preview))
+               (expanded (nth 2 steps)) (unchanged (nth 3 steps)))
+          (should (equal (buffer-string) "appl"))
+          (should (string-search "appl" (car expanded)))
+          (should-not (string-search "apple" (car expanded)))
+          (should (string-search "No common expansion" (car unchanged)))
+          (cl-loop for out in (list expanded unchanged)
+                   for event in '(completion-input-updated operation-completed)
+                   do (should (= 1 (length (nth 1 out))))
+                   (should (string-search "2 completions" (car out)))
+                   (should (equal (list event)
+                                  (plist-get (emacsvox-aural-concrete-plan-facts (car (nth 1 out)))
+                                             :events)))))))))
+
+(ert-deftest emacsvox-corfu-graphical-empty-popup ()
+  "An empty popup gives the same warning on each explicit completion."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((corfu-quit-no-match nil)
+             (steps (emacsvox-test--corfu-keys
+                     '("z" "<down>" "TAB" "M-TAB" "TAB") "ap" '("apple" "apricot"))))
+        (should (equal (buffer-string) "apz"))
+        (dolist (out (cdr steps))
+          (should (string-search "No completions" (car out)))
+          (should (string-search "/warn-user." (car out)))
+          (should (= 1 (length (nth 1 out))))
+          (should (equal '(operation-failed)
+                         (plist-get (emacsvox-aural-concrete-plan-facts (car (nth 1 out)))
+                                    :events))))))))
+
+(ert-deftest emacsvox-corfu-graphical-choice-voice ()
+  "Keep the choice's own voice or mute when accepting it and on review."
+  (save-window-excursion
+    (dolist (keys '(nil ("<down>" "TAB") ("<down>" "RET")))
+      (dolist (voice '(voice-animate inaudible))
+        (ert-info ((format "%S %s" keys voice))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (let* ((voice-lock-mode t)
+                   (word (concat "ap" (propertize "ricot" 'personality voice)))
+                   (steps (emacsvox-test--corfu-keys
+                           keys (if keys "ap" "apr") (if keys (list "apple" word) (list word))))
+                   (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+              (should (equal (buffer-string) word))
+              (should (eq (get-text-property 4 'personality) voice))
+              (dolist (out (list (car (last steps)) review))
+                (let* ((record (car (read (nth 2 out))))
+                       (run (cl-find "ricot" (emacsvox-aural-presentation-record-runs record)
+                                     :key #'cadr :test #'equal)))
+                  (should run)
+                  (should (eq (emacsvox-aural-concrete-content-voice-request
+                               (emacsvox-aural-concrete-plan-content (car run)))
+                              (if (eq voice 'inaudible) 'inaudible 'animate))))
+                (should (string-search "ap" (car out)))
+                (if (eq voice 'inaudible)
+                    (should-not (string-search "ricot" (car out)))
+                  (should (string-search "ricot" (car out))))))))))))
+
+(ert-deftest emacsvox-corfu-graphical-accept-marked-choice ()
+  "Read the public parts and mask on insertion, including a sole completion."
+  (save-window-excursion
+    (dolist (keys '(nil ("<down>" "TAB") ("<down>" "RET")))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let* ((word (concat "ap" (propertize "ricot" 'secret t)))
+               (steps (emacsvox-test--corfu-keys
+                       keys (if keys "ap" "apr") (if keys (list "apple" word) (list word))))
+               (last (car (last steps)))
+               (plan (car (nth 1 last)))
+               (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+          (should (equal word (buffer-string)))
+          (dolist (step (cons review steps))
+            (should-not (string-search "ricot" (prin1-to-string (cdr step)))))
+          (dolist (wire (list (car last) (car review)))
+            (should (string-search "apricot" wire)))
+          (should (string-search "/complete." (car last)))
+          (should (equal '(accepted)
+                         (plist-get (emacsvox-aural-concrete-plan-facts plan) :events))))))))
+
+(ert-deftest emacsvox-corfu-graphical-exact-acceptance-keeps-properties ()
+  "Confirming text that already matches should also confirm the choice's marks."
+  (save-window-excursion
+    (dolist (keys '(nil ("RET") ("TAB")))
+      (dolist (kind '(secret inaudible voice-animate))
+        (ert-info ((format "Keys %S, property %s" keys kind))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (let* ((voice-lock-mode t)
+                   (input (concat (propertize "red" 'personality 'voice-lighten) "Pear"))
+                   (word (copy-sequence "redPear"))
+                   (words (if keys (list word "redPearJam") (list word))))
+              (if (eq kind 'secret) (put-text-property 3 7 'secret t word)
+                (put-text-property 3 7 'personality kind word))
+              (let* ((steps (emacsvox-test--corfu-keys keys input words))
+                     (accepted (car (last steps)))
+                     (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+                (should (equal (buffer-string) input))
+                (should (eq (get-text-property 1 'personality) 'voice-lighten))
+                (should (string-search "/complete." (car accepted)))
+                (dolist (step (list accepted review))
+                  (should (string-search "red" (car step)))
+                  (pcase kind
+                    ('secret
+                     (should (string-search "Pear" (car step)))
+                     (should-not (string-search "Pear" (prin1-to-string (cdr step)))))
+                    ('inaudible (should-not (string-search "Pear" (car step))))
+                    (_
+                     (should (eq (get-text-property 4 'personality) kind))
+                     (should (string-search "Pear" (car step))))))))))))))
+
+(ert-deftest emacsvox-corfu-graphical-exact-acceptance-keeps-typed-masks ()
+  "Keep a mark on the input as well as a second mark on an identical choice."
+  (save-window-excursion
+    (dolist (popup '(nil t))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let* ((input (concat (propertize "red" 'secret t) "PearJam"))
+               (word (concat "redPear" (propertize "Jam" 'secret t)))
+               (steps (emacsvox-test--corfu-keys
+                       (when popup '("RET")) input (if popup (list word "redPearJams") (list word))))
+               (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+          (should (equal input (buffer-string)))
+          (should (get-text-property 1 'secret))
+          (dolist (out (cons review steps))
+            (should (string-search "redPearJam" (car out)))
+            (should-not (string-search "redPear" (prin1-to-string (cdr out))))
+            (should-not (string-search "PearJam" (prin1-to-string (cdr out))))
+            (should (string-search "Pear" (nth 2 out)))))))))
+
+(ert-deftest emacsvox-corfu-graphical-exact-preview-leaves-typed-text-alone ()
+  "A highlighted match in a popup does not confirm a choice."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((voice-lock-mode t)
+             (word (concat "red" (propertize "Pear" 'secret t 'personality 'inaudible)))
+             (steps (emacsvox-test--corfu-keys '("<f6>") "redPear" (list word "redPearJam"))))
+        (should (string-search "red" (caar steps)))
+        (should-not (string-search "Pear" (caar steps)))
+        (should (string-search "redPear" (car (nth 1 steps))))
+        (should (string-search "redPear" (car (emacsvox-test--command-output
+                                             #'emacsvox-speak-line))))))))
+
+(ert-deftest emacsvox-corfu-graphical-shared-voices ()
+  "Use the shared voices only until you accept a particular candidate."
+  (save-window-excursion
+    (pcase-dolist (`(,first ,second ,expected)
+                   '((nil inaudible inaudible) (inaudible nil inaudible)
+                     (voice-animate nil nil) (nil voice-animate nil)
+                     (voice-animate voice-lighten nil)
+                     (voice-animate voice-animate animate)))
+      (ert-info ((format "First %s, second %s" first second))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (let* ((voice-lock-mode t)
+                 (words (list (copy-sequence "redPearJam") (copy-sequence "redPearPie")))
+                 (pick (if (and first (not second)) 1 0))
+                 (keys (if (zerop pick) '("<f6>" "RET") '("<f6>" "<down>" "RET")))
+                 (table (if first words (lambda (s p a) (complete-with-action a words s p)))))
+            (when first (put-text-property 3 7 'personality first (car words)))
+            (when second (put-text-property 3 7 'personality second (cadr words)))
+            (let* ((steps (emacsvox-test--corfu-keys keys "red" table))
+                   (view (nth 1 steps))
+                   (record (car (read (nth 2 view))))
+                   (run (cl-find "Pear" (emacsvox-aural-presentation-record-runs record)
+                                 :key #'cadr :test #'equal)))
+              (should (equal (buffer-string) (nth pick words)))
+              (should (eq (get-text-property 4 'personality)
+                          (get-text-property 3 'personality (nth pick words))))
+              (if expected
+                  (progn
+                    (should run)
+                    (should (eq expected (emacsvox-aural-concrete-content-voice-request
+                                          (emacsvox-aural-concrete-plan-content (car run))))))
+                (should (string-search "redPear" (car view))))
+              (if (eq expected 'inaudible)
+                  (should-not (string-search "Pear" (car view)))
+                (should (string-search "Pear" (car view))))
+              (should (string-search "Pear" (car (car (last steps)))))
+              (should (string-search "Pear" (car (emacsvox-test--command-output
+                                                 #'emacsvox-speak-line)))))))))))
+
+(ert-deftest emacsvox-corfu-graphical-cycle-voices ()
+  "Replace the last choice's mute and restore the original typing voice."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((voice-lock-mode t)
+             (input (propertize "red" 'personality 'voice-animate))
+             (other (concat (propertize "redPear" 'personality 'inaudible) "Pie"))
+             (steps (emacsvox-test--corfu-keys
+                     '("<f9>" "<f9>" "<f6>") input (list "redPearJam" other) 'first nil 3)))
+        (should (equal "redPearJam" (buffer-string)))
+        (should (eq (get-text-property 1 'personality) 'voice-animate))
+        (should-not (get-text-property 4 'personality))
+        (dolist (step (list (car steps) (nth 2 steps) (nth 3 steps)))
+          (should (string-search "red" (car step)))
+          (should (string-search "Pear" (car step))))
+        (should (string-search "Pie" (car (nth 1 steps))))
+        (should-not (string-search "red" (car (nth 1 steps))))
+        (should-not (string-search "Pear" (car (nth 1 steps))))))))
+
+(ert-deftest emacsvox-corfu-graphical-shared-prefix-keeps-every-mask ()
+  "Protect shared letters until Corfu inserts the specific choice."
+  (save-window-excursion
+    (dolist (dynamic '(nil t))
+      (dolist (marked '(0 1))
+        (dolist (pick '(0 1))
+          (with-temp-buffer
+            (switch-to-buffer (current-buffer))
+            (let* ((words (list (copy-sequence "redPearJam") (copy-sequence "redPearPie")))
+                   (table (if dynamic
+                              (lambda (s p a) (complete-with-action a words s p))
+                            words))
+                   (keys (if (zerop pick) '("<f6>" "RET") '("<f6>" "<down>" "RET"))))
+              (put-text-property 3 7 'secret t (nth marked words))
+              (let* ((steps (emacsvox-test--corfu-keys keys "red" table))
+                     (expansion (car steps)) (shared (cadr steps))
+                     (accepted (car (last steps)))
+                     (review (emacsvox-test--command-output #'emacsvox-speak-line)))
+                (should (equal (buffer-string) (nth pick words)))
+                (should (string-search "2 completions" (car expansion)))
+                (dolist (output (list expansion shared))
+                  (should (string-search "redPear" (car output)))
+                  (should-not (string-search "Pear" (prin1-to-string (cdr output)))))
+                (dolist (output (list accepted review))
+                  (should (string-search (nth pick words) (car output)))
+                  (if (= marked pick)
+                      (should-not (string-search "Pear" (prin1-to-string (cdr output))))
+                    (should (string-search (nth pick words) (nth 2 output)))))))))))))
+
+(ert-deftest emacsvox-corfu-graphical-expands-masked-input-in-an-open-popup ()
+  "Filtering and expanding the open list must also consider later choices."
+  (save-window-excursion
+    (dolist (key '("TAB" "M-TAB"))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (let* ((words (list "redPearJam" (concat "redP" (propertize "ear" 'secret t) "Pie")
+                            "redKiwi"))
+               (steps (emacsvox-test--corfu-keys
+                       (list "P" key "<f6>" "<down>" "RET") "red"
+                       (lambda (s p a) (complete-with-action a words s p)) 'prompt)))
+          (dolist (output (list (nth 2 steps) (nth 3 steps)))
+            (should (string-search "redPear" (car output)))
+            (should-not (string-search "Pear" (prin1-to-string (cdr output)))))
+          (should (equal (buffer-string) "redPearJam"))
+          (should (string-search "redPearJam" (car (car (last steps))))))))))
+
+(ert-deftest emacsvox-corfu-graphical-choice-in-web-field ()
+  "A public field can accept a masked choice.  Keep password fields quiet."
+  (require 'eww)
+  (save-window-excursion
+    (dolist (type '("text" "password"))
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (eww-form-text `(input ((type . ,type) (value . "ap") (size . "16"))))
+        (goto-char 3)
+        ;; Let the test's completion key reach the field.
+        (remove-text-properties (point-min) (point-max) '(local-map nil))
+        (let* ((word (concat "ap" (propertize "ricot" 'secret t)))
+               (steps (emacsvox-test--corfu-keys
+                       '("<down>" "RET") "" (list "apple" word)))
+               (last (car (last steps))))
+          (should (equal word (buffer-substring-no-properties 1 (point))))
+          (should-not (string-search "ricot" (prin1-to-string (mapcar #'cdr steps))))
+          (if (equal type "text")
+              (should (string-search "apricot" (car last)))
+            (dolist (out steps) (should-not (nth 1 out)))))))))
+
 (ert-deftest emacsvox-corfu-graphical-checks-the-whole-input ()
   "Follow Corfu's input through common expansion, navigation and acceptance."
   (skip-unless (display-graphic-p))
@@ -823,16 +1214,15 @@
                        (should (string-search "MangoSample" (car accepted))))
                       ('secret
                        (dolist (out (list begin update preview accepted review))
-                         (should-not (string-search "Mango" (format "%S" out))))
-                       (should (string-search "goSample" (car review))))
+                         (should-not (string-search "Mango" (format "%S" (cdr out)))))
+                       (should (string-search "MangoSample" (car review))))
                       ((or 'prefix 'muted)
                        (dolist (out (list accepted review))
                          (should-not (string-search "Mango" (car out)))
                          (should (string-search "Sample" (car out))))))
-                    (unless (eq kind 'secret)
-                      (should (string-search "MangoSample" (car preview)))
-                      (should (string-search "Garden" (car accepted)))
-                      (should (string-search "1 of 2" (car accepted)))))
+                    (should (string-search "MangoSample" (car preview)))
+                    (should (string-search "Garden" (car accepted)))
+                    (should (string-search "1 of 2" (car accepted))))
                 (when completion-in-region-mode (corfu-quit))
                 (corfu-mode -1)))))))))
 
@@ -865,7 +1255,7 @@
                 (should completion-in-region-mode)
                 (corfu--update)
                 (call-interactively #'corfu-next)
-                (if (memq kind '(password secret))
+                (if (eq kind 'password)
                     (progn
                       (should-not presentations)
                       (should-not (string-search
@@ -875,7 +1265,7 @@
                 (call-interactively #'corfu-insert)
                 (should (equal (buffer-substring-no-properties (point-min) (point))
                                "MangoSample"))
-                (if (eq kind 'plain)
+                (if (memq kind '(plain secret))
                     (should (string-search "MangoSample" (car presentations)))
                   (should-not presentations)))
             (corfu-quit)))))))
