@@ -554,6 +554,9 @@
                     ((symbol-function 'emacsvox-icon) #'ignore)
                     ((symbol-function 'emacsvox-speak-this-char) #'ignore))
             (eat-mode)
+            ;; Keep the PTY at its initial size.  A warnings window can
+            ;; otherwise scroll the reply off the peer's padded screen.
+            (setq-local window-adjust-process-window-size-function #'ignore)
             ;; Fast redraws can confirm several typed characters together.
             ;; Measure the reply independently of that typing feedback.
             (setq-local emacsvox-character-echo nil
