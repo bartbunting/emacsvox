@@ -417,8 +417,17 @@ echo before reading a disposable value. With Ghostel's default password
 handler, Emacsvox spoke the minibuffer prompt and resumed with the
 first reply below the question. The dummy value was absent from the
 captured submissions and speech diagnostic log. A custom password
-source also worked. These checks cannot establish how an arbitrary
-remote program handles its input.
+source also worked.
+
+With the password source list empty, a synthetic protected row used
+to reach speech with the next reply. The [[file:../../test/terminal/adapters/ghostel/emacsvox-ghostel-tests.el][adapter test]] now checks
+that only the reply is submitted. The [[file:../../test/terminal/adapters/ghostel/emacsvox-ghostel-native.el][native replay]] confirms that
+the request gets one cue and a fixed label with foreground speech
+on, and stays quiet with it off. A graphical check with the installed
+0.69.0 module and a local shell disabling echo gave the same results.
+With a configured source the first spoken result was the reply.
+These checks cannot establish how an arbitrary remote program handles
+its input.
 
 ** Checks for a Ghostel upgrade
 

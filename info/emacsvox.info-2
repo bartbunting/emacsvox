@@ -4931,7 +4931,7 @@ drawn.  The live display can change as you read.
 ‘C-e q w’
      Describe visible panes or regions and say which is selected.
 ‘C-e q e’
-     Explain the profile, layout, activity and last speech decision.
+     Explain what Emacsvox recognised and why it spoke or stayed quiet.
 ‘C-e q d’
      Describe the last change Emacsvox recognised.
 ‘C-e q h’
@@ -4988,12 +4988,23 @@ goes to the terminal.  Press ‘C-e q r’ first, use ‘C-u C-e q w’ in the
 frozen copy, then press ‘q’ to return.
 
    To investigate a silent action, press ‘C-e q e’ before sending
-another key to the terminal.  After ‘clear’ you can check which prompt
-feedback Emacsvox chose.  After ‘<TAB>’ you might hear that alternate
-editing is off or that Automatic needs a recognised window.  When
-Emacsvox recognises a window, you hear its number and your position in a
+another key to the terminal.  You hear the profile, layout, activity and
+last speech decision when available.  After ‘clear’ you can check which
+prompt feedback Emacsvox chose.  After ‘<TAB>’ you might hear that
+alternate editing is off or that Automatic needs a recognised window.
+For a recognised window you hear its number and your position in a
 split.  The explanation omits window names and application text.  A
 result selected for speech can still be interrupted before you hear it.
+
+   If you hear “Display unavailable”, ‘C-e q l’ and ‘C-e q r’ use the
+last complete screen.  A question on that screen may already have
+closed.  Wait for the display to update, then press ‘C-e q b’ in the
+terminal to check the question before answering.
+
+   If you hear “Automatic reading suspended”, the explanation tells you
+what Emacsvox could not confirm.  You can still review the captured
+rows.  When Emacsvox can follow the display again, it reads subsequent
+changes without replaying earlier output.
 
 12.4.1 Frozen Screen Review
 ---------------------------

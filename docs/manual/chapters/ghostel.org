@@ -147,13 +147,18 @@ caption for reliable window identification. See
 multiplexer controls and the Automatic, Terminal, Vim and Nano
 profiles on ~C-e q a~.
 
-If speech misses something, press ~C-e q e~ to hear the last decision.
-Use ~C-e q r~ to read a frozen copy of the screen and ~q~ to return.
-For older output, press ~C-c C-t~ in semi-character mode to enter
-Ghostel's own copy mode and browse scrollback. Press ~C-c C-j~ to
-resume. Ghostel can combine several updates into one redraw or defer
-drawing a hidden buffer. Automatic speech can miss text that has
-already scrolled away. See [[info:emacsvox#EAT Screen Review][terminal screen review]] for more commands.
+If speech misses something, press ~C-e q e~. “Waiting for redraw”
+means Ghostel has an update to finish. Until then, ~C-e q l~ reads
+the cursor row from the last complete screen. If the first screen
+is still being drawn, Emacsvox says so. Use ~C-e q r~ to read a
+frozen copy and ~q~ to return. See [[info:emacsvox#EAT Screen Review][terminal screen review]] for
+more commands and help interpreting the last speech decision.
+
+Ghostel can combine several updates into one redraw or defer drawing
+a hidden buffer. Automatic speech can miss text that has already
+scrolled away. For older output, press ~C-c C-t~ in semi-character
+mode to enter Ghostel's copy mode and browse scrollback. Press
+~C-c C-j~ to resume.
 
 ** Adjust speech and protect sensitive text
 :PROPERTIES:
@@ -167,8 +172,17 @@ how to hear output while a command runs. Use ~w~ only if you want to
 interpretation temporarily, press ~C-e q z~. Press it again to resume.
 
 When Ghostel detects a password request, its default handler asks for
-the password in the Emacs minibuffer. Check where input will go before
-typing. Some programs send text to the terminal and ask the renderer
-to conceal it. Ghostel 0.69.0 can display that text as ordinary
-characters. Emacsvox can then speak it, and speech logs that record
-text can retain it. Use a protected password prompt for secrets.
+the password in the Emacs minibuffer. If you have set
+=ghostel-password-prompt-functions= to =nil=, input stays in the
+terminal. With foreground speech on, you hear “Protected input
+requested” when Ghostel confirms the request. Check where input
+will go before typing.
+
+Emacsvox skips the protected row when reading the reply. If the
+program prints the value, you can still encounter it in screen
+review or scrollback.
+
+Some programs send text to the terminal and ask the renderer to
+conceal it. Ghostel 0.69.0 can display that text as ordinary characters.
+Emacsvox can then speak it, and speech logs that record text can
+retain it. Use a protected password prompt for secrets.
