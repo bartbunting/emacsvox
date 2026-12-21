@@ -52,22 +52,39 @@ When you hear “Permission requested”, press ~C-e q t~ to hear the
 program's message. Background monitoring can give a cue without
 reading that message aloud.
 
-In EAT and Ghostel, you hear percentages from visible progress bars
-and short status lines, including in recognised tmux and GNU Screen
-windows. Press ~C-e S g~ to choose Off, Milestones, Periodic or
-Detailed. Milestones is the default. Press ~C-e S i~ to set the
-interval for Periodic. Use ~C-e q t~ for the latest reading or
-question, even with progress off.
+Ghostel 0.69.0 can display text that a program asks the terminal to
+conceal. Emacsvox can then speak it and speech logs can record it.
+
+** Review shell replies in EAT and Ghostel
+
+Press ~C-e q o~ to hear the latest command output without disturbing
+your draft. In semi-character mode, press ~C-u C-e q o~ to browse
+recent replies. Use ~M-p~ and ~M-n~ to move between results, ~C-r~
+and ~C-s~ to search and ~q~ to return.
+
+Emacsvox keeps up to 20 results in memory per terminal session, even
+with automatic speech off. In tmux or GNU Screen, review follows
+the recognised pane or window. You hear about gaps Emacsvox detects.
+Protected input clears this history and closes both review buffers.
+
+The [[info:emacsvox#Terminal Speech][Terminal Speech]] chapter brings together screen review, settings,
+tmux, GNU Screen and application guides. The EAT and Ghostel chapters
+cover setup, keys and limitations for each package.
+
+** Adjust terminal speech in EAT and Ghostel
 
 ~C-e S~ changes speech for the current terminal. Press ~w~ to save
 foreground speech, background monitoring, prompt feedback, detail,
 running output and both progress settings for EAT and Ghostel.
 Local overrides remain in effect.
 
-Ghostel 0.69.0 can display text that a program asks the terminal to
-conceal. Emacsvox can then speak it and speech logs can record it.
+You hear percentages from visible progress bars and short status
+lines, including in recognised tmux and GNU Screen windows. Press
+~C-e S g~ to choose Off, Milestones, Periodic or Detailed. Milestones
+is the default. Press ~C-e S i~ to set the interval for Periodic.
+Use ~C-e q t~ for the latest reading or question, even with progress off.
 
-** Follow a shell and full-screen applications in EAT
+** Follow a shell and full-screen applications in EAT and Ghostel
 
 Emacsvox now reads recognised shell prompts by default, including
 after =clear= and after command output in tmux or GNU Screen. Press
@@ -80,19 +97,19 @@ come first. At normal or verbose detail, “Continuation” tells you
 when to enter another line. If a query opens =less=, press ~q~ to
 return to the database prompt.
 
-By default, you hear new lines in short groups while a command runs
-in EAT, including inside recognised tmux and GNU Screen windows.
+By default, you hear new lines in short groups while a command runs,
+including inside recognised tmux and GNU Screen windows.
 You hear a completed line or question that replaces a percentage.
 Press ~C-e S r~ to choose occasional updates from the latest line
 or all observed lines in order.
 
 Editing and output follow recognised tmux and GNU Screen windows
 automatically. Choose each separately with ~C-e S t~ and ~C-e S o~.
-Only explicit On for output enables the empty Return workaround in
-line mode. Hear pages and single lines in =less=, matches in =fzf=
-and selected controls in =alsamixer=. Automatic follows Vim, GNU nano and
-the shell as you switch panes. Use ~C-e q a~ to choose a profile
-if Emacsvox cannot identify the program.
+
+You can hear pages and single lines in =less=, matches in =fzf= and
+selected controls in =alsamixer=. The Automatic profile follows Vim,
+GNU nano and the shell as you switch panes. Use ~C-e q a~ to choose
+a profile if Emacsvox cannot identify the program.
 
 When you open a file in GNU nano, you hear “Nano”, the file name
 and the current line. Use ~C-Left~ and ~C-Right~ to hear the word
@@ -101,15 +118,17 @@ prompts. Press ~C-e q b~ to check the visible document or question.
 Use ~C-e q a 4~ to choose Nano manually and ~C-e q a 3~ to restore
 Automatic. The first three profile keys are unchanged.
 
-In EAT and Ghostel, Linux =top= opens with the total and running task
-counts and the first visible process. Right and Left scroll sideways
-and announce the first column. Down and Up keep reading the process
-at the top of the list when the PID scrolls out of view.
+On Linux, =top= opens with the total and running task counts and the
+first visible process. Right and Left scroll sideways and announce
+the first column. Down and Up keep reading the process at the top
+of the list when the PID scrolls out of view.
 In =htop= you hear the highlighted process. Both read the visible
 name, PID, CPU and memory percentages and stay quiet during
 automatic refreshes. Press ~C-e q b~ for the visible
 command and arguments along with the figures. Speech text logs can
 include the arguments you read.
+
+** Navigate tmux and GNU Screen in EAT and Ghostel
 
 In =tmux=, press ~C-b "~ to hear “Split, bottom pane” or ~C-b %~
 to hear “Split, right pane”. Use ~C-b o~ to hear the pane you reach
@@ -156,6 +175,8 @@ At a recognised shell prompt in either program, Up and Down read the
 recalled command or restored draft when it fits on the same row.
 This uses the editing choice, even with output off.
 
+** Hear questions and check terminal feedback in EAT and Ghostel
+
 After a simple SSH login, completion and prompt feedback can follow
 the remote shell while the local prompt is still visible. Hear the
 current choice, checkbox, field or button in =whiptail= and =dialog=.
@@ -168,6 +189,13 @@ speech decision. ~C-e q z~ pauses or resumes terminal feedback.
 On the main screen, a pause during a matching multiline paste no
 longer makes Emacsvox read part of the echo. If a menu starts while
 you are away, you hear a newly drawn choice without the earlier question.
+
+** Check line mode and optional display fixes in EAT
+
+In EAT line mode, choose On with ~C-e S o 2~ to let ~RET~ send an
+empty line at a recognised tmux prompt in read-only text. Automatic
+leaves this key to EAT.
+
 When EAT inserts a bracketed paste in a line-mode draft, you hear
 “Pasted into terminal draft” once without hearing the clipboard text.
 
