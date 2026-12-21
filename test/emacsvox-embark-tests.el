@@ -6,6 +6,9 @@
 (require 'package)
 (package-initialize)
 (require 'embark)
+;; The variable exporter temporarily rebinds a widget writer.  Ensure
+;; it can restore the definition after the first Customize export.
+(require 'wid-edit)
 (require 'emacsvox-test-speech)
 (load (expand-file-name "../lisp/integrations/emacsvox-embark.el"
                         (file-name-directory (or load-file-name buffer-file-name)))
@@ -60,6 +63,70 @@ actions before capturing the final speech queue."
                               nil t))
          (quit nil))
        (run-hooks 'post-command-hook)))))
+
+(defun emacsvox-test--embark-result (output buffer export)
+  "Check the single announcement in OUTPUT for BUFFER and EXPORT."
+  (let* ((wire (car output))
+         (plans (cl-remove-if-not
+                 (lambda (plan)
+                   (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
+                       'embark))
+                 (cadr output)))
+         (start (or (string-search "/close-object." wire) 0))
+         (result (substring wire start))
+         (cue (if export "/task-done." "/open-object.")))
+    (should (= 1 (length plans)))
+    (should (equal (buffer-name buffer)
+                   (plist-get (emacsvox-aural-concrete-plan-context (car plans))
+                              :source-buffer-name)))
+    (should (string-search (if export "Exported to" "Collected into") result))
+    (should-not (string-search (if export "Collected into" "Exported to") result))
+    (should (= 2 (length (split-string result (regexp-quote cue)))))))
+
+(ert-deftest emacsvox-embark-graphical-prompt-results ()
+  "Announce the result after closing the prompt, including the Collect fallback."
+  (skip-unless (display-graphic-p))
+  (dolist (action '(embark-collect embark-export))
+    (save-window-excursion
+      (let* ((out (emacsvox-test--embark-prompt
+                   action 'fruit '("Pear" "Peach") "Pe"))
+             (result (current-buffer)))
+        (should (eq major-mode 'embark-collect-mode))
+        (unwind-protect
+            (progn
+              (emacsvox-test--embark-result out result nil)
+              (should (string-search "Embark Collect" (car out))))
+          (kill-buffer result)))))
+  (save-window-excursion
+    (let* ((out (emacsvox-test--embark-prompt
+                 'embark-export 'command '("fill-region" "fill-paragraph") "fill-"))
+           (result (current-buffer)))
+      (should (string-prefix-p "*Embark Export:" (buffer-name)))
+      (unwind-protect
+          (progn
+            (emacsvox-test--embark-result out result t)
+            (should (string-search "Embark Export" (car out))))
+        (kill-buffer result)))))
+
+(ert-deftest emacsvox-embark-graphical-collect-from-another-list ()
+  "Report the newly displayed buffer even if focus stays in the first list."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (emacsvox-test--embark-prompt 'embark-collect 'fruit '("Pear" "Peach") "Pe")
+    (should (eq major-mode 'embark-collect-mode))
+    (let ((source (current-buffer)) (prior (buffer-list)) result)
+      (unwind-protect
+          (let ((out (emacsvox-test--command-output 'embark-collect)))
+            (setq result (cl-find-if
+                          (lambda (b)
+                            (and (not (memq b prior)) (get-buffer-window b)
+                                 (eq (buffer-local-value 'major-mode b) 'embark-collect-mode)))
+                          (buffer-list)))
+            (should result)
+            (should (eq (current-buffer) source))
+            (emacsvox-test--embark-result out result nil))
+        (when result (kill-buffer result))
+        (kill-buffer source)))))
 
 (ert-deftest emacsvox-embark-graphical-result-titles-preserve-marked-input ()
   "Keep the prompt's explicit masks in Collect and Export source names."

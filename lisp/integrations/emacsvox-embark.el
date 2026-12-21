@@ -73,7 +73,8 @@
         (unless (eq field name) field))))
    ((emacsvox-aural--masked-completion-p (minibuffer-prompt-end) (point-max))
     (let ((field (minibuffer-contents-no-properties))
-          (masked (emacsvox-aural-source-substring (minibuffer-prompt-end) (point-max))))
+          (masked (emacsvox-aural--mask-passwords
+                   (emacsvox-aural-source-substring (minibuffer-prompt-end) (point-max)))))
       (pcase-dolist (`(,from ,to ,props) (object-intervals masked))
         (when-let* ((kind (plist-get props 'emacsvox-aural--masked-password)))
           (put-text-property from to 'emacsvox-aural--password-source kind field)))
@@ -91,14 +92,40 @@ A duplicate name may end with a number added by Emacs."
                         field (substring name (+ (match-beginning 0) (length field)))))
           (emacsvox-speak--remember-name emacsvox-speak--header-name))))))
 
+(defvar emacsvox-embark--announce-collection nil
+  "Non-nil during an explicit collection or a fallback from Export.")
+
+(declare-function embark--run-after-command "embark" (fn &rest args))
+
+(defun emacsvox-embark--result (buffer &optional export)
+  "Confirm the collection displayed in BUFFER, or a completed EXPORT."
+  (when (and (buffer-live-p buffer) (get-buffer-window buffer t))
+    (with-current-buffer buffer
+      (let ((name (if (fboundp 'emacsvox--protect-buffer-name)
+                      (emacsvox--protect-buffer-name (buffer-name))
+                    (emacsvox-aural--feedback-buffer-name))))
+        (emacsvox-aural-submit
+         (concat (if export "Exported to " "Collected into ") name)
+         :module 'embark :occasion 'notification :interruption-policy 'lane
+         :compatibility-actions
+         (list (emacsvox-aural-compatibility-icon
+                (if export 'task-done 'open-object))))))))
+
 (defun emacsvox-embark--protect-collection (original &rest arguments)
-  "Keep source title masks when ORIGINAL collects with ARGUMENTS."
-  (if-let* ((field (emacsvox-embark--title-field)))
-      (let ((embark-collect-mode-hook
-             (cons (lambda () (emacsvox-embark--remember-title field))
-                   embark-collect-mode-hook)))
-        (apply original arguments))
-    (apply original arguments)))
+  "Keep title marks and announce the buffer returned by ORIGINAL with ARGUMENTS."
+  (let* ((field (emacsvox-embark--title-field))
+         (embark-collect-mode-hook
+          (if field (cons (lambda () (emacsvox-embark--remember-title field))
+                          embark-collect-mode-hook)
+            embark-collect-mode-hook))
+         (buffer (apply original arguments)))
+    (when emacsvox-embark--announce-collection
+      ;; Embark runs the last callback first.  Register before the
+      ;; native pop-to-buffer so feedback follows the prompt exit.
+      (if (and (minibufferp) (fboundp 'embark--run-after-command))
+          (embark--run-after-command #'emacsvox-embark--result buffer)
+        (emacsvox-embark--result buffer)))
+    buffer))
 
 (defun emacsvox-embark--protect-buffer-rows (&rest _)
   "Carry title masks on printed buffer names without changing row targets."
@@ -123,25 +150,25 @@ A duplicate name may end with a number added by Emacs."
     (emacsvox-icon 'button)
     (emacsvox-speak-mode-line)))
 
-(defun emacsvox--advice-embark-collect-after (&rest _)
-  "Announce collect buffer."
-  (when (ems-interactive-p 'embark-collect)
-    (emacsvox-icon 'open-object)
-    (tts-speak
-     (format "Collected into %s" (emacsvox-aural--feedback-buffer-name)))))
+(defun emacsvox--advice-embark-collect-around (original &rest arguments)
+  "Identify an explicit collection before ORIGINAL can leave the prompt."
+  (let ((emacsvox-embark--announce-collection
+         (or (ems-interactive-p 'embark-collect) emacsvox-embark--announce-collection)))
+    (apply original arguments)))
 
 (defun emacsvox--advice-embark-export-around (original &rest arguments)
-  "Keep the source title masks when ORIGINAL exports with ARGUMENTS.
-Embark runs the export hook after leaving the prompt."
-  (let* ((field (emacsvox-embark--title-field))
+  "Give the result of ORIGINAL with ARGUMENTS after the export is displayed."
+  (let* ((announce (ems-interactive-p 'embark-export))
+         (emacsvox-embark--announce-collection announce)
+         (field (emacsvox-embark--title-field))
          (embark-after-export-hook
-          (if field (cons (lambda () (emacsvox-embark--remember-title field))
-                          embark-after-export-hook)
+          (if (or announce field)
+              (cons (lambda ()
+                      (emacsvox-embark--remember-title field)
+                      (when announce (emacsvox-embark--result (current-buffer) t)))
+                    embark-after-export-hook)
             embark-after-export-hook)))
-    (prog1 (apply original arguments)
-      (when (ems-interactive-p 'embark-export)
-        (emacsvox-icon 'task-done)
-        (tts-speak (format "Exported to %s" (emacsvox-aural--feedback-buffer-name)))))))
+    (apply original arguments)))
 
 (defun emacsvox--advice-embark-become-after (&rest _)
   "Announce mode change."
@@ -154,7 +181,7 @@ Embark runs the export hook after leaving the prompt."
     (embark-collect--format-entries :after emacsvox-embark--protect-buffer-rows)
     (embark-act :after emacsvox--advice-embark-act-after)
     (embark-dwim :after emacsvox--advice-embark-dwim-after)
-    (embark-collect :after emacsvox--advice-embark-collect-after)
+    (embark-collect :around emacsvox--advice-embark-collect-around)
     (embark-export :around emacsvox--advice-embark-export-around)
     (embark-become :after emacsvox--advice-embark-become-after))
   "Current Embark targets and their native advice functions.")
