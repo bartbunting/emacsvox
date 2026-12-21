@@ -477,18 +477,27 @@ by identity so equal labels can carry different voices and masks."
 (defvar helm-help-default-prompt)
 
 (defun emacsvox-helm--help-loop (original &rest args)
-  "Keep the first key hint while ORIGINAL reads Help commands with ARGS.
-Helm uses the same prompt for each key.  Repeating it immediately
-interrupts the line just reached.  Keep other questions audible."
+  "Read the first line before ORIGINAL waits for Help commands with ARGS.
+Helm displays a key hint after each step.  Read it with the first
+line when messages are on.  Leave other questions audible."
   (let ((reader (symbol-function 'emacsvox--read-key-prompt))
-        (buffer (current-buffer)) seen)
+        (buffer (current-buffer))
+        (heading (emacsvox-aural-source-substring (pos-bol) (pos-eol)))
+        seen)
+    (emacsvox-aural-submit
+     (if emacsvox-speak-messages (concat heading " " helm-help-default-prompt) heading)
+     :module 'helm :occasion 'inspection
+     :compatibility-actions (list (emacsvox-aural-compatibility-icon 'open-object))
+     :delivery-policy 'ordered :interruption-policy 'lane)
     (cl-letf (((symbol-function 'emacsvox--read-key-prompt)
                (lambda (prompt)
                  (if (and (eq buffer (current-buffer))
                           (equal prompt helm-help-default-prompt))
                      (unless seen
+                       ;; Keep the prompt available for deliberate review.
                        (setq seen t)
-                       (funcall reader prompt))
+                       (let ((emacsvox-speak-messages nil))
+                         (funcall reader prompt)))
                    (funcall reader prompt)))))
       (apply original args))))
 
@@ -528,7 +537,6 @@ interrupts the line just reached.  Keep other questions audible."
 
 ;;;  Support helm-help
 
-(add-hook 'helm-help-mode-before-hook (lambda () (emacsvox-icon 'open-object)))
 (add-hook 'helm-help-mode-after-hook (lambda () (emacsvox-icon 'close-object)))
 
 (provide 'emacsvox-helm)

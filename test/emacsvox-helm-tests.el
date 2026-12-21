@@ -186,6 +186,21 @@
                    (wire (car out)))
               (should (equal emacsvox-test--helm-accepted "Apple"))
               (should (string-search "Blue plum" wire))
+              (should (= 2 (length (split-string wire "Fruit notes"))))
+              (should (< (string-search "Fruit notes" wire) (string-search "Blue plum" wire)))
+              (when enabled
+                (should (< (string-search "Fruit notes" wire)
+                           (string-search "Garden keys" wire)
+                           (string-search "Blue plum" wire))))
+              (should (= 1 (cl-count-if
+                            (lambda (plan)
+                              (let ((context (emacsvox-aural-concrete-plan-context plan)))
+                                (and (eq (plist-get context :module) 'helm)
+                                     (eq (plist-get context :occasion) 'inspection)
+                                     (cl-find 'open-object
+                                              (emacsvox-aural-concrete-plan-before plan)
+                                              :key #'emacsvox-aural-concrete-action-cue))))
+                            (cadr out))))
               (should (string-search "Red apple" wire))
               (should (= (length (split-string wire "Garden keys")) (if enabled 2 1)))
               (should (eq enabled (and (string-search "Leaving the garden" (nth 3 out)) t))))))))))
