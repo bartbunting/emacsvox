@@ -62,6 +62,8 @@
 (defvar sdcv-buffer-name)
 (defvar sdcv-current-translate-object)
 (defvar sdcv-word-pronounce)
+(defvar sdcv-dictionary-simple-list)
+(defvar sdcv-mode-map)
 (defvar emacsvox-sdcv--popup-command nil)
 (declare-function sdcv-region-or-word "sdcv" ())
 
@@ -116,22 +118,88 @@
             (setq start (match-end 0)))))))
   text)
 
+(defvar-local emacsvox-sdcv--pending nil
+  "Process whose output belongs in this results buffer.")
+
+(declare-function sdcv-pronounce-word "sdcv" (&optional word))
+
+(defun emacsvox-sdcv--report (process)
+  "Report PROCESS's actual result in its destination buffer."
+  (let* ((status (and (eq (process-status process) 'exit)
+                      (process-exit-status process)))
+         (heading
+          (and (eq status 0)
+               (save-excursion
+                 (goto-char (point-min))
+                 (when (re-search-forward "^-->\\(.+\\)\n-->\\(.+\\)$" nil t)
+                   (let ((word-start (match-beginning 2)) (word-end (match-end 2)))
+                     (concat (emacsvox-aural-source-substring
+                              (match-beginning 1) (match-end 1))
+                             " " (emacsvox-aural-source-substring word-start word-end))))))))
+    (emacsvox-aural-submit
+     (cond (heading)
+           ;; SDCV exits with 2 for an unsuccessful search.
+           ((memq status '(0 2)) "No definitions found")
+           (t "Dictionary lookup failed"))
+     :module 'sdcv :occasion 'state-change
+     :facts (if heading '(:events (operation-completed)) '(:events (operation-failed)))
+     :compatibility-actions
+     (when heading (list (emacsvox-aural-compatibility-icon 'task-done))))))
+
+(defun emacsvox-sdcv--finish (finish process event buffer query announce)
+  "Run FINISH for PROCESS and EVENT if BUFFER still expects QUERY.
+ANNOUNCE a direct search only after SDCV has formatted its output."
+  (when (and (buffer-live-p buffer)
+             (eq (buffer-local-value 'emacsvox-sdcv--pending buffer) process)
+             (memq (process-status process) '(exit signal)))
+    (with-current-buffer buffer (setq emacsvox-sdcv--pending nil))
+    (let ((sdcv-current-translate-object query)
+          (sdcv-buffer-name (buffer-name buffer)))
+      (if (not announce)
+          (funcall finish process event)
+        ;; The initial dictionary jump and its status messages would
+        ;; otherwise compete with the result, even on an empty page.
+        (let ((init (symbol-function 'sdcv-mode-reinit)))
+          (cl-letf (((symbol-function 'sdcv-mode-reinit)
+                     (lambda ()
+                       (let ((emacsvox-speak-messages nil))
+                         (cl-letf (((symbol-function 'emacsvox-speak-line) #'ignore)
+                                   ((symbol-function 'emacsvox-speak-visual-line) #'ignore))
+                           (funcall init))))))
+            (funcall finish process event)))
+        (with-current-buffer buffer (emacsvox-sdcv--report process))))))
+
 (defun emacsvox-sdcv--search (original &optional word)
-  "Keep ORIGINAL's full lookup tied to WORD if a popup follows it."
-  (let* ((sdcv-word-pronounce (emacsvox-sdcv--pronounce-p word))
-         (emacsvox-sdcv--popup-command nil)
-         (before (get-buffer-process sdcv-buffer-name))
-         (result (funcall original word))
-         (query (or word sdcv-current-translate-object)))
-    (when-let* ((process (get-buffer-process sdcv-buffer-name))
-                ((not (eq process before)))
-                (finish (process-sentinel process)))
-      (set-process-sentinel
-       process
-       (lambda (proc event)
-         (let ((sdcv-current-translate-object query))
-           (funcall finish proc event)))))
-    result))
+  "Keep ORIGINAL's full lookup tied to WORD and its own buffer."
+  (let* ((announce (or (ems-interactive-p 'sdcv-search-pointer)
+                       (ems-interactive-p 'sdcv-search-input)))
+         (buffer (get-buffer-create sdcv-buffer-name))
+         (old (buffer-local-value 'emacsvox-sdcv--pending buffer))
+         (pronounce (emacsvox-sdcv--pronounce-p word))
+         (emacsvox-sdcv--popup-command nil))
+    (when (and old (eq (process-buffer old) buffer))
+      ;; Let the old process finish without writing into the new result.
+      (set-process-filter old #'ignore)
+      (set-process-sentinel old #'ignore)
+      (set-process-buffer old nil))
+    (let* ((before (get-buffer-process buffer))
+           ;; Install the sentinel before the pause for pronunciation.
+           ;; Emacs can receive the entire result during that pause.
+           (result (let ((sdcv-word-pronounce nil)) (funcall original word)))
+           (query (or word sdcv-current-translate-object))
+           (process (get-buffer-process buffer)))
+      (when-let* ((process) ((not (eq process before)))
+                  (finish (process-sentinel process)))
+        (with-current-buffer buffer (setq emacsvox-sdcv--pending process))
+        (set-process-sentinel
+         process (lambda (proc event)
+                   (emacsvox-sdcv--finish finish proc event buffer query announce))))
+      (if pronounce
+          (progn
+            (sleep-for 1)
+            (when (and process (eq buffer (process-buffer process)))
+              (sdcv-pronounce-word word)))
+        result))))
 
 (defun emacsvox-sdcv--register-after-group (targets feedback)
   "Define and register after advice for TARGETS using FEEDBACK."
@@ -150,8 +218,7 @@
   (emacsvox-icon 'task-done))
 
 (emacsvox-sdcv--register-after-group
- '(sdcv-search-input sdcv-search-input+ sdcv-search-pointer
-   sdcv-search-pointer+)
+ '(sdcv-search-input+ sdcv-search-pointer+)
  #'emacsvox-sdcv--task-feedback)
 
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")

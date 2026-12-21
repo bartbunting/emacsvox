@@ -108,6 +108,108 @@
                     "Pearly green"
                     (car (emacsvox-test--command-output #'emacsvox-speak-line))))))))))
 
+(defun emacsvox-test--sdcv-finish (process output)
+  "Release PROCESS with OUTPUT and capture its asynchronous feedback."
+  (emacsvox-test--command-output
+   (lambda ()
+     (interactive)
+     ;; The speech recorder intercepts process-send-string.
+     (with-temp-buffer
+       (insert output)
+       (process-send-region process (point-min) (point-max)))
+     (process-send-eof process)
+     (with-timeout (5 (ert-fail "Lookup timed out"))
+       (while (process-live-p process)
+         (accept-process-output process 0.05))
+       (while (accept-process-output process 0.05))))))
+
+(ert-deftest emacsvox-sdcv-graphical-only-the-latest-writer-finishes ()
+  "Earlier output must not replace or announce a later result."
+  (skip-unless (and (display-graphic-p) (executable-find "cat")))
+  (dolist (order '(new-first old-first separate))
+    (emacsvox-test--sdcv-with-result
+     (lambda ()
+       (let* ((separate (eq order 'separate))
+              (start (symbol-function 'start-process))
+              (first sdcv-buffer-name)
+              (second (if separate (generate-new-buffer-name "*SDCV second*") first))
+              (process-connection-type nil)
+              old new)
+         (unwind-protect
+             (progn
+               (cl-letf (((symbol-function 'start-process)
+                          (lambda (name buffer _program &rest _args)
+                            (funcall start name buffer "cat"))))
+                 (emacsvox-test--command-output 'sdcv-search-pointer)
+                 (setq old (get-buffer-process first))
+                 (process-send-string old "Found one\n-->Harvest\n")
+                 (accept-process-output old 0.3)
+                 (let ((sdcv-buffer-name second))
+                   (erase-buffer)
+                   (insert "Lime")
+                   (goto-char 1)
+                   (emacsvox-test--command-output 'sdcv-search-pointer)
+                   (setq new (get-buffer-process second))))
+               (should (process-live-p old))
+               (should-not (eq old new))
+               (let* ((early (eq order 'old-first))
+                      (release (lambda ()
+                                 (emacsvox-test--sdcv-finish new "Found one\n-->Market\n-->Lime\n")))
+                      (out (progn
+                             (unless early (funcall release))
+                             (emacsvox-test--sdcv-finish old "-->Pear\n")))
+                      (wire (car out)))
+                 (when early (funcall release))
+                 (with-current-buffer second
+                   (should (equal (buffer-string) "-->Market\n-->Lime\n")))
+                 (if separate
+                     (progn
+                       (with-current-buffer first
+                         (should (equal (buffer-string) "-->Harvest\n-->Pear\n")))
+                       (should (string-search "Pear" wire)))
+                   (should-not (cadr out)))))
+           (dolist (proc (list old new))
+             (when (process-live-p proc) (delete-process proc)))
+           (when (and separate (get-buffer second)) (kill-buffer second))))))))
+
+(ert-deftest emacsvox-sdcv-graphical-announce-the-result-when-ready ()
+  "Check the completed result with message speech on and off."
+  (skip-unless (and (display-graphic-p) (executable-find "sh")))
+  (dolist (status '(0 2 1))
+    (emacsvox-test--sdcv-with-result
+     (lambda ()
+       (let* ((start (symbol-function 'start-process))
+              (emacsvox-speak-messages (eq status 0))
+              launch result process)
+         (cl-letf (((symbol-function 'start-process)
+                    (lambda (name buffer _program &rest _)
+                      (setq process
+                            (funcall start name buffer "sh" "-c"
+                                     (pcase status
+                                       (0 "read line; printf 'Found two\\n-->Orchard Guide\\n-->Pears\\nGreen fruit\\n-->Harvest\\n-->Pear\\n'")
+                                       (2 "read line; echo 'Nothing similar'; exit 2")
+                                       (_ "read line; echo 'Program failed'; exit 1")))))))
+           (with-current-buffer (get-buffer-create sdcv-buffer-name)
+             (sdcv-mode)
+             (setq-local emacsvox-speak-messages t))
+           (setq launch (emacsvox-test--command-output 'sdcv-search-pointer)))
+         (should-not (string-search "/task-done." (car launch)))
+         (setq result (emacsvox-test--sdcv-finish process "Go\n"))
+         (let ((wire (car result)))
+           (should-not (string-match-p "Have reach\\|Have search finished" wire))
+           (pcase status
+             (0 (should (string-search "Orchard Guide" wire))
+                (should (string-search "Pears" wire))
+                (should-not (string-match-p "Harvest\\|Green fruit" wire))
+                (should (string-search "/task-done." wire)))
+             (2 (should (string-search "No definitions found" wire)))
+             (_ (should (string-search "Dictionary lookup failed" wire))
+                (should-not (string-search "/task-done." wire))))
+           (should (= (length (cadr result)) 1))
+           (let ((context (emacsvox-aural-concrete-plan-context (caadr result))))
+             (should (eq 'sdcv (plist-get context :module)))
+             (should (equal sdcv-buffer-name (plist-get context :source-buffer-name))))))))))
+
 (ert-deftest emacsvox-sdcv-popup-keeps-the-phrase-and-dictionary-together ()
   "Use both dictionary names and leave a protected query unpronounced."
   (emacsvox-test--sdcv-with-result
