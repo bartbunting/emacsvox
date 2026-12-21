@@ -301,10 +301,30 @@ the selection.  A counted move visits each intermediate row."
 (add-hook 'helm-minibuffer-set-up-hook #'emacsvox-helm--setup)
 (add-hook 'helm-move-selection-after-hook #'emacsvox-helm-cue-update 'at-end)
 (add-hook 'helm-after-update-hook #'emacsvox-helm--check-results 'at-end)
+(defvar helm-current-buffer)
+(defvar helm-saved-current-source)
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+
 (defun emacsvox-helm--after-action ()
-  "Leave insertion and copy results to the commands that made the edit."
+  "Let an executed command or edit give its own result after Helm exits."
   (unless (memq this-command '(helm-kill-selection-and-quit helm-insert-or-copy))
-    (emacsvox-speak-mode-line)))
+    ;; M-x changes `this-command' to the command it ran.  Inspect the
+    ;; selected row without asking Helm to position the selection again.
+    (let* ((source
+            (or helm-saved-current-source
+                (when-let* ((buffer (get-buffer (helm-buffer-get))))
+                  (with-current-buffer buffer
+                    (when-let* ((row (emacsvox-helm--selection)))
+                      (get-text-property (overlay-start row) 'helm-cur-source))))))
+           (actions (cdr (assq 'action source))))
+      (cond
+       ((or (eq ems--interactive-fn-name 'helm-M-x)
+            (eq actions 'helm-type-command-actions)) nil)
+       ((and (eq actions 'helm-type-buffer-actions)
+             (not (eq helm-current-buffer (window-buffer))))
+        (let ((emacsvox-aural-submission-module 'helm))
+          (emacsvox-speak--destination 'open-object 'all)))
+       (t (emacsvox-speak-mode-line))))))
 
 (add-hook 'helm-after-action-hook #'emacsvox-helm--after-action 'at-end)
 
@@ -344,7 +364,6 @@ the selection.  A counted move visits each intermediate row."
 (defvar emacsvox-helm--copying nil)
 (defvar emacsvox-helm--exit-edit nil
   "Edit a Helm command has asked to run after the prompt exits.")
-(defvar helm-current-buffer)
 (defvar emacsvox--message-presenter)
 (declare-function emacsvox--observe-copy "emacsvox-advice-editing")
 (declare-function emacsvox--present-copy "emacsvox-advice-editing")
