@@ -71,16 +71,19 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    Run the full unit, integration, graphical and documentation
    checks on the finished branch. Run the listening checks separately.
 
-The Emacs 31 batch run at =f53142bc4= passed 6,336 tests and skipped
-725. One EAT test, =emacsvox-eat-mc-unconfirmed-file=, failed. All
+The Emacs 31 batch run at =6c252c612= passed 6,418 tests and skipped
+764. One EAT test, =emacsvox-eat-mc-unconfirmed-file=, failed. All
 15 Midnight Commander tests passed in isolation on the baseline and
 the audit source. Loading =test/run-tests.el= and limiting the run
 to those 15 tests reproduced the same failure at =0b17fb3e3= and
 =b8002de1c=. Recheck the full run with the terminal work.
 
-For the visibility changes, all 1,445 batch and 37 graphical
+The batch run covered the Notmuch and feed fixes. Nov and Webspace
+passed their own checks on both Emacs versions afterwards.
+
+Across the separate audit runs, all 1,445 batch and 37 graphical
 integration checks passed. The graphical speech, menu and voice
-suites passed 122, 316 and 42 checks respectively. These counts
+suites passed 122, 319 and 42 checks respectively. These counts
 cover automated execution. Listening remains separate.
 
 Resume from the tracked tests and this record. Temporary test profiles,
@@ -5501,6 +5504,15 @@ native replacement.  (=1b4b742a5=)
 
 * Magit
 
+** Reading a highlighted word
+
+Loading Magit could break the voice of a temporary highlight in
+another mode. The shared reader now supplies the position of the
+highlight. Magit passes it on when another mode owns that highlight.
+With both Magit and RefTeX loaded, check a temporarily highlighted
+line and an explicitly muted word. All 319 graphical menu checks
+passed after the change. (=ed0cbcc33=)
+
 ** Copying a change
 
 The confirmation could import another application’s clipboard.
@@ -6289,6 +6301,58 @@ of a disabled or empty header. This interrupted page setup and speech.
 A nonempty header retains the sound. The rest of the page now finishes
 loading in all three cases. (=7c8d0a609=)
 
+** Feed titles and saved subscriptions
+
+Elfeed can show a new name for an entry while the original title
+stays in its database. Moving through the list now reads the displayed
+name. Check the end of a long title and any explicit voices or muted
+words. A visible word marked for redaction belongs in live speech
+only. (=b07dd6d6d=)
+
+Saving subscriptions could overwrite unsaved changes in a visiting
+buffer and close it. Check both the archive command and the exit save.
+An unsaved edit should prevent the write and leave the buffer open.
+Restore a saved list and look up one of its URLs. Names and addresses
+retain their explicit voices and redaction marks. The archive omits
+references to live buffers and windows. (=ccedf2a1a=)
+
+** Feed requests and EWW history
+
+An unsuccessful request could change the address of the next page
+and start reading it as a feed. Two pending requests could also share
+one opening sound. Each response now carries its own reading actions.
+An empty conversion leaves the current page alone. Check two feeds
+arriving in reverse order with an ordinary page in between. Reload
+one feed with its own speech rate and punctuation. Only that feed
+should use those settings. Back should restore the page's feed style.
+A delayed EWW reader should use the converted page just once and
+release its temporary file. (=6c252c612=)
+
+** Webspace lists
+
+Refreshing the feed reader could erase an unrelated buffer named
+=Reader=. Opening Headlines could also erase =*Headlines*= and disable
+undo there. Each list now reuses only an unchanged, complete buffer
+it created. With a disposable draft under either name, open the list,
+then refresh twice. The draft and undo history must survive. Editing
+or narrowing the generated list should also make the next refresh
+open a separate buffer. (=5b08fedce=)
+
+In either list, =y= could play Paste and say “nil” on a copy.
+Try a normal copy, a filter that returns another URL and a filter
+that declines it. The first two should give Copy and the saved
+address. A refusal should say “Nothing copied” with no copy sound.
+Check the voices of retained words, try a muted word and check a
+visible marked word against Recent Feedback. (=37cfb75a4=)
+
+The headline ticker sized its list using ordinary subscriptions.
+It discarded new headlines if that list was empty. Configure only
+ticker feeds. The first request should give one progress sound
+with the first fetched title. An empty feed should still give
+“No News Is Good News”. The graphical checks used local fixtures
+on Emacs 30.2 and 31. Check rotation and idle updates separately.
+(=36329f2d7=)
+
 ** Starting to read a view
 
 Filtered pages and readable articles sent an opening sound, a stop and
@@ -6381,6 +6445,17 @@ The title could interrupt its own opening sound. On one speaker the
 opening and item sounds now follow the interruption and accompany the
 title. With separate speakers the sounds stay on the main speaker.
 (=493d8cd0d=)
+
+** Nov chapter turns and links
+
+In a test EPUB, a link to a section in another chapter read the
+start of the chapter. A web link could also restart the chapter.
+Follow a section link and check the first words against its target.
+Scroll backwards across a chapter boundary. Reading should start on
+the page Nov displays at the end of the previous chapter. Check a
+web link and the first and last chapter boundaries for stray opening
+sounds. Nov keeps control of point and scrolling. Listen to history
+and link copying separately. (=2d6e34b0b=)
 
 ** Adding two books with the same title
 
@@ -7195,12 +7270,16 @@ that mapping is off. Local silencing still applies.  (=5d743b507=)
 
 ** Search fields in Notmuch Hello
 
-Tab and Shift-Tab could put a protected query in speech, Recent Feedback
-and diagnostics. Notmuch used the original value even when the widget
-displayed a mask. It now uses the protected field reader, which also
-keeps the general widget hint from duplicating the field announcement
-when Notmuch loads on its own. Ordinary queries remain audible.
-(=c842bd87c=)
+The field reader follows the display. A visually masked query
+stays masked. A visible marked word is read live and redacted in
+records. Check both the search field and a saved search. (=c842bd87c=)
+
+Tab and Shift-Tab now give the search field or the saved search name
+and message count in either load order. Loading the general widget
+reader after Notmuch could replace that description with the widget
+type. Both load orders passed the 41 graphical checks for widgets
+and Hello on Emacs 30.2 and 31. All 192 Notmuch checks passed with
+compiled code in graphical Emacs 31. (=5df3da575=)
 
 ** Returning from a thread to Notmuch search
 

@@ -31,14 +31,14 @@ speech behaviour. Many smaller integrations still need command tests.
 Listening and a final manual review also remain. Reassess after
 group 2.
 
-At =f946d9f2f= the 27 areas below account for 393 of the 446 tracked
+At =36329f2d7= the 27 areas below account for 393 of the 446 tracked
 Lisp files. The [[*Terminal integrations][terminal audit]] covers the other 53. Each file has one
 main area here. Some commands use several of them. Short names omit
 the directory, the usual =emacsvox-= prefix and the =.el= suffix.
 The two Tetris files keep their distinct names.
 
-The changes from =0b17fb3e3= to =f946d9f2f= touch 140 Lisp files,
-including 86 integrations, plus 134 test files and a shared test
+The changes from =0b17fb3e3= to =36329f2d7= touch 145 Lisp files,
+including 91 integrations, plus 138 test files and a shared test
 helper. Earlier audit fixes are already in that starting point.
 These counts measure the size of the current branch. A check can
 pass without an edit.
@@ -79,7 +79,8 @@ Check =markdown=, =aural-provider-markdown=.
 Recheck search results, thread and message focus, unread movement,
 marks, tags, replies, quoted text, attachments and returning to the
 search. Include empty searches, repeated keys, prefixes and updates
-after a buffer switch.
+after a buffer switch. In [[file:speech-audit-2.org::*Search fields in Notmuch Hello][Notmuch Hello]], check the search field and
+saved searches in both widget load orders.
 
 Recheck changes in =notmuch-show=, =notmuch=.
 
@@ -309,11 +310,15 @@ retrieval, media markers and filtering. Check library searches,
 downloads, local files and reading marks. Use local pages and fixtures
 before any live service checks.
 
-Recheck changes in =eww=, =shr=, =we=, =url-template=, =google=,
-=bookshare=, =calibredb=.
+Listen to [[file:speech-audit-2.org::*Feed titles and saved subscriptions][feed titles and subscriptions]], [[file:speech-audit-2.org::*Feed requests and EWW history][feed reloads]], [[file:speech-audit-2.org::*Webspace lists][Webspace]] and [[file:speech-audit-2.org::*Nov chapter turns and links][Nov chapter changes]].
+Check Nov history and link copying. Revisit the ticker after idle
+updates and changes to the list of feeds.
 
-Also check =dom-addons=, =xslt=, =websearch=, =webspace=, =elpher=,
-=feeds=, =elfeed=, =newsticker=, =g-utils=, =gweb=, =nov=, =librivox=.
+Recheck changes in =eww=, =shr=, =we=, =url-template=, =google=,
+=bookshare=, =calibredb=, =feeds=, =elfeed=, =webspace=, =nov=.
+
+Also check =dom-addons=, =xslt=, =websearch=, =elpher=,
+=newsticker=, =g-utils=, =gweb=, =librivox=.
 
 * 4. Development, navigation and settings
 
@@ -351,7 +356,8 @@ Also check =c=, =clojure=, =cmuscheme=, =cperl=, =ein=, =elpy=, =ess=,
 Compare selected files, hunks, marks, pending operations and
 confirmation questions with the change applied. Check partial success,
 cancellation, updates arriving after leaving and commands with the
-same name in several modes.
+same name in several modes. Check [[file:speech-audit-2.org::*Reading a highlighted word][temporary highlights]] after loading both
+Magit and RefTeX.
 
 Recheck changes in =magit-repositories=, =magit=, =package=.
 
