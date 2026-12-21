@@ -785,7 +785,7 @@ ICON-PHASE defaults to `before'.  Replace and interrupt previous main speech."
 (defun emacsvox-transient--buffer-summary ()
   "Return a concise voice-preserving summary of the selected buffer."
   (concat
-   (propertize (buffer-name) 'personality 'voice-lighten-medium)
+   (propertize (emacsvox-aural--spoken-buffer-name) 'personality 'voice-lighten-medium)
    ", "
    (propertize
     (downcase
