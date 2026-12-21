@@ -135,15 +135,52 @@ the name from the end so optional fields and wide characters work."
 (declare-function emacsvox-speak--destination "emacsvox-speak-status")
 (defvar emacsvox-last-message)
 
+(defvar emacsvox-arc--extraction nil
+  "Current interactive archive operation, either `copy' or `visit'.")
+
+(defun emacsvox-arc--copy (original &rest args)
+  "Guard the extraction of each member copied by ORIGINAL with ARGS."
+  (let ((emacsvox-arc--extraction (and (ems-interactive-p 'archive-copy-file) 'copy)))
+    (apply original args)))
+
+(defun emacsvox-arc--check-extraction (original extractor archive name)
+  "Check EXTRACTOR's result for NAME in ARCHIVE after calling ORIGINAL.
+On Emacs 30 and 31 the copy loop writes even after a nil result.
+The external extractors below can also return a process exit status
+or a signal description.  Other extractors have their own contracts."
+  (let* ((result (funcall original extractor archive name))
+         (copy (eq emacsvox-arc--extraction 'copy))
+         (failed
+          (and (or copy (and (eq emacsvox-arc--extraction 'visit)
+                             (eq extractor 'archive-zip-extract)))
+               (memq extractor '(archive-zip-extract archive-7z-extract
+                                 archive-lzh-extract archive-lzh-exe-extract
+                                 archive-rar-extract archive-rar-exe-extract
+                                 archive-squashfs-extract archive-zoo-extract))
+               (or (and (integerp result) (/= result 0)) (stringp result)))))
+    (cond
+     ((and copy (or failed (null result)))
+      (user-error "Extraction failed. File not copied"))
+     (failed
+      ;; A nil result lets Archive discard just the buffer it created.
+      (message "Extraction failed (status %s)" result)
+      nil)
+     (t result))))
+
+(advice-add 'archive-copy-file :around #'emacsvox-arc--copy)
+(advice-add 'archive--extract-file :around #'emacsvox-arc--check-extraction)
+
 (defun emacsvox--advice-archive-extract-around (original &rest arguments)
   "Read the member selected by ORIGINAL with ARGUMENTS.
-All three opening commands call `archive-extract'.  It can catch
+The opening commands call `archive-extract'.  It can catch
 an extraction error, print it and return without leaving the list."
   (if (not (or (ems-interactive-p 'archive-extract)
                (ems-interactive-p 'archive-extract-other-window)
+               (ems-interactive-p 'archive-display-other-window)
                (ems-interactive-p 'archive-view)))
       (apply original arguments)
     (let ((source (current-buffer))
+          (emacsvox-arc--extraction 'visit)
           latest)
       ;; A new attempt can fail with exactly the same message.
       (prog1 (let (emacsvox-last-message)
