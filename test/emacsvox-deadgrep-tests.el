@@ -136,6 +136,34 @@
           (should-error (emacsvox-test--command-output #'deadgrep-forward-filename)
                         :type 'end-of-buffer))))))
 
+(ert-deftest emacsvox-deadgrep-graphical-step-skips-folded-matches ()
+  "Let the real command loop take point out of the folded result."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (emacsvox-deadgrep-test--results)
+      (deadgrep-forward-filename)
+      (deadgrep-toggle-file-results)
+      (redisplay t)
+      (let* ((out
+              (emacsvox-test--command-output
+               (lambda ()
+                 (interactive)
+                 ;; Point adjustment runs even later than post-command-hook.
+                 (let ((unread-command-events (list ?n))
+                       (timer (run-at-time 0.2 nil #'exit-recursive-edit)))
+                   (unwind-protect (recursive-edit) (cancel-timer timer))))))
+             (wire (car out)))
+        (should-not (invisible-p (point)))
+        (should (looking-at "Farm.txt"))
+        (should (string-search "Farm.txt" wire))
+        (should (string-search "/large-movement." wire))
+        (should (= 1 (length (cadr out))))
+        (dolist (part (list wire (nth 2 out) (nth 3 out)))
+          (should-not (string-search "Lemon" part)))))))
+
 (ert-deftest emacsvox-deadgrep-graphical-visit-needs-an-open-file ()
   "Try both visit keys beside the results and on a real match."
   (skip-unless (display-graphic-p))
@@ -156,15 +184,20 @@
                   (goto-char 1)
                   (let ((command (key-binding (kbd key))))
                     (should (memq command emacsvox-deadgrep--visit-targets))
-                    (should-not (cadr (emacsvox-test--command-output command)))
-                    (should (eq results (window-buffer)))
-                    (goto-char (point-max))
-                    (should-not (cadr (emacsvox-test--command-output command)))
+                    (dolist (pos (list (point-min) (point-max)))
+                      (goto-char pos)
+                      (let* ((emacsvox-speak-messages nil)
+                             (wire (car (emacsvox-test--command-output command))))
+                        (should (eq results (window-buffer)))
+                        (should (string-search "No result here" wire))
+                        (should-not (string-match-p "/open-object\\|/select-object" wire))))
                     (goto-char 1)
                     (deadgrep-forward-match)
                     (let ((out (emacsvox-test--command-output command)))
                       (should (equal file (buffer-file-name (window-buffer))))
                       (should (string-search "tart" (car out)))
+                      (should (= 1 (length (cadr out))))
+                      (should-not (string-search "/select-object." (car out)))
                       (should (cl-every
                                (lambda (plan)
                                  (eq 'deadgrep

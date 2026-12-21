@@ -524,8 +524,14 @@ beginning or end of a physical line produces an  auditory icon."
  #'emacsvox--advice-blink-matching-open-after
  '((name . emacsvox)))
 
-(defun emacsvox--speak-adjusted-character ()
-  "Read the final position after Emacs skips invisible text.
+(defun emacsvox--point-adjustment-pending-p ()
+  "Return non-nil if the command loop can move point out of invisible text."
+  (and (invisible-p (point))
+       (eq (current-buffer) (window-buffer))
+       (not (or disable-point-adjustment global-disable-point-adjustment))))
+
+(defun emacsvox--after-point-adjustment (reader)
+  "Call READER at the final position after Emacs skips invisible text.
 The command loop adjusts point after even the post-command hooks.
 Discard the pending review on new input, speech, edits or a focus change."
   (let ((buffer (current-buffer))
@@ -552,16 +558,14 @@ Discard the pending review on new input, speech, edits or a focus change."
                  (when (= tick (buffer-chars-modified-tick))
                    (let ((emacsvox-aural-submission-occasion 'navigation)
                          (emacsvox-aural-submission-module module))
-                     (emacsvox-speak-char t))))))))
+                     (funcall reader))))))))
     (add-hook 'pre-command-hook cancel)))
 
 (defun emacsvox--speak-navigation-character (adjustable)
   "Read the destination character, allowing for point motion when ADJUSTABLE."
   (let ((emacsvox-aural-submission-occasion 'navigation))
-    (if (and adjustable (invisible-p (point))
-             (eq (current-buffer) (window-buffer))
-             (not (or disable-point-adjustment global-disable-point-adjustment)))
-        (emacsvox--speak-adjusted-character)
+    (if (and adjustable (emacsvox--point-adjustment-pending-p))
+        (emacsvox--after-point-adjustment (lambda () (emacsvox-speak-char t)))
       (emacsvox-speak-char t)
       ;; Landing after the last character already announced this edge.
       (when (and adjustable (eobp))

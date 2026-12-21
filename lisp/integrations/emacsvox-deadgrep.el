@@ -37,6 +37,8 @@
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
 
+(autoload 'emacsvox--point-adjustment-pending-p "emacsvox-advice")
+(autoload 'emacsvox--after-point-adjustment "emacsvox-advice")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (declare-function emacsvox-speak--visible-text-p "emacsvox-speak")
 
@@ -105,13 +107,15 @@
          (apply original args)
        (let ((source (current-buffer)))
          (prog1 (apply original args)
-           (unless (eq source (current-buffer))
+           (if (eq source (current-buffer))
+               (emacsvox-aural-submit
+                "No result here" :module 'deadgrep :occasion 'navigation
+                :facts '(:events (operation-failed)))
              (let ((emacsvox-aural-submission-module 'deadgrep)
-                   (emacsvox-aural-submission-facts '(:events (focus-entered)))
-                   (context (emacsvox-aural-capture-context 'deadgrep 'navigation)))
-               (emacsvox-aural-present-legacy-icon 'select-object context)
-               (emacsvox-speak-line)
-               (emacsvox-aural-present-legacy-icon 'open-object context)))))))))
+                   (emacsvox-aural-submission-facts '(:events (focus-entered))))
+               (emacsvox-speak--present-physical-line
+                nil (list (emacsvox-aural-compatibility-icon 'open-object))
+                (list 'deadgrep-visit (point)))))))))))
 
 (defconst emacsvox-deadgrep--movement-targets
   '(deadgrep-forward-match
@@ -133,8 +137,7 @@
               (emacsvox-deadgrep--heading-facts
                (not (invisible-p (pos-bol 2))) 'focus-entered)
             '(:events (focus-entered)))))
-    ;; Emacs can adjust point out of a fold after the command returns.
-    ;; Retain the movement cue without presenting the invisible match.
+    ;; A programmatic step can leave point inside a folded range.
     (let ((actions (list (emacsvox-aural-compatibility-icon 'large-movement))))
       (if (or tts-quiet (and (invisible-p (point))
                              (not (save-match-data
@@ -159,7 +162,10 @@
          (apply original args)
        (let ((start (point)))
          (prog1 (apply original args)
-           (unless (= start (point)) (emacsvox-deadgrep--present-step))))))))
+           (unless (= start (point))
+             (if (emacsvox--point-adjustment-pending-p)
+                 (emacsvox--after-point-adjustment #'emacsvox-deadgrep--present-step)
+               (emacsvox-deadgrep--present-step)))))))))
 
 (defconst emacsvox-deadgrep--advice-targets
   (append '(deadgrep)
