@@ -59,6 +59,7 @@
 (defvar emacsvox-we-xsl-p)
 (defvar emacsvox-we-url-executor)
 (defvar emacsvox-eww--automatic-name)
+(defvar emacsvox-librivox-local-cache)
 
 ;;   Required modules:
 
@@ -70,6 +71,7 @@
 (require 'xml)
 (declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
 (declare-function eww-update-header-line-format "eww")
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
 (declare-function emacsvox-xslt-get "emacsvox-xslt" (style))
 (declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
 (declare-function emacsvox-eww-run-post-process-hook "emacsvox-eww")
@@ -376,7 +378,12 @@ more results."
    (list
     (read-char "a: Author, t: Title,  p:Play, g:Genre, d: Browse Local")))
   (cl-ecase search-type
-    (?d (dired (expand-file-name "librivox" emacsvox-user-directory)))
+    (?d (let ((shelf (dired emacsvox-librivox-local-cache)))
+          (when (and (called-interactively-p 'any)
+                     (eq shelf (window-buffer)))
+            (let ((emacsvox-aural-submission-module 'librivox))
+              (emacsvox-speak--destination 'open-object)))
+          shelf))
     (?a (call-interactively 'emacsvox-librivox-search-by-author))
     (?p (call-interactively 'emacsvox-librivox-play))
     (?t (call-interactively 'emacsvox-librivox-search-by-title))
@@ -398,19 +405,16 @@ more results."
 (defun emacsvox-librivox-get-m3u-name (rss)
   "Parse RSS from temporary location to create a real file name."
   (emacsvox-librivox-ensure-cache)
-  (cl-assert  (file-exists-p rss) nil "RSS file not found.")
-  (with-current-buffer (find-file rss)
-    (let* ((title
-            (dom-by-tag
-             (libxml-parse-xml-region (point-min) (point-max))
-             'title)))
-      (when title
-        (setq title (emacsvox-dom-inner-text (cl-first title)))
-        (setq title (replace-regexp-in-string " +" "-" title)))
-      (kill-buffer)
-      (expand-file-name
-       (format "%s.m3u" (or title "Untitled"))
-       emacsvox-librivox-local-cache))))
+  (cl-assert (file-exists-p rss) nil "RSS file not found.")
+  (with-temp-buffer
+    (insert-file-contents rss)
+    (let* ((feed (libxml-parse-xml-region (point-min) (point-max)))
+           (node (car (dom-by-tag feed 'title)))
+           (title (if node (string-trim (emacsvox-dom-inner-text node)) ""))
+           (name (if (string-empty-p title) "Untitled"
+                   (replace-regexp-in-string "[[:space:]/\\\\]+" "-" title))))
+      ;; A book title is a single name, even when it starts with a tilde.
+      (expand-file-name (concat "./" name ".m3u") emacsvox-librivox-local-cache))))
 
 ;;;  Play Librivox Streams:
 

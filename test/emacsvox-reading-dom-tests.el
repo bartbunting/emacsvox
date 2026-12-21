@@ -263,6 +263,51 @@
             "Public-Domain-Book.m3u")))
       (delete-file rss))))
 
+(ert-deftest emacsvox-librivox-rss-keeps-visiting-buffer ()
+  "Use the downloaded title without opening or closing a file in the editor."
+  (skip-unless (libxml-available-p))
+  (let* ((rss (make-temp-file "librivox-feed" nil ".rss"
+                              "<rss><channel><title>Spring/Summer</title></channel></rss>"))
+         (emacsvox-librivox-local-cache temporary-file-directory)
+         (editor (find-file-noselect rss))
+         (origin (window-buffer)))
+    (unwind-protect
+        (progn
+          (with-current-buffer editor (goto-char (point-max)) (insert "Draft"))
+          (should (equal (emacsvox-librivox-get-m3u-name rss)
+                         (expand-file-name "Spring-Summer.m3u" temporary-file-directory)))
+          (should (eq origin (window-buffer)))
+          (should (buffer-live-p editor))
+          (with-current-buffer editor
+            (should (buffer-modified-p))
+            (should (looking-back "Draft" (- (point) 5)))))
+      (when (buffer-live-p editor)
+        (with-current-buffer editor (set-buffer-modified-p nil))
+        (kill-buffer editor))
+      (delete-file rss))))
+
+(ert-deftest emacsvox-librivox-opens-configured-cache ()
+  "The directory command opens and identifies the configured playlist folder."
+  (require 'emacsvox-test-speech)
+  (let* ((emacsvox-user-directory (make-temp-file "librivox-folders" t))
+         (emacsvox-librivox-local-cache (expand-file-name "Orchard" emacsvox-user-directory))
+         (emacsvox-speak-messages nil) opened)
+    (unwind-protect
+        (save-window-excursion
+          (make-directory (expand-file-name "librivox" emacsvox-user-directory))
+          (make-directory emacsvox-librivox-local-cache)
+          (let* ((unread-command-events (list ?d))
+                 (out (emacsvox-test--command-output #'emacsvox-librivox)))
+            (setq opened (window-buffer))
+            (should (derived-mode-p 'dired-mode))
+            (should (file-equal-p default-directory emacsvox-librivox-local-cache))
+            (should (string-search "open-object" (car out)))
+            (should (string-search "Orchard" (car out)))))
+      (when (and (buffer-live-p opened)
+                 (eq (buffer-local-value 'major-mode opened) 'dired-mode))
+        (kill-buffer opened))
+      (delete-directory emacsvox-user-directory t))))
+
 (defun emacsvox-test--bookshare-output (reader)
   "Run READER in an isolated library and collect speech and result text."
   (let* ((speaker (make-pipe-process :name "bookshare" :noquery t))
