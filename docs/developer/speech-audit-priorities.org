@@ -1,10 +1,10 @@
 #+title: Remaining work in the second speech audit
-#+date: 2026-12-21
+#+date: 2026-12-22
 #+startup: overview
 
 * How to use this list
 
-Start with the [[file:speech-audit-2.org::*Restart checkpoint for 21 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
+Start with the [[file:speech-audit-2.org::*Restart checkpoint for 22 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
 Work through these three groups first, in order.
 
 - [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Continue with [[*Files, buffers and bookmarks][files, buffers and bookmarks]],
@@ -22,7 +22,7 @@ Then return to [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][gro
 Follow with [[*5. Specialist tools][specialist tools]] and [[*6. Final verification and listening][final verification]]. Move any risk
 to data or privacy to the top. Run focused tests with each fix.
 
-/Estimated progress on 21 December 2026/
+/Estimated progress on 22 December 2026/
 
 The audit is about 60% complete. Allow a range of 50–70% for planning.
 The five areas in group 1 are further along, roughly 75–85% complete.
@@ -31,14 +31,17 @@ speech behaviour. Many smaller integrations still need command tests.
 Listening and a final manual review also remain. Reassess after
 group 2.
 
-At =a65749b25= the 27 areas below account for 392 of the 445 tracked
+At =6e0218e0f= the 27 areas below account for 393 of the 446 tracked
 Lisp files. The [[*Terminal integrations][terminal audit]] covers the other 53. Each file has one
 main area here. Some commands use several of them. Short names omit
 the directory, the usual =emacsvox-= prefix and the =.el= suffix.
 The two Tetris files keep their distinct names.
 
-The audit changed 118 of these 392 files across 25 areas. A single
-fix can touch several files. A check can also pass without an edit.
+The changes from =0b17fb3e3= to =6e0218e0f= touch 110 Lisp files,
+including 70 integrations, plus 114 test files and a shared test
+helper. Earlier audit fixes are already in that starting point.
+These counts measure the size of the current branch. A check can
+pass without an edit.
 Use the [[file:speech-audit-2.org][audit record]] for evidence about specific commands. The checks
 below include gaps in otherwise tested areas.
 
@@ -151,6 +154,7 @@ tools, configurable values and completion annotations.
 Recheck changes in =advice-input=, =advice-messages=,
 =speak-messages=, =widget=, =aural-history=, =aural-recent-feedback=.
 
+Listen to [[file:speech-audit-2.org::*Short notices and long message windows][short notices and long message windows]], including marked names.
 The [[file:speech-audit-2.org::*Reviewing recorded voices][recorder and Feedback Details checks]] cover status, replay and
 Outline views. Retest [[file:speech-audit-2.org::*EasyPG choices][EasyPG’s list redraw]] after upgrades.
 Listen to [[file:speech-audit-2.org::*Partly protected fields][widget Help]] with one reachable field and with several.
@@ -175,7 +179,7 @@ dismissal, delayed updates and repeated movement. Recheck Vertico
 with Orderless in Doom.
 
 Recheck changes in =advice-completion=, =speak-completion=, =corfu=,
-=company=, =consult=, =ivy=, =vertico=, =ido=.
+=company=, =consult=, =ivy=, =vertico=, =ido= and =icomplete=.
 
 Also check =helm=, =marginalia=, =embark=, =popup=.
 
@@ -285,8 +289,13 @@ synthetic mail and chat.
 Listen to [[file:speech-audit-2.org::*Gnus article buttons][Gnus article buttons]], [[file:speech-audit-2.org::*Completing and choosing BBDB addresses][BBDB addresses]], [[file:speech-audit-2.org::*Directory forms and results][EUDC forms]] and
 [[file:speech-audit-2.org::*Ignored chat input][ERC input]]. Check ERC nicknames, actions and monitoring separately.
 
+In =rmail=, compare message steps, labels and flags with the visible
+message. In =supercite=, check the original region size and what
+was inserted. Resolve feedback choices before changing these
+announcements.
+
 Continue with =message=, =mail-quotes=, =mail-quote-settings=,
-=mu4e=, =rmail=, =supercite= and =gm-nnir=.
+=mu4e= and =gm-nnir=.
 
 ** Web pages, feeds, reading and libraries
 
@@ -309,9 +318,11 @@ Match the reported error, symbol, function and source location with
 point. Check stale diagnostics, empty results, narrowing, failed
 jumps, returning from a definition, evaluation and debugger exits.
 
-Recheck changes in =compile=, =debugger=, =treesit=, =combobulate=.
+Recheck changes in =compile=, =debugger=, =treesit= and =combobulate=.
+Follow up [[file:speech-audit-2.org::*Flymake diagnostic before the source line][Flymake]], [[file:speech-audit-2.org::*Flycheck diagnostics and ElDoc][Flycheck]] and [[file:speech-audit-2.org::*Following Xref results and source visits][Xref]] in their lists. Include previews,
+stale destinations and automatic jumps. Recheck [[file:speech-audit-2.org::*Marks and voices on Xref results][Xref result voices]].
 
-Also check =flycheck=, =flymake=, =eglot=, =xref=, =dumb-jump=,
+Also check =eglot=, =dumb-jump=,
 =elisp-refs=, =gud=, =smartparens=, =muggle-smartparens=, =speedbar=,
 =project=, =projectile=, =related=, =devdocs=.
 
@@ -444,7 +455,7 @@ The [[file:../evidence/eat-audit.org][EAT audit]] and the work on Term and VTerm
 Keep changes to these integrations separate from Shell, Comint
 and Eshell. Recheck shared behaviour after integration.
 
-At =a65749b25= this covers all 51 Lisp files in =lisp/terminal/=,
+At =6e0218e0f= this covers all 51 Lisp files in =lisp/terminal/=,
 including EAT and Ghostel, plus =eterm= and =vterm= in
 =lisp/integrations/=.
 

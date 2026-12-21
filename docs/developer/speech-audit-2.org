@@ -1,5 +1,5 @@
 #+title: Second speech output audit
-#+date: 2026-12-21
+#+date: 2026-12-22
 #+startup: overview
 
 * Scope and evidence
@@ -28,7 +28,7 @@ Use a fresh Emacs with source or verified byte-code. Check the final
 point, selection or edit against the presentation facts, delivery and
 replay. Use only synthetic data for speech captures.
 
-** Restart checkpoint for 21 December 2026
+** Restart checkpoint for 22 December 2026
 
 Use =git worktree list= to locate =fix/speech-audit-2=. The
 [[*How to interpret hidden content][visibility review]] started from =16d388ac6=. The audit branch
@@ -49,8 +49,9 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Check Query
    Replace and Ispell decisions under [[*Pasting a replacement][replacement prompts]] and
-   [[*Ispell completion and message checks][spelling checks]]. Continue with structured documents,
-   communication and development tools. Review [[*Evil paste][Evil paste]],
+   [[*Ispell completion and message checks][spelling checks]]. In group 3, confirm Rmail navigation and flags,
+   ERC monitoring and Supercite edits. In group 4, resume with
+   [[*Flycheck diagnostics and ElDoc][Flycheck]], [[*Flymake diagnostic before the source line][Flymake]] and [[*Following Xref results and source visits][Xref]]. Review [[*Evil paste][Evil paste]],
    [[*Editing repeated matches][editing repeated matches]], [[*Templates, typing and keyboard macros][templates and macros]] and [[*Partly protected fields][widget Help]].
    Retest the [[*Archive members][Archive extraction guard]], [[*EasyPG choices][EasyPG lists]] and [[*File choosers and Ebuku][Ebuku]] after upgrades.
    Listen to [[*Ibuffer names and copies][Ibuffer]], [[*BS and Buffer Menu][BS and Buffer Menu]], [[*Dired names and file operations][Dired]] and [[*Editing a Dired listing][Wdired]].
@@ -1465,6 +1466,16 @@ cached announcement, which still omits the folded words. Both forms
 keep explicit masks. Checks include a copied filename, the sample
 Emacs shows after copying a long region and a truncated log.
 (=152088bea=)
+
+** Short notices and long message windows
+
+A short notice from =display-message-or-buffer= uses =message=. A
+second echo-area check could repeat a marked word because the cached
+copy was redacted. Only the ordinary message path now speaks the
+notice. For a long notice displayed in another window, message speech
+identifies the buffer that opened. The previous echo-area contents stay
+out of speech. Test a notice ending in a newline, a marked buffer name
+and a long notice with message speech disabled.  (=d680a9bfd=)
 
 ** Minibuffer overlays
 
@@ -5323,6 +5334,65 @@ Selecting a diagnostic or jumping to its file could leave the
 presentation without a clear focus event. The integration now records a
 single focus change and distinguishes an explicit inspection.
 (=19b1541ca=)
+
+** Flymake diagnostic before the source line
+
+The source line could interrupt the diagnostic and the movement
+sound. Next and previous now queue the line after the diagnostic on
+the same connection. Message speech and its filter still control the
+diagnostic. Return in the diagnostics list reads the source once.
+The legacy compilation command uses the ordinary compilation hooks.
+It used to play Done while the process was still running.  (=ea6a65ce7=)
+
+Check Space in the list and the distinct bindings in Emacs 30.2
+and 31.0.90. Space displays a source preview in silence. In 31.0.90,
+Control o also previews it and n and p use Next Error.
+
+** Flycheck diagnostics and ElDoc
+
+With Flycheck 20261107.814, going to a warning could say the warning
+twice, then interrupt it with the source line. An explicit ElDoc
+reading now survives a duplicate or truncated echo. ElDoc can still
+display a different summary or add a symbol name.  (=ccc169bff=)
+
+Flycheck and Flymake now use the same ordered reading. Test next,
+previous and first, including a long diagnostic with a marked word
+past the end of the echo area. Flycheck's default ElDoc reading
+continues with message speech off. Its optional ordinary message
+display follows the message switch and filters.  (=6e0218e0f=)
+
+Check Flycheck's list movement, Return and refresh separately.
+Retest starting a check, an unavailable checker and clearing an
+empty list. A launch or a no-op can still sound complete.
+
+** Marks and voices on Xref results
+
+An unrelated unsaved edit can make Xref read a file from disk. This
+can drop a mute or send a marked word to Recent Feedback. For an
+exact match with the source line, Emacsvox transfers explicit marks
+and voices to the result. This includes split summaries when a line
+contains several matches. A mute on either copy holds. A word folded
+only in the source remains audible in a visible row.
+
+This check considers open buffers and the original locations.
+It does not visit files, search for moved lines or guess which marks
+apply after the line changes. Check a refresh with the source open,
+including a narrowed source and a stale result.  (=0b36d81a8=)
+
+** Following Xref results and source visits
+
+A list can have focus while the command still has the original
+buffer current. Definition, reference and apropos searches read the
+selected window. Test the ordinary group heading, moving to the first
+result, previewing it and jumping to it. A missing target can return a
+message in place of a window. A failed manual or automatic visit keeps
+the error clear of success cues. A step that stays on the same result
+no longer announces movement.  (=f1d7a752d=)
+
+On an Emacs upgrade, retest the return value of =xref--show-location=,
+including a stale location. Check the preview, other window and frame
+commands, the forward history command and explicit list boundaries.
+Some of these still give generic feedback or no speech.
 
 ** Process outcomes
 
