@@ -331,6 +331,10 @@ terminal/readers/editors/emacsvox-terminal-editor-text.elc \
 terminal/readers/editors/emacsvox-terminal-nano-display.elc \
 terminal/readers/editors/emacsvox-terminal-nano.elc \
 terminal/readers/editors/emacsvox-terminal-vim-display.elc \
+terminal/readers/editors/emacsvox-terminal-vim-command.elc \
+terminal/readers/editors/emacsvox-terminal-vim-motion.elc \
+terminal/readers/editors/emacsvox-terminal-vim-edit.elc \
+terminal/readers/editors/emacsvox-terminal-vim-window.elc \
 terminal/readers/editors/emacsvox-terminal-vim.elc \
 terminal/readers/editors/emacsvox-terminal-editor.elc \
 terminal/interaction/emacsvox-terminal-interaction.elc \
@@ -660,8 +664,20 @@ terminal/readers/editors/emacsvox-terminal-nano.elc: \
 terminal/readers/editors/emacsvox-terminal-nano-display.elc terminal/output/emacsvox-terminal-prompt.elc
 terminal/readers/editors/emacsvox-terminal-vim-display.elc: terminal/screen/emacsvox-terminal-focus.elc \
 terminal/readers/editors/emacsvox-terminal-editor-text.elc
-terminal/readers/editors/emacsvox-terminal-vim.elc: \
+terminal/readers/editors/emacsvox-terminal-vim-command.elc: \
 terminal/readers/editors/emacsvox-terminal-vim-display.elc
+terminal/readers/editors/emacsvox-terminal-vim-motion.elc: \
+terminal/readers/editors/emacsvox-terminal-vim-command.elc
+terminal/readers/editors/emacsvox-terminal-vim-edit.elc: \
+terminal/readers/editors/emacsvox-terminal-vim-command.elc \
+terminal/readers/editors/emacsvox-terminal-vim-motion.elc
+terminal/readers/editors/emacsvox-terminal-vim-window.elc: \
+terminal/readers/editors/emacsvox-terminal-vim-command.elc
+terminal/readers/editors/emacsvox-terminal-vim.elc: \
+terminal/readers/editors/emacsvox-terminal-vim-command.elc \
+terminal/readers/editors/emacsvox-terminal-vim-motion.elc \
+terminal/readers/editors/emacsvox-terminal-vim-edit.elc \
+terminal/readers/editors/emacsvox-terminal-vim-window.elc
 terminal/readers/editors/emacsvox-terminal-editor.elc: terminal/speech/emacsvox-terminal-presentation.elc \
 terminal/readers/editors/emacsvox-terminal-editor-text.elc
 terminal/interaction/emacsvox-terminal-interaction.elc: terminal/mux/emacsvox-terminal-mux.elc \

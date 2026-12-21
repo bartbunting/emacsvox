@@ -583,13 +583,17 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                                  :text "word\n\n                      1,1           All"))
                               'vim)
                     (error "Editor display not recognised"))
-                  (when (or (featurep 'emacsvox-terminal-editor) (featurep 'emacsvox-terminal-vim))
-                    (error "Detection started the editor"))
+                  (dolist (feature '(emacsvox-terminal-editor emacsvox-terminal-vim emacsvox-terminal-vim-command
+                                     emacsvox-terminal-vim-motion emacsvox-terminal-vim-edit
+                                     emacsvox-terminal-vim-window))
+                    (when (featurep feature) (error "Detection loaded %s" feature)))
                   (emacsvox-terminal--set-application-profile 'nano)
                   (emacsvox-terminal--profile-call :reset)
-                  (unless (and (featurep 'emacsvox-terminal-editor) (featurep 'emacsvox-terminal-nano)
-                               (not (featurep 'emacsvox-terminal-vim)))
-                    (error "Nano depends on the Vim interpreter"))
+                  (unless (and (featurep 'emacsvox-terminal-editor) (featurep 'emacsvox-terminal-nano))
+                    (error "Nano failed to load"))
+                  (dolist (feature '(emacsvox-terminal-vim emacsvox-terminal-vim-command emacsvox-terminal-vim-motion
+                                     emacsvox-terminal-vim-edit emacsvox-terminal-vim-window))
+                    (when (featurep feature) (error "Nano loaded %s" feature)))
                   (emacsvox-terminal--set-application-profile 'vim)
                   (emacsvox-terminal--profile-call :reset)
                   (unless (and (featurep 'emacsvox-terminal-editor) (featurep 'emacsvox-terminal-vim)

@@ -6,6 +6,25 @@
 
 (require 'emacsvox-eat-test-support)
 
+(ert-deftest emacsvox-eat-vim-reset-separates-command-and-session-history ()
+  "An interrupted key keeps display evidence. Leaving Vim removes it."
+  (require 'emacsvox-terminal-vim)
+  (with-temp-buffer
+    (let ((tabs '(:rows ("one | two_____X")))
+          (visual '(:mode "Visual" :text "-- VISUAL --")))
+      (emacsvox-terminal--vim-observe-keywords "setlocal iskeyword+=-" nil '(:text "") nil nil)
+      (emacsvox-terminal--vim-update-selection '(?v) nil nil visual '(:row 1 :column 1))
+      (should (equal (emacsvox-terminal--vim-tab-name tabs "one" nil nil) "one"))
+      (emacsvox-terminal--vim-clear-input)
+      (should (equal (emacsvox-terminal--vim-word "left-right" 2 nil) "left-right"))
+      (should (equal (emacsvox-terminal--vim-selection "Visual" '(screen 1 3) nil visual)
+                     "3 columns selected"))
+      (should (equal (emacsvox-terminal--vim-tab-name tabs nil '(?g ?t) t) "two"))
+      (emacsvox-terminal--vim-clear-state)
+      (should (equal (emacsvox-terminal--vim-word "left-right" 2 nil) "left"))
+      (should-not (emacsvox-terminal--vim-selection "Visual" '(screen 1 3) nil visual))
+      (should-not (emacsvox-terminal--vim-tab-name tabs nil '(?g ?t) t)))))
+
 (ert-deftest emacsvox-eat-editor-fixture-speaks-cursor-and-retains-status ()
   "A Vim-shaped cursor move speaks its row and retains a status rewrite."
   (with-temp-buffer
