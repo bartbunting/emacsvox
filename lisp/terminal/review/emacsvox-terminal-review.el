@@ -77,7 +77,7 @@ withdraw just the pending report so later output can still follow."
   (prog1 (when inspect (funcall inspect))
     (if keep-stream
         (emacsvox-terminal--cancel-program)
-      (emacsvox-terminal--interrupt-interaction))))
+      (emacsvox-terminal--interrupt-interaction 'review))))
 
 (defun emacsvox-terminal--review-facts (&optional operation)
   "Return semantic facts for explicit terminal review of OPERATION."

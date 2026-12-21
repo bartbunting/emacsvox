@@ -47,6 +47,40 @@ but can keep the time of the last bell."
     ('protected '(decision focus change metadata))
     ('process '(decision focus change metadata bell))))
 
+(defun emacsvox-terminal--pending-response (action submission input after-input)
+  "Identify the outstanding request before Stop or review.
+ACTION describes an application and SUBMISSION marks a shell reply.
+INPUT identifies an outstanding key or change of view.  AFTER-INPUT
+alone can be a stale input marker throughout a running pane command.
+Return only a category, without retaining screen or command text."
+  (cond
+   (input input)
+   ((and action (not (eq (plist-get action :operation) 'launch))) 'application)
+   ((plist-get action :entry) 'entry)
+   ((and action (not (plist-get action :streaming))) 'launch)
+   ((plist-get submission :running-prompt) 'running)
+   (submission 'reply)
+   (after-input 'input)))
+
+(defun emacsvox-terminal--interruption-expiry (boundary &optional response)
+  "Return the groups of pending work to release in order at BOUNDARY.
+For Stop and review, RESPONSE distinguishes an unanswered request
+from a running command.  Retire the possible caller of a new
+application without losing the command's output.  A resize invalidates
+the application's action.  The shell checks its own row continuity."
+  (pcase-exhaustive boundary
+    ((or 'stop 'review)
+     (pcase response
+       ('running '(reports caller))
+       ('nil '(reports caller input))
+       (_ '(block burst automatic input))))
+    ('resize '(activity))
+    ('pane '(input burst prompt row))
+    ('focus '(profile input automatic))
+    ('origin '(automatic input burst))
+    ;; Record an eligible burst as discarded before clearing its evidence.
+    ('pause '(automatic burst input profile row block))))
+
 (defun emacsvox-terminal--caller-matches-p (caller activity)
   "Whether CALLER can resume after ACTIVITY in the same area.
 A missing window identity cannot stand in for a numbered window."
@@ -157,7 +191,7 @@ but carries no row positions or pending keys."
          (previous (and prior same-size (emacsvox-terminal--same-area-p (plist-get prior :area) area) prior))
          (operation (and same-size (plist-get action :operation))))
     (list :area area :prior prior :previous previous :operation operation
-          :interrupt (and action (not same-size))
+          :interrupt (and action (not same-size) (emacsvox-terminal--interruption-expiry 'resize))
           :launch (and (eq operation 'launch) (plist-get action :before))
           :direct-entry (and same-process old (not (plist-get old :alternate-screen)))
           :hint (and (not previous) (or prior (plist-get old :reader-hint))

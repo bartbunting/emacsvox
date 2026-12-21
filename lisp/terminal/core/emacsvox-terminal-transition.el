@@ -69,6 +69,43 @@ Ordered output has already been sent.  Never stop a shared speech process."
         (emacsvox-frame-speech-call (cdr emacsvox-terminal--feedback-origin) #'emacsvox-terminal--discard-queued-output)
       (emacsvox-terminal--discard-queued-output))))
 
+(defun emacsvox-terminal--current-response ()
+  "Classify what Stop or inspection would interrupt in this terminal."
+  (emacsvox-terminal--pending-response
+   emacsvox-terminal--activity-action emacsvox-terminal--alternate-submission
+   (cond
+    (emacsvox-terminal--pending-window-origin 'window)
+    (emacsvox-terminal--pending-alternate-screen-transitions 'entry)
+    (emacsvox-terminal--completion-snapshot 'completion)
+    (emacsvox-terminal--deletion-intent 'deletion)
+    (emacsvox-terminal--recent-navigation-intent 'navigation)
+    (emacsvox-terminal--recent-input 'typing)
+    ((plist-get (emacsvox-terminal--profile-evidence) :input) 'editor))
+   emacsvox-terminal--pending-user-input-p))
+
+(defun emacsvox-terminal--interrupt-interaction (&optional boundary)
+  "Withdraw feedback that cannot survive BOUNDARY, normally Stop.
+Leave independent output eligible during inspection.  A pane or frame
+change also invalidates comparisons with the old display."
+  (let* ((boundary (or boundary 'stop))
+         (inspect (memq boundary '(stop review)))
+         (response (and inspect (emacsvox-terminal--current-response)))
+         (expired (emacsvox-terminal--interruption-expiry boundary response)))
+    (dolist (group expired)
+      (pcase group
+        ('reports (emacsvox-terminal--cancel-program)
+                  (emacsvox-terminal--take-mux-request 'discard-prefix))
+        ('burst (emacsvox-terminal--cancel-quiescence))
+        ('automatic (emacsvox-terminal--discard-automatic-feedback))
+        ('profile (emacsvox-terminal--profile-call :reset))
+        ('input (emacsvox-terminal--cancel-terminal-action))
+        ('prompt (emacsvox-terminal--discard-prompt)
+                 (emacsvox-terminal--cancel-completion 'reset))
+        ('row (emacsvox-terminal--forget-input-row))
+        (_ (emacsvox-terminal--expire-activity group))))
+    (when (and inspect (memq 'block expired))
+      (emacsvox-terminal--diagnose-output 'discarded 'interrupted))))
+
 (defun emacsvox-terminal--release-origin ()
   "Retire this process's feedback destination."
   (setq emacsvox-terminal--feedback-origin nil))
@@ -80,9 +117,7 @@ baseline.  The same buffer may still be selected in the other frame."
   (let ((changed (and emacsvox-terminal--feedback-origin
                       (not (emacsvox-terminal--origin-current-p emacsvox-terminal--feedback-origin)))))
     (when changed
-      (emacsvox-terminal--discard-automatic-feedback)
-      (emacsvox-terminal--cancel-terminal-action)
-      (emacsvox-terminal--cancel-quiescence)
+      (emacsvox-terminal--interrupt-interaction 'origin)
       (emacsvox-terminal--discard-stale-focus)
       (emacsvox-terminal--release-origin))
     (when (and (not emacsvox-terminal--feedback-origin) (emacsvox-terminal--selected-buffer-p))
@@ -96,60 +131,18 @@ baseline.  The same buffer may still be selected in the other frame."
     (when live (emacsvox-terminal--check-origin))
     ;; Requested input feedback can outlive autospeak, but belongs only to
     ;; the live terminal where the key was pressed.
-    (unless live
+    (cond
+     ((not live)
       (emacsvox-terminal--discard-stale-focus)
-      (emacsvox-terminal--profile-call :reset)
-      (emacsvox-terminal--cancel-terminal-action))
-    (unless (and live emacsvox-eat-autospeak (not emacsvox-terminal--interpretation-paused))
-      (emacsvox-terminal--discard-automatic-feedback))))
+      (emacsvox-terminal--interrupt-interaction 'focus))
+     ((or (not emacsvox-eat-autospeak) emacsvox-terminal--interpretation-paused)
+      (emacsvox-terminal--discard-automatic-feedback)))))
 
 (defun emacsvox-terminal--check-burst-eligibility ()
   "Drop ineligible feedback or resume from the most recent display."
   (if (emacsvox-terminal--automatic-eligible-p)
       (emacsvox-terminal--resume-burst)
     (emacsvox-terminal--discard-automatic-feedback)))
-
-(defun emacsvox-terminal--interrupt-interaction ()
-  "Discard the pending interaction on Stop or inspection.
-An application can still be drawing its first screen.  Do not promote
-that late change to an unsolicited announcement.  Independent streaming
-output remains eligible."
-  (emacsvox-terminal--cancel-program)
-  (emacsvox-terminal--take-mux-request 'discard-prefix)
-  ;; A possible launch can still identify a caller after output starts.
-  ;; Release that hint without interrupting the command itself.
-  (when (and (eq (plist-get emacsvox-terminal--activity-action :operation) 'launch)
-             (plist-get emacsvox-terminal--activity-action :streaming)
-             (not (plist-get emacsvox-terminal--activity-action :entry)))
-    (emacsvox-terminal--cancel-activity-action))
-  ;; A pane can retain the input marker for the entire command.  Once
-  ;; output starts, its saved screen marks the last completed line.
-  (let* ((running (plist-get emacsvox-terminal--alternate-submission :running-prompt))
-         (pending (or (and (not running)
-                           (or emacsvox-terminal--alternate-submission
-                               emacsvox-terminal--pending-user-input-p))
-                      emacsvox-terminal--activity-action
-                      (plist-get (emacsvox-terminal--profile-evidence) :input)
-                      emacsvox-terminal--completion-snapshot emacsvox-terminal--deletion-intent
-                      emacsvox-terminal--recent-input emacsvox-terminal--recent-navigation-intent
-                      emacsvox-terminal--pending-alternate-screen-transitions
-                      emacsvox-terminal--pending-window-origin)))
-    (when pending
-      (emacsvox-terminal--interrupt-activity-action 'force)
-      (emacsvox-terminal--cancel-quiescence)
-      (emacsvox-terminal--discard-automatic-feedback)
-      (emacsvox-terminal--diagnose-output 'discarded 'interrupted))
-    (when (or pending (not running))
-      (emacsvox-terminal--cancel-terminal-action))))
-
-(defun emacsvox-terminal--interrupt-for-pause ()
-  "End the active interaction on pause or resume.  Keep the selected profile."
-  (emacsvox-terminal--discard-automatic-feedback)
-  (emacsvox-terminal--cancel-quiescence)
-  (emacsvox-terminal--cancel-terminal-action)
-  (emacsvox-terminal--profile-call :reset)
-  (emacsvox-terminal--forget-input-row)
-  (emacsvox-terminal--interrupt-activity-action 'force))
 
 (defun emacsvox-terminal--classify-redraw (old before new outer)
   "Classify the change from OLD in BEFORE to NEW in OUTER.
@@ -201,12 +194,10 @@ BOUNDARY distinguishes a pane change from a temporarily hidden caption."
         (setq origin (or origin emacsvox-terminal--pending-window-origin
                          (emacsvox-terminal--window-locations old before))))
       ;; A switch away and back can fit inside one settling interval.
-      (emacsvox-terminal--leave-display old before new outer)
-      (emacsvox-terminal--cancel-quiescence)
+      (let ((prefix emacsvox-terminal--mux-prefix))
+        (emacsvox-terminal--interrupt-interaction 'pane)
+        (emacsvox-terminal--leave-display old before new outer prefix))
       (emacsvox-terminal--diagnose-output 'discarded 'window-changed)
-      (emacsvox-terminal--discard-prompt)
-      (emacsvox-terminal--cancel-completion 'reset)
-      (emacsvox-terminal--forget-input-row)
       (emacsvox-terminal--reset-feedback 'pane)
       (setq old nil navigation nil))
     (when (emacsvox-terminal--resume-profile prior new outer)

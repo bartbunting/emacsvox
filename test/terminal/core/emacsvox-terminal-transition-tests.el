@@ -37,6 +37,25 @@
                        (unless (memq boundary '(protected process)) '(:title "title"))))
         (should (equal emacsvox-terminal--last-bell-at (unless (eq boundary 'process) 10.0)))))))
 
+(ert-deftest emacsvox-terminal-transition-pause-records-pending-output ()
+  "Only a pause with actual pending output should record a discarded burst."
+  (dolist (waiting '(nil t))
+    (let (reasons)
+      (cl-letf (((symbol-function 'emacsvox-aural-diagnostic-log-event)
+                 (lambda (event &rest fields)
+                   (when (eq event 'eat-output-decision)
+                     (push (plist-get fields :reason) reasons)))))
+        (emacsvox-eat-test--replay
+         40 6
+         (list "first\r\n" '(:wait 100) '(:speech "first")
+               (if waiting "pending\r\n" #'ignore) '(:wait 10)
+               (lambda () (setq reasons nil))
+               #'emacsvox-eat-toggle-interpretation-pause '(:speech "Terminal speech paused")
+               (lambda ()
+                 (should (equal (nreverse reasons)
+                                (if waiting '(automatic-feedback-boundary paused) '(paused)))))
+               '(:wait 300) '(:speech)))))))
+
 (ert-deftest emacsvox-eat-transition-review-during-independent-output ()
   "Inspecting the screen preserves unrelated output that is still arriving."
   (emacsvox-eat-test--replay

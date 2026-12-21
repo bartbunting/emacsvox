@@ -7,6 +7,27 @@
 (require 'ert)
 (require 'emacsvox-terminal-lifecycle)
 
+(ert-deftest emacsvox-eat-lifecycle-interrupt-running-command ()
+  "A retained pane marker cannot turn streaming output back into a pending key."
+  (let ((caller '(:operation launch :streaming t :origin "PRIVATE"))
+        (pane '(:running-prompt "PRIVATE$ ")))
+    (dolist (boundary '(stop review))
+      (dolist (marker '(nil t))
+        (let* ((response (emacsvox-terminal--pending-response caller pane nil marker))
+               (expired (emacsvox-terminal--interruption-expiry boundary response)))
+          (should (eq response 'running))
+          (should (memq 'caller expired))
+          (should-not (memq 'input expired))
+          (should-not (memq 'burst expired))))
+      (dolist (response (list (emacsvox-terminal--pending-response caller pane 'completion t)
+                              (emacsvox-terminal--pending-response '(:operation move) pane nil nil)
+                              (emacsvox-terminal--pending-response (append '(:entry t) caller) pane nil t)
+                              (emacsvox-terminal--pending-response nil '(:rows ("PRIVATE")) nil nil)))
+        (let ((expired (emacsvox-terminal--interruption-expiry boundary response)))
+          (should (memq 'input expired))
+          (should (memq 'burst expired))
+          (should (memq 'block expired)))))))
+
 (ert-deftest emacsvox-eat-lifecycle-child-navigation ()
   "Confirm a child, turn a page and resume either a shell or an input field."
   (dolist (kind '(shell field))

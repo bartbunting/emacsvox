@@ -420,11 +420,10 @@ During a Terminal OVERRIDE ask the reader that detected the launch."
         emacsvox-terminal--profile-caller nil)
   (emacsvox-terminal--activate-profile 'terminal))
 
-(defun emacsvox-terminal--leave-display (old before new outer)
-  "Reconsider input ownership moving from OLD in BEFORE to NEW in OUTER."
-  (let ((prefix emacsvox-terminal--mux-prefix)
-        (prior (plist-get old :mux-control)))
-    (emacsvox-terminal--cancel-terminal-action)
+(defun emacsvox-terminal--leave-display (old before new outer prefix)
+  "Reconsider input ownership moving from OLD in BEFORE to NEW in OUTER.
+Restore PREFIX only if it still belongs to the exposed window."
+  (let ((prior (plist-get old :mux-control)))
     ;; Screen can uncover a caption on the prefix itself.
     (when (and prefix (eq (plist-get prior :kind) 'notice)
                (emacsvox-terminal--mux-prefix-current-p prefix emacsvox-terminal--generation (emacsvox-terminal--window-locations new outer)))

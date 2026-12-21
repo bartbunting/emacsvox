@@ -69,7 +69,7 @@ terminal."
   (interactive)
   (let (paused)
     (with-current-buffer (emacsvox-terminal--control-buffer)
-      (emacsvox-terminal--interrupt-for-pause)
+      (emacsvox-terminal--interrupt-interaction 'pause)
       (setq paused (not emacsvox-terminal--interpretation-paused)
             emacsvox-terminal--interpretation-paused paused)
       (emacsvox-terminal--diagnose-output 'discarded (if paused 'paused 'resumed)))

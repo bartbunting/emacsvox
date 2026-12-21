@@ -332,6 +332,16 @@ PREVIOUS-ID can suppress a repeated reading when review closes."
      ((plist-get change :exit) (plist-put screen :activity-exit t))
      (t screen))))
 
+(defun emacsvox-terminal--expire-activity (group)
+  "Release the application action belonging to GROUP.
+A caller hint has already produced output.  Only an unanswered action
+or an explicit block should prevent speech on the next redraw."
+  (pcase-exhaustive group
+    ('block (emacsvox-terminal--interrupt-activity-action 'force))
+    ('activity (emacsvox-terminal--interrupt-activity-action))
+    ('caller (when emacsvox-terminal--activity-action
+               (emacsvox-terminal--cancel-activity-action)))))
+
 (defun emacsvox-terminal--observe-activity (old new eligible)
   "Return NEW with the recognised activity after OLD.
 ELIGIBLE permits starting an opening announcement. The application
@@ -343,7 +353,8 @@ continues to own its display when automatic feedback is disabled."
          (area (plist-get history :area))
          (prior (plist-get history :prior))
          (operation (plist-get history :operation)))
-    (when (plist-get history :interrupt) (emacsvox-terminal--interrupt-activity-action))
+    (dolist (group (plist-get history :interrupt))
+      (emacsvox-terminal--expire-activity group))
     (let* ((resumed (and (or prior (plist-get old :shell-start))
                          (emacsvox-terminal--resumed-field
                           old new (emacsvox-terminal--field-candidate old new prior operation))))
