@@ -38,7 +38,6 @@
 (eval-when-compile (require 'cl-lib))
 
 ;; The entry point supplies user preferences.
-(defvar emacsvox-eat-prompt-feedback)
 (defvar emacsvox-eat-verbosity)
 (defvar emacsvox-eat-running-output)
 (defvar emacsvox-eat-monitor-background-output)
@@ -184,19 +183,15 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
        :delivery-policy 'replaceable :replacement-key key)))
   t)
 
-(defun emacsvox-terminal--present-main-screen-navigation (diff snapshot)
-  "Present observed terminal editing movement in DIFF and SNAPSHOT."
-  (when-let* ((content
-               (emacsvox-terminal--main-screen-navigation-text diff snapshot)))
-    (emacsvox-terminal--diagnose-output 'presentation-selected 'input-movement)
-    (emacsvox-terminal--submit
-     content
-     (emacsvox-terminal--facts
-      'command-input 'focus-entered 'command-navigation
-      '(:command-input-origin current))
-     'navigation nil 'replaceable
-     (emacsvox-terminal--delivery-key 'main-navigation))
-    t))
+(defun emacsvox-terminal--present-main-screen-navigation (content)
+  "Present CONTENT from confirmed terminal editing movement."
+  (emacsvox-terminal--submit
+   content
+   (emacsvox-terminal--facts
+    'command-input 'focus-entered 'command-navigation
+    '(:command-input-origin current))
+   'navigation nil 'replaceable
+   (emacsvox-terminal--delivery-key 'main-navigation)))
 
 (defun emacsvox-terminal--reset-feedback (boundary)
   "Release review data and its associated speech limits at BOUNDARY."
@@ -233,23 +228,14 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
     t))
 
 (defun emacsvox-terminal--present-likely-focus (focus)
-  "Present non-repeated FOCUS as replaceable terminal navigation."
-  (let ((identity (plist-get focus :identity)))
-    (when (and (emacsvox-terminal--automatic-focus-p focus)
-               identity
-               (emacsvox-terminal--claim-focus identity))
-      (emacsvox-terminal--diagnose-output 'presentation-selected 'focus)
-      (emacsvox-terminal--submit
-       (format
-        (if (eq (plist-get focus :kind) 'highlight)
-            "Highlight: %s"
-          "Terminal row: %s")
-        (plist-get focus :text))
-       (emacsvox-terminal--facts
-        'command-output 'focus-entered 'output-navigation)
-       'navigation nil 'replaceable
-       (emacsvox-terminal--delivery-key 'focus))
-      t)))
+  "Present confirmed FOCUS as replaceable terminal navigation."
+  (emacsvox-terminal--submit
+   (format (if (eq (plist-get focus :kind) 'highlight)
+               "Highlight: %s"
+             "Terminal row: %s")
+           (plist-get focus :text))
+   (emacsvox-terminal--facts 'command-output 'focus-entered 'output-navigation)
+   'navigation nil 'replaceable (emacsvox-terminal--delivery-key 'focus)))
 
 (defun emacsvox-terminal--present-reader-focus (type value entering)
   "Read VALUE of TYPE rows or selection, orienting on ENTERING."
@@ -265,39 +251,14 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
       (emacsvox-terminal--submit text (emacsvox-terminal--facts 'command-output 'focus-entered 'output-navigation)
                     'navigation nil 'replaceable (emacsvox-terminal--delivery-key 'focus)))))
 
-(defun emacsvox-terminal--present-reader-results (results entering)
-  "Present confirmed RESULTS in order, using the first for orientation on ENTERING.
-Output and prompts use the same delivery and preferences as shell replies."
-  (dolist (result results)
-    (pcase-let ((`(,type ,reason ,value) result))
-      (cond
-       ((eq type 'prompt) (emacsvox-terminal--present-ready-prompt value))
-       ((eq type 'line)
-        (emacsvox-terminal--diagnose-output 'presentation-selected reason)
-        (emacsvox-terminal--present-scroll-line value))
-       ((eq emacsvox-eat-verbosity 'terse))
-       ((eq type 'output)
-        (when-let* ((content (emacsvox-terminal--command-output value)))
-          (emacsvox-terminal--diagnose-output 'presentation-selected reason)
-          (emacsvox-terminal--present-command-output content nil)))
-       ((memq type '(rows selection))
-        (emacsvox-terminal--diagnose-output 'presentation-selected reason)
-        (emacsvox-terminal--present-reader-focus type value entering)))
-      (setq entering nil))))
-
 (defun emacsvox-terminal--present-ready-prompt (text)
-  "Present identified prompt TEXT according to the buffer's prompt preference."
+  "Present the selected ready TEXT or the ready cue when TEXT is nil."
   (let ((facts (emacsvox-terminal--facts 'command-prompt 'command-prompt-ready)))
-    (pcase emacsvox-eat-prompt-feedback
-      ('silent (emacsvox-terminal--diagnose-output 'retained 'prompt-silent))
-      ('text (unless (string-empty-p text)
-               (emacsvox-terminal--diagnose-output 'presentation-selected 'prompt-text)
-               (emacsvox-terminal--submit text facts 'continuous)))
-      ('earcon
-       (emacsvox-terminal--diagnose-output 'presentation-selected 'prompt-cue)
-       (emacsvox-aural-submit-actions
-        :facts facts :module 'eat :occasion 'continuous :lane 'main
-        :compatibility-actions (list (emacsvox-aural-compatibility-icon 'item)))))))
+    (if text
+        (emacsvox-terminal--submit text facts 'continuous)
+      (emacsvox-aural-submit-actions
+       :facts facts :module 'eat :occasion 'continuous :lane 'main
+       :compatibility-actions (list (emacsvox-aural-compatibility-icon 'item))))))
 
 (defun emacsvox-terminal--final-status-p (text)
   "Return non-nil when status TEXT describes completion or failure."

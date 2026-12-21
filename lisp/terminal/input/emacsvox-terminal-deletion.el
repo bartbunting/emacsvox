@@ -260,13 +260,13 @@ padding and a known outer status row.  Require other rows to match."
              '(:command-input-origin current :edit-operation deletion))
      'edit nil 'replaceable (emacsvox-terminal--delivery-key 'deletion))))
 
-(defun emacsvox-terminal--present-observed-deletion (intent snapshot)
-  "Present INTENT from SNAPSHOT and return non-nil if this handled the update."
+(defun emacsvox-terminal--deletion-response (intent snapshot)
+  "Resolve INTENT against SNAPSHOT, falling through on an unconfirmed edit."
   (let ((text (emacsvox-terminal--observed-deleted-text intent snapshot)))
     (emacsvox-terminal--cancel-deletion)
-    (when (or text (emacsvox-terminal--deletion-cue-allowed-p intent))
-      (if text (emacsvox-terminal--present-removed-text text intent) (emacsvox-terminal--present-deletion-cue))
-      t)))
+    (cond
+     (text (list 'removed 'deletion (cons text intent)))
+     ((emacsvox-terminal--deletion-cue-allowed-p intent) '(deletion-cue deletion)))))
 
 (provide 'emacsvox-terminal-deletion)
 ;;; emacsvox-terminal-deletion.el ends here

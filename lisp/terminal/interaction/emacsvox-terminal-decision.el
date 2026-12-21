@@ -30,13 +30,16 @@
 
 ;; Resolve each settled change once.  A control or profile can claim an
 ;; update before ordinary editing, screen output and the ready prompt.
+;; Pass the chosen kind, fixed reason and optional value to the speech
+;; layer. Resolve later responses only after applying the earlier ones.
 
 ;;; Code:
 
-(require 'emacsvox-terminal-interaction)
+(require 'emacsvox-terminal-delivery)
 (eval-when-compile (require 'cl-lib))
 (defvar emacsvox-eat-autospeak)
 (defvar emacsvox-eat-verbosity)
+(defvar emacsvox-eat-prompt-feedback)
 
 (defvar emacsvox-terminal--automatic-feedback-allowed-p t
   "Dynamically bound eligibility of automatic feedback in a finished burst.")
@@ -71,8 +74,8 @@ commit the answer boundary before allowing further shell output."
         (emacsvox-terminal--expect-shell-reply emacsvox-terminal--screen-snapshot)
         (emacsvox-terminal--record-question (emacsvox-terminal--question-text screen question))))))
 
-(defun emacsvox-terminal--ordinary-output (diff snapshot)
-  "Present ordinary output in DIFF and return live progress from SNAPSHOT.
+(defun emacsvox-terminal--ordinary-response (diff snapshot)
+  "Return (METER . RESPONSE) for ordinary output in DIFF at SNAPSHOT.
 Keep every completed line, including lines above a changing meter."
   (let* ((eligible (and emacsvox-eat-autospeak emacsvox-terminal--automatic-feedback-allowed-p))
          (fresh (not (or emacsvox-terminal--interrupted-row (plist-get diff :prompt-output))))
@@ -87,62 +90,74 @@ Keep every completed line, including lines above a changing meter."
         (cond ((equal output tail) (setq output nil))
               ((string-suffix-p (concat "\n" tail) output)
                (setq output (string-remove-suffix (concat "\n" tail) output))))))
-    (cond
-     ((not emacsvox-eat-autospeak)
-      (emacsvox-terminal--diagnose-output 'retained 'autospeak-off))
-     ((not eligible)
-      (emacsvox-terminal--diagnose-output 'retained 'burst-ineligible))
-     ((eq emacsvox-eat-verbosity 'terse)
-      (emacsvox-terminal--diagnose-output 'retained 'terse))
-     ((and status (not meter) (or (not output) (plist-get diff :unfinished-output-only)))
-      (emacsvox-terminal--diagnose-output 'presentation-selected 'status)
-      (emacsvox-terminal--present-status status))
-     (output
-      (emacsvox-terminal--diagnose-output 'presentation-selected 'collected-output)
-      (emacsvox-terminal--present-command-output output (plist-get diff :running-output)))
-     ((when-let* (((not (plist-get diff :output-observed)))
-                  (rows (emacsvox-terminal--complete-output-rows diff snapshot)))
-        (emacsvox-terminal--diagnose-output 'presentation-selected 'screen-output)
-        (emacsvox-terminal--present-output-rows rows)
-        t))
-     (t (emacsvox-terminal--diagnose-output 'retained 'no-ordinary-output)))
-    meter))
+    (cons
+     meter
+     (cond
+      ((not emacsvox-eat-autospeak) '(retained autospeak-off))
+      ((not eligible) '(retained burst-ineligible))
+      ((eq emacsvox-eat-verbosity 'terse) '(retained terse))
+      ((and status (not meter) (or (not output) (plist-get diff :unfinished-output-only)))
+       (list 'status 'status status))
+      (output
+       (list 'command 'collected-output (cons output (plist-get diff :running-output))))
+      ((and (not (plist-get diff :output-observed))
+            (when-let* ((rows (emacsvox-terminal--complete-output-rows diff snapshot)))
+              (list 'screen 'screen-output rows))))
+      (t '(retained no-ordinary-output))))))
 
-(defun emacsvox-terminal--screen-quiesced (diff snapshot)
-  "Present DIFF ending at SNAPSHOT and return any visible progress report."
-  (let (progress)
+(defun emacsvox-terminal--prompt-response (text)
+  "Choose the ready announcement for TEXT once, including explicit silence."
+  (pcase emacsvox-eat-prompt-feedback
+    ('silent '(retained prompt-silent))
+    ('text (unless (string-empty-p text) (list 'prompt 'prompt-text text)))
+    ('earcon '(prompt prompt-cue))))
+
+(defun emacsvox-terminal--reader-response (result entering)
+  "Choose feedback for one reader RESULT, orienting on ENTERING."
+  (pcase-let ((`(,type ,reason ,value) result))
     (cond
-     ((when-let* ((states
-                   (emacsvox-terminal--alternate-screen-transitions
-                    diff snapshot)))
-        (emacsvox-terminal--cancel-completion 'reset)
-        (emacsvox-terminal--cancel-deletion)
-        (emacsvox-terminal--take-input-echo)
-        (emacsvox-terminal--reset-feedback 'screen)
-        (emacsvox-terminal--retain-screen-change diff snapshot)
-        (when (and emacsvox-eat-autospeak (not emacsvox-terminal--interaction-interrupted)
-                   emacsvox-terminal--automatic-feedback-allowed-p
-                   (not (emacsvox-terminal--prefer-opening-result-p states diff snapshot)))
-          (emacsvox-terminal--diagnose-output 'presentation-selected 'screen-transition)
-          (if-let* ((exit (plist-get diff :mux-exit)))
-              (emacsvox-terminal--submit
-               (car exit) (emacsvox-terminal--facts 'command-interaction 'operation-completed)
-               'state-change (cadr exit))
-            (emacsvox-terminal--present-alternate-screen-transitions states)))
-        t))
+     ((eq type 'prompt) (emacsvox-terminal--prompt-response value))
+     ((eq type 'line) result)
+     ((eq emacsvox-eat-verbosity 'terse) nil)
+     ((eq type 'output)
+      (when-let* ((content (emacsvox-terminal--command-output value)))
+        (list 'command reason (cons content nil))))
+     ((memq type '(rows selection))
+      (list type reason (cons value entering))))))
+
+(defun emacsvox-terminal--transition-response (states diff snapshot)
+  "Resolve alternate screen STATES in DIFF at SNAPSHOT before an opening result."
+  (emacsvox-terminal--cancel-completion 'reset)
+  (emacsvox-terminal--cancel-deletion)
+  (emacsvox-terminal--take-input-echo)
+  (emacsvox-terminal--reset-feedback 'screen)
+  (emacsvox-terminal--retain-screen-change diff snapshot)
+  (when (and emacsvox-eat-autospeak (not emacsvox-terminal--interaction-interrupted)
+             emacsvox-terminal--automatic-feedback-allowed-p
+             (not (emacsvox-terminal--prefer-opening-result-p states diff snapshot)))
+    (if-let* ((exit (plist-get diff :mux-exit)))
+        (list 'exit 'screen-transition exit)
+      (list 'transition 'screen-transition states))))
+
+(defun emacsvox-terminal--screen-response (diff snapshot)
+  "Choose the first confirmed response to DIFF at SNAPSHOT.
+Return nil if ordinary output still needs consideration. A silent
+owner claims the change without allowing another reader to repeat it."
+  (let ((automatic (and emacsvox-eat-autospeak emacsvox-terminal--automatic-feedback-allowed-p)))
+    (cond
+     ((when-let* ((states (emacsvox-terminal--alternate-screen-transitions diff snapshot)))
+        (or (emacsvox-terminal--transition-response states diff snapshot) '(silent))))
      ((or (plist-get snapshot :activity) (plist-get snapshot :activity-exit)
           (plist-get diff :reader))
       (emacsvox-terminal--retain-screen-change diff snapshot)
-      (when-let* ((emacsvox-eat-autospeak) (emacsvox-terminal--automatic-feedback-allowed-p)
-                  ((not (eq emacsvox-eat-verbosity 'terse)))
-                  ((plist-get (plist-get diff :reader) :with-reply))
-                  (text (plist-get diff :collected-output)))
-        (emacsvox-terminal--present-command-output text nil)))
+      (if-let* ((automatic) ((not (eq emacsvox-eat-verbosity 'terse)))
+                ((plist-get (plist-get diff :reader) :with-reply))
+                (text (plist-get diff :collected-output)))
+          (list 'command nil (cons text nil))
+        '(silent)))
      ((when-let* ((deletion (plist-get diff :deletion)))
-        (emacsvox-terminal--present-observed-deletion deletion snapshot))
-      (emacsvox-terminal--diagnose-output 'presentation-selected 'deletion)
-      (emacsvox-terminal--retain-screen-change diff snapshot))
-     ((emacsvox-terminal--finish-completion snapshot))
+        (emacsvox-terminal--deletion-response deletion snapshot)))
+     ((emacsvox-terminal--completion-response snapshot))
      ;; A question or status can include text drawn while away. Use only
      ;; the collected continuation until the program replaces that row.
      ((when-let* (((not (emacsvox-terminal--paste-input-p)))
@@ -152,42 +167,43 @@ Keep every completed line, including lines above a changing meter."
                                      (or (emacsvox-terminal--question-input-feedback diff snapshot)
                                          (emacsvox-terminal--shell-question diff snapshot))))))
         (emacsvox-terminal--retain-screen-change diff snapshot)
-        (when (and emacsvox-eat-autospeak
-                   emacsvox-terminal--automatic-feedback-allowed-p)
-          (if (eq question 'earlier-menu)
-              (emacsvox-terminal--diagnose-output 'retained 'automatic-feedback-boundary)
-            (emacsvox-terminal--diagnose-output 'presentation-selected 'question)
-            (emacsvox-terminal--present-question question diff snapshot)))
-        t))
+        (cond ((not automatic) '(silent))
+              ((eq question 'earlier-menu) '(retained automatic-feedback-boundary))
+              (t (list 'question 'question question)))))
      ((when-let* ((focus (plist-get diff :likely-focus)))
         (emacsvox-terminal--retain-screen-change diff snapshot)
-        (emacsvox-terminal--present-likely-focus focus)
-        t))
+        (if-let* (((emacsvox-terminal--automatic-focus-p focus))
+                  (identity (plist-get focus :identity))
+                  ((emacsvox-terminal--claim-focus identity)))
+            (list 'focus 'focus focus)
+          '(silent))))
      ((when-let* ((row (emacsvox-terminal--arrow-scroll-row diff snapshot)))
-        (emacsvox-terminal--present-scroll-line row))
-      (emacsvox-terminal--diagnose-output 'presentation-selected 'scroll)
-      (emacsvox-terminal--retain-screen-change diff snapshot))
-     ((emacsvox-terminal--main-screen-navigation-text diff snapshot)
-      (emacsvox-terminal--retain-screen-change diff snapshot)
-      (emacsvox-terminal--present-main-screen-navigation diff snapshot)
-      t)
+        (list 'scroll 'scroll row)))
+     ((when-let* ((text (emacsvox-terminal--main-screen-navigation-text diff snapshot)))
+        (emacsvox-terminal--retain-screen-change diff snapshot)
+        (list 'movement 'input-movement text)))
      ((emacsvox-terminal--completion-current-p)
-      ;; Candidate/help output can pause on a completed row before the peer
-      ;; redraws its input.  Retain that partial screen without letting the
-      ;; ordinary output path announce it and then repeat it at completion.
+      ;; The candidate list can pause before the input is redrawn.
       (emacsvox-terminal--retain-screen-change diff snapshot)
-      (emacsvox-terminal--diagnose-output 'retained 'completion-pending))
-     (t
+      '(retained completion-pending)))))
+
+(defun emacsvox-terminal--screen-quiesced (diff snapshot)
+  "Deliver the chosen responses to DIFF at SNAPSHOT and return live progress."
+  (let ((response (emacsvox-terminal--screen-response diff snapshot))
+        progress)
+    (unless response
       (emacsvox-terminal--retain-screen-change diff snapshot)
-      (setq progress (emacsvox-terminal--ordinary-output diff snapshot))))
+      (let ((ordinary (emacsvox-terminal--ordinary-response diff snapshot)))
+        (setq progress (car ordinary) response (cdr ordinary))))
+    (emacsvox-terminal--deliver-response response diff snapshot)
     (when (and emacsvox-eat-autospeak emacsvox-terminal--automatic-feedback-allowed-p)
-      (emacsvox-terminal--present-reader-results
-       (plist-get (plist-get diff :reader) :results) (plist-get diff :alternate-screen-changed))
+      (let ((entering (plist-get diff :alternate-screen-changed)))
+        (dolist (item (plist-get (plist-get diff :reader) :results))
+          (emacsvox-terminal--deliver-response (emacsvox-terminal--reader-response item entering))
+          (setq entering nil)))
       (when-let* ((text (plist-get diff :activity-output)))
-        (emacsvox-terminal--diagnose-output 'presentation-selected 'collected-output)
-        (emacsvox-terminal--submit text (emacsvox-terminal--facts 'command-output 'command-output-received) 'continuous))
-      (emacsvox-terminal--present-metadata-change diff snapshot)
-      (emacsvox-terminal--present-prompt-status diff))
+        (emacsvox-terminal--deliver-response (list 'reply 'collected-output text)))
+      (emacsvox-terminal--deliver-response '(metadata) diff snapshot))
     ;; A reserved meter can move down as the shell prints more lines.
     ;; Retire the old row only after looking for its replacement.
     (unless progress (emacsvox-terminal--check-meter (plist-get snapshot :rows)))
@@ -230,9 +246,9 @@ An activity can own a launch but yield an ordinary reply on the same redraw."
     ;; reading until the output reader has excluded that row from speech.
     (when prompt (emacsvox-terminal--returned-to-shell))
     (when (and prompt emacsvox-eat-autospeak emacsvox-terminal--automatic-feedback-allowed-p)
-      (emacsvox-terminal--present-ready-prompt prompt))))
+      (emacsvox-terminal--deliver-response (emacsvox-terminal--prompt-response prompt)))))
 
-(defun emacsvox-terminal--settle-position (window-origin profile-origin snapshot diff mux-request)
+(defun emacsvox-terminal--position-response (window-origin profile-origin snapshot diff mux-request)
   "Orient the listener in SNAPSHOT after a move from WINDOW-ORIGIN.
 Use PROFILE-ORIGIN for a reader change and compare DIFF with MUX-REQUEST."
   ;; Only orient the listener.  A redraw of the destination
@@ -242,16 +258,11 @@ Use PROFILE-ORIGIN for a reader change and compare DIFF with MUX-REQUEST."
               (change (emacsvox-terminal--mux-feedback
                        window-origin snapshot emacsvox-terminal--outer-screen
                        (plist-get diff :unchanged) mux-request emacsvox-terminal--update-serial)))
-    (emacsvox-terminal--diagnose-output 'presentation-selected (car change))
     (emacsvox-terminal--keep-opening-hint mux-request (car change))
-    (if (characterp (cadr change))
-        (progn
-          (when (nth 2 change) (emacsvox-icon (nth 2 change)))
-          (emacsvox-speak-this-char (cadr change)))
-      (emacsvox-terminal--submit
-       (emacsvox-terminal--position-text change profile-origin snapshot)
-       (emacsvox-terminal--facts 'command-output 'focus-entered 'output-navigation)
-       'navigation (nth 2 change) 'replaceable (emacsvox-terminal--delivery-key 'focus)))))
+    (list 'position (car change)
+          (list (if (characterp (cadr change)) (cadr change)
+                  (emacsvox-terminal--position-text change profile-origin snapshot))
+                (nth 2 change)))))
 
 (defun emacsvox-terminal--settled-movement (baseline snapshot diff navigation deletion)
   "Add confirmed NAVIGATION and DELETION from BASELINE to SNAPSHOT to DIFF."
@@ -275,8 +286,8 @@ Use PROFILE-ORIGIN for a reader change and compare DIFF with MUX-REQUEST."
     (setq diff (plist-put diff :deletion deletion)))
   diff)
 
-(defun emacsvox-terminal--settle-profile (baseline snapshot diff prompt live entering)
-  "Apply the active profile to the DIFF from BASELINE to SNAPSHOT.
+(defun emacsvox-terminal--profile-responses (baseline snapshot diff prompt live entering)
+  "Choose profile responses to the DIFF from BASELINE to SNAPSHOT.
 PROMPT can confirm an exit.  LIVE permits speech.  ENTERING marks a
 new profile with no delivered key yet."
   (let ((automatic (and live emacsvox-eat-autospeak emacsvox-terminal--automatic-feedback-allowed-p)))
@@ -289,20 +300,19 @@ new profile with no delivered key yet."
                (detail (or question (emacsvox-terminal--profile-call :opening snapshot)))
                (name (plist-get (emacsvox-terminal--profile-reader) :name)))
           (when question (emacsvox-terminal--retain-status question))
-          (emacsvox-terminal--diagnose-output 'presentation-selected 'editor)
-          (emacsvox-terminal--submit (if detail (concat name ". " detail) name)
-                   (emacsvox-terminal--facts 'command-interaction 'state-changed)
-                   'state-change (if question 'ask-short-question 'open-object)))))
-     ((or emacsvox-terminal--profile-suspended emacsvox-terminal--interaction-interrupted))
+          (list (list 'profile 'editor
+                      (list (if detail (concat name ". " detail) name)
+                            (if question 'ask-short-question 'open-object)))))))
+     ((or emacsvox-terminal--profile-suspended emacsvox-terminal--interaction-interrupted) nil)
      ((and live (emacsvox-terminal--profile-returned-p snapshot prompt))
       (emacsvox-terminal--leave-application)
       (when (or (plist-get diff :user-input) automatic)
-        (emacsvox-terminal--submit "Terminal profile" (emacsvox-terminal--facts 'command-interaction 'state-changed)
-                 'state-change))
-      (when (and prompt automatic) (emacsvox-terminal--present-ready-prompt prompt)))
+        (cons '(profile nil ("Terminal profile"))
+              (when (and prompt automatic)
+                (list (emacsvox-terminal--prompt-response prompt))))))
      (t
       (when-let* ((result (emacsvox-terminal--profile-call :resolve baseline snapshot diff automatic)))
-        (emacsvox-terminal--profile-call :present result snapshot diff))))))
+        (list (list 'editor nil result)))))))
 
 (defun emacsvox-terminal--settle-update (burst)
   "Select a response to BURST and return any visible progress report.
@@ -336,20 +346,23 @@ recorded live position instead of consulting the deleted cursor."
       (let ((live (if terminal-exiting-p (plist-get burst :live) (emacsvox-terminal--following-live-p))))
         (cond
          ((and live window-origin (not terminal-exiting-p) (not alternate-screen-transitions))
-          (emacsvox-terminal--settle-position window-origin profile-origin snapshot diff mux-request)
+          (emacsvox-terminal--deliver-response
+           (emacsvox-terminal--position-response window-origin profile-origin snapshot diff mux-request))
           nil)
          ((and (emacsvox-terminal--profile-reader)
                (or profile-origin (null alternate-screen-transitions)
                    (not (plist-get snapshot :alternate-screen))
                    (plist-get (emacsvox-terminal--profile-evidence) :resuming)))
-          (emacsvox-terminal--settle-profile baseline snapshot diff prompt live
-                           (and live (eq profile-origin 'terminal)
-                                (not (plist-get (emacsvox-terminal--profile-evidence) :input))))
+          (let ((entering (and live (eq profile-origin 'terminal)
+                               (not (plist-get (emacsvox-terminal--profile-evidence) :input)))))
+            (dolist (response (emacsvox-terminal--profile-responses
+                               baseline snapshot diff prompt live entering))
+              (emacsvox-terminal--deliver-response response diff snapshot)))
           nil)
          (live (emacsvox-terminal--settle-terminal snapshot diff prompt))
          (t
           (emacsvox-terminal--retain-screen-change diff snapshot)
-          (emacsvox-terminal--diagnose-output 'retained 'reviewing-scrollback)
+          (emacsvox-terminal--deliver-response '(retained reviewing-scrollback))
           nil))))))
 
 (provide 'emacsvox-terminal-decision)

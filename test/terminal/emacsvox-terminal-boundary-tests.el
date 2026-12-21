@@ -371,6 +371,12 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
                       (or (memq (car form) '(run-at-time run-with-timer run-with-idle-timer))
                           (and (memq (car form) '(current-time float-time)) (null (cdr form)))))
              (ert-fail (list library 'uses-live-clock (car form))))
+           (when (and (eq library 'emacsvox-terminal-decision) (symbolp (car form))
+                      (or (memq (car form) '(emacsvox-terminal--submit emacsvox-terminal--diagnose-output
+                                              emacsvox-icon emacsvox-speak-this-char))
+                          (string-prefix-p "emacsvox-terminal--present-" (symbol-name (car form)))
+                          (string-prefix-p "emacsvox-aural-" (symbol-name (car form)))))
+             (ert-fail (list library 'bypasses-delivery (car form))))
            (when (and (memq library observers) (symbolp (car form))
                       (string-prefix-p "eat-term-" (symbol-name (car form))))
              (ert-fail (list library 'calls-live-terminal (car form))))

@@ -44,8 +44,12 @@
     ('editor "Editor feedback selected for speech")
     ('activity-unconfirmed "Change unconfirmed at the deadline")
     ('completion "Completion selected for speech")
+    ('completion-pending "Waiting for completion to finish")
+    ('autospeak-off "Foreground output is off")
+    ('terse "Terse output")
     ('editing-window-unconfirmed "Automatic editing needs a recognised window")
     ('alternate-editing-off "Alternate editing is off")
+    ('alternate-output-off "Alternate output is off")
     ('typing "Typing echo selected")
     ('input-movement "Input movement selected for speech")
     ('focus "Focus change selected for speech")
@@ -90,10 +94,10 @@
     ('cursor-unknown "Cursor visibility unknown. Automatic reading suspended")
     ('protection-unknown "Input protection unknown. Automatic reading suspended")
     ('redraw-unknown "Redraw completion unknown. Automatic reading suspended")
-    (_ (emacsvox-terminal--explain-interaction))))
+    (_ (emacsvox-terminal--explain-interaction emacsvox-terminal--last-decision))))
 
-(defun emacsvox-terminal--explain-interaction ()
-  "Describe the retained profile, layout, activity and speech decision.
+(defun emacsvox-terminal--explain-interaction (reason)
+  "Describe the retained profile, layout, activity and speech REASON.
 Use fixed descriptions and visible window numbers.  Omit titles,
 session names and application text."
   (let* ((screen emacsvox-terminal--screen-snapshot)
@@ -128,7 +132,7 @@ session names and application text."
            ((plist-get (plist-get screen :reader-field) :label))
            ((and area (or (emacsvox-terminal--alternate-prompt screen)
                           (emacsvox-terminal--shell-editing-row-p screen))) "Shell")
-           ((eq emacsvox-terminal--last-decision 'question) "Question")
+           ((eq reason 'question) "Question")
            ((not alternate) "Terminal output")
            (t "Interaction uncertain")))
          (why
@@ -138,34 +142,35 @@ session names and application text."
             "Active area unavailable")
            ;; Input and requested navigation can speak independently of
            ;; foreground output, verbosity and the alternate output choice.
-           ((memq emacsvox-terminal--last-decision
+           ((memq reason
                   '(typing input-movement deletion completion focus scroll
                     program-progress program-wait program-result
                     editing-window-unconfirmed alternate-editing-off))
-            (emacsvox-terminal--decision-description emacsvox-terminal--last-decision))
-           ((not emacsvox-eat-autospeak) "Foreground output is off")
+            (emacsvox-terminal--decision-description reason))
+           ((not emacsvox-eat-autospeak) (emacsvox-terminal--decision-description 'autospeak-off))
            (pending)
            (emacsvox-terminal--completion-snapshot "Review interrupted a pending completion")
            ((and emacsvox-terminal--activity-action (not (eq (plist-get emacsvox-terminal--activity-action :operation) 'launch)))
             "Review interrupted a pending change")
            ;; A failed opening can leave no application identity. Explain
            ;; the expired action before considering the fallback policy.
-           ((emacsvox-terminal--expired-reason-p emacsvox-terminal--last-decision)
-            (emacsvox-terminal--decision-description emacsvox-terminal--last-decision))
+           ((emacsvox-terminal--expired-reason-p reason)
+            (emacsvox-terminal--decision-description reason))
            (control
             (if emacsvox-terminal--alternate-screen-output
-                (emacsvox-terminal--decision-description emacsvox-terminal--last-decision)
-              "Alternate output is off"))
+                (emacsvox-terminal--decision-description reason)
+              (emacsvox-terminal--decision-description 'alternate-output-off)))
            ((and alternate (not profile) (not direct)
                  (not (emacsvox-terminal--alternate-feedback-p emacsvox-terminal--alternate-screen-output area)))
             (if (eq emacsvox-terminal--alternate-screen-output 'automatic)
-                "Automatic output needs a recognised window" "Alternate output is off"))
+                "Automatic output needs a recognised window"
+              (emacsvox-terminal--decision-description 'alternate-output-off)))
            ((and (eq emacsvox-eat-verbosity 'terse) (not profile)
-                 (not (memq emacsvox-terminal--last-decision '(prompt-cue prompt-text prompt-silent)))
-                 (not (emacsvox-terminal--mux-position-p emacsvox-terminal--last-decision 'include-notices)))
-            "Terse output")
+                 (not (memq reason '(prompt-cue prompt-text prompt-silent)))
+                 (not (emacsvox-terminal--mux-position-p reason 'include-notices)))
+            (emacsvox-terminal--decision-description 'terse))
            ((plist-get activity :incomplete) "Incomplete display held for review")
-           (t (emacsvox-terminal--decision-description emacsvox-terminal--last-decision)))))
+           (t (emacsvox-terminal--decision-description reason)))))
     (string-join (list (concat (or (plist-get profile :name) "Terminal") " profile")
                        place kind why)
                  ". ")))

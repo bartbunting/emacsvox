@@ -328,6 +328,7 @@ terminal/readers/editors/emacsvox-terminal-vim-display.elc \
 terminal/readers/editors/emacsvox-terminal-vim.elc \
 terminal/readers/editors/emacsvox-terminal-editor.elc \
 terminal/interaction/emacsvox-terminal-interaction.elc \
+terminal/speech/emacsvox-terminal-delivery.elc \
 terminal/interaction/emacsvox-terminal-decision.elc \
 terminal/core/emacsvox-terminal-scheduler.elc \
 terminal/core/emacsvox-terminal-transition.elc \
@@ -651,7 +652,8 @@ terminal/readers/editors/emacsvox-terminal-editor-text.elc
 terminal/interaction/emacsvox-terminal-interaction.elc: terminal/mux/emacsvox-terminal-mux.elc \
 terminal/interaction/emacsvox-terminal-activity.elc terminal/input/emacsvox-terminal-completion.elc \
 terminal/input/emacsvox-terminal-deletion.elc
-terminal/interaction/emacsvox-terminal-decision.elc: terminal/interaction/emacsvox-terminal-interaction.elc
+terminal/speech/emacsvox-terminal-delivery.elc: terminal/interaction/emacsvox-terminal-interaction.elc
+terminal/interaction/emacsvox-terminal-decision.elc: terminal/speech/emacsvox-terminal-delivery.elc
 terminal/core/emacsvox-terminal-scheduler.elc: terminal/interaction/emacsvox-terminal-decision.elc
 terminal/core/emacsvox-terminal-transition.elc: terminal/core/emacsvox-terminal-scheduler.elc
 terminal/emacsvox-terminal-commands.elc: terminal/emacsvox-terminal-settings.elc \

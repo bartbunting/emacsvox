@@ -410,7 +410,7 @@ through its input row remains as a prefix after scroll alignment, and
       (emacsvox-terminal--submit content '(:role candidate :events (operation-completed))
                'state-change))))
 
-(defun emacsvox-terminal--finish-completion (snapshot)
+(defun emacsvox-terminal--completion-response (snapshot)
   "Resolve an inline extension or candidate list shown in SNAPSHOT.
 Keep a candidate list for a second Tab at this prompt."
   (let* ((inline (emacsvox-terminal--pending-inline-completion snapshot))
@@ -418,15 +418,13 @@ Keep a candidate list for a second Tab at this prompt."
     (when completion
       (emacsvox-terminal--retain-screen-change (plist-get completion :diff) snapshot)
       (emacsvox-terminal--cancel-completion)
-      (emacsvox-terminal--diagnose-output 'presentation-selected 'completion)
       (if inline
           (progn
             (setq emacsvox-terminal--last-completion-output nil)
-            (emacsvox-terminal--present-inline-completion (plist-get inline :text)))
+            (list 'inline 'completion (plist-get inline :text)))
         (setq emacsvox-terminal--last-completion-output
               (plist-put completion :repeated (emacsvox-terminal--completion-repeated-p completion)))
-        (emacsvox-terminal--present-completion-output emacsvox-terminal--last-completion-output))
-      t)))
+        (list 'candidates 'completion emacsvox-terminal--last-completion-output)))))
 
 (provide 'emacsvox-terminal-completion)
 ;;; emacsvox-terminal-completion.el ends here
