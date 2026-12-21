@@ -181,22 +181,11 @@
       '((icon close-object) speak-mode-line)))))
 
 (defconst emacsvox-test--ibuffer-mark-operation-after-targets
-  '(ibuffer-mark-forward
-    ibuffer-mark-for-delete ibuffer-mark-for-delete-backwards
-    ibuffer-unmark-forward ibuffer-unmark-backward ibuffer-unmark-all
-    ibuffer-toggle-marks
-    ibuffer-do-shell-command-pipe-replace
+  '(ibuffer-do-shell-command-pipe-replace
     ibuffer-do-shell-command-pipe ibuffer-do-shell-command-file
     ibuffer-do-rename-uniquely ibuffer-do-replace-regexp
-    ibuffer-do-kill-lines ibuffer-copy-filename-as-kill
-    ibuffer-mark-by-name-regexp ibuffer-mark-by-mode-regexp
-    ibuffer-mark-by-file-name-regexp ibuffer-mark-by-mode
-    ibuffer-mark-modified-buffers ibuffer-mark-unsaved-buffers
-    ibuffer-mark-dissociated-buffers ibuffer-mark-help-buffers
-    ibuffer-mark-compressed-file-buffers ibuffer-mark-old-buffers
-    ibuffer-mark-special-buffers ibuffer-mark-read-only-buffers
-    ibuffer-mark-dired-buffers)
-  "Ibuffer marking and buffer operations with direct after advice.")
+    ibuffer-do-kill-lines ibuffer-copy-filename-as-kill)
+  "Ibuffer operations with direct after advice.")
 
 (ert-deftest emacsvox-ibuffer-mark-operation-advice-is-directly-registered ()
   "Ibuffer marking and operation advice uses native advice directly."
@@ -208,17 +197,14 @@
       (should (advice-member-p function target)))))
 
 (ert-deftest emacsvox-ibuffer-mark-feedback-is-target-aware ()
-  "Only the matching interactive mark command cues and speaks."
-  (let ((ems--interactive-fn-name 'ibuffer-unmark-forward)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-ibuffer--present-row)
-               (lambda (&rest args) (push args events))))
-      (emacsvox--advice-ibuffer-mark-forward-after)
-      (emacsvox--advice-ibuffer-unmark-forward-after))
-    (should
-     (equal
-      (nreverse events)
-      '((deselect-object))))))
+  "A programmatic mark still runs without speech."
+  (dolist (target '(ibuffer-mark-forward ibuffer-mark-for-delete ibuffer-unmark-all-marks
+                    ibuffer-toggle-marks ibuffer-mark-modified-buffers))
+    (should (advice-member-p #'emacsvox-ibuffer--mark target)))
+  (let ((ems--interactive-fn-name 'ibuffer-update))
+    (cl-letf (((symbol-function 'emacsvox-ibuffer--report-marks)
+               (lambda (&rest _) (ert-fail "Unexpected mark feedback"))))
+      (should (eq 'done (emacsvox-ibuffer--mark #'identity 'done))))))
 
 (ert-deftest emacsvox-ibuffer-operation-feedback-is-target-aware ()
   "Only the matching interactive buffer operation emits its cue."
@@ -521,6 +507,61 @@
                 (setq-local header-line-format (list (propertize "Oranges" 'secret t))))
               (when (get-buffer list-name) (kill-buffer list-name)))))))))
 
+(ert-deftest emacsvox-ibuffer-graphical-mark-results-and-destinations ()
+  "Read actual mark changes once, including a wrap, a mixed toggle and U."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let* ((names '("Mark Test Apples" "Mark Test Blue" "Mark Test Gold" "Mark Test Red"))
+           (buffers (mapcar #'generate-new-buffer names))
+           (menu (generate-new-buffer-name "*Test Ibuffer*"))
+           (ibuffer-default-sorting-mode 'alphabetic)
+           (case-fold-search t))
+      (unwind-protect
+          (progn
+            (with-current-buffer (car buffers)
+              (setq-local header-line-format (list (propertize "Apples" 'secret t))))
+            (ibuffer nil menu '((name . "^Mark Test ")) nil nil nil '((mark " " name)))
+            (setq-local emacsvox-speak-messages t)
+            (emacsvox-test--ibuffer-row (car buffers))
+            (cl-labels
+                ((run (key icon &optional count)
+                   (let* ((out (emacsvox-test--command-output (key-binding (kbd key)) count))
+                          (wire (car out)))
+                     (when icon
+                       (should (= 1 (1- (length (split-string wire (concat "/" icon "\\.")))))))
+                     (should (= (if icon 1 0)
+                                (1- (length (split-string
+                                             wire "/\\(mark\\|deselect\\|modified\\)-object\\.")))))
+                     (dolist (text (list wire (nth 2 out) (nth 3 out)))
+                       (should-not (string-search "Apples" text)))
+                     wire)))
+              (should (string-empty-p (run "m" nil 0)))
+              (let ((wire (run "m" "mark-object")))
+                (should (< (string-match "Marked Mark Test hidden password" wire)
+                           (string-match "Mark Test Blue" wire))))
+              (let ((wire (run "d" "mark-object")))
+                (should (< (string-match "Marked for deletion Mark Test Blue" wire)
+                           (string-match "Mark Test Gold" wire))))
+              (should (string-search "Mark Test Red" (run "u" nil)))
+              (let ((wire (run "t" "modified-object")))
+                (should (string-search "2 marked" wire))
+                (should (string-search "1 unmarked" wire))
+                (should-not (string-match-p "buffers marked" wire)))
+              (should (string-match-p "Unmarked 3 buffers" (run "U" "deselect-object")))
+              (should (zerop (ibuffer-count-marked-lines t)))
+              (run "U" nil)
+              (setq-local emacsvox-speak-messages nil)
+              (emacsvox-test--ibuffer-row (car buffers))
+              (should (string-match-p "Marked 4 buffers" (run "m" "mark-object" 5)))
+              (should (eq (ibuffer-current-buffer) (nth 1 buffers)))
+              (should (string-search "Mark Test Gold" (run "m" nil)))
+              (let ((wire (run "DEL" "deselect-object")))
+                (should (string-match-p "Unmarked" wire))
+                (should (= 1 (1- (length (split-string wire "Mark Test Blue"))))))
+              (should (string-match-p "Unmarked 3 buffers" (run "U" "deselect-object")))))
+        (when (get-buffer menu) (kill-buffer menu))
+        (mapc #'kill-buffer buffers)))))
+
 (ert-deftest emacsvox-ibuffer-graphical-save-counts-only-completed-saves ()
   "Save a mixed selection twice and check the file as well as the result."
   (skip-unless (display-graphic-p))
@@ -559,7 +600,7 @@
                       (should-not (string-search "saved 2" wire))
                       (should-not (string-search "Saving marked buffers" wire))
                       (should (string-match-p
-                               (if changed "saved 1 buffer" "saved 0 buffers") wire))
+                               (if changed "saved 1 buffer" "no buffers saved") wire))
                       (should (= (length plans) 1))
                       (should (equal (and changed '(operation-completed))
                                      (plist-get (emacsvox-aural-concrete-plan-facts (car plans))
@@ -589,6 +630,7 @@
               (emacsvox-test--ibuffer-row target)
               (should (zerop (ibuffer-count-marked-lines)))
               (let ((wire (car (emacsvox-test--command-output 'ibuffer-do-save))))
+                (should (string-match-p "saved 1 buffer" wire))
                 (should (= 1 (1- (length (split-string wire "/save-object\\.")))))
                 (should-not (string-search "Saving marked buffers" wire))
                 (should (equal "Fruit" (with-temp-buffer (insert-file-contents path)
@@ -596,7 +638,10 @@
                 (with-current-buffer target
                   (should (buffer-modified-p))
                   (should (equal (buffer-string) "Fruit again"))
-                  (set-buffer-modified-p nil)))))
+                  (set-buffer-modified-p nil)))
+              (let ((wire (car (emacsvox-test--command-output 'ibuffer-do-save))))
+                (should (string-match-p "No buffers saved" wire))
+                (should-not (string-search "/save-object." wire)))))
         (when (get-buffer list-name) (kill-buffer list-name))
         (delete-file path)))))
 

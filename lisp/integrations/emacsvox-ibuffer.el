@@ -75,8 +75,8 @@ can then shorten the printed name from either end."
 (advice-add 'ibuffer-compile-format :around #'emacsvox-ibuffer--compile-format
             '((name . emacsvox)))
 
-(defun emacsvox-ibuffer--present-row (&optional icon phase)
-  "Read the printed row and its optional ICON in PHASE as one transaction."
+(defun emacsvox-ibuffer--present-row (&optional icon phase lead-in)
+  "Read LEAD-IN and the printed row with optional ICON in PHASE."
   (let* ((buffer (ibuffer-current-buffer))
          (emacsvox-aural-submission-module 'ibuffer)
          (emacsvox-aural-submission-occasion 'navigation)
@@ -84,7 +84,8 @@ can then shorten the printed name from either end."
           (when (buffer-live-p buffer)
             (emacsvox-aural--buffer-entry-facts buffer))))
     (emacsvox-speak--present-physical-line
-     nil (when icon (list (emacsvox-aural-compatibility-icon icon phase))))))
+     nil (when icon (list (emacsvox-aural-compatibility-icon icon phase)))
+     nil nil lead-in)))
 
 (defun emacsvox-ibuffer-speak-buffer-line ()
   "Speak information about this buffer"
@@ -250,8 +251,9 @@ may also modify a buffer again immediately after the write."
                   (and outer (funcall outer args text))))))
       (prog1 (apply original arguments)
         (emacsvox-aural-submit-notification
-         (when (and emacsvox-speak-messages (not inhibit-message))
-           (format "Saved %d %s" (length saved) (if (= 1 (length saved)) "buffer" "buffers")))
+         (if saved
+             (format "Saved %d %s" (length saved) (if (cdr saved) "buffers" "buffer"))
+           "No buffers saved")
          :module 'ibuffer :occasion 'state-change
          :facts (and saved '(:events (operation-completed)))
          :compatibility-actions
@@ -260,34 +262,89 @@ may also modify a buffer again immediately after the write."
 (advice-add 'ibuffer-do-save :around #'emacsvox--advice-ibuffer-do-save-around
             '((name . emacsvox)))
 
-(cl-loop
- for (target icon) in
- '((ibuffer-mark-forward mark-object)
-   (ibuffer-mark-for-delete mark-object)
-   (ibuffer-mark-for-delete-backwards mark-object)
-   (ibuffer-unmark-forward deselect-object)
-   (ibuffer-unmark-backward deselect-object)
-   (ibuffer-unmark-all deselect-object))
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after interactively changing an Ibuffer mark."
-       (when (ems-interactive-p ',target)
-         (emacsvox-ibuffer--present-row ',icon)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defconst emacsvox-ibuffer--mark-commands
+  '(ibuffer-mark-forward ibuffer-unmark-forward ibuffer-unmark-backward
+    ibuffer-mark-for-delete ibuffer-mark-for-delete-backwards
+    ibuffer-unmark-all ibuffer-unmark-all-marks ibuffer-toggle-marks
+    ibuffer-mark-by-name-regexp
+    ibuffer-mark-by-mode-regexp
+    ibuffer-mark-by-file-name-regexp
+    ibuffer-mark-by-mode
+    ibuffer-mark-modified-buffers
+    ibuffer-mark-unsaved-buffers
+    ibuffer-mark-dissociated-buffers
+    ibuffer-mark-help-buffers
+    ibuffer-mark-compressed-file-buffers
+    ibuffer-mark-old-buffers
+    ibuffer-mark-special-buffers
+    ibuffer-mark-read-only-buffers
+    ibuffer-mark-dired-buffers))
 
-(defun emacsvox--advice-ibuffer-toggle-marks-after (&rest _)
-  "Cue after interactively toggling Ibuffer marks."
-  (when (ems-interactive-p 'ibuffer-toggle-marks)
-    (emacsvox-icon 'select-object)))
+(defvar emacsvox-ibuffer--mark-observer nil)
 
-(advice-add
- 'ibuffer-toggle-marks :after
- #'emacsvox--advice-ibuffer-toggle-marks-after
- '((name . emacsvox)))
+(defun emacsvox-ibuffer--observe-mark (original mark)
+  "Observe the actual row marks before and after ORIGINAL sets MARK."
+  (if (not emacsvox-ibuffer--mark-observer)
+      (funcall original mark)
+    (let ((old (get-text-property (pos-bol) 'ibuffer-properties)))
+      (prog1 (funcall original mark)
+        (funcall emacsvox-ibuffer--mark-observer
+                 (car old) (cadr old)
+                 (cadr (get-text-property (pos-bol) 'ibuffer-properties)))))))
+
+(advice-add 'ibuffer-set-mark-1 :around #'emacsvox-ibuffer--observe-mark)
+
+(defun emacsvox-ibuffer--report-marks (changes start)
+  "Describe CHANGES once, then read the row reached from START."
+  (let (marked unmarked deletion)
+    (maphash (lambda (buffer marks)
+               (unless (eq (car marks) (cdr marks))
+                 (if (eq (cdr marks) ?\s)
+                     (push buffer unmarked)
+                   (push buffer marked)
+                   (setq deletion (eq (cdr marks) ibuffer-deletion-char)))))
+             changes)
+    (let* ((target (and (/= start (pos-bol)) (ibuffer-current-buffer)))
+           (mixed (and marked unmarked))
+           (icon (cond (mixed 'modified-object)
+                       (marked 'mark-object)
+                       (unmarked 'deselect-object)))
+           (label (if mixed
+                      (format "%d marked, %d unmarked" (length marked) (length unmarked))
+                    (emacsvox-aural--buffer-mark-label
+                     (cond (unmarked 'unmark) (deletion 'delete) (t 'mark))
+                     (or marked unmarked) target))))
+      (cond
+       (target (emacsvox-ibuffer--present-row icon nil label))
+       (label (emacsvox-aural-submit
+               label :module 'ibuffer :occasion 'state-change
+               :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))))))
+
+(defun emacsvox-ibuffer--mark (original &rest args)
+  "Report the buffers whose marks ORIGINAL changes with ARGS."
+  (if (not (cl-some #'ems-interactive-p emacsvox-ibuffer--mark-commands))
+      (apply original args)
+    ;; A prefix can wrap and visit the same row twice.  Keep the first and
+    ;; last marks for each touched buffer without scanning the entire list.
+    (let* ((source (current-buffer))
+           (start (pos-bol))
+           (changes (make-hash-table :test #'eq))
+           (outer (bound-and-true-p emacsvox--message-presenter))
+           (emacsvox--message-presenter
+            (lambda (args text)
+              (or (and (eq source (current-buffer))
+                       (member (car args) '("%s buffers marked" "Marked %s buffers")))
+                  (and outer (funcall outer args text)))))
+           (emacsvox-ibuffer--mark-observer
+            (lambda (buffer old new)
+              (when (and (eq source (current-buffer)) (buffer-live-p buffer))
+                (puthash buffer (cons (or (car (gethash buffer changes)) old) new)
+                         changes)))))
+      (prog1 (apply original args)
+        (emacsvox-ibuffer--report-marks changes start)))))
+
+(dolist (command emacsvox-ibuffer--mark-commands)
+  (advice-add command :around #'emacsvox-ibuffer--mark))
 
 (defun emacsvox--advice-ibuffer-interactive-filter-by-mode-after (&rest _)
   "Report the qualifiers after interactively filtering by mode."
@@ -552,32 +609,6 @@ may also modify a buffer again immediately after the write."
  'ibuffer-copy-filename-as-kill :after
  #'emacsvox--advice-ibuffer-copy-filename-as-kill-after
  '((name . emacsvox)))
-
-(cl-loop
- for target in
- '(ibuffer-mark-by-name-regexp
-   ibuffer-mark-by-mode-regexp
-   ibuffer-mark-by-file-name-regexp
-   ibuffer-mark-by-mode
-   ibuffer-mark-modified-buffers
-   ibuffer-mark-unsaved-buffers
-   ibuffer-mark-dissociated-buffers
-   ibuffer-mark-help-buffers
-   ibuffer-mark-compressed-file-buffers
-   ibuffer-mark-old-buffers
-   ibuffer-mark-special-buffers
-   ibuffer-mark-read-only-buffers
-   ibuffer-mark-dired-buffers)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue after interactively marking matching Ibuffer entries."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'mark-object)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
 
 (defun emacsvox--advice-ibuffer-pop-filter-after (&rest _)
   "Cue and speak after interactively popping an Ibuffer filter."
