@@ -2777,6 +2777,26 @@
       (setq-local header-line-format "Peaches")
       (should (equal (emacsvox-aural--feedback-buffer-name) (car case))))))
 
+(ert-deftest emacsvox-speak-status-marked-parts-of-a-note-name ()
+  "Keep a marked title out of records between filename separators."
+  (dolist (case '(("20260102T030405--Orchard.org"
+                   "20260102T030405--hidden password.org")
+                  ("Old-Orchard-New__Orchard_markets.org"
+                   "Old-hidden password-New__hidden password_markets.org")
+                  ("20260102T030405==Orchard--Blue.org"
+                   "20260102T030405==hidden password--Blue.org")
+                  ("Orchard@@20260102T030405.org"
+                   "hidden password@@20260102T030405.org")
+                  ("Next--Orchards.org" "Next--Orchards.org")))
+    (with-temp-buffer
+      (rename-buffer (car case))
+      (setq-local header-line-format
+                  (concat "Project " (propertize "Orchard" 'secret t)))
+      (should (equal (emacsvox-aural--feedback-buffer-name) (cadr case)))
+      (should (equal (emacsvox-aural--spoken-buffer-name) (car case)))
+      (setq-local header-line-format "Orchard")
+      (should (equal (emacsvox-aural--feedback-buffer-name) (car case))))))
+
 (ert-deftest emacsvox-speak-status-graphical-title-phrase ()
   "Protect a complete phrase until it appears unmarked in the same buffer."
   (skip-unless (display-graphic-p))

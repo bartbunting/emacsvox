@@ -415,9 +415,13 @@ changing the case of a multibyte string, or change its length."
 
 (defun emacsvox-speak--header-name-pattern (name &optional protected-name)
   "Match NAME as a whole field, capturing its text in group one.
-When matching a marked phrase in PROTECTED-NAME, allow a file extension
-and the outer stars and duplicate number of a special buffer."
-  (let* ((separator emacsvox-speak--header-separator)
+For a marked phrase in PROTECTED-NAME also accept filename separators
+and extensions, or the outer stars and number of a special buffer."
+  (let* ((separator
+          (concat emacsvox-speak--header-separator
+                  ;; Denote uses these to separate the date, title,
+                  ;; keywords and signature. Leave public headers alone.
+                  (when protected-name "\\|[-_]\\|==\\|@@")))
          (suffix (rx "*" (? "<" (+ digit) ">") string-end))
          (special (and protected-name (string-prefix-p "*" protected-name)
                        (string-match-p suffix protected-name))))
