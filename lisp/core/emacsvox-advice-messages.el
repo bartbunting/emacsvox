@@ -112,17 +112,33 @@ the existing Emacs message log."
                  "space")))
       (apply original arguments))))
 
+(defvar emacsvox--quiet-progress-text nil
+  "Progress message whose cues are supplied by the current command.")
+
+(defun emacsvox--quiet-progress-p (reporter)
+  "Whether REPORTER already has feedback from its calling command."
+  (and emacsvox--quiet-progress-text
+       (consp reporter)
+       (equal emacsvox--quiet-progress-text
+              (if (fboundp 'progress-reporter-text)
+                  (progress-reporter-text reporter)
+                ;; Emacs 30 has the same slot but no accessor.
+                (aref (cdr reporter) 3)))))
+
 (defun emacsvox--advice-progress-reporter-do-update-around
     (original &rest arguments)
-  "Silence progress reporters."
+  "Quietly run ORIGINAL with ARGUMENTS and cue a progress update."
   (let (result)
     (ems-with-messages-silenced
-      (setq result (apply original arguments)))
-    (when result (emacsvox-icon 'progress))
+     (setq result (apply original arguments)))
+    (when (and result (not (emacsvox--quiet-progress-p (car arguments))))
+      (emacsvox-icon 'progress))
     result))
 
-(defun emacsvox--advice-progress-reporter-done-after (&rest _)
-  "speak." (emacsvox-icon 'time))
+(defun emacsvox--advice-progress-reporter-done-after (&optional reporter &rest _)
+  "Cue completion unless another command handles REPORTER."
+  (unless (emacsvox--quiet-progress-p reporter)
+    (emacsvox-icon 'time)))
 
 (defun emacsvox--announce-new-message (text)
   "Present TEXT once, respecting visibility, filters and the prompt cache."
