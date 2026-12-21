@@ -49,6 +49,7 @@
 (declare-function mu4e-message-field "mu4e-message" (msg field))
 (declare-function mu4e-contact-name "mu4e-contacts" (contact))
 (declare-function mu4e-contact-email "mu4e-contacts" (contact))
+(declare-function mu4e-get-headers-buffer "mu4e-window" (&optional buffer-name create))
 
 ;;;  Map Faces:
 
@@ -322,14 +323,32 @@ A thread indicator or contact prefix can precede the visible text."
  '(mu4e-headers-mark-for-unmark)
  #'emacsvox-mu4e--unmark-feedback)
 
-(defun emacsvox-mu4e--execute-feedback (_target)
-  "Announce execution of all Mu4e marks."
-  (emacsvox-icon 'task-done)
-  (tts-speak "Executed all marks"))
+(defun emacsvox--advice-mu4e-mark-execute-all-around (original &rest args)
+  "Confirm mark actions only when ORIGINAL applies them with ARGS.
+mu4e can clear every mark after a refusal.  Its execution hook runs
+in the headers buffer, even when the command starts in a message."
+  (if (not (ems-interactive-p 'mu4e-mark-execute-all))
+      (apply original args)
+    (let* ((headers (if (derived-mode-p 'mu4e-headers-mode)
+                        (current-buffer)
+                      (and (fboundp 'mu4e-get-headers-buffer)
+                           (mu4e-get-headers-buffer))))
+           executed
+           (observe (lambda (_mark _msg) (setq executed t))))
+      (when (buffer-live-p headers)
+        (with-current-buffer headers
+          (add-hook 'mu4e-mark-execute-pre-hook observe nil t)))
+      (unwind-protect
+          (prog1 (apply original args)
+            (when executed
+              (emacsvox-icon 'task-done)
+              (tts-speak "Executed all marks")))
+        (when (buffer-live-p headers)
+          (with-current-buffer headers
+            (remove-hook 'mu4e-mark-execute-pre-hook observe t)))))))
 
-(emacsvox-mu4e--register-after-group
- '(mu4e-mark-execute-all)
- #'emacsvox-mu4e--execute-feedback)
+(push '(mu4e-mark-execute-all :around emacsvox--advice-mu4e-mark-execute-all-around)
+      emacsvox-mu4e--advice)
 
 (defun emacsvox-mu4e--open-feedback (_target)
   "Speak the Mu4e main view."

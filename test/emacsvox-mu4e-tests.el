@@ -100,5 +100,36 @@
            (should (string-search "No subject" wire))
            (should (string-search "Claire" wire))))))))
 
+(ert-deftest emacsvox-mu4e-confirms-only-executed-marks ()
+  "A refusal can clear marks without sending any requests."
+  (emacsvox-mu4e-test--with-headers
+   'full
+   (lambda ()
+     (setq-local mu4e--mark-map (make-hash-table))
+     (let* (confirmed calls events
+            (notify (lambda (mark _msg) (push mark events)))
+            (flag (copy-sequence (cdr (assq 'flag mu4e-marks))))
+            (action (lambda (docid &rest _) (push docid calls)))
+            (mu4e-marks (cons (cons 'flag (plist-put flag :action action)) mu4e-marks)))
+       (add-hook 'mu4e-mark-execute-pre-hook notify nil t)
+       (cl-letf (((symbol-function 'y-or-n-p) (lambda (_) confirmed)))
+         (should-error (emacsvox-test--command-output 'mu4e-mark-execute-all)
+                       :type 'user-error)
+         (mu4e-mark-set 'flag)
+         (let ((wire (car (emacsvox-test--command-output 'mu4e-mark-execute-all))))
+           (should-not calls)
+           (should-not events)
+           (should-not (string-search "task-done" wire))
+           (should-not (string-search "Executed all marks" wire)))
+         (setq confirmed t)
+         (goto-char (point-min))
+         (mu4e-mark-set 'flag)
+         (let ((wire (car (emacsvox-test--command-output 'mu4e-mark-execute-all))))
+           (should (equal calls '(1)))
+           (should (equal events '(flag)))
+           (should (string-search "task-done" wire))
+           (should (string-search "Executed all marks" wire)))
+         (should (equal mu4e-mark-execute-pre-hook (list notify t))))))))
+
 (provide 'emacsvox-mu4e-tests)
 ;;; emacsvox-mu4e-tests.el ends here
