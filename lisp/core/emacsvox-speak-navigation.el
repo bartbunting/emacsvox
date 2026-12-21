@@ -286,6 +286,10 @@ Use `,' and `.' to continuously decrease/increase `selective-display'.
  If not specified, `arg' defaults to current-column."
   (interactive "P")
 
+  ;; Folding mode uses carriage returns for hidden line breaks.  As
+  ;; in `set-selective-display', keep their conversion on file writes.
+  (when (eq selective-display t)
+    (user-error "selective-display already in use for marked lines"))
   (setq selective-display
         (if arg (prefix-numeric-value arg) (current-column)))
   (let ((key (event-basic-type last-command-event)))

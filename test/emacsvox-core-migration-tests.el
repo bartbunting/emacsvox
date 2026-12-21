@@ -521,6 +521,29 @@
                 (should-error (call-interactively command) :type 'buffer-read-only))
               (should-not events))))))))
 
+(ert-deftest emacsvox-selective-display-preserves-marked-lines-on-save ()
+  "An indentation command must leave carriage-return folding intact."
+  (let ((file (make-temp-file "folded-lines"))
+        (coding-system-for-write 'utf-8-unix)
+        (last-command-event ?\C-c)
+        (current-prefix-arg 2)
+        cue)
+    (unwind-protect
+        (with-temp-buffer
+          (insert "Garden\rPears\rEnd\nVines\n")
+          (setq selective-display t)
+          (cl-letf (((symbol-function 'emacsvox-icon)
+                     (lambda (icon) (setq cue icon))))
+            (should-error (call-interactively #'emacsvox-selective-display)
+                          :type 'user-error))
+          (should (eq selective-display t))
+          (should-not cue)
+          (write-region (point-min) (point-max) file nil 'silent)
+          (with-temp-buffer
+            (insert-file-contents-literally file)
+            (should (equal (buffer-string) "Garden\nPears\nEnd\nVines\n"))))
+      (delete-file file))))
+
 (ert-deftest emacsvox-selective-display-uses-explicit-argument ()
   "Interactive selective-display feedback reports its native argument."
   (let ((ems--interactive-fn-name 'set-selective-display)
