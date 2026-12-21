@@ -355,8 +355,33 @@ can lose the overlay that hid the original.  Leave the replacement intact."
       (cons "Replace hidden text? Press question mark for help." (cdr args))
     args))
 
+(defun emacsvox-search--query-mask (text)
+  "Pair TEXT with the protected intervals to carry over to a matching copy."
+  (when (stringp text)
+    (let ((mask (emacsvox-aural--mask-passwords text)))
+      (when (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil mask)
+        (cons text
+              (cl-loop for (start end props) in (object-intervals mask)
+                       when (plist-get props 'emacsvox-aural--masked-password)
+                       collect (cons start end)))))))
+
+(defun emacsvox-search--hide-span (text start end)
+  "Mark TEXT from START to END without changing the displayed characters."
+  (put-text-property start end 'emacsvox-aural--password-source 'hidden text)
+  (emacsvox--overlay-nonsticky start end '(emacsvox-aural--password-source) text))
+
+(defun emacsvox-search--copy-query-mask (mask target start end)
+  "Carry MASK over to TARGET between START and END.
+Isearch can change case.  Quoting or flexible whitespace can change
+offsets, so protect the whole copy when the letters no longer match."
+  (if (and (= (length (car mask)) (- end start))
+           (string-equal-ignore-case (car mask) (substring-no-properties target start end)))
+      (dolist (span (cdr mask))
+        (emacsvox-search--hide-span target (+ start (car span)) (+ start (cdr span))))
+    (emacsvox-search--hide-span target start end)))
+
 (defvar emacsvox-isearch--private-yank nil
-  "Non-nil while Isearch transforms protected text into a query.")
+  "Protected intervals while Isearch transforms text into a query.")
 
 (defvar emacsvox-isearch--ring-start nil
   "Start of the addition while Isearch reads a kill in the minibuffer.")
@@ -371,16 +396,23 @@ This path builds the resumed query without calling `isearch-yank-string'."
 (defun emacsvox-isearch--selected-kill (text)
   "Remember whether TEXT needs protection before Isearch transforms it."
   (when emacsvox-isearch--ring-start
-    (setq emacsvox-isearch--private-yank (emacsvox-search--masked-p text)))
+    (setq emacsvox-isearch--private-yank (emacsvox-search--query-mask text)))
   text)
 
 (defun emacsvox-isearch--protect-resumed-query (query)
   "Restore protection after Isearch lowercases or quotes the selected kill."
   (when (and emacsvox-isearch--ring-start emacsvox-isearch--private-yank
              (< emacsvox-isearch--ring-start (length query)))
-    (put-text-property emacsvox-isearch--ring-start (length query)
-                       'emacsvox-aural--password-source 'hidden query)
+    (emacsvox-search--copy-query-mask
+     emacsvox-isearch--private-yank query emacsvox-isearch--ring-start (length query))
     (setq emacsvox-isearch--private-yank nil)))
+
+(defun emacsvox-isearch--range-mask (start end)
+  "Keep the mask for START to END while Isearch copies the same characters.
+The speech copy already has asterisks in place of protected text."
+  (when-let* ((mask (emacsvox-search--query-mask
+                     (emacsvox-aural-source-substring start end))))
+    (cons (buffer-substring-no-properties start end) (cdr mask))))
 
 (defun emacsvox--advice-isearch-yank-internal-around (original jump)
   "Remember the source range before ORIGINAL strips its properties.
@@ -390,30 +422,29 @@ JUMP runs at the actual yank position, even in failed or reverse searches."
              (lambda ()
                (let* ((start (point)) (end (funcall jump)))
                  (setq emacsvox-isearch--private-yank
-                       (emacsvox-search--masked-p
-                        (emacsvox-aural-source-substring start end)))
+                       (emacsvox-isearch--range-mask start end))
                  end)))))
 
 (defun emacsvox--advice-isearch-yank-string-around (original string)
   "Carry protection through case conversion and regexp quoting in ORIGINAL."
   (let ((emacsvox-isearch--private-yank
          (or emacsvox-isearch--private-yank
-             (emacsvox-search--masked-p string)
+             (emacsvox-search--query-mask string)
              ;; These commands copy the text at point without properties.
              (and (memq this-command '(isearch-forward-symbol-at-point
                                        isearch-forward-thing-at-point))
                   (let ((end (+ (point) (length string))))
                     (and (<= end (point-max))
-                         (emacsvox-search--masked-p
-                          (emacsvox-aural-source-substring (point) end))))))))
+                         (emacsvox-isearch--range-mask (point) end)))))))
     (funcall original string)))
 
 (defun emacsvox--advice-isearch-process-search-string-args (args)
   "Protect the query addition in ARGS without changing what it matches."
   (if (not emacsvox-isearch--private-yank) args
-    (setq emacsvox-isearch--private-yank nil)
-    (cons (propertize (car args) 'emacsvox-aural--password-source 'hidden)
-          (cdr args))))
+    (let ((text (copy-sequence (car args))))
+      (emacsvox-search--copy-query-mask emacsvox-isearch--private-yank text 0 (length text))
+      (setq emacsvox-isearch--private-yank nil)
+      (cons text (cdr args)))))
 
 (defvar emacsvox-isearch--query-cue nil
   "Cue for an interactive yank or search history selection.")
@@ -627,23 +658,29 @@ Extending a reverse match can skip `isearch-search' altogether."
 (defun emacsvox-isearch--protect-occur-regexp (args)
   "Restore protection lost when Isearch quoted its query for Occur in ARGS.
 The regexp is also saved in the results buffer for later refreshes."
-  (if (and (eq ems--interactive-fn-name 'isearch-occur)
-           (emacsvox-search--masked-p isearch-string))
-      (cons (propertize (car args) 'emacsvox-aural--password-source 'hidden)
-            (cdr args))
+  (if-let* (((eq ems--interactive-fn-name 'isearch-occur))
+            (mask (emacsvox-search--query-mask isearch-string)))
+      (let ((pattern (copy-sequence (car args))))
+        (emacsvox-search--copy-query-mask mask pattern 0 (length pattern))
+        (cons pattern (cdr args)))
     args))
 
 (defvar emacsvox-occur--collection nil
   "The active Occur collection pattern, or nil for a regular listing.")
 
 (defvar emacsvox-occur--private-query nil
-  "Non-nil when an Occur result could disclose a protected query.")
+  "Mask for a literal query, t for an ambiguous one, nil for public text.")
 
 (defun emacsvox-occur--collect-around (original regexp lines &rest args)
   "Track query protection while ORIGINAL gathers matches for REGEXP.
 When LINES is a string, Occur substitutes captures instead of copying lines."
   (let* ((emacsvox-occur--collection (and (stringp lines) lines))
-         (emacsvox-occur--private-query (emacsvox-search--masked-p regexp))
+         (emacsvox-occur--private-query
+          (when-let* ((mask (emacsvox-search--query-mask regexp)))
+            (if (and (equal regexp (regexp-quote regexp))
+                     (not (string-search "\n" regexp)))
+                mask
+              t)))
          (command ems--interactive-fn-name)
          result found
          (emacsvox--message-presenter
@@ -692,14 +729,20 @@ Preserve its characters and offsets, even when copying without properties."
         (pos start))
     (while (< pos end)
       (let ((next (next-char-property-change pos end)))
-        (when (or emacsvox-occur--private-query
+        (when (or (eq emacsvox-occur--private-query t)
                   (emacsvox-aural--password-at-p pos)
                   (get-char-property pos 'secret))
-          (put-text-property (- pos start) (- next start)
-                             'emacsvox-aural--password-source 'hidden line)
-          (emacsvox--overlay-nonsticky
-           (- pos start) (- next start) '(emacsvox-aural--password-source) line))
+          (emacsvox-search--hide-span line (- pos start) (- next start)))
         (setq pos next)))
+    ;; Use the same case folding and non-overlapping matches as Occur.
+    ;; Context lines keep their own marks even when there is no match.
+    (when (consp emacsvox-occur--private-query)
+      (save-match-data
+        (let ((pattern (car emacsvox-occur--private-query)) (offset 0))
+          (while (and (< offset (length line)) (string-match pattern line offset))
+            (let ((from (match-beginning 0)) (to (match-end 0)))
+              (emacsvox-search--copy-query-mask emacsvox-occur--private-query line from to)
+              (setq offset (max (1+ from) to)))))))
     line))
 
 (defun emacsvox-occur--protected-results-p (buffer)

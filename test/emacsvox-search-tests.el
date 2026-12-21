@@ -2130,6 +2130,81 @@ KIND marks one word of the replacement.  RECALLED uses a saved pair."
       (ert-info ((format "%s %s" kind keys))
         (emacsvox-test--replace-template command kind keys)))))
 
+(ert-deftest emacsvox-occur-maps-each-protected-literal-on-refresh ()
+  "Keep case-folded matches, independent marks and context at their offsets."
+  (require 'replace)
+  (let ((case-fold-search t) (list-matching-lines-jump-to-current-line nil)
+        (next-error-last-buffer nil) (emacsvox-speak-messages nil)
+        (occur-excluded-properties t) (message-log-max nil))
+    (save-window-excursion
+      (dolist (complex '(nil t))
+        (with-temp-buffer
+          (switch-to-buffer (current-buffer))
+          (insert "Before " (propertize "Oranges" 'secret t)
+                  "\nA blue pearl here. Blue PEARL at sea.\nAfter\n")
+          (goto-char 1)
+          (let ((output (generate-new-buffer-name "*Test Occur*"))
+                (pattern (concat (if complex "blue.*" "blue ") (propertize "pearl" 'secret t))))
+            (unwind-protect
+                (progn
+                  (occur-1 pattern 1 (list (current-buffer)) output)
+                  (switch-to-buffer output)
+                  (dolist (refresh '(nil t))
+                    (when refresh (revert-buffer t t))
+                    (goto-char 1)
+                    (search-forward "Before")
+                    (let ((out (emacsvox-test--command-output 'emacsvox-speak-line)))
+                      (should-not (string-search "Oranges" (prin1-to-string out)))
+                      (unless complex (should (string-search "Before" (car out)))))
+                    (forward-line 1)
+                    (should (string-suffix-p "A blue pearl here. Blue PEARL at sea."
+                                             (buffer-substring (pos-bol) (pos-eol))))
+                    (let* ((out (emacsvox-test--command-output 'emacsvox-speak-line))
+                           (wire (car out)))
+                      (should-not (string-search "pearl" (downcase (prin1-to-string out))))
+                      (if complex
+                          (should-not (string-search "blue" wire))
+                        (should (string-search "blue" wire))
+                        (should (string-search "sea" wire))
+                        (should (= 3 (length (split-string wire "hidden text"))))))))
+              (when (get-buffer output) (kill-buffer output)))))))))
+
+(ert-deftest emacsvox-occur-graphical-partly-marked-isearch-line ()
+  "Preserve a partial source mask through Isearch, Occur and refresh."
+  (skip-unless (display-graphic-p))
+  (require 'replace)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "blue pearl\nSee blue pearl in water.\n")
+      (overlay-put (make-overlay 6 11) 'secret t)
+      (goto-char 1)
+      (let ((source (current-buffer)) (old (get-buffer "*Occur*"))
+            (isearch-lazy-highlight nil) (isearch-lazy-count nil)
+            (search-ring nil) (regexp-search-ring nil) (next-error-last-buffer nil)
+            (list-matching-lines-jump-to-current-line nil)
+            (emacsvox-isearch--message-states nil) (emacsvox-speak-messages nil)
+            (emacsvox-use-icons nil))
+        (when old (with-current-buffer old (rename-buffer " *saved occur*" t)))
+        (unwind-protect
+            (progn
+              (let ((tts-quiet t))
+                (isearch-mode t)
+                (call-interactively #'isearch-yank-line)
+                (let ((this-command 'isearch-occur))
+                  (call-interactively #'isearch-occur)))
+              (switch-to-buffer "*Occur*")
+              (revert-buffer t t)
+              (goto-char 1)
+              (forward-line 2)
+              (let ((out (emacsvox-test--command-output 'emacsvox-speak-line)))
+                (should (string-search "blue" (car out)))
+                (should (string-search "water" (car out)))
+                (should-not (string-search "pearl" (prin1-to-string out)))))
+          (with-current-buffer source (when isearch-mode (isearch-done)))
+          (when (get-buffer "*Occur*") (kill-buffer "*Occur*"))
+          (when old (with-current-buffer old (rename-buffer "*Occur*"))))))))
+
 (ert-deftest emacsvox-occur-graphical-pasted-regexp ()
   "Protect a pasted query in a match, a miss, history and the listing."
   (skip-unless (display-graphic-p))
@@ -2163,6 +2238,9 @@ KIND marks one word of the replacement.  RECALLED uses a saved pair."
                       (should (search-forward "blue pearl" (line-end-position) t))
                       (let ((review (emacsvox-test--command-output #'emacsvox-speak-line)))
                         (should (string-search "hidden" (car review)))
+                        (should (string-search "blue" (car review)))
+                        (when (= (line-number-at-pos) 2)
+                          (should (string-search "here" (car review))))
                         (should-not (string-search "pearl" (car review))))
                       (forward-line 1)))))))
         (when (get-buffer "*Occur*") (kill-buffer "*Occur*"))
