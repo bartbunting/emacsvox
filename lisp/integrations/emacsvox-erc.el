@@ -94,13 +94,19 @@ read any notice explicitly in its buffer."
 
 (advice-add 'erc-select :after #'emacsvox--advice-erc-select-after)
 
-(defun emacsvox--advice-erc-send-current-line-after (&rest _)
-  "Provide auditory icon."
-  (when (ems-interactive-p 'erc-send-current-line)
-    (emacsvox-icon 'select-object)))
+(defun emacsvox--advice-erc-send-current-line-around (original &rest args)
+  "Call ORIGINAL with ARGS and cue only input accepted by ERC."
+  (if (not (ems-interactive-p 'erc-send-current-line))
+      (apply original args)
+    ;; Ignored blank lines and aborted input also return normally.
+    (let* (completed
+           (erc-send-completed-hook
+            (cons (lambda (_line) (setq completed t)) erc-send-completed-hook)))
+      (prog1 (apply original args)
+        (when completed (emacsvox-icon 'select-object))))))
 
-(advice-add 'erc-send-current-line :after
-            #'emacsvox--advice-erc-send-current-line-after)
+(advice-add 'erc-send-current-line :around
+            #'emacsvox--advice-erc-send-current-line-around)
 
 ;;;  monitoring chatrooms 
 (defvar emacsvox-erc-room-monitor nil

@@ -23,7 +23,7 @@
        '((erc-mode :after emacsvox--advice-erc-mode-after)
          (erc-select :after emacsvox--advice-erc-select-after)
          (erc-send-current-line
-          :after emacsvox--advice-erc-send-current-line-after)
+          :around emacsvox--advice-erc-send-current-line-around)
          (erc-insert-line :around emacsvox--advice-erc-insert-line-around)
          (erc-parse-server-response
           :around emacsvox--advice-erc-parse-server-response-around)))
@@ -68,19 +68,30 @@
     (should voice-lock-mode)))
 
 (ert-deftest emacsvox-erc-command-feedback-is-target-aware ()
-  "ERC selection and sending retain distinct interactive feedback."
-  (let ((ems--interactive-fn-name 'erc-send-current-line)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-mode-line)
-               (lambda () (push 'mode-line events))))
-      (emacsvox--advice-erc-select-after)
-      (emacsvox--advice-erc-send-current-line-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object))))))
+  "Only an accepted interactive input gets a cue, even in a disconnected room."
+  (with-temp-buffer
+    (let ((erc-mode-hook nil) (erc-modules nil))
+      (erc-mode)
+      (erc--initialize-markers (point) nil))
+    (let* ((erc-warn-about-blank-lines nil)
+           (erc-accidental-paste-threshold-seconds nil)
+           cues accepted
+           (erc-send-completed-hook
+            (list (lambda (line) (push line accepted)))))
+      (cl-letf (((symbol-function 'emacsvox-icon) (lambda (cue) (push cue cues)))
+                ;; Leave validation and completion to ERC.  Never contact a server.
+                ((symbol-function 'erc--send-input-lines) #'ignore))
+        (call-interactively #'erc-send-current-line)
+        (should-not cues)
+        (should-not accepted)
+        (insert "/help")
+        (call-interactively #'erc-send-current-line)
+        (should (equal accepted '("/help")))
+        (should (equal cues '(select-object)))
+        (insert "/help")
+        (erc-send-current-line)
+        (should (equal accepted '("/help" "/help")))
+        (should (equal cues '(select-object)))))))
 
 (ert-deftest emacsvox-erc-inserted-monitored-message-is-spoken ()
   "A monitored inserted message is announced once in its ERC buffer."
