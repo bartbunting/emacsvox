@@ -2609,7 +2609,15 @@ FALLBACK is used when neither provides useful content."
   (let* ((base (buffer-base-buffer))
          (no-save (org-capture-get :no-save 'local))
          (emacsvox-org--capture-visit (make-marker))
-         (stored (apply original arguments)))
+         (outer (bound-and-true-p emacsvox--message-presenter))
+         (stored
+          (let ((emacsvox--message-presenter
+                 (lambda (args result)
+                   (or (and (eq (current-buffer) base)
+                            (equal (car args) "Saving file %s...")
+                            (equal (cadr args) buffer-file-name))
+                       (and outer (funcall outer args result))))))
+            (apply original arguments))))
     (when (and stored (not org-note-abort))
       ;; Org saves a newly opened target before closing it even with :no-save.
       (let* ((pending (and no-save (buffer-live-p base) (buffer-modified-p base)))
