@@ -113,7 +113,7 @@
 (ert-deftest emacsvox-librivox-search-handoff ()
   "Empty results and a browser handoff leave no pending actions in EWW."
   (require 'emacsvox-eww)
-  (let ((emacsvox-eww-post-hook nil)
+  (let ((emacsvox-curl "curl") (emacsvox-eww-post-hook nil)
         (emacsvox-speak-messages nil)
         books opened cues)
     (cl-letf (((symbol-function 'g-json-get-result)
@@ -147,6 +147,7 @@
       (let ((target (current-buffer)) (eww-mode-hook nil)
             (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer nil)
             (emacsvox-eww-post-hook nil) (eww-retrieve-command nil)
+            (emacsvox-curl "curl")
             (emacsvox-speak-messages nil) (tts-quiet t)
             (other (make-temp-file "librivox-other" nil ".html"
                                    "<html><body>Other</body></html>"))
@@ -174,6 +175,76 @@
               (should-not emacsvox-we-url-executor)
               (should (length= readings 1)))
           (delete-file other))))))
+
+(ert-deftest emacsvox-librivox-search-offset-and-genre ()
+  "A title prefix requests the offset.  Each genre stays one query value."
+  (let ((emacsvox-curl "curl") (current-prefix-arg '(4)) request shown)
+    (cl-letf (((symbol-function 'read-string) (lambda (&rest _) "Café"))
+              ((symbol-function 'read-number) (lambda (&rest _) 20))
+              ((symbol-function 'emacsvox-icon) #'ignore)
+              ((symbol-function 'g-json-get-result)
+               (lambda (command) (setq request command) '((books . [((title . "Book"))]))))
+              ((symbol-function 'emacsvox-librivox--render)
+               (lambda (title _ offset) (setq shown (list title offset)))))
+      (call-interactively #'emacsvox-librivox-search-by-title)
+      (should (equal shown '("Search: title=Café Offset: 20" 20)))
+      (should (string-search (shell-quote-argument
+                              (emacsvox-librivox-audiobooks-uri "title=Caf%C3%A9" 20))
+                             request))
+      (emacsvox-librivox-search-by-genre "Children's Books & Adventure")
+      (should (string-search
+               (shell-quote-argument
+                (emacsvox-librivox-audiobooks-uri
+                 "genre=Children%27s%20Books%20%26%20Adventure" 0))
+               request)))))
+
+(ert-deftest emacsvox-librivox-graphical-search-terms ()
+  "Read visible query words without recording them or undoing explicit mutes."
+  (skip-unless (and (display-graphic-p) (libxml-available-p)))
+  (require 'emacsvox-eww)
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (dolist (cmd '(emacsvox-librivox-search-by-title
+                   emacsvox-librivox-search-by-author
+                   emacsvox-librivox-search-by-genre))
+      (with-temp-buffer
+        (let* ((target (current-buffer)) (eww-mode-hook nil)
+               (emacsvox-curl "curl")
+               (eww-auto-rename-buffer nil) (emacsvox-eww-rename-buffer t)
+               (emacsvox-eww-post-hook nil) (eww-retrieve-command nil)
+               (emacsvox-speak-messages nil)
+               (wide (eq cmd 'emacsvox-librivox-search-by-genre))
+               (eww-header-line-format (unless wide "%t"))
+               (term (concat "Café & <Red> " (when wide (make-string 86 ?x)) " "
+                             (propertize "Pears" 'secret t) " "
+                             (propertize "Mint" 'personality 'inaudible))))
+          (eww-mode)
+          (switch-to-buffer target)
+          (setq-local voice-lock-mode t)
+          (cl-letf (((symbol-function 'g-json-get-result)
+                     (lambda (_) '((books . [((title . "Example"))]))))
+                    ((symbol-function 'browse-url)
+                     (lambda (url &rest _)
+                       (with-current-buffer target (eww-browse-url url)))))
+            (let ((out (minibuffer-with-setup-hook
+                           (lambda () (insert term) (setq unread-command-events (list ?\r)))
+                         (emacsvox-test--command-output cmd))))
+              (should (string-search "Example" (car out)))
+              (should-not (string-search "Mint" (car out)))
+              (should-not (string-search "Pears" (nth 2 out)))
+              (should-not (string-search "Pears" (nth 3 out))))
+            (should (string-search "Café & <Red>" (buffer-string)))
+            (should (string-search "Pears" (buffer-name)))
+            (should-not (string-search "Pears" (emacsvox-aural--feedback-buffer-name)))
+            (goto-char (point-min))
+            (search-forward "Pears")
+            (dolist (command (if wide '(emacsvox-speak-line)
+                               '(emacsvox-speak-line emacsvox-speak-header-line)))
+              (let ((out (emacsvox-test--command-output command)))
+                (should (string-search "Pears" (car out)))
+                (should-not (string-search "Mint" (car out)))
+                (should-not (string-search "Pears" (nth 2 out)))
+                (should-not (string-search "Pears" (nth 3 out)))))))))))
 
 (ert-deftest emacsvox-librivox-dom-text-names-playlist ()
   "Librivox derives a filesystem-safe playlist name from RSS text."

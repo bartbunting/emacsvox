@@ -58,6 +58,7 @@
 (defvar emacsvox-eww-post-hook)
 (defvar emacsvox-we-xsl-p)
 (defvar emacsvox-we-url-executor)
+(defvar emacsvox-eww--automatic-name)
 
 ;;   Required modules:
 
@@ -66,6 +67,9 @@
 (require 'dom)
 (require 'dom-addons)
 (require 'g-utils)
+(require 'xml)
+(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
+(declare-function eww-update-header-line-format "eww")
 (declare-function emacsvox-xslt-get "emacsvox-xslt" (style))
 (declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
 (declare-function emacsvox-eww-run-post-process-hook "emacsvox-eww")
@@ -183,8 +187,39 @@
 (add-hook 'eww-after-render-hook #'emacsvox-librivox--restore-page -20)
 (advice-add 'eww-restore-history :after #'emacsvox-librivox--restore-page)
 
-(defun emacsvox-librivox--read-page ()
-  "Install playback and read the first window of the requested results."
+(defun emacsvox-librivox--mark-title (title)
+  "Keep TITLE's explicit speech properties on the rendered search heading."
+  (when (and (equal title (plist-get eww-data :title))
+             (or (emacsvox-aural--marked-string-p title)
+                 (text-property-not-all 0 (length title) 'personality nil title)))
+    (setq eww-data (plist-put eww-data :title title))
+    (eww-update-header-line-format)
+    (when (equal title (plist-get eww-data :emacsvox-buffer-title))
+      (setq eww-data (plist-put eww-data :emacsvox-buffer-title title))
+      (when (and (equal (buffer-name) emacsvox-eww--automatic-name)
+                 (string-prefix-p title (buffer-name)))
+        ;; Without UNIQUE, renaming to the same text leaves the old
+        ;; unmarked string in place, even if the header was shortened.
+        (setq emacsvox-eww--automatic-name
+              (rename-buffer (concat title (substring (buffer-name) (length title)))
+                             'unique))))
+    ;; SHR can break the heading over several lines.  Match the characters
+    ;; in order before carrying a property into the generated page.
+    (save-excursion
+      (goto-char (point-min))
+      (with-silent-modifications
+        (catch 'mismatch
+          (dotimes (i (length title))
+            (unless (eq (aref title i) ?\s)
+              (skip-chars-forward " \t\n")
+              (unless (eq (char-after) (aref title i)) (throw 'mismatch nil))
+              (when-let* ((props (text-properties-at i title)))
+                (add-text-properties (point) (1+ (point)) props))
+              (forward-char))))))))
+
+(defun emacsvox-librivox--read-page (title)
+  "Set up playback and read results with their original TITLE."
+  (emacsvox-librivox--mark-title title)
   (setq eww-data (plist-put eww-data :emacsvox-librivox t))
   (emacsvox-librivox--restore-page)
   (let ((emacsvox-eww-post-hook nil))
@@ -195,8 +230,8 @@
   "Open BOOKS under TITLE, numbering the first result after OFFSET."
   (require 'emacsvox-eww)
   (with-temp-buffer
-    (insert "<title>" title "</title>\n")
-    (insert "<h1>" title "</h1>\n")
+    (let ((escaped (xml-escape-string title)))
+      (insert "<title>" escaped "</title>\n<h1>" escaped "</h1>\n"))
     (insert
      "<p> Press <code>e e </code> on a <em>listen</em> link to play the
 book.</p>")
@@ -215,7 +250,15 @@ specify offset %s to get more results."
         (+ offset emacsvox-librivox-results-limit))))
     (let ((emacsvox-we-xsl-p nil))
       (emacsvox-eww--browse-with-reader
-       #'emacsvox-librivox--read-page nil 'transient))))
+       (lambda () (emacsvox-librivox--read-page title)) nil 'transient))))
+
+(defvar emacsvox-librivox--search-label nil
+  "Original field and value before URL encoding strips their speech marks.")
+
+(defun emacsvox-librivox--search-field (field value offset)
+  "Find books matching VALUE in FIELD, starting after OFFSET results."
+  (let ((emacsvox-librivox--search-label (concat field "=" value)))
+    (emacsvox-librivox-search (concat field "=" (url-hexify-string value)) offset)))
 
 (defun emacsvox-librivox-search (pattern &optional  offset)
   "Search for books.
@@ -225,16 +268,18 @@ Argument `pattern' is of the form:
 ^all Browse books.
 Optional arg `offset' (default 0) is used for getting more results."
   
-  (or offset (setq offset 0))
-  (let* ((title
-          (format
-           "Search: %s Offset: %s"
-           (url-unhex-string pattern) offset))
+  (require 'emacsvox-advice-editing)
+  (unless emacsvox-curl (user-error "Curl is unavailable"))
+  (let* ((offset (or offset 0))
+         (query (or emacsvox-librivox--search-label (url-unhex-string pattern)))
+         (title (format "Search: %s Offset: %s"
+                        (replace-regexp-in-string
+                         "[ \t\r\n]+" " " (emacsvox--plain-yank-choice query))
+                        offset))
          (url (emacsvox-librivox-audiobooks-uri pattern offset))
          (result (g-json-get-result
-                  (format
-                   "%s  %s '%s'"
-                   emacsvox-curl g-curl-options url)))
+                  (format "%s %s %s" (shell-quote-argument emacsvox-curl)
+                          g-curl-options (shell-quote-argument url))))
          (books (g-json-get 'books result)))
     (if (seq-empty-p books)
         (progn (message "No results.") nil)
@@ -292,42 +337,35 @@ Optional arg `offset' (default 0) is used for getting more results."
     )
   "List of genres.")
 
+(defun emacsvox-librivox--read-search (prompt &optional choices)
+  "Read a search term with PROMPT, preserving its speech marks.
+Use CHOICES for completion when available.  A prefix requests an offset."
+  (list (let ((minibuffer-allow-text-properties t))
+          (if choices
+              (let ((completion-ignore-case t))
+                (completing-read prompt choices))
+            (read-string prompt)))
+        (when current-prefix-arg (read-number "Offset: "))))
+
 (defun emacsvox-librivox-search-by-genre (genre &optional offset)
   "Search by genre.
 Optional prefix arg `offset' prompts for offset."
-  (interactive
-   (list
-    (let ((completion-ignore-case t))
-      (completing-read "Genre: " emacsvox-librivox-genre-list))
-    current-prefix-arg))
-  
-  (when offset (setq offset (read-number "Offset: ")))
-  (emacsvox-librivox-search
-   (format "genre=%s"
-           (url-encode-url genre))
-   offset))
+  (interactive (emacsvox-librivox--read-search "Genre: " emacsvox-librivox-genre-list))
+  (emacsvox-librivox--search-field "genre" genre offset))
 
 (defun emacsvox-librivox-search-by-author (author &optional offset)
   "Search by author. Both exact and partial matches for
 `author'. Optional interactive prefix arg `offset' prompts for offset
 --- use this for retrieving next set of results."
-  (interactive "sAuthor: \nP")
-  (when offset
-    (setq offset (read-number "Offset: ")))
-  (emacsvox-librivox-search
-   (format "author=%s"
-           (url-hexify-string author))
-   offset))
+  (interactive (emacsvox-librivox--read-search "Author: "))
+  (emacsvox-librivox--search-field "author" author offset))
 
 (defun emacsvox-librivox-search-by-title (title &optional offset)
   "Search by title. Both exact and partial matches for `title'. Optional
 prefix arg `offset' prompts for offset --- use this for retrieving
 more results."
-  (interactive "sTitle: \nP")
-  (emacsvox-librivox-search
-   (format "title=%s"
-           (url-hexify-string title))
-   offset))
+  (interactive (emacsvox-librivox--read-search "Title: "))
+  (emacsvox-librivox--search-field "title" title offset))
 
 ;;;  Top-Level Dispatch:
 
