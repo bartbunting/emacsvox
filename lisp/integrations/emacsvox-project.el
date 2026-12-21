@@ -35,6 +35,9 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(defvar emacsvox-aural-submission-module)
+
 ;;;  Interactive Commands:
 
 (cl-loop
@@ -47,8 +50,8 @@
      (defun ,function (&rest _)
        "Cue and speak after an interactive Project command."
        (when (ems-interactive-p ',target)
-         (emacsvox-icon 'open-object)
-         (emacsvox-speak-mode-line)))
+         (let ((emacsvox-aural-submission-module 'project))
+           (emacsvox-speak--destination 'open-object 'all))))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 

@@ -38,12 +38,15 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(defvar emacsvox-aural-submission-module)
+
 ;;;  Emacsvox Helpers:
 
 (defun emacsvox-projectile-file-action ()
   "speak for file open actions."
-  (emacsvox-icon 'open-object)
-  (emacsvox-speak-mode-line))
+  (let ((emacsvox-aural-submission-module 'projectile))
+    (emacsvox-speak--destination 'open-object 'all)))
 
 ;;;  Speech-enable Interactive Commands:
 
@@ -52,9 +55,9 @@
 (setq emacsvox-projectile--advice nil)
 
 (defun emacsvox--advice-projectile-vc-after (&rest _)
-  "speak."
+  "Read the version control view opened by Projectile."
   (when (ems-interactive-p 'projectile-vc)
-    (emacsvox-icon 'open-object) (emacsvox-speak-mode-line)))
+    (emacsvox-projectile-file-action)))
 
 (push '(projectile-vc :after emacsvox--advice-projectile-vc-after)
       emacsvox-projectile--advice)

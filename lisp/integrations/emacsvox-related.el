@@ -37,30 +37,35 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+(defvar emacsvox-aural-submission-module)
+
 ;;;  Advice Interactive Commands:
 
 (defconst emacsvox-related--advice-targets
   '(related-switch-forward related-switch-backward related-switch-buffer)
   "Current Related commands that receive native advice.")
 
-(dolist (target emacsvox-related--advice-targets)
-  (let ((advice-function
-         (intern (format "emacsvox--advice-%s-after" target))))
-    (eval
-     `(defun ,advice-function (&rest _)
-        ,(format "Provide speech feedback after `%s'." target)
-        (when (ems-interactive-p ',target)
-          (emacsvox-speak-mode-line)
-          (emacsvox-icon 'select-object))))))
+(defun emacsvox-related--switch (command original &rest arguments)
+  "Read the buffer selected by COMMAND running ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p command))
+      (apply original arguments)
+    (let* ((from (window-buffer))
+           (target (apply original arguments)))
+      ;; An unknown name returns nil.  A list of one wraps to itself.
+      (when (and (eq target (window-buffer))
+                 (or (eq command 'related-switch-buffer) (not (eq target from))))
+        (let ((emacsvox-aural-submission-module 'related))
+          (emacsvox-speak--destination 'select-object 'all)))
+      target)))
 
 (defun emacsvox-related--install-advice ()
   "Install native advice after Related loads."
   (dolist (target emacsvox-related--advice-targets)
-    (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
-      (when (and (fboundp target)
-                 (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox)))))))
+    (when (and (fboundp target)
+               (not (advice-member-p 'emacsvox target)))
+      (advice-add target :around (apply-partially #'emacsvox-related--switch target)
+                  '((name . emacsvox))))))
 
 (with-eval-after-load 'related
   (emacsvox-related--install-advice))
