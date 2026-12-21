@@ -33,6 +33,7 @@
 
 ;;; Code:
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
 (require 'kmacro)
 
 ;;;  bind keys 
@@ -42,20 +43,31 @@
 
 ;;;  Advice interactive commands
 
-(defun emacsvox-kmacro--start (command icon original args)
-  "Give COMMAND's recording cue ICON only if ORIGINAL starts recording with ARGS."
+(defun emacsvox-kmacro--recording (cue text)
+  "Give CUE for the recording change and speak TEXT when messages are on."
+  (let ((options (list :module 'kmacro :occasion 'state-change
+                       :facts '(:events (state-changed))
+                       :compatibility-actions
+                       (list (emacsvox-aural-compatibility-icon cue)))))
+    (if (and emacsvox-speak-messages (not inhibit-message))
+        (apply #'emacsvox-aural-submit text options)
+      (apply #'emacsvox-aural-submit-actions options))))
+
+(defun emacsvox-kmacro--start (command original args)
+  "Report recording only if COMMAND's ORIGINAL starts it with ARGS."
   (let ((starting (and (ems-interactive-p command)
                        (not defining-kbd-macro) (not executing-kbd-macro))))
     (prog1 (apply original args)
       (when (and starting defining-kbd-macro)
-        (emacsvox-icon icon)
-        (message (if (eq defining-kbd-macro 'append)
-                     "Defining kbd macro."
-                   "Defining new kbd macro."))))))
+        (let ((text (if (eq defining-kbd-macro 'append)
+                        "Appending to keyboard macro"
+                      "Recording keyboard macro")))
+          (let ((emacsvox-speak-messages nil)) (message "%s" text))
+          (emacsvox-kmacro--recording 'open-object text))))))
 
 (defun emacsvox--advice-kmacro-start-macro-around (original &rest args)
   "Announce a successful start by ORIGINAL with ARGS."
-  (emacsvox-kmacro--start 'kmacro-start-macro 'open-object original args))
+  (emacsvox-kmacro--start 'kmacro-start-macro original args))
 
 (advice-add 'kmacro-start-macro :around
             #'emacsvox--advice-kmacro-start-macro-around)
@@ -63,7 +75,7 @@
 (defun emacsvox--advice-kmacro-start-macro-or-insert-counter-around (original &rest args)
   "Distinguish recording from inserting the counter with ORIGINAL and ARGS."
   (emacsvox-kmacro--start
-   'kmacro-start-macro-or-insert-counter 'yank-object original args))
+   'kmacro-start-macro-or-insert-counter original args))
 
 (advice-add 'kmacro-start-macro-or-insert-counter :around
             #'emacsvox--advice-kmacro-start-macro-or-insert-counter-around)
@@ -75,22 +87,49 @@
 (defvar emacsvox-kmacro--repeating nil
   "Non-nil while the repeat command delegates to the ordinary end or call.")
 
-(defun emacsvox--advice-kmacro-end-or-call-macro-before (arg &rest _)
-  "Announce the actual macro operation selected by ARG once."
-  (cond
-   (defining-kbd-macro
-    (when (if emacsvox-kmacro--repeating
-              (ems-interactive-p 'kmacro-end-or-call-macro-repeat)
-            (ems-interactive-p 'kmacro-end-or-call-macro))
-      (unless emacsvox-kmacro--repeating (emacsvox-icon 'close-object))
-      (message "Finished defining kbd macro.")))
-   ((or (and (eq this-command 'kmacro-view-macro) kmacro-view-last-item)
-        (if (consp arg) (emacsvox-kmacro--second-p) last-kbd-macro))
-    (emacsvox-icon (if emacsvox-kmacro--repeating 'select-object 'open-object))
-    (message "Calling macro."))))
+(defvar emacsvox--message-presenter)
 
-(advice-add 'kmacro-end-or-call-macro :before
-            #'emacsvox--advice-kmacro-end-or-call-macro-before)
+(defun emacsvox-kmacro--finish (original args)
+  "Let ORIGINAL finish recording with ARGS before giving the result."
+  (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+         (empty nil)
+         (emacsvox--message-presenter
+          (lambda (arguments result)
+            ;; An empty recording can restore a previous macro.  Looking
+            ;; at last-kbd-macro afterwards would report a false success.
+            (if (equal (car arguments) "Ignore empty macro")
+                (setq empty t)
+              (and outer (funcall outer arguments result))))))
+    (prog1 (apply original args)
+      (unless defining-kbd-macro
+        (emacsvox-kmacro--recording
+         'close-object (if empty "Empty macro ignored" "Finished defining kbd macro."))))))
+
+(defun emacsvox--advice-kmacro-end-macro-around (original &rest args)
+  "Follow the direct end command through ORIGINAL with ARGS."
+  (if (and defining-kbd-macro (ems-interactive-p 'kmacro-end-macro))
+      (emacsvox-kmacro--finish original args)
+    (apply original args)))
+
+(advice-add 'kmacro-end-macro :around #'emacsvox--advice-kmacro-end-macro-around)
+
+(defun emacsvox--advice-kmacro-end-or-call-macro-around (original &rest args)
+  "Distinguish finishing from playback when ORIGINAL runs with ARGS."
+  (cond
+   ((not (ems-interactive-p (if emacsvox-kmacro--repeating
+                                'kmacro-end-or-call-macro-repeat
+                              'kmacro-end-or-call-macro)))
+    (apply original args))
+   (defining-kbd-macro (emacsvox-kmacro--finish original args))
+   (t
+    (when (or (and (eq this-command 'kmacro-view-macro) kmacro-view-last-item)
+              (if (consp (car args)) (emacsvox-kmacro--second-p) last-kbd-macro))
+      (emacsvox-icon (if emacsvox-kmacro--repeating 'select-object 'open-object))
+      (message "Calling macro."))
+    (apply original args))))
+
+(advice-add 'kmacro-end-or-call-macro :around
+            #'emacsvox--advice-kmacro-end-or-call-macro-around)
 
 (defun emacsvox--advice-kmacro-end-or-call-macro-repeat-around (original &rest args)
   "Use the repeat cue when ORIGINAL delegates the operation with ARGS."
