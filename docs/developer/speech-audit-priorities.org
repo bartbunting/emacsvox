@@ -153,7 +153,7 @@ Recheck changes in =advice-input=, =advice-messages=,
 
 The [[file:speech-audit-2.org::*Reviewing recorded voices][recorder and Feedback Details checks]] cover status, replay and
 Outline views. Retest [[file:speech-audit-2.org::*EasyPG choices][EasyPG’s list redraw]] after upgrades.
-Follow up [[file:speech-audit-2.org::*Partly protected fields][widget Help]].
+Listen to [[file:speech-audit-2.org::*Partly protected fields][widget Help]] with one reachable field and with several.
 The [[file:speech-audit-2.org::*Forms records and fields][Forms filter]] and [[file:speech-audit-2.org::*Customize commands][Customize]] have regression checks.
 
 ** Completion and choice
@@ -165,7 +165,7 @@ cycling and protected choices, including voices on shared letters.
 The [[file:speech-audit-2.org::*Reading Consult choices and destinations][Consult checks]] cover location, register, paste, bookmark, file
 and buffer commands. Revisit automatic preview and try delayed
 searches. The [[file:speech-audit-2.org::*Helm selection and copying][Helm checks]] cover marks, empty and delayed results,
-copying, insertion and Help. Check [[file:speech-audit-2.org::*Helm decisions to revisit][Helm sources and actions]].
+copying, insertion and Help. Listen to [[file:speech-audit-2.org::*Helm sources and actions][Helm sources and actions]].
 Listen to [[file:speech-audit-2.org::*Popup menus][Popup]] filters and page turns, [[file:speech-audit-2.org::*Marginalia annotations][annotations]] and [[file:speech-audit-2.org::*Embark results][Embark results]].
 Compare Tab and Return.
 The [[file:speech-audit-2.org::*Browse Kill Ring][Browse Kill Ring checks]] cover masks, Return and list movement.
@@ -266,7 +266,7 @@ review of hidden material. Include XML, TeX and text tables.
 Listen to the [[file:speech-audit-2.org::*Structured documents][reStructuredText, XML, SGML and HTML checks]].
 Review Texinfo insertion, including the text that survives reindentation.
 Listen to [[file:speech-audit-2.org::*AUCTeX][AUCTeX and Wizards]], [[file:speech-audit-2.org::*BibTeX][BibTeX]] and [[file:speech-audit-2.org::*Enriched text][Enriched text]].
-Listen to [[file:speech-audit-2.org::*RefTeX contents][RefTeX previews and jumps]]. Check the separate index view.
+Listen to [[file:speech-audit-2.org::*RefTeX contents and index][RefTeX previews, jumps and index entries]].
 Continue with =denote=, =annotate=, =folding=, =hide-lines=,
 =hideshow=, =gridtext=, =table-reader=, =table-ui=, =table=,
 =table-settings=, =tabulate=, =text-tree=, =etable=, =ses=.

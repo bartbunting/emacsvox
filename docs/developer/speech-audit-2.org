@@ -54,8 +54,8 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
    [[*Editing repeated matches][editing repeated matches]], [[*Templates, typing and keyboard macros][templates and macros]] and [[*Partly protected fields][widget Help]].
    Retest the [[*Archive members][Archive extraction guard]], [[*EasyPG choices][EasyPG lists]] and [[*File choosers and Ebuku][Ebuku]] after upgrades.
    Listen to [[*Ibuffer names and copies][Ibuffer]], [[*BS and Buffer Menu][BS and Buffer Menu]], [[*Dired names and file operations][Dired]] and [[*Editing a Dired listing][Wdired]].
-   In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], check [[*Helm decisions to revisit][Helm sources and actions]] and
-   [[*Reading Consult choices and destinations][Consult previews]]. Listen to [[*Popup menus][Popup]] filters, [[*Embark results][Embark]] and [[*Marginalia annotations][Marginalia]].
+   In [[file:speech-audit-priorities.org::*Completion and choice][completion and choice]], listen to [[*Helm sources and actions][Helm sources and actions]],
+   [[*Reading Consult choices and destinations][Consult previews]], [[*Popup menus][Popup]] filters, [[*Embark results][Embark]] and [[*Marginalia annotations][Marginalia]].
    Compare actual commands with speech plans, voices, sounds, queues
    and replay. Confirm new announcements, voices, tones, icons and
    rule fields before adding them.
@@ -718,10 +718,13 @@ key reads the line at point. In a single-line field, it reads the
 field with one end cue. All 34 graphical tests passed on both Emacs
 versions and with compiled Emacs 31. (=c5d39f12d=)
 
-With a computed Help function on an ordinary field, compare Tab’s
-hint with the value Emacs obtained. On Emacs 30 and 31 the function
-could run twice, or the hint could be silent. Check one reachable
-widget and explicit Help and parent review with message speech off.
+Tab and Shift Tab use the hint Emacs obtained for the field.
+The Help function runs once. With one reachable widget, listen
+for “Only one field or button” and the widget without a movement
+sound. Repeat ~M-h~ and ~M-p~ with no parent and message speech
+off. Check that each request gives an answer. All 37 widget
+checks passed graphically on both versions and compiled Emacs 31.
+(=99c1cfd59=)
 
 ** Customize commands
 
@@ -1045,9 +1048,15 @@ masks the entire list.  (=abd1c4be3=)
 ** Distinguishing editable text from a default
 
 Hearing “Old New” gave no indication of which value Return would
-take. The prompt now says “Old, default New” when the two values
+take. The prompt says “Old, default New” when the two values
 differ and the prompt has no default label. Return takes Old.
-Clearing the field first selects New.  (=9ca8cc0b0=)
+Clearing the field first selects New. (=9ca8cc0b0=)
+
+With “Old” marked, the separate default could go silent. Check
+the visibility and recording marks of each value independently.
+Give the available default once, even if the last letters of the
+initial input are folded. A folded default and a masked password
+stay out of speech. (=de46b7aa8=)
 
 ** Protected buffer names in Vertico
 
@@ -1292,10 +1301,18 @@ speech. The command stays editable and uses the original name.
 
 ** Errors in private fields
 
-An error can quote the very input the field is hiding. Errors from a
-protected field now give a safe explanation when the original message
-would disclose the value. Ordinary command errors retain their detail.
-(=e4cd66623=)
+An error can quote the very input the field is hiding. Give a
+safe explanation in a masked password field. Keep the displayed
+wording of ordinary errors, including when a fold begins on the
+next character. A quit can include a progress report. Keep that
+detail with the quit. (=e4cd66623=, =02594371b=)
+
+With “Pear” marked in “BluePear”, try a failed expansion. You
+should hear the name live. The repeat keeps “Blue” and the
+explanation when the marked span can be verified. If the error
+loses the mark or repeats the input without it, leave the whole
+report out of records. A mark on another word is insufficient.
+Background diagnostic errors keep their separate checks.
 
 ** Hidden character descriptions
 
@@ -2058,17 +2075,20 @@ byte-code. With Down twice 35 milliseconds apart, only the final row
 reached the test connection. Listen again with slower keys, a filter,
 Help and a multiline choice.
 
-*** Helm decisions to revisit
+*** Helm sources and actions
 
-- Switch between two sources with the same choice. The selection
-  gives the position across both sources. Decide when to name the
-  source and whether to count within it. Include a source that adds
-  matches in batches.
-- A command run through Helm can give its result and then lose it to
-  the mode line. Decide whether the command should own that result
-  even when silent.
-- With a custom header a buffer switch can omit the buffer name.
-  Compare the shared destination reading in Consult.
+With several sources, listen for the displayed heading on entry
+and when you cross into another source. The position counts all
+choices. Try a duplicate “Pear” at the end of one source and the
+start of another. Check a delayed source too. A second batch
+leaves the heading quiet when the selection stays there.
+(=d0991eab4=)
+
+Run a command through Helm M-x. Its own result should stand,
+including silence. Switch buffers with Helm and check for Open,
+the buffer name and a distinct header. All 18 graphical checks
+passed on Emacs 30 and 31 and with compiled Emacs 31.
+(=79ab6463f=)
 
 ** Popup menus
 
@@ -3162,9 +3182,14 @@ different expansion.  (=3fd45daf3=)
 
 ** Protected words and search results
 
-Dabbrev could include a private part of a word in an error, the
-message log and the spoken explanation. It now carries the marks on
-the abbreviation into failed and repeated searches.  (=0ce674444=)
+Dabbrev can quote the abbreviation in an error. Keep its marks
+through failed and repeated searches. Plain Emacs 30 and 31
+show the whole word in that error, including letters folded in
+the document. Read the visible error without opening the fold.
+On a folded Org heading check ~M-/~ just before the newline.
+Hippie Expand reports “No expansion found” there too. An edit
+still follows the visibility of its actual result.
+(=0ce674444=, =02594371b=)
 
 Replacing an abbreviation could also remove the marks on the typed
 letters. Dabbrev and Hippie Expand keep them through cycling and undo.
@@ -4746,7 +4771,7 @@ at the end of a word. Lacheck gets a complete filename even when it
 contains spaces and requires a file. Twelve graphical tests passed
 on both versions and with Emacs 31 byte-code. (=0bbc8a43a=)
 
-** RefTeX contents
+** RefTeX contents and index
 
 Two identical headings can carry different voices and marks.
 Check the live source marker after RefTeX normalises whitespace,
@@ -4755,13 +4780,23 @@ the source should leave a visible title readable. Six graphical
 tests passed on both versions and with Emacs 31 byte-code.
 (=eb971f1c9=)
 
-Space, Tab and Return give one movement sound and read the source
-line. Space leaves focus in the list. At the ends, ~p~ and ~n~ give
-“First entry” and “Last entry” without a movement sound. The last
-step can still move a character within the same row. Bolden is
-temporary and leaves explicit voices and mutes intact. Highlighting
-adds no speech or delay. Eight graphical checks passed on both
-versions and compiled Emacs 31. (=b9bb9b80f=)
+In both lists, Space, Tab and Return give one movement sound
+and read the source line. Space leaves focus in the list. At the
+ends, ~p~ and ~n~ give “First entry” and “Last entry” without a
+movement sound. The last step can still move a character within
+the same row. Bolden is temporary and leaves explicit voices and
+mutes intact. Highlighting adds no speech or delay.
+(=b9bb9b80f=, =2a570eac5=)
+
+Repeat an index entry in two places and mark a word in only one.
+Include a subentry, a cross-reference and the optional context
+line. Check each against its own source. A visible marked word
+should reach live speech and stay out of records. An explicitly
+muted word stays silent. RefTeX still owns the index data. The
+adapter checks a matching passage in an open source buffer.
+This includes an unsaved buffer on Emacs 31. After editing, rescan
+to update RefTeX’s positions. Ten graphical tests passed on both
+versions and compiled Emacs 31. (=1b2f2d7ad=)
 
 ** BibTeX
 
