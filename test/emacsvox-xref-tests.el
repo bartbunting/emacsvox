@@ -19,21 +19,9 @@
   (load module nil nil))
 
 (defconst emacsvox-test--xref-after-advice
-  '((xref-find-definitions emacsvox--advice-xref-find-definitions-after)
-    (xref-pop-marker-stack emacsvox--advice-xref-pop-marker-stack-after)
+  '((xref-pop-marker-stack emacsvox--advice-xref-pop-marker-stack-after)
     (pop-tag-mark emacsvox--advice-pop-tag-mark-after)
-    (xref-next-line emacsvox--advice-xref-next-line-after)
-    (xref-prev-line emacsvox--advice-xref-prev-line-after)
-    (xref-go-back emacsvox--advice-xref-go-back-after)
-    (xref-find-apropos emacsvox--advice-xref-find-apropos-after)
-    (xref-goto-xref emacsvox--advice-xref-goto-xref-after)
-    (xref-find-definitions-other-frame
-     emacsvox--advice-xref-find-definitions-other-frame-after)
-    (xref-find-definitions-other-window
-     emacsvox--advice-xref-find-definitions-other-window-after)
-    (xref-show-location-at-point
-     emacsvox--advice-xref-show-location-at-point-after)
-    (xref-find-references emacsvox--advice-xref-find-references-after))
+    (xref-go-back emacsvox--advice-xref-go-back-after))
   "Native after-advice registrations in the Xref integration.")
 
 (ert-deftest emacsvox-xref-advice-is-directly-registered ()
@@ -42,22 +30,104 @@
     (pcase-let ((`(,target ,function) entry))
       (should (fboundp target))
       (should (fboundp function))
-      (should (advice-member-p function target)))))
+      (should (advice-member-p function target))))
+  (dolist (target '(xref-next-line xref-prev-line xref-show-location-at-point
+                    xref-goto-xref xref-find-definitions xref-find-apropos
+                    xref-find-references xref-find-definitions-other-frame
+                    xref-find-definitions-other-window xref--show-location))
+    (should (advice-member-p 'emacsvox target))))
 
-(ert-deftest emacsvox-xref-movement-feedback-is-target-aware ()
-  "Only the matching Xref movement speaks and cues in upstream order."
-  (let ((ems--interactive-fn-name 'xref-prev-line)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'speak-line events)))
-              ((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-xref-next-line-after)
-      (emacsvox--advice-xref-prev-line-after))
-    (should
-     (equal
-      (nreverse events)
-      '(speak-line (icon large-movement))))))
+(ert-deftest emacsvox-xref-follows-the-selected-window ()
+  "Use the results window for a list and the source for a jump."
+  (save-window-excursion
+    (with-temp-buffer
+      (rename-buffer (generate-new-buffer-name "FruitTarget"))
+      (insert "Orchard.\nA " (propertize "Pear" 'secret t) " tree.\nA Plum tree.\n")
+      (let* ((target (current-buffer))
+             (items (list (xref-make "A Pear tree." (xref-make-buffer-location target 12))
+                          (xref-make "A Plum tree." (xref-make-buffer-location target 25))))
+             (xref-buffer-name (generate-new-buffer-name "*xref-test*"))
+             (xref--history (xref--make-xref-history))
+             (xref-history-storage #'xref-global-history)
+             (xref-show-xrefs-function #'xref--show-xref-buffer)
+             (xref-show-definitions-function #'xref-show-definitions-buffer)
+             (xref-prompt-for-identifier nil)
+             (emacsvox-speak-messages nil))
+        (unwind-protect
+            (with-temp-buffer
+              (let ((source (current-buffer)))
+                (insert "Original line.")
+                (setq-local xref-backend-functions (list (lambda () 'fruit)))
+                (cl-letf (((symbol-function 'xref-backend-identifier-at-point)
+                           (lambda (_) "tree"))
+                          ((symbol-function 'xref-backend-references)
+                           (lambda (_ _id) items))
+                          ((symbol-function 'xref-backend-definitions)
+                           (lambda (_ _id) items)))
+                  (dolist (action '(nil move show t))
+                    (dolist (command '(xref-find-references xref-find-definitions))
+                      (switch-to-buffer source)
+                      (delete-other-windows)
+                      (let* ((xref-auto-jump-to-first-definition action)
+                             (xref-auto-jump-to-first-xref action)
+                             (out (emacsvox-test--command-output command)))
+                        (should-not (string-search "Original line" (car out)))
+                        (if action
+                            (emacsvox-test--check-live-only out "Pear")
+                          (should (string-search "FruitTarget" (car out))))
+                        (should (eq (window-buffer)
+                                    (if (eq action t) target (get-buffer xref-buffer-name)))))))
+                  (switch-to-buffer source)
+                  (delete-other-windows)
+                  (let ((xref-auto-jump-to-first-xref nil))
+                    (emacsvox-test--command-output #'xref-find-references))
+                  (select-window (get-buffer-window xref-buffer-name))
+                  (emacsvox-test--check-live-only
+                   (emacsvox-test--command-output #'xref-next-line) "Pear")
+                  (should (string-search "Plum" (car (emacsvox-test--command-output #'xref-next-line))))
+                  (should-not (nth 1 (emacsvox-test--command-output #'xref-next-line)))
+                  (emacsvox-test--check-live-only
+                   (emacsvox-test--command-output #'xref-prev-line) "Pear")
+                  (emacsvox-test--check-live-only
+                   (emacsvox-test--command-output #'xref-goto-xref) "Pear")
+                  (should (eq (window-buffer) target))
+                  (setq items (list (xref-make "Missing" (xref-make-bogus-location "Unavailable"))))
+                  (dolist (action '(show t))
+                    (switch-to-buffer source)
+                    (delete-other-windows)
+                    (let* ((xref-auto-jump-to-first-xref action)
+                           (out (emacsvox-test--command-output #'xref-find-references)))
+                      (should (eq (window-buffer) (get-buffer xref-buffer-name)))
+                      (should-not (string-search "Missing" (car out)))
+                      (should-not (nth 1 out)))))))
+          (when-let* ((buf (get-buffer xref-buffer-name))) (kill-buffer buf)))))))
+
+(ert-deftest emacsvox-xref-failed-locations-do-not-claim-a-visit ()
+  "Neither a header nor a failed location should sound like a jump."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (xref--xref-buffer-mode)
+      (let ((inhibit-read-only t)
+            (item (xref-make "Missing" (xref-make-bogus-location "Definition unavailable"))))
+        (xref--insert-xrefs (list (list "Fruit" item))))
+      (goto-char (point-min))
+      (let ((emacsvox-speak-messages t)
+            (emacsvox-last-message nil)
+            (next-error-last-buffer nil))
+        (dolist (command '(xref-show-location-at-point xref-next-line
+                           xref-show-location-at-point xref-goto-xref))
+          (let ((out (emacsvox-test--command-output command)))
+            (should-not (string-match-p "Missing\\|Displayed cross-reference" (car out)))
+            (when (eq command 'xref-next-line)
+              (should (xref--item-at-point))
+              ;; Batch messages have no echo area to read.
+              (unless noninteractive
+                (should (string-search "Definition unavailable" (car out)))))
+            (dolist (plan (nth 1 out))
+              (dolist (act (emacsvox-aural-concrete-plan-before plan))
+                (should-not (memq (emacsvox-aural-concrete-action-cue act)
+                                  '(select-object large-movement)))))))))))
 
 (ert-deftest emacsvox-xref-alias-feedback-is-not-duplicated ()
   "Only the invoked Xref alias consumes its interactive target."
@@ -82,7 +152,7 @@
                (lambda (&rest _) (push 'message events)))
               ((symbol-function 'emacsvox-icon)
                (lambda (icon) (push (list 'icon icon) events))))
-      (emacsvox--advice-xref-show-location-at-point-after))
+      (emacsvox-xref--visit 'xref-show-location-at-point #'selected-window))
     (should
      (equal
       (nreverse events)

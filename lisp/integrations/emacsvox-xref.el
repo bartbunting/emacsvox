@@ -105,12 +105,17 @@ backend to visit a location just to read a results list."
 (add-hook 'xref-after-update-hook #'emacsvox-xref--protect-results)
 ;;;   Advice Interactive Commands:
 
+(defun emacsvox-xref--read-destination (icon)
+  "Read the line selected by Xref and play ICON.
+Opening a list can leave the caller's buffer current even after
+selecting the window that shows the results."
+  (with-current-buffer (window-buffer)
+    (emacsvox-speak-line)
+    (emacsvox-icon icon)))
+
 (cl-loop
  for target in
- '(
-   xref-find-definitions xref-pop-marker-stack pop-tag-mark
-   xref-next-line xref-prev-line xref-go-back
-   xref-find-apropos xref-goto-xref)
+ '(xref-pop-marker-stack pop-tag-mark xref-go-back)
  for function = (intern (format "emacsvox--advice-%s-after" target))
  do
  (eval
@@ -118,38 +123,55 @@ backend to visit a location just to read a results list."
      (defun ,function (&rest _)
        "Speak after an interactive Xref movement command."
        (when (ems-interactive-p ',target)
-         (emacsvox-speak-line)
-         (emacsvox-icon 'large-movement)))
+         (emacsvox-xref--read-destination 'large-movement)))
      (advice-add
       ',target :after #',function '((name . emacsvox))))))
 
-(cl-loop
- for target in
- '(
-   xref-find-definitions-other-frame  xref-find-definitions-other-window
-   xref-show-location-at-point)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Announce a cross-reference displayed by an interactive command."
-       (when (ems-interactive-p ',target)
-         (message "Displayed cross-reference.")
-         (emacsvox-icon 'select-object)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defun emacsvox-xref--displayed ()
+  "Announce a displayed cross-reference."
+  (message "Displayed cross-reference.")
+  (emacsvox-icon 'select-object))
 
-(defun emacsvox--advice-xref-find-references-after (&rest _)
-  "Speak after interactively finding Xref references."
-  (when (ems-interactive-p 'xref-find-references)
-    (emacsvox-speak-line)
-    (emacsvox-icon 'task-done)))
+(defvar emacsvox-xref--visit-status nil
+  "Status of a location display during the current interactive Xref command.")
 
-(advice-add
- 'xref-find-references :after
- #'emacsvox--advice-xref-find-references-after
- '((name . emacsvox)))
+(defun emacsvox-xref--check-location (result)
+  "Remember whether Xref displayed a location and return RESULT unchanged.
+A failed display returns the error message in place of a window.
+Both the jump and the automatic first jump discard this result."
+  (when emacsvox-xref--visit-status
+    (setq emacsvox-xref--visit-status (if (window-live-p result) 'shown 'failed)))
+  result)
+
+(advice-add 'xref--show-location :filter-return #'emacsvox-xref--check-location
+            '((name . emacsvox)))
+
+(defun emacsvox-xref--visit (command original &rest arguments)
+  "Read the destination of COMMAND running ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p command))
+      (apply original arguments)
+    (let* ((start (point))
+           (emacsvox-xref--visit-status 'pending)
+           (result (apply original arguments)))
+      (unless (eq emacsvox-xref--visit-status 'failed)
+        (pcase command
+          ('xref-show-location-at-point
+           (when (window-live-p result) (emacsvox-xref--displayed)))
+          ((or 'xref-find-definitions-other-frame 'xref-find-definitions-other-window)
+           (emacsvox-xref--displayed))
+          ((or 'xref-next-line 'xref-prev-line)
+           (when (and (window-live-p result) (/= start (point)))
+             (emacsvox-xref--read-destination 'large-movement)))
+          ('xref-find-references (emacsvox-xref--read-destination 'task-done))
+          (_ (emacsvox-xref--read-destination 'large-movement))))
+      result)))
+
+(dolist (command '(xref-next-line xref-prev-line xref-show-location-at-point
+                   xref-goto-xref xref-find-definitions xref-find-apropos
+                   xref-find-references xref-find-definitions-other-frame
+                   xref-find-definitions-other-window))
+  (advice-add command :around (apply-partially #'emacsvox-xref--visit command)
+              '((name . emacsvox))))
 
 (provide 'emacsvox-xref)
 
