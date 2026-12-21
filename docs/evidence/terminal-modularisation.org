@@ -1104,6 +1104,14 @@ place of the shell. Three more tests start local shells in Vterm.
 - Hold a redraw until exit. Check for the final partial line,
   followed by the warning for status 7.
 
+The replays exercise Vterm's own input routes. In particular, ~C-y~
+uses a private kill ring. The desktop clipboard stays disconnected.
+Previously the test told the reader to expect a paste. Sending ~C-y~
+directly exposed a repeated multiline echo. The adapter now observes
+=vterm-insert= and the paste form of =vterm-send-string=. Both send the
+original bytes once. The shared reader excludes the echo and reads the
+reply on the main screen.
+
 Four observations affected the design.
 
 - Return bypasses the usual byte encoder. The adapter observes both

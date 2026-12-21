@@ -104,18 +104,36 @@ speech and the retained display on any other escape, including SGR 8."
   (let ((emacsvox-vterm-test--receiving process))
     (funcall original process input)))
 
-(defun emacsvox-vterm-test--key (original &rest args)
-  "Observe a delivered key, excluding terminal replies and paste."
-  (if (or (not (emacsvox-terminal--attached-p emacsvox-vterm-test--adapter))
-          (eq emacsvox-vterm-test--receiving vterm--process)
-          emacsvox-vterm-test--blocked vterm-copy-mode
-          (not (memq this-command
-                     '(vterm--self-insert vterm-send-tab vterm-send-return
-                       vterm-send-up vterm-send-down vterm-send-left vterm-send-right))))
-      (apply original args)
+(defun emacsvox-vterm-test--input-ready-p ()
+  "Check the source of a key or paste and finish any deferred redraw."
+  (when (and (emacsvox-terminal--attached-p emacsvox-vterm-test--adapter)
+             (not (eq emacsvox-vterm-test--receiving vterm--process))
+             (not emacsvox-vterm-test--blocked) (not vterm-copy-mode))
     (unless emacsvox-terminal--output-frontier
       (emacsvox-vterm-test--flush-redraw))
-    (emacsvox-terminal--deliver-input 1 last-command-event (lambda () (apply original args)))))
+    t))
+
+(defun emacsvox-vterm-test--key (original &rest args)
+  "Observe a delivered key, excluding terminal replies and paste."
+  (if (and (memq this-command
+                 '(vterm--self-insert vterm-send-tab vterm-send-return
+                   vterm-send-up vterm-send-down vterm-send-left vterm-send-right))
+           (emacsvox-vterm-test--input-ready-p))
+      (emacsvox-terminal--deliver-input 1 last-command-event (lambda () (apply original args)))
+    (apply original args)))
+
+(defun emacsvox-vterm-test--insert (&rest contents)
+  "Match the echo of CONTENTS before Vterm encodes a paste."
+  (when (and contents (emacsvox-vterm-test--input-ready-p))
+    (emacsvox-terminal--prepare-paste
+     (if (and (stringp (car contents)) (null (cdr contents)))
+         (car contents)
+       (mapconcat (lambda (item) (if (characterp item) (char-to-string item) item))
+                  contents)))))
+
+(defun emacsvox-vterm-test--send-string (text &optional paste)
+  "Observe TEXT only when the sender explicitly requests a PASTE."
+  (when paste (emacsvox-vterm-test--insert text)))
 
 (defun emacsvox-vterm-test--owns-redraw (&rest _)
   "Leave the ordinary Vterm reader active outside this test terminal."
@@ -127,6 +145,8 @@ speech and the retained display on any other escape, including SGR 8."
     (vterm--write-input :before emacsvox-vterm-test--observe-control)
     (vterm--redraw :after emacsvox-vterm-test--paint)
     (vterm--flush-output :around emacsvox-vterm-test--key)
+    (vterm-insert :before emacsvox-vterm-test--insert)
+    (vterm-send-string :before emacsvox-vterm-test--send-string)
     (vterm-send-return :around emacsvox-vterm-test--key))
   "Temporary entry points.  Return writes directly to the process.")
 
@@ -184,6 +204,13 @@ Vterm itself supplies no such detection in this trial."
           (when (timerp vterm--redraw-timer) (cancel-timer vterm--redraw-timer))
           (when (process-live-p vterm--process) (delete-process vterm--process)))))))
 
+(defun emacsvox-vterm-test--yank (text)
+  "Use a private kill ring to send TEXT with Vterm's ordinary yank command."
+  (let* ((kill-ring (list text)) (kill-ring-yank-pointer kill-ring)
+         (interprogram-paste-function nil) (select-enable-clipboard nil)
+         (select-enable-primary nil))
+    (execute-kbd-macro (kbd "C-y"))))
+
 (defun emacsvox-vterm-test--replay (width height steps)
   "Run STEPS on a WIDTH by HEIGHT terminal using a pipe in place of a shell."
   (emacsvox-vterm-test--with-grid
@@ -206,7 +233,7 @@ Vterm itself supplies no such detection in this trial."
          (emacsvox-terminal-test--replay
           steps #'emacsvox-vterm-test--render
           (lambda (key) (execute-kbd-macro (vector key)))
-          (lambda (text) (emacsvox-terminal--prepare-paste text) (vterm-send-string text t))
+          #'emacsvox-vterm-test--yank
           (lambda () (prog1 (apply #'concat (nreverse sent)) (setq sent nil)))
           #'emacsvox-vterm-test--resize #'emacsvox-vterm-test--password))))))
 
@@ -385,6 +412,16 @@ Vterm itself supplies no such detection in this trial."
          (:sent "\e[1;8R")
          (:key ?\r) (:sent "\r")))
       (should (equal (reverse events) '(?a ?\r))))))
+
+(ert-deftest emacsvox-vterm-native-paste-encoders ()
+  "Both paste encoders send each byte once and exclude the multiline echo."
+  (dolist (send (list (lambda () (vterm-insert "one" ?\n "two"))
+                      (lambda () (vterm-send-string "one\ntwo" t))))
+    (emacsvox-vterm-test--replay
+     48 7
+     (list "\e[?2004hlab$ " '(:wait 120) '(:speech "lab$ ")
+           send '(:sent "\e[200~one\ntwo\e[201~") "one\r\ntwo" '(:wait 150) '(:speech)
+           '(:key ?\r) '(:sent "\r") "\r\nfresh\r\n" '(:wait 200) '(:speech "fresh")))))
 
 (ert-deftest emacsvox-vterm-native-one-owner ()
   "Keep the ordinary speaker in another Vterm buffer during a replay."
