@@ -316,22 +316,29 @@ This does not stop speech or remove an already exported file."
   (emacsvox-aural-recording--clear)
   (message "Delivery recording cleared"))
 
-;;;###autoload
-(defun emacsvox-aural-recording-status ()
-  "Report the recording's lane, capture state and encoded size."
-  (interactive)
-  (if (not emacsvox-aural-recording--state) (message "No delivery recording")
+(defun emacsvox-aural-recording--status-text ()
+  "Describe the recording without changing the current capture."
+  (if (not emacsvox-aural-recording--state) "No delivery recording"
     (let* ((state emacsvox-aural-recording--state)
            (ready (or emacsvox-aural--recording-error
                       (eq (emacsvox-aural-recording--capture-phase state) 'ready)))
            (bundle (and ready (emacsvox-aural-recording--bundle))))
-      (message "%s delivery recording: %s%s"
-               (emacsvox-aural-recording--capture-lane state)
-               (if ready (if (eq (gethash "complete" bundle) t) "captured" "incomplete")
-                 (emacsvox-aural-recording--capture-phase state))
-               (if bundle (format ", client %s, %d bytes; export or cancel"
-                                  (emacsvox-aural-recording--disposition bundle)
-                                  (length (emacsvox-aural-recording--json bundle))) "")))))
+      (format "%s delivery recording: %s%s"
+              (emacsvox-aural-recording--capture-lane state)
+              (if ready (if (eq (gethash "complete" bundle) t) "captured" "incomplete")
+                (emacsvox-aural-recording--capture-phase state))
+              (if bundle (format ", client %s, %d bytes; export or cancel"
+                                 (emacsvox-aural-recording--disposition bundle)
+                                 (length (emacsvox-aural-recording--json bundle))) "")))))
+
+;;;###autoload
+(defun emacsvox-aural-recording-status ()
+  "Report the recording's lane, capture state and encoded size."
+  (interactive)
+  (let ((text (emacsvox-aural-recording--status-text)))
+    (if (and (called-interactively-p 'any) (fboundp 'emacsvox-speak--status-report))
+        (emacsvox-speak--status-report text t t)
+      (message "%s" text))))
 
 ;;;###autoload
 (defun emacsvox-aural-export-recording (file)

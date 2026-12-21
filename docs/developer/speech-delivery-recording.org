@@ -24,9 +24,15 @@ speech. The maintained [[file:../manual/chapters/speech-backends.org][backend ch
 The recorder is loaded on demand. Disabled delivery checks a nil observer before
 allocating event arguments. Arming selects main or notification and expires after
 60 seconds if unused. Capture follows the outer delivery's result identity, so
-independent callback speech and later deliveries cannot overwrite it. Its control
-commands exclude their own feedback. Scheduled compatibility work can update its
-client outcome until export or cancellation.
+independent callback speech and later deliveries cannot overwrite it.
+Scheduled compatibility work can update its client outcome until export or
+cancellation.
+
+The recorder excludes feedback from its own control commands. Opening
+=M-x= can still record the prompt before you choose a command. Perform
+the action you want to capture first. To check an armed recorder without
+opening a prompt, bind =emacsvox-aural-recording-status= directly to a key.
+It speaks on every request, even with message speech off.
 
 Inputs are copied where pure assembly helpers receive resolved values. Facts
 retain consumed capability values and omitted actions. Final framing records the

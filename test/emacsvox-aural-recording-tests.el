@@ -7,6 +7,8 @@
 (require 'ert)
 (require 'omnivox-rich-tone-tests)
 (require 'emacsvox-aural-recording)
+(require 'emacsvox-test-speech)
+(require 'emacsvox-speak-status)
 
 (defconst emacsvox-recording-test--directory
   (file-name-directory (or load-file-name buffer-file-name)))
@@ -61,6 +63,31 @@
           (should (eq (plist-get result :status) 'matching))
           (should (= version (plist-get (plist-get result :document) :protocol_version)))
           (should (equal (apply #'concat expected) (apply #'concat (plist-get result :wire)))))))))
+
+(defun emacsvox-recording-test--check-status (expected)
+  (dotimes (_ 2)
+    (let ((output (emacsvox-test--command-output #'emacsvox-aural-recording-status)))
+      (should (string-match-p expected (car output)))
+      (should (= 1 (length (cadr output)))))))
+
+(ert-deftest emacsvox-aural-recording-status-repeats-without-consuming-the-capture ()
+  (dolist (lane '(main notification))
+    (dolist (messages '(t nil))
+      (emacsvox-recording-test--isolated
+        (let ((emacsvox-speak-messages messages)
+              (emacsvox-last-message nil))
+          (emacsvox-recording-test--check-status "No delivery recording")
+          (emacsvox-aural-record-next-delivery lane)
+          (emacsvox-recording-test--check-status "armed")
+          (should (eq 'armed (emacsvox-aural-recording--capture-phase
+                              emacsvox-aural-recording--state)))
+          (omnivox-choice-consumer-test--with-speech
+            (if (eq lane 'main) (tts-speak "Pears") (tts-notify "Pears" t)))
+          (emacsvox-recording-test--check-status "captured")
+          (let ((json (emacsvox-aural-recording--json
+                       (emacsvox-aural-recording--bundle))))
+            (should (string-match-p "Pears" json))
+            (should-not (string-match-p "delivery recording" json))))))))
 
 (ert-deftest emacsvox-aural-recording-preserves-wire-and-only-captures-one-lane ()
   (emacsvox-recording-test--isolated
