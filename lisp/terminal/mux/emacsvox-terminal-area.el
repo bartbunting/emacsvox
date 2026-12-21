@@ -88,22 +88,33 @@ The program title and clock can change without switching windows."
                         (emacsvox-terminal--inverse-range-p screen start (+ start (length line))))
            do (cl-incf start (1+ (length line)))))
 
-(defun emacsvox-terminal--screen-caption (screen line &optional offset)
-  "Identify a GNU Screen caption LINE at OFFSET or at the bottom of SCREEN.
+(defun emacsvox-terminal--possible-caption-p (screen line)
+  "Check the shape of LINE before locating its style runs in SCREEN."
+  (and line (plist-get screen :styles)
+       (string-match-p (rx string-start (* blank) (or digit "--")) line)
+       (= (string-width line) (car (plist-get screen :size)))))
+
+(defun emacsvox-terminal--caption-at (screen line start &optional bottom)
+  "Check a possible caption LINE at START in SCREEN, optionally at BOTTOM.
 The default window number is padded.  Require a full inverse row so
 ordinary numbered text remains part of the application.  Empty regions
 need a neighbouring number or a previously verified split display."
-  (when-let* ((line)
-              ((string-match-p (rx string-start (* blank) (or digit "--")) line))
-              ((= (string-width line) (car (plist-get screen :size))))
-              (start (or offset (- (length (plist-get screen :text)) (length line))))
-              ((emacsvox-terminal--inverse-range-p screen start (+ start (length line)))))
+  (when (and start (emacsvox-terminal--inverse-range-p screen start (+ start (length line))))
     (if-let* ((number (emacsvox-terminal--caption-window line)))
         (list 'screen number)
-      (when (or (and (not offset) (not (plist-get screen :layout)) (plist-get screen :screen-empty-captions))
+      (when (or (and bottom (not (plist-get screen :layout)) (plist-get screen :screen-empty-captions))
                 (string-match-p (rx string-start (* blank) "--" (+ blank) (+ digit) blank (not blank)) line)
                 (and (emacsvox-terminal--empty-caption-p line) (emacsvox-terminal--other-caption-p screen)))
         '(screen nil)))))
+
+(defun emacsvox-terminal--screen-caption (screen line &optional row)
+  "Identify a GNU Screen caption LINE at ROW or at the bottom of SCREEN."
+  (when (emacsvox-terminal--possible-caption-p screen line)
+    (emacsvox-terminal--caption-at
+     screen line (cond ((not row) (- (length (plist-get screen :text)) (length line)))
+                       ((zerop row) 0)
+                       (t (emacsvox-terminal--snapshot-row-start screen row)))
+     (not row))))
 
 (defun emacsvox-terminal--application-area (screen &optional direct)
   "Locate the application rows in SCREEN, with an exclusive bottom.
@@ -174,19 +185,19 @@ bell.  The cursor follows the message.  All rows above it must match OLD."
 START is the first row number, defaulting to the top of the area.
 GNU Screen stacks captions between regions or puts several numbered
 titles on the same inverse row.  Its vertical border can be a space."
-  (let* ((offset (or (and start (emacsvox-terminal--snapshot-row-start screen start))
-                     (if (zerop (plist-get area :top)) 0
-                       (1+ (length (car (plist-get screen :rows)))))))
-         (caption (and (eq (car (plist-get area :window)) 'screen)
-                       (emacsvox-terminal--area-status-row screen area))))
+  (let ((caption (and (eq (car (plist-get area :window)) 'screen)
+                      (emacsvox-terminal--area-status-row screen area))))
     (or (and caption (emacsvox-terminal--shared-caption-p caption))
-        (seq-some
-         (lambda (line)
-           (prog1 (or (string-match-p "[│┃║─━═]" line)
-                      (emacsvox-terminal--screen-caption screen line offset)
-                      (emacsvox-terminal--tmux-window line))
-             (cl-incf offset (1+ (length line)))))
-         rows))))
+        ;; Use original row positions even if old box cells were excluded.
+        ;; A page of numbered rows needs only one scan of the styled text.
+        (cl-loop with starts for line in rows for row from (or start (plist-get area :top))
+                 thereis (or (string-match-p "[│┃║─━═]" line)
+                             (when (emacsvox-terminal--possible-caption-p screen line)
+                               (unless starts
+                                 (setq starts (emacsvox-terminal--row-start-offsets (plist-get screen :text))))
+                               (and (< row (length starts))
+                                    (emacsvox-terminal--caption-at screen line (aref starts row))))
+                             (emacsvox-terminal--tmux-window line))))))
 
 (defun emacsvox-terminal--same-window-p (before after)
   "Check the window in AFTER against any known identity in BEFORE."

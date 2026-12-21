@@ -654,6 +654,22 @@ EAT when nil.  MODE selects a running output choice, or nil for the default."
      (:wait 400) (:speech "First" "50 percent")
      "Second\r\nhost$ \e[K" (:wait 100) (:speech "Second" "host$ ") (:sent "\r"))))
 
+(ert-deftest emacsvox-eat-reply-caption-in-middle ()
+  "Keep a numbered output row and stop at identical text in a Screen caption."
+  (let* ((rows '("lab$ job" "1 report" "1 report" "lab$ "))
+         (screen (list :rows rows :text (string-join rows "\n") :size '(8 . 4)
+                       :cursor-row 3 :cursor-column 5
+                       :styles '((18 26 (:traits (inverse-like))))))
+         (area '(:top 0 :bottom 4)))
+    (should (equal (plist-get (emacsvox-terminal--reply-rows
+                               screen area 1 2 "lab$ " 'aligned) :rows)
+                   '("1 report")))
+    (should-not (emacsvox-terminal--reply-rows screen area 1 3 "lab$ " 'aligned))
+    (should-not (emacsvox-terminal--reply-rows screen area 2 3 "lab$ " 'aligned))
+    ;; Excluding old dialogue cells shortens the preceding output row.
+    (let ((view (emacsvox-terminal--uncovered-view screen '(1 1))))
+      (should-not (emacsvox-terminal--reply-rows view area 1 3 "lab$ " 'aligned)))))
+
 (ert-deftest emacsvox-eat-running-output-with-status-on-top ()
   "Follow new lines when a top caption leaves an unallocated tail."
   (emacsvox-eat-test--replay

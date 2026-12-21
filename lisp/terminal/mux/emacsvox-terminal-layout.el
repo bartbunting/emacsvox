@@ -283,7 +283,7 @@ region. Return `uncertain' for a shared caption with no reliable cut."
              (string-search ":[tmux]*" (emacsvox-terminal--area-status-row screen area)))
         (and (string-match-p (rx string-start (* blank) "Num" (+ blank) "Name"
                                  (+ blank) "Flags" (* blank) string-end) (car rows))
-             line (emacsvox-terminal--screen-caption screen line (emacsvox-terminal--snapshot-row-start screen row)))
+             line (emacsvox-terminal--screen-caption screen line row))
         ;; The default command prompt in both programs is an inverse
         ;; colon. A regular less navigation prompt is unstyled.
         (and (= row last) line (string-prefix-p ":" line)
@@ -326,8 +326,7 @@ bar.  It must never supply application text."
            (and line
                 (or (emacsvox-terminal--tmux-window line)
                     (and (or (eq (car id) 'tmux) (emacsvox-terminal--caption-window line))
-                         (emacsvox-terminal--screen-caption
-                          screen line (emacsvox-terminal--snapshot-row-start screen y))))
+                         (emacsvox-terminal--screen-caption screen line y)))
                 (list (or (car id) 'status) id top 0 bottom width))))))))
 
 (defun emacsvox-terminal--control-views (raw control geometry)
