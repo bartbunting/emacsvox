@@ -75,21 +75,54 @@
   "Summarize current item."
   (emacsvox-speak-line))
 
+(defun emacsvox-newsticker--check-buffer (&rest _)
+  "Keep a refresh from erasing unrelated text or disabling its undo."
+  (when-let* ((buffer (get-buffer "*newsticker*")))
+    (with-current-buffer buffer
+      (when (or buffer-file-name (buffer-base-buffer)
+                (not (derived-mode-p 'newsticker-mode)))
+        (user-error "Newsticker buffer in use")))))
+
+(advice-add 'newsticker-buffer-update :before #'emacsvox-newsticker--check-buffer)
+
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox-newsticker--navigate (target original args)
+  "Speak once after TARGET runs ORIGINAL with ARGS, including wrapped steps."
+  (if (not (ems-interactive-p target))
+      (apply original args)
+    (let ((start (point)))
+      (prog1 (apply original args)
+        (cond
+         ((or (/= (point) start)
+              (not (memq target '(newsticker-previous-feed newsticker-next-feed))))
+          (emacsvox-aural-call-with-submission
+           #'emacsvox-speak--present-physical-line
+           :module 'newsticker :occasion 'navigation
+           :delivery-policy 'replaceable :interruption-policy 'lane
+           :arguments (list nil (list (emacsvox-aural-compatibility-icon 'large-movement)))))
+         (t
+          (emacsvox-aural-submit
+           (cond ((not (save-restriction
+                         (widen)
+                         (text-property-any (point-min) (point-max) 'nt-type 'feed)))
+                  "No feeds")
+                 ((eq target 'newsticker-next-feed) "Last feed")
+                 (t "First feed"))
+           :module 'newsticker :occasion 'navigation :facts '(:events (operation-failed)))))))))
+
 (defmacro emacsvox-newsticker--define-navigation-advice (targets)
-  "Define native after advice for Newsticker navigation TARGETS."
+  "Define native advice for Newsticker navigation TARGETS."
   (declare (indent 1) (debug (sexp)))
   `(progn
      ,@(mapcar
         (lambda (target)
-          (let ((function
-                 (intern (format "emacsvox--advice-%s-after" target))))
+          (let ((function (intern (format "emacsvox--advice-%s-around" target))))
             `(progn
-               (defun ,function (&rest _)
-                 "Speak the current Newsticker item after navigation."
-                 (when (ems-interactive-p ',target)
-                   (emacsvox-icon 'large-movement)
-                   (emacsvox-newsticker-summarize-item)))
-               (advice-add ',target :after #',function))))
+               (defun ,function (original &rest args)
+                 "Speak the result of navigating with ORIGINAL and ARGS."
+                 (emacsvox-newsticker--navigate ',target original args))
+               (advice-add ',target :around #',function))))
         targets)))
 
 (emacsvox-newsticker--define-navigation-advice
