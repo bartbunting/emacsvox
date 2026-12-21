@@ -101,6 +101,30 @@
         (emacsvox-nov--navigate ',command original arguments)))
     (push (list command :around function) emacsvox-nov--advice)))
 
+(defvar emacsvox--message-presenter)
+(declare-function emacsvox--observe-choice-copy "emacsvox-advice-editing")
+(declare-function emacsvox--present-copy "emacsvox-advice-editing")
+
+(defun emacsvox--advice-nov-copy-url-around (original &rest arguments)
+  "Read the URL saved by ORIGINAL with ARGUMENTS, including a filtered copy."
+  (if (not (ems-interactive-p 'nov-copy-url))
+      (apply original arguments)
+    (require 'emacsvox-advice-editing)
+    (let* ((outer emacsvox--message-presenter)
+           (emacsvox--message-presenter
+            (lambda (args result)
+              ;; Nov echoes the link even when the copy was declined.
+              (or (and (equal (car args) "%s")
+                       (stringp (cadr args))
+                       (equal (cadr args) (get-text-property (point) 'shr-url)))
+                  (and outer (funcall outer args result)))))
+           (copy (emacsvox--observe-choice-copy original arguments t)))
+      (when (cdr copy) (emacsvox--present-copy 'nov (cdr copy)))
+      (car copy))))
+
+(push '(nov-copy-url :around emacsvox--advice-nov-copy-url-around)
+      emacsvox-nov--advice)
+
 (defun emacsvox-nov--install-advice ()
   "Install native advice after Nov loads."
   (dolist (entry emacsvox-nov--advice)

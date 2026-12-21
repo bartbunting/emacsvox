@@ -947,16 +947,20 @@ folds, transient highlights and properties that can change the paste."
 
 (defun emacsvox--observe-choice-copy (original arguments source)
   "Observe ORIGINAL with ARGUMENTS and reapply speech marks from SOURCE.
-SOURCE is the result of `emacsvox--plain-yank-choice'.  Give filters
-the usual input and retain voices only when the saved text matches."
+SOURCE is the result of `emacsvox--plain-yank-choice' or t to use the
+actual argument to `kill-new'.  Give filters the usual input and retain
+voices only when the saved text matches."
   (let* ((transform kill-transform-function)
          (kill-transform-function
           (lambda (text)
             (let* ((kill-transform-function transform)
+                   (choice (if (and interprogram-cut-function (eq source t))
+                               (emacsvox--plain-yank-choice text)
+                             source))
                    (saved (if transform (funcall transform text) text)))
-              (if (and interprogram-cut-function (equal source saved))
+              (if (and interprogram-cut-function (equal choice saved))
                   (let ((copy (copy-sequence saved)))
-                    (pcase-dolist (`(,from ,to ,props) (object-intervals source))
+                    (pcase-dolist (`(,from ,to ,props) (object-intervals choice))
                       (when props (add-text-properties from to props copy)))
                     copy)
                 saved)))))

@@ -96,5 +96,50 @@
             (should-not (string-search "open-object" wire))
             (should-not (string-search "Beginning" wire))))))))
 
+(ert-deftest emacsvox-nov-copies-the-saved-link-or-reports-refusal ()
+  "Read the saved URL once and distinguish a refused copy on every request."
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((link (concat "https://example.invalid/" (propertize "Pears" 'secret t)
+                           "/" (propertize "Mint" 'personality 'inaudible)))
+             (last-nonmenu-event nil) (emacsvox-last-message nil)
+             (interprogram-cut-function nil) (interprogram-paste-function nil))
+        (insert (propertize "Link" 'shr-url link))
+        (setq-local voice-lock-mode t)
+        (goto-char (point-min))
+        (dolist (emacsvox-speak-messages '(t nil))
+          (dolist (filter '(plain shorter decline))
+            (let* ((kill-ring (list "Earlier")) (kill-ring-yank-pointer kill-ring)
+                   (kill-transform-function
+                    (pcase filter
+                      ('plain #'substring-no-properties)
+                      ('shorter (lambda (_) "Plum"))
+                      ('decline #'ignore)))
+                   (out (emacsvox-test--command-output 'nov-copy-url))
+                   (speech (car out)))
+              (should-not (string-search "Earlier" speech))
+              (should-not (string-search "yank-object" speech))
+              (if (eq filter 'decline)
+                  (progn
+                    (should (equal kill-ring '("Earlier")))
+                    (should (string-search "Nothing copied" speech))
+                    (should-not (string-search "Pears" speech))
+                    (should-not (string-search "mark-object" speech)))
+                (should (string-search "mark-object" speech))
+                (if (eq filter 'shorter)
+                    (progn (should (equal (car kill-ring) "Plum"))
+                           (should (string-search "Plum" speech))
+                           (should-not (string-search "Pears" speech)))
+                  (should (equal (car kill-ring) link))
+                  (should (emacsvox-aural--marked-string-p (car kill-ring)))
+                  (should (eq (get-text-property (string-search "Mint" link)
+                                                 'personality (car kill-ring))
+                              'inaudible))
+                  (should-not (string-search "Mint" speech))
+                  (should-not (string-search "key.ogg" speech))
+                  (emacsvox-test--check-live-only out "Pears"))))))))))
+
 (provide 'emacsvox-nov-tests)
+
 ;;; emacsvox-nov-tests.el ends here
