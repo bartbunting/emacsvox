@@ -199,6 +199,12 @@ Full List Of Keybindings:
 (defvar-local emacsvox-table-ui--rows nil
   "Logical string rows for the current read-only browser view.")
 
+(defvar-local emacsvox-table-ui--spans nil
+  "Vector of displayed rows, each a list of cell bounds without separators.")
+
+(defvar-local emacsvox-table-ui--render-tick nil
+  "Character change tick when the table was rendered.")
+
 (defun emacsvox-table-ui--sync-point ()
   "Keep the table model at the logical cell containing point.
 At end of buffer, retain the last cell.  Embedded newlines belong to their
@@ -218,6 +224,10 @@ cell, not to an additional logical row."
          (values (nth row emacsvox-table-ui--rows))
          (headers (emacsvox-table-column-header emacsvox-table)))
     (list :data (nth column values) :rows emacsvox-table-ui--rows
+          :source-spans emacsvox-table-ui--spans
+          :source-clean (and (eq emacsvox-table-ui--render-tick
+                                 (buffer-chars-modified-tick))
+                             #'identity)
           :row-title (car values)
           :column-title (and headers (nth column (car emacsvox-table-ui--rows)))
           :row-index row :column-index column :column-titles-p (and headers t)
@@ -226,12 +236,12 @@ cell, not to an additional logical row."
 
 (defun emacsvox-table-ui--submit (text occasion presentation icon)
   "Present TEXT once for browser OCCASION, PRESENTATION and ICON."
-  (emacsvox-aural-submit
-   text :module 'table-ui :occasion occasion :lane 'main
-   :facts (append (when (eq presentation 'cell) '(:role field))
-                  (list :events (list (if (eq occasion 'state-change)
-                                          'state-changed 'focus-entered))))
-   :compatibility-actions (list (emacsvox-aural-compatibility-icon icon))))
+  (emacsvox-table-reader--submit-source
+   text 'table-ui
+   (append (when (eq presentation 'cell) '(:role field))
+           (list :events (list (if (eq occasion 'state-change)
+                                   'state-changed 'focus-entered))))
+   occasion icon 'main))
 
 (defun emacsvox-table-ui--move (rows columns)
   "Move by logical ROWS and COLUMNS, reporting boundaries without leaving."
@@ -284,13 +294,8 @@ cell, not to an additional logical row."
   (let ((row (emacsvox-table-current-row emacsvox-table))
         (column (emacsvox-table-current-column emacsvox-table))
         (width (frame-width)))
-    (goto-char
-     (or
-      (gethash
-       (intern
-        (format "element:%s:%s" row column))
-       ems--positions)
-      (point)))
+    (when-let* ((span (nth column (aref emacsvox-table-ui--spans row))))
+      (goto-char (car span)))
     (scroll-left (- (current-column)
                     (+ (/ width  2)
                        (window-hscroll))))))
@@ -605,6 +610,7 @@ Optional prefix arg prompts for a new filter."
     (emacsvox-table-mode)
     (let ((i 0)
           (j 0)
+          spans
           (count 0)
           (row-start 1)
           (column-start 1)
@@ -616,30 +622,31 @@ Optional prefix arg prompts for a new filter."
       (setq emacsvox-table-ui--rows
             (mapcar (lambda (row) (mapcar (lambda (value) (format "%s" value)) row))
                     (emacsvox-table-elements table)))
-      (set (make-local-variable 'ems--positions) (make-hash-table))
+      (setq emacsvox-table-ui--spans
+            (make-vector (emacsvox-table-num-rows table) nil))
       (setq count (1-  (emacsvox-table-num-columns table)))
       (cl-loop
        for row across (emacsvox-table-elements table) do
        (cl-loop
         for _element across row do
-        (puthash
-         (intern (format "element:%s:%s" i j))  ; compute key
-         (point) ; insertion point  is the value
-         ems--positions)
         (insert
          (format "%s%s"
                  (emacsvox-table-this-element table i j)
                  (if (=  j count)
                      "\n"
                    "\t")))
+        (push (cons column-start (1- (point))) spans)
         (put-text-property column-start (point)
                            'column j)
         (setq column-start (point))
         (cl-incf j))
+       (aset emacsvox-table-ui--spans i (nreverse spans))
+       (setq spans nil)
        (setq j 0)
        (put-text-property row-start (point) 'row i)
        (setq row-start (point))
-       (cl-incf i))))
+       (cl-incf i))
+      (setq emacsvox-table-ui--render-tick (buffer-chars-modified-tick))))
   (switch-to-buffer buffer)
   (emacsvox-table-goto-cell emacsvox-table 0 0)
   (emacsvox-table-synchronize-display)

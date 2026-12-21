@@ -183,6 +183,67 @@
              ,@body)
          (when (buffer-live-p view) (kill-buffer view))))))
 
+(ert-deftest emacsvox-table-ui-reads-the-current-display-properties ()
+  "Use live folds, explicit voices and redaction in a displayed table."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (let ((view (generate-new-buffer " *table-display-test*"))
+          (emacsvox-folded-content-feedback 'automatic)
+          (emacsvox-table-reader-titles '(column))
+          (kill-ring nil) (kill-ring-yank-pointer nil)
+          (interprogram-cut-function nil) (interprogram-paste-function nil))
+      (unwind-protect
+          (progn
+            (cl-letf (((symbol-function 'emacsvox-aural-submit) #'ignore))
+              (emacsvox-table-prepare-table-buffer
+               (emacsvox-table-make-table
+                [["Key" "Name"] ["Red" "Apple Berries\nPlum Oranges"]])
+               view))
+            (search-forward "Apple")
+            (goto-char (match-beginning 0))
+            (with-silent-modifications
+              (save-excursion
+                (search-forward "Apple")
+                (put-text-property (match-beginning 0) (point)
+                                   'personality 'voice-animate)
+                (search-forward "Berries")
+                (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)
+                (search-forward "Plum")
+                (put-text-property (match-beginning 0) (point)
+                                   'personality 'inaudible)
+                (search-forward "Oranges")
+                (overlay-put (make-overlay (match-beginning 0) (point)) 'invisible t)))
+            (dolist (cmd '(emacsvox-table-reader-speak-cell
+                           emacsvox-table-reader-speak-row
+                           emacsvox-table-reader-speak-column))
+              (let ((out (emacsvox-test--command-output cmd)))
+                (emacsvox-test--check-live-only out "Berries")
+                (should (string-search "Apple" (car out)))
+                (should-not (string-match-p "Plum\\|Oranges" (car out)))
+                (should (= 2 (length (split-string (car out) "/ellipses\\." nil))))))
+            (emacsvox-test--command-output 'emacsvox-table-reader-copy-cell)
+            (let ((value (car kill-ring)))
+              (should (equal value "Apple Berries\nPlum Oranges"))
+              (should (eq (get-text-property 0 'personality value) 'voice-animate))
+              (should (eq (get-text-property 14 'personality value) 'inaudible))
+              (should (get-text-property 6 'emacsvox-aural--password-source value)))
+            (save-restriction
+              (narrow-to-region (point) (+ (point) 5))
+              (let ((wire (car (emacsvox-test--command-output
+                                'emacsvox-table-reader-speak-cell))))
+                (should (string-search "Apple" wire))
+                (should-not (string-match-p "Berries\\|Name" wire)))
+              (emacsvox-test--command-output 'emacsvox-table-reader-copy-cell)
+              (should (equal (car kill-ring) "Apple Berries\nPlum Oranges"))
+              (should (buffer-narrowed-p)))
+            (overlay-put (make-overlay (point) (1- (point-max))) 'invisible t)
+            (let* ((emacsvox-folded-content-feedback 'speech)
+                   (wire (car (emacsvox-test--command-output
+                               'emacsvox-table-reader-speak-cell))))
+              (should (string-search "Hidden text" wire))
+              (should-not (string-search "/ellipses." wire))))
+        (when (buffer-live-p view) (kill-buffer view))))))
+
 (ert-deftest emacsvox-table-ui-shared-navigation-and-boundaries ()
   "Real keys read logical rows/cells once, including multiline and blank data."
   (emacsvox-table-ui-test--with-view

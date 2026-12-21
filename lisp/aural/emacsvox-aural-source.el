@@ -145,7 +145,7 @@ occasion, or a new queued icon changes.")
   "Text property holding an authoritative named source-face snapshot.")
 
 (defcustom emacsvox-folded-content-feedback 'automatic
-  "How to indicate folded text in Org and Markdown table readings.
+  "How to cue folded text in Org, Markdown, and the table browser.
 By default, play the ellipses sound once if the reading skips text.
 Also say “Hidden text” for a value that is entirely folded.  Choose
 speech or both to hear that phrase at each gap in a value too.

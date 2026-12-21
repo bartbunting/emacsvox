@@ -5537,7 +5537,7 @@ scratch buffer.  This module does not compile or queue presentations.
 
 @defvar {User Option} emacsvox-folded-content-feedback
 @verbatim
-How to indicate folded text in Org and Markdown table readings.
+How to cue folded text in Org, Markdown, and the table browser.
 By default, play the ellipses sound once if the reading skips text.
 Also say “Hidden text” for a value that is entirely folded.  Choose
 speech or both to hear that phrase at each gap in a value too.
