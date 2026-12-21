@@ -235,10 +235,14 @@ Another session can reuse the same numbers."
       (setf (plist-get emacsvox-terminal--result-pending :skip) t)
       marker))))
 
-(defun emacsvox-terminal--joined-prompt (screen line)
-  "Return the prompt end in LINE and the prompt sharing this shell's last reply.
-Compare only the end visible on this row, even when the prompt wraps."
-  (when-let* ((scope (emacsvox-terminal--result-owner screen (emacsvox-terminal--result-scope screen)))
+(defun emacsvox-terminal--joined-prompt (screen &optional at-end)
+  "Return the prompt end and prompt sharing this shell's last reply in SCREEN.
+Compare only the end visible on this row, even when the prompt wraps.
+AT-END requires the cursor just after the prompt and no following draft."
+  (when-let* (((cl-some #'emacsvox-terminal--result-joined emacsvox-terminal--result-history))
+              (row (plist-get screen :cursor-row))
+              (line (emacsvox-terminal--shell-command-line screen row))
+              (scope (emacsvox-terminal--result-owner screen (emacsvox-terminal--result-scope screen)))
               (last (cl-find scope emacsvox-terminal--result-history :key #'emacsvox-terminal--result-scope-id))
               (joined (emacsvox-terminal--result-joined last))
               (lines (emacsvox-terminal--result-lines last))
@@ -250,15 +254,17 @@ Compare only the end visible on this row, even when the prompt wraps."
               (prefix (substring (concat tail prompt) (- end)))
               ((string-prefix-p prefix line))
               ((emacsvox-terminal--visible-cursor-p screen))
-              ((>= (plist-get screen :cursor-column) (string-width prefix))))
+              (column (plist-get screen :cursor-column))
+              ((if at-end (and (= end (length line)) (= column (string-width prefix)))
+                 (>= column (string-width prefix)))))
     joined))
 
-(defun emacsvox-terminal--result-prompt (screen unpainted)
+(defun emacsvox-terminal--result-prompt (screen unpainted joined)
   "Identify the prompt before a submitted command in SCREEN.
-UNPAINTED means a draft or delivered key can supply unseen input."
+UNPAINTED allows unseen input.  JOINED identifies a prompt after output."
   (when-let* ((row (plist-get screen :cursor-row))
               (line (emacsvox-terminal--shell-command-line screen row)))
-    (if-let* ((joined (emacsvox-terminal--joined-prompt screen line)))
+    (if joined
         (and (or unpainted (< (car joined) (length line))) (cdr joined))
       (or (and (not (plist-get screen :alternate-screen))
                emacsvox-terminal--last-prompt
@@ -302,10 +308,7 @@ An empty string means that the prompt occupies a row of its own."
                         emacsvox-terminal--last-prompt))
            (prefix (if marked (car (last (split-string marked "\n"))) prompt)))
       (cond
-       ((and (not (string-empty-p prefix))
-             (string-suffix-p prefix line)
-             (= (string-width line) (plist-get screen :cursor-column)))
-        (substring line 0 (- (length line) (length prefix))))
+       ((emacsvox-terminal--reply-final-text screen prefix line))
        ((and marked (string-prefix-p prefix line)) "")
        ((when-let* ((next (emacsvox-terminal--alternate-prompt screen)))
           (and (emacsvox-terminal--alternate-login-prompt-p next) "")))))))
@@ -421,8 +424,9 @@ scroll and mark the break.  Never take later input as part of the reply."
         (setf (plist-get request :screen) (append (list :running-prompt prompt) screen))
         ready)))))
 
-(defun emacsvox-terminal--observe-result (screen boundary)
-  "Collect identified command output from SCREEN across a display BOUNDARY.
+(defun emacsvox-terminal--collect-result (screen boundary)
+  "Collect command output from SCREEN across a display BOUNDARY.
+Return the end and text of a prompt sharing the last row of output.
 Recheck the address for pending commands.  Between commands, reuse the
 layout classification so ordinary repaints need no extra pane scan."
   (when (and emacsvox-terminal--result-resident
@@ -459,7 +463,22 @@ layout classification so ordinary repaints need no extra pane scan."
                   (setf (emacsvox-terminal--result-joined (car emacsvox-terminal--result-history))
                         (cons (length line) (plist-get emacsvox-terminal--result-pending :prompt)))))
               (emacsvox-terminal--result-line done))
-            (emacsvox-terminal--finish-result nil screen))))))))
+            (prog1 (emacsvox-terminal--result-joined (car emacsvox-terminal--result-history))
+              (emacsvox-terminal--finish-result nil screen)))))))))
+
+(defun emacsvox-terminal--observe-result (screen boundary)
+  "Return SCREEN with any prompt confirmed at this display BOUNDARY.
+Editing can follow its position as input arrives.  A direct shell can
+repaint the same prompt before the output burst settles."
+  (let* ((joined (emacsvox-terminal--collect-result screen boundary))
+         (view (emacsvox-terminal--joined-view screen joined)))
+    (if-let* (((not (plist-get screen :alternate-screen)))
+              (prompt (or (cdr joined)
+                          (and (not (or boundary emacsvox-terminal--result-pending))
+                               (plist-get emacsvox-terminal--screen-snapshot :joined-prompt)
+                               (cdr (emacsvox-terminal--joined-prompt screen t))))))
+        (append (list :joined-prompt prompt) view)
+      view)))
 
 (provide 'emacsvox-terminal-results)
 ;;; emacsvox-terminal-results.el ends here

@@ -147,16 +147,18 @@
                    (continuous "final phase" nil) (continuous "host$ " nil)))))
 
 (defun emacsvox-terminal-pty--prompts ()
-  "Check the prompt after ordinary output and after clearing the display."
-  (dolist (command '("echo hello" "clear"))
+  "Check the prompt with and without a newline and after clearing the display."
+  (pcase-dolist (`(,command ,expected)
+                 '(("printf short" "short\nhost$ ")
+                   ("echo hello" "hello\nhost$ ")
+                   ("clear" "host$ ")))
     (setq emacsvox-terminal-pty--events nil)
     (emacsvox-terminal-pty--command command)
     (emacsvox-terminal-pty--await
      command (lambda () (string-suffix-p "host$ " (or (cadar emacsvox-terminal-pty--events) ""))))
     (sit-for 0.3)
     (let ((responses (cl-remove 'edit (reverse emacsvox-terminal-pty--events) :key #'car)))
-      (should (equal (mapconcat #'cadr responses "\n")
-                     (if (equal command "clear") "host$ " "hello\nhost$ "))))))
+      (should (equal (mapconcat #'cadr responses "\n") expected)))))
 
 (defun emacsvox-terminal-pty--results ()
   "Browse results after clear, search through them and try a line-mode draft."
@@ -168,6 +170,8 @@
     (should (looking-at "No command output"))
     (execute-kbd-macro (kbd "M-p"))
     (should (looking-at "hello"))
+    (execute-kbd-macro (kbd "M-p"))
+    (should (looking-at "short"))
     (execute-kbd-macro (kbd "C-r f i r s t RET"))
     (should (looking-at "first phase"))
     (execute-kbd-macro (kbd "C-s h e l l o RET"))

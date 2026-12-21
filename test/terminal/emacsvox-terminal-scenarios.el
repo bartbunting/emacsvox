@@ -126,7 +126,8 @@ Use LAYOUTS to check a subset of the displays."
   (emacsvox-terminal-test--command
    replay "printf short"
    (lambda (_status)
-     (list "\r\nshort" '(:wait 120) "host$ " '(:wait 120)
+     (list "\r\nshort" '(:wait 120) "host$ " '(:wait 300)
+           '(:speech "short" "host$ ")
            "echo hello" '(:wait 100) '(:key 13)
            "\r\nhello\r\nhost$ " '(:wait 300)
            (lambda ()
@@ -139,6 +140,23 @@ Use LAYOUTS to check a subset of the displays."
                (should (= 3 (length views)))
                (should (equal (plist-get (car views) :rows) '("more")))))
            '(:sent "\r\r\r")))))
+
+(defun emacsvox-terminal-test--joined-prompt-feedback (replay)
+  "Read the last reply once and apply the prompt preference with REPLAY."
+  (dolist (mode '(text earcon silent))
+    (ert-info ((symbol-name mode))
+      (emacsvox-terminal-test--command
+       replay "printf short"
+       (lambda (_status)
+         (list (lambda () (setq-local emacsvox-eat-prompt-feedback mode))
+               "\r\nshorthost$ " '(:wait 5) "\rshorthost$ " '(:wait 350)
+               (pcase mode
+                 ('text '(:speech "short" "host$ "))
+                 ('earcon '(:speech "short" ready))
+                 ('silent '(:speech "short")))
+               '(:wait 1100) '(:speech)
+               (lambda ()
+                 (should (equal '("short") (plist-get (car (emacsvox-terminal--result-views)) :rows))))))))))
 
 (defun emacsvox-terminal-test--results-wrapped (replay)
   "Keep a wrapped final line when the prompt follows it without a newline."
@@ -289,16 +307,32 @@ Use LAYOUTS to check a subset of the displays."
            "\r\e[KContinue? " '(:wait 1900)
            (list :speech (if status "Continue?" "Continue? ")) '(:sent "")))))
 
+(defun emacsvox-terminal-test--clear-redraw (status)
+  "Check a prompt painted in parts after clear, keeping any STATUS row."
+  (list "\r\n\e[?2004l\r" '(:wait 180) '(:speech)
+        (if status "\e[H\e[K\e[2;1H\e[K\e[H" "\e[H\e[2J") '(:wait 180) '(:speech)
+        "\e[?2004hhos" '(:wait 180) '(:speech)
+        "t$ " '(:wait 180) '(:speech "host$ ")
+        "\rhost$ " '(:wait 400) '(:speech) '(:sent "")))
+
 (defun emacsvox-terminal-test--clear (replay)
   "Use REPLAY to check a prompt drawn in parts after clear."
+  (emacsvox-terminal-test--command replay "clear" #'emacsvox-terminal-test--clear-redraw))
+
+(defun emacsvox-terminal-test--clear-after-output (replay)
+  "Check clear after a prompt sharing a row with output using REPLAY."
   (emacsvox-terminal-test--command
-   replay "clear"
+   replay "printf short"
    (lambda (status)
-     (list "\r\n\e[?2004l\r" '(:wait 180) '(:speech)
-           (if status "\e[H\e[K\e[2;1H\e[K\e[H" "\e[H\e[2J") '(:wait 180) '(:speech)
-           "\e[?2004hhos" '(:wait 180) '(:speech)
-           "t$ " '(:wait 180) '(:speech "host$ ")
-           "\rhost$ " '(:wait 400) '(:speech) '(:sent "")))))
+     (append
+      '("\r\nshorthost$ " (:wait 350) (:speech "short" "host$ ")
+        (:key ?c) (:key ?l) (:key ?e) (:key ?a) (:key ?r) "clear"
+        (:wait 120) (:speech "clear") (:key 13) (:sent "clear\r"))
+      (emacsvox-terminal-test--clear-redraw status)
+      (list (lambda ()
+              (should (equal (mapcar (lambda (v) (plist-get v :rows))
+                                     (emacsvox-terminal--result-views))
+                             '(nil ("short"))))))))))
 
 (defun emacsvox-terminal-test--pane-with-output (replay)
   "Use REPLAY to keep pending progress and new history in their own panes."
@@ -701,6 +735,7 @@ Repainting a question must neither repeat the cue nor answer it."
         `(ert-deftest ,name ()
            (,scenario ,replay))))
     '(emacsvox-terminal-test--clear
+      emacsvox-terminal-test--clear-after-output
       emacsvox-terminal-test--confirmation
       emacsvox-terminal-test--editing
       emacsvox-terminal-test--editor-switch
@@ -710,6 +745,7 @@ Repainting a question must neither repeat the cue nor answer it."
       emacsvox-terminal-test--finder-preview
       emacsvox-terminal-test--focus-return
       emacsvox-terminal-test--interrupted-redraw
+      emacsvox-terminal-test--joined-prompt-feedback
       emacsvox-terminal-test--nested
       emacsvox-terminal-test--opening-layout
       emacsvox-terminal-test--pager

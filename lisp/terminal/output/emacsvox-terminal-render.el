@@ -59,12 +59,12 @@
                      (emacsvox-terminal--partial-output-p)))
         (emacsvox-terminal--preview-through end)))))
 
-(defun emacsvox-terminal--collect-unfinished-output (question)
-  "Finish the cached row once, keeping a waiting QUESTION separate."
+(defun emacsvox-terminal--collect-unfinished-output (question joined)
+  "Finish the cached row once, separating a QUESTION or JOINED prompt."
   (when-let* ((end (emacsvox-terminal--unfinished-end)))
     (let* ((screen emacsvox-terminal--screen-snapshot)
            (prompt (emacsvox-terminal--clear-redraw-prompt emacsvox-terminal--alternate-submission screen)))
-      (emacsvox-terminal--finish-preview (or prompt question))
+      (emacsvox-terminal--finish-preview (or prompt question) joined)
       ;; A prompt on a separately erased screen can look like new output.
       ;; Leave its prefix unconsumed until we can tell the two apart.
       (when (and emacsvox-terminal--output-frontier
@@ -93,20 +93,23 @@ An unfinished row or a marked prompt keeps its explanation in Latest mode."
                       (not (or preview emacsvox-terminal--pending-prompt))
                       (emacsvox-terminal--latest-completed-row)))
          (marked (and emacsvox-terminal--prompt-ranges t))
-         (question (and preview (not emacsvox-terminal--interrupted-row)
+         (suffix (and preview (not (or marked emacsvox-terminal--pending-prompt emacsvox-terminal--interrupted-row
+                                       (plist-get screen :reader-field)))
+                      (emacsvox-terminal--preview-prompt (plist-get screen :joined-prompt))))
+         (question (and preview (not suffix) (not emacsvox-terminal--interrupted-row)
                         (emacsvox-terminal--question-at-cursor screen)
                         preview))
          (field (plist-get screen :reader-field))
          (answered (and (plist-get field :answer) preview
                         (equal (string-trim-right (plist-get field :prefix))
                                (string-trim-right preview))))
-         (_ (emacsvox-terminal--collect-unfinished-output (or question answered)))
-         (prompt emacsvox-terminal--pending-prompt)
+         (_ (emacsvox-terminal--collect-unfinished-output (or question answered) suffix))
+         (prompt (or emacsvox-terminal--pending-prompt suffix))
          (text (or latest (emacsvox-terminal--collected-output-text question))))
     (emacsvox-terminal--discard-prompt)
     (emacsvox-terminal--clear-collected-output)
     (cons prompt
-          (append (when marked '(:prompt-output t))
+          (append (when (or marked suffix) '(:prompt-output t))
                   (when (and observed (zerop completed)) '(:unfinished-output-only t))
                   (when observed '(:output-observed t))
                   (when (and question (not (or answered prompt)))

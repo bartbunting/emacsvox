@@ -162,6 +162,26 @@ After clear, only the first application row can contain text."
                                       (- (plist-get area :bottom) row 1)))))
     prompt))
 
+(defun emacsvox-terminal--joined-view (screen joined)
+  "Locate the prompt in SCREEN when JOINED also contains the last reply.
+Keep the full row for comparison with the command's echo.  A wrapped
+prompt can start on an earlier row."
+  (if-let* ((joined)
+            (prompt (cdr joined))
+            (start (- (car joined) (length prompt)))
+            ((> start 0))
+            ((not (plist-get screen :shell-start))))
+      (append (list :shell-start (cons start prompt)) screen)
+    screen))
+
+(defun emacsvox-terminal--reply-final-text (screen prompt line)
+  "Return text before PROMPT ending at the visible cursor on LINE of SCREEN.
+An empty string means the prompt appeared on a row of its own."
+  (when (and prompt (not (string-empty-p prompt))
+             (emacsvox-terminal--visible-cursor-p screen) (string-suffix-p prompt line)
+             (= (string-width line) (plist-get screen :cursor-column)))
+    (substring line 0 (- (length line) (length prompt)))))
+
 (defun emacsvox-terminal--reply-prompt (before echo)
   "Return the calling shell prompt for the command or answer echoed in ECHO."
   (or (plist-get before :running-prompt)

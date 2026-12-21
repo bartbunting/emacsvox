@@ -103,17 +103,26 @@ A progress bar can still be repainted. Leave its boundary unconsumed."
   "Return the redacted preview, or nil when the cursor row is excluded."
   (car emacsvox-terminal--unfinished-output))
 
+(defun emacsvox-terminal--preview-prompt (prompt)
+  "Return PROMPT if it ends the complete, untruncated preview."
+  (and prompt (not (cadr emacsvox-terminal--unfinished-output))
+       (string-suffix-p prompt (emacsvox-terminal--unfinished-text)) prompt))
+
 (defun emacsvox-terminal--unfinished-end ()
   "Return the numeric end of the preview without lending out the marker."
   (when emacsvox-terminal--unfinished-output
     (marker-position (nth 2 emacsvox-terminal--unfinished-output))))
 
-(defun emacsvox-terminal--finish-preview (separate)
-  "Count the preview exactly once unless it needs SEPARATE feedback."
+(defun emacsvox-terminal--finish-preview (separate &optional prompt)
+  "Count the preview once unless it needs SEPARATE feedback.
+Exclude a confirmed PROMPT at its end.  Output before that prompt
+may already have been read in an earlier update."
   (when emacsvox-terminal--unfinished-output
     (unless separate
-      (emacsvox-terminal--retain-output-row
-       (car emacsvox-terminal--unfinished-output) (cadr emacsvox-terminal--unfinished-output)))
+      (let ((text (car emacsvox-terminal--unfinished-output)))
+        (when prompt (setq text (string-remove-suffix prompt text)))
+        (unless (and prompt (string-empty-p text))
+          (emacsvox-terminal--retain-output-row text (cadr emacsvox-terminal--unfinished-output)))))
     (emacsvox-terminal--forget-wrap)
     (emacsvox-terminal--clear-unfinished-output)))
 

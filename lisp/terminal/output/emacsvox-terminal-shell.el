@@ -204,8 +204,10 @@ failed to start.  Only a confirmed shell return can answer it.\nINHIBIT-RUNNING 
        ;; Keep waiting while the cursor is on the command or on
        ;; the empty row immediately below it.
        ((and clear-prompt (not alternate)
-             (when-let* ((command-row (emacsvox-terminal--alternate-command-row before screen area)))
-               (and (equal (nth command-row rows) (concat clear-prompt "clear"))
+             (when-let* ((command-row (emacsvox-terminal--alternate-command-row before screen area))
+                         (echo (emacsvox-terminal--shell-command-line screen command-row before))
+                         (start (or (car (plist-get before :shell-start)) 0)))
+               (and (equal (substring echo start) (concat clear-prompt "clear"))
                     (or (= command-row end)
                         (and (= (1+ command-row) end)
                              (string-blank-p (nth end rows)))))))
@@ -220,6 +222,15 @@ failed to start.  Only a confirmed shell return can answer it.\nINHIBIT-RUNNING 
        ((plist-get (plist-get screen :reader-field) :answer)
         (emacsvox-terminal--cancel-submission)
         (cons nil (plist-get span :rows)))
+       ((when-let* ((caller (plist-get span :prompt))
+                    ((not (or (plist-get screen :reader-field) (plist-get before :reply-question))))
+                    (line (emacsvox-terminal--shell-command-line screen end))
+                    (tail (emacsvox-terminal--reply-final-text screen caller line))
+                    ((not (string-empty-p tail)))
+                    ((emacsvox-terminal--running-area-p before screen area))
+                    ((emacsvox-terminal--reply-cursor-line screen area)))
+          (emacsvox-terminal--cancel-submission)
+          (cons caller (append (plist-get span :rows) (list tail)))))
        (prompt
         (when-let* ((input (nth (plist-get before :cursor-row) (plist-get before :rows)))
                     (input (substring input (or (car (plist-get before :shell-start)) 0)))

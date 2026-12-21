@@ -254,9 +254,10 @@ Do nothing when an input start is already known for the current prompt."
   "Kind of line input supplied by a sender that owns its draft.
 Only the distinction between empty, clear, command and multiline is needed.")
 
-(defun emacsvox-terminal--submission-prompt (screen draft pending)
+(defun emacsvox-terminal--submission-prompt (screen draft pending joined)
   "Identify a single shell command on SCREEN, excluding questions and pastes.
-DRAFT locates an editable line.  PENDING allows a delayed key echo."
+DRAFT locates an editable line.  PENDING allows a delayed key echo.
+JOINED identifies a prompt sharing the last reply's final line."
   (unless (or emacsvox-terminal--submitted-paste (emacsvox-terminal--paste-input-p)
               (plist-get screen :reader-field) (plist-get screen :reply-question))
     (when (cond
@@ -264,7 +265,7 @@ DRAFT locates an editable line.  PENDING allows a delayed key echo."
            (draft (and (< draft (point-max))
                        (save-excursion (goto-char draft) (not (re-search-forward "[\r\n]" nil t)))))
            (t (or pending (not (emacsvox-terminal--alternate-prompt screen)))))
-      (emacsvox-terminal--result-prompt screen (or emacsvox-terminal--submitted-draft draft pending)))))
+      (emacsvox-terminal--result-prompt screen (or emacsvox-terminal--submitted-draft draft pending) joined))))
 
 (defun emacsvox-terminal--remember-alternate-submit (&optional unpainted)
   "Remember eligible alternate replies and commands that replace the display.
@@ -282,7 +283,9 @@ UNPAINTED means typing preceded Return on a paused, unchanged display."
              (not emacsvox-terminal--secure-input-active-p))
     ;; Line mode keeps the draft outside the display.  Remember only the
     ;; visible prompt when the single command will erase its own row.
-    (let* ((screen (emacsvox-terminal--uncovered-view emacsvox-terminal--screen-snapshot))
+    (let* ((view (emacsvox-terminal--uncovered-view emacsvox-terminal--screen-snapshot))
+           (joined (emacsvox-terminal--joined-prompt view))
+           (screen (emacsvox-terminal--joined-view view joined))
            (automatic (and (emacsvox-terminal--automatic-eligible-p)
                            (or (not (plist-get emacsvox-terminal--screen-snapshot :alternate-screen))
                                (emacsvox-terminal--display-policy-p emacsvox-terminal--alternate-screen-output emacsvox-terminal--screen-snapshot))))
@@ -290,7 +293,7 @@ UNPAINTED means typing preceded Return on a paused, unchanged display."
            (input (emacsvox-terminal--alternate-shell-input screen))
            (pending (and emacsvox-terminal--recent-input (<= (float-time) (caddr emacsvox-terminal--recent-input))))
            (draft (emacsvox-terminal--call :draft-start))
-           (result (emacsvox-terminal--submission-prompt screen draft (or pending unpainted)))
+           (result (emacsvox-terminal--submission-prompt screen draft (or pending unpainted) joined))
            (prompt
             (cond
              ((eq emacsvox-terminal--submitted-draft 'clear) (emacsvox-terminal--alternate-prompt screen))

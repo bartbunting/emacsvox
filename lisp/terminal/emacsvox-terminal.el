@@ -61,10 +61,12 @@ on a comparison with a different frame or speech endpoint."
            (view (car update)))
       (emacsvox-terminal--remember-profile-change profile (plist-get destination :origin))
       (cl-incf emacsvox-terminal--update-serial)
-      (emacsvox-terminal--publish-views view outer)
       (when (and (plist-get old :alternate-screen) (not (plist-get view :alternate-screen)))
         (emacsvox-terminal--leave-result-panes))
-      (emacsvox-terminal--observe-result view boundary)
+      ;; Identify this reply in the new layout before publishing its prompt.
+      (let ((emacsvox-terminal--outer-screen outer))
+        (setq view (emacsvox-terminal--observe-result view boundary)))
+      (emacsvox-terminal--publish-views view outer)
       (when emacsvox-terminal--alternate-submission
         (emacsvox-terminal--check-alternate-display baseline view))
       (let* ((motion (emacsvox-terminal--record-transition baseline view (cdr update)))
