@@ -38,48 +38,81 @@
 
 ;;;  Advice
 
-(defmacro emacsvox-supercite--define-region-advice (target verb)
-  "Define native region feedback for TARGET using past-tense VERB."
-  (declare (indent 1) (debug (symbolp stringp)))
-  (let ((function (intern (format "emacsvox--advice-%s-after" target))))
-    `(progn
-       (defun ,function (start end &rest _)
-         "Announce a completed interactive Supercite region operation."
-         (when (ems-interactive-p ',target)
-           (emacsvox-icon 'mark-object)
-           (message ,(format "%s region containing %%s lines" verb)
-                    (count-lines start end))))
-       (advice-add ',target :after #',function))))
+(declare-function emacsvox--speak-region-result "emacsvox-advice-editing")
+(declare-function emacsvox--present-yank "emacsvox-advice")
+(defvar emacsvox-aural-module)
+(defvar emacsvox--message-presenter)
 
-(emacsvox-supercite--define-region-advice sc-cite-region "Cited")
-(emacsvox-supercite--define-region-advice sc-recite-region "Re-cited")
-(emacsvox-supercite--define-region-advice sc-uncite-region "Uncited")
+(defconst emacsvox-supercite--regions
+  '((sc-cite-region . "Cited")
+    (sc-recite-region . "Re-cited")
+    (sc-uncite-region . "Uncited")))
 
-(defun emacsvox--advice-sc-insert-reference-around (orig-fun &rest args)
-  "Speak what we inserted"
-  (if (ems-interactive-p 'sc-insert-reference)
-      (let ((opoint (point))
-            (result (apply orig-fun args)))
-        (emacsvox-speak-region opoint (point))
-        (emacsvox-icon 'yank-object)
-        result)
-    (apply orig-fun args)))
+(defun emacsvox-supercite--edit-region (original start end &rest args)
+  "Report the effect of ORIGINAL on START through END, passing ARGS through."
+  (if-let* ((entry (assq ems--interactive-fn-name emacsvox-supercite--regions))
+            ((ems-interactive-p (car entry))))
+      ;; Supercite can rewrite an identical prefix.  Compare the affected
+      ;; lines, including prefixes to the left of a partial selection.
+      (let* ((count (count-lines start end))
+             (first (copy-marker (save-excursion (goto-char start) (pos-bol))))
+             (last (copy-marker (save-excursion (goto-char end) (pos-eol)) t))
+             (before (buffer-substring-no-properties first last)))
+        (unwind-protect
+            (prog1 (apply original start end args)
+              (let ((emacsvox-aural-module 'supercite))
+                (if (equal before (buffer-substring-no-properties first last))
+                    (emacsvox--speak-region-result "No change")
+                  (emacsvox--speak-region-result
+                   (format "%s %d selected line%s" (cdr entry) count (if (= count 1) "" "s"))
+                   'edit nil 'mark-object))))
+          (set-marker first nil)
+          (set-marker last nil)))
+    (apply original start end args)))
 
-(advice-add 'sc-insert-reference :around
-            #'emacsvox--advice-sc-insert-reference-around)
+(dolist (entry emacsvox-supercite--regions)
+  (advice-add (car entry) :around #'emacsvox-supercite--edit-region))
 
-(defun emacsvox--advice-sc-insert-citation-after (&rest _)
-  "Speak what we inserted"
-  (when (ems-interactive-p 'sc-insert-citation)
-    (emacsvox-speak-line) (emacsvox-icon 'yank-object)))
+(defun emacsvox-supercite--insert (original &rest args)
+  "Read just the citation or reference inserted by ORIGINAL with ARGS."
+  (if-let* ((command (cl-find-if #'ems-interactive-p
+                                 '(sc-insert-citation sc-insert-reference))))
+      ;; Citations go at the start of the line and restore point.  A
+      ;; reference goes at point and can use an empty header style.
+      (let* ((start (copy-marker (if (eq command 'sc-insert-citation)
+                                     (pos-bol) (point))))
+             (end (copy-marker start t))
+             (draft (current-buffer))
+             (outer (bound-and-true-p emacsvox--message-presenter))
+             ;; Keep the chooser's style message, then let the paste
+             ;; confirm the result when Supercite returns to the draft.
+             (emacsvox--message-presenter
+              (lambda (arguments text)
+                (or (and (eq (current-buffer) draft)
+                         (equal (car arguments) "Ref header %d [%d line%s]: %s"))
+                    (and outer (funcall outer arguments text))))))
+        (unwind-protect
+            (prog1 (apply original args)
+              (when (and (marker-buffer start) (< start end))
+                (with-current-buffer (marker-buffer start)
+                  (save-mark-and-excursion
+                    (goto-char end)
+                    (set-marker (mark-marker) start)
+                    (emacsvox--present-yank nil 'supercite)))))
+          (set-marker start nil)
+          (set-marker end nil)))
+    (apply original args)))
 
-(advice-add 'sc-insert-citation :after
-            #'emacsvox--advice-sc-insert-citation-after)
+(advice-add 'sc-insert-citation :around #'emacsvox-supercite--insert)
+(advice-add 'sc-insert-reference :around #'emacsvox-supercite--insert)
 
-(defun emacsvox--advice-sc-open-line-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'sc-open-line)
-    (emacsvox-icon 'open-object) (tts-speak "Opened a blank line")))
+(defun emacsvox--advice-sc-open-line-after (count)
+  "Report the COUNT line breaks that Supercite inserted."
+  (when (and (ems-interactive-p 'sc-open-line) (> count 0))
+    (let ((emacsvox-aural-module 'supercite))
+      (emacsvox--speak-region-result
+       (if (= count 1) "Inserted a line break" (format "Inserted %d line breaks" count))
+       'edit 'line-created 'open-object))))
 
 (advice-add 'sc-open-line :after
             #'emacsvox--advice-sc-open-line-after)
