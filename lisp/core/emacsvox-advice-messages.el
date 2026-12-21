@@ -414,6 +414,20 @@ Pass ARGUMENTS through and return the original result."
     (when interactive (tts-notify  (buffer-string))))
   (setq emacsvox--last-docs docs))
 
+(defun emacsvox--eldoc-echo-around (original docs interactive)
+  "Display DOCS with ORIGINAL, leaving an explicit reading uninterrupted.
+When INTERACTIVE, ElDoc runs the speech and display hooks with the
+same list.  Keep a different echo, such as one naming the symbol."
+  (if (not (and interactive docs (eq docs emacsvox--last-docs)))
+      (funcall original docs interactive)
+    (let* ((outer emacsvox--message-presenter)
+           (emacsvox--message-presenter
+            (lambda (args result)
+              (or (and outer (funcall outer args result))
+                  (and (equal (car args) "%s")
+                       (equal result (mapconcat #'car docs "\n")))))))
+      (funcall original docs interactive))))
+
 (defvar ange-ftp-last-percent)
 
 (defun emacsvox--advice-ange-ftp-process-handle-hash-around

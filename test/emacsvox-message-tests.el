@@ -371,6 +371,34 @@
     (should
      (equal notifications '(("Quit" dont-log))))))
 
+(ert-deftest emacsvox-eldoc-matching-echo-does-not-interrupt-the-reading ()
+  "Keep the actual ElDoc display and one explicit reading on each request."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (require 'eldoc)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (let* ((extra nil)
+             (emacsvox--last-docs nil)
+             (emacsvox-last-message nil)
+             (eldoc-documentation-strategy #'eldoc-documentation-default)
+             (eldoc-documentation-functions
+              (list (lambda (callback &rest _)
+                      (apply callback (concat "Red " (propertize "Pear" 'secret t) " Pie") extra)))))
+        (dolist (emacsvox-speak-messages '(t t nil))
+          (let* ((out (emacsvox-test--command-output #'eldoc-print-current-symbol-info))
+                 (wire (car out)))
+            (emacsvox-test--check-live-only out "Pear")
+            (should-not (string-search "Pear" wire (1+ (string-search "Pear" wire))))
+            (should (equal (current-message) "Red Pear Pie"))))
+        (setq extra '(:echo "Brief orchard" :thing "Branch"))
+        (let* ((emacsvox-speak-messages t)
+               (out (emacsvox-test--command-output #'eldoc-print-current-symbol-info)))
+          (emacsvox-test--check-live-only out "Pear")
+          (should (string-search "Brief orchard" (car out)))
+          (should (equal (current-message) "Branch: Brief orchard")))))))
+
 (ert-deftest emacsvox-display-message-or-buffer-reads-a-marked-notice-once ()
   "A short notice already goes through `message'.  Keep one live reading."
   (skip-unless (display-graphic-p))

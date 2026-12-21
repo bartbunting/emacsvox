@@ -906,6 +906,8 @@ When on a close delimiter, speak matching delimiter after a small delay. "
 
 (with-eval-after-load "eldoc"
   (add-hook 'eldoc-display-functions #'emacsvox-speak-eldoc)
+  (advice-add 'eldoc-display-in-echo-area :around #'emacsvox--eldoc-echo-around
+              '((name . emacsvox)))
   (voice-setup-add-map
    '((eldoc-highlight-function-argument voice-bolden))
    'emacsvox-advice))
