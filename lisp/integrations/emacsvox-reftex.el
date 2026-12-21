@@ -36,6 +36,59 @@
 ;;; Dependencies and declarations:
 
 (require 'emacsvox-preamble)
+(require 'emacsvox-advice-editing)
+
+(defvar reftex-section-regexp)
+(declare-function reftex-context-substring "reftex-parse")
+(declare-function reftex-nicify-text "reftex")
+
+(defun emacsvox-reftex--title (marker)
+  "Recover explicit speech marks from the heading at MARKER."
+  (when-let* (((markerp marker))
+              (source (marker-buffer marker)))
+    (with-current-buffer source
+      (save-restriction
+        (widen)
+        (save-excursion
+          (goto-char marker)
+          (beginning-of-line)
+          (when (and reftex-section-regexp (looking-at reftex-section-regexp)
+                     (<= (point) marker (match-end 0)))
+            (goto-char (match-end 0))
+            (when (eq (char-before) ?\\) (backward-char))
+            (let* ((start (point))
+                   (env (save-excursion (goto-char marker) (looking-at-p "\\\\begin{")))
+                   (text (reftex-context-substring env))
+                   (copy (emacsvox--plain-yank-choice
+                          (emacsvox-aural-source-substring start (+ start (length text))))))
+              ;; Speech masks replace characters.  Give RefTeX its own
+              ;; text for spacing, label removal and the length limit.
+              (when (= (length text) (length copy))
+                (pcase-dolist (`(,from ,to ,props) (object-intervals copy))
+                  (when props (add-text-properties from to props text)))
+                (reftex-nicify-text text)))))))))
+
+(defun emacsvox-reftex--toc-titles (&rest _)
+  "Restore speech marks on the matching printed part of each linked title."
+  (when (derived-mode-p 'reftex-toc-mode)
+    (save-match-data
+      (with-silent-modifications
+        (let ((pos (point-min)) entry)
+          (while (setq pos (text-property-not-all pos (point-max) :data nil))
+            (setq entry (get-text-property pos :data))
+            (let ((limit (next-single-property-change pos :data nil (point-max))))
+              (when-let* (((eq 'toc (car-safe entry)))
+                          (title (emacsvox-reftex--title (nth 4 entry)))
+                          (end (1- limit))
+                          (start (- end (length title)))
+                          ((and (>= start pos) (eq ?\n (char-after end))
+                                (equal title (buffer-substring-no-properties start end)))))
+                (pcase-dolist (`(,from ,to ,props) (object-intervals title))
+                  (when props
+                    (add-text-properties (+ start from) (+ start to) props))))
+              (setq pos limit))))))))
+
+(advice-add 'reftex-insert-docstruct :after #'emacsvox-reftex--toc-titles)
 
 ;;;  advice interactive commands
 

@@ -121,5 +121,71 @@
         (nreverse events)
         '(line (sit-for 2)))))))
 
+(defun emacsvox-test--reftex-contents (document prepare check)
+  "Open a real RefTeX contents list for DOCUMENT.
+Run PREPARE in the LaTeX source and CHECK in the list with the source buffer."
+  (unless (and (display-graphic-p) (not (get-buffer "*toc*")))
+    (ert-skip "Requires a graphical frame and an unused RefTeX contents buffer"))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (let* ((file (make-temp-file "test-guide" nil ".tex" document))
+           (reftex-save-parse-info nil)
+           (reftex-toc-follow-mode nil)
+           (reftex-toc-include-file-boundaries nil)
+           (reftex-toc-include-index-entries nil)
+           (reftex-toc-include-labels nil)
+           (reftex-last-toc-master nil)
+           (source (find-file-noselect file)))
+      (unwind-protect
+          (progn
+            (switch-to-buffer source)
+            (latex-mode)
+            (reftex-mode 1)
+            (setq-local voice-lock-mode t)
+            (with-silent-modifications (funcall prepare))
+            (goto-char (point-min))
+            (search-forward "Orchard")
+            (emacsvox-test--command-output 'reftex-toc)
+            (should (derived-mode-p 'reftex-toc-mode))
+            (setq-local voice-lock-mode t)
+            (funcall check source))
+        (when (get-buffer "*toc*") (kill-buffer "*toc*"))
+        (when (buffer-live-p source) (kill-buffer source))
+        (delete-file file)))))
+
+(ert-deftest emacsvox-reftex-graphical-contents-keep-each-title-distinct ()
+  "Match both titles to their own source with RefTeX's space and label handling."
+  (let ((reftex-highlight-selection nil))
+    (emacsvox-test--reftex-contents
+     (concat "\\documentclass{article}\n\\begin{document}\n\\section{Orchard}\n"
+             "\\section{More Berry Jam}\nApples\n"
+             "\\section{More  Berry\\label{fruit}\nJam}\nPears\n\\end{document}\n")
+     (lambda ()
+       (goto-char 1)
+       (search-forward "Berry")
+       (overlay-put (make-overlay (- (point) 5) (point)) 'invisible t)
+       (search-forward "More")
+       (put-text-property (- (point) 4) (point) 'personality 'voice-animate)
+       (search-forward "Berry")
+       (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
+       (search-forward "Jam")
+       (put-text-property (- (point) 3) (point) 'personality 'inaudible))
+     (lambda (source)
+       (goto-char 1)
+       (search-forward "More Berry Jam")
+       (should (string-search "Berry" (car (emacsvox-test--command-output 'emacsvox-speak-line))))
+       (search-forward "More Berry Jam")
+       (backward-char)
+       (let* ((link (get-text-property (point) :data))
+              (out (emacsvox-test--command-output 'emacsvox-speak-line))
+              (wire (car out)))
+         (should (eq source (marker-buffer (nth 4 link))))
+         (should (eq 'voice-animate (get-text-property (- (point) 13) 'personality)))
+         (should (string-search "More" wire))
+         (should (string-search "hidden password" wire))
+         (should-not (string-search "Jam" wire))
+         (dolist (text (list wire (nth 2 out) (nth 3 out)))
+           (should-not (string-search "Berry" text))))))))
+
 (provide 'emacsvox-reftex-tests)
 ;;; emacsvox-reftex-tests.el ends here
