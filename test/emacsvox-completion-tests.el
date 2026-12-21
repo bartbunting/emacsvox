@@ -1351,7 +1351,7 @@ Return the inserted text and both queued utterances."
 (defvar emacsvox-test--private-prompt-history)
 
 (ert-deftest emacsvox-completion-graphical-masked-prompt-guards-setup-history-and-tab ()
-  "Keep an overlay's initial, recalled and completed values out of speech."
+  "Read the separate default and keep marked or hidden input out of records."
   (skip-unless (display-graphic-p))
   (let* ((tts-speaker-process (make-pipe-process :name "test-prompt" :noquery t))
          (tts-notify-process nil) (tts-program "log-null") (tts-quiet nil))
@@ -1388,25 +1388,27 @@ Return the inserted text and both queued utterances."
                                 (setq unread-command-events
                                       (if (eq action 'history) '(f6 13) '(f5 13)))))
                           (completing-read "Value: " '("StartSampleField") nil nil initial
-                                           'emacsvox-test--private-prompt-history "DefaultSample"))))
+                                           'emacsvox-test--private-prompt-history "DefaultFruit"))))
                 (should (equal result (if (eq action 'history) "RecallSample" "StartSampleField")))
-                (let ((text (apply #'concat (nreverse output))))
+                (let ((text (apply #'concat (nreverse output)))
+                      (saved (prin1-to-string emacsvox-aural-presentation-history)))
                   (should (string-search "Value" text))
-                  (should emacsvox-aural-presentation-history)
-                  (cond
-                   ((eq style 'plain)
-                    (should (string-search initial text))
-                    (should (string-search "DefaultSample" text))
-                    (should (string-search (if (eq action 'history) "RecallSample" "Field") text)))
-                   ((eq style 'folded)
-                    (should (string-search "Field" text))
-                    (should-not (string-search "hidden" text)))
-                   (t
-                    (if (eq style 'hidden)
-                        (should-not (string-match-p "Sample\\|Field" text))
-                      (should (string-search (if (eq action 'history) "RecallSample" "Field") text)))
-                    (should-not (string-match-p "Sample"
-                                                (prin1-to-string emacsvox-aural-presentation-history))))))))))
+                  ;; The default is independent of the initial value and history.
+                  (should (string-search "DefaultFruit" text))
+                  (should (string-search "DefaultFruit" saved))
+                  (unless (eq style 'plain)
+                    (should-not (string-search "Sample" saved)))
+                  (pcase style
+                    ('hidden
+                     (should-not (string-match-p "Sample\\|Field" text)))
+                    ('folded
+                     (should (string-search "Field" text))
+                     (should-not (string-search "Sample" text))
+                     (should-not (string-search "hidden" text)))
+                    (_
+                     (should (string-search initial text))
+                     (should (string-search
+                              (if (eq action 'history) "RecallSample" "Field") text)))))))))
       (delete-process tts-speaker-process))))
 
 (ert-deftest emacsvox-completion-graphical-minibuffer-list-has-its-own-visibility ()
