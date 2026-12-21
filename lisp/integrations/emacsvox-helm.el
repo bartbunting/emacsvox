@@ -105,30 +105,46 @@ covers a whole label, including its continuation lines."
       (setq pos (next-single-property-change pos 'helm-cand-num nil (point-max))))
     (and index (cons index count))))
 
-(defun emacsvox-helm--present-choice (&optional opening)
-  "Read the selected label in Helm, following the prompt on OPENING."
+(defvar helm-marked-candidates)
+(declare-function helm-unmark-all "ext:helm-core" ())
+
+(defun emacsvox-helm--label (overlay)
+  "Return the displayed label in OVERLAY without its terminating newline."
+  (emacsvox-aural--feedback-copy
+   (emacsvox-aural-source-substring (overlay-start overlay) (1- (overlay-end overlay))) t))
+
+(defun emacsvox-helm--describe (label position &optional total moved)
+  "Identify LABEL at POSITION with the TOTAL marked.
+When the selection MOVED, give the position and total with the destination."
+  (let ((text
+         (concat label
+                 (when (and position (not moved))
+                   (propertize (format " %d of %d" (1+ (car position)) (cdr position))
+                               'personality 'voice-bolden))
+                 (when (and total (not moved)) (format ", %d marked" total)))))
+    (if position
+        (propertize text emacsvox-aural-object-property (list 'helm-candidate (car position)))
+      text)))
+
+(defun emacsvox-helm--present-choice (&optional follow total)
+  "Read the selected label and TOTAL marks.  FOLLOW preserves prior feedback."
   (when-let* ((overlay (emacsvox-helm--selection))
               (start (overlay-start overlay))
               (end (1- (overlay-end overlay)))
               ((< start end)))
     (setq emacsvox-helm--result 'selected)
-    (let* ((label (emacsvox-aural--feedback-copy (emacsvox-aural-source-substring start end) t))
+    (let* ((marked (cl-some (lambda (o) (overlay-get o 'visible-mark)) (overlays-at start)))
+           (label (concat (when marked "Marked ") (emacsvox-helm--label overlay)))
            (position (emacsvox-helm--position start))
-           (index (car position))
-           (content
-            (if index
-                (propertize
-                 (concat label " "
-                         (propertize (format "%d of %d" (1+ index) (cdr position))
-                                     'personality 'voice-bolden))
-                 emacsvox-aural-object-property (list 'helm-candidate index))
-              label)))
+           (marks (or total (and helm-marked-candidates (length helm-marked-candidates)))))
       (emacsvox-aural-submit
-       content :module 'helm :occasion 'navigation
-       :facts (append '(:role candidate :states (selected) :events (focus-entered))
-                      (when index (list :completion-index index)))
-       :delivery-policy (when (or opening (not tts-stop-immediately)) 'ordered)
-       :interruption-policy (if (or opening (not tts-stop-immediately)) 'none 'lane)))))
+       (emacsvox-helm--describe label position marks)
+       :module 'helm :occasion 'navigation
+       :facts (append (list :role 'candidate :states (if marked '(selected marked) '(selected))
+                            :events '(focus-entered))
+                      (when position (list :completion-index (car position))))
+       :delivery-policy (when (or follow (not tts-stop-immediately)) 'ordered)
+       :interruption-policy (if (or follow (not tts-stop-immediately)) 'none 'lane)))))
 
 (defun emacsvox-helm--search-ended (process _event)
   "Check for an empty result when PROCESS exits without producing a row.
@@ -194,6 +210,73 @@ source can select its first match without running the movement hook."
 
 (defvar emacsvox-helm--moving nil
   "Non-nil during a Helm move, set to the results buffer on a selection.")
+
+(defun emacsvox-helm--mark-result (before start label)
+  "Report changes since BEFORE, identifying the initial row START by LABEL.
+A counted toggle can both add and remove marks.  Helm pushes new
+entries before the surviving pairs, including marks outside the filter."
+  (let* ((total (length helm-marked-candidates))
+         (added (cl-loop for mark in helm-marked-candidates
+                         until (memq mark before) count t))
+         (removed (- (+ (length before) added) total))
+         (icon (cond ((and (> added 0) (> removed 0)) 'modified-object)
+                     ((> added 0) 'mark-object)
+                     ((> removed 0) 'deselect-object)))
+         (row (and label (= 1 (+ added removed)) (emacsvox-helm--position start)))
+         (selection (emacsvox-helm--selection))
+         (moved (and label selection (/= start (overlay-start selection)))))
+    (when (or icon (not label))
+      (emacsvox-aural-submit
+       (cond
+        (row
+         (emacsvox-helm--describe
+          (concat (if (> added 0) "Marked " "Unmarked ") label)
+          row total moved))
+        ((and label moved)
+         (cond ((zerop removed) (format "%d marked" added))
+               ((zerop added) (format "%d unmarked" removed))
+               (t (format "%d marked, %d unmarked" added removed))))
+        (t (format "%d marked" total)))
+       :module 'helm :occasion 'state-change
+       :facts (append
+               (if row
+                   (append (list :role 'candidate :completion-index (car row))
+                           (when (or (> added 0) (not moved))
+                             (list :states (append (unless moved '(selected))
+                                                   (when (> added 0) '(marked))))))
+                 '(:role field :field-kind summary))
+               (when icon '(:events (operation-completed))))
+       :delivery-policy 'ordered :interruption-policy 'lane
+       :compatibility-actions (when icon (list (emacsvox-aural-compatibility-icon icon)))))
+    (when moved (emacsvox-helm--present-choice t total))))
+
+(defun emacsvox-helm--mark-around (original &rest args)
+  "Let ORIGINAL with ARGS finish marking before reading the new selection."
+  (let* ((command ems--interactive-fn-name)
+         (single (memq command '(helm-toggle-visible-mark helm-toggle-visible-mark-forward
+                                 helm-toggle-visible-mark-backward)))
+         (buffer (and (or single (memq command '(helm-mark-all helm-toggle-all-marks
+                                                 helm-unmark-all)))
+                      (ems-interactive-p command)
+                      (get-buffer (helm-buffer-get)))))
+    (if (not (and buffer (with-current-buffer buffer (emacsvox-helm--active-p))))
+        (apply original args)
+      (let* ((before (buffer-local-value 'helm-marked-candidates buffer))
+             (selection (with-current-buffer buffer (emacsvox-helm--selection)))
+             (start (when selection (overlay-start selection)))
+             (label (and single start (with-current-buffer buffer (emacsvox-helm--label selection))))
+             (emacsvox-helm--moving t))
+        (if (or selection (and before (memq command '(helm-toggle-all-marks helm-unmark-all))))
+            (prog1
+                ;; A filter can leave marks without a current source.  In
+                ;; that case Helm's toggle tries to mark an empty list.
+                (if (and (not selection) (eq command 'helm-toggle-all-marks))
+                    (helm-unmark-all)
+                  (apply original args))
+              (when (buffer-live-p buffer)
+                (with-current-buffer buffer
+                  (emacsvox-helm--mark-result before start label))))
+          (with-current-buffer buffer (emacsvox-helm--no-match)))))))
 
 (defun emacsvox-helm--final-choice (original &rest args)
   "Read the choice once ORIGINAL finishes moving with ARGS.
@@ -414,6 +497,10 @@ interrupts the line just reached.  Keep other questions audible."
     (helm-update :around emacsvox-helm--final-choice)
     (helm-next-line :around emacsvox-helm--final-choice)
     (helm-previous-line :around emacsvox-helm--final-choice)
+    (helm-toggle-visible-mark :around emacsvox-helm--mark-around)
+    (helm-mark-all :around emacsvox-helm--mark-around)
+    (helm-toggle-all-marks :around emacsvox-helm--mark-around)
+    (helm-unmark-all :around emacsvox-helm--mark-around)
     (helm-google-suggest :before
      emacsvox--advice-helm-google-suggest-before)
     (helm-recenter-top-bottom-other-window :after
