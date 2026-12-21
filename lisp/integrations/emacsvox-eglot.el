@@ -36,6 +36,7 @@
 (require 'emacsvox-preamble)
 (require 'eglot)
 (require 'eldoc)
+(require 'emacsvox-xref)
 (defvar eldoc--doc-buffer)
 (defvar eglot--managed-mode)
 
@@ -46,33 +47,29 @@
 
 ;;;  Interactive Commands:
 
-(defun emacsvox--advice-eldoc-doc-buffer-after (&rest _)
-  "Speak documentation displayed from an Eglot-managed buffer."
+(defun emacsvox-eglot--documentation (result)
+  "Read the documentation displayed in RESULT and return it unchanged."
   (when (and (ems-interactive-p 'eldoc-doc-buffer)
              (bound-and-true-p eglot--managed-mode)
-             (buffer-live-p eldoc--doc-buffer))
+             (window-live-p result)
+             (eq (window-buffer result) eldoc--doc-buffer))
     (emacsvox-icon 'help)
     (with-current-buffer eldoc--doc-buffer
-      (emacsvox-speak-buffer))))
+      (emacsvox-speak-buffer)))
+  result)
 
-(advice-add 'eldoc-doc-buffer :after
-            #'emacsvox--advice-eldoc-doc-buffer-after)
+(advice-add 'eldoc-doc-buffer :filter-return #'emacsvox-eglot--documentation)
 
-(cl-loop
- for target in
- '(eglot-find-declaration
-   eglot-find-implementation
-   eglot-find-typeDefinition)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Speak after an interactive Eglot navigation command."
-       (when (ems-interactive-p ',target)
-         (emacsvox-speak-line)
-         (emacsvox-icon 'large-movement)))
-     (advice-add ',target :after #',function))))
+(defun emacsvox-eglot--references (original &rest arguments)
+  "Follow the result when an Eglot command calls ORIGINAL with ARGUMENTS.
+Eglot calls Xref only when it found references.  Leave an empty
+response to Eglot's own explanation."
+  (if (memq ems--interactive-fn-name
+            '(eglot-find-declaration eglot-find-implementation eglot-find-typeDefinition))
+      (apply #'emacsvox-xref--visit ems--interactive-fn-name original arguments)
+    (apply original arguments)))
+
+(advice-add 'xref-find-references :around #'emacsvox-eglot--references)
 
 (provide 'emacsvox-eglot)
 
