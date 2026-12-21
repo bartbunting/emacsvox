@@ -42,6 +42,7 @@
 (require 'subr-x)
 (require 'emacsvox-preamble)
 (require 'emacsvox-advice-editing)
+(require 'emacsvox-advice-messages)
 (require 'emacsvox-agent-shell-presentation)
 (require 'emacsvox-agent-shell-navigation)
 
@@ -1338,7 +1339,8 @@ character speech runs."
       ;; outside this adapter in the current advice order.
       (ems-interactive-p target)
       (goto-char (if (eq boundary 'beginning) start end))
-      (emacsvox-agent-shell--input-boundary-feedback boundary)
+      (unless (emacsvox--repeat-navigation-boundary-p boundary)
+        (emacsvox-agent-shell--input-boundary-feedback boundary))
       nil)
      (chat-destination
       ;; Chat overlays replace the underlying prompt/marker source.  Bypass it so
