@@ -64,8 +64,9 @@
         (message "Native module %s" module)))
     directory))
 
-(defun emacsvox-terminal-test--run (root terminal deps)
-  "Run TERMINAL tests in ROOT with verified packages from DEPS."
+(defun emacsvox-terminal-test--run (root terminal deps &optional shell-home)
+  "Run TERMINAL tests in ROOT with verified packages from DEPS.
+Only a private SHELL-HOME selects the real shell suite."
   (let* ((test-dir (expand-file-name "test/" root))
          (packages (mapcar (lambda (name)
                              (cons name (emacsvox-terminal-test--directory root name deps)))
@@ -91,7 +92,7 @@
     (setq-default emacsvox-speak-messages nil)
     (advice-add 'emacsvox-sounds-play-concrete-cue :override #'ignore)
     (require 'emacsvox-terminal-test-paths)
-    (if noninteractive
+    (if (not shell-home)
         (emacsvox-terminal-test--load terminal)
       (require 'emacsvox-terminal-pty)
       (emacsvox-terminal-pty--prepare terminal))
@@ -105,7 +106,7 @@
       (when (> excluded 0)
         (message "%d frame tests belong to make graphical-integration-test" excluded))
       (let ((stats (ert-run-tests-batch
-                    (if noninteractive (list 'not graphical) "^emacsvox-terminal-pty-"))))
+                    (if shell-home "^emacsvox-terminal-pty-" (list 'not graphical)))))
         ;; The second adapter starts while the first terminal is open.
         (dolist (entry (cdr packages))
           (emacsvox-terminal-test--check-package (car entry) (cdr entry)))
@@ -120,11 +121,13 @@
              (zerop (ert-stats-skipped stats)))))))
 
 (let ((root (expand-file-name "../" (file-name-directory load-file-name)))
+      (shell-home (getenv "EMACSVOX_TEST_SHELL_HOME"))
       (terminal (getenv "EMACSVOX_TEST_TERMINAL")))
   (condition-case err
       (let ((deps (expand-file-name (getenv "EMACSVOX_TEST_DEPS_DIR") root)))
-        (unless noninteractive
-          (unless (and (getenv "EMACSVOX_TEST_SHELL_HOME") (display-graphic-p))
+        (when shell-home
+          (unless (and (display-graphic-p) (equal shell-home (getenv "HOME"))
+                       (file-readable-p (expand-file-name "shell.bash" shell-home)))
             (error "Use make terminal-shell-test for an isolated graphical frame"))
           (setq native-comp-jit-compilation nil kill-emacs-query-functions nil)
           (advice-add 'message :after
@@ -132,7 +135,7 @@
                         (when fmt
                           (princ (concat (apply #'format-message fmt args) "\n")
                                  #'external-debugging-output)))))
-        (kill-emacs (if (emacsvox-terminal-test--run root terminal deps) 0 1)))
+        (kill-emacs (if (emacsvox-terminal-test--run root terminal deps shell-home) 0 1)))
     ((error quit)
      (princ (format "Cannot run %s checks. %s\n" terminal (error-message-string err))
             #'external-debugging-output)
