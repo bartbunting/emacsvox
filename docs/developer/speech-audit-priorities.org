@@ -5,8 +5,12 @@
 * How to use this list
 
 Start with the [[file:speech-audit-2.org::*Restart checkpoint for 22 December 2026][restart checkpoint]] and the [[file:speech-audit-2.org::*How to interpret hidden content][visibility checks]].
-Work through these three groups first, in order.
+Resume at [[*Errors, code navigation and debugging][diagnostics and source navigation]] in group 4. Keep the
+remaining checks in groups 2 and 3 on the list.
 
+- [[*4. Development, navigation and settings][Group 4, development, navigation and settings]]. Check diagnostics,
+  source jumps, language tools, version control, packages, Help,
+  preferences and startup.
 - [[*2. Files, safety and everyday speech][Group 2, everyday speech]]. Continue with [[*Files, buffers and bookmarks][files, buffers and bookmarks]],
   [[*Questions, credentials and private fields][widget Help]] and [[*Interruption, replay and engine support][interruption and replay]].
   Revisit the open [[*Completion and choice][completion choices]]. Check prompts, rapid
@@ -14,9 +18,6 @@ Work through these three groups first, in order.
   presentation rules, voices and sounds.
 - [[*3. Other documents and communication][Group 3, documents and communication]]. Check tables and structured
   text, mail, chat, web pages, feeds and reading tools.
-- [[*4. Development, navigation and settings][Group 4, development, navigation and settings]]. Check diagnostics,
-  source jumps, language tools, version control, packages, Help,
-  preferences and startup.
 
 Then return to [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][group 1]], especially the [[file:speech-audit-2.org::*Flashcard checks to finish][Org SRS]] checks.
 Follow with [[*5. Specialist tools][specialist tools]] and [[*6. Final verification and listening][final verification]]. Move any risk
@@ -29,16 +30,16 @@ The five areas in group 1 are further along, roughly 75–85% complete.
 These estimates give more weight to common commands and shared
 speech behaviour. Many smaller integrations still need command tests.
 Listening and a final manual review also remain. Reassess after
-group 2.
+the first pass through group 4.
 
-At =96995c877= the 27 areas below account for 393 of the 446 tracked
+At =fd00968f8= the 27 areas below account for 393 of the 446 tracked
 Lisp files. The [[*Terminal integrations][terminal audit]] covers the other 53. Each file has one
 main area here. Some commands use several of them. Short names omit
 the directory, the usual =emacsvox-= prefix and the =.el= suffix.
 The two Tetris files keep their distinct names.
 
-The changes from =0b17fb3e3= to =96995c877= touch 150 Lisp files,
-including 96 integrations, plus 141 test files and a shared test
+The changes from =0b17fb3e3= to =fd00968f8= touch 153 Lisp files,
+including 99 integrations, plus 144 test files and a shared test
 helper. Earlier audit fixes are already in that starting point.
 These counts measure the size of the current branch. A check can
 pass without an edit.
@@ -293,12 +294,11 @@ emphasis, scroll boundaries and search destinations. Use local
 synthetic mail and chat.
 
 Listen to [[file:speech-audit-2.org::*Gnus article buttons][Gnus article buttons]], [[file:speech-audit-2.org::*Completing and choosing BBDB addresses][BBDB addresses]], [[file:speech-audit-2.org::*Directory forms and results][EUDC forms]] and
-[[file:speech-audit-2.org::*Ignored chat input][ERC input]]. Check ERC nicknames, actions and monitoring separately.
-
-In =rmail=, compare message steps, labels and flags with the visible
-message. In =supercite=, check the original region size and what
-was inserted. Resolve feedback choices before changing these
-announcements.
+[[file:speech-audit-2.org::*Ignored chat input][ERC input]]. Listen for [[file:speech-audit-2.org::*Names and monitoring options][ERC senders and mentions]] in actions and
+messages with status prefixes. Compare [[file:speech-audit-2.org::*Rmail messages and deletion flags][Rmail summaries and flags]]
+with the displayed message. Try several deletions and a partial
+restore. Listen to [[file:speech-audit-2.org::*Supercite edits][Supercite]] with short and long selections,
+including a reference style that inserts nothing.
 
 Listen to [[file:speech-audit-2.org::*Reviewing a draft][Message draft summaries]] and [[file:speech-audit-2.org::*Quotation depth][marked quotations]].
 Check =message=, =mail-quotes= and =mail-quote-settings= together.
@@ -315,16 +315,16 @@ before any live service checks.
 Listen to [[file:speech-audit-2.org::*Feed titles and saved subscriptions][feed titles and subscriptions]], [[file:speech-audit-2.org::*Feed requests and EWW history][feed reloads]], [[file:speech-audit-2.org::*Webspace lists][Webspace]] and [[file:speech-audit-2.org::*Nov chapter turns and links][Nov chapter changes]].
 Check Nov history and listen to [[file:speech-audit-2.org::*Copying links in Nov and Elpher][link copying in Nov and Elpher]].
 Revisit the ticker after idle updates and changes to the feeds.
-Check that [[file:speech-audit-2.org::*Plain Newsticker lists][Newsticker]] can safely use its buffer name.
-Use local fixtures for [[file:speech-audit-2.org::*LibriVox playlist failures][LibriVox playback failures]] before trying a
-real book. Listen to the [[file:speech-audit-2.org::*LibriVox searches and playlists][results page and cache directory]].
+Retest the [[file:speech-audit-2.org::*Plain Newsticker lists][Newsticker buffer guard]] after Emacs upgrades using a
+disposable draft. Listen at both feed boundaries. Check real playback
+after the local [[file:speech-audit-2.org::*LibriVox playlist failures][LibriVox failure tests]]. Listen to the
+[[file:speech-audit-2.org::*LibriVox searches and playlists][results page and cache directory]].
 
 Recheck changes in =eww=, =shr=, =we=, =url-template=, =google=,
 =bookshare=, =calibredb=, =feeds=, =elfeed=, =webspace=, =nov=,
-=elpher= and =librivox=.
+=elpher=, =librivox= and =newsticker=.
 
-Also check =dom-addons=, =xslt=, =websearch=, =newsticker=,
-=g-utils= and =gweb=.
+Also check =dom-addons=, =xslt=, =websearch=, =g-utils= and =gweb=.
 
 * 4. Development, navigation and settings
 

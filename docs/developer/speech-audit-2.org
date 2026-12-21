@@ -40,20 +40,19 @@ Read =AGENTS.md= and run =make check-emacs=. Run
 
 Use isolated Emacs processes for tests. Leave running sessions,
 personal settings and unrelated changes alone. Keep commits local.
-Leave EAT, VTerm and Term to the terminal audit.
+Leave EAT, Ghostel, VTerm and Term to the terminal audit.
 
 Start with [[*How to interpret hidden content][visible text and recorded feedback]]. Since 21 December
 2026, Emacsvox reads a visible marked value live and redacts it in
 records. Test the two separately. See the [[*Visibility review checks][visibility checks]] and
 [[*Limits and acceptance][listening checks]]. (=3df94e575=, =f53142bc4=)
 
-1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Check Query
-   Replace and Ispell decisions under [[*Pasting a replacement][replacement prompts]] and
-   [[*Ispell completion and message checks][spelling checks]]. In group 3, guard [[*LibriVox playlist failures][LibriVox playlist writes]]
-   and the [[*Plain Newsticker lists][Newsticker buffer]]. Confirm Rmail navigation and flags, ERC
-   monitoring and Supercite edits. In group 4, follow up the
-   [[*Flycheck diagnostics and ElDoc][Flycheck]], [[*Flymake diagnostic before the source line][Flymake]] and [[*Following Xref results and source visits][Xref]] lists. Check [[*Source visits and debugger stops][source visits]]
-   and [[*Project commands][project commands]] with other backends. Review [[*Evil paste][Evil paste]],
+1. Resume at [[file:speech-audit-priorities.org::*Errors, code navigation and debugging][group 4, diagnostics and source navigation]]. Start with
+   the [[*Flycheck diagnostics and ElDoc][Flycheck]], [[*Flymake diagnostic before the source line][Flymake]] and [[*Following Xref results and source visits][Xref]] lists. Check [[*Source visits and debugger stops][source visits]]
+   and [[*Project commands][project commands]] with other backends.
+   Groups 2 and 3 still have open checks in the [[file:speech-audit-priorities.org][priority list]].
+   Check Query Replace and Ispell decisions under [[*Pasting a replacement][replacement prompts]]
+   and [[*Ispell completion and message checks][spelling checks]]. Review [[*Evil paste][Evil paste]],
    [[*Editing repeated matches][editing repeated matches]], [[*Templates, typing and keyboard macros][templates and macros]] and [[*Partly protected fields][widget Help]].
    Retest the [[*Archive members][Archive extraction guard]], [[*EasyPG choices][EasyPG lists]] and [[*File choosers and Ebuku][Ebuku]] after upgrades.
    Listen to [[*Ibuffer names and copies][Ibuffer]], [[*BS and Buffer Menu][BS and Buffer Menu]], [[*Dired names and file operations][Dired]] and [[*Editing a Dired listing][Wdired]].
@@ -82,6 +81,13 @@ to those 15 tests reproduced the same failure at =0b17fb3e3= and
 The batch run covered the Notmuch and feed fixes. Later checks on
 both Emacs versions covered Nov, Webspace, Elpher, LibriVox searches,
 buffer name voices, mail quotations, mu4e and Gnus.
+
+The next five suites covered [[*LibriVox playlist failures][LibriVox]], [[*Plain Newsticker lists][Newsticker]], [[*Rmail messages and deletion flags][Rmail]],
+[[*Names and monitoring options][ERC]] and [[*Supercite edits][Supercite]]. Graphical Emacs 31 passed all 73 checks
+with both source and byte-code. Emacs 30.2 passed 72 from source and
+skipped the comparison with =dom-inner-text=, which it lacks.
+These checks used local fixtures and silent speech. Listen to the
+commands separately.
 
 Across the separate audit runs, all 1,445 batch and 37 graphical
 integration checks passed. The graphical speech, menu and voice
@@ -1186,8 +1192,16 @@ Another letter could cut off the announcement just as a match became
 unique. By default, each edit that changes the displayed input now
 repeats the sole selected match. Moving the cursor or reviewing the
 line leaves it alone. Turn off =emacsvox-vertico-repeat-sole-match=
-for quieter typing. Explicit navigation works either way. Graphical
-checks used =M-x emacs-versi= in fresh Emacs with Vertico.  (=e7486ac95=)
+for quieter typing. Explicit navigation works either way. (=e7486ac95=)
+
+In graphical Emacs 30.2 and 31 with Vertico 20261126.1927 and basic
+completion, type =M-x emacs-versi=. In the test profile, =emacs-version=
+became the sole match at =v=. Typing =ersi= one key at a time repeated
+the match four times. Sending those keys together gave one repeat
+when Vertico refreshed. With repeats off, both runs announced the
+match only when it became unique. Down, =C-n=, =C-p= and Up each
+read it again with either setting. Repeat the listening check in
+Doom with Orderless.
 
 ** Buffer names in Ido
 
@@ -6366,11 +6380,16 @@ on Emacs 30.2 and 31. Check rotation and idle updates separately.
 ** Plain Newsticker lists
 
 In plain Emacs 30.2 and 31, refreshing the plain view can erase an
-unrelated draft named =*newsticker*= and disable undo. Keep that name
-free. Reproduce only with a disposable buffer. Decide whether to
-guard this name before updating the list. Test Next and Previous
-Feed at both edges. They can play the movement sound on the same
-feed. Article navigation wraps separately.
+unrelated draft named =*newsticker*= and disable undo. Before
+=newsticker-buffer-update= runs, Emacsvox checks for a file, an
+indirect buffer or a buffer outside Newsticker mode under that name.
+It stops with “Newsticker buffer in use” and preserves the contents
+and undo history. After an Emacs upgrade, retest this with a disposable
+draft in plain Emacs, then check an ordinary refresh with Emacsvox.
+
+Next and Previous Feed report “First feed”, “Last feed” or “No feeds”
+without a movement sound if point stays put. Article navigation
+still wraps and reads the line reached once. (=246599a17=)
 
 ** Starting to read a view
 
@@ -6508,13 +6527,19 @@ file open, including its unsaved changes. (=96995c877=)
 
 ** LibriVox playlist failures
 
-Use a temporary cache and a substitute player. A failed download
-still launched playback in Emacs 30 and 31. A failed converter
-or one returning empty output emptied an existing playlist before
-calling the player. Check for unused temporary RSS files too.
-Keep a good playlist intact, distinguish failure from an empty
-feed and confirm what should happen when a saved copy exists.
-Use disposable files until the playback checks pass.
+A failed conversion could empty a saved playlist and still start the
+player. Emacsvox now checks the download and converts the feed into
+a temporary file beside the destination. It replaces the saved file
+only after successful conversion with nonblank output. A download
+or conversion failure gives the reason. An empty result says
+“No playable tracks”. Unsaved playlist edits also stop the update.
+In each case the saved file stays intact and the player is left alone.
+(=fcc01d003=)
+
+Retest in a temporary cache with a substitute player. Include a
+converter that writes partial output before failing, a linked
+playlist and a local feed with one track. Check for leftover RSS
+and playlist files. Live playback remains a separate check.
 
 ** Adding two books with the same title
 
@@ -7065,6 +7090,36 @@ The description now separates the active filters, omits empty fields
 and leaves the search parameters alone.  (=db5a80de2=)
 
 * Reading and writing mail
+
+** Rmail messages and deletion flags
+
+Rmail swaps the decoded message into the folder buffer. Counting
+lines with offsets from the stored mailbox could raise an error
+after a successful step. The summary now uses the displayed message.
+It reads the sender, a To field shorter than 80 characters, subject,
+displayed line count, position and labels. A failed step says
+“First message”, “Last message” or “No messages” without the selection
+sound. Press =L= for labels and attributes or “No labels”.
+
+In a disposable mailbox, try =d=, =C-d= and =u= with and without a
+count. Listen for one mark or unmark sound, the affected message
+and any destination. Several changes give a total. A request that
+passes the last message counts each changed flag once. If restoring
+stops partway, the error includes how many were restored. (=374b1307a=)
+
+** Supercite edits
+
+Counting after the edit could give the wrong number or raise an
+error when removing quotes. When you quote, requote or unquote a
+region, you now hear the mark sound and the original selection size.
+An identical result says “No change” without the sound. Both work
+with message speech off.
+
+Insert a citation partway along a line and choose a reference style
+with and without text. Listen for just the inserted text with the
+usual paste cue and size limit. An empty insertion stays quiet.
+The =sc-open-line= command reports the number of line breaks and
+stays quiet for zero. (=fd00968f8=)
 
 ** Completing and choosing BBDB addresses
 
@@ -8113,6 +8168,16 @@ regular expression error. Whole nicknames now use IRC comparison,
 excluding the sender label. Mentions, selected participants and the
 whole room work independently, so turning off one option leaves the
 others usable.  (=47ff9c7c2=)
+
+ERC identifies the sender even when the displayed name includes a
+status prefix. Monitoring Alex now covers both =<@Alex>= and
+~* Alex smiles~. Existing =<Alex>= entries still work. A later
+occurrence of the nickname in the message can count as a mention.
+
+Try =C-c C-a= and =C-c C-d= on a message containing another name in
+angle brackets. Check that the prompt offers the sender. A change
+names the person. A repeat says “Already monitored” or
+“Not monitored” without a sound. (=81596c0db=)
 
 ** Ignored chat input
 
