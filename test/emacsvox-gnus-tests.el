@@ -1472,5 +1472,33 @@
            (should (string-match-p "No more articles" wire))
            (should-not (string-match-p "End of message\\|scroll\\|Line " wire))))))))
 
+(ert-deftest emacsvox-gnus-gmail-search-confirms-only-a-selected-group ()
+  "Keep the opening cue with the results and skip it for a failed search."
+  (save-window-excursion
+    (with-temp-buffer
+      (let ((group (current-buffer))
+            (user-mail-address "mail@example.invalid")
+            (emacsvox-speak-messages nil))
+        (with-temp-buffer
+          (let ((results (current-buffer)))
+            (rename-buffer (generate-new-buffer-name "Fruit results"))
+            (dolist (hit '(nil t))
+              (cl-letf (((symbol-function 'gnus-group-group-name) (lambda () "INBOX"))
+                        ((symbol-function 'gnus-group-read-ephemeral-search-group)
+                         (lambda (&rest _)
+                           (when hit
+                             (switch-to-buffer results)
+                             "nnselect-fruit"))))
+                (dolist (cmd '(emacsvox-gnus-personal-gmail-recent
+                               emacsvox-gnus-personal-gmail-last-week))
+                  (switch-to-buffer group)
+                  (let ((wire (car (emacsvox-test--command-output cmd))))
+                    (if hit
+                        (let ((open (string-search "open-object" wire)))
+                          (should open)
+                          (should (string-search "Fruit results" wire open))
+                          (should-not (string-search "\ns\n" wire open)))
+                      (should (equal "" wire)))))))))))))
+
 (provide 'emacsvox-gnus-tests)
 ;;; emacsvox-gnus-tests.el ends here

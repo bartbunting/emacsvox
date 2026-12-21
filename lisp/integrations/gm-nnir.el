@@ -50,6 +50,8 @@
 (with-suppressed-warnings ((obsolete nnir)) (require 'nnir))
 (require 'gnus-group)
 
+(declare-function emacsvox-speak--destination "emacsvox-speak-status")
+
 ;;;  IMap Search Operators:
 
 ;; this list is extracted from the IMap RFC 3501
@@ -130,14 +132,11 @@ See https://support.google.com/mail/answer/7190?hl=en for syntax.
   
   (let ((nnir-imap-default-search-key "imap")
         (q (format "X-GM-RAW \"%s\"" query)))
-    (cond
-     ((gnus-group-group-name)           ; Search current group
-      (gnus-group-read-ephemeral-search-group
-       nil                              ; no parse
-       `(nnir-specs (nnir-query-spec (query ,q))))
-      (emacsvox-icon 'open-object)
-      (emacsvox-speak-mode-line))
-     (t (error "Not on a group.")))))
+    (unless (gnus-group-group-name)
+      (error "Not on a group."))
+    (when (gnus-group-read-ephemeral-search-group
+           nil `(nnir-specs (nnir-query-spec (query ,q))))
+      (emacsvox-speak--destination 'open-object))))
 
 (provide 'gm-nnir)
 ;;;  end of file
