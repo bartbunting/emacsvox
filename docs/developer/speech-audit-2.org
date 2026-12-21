@@ -2632,6 +2632,20 @@ The single character paths now respect Voice Lock, explicit voices,
 mapped faces and overlays when deciding whether to mute the letter.
 The configured deletion tone remains available. (=b65034c45=)
 
+An overlay with a direct mute silenced character review while
+word and line review still spoke the text. Deleting a letter said
+its name too. Repeat all four checks with Voice Lock on. You should
+hear only the edit cue for the muted deletion. Remove the overlay
+and check that the text has its original voice.
+
+A second review at the same position spells the word. Direct
+spelling and repeated word review both lost the marks when adding
+spaces between letters. Try a single marked syllable between public
+ones and a mix of capitals and lowercase letters. The spelling
+should be audible while the marked letters stay out of replay and
+diagnostic records. An explicit mute still silences those letters
+with Voice Lock on. (=06d173c59=)
+
 ** Deletion in programming modes
 
 Put point between =abc= and =XYZ=. Backspace with a negative count
@@ -4773,11 +4787,50 @@ the logical value. Check the read-only view before changing its text.
 A forced edit invalidates the cell positions. The browser then
 falls back to its original data. (=0e7aecdbc=)
 
+A percent sign in a value could be taken for a formatting
+instruction. Try =10% gain= with direct review and a filter. Then
+sort a column, paste a cell and save a row or column to a register.
+Each value should keep its own marks and voices. A refused copy
+leaves the previous entry in place. Header review and filters follow
+current folds. All 25 browser tests passed graphically on Emacs
+30.2 and 31.0.90 and with Emacs 31 byte-code.
+(=712d55f17=, =336514950=, =85906b283=)
+
 Gridtext still needs a decision about its prompt and activation.
 In a fresh session the =C-e #= prefix lacked =a=, =s= and =l= until
 the module loaded. The prompt asks for tuples, but the reader
 accepts separator positions such as =(4 11)=. It can also drop the
 last value from a short row. Retest with =Tan|Fig= and =Z=.
+
+** Editable text tables and spreadsheets
+
+In an Emacs text table, Backspace could name one character before
+deleting three. It also spoke muted letters and cued failed edits.
+Use =DEL= and =C-d= with positive, negative and zero counts. In
+overwrite mode, check a count larger than the remaining text before
+the first column. You should hear one result for the actual edit,
+without the cell padding. Delete two identical letters quickly with
+only the second muted. The cell cache can be ahead of the display.
+All 11 table tests passed on both Emacs versions and with Emacs 31
+byte-code. (=0b46f772e=)
+
+In SES, =TAB= read the previous cell. It now uses the position
+Emacs computes for redisplay. Try a counted step after adding a
+column. Emacs 30 and 31 can reach different cells. Check that speech
+agrees with the cell you land on. Zero and negative counts give no
+movement cue. Check an unknown cell name and recalculate a failing
+formula twice. You should hear the error each time without the
+completion sound. (=150a7cfea=)
+
+Printing an SES cell could strip a redaction mark or a mute. Compare
+a cell summary with line reading after a recalculation and after
+reopening the sheet. Check both a mark on the original value and a
+mark on the visible cell. You should hear the visible marked word
+and find it redacted in Recent Feedback. A muted word stays quiet
+with Voice Lock on. The test sheet saved on both Emacs versions
+matched the file saved by plain SES byte for byte. All seven SES
+tests passed graphically on both versions and with Emacs 31
+byte-code. (=da0e8effb=)
 
 ** reStructuredText contents
 
