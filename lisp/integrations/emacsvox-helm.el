@@ -63,6 +63,35 @@
   (add-hook 'minibuffer-setup-hook #'emacsvox-minibuffer-setup-hook))
 
 (defvar helm-selection-overlay)
+(defvar helm-sources)
+(defvar helm-async-processes)
+(declare-function helm-update-source-p "ext:helm-core" (source))
+
+(defvar-local emacsvox-helm--result nil
+  "Last state of this list, either `waiting', `empty' or `selected'.")
+
+(defun emacsvox-helm--selection ()
+  "Return the live selection overlay in this results buffer, if any."
+  (and (overlayp helm-selection-overlay)
+       (eq (current-buffer) (overlay-buffer helm-selection-overlay))
+       (< (overlay-start helm-selection-overlay) (overlay-end helm-selection-overlay))
+       helm-selection-overlay))
+
+(defun emacsvox-helm--active-p ()
+  "Return non-nil for the results of the current Helm prompt."
+  (when-let* ((window (active-minibuffer-window)))
+    (eq (current-buffer)
+        (with-current-buffer (window-buffer window)
+          (and (bound-and-true-p helm--minor-mode) (get-buffer (helm-buffer-get)))))))
+
+(defun emacsvox-helm--no-match (&optional opening)
+  "Announce the empty list, preserving the prompt on OPENING."
+  (setq emacsvox-helm--result 'empty)
+  (emacsvox-aural-submit
+   "No match" :module 'helm :occasion 'navigation
+   :facts '(:role candidate :completion-index -1 :events (operation-failed))
+   :delivery-policy (when (or opening (not tts-stop-immediately)) 'ordered)
+   :interruption-policy (if (or opening (not tts-stop-immediately)) 'none 'lane)))
 
 (defun emacsvox-helm--position (start)
   "Return the zero-based index at START and total number of choices.
@@ -78,11 +107,11 @@ covers a whole label, including its continuation lines."
 
 (defun emacsvox-helm--present-choice (&optional opening)
   "Read the selected label in Helm, following the prompt on OPENING."
-  (when-let* ((overlay (and (overlayp helm-selection-overlay) helm-selection-overlay))
-              ((eq (current-buffer) (overlay-buffer overlay)))
+  (when-let* ((overlay (emacsvox-helm--selection))
               (start (overlay-start overlay))
               (end (1- (overlay-end overlay)))
               ((< start end)))
+    (setq emacsvox-helm--result 'selected)
     (let* ((label (emacsvox-aural--feedback-copy (emacsvox-aural-source-substring start end) t))
            (position (emacsvox-helm--position start))
            (index (car position))
@@ -101,14 +130,66 @@ covers a whole label, including its continuation lines."
        :delivery-policy (when (or opening (not tts-stop-immediately)) 'ordered)
        :interruption-policy (if (or opening (not tts-stop-immediately)) 'none 'lane)))))
 
+(defun emacsvox-helm--search-ended (process _event)
+  "Check for an empty result when PROCESS exits without producing a row.
+Helm runs its update hook on output.  A successful search can have
+no output at all.  Ignore cancelled searches and earlier prompts."
+  (when (and (eq (process-status process) 'exit)
+             (zerop (process-exit-status process))
+             (not (eq (process-filter process) t))
+             (assq process helm-async-processes)
+             (active-minibuffer-window))
+    (when-let* ((buffer (get-buffer (helm-buffer-get))))
+      (with-current-buffer buffer
+        (when (eq emacsvox-helm--result 'waiting)
+          (emacsvox-helm--check-results))))))
+
+(defun emacsvox-helm--pending-p ()
+  "Watch the active search processes and return non-nil while any run."
+  (let (waiting)
+    (dolist (entry helm-async-processes waiting)
+      (let ((process (car entry)))
+        (when (process-live-p process)
+          (setq waiting t)
+          (unless (advice-function-member-p #'emacsvox-helm--search-ended
+                                            (process-sentinel process))
+            (add-function :after (process-sentinel process)
+                          #'emacsvox-helm--search-ended)))))))
+
+(defun emacsvox-helm--check-results (&optional reason)
+  "Check the current list after a refresh, opening or deliberate move.
+REASON is `opening' or `move' for an explicit request.  An asynchronous
+source can select its first match without running the movement hook."
+  (when (emacsvox-helm--active-p)
+    (cond
+     ((emacsvox-helm--selection)
+      (when (or (eq reason 'opening) (eq emacsvox-helm--result 'waiting))
+        (emacsvox-helm--present-choice (eq reason 'opening))))
+     ((or (not (cl-some #'helm-update-source-p helm-sources))
+          (emacsvox-helm--pending-p))
+      (setq emacsvox-helm--result 'waiting))
+     ((or reason (not (eq emacsvox-helm--result 'empty)))
+      (emacsvox-helm--no-match (eq reason 'opening))))))
+
+(defun emacsvox-helm--check-move ()
+  "Repeat an empty result after deliberate movement in the minibuffer."
+  (when (memq this-command '(helm-next-line helm-previous-line
+                             helm-next-page helm-previous-page
+                             helm-scroll-up helm-scroll-down
+                             helm-beginning-of-buffer helm-end-of-buffer
+                             helm-next-source helm-previous-source))
+    (with-current-buffer (helm-buffer-get)
+      (emacsvox-helm--check-results 'move))))
+
 (defun emacsvox-helm--open ()
   "Read the initial choice after Helm applies preselection and the prompt runs."
   (remove-hook 'post-command-hook #'emacsvox-helm--open t)
   (with-current-buffer (helm-buffer-get)
-    (emacsvox-helm--present-choice t)))
+    (emacsvox-helm--check-results 'opening)))
 
 (defun emacsvox-helm--setup ()
   "Wait for the first display of this Helm minibuffer."
+  (add-hook 'post-command-hook #'emacsvox-helm--check-move 90 t)
   (add-hook 'post-command-hook #'emacsvox-helm--open 90 t))
 
 (defvar emacsvox-helm--moving nil
@@ -129,14 +210,14 @@ the selection.  A counted move visits each intermediate row."
 (defun emacsvox-helm-cue-update ()
   "Speak the current Helm choice and its position."
   ;; Helm moves to a temporary first choice before entering the minibuffer.
-  (when-let* ((window (active-minibuffer-window))
-              ((with-current-buffer (window-buffer window) (bound-and-true-p helm--minor-mode))))
+  (when (emacsvox-helm--active-p)
     (if emacsvox-helm--moving
         (setq emacsvox-helm--moving (current-buffer))
       (emacsvox-helm--present-choice))))
 
 (add-hook 'helm-minibuffer-set-up-hook #'emacsvox-helm--setup)
 (add-hook 'helm-move-selection-after-hook #'emacsvox-helm-cue-update 'at-end)
+(add-hook 'helm-after-update-hook #'emacsvox-helm--check-results 'at-end)
 (add-hook 'helm-after-action-hook #'emacsvox-speak-mode-line 'at-end)
 
 ;;;  Advice helm-google-suggest to filter results:
@@ -174,14 +255,24 @@ the selection.  A counted move visits each intermediate row."
 
 (defvar emacsvox-helm--copying nil)
 
+(defun emacsvox-helm--refuse-empty ()
+  "Report an empty selection in the active menu.  Return non-nil on refusal."
+  (when-let* ((buffer (get-buffer (helm-buffer-get))))
+    (with-current-buffer buffer
+      (when (and (emacsvox-helm--active-p) (not (emacsvox-helm--selection)))
+        (emacsvox-helm--no-match)
+        t))))
+
 (defun emacsvox-helm--copy-around (original &rest args)
   "Protect the selection ORIGINAL copies with ARGS during an interactive command."
   (let ((emacsvox-helm--copying
          (memq ems--interactive-fn-name '(helm-yank-selection helm-kill-selection-and-quit))))
-    (prog1 (apply original args)
-      (when (ems-interactive-p 'helm-yank-selection)
-        (emacsvox-icon 'yank-object)
-        (emacsvox-speak-line)))))
+    (if (and emacsvox-helm--copying (emacsvox-helm--refuse-empty))
+        nil
+      (prog1 (apply original args)
+        (when (ems-interactive-p 'helm-yank-selection)
+          (emacsvox-icon 'yank-object)
+          (emacsvox-speak-line))))))
 
 (defun emacsvox-helm--selection-for-copy (value)
   "Keep speech marks when Helm formats VALUE as text for the kill ring."

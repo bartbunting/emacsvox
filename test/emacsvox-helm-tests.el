@@ -192,6 +192,97 @@
      (eq (plist-get (emacsvox-aural-concrete-plan-facts plan) :role) 'candidate))
    (nth 1 output)))
 
+(defun emacsvox-test--helm-flush ()
+  "Wait for the speech you would hear before pressing another key."
+  (interactive)
+  (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
+
+(defun emacsvox-test--helm-filter ()
+  "Run the same update as an idle pause after editing the Helm pattern."
+  (interactive)
+  (helm-check-minibuffer-input)
+  (emacsvox-test--helm-flush))
+
+(ert-deftest emacsvox-helm-graphical-empty-results-and-refused-actions ()
+  "Read an empty result once and repeat it for each deliberate inspection."
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (let* ((helm-map (copy-keymap helm-map))
+           (source (emacsvox-test--helm-source "Fruit" '("Pear" "Apple")))
+           (short (cons '(requires-pattern . 2) source))
+           (empty (emacsvox-test--helm-source "None" nil))
+           (kill-ring (list "Previous")) (kill-ring-yank-pointer kill-ring) pattern)
+      (define-key helm-map (kbd "<f7>")
+                  (lambda () (interactive) (setq pattern (minibuffer-contents-no-properties))))
+      (define-key helm-map (kbd "<f8>") #'emacsvox-test--helm-flush)
+      (define-key helm-map (kbd "<f9>") #'emacsvox-test--helm-filter)
+      (pcase-dolist
+          (`(,src ,keys ,count)
+           `((,short "C-n <f8> z <f9> <up> <f8> z <f9> C-g" 1)
+             (,empty "<down> <f8> <prior> <f8> M-> <f8> C-o <f8> C-g" 5)
+             (,source "z <f9> z <f9> C-n <f8> C-p <f8> C-g" 3)
+             (,source "z <f9> C-c C-k <f8> C-c C-y <f8> <f7> DEL <f9> C-n <f8> C-g" 3)))
+        (ert-info (keys)
+          (let* ((helm--in-update nil)
+                 (emacsvox-test--helm-accepted nil)
+                 (out (emacsvox-test--helm-run (list src) keys))
+                 (misses (seq-filter
+                          (lambda (plan)
+                            (memq 'operation-failed
+                                  (plist-get (emacsvox-aural-concrete-plan-facts plan)
+                                             :events)))
+                          (emacsvox-test--helm-candidates out))))
+            (should (= (1+ count) (length (split-string (car out) "No match"))))
+            (should (= count (length misses)))
+            (should (equal '("Previous") kill-ring))
+            (when (string-search "<f7>" keys)
+              (should (equal "z" pattern))
+              (should (string-search "Apple" (car out))))))))))
+
+(ert-deftest emacsvox-helm-graphical-waits-for-first-result-or-completion ()
+  "Follow real process output without repeating a row as the list grows."
+  (skip-unless (and (display-graphic-p) (executable-find "cat")))
+  (save-window-excursion
+    (dolist (rows '(("Apples" "Pear") nil))
+      (let* ((helm-map (copy-keymap helm-map)) (helm--in-update nil)
+             (emacsvox-test--helm-accepted nil)
+             ;; The speech capture intercepts writes to the speaker.
+             (send (symbol-function 'process-send-string))
+             worker finished
+             (source
+              `((name . "Fruit")
+                (candidates-process .
+                 ,(lambda (&rest _)
+                    (setq worker
+                          (make-process :name "Helm fruit" :command '("cat")
+                                        :connection-type 'pipe :noquery t
+                                        :sentinel (lambda (p _)
+                                                    (when (eq (process-status p) 'exit)
+                                                      (setq finished t)))))))
+                (action . (("Take" . identity))))))
+        (define-key helm-map (kbd "<f8>")
+                    (lambda ()
+                      (interactive)
+                      (dolist (word rows)
+                        (funcall send worker (concat word "\n"))
+                        (accept-process-output worker 1)
+                        (emacsvox-test--helm-flush))
+                      (process-send-eof worker)
+                      (with-timeout (3 (error "Helm search did not finish"))
+                        (while (not finished) (accept-process-output nil 0.05)))
+                      (emacsvox-test--helm-flush)))
+        (unwind-protect
+            (let ((wire (car (emacsvox-test--helm-run
+                              (list source) (if rows "<f8> RET" "<f8> C-g")))))
+              (should finished)
+              (if rows
+                  (progn
+                    (should (equal "Apples" emacsvox-test--helm-accepted))
+                    (should (= 2 (length (split-string wire "Apples"))))
+                    (should-not (string-match-p "No match\\|Pear" wire)))
+                (should (= 2 (length (split-string wire "No match"))))))
+          (when (and worker (process-live-p worker)) (delete-process worker)))))))
+
 (ert-deftest emacsvox-helm-graphical-position-follows-the-selected-label ()
   "Check the actual action, queued words and identity across sources."
   (skip-unless (display-graphic-p))
