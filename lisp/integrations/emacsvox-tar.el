@@ -35,6 +35,7 @@
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 (require 'tar-mode)
+(require 'emacsvox-arc)
 
 ;;;  Helpers
 
@@ -81,29 +82,32 @@
 (advice-add 'tar-previous-line :after
             #'emacsvox--advice-tar-previous-line-after)
 
-(defun emacsvox--advice-tar-flag-deleted-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'tar-flag-deleted)
-    (emacsvox-icon 'delete-object) (emacsvox-tar-speak-line)))
+(defun emacsvox-tar--mark-row (destination)
+  "Return the member name and facts, using the full line at DESTINATION."
+  (when-let* ((entry (tar-current-descriptor t)))
+    (let* ((name (tar-header-name entry))
+           (end (- (line-end-position)
+                   (if (memq (tar-header-link-type entry) '(1 2))
+                       (+ 5 (length (tar-header-link-name entry))) 0)))
+           (start (- end (length name))))
+      (cons
+       (cond (destination
+              (emacsvox-aural-source-substring (line-beginning-position) (line-end-position)))
+             ((and (>= start (line-beginning-position))
+                   (equal name (buffer-substring-no-properties start end)))
+              (emacsvox-aural-source-substring start end))
+             (t name))
+       (emacsvox-tar--entry-facts entry)))))
 
-(advice-add 'tar-flag-deleted :after
-            #'emacsvox--advice-tar-flag-deleted-after)
+(defun emacsvox-tar--mark-around (original &rest args)
+  "Report actual changes made by ORIGINAL with ARGS."
+  (if (or (ems-interactive-p 'tar-flag-deleted)
+          (ems-interactive-p 'tar-unflag)
+          (ems-interactive-p 'tar-unflag-backwards))
+      (emacsvox-arc--mark 'tar #'emacsvox-tar--mark-row original args)
+    (apply original args)))
 
-(defun emacsvox--advice-tar-unflag-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'tar-unflag)
-    (emacsvox-icon 'yank-object) (emacsvox-tar-speak-line)))
-
-(advice-add 'tar-unflag :after
-            #'emacsvox--advice-tar-unflag-after)
-
-(defun emacsvox--advice-tar-unflag-backwards-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'tar-unflag-backwards)
-    (emacsvox-icon 'yank-object) (emacsvox-tar-speak-line)))
-
-(advice-add 'tar-unflag-backwards :after
-            #'emacsvox--advice-tar-unflag-backwards-after)
+(advice-add 'tar-flag-deleted :around #'emacsvox-tar--mark-around)
 
 (declare-function emacsvox-speak--destination "emacsvox-speak-status")
 

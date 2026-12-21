@@ -1897,6 +1897,24 @@
            :kind speech :text "expanded"))))))))
   "Optional built-in presentation layers for Agent Shell transcript blocks.")
 
+(defun emacsvox-aural--track-entry-marks (function arguments)
+  "Return the result of FUNCTION on ARGUMENTS and the rows whose marks changed."
+  ;; Dired, Archive and Tar replace one character at each line start.
+  ;; Watch those edits only, even in a very large directory.
+  (let* ((source (current-buffer))
+         rows
+         (result
+          (let ((before-change-functions
+                 (cons (lambda (start end)
+                         (when (and (eq source (current-buffer))
+                                    (= (1+ start) end)
+                                    (or (= start (point-min)) (eq (char-before start) ?\n)))
+                           (push (cons start (char-after start)) rows)))
+                       before-change-functions)))
+            (apply function arguments))))
+    (cons result (cl-delete-if
+                  (lambda (row) (eq (cdr row) (char-after (car row)))) rows))))
+
 (defun emacsvox-aural--buffer-entry-facts (buffer)
   "Describe the independent modified and read-only states of BUFFER."
   (let ((states (delq nil (list (when (buffer-modified-p buffer) 'modified)

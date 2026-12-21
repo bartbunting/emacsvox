@@ -495,24 +495,6 @@ destination row's navigation feedback."
          (when icon (list (emacsvox-aural-compatibility-icon icon))))
       (setq emacsvox-speak-last-spoken-word-position (point)))))
 
-(defun emacsvox-dired--track-marks (function arguments)
-  "Return the result of FUNCTION on ARGUMENTS and the rows whose marks changed."
-  ;; Dired replaces a single character at each affected line start.
-  ;; Watch those edits only, even in a very large directory.
-  (let* ((source (current-buffer))
-         rows
-         (result
-          (let ((before-change-functions
-                 (cons (lambda (start end)
-                         (when (and (eq source (current-buffer))
-                                    (= (1+ start) end)
-                                    (or (= start (point-min)) (eq (char-before start) ?\n)))
-                           (push (cons start (char-after start)) rows)))
-                       before-change-functions)))
-            (apply function arguments))))
-    (cons result (cl-delete-if
-                  (lambda (row) (eq (cdr row) (char-after (car row)))) rows))))
-
 (defun emacsvox-dired--marking-around
     (orig-fun arguments target icon event &optional state)
   "Call ORIG-FUN with ARGUMENTS and present a Dired marking action.
@@ -522,7 +504,7 @@ describe the entry actually changed, even for a negative prefix.
 The action cue precedes destination speech in one replaceable transaction."
   (if (ems-interactive-p target)
       (pcase-let* ((context (emacsvox-aural-capture-context 'dired 'state-change))
-                   (`(,result . ,changes) (emacsvox-dired--track-marks orig-fun arguments))
+                   (`(,result . ,changes) (emacsvox-aural--track-entry-marks orig-fun arguments))
                    (count (length changes)))
         (if (= count 1)
             (emacsvox-dired--present-marking-result
@@ -731,7 +713,7 @@ Use OPERATION, ICON and FALLBACK for the usual direction of the change."
   (pcase-let* ((prior (current-message))
                (context (emacsvox-aural-capture-context 'dired 'state-change))
                (emacsvox-speak-messages nil)
-               (`(,result . ,rows) (emacsvox-dired--track-marks original arguments))
+               (`(,result . ,rows) (emacsvox-aural--track-entry-marks original arguments))
                (emacsvox-aural-submission-context context)
                (count (length rows)))
     (cond

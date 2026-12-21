@@ -33,14 +33,12 @@
 (defconst emacsvox-test--tar-after-targets
   '(tar-next-line
     tar-previous-line
-    tar-flag-deleted
-    tar-unflag
-    tar-unflag-backwards
     tar-extract)
   "Current Emacs 31 Tar mode targets using direct after advice.")
 
 (ert-deftest emacsvox-tar-advice-is-directly-registered ()
   "Tar mode advice is attached directly to current Emacs 31 targets."
+  (should (advice-member-p #'emacsvox-tar--mark-around 'tar-flag-deleted))
   (dolist (target emacsvox-test--tar-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -60,20 +58,32 @@
     (should (equal events '(line)))))
 
 (ert-deftest emacsvox-tar-marking-feedback-is-target-aware ()
-  "Tar marking commands retain their distinct auditory icons."
-  (let ((ems--interactive-fn-name 'tar-unflag-backwards)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-tar-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-tar-flag-deleted-after)
-      (emacsvox--advice-tar-unflag-after)
-      (emacsvox--advice-tar-unflag-backwards-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon yank-object) line)))))
+  "Report the changed entry before the destination, respecting its masks."
+  (with-temp-buffer
+    (emacsvox-test--tar-listing "Red Citrus Pie" "Apples" "Green")
+    (let ((emacsvox-speak-messages nil))
+      (save-excursion
+        (let ((end (search-forward "Citrus")))
+          (put-text-property (- end 6) end 'secret t)))
+      (should-not (cadr (emacsvox-test--command-output (key-binding "u") 0)))
+      (let* ((out (emacsvox-test--command-output (key-binding "d")))
+             (wire (car out)))
+        (should (string-search "/mark-object." wire))
+        (should (string-search "Flagged for deletion Red" wire))
+        (should (< (string-search "Pie" wire) (string-search "Apples" wire)))
+        (should-not (string-search "Citrus" (prin1-to-string out))))
+      (goto-char (point-min))
+      (let ((wire (car (emacsvox-test--command-output (key-binding "d")))))
+        (should (string-search "Apples" wire))
+        (should-not (string-search "/mark-object." wire)))
+      (let ((wire (car (emacsvox-test--command-output (key-binding "d") 2))))
+        (should (string-search "Flagged for deletion 2 files" wire))
+        (should-not (string-search "/mark-object." wire (1+ (string-search "/mark-object." wire)))))
+      (forward-line -1)
+      (let ((wire (car (emacsvox-test--command-output #'tar-unflag-backwards))))
+        (should (string-search "/deselect-object." wire))
+        (should (string-search "Unmarked Green" wire))
+        (should (string-search "Apples" wire))))))
 
 (ert-deftest emacsvox-tar-permissions-keep-special-bits-in-their-slots ()
   "Announce setuid, setgid and sticky bits with and without execute bits."

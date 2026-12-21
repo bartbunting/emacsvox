@@ -32,17 +32,14 @@
       (should (eq (key-binding ".") #'emacsvox-arc-speak-file-name)))))
 
 (defconst emacsvox-test--arc-after-targets
-  '(archive-mark
-    archive-next-line
-    archive-previous-line
-    archive-flag-deleted
-    archive-unflag
-    archive-unflag-backwards)
+  '(archive-next-line archive-previous-line)
   "Current Emacs 31 Archive mode targets using direct after advice.")
 
 (ert-deftest emacsvox-arc-advice-is-directly-registered ()
   "Archive mode advice is attached directly to current Emacs 31 targets."
   (should (advice-member-p #'emacsvox--advice-archive-extract-around 'archive-extract))
+  (should (advice-member-p #'emacsvox-arc--mark-around 'archive-flag-deleted))
+  (should (advice-member-p #'emacsvox-arc--mark-around 'archive-unmark-all-files))
   (dolist (target emacsvox-test--arc-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -61,20 +58,52 @@
     (should (equal events '(line)))))
 
 (ert-deftest emacsvox-arc-marking-feedback-is-target-aware ()
-  "Archive marking commands retain their distinct auditory icons."
-  (let ((ems--interactive-fn-name 'archive-flag-deleted)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-archive-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-archive-mark-after)
-      (emacsvox--advice-archive-flag-deleted-after)
-      (emacsvox--advice-archive-unflag-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon delete-object) line)))))
+  "Track changed flags, the affected name, and the row actually reached."
+  (with-temp-buffer
+    (emacsvox-test--arc-listing "Blue" "Green" "Plums")
+    (let ((emacsvox-speak-messages nil))
+      (should-not (cadr (emacsvox-test--command-output (key-binding "d") 0)))
+      (pcase-dolist (`(,key ,label ,icon ,event)
+                     '(("m" "Marked Blue" "mark-object" entry-marked)
+                       ("d" "Flagged for deletion Blue" "mark-object" entry-deletion-flagged)
+                       ("u" "Unmarked Blue" "deselect-object" entry-unmarked)))
+        (goto-char archive-file-list-start)
+        (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-test--command-output (key-binding key)))
+                     (action (car plans))
+                     (next (car (last plans))))
+          (should (string-search (concat "/" icon ".") wire))
+          (should (string-search label wire))
+          (should (< (string-search label wire) (string-search "Green" wire)))
+          (should (memq event (plist-get (emacsvox-aural-concrete-plan-facts action) :events)))
+          (should (equal (emacsvox-aural-concrete-plan-object-id action)
+                         (list 'arc 'position (marker-position archive-file-list-start))))
+          (should (equal (emacsvox-aural-concrete-plan-object-id next)
+                         (list 'arc 'position (line-beginning-position)))))
+        (goto-char archive-file-list-start)
+        (let ((wire (car (emacsvox-test--command-output (key-binding key)))))
+          (should-not (string-search (concat "/" icon ".") wire))
+          (should (string-search "Green" wire)))))))
+
+(ert-deftest emacsvox-arc-counts-only-marks-that-change ()
+  "Count actual edits and preserve Archive's negative counts and clear command."
+  (with-temp-buffer
+    (emacsvox-test--arc-listing "Blue" "Green" "Plums")
+    (let ((emacsvox-speak-messages nil))
+      (emacsvox-test--command-output (key-binding "m"))
+      (goto-char archive-file-list-start)
+      (let ((wire (car (emacsvox-test--command-output (key-binding "m") 3))))
+        (should (string-search "Marked 2 files" wire))
+        (should-not (string-search "/mark-object." wire (1+ (string-search "/mark-object." wire))))
+        (should-not (string-search "3 files" wire)))
+      (goto-char archive-file-list-start)
+      (forward-line 1)
+      (let ((wire (car (emacsvox-test--command-output (key-binding "u") -1))))
+        (should (string-search "Unmarked Green" wire))
+        (should (string-search "Blue" wire)))
+      (let ((wire (car (emacsvox-test--command-output #'archive-unmark-all-files))))
+        (should (string-search "Unmarked 2 files" wire))
+        (should (string-search "/deselect-object." wire)))
+      (should-not (cadr (emacsvox-test--command-output #'archive-unmark-all-files))))))
 
 (ert-deftest emacsvox-arc-open-feedback-follows-the-selected-window ()
   "A failed extraction keeps its error.  A successful open keeps its cue."

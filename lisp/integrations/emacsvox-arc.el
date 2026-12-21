@@ -53,26 +53,29 @@ the name from the end so optional fields and wide characters work."
          (emacsvox-aural-source-substring start end))
       name)))
 
+(defun emacsvox-arc--entry-facts (entry)
+  "Identify the kind and mark of the current archive ENTRY."
+  (let ((mode (or (archive--file-desc-mode entry) 0)))
+    (append
+     (list :role 'filesystem-entry
+           :entry-kind (pcase (logand mode #o170000)
+                         ((or 0 #o100000) 'file)
+                         (#o120000 'symbolic-link)
+                         (_ 'other)))
+     (pcase (char-after (line-beginning-position))
+       (?* '(:states (marked)))
+       (?D '(:states (deletion-flagged)))))))
+
 (defun emacsvox-arc--present (entry text &optional field)
   "Present TEXT for ENTRY, identifying a requested FIELD on inspection."
-  (let* ((mode (or (archive--file-desc-mode entry) 0))
-         (kind (pcase (logand mode #o170000)
-                 ((or 0 #o100000) 'file)
-                 (#o120000 'symbolic-link)
-                 (_ 'other)))
-         (states (pcase (char-after (line-beginning-position))
-                   (?* '(marked))
-                   (?D '(deletion-flagged)))))
-    (emacsvox-aural-submit
-     (propertize text emacsvox-aural-object-property
-                 (list 'arc 'position (line-beginning-position)))
-     :module 'arc :occasion (if field 'inspection 'navigation)
-     :facts (append
-             (list :role 'filesystem-entry :entry-kind kind
-                   :events (if field '(entry-inspected) '(focus-entered)))
-             (when states (list :states states))
-             (when (and field (not (eq field 'name)))
-               (list :entry-inspection-kind field))))))
+  (emacsvox-aural-submit
+   (propertize text emacsvox-aural-object-property
+               (list 'arc 'position (line-beginning-position)))
+   :module 'arc :occasion (if field 'inspection 'navigation)
+   :facts (append (emacsvox-arc--entry-facts entry)
+                  (list :events (if field '(entry-inspected) '(focus-entered)))
+                  (when (and field (not (eq field 'name)))
+                    (list :entry-inspection-kind field)))))
 
 (defun emacsvox-archive-speak-line ()
   "Speak the member at point or the listing line outside a member."
@@ -84,13 +87,70 @@ the name from the end so optional fields and wide characters work."
 
 ;;;  Advice
 
-(defun emacsvox--advice-archive-mark-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'archive-mark)
-    (emacsvox-icon 'mark-object) (emacsvox-archive-speak-line)))
+(defun emacsvox-arc--mark-row (_destination)
+  "Return the current member name and facts, or nil off a member."
+  (when-let* ((entry (archive-get-descr t)))
+    (cons (emacsvox-arc--name entry) (emacsvox-arc--entry-facts entry))))
 
-(advice-add 'archive-mark :after
-            #'emacsvox--advice-archive-mark-after)
+(defun emacsvox-arc--mark-feedback (module row changes moved)
+  "Describe CHANGES in MODULE and the destination if point MOVED.
+ROW returns the spoken member and facts at point.  Its argument is
+non-nil for the destination, where Tar reads the whole listing line."
+  (let* ((count (length changes))
+         (start (caar changes))
+         (target (and (= count 1)
+                      (save-excursion (goto-char start) (funcall row nil))))
+         (next (and moved (not (equal start (line-beginning-position)))
+                    (funcall row t)))
+         (mark (and start (char-after start)))
+         (event (pcase mark (?D 'entry-deletion-flagged) (?* 'entry-marked)
+                       (?\s 'entry-unmarked)))
+         (cue (and event (if (eq event 'entry-unmarked) 'deselect-object 'mark-object)))
+         (action
+          (when event
+            (propertize
+             (concat (pcase event ('entry-deletion-flagged "Flagged for deletion ")
+                            ('entry-marked "Marked ") (_ "Unmarked "))
+                     (if target (car target)
+                       (format "%d file%s" count (if (= count 1) "" "s")))
+                     (when next ". "))
+             emacsvox-aural-object-property
+             (if target (list module 'position start) 'archive-marks)
+             emacsvox-aural-occasion-property 'state-change
+             emacsvox-aural-facts-property
+             (append (or (cdr target) '(:role filesystem-listing)) (list :events (list event))))))
+         (destination
+          (when next
+            (propertize (car next)
+                        emacsvox-aural-object-property (list module 'position (line-beginning-position))
+                        emacsvox-aural-occasion-property 'navigation
+                        emacsvox-aural-facts-property (append (cdr next) '(:events (focus-entered)))))))
+    (when (or action destination)
+      (emacsvox-aural-submit
+       (concat action destination)
+       :module module :occasion (if action 'state-change 'navigation)
+       :compatibility-actions (when cue (list (emacsvox-aural-compatibility-icon cue)))))))
+
+(defun emacsvox-arc--mark (module row original args)
+  "Run ORIGINAL with ARGS in MODULE and use ROW to read the changed marks."
+  (let ((start (line-beginning-position)))
+    (pcase-let ((`(,result . ,changes) (emacsvox-aural--track-entry-marks original args)))
+      (emacsvox-arc--mark-feedback module row changes (/= start (line-beginning-position)))
+      result)))
+
+(defun emacsvox-arc--mark-around (original &rest args)
+  "Watch marks changed by ORIGINAL with ARGS, including reversed counts."
+  (if (or (ems-interactive-p 'archive-mark)
+          (ems-interactive-p 'archive-flag-deleted)
+          (ems-interactive-p 'archive-unflag)
+          (ems-interactive-p 'archive-unflag-backwards)
+          (ems-interactive-p 'archive-unmark-all-files))
+      (emacsvox-arc--mark 'arc #'emacsvox-arc--mark-row original args)
+    (apply original args)))
+
+;; The four single-row commands all pass through archive-flag-deleted.
+(advice-add 'archive-flag-deleted :around #'emacsvox-arc--mark-around)
+(advice-add 'archive-unmark-all-files :around #'emacsvox-arc--mark-around)
 
 (defun emacsvox--advice-archive-next-line-after (&rest _)
   "Speak"
@@ -107,30 +167,6 @@ the name from the end so optional fields and wide characters work."
 
 (advice-add 'archive-previous-line :after
             #'emacsvox--advice-archive-previous-line-after)
-
-(defun emacsvox--advice-archive-flag-deleted-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'archive-flag-deleted)
-    (emacsvox-icon 'delete-object) (emacsvox-archive-speak-line)))
-
-(advice-add 'archive-flag-deleted :after
-            #'emacsvox--advice-archive-flag-deleted-after)
-
-(defun emacsvox--advice-archive-unflag-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'archive-unflag)
-    (emacsvox-icon 'yank-object) (emacsvox-archive-speak-line)))
-
-(advice-add 'archive-unflag :after
-            #'emacsvox--advice-archive-unflag-after)
-
-(defun emacsvox--advice-archive-unflag-backwards-after (&rest _)
-  "speak"
-  (when (ems-interactive-p 'archive-unflag-backwards)
-    (emacsvox-icon 'yank-object) (emacsvox-archive-speak-line)))
-
-(advice-add 'archive-unflag-backwards :after
-            #'emacsvox--advice-archive-unflag-backwards-after)
 
 (declare-function emacsvox-speak--destination "emacsvox-speak-status")
 (defvar emacsvox-last-message)
