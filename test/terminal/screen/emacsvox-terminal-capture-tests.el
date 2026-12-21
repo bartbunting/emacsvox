@@ -6,6 +6,40 @@
 
 (require 'emacsvox-eat-test-support)
 
+(ert-deftest emacsvox-eat-capabilities-distinguish-absent-from-hidden ()
+  "Keep visible rows while declining guesses about the cursor and grid."
+  (with-temp-buffer
+    (let ((eat-terminal (emacsvox-eat-test--make-terminal)))
+      (unwind-protect
+          (progn
+            (eat-term-process-output eat-terminal "visible\e[?25l")
+            (eat-term-redisplay eat-terminal)
+            (let ((first (emacsvox-terminal--capture-screen)))
+              (should (eq (plist-get first :cursor-type) :invisible))
+              (should (eq (emacsvox-terminal--screen-kind first) 'main))
+              (emacsvox-terminal--attach
+               (plist-put (copy-sequence emacsvox-eat--adapter) :capabilities
+                          '(:redraw completed :protected-input explicit)))
+              (let ((second (emacsvox-terminal--capture-screen)))
+                (should (eq (emacsvox-terminal--screen-kind second) 'unknown))
+                (should (eq (plist-get second :cursor-type) :unknown))
+                (should (equal (plist-get second :rows) '("visible")))
+                (should (eq (emacsvox-terminal--screen-kind first) 'main))
+                (should (eq (plist-get first :cursor-type) :invisible)))))
+        (eat-term-delete eat-terminal)))))
+
+(ert-deftest emacsvox-eat-invalid-capabilities-leave-the-adapter-intact ()
+  "Reject ambiguous declarations before replacing a working adapter."
+  (with-temp-buffer
+    (emacsvox-terminal--attach emacsvox-eat--adapter)
+    (dolist (bad '((:alernate-screen reported) (:alternate-screen maybe)
+                   (:cursor-visibility reported :cursor-visibility unknown)
+                   (:concealment) (:redraw deferred) (:protected-input handler)))
+      (ert-info ((prin1-to-string bad))
+        (should-error (emacsvox-terminal--attach
+                       (plist-put (copy-sequence emacsvox-eat--adapter) :capabilities bad)))
+        (should (emacsvox-terminal--attached-p emacsvox-eat--adapter))))))
+
 (ert-deftest emacsvox-eat-screen-snapshot-uses-public-visible-state ()
   "A screen snapshot captures visible text, cursor, style, and metadata."
   (with-temp-buffer

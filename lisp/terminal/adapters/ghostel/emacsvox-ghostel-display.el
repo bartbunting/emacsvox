@@ -43,6 +43,11 @@
 (defvar ghostel--term-cols)
 (defvar ghostel--cursor-style)
 (defvar ghostel--cursor-pos)
+(defvar ghostel--password-mode-p)
+(defvar ghostel--password-prompt-active)
+(defvar ghostel--password-handled-cursor)
+(defvar ghostel--pending-redraw)
+(defvar ghostel--redraw-timer)
 (defvar ghostel--input-mode)
 (defvar ghostel--line-input-start)
 (defvar ghostel--line-input-end)
@@ -91,6 +96,18 @@ interrupt when cancelling a draft.  Neither starts a command."
 (defun emacsvox-ghostel--alternate-p ()
   "Ask Ghostel whether an alternate grid is active."
   (and (fboundp 'ghostel-alt-screen-p) (ghostel-alt-screen-p)))
+
+(defun emacsvox-ghostel--redraw-pending-p ()
+  "Whether Ghostel has deferred or scheduled a paint."
+  (or (bound-and-true-p ghostel--pending-redraw)
+      (bound-and-true-p ghostel--redraw-timer)))
+
+(defun emacsvox-ghostel--protected-p ()
+  "Whether Ghostel is handling a password or still on its input row."
+  (or (bound-and-true-p ghostel--password-mode-p)
+      (bound-and-true-p ghostel--password-prompt-active)
+      (and (bound-and-true-p ghostel--password-handled-cursor)
+           (equal ghostel--cursor-pos ghostel--password-handled-cursor))))
 
 (defun emacsvox-ghostel--following-p ()
   "Whether the selected window follows the live display or editable draft."
@@ -149,6 +166,10 @@ interrupt when cancelling a draft.  Neither starts a command."
 
 (defconst emacsvox-ghostel--adapter
   '(:name "Ghostel" :owns-buffer always :live emacsvox-ghostel--cursor
+    :capabilities (:cursor-visibility reported :alternate-screen reported
+                   :concealment unavailable :protected-input handler :redraw deferred)
+    :protected-p emacsvox-ghostel--protected-p
+    :redraw-pending emacsvox-ghostel--redraw-pending-p
     :cursor emacsvox-ghostel--cursor :cursor-end identity :following emacsvox-ghostel--following-p
     :alternate emacsvox-ghostel--alternate-p :capture emacsvox-ghostel--capture
     :wrap emacsvox-ghostel--wrap-p :replaces-rows t :paste-bounds emacsvox-ghostel--paste-bounds

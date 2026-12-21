@@ -98,6 +98,26 @@ Interpret package face names here. Pass rows and their attributes to
 the readers so they can use the same evidence for a live or frozen
 screen.
 
+Declare the evidence an adapter can supply in =:capabilities=. Missing
+entries mean unknown. The [[file:../lisp/terminal/core/emacsvox-terminal-session.el][session]] checks declarations and any required
+callbacks before replacing an adapter. The [[file:../lisp/terminal/screen/emacsvox-terminal-capture.el][capture]] keeps the declaration
+with the visible rows so that changing buffers cannot alter a frozen
+review.
+
+- =:cursor-visibility= distinguishes a reported hidden cursor from
+  missing visibility information. A position alone proves neither.
+- =:alternate-screen= can come from a reported flag or from tracking
+  known transitions in a controlled replay. Only an explicit negative
+  flag with that evidence identifies the main screen.
+- =:concealment= describes how a terminal represents concealed cells.
+  EAT uses matching colours. The tested Ghostel and Vterm modules can
+  expose those cells as ordinary text. This limitation cannot identify
+  particular characters to remove from review.
+- =:protected-input= covers explicit protected sends or a handler that
+  also reports when it owns input. This is separate from concealment.
+- =:redraw= distinguishes completed updates from renderers that can
+  defer a paint. A deferred renderer reports any outstanding redraw.
+
 EAT can track inserted text with markers. For a terminal that replaces
 rows, set =:replaces-rows= and call =emacsvox-terminal--observe-redraw=
 before =emacsvox-terminal--update=. Pass the cursor position, width,

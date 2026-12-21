@@ -124,6 +124,15 @@
               (lambda ()
                 (setq editor-view (emacsvox-terminal-test--freeze editor)
                       shell-view (emacsvox-terminal-test--freeze shell))
+                (pcase-dolist (`(,review ,package ,grid)
+                               (list (list editor-view first 'alternate)
+                                     (list shell-view second 'main)))
+                  (with-current-buffer review
+                    (let* ((view emacsvox-terminal-review--snapshot)
+                           (evidence (plist-get view :capabilities)))
+                      (should (eq (emacsvox-terminal--screen-kind view) grid))
+                      (should (eq (plist-get evidence :concealment)
+                                  (if (eq package 'eat) 'colours 'unavailable))))))
                 (should-not
                  (equal (buffer-local-value 'emacsvox-terminal-review--navigation-delivery-key editor-view)
                         (buffer-local-value 'emacsvox-terminal-review--navigation-delivery-key shell-view)))

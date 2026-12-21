@@ -57,6 +57,9 @@
 
 (defconst emacsvox-vterm-test--adapter
   '(:name "Vterm" :owns-buffer always :live emacsvox-vterm-test--cursor
+          :capabilities (:cursor-visibility reported :alternate-screen tracked
+                         :concealment unavailable :protected-input explicit :redraw deferred)
+          :redraw-pending (lambda () (timerp vterm--redraw-timer))
           :cursor emacsvox-vterm-test--cursor :cursor-end identity
           :following emacsvox-vterm-test--following
           :alternate (lambda () emacsvox-vterm-test--alternate)

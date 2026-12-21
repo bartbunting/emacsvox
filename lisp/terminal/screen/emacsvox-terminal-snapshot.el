@@ -40,6 +40,18 @@
 (defconst emacsvox-terminal--maximum-metadata-characters 256
   "Maximum characters retained from one terminal metadata value.")
 
+(defun emacsvox-terminal--screen-kind (view)
+  "Return `main', `alternate' or `unknown' from the evidence in VIEW.
+Only a known grid and an explicit nil flag establish the main screen."
+  (if (and (memq (plist-get (plist-get view :capabilities) :alternate-screen)
+                 '(reported tracked))
+           (plist-member view :alternate-screen))
+      (pcase (plist-get view :alternate-screen)
+        ('t 'alternate)
+        ('nil 'main)
+        (_ 'unknown))
+    'unknown))
+
 (defun emacsvox-terminal--visible-cursor-p (view)
   "Whether VIEW reports a visible cursor.
 Adapters without visibility information use nil or `:unknown'.  Such

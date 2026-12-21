@@ -31,6 +31,8 @@
       (let ((eat-terminal nil)
             (adapter
              (list :name "Test" :owns-buffer #'always :live #'always
+                   :capabilities '(:cursor-visibility reported :alternate-screen reported
+                                   :redraw completed :protected-input explicit)
                    :cursor #'point :cursor-end #'identity :following #'always :alternate #'ignore
                    :wrap (lambda (newline _width) (= newline 4))
                    :capture (lambda ()

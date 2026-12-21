@@ -33,13 +33,8 @@
 (require 'emacsvox-terminal)
 (require 'emacsvox-ghostel-display)
 
-(defvar ghostel--password-mode-p)
-(defvar ghostel--password-prompt-active)
-(defvar ghostel--password-handled-cursor)
-(defvar ghostel--cursor-pos)
 (defvar ghostel--input-mode)
 (defvar ghostel--pending-redraw)
-(defvar ghostel--redraw-timer)
 
 (declare-function ghostel-alt-screen-p "ghostel" ())
 (declare-function ghostel--redraw-now "ghostel" (buffer &optional force))
@@ -50,13 +45,6 @@
   "Whether the current Ghostel buffer owns the speech prefix.")
 (defvar emacsvox-ghostel--bindings nil
   "Speech prefix ahead of Ghostel's character mode map.")
-
-(defun emacsvox-ghostel--protected-p ()
-  "Whether Ghostel is handling a password or still on its input row."
-  (or (bound-and-true-p ghostel--password-mode-p)
-      (bound-and-true-p ghostel--password-prompt-active)
-      (and (bound-and-true-p ghostel--password-handled-cursor)
-           (equal ghostel--cursor-pos ghostel--password-handled-cursor))))
 
 (defun emacsvox-ghostel--after-password ()
   "Restore the row boundary lost when the password minibuffer took focus."
@@ -73,7 +61,7 @@ Input can beat the first redisplay after switching buffers.  Leave
 synchronised output alone if Ghostel still holds the new frame."
   (when (and emacsvox-ghostel--active (not (emacsvox-ghostel--protected-p)))
     (if (and (not emacsvox-terminal--output-frontier)
-             (or ghostel--pending-redraw (bound-and-true-p ghostel--redraw-timer))
+             (emacsvox-ghostel--redraw-pending-p)
              (not (ghostel-alt-screen-p)) (emacsvox-terminal--foreground-p))
         (progn
           (ghostel--redraw-now (current-buffer))

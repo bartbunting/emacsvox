@@ -220,7 +220,7 @@ requesting a paint, so its current screen can still show the old prompt."
                     ((not (emacsvox-ghostel--protected-p))))
           (emacsvox-ghostel--observe-prompt (emacsvox-ghostel--prompt-bounds cursor) nil)
           (emacsvox-terminal--anchor cursor)
-          (emacsvox-terminal--publish-views (emacsvox-ghostel--capture) nil))))))
+          (emacsvox-terminal--publish-views (emacsvox-terminal--capture-screen) nil))))))
 
 (with-eval-after-load 'ghostel (emacsvox-ghostel--install))
 

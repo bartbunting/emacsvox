@@ -35,6 +35,19 @@
 
 (defvar emacsvox-eat-autospeak)
 
+(defconst emacsvox-terminal--capability-values
+  '((:cursor-visibility reported)
+    (:alternate-screen reported tracked)
+    (:concealment colours unavailable)
+    (:protected-input explicit handler)
+    (:redraw completed deferred))
+  "Evidence an adapter can supply.  Any missing capability is unknown.
+Reported facts come from the emulator.  A tracked grid is known only
+while the adapter recognises all display transitions.  Colours means
+concealment uses matching foreground and background.  Explicit input
+protection covers a designated send.  A handler can also report an
+active prompt.  Deferred renderers can report an outstanding paint.")
+
 (defvar-local emacsvox-terminal--adapter nil
   "Operations supplied by the attached terminal, or nil outside a session.
 :name identifies the emulator in review.  :owns-buffer reports whether
@@ -45,12 +58,31 @@ tests whether the selected window tracks live input and :alternate
 identifies the alternate grid.  :capture returns a data-only view.
 :wrap checks a newline at a given width, or a recorded wrap for nil width.
 
+:capabilities describes the evidence available in this terminal.
+:redraw-pending and :protected-p report live exceptions before capture.
 Optional :display-end and :draft-start locate live editable boundaries.
 :paste-bounds returns (BEGIN DISPLAY END) for a verifiable submission.
 :replaces-rows preserves the input and output boundaries across repaints.
 :before-submit lets the collector record evidence before a raw submission.
 :plain-face is the default font to ignore.  :face-trait interprets a
 renderer face for speech.  Captured styles keep their original names.")
+
+(defun emacsvox-terminal--check-capabilities (adapter)
+  "Reject ambiguous evidence or missing operations in ADAPTER."
+  (let ((values (plist-get adapter :capabilities)) seen)
+    (unless (plistp values) (error "Invalid terminal capabilities"))
+    (while values
+      (let* ((key (pop values)) (value (pop values))
+             (spec (assq key emacsvox-terminal--capability-values)))
+        (unless (and spec (not (memq key seen))
+                     (or (eq value 'unknown) (memq value (cdr spec))))
+          (error "Invalid terminal capability %S %S" key value))
+        (push key seen)))
+    (dolist (pair '((:redraw deferred :redraw-pending)
+                    (:protected-input handler :protected-p)))
+      (when (and (eq (plist-get (plist-get adapter :capabilities) (car pair)) (cadr pair))
+                 (not (functionp (plist-get adapter (caddr pair)))))
+        (error "Missing terminal operation %s" (caddr pair))))))
 
 (defun emacsvox-terminal--attach (adapter)
   "Check ADAPTER once before attaching it to the current buffer."
@@ -59,6 +91,7 @@ renderer face for speech.  Captured styles keep their original names.")
   (dolist (key '(:owns-buffer :live :cursor :cursor-end :following :alternate :capture :wrap))
     (unless (functionp (plist-get adapter key))
       (error "Missing %s terminal operation %s" (plist-get adapter :name) key)))
+  (emacsvox-terminal--check-capabilities adapter)
   (setq-local emacsvox-terminal--adapter adapter))
 
 (defun emacsvox-terminal--attached-p (&optional adapter)
@@ -69,6 +102,10 @@ renderer face for speech.  Captured styles keep their original names.")
 (defun emacsvox-terminal--property (key)
   "Return the attached terminal's property KEY."
   (plist-get emacsvox-terminal--adapter key))
+
+(defun emacsvox-terminal--capability (key)
+  "Return the adapter's declared evidence for KEY, or `unknown'."
+  (or (plist-get (emacsvox-terminal--property :capabilities) key) 'unknown))
 
 (defun emacsvox-terminal--call (operation &rest args)
   "Call the current terminal's OPERATION with ARGS if available."

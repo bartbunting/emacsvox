@@ -213,6 +213,8 @@ No main-screen prompt annotation is inferred on ALTERNATE-SCREEN-P."
 
 (defconst emacsvox-eat--adapter
   '(:name "EAT" :owns-buffer emacsvox-eat--owns-buffer-p :live emacsvox-eat--live-p
+    :capabilities (:cursor-visibility reported :alternate-screen reported
+                   :concealment colours :protected-input explicit :redraw completed)
     :cursor emacsvox-eat--cursor :cursor-end emacsvox-eat--cursor-end
     :following emacsvox-eat--following-p :alternate emacsvox-eat--alternate-p
     :capture emacsvox-eat--capture-display :wrap emacsvox-eat--wrap-p
