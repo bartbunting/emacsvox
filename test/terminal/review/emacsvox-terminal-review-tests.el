@@ -305,6 +305,105 @@
            '(:speech "Terminal profile. tmux window 0. Interaction uncertain. No confirmed result to report")
            '(:sent "x\e[D\r ")))))
 
+(ert-deftest emacsvox-eat-explain-unanswered-arrow ()
+  "An intervening clock refresh cannot turn an expired arrow into a cancelled one."
+  (dolist (refresh '(nil t))
+    (dolist (late '(nil t))
+      (let ((expected (list :speech
+                            (concat "Terminal profile. tmux window 0. Shell. "
+                                    (if late "Movement unconfirmed at the deadline"
+                                      "Review cancelled pending movement feedback")))))
+        (emacsvox-eat-test--replay
+         40 6
+         (append
+          (list "\e[?1049h\e[6;1H[PRIVATE] 0:bash* 12:00\e[Hhost$ "
+                '(:wait 100) '(:speech) '(:key up) (if late '(:wait 1200) '(:wait 10)))
+          (when refresh '("\e[6;1H[PRIVATE] 0:bash* 12:01\e[1;7H" (:wait 100)))
+          (list #'emacsvox-eat-explain-speech expected
+                #'emacsvox-eat-explain-speech expected '(:sent "\e[A"))))))))
+
+(ert-deftest emacsvox-eat-explain-interrupted-progress ()
+  "One pending percentage gives the same explanation on both requests."
+  (dolist (cause '(review status stop))
+    (emacsvox-terminal-test--command
+     #'emacsvox-eat-test--replay "build"
+     (lambda (status)
+       (let* ((where (cond ((not status) "Main screen. Terminal output")
+                           ((string-prefix-p "[" status) "tmux window 0. Interaction uncertain")
+                           (t "GNU Screen window 0. Interaction uncertain")))
+              (message (concat "Terminal profile. " where ". "
+                               (pcase cause ('stop "Stop") ('status "Status review") ('review "Review"))
+                               " cancelled pending progress")))
+         (list "\r\nProgress 10%" '(:wait 350) '(:speech "10 percent")
+               "\rProgress 70%" '(:wait 120) '(:speech)
+               (lambda ()
+                 (execute-kbd-macro
+                  (kbd (pcase cause ('review "C-e q e") ('status "C-e q t") ('stop "C-e s")))))
+               (pcase cause ('review (list :speech message))
+                      ('status '(:speech "Retained terminal status: 70 percent"))
+                      ('stop '(:speech)))
+               '(:wait 1900) '(:speech)
+               #'emacsvox-eat-explain-speech (list :speech message)
+               #'emacsvox-eat-explain-speech (list :speech message)
+               '(:sent "")))))))
+
+(ert-deftest emacsvox-eat-explain-interrupted-completion ()
+  "Explain one Tab result until fresh input replaces it, without naming the draft."
+  (dolist (cause '(stop review frozen timeout))
+    (ert-info ((symbol-name cause))
+      (emacsvox-eat-test--replay
+       40 6
+       (let ((expected (list :speech
+                             (concat "Terminal profile. tmux window 0. Shell. "
+                                     (pcase cause
+                                       ('stop "Stop cancelled a pending completion")
+                                       ((or 'review 'frozen) "Review cancelled a pending completion")
+                                       ('timeout "Completion unconfirmed at the deadline"))))))
+         (list (lambda () (emacsvox-terminal--set-alternate-policy 'editing t))
+               "\e[?1049h\e[6;1H[PRIVATE] 0:bash*\e[Hhost$ cd sr"
+               '(:wait 100) '(:speech) '(:key ?\t)
+               (pcase cause
+                 ('stop (lambda () (execute-kbd-macro (kbd "C-e s"))))
+                 ('review #'ignore)
+                 ('frozen (lambda () (save-window-excursion (emacsvox-eat-review-screen))))
+                 ('timeout '(:wait 2200)))
+               (if (eq cause 'frozen)
+                   '(:speech "Frozen screen review opened. Terminal row 1 of 6, captured cursor: host$ cd sr")
+                 '(:speech))
+               (lambda () (execute-kbd-macro (kbd "C-e q e"))) expected
+               #'emacsvox-eat-explain-speech expected
+               '(:key ?\t) "c/" '(:wait 100) '(:speech "src/")
+               #'emacsvox-eat-explain-speech
+               '(:speech "Terminal profile. tmux window 0. Shell. Completion selected for speech")
+               (lambda ()
+                 (when (eq cause 'frozen)
+                   (with-current-buffer emacsvox-terminal--review-buffer
+                     (emacsvox-eat-explain-speech))))
+               (if (eq cause 'frozen) expected '(:speech))
+               '(:sent "\t\t")))))))
+
+(ert-deftest emacsvox-eat-explain-interrupted-page ()
+  "Identify the action lost when a page is still being drawn."
+  (dolist (cause '(focus stop review))
+    (ert-info ((symbol-name cause))
+      (emacsvox-eat-test--replay
+       40 6
+       (append
+        (emacsvox-eat-test--pager-start "[PRIVATE] 0:less*")
+        '((:key ?\s) "\e[Hfive\e[K\r\nsix\e[K\e[5;2H" (:wait 100) (:speech))
+        (list (pcase cause
+                ('focus '(:away ""))
+                ('stop (lambda () (execute-kbd-macro (kbd "C-e s"))))
+                ('review #'emacsvox-eat-speak-current-row))
+              (if (eq cause 'review) '(:speech "Current terminal row 5 of 6: :") '(:speech))
+              "\e[3;1Hseven\e[K\r\neight\e[K\e[5;2H" '(:wait 100) '(:speech)
+              #'emacsvox-eat-explain-speech
+              (list :speech
+                    (concat "Terminal profile. tmux window 0. Pager. "
+                            (pcase cause ('focus "Focus loss") ('stop "Stop") ('review "Review"))
+                            " cancelled a pending page"))
+              '(:sent "\r ")))))))
+
 (ert-deftest emacsvox-eat-explain-silent-tab ()
   "Explain the editing choice that prevented completion independently of output."
   (dolist (with-window '(nil t))

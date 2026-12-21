@@ -551,8 +551,12 @@ area after resizing. Discard incompatible work when changing profiles,
 entering protected input, losing focus or leaving the live cursor. Preserve
 the existing content-free background monitoring option.
 
-When the layout changes or application evidence conflicts, require fresh
-evidence before resuming page speech.
+Use the [[file:../lisp/terminal/core/emacsvox-terminal-lifecycle.el][lifecycle rules]] to classify the outstanding request and decide which
+work to release. Stop and review can interrupt a first reply. Once a
+command is printing, keep the boundary for its next lines. Status
+review withdraws only the pending report. When the layout changes or
+application evidence conflicts, require fresh evidence before resuming
+page speech. The [[file:evidence/terminal-modularisation.org::*Repeating the shell checks][shell checks]] exercise these rules in real terminals.
 
 Keep the stricter checks for sending an empty Return independent of speech
 recognition. The [[file:evidence/eat-audit.org::*Follow-up on Enter inside tmux][tmux audit]] shows how mistaking a question for a prompt
@@ -998,8 +1002,12 @@ changed the display.
   relevant. A new key starts afresh. Distinguish a silent ready prompt
   from a missing one, and an editing restriction from an output choice.
   Report a pending or expired action even when the new display is
-  unrecognisable. Capture the explanation and active area with frozen
-  review.
+  unrecognisable. Explain when Stop, review, resize, a change of
+  focus or a pane switch cancelled feedback. Keep the cause and kind
+  of cancelled feedback with that one decision. A question or a change
+  of pane can explain both the selected response and a delayed
+  percentage it displaced. Capture the active area before review
+  interrupts pending work and the explanation after it does so.
 - ~C-e q z~ pauses or resumes automatic interpretation in this terminal.
   Keep review and normal key delivery available. Discard pending feedback
   on both transitions. The next action uses the current display.

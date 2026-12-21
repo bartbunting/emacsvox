@@ -28,6 +28,18 @@
           (should (memq 'burst expired))
           (should (memq 'block expired)))))))
 
+(ert-deftest emacsvox-eat-lifecycle-interruption-priority ()
+  "A reader result retires a shell hint but never hides a newer explicit action."
+  (dolist (marker '(launch reply input))
+    (should-not (emacsvox-terminal--interruption-subject 'review marker 'sample-choice))
+    (should (eq 'progress (emacsvox-terminal--interruption-subject
+                           'review marker 'sample-choice 'progress))))
+  (should (eq 'completion (emacsvox-terminal--interruption-subject
+                           'stop 'completion 'sample-choice 'progress)))
+  (should-not (emacsvox-terminal--interruption-subject 'pane 'window nil))
+  (should-not (emacsvox-terminal--interruption-subject 'review 'running nil nil t))
+  (should (eq 'output (emacsvox-terminal--interruption-subject 'focus 'running nil nil t))))
+
 (ert-deftest emacsvox-eat-lifecycle-child-navigation ()
   "Confirm a child, turn a page and resume either a shell or an input field."
   (dolist (kind '(shell field))

@@ -51,11 +51,15 @@
         (emacsvox-aural-cancel-pending-deliveries
          owner (emacsvox-terminal--delivery-key kind))))))
 
+(defun emacsvox-terminal--automatic-feedback-pending-p ()
+  "Whether a burst, prompt or collected output is awaiting a decision."
+  (or emacsvox-terminal--pending-automatic-p emacsvox-terminal--pending-prompt
+      (emacsvox-terminal--output-pending-p)))
+
 (defun emacsvox-terminal--discard-automatic-feedback ()
   "Discard only this terminal's locally pending automatic feedback.
 Ordered output has already been sent.  Never stop a shared speech process."
-  (when (or emacsvox-terminal--pending-automatic-p emacsvox-terminal--pending-prompt
-            (emacsvox-terminal--output-pending-p))
+  (when (emacsvox-terminal--automatic-feedback-pending-p)
     (emacsvox-terminal--diagnose-output 'discarded 'automatic-feedback-boundary))
   (emacsvox-terminal--take-mux-request 'discard-prefix)
   (emacsvox-terminal--cancel-program)
@@ -71,16 +75,9 @@ Ordered output has already been sent.  Never stop a shared speech process."
 
 (defun emacsvox-terminal--current-response ()
   "Classify what Stop or inspection would interrupt in this terminal."
-  (emacsvox-terminal--pending-response
-   emacsvox-terminal--activity-action emacsvox-terminal--alternate-submission
-   (cond
-    (emacsvox-terminal--pending-window-origin 'window)
-    (emacsvox-terminal--pending-alternate-screen-transitions 'entry)
-    (emacsvox-terminal--completion-snapshot 'completion)
-    (emacsvox-terminal--deletion-intent 'deletion)
-    (emacsvox-terminal--recent-navigation-intent 'navigation)
-    (emacsvox-terminal--recent-input 'typing)
-    ((plist-get (emacsvox-terminal--profile-evidence) :input) 'editor))
+  (emacsvox-terminal--input-response
+   (cond (emacsvox-terminal--pending-window-origin 'window)
+         (emacsvox-terminal--pending-alternate-screen-transitions 'entry))
    emacsvox-terminal--pending-user-input-p))
 
 (defun emacsvox-terminal--interrupt-interaction (&optional boundary)
@@ -88,13 +85,16 @@ Ordered output has already been sent.  Never stop a shared speech process."
 Leave independent output eligible during inspection.  A pane or frame
 change also invalidates comparisons with the old display."
   (let* ((boundary (or boundary 'stop))
-         (inspect (memq boundary '(stop review)))
-         (response (and inspect (emacsvox-terminal--current-response)))
+         (response (unless (memq boundary '(pause status)) (emacsvox-terminal--current-response)))
+         (detail (unless (eq boundary 'pause)
+                   (emacsvox-terminal--interruption-detail
+                    boundary response (emacsvox-terminal--pending-report)
+                    (emacsvox-terminal--automatic-feedback-pending-p))))
          (expired (emacsvox-terminal--interruption-expiry boundary response)))
     (dolist (group expired)
       (pcase group
-        ('reports (emacsvox-terminal--cancel-program)
-                  (emacsvox-terminal--take-mux-request 'discard-prefix))
+        ('report (emacsvox-terminal--cancel-program))
+        ('prefix (emacsvox-terminal--take-mux-request 'discard-prefix))
         ('burst (emacsvox-terminal--cancel-quiescence))
         ('automatic (emacsvox-terminal--discard-automatic-feedback))
         ('profile (emacsvox-terminal--profile-call :reset))
@@ -103,8 +103,10 @@ change also invalidates comparisons with the old display."
                  (emacsvox-terminal--cancel-completion 'reset))
         ('row (emacsvox-terminal--forget-input-row))
         (_ (emacsvox-terminal--expire-activity group))))
-    (when (and inspect (memq 'block expired))
-      (emacsvox-terminal--diagnose-output 'discarded 'interrupted))))
+    (cond
+     ((eq boundary 'pane)
+      (emacsvox-terminal--diagnose-output 'discarded 'window-changed detail))
+     (detail (emacsvox-terminal--diagnose-output 'discarded 'interrupted detail)))))
 
 (defun emacsvox-terminal--release-origin ()
   "Retire this process's feedback destination."
@@ -197,7 +199,6 @@ BOUNDARY distinguishes a pane change from a temporarily hidden caption."
       (let ((prefix emacsvox-terminal--mux-prefix))
         (emacsvox-terminal--interrupt-interaction 'pane)
         (emacsvox-terminal--leave-display old before new outer prefix))
-      (emacsvox-terminal--diagnose-output 'discarded 'window-changed)
       (emacsvox-terminal--reset-feedback 'pane)
       (setq old nil navigation nil))
     (when (emacsvox-terminal--resume-profile prior new outer)

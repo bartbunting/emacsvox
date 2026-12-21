@@ -74,6 +74,12 @@
   (emacsvox-terminal--disarm 'emacsvox-terminal--completion-timer)
   (setq emacsvox-terminal--completion-snapshot nil))
 
+(defun emacsvox-terminal--completion-deadline ()
+  "Retire the unanswered Tab without replacing a newer decision."
+  (emacsvox-terminal--cancel-completion)
+  (when (memq (emacsvox-terminal--decision-reason) '(nil completion-pending))
+    (emacsvox-terminal--diagnose-output 'retained 'completion-unconfirmed)))
+
 (defun emacsvox-terminal--expire-completion (buffer generation serial)
   "Expire BUFFER's terminal completion identified by GENERATION and SERIAL."
   (when (buffer-live-p buffer)
@@ -83,18 +89,16 @@
                  (= serial emacsvox-terminal--completion-serial)
                  (= serial
                     (plist-get emacsvox-terminal--completion-snapshot :serial)))
-        (emacsvox-terminal--cancel-completion)))))
+        (emacsvox-terminal--completion-deadline)))))
 
 (defun emacsvox-terminal--completion-current-p ()
   "Return non-nil when the terminal completion transaction is current."
-  (let ((snapshot emacsvox-terminal--completion-snapshot))
-    (if (and snapshot
-             (= (plist-get snapshot :generation)
-                emacsvox-terminal--generation)
-             (<= (float-time) (plist-get snapshot :deadline)))
-        t
-      (emacsvox-terminal--cancel-completion)
-      nil)))
+  (when-let* ((snapshot emacsvox-terminal--completion-snapshot))
+    (cond
+     ((/= (plist-get snapshot :generation) emacsvox-terminal--generation)
+      (emacsvox-terminal--cancel-completion) nil)
+     ((<= (float-time) (plist-get snapshot :deadline)) t)
+     (t (emacsvox-terminal--completion-deadline) nil))))
 
 (defun emacsvox-terminal--screen-cursor-input (snapshot)
   "Return SNAPSHOT's wrapped visual input facts through the terminal cursor.

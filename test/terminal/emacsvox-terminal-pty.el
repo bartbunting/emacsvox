@@ -166,6 +166,9 @@
                      (string-match-p "Progress 70%" (buffer-string)))))
     (execute-kbd-macro (kbd (if tmux "C-b o" "C-a TAB")))
     (emacsvox-terminal-pty--hear destination)
+    ;; Keep Up as the first key after the switch. Review can cancel feedback.
+    (should (string-suffix-p "The switch cancelled pending progress"
+                             (emacsvox-terminal--explain-view)))
     (execute-kbd-macro (kbd "<up>"))
     (emacsvox-terminal-pty--await
      'background-redraw

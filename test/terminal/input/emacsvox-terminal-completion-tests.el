@@ -878,15 +878,33 @@
   (with-temp-buffer
     (let ((emacsvox-terminal--generation 3)
           (emacsvox-terminal--completion-serial 2)
+          (emacsvox-terminal--last-decision 'completion-pending)
           (emacsvox-terminal--completion-snapshot
            '(:generation 3 :serial 2 :deadline 100.0)))
       (emacsvox-terminal--expire-completion (current-buffer) 3 1)
       (should emacsvox-terminal--completion-snapshot)
       (emacsvox-terminal--expire-completion (current-buffer) 2 2)
       (should emacsvox-terminal--completion-snapshot)
+      (should (eq 'completion-pending (emacsvox-terminal--decision-reason)))
       (emacsvox-terminal--expire-completion (current-buffer) 3 2)
+      (should (eq 'completion-unconfirmed (emacsvox-terminal--decision-reason)))
       (should-not emacsvox-terminal--completion-snapshot)
       (should-not emacsvox-terminal--completion-timer))))
+
+(ert-deftest emacsvox-eat-completion-deadline-before-timer ()
+  "Report the same deadline when review or a redraw runs before the timer."
+  (dolist (check '(emacsvox-terminal--completion-current-p emacsvox-eat-explain-speech))
+    (emacsvox-eat-test--replay
+     40 6
+     (list "\e[?1049h\e[6;1H[0] 0:bash*\e[Hhost$ cd sr"
+           '(:wait 100) '(:speech) '(:key ?\t)
+           (lambda ()
+             (should emacsvox-terminal--completion-timer)
+             (emacsvox-terminal--disarm 'emacsvox-terminal--completion-timer))
+           '(:wait 2200) check
+           (lambda ()
+             (should (eq 'completion-unconfirmed (emacsvox-terminal--decision-reason))))
+           '(:sent "\t")))))
 
 (provide 'emacsvox-terminal-completion-tests)
 ;;; emacsvox-terminal-completion-tests.el ends here

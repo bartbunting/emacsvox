@@ -59,7 +59,7 @@ Leave timing limits, replacement keys and the configured cues to presenters."
     ;; Report direct edits and exposed rows after the edit or line cue.
     (when (and reason (not after))
       (emacsvox-terminal--diagnose-output
-       (if (eq kind 'retained) 'retained 'presentation-selected) reason))
+       (if (eq kind 'retained) 'retained 'presentation-selected) reason (nth 3 response)))
     (pcase kind
       ((or 'nil 'silent 'retained) nil)
       ('status (emacsvox-terminal--present-status value))

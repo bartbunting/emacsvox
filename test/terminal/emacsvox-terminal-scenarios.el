@@ -128,8 +128,11 @@ STEPS receives the visible status row, or nil for the ordinary grid."
            ;; Let the progress timer expire before any review or key can cancel it.
            '(:wait 1900) '(:speech) '(:icons)
            (lambda ()
-             (should (string-suffix-p "Question. Question or choice selected for speech"
-                                      (emacsvox-terminal--explain-view))))
+             (let ((why (emacsvox-terminal--explain-view)))
+               (should (string-suffix-p
+                        "Question. Question or choice selected for speech. Pending progress cancelled"
+                        why))
+               (should-not (string-match-p "Finished check\\|Continue\\|percent" why))))
            '(:key ?\r) "\r\nResumed\r\n" '(:wait 450) '(:speech "Resumed")
            "host$ " '(:wait 1900) '(:speech "host$ ") '(:sent "\r")))))
 
@@ -183,6 +186,10 @@ STEPS receives the visible status row, or nil for the ordinary grid."
                 '(:wait 160) (list :speech (if gnu "Window 1, work, bottom region"
                                             "Bottom pane, work"))
                 '(:icons select-object) '(:wait 2000) '(:speech)
+                (lambda ()
+                  (should (string-suffix-p
+                           "position selected for speech. The switch cancelled pending progress"
+                           (emacsvox-terminal--explain-view))))
                 ;; The old pane updates first on Up and last on Down.
                 '(:key up) "\e[2;1HFinished check\e[K\e[6;7H" '(:wait 130) '(:speech)
                 "echo current" '(:wait 130) '(:speech "echo current")
@@ -510,7 +517,15 @@ Repainting a question must neither repeat the cue nor answer it."
                            (format "\e[8;1H\e[7m%-55s\e[m" "0 shell"))
                          second)
                  '(:wait 1100) '(:speech)
+                 (lambda ()
+                   (should (string-suffix-p
+                            (if (eq interrupt 'resize)
+                                "Resize cancelled pending application feedback"
+                              "Stop cancelled pending application feedback")
+                            (emacsvox-terminal--explain-view))))
                  '(:key down) first '(:wait 120) '(:speech "alpha")
+                 (lambda ()
+                   (should-not (string-search "cancelled" (emacsvox-terminal--explain-view))))
                  '(:sent "\e[A\e[B"))))))))
 
 (defun emacsvox-terminal-test--extra-reader (replay)

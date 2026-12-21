@@ -49,7 +49,8 @@
   "Latest bounded terminal focus object retained for explicit review.")
 
 (defvar-local emacsvox-terminal--last-decision nil
-  "Fixed reason for the latest terminal speech decision, without terminal text.")
+  "Latest reason, optionally paired with a content-free interruption.
+Keeping both together makes the next input or decision retire them together.")
 
 (defvar-local emacsvox-terminal--last-status-text nil
   "Latest conservatively classified terminal status or progress row.")
@@ -60,13 +61,23 @@
 (defvar-local emacsvox-terminal--last-metadata-change nil
   "Latest bounded title or working-directory change retained for review.")
 
-(defun emacsvox-terminal--diagnose-output (decision reason)
+(defun emacsvox-terminal--decision-reason ()
+  "Return the fixed reason for the last meaningful speech decision."
+  (or (car-safe emacsvox-terminal--last-decision) emacsvox-terminal--last-decision))
+
+(defun emacsvox-terminal--decision-interruption ()
+  "Return the last decision's (CAUSE . SUBJECT) symbols, if any."
+  (cdr-safe emacsvox-terminal--last-decision))
+
+(defun emacsvox-terminal--diagnose-output (decision reason &optional interruption)
   "Record content-free output DECISION and REASON when diagnostics are enabled.
+Keep optional INTERRUPTION with the reason for explicit review only.
 These adapter decisions establish neither successful transport nor playback."
   ;; Collection can be ineligible on every alternate-screen refresh.
   ;; Preserve the last meaningful result across those routine checks.
   (unless (memq reason '(collection-ineligible no-ordinary-output))
-    (setq emacsvox-terminal--last-decision reason))
+    (setq emacsvox-terminal--last-decision
+          (if interruption (cons reason interruption) reason)))
   (emacsvox-aural-diagnostic-log-event
    'eat-output-decision :decision decision :reason reason
    :terminal-id emacsvox-terminal--id

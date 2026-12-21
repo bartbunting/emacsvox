@@ -243,8 +243,7 @@ checking the extent of the change, but keep them in the spoken page."
         :operation (cond (filename 'open) (direction 'scroll) (t 'page))
         :track t :origin screen :filename filename :direction direction
         :timeout (if filename 'completion 'navigation)
-        :interruption (if direction "Review interrupted a pending scroll"
-                        "Review interrupted a pending page")
+        :interruption (if direction 'scroll 'page)
         :incomplete-note (unless direction "No complete page was confirmed. ")
         :waiting (if direction 'waiting-for-scroll 'waiting-for-pager)
         :expiry (if direction 'scroll-unconfirmed 'page-incomplete)

@@ -302,6 +302,22 @@ The surrounding list and preview may have changed independently."
       (emacsvox-terminal--present-removed-text
        (substring a right (+ right size)) (list :action edit :count (plist-get action :count)))))))
 
+(defun emacsvox-terminal--input-response (&optional view after-input)
+  "Classify the response expected from the active input or a change of VIEW.
+AFTER-INPUT is the pending burst's marker for prior input."
+  (emacsvox-terminal--pending-response
+   emacsvox-terminal--activity-action emacsvox-terminal--alternate-submission
+   (or view
+       (cond
+        ((emacsvox-terminal--completion-current-p) 'completion)
+        (emacsvox-terminal--deletion-intent 'deletion)
+        ((emacsvox-terminal--check-navigation
+          (or emacsvox-terminal--recent-navigation-intent
+              emacsvox-terminal--pending-navigation-intent)) 'navigation)
+        (emacsvox-terminal--recent-input 'typing)
+        ((plist-get (emacsvox-terminal--profile-evidence) :input) 'editor)))
+   after-input))
+
 (defun emacsvox-terminal--cancel-terminal-action ()
   "Forget local input awaiting a result, preserving independent output."
   (emacsvox-terminal--profile-call :cancel)
@@ -474,8 +490,14 @@ caption without covering the program permanently."
                (not (or prior (plist-get new :mux-control)
                         (plist-get (emacsvox-terminal--application-area new) :window))))
       (emacsvox-terminal--cancel-activity-action))
-    (emacsvox-terminal--cancel-terminal-action)
-    (emacsvox-terminal--diagnose-output 'discarded 'window-changed)
+    ;; A resize can hide the caption before the application sees its
+    ;; new dimensions.  This alone does not establish a window switch.
+    (let ((detail (unless (equal (plist-get old :size) (plist-get new :size))
+                    (emacsvox-terminal--interruption-detail 'resize (emacsvox-terminal--input-response)))))
+      (emacsvox-terminal--cancel-terminal-action)
+      (if detail
+          (emacsvox-terminal--diagnose-output 'discarded 'interrupted detail)
+        (emacsvox-terminal--diagnose-output 'discarded 'layout-obscured)))
     (emacsvox-terminal--forget-input-row)
     t))
 

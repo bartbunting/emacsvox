@@ -45,6 +45,7 @@
     ('activity-unconfirmed "Change unconfirmed at the deadline")
     ('completion "Completion selected for speech")
     ('completion-pending "Waiting for completion to finish")
+    ('completion-unconfirmed "Completion unconfirmed at the deadline")
     ('autospeak-off "Foreground output is off")
     ('terse "Terse output")
     ('editing-window-unconfirmed "Automatic editing needs a recognised window")
@@ -52,6 +53,7 @@
     ('alternate-output-off "Alternate output is off")
     ('typing "Typing echo selected")
     ('input-movement "Input movement selected for speech")
+    ('movement-unconfirmed "Movement unconfirmed at the deadline")
     ('focus "Focus change selected for speech")
     ('prompt-text "Prompt text selected for speech")
     ('prompt-cue "Ready cue selected")
@@ -68,11 +70,41 @@
     ('running-output-throttled "Latest line mode is spacing out updates")
     ('continuity-unproven "Could not separate new output from existing text")
     ('window-changed "Window changed. Previous actions discarded")
+    ('layout-obscured "Previous window no longer identifiable")
     ('reviewing-scrollback "Reviewing scrollback")
     ('interrupted "Pending feedback interrupted")
     ('resumed "Resumed without replaying earlier updates")
     ((or 'burst-ineligible 'automatic-feedback-boundary) "Earlier output held for review")
     (_ "No confirmed result to report")))
+
+(defun emacsvox-terminal--explain-interruption (detail reason)
+  "Explain what happened to the pending work in DETAIL alongside REASON."
+  (let ((cause (car detail)))
+    (if (eq cause 'question)
+        (concat (emacsvox-terminal--decision-description reason) ". Pending progress cancelled")
+      (concat
+       (when (and (eq cause 'pane) (not (eq reason 'window-changed)))
+         (concat (emacsvox-terminal--decision-description reason) ". "))
+       (pcase-exhaustive cause
+         ('stop "Stop") ('review "Review") ('status "Status review") ('resize "Resize")
+         ('origin "A change of speech destination") ('focus "Focus loss")
+         ('pane "The switch"))
+       " cancelled "
+       (pcase (cdr detail)
+         ('progress "pending progress")
+         ('report "a pending report")
+         ('output "pending output")
+         ('page "a pending page")
+         ('scroll "a pending scroll")
+         ('application "pending application feedback")
+         ('completion "a pending completion")
+         ('navigation "pending movement feedback")
+         ('deletion "pending deletion feedback")
+         ('window "a pending position announcement")
+         ('entry "a pending screen announcement")
+         ('editor "pending editor feedback")
+         ((or 'launch 'reply) "a pending command response")
+         (_ "pending input feedback"))))))
 
 (defun emacsvox-terminal--explain-view ()
   "Explain why reading stopped or describe the latest speech decision."
@@ -82,7 +114,7 @@
              (and (not (emacsvox-terminal--retained-display))
                   (emacsvox-terminal--attached-p)
                   (if emacsvox-terminal--screen-snapshot 'no-screen
-                    (or emacsvox-terminal--last-decision 'no-screen))))
+                    (or (emacsvox-terminal--decision-reason) 'no-screen))))
     ('protected-input "Waiting for protected input to finish")
     ('no-screen "No terminal screen snapshot is available")
     ('display-unavailable "Display unavailable. Review uses the last complete screen")
@@ -94,7 +126,7 @@
     ('cursor-unknown "Cursor visibility unknown. Automatic reading suspended")
     ('protection-unknown "Input protection unknown. Automatic reading suspended")
     ('redraw-unknown "Redraw completion unknown. Automatic reading suspended")
-    (_ (emacsvox-terminal--explain-interaction emacsvox-terminal--last-decision))))
+    (_ (emacsvox-terminal--explain-interaction (emacsvox-terminal--decision-reason)))))
 
 (defun emacsvox-terminal--explain-interaction (reason)
   "Describe the retained profile, layout, activity and speech REASON.
@@ -107,7 +139,7 @@ session names and application text."
          (layout (plist-get screen :layout))
          (area (and (plist-get screen :size) (emacsvox-terminal--application-area screen)))
          (activity (emacsvox-terminal--current-activity screen))
-         (pending (plist-get emacsvox-terminal--activity-action :interruption))
+         (interruption (emacsvox-terminal--decision-interruption))
          (direct (plist-get activity :direct))
          (locations (or (and (eq (plist-get control :kind) 'blank) (emacsvox-terminal--mux-path control))
                         (and area (not direct)
@@ -147,11 +179,8 @@ session names and application text."
                     program-progress program-wait program-result
                     editing-window-unconfirmed alternate-editing-off))
             (emacsvox-terminal--decision-description reason))
+           (interruption (emacsvox-terminal--explain-interruption interruption reason))
            ((not emacsvox-eat-autospeak) (emacsvox-terminal--decision-description 'autospeak-off))
-           (pending)
-           (emacsvox-terminal--completion-snapshot "Review interrupted a pending completion")
-           ((and emacsvox-terminal--activity-action (not (eq (plist-get emacsvox-terminal--activity-action :operation) 'launch)))
-            "Review interrupted a pending change")
            ;; A failed opening can leave no application identity. Explain
            ;; the expired action before considering the fallback policy.
            ((emacsvox-terminal--expired-reason-p reason)

@@ -495,9 +495,8 @@ without sending terminal input; and q kills the content-bearing review buffer."
   "Open a read-only review copied from the retained terminal screen.
 The command never captures mutable live terminal-buffer text."
   (interactive)
-  (let ((context (emacsvox-terminal--ensure-review-context
-                  (lambda () (cons (emacsvox-terminal--active-review-text) (emacsvox-terminal--explain-view))))))
-    (emacsvox-terminal--open-frozen-review (car context) (cdr context))))
+  (let ((active (emacsvox-terminal--ensure-review-context #'emacsvox-terminal--active-review-text)))
+    (emacsvox-terminal--open-frozen-review active (emacsvox-terminal--explain-view))))
 
 (defun emacsvox-terminal--open-frozen-review (active explanation)
   "Open a snapshot with its ACTIVE area and decision EXPLANATION."

@@ -50,6 +50,11 @@
 (defvar-local emacsvox-terminal--program-announced nil
   "Last percentage presented for this task, or t for a change of state.")
 
+(defun emacsvox-terminal--pending-report ()
+  "Identify a delayed program report without retaining its content."
+  (when emacsvox-terminal--program-timer
+    (if (eq (plist-get emacsvox-terminal--program :state) 'working) 'progress 'report)))
+
 (defun emacsvox-terminal--cancel-program ()
   "Withdraw the pending announcement without losing review information."
   (emacsvox-terminal--disarm 'emacsvox-terminal--program-timer))

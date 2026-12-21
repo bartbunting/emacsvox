@@ -2297,8 +2297,9 @@ File: emacsvox-reference.info,  Node: emacsvox-terminal-decision,  Next: emacsvo
 
 Resolve each settled change once.  A control or profile can claim an
 update before ordinary editing, screen output and the ready prompt.
-Pass the chosen kind, fixed reason and optional value to the speech
-layer.  Resolve later responses only after applying the earlier ones.
+Pass the chosen kind, fixed reason, optional value and any cancellation
+to speech.  Resolve later responses only after applying the earlier
+ones.
 
 
 File: emacsvox-reference.info,  Node: emacsvox-terminal-deletion,  Next: emacsvox-terminal-delivery,  Prev: emacsvox-terminal-decision,  Up: Emacsvox Commands And Options

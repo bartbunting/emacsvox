@@ -332,13 +332,27 @@ PREVIOUS-ID can suppress a repeated reading when review closes."
      ((plist-get change :exit) (plist-put screen :activity-exit t))
      (t screen))))
 
+(defun emacsvox-terminal--interruption-detail (boundary response &optional report output)
+  "Identify the pending RESPONSE, REPORT or OUTPUT lost at BOUNDARY.
+Readers may name an application action but cannot change expiry policy."
+  (when-let* ((subject (emacsvox-terminal--interruption-subject
+                        boundary response (emacsvox-terminal--decision-reason) report output)))
+    (let ((label (and (eq subject 'application)
+                      (plist-get emacsvox-terminal--activity-action :interruption))))
+      (cons boundary (if (and label (symbolp label)) label subject)))))
+
 (defun emacsvox-terminal--expire-activity (group)
   "Release the application action belonging to GROUP.
 A caller hint has already produced output.  Only an unanswered action
 or an explicit block should prevent speech on the next redraw."
   (pcase-exhaustive group
     ('block (emacsvox-terminal--interrupt-activity-action 'force))
-    ('activity (emacsvox-terminal--interrupt-activity-action))
+    ('activity
+     (when-let* ((detail (emacsvox-terminal--interruption-detail
+                          'resize (emacsvox-terminal--pending-response
+                                   emacsvox-terminal--activity-action nil nil nil))))
+       (emacsvox-terminal--diagnose-output 'discarded 'interrupted detail))
+     (emacsvox-terminal--interrupt-activity-action))
     ('caller (when emacsvox-terminal--activity-action
                (emacsvox-terminal--cancel-activity-action)))))
 

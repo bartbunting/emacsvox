@@ -75,9 +75,7 @@ withdraw just the pending report so later output can still follow."
   (when emacsvox-terminal--secure-input-active-p
     (user-error "Terminal review is unavailable during secure input"))
   (prog1 (when inspect (funcall inspect))
-    (if keep-stream
-        (emacsvox-terminal--cancel-program)
-      (emacsvox-terminal--interrupt-interaction 'review))))
+    (emacsvox-terminal--interrupt-interaction (if keep-stream 'status 'review))))
 
 (defun emacsvox-terminal--review-facts (&optional operation)
   "Return semantic facts for explicit terminal review of OPERATION."
@@ -253,7 +251,8 @@ interrupted before playback.  In frozen review use the captured decision."
   (emacsvox-terminal--submit-review
    (if (derived-mode-p 'emacsvox-eat-review-mode)
        (or emacsvox-terminal-review--explanation "No terminal decision was captured")
-     (emacsvox-terminal--ensure-review-context #'emacsvox-terminal--explain-view))
+     (emacsvox-terminal--ensure-review-context)
+     (emacsvox-terminal--explain-view))
    'output-navigation))
 
 (defun emacsvox-eat-describe-layout (&optional details)

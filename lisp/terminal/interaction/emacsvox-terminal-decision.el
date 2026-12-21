@@ -30,8 +30,8 @@
 
 ;; Resolve each settled change once.  A control or profile can claim an
 ;; update before ordinary editing, screen output and the ready prompt.
-;; Pass the chosen kind, fixed reason and optional value to the speech
-;; layer. Resolve later responses only after applying the earlier ones.
+;; Pass the chosen kind, fixed reason, optional value and any cancellation
+;; to speech. Resolve later responses only after applying the earlier ones.
 
 ;;; Code:
 
@@ -143,7 +143,8 @@ Keep every completed line, including lines above a changing meter."
   "Choose the first confirmed response to DIFF at SNAPSHOT.
 Return nil if ordinary output still needs consideration. A silent
 owner claims the change without allowing another reader to repeat it."
-  (let ((automatic (and emacsvox-eat-autospeak emacsvox-terminal--automatic-feedback-allowed-p)))
+  (let ((automatic (and emacsvox-eat-autospeak emacsvox-terminal--automatic-feedback-allowed-p))
+        (progress (eq (emacsvox-terminal--pending-report) 'progress)))
     (cond
      ((when-let* ((states (emacsvox-terminal--alternate-screen-transitions diff snapshot)))
         (or (emacsvox-terminal--transition-response states diff snapshot) '(silent))))
@@ -169,7 +170,9 @@ owner claims the change without allowing another reader to repeat it."
         (emacsvox-terminal--retain-screen-change diff snapshot)
         (cond ((not automatic) '(silent))
               ((eq question 'earlier-menu) '(retained automatic-feedback-boundary))
-              (t (list 'question 'question question)))))
+              (t (list 'question 'question question
+                       (and progress (not emacsvox-terminal--program-timer)
+                            '(question . progress)))))))
      ((when-let* ((focus (plist-get diff :likely-focus)))
         (emacsvox-terminal--retain-screen-change diff snapshot)
         (if-let* (((emacsvox-terminal--automatic-focus-p focus))
@@ -267,11 +270,13 @@ Use PROFILE-ORIGIN for a reader change and compare DIFF with MUX-REQUEST."
     (list 'position (car change)
           (list (if (characterp (cadr change)) (cadr change)
                   (emacsvox-terminal--position-text change profile-origin snapshot))
-                (nth 2 change)))))
+                (nth 2 change))
+          (when (eq (emacsvox-terminal--decision-reason) 'window-changed)
+            (emacsvox-terminal--decision-interruption)))))
 
 (defun emacsvox-terminal--settled-movement (baseline snapshot diff navigation deletion)
   "Add confirmed NAVIGATION and DELETION from BASELINE to SNAPSHOT to DIFF."
-  (when (and (emacsvox-terminal--navigation-intent-current-p navigation)
+  (when (and (emacsvox-terminal--check-navigation navigation)
              (not (plist-get navigation :ambiguous)))
     (when (emacsvox-terminal--alternate-editing-p)
       (setq diff (plist-put diff :alternate-editing t))

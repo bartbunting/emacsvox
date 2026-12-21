@@ -62,6 +62,20 @@ Return only a category, without retaining screen or command text."
    (submission 'reply)
    (after-input 'input)))
 
+(defun emacsvox-terminal--interruption-subject (boundary response previous &optional report output)
+  "Name the feedback lost at BOUNDARY, giving an explicit RESPONSE priority.
+REPORT identifies a delayed program report.  OUTPUT marks pending output.
+A shell can retain launch and input markers after a reply.  Any PREVIOUS
+decision since the key is stronger evidence than those markers."
+  (cond
+   ((and response (not (memq response '(running launch reply input)))
+         ;; The new position is the answer to a window request.
+         (not (and (eq boundary 'pane) (eq response 'window))))
+    response)
+   (report)
+   ((and output (memq boundary '(focus origin))) 'output)
+   ((and (not previous) (memq response '(launch reply input))) response)))
+
 (defun emacsvox-terminal--interruption-expiry (boundary &optional response)
   "Return the groups of pending work to release in order at BOUNDARY.
 For Stop and review, RESPONSE distinguishes an unanswered request
@@ -71,9 +85,10 @@ the application's action.  The shell checks its own row continuity."
   (pcase-exhaustive boundary
     ((or 'stop 'review)
      (pcase response
-       ('running '(reports caller))
-       ('nil '(reports caller input))
+       ('running '(report prefix caller))
+       ('nil '(report prefix caller input))
        (_ '(block burst automatic input))))
+    ('status '(report))
     ('resize '(activity))
     ('pane '(input burst prompt row))
     ('focus '(profile input automatic))

@@ -1303,12 +1303,32 @@ and cue choices before playback. They drive real keys and processes.
   prompt should be spoken once. Check the prompt again after
   =echo hello= and =clear=.
 - Switch to the lower pane with a percentage waiting in the upper
-  pane. After Up, the [[file:../../test/terminal/shell.bash][test program]] waits for a redraw above before
-  showing a fixed history entry below. Only the destination and
-  the recalled command should follow the first percentage.
+  pane. Check that the explanation says why the percentage was
+  cancelled. Leave Up as the first key after the switch. The
+  [[file:../../test/terminal/shell.bash][test program]] waits for a redraw above before showing a fixed history
+  entry below. Only the destination and the recalled command should
+  follow the first percentage.
 - Change windows and compare the spoken name with the status row
   visible when speech was requested. Check the layout, the question
   before closing a pane or window and the response to cancelling it.
+
+** Explaining interruptions
+
+The [[file:../../lisp/terminal/core/emacsvox-terminal-lifecycle.el][lifecycle rules]] decide which work to cancel and which result the
+reader can still announce. The [[file:../../lisp/terminal/review/emacsvox-terminal-explanation.el][explanation]] uses the cause and kind of
+feedback recorded at that point. For example, ~C-e q e~ can interrupt
+a pending completion. If the wait had already expired, it reports
+that instead. A new key sent to the terminal starts a new decision.
+The [[file:../../test/terminal/review/emacsvox-terminal-review-tests.el][review tests]] check both timings and the explanation kept with a
+frozen screen.
+
+On Emacs 31.0.90, the comparison before and after adding these
+explanations covered 457 existing replay cases. The recorded reasons
+changed in 24 cases. All 5,678 actions matched, including 4,077
+speech requests, character and edit feedback, cues and keys sent to
+the application. Each of the seven shell checks passed in both EAT
+and Ghostel on Emacs 30.2 and 31.0.90. These checks stop at the
+speech request. Listening still needs a running speech server.
 
 ** Cost of the six changes
 

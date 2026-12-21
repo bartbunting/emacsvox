@@ -300,18 +300,21 @@ Do nothing when an input start is already known for the current prompt."
          text (emacsvox-terminal--rendered-cursor-end cursor)
          (emacsvox-terminal--property :replaces-rows))))))
 
-(defun emacsvox-terminal--navigation-intent-current-p (intent)
-  "Return non-nil when content-free navigation INTENT is still current."
-  (and intent
-       (= (plist-get intent :generation) emacsvox-terminal--generation)
-       (<= (float-time) (plist-get intent :deadline))))
+(defun emacsvox-terminal--check-navigation (intent)
+  "Return live INTENT or record an unanswered movement at its deadline.
+An idle terminal can reach the deadline without another redraw.  Use
+the same check on review, before a repaint and when settling a burst."
+  (when (and intent (= (plist-get intent :generation) emacsvox-terminal--generation))
+    (if (<= (float-time) (plist-get intent :deadline))
+        intent
+      (unless (emacsvox-terminal--decision-reason)
+        (emacsvox-terminal--diagnose-output 'retained 'movement-unconfirmed))
+      nil)))
 
 (defun emacsvox-terminal--current-navigation-intent ()
   "Return current terminal navigation intent, clearing it when stale."
-  (if (emacsvox-terminal--navigation-intent-current-p
-       emacsvox-terminal--recent-navigation-intent)
-      emacsvox-terminal--recent-navigation-intent
-    (setq emacsvox-terminal--recent-navigation-intent nil)))
+  (setq emacsvox-terminal--recent-navigation-intent
+        (emacsvox-terminal--check-navigation emacsvox-terminal--recent-navigation-intent)))
 
 (defun emacsvox-terminal--merge-pending-navigation-intent (intent)
   "Merge content-free navigation INTENT into the current update burst."
