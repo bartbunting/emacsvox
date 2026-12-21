@@ -759,12 +759,14 @@ widget before summarizing."
  #'emacsvox--advice-widget-convert-text-around
  '((name . emacsvox)))
 
-;;;  update widget related keymaps so we dont loose the
-;;emacsvox prefix 
+;;;  Field keymaps
 
 (defun emacsvox--advice-widget-setup-after (&rest _)
-  "Update widget keymaps."
-  (cl-loop for map in (list widget-field-keymap widget-text-keymap) do
+  "Keep the speech prefix and field commands available in widgets."
+  ;; Customize installs a copy for every editable field.  It can make
+  ;; the copy before widget setup installs the speech bindings.
+  (cl-loop for map in (list widget-field-keymap widget-text-keymap
+                            (bound-and-true-p custom-field-keymap)) do
            (when (keymapp map)
              (define-key map emacsvox-prefix 'emacsvox-keymap)
              (emacsvox-keymap--bind-recovery map 'widget-end-of-line t)

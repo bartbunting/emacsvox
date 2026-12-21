@@ -149,13 +149,31 @@
         (widget-kill-line))
       (should (equal (widget-value field) "")))))
 
+(defvar custom-field-keymap)
+
+(ert-deftest emacsvox-widget-setup-includes-the-custom-field-map ()
+  "Customize can copy the field map before the first widget is set up."
+  (require 'cus-edit)
+  (let ((map (copy-keymap custom-field-keymap)))
+    (define-key map (kbd "C-e") #'widget-end-of-line)
+    (cl-progv '(custom-field-keymap) (list map)
+      (with-temp-buffer
+        (use-local-map widget-keymap)
+        (let ((field (widget-create 'editable-field :keymap map :value "Blue")))
+          (widget-setup)
+          (goto-char (widget-field-start field))
+          (should (eq (key-binding (kbd "C-e C-e")) 'widget-end-of-line))
+          (should (eq (key-binding (kbd "C-e l")) 'emacsvox-speak-line))
+          (should (eq (key-binding (kbd "C-c C-c")) 'Custom-set))
+          (should (eq (key-binding (kbd "C-x C-s")) 'Custom-save)))))))
+
 (ert-deftest emacsvox-widget-setup-preserves-emacsvox-bindings ()
   "Widget setup restores Emacsvox bindings in both field keymaps."
   (let ((field-map (make-sparse-keymap))
         (text-map (make-sparse-keymap)))
     (cl-progv
-        '(widget-field-keymap widget-text-keymap)
-        (list field-map text-map)
+        '(widget-field-keymap widget-text-keymap custom-field-keymap)
+        (list field-map text-map nil)
       (emacsvox--advice-widget-setup-after))
     (dolist (map (list field-map text-map))
       (should (eq (lookup-key map emacsvox-prefix) 'emacsvox-keymap))
@@ -176,10 +194,11 @@
     (let ((emacsvox-prefix (kbd prefix))
           (emacsvox-keymap (copy-keymap emacsvox-keymap))
           (widget-field-keymap (make-sparse-keymap))
-          (widget-text-keymap (make-sparse-keymap)))
+          (widget-text-keymap (make-sparse-keymap))
+          (custom-field-keymap (make-sparse-keymap)))
       (cl-letf (((symbol-function 'emacsvox-keymap) emacsvox-keymap))
         (dotimes (_ 2) (emacsvox--advice-widget-setup-after))
-        (dolist (map (list widget-field-keymap widget-text-keymap))
+        (dolist (map (list widget-field-keymap widget-text-keymap custom-field-keymap))
           (should (eq (lookup-key map (vconcat emacsvox-prefix "e"))
                       'widget-end-of-line))
           (should (eq (lookup-key map (vconcat emacsvox-prefix (kbd "C-c")))
