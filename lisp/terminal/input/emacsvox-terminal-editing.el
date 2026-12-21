@@ -368,12 +368,16 @@ Do nothing when an input start is already known for the current prompt."
 
 (defun emacsvox-terminal--navigation-for-update (old new navigation)
   "Return NAVIGATION when the change from OLD to NEW can consume it."
-  ;; A status row or menu style can refresh before the application moves.
-  ;; Reserve the arrow until that move or its original deadline.
+  ;; A redraw in another pane can leave the active view unchanged.
+  ;; Reserve the arrow until the application moves or the key expires.
   (if (or (and navigation
                (or (memq (plist-get navigation :direction) '(up down))
                    (emacsvox-terminal--alternate-editing-p))
-               (emacsvox-terminal--status-refresh-p old new))
+               (or (emacsvox-terminal--status-refresh-p old new)
+                   (and (plist-get new :layout)
+                        (equal (plist-get old :layout) (plist-get new :layout))
+                        (equal (plist-get old :text) (plist-get new :text))
+                        (plist-get (emacsvox-terminal--screen-diff old new) :unchanged))))
           (and (memq (plist-get navigation :direction) '(up down))
                (emacsvox-terminal--automatic-eligible-p)
                (not (plist-get new :alternate-screen))

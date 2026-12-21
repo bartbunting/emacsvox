@@ -102,6 +102,44 @@ STEPS receives the visible status row, or nil for the ordinary grid."
            "t$ " '(:wait 180) '(:speech "host$ ")
            "\rhost$ " '(:wait 400) '(:speech) '(:sent "")))))
 
+(defun emacsvox-terminal-test--pane-with-output (replay)
+  "Use REPLAY to keep pending progress and new history in their own panes."
+  (dolist (layout '(tmux screen))
+    (ert-info ((format "Split %s" layout))
+      (let* ((gnu (eq layout 'screen))
+             (keys (if gnu "\C-a\t" "\C-bo"))
+             (split (concat "\e[?1049hhost$ build\e[5;1H"
+                            (if gnu (format "\e[7m%-40s\e[m" "   0 shell") (make-string 40 ?─))
+                            "\e[6;1Hhost$ \e[10;1H"
+                            (if gnu (format "\e[7m%-40s\e[m" "   1 work") "[lab] 0:work*")
+                            "\e[1;12H")))
+        (funcall
+         replay 40 10
+         (append
+          (emacsvox-terminal-test--enter layout)
+          (list split '(:wait 130) '(:speech "Terminal application screen entered")
+                '(:icons open-object)
+                '(:key ?\r) "\r\nProgress 10%" '(:wait 350) '(:speech "10 percent")
+                "\rProgress 70%" '(:wait 120) '(:speech)
+                (list :key (aref keys 0)) (list :key (aref keys 1)) "\e[6;7H"
+                '(:wait 160) (list :speech (if gnu "Window 1, work, bottom region"
+                                            "Bottom pane, work"))
+                '(:icons select-object) '(:wait 2000) '(:speech)
+                ;; The old pane updates first on Up and last on Down.
+                '(:key up) "\e[2;1HFinished check\e[K\e[6;7H" '(:wait 130) '(:speech)
+                "echo current" '(:wait 130) '(:speech "echo current")
+                (lambda () (execute-kbd-macro (kbd "C-e q e")))
+                (list :speech (concat "Terminal profile. "
+                                      (if gnu "GNU Screen window 1, bottom region"
+                                        "tmux window 0, bottom pane")
+                                      ". Shell. Input movement selected for speech"))
+                '(:key down) "\e[6;7H\e[K" '(:wait 130) '(:speech "Empty terminal input")
+                "\e[3;1Hhost$ \e[6;7H" '(:wait 130) '(:speech)
+                ;; A redraw cannot prolong the original arrow's deadline.
+                '(:key up) "\e[3;1Hhost$ test\e[6;7H" '(:wait 850)
+                "late result" '(:wait 120) '(:speech)
+                (list :sent (concat "\r" keys "\e[A\e[B\e[A")))))))))
+
 (defun emacsvox-terminal-test--paste (replay)
   "Use REPLAY to check paste echoes and review of a multiline reply.
 A pane can mix more input into the same redraw.  Only the main grid
@@ -425,6 +463,7 @@ Repainting a question must neither repeat the cue nor answer it."
       emacsvox-terminal-test--nested
       emacsvox-terminal-test--opening-layout
       emacsvox-terminal-test--pager
+      emacsvox-terminal-test--pane-with-output
       emacsvox-terminal-test--paste
       emacsvox-terminal-test--protected-input
       emacsvox-terminal-test--top
