@@ -1090,18 +1090,30 @@ fix applies in normal Vterm.
 The [[file:../../test/terminal/adapters/vterm/emacsvox-vterm-native.el][batch experiment]] uses Vterm 20260914.1641 and a separately built
 module linked to libvterm 0.3.3. It runs without EAT or Ghostel loaded.
 The replays drive the native grid, filter and keymap, with a pipe in
-place of the shell. One additional test runs a real Vterm shell. The
-test holds back a redraw until exit and checks for the final partial
-line, followed by the warning for status 7.
+place of the shell. Three more tests start local shells in Vterm.
+
+- Enter copy mode with ~C-c C-t~ and move to the first character.
+  Automatic capture stops and leaves point there. Leave copy mode
+  and press Return. Check the reply. Switch away while the shell
+  prints more output. On returning, submit immediately. Only the
+  next reply should speak, whether the redraw finished or is queued.
+- Send an unsupported display control. Open a second shell while
+  the first remains available for review. The new prompt should
+  speak. Close the second shell. A redraw in the first must still
+  stay quiet, including through Vterm's ordinary speech hooks.
+- Hold a redraw until exit. Check for the final partial line,
+  followed by the warning for status 7.
 
 Four observations affected the design.
 
 - Return bypasses the usual byte encoder. The adapter observes both
-  routes and excludes replies from the terminal itself. A cursor report
-  between a letter and Return produces exactly two input events.
+  routes. It identifies replies in the process filter, where a
+  cursor report can arrive while a key command is still active.
+  A letter, a cursor report and Return produce two input events.
 - The trial takes sole responsibility for redraw speech in its own
   buffer. The ordinary Vterm speaker still reads another grid in the
-  same Emacs. Each test removes its temporary advice on exit.
+  same Emacs. Closing a second test buffer leaves the first one's
+  hooks in place. The last test buffer releases them.
 - Replacing the prompt row after =clear= moved the marker back to
   the beginning and repeated the prompt. Ghostel's line mode can
   replace rows too. The [[file:../../lisp/terminal/output/emacsvox-terminal-render.el][shared collector]] now checks the marker,
@@ -1127,8 +1139,11 @@ This checks portability. The experiment knows only the controls in
 the synthetic displays. An unsupported escape, including a split
 concealment sequence, cancels pending speech and clears the retained
 view. Vterm's own buffer remains available for review. The protected
-input test supplies the boundary explicitly. It cannot establish
-automatic password detection or safe handling of arbitrary programs.
+input test supplies the boundary explicitly. The module's alternate
+screen callback invalidates the display without reporting the active
+grid to Lisp. Its terminal input query reports how Return is encoded.
+It does not report whether the program echoes input. Automatic
+password detection and safe handling of arbitrary programs remain open.
 Normal Vterm retains its existing speech and keys.
 
 ** Comparing file panels in other terminals
@@ -1252,8 +1267,8 @@ No live EAT processing changed in this correction.
 - Listen to [[*A second terminal editor][Nano]] on a search, a save question and the first word
   movement after returning to a pane. Compare the title and current
   line on launch with the shorter pane announcement.
-- The [[*Vterm with the shared collector][Vterm trial]] needs reliable screen and concealment information,
-  protected input detection and live checks of copy mode, focus and
-  recovery before enabling the shared reader in an ordinary session.
+- The [[*Vterm with the shared collector][Vterm trial]] needs reliable screen and concealment information
+  and protected input detection. Check recovery within a running
+  terminal before enabling the shared reader in an ordinary session.
   Emacs Term still needs evidence of cursor visibility in choosers.
   Neither experiment enables multiplexer commands in those terminals.

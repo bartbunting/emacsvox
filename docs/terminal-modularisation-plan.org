@@ -642,8 +642,10 @@ helper when two adapters can use it without loading each other.
 The [[file:evidence/terminal-modularisation.org::*Vterm with its own keys and speech][second Vterm trial]] used real input, speech and review. It found
 two routes for delivering keys, competing redraw speech and missing
 concealment information. The [[file:evidence/terminal-modularisation.org::*Vterm with the shared collector][shared replays]] now test both key paths
-and a single owner for speech. Keep the adapter experimental until
-the display and protected input can be trusted in a live session.
+and a single owner for speech. Scripted Vterm shells exercise copy
+mode, focus, queued redraws and recovery in a new terminal. Keep
+the adapter experimental until the display and protected input can
+be trusted in a live session.
 These experiments add no dependency.
 
 * Moving the libraries
