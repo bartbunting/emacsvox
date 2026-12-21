@@ -13,6 +13,11 @@
      (plist-put (copy-sequence emacsvox-eat--adapter) :capabilities
                 (plist-put evidence key 'unknown)))))
 
+(defun emacsvox-eat-test--lose-display ()
+  "Simulate an adapter unable to sample the grid after a redraw."
+  (emacsvox-terminal--attach
+   (plist-put (copy-sequence emacsvox-eat--adapter) :capture #'ignore)))
+
 (ert-deftest emacsvox-eat-capabilities-review-and-recover ()
   "Keep visible rows reviewable and resume without replaying an uncertain interval."
   (emacsvox-eat-test--replay
@@ -63,6 +68,34 @@
    (list (lambda () (emacsvox-eat-test--without-evidence :cursor-visibility))
          "host$ " '(:wait 150) '(:speech "host$ ") '(:key ?\r) '(:sent "\r")
          "\r\nfresh\r\n" '(:wait 150) '(:speech "fresh"))))
+
+(ert-deftest emacsvox-eat-capabilities-lost-capture ()
+  "Keep the last complete rows when a finished redraw cannot be sampled."
+  (emacsvox-eat-test--replay
+   40 7
+   (list "old$ " '(:wait 10)
+         #'emacsvox-eat-test--lose-display
+         "\r\nnext\r\n" '(:wait 1200) '(:speech)
+         #'emacsvox-eat-explain-speech
+         '(:speech "Display unavailable. Review uses the last complete screen")
+         #'emacsvox-eat-speak-current-row '(:speech "Current terminal row 1 of 1: old$ ")
+         (lambda () (emacsvox-terminal--attach emacsvox-eat--adapter))
+         "\r\e[Kbase$ " '(:wait 150) '(:speech)
+         '(:key ?\r) '(:sent "\r") "\r\nfresh\r\n" '(:wait 150) '(:speech "fresh"))))
+
+(ert-deftest emacsvox-eat-capabilities-lost-control ()
+  "Keep the text of the last confirmation without treating it as a live question."
+  (emacsvox-eat-test--replay
+   41 6
+   (list "\e[?1049h\e[6;1H[0] 0:shell*\e[K\e[1;7H" '(:wait 100) '(:speech)
+         '(:key ?\C-b) '(:key ?x) (emacsvox-eat-test--tmux-question "kill-pane 0? (y/n)")
+         '(:wait 100) '(:speech "Kill pane 0? Lowercase y for yes, n for no.")
+         #'emacsvox-eat-test--lose-display "\e[6;1H\e[K" '(:wait 1200) '(:speech)
+         #'emacsvox-eat-describe-layout '(:speech "Layout uncertain")
+         #'emacsvox-eat-speak-active-area
+         '(:speech "Active area uncertain. Use row or frozen screen review")
+         (lambda () (should (string-search "kill-pane 0?" (emacsvox-eat-test--review-text))))
+         '(:sent "\C-bx"))))
 
 (ert-deftest emacsvox-eat-active-area-review-uses-only-the-current-pane ()
   "Repeat the active text while keeping the redacted full screen for review."

@@ -1163,6 +1163,11 @@ reliable display starts a fresh comparison. The next command speaks
 once. The frozen review retains the original explanation after the
 live terminal has recovered.
 
+A completed redraw can also leave no readable grid. The last complete
+rows remain available for review. The tmux replay checks that a
+previous kill confirmation remains in those rows without being
+identified as the current question.
+
 The [[file:../../test/terminal/adapters/ghostel/emacsvox-ghostel-native.el][Ghostel replay]] starts a synchronised update before the old prompt
 reaches its speech deadline. Without the redraw check, that prompt
 spoke during the update. The [[file:../../test/terminal/adapters/vterm/emacsvox-vterm-native.el][Vterm experiment]] delays a native repaint

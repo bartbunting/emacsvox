@@ -288,6 +288,7 @@
     (should (equal "Waiting for protected input to finish"
                    (emacsvox-terminal--explain-view)))
     (should-not (emacsvox-terminal--capture-screen))
+    (should-not (emacsvox-terminal--capture-redraw))
     (setq ghostel--pending-redraw t)
     (should (equal "Waiting for protected input to finish"
                    (emacsvox-terminal--explain-view)))

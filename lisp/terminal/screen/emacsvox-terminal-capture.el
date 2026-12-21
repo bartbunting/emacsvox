@@ -349,6 +349,18 @@ Do not turn an emulator's default cursor shape into proof of visibility."
 (defvar-local emacsvox-terminal--screen-snapshot nil
   "Most recent public-API snapshot of the visible terminal screen.")
 
+(defun emacsvox-terminal--capture-redraw ()
+  "Capture a completed redraw, retaining earlier rows if sampling failed.
+Never substitute old rows for a pending paint or a protected input row.
+Drop the previous control and activity so review cannot follow stale focus."
+  (or (emacsvox-terminal--capture-screen)
+      (when-let* ((previous (or emacsvox-terminal--outer-screen emacsvox-terminal--screen-snapshot))
+                  ((not (emacsvox-terminal--observation-hold))))
+        (let ((view (copy-sequence previous)))
+          (setq view (plist-put view :mux-control nil)
+                view (plist-put view :activity nil))
+          (plist-put view :review-only 'display-unavailable)))))
+
 (defun emacsvox-terminal--publish-views (active outer)
   "Publish ACTIVE and its corresponding OUTER display together for review.
 OUTER is nil when the application occupies the full captured display."

@@ -84,7 +84,7 @@ on a comparison with a different frame or speech endpoint."
   (if (eq emacsvox-terminal--output-skip-row-p 'protected)
       ;; Never retain or classify a partially echoed password.
       (progn (emacsvox-terminal--cancel-quiescence) nil)
-    (when-let* ((raw (emacsvox-terminal--capture-screen)))
+    (when-let* ((raw (emacsvox-terminal--capture-redraw)))
       (cond
        ((or (plist-get raw :review-only)
             (plist-get emacsvox-terminal--screen-snapshot :review-only))

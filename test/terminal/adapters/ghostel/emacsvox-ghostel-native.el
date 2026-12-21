@@ -145,6 +145,7 @@
          (lambda ()
            (should ghostel--pending-redraw)
            (should-not (emacsvox-terminal--capture-screen))
+           (should-not (emacsvox-terminal--capture-redraw))
            (should-not emacsvox-terminal--quiescence-timer))
          "\e[?2026l" '(:wait 1200) '(:speech "new$ ") '(:sent ""))))
 

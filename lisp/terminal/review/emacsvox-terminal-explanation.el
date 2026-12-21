@@ -80,6 +80,7 @@
                   (or emacsvox-terminal--last-decision 'no-screen)))
     ('protected-input "Waiting for protected input to finish")
     ('no-screen "No terminal screen snapshot is available")
+    ('display-unavailable "Display unavailable. Review uses the last complete screen")
     ('pending-redraw
      ;; The initial empty grid is a comparison baseline. Only a
      ;; captured screen carries the adapter's evidence.
