@@ -386,8 +386,14 @@ with a count or when ordinary deletion ignores the selection."
   "Announce the text removed by delete-forward-char."
   (emacsvox--deletion-around 'delete-forward-char original arguments))
 
+(defvar emacsvox--delete-char-observer nil
+  "Function to observe a delegated `delete-char' before it removes text.
+Receives the signed count.  The calling command owns confirmation.")
+
 (defun emacsvox--advice-delete-char-around (original &rest arguments)
   "Announce the text removed by delete-char."
+  (when emacsvox--delete-char-observer
+    (funcall emacsvox--delete-char-observer (car arguments)))
   (emacsvox--deletion-around 'delete-char original arguments))
 
 (defun emacsvox--advice-kill-word-around (original &rest arguments)
