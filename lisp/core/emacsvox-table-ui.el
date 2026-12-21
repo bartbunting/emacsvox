@@ -323,8 +323,7 @@ cell, not to an additional logical row."
   (interactive)
   
   (cl-assert  (boundp 'emacsvox-table) nil "No table here")
-  (message
-   (format "%s" (emacsvox-table-current-element emacsvox-table))))
+  (message "%s" (emacsvox-table-current-element emacsvox-table)))
 
 (defun emacsvox-table-speak-row-header-and-element ()
   "Speak  row header and table element"
@@ -365,7 +364,7 @@ cell, not to an additional logical row."
     (cond
      ((zerop (length content))
       (emacsvox-table-ui--submit "blank" 'inspection 'cell 'table-blank))
-     (t (message content)))))
+     (t (message "%s" content)))))
 
 (defun emacsvox-table-speak-both-headers-and-element ()
   "Speak  both row and column header and table element"
@@ -487,7 +486,7 @@ Optional prefix arg prompts for a new filter."
     (emacsvox-table-ui-filter-set
      (emacsvox-table-ui-generate-key)
      emacsvox-table-speak-row-filter))
-  (message
+  (message "%s"
    (mapconcat
     #'emacsvox-table-handle-row-filter-token
     emacsvox-table-speak-row-filter
@@ -541,7 +540,7 @@ Optional prefix arg prompts for a new filter."
                 (not prefix))
     (setq emacsvox-table-speak-column-filter
           (read-minibuffer "Specify column filter as a list: " "(")))
-  (message
+  (message "%s"
    (mapconcat
     #'emacsvox-table-handle-column-filter-token
     emacsvox-table-speak-column-filter

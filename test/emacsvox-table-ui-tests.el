@@ -350,6 +350,21 @@
     (should (eq (key-binding "q") 'quit-window))
     (should-not emacsvox-table-reader-mode)))
 
+(ert-deftest emacsvox-table-ui-percent-values-are-literal ()
+  "Direct and filtered reviews display percent signs without formatting."
+  (emacsvox-table-ui-test--with-view
+      [["Name" "Rate"] ["Apple" "10% gain, 50%%"]]
+    (emacsvox-table-ui-next-row)
+    (emacsvox-table-ui-next-column)
+    (setq emacsvox-table-speak-row-filter '(1)
+          emacsvox-table-speak-column-filter '(1))
+    (cl-letf (((symbol-function 'message) #'format))
+      (dolist (command '(emacsvox-table-speak-row-filtered
+                         emacsvox-table-speak-column-filtered
+                         emacsvox-table-speak-current-element
+                         emacsvox-table-speak-column-header-and-element))
+        (should (string-search "10% gain, 50%%" (call-interactively command)))))))
+
 (ert-deftest emacsvox-table-ui-search-filters-and-sort-after-motion ()
   "Retained tools use the current cell after character motion and re-rendering."
   (emacsvox-table-ui-test--with-view
@@ -364,7 +379,8 @@
       (setq emacsvox-table-speak-row-filter '(0 "value" 1)
             emacsvox-table-speak-column-filter '(1 2))
       (cl-letf (((symbol-function 'message)
-                 (lambda (text &rest _) (setq filtered text))))
+                 (lambda (fmt &rest args)
+                   (setq filtered (apply #'format fmt args)))))
         (execute-kbd-macro "f")
         (should (string-match-p "Alice.*value.*1" filtered))
         (execute-kbd-macro "g")
