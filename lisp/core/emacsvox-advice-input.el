@@ -592,7 +592,7 @@ A name in another directory denotes a different file."
   (let* ((value (emacsvox--prepare-minibuffer-default))
          (text (emacsvox-aural-source-substring (point-min) (point-max))))
     (if (and value (not (string-empty-p value))
-             (not (emacsvox-aural--protected-input-p)))
+             (not (emacsvox-aural--concealed-input-p)))
         (cond
          ((string-blank-p (emacsvox-aural--feedback-copy value)) text)
          ((< (minibuffer-prompt-end) (point-max))

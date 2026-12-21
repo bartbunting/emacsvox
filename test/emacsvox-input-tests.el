@@ -2227,12 +2227,16 @@ Return the reader's result and the speech and stop events in order."
          (emacsvox-use-icons nil) (emacsvox-speak-messages nil)
          (queue (symbol-function 'tts--protocol-queue-text)))
     (unwind-protect
-        (dolist (case '(accept clear masked hidden))
+        (dolist (case '(accept clear masked hidden marked-input folded-input))
           (ert-info ((symbol-name case))
             (let ((value (pcase case
                            ('hidden (propertize "New" 'invisible t))
                            ('masked (propertize "New" 'secret t))
                            (_ "New")))
+                  (initial (pcase case
+                             ('marked-input (propertize "Old" 'secret t))
+                             ('folded-input (concat "O" (propertize "ld" 'invisible t)))
+                             (_ "Old")))
                   (minibuffer-history nil)
                   (emacsvox-aural-presentation-history nil)
                   (unread-command-events
@@ -2241,12 +2245,18 @@ Return the reader's result and the speech and stop events in order."
               (cl-letf (((symbol-function 'process-send-string) #'ignore)
                         ((symbol-function 'tts--protocol-queue-text)
                          (lambda (text) (push text packets) (funcall queue text))))
-                (setq result (read-string "Pick: " "Old" nil value))
+                (setq result (read-string "Pick: " initial nil value))
                 (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
               (should (equal result (if (eq case 'clear) "New" "Old")))
               (let ((wire (apply #'concat (nreverse packets))))
                 (pcase case
                   ('hidden (should (equal wire "Pick: Old")))
+                  ('folded-input (should (equal wire "Pick: O, default New")))
+                  ('marked-input
+                   (should (equal wire "Pick: Old, default New"))
+                   (let ((saved (prin1-to-string emacsvox-aural-presentation-history)))
+                     (should (string-search "New" saved))
+                     (should-not (string-search "Old" saved))))
                   ('masked
                    (should (equal wire "Pick: Old, default New"))
                    (should-not (string-search
