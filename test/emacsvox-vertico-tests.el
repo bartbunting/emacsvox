@@ -758,8 +758,7 @@
                   (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
                 (should (equal (buffer-name book) result))
                 (let ((wire (apply #'concat (nreverse packets))))
-                  (should-not (string-search "ebraPrivate" wire))
-                  (should (string-search "hidden password: Writer" wire)))
+                  (should (string-search "ZebraPrivate: Writer" wire)))
                 (should (cl-some
                          (lambda (entry)
                            (let* ((plan (emacsvox-aural-presentation-record-plan entry))
@@ -874,8 +873,9 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
                                                 (string-search expected spoken)))))
                   (if (eq style 'invisible) (should-not suffix) (should suffix)))))
           (let ((case-fold-search nil))
-            (dolist (trace (list spoken (prin1-to-string plans)))
-              (should-not (string-match-p "Start\\|DeltaSample\\|Field\\|Frost" trace)))))))))
+            (should (string-search "StartSample" spoken))
+            (should-not (string-match-p "Start\\|DeltaSample\\|Field\\|Frost"
+                                        (prin1-to-string plans)))))))))
 
 (ert-deftest emacsvox-vertico-graphical-confirm-once ()
   "Let Vertico validate the actual answer once and report only acceptance."
@@ -925,7 +925,7 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
    plans ""))
 
 (ert-deftest emacsvox-vertico-graphical-file-default ()
-  "Speak the file selected in either order and keep the suggested name masked."
+  "Read the selected file in either order and redact the suggested name in records."
   (skip-unless (display-graphic-p))
   (let* ((folder (file-name-as-directory (make-temp-file "vertico-file" t)))
          (default-directory folder)
@@ -956,11 +956,10 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
                                   default-directory path)))
                              nil t)))
                 (should (equal (expand-file-name value) (if private path other)))
-                (should (string-search "hidden password" spoken))
-                (should (string-suffix-p expected spoken))
+                (should (string-search name spoken))
+                (should (string-suffix-p (if private name expected) spoken))
                 (should (string-suffix-p
                          expected (emacsvox-test--vertico-event-text plans 'focus-entered)))
-                (should-not (string-search name spoken))
                 (should-not (string-search name (prin1-to-string plans)))))))
       (delete-file path)
       (delete-file other)
@@ -990,7 +989,8 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
                               (completing-read prompt '("Old" "New") nil nil
                                                initial nil default)))))
           (should (equal value answer))
-          (should (string-prefix-p expected spoken))
+          (should (string-prefix-p (if (eq style 'secret) "Pick: Old, default New" expected)
+                                   spoken))
           (should (equal (emacsvox-test--vertico-event-text plans 'focus-entered)
                          expected)))))))
 
@@ -1062,7 +1062,7 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
           (should (= 1 (cl-count "select-object" cues :test #'equal))))))))
 
 (ert-deftest emacsvox-vertico-graphical-repeat-protected-match ()
-  "A repeated private choice stays masked in queued text and feedback."
+  "Repeat the selected value live and keep every recorded reading redacted."
   (pcase-let ((`(,value ,spoken ,plans)
                (emacsvox-test--vertico-read
                 "a C-n RET"
@@ -1071,7 +1071,7 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
                   (overlay-put (make-overlay start (point-max) nil nil t) 'secret t))
                 t)))
     (should (equal value "StarSecret"))
-    (should-not (string-search "StarSecret" spoken))
+    (should (= 3 (1- (length (split-string spoken "StarSecret" nil)))))
     (should-not (string-search "StarSecret" (prin1-to-string plans)))
     (let ((readings (emacsvox-test--vertico-event-text plans 'focus-entered)))
       (should (= 3 (1- (length (split-string readings "hidden password" nil))))))))

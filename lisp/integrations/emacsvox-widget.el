@@ -101,6 +101,19 @@ Returns a string with appropriate personality."
 (declare-function emacsvox-speak--echo-result "emacsvox-speak-status"
                   (module text facts occasion &optional icon))
 
+(declare-function emacsvox--announce-new-message "emacsvox-advice-messages" (text))
+
+(defun emacsvox-widget--echo (text)
+  "Read TEXT live and keep marked words out of the generated notice."
+  (let ((notice (emacsvox-aural--replay-copy text)))
+    (if (equal notice text)
+        (emacsvox-speak--echo-result 'widget notice nil 'inspection)
+      (let ((emacsvox-speak-messages nil)) (message "%s" notice))
+      (when (and emacsvox-speak-messages (not inhibit-message))
+        (emacsvox-aural-call-with-submission
+         #'emacsvox--announce-new-message :arguments (list text)
+         :module 'widget :occasion 'inspection :lane 'notification)))))
+
 (defun emacsvox-widget-help ()
   "Speak help for widget under point."
   (interactive)
@@ -114,8 +127,8 @@ Returns a string with appropriate personality."
                 (format " %s " (widget-type w))))))
     (if (equal (string-trim text) (bound-and-true-p emacsvox-last-message))
         (let ((emacsvox-last-message nil))
-          (emacsvox-speak--echo-result 'widget text nil 'inspection))
-      (emacsvox-speak--echo-result 'widget text nil 'inspection))))
+          (emacsvox-widget--echo text))
+      (emacsvox-widget--echo text))))
 
 (defun emacsvox-widget-summarize-parent ()
   "Summarize parent of widget at point."
@@ -149,8 +162,8 @@ Returns a string with appropriate personality."
 (defun emacsvox-widget--field-text (widget)
   "Return the displayed value of WIDGET without its padding.
 The widget value reader removes text properties and can reconstruct
-a password from its mask.  Keep the display's voices and protect
-each marked word before copying anything to an echo area message."
+a password from its mask.  Keep visible values, voices and redaction
+marks for live speech.  Only a masked copy goes to the message log."
   (with-current-buffer (widget-field-buffer widget)
     (save-restriction
       (widen)
@@ -584,8 +597,9 @@ each marked word before copying anything to an echo area message."
   (when (ems-interactive-p 'widget-beginning-of-line)
     (let ((widget (widget-at (point))))
       (emacsvox-icon 'select-object)
-      (message "Moved to start of text field %s"
-               (emacsvox-widget--field-value widget)))))
+      (emacsvox-widget--echo
+       (format "Moved to start of text field %s"
+               (or (emacsvox-widget--field-value widget) ""))))))
 
 (advice-add
  'widget-beginning-of-line :after
@@ -610,7 +624,7 @@ each marked word before copying anything to an echo area message."
                          (= (point) end) (<= end (line-end-position)))
                 (let ((emacsvox-speak-messages nil))
                   (message "Moved to end of text field %s"
-                           (emacsvox-widget--field-value field))))
+                           (emacsvox-aural--replay-copy (emacsvox-widget--field-value field)))))
               (narrow-to-region (max (point-min) start)
                                 (max (point-min) (min (point-max) end)))))
           (emacsvox-speak--present-physical-line

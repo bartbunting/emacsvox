@@ -164,7 +164,7 @@
                              (list (list 0 (length prefix))))))))))))
 
 (ert-deftest emacsvox-speak-filters-omit-descriptions-only-for-skipped-masks ()
-  "An omitted column should not leave a password description behind."
+  "Keep the visible part of a marked word out of records when skipping columns."
   (require 'emacsvox-test-speech)
   (dolist (ranges '(((4 10)) ((4 7) (7 10)) ((6 8)) nil))
     (with-temp-buffer
@@ -173,11 +173,17 @@
       (setq-local emacsvox-speak-line-column-filter ranges)
       (let* ((out (emacsvox-test--command-output #'emacsvox-speak-line))
              (wire (car out)))
-        (should-not (string-search "Apples" (prin1-to-string out)))
+        (should-not (string-search "Apples" (prin1-to-string (cdr out))))
         (should (string-search "Red" wire))
         (should (string-search "Green" wire))
-        (should (= (if (or (not ranges) (equal ranges '((6 8)))) 1 0)
-                   (1- (length (split-string wire "hidden password")))))
+        (should-not (string-search "hidden password" wire))
+        (cond
+         ((null ranges) (should (string-search "Apples" wire)))
+         ((equal ranges '((6 8)))
+          (should (string-search "Ap" wire))
+          (should (string-search "es" wire))
+          (should-not (string-search "Apples" wire)))
+         (t (should-not (string-search "Ap" wire))))
         (should (get-text-property 5 'secret))))))
 
 (ert-deftest emacsvox-speak-filters-preserve-open-settings ()

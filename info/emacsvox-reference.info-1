@@ -5278,7 +5278,7 @@ adapters until their callers migrate to this service.
 
      When enabling logging, reuse the last configured file or default to
      ~/.emacsvox-aural-diagnostics.log.  With prefix argument CHOOSE-FILE, prompt
-     for the log file.  Diagnostic records include complete spoken text.
+     for the log file.  The log masks marked secrets but can include private text.
 
      (fn &optional CHOOSE-FILE)
 
@@ -5289,11 +5289,11 @@ adapters until their callers migrate to this service.
      File receiving opt-in aural submission diagnostics.
 
      When non-nil, Emacsvox appends one Lisp plist per line with command,
-     submission, dispatch-send, mixer-source observation, and terminal timing, plus
-     complete submitted text.  Dispatch records carry the native submission and
-     Omnivox dispatch IDs when available.  The log can therefore contain sensitive
-     material and is disabled by default.  Emacsvox creates the file with owner-only
-     permissions and tightens an existing file before appending to it.
+     submission, dispatch-send, mixer-source observation, and terminal timing.
+     The log masks words marked as secret.  Other speech text can include
+     private information.  Dispatch records include submission and Omnivox
+     dispatch IDs when available.  Logging is off by default.  Emacsvox
+     restricts file permissions to the owner before writing.
 
      Default Value:
 

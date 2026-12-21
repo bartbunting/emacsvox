@@ -108,7 +108,7 @@
           (should (= requests 1))
           (should (string-search "Red apple" heard))
           (should (string-search "Red apple" wire))
-          (should (string-search "hidden password" wire))
+          (should (string-search "Oranges" wire))
           (should-not (string-search "Mango" wire))
           (should-not (string-search "Mousse" wire))
           (should (= 1 (cl-count-if
@@ -118,7 +118,7 @@
                                (equal 0 (plist-get (emacsvox-aural-concrete-plan-facts plan)
                                                    :completion-index))))
                         plans)))
-          (dolist (part (list wire (prin1-to-string plans) history log))
+          (dolist (part (list (prin1-to-string plans) history log))
             (should-not (string-search "Oranges" part))))))))
 
 (provide 'emacsvox-popup-tests)

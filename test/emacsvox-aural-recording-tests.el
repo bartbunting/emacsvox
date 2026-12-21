@@ -115,6 +115,67 @@
         (should-not (string-match-p "independent callback" json))
         (should (eq (plist-get (emacsvox-recording-test--roundtrip) :status) 'matching))))))
 
+(ert-deftest emacsvox-aural-recording-redacts-visible-words-on-both-lanes ()
+  "A marked value reaches the voice but prevents exact reproduction."
+  (dolist (lane '(main notification))
+    (emacsvox-recording-test--isolated
+      (omnivox-native-runtime-test--with-speech
+        (let ((emacsvox-aural-presentation-history nil)
+              (text (concat "Start " (propertize "MangoSample" 'secret t) " end")))
+          (emacsvox-aural-record-next-delivery lane)
+          (if (eq lane 'notification) (tts-notify text) (tts-speak text))
+          (let* ((timeline (omnivox-choice-consumer-test--timeline (car writes)))
+                 (spoken (mapconcat (lambda (entry) (plist-get (plist-get entry :span) :text))
+                                    (plist-get timeline :spans)))
+                 (bundle (emacsvox-aural-recording--bundle))
+                 (json (emacsvox-aural-recording--json bundle))
+                 (history (prin1-to-string emacsvox-aural-presentation-history)))
+            (should (string-search "MangoSample" spoken))
+            (when (eq lane 'notification)
+              (should-not (string-search "MangoSample" emacsvox-last-message))
+              (with-current-buffer emacsvox-notifications-buffer
+                (should-not (string-search "MangoSample" (buffer-string)))))
+            (should (eq (gethash "complete" bundle) :false))
+            (should (equal (gethash "reason" bundle) "protected-text"))
+            (should (zerop (length (gethash "operations" bundle))))
+            (should-not (string-match-p "MangoSample" json))
+            (should-not (string-match-p "MangoSample" history))
+            (should (string-match-p "Start hidden password end" history))
+            (ert-with-temp-directory directory
+              (let ((file (expand-file-name "delivery.json" directory)))
+                (emacsvox-aural-export-recording file)
+                (with-temp-buffer
+                  (insert-file-contents file)
+                  (should-not (string-search "MangoSample" (buffer-string))))
+                (should (eq (plist-get (emacsvox-aural-reproduce-delivery file) :status)
+                            'incomplete))))))))))
+
+(ert-deftest emacsvox-aural-recording-redacts-rewritten-words-and-emoji ()
+  "Redact words even after changes to their length, spelling or explanation."
+  (dolist (case '(("Red " "MangoSample" "MangoSample" "Marmalade")
+                  ("Red " "Pear" "Red Pear" "Raspberry")
+                  ("Red " "\\" nil "backslash")
+                  ("Red " "🌊" nil "water wave")))
+    (pcase-let ((`(,prefix ,source ,key ,spoken) case))
+      (with-temp-buffer
+        (insert "Start " prefix (propertize source 'secret t) " end")
+        (let ((emacsvox-pronounce-table (make-hash-table :test #'equal))
+              (emacsvox-emoji-naming-enabled t)
+              (emacsvox-emoji-approved-sequences t)
+              (emacsvox-emoji-custom-names nil)
+              (tts-punctuation-mode 'all))
+          (when key (puthash key spoken emacsvox-pronounce-table))
+          (let ((out (emacsvox-test--command-output 'emacsvox-speak-line)))
+            (should (string-search spoken (car out)))
+            (dolist (part (cdr out))
+              (let ((saved (format "%S" part)))
+                (should-not (string-search spoken saved))
+                (unless (equal source "\\")
+                  (should-not (string-search source saved)))))
+            (dolist (part (cddr out))
+              (should (string-search "Start" part))
+              (should (string-search "end" part)))))))))
+
 (ert-deftest emacsvox-aural-recording-owns-input-and-strips-editor-properties ()
   (emacsvox-recording-test--isolated
     (omnivox-choice-consumer-test--with-speech

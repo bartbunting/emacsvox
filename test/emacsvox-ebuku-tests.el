@@ -106,7 +106,7 @@
                                  (car (emacsvox-test--command-output #'ebuku-search)))))))
 
 (ert-deftest emacsvox-ebuku-movement-reads-the-selected-title ()
-  "Use the title voice and omit protected text and stale selection cues."
+  "Read the title in its voice and keep marked words out of records."
   (emacsvox-test--with-ebuku
     (setq-local voice-lock-mode t)
     (save-excursion
@@ -120,9 +120,7 @@
       (should (string-search "/select-object." wire))
       (should (string-search "Blue" wire))
       (should (string-search "Jam" wire))
-      (should (string-search "hidden password" wire))
-      (dolist (text (list wire history diagnostics))
-        (should-not (string-search "Pear" text)))
+      (emacsvox-test--check-live-only (list wire plans history diagnostics) "Pear")
       (should (cl-some
                (lambda (run)
                  (and (string-search "Blue" (cadr run))
@@ -215,14 +213,14 @@
           (should (equal writes (unless decline (list value))))
           (should (equal kill-ring (append writes '("Older"))))
           (when word
-            (dolist (result (list wire history diagnostics))
+            (dolist (result (list history diagnostics))
               (should-not (string-search word result))))
           (if decline
               (should-not (string-search "Copied" wire))
             (when word
               (should (string-search "hidden password"
                                      (emacsvox-aural--feedback-copy (car kill-ring))))
-              (when (display-graphic-p) (should (string-search "hidden password" wire))))
+              (when (display-graphic-p) (should (string-search word wire))))
             (when (and (display-graphic-p) (equal key "T"))
               (should (string-search "Blue" wire))
               (should (string-search "Jam" wire)))))))))

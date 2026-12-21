@@ -1231,10 +1231,14 @@
           (should (string-prefix-p (concat "Right window " name) (pop speech)))
           (setq-local header-line-format (concat "Review " (propertize "Private" 'secret t)))
           (call-interactively #'other-window)
-          (should (equal speech (list (concat "Left window " name " Review hidden password"))))
+          (should (equal speech (list (concat "Left window " name " Review Private"))))
+          (should (equal (emacsvox-aural--replay-copy (car speech))
+                         (concat "Left window " name " Review hidden password")))
           (setq speech nil)
           (funcall-interactively #'switch-to-buffer (current-buffer))
-          (should (equal speech (list (concat name " Review hidden password")))))))))
+          (should (equal speech (list (concat name " Review Private"))))
+          (should (equal (emacsvox-aural--replay-copy (car speech))
+                         (concat name " Review hidden password"))))))))
 
 (ert-deftest emacsvox-core-window-deletion-follows-the-actual-layout ()
   "Keep protected windows and announce only the windows actually deleted."
@@ -1471,7 +1475,7 @@
       (when (buffer-live-p other) (kill-buffer other)))))
 
 (ert-deftest emacsvox-core-graphical-display-buffer-verifies-window ()
-  "Report a displayed buffer once, with a safe label and a surviving cue."
+  "Report a displayed buffer once, with its visible label and a surviving cue."
   (skip-unless (display-graphic-p))
   (let* ((origin (generate-new-buffer "Window origin"))
          (target (generate-new-buffer "PrivateWindow: Reader"))
@@ -1524,7 +1528,7 @@
                   (should-not (eq result (selected-window)))
                   (should (string-match "open-object" wire))
                   (should-not (string-match-p "open-object\\|^s$" wire (match-end 0)))
-                  (should (string-match "Displayed hidden password" wire (match-end 0)))
+                  (should (string-match "Displayed PrivateWindow" wire (match-end 0)))
                   (should-not (string-search "Displayed" wire (match-end 0)))
                   (should (string-match "Reader" wire (match-end 0)))
                   (let* ((entry (car plans))
@@ -1534,9 +1538,10 @@
                     (should (eq (plist-get context :occasion) 'state-change))
                     (should (eq (plist-get facts :role) 'buffer-entry))
                     (should (memq 'read-only (plist-get facts :states)))))
-                (should-not (string-search "PrivateWindow" wire))
-                (should-not (string-search "PrivateWindow"
-                                           (prin1-to-string emacsvox-aural-presentation-history)))))))
+                (should-not
+                 (string-search "PrivateWindow"
+                                (prin1-to-string
+                                 (list plans emacsvox-aural-presentation-history))))))))
       (delete-process tts-speaker-process)
       (kill-buffer origin)
       (kill-buffer target))))

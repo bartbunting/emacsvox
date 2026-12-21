@@ -829,7 +829,7 @@ STEP gives the direction, or nil for a direct return to the heading."
   ;; Expand password masks before a string of stars can become emphasis.
   (emacsvox-markdown--table-plain-text
    (emacsvox-aural--describe-passwords
-    (emacsvox-aural-source-substring start end))))
+    (emacsvox-aural-source-substring start end) t)))
 
 (defun emacsvox-markdown--link-target (link label-start)
   "Read the source destination of an unlabeled LINK with optional LABEL-START."
@@ -1015,7 +1015,7 @@ change in the list must leave the source document alone."
 (defun emacsvox-markdown--label-source (start end)
   "Keep the spelling and speech mask for a label from START to END.
 The speech copy can already contain stars in place of protected letters."
-  (cons (buffer-substring start end) (emacsvox-aural-source-substring start end)))
+  (cons (buffer-substring start end) (emacsvox-aural--source-masks start end)))
 
 (defun emacsvox-markdown--restore-label (start source)
   "Restore explicit voices and masks on a copy of SOURCE at START.
@@ -1328,7 +1328,7 @@ A custom handler can follow the section without calling this function."
       ;; A custom handler can work in a buffer it never displays.
       (with-current-buffer (window-buffer)
         (let ((name (unless (eq source (current-buffer))
-                      (emacsvox-aural--feedback-buffer-name))))
+                      (emacsvox-aural--spoken-buffer-name))))
           (cond
            ((eq emacsvox-markdown--following-link 'section-skipped)
             (emacsvox-markdown--submit-text
@@ -1365,7 +1365,7 @@ A custom handler can follow the section without calling this function."
   "Read the first reference BUTTON and its line number as one destination."
   (let ((line (emacsvox-aural--feedback-copy
                (emacsvox-aural-source-substring (line-beginning-position)
-                                                (line-end-position)))))
+                                                (line-end-position)) t)))
     ;; The movement cue already identifies the selected button.
     (remove-text-properties 0 (length line) '(auditory-icon nil) line)
     (put-text-property 0 (length line) emacsvox-aural-object-property
@@ -1657,7 +1657,7 @@ ADDED distinguishes a new checkbox from a change to an existing one."
               (remove-text-properties 0 (length label) '(auditory-icon nil) label)))
           (when (and emacsvox-markdown-reading-mode (not (emacsvox-markdown--code-at-point)))
             (setq item (emacsvox-markdown--table-plain-text
-                        (emacsvox-aural--describe-passwords item))))
+                        (emacsvox-aural--describe-passwords item t))))
           (emacsvox-markdown--submit-text
            (string-trim-right (concat label " " item)) facts 'state-change nil '(button)))))))
 

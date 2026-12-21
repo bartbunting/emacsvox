@@ -305,7 +305,7 @@ If ECHOED is non-nil, Proced already displayed TEXT."
              (not (and ems--message-filter (string-match-p ems--message-filter text))))
         (tts-with-punctuations 'all
           (apply #'emacsvox-aural-submit text options))
-        (setq emacsvox-last-message text))
+        (setq emacsvox-last-message (emacsvox-aural--replay-copy text)))
        (cue (apply #'emacsvox-aural-submit-actions options))))))
 
 (defun emacsvox-proced--cached-label (pid)

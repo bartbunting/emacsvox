@@ -186,10 +186,8 @@
   (should-not (invisible-p (point)))
   (let ((out (emacsvox-test--command-output 'emacsvox-speak-line)))
     (should (string-search "Apple" (car out)))
-    (should (string-search "hidden password" (car out)))
+    (emacsvox-test--check-live-only out "Pear")
     (should-not (string-search "Jam" (car out)))
-    (dolist (part (cons (car out) (cddr out)))
-      (should-not (string-search "Pear" part)))
     (should (eq 'voice-animate (get-text-property (point) 'personality)))))
 
 (defun emacsvox-bibtex-test--paste (out)
@@ -197,14 +195,12 @@
   (should (string-search "/yank-object." (car out)))
   (should (string-search "title" (car out)))
   (should (string-search "Apple" (car out)))
-  (should (string-search "hidden password" (car out)))
+  (emacsvox-test--check-live-only out "Pear")
   (should-not (string-match-p "Orange\\|Jam\\|OtherClipboard" (car out)))
-  (dolist (part (cons (car out) (cddr out)))
-    (should-not (string-search "Pear" part)))
   (should (= 1 (length (nth 1 out)))))
 
 (ert-deftest emacsvox-bibtex-history-names-and-empty-entries ()
-  "Keep private parts of the name out of speech and skip empty transfers."
+  "Read visible names, redact them from records and skip empty transfers."
   (require 'emacsvox-test-speech)
   (dolist (command '(bibtex-copy-entry-as-kill bibtex-kill-entry
                      bibtex-copy-field-as-kill bibtex-kill-field))
@@ -217,9 +213,7 @@
           (search-forward name)
           (overlay-put (make-overlay (match-beginning 0) (- (point) 2)) 'secret t))
         (let ((out (emacsvox-test--command-output command)))
-          (should (string-search "hidden password" (car out)))
-          (dolist (part (cons (car out) (cddr out)))
-            (should-not (string-search name part)))))))
+          (emacsvox-test--check-live-only out name)))))
   (with-temp-buffer
     (bibtex-mode)
     (setq-local bibtex-entry-kill-ring nil bibtex-entry-kill-ring-yank-pointer nil
@@ -325,10 +319,8 @@ Batch Emacs has no echo area.  Also check the original message in a frame."
                     'voice-animate))
         (dolist (out readings)
           (should (string-search "Apple" (car out)))
-          (should (string-search "hidden password" (car out)))
-          (should-not (string-search "Jam" (car out)))
-          (dolist (part (cons (car out) (cddr out)))
-            (should-not (string-search (cadr item) part))))))))
+          (emacsvox-test--check-live-only out (cadr item))
+          (should-not (string-search "Jam" (car out))))))))
 
 (ert-deftest emacsvox-bibtex-copy-url-retains-the-chosen-address ()
   "The prefix copy puts the usable URL on the ring with a partial mask."
@@ -345,9 +337,8 @@ Batch Emacs has no echo area.  Also check the original message in a frame."
            (readings (emacsvox-bibtex-test--summary-readings '(4))))
       (should (equal "https://example.invalid/South/Cider" (car kill-ring)))
       (dolist (out readings)
-        (should (string-search "hidden password" (car out)))
-        (should (string-search "Cider" (car out)))
-        (should-not (string-search "South" (car out))))
+        (emacsvox-test--check-live-only out "South")
+        (should (string-search "Cider" (car out))))
       (should (get-text-property 24 'emacsvox-aural--password-source (car kill-ring))))))
 
 (ert-deftest emacsvox-bibtex-read-only-cut-keeps-the-saved-entry-protected ()
@@ -402,9 +393,7 @@ Batch Emacs has no echo area.  Also check the original message in a frame."
               (should (string-search "Apple" (car out)))
               (should (= 1 (length (nth 1 out)))))
             (should (string-search (nth 2 case) (car out)))
-            (should (string-search "hidden password" (car out)))
-            (dolist (part (cons (car out) (cddr out)))
-              (should-not (string-search (nth 1 case) part)))))))))
+            (emacsvox-test--check-live-only out (nth 1 case))))))))
 
 (provide 'emacsvox-bibtex-tests)
 ;;; emacsvox-bibtex-tests.el ends here

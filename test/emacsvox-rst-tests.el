@@ -127,10 +127,8 @@
           (should (string-match-p words wire))
           (should (= (if success 1 0) (1- (length (split-string wire "/section\\.")))))
           (when (= line 6)
-            (should (string-search "hidden password" wire))
-            (should-not (string-search "Mango" wire))
-            (dolist (part (list wire (nth 2 out) (nth 3 out)))
-              (should-not (string-search "Pearl" part)))))))))
+            (emacsvox-test--check-live-only out "Pearl")
+            (should-not (string-search "Mango" wire))))))))
 
 (ert-deftest emacsvox-rst-list-conversion-reports-edits-only ()
   "Count a changed list once, even when RST rewrites several items."
@@ -196,9 +194,7 @@
                         (when header-line-format (should (string-search "Fruit Notes" wire))))
                     (should (looking-at "Market"))
                     (should (= 1 (1- (length (split-string wire "Market")))))
-                    (should (string-search "hidden password" wire))
-                    (dolist (part (list wire (nth 2 out) (nth 3 out)))
-                      (should-not (string-search "Pearl" part)))))))
+                    (emacsvox-test--check-live-only out "Pearl")))))
           (when (get-buffer rst-toc-buffer-name)
             (kill-buffer rst-toc-buffer-name)))))))
 
@@ -250,10 +246,8 @@
                                             (emacsvox-aural-concrete-plan-content plan))))
                       (dolist (out (if (eq command 'rst-toc) (list review) (list entry review)))
                         (should (string-search "Market" (car out)))
-                        (should (string-search "hidden password" (car out)))
-                        (should-not (string-search "Mango" (car out)))
-                        (dolist (part (list (car out) (nth 2 out) (nth 3 out)))
-                          (should-not (string-search "Pearl" part)))))))
+                        (emacsvox-test--check-live-only out "Pearl")
+                        (should-not (string-search "Mango" (car out)))))))
               (when (get-buffer rst-toc-buffer-name)
                 (kill-buffer rst-toc-buffer-name)))))))))
 

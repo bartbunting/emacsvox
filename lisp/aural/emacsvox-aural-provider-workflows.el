@@ -1934,7 +1934,7 @@ supply the name.  Keep the change separate from the new row's state."
                  ('unmark "Unmarked") (_ "Marked"))
                (cond ((not target) (format " %d buffers" (length buffers)))
                      ((eq target destination) "")
-                     (t (concat " " (emacsvox-aural--feedback-buffer-name target)))))
+                     (t (concat " " (emacsvox-aural--spoken-buffer-name target)))))
        'emacsvox-aural-object 'buffer-mark
        'emacsvox-aural-occasion 'state-change
        'emacsvox-aural-facts (if target (emacsvox-aural--buffer-entry-facts target)

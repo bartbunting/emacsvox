@@ -1424,7 +1424,7 @@ Org's echo-area version drops source properties and truncates at the frame edge.
                        "\\[[0-9]+%\\]\\|\\[[0-9]+/[0-9]+\\]" "" heading)))
                     parents))))
         (emacsvox-aural--feedback-copy
-         (org-format-outline-path parents most-positive-fixnum name ", "))))))
+         (org-format-outline-path parents most-positive-fixnum name ", ") t)))))
 
 (defun emacsvox-org--agenda-row (moved &optional cue outline)
   "Read the current row with its identity.  A real move can add CUE and OUTLINE."
@@ -3538,7 +3538,7 @@ while Org owns the single `open-object' cue confirming the transition."
         (widen)
         (goto-char marker)
         (let ((parent (and (org-up-heading-safe) (emacsvox-org--line-content)))
-              (file (emacsvox-aural--feedback-buffer-name)))
+              (file (emacsvox-aural--spoken-buffer-name)))
           (cond
            ((or (not parent) (string-blank-p parent)) file)
            ((eq source (current-buffer)) parent)

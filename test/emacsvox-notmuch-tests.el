@@ -334,7 +334,7 @@ Return the beginning of the inserted row."
                         (should-not (string-search "/close-object." wire (1+ icon)))
                         (should-not (string-search "Fruit" wire (1+ name))))
                       (should (string-search "Apples" wire))
-                      (should-not (string-match-p "Private" (concat wire history log))))))
+                      (emacsvox-test--check-live-only (list wire plans history log) "Private"))))
               (when (buffer-live-p source) (kill-buffer source)))))))))
 
 (ert-deftest emacsvox-notmuch-tree-quit-preview-reads-the-selection ()
@@ -3756,7 +3756,8 @@ Return the beginning of the inserted row."
                   (should (eq tree (current-buffer)))
                   (should (eq tree (window-buffer)))
                   (should (string-search "/scroll." wire))
-                  (should-not (string-match-p "Folded\\|Masked" (concat wire history log)))
+                  (should-not (string-match-p "Folded" (concat wire history log)))
+                  (emacsvox-test--check-live-only (list wire plans history log) "Masked")
                   (should (eq 'scroll (plist-get facts :mail-action-kind)))
                   (should (eq 'tree (plist-get facts :mail-view-kind)))
                   (should (string-search ":mail-view-kind tree" history))
@@ -5056,7 +5057,9 @@ Return the beginning of the inserted row."
             (should (= (length plans) 1))
             (should (string-match-p "Undo.*Remove flagged.*Add inbox"
                                     (replace-regexp-in-string "\n" " " wire)))
-            (should-not (string-match-p "private-" (concat wire history log)))
+            (should (string-search "private-tag" wire))
+            (should-not (string-search "private-id" wire))
+            (should-not (string-match-p "private-" (concat history log (prin1-to-string plans))))
             (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
                         'notmuch))
             (should (eq (plist-get facts :mail-action-kind) 'tag-undo))
@@ -6718,7 +6721,7 @@ Return the beginning of the inserted row."
                 (should (eq (plist-get facts :message-part-kind) 'page))))))))))
 
 (ert-deftest emacsvox-notmuch-hello-search-respects-field-protection ()
-  "Tab in either direction reads an query and only masks protected words."
+  "Read a visible query on Tab and keep marked words out of records."
   (save-window-excursion
     (dolist (kind '(widget overlay text whole ordinary))
       (ert-info ((format "Query type %s" kind))
@@ -6727,10 +6730,12 @@ Return the beginning of the inserted row."
           (notmuch-hello-mode)
           (let* ((inhibit-read-only t)
                  (query "Red SampleQuery Jam")
+                 (visible (if (eq kind 'widget) "hidden value" query))
                  (expected (pcase kind
                              ('ordinary query)
-                             ((or 'widget 'whole) "hidden value")
-                             (_ "Red hidden value Jam")))
+                             ('widget "hidden value")
+                             ('whole "hidden password")
+                             (_ "Red hidden password Jam")))
                  (tts-speaker-process (make-pipe-process :name "hello" :noquery t))
                  (tts-notify-process tts-speaker-process)
                  (tts-quiet nil) (tts-program "log-null") (emacsvox-use-icons nil)
@@ -6765,7 +6770,7 @@ Return the beginning of the inserted row."
                         (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
                         (should (equal (apply #'concat (nreverse packets))
                                        (if (eq (widget-at (point)) field)
-                                           (concat "Search field, " expected)
+                                           (concat "Search field, " visible)
                                          "Review, 2 messages")))))
                     (should (eq (widget-at (point)) field))
                     (should (equal (widget-value field) query)))

@@ -86,15 +86,6 @@ highest-ranked corrections and announces the total."
       (setq key (1+ key)))
     (nreverse keys)))
 
-(defun emacsvox-ispell--private-p (start end)
-  "Check whether any part of the spelling from START to END is marked private."
-  (let (private)
-    (while (and (< start end) (not private))
-      (setq private (or (get-char-property start 'secret)
-                        (emacsvox-aural--password-at-p start))
-            start (next-char-property-change start end)))
-    private))
-
 (defvar emacsvox-ispell--correction nil
   "Source buffer and pending edit during a spelling check.")
 
@@ -125,9 +116,9 @@ highest-ranked corrections and announces the total."
 (defvar emacsvox-flyspell-use-tone)
 (defvar emacsvox-flyspell-use-earcon)
 
-(defun emacsvox-ispell--protected-copy (word)
-  "Keep WORD usable in choices and editable prompts without reading it."
-  (propertize word 'emacsvox-aural--password-source 'hidden))
+(defun emacsvox-ispell--protect (word kind)
+  "Keep WORD out of records according to KIND, including in editable prompts."
+  (if kind (propertize word 'emacsvox-aural--password-source kind) word))
 
 (defun emacsvox--advice-ispell-command-loop-before
     (choices _guess _word start end)
@@ -137,7 +128,7 @@ highest-ranked corrections and announces the total."
   (let* ((voice-lock-mode t)
          (emacsvox-flyspell-use-tone nil)
          (emacsvox-flyspell-use-earcon nil)
-         (private (emacsvox-ispell--private-p start end))
+         (private (emacsvox-aural--word-protection start end))
          (total (length choices))
          (limit (min total (max 0 emacsvox-ispell-max-choices)))
          (keys (emacsvox-ispell--choice-keys limit))
@@ -158,9 +149,7 @@ highest-ranked corrections and announces the total."
                        for from = (point) do
                        (insert (propertize (single-key-description key)
                                            'personality 'voice-smoothen)
-                               " " (if private
-                                       (emacsvox-ispell--protected-copy choice)
-                                     choice))
+                               " " (emacsvox-ispell--protect choice private))
                        (when completion
                          (add-text-properties from (point) (emacsvox-ispell--candidate index)))
                        (insert "\n")))
@@ -294,12 +283,12 @@ the word.  Pass REFRESH through to ORIGINAL on colour displays."
 
 (defun emacsvox-ispell--choose (original choices guess word start end)
   "Call ORIGINAL with CHOICES, GUESS and WORD for START through END."
-  (let* ((private (emacsvox-ispell--private-p start end))
+  (let* ((private (emacsvox-aural--word-protection start end))
          (voice (emacsvox--correction-voice start end))
-         (options (if private (mapcar #'emacsvox-ispell--protected-copy choices) choices))
-         (initial (if private (emacsvox-ispell--protected-copy word) word))
-         (result (funcall original options
-                          (if private (mapcar #'emacsvox-ispell--protected-copy guess) guess)
+         (protect (lambda (item) (emacsvox-ispell--protect item private)))
+         (options (if private (mapcar protect choices) choices))
+         (initial (funcall protect word))
+         (result (funcall original options (if private (mapcar protect guess) guess)
                           initial start end))
          (value (if (consp result) (car result) result))
          (index (and private (cl-position value options :test #'eq)))
@@ -385,8 +374,7 @@ waits for a correction key, but its visual prompt remains available."
                (changed (not (equal before (buffer-substring-no-properties start end))))
                (word (unless (or muted (emacsvox-ispell--silent-p start end t)
                                  (emacsvox--insertion-invisible-p start end))
-                       (emacsvox-aural--describe-passwords
-                        (emacsvox-aural-source-substring start end)))))
+                       (emacsvox-aural-source-substring start end))))
     (setq emacsvox-ispell--outcome (if changed 'corrected 'kept))
     (cond
      ((not changed) (if word (concat "Kept " word) "Kept"))
@@ -412,7 +400,7 @@ waits for a correction key, but its visual prompt remains available."
             (name (buffer-name buffer))
             ((string-suffix-p name result)))
       (concat (substring result 0 (- (length name)))
-              (emacsvox-aural--feedback-buffer-name buffer))
+              (emacsvox-aural--spoken-buffer-name buffer))
     result))
 
 (defun emacsvox--ispell-call-with-completion-feedback
@@ -557,15 +545,15 @@ With VOICE-ONLY, leave visibility to the reader of the resulting text."
             (let ((start (- (point) (length word))))
               (when (and (eq source (current-buffer)) (>= start (point-min))
                          (equal word (buffer-substring-no-properties start (point))))
-                (setq private (or private (emacsvox-ispell--private-p start (point))))
-                (unless private
-                  (setq emacsvox-ispell--silent-word
-                        (or emacsvox-ispell--silent-word
-                            (emacsvox-ispell--silent-p start (point))))))
-              (if (and private (eq source (current-buffer)))
-                  (emacsvox-aural--describe-passwords
-                   (emacsvox-ispell--protected-copy word))
-                (funcall formatter word))))))
+                (setq private (or (emacsvox-aural--word-protection start (point)) private)
+                      emacsvox-ispell--silent-word
+                      (or emacsvox-ispell--silent-word
+                          (emacsvox-ispell--silent-p start (point)))))
+              (cond
+               ((or (not private) (not (eq source (current-buffer))))
+                (funcall formatter word))
+               ((eq private 'concealed-text) "hidden text")
+               (t (emacsvox-ispell--protect (funcall formatter word) private)))))))
     (emacsvox--ispell-call-with-completion-feedback
      'ispell-word original arguments)))
 

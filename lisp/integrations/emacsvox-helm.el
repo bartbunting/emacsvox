@@ -83,7 +83,7 @@ covers a whole label, including its continuation lines."
               (start (overlay-start overlay))
               (end (1- (overlay-end overlay)))
               ((< start end)))
-    (let* ((label (emacsvox-aural--feedback-copy (emacsvox-aural-source-substring start end)))
+    (let* ((label (emacsvox-aural--feedback-copy (emacsvox-aural-source-substring start end) t))
            (position (emacsvox-helm--position start))
            (index (car position))
            (content

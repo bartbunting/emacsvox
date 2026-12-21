@@ -72,7 +72,7 @@ and abandons pending display work when another key is waiting."
    (nth 2 result)))
 
 (ert-deftest emacsvox-icomplete-graphical-buffer-question ()
-  "Keep the real name selectable and the title mask on all three questions."
+  "Read the displayed name and redact it on all three question paths."
   (let ((book (generate-new-buffer "Caramel Draft")))
     (unwind-protect
         (progn
@@ -88,7 +88,8 @@ and abandons pending display work when another key is waiting."
               (should (string-search "Kill buffer" (cadr result)))
               (should (string-search "Draft?" (cadr result)))
               (should-not (string-search "Buffer still open" (cadr result)))
-              (should-not (string-search "Caramel" (prin1-to-string (cdr result)))))))
+              (should (string-search "Caramel" (emacsvox-test--icomplete-words result)))
+              (should-not (string-search "Caramel" (prin1-to-string (cddr result)))))))
       (kill-buffer book))))
 
 (ert-deftest emacsvox-icomplete-graphical-buffer-removal ()
@@ -110,9 +111,9 @@ and abandons pending display work when another key is waiting."
                                   (plist-get (emacsvox-aural-concrete-plan-facts item) :events)))
                           (emacsvox-test--icomplete-plans result))))
               (should (eq (buffer-live-p book) refuse))
-              (should (string-search (if refuse "Buffer still open" "Closed hidden password Draft")
+              (should (string-search (if refuse "Buffer still open" "Closed Caramel Draft")
                                      (cadr result)))
-              (should-not (string-search "Caramel" (prin1-to-string (cdr result))))
+              (should-not (string-search "Caramel" (prin1-to-string (cddr result))))
               (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
                           'fido))
               (should (equal (mapcar #'emacsvox-aural-concrete-action-cue
@@ -244,7 +245,7 @@ and abandons pending display work when another key is waiting."
                (emacsvox-test--icomplete-plans result))))))
 
 (ert-deftest emacsvox-icomplete-graphical-visibility ()
-  "Use the visible list independently of a fold and keep explicit secrets masked."
+  "Read the visible list, respect muting and redact marked words from records."
   (dolist (kind '(fold secret mute))
     (let* ((name (pcase kind
                    ('secret (propertize "Caramel" 'secret t))
@@ -261,11 +262,11 @@ and abandons pending display work when another key is waiting."
                         (overlay-put (make-overlay (minibuffer-prompt-end) (point-max))
                                      'invisible t))))))
       (should (equal (car result) "Caramel"))
-      (if (eq kind 'fold)
-          (should (string-search "Caramel" (emacsvox-test--icomplete-words result)))
-        (should-not (string-search "Caramel" (emacsvox-test--icomplete-words result)))
-        (when (eq kind 'secret)
-          (should-not (string-search "Caramel" (prin1-to-string (cdr result)))))))))
+      (if (eq kind 'mute)
+          (should-not (string-search "Caramel" (emacsvox-test--icomplete-words result)))
+        (should (string-search "Caramel" (emacsvox-test--icomplete-words result))))
+      (when (eq kind 'secret)
+        (should-not (string-search "Caramel" (prin1-to-string (cddr result))))))))
 
 (defun emacsvox-test--icomplete-exit (result &optional index)
   "Verify a single completion cue at INDEX or an ordinary close in RESULT."
@@ -364,7 +365,7 @@ and abandons pending display work when another key is waiting."
       (should-not (string-search "/complete." (cadr result))))))
 
 (ert-deftest emacsvox-icomplete-graphical-inserted-visibility ()
-  "Follow the inserted text, keeping a marked span out of review and diagnostics."
+  "Read the inserted text and keep a marked span out of retained feedback."
   (dolist (keys '("TAB M-j" "C-M-i M-j"))
     (let* ((name (concat "Pale" (propertize "Caramel" 'secret t)))
            (result (emacsvox-test--icomplete
@@ -372,8 +373,8 @@ and abandons pending display work when another key is waiting."
                            (completing-read "Choose: " (list name) nil nil "Pal"
                                             'emacsvox-test--icomplete-history)))))
       (should (equal (car result) name))
-      (should (string-suffix-p "Palehiddenpassword" (emacsvox-test--icomplete-words result)))
-      (should-not (string-search "Caramel" (prin1-to-string (cdr result)))))
+      (should (string-suffix-p "PaleCaramel" (emacsvox-test--icomplete-words result)))
+      (should-not (string-search "Caramel" (prin1-to-string (cddr result)))))
     (dolist (kind '(text overlay advancing))
       (let* (folded
              (result
@@ -459,7 +460,8 @@ and abandons pending display work when another key is waiting."
                           "RET" (lambda () (read-file-name (format-prompt "Save" name) dir file)))))
             (should (equal file (car result)))
             (should (= 2 (length (split-string (emacsvox-test--icomplete-words result)
-                                               "hiddenpassword")))))
+                                               "Caramel"))))
+            (should-not (string-search "Caramel" (prin1-to-string (cddr result)))))
           (dolist (insert-default-directory '(t nil))
             (dolist (marked-prompt '(t nil))
               (let* ((prompt (if marked-prompt (format-prompt "Save" name) "Save: "))
@@ -469,9 +471,8 @@ and abandons pending display work when another key is waiting."
                               (lambda () (read-file-name prompt dir path))))
                      (words (emacsvox-test--icomplete-words result)))
                 (should (equal (expand-file-name (car result) dir) file))
-                (should (string-search "hiddenpassword.txt" words))
-                (should-not (string-search "Caramel" words))
-                (should-not (string-search "Caramel" (prin1-to-string (cdr result)))))))
+                (should (string-search "Caramel.txt" words))
+                (should-not (string-search "Caramel" (prin1-to-string (cddr result)))))))
           (let* ((insert-default-directory t)
                  (result (emacsvox-test--icomplete
                           "K RET C a C-M-i RET"
@@ -484,7 +485,7 @@ and abandons pending display work when another key is waiting."
       (delete-directory dir))))
 
 (ert-deftest emacsvox-icomplete-graphical-directory-question ()
-  "Protect the marked directory in the question and keep the file identifiable."
+  "Speak the full file in Fido's question and redact the marked directory in records."
   (let* ((root (make-temp-file "fido" t))
          (dir (file-name-as-directory (expand-file-name "ApricotGarden" root)))
          (file (expand-file-name "Plum.txt" dir))
@@ -493,24 +494,27 @@ and abandons pending display work when another key is waiting."
         (progn
           (make-directory dir)
           (write-region "Plum" nil file nil 'quiet)
-          (dolist (style '(property overlay))
-            (let* ((result
-                    (emacsvox-test--icomplete
-                     '(?P "C-k n o RET" "M-j")
-                     (lambda () (read-file-name "File: " dir)) nil
-                     (lambda ()
-                       (save-excursion
-                         (goto-char (minibuffer-prompt-end))
-                         (search-forward "ApricotGarden")
-                         (if (eq style 'property)
-                             (put-text-property (match-beginning 0) (point) 'secret t)
-                           (overlay-put (make-overlay (match-beginning 0) (point))
-                                        'secret t))))))
-                   (words (emacsvox-test--icomplete-words result)))
-              (should (equal (car result) (concat dir "P")))
-              (should (file-exists-p file))
-              (should (string-match-p "Deletefile.*hiddenpassword/Plum.txt" words))
-              (should-not (string-search "ApricotGarden" (prin1-to-string (cdr result)))))))
+          (dolist (kind '(long short key))
+            (dolist (style '(property overlay))
+              (let* ((use-short-answers (not (eq kind 'long)))
+                     (y-or-n-p-use-read-key (eq kind 'key))
+                     (result
+                      (emacsvox-test--icomplete
+                       (list ?P (if use-short-answers "C-k n" "C-k n o RET") "M-j")
+                       (lambda () (read-file-name "File: " dir)) nil
+                       (lambda ()
+                         (save-excursion
+                           (goto-char (minibuffer-prompt-end))
+                           (search-forward "ApricotGarden")
+                           (if (eq style 'property)
+                               (put-text-property (match-beginning 0) (point) 'secret t)
+                             (overlay-put (make-overlay (match-beginning 0) (point))
+                                          'secret t))))))
+                     (words (emacsvox-test--icomplete-words result)))
+                (should (equal (car result) (concat dir "P")))
+                (should (file-exists-p file))
+                (should (string-match-p "Deletefile.*ApricotGarden/Plum.txt" words))
+                (should-not (string-search "ApricotGarden" (prin1-to-string (cddr result))))))))
       (when (file-exists-p file) (delete-file file))
       (when (file-directory-p dir) (delete-directory dir))
       (delete-directory root))))

@@ -84,7 +84,7 @@
                         (equal name (buffer-substring-no-properties from to))
                         (equal name (buffer-substring-no-properties (+ close 2) end)))))
         (emacsvox--restore-inserted-masks
-         (+ close 2) (emacsvox-aural-source-substring from to))
+         (+ close 2) (emacsvox-aural--source-masks from to))
         (emacsvox--restore-inserted-voices
          (+ close 2) end (buffer-substring from to))))))
 

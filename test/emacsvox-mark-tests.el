@@ -180,7 +180,8 @@
                   (mark-whole-buffer "one\ntwo" nil "Marked buffer containing 2 lines")
                   (mark-whole-buffer "one\ntwo" nil "Marked 1 line in the narrowed buffer" narrow)
                   (mark-defun "(defvar sample t)\n" nil "Marked definition containing 1 line")
-                  (mark-sexp "examplepass" nil "Marked text includes hidden content" private)
+                  (mark-sexp "examplepass" nil "Marked S expression containing 11 characters" private)
+                  (mark-sexp "examplepass" nil "Marked text includes hidden content" folded)
                   (mark-sexp "a" nil "Marked S expression containing 1 character")
                   (mark-sexp "(a\n b)" -1 "Marked S expression spanning 2 lines")
                   (mark-end-of-sentence "Sentence." nil "Marked sentence containing 9 characters")
@@ -196,6 +197,7 @@
         (let ((emacs-lisp-mode-hook nil)) (emacs-lisp-mode))
         (insert source)
         (when (eq kind 'private) (overlay-put (make-overlay 3 8) 'secret t))
+        (when (eq kind 'folded) (overlay-put (make-overlay 3 8) 'invisible t))
         (when (eq kind 'narrow) (narrow-to-region 5 8))
         (let ((this-command command) (current-prefix-arg prefix)
               (global-mark-ring nil) (last-command nil) (mark-ring nil)
@@ -275,6 +277,20 @@
                              "Word First folded Last marked"
                            "Word First  Last marked"))))))))
 
+(ert-deftest emacsvox-mark-word-carries-visible-marks ()
+  "The selected word is visible on marking and private in replay."
+  (require 'emacsvox-test-speech)
+  (skip-unless (display-graphic-p))
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "RedPearJam")
+      (overlay-put (make-overlay 4 8) 'secret t)
+      (goto-char 1)
+      (let ((last-command nil) (emacsvox-last-message nil) (emacsvox-speak-messages t))
+        (emacsvox-test--check-live-only (emacsvox-test--command-output 'mark-word) "Pear")
+        (should (string-match-p "Red.*hidden password.*Jam" emacsvox-last-message))))))
+
 (ert-deftest emacsvox-mark-word-distinguishes-hidden-and-empty-selections ()
   "An empty mark should not sound like a successfully marked hidden word."
   (dolist (position '(1 6))
@@ -328,8 +344,8 @@
         (delete-process tts-speaker-process)
         (delete-process tts-notify-process)))))
 
-(ert-deftest emacsvox-global-mark-keeps-title-out-of-notifications ()
-  "The line and the notification describe the actual protected destination."
+(ert-deftest emacsvox-global-mark-keeps-title-out-of-records ()
+  "Read the line and name the visible destination without saving the marked title."
   (let* ((target (generate-new-buffer "PrivateMark: Reader"))
          (tts-speaker-process (make-pipe-process :name "mark-main" :noquery t))
          (tts-notify-process (make-pipe-process :name "mark-label" :noquery t))
@@ -361,7 +377,7 @@
           (should (eq (current-buffer) target))
           (should (= 10 (point)))
           (should (equal "visible row" (apply #'concat (nreverse main))))
-          (should (equal "hidden password: Reader" (apply #'concat (nreverse notices))))
+          (should (equal "PrivateMark: Reader" (apply #'concat (nreverse notices))))
           (should (equal emacsvox-last-message "hidden password: Reader"))
           (should-not (string-search "PrivateMark"
                                      (prin1-to-string emacsvox-aural-presentation-history)))

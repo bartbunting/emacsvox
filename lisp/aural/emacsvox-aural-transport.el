@@ -2137,7 +2137,10 @@ interruption; a prior candidate or placeholder ID never authorises a write."
       (omnivox--prepare-choice-dispatch
        (nth 2 registration) snapshot span-index
        (and (plist-get envelope :language) emacsvox-aural--reading-context)))
-    (when emacsvox-aural--history-captured-plans
+    ;; Actual voice replay maps to exact wire offsets.  A redacted
+    ;; transcript cannot supply that mapping or retain those spans.
+    (when (and emacsvox-aural--history-captured-plans
+               (not (cl-some (lambda (run) (emacsvox-aural--marked-string-p (cadr run))) runs)))
       (require 'emacsvox-aural-replay)
       (emacsvox-aural-replay--attach
        (nth 2 registration) snapshot (list envelope bindings span-index) runs
@@ -2325,6 +2328,11 @@ interruption; a prior candidate or placeholder ID never authorises a write."
 
 TEXT is the final payload when TEXT-SUPPLIED-P is non-nil.  PAUSE is the
 run's leading transport pause."
+  (when (emacsvox-aural--marked-string-p text)
+    (when emacsvox-aural--recording-observer
+      (emacsvox-aural--recording-event 'redacted))
+    ;; Deferred callbacks must also capture only the redacted payload.
+    (setq text (emacsvox-aural--history-string text)))
   (let* ((emacsvox-aural--history-respect-icon-policy t)
          (presented-plan
           (when emacsvox-aural--presented-plan-collector

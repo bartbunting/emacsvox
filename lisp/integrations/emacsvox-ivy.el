@@ -352,7 +352,7 @@
                             (format ", %d marked" total))))))
     (emacsvox-aural-submit
      (if row
-         (propertize (emacsvox-aural--replay-copy text)
+         (propertize (emacsvox-aural--feedback-copy text t)
                      emacsvox-aural-object-property (list 'ivy-candidate row))
        text)
      :module 'ivy :occasion 'state-change

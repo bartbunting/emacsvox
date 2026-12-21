@@ -483,7 +483,7 @@
   "Dabbrev errors quote the input even when they lose its text properties."
   (require 'dabbrev)
   (require 'eww)
-  (dolist (kind '(password hidden plain))
+  (dolist (kind '(password hidden marked plain))
     (with-temp-buffer
       (eww-form-text
        `(input ((type . ,(if (eq kind 'password) "password" "text"))
@@ -491,6 +491,8 @@
       (goto-char (+ (point-min) (length "MangoSample")))
       (when (eq kind 'hidden)
         (overlay-put (make-overlay (point-min) (point-max)) 'invisible t))
+      (when (eq kind 'marked)
+        (overlay-put (make-overlay (point-min) (point-max)) 'secret t))
       (let ((dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
             (emacsvox-last-message nil) (emacsvox-use-icons nil)
             (emacsvox-speak-messages nil) (last-command nil)
@@ -504,11 +506,45 @@
                      (lambda (content &rest arguments)
                        (setq spoken (list content (plist-get arguments :facts))))))
             (emacsvox-error-handler failure nil this-command)))
-        (should (equal display emacsvox-last-message))
+        (if (eq kind 'marked)
+            (should-not (string-search "MangoSample" emacsvox-last-message))
+          (should (equal display emacsvox-last-message)))
         (should (equal spoken (list display '(:events (operation-failed)))))
-        (if (eq kind 'plain)
+        (if (memq kind '(plain marked))
             (should (string-search "MangoSample" display))
           (should (equal display "Command failed in hidden input")))))))
+
+(ert-deftest emacsvox-command-error-reads-the-visible-name-and-redacts-replay ()
+  "The error retains the displayed filename and the repeat does not."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let ((name (concat "File Red " (propertize "Pear" 'secret t) " Jam.txt"))
+          (emacsvox-last-message nil)
+          (emacsvox-speak-messages nil))
+      (dolist (data (list (list 'user-error name)
+                          (list 'file-missing "Cannot open" name)
+                          (list 'search-failed name)
+                          (list 'wrong-type-argument 'symbolp name)))
+        (let ((reading
+               (emacsvox-test--command-output
+                (lambda () (interactive) (emacsvox-error-handler data nil nil)))))
+          (emacsvox-test--check-live-only reading "Pear")
+          (should (string-search "File Red hidden password Jam.txt" emacsvox-last-message))
+          (when (display-graphic-p)
+            (should (equal (current-message) (error-message-string data)))))))))
+
+(ert-deftest emacsvox-command-error-printed-tooltip-redacts-both-values ()
+  "A wrong-type error can include a marked name and the text of its tooltip."
+  (let* ((print-circle t)
+         (name (concat "Red " (propertize "Pear" 'secret t) " Jam"))
+         (label (propertize name 'help-echo (propertize "Blackberry" 'secret t)))
+         (data (list 'wrong-type-argument 'symbolp label))
+         (live (emacsvox--command-error-text data))
+         (record (emacsvox-aural--replay-copy live)))
+    (should (equal live (error-message-string data)))
+    (should (string-search "Blackberry" live))
+    (should-not (string-search "Blackberry" record))
+    (should-not (string-search "Pear" record))))
 
 (ert-deftest emacsvox-command-errors-keep-safe-details ()
   "Fixed errors remain useful and copied error text respects its own masks."
@@ -751,7 +787,7 @@
         (should-not events)))))
 
 (ert-deftest emacsvox-message-printed-values-stay-protected-during-replay ()
-  "Protect printed fields on the way to speech, Messages and the kill ring."
+  "Keep actual password fields masked and visible printouts out of replay."
   (require 'emacsvox-speak-messages)
   (let* ((field (propertize "MangoSample" 'eww-form
                             '(:type "password" :value "PreviousSample")))
@@ -800,9 +836,13 @@
                     ((symbol-function 'tts-speak)
                      (lambda (text) (push text spoken))))
             (call-interactively #'emacsvox-speak-message-again))
-          (should (equal (car kill-ring) expected))
-          (should (equal (car spoken) expected))
-          (should-not (string-search "Sample" (prin1-to-string (list spoken kill-ring)))))))
+          (should (equal (emacsvox-aural--replay-copy (car kill-ring)) expected))
+          (if (or (eq fold (car (last args))) (equal control "%2$s %1$S"))
+              (progn
+                (should (equal (car spoken) (apply #'format-message control args)))
+                (should (equal (car spoken) (car kill-ring))))
+            (should (equal (car spoken) expected))
+            (should-not (string-search "Sample" (prin1-to-string (list spoken (car kill-ring)))))))))
     (dolist (data (list table (vector fold) cycle command compiled
                         (list 'data field) (list label) (vector button)))
       (let* ((print-circle t)

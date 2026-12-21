@@ -50,19 +50,30 @@
 (defvar emacsvox--message-presenter)
 (defvar emacsvox-last-message)
 (declare-function emacsvox--protect-logged-message "emacsvox-advice-messages")
+(declare-function emacsvox--announce-new-message "emacsvox-advice-messages")
+(defvar emacsvox-speak-messages)
 
 (defun emacsvox-typo--cycle-around (original &rest args)
-  "Keep a protected character out of Typo's cycling hint during ORIGINAL."
+  "Keep redaction marks on Typo's cycling hint during ORIGINAL."
   (let* ((outer (bound-and-true-p emacsvox--message-presenter))
          (emacsvox--message-presenter
           (lambda (arguments result)
             (cond
              ((and (stringp result)
                    (equal (car arguments) "(Inserted %s; type %s for other options)")
-                   (emacsvox-aural--password-at-p (1- (point)) (point)))
+                   (or (emacsvox-aural--marked-at-p (1- (point)))
+                       (emacsvox-aural--concealed-at-p (1- (point)) (point))))
               ;; Both the character name and the repeat key identify the input.
-              (when message-log-max
-                (emacsvox--protect-logged-message (propertize result 'secret t)))
+              (let* ((hidden (emacsvox-aural--concealed-at-p (1- (point)) (point)))
+                     (hint (if hidden
+                               (propertize result 'emacsvox-aural--password-source 'concealed-text)
+                             (format-message (car arguments)
+                                             (propertize (nth 1 arguments) 'secret t)
+                                             (propertize (nth 2 arguments) 'secret t)))))
+                (when message-log-max (emacsvox--protect-logged-message hint))
+                (when (and (not hidden) emacsvox-speak-messages (not inhibit-message)
+                           (not (emacsvox-speak--muted-character-p (1- (point)))))
+                  (emacsvox--announce-new-message hint)))
               t)
              (outer (funcall outer arguments result))))))
     (apply original args)))

@@ -35,6 +35,15 @@ Run it REPEAT times with PREFIX before flushing queued output."
       (delete-process speaker)
       (delete-file emacsvox-aural-diagnostic-log-file))))
 
+(defun emacsvox-test--check-live-only (out word)
+  "Check that WORD reached the speech process and stayed out of records.
+OUT is the result of `emacsvox-test--command-output'.  Include the
+properties on saved strings and check the published plans as well."
+  (should (string-search word (car out)))
+  (let ((print-level nil) (print-length nil) (print-circle t))
+    (dolist (record (cdr out))
+      (should-not (string-search word (prin1-to-string record))))))
+
 (defun emacsvox-test--isolated-copy-output (command &optional prefix)
   "Capture COMMAND with PREFIX using Emacs's ordinary copy behaviour.
 SES sorts the ends of a backward region even outside spreadsheets.
@@ -104,9 +113,12 @@ LABEL is the expected speech.  Use nil for no edit and 'muted for a tone alone."
             (should-not (string-match-p "^[ql] " wire))
           (should (string-search (concat "q {" label " ") wire)))
         (when (member label '("dot" "Deleted hidden text" muted))
-          (should-not (string-match-p "^[ql] {.*Q" wire))
+          (should-not (string-match-p "^[ql] {.*Q" wire)))
+        (when (member label '("dot" "Q" "bQ" "Deleted hidden text" muted))
           (dolist (copy (list history diagnostics))
-            (should-not (string-search "\"Q\"" copy))))
+            (should-not (string-match-p "\"b?Q\"" copy))
+            (when (member label '("Q" "bQ"))
+              (should (string-search "hidden password" copy)))))
         facts))))
 
 (defun emacsvox-test--backspace-cases (mode module &optional command)
@@ -117,9 +129,9 @@ In MODE, run COMMAND or the default DEL binding."
                   ("abcXYZ" 4 nil "abc" "Deleted selection" region)
                   ("abcXYZ" 4 nil "abXYZ" "c" region-off)
                   ("ab?XYZ" 4 nil "abXYZ" "question mark")
-                  ("abQxyz" 4 nil "abxyz" "dot" overlay)
-                  ("abQxyz" 3 -1 "abxyz" "dot" property)
-                  ("abQxyz" 4 2 "axyz" "dot" property)
+                  ("abQxyz" 4 nil "abxyz" "Q" overlay)
+                  ("abQxyz" 3 -1 "abxyz" "Q" property)
+                  ("abQxyz" 4 2 "axyz" "bQ" property)
                   ("abQxyz" 4 nil "abxyz" "Deleted hidden text" fold)
                   ("abQxyz" 4 nil "abxyz" muted mute)))
     (ert-info ((format "%S" case))

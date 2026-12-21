@@ -147,6 +147,10 @@ Long unfinished lines use `emacsvox-comint--pending-buffer' instead.")
 (defvar-local emacsvox-comint--last-prompt nil
   "Recognized prompt or explicit Shell prompt to match in new output.")
 
+(defun emacsvox-comint--prompt-copy (prompt)
+  "Keep a plain copy of PROMPT for matching, redacting marked words."
+  (substring-no-properties (emacsvox-aural--mask-passwords prompt)))
+
 (defvar-local emacsvox-comint--read-next-prompt nil
   "Non-nil after interactive Shell input until output or the next prompt.")
 
@@ -395,7 +399,7 @@ Return output and prompt strings, retaining an unfinished tail privately."
       (emacsvox-comint--clear-pending-output)
       (setq emacsvox-comint--pending-output pending))
     (when prompt
-      (setq emacsvox-comint--last-prompt (substring-no-properties prompt)
+      (setq emacsvox-comint--last-prompt (emacsvox-comint--prompt-copy prompt)
             emacsvox-comint--prompt-awaiting-padding
             (string-match-p "[$#%>]\\'" emacsvox-comint--last-prompt)))
     (list :output output :prompt prompt :pending pending)))
@@ -433,7 +437,7 @@ accumulator until a line/prompt boundary or final flush."
                     prompt (cdr prompt-split)
                     emacsvox-comint--pending-output ""
                     emacsvox-comint--last-prompt
-                    (substring-no-properties prompt)
+                    (emacsvox-comint--prompt-copy prompt)
                     emacsvox-comint--prompt-awaiting-padding
                     (string-match-p
                      "[$#%>]\\'" emacsvox-comint--last-prompt))
@@ -465,10 +469,11 @@ the corresponding output is still in the buffer."
         (let* ((next (next-char-property-change pos limit))
                (from (- pos start)) (to (- next start))
                (hidden emacsvox-aural-source-invisible-property)
-               (mask (or (and (get-char-property pos 'secret) t)
-                         (emacsvox-aural--password-at-p pos))))
+               (mask (cond ((emacsvox-aural--concealed-at-p pos) 'concealed)
+                           ((emacsvox-aural--marked-at-p pos) t))))
+          (when mask
+            (put-text-property from to 'emacsvox-aural--password-source mask text))
           (cond
-           (mask (put-text-property from to 'emacsvox-aural--password-source mask text))
            ((invisible-p pos)
             (put-text-property from to hidden t text))
            ((and (text-property-not-all from to hidden nil text)
@@ -476,7 +481,7 @@ the corresponding output is still in the buffer."
                         (buffer-substring-no-properties pos next)))
             (remove-list-of-text-properties from to (list hidden 'invisible) text)))
           (setq pos next)))
-      (setq text (emacsvox-aural--mask-passwords text))))
+      (setq text (emacsvox-aural--mask-passwords text nil t))))
   text)
 
 (defun emacsvox-comint--present-process-output (text raw-output &optional start)
@@ -508,7 +513,7 @@ replace pending progress output."
       (when prompt
         (setq prompt (emacsvox-comint--check-pending-masks
                       prompt (+ begin (length output)) start)
-              emacsvox-comint--last-prompt (substring-no-properties prompt))))
+              emacsvox-comint--last-prompt (emacsvox-comint--prompt-copy prompt))))
     (when
         (and
          prompt
@@ -1296,9 +1301,10 @@ Otherwise learn the next recognized prompt."
                          (looking-at (rx (group (any "'\""))
                                          (group (* (not (any "'\"\\\n"))))
                                          (backref 1) (* blank) (or eol ";")))
-                         (let ((prompt (match-string-no-properties 2)))
+                         (let ((prompt (emacsvox-aural-source-substring
+                                        (match-beginning 2) (match-end 2))))
                            (and (emacsvox-comint--full-prompt-match-p prompt)
-                                prompt)))))))))))
+                                (emacsvox-comint--prompt-copy prompt))))))))))))
 
 (defun emacsvox--advice-comint-send-input-after (&rest _)
   "Flush speech and cue an interactively submitted Comint input."

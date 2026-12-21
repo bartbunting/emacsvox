@@ -5685,7 +5685,7 @@ Toggle sensitive aural diagnostic logging for this Emacs session.
 
 When enabling logging, reuse the last configured file or default to
 ~/.emacsvox-aural-diagnostics.log.  With prefix argument CHOOSE-FILE, prompt
-for the log file.  Diagnostic records include complete spoken text.
+for the log file.  The log masks marked secrets but can include private text.
 
 (fn &optional CHOOSE-FILE)
 @end format
@@ -5698,11 +5698,11 @@ for the log file.  Diagnostic records include complete spoken text.
 File receiving opt-in aural submission diagnostics.
 
 When non-nil, Emacsvox appends one Lisp plist per line with command,
-submission, dispatch-send, mixer-source observation, and terminal timing, plus
-complete submitted text.  Dispatch records carry the native submission and
-Omnivox dispatch IDs when available.  The log can therefore contain sensitive
-material and is disabled by default.  Emacsvox creates the file with owner-only
-permissions and tightens an existing file before appending to it.
+submission, dispatch-send, mixer-source observation, and terminal timing.
+The log masks words marked as secret.  Other speech text can include
+private information.  Dispatch records include submission and Omnivox
+dispatch IDs when available.  Logging is off by default.  Emacsvox
+restricts file permissions to the owner before writing.
 @end verbatim
 
 Default Value:
@@ -20938,8 +20938,8 @@ Link focused menus to existing editors, retaining their persistence semantics.
 @findex emacsvox-settings-diagnostics
 
 @format
-Inspect speech and presentation; only explicit actions change settings.
-Doctor offers individual repairs.  Logging includes complete spoken text.
+Inspect speech and presentation.  Doctor offers individual repairs.
+Diagnostic logs can include private text.  Words marked as secret are masked.
 @end format
 @end deffn
 
@@ -22506,7 +22506,8 @@ Repeat the pending question, or the last message from Emacs.
 During a multiple-choice question, include its full explanation and
 choices.  Otherwise read the last Messages line, or the cached message
 with prefix FROM-MESSAGE-CACHE.  Interactive use also copies the text
-to the kill ring.
+to the kill ring.  A visible Messages line keeps its redaction marks
+on copy.  A cached repeat copies only what was retained.
 
 (fn &optional FROM-MESSAGE-CACHE)
 @end format
@@ -22730,7 +22731,6 @@ Speak and return  range at point
 @subsubsection emacsvox-speak-skim-buffer
 @deffn {Command} emacsvox-speak-skim-buffer
 @findex emacsvox-speak-skim-buffer
-
 @format
 Skim the current buffer  a paragraph at a time.
 @end format
@@ -27505,7 +27505,9 @@ meaning of ‘previous’.
 
 @format
 Show and copy PROPERTY at point.  Prompt when several properties apply.
-Leave the kill ring unchanged for protected values.
+Retain marks on visible words.  Leave passwords out of the kill ring.
+Read each interactive result even when message speech is off.  If a
+copy filter declines the value, also say “Nothing copied”.
 
 (fn &optional PROPERTY)
 @end format
@@ -29349,7 +29351,6 @@ This function has :after advice: ‘emacsvox--advice-gmaps-walking-directions-af
 (fn ORIGIN DESTINATION)
 @end format
 @end deffn
-
 @subsection gmaps Options
 
 @defvar {User Option} gmaps-api-key
@@ -29365,6 +29366,7 @@ nil
 @end verbatim
 
 @end defvar
+
 @defvar {User Option} gmaps-my-address
 @verbatim
 Location address. Setting this updates gmaps-my-location

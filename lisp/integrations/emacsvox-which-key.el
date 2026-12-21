@@ -118,7 +118,7 @@
 
 (defun emacsvox-which-key--spoken-page (page)
   "Expand only the key labels on PAGE, preserving their voices."
-  (let* ((text (emacsvox-aural--replay-copy page))
+  (let* ((text (emacsvox-aural--replay-copy page t))
          (limit (length text)) (start 0) parts)
     (while (< start limit)
       (let* ((end (next-property-change start text limit))
@@ -140,7 +140,14 @@
              (not (eq which-key-popup-type 'minibuffer))
              (or (eq which-key-popup-type 'custom) (which-key--popup-showing-p)))
     (with-current-buffer which-key--buffer
-      (emacsvox-which-key--spoken-page (buffer-string)))))
+      (let ((page (emacsvox-aural-source-substring (point-min) (point-max))))
+        ;; One cue identifies the page.  Do not announce each binding
+        ;; as a button or split a key name at the button's first letter.
+        (remove-list-of-text-properties
+         0 (length page)
+         '(auditory-icon emacsvox-aural--button-start button category help-echo action)
+         page)
+        (emacsvox-which-key--spoken-page page)))))
 
 (defun emacsvox-which-key--number ()
   "Return the number of the current page."
@@ -185,16 +192,22 @@
        :module 'which-key :occasion occasion :facts facts
        :compatibility-actions actions)))))
 
+(defun emacsvox-which-key--remember-page (text)
+  "Return the numbered live TEXT and keep a separate copy for replay."
+  (let ((page (emacsvox-which-key--numbered text)))
+    (setq emacsvox-which-key--page-cache (emacsvox-aural--replay-copy page))
+    page))
+
 ;;;  Interactive command to speak cached content:
 
 (defun emacsvox-which-key-speak ()
   "Speak the current or last which-key popup content."
   (interactive)
-  (when-let* ((text (emacsvox-which-key--popup-text)))
-    (setq emacsvox-which-key--page-cache (emacsvox-which-key--numbered text)))
-  (if emacsvox-which-key--page-cache
-      (emacsvox-which-key--present emacsvox-which-key--page-cache 'inspection)
-    (message "No which-key content available")))
+  (if-let* ((text (emacsvox-which-key--popup-text)))
+      (emacsvox-which-key--present (emacsvox-which-key--remember-page text) 'inspection)
+    (if emacsvox-which-key--page-cache
+        (emacsvox-which-key--present emacsvox-which-key--page-cache 'inspection)
+      (message "No which-key content available"))))
 
 ;;;  Advice interactive commands:
 
@@ -238,13 +251,12 @@ Which-Key's Help dispatcher turns pages without an interactive paging command."
                             (not (eq which-key-popup-type 'minibuffer))
                             emacsvox-which-key--echo)))
           (when opening (cl-incf emacsvox-which-key--display-id))
-          (setq emacsvox-which-key--page-cache
-                (emacsvox-which-key--numbered
-                 (if status (concat bindings "\n" status) bindings)))
-          (emacsvox-which-key--present
-           (cond (emacsvox-which-key--auto-speak emacsvox-which-key--page-cache)
-                 (turn (emacsvox-which-key--page-info)))
-           occasion icon))))))
+          (let ((text (emacsvox-which-key--remember-page
+                       (if status (concat bindings "\n" status) bindings))))
+            (emacsvox-which-key--present
+             (cond (emacsvox-which-key--auto-speak text)
+                   (turn (emacsvox-which-key--page-info)))
+             occasion icon)))))))
 
 (defun emacsvox-which-key--without-wrap (original step)
   "Let ORIGINAL page by STEP, handling a page list used as a number."

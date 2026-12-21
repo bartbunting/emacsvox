@@ -79,9 +79,9 @@ Respect the message filter and repeat deliberate requests."
   "Report the current package name, status cue and description for OCCASION."
   (let* ((entry (tabulated-list-get-entry))
          (name (propertize (car (aref entry 0)) 'personality 'voice-bolden-medium))
-         ;; Mask first so the spoken replacement belongs to the same row.
+         ;; Prepare the summary before assigning it to this row.
          (text (propertize
-                (emacsvox-aural--replay-copy (concat name ": " (aref entry 4)))
+                (emacsvox-aural--replay-copy (concat name ": " (aref entry 4)) t)
                 emacsvox-aural-object-property (list 'package (line-beginning-position))))
          (facts (append '(:role field :field-kind summary)
                         (when (eq occasion 'navigation) '(:events (focus-entered)))
@@ -258,13 +258,13 @@ that Package Menu reports while progress messages are silent."
                               (member (car arguments)
                                       '("Error trying to delete `%s': %S"
                                         "Error trying to delete `%s': %s")))
-                         (push (emacsvox-aural--replay-copy text) errors)
+                         (push (emacsvox-aural--replay-copy text t) errors)
                        (and outer (funcall outer arguments text))))))
               (apply original args))))
          (declined (eq emacsvox-package--transaction-answer 'declined))
          (report (cond (declined "Cancelled")
                        (errors (string-join (nreverse errors) "\n"))
-                       ((stringp result) (emacsvox-aural--replay-copy result)))))
+                       ((stringp result) (emacsvox-aural--replay-copy result t)))))
     (when report
       (emacsvox-aural-submit
        report :module 'package :occasion 'state-change
@@ -273,7 +273,7 @@ that Package Menu reports while progress messages are silent."
                     (t '(:events (operation-completed))))
        ;; The question reader just stopped speech and played the answer.
        :interruption-policy (if (or declined (not tts-stop-immediately)) 'none 'lane))
-      (setq emacsvox-last-message report))
+      (setq emacsvox-last-message (emacsvox-aural--replay-copy report)))
     result))
 
 (advice-add 'package-menu-execute :around
@@ -294,7 +294,7 @@ that Package Menu reports while progress messages are silent."
                  (concat action " "
                          (propertize (car (aref entry 0)) 'font-lock-face 'package-name)))))
     (emacsvox-aural-submit
-     (propertize (emacsvox-aural--replay-copy text)
+     (propertize (emacsvox-aural--replay-copy text t)
                  emacsvox-aural-object-property (list 'package position))
      :module 'package :occasion 'state-change
      :facts (append '(:role field :field-kind mark :events (operation-completed))
@@ -401,7 +401,7 @@ on the rows it visited tell us what will happen on confirmation."
                     (not (and ems--message-filter (stringp result)
                               (string-match-p ems--message-filter result))))
            (list (emacsvox-aural-compatibility-icon 'key))))
-        (setq emacsvox-last-message report)
+        (setq emacsvox-last-message (emacsvox-aural--replay-copy report))
         result))))
 
 (advice-add 'package-menu--mark-upgrades-1 :around

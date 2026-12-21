@@ -71,7 +71,7 @@
              (with-selected-window reb-target-window
                (should (= (line-number-at-pos) line)))
              (when (eq kind 'protected)
-               (should-not (string-search "Pears" (prin1-to-string out))))
+               (should-not (string-search "Pears" (prin1-to-string (cdr out)))))
              (if (not word)
                  (progn
                    (should-not (string-search "/large-movement." wire))
@@ -87,10 +87,8 @@
                  (should (equal (list 're-builder 'match (- (window-point reb-target-window) 5))
                                 (emacsvox-aural-concrete-plan-object-id plan)))
                  (should (string-search "/large-movement." wire))
-                 (if (eq kind 'protected)
-                     (should (string-search (format "line %d" line) wire))
-                   (should (string-search word wire))
-                   (should (string-search "Pears" wire))))))))))))
+                 (should (string-search word wire))
+                 (should (string-search "Pears" wire)))))))))))
 
 (ert-deftest emacsvox-re-builder-toggle-reports-target-case-state ()
   "Case toggling reports the target buffer's resulting state."
@@ -231,8 +229,8 @@
              (should (string-search "Red" (car message)))
              (if (eq kind 'public)
                  (should (string-search "Pears" (car message)))
-               (should-not (string-search "Pears" (prin1-to-string copy)))
-               (should-not (string-search "Pears" (prin1-to-string message)))
+               (emacsvox-test--check-live-only copy "Pears")
+               (emacsvox-test--check-live-only message "Pears")
                (should (string-search "hidden password"
                                       (emacsvox-aural--describe-passwords (cadr kill-ring))))))
            (emacsvox-test--command-output #'reb-quit)
@@ -240,8 +238,7 @@
              (should (string-search "Red" (car out)))
              (if (eq kind 'public)
                  (should (string-search "Pears" (car out)))
-               (should-not (string-search "Pears" (prin1-to-string out)))
-               (should (string-search "hidden password" (car out)))))))))))
+               (emacsvox-test--check-live-only out "Pears")))))))))
 
 (ert-deftest emacsvox-re-builder-copy-reports-the-accepted-value ()
   "Speech and the log must agree with the copy filter."
@@ -279,8 +276,7 @@
      (overlay-put (make-overlay (- (point) 5) (point)) 'secret t)
      (emacsvox-test--command-output #'reb-quit)
      (let ((out (emacsvox-test--command-output #'re-builder)))
-       (should-not (string-search "Pears" (prin1-to-string out)))
-       (should (string-search "hidden password" (car out)))))))
+       (emacsvox-test--check-live-only out "Pears")))))
 
 (ert-deftest emacsvox-re-builder-protects-converted-patterns ()
   "Quoting or compiling a pattern can change the offsets in a copy."
@@ -300,11 +296,10 @@
        (should (string-search "Pears" (car kill-ring)))
        (should-not (string-search "Pears" (emacsvox-aural--describe-passwords (car kill-ring))))
        (let ((out (emacsvox-test--command-output #'emacsvox-speak-message-again)))
-         (should-not (string-search "Pears" (prin1-to-string out))))
+         (emacsvox-test--check-live-only out "Pears"))
        (emacsvox-test--command-output #'reb-quit)
        (let ((out (emacsvox-test--command-output #'re-builder)))
-         (should-not (string-search "Pears" (prin1-to-string out)))
-         (should (string-search "hidden password" (car out))))))))
+         (emacsvox-test--check-live-only out "Pears"))))))
 
 (provide 'emacsvox-re-builder-tests)
 ;;; emacsvox-re-builder-tests.el ends here

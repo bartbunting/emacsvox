@@ -96,12 +96,10 @@
                      (wire (car out)))
                 (should (eq target (window-buffer)))
                 (should (equal (buffer-name target) "Report Oranges.md"))
-                (if private
-                    (progn
-                      (should (string-search "ort hidden password.md" wire))
-                      (dolist (text (cons wire (cddr out)))
-                        (should-not (string-search "Oranges" text))))
-                  (should (string-search "ort Oranges.md" wire)))))))))))
+                (should (string-search "ort Oranges.md" wire))
+                (when private
+                  (dolist (text (cddr out))
+                    (should-not (string-search "Oranges" text))))))))))))
 
 (ert-deftest emacsvox-consult-graphical-bookmark-reports-the-operation ()
   "Distinguish setting a new or default bookmark from following an existing one."
@@ -171,14 +169,14 @@
                                               :occasion)))
                 (should (equal '(object-changed)
                                (plist-get (emacsvox-aural-concrete-plan-facts result) :events))))
-              (should (string-search (pcase kind
-                                       ('private "Green hidden password")
-                                       ('large "Pasted 10 characters")
-                                       (_ "Green Pear"))
+              (should (string-search (if (eq kind 'large)
+                                         "Pasted 10 characters"
+                                       "Green Pear")
                                      wire))
               (dolist (text (cons wire (cddr out)))
-                (should-not (string-match-p "West\\|East\\|Yellow" text))
-                (unless (eq kind 'short)
+                (should-not (string-match-p "West\\|East\\|Yellow" text)))
+              (unless (eq kind 'short)
+                (dolist (text (if (eq kind 'large) (cons wire (cddr out)) (cddr out)))
                   (should-not (string-search "Pear" text)))))))))))
 
 (ert-deftest emacsvox-consult-graphical-replacement-keeps-the-next-yank-in-bounds ()
@@ -240,14 +238,10 @@
                 (should (equal '(focus-entered)
                                (plist-get (emacsvox-aural-concrete-plan-facts result) :events))))
               (should (string-search "Plum" (car out)))
-              (if (eq kind 'visible)
-                  ;; This word is visible in the offered choice.
-                  (should (string-search "Oranges" (car out)))
-                (should-not (string-search "Oranges" (car out)))
-                (unless (eq kind 'mute)
-                  (should (string-search "hidden password" (car out)))
-                  (dolist (item (cdr out))
-                    (should-not (string-search "Oranges" (format "%S" item)))))))))))))
+              (pcase kind
+                ('visible (should (string-search "Oranges" (car out))))
+                ('mute (should-not (string-search "Oranges" (car out))))
+                (_ (emacsvox-test--check-live-only out "Oranges"))))))))))
 
 (ert-deftest emacsvox-consult-graphical-multi-line-choices-stay-with-their-buffer ()
   "A protected line must not silence a public copy from another buffer."
@@ -273,9 +267,7 @@
             (should (string-search "Plum" (car out)))
             (if public
                 (should (string-search "Oranges" (car out)))
-              (should (string-search "hidden password" (car out)))
-              (dolist (text out)
-                (should-not (string-search "Oranges" (format "%S" text)))))))))))
+              (emacsvox-test--check-live-only out "Oranges"))))))))
 
 (ert-deftest emacsvox-consult-graphical-register-operations-use-the-actual-result ()
   "Read a location, a paste or the empty result through either register chooser."
@@ -352,7 +344,7 @@
                            (target (if prefix log (get-file-buffer file))))
                       (should (eq target (window-buffer)))
                       (should (= 2 (line-number-at-pos)))
-                      (should (string-search "hidden password" (car out)))
+                      (should (string-search "Oranges" (car out)))
                       (should (string-search (if prefix "Blue" "plum pear") (car out)))
                       ;; The second reading used to cancel the first before delivery.
                       (let ((events (mapcar #'read (split-string (nth 3 out) "\n" t))))
@@ -366,7 +358,7 @@
                       (should (equal '(focus-entered)
                                      (plist-get (emacsvox-aural-concrete-plan-facts
                                                  (emacsvox-test--consult-result out)) :events)))
-                      (dolist (item out)
+                      (dolist (item (cdr out))
                         (should-not (string-search "Oranges" (format "%S" item)))))))))
           (when-let* ((buffer (get-file-buffer file))) (kill-buffer buffer)))))))
 

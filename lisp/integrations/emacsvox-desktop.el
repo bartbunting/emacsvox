@@ -47,7 +47,7 @@
    (list (read-buffer "Preserve Buffer: " (current-buffer) t)))
   (let* ((live (get-buffer buffer))
          (name (if live (buffer-name live) buffer))
-         (label (if live (emacsvox-aural--feedback-buffer-name live) name)))
+         (label (if live (emacsvox-aural--spoken-buffer-name live) name)))
     ;; Desktop anchors the list of regular expressions at both ends.
     (cl-pushnew (regexp-quote name) desktop-clear-preserve-buffers :test #'equal)
     (emacsvox-speak--echo-result

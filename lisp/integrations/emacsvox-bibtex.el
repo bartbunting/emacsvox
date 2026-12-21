@@ -130,7 +130,7 @@ Leave the displayed text, the log and unrelated messages alone."
 BibTeX removes all properties.  Leave ordinary folds, buttons and
 fontification to the document that receives the copy."
   (when (equal text (buffer-substring-no-properties start end))
-    (let ((mask (emacsvox-aural-source-substring start end))
+    (let ((mask (emacsvox-aural--source-masks start end))
           (source (buffer-substring start end)))
       (when (or (text-property-not-all 0 (length mask)
                                        'emacsvox-aural--masked-password nil mask)

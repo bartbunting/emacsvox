@@ -182,10 +182,8 @@ Run PREPARE in the LaTeX source and CHECK in the list with the source buffer."
          (should (eq source (marker-buffer (nth 4 link))))
          (should (eq 'voice-animate (get-text-property (- (point) 13) 'personality)))
          (should (string-search "More" wire))
-         (should (string-search "hidden password" wire))
          (should-not (string-search "Jam" wire))
-         (dolist (text (list wire (nth 2 out) (nth 3 out)))
-           (should-not (string-search "Berry" text))))))))
+         (emacsvox-test--check-live-only out "Berry"))))))
 
 (provide 'emacsvox-reftex-tests)
 ;;; emacsvox-reftex-tests.el ends here

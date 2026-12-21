@@ -104,7 +104,7 @@
                    ((and button (equal choice (button-get button 'data)))
                     (emacsvox-aural--feedback-copy
                      (emacsvox-aural-source-substring
-                      (button-start button) (button-end button))))
+                      (button-start button) (button-end button)) t))
                    (dictionary (cdr choice))
                    (t choice)))
            (name (if (string-match "\\`[*!]: +" label)

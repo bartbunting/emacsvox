@@ -176,7 +176,7 @@ you decline the question or save the settings."
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
 (defun emacsvox-custom--protect-field (field &rest _)
-  "Keep a sensitive option's editable FIELD out of speech.
+  "Mark the editable FIELD of a sensitive option for redaction in records.
 Customize puts its value first in the list of children.  The other
 children include the comment, which is independent of the value."
   (when (and (derived-mode-p 'Custom-mode) (not (widget-get field :secret)))

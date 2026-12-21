@@ -283,13 +283,15 @@
               (when (memq kind '(secret overlay))
                 (dolist (text (list history diagnostics))
                   (should-not (string-search "Citrus" text))))
-              (if (eq kind 'emphasis)
+              (if (eq kind 'mute)
+                  (should-not (string-search "Citrus" wire))
+                (should (string-search "Citrus" wire)))
+              (when (eq kind 'emphasis)
                   (let ((run (cl-find "Citrus" runs :key #'cadr :test #'equal)))
                     (should run)
                     (should (eq 'animate
                                 (emacsvox-aural-concrete-content-voice-request
-                                 (emacsvox-aural-concrete-plan-content (car run))))))
-                (should-not (string-search "Citrus" wire)))
+                                 (emacsvox-aural-concrete-plan-content (car run)))))))
               (should plans)
               (dolist (plan plans)
                 (should (equal (emacsvox-aural-concrete-plan-object-id plan)

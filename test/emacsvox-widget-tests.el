@@ -485,7 +485,7 @@
       (should (string-match-p "Key.*hidden" (car speech))))))
 
 (ert-deftest emacsvox-widget-protected-span-stays-in-place ()
-  "Do not expand a protected part of a field into speech or a prompt."
+  "Speak the marked field.  Keep the group, messages and prompts protected."
   (dolist (kind '(text overlay paste))
     (ert-info ((format "Protection by %s" kind))
       (with-temp-buffer
@@ -498,7 +498,7 @@
                         :value (list "Example" value)))
                (name (car (widget-get parent :children)))
                (note (cadr (widget-get parent :children)))
-               speech messages)
+               (emacsvox-speak-messages nil) speech messages)
           (widget-setup)
           (goto-char (widget-field-start note))
           (search-forward "PrivateSample")
@@ -520,11 +520,10 @@
               (call-interactively #'widget-end-of-line)
               (call-interactively #'widget-beginning-of-line)
               (call-interactively #'widget-backward))
-            (should-not (string-match-p
-                         "PrivateSample" (prin1-to-string (list speech messages))))
-            (should (string-match-p "Note.*hidden" (nth 3 speech)))
+            (should-not (string-match-p "PrivateSample" (prin1-to-string messages)))
+            (should (string-match-p "Note.*PrivateSample" (nth 3 speech)))
             (should (string-match-p "Form.*hidden" (nth 2 speech)))
-            (should (string-match-p "Before.*After" (nth 1 speech)))
+            (should (string-match-p "Before.*PrivateSample.*After" (nth 1 speech)))
             (should (string-match-p "Example" (car speech)))
             (goto-char (widget-field-start note))
             (cl-letf (((symbol-function 'read-from-minibuffer)
@@ -560,17 +559,15 @@
               ('visible (put-text-property start end 'invisible 'other))))
           (goto-char (widget-field-start name))
           (dolist (cmd '(widget-forward emacsvox-widget-summarize-widget-under-point))
-            (pcase-let ((`(,wire ,_ ,history ,log)
-                         (emacsvox-test--command-output cmd)))
+            (let* ((out (emacsvox-test--command-output cmd))
+                   (wire (car out)))
               (should (eq note (widget-at (point))))
               (should (string-search "Blue" wire))
               (should (string-search "Jam" wire))
-              (if (eq kind 'visible)
-                  (should (string-search "Oranges" wire))
-                (dolist (output (list wire history log))
-                  (should-not (string-search "Oranges" output))))
-              (when (memq kind '(secret overlay paste))
-                (should (string-search "hidden value" wire)))))
+              (pcase kind
+                ('visible (should (string-search "Oranges" wire)))
+                ('folded (should-not (string-search "Oranges" (prin1-to-string out))))
+                (_ (emacsvox-test--check-live-only out "Oranges")))))
           (should (equal "Blue Oranges Jam" (widget-value note))))))))
 
 (ert-deftest emacsvox-widget-field-review-preserves-explicit-voices ()
@@ -600,8 +597,8 @@
                                                     (emacsvox-aural-concrete-plan-content
                                                      plan)))))))))))
 
-(ert-deftest emacsvox-widget-field-ends-omit-only-the-protected-word ()
-  "Keep the two public words in boundary messages and in speech."
+(ert-deftest emacsvox-widget-field-ends-redact-only-the-recorded-word ()
+  "Read the visible field live and keep its marked word out of generated notices."
   (skip-unless (display-graphic-p))
   (with-temp-buffer
     (use-local-map widget-keymap)
@@ -618,7 +615,8 @@
             (should (= 1 (cl-count-if
                           (lambda (line) (string-search "/right." line))
                           (split-string wire "\n")))))
-          (dolist (output (list wire history log (current-message)))
+          (should (string-search "Oranges" wire))
+          (dolist (output (list history log (current-message)))
             (should (string-search "Blue" output))
             (should (string-search "Jam" output))
             (should-not (string-search "Oranges" output)))))
@@ -661,8 +659,12 @@
                      (emacsvox-test--command-output 'widget-forward)))
           (should (eq note (widget-at (point))))
           (should (= 1 calls))
-          (should (string-search "hidden value" wire))
-          (dolist (output (list wire history log))
+          (if (eq kind 'password)
+              (progn
+                (should (string-search "hidden value" wire))
+                (should-not (string-search "Oranges" wire)))
+            (should (string-search "Oranges" wire)))
+          (dolist (output (list history log))
             (should-not (string-search "Oranges" output))))
         (let ((wire (car (emacsvox-test--command-output 'emacsvox-speak-message-again))))
           (dolist (output (list wire (car kill-ring)))
@@ -671,9 +673,12 @@
         (let* ((emacsvox-speak-messages t)
                (out (emacsvox-test--command-output (key-binding (kbd "M-h")))))
           (should (= 1 calls))
-          (should (string-search "hidden value" (car out)))
-          (dolist (output (list (car out) (nth 2 out) (nth 3 out) (current-message)))
-            (should-not (string-search "Oranges" output))))
+          (if (eq kind 'password)
+              (progn
+                (should (string-search "hidden value" (car out)))
+                (should-not (string-search "Oranges" (prin1-to-string out))))
+            (emacsvox-test--check-live-only out "Oranges"))
+          (should-not (string-search "Oranges" (current-message))))
         (should (equal "Blue Oranges Jam" (widget-value note)))))))
 
 (ert-deftest emacsvox-widget-help-reads-literal-and-computed-descriptions ()

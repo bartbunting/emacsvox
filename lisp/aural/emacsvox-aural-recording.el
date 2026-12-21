@@ -222,6 +222,7 @@ Unknown objects and cycles are rejected by the type and traversal bounds."
                 (setq emacsvox-aural--recording-observer nil)))
           (unless (emacsvox-aural-recording--capture-reason state)
             (pcase event
+              ('redacted (emacsvox-aural-recording--incomplete "protected-text"))
               ('assembly
                (when (emacsvox-aural-recording--capture-assembly state)
                  (error "More than one assembly in a delivery"))

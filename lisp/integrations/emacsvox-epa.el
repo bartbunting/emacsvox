@@ -214,7 +214,7 @@ chooser installs its exit function just before entering recursive edit."
              (label (string-trim (substring row 1))))
         (remove-list-of-text-properties 0 (length label)
                                         '(epa-key button category help-echo) label)
-        (emacsvox-aural--describe-passwords label)))))
+        (emacsvox-aural--describe-passwords label t)))))
 
 (defun emacsvox-epa--mark (target original args)
   "Run TARGET's ORIGINAL with ARGS and follow the mark actually changed.

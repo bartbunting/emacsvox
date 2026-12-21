@@ -136,7 +136,7 @@
       (delete-process tts-speaker-process))))
 
 (ert-deftest emacsvox-debugger-private-frame-and-local ()
-  "Read public arguments and locals without exposing a marked value."
+  "Read visible frame arguments and keep marked values out of history."
   (require 'debug)
   (require 'emacsvox-advice)
   (require 'emacsvox-aural-history)
@@ -173,7 +173,7 @@
             (let ((spoken (apply #'concat (nreverse packets))))
               (dolist (word '("example" "Visible" "672" "label" "ordinary" "token"))
                 (should (string-search word spoken)))
-              (should-not (string-search "PrivateSample" spoken))
+              (should (string-search "PrivateSample" spoken))
               (should-not (string-search "PrivateSample"
                                          (prin1-to-string emacsvox-aural-presentation-history)))))
         (delete-process tts-speaker-process)))))
@@ -259,7 +259,9 @@
                     (emacsvox-test--debugger-eval
                      (propertize "private" 'secret ?*)))
                   (unless (and (not (featurep 'emacsvox-advice))
-                               (equal spoken '("hidden password" "Empty string" "65")))
+                               (equal (car spoken) "private")
+                               (equal (mapcar #'emacsvox-aural--feedback-copy spoken)
+                                      '("hidden password" "Empty string" "65")))
                     (error "Unexpected startup feedback %S" spoken)))))))
         (unless (eq status 0) (ert-fail (buffer-string)))))))
 
@@ -293,7 +295,12 @@
                                spoken))))
               (let ((result (emacsvox-test--debugger-eval form)))
                 (should (= emacsvox-test--debugger-count 1))
-                (should (equal spoken (list (list expected 'debugger 'inspection))))
+                (should (equal (cdar spoken) '(debugger inspection)))
+                (should (equal (mapcar (lambda (entry)
+                                         (emacsvox-aural--feedback-copy (car entry))) spoken)
+                               (list expected)))
+                (when (string-prefix-p "hidden" expected)
+                  (should (string-search "private" (caar spoken))))
                 (setq spoken nil)
                 (should (equal result (emacsvox-test--debugger-eval form t)))
                 (should-not spoken)))))))))
@@ -355,27 +362,34 @@
       (should (equal (nreverse spoken) '("exam..." "example" "(one two ...)"))))))
 
 (ert-deftest emacsvox-debugger-eval-protects-the-printed-value-on-replay ()
-  "Keep the actual debugger result out of message replay and the kill ring."
+  "Read the displayed value live and keep a redacted copy for replay."
   (skip-unless (display-graphic-p))
   (require 'emacsvox-advice)
   (require 'emacsvox-speak-messages)
+  (require 'emacsvox-test-speech)
   (require 'debug)
   (let ((emacsvox-speak-messages nil) (emacsvox-use-icons nil)
-        (message-log-max t) (tts-quiet t)
+        (message-log-max t)
         (kill-ring nil) (kill-ring-yank-pointer nil)
         (interprogram-cut-function nil) (current-prefix-arg nil))
     (dolist (debugger-print-function '(cl-prin1 prin1))
       (message "Check %s output" debugger-print-function)
       (message nil)
-      (let ((start (with-current-buffer (messages-buffer) (point-max))))
-        (emacsvox-test--debugger-eval
-         (list 'quote (list (propertize "private" 'secret ?*))))
+      (let* ((start (with-current-buffer (messages-buffer) (point-max)))
+             (spoken (emacsvox-test--command-output
+                      (lambda ()
+                        (interactive)
+                        (emacsvox-test--debugger-eval
+                         (list 'quote (list (propertize "PlumSample" 'secret t))))))))
         (with-current-buffer (messages-buffer)
-          (should (string-search "private" (buffer-substring-no-properties start (point-max)))))
-        (call-interactively #'emacsvox-speak-message-again)
-        (should (equal (car kill-ring) "hidden text"))
+          (should (string-search "PlumSample" (buffer-substring-no-properties start (point-max)))))
+        (dolist (out (list spoken (emacsvox-test--command-output #'emacsvox-speak-message-again)))
+          (should (string-search "PlumSample" (car out)))
+          (should-not (string-search "PlumSample" (prin1-to-string (cdr out)))))
+        (should (string-search "PlumSample" (car kill-ring)))
+        (should (equal (emacsvox-aural--replay-copy (car kill-ring)) "hidden text"))
         (message "Next public message")
-        (call-interactively #'emacsvox-speak-message-again)
+        (emacsvox-test--command-output #'emacsvox-speak-message-again)
         (should (equal (car kill-ring) "Next public message"))))))
 
 (provide 'emacsvox-debugger-tests)

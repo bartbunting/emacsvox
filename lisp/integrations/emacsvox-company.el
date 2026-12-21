@@ -57,6 +57,7 @@
 (require 'emacsvox-speak-messages)
 (declare-function company-fetch-metadata "company" nil)
 (declare-function emacsvox-advice-completion--abbreviation "emacsvox-advice-completion")
+(declare-function emacsvox-advice-completion--preview-choice "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--protect-prefix "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--restore-typed-voices "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--restore-input "emacsvox-advice-completion")
@@ -111,7 +112,7 @@
 
 (defun emacsvox-company--protected-p ()
   "Check the input before presenting a choice or its documentation."
-  (emacsvox-aural--masked-completion-p (emacsvox-company--prefix-start) (point) t))
+  (emacsvox-aural--concealed-input-p (emacsvox-company--prefix-start) (point)))
 
 (defun emacsvox-company--candidate-facts (event index)
   "Describe a Company candidate at INDEX for EVENT."
@@ -123,7 +124,9 @@
   "Echo the Company selection and speak it when message speech is enabled."
   (when-let* (((not (emacsvox-company--protected-p)))
               (candidate (ems-company-current)))
-    (let* ((metadata (company-fetch-metadata))
+    (let* ((candidate (emacsvox-advice-completion--preview-choice
+                       candidate (emacsvox-company--prefix-start) (point)))
+           (metadata (company-fetch-metadata))
            (text (if (and metadata (not (string-empty-p metadata)))
                      (concat candidate " "
                              (propertize metadata 'personality 'voice-annotate))
@@ -141,7 +144,7 @@
            text :module 'company :occasion 'navigation
            :replacement-key emacsvox-company--preview-key
            :facts (emacsvox-company--candidate-facts 'focus-entered company-selection)))
-        (setq emacsvox-last-message text)))))
+        (setq emacsvox-last-message (emacsvox-aural--replay-copy text))))))
 
 ;;;  Emacsvox Front-End For Company:
 
@@ -243,7 +246,7 @@ Ignore separate REFETCH calls for the individual backends of a group."
 (defun emacsvox-company--present-expansion (start)
   "Read the shared input from START to point and the number of choices."
   (when (and (ems-interactive-p 'company-complete-common)
-             (not (emacsvox-aural--masked-completion-p start (point) t))
+             (not (emacsvox-aural--concealed-input-p start (point)))
              (not (emacsvox--insertion-invisible-p start (point))))
     (emacsvox-company--cancel-preview)
     (let ((total (length company-candidates)))
@@ -296,7 +299,7 @@ Ignore separate REFETCH calls for the individual backends of a group."
   (let* ((start (emacsvox-company--prefix-start))
          (emacsvox-advice-completion--voice-state emacsvox-company--voices)
          (emacsvox-company--private-completion
-          (emacsvox-aural--masked-completion-p start (point) t))
+          (emacsvox-aural--concealed-input-p start (point)))
          (emacsvox-company--input
           (when (and start (< start (point)))
             (emacsvox-company--typed-input start)))
@@ -312,7 +315,7 @@ Ignore separate REFETCH calls for the individual backends of a group."
   (let* ((start (- (point) (length candidate)))
          (prefix emacsvox-company--input)
          (private (or emacsvox-company--private-completion
-                      (emacsvox-aural--masked-input-p t))))
+                      (emacsvox-aural--concealed-input-p))))
     ;; Company inserts plain text.  Its finished hook runs before the backend
     ;; can change the result, including when a numbered choice was accepted.
     (if (and (<= (point-min) start) (< start (point))

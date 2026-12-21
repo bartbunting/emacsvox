@@ -1439,7 +1439,7 @@ For a TRANSIENT buffer release its generated HTML file after use."
       (when (and (equal (plist-get form :type) "password")
                  (not (eq form (get-text-property start 'eww-form))))
         (with-silent-modifications
-          (put-text-property start end 'emacsvox-aural--password-source t))))))
+          (put-text-property start end 'emacsvox-aural--password-source 'concealed))))))
 
 (defconst emacsvox-eww--field-speech-properties
   '(secret emacsvox-aural--password-source emacsvox--overlay-secret
@@ -2789,6 +2789,8 @@ with an interactive prefix arg. "
 
 ;;; Form filling:
 
+(declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
+
 (defun emacsvox-eww-fillin-field ()
   "Fill in user or passwd field using auth-source backend."
   (interactive)
@@ -2801,9 +2803,12 @@ with an interactive prefix arg. "
                    (?p (url-password-for-url url))))
     (cl-assert result t "No value found to insert here")
     (insert result)
-    ;; Also protect a password requested while point is in a plain field.
-    (if (or (eq choice ?p) (emacsvox-aural--password-at-p start (point)))
+    (if (emacsvox-aural--concealed-at-p start (point))
         (tts-speak "hidden password")
+      ;; A deliberate password fill can target an ordinary, visible field.
+      ;; Keep the inserted value out of recordings on later review too.
+      (when (eq choice ?p)
+        (emacsvox--protect-yanked-range start (point) t t))
       (emacsvox-speak-line))))
 
 ;;; Enable Table Browsing:

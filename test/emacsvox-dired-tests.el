@@ -270,9 +270,11 @@
                      (lambda (text &rest _) (push text spoken))))
             (execute-kbd-macro "zz")
             (should (= scans 1))
+            (dolist (text spoken)
+              (should-not (string-search "Private" (emacsvox-aural--feedback-copy text))))
             (should (equal (nreverse spoken)
-                           '("1.5 megabytes on disk for hidden text Folder"
-                             "1572864 bytes on disk for hidden text Folder")))))
+                           '("1.5 megabytes on disk for PrivateFolder"
+                             "1572864 bytes on disk for PrivateFolder")))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory root t))))
 
@@ -1030,7 +1032,8 @@
               (should (get-buffer-window destination))
               (should (string-search "Red" wire))
               (should (string-search "Pie.txt" wire))
-              (dolist (text (list wire history diagnostics))
+              (should (string-search "Citrus" wire))
+              (dolist (text (list history diagnostics))
                 (should-not (string-search "Citrus" text))))))
       (dolist (buffer (list destination listing))
         (when (buffer-live-p buffer) (kill-buffer buffer)))
@@ -1133,7 +1136,7 @@
                                (runs (emacsvox-aural-presentation-record-runs (car (read history)))))
                     (should (equal file (dired-get-filename)))
                     (should (string-search "Pie" wire))
-                    (if (memq kind '(first secret))
+                    (if (eq kind 'first)
                         (should-not (string-search "Red" wire))
                       (should (string-search "Red" wire)))
                     (if (eq kind 'middle)
@@ -1821,7 +1824,7 @@
       (delete-directory dir t))))
 
 (ert-deftest emacsvox-dired-filename-visibility-survives-name-decoding ()
-  "Navigation and the row after a mark must not expose a hidden filename span."
+  "Read visible marked words on movement and keep them out of retained records."
   (let* ((directory (make-temp-file "dired-visibility" t))
          (first (expand-file-name "Alpha" directory))
          (second (expand-file-name "BetaHiddenPart.ext" directory))
@@ -1872,7 +1875,8 @@
                             (unless (eq data diagnostics)
                               (should (string-search "Beta" output))
                               (should (string-search "ext" output)))
-                            (if (eq kind 'visible)
+                            (if (or (eq kind 'visible)
+                                    (and (eq data packets) (memq kind '(secret secret-overlay))))
                                 (unless (eq data diagnostics)
                                   (should (string-search "HiddenPart" output)))
                               (should-not (string-search "HiddenPart" output))))))
@@ -1931,7 +1935,8 @@
               (call-interactively #'emacsvox-dired-speak-file-size)
               (should (string-match-p "[0-9]" (caar events)))
               (should (equal (cdar events) '((entry-inspected) (select-object))))
-              (should-not (string-search "Private" (caar events))))
+              (should (string-search "PrivateFolder" (caar events)))
+              (should-not (string-search "Private" (emacsvox-aural--feedback-copy (caar events)))))
             (should (dired-goto-file file))
             (when (executable-find "file")
               (call-interactively #'emacsvox-dired-show-file-type)
@@ -1989,9 +1994,11 @@
                                          '(emacsvox-dired-show-file-type))))
                   (setq spoken nil)
                   (call-interactively command)
-                  (should (string-search "hidden text" spoken))
                   (should (string-search "Track" spoken))
-                  (should-not (string-search "Private" spoken)))
+                  (if (eq property 'secret)
+                      (should (string-search "PrivateTrack" spoken))
+                    (should (string-search "hidden text" spoken)))
+                  (should-not (string-search "Private" (emacsvox-aural--feedback-copy spoken))))
                 (overlay-put overlay property nil)))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory dir t))))
@@ -2041,7 +2048,9 @@
             (call-interactively #'emacsvox-dired-play-duration)
             (should (memq 'operation-failed (cadar events)))
             (should (length= events 5))
-            (should-not (string-search "Private" (format "%S" events)))))
+            (should (string-search "Private Album" (format "%S" events)))
+            (dolist (event events)
+              (should-not (string-search "Private" (emacsvox-aural--feedback-copy (car event)))))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory dir t))))
 
@@ -2187,8 +2196,11 @@
                       ('invisible (put-text-property start end 'invisible t))
                       ('overlay (overlay-put overlay 'invisible t)))
                     (funcall-interactively #'dired-next-line 0)
-                    (should-not (string-search (substring name 8 13) spoken))
-                    (should (string-search "hidden text" spoken))
+                    (if (eq mask 'secret)
+                        (should (equal spoken name))
+                      (should (string-search "hidden text" spoken)))
+                    (should-not (string-search (substring name 8 13)
+                                               (emacsvox-aural--feedback-copy spoken)))
                     (should (equal (dired-get-filename 'no-dir) name))
                     (delete-overlay overlay)
                     (remove-list-of-text-properties start end '(invisible))))))))
@@ -2434,9 +2446,7 @@
                      (case-fold-search t))
                 (should (string-search "Red" wire))
                 (should (string-search "Pie" wire))
-                (should (string-search "hidden text" wire))
-                (dolist (output (cons wire (cddr out)))
-                  (should-not (string-match-p "Citrus" output)))
+                (emacsvox-test--check-live-only out "Citrus")
                 (should (file-exists-p copy))
                 (if (eq (car step) 'dired-do-rename)
                     (progn
@@ -2473,8 +2483,7 @@
           (let* ((unread-command-events (append (kbd "Y e l l o w SPC P i e RET n") '(7 7)))
                  (out (emacsvox-test--command-output #'dired-do-rename)))
             (should (string-search "failed" (car out)))
-            (dolist (text (cons (car out) (cddr out)))
-              (should-not (string-search "Citrus" text))))
+            (emacsvox-test--check-live-only out "Citrus"))
           (should (dired-goto-file next))
           ;; Supply the target without typing it.  Typing echo is separate
           ;; from Dired's question and the path repeated in the error.
@@ -2483,8 +2492,7 @@
                    (out (emacsvox-test--command-output #'dired-do-rename)))
               (should (string-search "Overwrite" (car out)))
               (should (string-search "failed" (car out)))
-              (dolist (text (cons (car out) (cddr out)))
-                (should-not (string-search "Citrus" text)))))
+              (emacsvox-test--check-live-only out "Citrus")))
           (should (dired-goto-file file))
           (dired-mark 2)
           (let* ((dired-deletion-confirmer
@@ -2496,18 +2504,18 @@
                  (out (emacsvox-test--command-output #'dired-do-delete)))
             (should (string-search "Yellow" (car out)))
             (should (string-search "Red" (car out)))
-            (should-not (string-search "Citrus" (car out))))
+            (emacsvox-test--check-live-only out "Citrus"))
           (let* ((unread-command-events '(13 7 7))
                  (out (emacsvox-test--command-output #'dired-do-copy)))
             (should (string-search "skipped" (car out)))
             (should (string-search "Yellow" (car out)))
             (should (string-search "Red" (car out)))
-            (dolist (text (cons (car out) (cddr out)))
-              (should-not (string-search "Citrus" text))))
+            (emacsvox-test--check-live-only out "Citrus"))
           (with-current-buffer dired-log-buffer
             (should (string-search "Red Citrus Pie" (buffer-string)))
-            (should-not (string-search
-                         "Citrus" (emacsvox-aural-source-substring (point-min) (point-max)))))
+            (let ((report (emacsvox-aural-source-substring (point-min) (point-max))))
+              (should (string-search "Citrus" report))
+              (should-not (string-search "Citrus" (emacsvox-aural--feedback-copy report)))))
           (should (equal "one" (with-temp-buffer (insert-file-contents file) (buffer-string))))
           (should (equal "two" (with-temp-buffer (insert-file-contents next) (buffer-string)))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
@@ -2556,11 +2564,12 @@
               (should (eq (char-after (pos-bol)) ?\s))
               (should (string-search "Beta" (apply #'concat (reverse packets))))
               (should (string-search "ext" (format "%s" packets)))
+              (should (string-search "PrivatePart" (format "%s" packets)))
               (should emacsvox-aural-presentation-history)
               (should-not
                (string-search
                 "PrivatePart"
-                (format "%S" (list packets emacsvox-last-message
+                (format "%S" (list emacsvox-last-message
                                    emacsvox-read-char-prompt-cache
                                    emacsvox-aural-presentation-history
                                    (with-temp-buffer
@@ -2638,10 +2647,13 @@
                     (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
                   (should emacsvox-aural-presentation-history)
                   (let ((case-fold-search t))
+                    (if (and (eq kind 'secret) (not (eq action 'ignore)))
+                        (should (string-match-p "privatepart" (format "%S" packets)))
+                      (should-not (string-match-p "privatepart" (format "%S" packets))))
                     (should-not
                      (string-match-p
                       "privatepart"
-                      (format "%S" (list packets emacsvox-last-message
+                      (format "%S" (list emacsvox-last-message
                                          emacsvox-aural-presentation-history
                                          (with-temp-buffer
                                            (insert-file-contents emacsvox-aural-diagnostic-log-file)
@@ -2650,9 +2662,9 @@
                   (let* ((kill-ring nil) (kill-ring-yank-pointer nil)
                          (repeat (emacsvox-test--command-output #'emacsvox-speak-message-again))
                          (case-fold-search t))
-                    (if (eq kind 'invisible)
-                        (should (string-match-p "privatepart" (car repeat)))
-                      (should-not (string-match-p "privatepart" (format "%S" repeat)))))
+                    (should (string-match-p "privatepart" (car repeat)))
+                    (when (eq kind 'secret)
+                      (should-not (string-match-p "privatepart" (format "%S" (cdr repeat))))))
                   (with-temp-buffer
                     (let* ((last-command nil)
                            (paste (emacsvox-test--command-output #'yank))
@@ -2660,9 +2672,10 @@
                            (case-fold-search t))
                       (should (equal (buffer-string) expected))
                       (dolist (output (list paste review))
-                        (if (eq kind 'invisible)
-                            (should (string-match-p "privatepart" (car output)))
-                          (should-not (string-match-p "privatepart" (format "%S" output)))))))
+                        (unless (eq action 'ignore)
+                          (should (string-match-p "privatepart" (car output))))
+                        (when (eq kind 'secret)
+                          (should-not (string-match-p "privatepart" (format "%S" (cdr output))))))))
                   (when marked (dired-unmark-all-marks)))))))
       (delete-process tts-speaker-process)
       (delete-file emacsvox-aural-diagnostic-log-file)
@@ -2700,16 +2713,20 @@
                            (this-command 'dired-copy-filename-as-kill))
                        (should (equal (call-interactively this-command) expected))
                        (should (equal (car kill-ring) expected))
-                       (should (equal (emacsvox-aural--feedback-copy (car kill-ring)) speech))
-                       (should (string-search "hidden text" speech))
-                       (should-not (string-search "PrivateDirectory" speech))
-                       (should-not (string-search "Hidden" speech)))))
+                       (should (equal speech expected))
+                       (let ((copy (emacsvox-aural--feedback-copy speech)))
+                         (should (equal (emacsvox-aural--feedback-copy (car kill-ring)) copy))
+                         (should (string-search "hidden" copy))
+                         (should-not (string-search "PrivateDirectory" copy))
+                         (should-not (string-search "Hidden" copy))))))
                 (goto-char (point-min))
                 (check nil (file-name-as-directory directory))
                 (dired-goto-file (nth 1 files))
                 (dired-mark 2)
                 (check nil "BetaWord.txt BetaWord.txtBAK")
-                (should (equal speech "Beta hidden text.txt BetaWord.txtBAK"))
+                (should (equal speech "BetaWord.txt BetaWord.txtBAK"))
+                (should (equal (emacsvox-aural--feedback-copy speech)
+                               "Beta hidden password.txt BetaWord.txtBAK"))
                 (check 0 (mapconcat #'identity (cdr files) " "))
                 (should (string-search "BetaWord.txtBAK" speech))
                 (dired-goto-file (car files))
@@ -2811,8 +2828,10 @@
                    (let ((facts (mapcar #'emacsvox-aural-concrete-plan-facts (reverse plans))))
                      (should facts)
                      (should (string-match-p pattern (apply #'concat (reverse packets))))
+                     (when (string-prefix-p "One" pattern)
+                       (should (string-search "PrivatePart" (apply #'concat packets))))
                      (should-not (string-search "PrivatePart"
-                                                (format "%S" (list packets facts
+                                                (format "%S" (list plans facts
                                                                    emacsvox-aural-presentation-history))))
                      (should (equal (delete-dups (delq nil (mapcar
                                                            (lambda (f) (plist-get f :visibility))
@@ -2975,7 +2994,8 @@
               (overlay-put (make-overlay (point) (+ (point) 4)) 'secret t))
             (setq spoken nil last-command nil)
             (execute-kbd-macro "z")
-            (should (equal spoken '("Listed size hidden text")))))
+            (should (equal spoken '("Listed size 1.5 kilobytes")))
+            (should (equal "Listed size hidden text" (emacsvox-aural--feedback-copy (car spoken))))))
       (when (buffer-live-p buffer) (kill-buffer buffer))
       (delete-directory root t))))
 
@@ -3132,7 +3152,7 @@
       (delete-directory root t))))
 
 (ert-deftest emacsvox-dired-rpm-errors-protect-the-name-and-the-tool-echo ()
-  "Keep a protected filename out of errors even when rpm repeats its argument."
+  "Read a marked filename live, excluding its text and the tool echo from records."
   (require 'emacsvox-advice-messages)
   (let* ((root (make-temp-file "dired-rpm" t))
          (file (expand-file-name "ExamplePrivateSuffix.rpm" root))
@@ -3169,13 +3189,14 @@
                                            :type 'user-error)))
                 (emacsvox-error-handler failure nil this-command)
                 (emacsvox-aural-flush-pending-deliveries tts-notify-process)
-                (should (string-search "Example hidden text Suffix.rpm"
+                (should (string-search "ExamplePrivateSuffix.rpm"
                                        (apply #'concat (nreverse packets))))
+                (should-not (string-search "no owner for" (error-message-string failure)))
                 (should emacsvox-aural-presentation-history)
                 (should-not
                  (string-search
                   "Private"
-                  (format "%S" (list failure emacsvox-last-message
+                  (format "%S" (list emacsvox-last-message
                                      emacsvox-aural-presentation-history
                                      (with-temp-buffer
                                        (insert-file-contents logfile)

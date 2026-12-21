@@ -116,7 +116,7 @@
               (should (equal id (emacsvox-aural-concrete-plan-object-id plan))))))))))
 
 (ert-deftest emacsvox-outline-cycle-keeps-protected-heading-text-out-of-feedback ()
-  "Read the view without uncovering private heading text."
+  "Read the view and visible heading.  Omit the marked word from records."
   (with-temp-buffer
     (outline-mode)
     (insert "* " (propertize "Orchard" 'secret t) "\nApples\n")
@@ -125,8 +125,7 @@
     (let* ((last-nonmenu-event ?t)
            (out (emacsvox-test--command-output 'outline-cycle)))
       (should (string-search "Folded" (car out)))
-      (dolist (text (list (car out) (nth 2 out) (nth 3 out)))
-        (should-not (string-search "Orchard" text))))))
+      (emacsvox-test--check-live-only out "Orchard"))))
 
 (ert-deftest emacsvox-outline-cycle-buffer-reports-the-view-without-a-line ()
   "Read the whole view even when the current line has disappeared."

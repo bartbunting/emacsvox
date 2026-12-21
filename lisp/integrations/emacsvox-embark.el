@@ -103,7 +103,7 @@ A duplicate name may end with a number added by Emacs."
     (with-current-buffer buffer
       (let ((name (if (fboundp 'emacsvox--protect-buffer-name)
                       (emacsvox--protect-buffer-name (buffer-name))
-                    (emacsvox-aural--feedback-buffer-name))))
+                    (emacsvox-aural--spoken-buffer-name))))
         (emacsvox-aural-submit
          (concat (if export "Exported to " "Collected into ") name)
          :module 'embark :occasion 'notification :interruption-policy 'lane

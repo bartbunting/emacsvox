@@ -110,7 +110,7 @@
                     (from (match-beginning 1))
                     (to (match-end 1))
                     (name (buffer-substring from to))
-                    (mask (emacsvox-aural-source-substring from to)))
+                    (mask (emacsvox-aural--source-masks from to)))
           (goto-char close)
           (dolist (tag (if reopen '("\\end{" "\\begin{") '("\\end{")))
             (when (equal tag "\\begin{") (goto-char next))
@@ -167,9 +167,8 @@ quote strings that ORIGINAL resolved for the current language."
             (if (not name)
                 (emacsvox-post-self-insert-hook)
               (tts-stop 'all)
-              (when (and emacsvox-character-echo
-                         (not (emacsvox-speak--protected-insertion)))
-                (tts-speak name)))))))))
+              (when emacsvox-character-echo
+                (emacsvox-speak--inserted-character last-command-event name)))))))))
 
 (defun emacsvox--advice-TeX-insert-dollar-around (original &rest args)
   "Echo an inserted math delimiter once."

@@ -55,7 +55,7 @@ changes what the Lisp printer inserts and copies.")
 
 (defun emacsvox-re-builder--source-marks ()
   "Return explicit masks for the expression just accepted by RE Builder."
-  (let* ((mask (string-trim (emacsvox-aural-source-substring (point-min) (point-max))))
+  (let* ((mask (string-trim (emacsvox-aural--source-masks (point-min) (point-max))))
          (end 0) start ranges)
     (while (setq start (text-property-not-all end (length mask)
                                              'emacsvox-aural--masked-password nil mask))
@@ -192,23 +192,31 @@ offsets no longer apply, protect the converted expression as a unit."
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak"
                   (&optional arg compatibility-actions object hint lead-in))
 
+(defun emacsvox-re-builder--match-mask (marks)
+  "Recover literal expression offsets from the editor's quoted MARKS."
+  (when marks
+    (or (and (memq 'string (car marks)) (stringp reb-regexp)
+             (= (+ 2 (length reb-regexp)) (cadr marks))
+             (let ((text (copy-sequence reb-regexp)))
+               (dolist (span (caddr marks))
+                 (emacsvox-search--hide-span text (max 0 (1- (car span)))
+                                             (min (length text) (1- (cdr span)))))
+               (emacsvox-search--result-mask text)))
+        t)))
+
 (defun emacsvox-re-builder--present-match (start end private)
-  "Present START through END, describing a PRIVATE hit by location."
+  "Present START through END and redact PRIVATE query text in records."
   (let ((emacsvox-show-point t)
+        (emacsvox-speak--reading-transform-function
+         (emacsvox-search--reading-filter (emacsvox-re-builder--match-mask private)))
         (emacsvox-aural-submission-module 're-builder)
         (emacsvox-aural-submission-occasion 'navigation)
         (emacsvox-aural-submission-facts '(:events (focus-entered)))
         (object (list 're-builder 'match start))
         (actions (list (emacsvox-aural-compatibility-icon 'large-movement))))
-    (if private
-        (emacsvox-aural-submit
-         (propertize (emacsvox-search--hidden-hit start)
-                     emacsvox-aural-object-property object)
-         :facts emacsvox-aural-submission-facts :module 're-builder
-         :occasion 'navigation :compatibility-actions actions)
-      (save-excursion
-        (when (and (< start end) (= end (point)) (bolp)) (backward-char))
-        (emacsvox-speak--present-physical-line nil actions object)))))
+    (save-excursion
+      (when (and (< start end) (= end (point)) (bolp)) (backward-char))
+      (emacsvox-speak--present-physical-line nil actions object))))
 
 (defun emacsvox-re-builder--show-around (original subexp &optional pause)
   "Follow a successful interactive match shown by ORIGINAL.

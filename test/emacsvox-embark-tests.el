@@ -156,7 +156,7 @@ actions before capturing the final speech queue."
                     (review (emacsvox-test--command-output 'emacsvox-speak-mode-line)))
                 (should (string-search "hidden password" title))
                 (when collect (should (string-search "Red" title)))
-                (should (string-search "hidden password" (car review)))
+                (should (string-search field (car review)))
                 (dolist (out (list review output))
                   ;; A live plan has a buffer reference.  Check its source
                   ;; label and the actual serialised output.
@@ -164,7 +164,7 @@ actions before capturing the final speech queue."
                     (should-not (string-search
                                  field (or (plist-get (emacsvox-aural-concrete-plan-context plan)
                                                       :source-buffer-name) ""))))
-                  (dolist (part (list (car out) (nth 2 out) (nth 3 out)))
+                  (dolist (part (cddr out))
                     (should-not (string-search field part)))))))
         (mapc #'kill-buffer results)))))
 
@@ -185,11 +185,12 @@ actions before capturing the final speech queue."
               (search-forward "Oranges")
               (should (eq target (get-buffer (tabulated-list-get-id))))
               (let ((out (emacsvox-test--command-output 'emacsvox-speak-line)))
-                (should (string-search "Public" (car out)))
-                (should (string-search "hidden password" (car out)))
-                (should (string-search "md" (car out)))
-                (dolist (part out)
-                  (should-not (string-search "Oranges" (format "%S" part))))))
+                ;; A change of voice can split a name between two queue requests.
+                (should (string-match-p "Public[ ]*\\(?:.\\|\n\\)*O\\(?:.\\|\n\\)*ranges\\.md" (car out)))
+                (dolist (part (cdr out))
+                  (let ((record (prin1-to-string part)))
+                    (should-not (string-search "ranges" record))
+                    (should-not (string-search "Public O" record))))))
           (kill-buffer (current-buffer)))))))
 
 (ert-deftest emacsvox-embark-graphical-visible-title-follows-the-result ()

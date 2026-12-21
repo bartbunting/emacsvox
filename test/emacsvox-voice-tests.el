@@ -856,7 +856,7 @@
                   (should (equal
                            (apply #'concat (nreverse packets))
                            (format (if (eq control 'local)
-                                       "Legacy compatibility voices %s in hidden password: Reader."
+                                       "Legacy compatibility voices %s in PrivateVoice: Reader."
                                      "Visual face presentation %s. Voice Lock remains independent.")
                                    (if enabled "enabled" "disabled"))))
                   (should emacsvox-aural-presentation-history)

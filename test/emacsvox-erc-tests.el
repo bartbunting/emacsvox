@@ -200,13 +200,13 @@
                       (should emacsvox-aural-presentation-history))
                     (when (eq kind 'replace)
                       (should (string-search "Public" (format "%S" packets))))
-                    (when (eq kind 'normal)
-                      (should (string-search "Internal" (format "%S" packets))))
+                    (if (memq kind '(normal secret))
+                        (should (string-search "Internal" (format "%S" packets)))
+                      (should-not (string-search "Internal" (format "%S" packets))))
                     (unless (eq kind 'normal)
                       (should-not (string-search
                                    "Internal"
-                                   (format "%S" (list packets messages
-                                                      emacsvox-aural-presentation-history))))
+                                   (format "%S" (list messages emacsvox-aural-presentation-history))))
                       (with-temp-buffer
                         (insert-file-contents emacsvox-aural-diagnostic-log-file)
                         (should-not (string-search "Internal" (buffer-string))))))

@@ -40,8 +40,9 @@
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-aural-submission)
 
-(declare-function emacsvox-speak-completion--protected-field-p "emacsvox-speak-completion")
-(declare-function emacsvox-speak-completion--private-source-p "emacsvox-speak-completion")
+(declare-function emacsvox-speak-completion--field "emacsvox-speak-completion")
+(declare-function emacsvox-speak-completion--private-source-p
+                  "emacsvox-speak-completion" (&optional live))
 (declare-function emacsvox-speak--password-edit "emacsvox-speak-characters"
                   (position &optional insertion-end))
 
@@ -127,7 +128,7 @@ The provider may fail before it supplies more precise completion bounds."
   "Call ORIGINAL with ARGUMENTS and report an actual PComplete edit.
 PComplete can return nil after inserting a partial match or a directory."
   (let* ((source (current-buffer))
-         (protected (emacsvox-aural--masked-input-p))
+         (protected (emacsvox-aural--concealed-input-p))
          (tick (buffer-chars-modified-tick))
          (start (save-excursion (skip-syntax-backward "^ >") (point)))
          (before (unless protected (buffer-substring-no-properties start (point))))
@@ -166,19 +167,13 @@ PComplete can return nil after inserting a partial match or a directory."
 (defvar emacsvox-advice-completion--dabbrev-edit nil
   "Source buffer and snapshot of this command's Dabbrev substitution.")
 
-(defun emacsvox-advice-completion--private-p (protected changed &optional inserted)
-  "Protect completion feedback before and after a replacement.
-PROTECTED describes the original input.  When CHANGED, give the normal
-masked edit feedback in a password field.  If INSERTED is non-nil,
-the actual completion supplies its own masks for the reading."
-  (let ((source (and inserted 'confirmed)))
-    (or (and changed
-             (or (not inserted)
-                 (emacsvox-aural--completion-password-at-p (1- (point)) (point) source))
-             (emacsvox-speak--password-edit (1- (point)) (point)))
-        protected
-        (if changed (emacsvox-aural--masked-input-p source)
-          (emacsvox-aural--protected-input-p)))))
+(defun emacsvox-advice-completion--private-p (protected changed)
+  "Check the original field PROTECTED and the result of a completion.
+When the input CHANGED, use the new text's own visibility for reading."
+  (or (and changed (emacsvox-speak--password-edit (1- (point)) (point)))
+      protected
+      (if changed (emacsvox-aural--concealed-input-p)
+        (emacsvox-aural--protected-input-p))))
 
 (defun emacsvox-advice-completion--folded-p (text)
   "Return non-nil when the whole result TEXT is still folded."
@@ -407,7 +402,7 @@ MODULE identifies a caller delegating to expansion METHOD."
   (if (not (ems-interactive-p target))
       (apply original arguments)
     (let* ((source (current-buffer))
-           (protected (emacsvox-aural--masked-input-p))
+           (protected (emacsvox-aural--concealed-input-p))
            (start (save-excursion (skip-syntax-backward "^ >") (point)))
            (tick (buffer-chars-modified-tick))
            (emacsvox-advice-completion--dabbrev-edit
@@ -455,7 +450,7 @@ MODULE identifies a caller delegating to expansion METHOD."
 SYMBOL preserves the symbol commands' programmatic feedback.  Observe
 the range passed to Emacs without requesting completions a second time."
   (let* ((source (current-buffer))
-         (protected (emacsvox-aural--masked-input-p t))
+         (protected (emacsvox-aural--concealed-input-p))
          (tick (buffer-chars-modified-tick))
          ;; A completion function can also perform its own edit directly.
          (start (save-excursion
@@ -491,8 +486,8 @@ the range passed to Emacs without requesting completions a second time."
                                  (not (equal before
                                              (buffer-substring-no-properties start finish))))))
               (unless (if changed
-                          (emacsvox-advice-completion--private-p protected t end)
-                        (or protected (emacsvox-speak-completion--private-source-p)))
+                          (emacsvox-advice-completion--private-p protected t)
+                        (or protected (emacsvox-speak-completion--private-source-p t)))
                 (cond
                  ((and changed (< start finish))
                   (tts-with-punctuations (if symbol 'all tts-punctuation-mode)
@@ -524,7 +519,7 @@ the range passed to Emacs without requesting completions a second time."
                               ((eq (current-buffer)
                                    (buffer-local-value 'completion-reference-buffer list-buffer))))
                     list-buffer))
-         (private (or (emacsvox-speak-completion--private-source-p)
+         (private (or (emacsvox-speak-completion--private-source-p t)
                       (and choices (buffer-local-value 'emacsvox-aural--private-completions choices))))
          (order (and choices (buffer-local-value 'emacsvox-speak-completion--order choices)))
          (index (and order (gethash item order)))
@@ -536,6 +531,10 @@ the range passed to Emacs without requesting completions a second time."
         (prog1 (funcall (or insert completion-list-insert-choice-function) beg end item)
           ;; A completion callback can move point away from the insertion.
           (when (eq (marker-buffer start) (current-buffer))
+            ;; A temporary source overlay can disappear while the list is open.
+            (when (and (stringp item)
+                       (emacsvox-advice-completion--may-have-mask-p item (length item)))
+              (emacsvox-advice-completion--protect-prefix item start finish))
             (when (minibufferp)
               ;; Emacs normally strips the candidate's text properties.
               ;; A prefix argument can leave this input open for review.
@@ -573,7 +572,7 @@ Pass ARGUMENTS through unchanged.  A prefix can keep the prompt open."
                       (options (list :module 'completion :occasion 'state-change :facts facts
                                      :compatibility-actions
                                      (list (emacsvox-aural-compatibility-icon icon)))))
-                 (if (and (not private) (not (emacsvox-aural--masked-input-p 'confirmed))
+                 (if (and (not private) (not (emacsvox-aural--concealed-input-p))
                           (<= (point-min) start) (< start end) (<= end (point-max))
                           (not (emacsvox--insertion-invisible-p start end)))
                      (apply #'emacsvox-aural-submit
@@ -795,45 +794,70 @@ For ordinary completion, keep only shared voices for this REGION."
 (defun emacsvox-advice-completion--protect-replacement (original beg end text)
   "Keep explicit masks and voices on the completion after insertion.
 ORIGINAL replaces BEG through END with TEXT and strips its properties."
-  (if-let* (((minibufferp))
-            ((fboundp 'emacsvox--completion-field-mask))
-            (mask (emacsvox--completion-field-mask (point-max))))
-      (let ((start beg))
-        ;; Emacs keeps the common prefix.  Its public text stays readable.
-        (while (and (< start end) (< (- start beg) (length text))
-                    (eq (char-after start) (aref text (- start beg))))
-          (setq start (1+ start)))
-        (prog1 (funcall original beg end text)
-          (when (< start (point))
-            (emacsvox--protect-yanked-range start (point) mask))))
-    (let* ((region (not emacsvox-advice-completion--voice-state))
-           (emacsvox-advice-completion--voice-state
-            (if region (or emacsvox-advice-completion--region-voices (list (current-buffer)))
-              emacsvox-advice-completion--voice-state))
-           (input (and (< beg end)
-                       (or (not (minibufferp)) (text-property-not-all beg end 'personality nil))
-                       (buffer-substring beg end))))
-      (when input (emacsvox-advice-completion--clear-voices beg end input))
-      (prog1 (funcall original beg end text)
-        (emacsvox-advice-completion--restore-result beg (point) text input region)
-        (when (and (minibufferp) (bound-and-true-p emacsvox--protected-completion-default))
-          (emacsvox--protect-default-input (not (eq emacsvox--completion-choice 'pending))))))))
+  (let* ((region (not emacsvox-advice-completion--voice-state))
+         (emacsvox-advice-completion--voice-state
+          (if region (or emacsvox-advice-completion--region-voices (list (current-buffer)))
+            emacsvox-advice-completion--voice-state))
+         (field (and (minibufferp) (fboundp 'emacsvox--completion-field-mask)
+                     (emacsvox--completion-field-mask (point-max))))
+         (input (and (< beg end)
+                     (or field (not (minibufferp)) (text-property-not-all beg end 'personality nil))
+                     (buffer-substring beg end))))
+    (when input (emacsvox-advice-completion--clear-voices beg end input))
+    (prog1 (funcall original beg end text)
+      ;; Keep marks on matching input.  Adding a public suffix to a
+      ;; marked word does not make the suffix private.
+      (when field
+        (if (and input (emacsvox-aural--marked-string-p input))
+            (emacsvox-advice-completion--protect-prefix input beg (point))
+          (emacsvox--protect-yanked-range beg (point) field)))
+      (emacsvox-advice-completion--restore-result beg (point) text input region)
+      (when (and (minibufferp) (bound-and-true-p emacsvox--protected-completion-default))
+        (emacsvox--protect-default-input (not (eq emacsvox--completion-choice 'pending)))))))
+
+(defun emacsvox-advice-completion--preview-choice (choice start end)
+  "Keep marks on CHOICE from typed input between START and END.
+A provisional mark on a shared expansion belongs to that expansion.
+Each previewed choice supplies its own marks in those letters."
+  (if (not (emacsvox-aural--masked-completion-p start end t))
+      choice
+    (let ((input (and (emacsvox-aural--completion-range-p start end)
+                      (emacsvox-aural-source-substring start end))))
+      (when input (emacsvox-advice-completion--clear-prefix 0 (length input) input))
+      (emacsvox-advice-completion--marked-choice choice input))))
+
+(defun emacsvox-advice-completion--marked-choice (choice input)
+  "Copy the marks of protected INPUT onto the corresponding letters in CHOICE.
+A completion provider can rearrange letters or supply a different
+label.  In that case keep the full choice out of records."
+  (let ((copy (copy-sequence choice)))
+    (if (and input (string-prefix-p input copy t)
+             (emacsvox-aural--marked-string-p input))
+        (emacsvox--protect-default-copies input nil copy)
+      (put-text-property 0 (length copy) 'emacsvox-aural--password-source 'completion copy))
+    copy))
 
 (defun emacsvox-advice-completion--protect-buffer-choices (arguments)
-  "Restore title and default masks before rendering the choices in ARGUMENTS.
-Keep the full names for insertion, including rows added on scrolling."
-  (let ((titles (and (minibufferp) (emacsvox--buffer-name-prompt-p))))
-    (if (not (or titles (bound-and-true-p emacsvox--protected-completion-default)))
+  "Keep marks on the visible choices in ARGUMENTS, including rows added later."
+  (let* ((titles (and (minibufferp) (emacsvox--buffer-name-prompt-p)))
+         (marked (and (emacsvox-speak-completion--private-source-p)
+                      (not (emacsvox-speak-completion--private-source-p t))))
+         (field (and marked (emacsvox-speak-completion--field)))
+         (input (and (emacsvox-aural--completion-range-p (car field) (cadr field))
+                     (emacsvox-aural-source-substring (car field) (cadr field)))))
+    (if (not (or titles marked (bound-and-true-p emacsvox--protected-completion-default)))
         arguments
       (cons
        (mapcar
         (lambda (item)
           (let* ((name (if (consp item) (car item) item))
                  (source (if (and titles (stringp name)) (emacsvox--protect-buffer-name name) name))
-                 (marked (emacsvox--protect-default-choice source)))
-            (cond ((eq marked name) item)
-                  ((consp item) (cons marked (cdr item)))
-                  (t marked))))
+                 (choice (emacsvox--protect-default-choice source)))
+            (when (and marked (stringp choice))
+              (setq choice (emacsvox-advice-completion--marked-choice choice input)))
+            (cond ((eq choice name) item)
+                  ((consp item) (cons choice (cdr item)))
+                  (t choice))))
         (car arguments))
        (cdr arguments)))))
 
@@ -883,9 +907,7 @@ the original command's return value."
     (cond
      ;; Read an actual insertion with its own masks.  A mask at the end
      ;; of the choice does not make the whole prompt a password field.
-     ((if changed (emacsvox-aural--masked-input-p 'confirmed)
-        (emacsvox-speak-completion--protected-field-p))
-      nil)
+     ((emacsvox-aural--concealed-input-p) nil)
      (changed
       (emacsvox-advice-completion--protect-buffer-input t)
       ;; Preserve suffix feedback on simple extensions.  With a changed
@@ -917,7 +939,7 @@ ARGUMENTS are passed to ORIGINAL unchanged."
   (if (ems-interactive-p target)
       (let* ((source (current-buffer))
              (at-end (eobp))
-             (protected (emacsvox-speak-completion--private-source-p))
+             (protected (emacsvox-speak-completion--private-source-p t))
              (before (unless protected (minibuffer-contents-no-properties)))
              (status (list source))
              (emacsvox-advice-completion--provider
@@ -1022,7 +1044,7 @@ ARGUMENTS are passed to ORIGINAL unchanged."
       (when (and (eq window (selected-window))
                  (eq displayed (window-buffer window))
                  (eq bounds (emacsvox-advice-completion--dabbrev-bounds))
-                 (not (emacsvox-aural--masked-input-p)))
+                 (not (emacsvox-aural--concealed-input-p)))
         (tts-with-punctuations 'all
           (emacsvox-advice-completion--report-expansion
            (emacsvox-aural-source-substring (car bounds) (cdr bounds))

@@ -259,10 +259,10 @@ set the current local value to the result.")
     (let ((emacsvox-speak-messages nil)
           (msg (emacsvox-aural--feedback-copy
                 (string-remove-suffix
-                 "\n" (emacsvox-aural-source-substring start end)))))
+                 "\n" (emacsvox-aural-source-substring start end)) t)))
       (unless (string-blank-p msg)
         (emacsvox-icon 'progress)
-        (message "%s" (substring-no-properties msg))
+        (message "%s" (substring-no-properties (emacsvox-aural--feedback-copy msg)))
         (tts-with-punctuations tts-punctuation-mode
           (tts-speak msg))))))
 

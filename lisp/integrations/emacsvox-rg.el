@@ -129,7 +129,7 @@ A command edited at the confirmation prompt can use other exit codes."
         (when (and (buffer-live-p buffer) (not (equal name (buffer-name buffer))))
           (with-current-buffer buffer
             (emacsvox-aural-submit
-             (propertize (emacsvox-aural--feedback-buffer-name)
+             (propertize (emacsvox-aural--spoken-buffer-name)
                          emacsvox-aural-object-property 'rg-results)
              :module 'rg :occasion 'state-change :facts '(:events (object-changed))
              :compatibility-actions (list (emacsvox-aural-compatibility-icon 'select-object))

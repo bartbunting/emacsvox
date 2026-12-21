@@ -69,7 +69,7 @@
 (defvar emacsvox-test--eval-value)
 
 (ert-deftest emacsvox-eval-protects-the-returned-value-before-formatting ()
-  "Evaluate the actual object once and keep private fields out of speech."
+  "Read the returned value once and keep private fields out of saved feedback."
   (dolist (command '(eval-last-sexp eval-expression))
     (dolist (kind '(nested secret hidden inactive metadata public))
       (ert-info ((format "%s %s" command kind))
@@ -94,7 +94,7 @@
                  events)
             (cl-letf (((symbol-function 'tts-speak)
                        (lambda (text)
-                         (push (list (substring-no-properties text)
+                         (push (list text
                                      emacsvox-aural-submission-module
                                      emacsvox-aural-submission-occasion)
                                events))))
@@ -103,15 +103,18 @@
                        (call-interactively command)
                      (funcall-interactively command 'emacsvox-test--eval-value))
                    emacsvox-test--eval-value)))
-            (should
-             (equal events
-                    (list (list (pcase kind
-                                  ('public "(a b)")
-                                  ('secret "Open hidden password")
-                                  ('inactive "(draft)")
-                                  ('metadata "link")
-                                  (_ "hidden text"))
-                                'core 'inspection))))))))))
+            (should (equal events
+                           (list (list (pcase kind
+                                         ('public "(a b)")
+                                         ('secret "Open draft")
+                                         ('nested "(first [(draft)])")
+                                         ('metadata "link")
+                                         (_ "(draft)"))
+                                       'core 'inspection))))
+            (when (memq kind '(secret nested hidden metadata))
+              (should-not (string-search
+                           "draft" (prin1-to-string
+                                    (emacsvox-aural--replay-copy (caar events))))))))))))
 
 (ert-deftest emacsvox-eval-graphical-reading-follows-the-print-prefix ()
   "Use the actual prefix from each evaluation command, including a bare minus."
@@ -125,7 +128,7 @@
                        (nil "" "Empty string")
                        (nil " " "Whitespace, 1 character")
                        (nil " \t\n  " "Whitespace, 5 characters")
-                       (nil #("   " 0 3 (secret 42)) "hidden password")
+                       (nil #("   " 0 3 (secret 42)) "Whitespace, 3 characters")
                        (nil 65 "65")
                        ("C-u" 65 "65")
                        ("C-0" 65 "65 (#o101, #x41, ?A)")
@@ -154,11 +157,13 @@
                  (vconcat (and prefix (kbd prefix)) (kbd keys)
                           (when (equal keys "M-:") (vconcat expression (kbd "RET"))))))
               (should (equal results (list expected)))
+              (when (and (stringp value) (get-text-property 0 'secret value))
+                (should (equal "hidden text" (emacsvox-aural--feedback-copy (car results)))))
               (when (and prefix (not (equal prefix "M--")))
                 (should (equal (buffer-string) (concat expression expected)))))))))))
 
 (ert-deftest emacsvox-eval-printed-result-stays-private-in-messages ()
-  "Reviewing the echo result must not speak or copy the original secret."
+  "Keep the original mark in Messages and redact the copy made for replay."
   (skip-unless (display-graphic-p))
   (require 'emacsvox-speak-messages)
   (dolist (command '(eval-last-sexp eval-expression))
@@ -189,7 +194,8 @@
           (let ((this-command 'emacsvox-speak-message-again))
             (call-interactively this-command))
           (should (stringp (car kill-ring)))
-          (should-not (string-search "draft" (car kill-ring))))))))
+          (should (string-search "draft" (car kill-ring)))
+          (should-not (string-search "draft" (emacsvox-aural--replay-copy (car kill-ring)))))))))
 
 (ert-deftest emacsvox-eval-protects-only-the-inserted-result ()
   "An expression may edit the buffer before Emacs prints its value."
@@ -245,7 +251,9 @@
                  (eq value (if (eq command 'eval-last-sexp)
                                (call-interactively command)
                              (funcall-interactively command 'emacsvox-test--eval-value)))))
-              (should (equal spoken (list expected)))
+              (should (equal (mapcar #'emacsvox-aural--feedback-copy spoken) (list expected)))
+              (when (equal expected "hidden text")
+                (should (string-search "draft" (car spoken))))
               (with-current-buffer (messages-buffer)
                 (save-excursion
                   (goto-char (point-max))

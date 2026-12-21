@@ -92,7 +92,7 @@ The heading sometimes omits the count or reports only the limit."
               (text (emacsvox-aural-source-substring (car bounds) (cdr bounds))))
     ;; Ebuku stores the whole title on every character.
     (remove-list-of-text-properties 0 (length text) '(data) text)
-    (emacsvox-aural--describe-passwords text)))
+    (emacsvox-aural--describe-passwords text t)))
 
 (defun emacsvox-ebuku--at-bookmark (original &rest args)
   "Call ORIGINAL on ARGS from just inside the first bookmark.

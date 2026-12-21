@@ -827,13 +827,14 @@ Remote speech may have no local diagnostics.  q returns to this menu."
 
 (defun emacsvox-settings-workflows--logging-label ()
   "Describe the current session's diagnostic logging."
-  (format "Log complete spoken text: %s"
+  (format "Log spoken text: %s"
           (if emacsvox-aural-diagnostic-log-file "on" "off")))
 
 (defun emacsvox-settings-workflows--logging ()
-  "Toggle diagnostic logging for this session, including complete spoken text.
-Reuse the last log path or ~/.emacsvox-aural-diagnostics.log.  This does not
-save a startup default.  Advanced options control the file and retention."
+  "Log speech text for this session.  Emacsvox masks words marked as secret.
+Unmarked words can include private information.  Use the last log path
+or ~/.emacsvox-aural-diagnostics.log.  Advanced options control the file
+and retention.  This command leaves the startup default unchanged."
   (interactive)
   (let ((emacsvox-speak-messages nil))
     (emacsvox-aural-toggle-diagnostic-logging))
@@ -1458,8 +1459,8 @@ on speech restart; this view does not restart speech.  q returns to this menu."
 
 ;;;###autoload
 (transient-define-prefix emacsvox-settings-diagnostics ()
-  "Inspect speech and presentation; only explicit actions change settings.
-Doctor offers individual repairs.  Logging includes complete spoken text."
+  "Inspect speech and presentation.  Doctor offers individual repairs.
+Diagnostic logs can include private text.  Words marked as secret are masked."
   :refresh-suffixes t
   ["Inspect without changing settings"
    ("d" "Aural Doctor: findings and explicit repairs" emacsvox-settings-workflows--doctor :transient transient--do-suspend)

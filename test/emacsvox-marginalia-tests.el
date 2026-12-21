@@ -145,11 +145,11 @@
       (ert-info ((symbol-name sym))
         (pcase-let ((`(,line . ,out) (emacsvox-test--marginalia-row sym)))
           (should (string-search "Oranges" line))
-          (should (string-search "hidden password" (car out)))
+          (should (string-search "Oranges" (car out)))
           (when (eq sym 'emacsvox-test--marginalia-label)
             (should (string-search "Red" (car out)))
             (should (string-search "Pie" (car out))))
-          (dolist (part out)
+          (dolist (part (cdr out))
             (should-not (string-search "Oranges" (format "%S" part)))))))
     (should (equal emacsvox-google-kg-key "Oranges"))))
 
@@ -167,14 +167,16 @@
   (skip-unless (display-graphic-p))
   (let* ((emacsvox-test--marginalia-label
           (concat "A\" " (propertize "Pear" 'secret t) " Pear "
-                  (propertize "Pip" 'personality 'inaudible)))
+                  (propertize "Pip" 'secret t 'personality 'inaudible)))
          (out (emacsvox-test--marginalia-row 'emacsvox-test--marginalia-label))
          (wire (cadr out)))
     (should (string-search "Pear Pear Pip" (car out)))
-    (should (string-search "hidden password" wire))
-    (should (string-search "Pear" wire (string-search "hidden password" wire)))
-    (should (= 2 (length (split-string wire "Pear"))))
-    (should-not (string-search "Pip" wire))))
+    (should (= 3 (length (split-string wire "Pear"))))
+    (should-not (string-search "Pip" wire))
+    (let ((history (nth 3 out)))
+      (should (string-search "hidden password" history))
+      (should (string-search "Pear" history))
+      (should-not (string-search "Pip" history)))))
 
 (ert-deftest emacsvox-marginalia-respects-native-censoring-and-print-limits ()
   "Keep an existing mask and avoid hiding public words before a cutoff."
@@ -205,8 +207,8 @@
         ;; A narrow window can clip the last letters on the dotted pair.
         (should (string-search "Orang" (car out)))
         (should (string-search "Red" (cadr out)))
-        (should (string-search "hidden password" (cadr out)))
-        (dolist (part (cdr out))
+        (should (string-search "Orang" (cadr out)))
+        (dolist (part (cddr out))
           (should-not (string-search "Orang" (format "%S" part))))))))
 
 (ert-deftest emacsvox-marginalia-printed-values-follow-order-and-cutoffs ()

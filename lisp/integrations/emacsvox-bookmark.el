@@ -109,7 +109,7 @@ entered only for this confirmation, including marks from Control w."
           ;; from this word, leaving the prompt's own visibility intact.
           (let* ((word (with-current-buffer bookmark-current-buffer
                          (buffer-substring from bookmark-yank-point)))
-                 (mask (emacsvox-aural-source-substring
+                 (mask (emacsvox-aural--source-masks
                         from bookmark-yank-point bookmark-current-buffer))
                  (emacsvox-aural-submission-module 'bookmark)
                  (emacsvox-aural-submission-occasion 'state-change)

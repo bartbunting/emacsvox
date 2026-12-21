@@ -62,11 +62,11 @@ MESSAGES enables speech for Typo's own hints."
   (should-not (string-match-p "^[ql] " (cadr (emacsvox-test--typo ?. "Red.." nil t))))
   (dolist (count '(nil 2))
     (let ((out (emacsvox-test--typo ?\" "O" count nil t)))
-      (should (= 2 (length (split-string (cadr out) "q {dot "))))
-      (should-not (string-search "quot" (cadr out))))))
+      (emacsvox-test--check-live-only (cdr out) "quot")
+      (should (= 2 (length (split-string (cadr out) "quot")))))))
 
 (ert-deftest emacsvox-typo-graphical-cycle-hint-and-review ()
-  "A public cycling hint suffices. A protected edit must not name the key."
+  "Keep both parts of the visible hint out of retained feedback."
   (skip-unless (display-graphic-p))
   (let ((kill-ring nil) (kill-ring-yank-pointer nil)
         (interprogram-cut-function nil) (interprogram-paste-function nil)
@@ -77,11 +77,12 @@ MESSAGES enables speech for Typo's own hints."
       (should-not (string-search "q {en dash " (cadr out))))
     (let ((out (emacsvox-test--typo ?- "O" nil nil t "-" t)))
       (should (equal (car out) "O–"))
-      (should (string-search "q {dot " (cadr out)))
-      (should-not (string-match-p "EN DASH\\|HYPHEN-MINUS" (prin1-to-string (cdr out))))
+      (emacsvox-test--check-live-only (cdr out) "EN DASH")
+      (should-not (string-search "q {en dash " (cadr out)))
       (let ((review (emacsvox-test--command-output 'emacsvox-speak-message-again)))
-        (should-not (string-match-p "EN DASH\\|HYPHEN-MINUS" (prin1-to-string review)))
-        (should-not (string-match-p "EN DASH" (car kill-ring)))))))
+        (emacsvox-test--check-live-only review "EN DASH")
+        (should (string-search "EN DASH" (car kill-ring)))
+        (should-not (string-search "EN DASH" (emacsvox-aural--replay-copy (car kill-ring))))))))
 
 (provide 'emacsvox-typo-tests)
 ;;; emacsvox-typo-tests.el ends here

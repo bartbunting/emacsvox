@@ -269,7 +269,7 @@ Capture only the cells we read, leaving rendered adapters alone."
       (save-match-data
         ;; Expand masks before a string of stars can become emphasis.
         (let* ((source (emacsvox-aural-source-substring (car span) (cdr span)))
-               (value (funcall clean (string-trim (emacsvox-aural--describe-passwords source))))
+               (value (funcall clean (string-trim (emacsvox-aural--describe-passwords source t))))
                (text (emacsvox-aural--describe-folds value)))
           (if face (emacsvox-table-reader--title-face text face) text)))
     value))

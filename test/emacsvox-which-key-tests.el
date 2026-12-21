@@ -168,6 +168,26 @@
       (should (string-search "next-line" (cadr review)))
       (should-not (string-search "forward-word" (cadr review))))))
 
+(ert-deftest emacsvox-which-key-review-follows-the-displayed-page ()
+  "Read the current popup with its marks and keep a redacted closed page."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--with-which-key
+    (emacsvox-test--which-key-display "f" #'forward-word)
+    (with-current-buffer which-key--buffer
+      (save-excursion
+        (goto-char (point-min))
+        (search-forward "forward")
+        (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t)))
+    (let ((out (emacsvox-test--command-output 'emacsvox-which-key-speak)))
+      (emacsvox-test--check-live-only out "forward")
+      (should-not (string-search "/button." (car out))))
+    (should-not (string-search "forward" (prin1-to-string emacsvox-which-key--page-cache)))
+    (which-key--hide-popup)
+    (let ((wire (car (emacsvox-test--command-output 'emacsvox-which-key-speak))))
+      (should-not (string-search "forward" wire))
+      (should (string-search "word" wire)))))
+
 (defun emacsvox-test--which-key-voice (text word)
   "Return the logical voice on WORD in prepared TEXT."
   (let ((plan (get-text-property (string-search word text)

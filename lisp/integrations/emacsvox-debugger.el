@@ -83,7 +83,8 @@ In that case, protect the printed value as a whole."
       (dolist (span (or (emacsvox-debugger--private-arguments value text)
                         (list (cons 0 (length text)))))
         (put-text-property (car span) (cdr span)
-                           'emacsvox-aural--password-source 'hidden text)))
+                           'emacsvox-aural--password-source
+                           (emacsvox-aural--printed-mask value) text)))
     text))
 
 (advice-add 'backtrace--print-to-string :around
@@ -219,8 +220,8 @@ Respect the debugger's own limits and protect the printed copy on replay."
             ;; Later messages inherit properties from the end of this buffer.
             (add-text-properties
              start (point-max)
-             '(emacsvox-aural--password-source hidden
-               rear-nonsticky (emacsvox-aural--password-source)))))))
+             (list 'emacsvox-aural--password-source (emacsvox-aural--printed-mask value)
+                   'rear-nonsticky '(emacsvox-aural--password-source)))))))
     (cond
      ((and (stringp value) (eq printer 'cl-prin1)
            (not (bound-and-true-p cl-print-readably))
@@ -230,7 +231,8 @@ Respect the debugger's own limits and protect the printed copy on replay."
      ((and (memq printer '(prin1 cl-prin1))
            (or (numberp value) (stringp value) (not printed) (string-empty-p printed)))
       (emacsvox--eval-result-text value))
-     (private "hidden text")
+     (private (propertize printed 'emacsvox-aural--password-source
+                          (emacsvox-aural--printed-mask value)))
      (t printed))))
 
 (defun emacsvox--advice-debugger-eval-expression-around (original &rest arguments)

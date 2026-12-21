@@ -10,6 +10,7 @@
 (require 'ert)
 (require 'ert-x)
 (require 'message)
+(require 'emacsvox-test-speech)
 
 (let ((module
        (expand-file-name
@@ -163,7 +164,7 @@
       (should (equal-including-properties before (buffer-string))))))
 
 (ert-deftest emacsvox-posting-message-speech-returns-to-the-draft-voice ()
-  "Read a quoted line, its masked value and an ordinary reply in one draft."
+  "Read a quoted line, its marked value and an ordinary reply in one draft."
   (save-window-excursion
     (with-temp-buffer
       (switch-to-buffer (current-buffer))
@@ -194,8 +195,9 @@
                               (emacsvox-aural-last-presentation)))
                        (plan (caar runs)))
                   (should (string-search (car case) spoken))
-                  (when (nth 2 case) (should (string-search "hidden password" spoken)))
-                  (should-not (string-search "MangoSample" spoken))
+                  (if (nth 2 case)
+                      (should (string-search "MangoSample" spoken))
+                    (should-not (string-search "MangoSample" spoken)))
                   (should-not (string-search "MangoSample" (format "%S" runs)))
                   (should (eq (plist-get (emacsvox-aural-concrete-plan-context plan) :module)
                               'message))
@@ -283,10 +285,12 @@
                       (key-binding (kbd "C-c C-f C-p"))))
              (wire (car result)))
         (should (and (eobp) (= start (point-min))))
-        (should-not (string-match-p "Private\\|InBody" (prin1-to-string result)))
-        (dolist (text (list wire (prin1-to-string (nth 2 result)) (nth 3 result)))
-          (should (string-match-p "Public hidden password" text)))
-        (should (string-match-p "From hidden password" wire))
+        (should-not (string-match-p "PrivateCopy\\|InBody" (prin1-to-string result)))
+        (emacsvox-test--check-live-only result "PrivateSender")
+        (emacsvox-test--check-live-only result "PrivateSubject")
+        (should (string-search "Public" wire))
+        (should (string-search "From" wire))
+        (should (string-search "hidden password" (prin1-to-string (nth 2 result))))
         (should (string-match-p "C C hidden password" wire))
         (should (string-match-p "To One" wire))
         (should (string-match-p "Two" wire))
@@ -724,9 +728,9 @@
         (should (string-match-p label wire))
         (should (equal (seq-take items 2) '(stop large-movement)))
         (should (cl-every #'stringp (nthcdr 2 items)))
-        (when (eq kind 'subject)
-          (should (string-match-p "hidden password" wire)))
-        (should-not (string-match-p "PrivatePart" (prin1-to-string result)))
+        (if (eq kind 'subject)
+            (emacsvox-test--check-live-only result "PrivatePart")
+          (should-not (string-match-p "PrivatePart" (prin1-to-string result))))
         (should (= 1 (length (nth 2 result))))
         (should (cadr result))
         (dolist (plan (cadr result))
@@ -756,7 +760,7 @@
       (should (= 1 (emacsvox-message--attachment-count))))))
 
 (ert-deftest emacsvox-posting-message-protects-attachment-names ()
-  "Keep the real file or buffer in MML but protect its name on both readings."
+  "Keep the attachment name visible and protect only marked words in records."
   (dolist (source '(file buffer))
     (with-temp-buffer
       (let ((message-auto-save-directory nil)) (message-mode))
@@ -781,8 +785,8 @@
           (should (string-match-p "Attached" (car output)))
           (should (string-match-p "text/plain" (car line)))
           (dolist (report (list output line))
-            (should (string-match-p "hidden text" (car report)))
-            (should-not (string-match-p "PrivateName" (prin1-to-string report)))))))))
+            (emacsvox-test--check-live-only report "PrivateName")
+            (should (string-search "Green Book" (prin1-to-string (cdr report))))))))))
 
 (ert-deftest emacsvox-posting-message-protects-offscreen-attachment-notices ()
   "Check the extra Message echo when the inserted tag is below the window."
@@ -832,7 +836,8 @@
         (should (equal description (alist-get 'description (cdr tag))))
         (should (equal filename (alist-get 'filename (cdr tag))))
         (should (string-match-p "Notes" (car line)))
-        (should-not (string-match-p "Private" (prin1-to-string (list output line))))))))
+        (should-not (string-match-p "Private" (prin1-to-string output)))
+        (emacsvox-test--check-live-only line "Private")))))
 
 (ert-deftest emacsvox-posting-message-inline-content-matches-the-draft-summary ()
   "The confirmation identifies an inline part, with the sound before its name."
@@ -973,7 +978,7 @@
         (should (= position (point)))
         (should (equal-including-properties before (buffer-string)))
         (should-not (buffer-modified-p))
-        (should-not (string-match-p "BlindOne\\|BlindTwo\\|one@\\|two@\\|example.private"
+        (should-not (string-match-p "BlindOne\\|BlindTwo\\|one@\\|two@"
                                     (prin1-to-string result)))
         (if (memq kind '(blind both))
             (progn (should (string-search "B C C present" wire))
@@ -981,7 +986,7 @@
           (should-not (memq 'bcc kinds)))
         (if (memq kind '(news both))
             (progn (should (string-search "Newsgroups example.public" wire))
-                   (should (string-search "hidden password" wire))
+                   (emacsvox-test--check-live-only result "example.private")
                    (should (memq 'newsgroups kinds)))
           (should-not (memq 'newsgroups kinds)))
         (when (eq kind 'both) (should (string-search "visible@" wire)))
@@ -1024,7 +1029,7 @@
                  (car (emacsvox-test--posting-output #'message-goto-signature))))))))
 
 (ert-deftest emacsvox-posting-message-folded-field-jump-reads-label-and-current-line ()
-  "Identify the field without repeating other recipients or exposing a mask."
+  "Identify the field without repeating other recipients or recording a marked word."
   (with-temp-buffer
     (message-mode)
     (setq-local buffer-file-name nil)
@@ -1049,10 +1054,10 @@
           (should (string-prefix-p label text))
           (should-not (string-search label text (length label)))
           (should (string-search value text))
-          (should-not (string-match-p "Another\\|First\\|PrivateAddress"
-                                      (prin1-to-string result)))
-          (when (eq command 'message-goto-cc)
-            (should (string-search "hidden password" text))))))))
+          (should-not (string-match-p "Another\\|First" (prin1-to-string result)))
+          (if (eq command 'message-goto-cc)
+              (emacsvox-test--check-live-only result "PrivateAddress")
+            (should-not (string-search "PrivateAddress" (prin1-to-string result)))))))))
 
 (ert-deftest emacsvox-posting-message-custom-sender-with-copies ()
   "Claim delivery with Fcc or Gcc only if the sender recorded it."
@@ -1127,8 +1132,7 @@
                           (lambda () (call-interactively #'emacsvox-speak-region))))
                  (runs (cl-loop for record in (nth 2 result)
                                 append (emacsvox-aural-presentation-record-runs record))))
-            (should (string-search "hidden password" (car result)))
-            (should-not (string-search "PrivateValue" (prin1-to-string result)))
+            (emacsvox-test--check-live-only result "PrivateValue")
             (dolist (step `(("First" 1 bolden-medium) ("words" 1 bolden-medium)
                             ("link" 1 ,(if enabled 'link 'bolden-medium))
                             ("Second" 2 lighten)

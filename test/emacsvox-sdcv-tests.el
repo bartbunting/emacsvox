@@ -100,9 +100,7 @@
            (dolist (out (list search review))
              (if (eq kind 'fold)
                  (should (string-search "Pear" (car out)))
-               (should (string-search "hidden password" (car out)))
-               (dolist (part (list (car out) (nth 2 out) (nth 3 out)))
-                 (should-not (string-search "Pear" part)))))
+               (emacsvox-test--check-live-only out "Pear")))
            (forward-line 2)
            (should (string-search
                     "Pearly green"
@@ -272,10 +270,8 @@
                                                         'personality result)))
          (let ((out (emacsvox-test--command-output #'emacsvox-speak-line)))
            (should (string-search "Guide" (car out)))
-           (should (string-search "hidden password" (car out)))
-           (should-not (string-search "Orchard" (car out)))
-           (dolist (part (list (car out) (nth 2 out) (nth 3 out)))
-             (should-not (string-search "Pear" part)))))))))
+           (emacsvox-test--check-live-only out "Pear")
+           (should-not (string-search "Orchard" (car out)))))))))
 
 (ert-deftest emacsvox-sdcv-quit-feedback-is-target-aware ()
   "Leave SDCV from Lisp without announcing a separate close."

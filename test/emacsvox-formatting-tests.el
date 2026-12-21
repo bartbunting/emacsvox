@@ -254,12 +254,13 @@
                        "Space 6 of 6"))
         (let ((out (emacsvox-test--command-output 'emacsvox-speak-spaces)))
           (should (string-search "4 spaces and 2 tabs" (car out))))
-        ;; A password mask anywhere in the run still protects its length.
+        ;; A visible tab still counts when the marked part is private in replay.
         (overlay-put (make-overlay 3 4) 'secret t)
         (let ((out (emacsvox-test--command-output 'emacsvox-speak-spaces)))
-          (should (string-search "Hidden text" (car out))))
+          (should (string-search "4 spaces and 2 tabs" (car out)))
+          (should-not (string-search "4 spaces" (prin1-to-string (cdr out)))))
         (should (equal (call-interactively #'emacsvox-speak-spaces-at-point)
-                       "Hidden text"))))))
+                       "Space 6 of 6"))))))
 
 (ert-deftest emacsvox-spacing-review-conceals-protected-spacing ()
   "Space counts must not expose a password or folded range in replay."
@@ -274,10 +275,11 @@
         (cl-letf (((symbol-function 'tts-notify-process) (lambda () 'notification))
                   ((symbol-function 'tts--speak) (lambda (text) (push text spoken))))
           (call-interactively #'emacsvox-speak-spaces)
-          (should (equal spoken '("Hidden text")))
-          (should (equal emacsvox-last-message "Hidden text"))
+          (should (equal spoken (if (eq property 'secret) '("3 spaces") '("Hidden text"))))
+          (should (equal emacsvox-last-message
+                         (if (eq property 'secret) "hidden text" "Hidden text")))
           (should (equal (call-interactively #'emacsvox-speak-spaces-at-point)
-                         "Hidden text")))))))
+                         (if (eq property 'secret) "Space 2 of 3" "Hidden text"))))))))
 
 (ert-deftest emacsvox-spacing-edit-has-no-second-password-announcement ()
   "The masked line already reports the edited field."

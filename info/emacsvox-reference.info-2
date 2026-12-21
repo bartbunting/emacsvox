@@ -9658,8 +9658,8 @@ semantics.
 
  -- Command: emacsvox-settings-diagnostics
 
-     Inspect speech and presentation; only explicit actions change settings.
-     Doctor offers individual repairs.  Logging includes complete spoken text.
+     Inspect speech and presentation.  Doctor offers individual repairs.
+     Diagnostic logs can include private text.  Words marked as secret are masked.
 
 2.317.1.2 emacsvox-settings-dictionaries
 ........................................

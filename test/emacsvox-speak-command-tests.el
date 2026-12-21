@@ -586,15 +586,12 @@
           ('partial (put-text-property 5 7 'secret t)))
         (let* ((out (emacsvox-test--command-output #'emacsvox-speak-line))
                (wire (car out))
-               (anchor (pcase kind
-                         ((or 'fold 'filter) "and")
-                         ((or 'secret 'partial) "hidden")
-                         (_ "Apples"))))
+               (anchor (if (memq kind '(fold filter)) "and" "Apples")))
           (should (string-search "Pears" wire))
           (should (string-search anchor wire))
           (unless (eq kind 'ordinary)
-            (should-not (string-search "Apples" (prin1-to-string out))))
-          (when (eq kind 'partial) (should (string-search "ples" wire)))
+            (should-not (string-search "Apples" (prin1-to-string (cdr out)))))
+          (when (memq kind '(fold filter)) (should-not (string-search "Apples" wire)))
           ;; A fold leaves the space after Apples in the indentation.
           ;; A speech filter leaves the displayed columns alone.
           (dolist (cue (if (eq kind 'fold) '("indent 5" "t 250 150")
@@ -1450,7 +1447,7 @@
                              (lambda (text) (push text reports)))
                             ((symbol-function 'emacsvox-aural-submit)
                              (lambda (text &rest _)
-                               (push (emacsvox-aural--describe-passwords text) reports))))
+                               (push (emacsvox-aural--describe-passwords text t) reports))))
                     (call-interactively #'completion-at-point)
                     (should (derived-mode-p 'completion-list-mode))
                     (should (eq completion-reference-buffer source))
@@ -1462,7 +1459,7 @@
                     (emacsvox-speak-char t)
                     (should (member (get-text-property (point) 'completion--string)
                                     '("Mango" "Manila")))
-                    (if (memq kind '(plain hidden))
+                    (if (not (eq kind 'password))
                         (progn (should (member "M" reports))
                                (should (member "Manila" reports)))
                       (should (member "hidden completion" reports))
@@ -1490,14 +1487,24 @@
          (logged (emacsvox-test--command-output #'emacsvox-speak-message-again)))
     (dolist (out (list notice cached logged))
       (should (string-search "Fruit" (car out)))
-      (should-not (string-search "Orchard" (prin1-to-string out))))
+      (should-not (string-search "Orchard" (prin1-to-string (cdr out)))))
+    (should (string-search "Orchard" (car notice)))
+    (should (string-search "Orchard" (car logged)))
+    (should-not (string-search "Orchard" (car cached)))
     (should-not (string-search "Lemon" (car notice)))
     (should-not (string-search "Lemon" (car cached)))
     (should-not (string-search "Lemon" copy))
     (should (string-search "Fruit Lemon" (car logged)))
-    (should (equal (car kill-ring) "Fruit Lemon from hidden password"))
-    (should-not (string-search "Orchard" (prin1-to-string kill-ring)))))
-
+    (should (equal (car kill-ring) "Fruit Lemon from Orchard"))
+    (should (equal (emacsvox-aural--replay-copy (car kill-ring))
+                   "Fruit Lemon from hidden password"))
+    (should-not (string-search "Orchard" copy))
+    (with-temp-buffer
+      (let ((out (emacsvox-test--command-output 'yank)))
+        (should (equal (buffer-string) "Fruit Lemon from Orchard"))
+        (emacsvox-test--check-live-only out "Orchard")
+        (should (equal (emacsvox-aural--feedback-copy (buffer-string))
+                       "Fruit Lemon from hidden password"))))))
 (ert-deftest emacsvox-speak-message-log-keeps-voices-and-mutes ()
   "Read explicit voices from the log, including on repeated notices."
   (require 'emacsvox-test-speech)
@@ -1506,7 +1513,7 @@
         (kill-ring nil) (kill-ring-yank-pointer nil)
         (interprogram-cut-function nil) (interprogram-paste-function nil)
         (label (concat (propertize "Apples" 'personality 'voice-animate)
-                       " " (propertize "Pears" 'personality 'inaudible)
+                       " " (propertize "Pears" 'secret t 'personality 'inaudible)
                        " " (propertize "Oranges" 'secret t))))
     (with-current-buffer (messages-buffer)
       (let ((voice-lock-mode t))
@@ -1516,9 +1523,9 @@
                  (plans (emacsvox-aural-presentation-record-effective-plans
                          (car (read (nth 2 out))))))
             (should (string-search "Apples" (car out)))
-            (should (string-search "hidden password" (car out)))
+            (should (string-search "Oranges" (car out)))
             (should-not (string-search "Pears" (car out)))
-            (should-not (string-search "Oranges" (prin1-to-string out)))
+            (should-not (string-search "Oranges" (prin1-to-string (cdr out))))
             (should
              (cl-some
               (lambda (plan)
@@ -1562,8 +1569,9 @@
                            (lambda (text) (push (substring-no-properties text) spoken)))
                           ((symbol-function 'called-interactively-p) (lambda (&rest _) t)))
                   (call-interactively #'emacsvox-speak-message-again))
-                (should (equal spoken (list expected)))
-                (should (equal kill-ring spoken))))))
+                (should (equal spoken (list (concat "Tail " value " after"))))
+                (should (equal kill-ring (list (concat "Tail " value " after"))))
+                (should (equal (emacsvox-aural--replay-copy (car kill-ring)) expected))))))
       (when-let* ((temp (get-buffer "*Messages*")) ((not (eq temp old))))
         (kill-buffer temp))
       (with-current-buffer name (rename-buffer "*Messages*")))))
@@ -1708,8 +1716,8 @@
               (should (= size (buffer-size)))
               (should-not reports))
              ((eq kind 'masked)
-              (should (equal (caar reports) "dot"))
-              (should-not (string-search "first" (prin1-to-string reports))))
+              (should (equal (caar reports) (car kill-ring)))
+              (should-not (string-search "first" (emacsvox-aural--feedback-copy (caar reports)))))
              (t
               (should (= (- size (buffer-size)) (length (car kill-ring))))
               (should (equal reports (list (list (car kill-ring) 'edit 'deletion 'lane))))))))))))
@@ -1868,7 +1876,7 @@
             (should-not notices)))))))
 
 (ert-deftest emacsvox-speak-status-graphical-function-name-keeps-source-protection ()
-  "Do not repeat a private name when the provider dropped its properties."
+  "Read marked names live, preserving protection lost by the provider."
   (skip-unless (display-graphic-p))
   (require 'which-func)
   (let* ((tts-speaker-process (make-pipe-process :name "test-defun" :noquery t))
@@ -1901,12 +1909,13 @@
                       (call-interactively command)
                       (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
                     (should (eq (buffer-narrowed-p) (eq command 'narrow-to-defun)))
-                    (should (string-match-p (if private "hidden" "SampleName")
+                    (should (string-match-p (if (memq private '(eww-form invisible)) "hidden" "SampleName")
                                             (apply #'concat (reverse packets))))
                     (should emacsvox-aural-presentation-history)
                     (when private
                       (should-not (string-match-p
-                                   "SampleName" (format "%S" (list packets (current-message)
+                                   "SampleName" (format "%S" (list (unless (eq private 'secret) packets)
+                                                                   (unless (eq private 'secret) (current-message))
                                                                     emacsvox-last-message
                                                                     emacsvox-aural-presentation-history)))))))))))
       (delete-process tts-speaker-process))))
@@ -1946,8 +1955,9 @@
           (if builtin
               (should (equal name "ExampleClass.example_method"))
             (should (member name '("ExampleClass.example_method" "example_method"))))
-          (should (equal (call-interactively #'emacsvox-speak-which-function)
-                         (if (string-search private name) "Hidden function name" name)))
+          (let ((spoken (call-interactively #'emacsvox-speak-which-function)))
+            (should (equal spoken name))
+            (should-not (string-search private (emacsvox-aural--replay-copy spoken))))
           (should (= start (point-min)))
           (should (= pos (point))))))))
 
@@ -1958,8 +1968,9 @@
     (insert "(defun fun ()\n  1)\n")
     (overlay-put (make-overlay 8 11) 'secret t)
     (forward-line -1)
-    (should (equal (call-interactively #'emacsvox-speak-which-function)
-                   "Hidden function name"))))
+    (let ((name (call-interactively #'emacsvox-speak-which-function)))
+      (should (equal name "fun"))
+      (should-not (string-search "fun" (emacsvox-aural--replay-copy name))))))
 
 (ert-deftest emacsvox-speak-status-filename-and-next-paste-agree ()
   "Inspect a file or directory and paste its last component, including at root."
@@ -2054,8 +2065,17 @@
     (goto-char (1- (point-max)))
     (should (equal "over 99%" (string-trim (emacsvox-get-current-percentage-verbosely))))))
 
+(ert-deftest emacsvox-speak-status-keeps-marks-on-just-the-visible-word ()
+  "Case conversion leaves both the marked word and its neighbours readable."
+  (let ((spoken (emacsvox-speak--status-field
+                 (concat "Read " (propertize "Pêche" 'secret t 'personality 'voice-animate)
+                         " Today") t)))
+    (should (equal spoken "read pêche today"))
+    (should (eq 'voice-animate (get-text-property 5 'personality spoken)))
+    (should (equal (emacsvox-aural--history-string spoken) "read hidden password today"))))
+
 (ert-deftest emacsvox-speak-status-graphical-protects-multibyte-fields ()
-  "Case conversion can strip the properties needed to hide status text."
+  "Speak visible status text and keep its marks through case conversion."
   (skip-unless (display-graphic-p))
   (let* ((tts-speaker-process (make-pipe-process :name "mode-line" :noquery t))
          (tts-notify-process tts-speaker-process) (tts-program "log-null") (tts-quiet nil)
@@ -2082,12 +2102,11 @@
                       (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
                     (let ((wire (apply #'concat (reverse packets)))
                           (recent (format "%S" emacsvox-aural-presentation-history)))
+                      (if (eq mask 'invisible)
+                          (should-not (string-match-p "sampleprivate" wire))
+                        (should (string-match-p "sampleprivate" wire)))
                       (if mask
-                          (progn
-                            (should-not (string-match-p "sampleprivate" wire))
-                            (should-not (string-match-p "sampleprivate" recent))
-                            (when (eq mask 'secret) (should (string-match-p "hidden" wire))))
-                        (should (string-match-p "sampleprivate" wire))
+                          (should-not (string-match-p "sampleprivate" recent))
                         (should (string-match-p "sampleprivate" recent))))))))))
       (delete-process tts-speaker-process))))
 
@@ -2202,7 +2221,9 @@
       (let (spoken)
         (cl-letf (((symbol-function 'tts-speak) (lambda (text) (push text spoken))))
           (emacsvox-speak-mode-line))
-        (should (equal spoken '("destination hidden password ready")))))))
+        (should (equal spoken '("destination hiddenvalue ready")))
+        (should (equal (emacsvox-aural--history-string (car spoken))
+                       "destination hidden password ready"))))))
 
 (ert-deftest emacsvox-speak-navigation-mark-review-obeys-index-and-restriction ()
   "Review the same mark with no prefix and zero, including an inactive mark."
@@ -2326,9 +2347,9 @@
                             ("HeaderTargets" "HeaderTarget HeaderTargets")
                             ("Inbox" "HeaderTarget Inbox")
                             (("Scope " (:propertize "PrivatePart" secret t))
-                             "HeaderTarget Scope hidden password")
+                             "HeaderTarget Scope PrivatePart")
                             (((:propertize "HeaderTarget" secret t) " scope")
-                             "hidden password scope")))
+                             "HeaderTarget scope")))
             (ert-info ((format "Header %S" (car sample)))
               (setq-local header-line-format (car sample)
                           emacsvox-use-icons (equal (car sample) "Inbox"))
@@ -2396,11 +2417,11 @@
                             ("SampleTitles" "SampleTitle: SampleAuthor SampleTitles")
                             ("Sample" "SampleTitle: SampleAuthor Sample")
                             (((:propertize "SampleTitle" secret t))
-                             "hidden password: SampleAuthor" "SampleTitle")
-                            ("Loading" "hidden password: SampleAuthor Loading")
+                             "SampleTitle: SampleAuthor" "SampleTitle" "hidden password: SampleAuthor")
+                            ("Loading" "SampleTitle: SampleAuthor Loading")
                             ("SampleTitle" "SampleTitle: SampleAuthor")
                             (((:propertize "SampleAuthor" secret t))
-                             "SampleTitle: hidden password" "SampleAuthor")))
+                             "SampleTitle: SampleAuthor" "SampleAuthor" "SampleTitle: hidden password")))
             (switch-to-buffer origin)
             (with-current-buffer buffer
               (setq-local header-line-format (car sample)
@@ -2424,7 +2445,7 @@
                                    record))))
                 (require 'emacsvox-aural-inspection)
                 (should (string-prefix-p
-                         (concat (cadr sample) ", line ")
+                         (concat (nth 3 sample) ", line ")
                          (emacsvox-aural-inspection-source-description)))
                 (dolist (cmd '(emacsvox-speak-current-buffer-name
                                emacsvox-speak-mode-line))
@@ -2438,7 +2459,7 @@
                     (emacsvox-aural-flush-pending-deliveries speaker))
                   (let ((text (string-clean-whitespace (apply #'concat (nreverse packets)))))
                     (should (string-search (cadr sample) text))
-                    (should-not (string-search protected text))))
+                    (should (string-search protected text))))
                 (let ((emacsvox-aural-diagnostic-log-file (make-temp-file "title-log-")))
                   (unwind-protect
                       (progn
@@ -2469,7 +2490,8 @@
     (rename-buffer "Sample: Samples | Sample")
     (let ((result (emacsvox-speak--destination-header
                    (propertize "Sample" 'secret t))))
-      (should (equal result "hidden password: Samples | hidden password")))))
+      (should (equal result (buffer-name)))
+      (should (equal (emacsvox-aural--history-string result) "hidden password: Samples | hidden password")))))
 
 (ert-deftest emacsvox-speak-status-graphical-protected-source-identity ()
   "A header review can protect two sources without merging their records."
@@ -2576,7 +2598,7 @@
                       (setq packets nil)
                       (emacsvox-speak-current-buffer-name)
                       (emacsvox-aural-flush-pending-deliveries speaker)
-                      (should (equal (cadr sample)
+                      (should (equal (buffer-name)
                                      (string-trim (apply #'concat (nreverse packets)))))
                       (should-not (string-search
                                    "PrivateTitle"
@@ -2723,10 +2745,10 @@
                   (emacsvox-aural-flush-pending-deliveries speaker))
                 (let ((spoken (string-clean-whitespace (apply #'concat (nreverse packets)))))
                   (should (string-prefix-p "Displaying 2 windows Visible" spoken))
-                  (should (string-search "hidden password: Author" spoken))
+                  (should (string-search "PrivateTitle: Author" spoken))
                   (should (eq (and (string-search "with top left" spoken) t)
                               (string-prefix-p "C-u" key)))
-                  (should-not (string-search "PrivateTitle" spoken)))
+                  (should-not (string-search "hidden password" spoken)))
                 (should (eq origin (selected-window)))
                 (should (eq first (current-buffer)))
                 (should emacsvox-aural-presentation-history)
@@ -2780,7 +2802,7 @@
                   (emacsvox-speak--destination 'select-object)
                   (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
                   (should (equal (string-clean-whitespace (apply #'concat (nreverse packets)))
-                                 (cadr sample)))
+                                 (buffer-name)))
                   (should (equal (emacsvox-aural--feedback-buffer-name) (cadr sample)))
                   (setq packets nil)
                   (call-interactively #'emacsvox-speak-header-line)
@@ -2788,7 +2810,7 @@
                 (should (equal emacsvox-last-message
                                (concat (cadr sample) " | " (cadr sample))))
                 (should packets)
-                (should-not (string-search "PrivateTitle" (apply #'concat packets)))
+                (should (string-search "PrivateTitle" (apply #'concat packets)))
                 (should-not (string-search "PrivateTitle"
                                            (prin1-to-string emacsvox-aural-presentation-history)))
                 (should (string-search "PrivateTitle" (format-mode-line header-line-format))))))
@@ -2827,9 +2849,10 @@
                      (lambda (text) (setq review (emacsvox-aural--feedback-copy text)))))
             (emacsvox-speak--destination 'select-object)
             (call-interactively #'emacsvox-speak-header-line))
-          (should (equal status (cadr sample)))
+          (should (string-prefix-p (buffer-name) status))
+          (should (equal (emacsvox-aural--history-string status) (cadr sample)))
           (should (equal review (caddr sample)))
-          (should (string-prefix-p (emacsvox-aural--feedback-buffer-name) status)))))))
+          (should (string-suffix-p "Ready" status)))))))
 
 (ert-deftest emacsvox-speak-status-graphical-header-cue-survives-stop ()
   "Keep the header cue on the main speaker and interrupt only when requested."
@@ -3026,8 +3049,8 @@
           (cl-letf (((symbol-function 'tts-stop) #'ignore)
                     ((symbol-function 'tts-speak) (lambda (text) (setq status text))))
             (emacsvox-speak--destination 'select-object))
-          (should (string-search "hidden password" status))
-          (should-not (string-search "PrivateTitle" status))
+          (should (string-search "hidden password" (emacsvox-aural--history-string status)))
+          (should (string-search "PrivateTitle" status))
           (should (equal "hidden password: Writer"
                          (emacsvox-aural--feedback-buffer-name)))))
       (setq-local header-line-format '((:propertize "Writer" secret t)))
@@ -3071,7 +3094,7 @@
             (should-not (string-search "FoldedField" saved))))))))
 
 (ert-deftest emacsvox-speak-status-graphical-frame-titles ()
-  "Read the current frame title without exposing a private or previous buffer."
+  "Keep the visible title current and its marked parts out of feedback history."
   (skip-unless (display-graphic-p))
   (let* ((tts-speaker-process (make-pipe-process :name "frame-title" :noquery t))
          (tts-notify-process tts-speaker-process)
@@ -3094,7 +3117,7 @@
                       (funcall command))
                     (emacsvox-aural-flush-pending-deliveries tts-speaker-process))
                   (let ((spoken (string-clean-whitespace (apply #'concat (nreverse packets)))))
-                    (should-not (string-search "PrivateTitle" spoken))
+                    (should-not (string-search "hidden password" spoken))
                     (should-not (string-search "PrivateTitle"
                                                (prin1-to-string emacsvox-aural-presentation-history)))
                     spoken))))
@@ -3104,10 +3127,10 @@
                         frame-title-format '("%b" " Review"))
             (redisplay t)
             (should (equal (read-status #'emacsvox-speak-frame-title)
-                           "hidden password Notes Review"))
+                           "PrivateTitle Blue Notes Review"))
             (should (string-search "Review" (read-status #'emacsvox-speak-mode-line)))
             (setq-local frame-title-format "a%b%b")
-            (should (string-search "hidden password Notes" (read-status #'emacsvox-speak-frame-title)))
+            (should (string-search "PrivateTitle Blue Notes" (read-status #'emacsvox-speak-frame-title)))
             (switch-to-buffer home)
             (setq-local frame-title-format "%b")
             (kill-buffer target)
@@ -3118,8 +3141,8 @@
               (should-not (string-search "Frame origin" spoken (match-end 0))))
             (setq-local frame-title-format '((:propertize "PrivateTitle" secret t) " Review"))
             (redisplay t)
-            (should (equal (read-status #'emacsvox-speak-frame-title) "hidden password Review"))
-            (should (string-search "hidden password Review" (read-status #'emacsvox-speak-mode-line)))
+            (should (equal (read-status #'emacsvox-speak-frame-title) "PrivateTitle Review"))
+            (should (string-search "PrivateTitle Review" (read-status #'emacsvox-speak-mode-line)))
             (rename-buffer "PrivateTitle Workspace")
             (setq-local frame-title-format '((:eval (error "Unexpected title evaluation"))))
             (should (equal (buffer-name) (emacsvox-aural--feedback-buffer-name)))
@@ -3127,16 +3150,16 @@
             (insert "Public body")
             (goto-char (point-min))
             (should (equal (read-status #'emacsvox-speak-line) "Public body"))
-            (should (string-prefix-p "hidden password" (read-status #'emacsvox-speak-mode-line)))
-            (should (equal (read-status #'emacsvox-speak-frame-title) "hidden password"))
+            (should (string-prefix-p "PrivateTitle Workspace" (read-status #'emacsvox-speak-mode-line)))
+            (should (equal (read-status #'emacsvox-speak-frame-title) "PrivateTitle Workspace"))
             (setq-local header-line-format '((:propertize "PrivateTitle" secret t))
                         frame-title-format "%b")
-            (should (equal (read-status #'emacsvox-speak-frame-title) "hidden password Workspace"))
+            (should (equal (read-status #'emacsvox-speak-frame-title) "PrivateTitle Workspace"))
             (setq-local frame-title-format '((:propertize "Workspace" secret t)))
-            (should (equal (read-status #'emacsvox-speak-frame-title) "hidden password"))
-            (should-not (string-search "Workspace" (read-status #'emacsvox-speak-mode-line)))
+            (should (equal (read-status #'emacsvox-speak-frame-title) "Workspace"))
+            (should (string-search "Workspace" (read-status #'emacsvox-speak-mode-line)))
             (setq-local frame-title-format "%b")
-            (should (equal (read-status #'emacsvox-speak-frame-title) "hidden password Workspace"))
+            (should (equal (read-status #'emacsvox-speak-frame-title) "PrivateTitle Workspace"))
             (let ((voice-lock-mode t)
                   (frame-title-format '((:propertize "Emphasis" personality voice-animate)
                                         " " (:propertize "Muted" personality inaudible)
@@ -3190,7 +3213,7 @@
                 (let ((expected (if minor "Tools hidden password: Writer"
                                   "Reading (hidden password: Writer) hidden password: Writer %b"))
                       (spoken (string-clean-whitespace (apply #'concat (nreverse packets)))))
-                  (should (equal (downcase spoken) (downcase expected)))
+                  (should (equal (downcase spoken) (downcase (string-replace "hidden password" "PrivateTitle" expected))))
                   (should-not (string-search
                                "privatetitle"
                                (downcase (format "%S" emacsvox-aural-presentation-history))))
@@ -3364,12 +3387,12 @@
                   (call-interactively #'emacsvox-speak-header-line)
                   (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
                   (should (equal "hidden password: Writer Noon" emacsvox-last-message))
-                  (should (equal emacsvox-last-message (apply #'concat (nreverse packets))))
+                  (should (equal "PrivateTitle: Writer Noon" (apply #'concat (nreverse packets))))
                   (when field
                     (setq packets nil)
                     (emacsvox-speak--destination 'close-object)
                     (emacsvox-aural-flush-pending-deliveries tts-speaker-process)
-                    (should (equal "hidden password: Writer"
+                    (should (equal "PrivateTitle: Writer"
                                    (apply #'concat (nreverse packets))))))))))
       (kill-buffer emacsvox-notifications-buffer)
       (delete-process tts-speaker-process))))

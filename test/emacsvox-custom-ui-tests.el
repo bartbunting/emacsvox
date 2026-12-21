@@ -350,8 +350,8 @@ With MULTIPLE, display a second option so Customize asks before edits."
         (unintern parent obarray)
         (unintern child obarray)))))
 
-(ert-deftest emacsvox-custom-ui-sensitive-values-stay-editable-and-out-of-speech ()
-  "Mask only the option's value, including on review after an edit."
+(ert-deftest emacsvox-custom-ui-sensitive-values-stay-editable-and-out-of-records ()
+  "Read visible option values live and redact them in records, even after edits."
   (skip-unless (display-graphic-p))
   (require 'emacsvox-widget)
   (save-window-excursion
@@ -371,7 +371,7 @@ With MULTIPLE, display a second option so Customize asks before edits."
               (should (eq major-mode 'Custom-mode))
               (setq buffer (current-buffer))
               (should (string-search "Harvest" (car out)))
-              (should-not (string-search "Oranges" (prin1-to-string out))))
+              (emacsvox-test--check-live-only out "Oranges"))
             (goto-char (point-min))
             (search-forward "Oranges")
             (let ((field (widget-field-at (1- (point)))))
@@ -384,8 +384,12 @@ With MULTIPLE, display a second option so Customize asks before edits."
                                  emacsvox-widget-summarize-widget-under-point
                                  emacsvox-widget-summarize-parent))
                 (let ((out (emacsvox-test--command-output command)))
-                  (should (string-match-p "hidden" (car out)))
-                  (should-not (string-match-p "Oranges\\|Pears" (prin1-to-string out))))))
+                  (if (eq command 'emacsvox-widget-summarize-parent)
+                      (progn
+                        (should (string-match-p "hidden" (car out)))
+                        (should-not (string-match-p "Oranges\\|Pears" (prin1-to-string out))))
+                    (emacsvox-test--check-live-only out "Oranges")
+                    (emacsvox-test--check-live-only out "Pears")))))
             (should (equal "Oranges" (symbol-value option))))
         (when (buffer-live-p buffer)
           (with-current-buffer buffer

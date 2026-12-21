@@ -60,7 +60,7 @@
     (goto-char 3)
     (overlay-put (make-overlay 3 4) 'secret ?*)
     (let ((last-command 'cperl-electric-lbrace) (cperl-auto-newline t))
-      (emacsvox-test--check-deletion 'cperl (key-binding (kbd "DEL")) nil "ab" "dot"))))
+      (emacsvox-test--check-deletion 'cperl (key-binding (kbd "DEL")) nil "ab" "Column 1"))))
 
 (ert-deftest emacsvox-cperl-backspace-failure-and-programmatic ()
   "Keep errors, return values and arguments without an extra edit cue."

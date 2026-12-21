@@ -250,7 +250,7 @@ displayed buffers."
            for window in windows
            for index from 1
            for buffer = (window-buffer window)
-           for name = (emacsvox-aural--feedback-buffer-name buffer)
+           for name = (emacsvox-aural--spoken-buffer-name buffer)
            collect
            (propertize
             (if (not details) name

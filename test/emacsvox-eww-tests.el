@@ -202,9 +202,9 @@
         (should (equal speech '("dot")))))))
 
 (ert-deftest emacsvox-eww-password-fill-before-display-update ()
-  "Announce the fill without reading a password or muting ordinary usernames."
+  "Follow the destination field's display and redact a saved password."
   (dolist (case '(("password" ?p "demox" "hidden password")
-                  ("text" ?p "demox" "hidden password")
+                  ("text" ?p "demox" "demox")
                   ("password" ?u "Alex" "hidden password")
                   ("text" ?u "Alex" "Alex")))
     (pcase-let ((`(,type ,key ,value ,expected) case))
@@ -218,10 +218,12 @@
                     ((symbol-function 'url-user-for-url) (lambda (_) "Alex"))
                     ((symbol-function 'url-password-for-url) (lambda (_) "demox"))
                     ((symbol-function 'tts-speak)
-                     (lambda (text) (push (string-trim (substring-no-properties text)) speech))))
+                     (lambda (text) (push (string-trim text) speech))))
             (emacsvox-eww-fillin-field))
           (should (string-prefix-p value (buffer-string)))
-          (should (equal speech (list expected))))))))
+          (should (equal speech (list expected)))
+          (when (eq key ?p)
+            (should-not (string-search value (emacsvox-aural--history-string (car speech))))))))))
 
 (ert-deftest emacsvox-eww-rendered-headings-use-palette-levels ()
   (with-temp-buffer
@@ -1195,7 +1197,10 @@
                     (setq diagnostics (with-temp-buffer
                                         (insert-file-contents emacsvox-aural-diagnostic-log-file)
                                         (buffer-string)))
-                    (should (equal packets (if field '("dot") '("hidden password next"))))
+                    (should (equal packets
+                                   (cond (field '("dot"))
+                                         ((eq (cadr case) 'eww-form) '("hidden password next"))
+                                         (t '("PrivateValue next")))))
                     (should emacsvox-aural-presentation-history)
                     (dolist (data (list diagnostics emacsvox-aural-presentation-history))
                       (should-not (string-search "PrivateValue" (format "%S" data)))
@@ -1774,24 +1779,25 @@
           (voice-lock-mode t))
       (pcase-dolist
           (`(,key . ,words)
-           '(("o" "Parent" "Middle" "Tail" "hidden password")
+           '(("o" "Parent" "Middle" "Tail" "Protected")
              ("o" "Child" "Childtail") ("o" "Grandson") ("o" "Another") ("o" "Last")
              ("O" "Another") ("O" "Grandson") ("O" "Child" "Childtail")
-             ("O" "Parent" "Middle" "Tail" "hidden password")))
-        (let* ((result (emacsvox-test--eww-output
-                        (lambda () (call-interactively (key-binding key)))))
+             ("O" "Parent" "Middle" "Tail" "Protected")))
+        (let* ((result (emacsvox-test--command-output
+                        (lambda () (interactive) (call-interactively (key-binding key)))))
                (wire (car result))
                (case-fold-search nil)
                (start 0) found)
           (should (get-text-property (point) 'shr-continuation-indentation))
           (while (string-match
                   (regexp-opt '("Parent" "Middle" "Tail" "Childtail" "Child" "Grandson"
-                                "Another" "Last" "hidden password"))
+                                "Another" "Last" "Protected"))
                   wire start)
             (push (match-string 0 wire) found)
             (setq start (match-end 0)))
           (should (equal words (nreverse found)))
-          (should-not (string-match-p "Protected\\|Outside" (prin1-to-string result))))))))
+          (should-not (string-search "Outside" (prin1-to-string result)))
+          (should-not (string-search "Protected" (prin1-to-string (cdr result)))))))))
 
 (ert-deftest emacsvox-eww-structural-cues-follow-the-element-on-repeat ()
   "Use the destination's cue for direct and repeated jumps in both directions."
@@ -2497,8 +2503,8 @@ With MULTI, supply a universal prefix.  Return speech and plans."
                (should (equal (buffer-substring-no-properties start (+ start (length value))) value))
                (should (string-search "Red" wire))
                (should (string-search "Jam" wire))
-               (should (string-search "hidden password" wire))
-               (should-not (string-search "Pear" (format "%S" result)))
+               (should (string-search "Pear" wire))
+               (should-not (string-search "Pear" (format "%S" (cdr result))))
                (should-not (string-search "Lime" wire))
                (should (eq (get-text-property (+ start 4) property)
                            (get-text-property 4 property value)))
@@ -2517,11 +2523,11 @@ With MULTI, supply a universal prefix.  Return speech and plans."
          (eww--track-changes eww--change-tracker-id))
        (let ((result (emacsvox-test--command-output #'emacsvox-speak-line)))
          (should (string-search "Jam" (car result)))
-         (should (string-search "hidden password" (car result)))
-         (should-not (string-search "Pear" (format "%S" result))))))))
+         (should (string-search "Pear" (car result)))
+         (should-not (string-search "Pear" (format "%S" (cdr result)))))))))
 
 (ert-deftest emacsvox-eww-field-properties-mask-only-the-marked-words ()
-  "Inspect a public letter without exposing another part of its field."
+  "Keep a marked word visible on copy but leave it out of saved feedback."
   (require 'emacsvox-test-speech)
   (require 'descr-text)
   (unless (fboundp 'emacsvox-show-property-at-point) (load "emacsvox-wizards"))
@@ -2544,11 +2550,12 @@ With MULTI, supply a universal prefix.  Return speech and plans."
            (let* ((completing-read-function (lambda (&rest _) (symbol-name property)))
                   (emacsvox-last-message nil) (kill-ring nil) (kill-ring-yank-pointer nil)
                   (result (emacsvox-test--command-output #'emacsvox-show-property-at-point)))
-             (should (string-search expected (car kill-ring)))
+             (should (string-search "Red Pear Jam" (car kill-ring)))
+             (should (string-search expected (emacsvox-aural--replay-copy (car kill-ring))))
              (when (display-graphic-p)
-               (should (string-search expected (car result))))
-             (unless (eq kind 'public)
-               (should-not (string-search "Pear" (format "%S" (cons kill-ring result)))))
+               (should (string-search "Red Pear Jam" (car result)))
+               (unless (eq kind 'public)
+                 (emacsvox-test--check-live-only result "Pear")))
              (should (equal "Red Pear Jam" (plist-get (get-text-property start property) :value)))))
          (let ((source (current-buffer)))
            (with-temp-buffer
@@ -2561,14 +2568,15 @@ With MULTI, supply a universal prefix.  Return speech and plans."
                                (let (text)
                                  (cl-letf (((symbol-function 'pp-display-expression)
                                             (lambda (value &rest _)
-                                              (setq text (prin1-to-string value)))))
+                                              (with-temp-buffer
+                                                (let ((standard-output (current-buffer)))
+                                                  (pp value)
+                                                  (setq text (buffer-string)))))))
                                    (button-activate (button-at (1- (point)))))
                                  text)
                              (buffer-string))))
-               (should (string-search expected report))
-               (unless (eq kind 'public)
-                 (should-not (string-search "Pear" (prin1-to-string (buffer-string))))
-                 (should-not (string-search "Pear" report)))))))))))
+               (should (string-search "Red Pear Jam" report))
+               (should (string-search expected (emacsvox-aural--replay-copy report)))))))))))
 
 (ert-deftest emacsvox-eww-field-properties-during-a-delete ()
   "Do not copy a deleted word while EWW still has the old field value."
@@ -2611,15 +2619,18 @@ With MULTI, supply a universal prefix.  Return speech and plans."
    "<form><textarea cols='24' rows='3' name='fruit'>Red\nPear Jam</textarea></form>"
    (lambda ()
      (let ((completing-read-function (lambda (&rest _) "eww-form"))
+           (emacsvox-speak-messages t) (emacsvox-last-message nil)
            (select-enable-primary nil) (select-enable-clipboard nil)
            (interprogram-cut-function nil) (kill-ring nil) (kill-ring-yank-pointer nil))
        (goto-char (point-min))
        (search-forward "Pear")
        (overlay-put (make-overlay (- (point) 4) (point)) 'secret t)
        (search-backward "Red")
-       (emacsvox-test--command-output #'emacsvox-show-property-at-point)
-       (should (string-search "Red\nhidden password Jam" (car kill-ring)))
-       (should-not (string-search "Pear" (prin1-to-string kill-ring)))))))
+       (let ((out (emacsvox-test--command-output #'emacsvox-show-property-at-point)))
+         (when (display-graphic-p) (emacsvox-test--check-live-only out "Pear"))
+         (should (string-search "Red\nPear Jam" (car kill-ring)))
+         (should (string-search "Red\nhidden password Jam"
+                                (emacsvox-aural--replay-copy (car kill-ring)))))))))
 
 (ert-deftest emacsvox-eww-immediate-review-of-a-password-edit-is-masked ()
   "Review the line before EWW's next display update and after it."

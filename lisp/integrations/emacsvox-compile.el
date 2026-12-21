@@ -140,7 +140,7 @@ DOCSTRING and BODY define the feedback function for each command."
 (defun emacsvox-compile--spoken-status (text)
   "Return the speakable part of TEXT when message feedback is enabled."
   (when (and emacsvox-speak-messages (not inhibit-message))
-    (let ((copy (string-trim (emacsvox-aural--feedback-copy text))))
+    (let ((copy (string-trim (emacsvox-aural--feedback-copy text t))))
       (unless (or (string-empty-p copy)
                   (and (bound-and-true-p ems--message-filter)
                        (string-match-p ems--message-filter copy)))
@@ -165,7 +165,7 @@ DOCSTRING and BODY define the feedback function for each command."
         (if (eq event 'operation-started)
             (if spoken
                 (progn
-                  (setq emacsvox-last-message spoken)
+                  (setq emacsvox-last-message (emacsvox-aural--replay-copy spoken))
                   (apply #'emacsvox-aural-submit spoken :occasion 'state-change :lane 'main args))
               (apply #'emacsvox-aural-submit-actions :occasion 'state-change :lane 'main args))
           (apply #'emacsvox-aural-submit-notification spoken :dont-log t args)))

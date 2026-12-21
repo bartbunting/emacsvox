@@ -88,8 +88,7 @@
                            (out (emacsvox-test--command-output 'emacsvox-filtertext-revert)))
                       (should (= 1 (point)))
                       (should (string-search "Mango" (car out)))
-                      (should (string-search "hidden password" (car out)))
-                      (should-not (string-search "Oranges" (prin1-to-string out)))
+                      (emacsvox-test--check-live-only out "Oranges")
                       (should-not (string-search "Plums" (car out)))))
                   (should (equal (buffer-substring-no-properties 1 (pos-eol))
                                  "Public Oranges Plums Red Mango"))
@@ -98,9 +97,8 @@
                          (plans (emacsvox-aural-presentation-record-effective-plans
                                  (car (read (nth 2 out))))))
                     (should (string-search "Mango" (car out)))
-                    (should (string-search "hidden password" (car out)))
+                    (emacsvox-test--check-live-only out "Oranges")
                     (should-not (string-search "Plums" (car out)))
-                    (should-not (string-search "Oranges" (prin1-to-string out)))
                     (should
                      (cl-some
                       (lambda (plan)

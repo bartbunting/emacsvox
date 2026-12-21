@@ -126,7 +126,8 @@ the existing Emacs message log."
 
 (defun emacsvox--announce-new-message (text)
   "Present TEXT once, respecting visibility, filters and the prompt cache."
-  (when-let* ((copy (emacsvox-aural--feedback-copy text))
+  (when-let* ((copy (emacsvox-aural--feedback-copy
+                     text (not (emacsvox-aural--password-input-start))))
               (output (string-trim copy)))
     (unless (or (string-empty-p output)
                 (string= output (string-trim (or emacsvox-last-message "")))
@@ -220,19 +221,24 @@ Emacs can truncate the leading lines of TEXT or append a repetition count."
                           (buffer-substring-no-properties (point) end)))
           offset)))))
 
-(declare-function emacsvox--text-for-insertion "emacsvox-advice-editing")
-
-(defun emacsvox--restore-log-properties (mask offset)
-  "Apply speech properties from MASK starting at surviving OFFSET at point."
+;; Only the voice and redaction mark belong on Emacs's plain log entry.
+(defun emacsvox--restore-log-properties (text offset)
+  "Restore marks and voices from TEXT at point, starting at surviving OFFSET."
   (let ((base (- (point) offset)))
     (with-silent-modifications
-      (pcase-dolist (`(,start ,end ,props) (object-intervals mask))
+      (pcase-dolist (`(,start ,end ,props) (object-intervals text))
         (when (> end offset)
-          (let ((from (+ base (max offset start))) (to (+ base end)))
-            (when-let* ((secret (plist-get props 'emacsvox-aural--masked-password)))
-              (put-text-property from to 'emacsvox-aural--password-source secret))
-            (when-let* ((voice (plist-get props 'personality)))
-              (put-text-property from to 'personality voice))))))))
+          (let* ((from (+ base (max offset start))) (to (+ base end))
+                 (mask (if (equal (plist-get (plist-get props 'eww-form) :type) "password")
+                           'concealed
+                         (plist-get props 'emacsvox-aural--password-source)))
+                 (mirror (plist-get props 'emacsvox--overlay-personality))
+                 (voice (plist-get props 'personality)))
+            (when mask
+              (put-text-property from to 'emacsvox-aural--password-source mask))
+            (when (and (consp mirror) (equal (car mirror) voice))
+              (setq voice (cdr mirror)))
+            (when voice (put-text-property from to 'personality voice))))))))
 
 (defun emacsvox--protect-logged-message (text)
   "Restore explicit masks and voices that Emacs strips when logging TEXT.
@@ -240,20 +246,20 @@ Match only the new entry, allowing for a repetition count at the end.
 Keep the characters and omit all form data from the markings.
 Messages has its own visibility.  The cached announcement keeps the
 original view of the echo area."
-  (let* ((mask (emacsvox-aural--mask-passwords text))
-         (limit (length text)))
-    (when (or (text-property-not-all 0 limit 'emacsvox-aural--masked-password nil mask)
-              (text-property-not-all 0 limit 'personality nil mask))
-      (when (text-property-not-all 0 limit 'emacsvox--overlay-personality nil mask)
-        (setq mask (emacsvox--text-for-insertion mask)))
+  (let ((limit (length text)))
+    (when (or (emacsvox-aural--marked-string-p text)
+              (text-property-not-all 0 limit 'personality nil text))
+      (setq text (emacsvox-aural--mark-visible-secrets text))
       (with-current-buffer (messages-buffer)
         (save-restriction
           (widen)
           (save-excursion
             (when-let* ((offset (emacsvox--logged-message-offset text)))
-              (emacsvox--restore-log-properties mask offset))))))))
+              (emacsvox--restore-log-properties text offset))))))))
 
 (defvar emacsvox--private-completion-source)
+
+(defvar emacsvox--marked-cursor-report nil)
 
 (defun emacsvox--protect-message-format (control args)
   "Mark conversions in CONTROL that print private data from ARGS.
@@ -264,6 +270,12 @@ both conversions discard protection on strings inside containers."
         (private (or (eq (current-buffer) (bound-and-true-p emacsvox--private-completion-source))
                      (and (minibufferp (current-buffer) t)
                           (emacsvox-aural--protected-input-p)))))
+    ;; The character, numeric codes and display name come from a
+    ;; single marked letter.  Its position is independent of the text.
+    (when (and emacsvox--marked-cursor-report (string-prefix-p "Char: " control))
+      (setq copy (copy-sequence control))
+      (put-text-property 6 (or (string-search " point=" control) (length control))
+                         'emacsvox-aural--password-source 'hidden copy))
     (save-match-data
       (while (string-match "%\\(?:\\([0-9]+\\)\\$\\)?[-+ #0-9.]*\\(.\\)" control start)
         (setq start (match-end 0))
@@ -280,8 +292,13 @@ both conversions discard protection on strings inside containers."
                                (emacsvox-aural--private-printed-value-p
                                 value (eq conversion ?s)))))
                 (unless copy (setq copy (copy-sequence control)))
-                (put-text-property (match-beginning 0) start
-                                   'emacsvox-aural--password-source 'hidden copy)))))))
+                (put-text-property
+                 (match-beginning 0) start 'emacsvox-aural--password-source
+                 (save-match-data
+                   (if (and private (emacsvox-aural--concealed-input-p))
+                       'concealed-text
+                     (emacsvox-aural--printed-mask value (eq conversion ?s))))
+                 copy)))))))
     (or copy control)))
 
 (defvar emacsvox--replacement-status nil
@@ -370,15 +387,51 @@ both conversions discard protection on strings inside containers."
 (defvar ems--lazy-error-time (current-time)
   "Time error was spoken")
 
+(declare-function emacsvox--mark-printed-value "emacsvox-advice-editing"
+                  (start end value &optional sensitive))
+
+(defun emacsvox--marked-command-error (data)
+  "Keep marked string arguments in the displayed error for DATA.
+The error printer can drop a filename's properties or quote the
+argument.  Restore verified spans, and redact the whole report
+from records if the printer changed the marked text."
+  (let ((text (error-message-string data)))
+    (require 'emacsvox-advice-editing)
+    (with-temp-buffer
+      (insert text)
+      (dolist (value (cdr data))
+        (when (emacsvox-aural--private-printed-value-p value)
+          (emacsvox--mark-printed-value (point-min) (point-max) value)))
+      (buffer-string))))
+
 (defun emacsvox--command-error-text (data)
-  "Return safe text for command error DATA before displaying or caching it."
+  "Keep visible command error DATA readable and mark it for redaction."
   ;; A quit can include a progress report.  Read it as text, without
   ;; making the punctuation reader announce Lisp string delimiters.
   (when (and (stringp (cadr data)) (null (cddr data))
-             (memq 'quit (get (car data) 'error-conditions)))
+             (memq 'quit (get (car data) 'error-conditions))
+             (not (emacsvox-aural--protected-input-p)))
     (setq data (list 'user-error
                      (concat (error-message-string (list (car data))) ", " (cadr data)))))
-  (emacsvox-aural--feedback-error-text data "Command failed in hidden input"))
+  (let ((detail (cadr data)))
+    (cond
+     ((and (cdr data)
+           (let ((emacsvox-aural--concealment-check t))
+             (emacsvox-aural--protected-input-p)))
+      "Command failed in hidden input")
+     ((and (memq (car data) '(user-error error))
+           (stringp detail) (null (cddr data)))
+      (let ((text (emacsvox-aural--replay-copy detail t)))
+        (cond
+         ((string-empty-p text) "Command failed")
+         ;; Expansion can quote the input without its properties.
+         ((emacsvox-aural--masked-input-p)
+          (propertize text 'emacsvox-aural--password-source 'hidden))
+         (t text))))
+     ((and (cl-some #'emacsvox-aural--marked-string-p (cdr data))
+           (not (emacsvox-aural--private-printed-value-p data nil t)))
+      (emacsvox--marked-command-error data))
+     (t (emacsvox-aural--feedback-error-text data "Command failed in hidden input")))))
 
 (defvar-local emacsvox--last-navigation-boundary nil
   "Last buffer edge, motion, prefix, window, input count and time.")
@@ -415,7 +468,7 @@ consecutive input commands instead of buffer positions."
          (facts
           (unless quit-p
             '(:events (operation-failed)))))
-    (setq emacsvox-last-message text)
+    (setq emacsvox-last-message (emacsvox-aural--replay-copy text))
     (let ((emacsvox-speak-messages nil))
       (message "%s" content))
     (unless (and edge (emacsvox--repeat-navigation-boundary-p edge))
@@ -444,14 +497,15 @@ consecutive input commands instead of buffer positions."
 
 (defun emacsvox-fancy-error-handler (data _ caller)
   "Custom error handler."
-  (let ((m (emacsvox--command-error-text data))
-        (fn (if caller (symbol-name caller) "")))
+  (let* ((m (emacsvox--command-error-text data))
+         (saved (emacsvox-aural--replay-copy m))
+         (fn (if caller (symbol-name caller) "")))
     (when                               ; speak conditionally
         (and
-         (not (string= ems--last-error-msg m)) ; dont repeat
+         (not (string= ems--last-error-msg saved)) ; dont repeat
          (< ems--error-limit               ; rate limit
             (float-time (time-subtract (current-time) ems--lazy-msg-time))))
-      (setq ems--last-error-msg m
+      (setq ems--last-error-msg saved
             ems--lazy-error-time (current-time))
       (emacsvox-icon 'warn-user)
       (message "%s%s"

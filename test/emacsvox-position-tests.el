@@ -272,10 +272,7 @@
                   (should (window-live-p other))
                   (should (= (point) 29))
                   (should (equal (buffer-substring 9 (point)) item))
-                  (should (equal packets
-                                 (if (eq kind 'protected)
-                                     '("Pasted text includes hidden content")
-                                   '("Pasted 20 characters"))))
+                  (should (equal packets '("Pasted 20 characters")))
                   (should-not (string-search "unrelated" (format "%S" emacsvox-aural-presentation-history))))))))
       (delete-process tts-speaker-process))))
 

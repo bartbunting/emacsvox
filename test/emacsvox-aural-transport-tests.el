@@ -7506,7 +7506,7 @@ is the default inherited by a newly created TTS scratch buffer."
                                                emacsvox-aural-presentation-history)))))))
 
 (ert-deftest emacsvox-aural-submission-protects-secret-properties-and-overlays ()
-  "Only the protected description can reach diagnostics or the speech timeline."
+  "The timeline reads visible values.  Records and password fields retain masks."
   (require 'wid-edit)
   (emacsvox-test--with-transport-scheme
     (dolist (kind '(text overlay widget legacy))
@@ -7535,11 +7535,15 @@ is the default inherited by a newly created TTS scratch buffer."
                  (result (emacsvox-test--capture-native-timeline text))
                  (spans (plist-get (plist-get result :timeline) :spans))
                  (spoken (mapconcat (lambda (span) (plist-get span :text)) spans "")))
-            (should (equal spoken "Keep hidden password after"))
+            (should (equal spoken (if (eq kind 'widget) "Keep hidden password after"
+                                    "Keep MangoSample after")))
+            (let ((history (prin1-to-string emacsvox-aural-presentation-history)))
+              (should (string-search "Keep hidden password after" history))
+              (should-not (string-search secret history)))
             (unless (eq kind 'legacy)
               ;; Wid-edit stores the original character as the property value.
               (should-not (text-property-not-all 0 (length captured) 'secret nil captured))
-              (should-not (string-search secret captured)))
+              (should (eq (not (string-search secret captured)) (eq kind 'widget))))
             (with-temp-buffer
               (insert-file-contents emacsvox-aural-diagnostic-log-file)
               (should-not (string-search secret (buffer-string)))
@@ -7626,7 +7630,7 @@ is the default inherited by a newly created TTS scratch buffer."
         (should-not emacsvox-aural-presentation-history)))))
 
 (ert-deftest emacsvox-aural-protected-descriptions-have-word-boundaries ()
-  "Keep visible words distinct in speech and replay without exposing the value."
+  "Keep recorded placeholders separate from the public words around them."
   (emacsvox-test--with-transport-scheme
     (let ((password (propertize "RedApple" 'secret t))
           (hidden (propertize "GreenPear" 'emacsvox-aural--password-source 'hidden))
@@ -7646,7 +7650,9 @@ is the default inherited by a newly created TTS scratch buffer."
                (result (emacsvox-test--capture-native-timeline text))
                (spans (plist-get (plist-get result :timeline) :spans)))
           (should (equal (mapconcat (lambda (span) (plist-get span :text)) spans "")
-                         expected))
+                         (cond ((string-suffix-p completion text) expected)
+                               ((string-prefix-p "Left" text) "LeftGreenPearRight")
+                               (t text))))
           (should (equal (emacsvox-aural--feedback-copy text) expected))
           (should-not (string-match-p (rx (or "RedApple" "GreenPear"))
                                       (prin1-to-string emacsvox-aural-presentation-history)))))

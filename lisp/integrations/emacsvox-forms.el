@@ -177,7 +177,7 @@ A field may move or be omitted in the display."
                             (not (emacsvox-aural-voice-inaudible-p style)))))
           (put-text-property pos next 'personality voice text))
         (setq pos next)))
-    (emacsvox-aural--describe-passwords text)))
+    (emacsvox-aural--describe-passwords text t)))
 
 (defun emacsvox-forms--read-field (&optional icon)
   "Read the field containing point, including ICON on navigation."

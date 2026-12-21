@@ -116,6 +116,53 @@
       (let ((buffer (get-buffer buffer-name)))
         (when buffer (kill-buffer buffer))))))
 
+(ert-deftest emacsvox-wizards-property-inspection-repeats-and-reports-refusal ()
+  "Inspect the same tooltip twice, even with message speech disabled."
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (insert "Fruit")
+      (goto-char (point-min))
+      (dolist (emacsvox-speak-messages '(nil t))
+        (dolist (case '(absent plain marked stripped refused))
+          (let* ((kill-ring (list "Earlier")) (kill-ring-yank-pointer kill-ring)
+                 (interprogram-cut-function nil) (interprogram-paste-function nil)
+                 (kill-transform-function
+                  (pcase case
+                    ('stripped #'substring-no-properties)
+                    ('refused #'ignore)))
+                 (emacsvox-last-message nil)
+                 (value (concat "Red " (if (eq case 'plain) "Pear"
+                                         (propertize "Pear" 'secret t)) " Jam")))
+            (set-text-properties (point-min) (point-max)
+                                 (unless (eq case 'absent) (list 'help-echo value)))
+            (dotimes (_ 2)
+              (let* ((out (emacsvox-test--command-output #'emacsvox-show-property-at-point))
+                     (wire (car out)))
+                (should (= 1 (length (cadr out))))
+                (if (eq case 'absent)
+                    (should (string-search "No property set at point" wire))
+                  (should (string-search "Red Pear Jam" wire))
+                  (unless (eq case 'plain)
+                    (emacsvox-test--check-live-only out "Pear")
+                    (should-not (string-search "Pear" emacsvox-last-message))))
+                (if (eq case 'refused)
+                    (should (string-search "Nothing copied" wire (string-search "Jam" wire)))
+                  (should-not (string-search "Nothing copied" wire)))))
+            (if (memq case '(absent refused))
+                (should (equal kill-ring '("Earlier")))
+              (should (equal value (car kill-ring)))
+              (when (memq case '(marked stripped))
+                (should (equal "Red hidden password Jam"
+                               (emacsvox-aural--replay-copy (car kill-ring))))
+                (save-window-excursion
+                  (with-temp-buffer
+                    (switch-to-buffer (current-buffer))
+                    (let ((out (emacsvox-test--command-output #'yank)))
+                      (should (equal "Red Pear Jam" (buffer-string)))
+                      (emacsvox-test--check-live-only out "Pear"))))))))))))
+
 (ert-deftest emacsvox-wizards-inspecting-fields-protects-values-and-last-kill ()
   "Inspect real password fields without copying or announcing their values."
   (require 'eww)
@@ -150,19 +197,25 @@
                     (expected (pcase property
                                 ('face "eww-form-text")
                                 ('invisible "outline")
-                                ((or 'nested 'detail) "Hidden text. Nothing copied")
+                                ('detail "hidden password")
+                                ('nested "hidden text")
                                 (_ "Hidden password. Nothing copied"))))
                 (cl-letf (((symbol-function 'tts-voice-reset-code) (lambda () "")))
                   (call-interactively #'emacsvox-show-property-at-point)
                   (emacsvox-aural-flush-pending-deliveries tts-notify-process))
-                (if (memq property '(face invisible))
-                    (should (equal (car kill-ring) expected))
-                  (should (equal kill-ring '("Previous"))))
+                (cond
+                 ((memq property '(face invisible)) (should (equal (car kill-ring) expected)))
+                 ((memq property '(detail nested))
+                  (should (string-search "Cardamom" (car kill-ring)))
+                  (should (equal expected (emacsvox-aural--replay-copy (car kill-ring)))))
+                 (t (should (equal kill-ring '("Previous")))))
                 (when (display-graphic-p)
                   (should (equal emacsvox-last-message expected)))
                 (with-current-buffer "*Messages*"
-                  (let ((printed (buffer-substring-no-properties start (point-max))))
-                    (should-not (string-search "Cardamom" printed))))
+                  (let ((printed (buffer-substring start (point-max))))
+                    (when (memq property '(detail nested))
+                      (should (string-search "Cardamom" printed)))
+                    (should-not (string-search "Cardamom" (emacsvox-aural--replay-copy printed)))))
                 (when (eq property 'secret)
                   (should (= ?C (get-text-property (point) 'secret))))
                 (when (eq property 'eww-form)
@@ -174,7 +227,7 @@
 (defvar emacsvox-test--wizard-evaluations 0)
 
 (ert-deftest emacsvox-wizards-review-printed-evaluation ()
-  "Review printed results without reading protected values or their properties."
+  "Read printed results without retaining marked values in Recent Feedback."
   (require 'emacsvox-advice)
   (require 'emacsvox-aural-history)
   (let* ((secret (propertize "PrivateSample" 'secret ?*))
@@ -208,8 +261,7 @@
                 (if (equal (car-safe value) 'ordinary)
                     (should (string-search "Visible" spoken))
                   (should (string-search "PrivateSample" (buffer-string)))
-                  (should (string-search "hidden text" (downcase spoken))))
-                (should-not (string-search "PrivateSample" spoken))
+                  (should (string-search "PrivateSample" spoken)))
                 (should-not (string-search "PrivateSample"
                                            (prin1-to-string emacsvox-aural-presentation-history)))))))
       (delete-process tts-speaker-process)

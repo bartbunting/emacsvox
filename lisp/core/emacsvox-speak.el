@@ -272,10 +272,10 @@ Useful to do this before you listen to an entire buffer."
 
 (defun emacsvox-speak--spacing-description (&optional position)
   "Describe horizontal spacing in the current field or the POSITION in it.
-Return nil if the count could reveal protected text."
+Return nil for concealed input and keep marked counts out of records."
   ;; A fold just outside the run can cover the next newline.  That
   ;; matters for inspecting the newline, but leaves the count intact.
-  (unless (or (emacsvox-aural--masked-input-p)
+  (unless (or (emacsvox-aural--concealed-input-p)
               (and position (invisible-p (point))))
     (let* ((start (save-excursion
                     (skip-chars-backward " \t" (field-beginning))
@@ -286,30 +286,34 @@ Return nil if the count could reveal protected text."
            (source (emacsvox-aural-source-substring start end))
            (run (unless (text-property-not-all
                          0 (length source) 'emacsvox-aural--masked-password nil source)
-                  (emacsvox-aural--feedback-copy source)))
+                  (emacsvox-aural--feedback-copy source t)))
            (size (length run)))
       ;; Distinguish an empty run from one with no visible characters.
       (when (or (> size 0) (and (= start end) (not (invisible-p (point)))))
-        (if position
-            (cond
-             ((eq (char-after) ?\n) "Newline")
-             ((>= (point) end) "Not on white space")
-             (t
-              (let ((index (1+ (- (point) start))))
-                (when (< size (length source))
-                  (setq index (length (emacsvox-aural--feedback-copy
-                                       (substring source 0 index)))))
-                (format "%s %d of %d" (if (eq (char-after) ?\t) "Tab" "Space")
-                        index size))))
-          (let* ((tabs (cl-count ?\t run))
-                 (spaces (- size tabs)))
-            (string-join
-             (delq nil
-                   (list (when (or (> spaces 0) (= tabs 0))
-                           (format "%d space%s" spaces (if (= spaces 1) "" "s")))
-                         (when (> tabs 0)
-                           (format "%d tab%s" tabs (if (= tabs 1) "" "s")))))
-             " and ")))))))
+        (let ((description
+               (if position
+                   (cond
+                    ((eq (char-after) ?\n) "Newline")
+                    ((>= (point) end) "Not on white space")
+                    (t
+                     (let ((index (1+ (- (point) start))))
+                       (when (< size (length source))
+                         (setq index (length (emacsvox-aural--feedback-copy
+                                              (substring source 0 index) t))))
+                       (format "%s %d of %d" (if (eq (char-after) ?\t) "Tab" "Space")
+                               index size))))
+                 (let* ((tabs (cl-count ?\t run))
+                        (spaces (- size tabs)))
+                   (string-join
+                    (delq nil
+                          (list (when (or (> spaces 0) (= tabs 0))
+                                  (format "%d space%s" spaces (if (= spaces 1) "" "s")))
+                                (when (> tabs 0)
+                                  (format "%d tab%s" tabs (if (= tabs 1) "" "s")))))
+                    " and ")))))
+          (if (emacsvox-aural--marked-string-p run)
+              (propertize description 'emacsvox-aural--password-source 'hidden)
+            description))))))
 
 (defun emacsvox-speak-spaces ()
   "Speak the number of spaces and tabs around point on this line."
@@ -683,7 +687,7 @@ interruption so native submissions can apply their complete delivery policy."
              (emacsvox-speak--annotate-indentation
               ;; A mask expands to fresh words.  Put the cue on the
               ;; description so it precedes the entire spoken line.
-              (emacsvox-aural--describe-passwords line)
+              (emacsvox-aural--describe-passwords line t)
               (emacsvox-speak--indentation-facts indent))))
           (when linenum
             (setq linenum (format "%d" linenum))
@@ -713,7 +717,7 @@ interruption so native submissions can apply their complete delivery policy."
                  0 (length text) emacsvox-aural-object-property nil text)))
       ;; Masking builds fresh text to discard sensitive properties.
       ;; Assign the destination to the resulting description as well.
-      (propertize (emacsvox-aural--describe-passwords text)
+      (propertize (emacsvox-aural--describe-passwords text t)
                   emacsvox-aural-object-property object)
     text))
 

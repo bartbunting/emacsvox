@@ -194,6 +194,16 @@ currently highlighted candidate."
           (cl-incf start (length before)))
         (emacsvox-aural-source-substring start (point-max))))))
 
+(defun emacsvox-vertico--spell (word)
+  "Spell WORD, keeping each letter's voice and recording mark on its name."
+  (mapconcat
+   (lambda (run)
+     (pcase-let ((`(,start ,end ,properties) run))
+       (let ((text (mapconcat #'tts-char-to-speech (substring word start end) " ")))
+         (add-text-properties 0 (length text) properties text)
+         text)))
+   (or (object-intervals word) (list (list 0 (length word) nil))) " "))
+
 (defun emacsvox-vertico--candidate-speech (candidate)
   "Return CANDIDATE with its quick key and spelling for Flyspell suggestions."
   (save-match-data
@@ -210,11 +220,10 @@ currently highlighted candidate."
                             candidate)))
         (let* ((word (match-string 1 candidate))
                (key (match-string 2 candidate))
-               (spoken (emacsvox-aural--feedback-copy word)))
-          ;; Turning a string into a list of letters discards its masks.
+               (spoken (emacsvox-aural--feedback-copy word t)))
           (concat spoken " " key
-                  (when (equal-including-properties word spoken)
-                    (concat " " (mapconcat #'tts-char-to-speech word " ")))))
+                  (when (equal word spoken)
+                    (concat " " (emacsvox-vertico--spell spoken)))))
       candidate)))
 
 (defun emacsvox-vertico--initial-choice (candidate)

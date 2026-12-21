@@ -52,16 +52,25 @@ This tests the namespace, not whether a handle has actually been issued."
 (defvar emacsvox-aural--prepare-source-name-function nil
   "Function to check a source name against its titles before recording it.")
 
-(defun emacsvox-aural--feedback-buffer-name (&optional buffer)
-  "Return the display name for feedback from BUFFER, defaulting to this buffer.
+(defun emacsvox-aural--source-name (buffer live)
+  "Return BUFFER's name for LIVE speech or for the stored source label.
 Ignore an earlier label after a rename."
   (when-let* ((name (buffer-name buffer)))
     (with-current-buffer (or buffer (current-buffer))
       (when emacsvox-aural--prepare-source-name-function
         (funcall emacsvox-aural--prepare-source-name-function name))
       (if (equal name (car emacsvox-aural--protected-source-name))
-          (cdr emacsvox-aural--protected-source-name)
+          (if live (car emacsvox-aural--protected-source-name)
+            (cdr emacsvox-aural--protected-source-name))
         name))))
+
+(defun emacsvox-aural--feedback-buffer-name (&optional buffer)
+  "Return the source label safe to keep for BUFFER or the current buffer."
+  (emacsvox-aural--source-name buffer nil))
+
+(defun emacsvox-aural--spoken-buffer-name (&optional buffer)
+  "Return the name to read for BUFFER, retaining marks for redaction."
+  (emacsvox-aural--source-name buffer t))
 
 (defcustom emacsvox-aural-face-presentation-enabled t
   "Whether rules selected by explicit visual faces participate.

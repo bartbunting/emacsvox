@@ -99,10 +99,13 @@
                        (plist-get (emacsvox-aural-concrete-plan-facts plan) :events)))
          (should (emacsvox-aural-concrete-plan-object-id plan))
          (search-forward find)
+         (when (equal key "D")
+           (overlay-put (make-overlay (match-beginning 0) (point)) 'secret t))
          (let* ((out (funcall run "RET"))
                 (wire (car out)))
            (should (equal after (symbol-value setting)))
            (should (string-search find wire))
+           (when (equal key "D") (emacsvox-test--check-live-only out find))
            (should (= 1 (cl-count-if
                          (lambda (line) (string-search "/button." line))
                          (split-string wire "\n"))))
@@ -218,10 +221,10 @@
                          emacsvox-test--dictionary-definition)))
          (should (string-search "Red" (car out)))
          (should (string-search "1 definition" (car out)))
-         (should-not (string-search "Pear" (prin1-to-string out))))
-       (let ((wire (car (funcall run #'emacsvox-speak-line))))
-         (should (string-search "Red" wire))
-         (should-not (string-search "Pear" wire)))))))
+         (emacsvox-test--check-live-only out "Pear"))
+       (let ((out (funcall run #'emacsvox-speak-line)))
+         (should (string-search "Red" (car out)))
+         (emacsvox-test--check-live-only out "Pear"))))))
 
 (ert-deftest emacsvox-dictionary-graphical-close-follows-the-restored-window ()
   "Read the restored draft after Dictionary's recursive close hook."

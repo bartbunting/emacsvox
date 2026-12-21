@@ -48,10 +48,8 @@
 
 (defun emacsvox--advice-quoted-insert-after (count)
   "Speak the character inserted by interactive `quoted-insert'."
-  (when (and (ems-interactive-p 'quoted-insert)
-             (> count 0)
-             (not (emacsvox-speak--protected-insertion)))
-    (emacsvox-speak-this-char (preceding-char))))
+  (when (and (ems-interactive-p 'quoted-insert) (> count 0))
+    (emacsvox-speak--inserted-character (preceding-char))))
 
 (defun emacsvox--advice-read-event-before (&optional prompt &rest _)
   "Speak PROMPT before reading an event."
@@ -206,13 +204,13 @@ SHOW-HELP and LONG-FORM retain their native meaning."
                  "\n"
                  (substitute-command-keys
                   "\\[emacsvox-speak-message-again] repeats this question. \\[emacsvox-speak-help] reviews Help; q returns to the question. C-g cancels."))))
-         ;; Match the same protected, trimmed text as message feedback.
+         ;; Match the same visible, trimmed text as message feedback.
          ;; A retry begins with “Invalid choice” and should still be heard.
          (ems--message-filter
           (concat ems--message-filter "\\|\\`"
                   (regexp-quote
                    (string-trim-left
-                    (concat (emacsvox-aural--feedback-copy prompt) " ("))))))
+                    (concat (emacsvox-aural--feedback-copy prompt t) " ("))))))
     (ems--log-message (plist-get emacsvox--choice-context :text))
     (unwind-protect
         (progn
@@ -268,21 +266,20 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
          (changed (and emacsvox--password-modified-tick
                        (/= tick emacsvox--password-modified-tick))))
     (setq emacsvox--password-modified-tick tick)
-    ;; A kill can outlive the minibuffer.  Carry the visibility decision
-    ;; with copies without changing the characters Emacs stores or yanks.
+    ;; Revealing the input affects live reading.  Keep it out of records
+    ;; even while the prompt displays the original characters.
     (when (and (minibufferp) (bound-and-true-p read-passwd-mode))
       (with-silent-modifications
-        (if (emacsvox--password-hidden-p)
-            (put-text-property (minibuffer-prompt-end) (point-max)
-                               'emacsvox-aural--password-source t)
-          (remove-list-of-text-properties (minibuffer-prompt-end) (point-max)
-                                          '(emacsvox-aural--password-source)))))
+        (put-text-property (minibuffer-prompt-end) (point-max)
+                           'emacsvox-aural--password-source t)))
     (when changed
       (tts-notify
        (if (or (emacsvox--password-hidden-p)
                (not (eq this-command 'self-insert-command)))
            "dot"
-         (if (characterp last-input-event) (format "%c" last-input-event)
+         (if (characterp last-input-event)
+             (propertize (char-to-string last-input-event)
+                         'emacsvox-aural--password-source t)
            "dot")))
       (emacsvox-icon 'repeat-active))))
 
@@ -294,9 +291,9 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
 (defvar emacsvox-read-char-prompt-cache nil
   "Cache prompt from read-char etc.")
 
-(defun emacsvox--key-prompt-copy (prompt)
-  "Make a replayable copy of PROMPT using the current buffer's visibility."
-  (let ((copy (emacsvox-aural--feedback-copy prompt)))
+(defun emacsvox--key-prompt-copy (prompt &optional live)
+  "Keep the visible PROMPT, retaining marked words only for LIVE speech."
+  (let ((copy (emacsvox-aural--feedback-copy prompt live)))
     ;; Hidden spans have been removed.  Another buffer's invisibility
     ;; settings must not hide any of the remaining prompt.
     (when (and copy (text-property-not-all 0 (length copy) 'invisible nil copy))
@@ -316,7 +313,7 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
 (defun emacsvox--read-key-prompt (prompt)
   "Announce PROMPT with any choices supplied by the enclosing reader."
   (let ((choices (emacsvox--char-choice-text prompt)))
-    (setq emacsvox-last-message (or choices (emacsvox--key-prompt-copy prompt))
+    (setq emacsvox-last-message (emacsvox--key-prompt-copy (or choices prompt))
           emacsvox-read-char-prompt-cache emacsvox-last-message)
     ;; A command can silence progress messages while it waits for an answer.
     (when (or choices emacsvox-speak-messages (emacsvox--matching-confirmation prompt))
@@ -354,7 +351,7 @@ Call ORIGINAL with ARGUMENTS for all answer events.  Emacs 30 uses
 (defun emacsvox--advice-read-char-choice-around (original prompt characters &rest args)
   "Present PROMPT and CHARACTERS once, when ORIGINAL is ready for input.
 Pass ARGS and the original prompt through without changing the display."
-  (let* ((text (concat (string-trim-right (emacsvox--key-prompt-copy prompt))
+  (let* ((text (concat (string-trim-right (emacsvox--key-prompt-copy prompt t))
                        " " (mapconcat #'emacsvox--choice-key-name characters ", ")))
          (emacsvox--char-choice
           (list (+ (minibuffer-depth) (if read-char-choice-use-read-key 0 1)) prompt text))
@@ -623,7 +620,9 @@ A name in another directory denotes a different file."
     ;; A nested prompt can use the same directory.  Keep this temporary
     ;; abbreviation local even if the directory changes before exit.
     (setq emacsvox-pronounce-table (copy-hash-table emacsvox-minibuffer-dictionary))
-    (unless (or vertico-owns-content-p ido-directory)
+    (unless (or vertico-owns-content-p ido-directory
+                ;; Fido's question identifies the file about to be deleted.
+                (eq (plist-get question :module) 'fido))
       (puthash default-directory "" emacsvox-pronounce-table))
     (unless (and (fboundp 'emacsvox-ido--setting-refresh-p)
                  (emacsvox-ido--setting-refresh-p))

@@ -495,7 +495,7 @@ Use the first body line in case the visible header has been edited."
                  (icon nil))
       ;; Finish preparing the copy before submitting it from the source.
       ;; The reusable speech buffer is also searchable by word expansion.
-      (setq text (emacsvox-aural--feedback-copy text))
+      (setq text (emacsvox-aural--feedback-copy text t))
       (remove-list-of-text-properties
        0 (length text) '(intangible cursor-intangible emacsvox-hidden-block
                          emacsvox-hide-block-prefix) text)

@@ -560,9 +560,15 @@ scratch-buffer cleanup, so replacement text must inherit the plan at the
 start of the source match."
   (let* ((start (match-beginning (or subexp 0)))
          (plan (get-text-property start emacsvox-aural-concrete-plan-property))
+         ;; A pronunciation can span a public prefix and a marked word.
+         ;; Its replacement has no reliable character mapping.
+         (redact (text-property-not-all start (match-end (or subexp 0))
+                                        'emacsvox-aural--password-source nil))
          (pause (get-text-property start 'pause))
          (positioned (get-text-property start emacsvox-aural-concrete-positioned-actions-property)))
     (replace-match replacement fixedcase literal nil subexp)
+    (when redact
+      (put-text-property start (point) 'emacsvox-aural--password-source t))
     (when plan
       (put-text-property
        start (point) emacsvox-aural-concrete-plan-property plan))
@@ -1227,6 +1233,20 @@ the same region and avoids extracting it again."
               payload-position next-payload-position)))
     (nreverse result)))
 
+(defun tts--speech-payload (start end)
+  "Copy START to END for delivery, retaining only the redaction marks.
+The voice receives the actual text.  The same run can contain public
+words and marked words that must be removed from the recorded copy."
+  (let ((text (buffer-substring-no-properties start end))
+        (property 'emacsvox-aural--password-source)
+        (pos start))
+    (while (setq pos (text-property-not-all pos end property nil))
+      (let ((next (next-single-property-change pos property nil end)))
+        (put-text-property (- pos start) (- next start) property
+                           (get-text-property pos property) text)
+        (setq pos next)))
+    text))
+
 (defun tts-audio-format (start end)
   "Format and speak text from `start' to `end'. "
   (if (emacsvox-aural-concrete-plan-at start)
@@ -1238,8 +1258,7 @@ the same region and avoids extracting it again."
                   (next-single-property-change
                    position emacsvox-aural-concrete-plan-property
                    (current-buffer) end))
-                 (payload
-                  (buffer-substring-no-properties position next))
+                 (payload (tts--speech-payload position next))
                  (slice
                   (tts--concrete-plan-slice plan position next)))
             (push

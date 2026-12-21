@@ -344,29 +344,20 @@ Announce each misspelling at most once during an ordinary editing pass."
                      (get-text-property position 'font-lock-face))))))))))
 
 (defun emacsvox-flyspell--word-protection (start end)
-  "Check START to END for protection and muting before replacement.
-Check folds on the resulting word once Flyspell has inserted it."
-  (let (protection)
-    (while (and (< start end) (not (eq protection 'secret)))
-      (cond
-       ((or (get-char-property start 'secret)
-            (emacsvox-aural--password-at-p start))
-        (setq protection 'secret))
-       ((emacsvox-flyspell--muted-p start)
-        (setq protection 'muted)))
-      (setq start (next-char-property-change start end)))
-    protection))
+  "Keep recording protection and muting separate across a correction."
+  (cons (emacsvox-aural--word-protection start end)
+        (cl-loop for position = start then (next-char-property-change position end)
+                 while (< position end)
+                 thereis (emacsvox-flyspell--muted-p position))))
 
 (defun emacsvox-flyspell--replacement (start end protection)
   "Return the spoken replacement from START to END, respecting PROTECTION."
-  (when (eq protection 'secret)
-    ;; Corrections can change every letter.  Partial source masks no
-    ;; longer identify the corresponding positions in the replacement.
-    (emacsvox--protect-yanked-range start end 'hidden t))
-  (if (or (eq protection 'muted) (emacsvox--insertion-invisible-p start end))
+  (when (car protection)
+    ;; A correction can change every letter of a marked word.
+    (emacsvox--protect-yanked-range start end (car protection) t))
+  (if (or (cdr protection) (emacsvox--insertion-invisible-p start end))
       'muted
-    (emacsvox-aural--describe-passwords
-     (emacsvox-aural-source-substring start end))))
+    (emacsvox-aural-source-substring start end)))
 
 (defun emacsvox-flyspell--original-word (range)
   "Read the original spelling in RANGE after Flyspell highlights it again."
@@ -376,7 +367,7 @@ Check folds on the resulting word once Flyspell has inserted it."
     ;; without also adding a second cue at the first letter.
     (remove-list-of-text-properties 0 end '(emacsvox-flyspell-word) word)
     (emacsvox-flyspell--style-word word 0 end)
-    (emacsvox-aural--describe-passwords word)))
+    word))
 
 (defun emacsvox-flyspell--present-correction (outcome text)
   "Present OUTCOME and TEXT once, leaving the suggestions available on screen."
@@ -396,14 +387,17 @@ Check folds on the resulting word once Flyspell has inserted it."
         (apply #'emacsvox-aural-submit-actions options)
       (apply #'emacsvox-aural-submit text options))))
 
+(defvar emacsvox--private-completion-source)
+
 (defun emacsvox-flyspell--track-replacements (original arguments report &optional automatic)
   "Call ORIGINAL with ARGUMENTS and REPORT the text each correction inserts.
 Pass REPORT the spoken replacement and its source protection.  During an
-AUTOMATIC correction also keep private suggestions out of the message log."
+AUTOMATIC correction, mark Flyspell's printed suggestions for redaction."
   (let* ((source (current-buffer))
          (insert-word flyspell-insert-function)
          removed-at protection voice
-         (message-log-max message-log-max)
+         (emacsvox--private-completion-source
+          (bound-and-true-p emacsvox--private-completion-source))
          (before-change-functions
           (cons (lambda (start end)
                   (when (and (eq source (current-buffer)) (< start end)
@@ -412,8 +406,8 @@ AUTOMATIC correction also keep private suggestions out of the message log."
                     (setq removed-at start
                           voice (emacsvox--correction-voice start end)
                           protection (emacsvox-flyspell--word-protection start end))
-                    (when (and automatic (eq protection 'secret))
-                      (setq message-log-max nil))))
+                    (when (and automatic (car protection))
+                      (setq emacsvox--private-completion-source source))))
                 before-change-functions))
          (flyspell-insert-function
           (lambda (word)
@@ -436,21 +430,18 @@ AUTOMATIC correction also keep private suggestions out of the message log."
 Leave point where Flyspell put it so the next command can cycle."
   (if (not (ems-interactive-p 'flyspell-auto-correct-word))
       ;; Correcting the previous word calls this command from Lisp.
-      ;; Keep Flyspell's own suggestion list for public corrections.
-      (let ((emacsvox-speak-messages (bound-and-true-p emacsvox-speak-messages))
-            (inhibit-message inhibit-message))
+      ;; Keep its suggestion list, including the marks on the corrected word.
+      (let ((emacsvox-speak-messages (bound-and-true-p emacsvox-speak-messages)))
         (emacsvox-flyspell--track-replacements
          orig-fun args
          (lambda (_text guard)
-           (when guard (setq emacsvox-speak-messages nil))
-           (when (eq guard 'secret) (setq inhibit-message t)))
+           (when (cdr guard) (setq emacsvox-speak-messages nil)))
          t))
     ;; An unchanged buffer alone cannot tell a correct word from one
     ;; with no suggestions.  Observe Flyspell's own lookup and answer.
     (let ((source (current-buffer))
           (lookup (symbol-function 'flyspell-get-word))
           (parse (symbol-function 'ispell-parse-output))
-          (inhibit-message inhibit-message)
           (emacsvox-speak-messages nil)
           outcome replacement original-range)
       (prog1
@@ -472,15 +463,14 @@ Leave point where Flyspell put it so the next command can cycle."
                          answer))))
             (emacsvox-flyspell--track-replacements
              orig-fun args
-             (lambda (text guard)
+             (lambda (text _guard)
                (setq replacement text)
                ;; Flyspell checks the inserted word before it returns.
                ;; Keep that check from flushing the previous suggestion.
                (when (and (consp flyspell-auto-correct-region)
                           (equal (car flyspell-auto-correct-ring) flyspell-auto-correct-word))
                  (setq original-range (cons (car flyspell-auto-correct-region) (point)))
-                 (push original-range emacsvox-flyspell--read-errors))
-               (when (eq guard 'secret) (setq inhibit-message t)))
+                 (push original-range emacsvox-flyspell--read-errors)))
              t))
         (cond
          (original-range
@@ -547,30 +537,30 @@ Leave Flyspell's highlighting intact."
 (defvar emacsvox-flyspell--suggestion-count nil
   "Number of suggestions in the active native Flyspell correction.")
 
-(defun emacsvox-flyspell--private-word-p (word)
+(defun emacsvox-flyspell--query-protection (word)
   "Check WORD against the original spelling, including overlay masks."
-  (or (not (equal-including-properties word (emacsvox-aural--mask-passwords word)))
-      ;; The chooser supplies a property-free word, even for marked text.
-      (when-let* ((source (save-match-data
+  ;; The chooser can supply a property-free word, even for marked text.
+  (or (when-let* ((source (save-match-data
                             (save-excursion (ignore-errors (flyspell-get-word)))))
                   ((equal (car source) word)))
-        (eq (emacsvox-flyspell--word-protection (nth 1 source) (nth 2 source))
-            'secret))))
+        (emacsvox-aural--word-protection (nth 1 source) (nth 2 source)))
+      (when (emacsvox-aural--marked-string-p word)
+        (emacsvox-aural--printed-mask word t))))
 
 (defun emacsvox-flyspell-correct-completing-read (candidates word)
   "Correct WORD from CANDIDATES through native completion.
 Publish the suggestion count dynamically so a speech-enabled completion
 frontend can include it in the initial presentation."
   (let* ((emacsvox-flyspell--suggestion-count (length candidates))
-         (private (emacsvox-flyspell--private-word-p word))
+         (private (emacsvox-flyspell--query-protection word))
          (default (propertize word 'emacsvox--default-value t))
          (choices (if private
                       (mapcar (lambda (text)
-                                (propertize text 'emacsvox-aural--password-source 'hidden))
+                                (propertize text 'emacsvox-aural--password-source private))
                               candidates)
                     candidates)))
     (when private
-      (put-text-property 0 (length default) 'emacsvox-aural--password-source 'hidden default))
+      (put-text-property 0 (length default) 'emacsvox-aural--password-source private default))
     ;; Keep presentation properties out of dictionary actions and edits.
     (let ((answer (flyspell-correct-completing-read choices default)))
       (cond
@@ -649,11 +639,12 @@ each word.  Leave point and the result to the outer command."
              ;; before Ispell formats it for the echo area and Messages.
              (ispell-format-word-function
               (lambda (word)
-                (if (and (eq source (current-buffer))
-                         (emacsvox-flyspell--private-word-p word))
-                    (emacsvox-aural--describe-passwords
-                     (propertize word 'emacsvox-aural--password-source 'hidden))
-                  (funcall formatter word))))
+                (pcase (and (eq source (current-buffer))
+                            (emacsvox-flyspell--query-protection word))
+                  ('concealed-text "hidden text")
+                  ('hidden (propertize (funcall formatter word)
+                                       'emacsvox-aural--password-source 'hidden))
+                  (_ (funcall formatter word)))))
              ;; Two universal arguments reverse direction without enabling
              ;; rapid correction.  The directional commands use any prefix.
              (multiple

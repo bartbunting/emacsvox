@@ -179,7 +179,7 @@
                 (should (= calls (if (eq kind 'no-list) 0 1)))
                 (when (memq kind '(visible private))
                   (should (get-buffer-window doc)))
-                (if (eq kind 'visible)
+                (if (memq kind '(visible private))
                     (should (equal spoken '(("Example 1" company inspection 1))))
                   (should-not spoken)))
             (kill-buffer doc)))))))
@@ -214,7 +214,7 @@
                          :states (selected) :completion-index 0))))))))
 
 (ert-deftest emacsvox-company-keeps-hidden-completions-out-of-speech-and-messages ()
-  "Company can select and accept a private value without announcing it."
+  "Read marked choices live, and keep concealed password input out of speech."
   (require 'eww)
   (dolist (kind '(password secret hidden plain))
     (emacsvox-company-test--with-feedback events
@@ -232,15 +232,18 @@
           (company-call-frontends 'post-command)
           (company-select-next)
           (company-call-frontends 'post-command)
-          (if (memq kind '(password secret))
+          (if (eq kind 'password)
               (should (eq emacsvox-company--last-selection 'closed))
             (should (equal (car events) '(navigation "MangoSimple")))
             (setq events nil messages nil emacsvox-last-message nil))
           (call-interactively #'company-complete-selection))
         (should (equal (buffer-substring-no-properties (point-min) (point))
                        "MangoSimple"))
-        (if (eq kind 'plain)
-            (should (equal (car events) '(state-change "MangoSimple")))
+        (if (memq kind '(plain secret))
+            (progn
+              (should (equal (car events) '(state-change "MangoSimple")))
+              (when (eq kind 'secret)
+                (should-not (string-search "Mango" (emacsvox-aural--feedback-copy (cadar events))))))
           (should-not
            (string-search "Mango" (prin1-to-string
                                    (list events messages emacsvox-last-message)))))))))
@@ -319,8 +322,8 @@ With QUIET, disable message speech.  Capture the real post-command update."
           (should (equal '(accepted) (plist-get facts :events)))
           (should (eq 0 (plist-get facts :completion-index)))
           (should (string-search "/close-object." (car accepted)))
-          (should (string-search "hidden password" (car accepted)))
-          (should-not (string-search "ricot" (prin1-to-string accepted))))))))
+          (should (string-search "apricot" (car accepted)))
+          (should-not (string-search "ricot" (prin1-to-string (cdr accepted)))))))))
 
 (ert-deftest emacsvox-company-repeats-only-deliberate-navigation ()
   "An unchanged row is still worth reading when you try to move."
@@ -372,9 +375,9 @@ With QUIET, disable message speech.  Capture the real post-command update."
               (should (string-search "Fruit" (car out))))
             (if (memq kind '(secret overlay))
                 (progn
-                  (should-not (string-search "Mango" (prin1-to-string steps)))
+                  (should-not (string-search "Mango" (prin1-to-string (mapcar #'cdr steps))))
                   (dolist (out reviews)
-                    (should (string-search "hidden password" (car out)))))
+                    (should (string-search "Mango" (car out)))))
               (should (eq (get-text-property 1 'personality) kind))
               (when (eq kind 'inaudible)
                 (dolist (out reviews)
@@ -435,15 +438,15 @@ With QUIET, disable message speech.  Capture the real post-command update."
               (let* ((steps (emacsvox-test--company-keys keys words))
                      (common (nth 2 steps)))
                 (should (equal (buffer-string) (nth pick words)))
-                (should (string-search "hidden password" (car common)))
-                (should-not (string-search "Pear" (prin1-to-string (list (nth 1 steps) common))))
+                (should (string-search "redPear" (car common)))
+                (dolist (out (list (nth 1 steps) common))
+                  (should-not (string-search "Pear" (prin1-to-string (cdr out)))))
                 (should (get-text-property 3 'secret secret))
                 (dolist (out (last steps 2))
+                  (should (string-search (nth pick words) (car out)))
                   (if (= marked pick)
-                      (progn
-                        (should (string-search "hidden password" (car out)))
-                        (should-not (string-search "Pear" (prin1-to-string out))))
-                    (should (string-search (nth pick words) (car out)))))))))))))
+                      (should-not (string-search "Pear" (prin1-to-string (cdr out))))
+                    (should (string-search (nth pick words) (nth 2 out)))))))))))))
 
 (ert-deftest emacsvox-company-common-keeps-private-input-and-choice-separate ()
   "A provisional mask must neither expose nor replace a mark on typed text."
@@ -457,10 +460,11 @@ With QUIET, disable message speech.  Capture the real post-command update."
           (let ((steps (emacsvox-test--company-keys
                         '("TAB" "<f6>" "RET" "<f6>") (list "FigPearJam" choice))))
             (should (equal (buffer-string) "FigPearJam"))
-            (should-not (string-search "Fig" (prin1-to-string steps)))
-            (should-not (string-search "Pear" (prin1-to-string (nth 2 steps))))
-            (should (string-search "hidden password" (car (nth 2 steps))))
-            (should (string-search "hidden password PearJam" (car (car (last steps)))))))))))
+            (should-not (string-search "Fig" (prin1-to-string (mapcar #'cdr steps))))
+            (should-not (string-search "Pear" (prin1-to-string (cdr (nth 2 steps)))))
+            (should (string-search "FigPear" (car (nth 2 steps))))
+            (should (string-search "FigPearJam" (caar (last steps))))
+            (should (string-search "hidden password PearJam" (nth 2 (car (last steps)))))))))))
 
 (ert-deftest emacsvox-company-graphical-visibility-of-the-inserted-word ()
   "Check selection, insertion and line review against the actual Company edit."
@@ -500,19 +504,21 @@ With QUIET, disable message speech.  Capture the real post-command update."
                    (accepted (emacsvox-test--command-output #'company-complete-selection))
                    (review (emacsvox-test--command-output #'emacsvox-speak-line)))
               (should (equal (buffer-substring-no-properties start (point)) "MangoSimple"))
-              (if (eq kind 'secret)
-                  (should-not (string-search "Mango" (format "%S" (list preview message))))
-                (unless (eq kind 'choice)
-                  (should (string-search "MangoSimple" (car preview)))))
+              (should (string-search "MangoSimple" (car preview)))
               (pcase kind
                 ('heading (should (invisible-p (point))))
                 ('prefix (should-not (invisible-p start)))
-                ('choice (should-not (string-search "Simple" (format "%S" preview)))))
+                ((or 'choice 'secret)
+                 (should-not (string-search (if (eq kind 'choice) "Simple" "Mango")
+                                            (format "%S" (list (cdr preview) message))))))
               (dolist (out (list accepted review))
                 (pcase kind
                   ((or 'heading 'prefix) (should (string-search "MangoSimple" (car out))))
-                  ((or 'secret 'field) (should-not (string-search "Man" (format "%S" out))))
-                  ('choice (should-not (string-search "Simple" (format "%S" out))))
+                  ('field (should-not (string-search "Man" (format "%S" out))))
+                  ((or 'secret 'choice)
+                   (should (string-search "MangoSimple" (car out)))
+                   (should-not (string-search (if (eq kind 'choice) "Simple" "Man")
+                                              (format "%S" (cdr out)))))
                   ('muted (should-not (string-search "Mango" (car out)))
                           (should (string-search "Simple" (car out))))))
               (when (eq kind 'secret)
@@ -520,7 +526,7 @@ With QUIET, disable message speech.  Capture the real post-command update."
 
 (ert-deftest emacsvox-company-does-not-deliver-obsolete-previews ()
   "Accept, change or cancel a choice before its navigation timer fires."
-  (dolist (case '(accept numbered abort deselect private folded changed))
+  (dolist (case '(accept numbered abort deselect private concealed folded changed))
     (ert-info ((symbol-name case))
       (with-temp-buffer
         (let* ((company-frontends '(emacsvox-company-frontend))
@@ -551,9 +557,12 @@ With QUIET, disable message speech.  Capture the real post-command update."
                   ('deselect
                    (company-set-selection nil)
                    (company-call-frontends 'post-command))
-                  ((or 'private 'folded)
-                   (overlay-put (make-overlay (point-min) (point))
-                                (if (eq case 'private) 'secret 'invisible) t)
+                  ((or 'private 'folded 'concealed)
+                   (if (eq case 'concealed)
+                       (put-text-property (point-min) (point)
+                                          'emacsvox-aural--password-source 'concealed)
+                     (overlay-put (make-overlay (point-min) (point))
+                                  (if (eq case 'private) 'secret 'invisible) t))
                    (company-call-frontends 'post-command))
                   ('changed
                    (emacsvox-aural-submit "Another line" :occasion 'navigation)
@@ -562,15 +571,15 @@ With QUIET, disable message speech.  Capture the real post-command update."
                 (let ((text (pcase case ('accept "Mango") ('numbered "Orange") (_ ""))))
                   (should (equal (buffer-string) (concat "Choose " text))))
                 (pcase case
-                  ((or 'abort 'deselect 'private) (should-not writes))
-                  ('folded (should (string-search "Mango" (car writes))))
+                  ((or 'abort 'deselect 'concealed) (should-not writes))
+                  ((or 'private 'folded) (should (string-search "Mango" (car writes))))
                   ('changed (should (string-search "Another line" (car writes))))
                   (_ (should (= (length writes) 2))
                      (should (equal (cadr writes) "s\n"))
                      (should (string-search "close-object." (car writes)))
                      (should (string-search (if (eq case 'accept) "Mango" "Choose Orange")
                                             (car writes)))))
-                (unless (memq case '(accept folded))
+                (unless (memq case '(accept private folded))
                   (should-not (string-search "Mango" (string-join writes)))))
             (emacsvox-aural-cancel-pending-deliveries tts-speaker-process)
             (delete-process tts-speaker-process)))))))

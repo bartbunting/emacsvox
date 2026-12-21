@@ -143,7 +143,7 @@ Consume the interactive marker before cleanup can kill related buffers."
   "Report the actual WINDOW displayed by MODULE, including a suppressed display."
   (let* ((buffer (and (window-live-p window) (window-buffer window)))
          (text (if buffer
-                   (format "Displayed %s" (emacsvox-aural--feedback-buffer-name buffer))
+                   (format "Displayed %s" (emacsvox-aural--spoken-buffer-name buffer))
                  "No window opened"))
          (facts (if buffer
                     (append (emacsvox-aural--buffer-entry-facts buffer)

@@ -90,7 +90,7 @@
 
 (defun emacsvox-bs--buffer-summary ()
   "Return a concise voice-preserving summary of the selected buffer."
-  (let ((mode (downcase (emacsvox-aural--feedback-copy (emacsvox-bs--mode-label))))
+  (let ((mode (downcase (emacsvox-aural--feedback-copy (emacsvox-bs--mode-label) t)))
         (start 0))
     (while (< start (length mode))
       (let ((end (next-property-change start mode (length mode))))
@@ -100,7 +100,7 @@
           (put-text-property start end 'personality 'voice-animate mode))
         (setq start end)))
     (concat
-     (propertize (emacsvox-aural--feedback-buffer-name) 'personality 'voice-lighten-medium)
+     (propertize (emacsvox-aural--spoken-buffer-name) 'personality 'voice-lighten-medium)
      ", " mode)))
 
 (defun emacsvox-bs--submit-current-buffer (icon)
@@ -136,7 +136,7 @@ Optional ICON precedes the row in the same native transaction."
              (with-current-buffer buffer
                (let ((file (or buffer-file-name (bound-and-true-p list-buffers-directory))))
                  (concat
-                  (emacsvox-aural--feedback-buffer-name) " " (emacsvox-bs--mode-label)
+                  (emacsvox-aural--spoken-buffer-name) " " (emacsvox-bs--mode-label)
                   (when file (format " visiting %s" file))
                   (propertize " with size " 'personality 'voice-smoothen)
                   (number-to-string (buffer-size)))))))

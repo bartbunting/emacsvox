@@ -85,8 +85,8 @@
 Marginalia clips the string before quoting it.  Count printed
 characters so escapes and repeated words keep their own marks."
   (let* ((end (min (length value) marginalia-field-width))
-         (source (emacsvox-aural--mask-passwords (substring value 0 end)))
-         (mask 'emacsvox-aural--masked-password)
+         (source (emacsvox-aural--mark-visible-secrets (substring value 0 end)))
+         (mask 'emacsvox-aural--password-source)
          (private (text-property-not-all 0 end mask nil source)))
     (cond
      ((not (or private (text-property-not-all 0 end 'personality nil source))) label)
@@ -142,7 +142,7 @@ Bound list traversal by Marginalia's print limits, including cycles."
     label))
 
 (defun emacsvox-marginalia--variable-value (original symbol)
-  "Protect the value of SYMBOL in speech, keeping ORIGINAL's visible text."
+  "Keep SYMBOL's marks on ORIGINAL's displayed value for speech and redaction."
   (let ((label (funcall original symbol)))
     (if (or (not (stringp label)) (string-empty-p label)
             (eq (get-text-property 0 'face label) 'marginalia-null)

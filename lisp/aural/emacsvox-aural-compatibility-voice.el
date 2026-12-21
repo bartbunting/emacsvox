@@ -120,7 +120,7 @@ visual-face presentation rules."
         (emacsvox-aural--report-voice-setting
          (format "Legacy compatibility voices %s in %s."
                  (if current "enabled" "disabled")
-                 (emacsvox-aural--feedback-buffer-name))
+                 (emacsvox-aural--spoken-buffer-name))
          (not (eq current previous)))))
     current))
 

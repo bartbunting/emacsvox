@@ -2745,13 +2745,14 @@
                                  ('removed "Old line\n") ('part "Reed line")
                                  (_ "New Reed line"))))
                 (should (string-search
-                         (cond ((not removed) "hidden")
+                         (cond ((not removed) "Reed")
                                ((eq command 'magit-copy-section-value) "Copied 1 line")
                                (t "Old"))
                          (car out)))
                 (should (string-search "line" (car out)))
-                (dolist (s (cons (car out) (cddr out)))
-                  (should-not (string-search "Reed" s)))))))))))
+                (if removed
+                    (should-not (string-search "Reed" (prin1-to-string out)))
+                  (emacsvox-test--check-live-only out "Reed"))))))))))
 
 (ert-deftest emacsvox-magit-copy-empty-heading-does-not-claim-old-kill ()
   (emacsvox-magit-test--with-sections

@@ -159,8 +159,8 @@
         (should (string-search "Cut 13 characters to register semicolon" (car out)))
         (should-not (string-search "Pear" (prin1-to-string out)))))
     (let ((out (emacsvox-test--register-command 'view-register ?\;)))
-      (should (string-search "hidden password and Plum" (car out)))
-      (should-not (string-search "Pear" (prin1-to-string out))))))
+      (should (string-search "Pear and Plum" (car out)))
+      (emacsvox-test--check-live-only out "Pear"))))
 
 (ert-deftest emacsvox-register-cut-refusal-keeps-the-original-error ()
   "A read-only selection leaves the register alone without confirming a cut."
@@ -194,18 +194,17 @@
         (let ((out (emacsvox-test--register-command 'view-register ?a)))
           (should (string-search "Fruit Lime" (car out)))
           (should (string-search "Pie" (car out)))
-          (should-not (string-search "Mango" (prin1-to-string out)))
+          (emacsvox-test--check-live-only out "Mango")
           (with-current-buffer "*Output*"
             (goto-char (point-min))
             (search-forward "Fruit Lime")
             (let ((review (emacsvox-test--command-output 'emacsvox-speak-line)))
-              (should (string-search "hidden password" (car review)))
-              (should-not (string-search "Mango" (prin1-to-string review)))))))
+              (emacsvox-test--check-live-only review "Mango")))))
       (should (equal-including-properties (get-register ?a) saved))
       (with-temp-buffer
         (let ((out (emacsvox-test--register-command 'insert-register ?a)))
           (should (equal (buffer-string) saved))
-          (should-not (string-search "Mango" (prin1-to-string out))))))))
+          (emacsvox-test--check-live-only out "Mango"))))))
 
 (ert-deftest emacsvox-register-description-covers-rectangles-and-short-previews ()
   "Read the printed excerpt of text and rectangular registers with their marks."
@@ -237,7 +236,7 @@
           (should-not (string-search "Pear" visible))))
       (let ((out (emacsvox-test--register-command 'view-register ?r)))
         (should (string-search "Other row" (car out)))
-        (should-not (string-search "Pear" (prin1-to-string out)))
+        (emacsvox-test--check-live-only out "Pear")
         (should-not (string-search "Red" (car out)))))))
 
 (ert-deftest emacsvox-register-filters-preserve-masks-without-carrying-folds ()
@@ -269,10 +268,10 @@
             (let ((out (emacsvox-test--register-command 'insert-register ?p)))
               (should (equal (buffer-string) (get-register ?p)))
               (should (string-search "Fruit Lime" (car out)))
-              (should-not (string-search "Mango" (prin1-to-string out)))))
+              (emacsvox-test--check-live-only out "Mango")))
           (let ((out (emacsvox-test--register-command 'view-register ?p)))
             (should (string-search "Fruit Lime" (car out)))
-            (should-not (string-search "Mango" (prin1-to-string out)))))))))
+            (emacsvox-test--check-live-only out "Mango")))))))
 
 (ert-deftest emacsvox-view-register-never-replays-stale-output ()
   "An empty register has no output buffer to read or announce as open."
@@ -370,13 +369,12 @@
               (should (= 1 (length (cadr out))))
               (should (string-search "/yank-object." wire))
               (dolist (text (cons wire (cddr out)))
-                (should-not (string-match-p "West\\|East" text))
-                (when (eq kind 'secret) (should-not (string-search "Pear" text))))
+                (should-not (string-match-p "West\\|East" text)))
+              (when (eq kind 'secret) (emacsvox-test--check-live-only out "Pear"))
               (should
                (string-match-p
                 (pcase kind
                   ('large "Pasted 12 characters")
-                  ('secret "Lime.*dot.*Plum")
                   ('transformed "LIME.*PEAR.*PLUM")
                   (_ "Lime.*Pear.*Plum"))
                 (string-replace "\n" " " wire))))))))))

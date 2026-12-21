@@ -255,10 +255,10 @@
       (search-forward "Apple")
       (put-text-property (- (point) 5) (point) 'secret t))
     (pcase-let ((`(,wire ,_ ,history ,log) (emacsvox-test--command-output 'epa-mark-key)))
-      (dolist (result (list wire history log))
+      (dolist (result (list history log))
         (should (string-search "Pear" result))
         (should-not (string-search "Apple" result)))
-      (should (string-search "hidden password" wire)))))
+      (should (string-search "Apple" wire)))))
 
 (ert-deftest emacsvox-epa-mode-feedback-keeps-the-command-result ()
   "File and mail settings must not read a line from the current draft."

@@ -221,28 +221,29 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
  '((name . emacsvox)))
 
 (defun emacsvox-message--compose-fields (headers)
-  "Read HEADERS from the draft, protecting private values before parsing."
-  ;; Message strips text properties when it combines repeated fields.  Keep
-  ;; header labels and line breaks even when a mask covers a whole line.
-  (let (lines)
-    (save-excursion
-      (save-restriction
-        (message-narrow-to-headers-or-head)
-        (while (not (eobp))
-          (let ((start (point)))
-            (when (looking-at "[^ \t\n:]+[ \t]*:")
-              (goto-char (match-end 0)))
-            (skip-chars-forward " \t")
-            (push (concat
-                   (buffer-substring-no-properties start (point))
-                   (substring-no-properties
-                    (emacsvox-aural--describe-passwords
-                     (emacsvox-aural-source-substring (point) (line-end-position)))))
-                  lines))
-          (forward-line 1))))
-    (with-temp-buffer
-      (dolist (line (nreverse lines)) (insert line "\n"))
-      (mapcar #'message-fetch-field headers))))
+  "Read HEADERS from the draft with the marks and voices on each value."
+  ;; Message's mail-fetch-field strips all properties before it joins
+  ;; repeated headers.  Unfold each value while its source is available.
+  (save-excursion
+    (save-restriction
+      (message-narrow-to-headers-or-head)
+      (let ((case-fold-search t))
+        (cl-loop
+         for header in headers collect
+         (let ((pattern (concat "^" (regexp-quote header) "[ \t]*:[ \t]*"))
+               values)
+           (goto-char (point-min))
+           (while (re-search-forward pattern nil t)
+             (let ((start (point)))
+               (while (and (= (forward-line 1) 0) (looking-at "[ \t]")))
+               (let* ((end (if (eq (char-before) ?\n) (1- (point)) (point)))
+                      (value (emacsvox-aural--feedback-copy
+                              (emacsvox-aural-source-substring start end) t))
+                      (unfolded (string-trim
+                                 (replace-regexp-in-string "\n[ \t]+" " " value t t))))
+                 (unless (string-empty-p unfolded)
+                   (push unfolded values)))))
+           (when values (string-join (nreverse values) ", "))))))))
 
 (defun emacsvox-message--attachment-count ()
   "Count attachments in the draft without expanding MML or reading files."
@@ -320,8 +321,27 @@ have sent DRAFT without recording delivery.  Otherwise return nil."
  message-mode-map (kbd "C-c C-f C-p")
  #'emacsvox-message-speak-compose-status)
 
+(declare-function emacsvox--restore-inserted-masks "emacsvox-advice-editing")
+(declare-function emacsvox--restore-inserted-voices "emacsvox-advice-editing")
+
+(defun emacsvox-message--mark-attribute (value start end)
+  "Restore VALUE's markings in the new MML attribute at START through END."
+  (let ((case-fold-search nil))
+    (save-excursion
+      (goto-char start)
+      (cond
+       ((emacsvox-aural--private-printed-value-p value t t)
+        (put-text-property start end 'emacsvox-aural--password-source 'concealed-text))
+       ((and (stringp value) (search-forward value end t))
+        (let ((from (- (point) (length value))))
+          (emacsvox--restore-inserted-masks from (emacsvox-aural--mask-passwords value))
+          (emacsvox--restore-inserted-voices from (point) value)))
+       ;; Quoting can change the spelling of a filename.
+       ((emacsvox-aural--private-printed-value-p value)
+        (put-text-property start end 'emacsvox-aural--password-source 'hidden))))))
+
 (defun emacsvox-message--protect-attributes (fields start end)
-  "Mark private FIELDS in the inserted MML tag between START and END.
+  "Restore marked FIELDS in the inserted MML tag between START and END.
 Skip each quoted value as a unit so it cannot masquerade as another key."
   (save-excursion
     (save-match-data
@@ -332,25 +352,22 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
             (let ((key (match-string-no-properties 1))
                   (value (point)))
               (goto-char (min end (or (ignore-errors (scan-sexps value 1)) end)))
-              (when (member key fields)
-                (put-text-property value (point) 'emacsvox-aural--password-source 'hidden)
-                (setq fields (remove key fields)))))
+              (when-let* ((item (assoc key fields)))
+                (emacsvox-message--mark-attribute (cdr item) value (point))
+                (setq fields (delq item fields)))))
           ;; If a tag did not parse, protect only the new insertion.
-          (when fields
-            (put-text-property start end 'emacsvox-aural--password-source 'hidden)))))))
+          (when-let* ((unmatched (mapcar #'cdr fields))
+                      ((emacsvox-aural--private-printed-value-p unmatched)))
+            (put-text-property start end 'emacsvox-aural--password-source
+                               (emacsvox-aural--printed-mask unmatched))))))))
 
 (defun emacsvox-message--attachment-label (name from-buffer)
-  "Return a protected buffer NAME or basename for an attachment."
+  "Return NAME or its basename, preserving marks on the spoken part."
   (if (bufferp name)
-      (buffer-name name)
-    ;; File name operations drop properties.  Inspect the corresponding
-    ;; suffix of the original string, including any protection on it.
-    (let ((short (if from-buffer name (file-name-nondirectory name))))
-      (if (and (string-suffix-p short name)
-               (not (emacsvox-aural--private-printed-value-p
-                     (substring name (- (length name) (length short))))))
-          short
-        "hidden text"))))
+      (emacsvox-aural--spoken-buffer-name name)
+    (let* ((short (if from-buffer name (file-name-nondirectory name)))
+           (suffix (substring name (- (length name) (length short)))))
+      (emacsvox-aural--describe-passwords suffix t))))
 
 (defun emacsvox-message--attach (original arguments from-buffer)
   "Call ORIGINAL with ARGUMENTS and confirm a file or, for FROM-BUFFER, a buffer."
@@ -359,18 +376,21 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
     (let* ((fields (if from-buffer
                        '("buffer" "type" "description" "disposition" "filename")
                      '("filename" "type" "description" "disposition")))
-           (private (cl-loop for key in fields for value in arguments
-                             when (emacsvox-aural--private-printed-value-p value)
-                             collect key))
+           (attributes (cl-loop for key in fields for value in arguments
+                                when (and (stringp value)
+                                          (or (emacsvox-aural--private-printed-value-p value)
+                                              (text-property-not-all
+                                               0 (length value) 'personality nil value)))
+                                collect (cons key value)))
            (name (car arguments))
-           (hidden (member (car fields) private))
+           (hidden (emacsvox-aural--private-printed-value-p name))
            (label (emacsvox-message--attachment-label name from-buffer))
            (origin (point))
            (size (buffer-size))
            (outer (bound-and-true-p emacsvox--message-presenter))
            notice result)
       ;; The offscreen notice uses a basename without text properties.
-      ;; Keep the location, and display a safe copy if the name was private.
+      ;; Preserve the original marks when announcing that location.
       (let ((inhibit-message (or hidden inhibit-message))
             (message-log-max (unless hidden message-log-max))
             (emacsvox--message-presenter
@@ -383,16 +403,16 @@ Skip each quoted value as a unit so it cannot masquerade as another key."
         ;; Otherwise MML may print properties as part of a quoted name.
         (setq result
               (apply original
-                     (if private
+                     (if attributes
                          (mapcar (lambda (arg)
                                    (if (stringp arg) (substring-no-properties arg) arg))
                                  arguments)
                        arguments))))
-      (when (and private (> (buffer-size) size))
+      (when (and attributes (> (buffer-size) size))
         ;; MML leaves point after the tag or restores it when appending.
         (let ((end (if (= origin (point)) (point-max) (point))))
           (emacsvox-message--protect-attributes
-           private (- end (- (buffer-size) size)) end)))
+           attributes (- end (- (buffer-size) size)) end)))
       (when (and notice hidden)
         (let ((emacsvox-speak-messages nil)) (message notice label)))
       (let ((inline (equal (downcase (or (nth 3 arguments) "")) "inline")))

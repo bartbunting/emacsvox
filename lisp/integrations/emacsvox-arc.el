@@ -50,7 +50,7 @@ the name from the end so optional fields and wide characters work."
     (if (and (>= start (line-beginning-position))
              (equal name (buffer-substring-no-properties start end)))
         (emacsvox-aural--describe-passwords
-         (emacsvox-aural-source-substring start end))
+         (emacsvox-aural-source-substring start end) t)
       name)))
 
 (defun emacsvox-arc--entry-facts (entry)

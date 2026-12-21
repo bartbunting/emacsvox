@@ -83,7 +83,7 @@
       (emacsvox-buff-menu--notice boundary)
     (let ((buffer (Buffer-menu-buffer t)))
       (emacsvox-aural-submit
-       (emacsvox-aural--feedback-buffer-name buffer) :module 'buff-menu :occasion 'inspection
+       (emacsvox-aural--spoken-buffer-name buffer) :module 'buff-menu :occasion 'inspection
        :facts (emacsvox-aural--buffer-entry-facts buffer)))))
 
 (defun emacsvox-buff-menu--present-row (&optional icon phase label)
@@ -94,7 +94,7 @@
                (with-current-buffer buffer
                  (let ((file (or buffer-file-name (bound-and-true-p list-buffers-directory))))
                    (format "%s, a %s%s buffer%s with size %s"
-                           (emacsvox-aural--feedback-buffer-name)
+                           (emacsvox-aural--spoken-buffer-name)
                            (if buffer-read-only "read-only " "")
                            (if (and noninteractive (stringp mode-name))
                                mode-name

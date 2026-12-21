@@ -23,14 +23,13 @@
         (put-text-property start (point) 'secret ?x)))))
 
 (defun emacsvox-markdown-test--check-mask (output)
-  "Expect public words and no protected value at every output boundary."
+  "Read all three words.  Only the marked word is absent from records."
   (pcase-let ((`(,wire ,plans ,history ,diagnostics) output))
     (should plans)
-    (should (string-search "hidden password" wire))
+    (emacsvox-test--check-live-only output "PrivateWord")
     (dolist (text (list wire history diagnostics))
       (should (string-search "Public" text))
-      (should (string-search "After" text))
-      (should-not (string-search "PrivateWord" text)))))
+      (should (string-search "After" text)))))
 
 (defun emacsvox-markdown-test--presentation-snapshot ()
   "Return copied semantic state at the current output boundary."
@@ -78,13 +77,12 @@
   (let ((case-fold-search t)
         (review (emacsvox-markdown-test--command 'emacsvox-speak-line)))
     (dolist (result (list command-output review))
-      (pcase-let ((`(,wire ,_ ,history ,log) result))
+      (let ((wire (car result)))
         (should (string-match-p "Public" wire))
-        (should (string-match-p "hidden password" wire))
+        (should (string-match-p "PrivateWord" wire))
         (should (string-match-p "After" wire))
         (should-not (string-match-p "Muted" wire))
-        (dolist (record (list wire history log))
-          (should-not (string-match-p "PrivateWord" record)))))
+        (should-not (string-match-p "PrivateWord" (prin1-to-string (cdr result))))))
     (save-excursion
       (beginning-of-line)
       (search-forward "Public" (line-end-position))
@@ -418,9 +416,7 @@
                            (plan (car plans)))
                 (should (eq target (window-buffer)))
                 (should (equal file (buffer-file-name target)))
-                (should (string-search "hidden password" wire))
-                (dolist (record (list wire history log))
-                  (should-not (string-search "PrivateLinkTarget" record)))
+                (emacsvox-test--check-live-only (list wire plans history log) "PrivateLinkTarget")
                 (should (= 1 (length plans)))
                 (should (eq 'markdown (plist-get (emacsvox-aural-concrete-plan-context plan)
                                                  :module)))
@@ -615,9 +611,9 @@
                 (should (eq 'deletion (plist-get facts :edit-operation)))))))))))
 
 (ert-deftest emacsvox-markdown-backspace-preserves-character-protection ()
-  "A protected character must not reach the speech queue or saved feedback."
-  (dolist (case '((property nil "dot") (overlay nil "dot") (property 2 "dot")
-                  (property -1 "dot") (fold nil "Deleted hidden text") (mute nil nil)))
+  "Read visible deletions while keeping marked characters out of records."
+  (dolist (case '((property nil "Q") (overlay nil "Q") (property 2 "bQ")
+                  (property -1 "Q") (fold nil "Deleted hidden text") (mute nil nil)))
     (ert-info ((format "%S" case))
       (with-temp-buffer
         (markdown-mode)
@@ -634,13 +630,14 @@
           (should (equal (buffer-string) (if (eq (cadr case) 2) "axyz" "abxyz")))
           (should (= 1 (length plans)))
           (should (string-match-p "^t [0-9]+" wire))
-          (should-not (string-match-p "^[ql] {.*Q" wire))
+          (when (memq (car case) '(fold mute))
+            (should-not (string-match-p "^[ql] {.*Q" wire)))
           (if (nth 2 case)
               (progn
                 (should (string-search (nth 2 case) wire))
                 (dolist (copy (list history diagnostics))
-                  (should (string-search (nth 2 case) copy))
-                  (should-not (string-search "\"Q\"" copy))))
+                  (should (string-search (if (eq (car case) 'fold) (nth 2 case) "hidden password") copy))
+                  (should-not (string-match-p "\"b?Q\"" copy))))
             (should-not (string-match-p "^[ql] {" wire))))))))
 
 (ert-deftest emacsvox-markdown-backspace-follows-voice-lock ()
@@ -1107,10 +1104,8 @@
         (let ((emacsvox-markdown-reading-mode reading))
           (pcase-let ((`(,wire ,plans ,history ,diagnostics)
                        (emacsvox-markdown-test--command #'emacsvox-speak-line)))
-            (should (string-search "hidden password" wire))
             (should plans)
-            (dolist (text (list wire history diagnostics))
-              (should-not (string-search "PrivateWord" text)))
+            (emacsvox-test--check-live-only (list wire plans history diagnostics) "PrivateWord")
             (dolist (plan plans)
               (let ((facts (emacsvox-aural-concrete-plan-facts plan)))
                 (should (eq 'markdown-code-block (plist-get facts :role)))
@@ -2044,12 +2039,12 @@
     (font-lock-ensure)
     (emacsvox-markdown-test--protect "PrivateWord" 'overlay)
     (goto-char 3)
-    (pcase-let ((`(,wire ,_ ,history ,log)
-                 (emacsvox-markdown-test--command (key-binding (kbd "C-c C-d")))))
+    (let* ((out (emacsvox-markdown-test--command (key-binding (kbd "C-c C-d"))))
+           (wire (car out)))
       (should (string-search "Checkbox added" wire))
-      (should (= 2 (length (split-string wire "hidden password"))))
-      (dolist (text (list wire history log))
-        (should-not (string-search "PrivateWord" text))))))
+      (should (= 2 (length (split-string wire "PrivateWord"))))
+      (emacsvox-test--check-live-only out "PrivateWord")
+      (should (string-search "Checkbox added" (nth 2 out))))))
 
 (ert-deftest emacsvox-markdown-task-insert-only-announces-a-change ()
   "No confirmation on an existing box or a heading, or from Lisp."
@@ -2375,14 +2370,11 @@
       (let ((result (emacsvox-markdown-test--command #'markdown-table-transpose)))
         (should (looking-at-p "Public"))
         (should (eq 'voice-animate (get-text-property (point) 'personality)))
-        (dolist (text (list (car result) (nth 2 result) (nth 3 result)))
-          (should-not (string-search "HiddenWord" text))))
-      (pcase-let ((`(,wire ,_ ,history ,log)
-                   (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell)))
-        (should (string-search "Public" wire))
-        (should (string-search "hidden password" wire))
-        (should-not (string-search "Muted" wire))
-        (dolist (text (list wire history log)) (should-not (string-search "HiddenWord" text))))
+        (emacsvox-test--check-live-only result "HiddenWord"))
+      (let ((out (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell)))
+        (should (string-search "Public" (car out)))
+        (emacsvox-test--check-live-only out "HiddenWord")
+        (should-not (string-search "Muted" (car out))))
       (search-forward "Muted")
       (search-forward "HiddenWord")
       (should (string-search "HiddenWord"
@@ -2406,9 +2398,8 @@
       (forward-line 1)
       (should (search-forward value (line-end-position) t))
       (backward-char 3)
-      (let ((wire (car (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell))))
-        (should-not (string-search "finish" wire))
-        (should (string-search "hidden password" wire)))
+      (emacsvox-test--check-live-only
+       (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell) "finish")
       (forward-line 1)
       (should (looking-at-p "| Count +| +72 +| +22 +|$")))))
 
@@ -2427,9 +2418,8 @@
                       :type 'user-error))
       (should (equal before (buffer-string)))
       (should (= origin (point)))
-      (let ((wire (car (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell))))
-        (should (string-search "hidden password" wire))
-        (should-not (string-search "Green" wire))))))
+      (emacsvox-test--check-live-only
+       (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell) "Green"))))
 
 (ert-deftest emacsvox-markdown-table-short-last-cell ()
   "Alignment keeps each one-character last value without a closing pipe."
@@ -2451,7 +2441,7 @@
         (forward-line 1)))))
 
 (ert-deftest emacsvox-markdown-table-short-last-protected-cell ()
-  "Tab cannot drop a protected number or expose it on later review."
+  "Keep a one-digit cell audible across Tab and omit it from feedback records."
   (with-temp-buffer
     (insert "| Fruit | Count\n|---|---|\n| Pear | 7\n| Apple | 8 |\n")
     (gfm-mode)
@@ -2461,9 +2451,11 @@
     (search-forward "Pear")
     (let ((markdown-table-align-p t))
       (dolist (command (list (key-binding (kbd "TAB")) #'emacsvox-table-reader-speak-cell))
-        (let ((wire (car (emacsvox-markdown-test--command command))))
-          (should (string-search "hidden password" wire))
-          (should-not (string-match-p "q {[^}]*7" wire))))
+        (pcase-let ((`(,wire ,_ ,history ,log) (emacsvox-markdown-test--command command)))
+          (should (string-match-p "q {[^}]*7" wire))
+          (dolist (record (list history log))
+            (should (string-search "hidden password" record))
+            (should-not (string-search "\"7\"" record)))))
       (should (looking-at-p "7 +|$"))
       (forward-line 1)
       (should (looking-at-p "| Apple +| +8 +|$")))))
@@ -2551,13 +2543,10 @@
           (emacsvox-markdown-test--command (key-binding (kbd "TAB")))
           (should (looking-at "Public"))
           (should (eq 'voice-animate (get-text-property (point) 'personality)))
-          (pcase-let ((`(,wire ,_ ,history ,log)
-                       (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell)))
-            (should (string-search "Public" wire))
-            (should (string-search "hidden password" wire))
-            (should-not (string-search "Muted" wire))
-            (dolist (record (list wire history log))
-              (should-not (string-search "PrivateWord" record))))
+          (let ((out (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell)))
+            (should (string-search "Public" (car out)))
+            (emacsvox-test--check-live-only out "PrivateWord")
+            (should-not (string-search "Muted" (car out))))
           (search-forward "Muted")
           (search-forward "PrivateWord")
           (should (string-search "PrivateWord" (car (emacsvox-markdown-test--command
@@ -2582,15 +2571,14 @@
       (dolist (key '("C-c <left>" "C-c <right>"))
         (emacsvox-markdown-test--command (key-binding (kbd key)))
         (should (eq (get-text-property (point) 'personality) 'voice-animate))
-        (should (string-search "Same" (car (emacsvox-markdown-test--command
-                                           #'emacsvox-table-reader-speak-cell))))
+        (let ((out (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell)))
+          (should (string-search "Same" (car out)))
+          (should (string-search "Same" (nth 2 out))))
         (save-excursion
           (beginning-of-line)
           (search-forward "Same" nil nil (if (equal key "C-c <left>") 2 1))
-          (let ((wire (car (emacsvox-markdown-test--command
-                            #'emacsvox-table-reader-speak-cell))))
-            (should (string-search "hidden password" wire))
-            (should-not (string-search "Same" wire))))))))
+          (emacsvox-test--check-live-only
+           (emacsvox-markdown-test--command #'emacsvox-table-reader-speak-cell) "Same"))))))
 
 (ert-deftest emacsvox-markdown-table-keeps-unchanged-overlays-temporary ()
   "Rewriting another row must leave a removable overlay removable."
@@ -2934,7 +2922,11 @@
           (emacsvox-markdown-test--check-mask output)
           (should (string-search "Public_a_" (car output)))
           (should-not (string-search "Muted" (car output)))
-          (should (eq 'monotone-extra (cdr (assoc "Public_a_" runs))))
+          (dolist (word '("Public_a_" "PrivateWord"))
+            (should (cl-find-if (lambda (run)
+                                  (and (eq 'monotone-extra (cdr run))
+                                       (string-search word (car run))))
+                                runs)))
           (should (eq 'inaudible (cdr (assoc "Muted" runs)))))))))
 
 (ert-deftest emacsvox-markdown-literal-escape-outside-code ()

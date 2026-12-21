@@ -481,13 +481,13 @@ beginning or end of a physical line produces an  auditory icon."
         (let* ((start (button-start button))
                (end (button-end button))
                (label (emacsvox-aural--feedback-copy
-                       (emacsvox-aural-source-substring start end)))
+                       (emacsvox-aural-source-substring start end) t))
                (facts '(:role button :events (focus-entered)))
                (cues (list (emacsvox-aural-compatibility-icon 'large-movement))))
           (if (string-empty-p label)
               (emacsvox-aural-submit-actions
                :module 'core :occasion 'navigation :facts facts :compatibility-actions cues)
-            ;; Group the visible label after masking.  The movement cue
+            ;; Group the visible label for one movement.  The movement cue
             ;; already identifies the button, even across voice changes.
             (remove-text-properties 0 (length label) '(auditory-icon nil) label)
             (put-text-property 0 (length label) emacsvox-aural-object-property
@@ -582,7 +582,7 @@ When on a close delimiter, speak matching delimiter after a small delay. "
     (when
         (and
          (not (emacsvox-speak--character-placeholder (point)))
-         (not (emacsvox-aural--password-at-p (point)))
+         (not (emacsvox-speak--muted-character-p (point)))
          (= ?\) (char-syntax (following-char)))
          (sit-for 0.25))
       (emacsvox-icon 'tick-tick)
@@ -1560,7 +1560,8 @@ itself can edit the buffer, move point or switch to another buffer."
                  (start (- end (length text))))
             (when (and (not public) (>= start (point-min))
                        (equal text (buffer-substring-no-properties start end)))
-              (emacsvox--protect-yanked-range start end 'hidden t))))))))
+              (emacsvox--protect-yanked-range
+               start end (emacsvox-aural--printed-mask value) t))))))))
 
 (advice-add 'elisp--eval-last-sexp-print-value :after #'emacsvox--protect-eval-output
             '((name . emacsvox)))
@@ -1582,7 +1583,7 @@ itself can edit the buffer, move point or switch to another buffer."
           (print-level eval-expression-print-level))
       (unless (emacsvox--eval-public-abbreviation
                value nil (buffer-substring-no-properties start end))
-        (emacsvox--protect-yanked-range start end 'hidden t)))))
+        (emacsvox--protect-yanked-range start end (emacsvox-aural--printed-mask value) t)))))
 
 (advice-add 'last-sexp-setup-props :after #'emacsvox--protect-last-sexp-display
             '((name . emacsvox)))
@@ -1820,7 +1821,7 @@ can prevent COMMAND from exposing the whole buffer."
 (defun emacsvox--tooltip-show-after (help &optional popup)
   "Speak nonblank HELP once.  Play the final Help cue unless POPUP is set."
   (when (and emacsvox-speak-tooltips (stringp help))
-    (let ((text (emacsvox-aural--feedback-copy help)))
+    (let ((text (emacsvox-aural--feedback-copy help t)))
       (unless (string-blank-p text)
         (emacsvox-aural-submit
          text :module 'core :occasion 'inspection
@@ -2165,7 +2166,7 @@ Use MODULE when the command identifies the source of the paste."
           (emacsvox-aural-submission-facts (emacsvox-advice--navigation-facts)))
       (emacsvox-speak-line))
     (emacsvox-aural-submit-notification
-     (emacsvox-aural--feedback-buffer-name)
+     (emacsvox-aural--spoken-buffer-name)
      :occasion 'navigation :module emacsvox-aural-submission-module
      :facts (emacsvox-aural--buffer-entry-facts (current-buffer))
      :replacement-key 'global-mark)))
@@ -2202,8 +2203,7 @@ Use MODULE when the command identifies the source of the paste."
   "Check START through END before reporting a character count."
   (let ((pos start))
     (while (and (< pos end)
-                (not (or (emacsvox-aural--password-at-p pos)
-                         (get-char-property pos 'secret)
+                (not (or (emacsvox-aural--concealed-at-p pos)
                          (invisible-p pos))))
       (setq pos (next-char-property-change pos end)))
     (< pos end)))
@@ -2270,10 +2270,10 @@ Use MODULE when the command identifies the source of the paste."
       (if (or (not source) (string-blank-p source))
           (message "No word marked")
         (emacsvox-icon 'mark-object)
-        (let ((text (emacsvox-aural--feedback-copy source)))
+        (let ((text (emacsvox-aural--feedback-copy source t)))
           (if (string-blank-p text)
               (message "Marked hidden text")
-            (message "Word %s marked" (substring-no-properties text))))))))
+            (message "Word %s marked" text)))))))
 
 (advice-add
  'mark-word :after #'emacsvox--advice-mark-word-after

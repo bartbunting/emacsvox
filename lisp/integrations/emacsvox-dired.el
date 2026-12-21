@@ -128,9 +128,17 @@
 
 (defun emacsvox-dired--changed-name (name source)
   "Cover NAME when the original offsets in SOURCE no longer line up."
-  (if (emacsvox-dired--private-p source)
-      (propertize name 'emacsvox-aural--password-source 'hidden)
-    (propertize name emacsvox-aural-source-invisible-property t)))
+  (let ((copy (copy-sequence name)))
+    (when (emacsvox-dired--private-p source)
+      (put-text-property 0 (length copy) 'emacsvox-aural--password-source
+                         (if (text-property-not-all 0 (length source)
+                                                    'emacsvox-aural--masked-password nil source)
+                             'concealed-text 'hidden)
+                         copy))
+    (when (text-property-not-all 0 (length source)
+                                 emacsvox-aural-source-invisible-property nil source)
+      (put-text-property 0 (length copy) emacsvox-aural-source-invisible-property t copy))
+    copy))
 
 (defun emacsvox-dired--transfer-masks (name text)
   "Copy folds and masks from TEXT to the corresponding suffix of NAME."
@@ -139,25 +147,18 @@
         (pos 0))
     (while (< pos (length text))
       (let ((next (next-property-change pos text (length text))))
-        (cond
-         ((or (get-text-property pos 'emacsvox-aural--masked-password text)
-              (get-text-property pos 'emacsvox-aural--password-source text))
+        (when-let* ((mask (if (get-text-property pos 'emacsvox-aural--masked-password text)
+                              'concealed-text
+                            (get-text-property pos 'emacsvox-aural--password-source text))))
           (put-text-property (+ pos offset) (+ next offset)
-                             'emacsvox-aural--password-source 'hidden copy))
-         ((get-text-property pos emacsvox-aural-source-invisible-property text)
+                             'emacsvox-aural--password-source mask copy))
+        (when (get-text-property pos emacsvox-aural-source-invisible-property text)
           (put-text-property (+ pos offset) (+ next offset)
-                             emacsvox-aural-source-invisible-property t copy)))
+                             emacsvox-aural-source-invisible-property t copy))
         (setq pos next)))
     copy))
 
-(defun emacsvox-dired--describe-name (name)
-  "Keep the spoken placeholder for folds in NAME out of the kill ring."
-  (let ((hidden emacsvox-aural-source-invisible-property) (pos 0) start copy)
-    (while (setq start (text-property-not-all pos (length name) hidden nil name))
-      (unless copy (setq copy (copy-sequence name)))
-      (setq pos (next-single-property-change start hidden name (length name)))
-      (put-text-property start pos 'emacsvox-aural--password-source 'hidden copy))
-    (or copy name)))
+(declare-function emacsvox-speak--copy-content "emacsvox-speak")
 
 (defun emacsvox-dired--protect-decoded (decoded text start end)
   "Transfer masks in TEXT from START to END to a copy of DECODED.
@@ -173,6 +174,7 @@ its original character offsets no longer identify the protected part."
     (pcase-dolist (`(,start ,end ,properties) (object-intervals text))
       (dolist (property (list 'personality 'face 'font-lock-face
                               'emacsvox--overlay-personality
+                              'emacsvox-aural--password-source
                               emacsvox-aural-source-faces-property))
         (when-let* ((value (plist-get properties property)))
           (put-text-property start end property value name))))
@@ -225,8 +227,7 @@ With SPOKEN, preserve the voices of that filename during navigation."
                     (emacsvox-aural--replace-property-runs
                      (emacsvox-aural--replace-property-runs text hidden replace)
                      'emacsvox-aural--masked-password replace))))
-              (if spoken (emacsvox-dired--entry-voices label)
-                (substring-no-properties label)))))
+              (emacsvox-dired--entry-voices label))))
          (spoken (emacsvox-dired--voiced-name spoken text)))))))
 
 (defun emacsvox-dired--current-entry-content ()
@@ -326,7 +327,7 @@ suppressed because the aural submission owns audible presentation."
 (defun emacsvox-dired--buffer-summary ()
   "Return a concise voice-preserving summary of the selected Dired buffer."
   (concat
-   (propertize (emacsvox-aural--feedback-buffer-name) 'personality 'voice-lighten-medium)
+   (propertize (emacsvox-aural--spoken-buffer-name) 'personality 'voice-lighten-medium)
    ", "
    (propertize
     (downcase
@@ -696,12 +697,12 @@ Pass ARGUMENTS to ORIGINAL and use ICON only for an accepted copy."
            (names (if (and prefix accepted (string-prefix-p prefix accepted))
                       (substring accepted (length prefix))
                     accepted))
-           (copied (and names (not (string-empty-p names)))))
-      (setq emacsvox-last-message
-            (if copied (emacsvox-aural--feedback-copy (emacsvox-dired--describe-name names))
-              "No file names copied"))
+           (copied (and names (not (string-empty-p names))))
+           (text (if copied (emacsvox-speak--copy-content names names)
+                   "No file names copied")))
+      (setq emacsvox-last-message (emacsvox-aural--replay-copy text))
       (emacsvox-dired--submit-text
-       emacsvox-last-message
+       text
        (if copied (emacsvox-dired-operation-facts 'copy-filenames)
          '(:role filesystem-operation :filesystem-operation-kind copy-filenames))
        'state-change (and copied icon)))
@@ -1113,7 +1114,10 @@ letters and preserve the spelling Dired passes to its reader."
     (pcase (car args)
       ('dired-unmark-all-files-query
        (when-let* ((name (emacsvox-dired--protected-filename nil (nth 2 args))))
-         (setq args (list (car args) (cadr args) (emacsvox-dired--describe-name name)))))
+         ;; This prompt shows the name independently of the listing.
+         (remove-list-of-text-properties
+          0 (length name) (list emacsvox-aural-source-invisible-property) name)
+         (setq args (list (car args) (cadr args) name))))
       ((or 'overwrite-query 'overwrite-backup-query 'rename-non-directory-query
            'rename-regexp-query)
        (let ((names (mapcar #'emacsvox-dired--prompt-name (cddr args))))
@@ -1305,10 +1309,11 @@ SOURCE-FACTS preserve the selected Dired entry."
            (subject
             (if (cdr changed)
                 (format "%d subdirectories" (length changed))
-              (let* ((safe (emacsvox-aural--feedback-copy
-                            (or (emacsvox-dired--copy-directory directory) directory)))
-                     (name (file-name-nondirectory (directory-file-name safe))))
-                (concat "Subdirectory " (if (string-empty-p name) safe name))))))
+              (let* ((path (or (emacsvox-dired--copy-directory directory) directory))
+                     (end (length (directory-file-name path)))
+                     (size (length (file-name-nondirectory (directory-file-name path))))
+                     (name (if (zerop size) path (substring path (- end size) end))))
+                (concat "Subdirectory " (emacsvox-speak--copy-content name name))))))
       (emacsvox-dired--present-listing-visibility
        'subdirectory (if hidden 'folded 'expanded)
        (concat subject (if hidden " hidden" " shown")))))))
@@ -1697,27 +1702,42 @@ options passed to command `file'."
         (skip-chars-forward "^ \t" (pos-eol))
         (cons start (point))))))
 
-(defun emacsvox-dired--file-size (attributes)
-  "Return bytes from ATTRIBUTES or use the size listed by a remote host.
-Keep rounded or scaled listings descriptive when the byte count is unknown."
-  (let ((size (file-attribute-size attributes)))
-    (if (not (eq size -1))
-        size
+(defun emacsvox-dired--listed-size (text)
+  "Read a byte count or a rounded size in TEXT from a remote listing."
+  (cond
+   ((or (text-property-not-all 0 (length text) emacsvox-aural-source-invisible-property nil text)
+        (text-property-not-all 0 (length text) 'emacsvox-aural--masked-password nil text))
+    "hidden text")
+   ((string-match-p (rx bos (+ digit) (? "B") eos) text)
+    (if (string-match-p "--block-size" (or dired-actual-switches ""))
+        (concat text (if (equal text "1") " block" " blocks"))
+      (string-to-number text)))
+   ((string-match (rx bos (group (+ digit) (? (any ".,") (+ digit)))
+                      (group (any "kKMGTPEZYRQ")) eos) text)
+    (emacsvox-dired--spoken-size (match-string 1 text) (match-string 2 text)))))
+
+(defun emacsvox-dired--file-size (attributes repeat)
+  "Describe ATTRIBUTES or the listed size.  Request exact bytes on REPEAT."
+  (let ((size (file-attribute-size attributes)) text)
+    (when (eq size -1)
+      (setq size nil)
       (when-let* ((bounds (emacsvox-dired--size-bounds)))
-        (let* ((buffer-invisibility-spec
-                (if (listp buffer-invisibility-spec)
-                    (remq 'dired-hide-details-detail buffer-invisibility-spec)
-                  buffer-invisibility-spec))
-               (text (emacsvox-aural-source-substring (car bounds) (cdr bounds))))
-          (cond
-           ((emacsvox-dired--masked-p text) "hidden text")
-           ((string-match-p (rx bos (+ (in "0-9")) (? "B") eos) text)
-            (if (string-match-p "--block-size" (or dired-actual-switches ""))
-                (concat text (if (equal text "1") " block" " blocks"))
-              (string-to-number text)))
-           ((string-match (rx bos (group (+ digit) (? (any ".,") (+ digit)))
-                              (group (any "kKMGTPEZYRQ")) eos) text)
-            (emacsvox-dired--spoken-size (match-string 1 text) (match-string 2 text)))))))))
+        (let ((buffer-invisibility-spec
+               (if (listp buffer-invisibility-spec)
+                   (remq 'dired-hide-details-detail buffer-invisibility-spec)
+                 buffer-invisibility-spec)))
+          (setq text (emacsvox-aural-source-substring (car bounds) (cdr bounds))
+                size (emacsvox-dired--listed-size text)))))
+    (when size
+      (let* ((exact (numberp size))
+             (value (if exact (emacsvox-dired--size-text size repeat) size)))
+        (concat (cond (exact "File size ")
+                      (repeat "Exact byte count unavailable. Listed size ")
+                      (t "Listed size "))
+                ;; Conversion to bytes discards the source properties.
+                (if (emacsvox-aural--marked-string-p text)
+                    (propertize value 'emacsvox-aural--password-source 'hidden)
+                  value))))))
 
 (defun emacsvox-dired--disk-usage (filename)
   "Return space used by FILENAME in bytes, or nil if du fails."
@@ -1764,14 +1784,11 @@ For a directory, report disk usage measured by du in 1024-byte blocks."
              'size (format "Could not determine directory size for %s" name)
              'warn-user t)))
       (emacsvox-dired--inspect-attribute
-       'size filename #'emacsvox-dired--file-size
-       (lambda (size)
+       'size filename (lambda (attributes) (emacsvox-dired--file-size attributes repeat))
+       (lambda (description)
          (unless repeat
            (setq emacsvox-dired--last-size (list filename (float-time))))
-         (if (numberp size)
-             (concat "File size " (emacsvox-dired--size-text size repeat))
-           (concat (when repeat "Exact byte count unavailable. ")
-                   "Listed size " size)))))))
+         description)))))
 
 (defun emacsvox-dired-speak-file-modification-time ()
   "Speak modification time  of the current file."
@@ -2066,6 +2083,10 @@ If on a directory, speak the total duration of all sound files under
              t "This command is only available in dired buffers.")
   (let* ((f (dired-get-filename))
          (safe (or (emacsvox-dired--protected-filename) f))
+         ;; File name operations drop properties.  Keep the part of
+         ;; the original string that identifies the song or album.
+         (start (- (length safe) (length (file-name-nondirectory safe))))
+         (base (substring safe start (+ start (length (file-name-base safe)))))
          (case-fold-search t))
     (cond
      ((and (not (file-directory-p f))
@@ -2078,15 +2099,15 @@ If on a directory, speak the total duration of all sound files under
            output (string-trim (buffer-string))))
         (if (and (equal status 0) (not (string-empty-p output)))
             (emacsvox-dired--present-inspection
-             'duration (format "%s %s" output (file-name-base safe)) 'select-object nil)
+             'duration (format "%s %s" output base) 'select-object nil)
           (emacsvox-dired--present-inspection
            'duration (format "Could not determine duration for %s" safe) 'warn-user t))))
      ((file-directory-p f)
       (let ((total (emacsvox-dired--album-duration f)))
         (emacsvox-dired--present-inspection
          'duration
-         (cond ((eq total 'empty) (format "No MP3 files under %s" (file-name-base safe)))
-               (total (format "%s in %s" total (file-name-base safe)))
+         (cond ((eq total 'empty) (format "No MP3 files under %s" base))
+               (total (format "%s in %s" total base))
                (t (format "Could not determine duration for %s" safe)))
          (if (stringp total) 'select-object 'warn-user)
          (not (stringp total)))))

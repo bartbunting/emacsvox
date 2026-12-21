@@ -52,6 +52,7 @@
 (require 'corfu nil 'noerror)
 (declare-function corfu--preview-current-p "corfu" ())
 (declare-function emacsvox-advice-completion--clear-voices "emacsvox-advice-completion")
+(declare-function emacsvox-advice-completion--preview-choice "emacsvox-advice-completion")
 (declare-function emacsvox-advice-completion--restore-result "emacsvox-advice-completion")
 (declare-function emacsvox-speak--highlight-text "emacsvox-speak" (text start end voice))
 (declare-function emacsvox--insertion-invisible-p "emacsvox-advice-editing")
@@ -149,8 +150,10 @@ INDEX defaults to the current candidate.  Use just the total for COUNT-ONLY-P."
     (when-let* (((>= index 0))
                 (candidate (nth index corfu--candidates)))
       (pcase-let ((`(,prefix ,suffix) (emacsvox-corfu--candidate-affixes candidate))
-                  (total (emacsvox-corfu--total)))
-        (list candidate prefix suffix
+                  (total (emacsvox-corfu--total))
+                  (field (bound-and-true-p completion-in-region--data)))
+        (list (emacsvox-advice-completion--preview-choice candidate (car field) (cadr field))
+              prefix suffix
               (if count-only-p
                   (format "%d completion%s" total (if (= total 1) "" "s"))
                 (format "%d of %d" (1+ index) total)))))))
@@ -161,15 +164,9 @@ A file completion can also include the directory before the candidate.
 Use OMIT-POSITION for a suggestion while the input has focus."
   (when choice
     (pcase-let* ((`(,candidate ,prefix ,suffix ,position) choice)
-                 (value (cond
-                         ((and inserted (text-property-not-all
-                                         0 (length inserted)
-                                         'emacsvox-aural--masked-password nil inserted))
-                          inserted)
-                         ((and inserted (string-suffix-p candidate inserted t)
-                               (eq candidate (emacsvox-aural--mask-passwords candidate)))
-                          (substring inserted (- (length inserted) (length candidate))))
-                         (t candidate)))
+                 (value (if (and inserted (string-suffix-p candidate inserted t))
+                            (substring inserted (- (length inserted) (length candidate)))
+                          candidate))
                  (parts (list (emacsvox-corfu--voice
                                (and prefix (string-trim prefix)) 'voice-annotate)
                               (emacsvox-corfu--voice value 'voice-bolden)
@@ -184,9 +181,9 @@ Use OMIT-POSITION for a suggestion while the input has focus."
   (emacsvox-corfu--format-choice (emacsvox-corfu--choice index count-only-p)))
 
 (defun emacsvox-corfu--protected-p ()
-  "Check for masks in the live completion range."
+  "Check whether a password field conceals the live completion range."
   (let ((data (bound-and-true-p completion-in-region--data)))
-    (emacsvox-aural--masked-completion-p (car data) (cadr data) t)))
+    (emacsvox-aural--concealed-input-p (car data) (cadr data))))
 
 (defun emacsvox-corfu--count-text (&optional prefix)
   "Return voiced candidate count, optionally preceded by PREFIX."
@@ -315,10 +312,8 @@ audible.  SNAPSHOT, when non-nil, is the already formatted candidate text."
              (eq (marker-buffer (car markers))
                  (marker-buffer (cadr markers))))
     (with-current-buffer (marker-buffer (car markers))
-      (emacsvox-aural--mask-passwords
-       (emacsvox-aural-source-substring
-        (marker-position (car markers))
-        (marker-position (cadr markers)))))))
+      (emacsvox-aural-source-substring
+       (marker-position (car markers)) (marker-position (cadr markers))))))
 
 (defun emacsvox-corfu--readable-result-p (markers)
   "Check the actual result at MARKERS after Corfu may have closed."
@@ -326,20 +321,7 @@ audible.  SNAPSHOT, when non-nil, is the already formatted candidate text."
       (not (emacsvox-aural--protected-input-p))
     (let ((start (car markers)) (end (cadr markers)))
       (and (emacsvox-aural--completion-range-p start end)
-           (or (not (emacsvox-aural--masked-completion-p start end t))
-               ;; The field was public before insertion.  A completed
-               ;; choice can supply its own mask.  Read the masked
-               ;; result without announcing password fields.
-               (and (not completion-in-region-mode)
-                    (not (emacsvox-aural--password-input-start))
-                    (text-property-any start end 'emacsvox-aural--password-source
-                                       'completion-default)
-                    (cl-loop for pos = start then (next-single-property-change
-                                                   pos 'eww-form nil end)
-                             while (< pos end)
-                             never (equal "password"
-                                          (plist-get (get-text-property pos 'eww-form)
-                                                     :type)))))
+           (not (emacsvox-aural--concealed-input-p start end))
            (or (= start end) (not (emacsvox--insertion-invisible-p start end)))))))
 
 (defun emacsvox-corfu--clear-markers (markers)
@@ -580,7 +562,7 @@ Keep expanded input until the popup update can announce it with the new
 candidate count.  Consuming the interactive marker prevents generic
 `completion-at-point' feedback from being cut off by that update."
   (let* ((interactive-p (and (ems-interactive-p 'completion-at-point)
-                             (not (emacsvox-aural--masked-completion-p beg end t))))
+                             (not (emacsvox-aural--concealed-input-p beg end))))
          (emacsvox-corfu--initial (and interactive-p 'public))
          (emacsvox-corfu--start beg)
          (markers (and interactive-p
