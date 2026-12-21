@@ -491,13 +491,13 @@ completion.")
   (when (eq (not (plist-member entry :selector)) (not (plist-member entry :selectors)))
     (error "Preview requires exactly one of :selector or :selectors")))
 
-(defun tts--normalize-narrow-spaces (text)
-  "Replace narrow no-break spaces in speech TEXT without changing the source.
-An ordinary space keeps the word boundary and avoids unnecessary engine
-fallback.  Preserve text properties, including positioned cues."
-  (if (string-search "\u202f" text)
-      (subst-char-in-string ?\u202f ?\s text)
-    text))
+(defun tts--normalize-speech-spaces (text)
+  "Avoid engine fallback for narrow and zero-width no-break spaces in TEXT.
+Keep word boundaries for narrow spaces and omit zero-width markers.
+Leave the source intact for character inspection."
+  (when (string-search "\u202f" text)
+    (setq text (subst-char-in-string ?\u202f ?\s text)))
+  (string-replace "\ufeff" "" text))
 
 (defvar tts--emoji-preview-prepared nil
   "Non-nil while forwarding an already prepared editor preview.")
@@ -553,7 +553,7 @@ Resolve the source before entering a scratch buffer or asynchronous adapter."
                                           :diagnostics (plist-get result :diagnostics))))))
          (unless (plist-get entry :emoji-prepared)
            (setq entry (plist-put entry :text
-                                  (tts--normalize-narrow-spaces (plist-get entry :text)))))
+                                  (tts--normalize-speech-spaces (plist-get entry :text)))))
          (setq entry (plist-put entry :emoji-prepared t))
          entry)) entries)))
 

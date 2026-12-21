@@ -159,6 +159,16 @@
                      text "Thank you for 1 000 replies")))
       (should (eq (get-text-property 9 'face preview) 'bold)))))
 
+(ert-deftest emacsvox-emoji-zero-width-no-break-space-in-mail ()
+  "Ignore invisible markers without splitting words or losing nearby styling."
+  (dolist (emacsvox-emoji-naming-enabled '(nil t))
+    (let* ((text (concat "\ufeffAt 7\u202fAM \ufeff"
+                         (propertize "Hel\ufefflo" 'face 'bold)))
+           (preview (emacsvox-emoji-test--check-speech-and-preview
+                     text "At 7 AM Hello")))
+      (should (eq (get-text-property 8 'face preview) 'bold))
+      (should (eq (get-text-property 12 'face preview) 'bold)))))
+
 (ert-deftest emacsvox-emoji-mail-seedling-reaches-speech-as-ascii-by-default ()
   (let ((tts-stop-immediately nil) (tts-handle-unicode nil)
         (emacsvox-pronounce-table nil) (emacsvox-pronounce-personality nil)
