@@ -3388,6 +3388,138 @@
       (emacsvox-aural-preview-message "Preview status"))
     (should-not observed)))
 
+(ert-deftest emacsvox-aural-overrides-preview-keeps-live-source-marks ()
+  "Preview an override against plain facts for marked and folded text."
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--with-aural-tools
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "Open " (propertize "Pears" 'secret t) " "
+                (propertize "Lime" 'personality 'inaudible) " Apple Jam")
+        (overlay-put (make-overlay (- (point) 3) (point)) 'invisible t)
+        (setq-local voice-lock-mode t)
+        (setq-local emacsvox-aural-module 'org)
+        (goto-char (point-min))
+        (put-text-property
+         (point-min) (point-max) emacsvox-aural-facts-property
+         (list :role 'heading :content
+               (buffer-substring-no-properties (point-min) (point-max))))
+        (setq-local emacsvox-aural-buffer-rules
+                    '((:id buffer-heading-voice
+                       :match (:role heading :module org)
+                       :render (:content (:voice smoothen)))))
+        (emacsvox-aural-list-overrides (current-buffer))
+        (with-current-buffer "*Aural Feedback Rules*"
+          (let ((out (emacsvox-test--command-output #'emacsvox-aural-overrides-preview)))
+            (emacsvox-test--check-live-only out "Pears")
+            (should (string-search "Apple" (nth 2 out)))
+            (should-not (string-search "Lime" (car out)))
+            (should-not (string-search "Jam" (car out)))))))))
+
+(ert-deftest emacsvox-aural-fragment-preview-keeps-live-source-boundaries ()
+  "Read visible words live, omit folds and mutes, and redact marked words."
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--with-aural-tools
+    (emacsvox-test--register-multiple-fragment-previews)
+    (with-temp-buffer
+      (insert "Open Pears " (propertize "Lime" 'personality 'inaudible) " Apple Jam")
+      (overlay-put (make-overlay 6 11) 'secret t)
+      (overlay-put (make-overlay (- (point) 3) (point)) 'invisible t)
+      (setq-local voice-lock-mode t)
+      (goto-char (point-min))
+      (setq emacsvox-aural-inspection-last-source-buffer (current-buffer))
+      (dolist (content (list nil (buffer-substring-no-properties 1 (point-max))
+                             (emacsvox-aural-source-substring 1 (point-max))))
+        (put-text-property
+         1 (point-max) emacsvox-aural-facts-property
+         (append '(:role heading :level 2) (and content (list :content content))))
+        (let ((out (emacsvox-test--command-output
+                    (lambda ()
+                      (interactive)
+                      (emacsvox-aural-feature-fragments-preview nil 'heading-earcons)))))
+          (emacsvox-test--check-live-only out "Pears")
+          (should (string-search "Apple" (nth 2 out)))
+          (should-not (string-search "Lime" (car out)))
+          (should-not (string-search "Jam" (car out)))))
+      (put-text-property 1 (point-max) 'personality 'inaudible)
+      (put-text-property 1 (point-max) emacsvox-aural-facts-property
+                         '(:role heading :level 2))
+      (let ((out (emacsvox-test--command-output
+                  (lambda ()
+                    (interactive)
+                    (emacsvox-aural-feature-fragments-preview nil 'heading-earcons)))))
+        (should-not (string-search "Example" (car out)))
+        (should-not (string-search "Apple" (car out))))
+      (should (equal (buffer-string) "Open Pears Lime Apple Jam")))))
+
+(ert-deftest emacsvox-aural-tools-rule-preview-respects-the-source-and-masks ()
+  "A plain label can come from a marked span. A concealed field stays masked."
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--with-aural-tools
+    (emacsvox-test--register-tools-scheme
+     'preview-test
+     '((:id heading-preview :match (:role heading)
+        :render (:before ((:id label :kind speech :text "Heading"))))))
+    (with-temp-buffer
+      (insert "Pears / " (propertize "Pears" 'secret t) " / "
+              (propertize "Pears" 'personality 'inaudible))
+      (setq-local voice-lock-mode t)
+      (cl-flet ((preview (position content)
+                  (goto-char position)
+                  (put-text-property 1 (point-max) emacsvox-aural-facts-property
+                                     (list :role 'heading :content content))
+                  (emacsvox-test--command-output
+                   (lambda () (interactive) (emacsvox-preview-aural-rule 'heading-preview)))))
+        (should (string-search "Pears" (nth 2 (preview 2 "Pears"))))
+        (emacsvox-test--check-live-only (preview 10 "Pears") "Pears")
+        (should-not (string-search "Pears" (car (preview 19 "Pears"))))
+        (setq-local voice-lock-mode nil)
+        (should (string-search "Pears" (car (preview 19 "Pears"))))
+        (let ((out (preview 1 (propertize "Lime" 'emacsvox-aural--password-source 'concealed))))
+          (should (string-search "hidden password" (car out)))
+          (should-not (string-search "Lime" (prin1-to-string out))))))))
+
+(ert-deftest emacsvox-aural-tools-source-examples-keep-voices-and-redaction ()
+  "Check a face example for remapping and a simulated Feedback Details replay."
+  (require 'emacsvox-test-speech)
+  (emacsvox-test--with-aural-tools
+    (save-window-excursion
+      (with-temp-buffer
+        (switch-to-buffer (current-buffer))
+        (insert "Open " (propertize "Pears" 'secret t) " "
+                (propertize "Lime" 'personality 'inaudible) " Apple Jam")
+        (overlay-put (make-overlay (- (point) 3) (point)) 'invisible t)
+        (put-text-property 1 (point-max) 'face 'font-lock-keyword-face)
+        (goto-char 1)
+        (setq-local voice-lock-mode t)
+        (setq emacsvox-aural-inspection-last-source-buffer (current-buffer))
+        (let* ((input (emacsvox-aural-tools--remap-source-input nil 'voice))
+               (out (emacsvox-test--command-output
+                     (lambda ()
+                       (interactive)
+                       (emacsvox-aural-preview-play-plan (plist-get input :concrete))))))
+          (emacsvox-test--check-live-only out "Pears")
+          (should (string-search "Apple" (car out)))
+          (should-not (string-search "Lime" (car out)))
+          (should-not (string-search "Jam" (car out))))
+        (put-text-property 1 (point-max) emacsvox-aural-facts-property
+                           '(:role heading :level 2))
+        (let ((details
+               (emacsvox-aural-feedback-details-explain
+                (apply #'emacsvox-aural-explain
+                       (emacsvox-aural-explanation--read-explanation-input nil)))))
+          (unwind-protect
+              (with-current-buffer details
+                (let ((out (emacsvox-test--command-output
+                            #'emacsvox-aural-feedback-details-play)))
+                  (should (string-search "Apple" (car out)))
+                  (dolist (word '("Pears" "Lime" "Jam"))
+                    (should-not (string-search word (car out)))
+                    (should-not (string-search
+                                 word (prin1-to-string emacsvox-aural-feedback-details--record))))))
+            (kill-buffer details)))))))
+
 (ert-deftest emacsvox-aural-fragment-preview-prefers-live-source-context ()
   "Matching source facts and mode take precedence over simulated examples."
   (emacsvox-test--with-aural-tools

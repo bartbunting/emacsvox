@@ -508,7 +508,9 @@
            (buffer-live-p source)
            (emacsvox-aural-inspection-call-in-source
             (lambda ()
-              (let* ((facts (emacsvox-aural-facts-at-point))
+              (let* ((facts
+                      (emacsvox-aural-inspection--example-facts
+                       (emacsvox-aural-facts-at-point)))
                      (context (emacsvox-aural-context-at-point))
                      (input
                       (emacsvox-aural-normalize-input facts context)))

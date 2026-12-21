@@ -440,6 +440,68 @@ The guard follows edits before the source line, but rejects changes to it."
      (when-let* ((plan (emacsvox-aural-inspection-plan-at-point)))
        (copy-tree (emacsvox-aural-concrete-plan-facts plan))))))
 
+(defun emacsvox-aural-inspection--example-source (text)
+  "Return a speech copy of TEXT when it matches the item on this line.
+With no TEXT, use the whole line.  For a repeated label, use the
+occurrence at point and leave other occurrences alone."
+  (let ((start (pos-bol)) (end (pos-eol)))
+    (cond
+     ((null text) (emacsvox-aural-source-substring start end))
+     ((not (string-empty-p text))
+      (let* ((line (buffer-substring-no-properties start end))
+             (first (string-search text line))
+             (offset
+              (when first
+                (if (string-search text line (1+ first))
+                    (let* ((at (- (min (point) (1- end)) start))
+                           (from (max 0 (- (1+ at) (length text))))
+                           (near (string-search text line from)))
+                      (and near (<= near at) near))
+                  first))))
+        (when offset
+          (emacsvox-aural-source-substring
+           (+ start offset) (+ start offset (length text)))))))))
+
+(defun emacsvox-aural-inspection--example-text (&optional text)
+  "Prepare a live example from TEXT or the current line.
+A preview applies its chosen voice to the whole example.  Omit folds
+and muted words before compiling it and keep only the speech marks
+needed to protect the remaining words in records."
+  (let* ((source (save-match-data (emacsvox-aural-inspection--example-source text)))
+         (inputs (delq nil (list source (and text (emacsvox-aural--mask-passwords text nil t)))))
+         (limit (length (car inputs)))
+         (voices (emacsvox-aural-voice-lock-enabled-p))
+         (pos 0) parts)
+    (while (< pos limit)
+      (let ((end limit) omit mask mark)
+        (dolist (input inputs)
+          (setq end (min end (next-property-change pos input limit))
+                omit (or omit (emacsvox-aural--string-invisible-p input pos)
+                         (and voices
+                              (emacsvox-aural-voice-inaudible-p
+                               (emacsvox-aural--string-style
+                                input pos (emacsvox-aural--string-face-snapshot input pos)))))
+                mask (or mask (get-text-property pos 'emacsvox-aural--masked-password input))
+                mark (or mark (get-text-property pos 'emacsvox-aural--password-source input))))
+        (unless omit
+          (push (if mask
+                    (emacsvox-aural--password-mask (- end pos) mask)
+                  (let ((part (substring-no-properties (car inputs) pos end)))
+                    (when mark
+                      (put-text-property 0 (length part) 'emacsvox-aural--password-source mark part))
+                    part))
+                parts))
+        (setq pos end)))
+    (emacsvox-aural--describe-passwords (apply #'concat (nreverse parts)) t)))
+
+(defun emacsvox-aural-inspection--example-facts (facts)
+  "Keep live source marks on the content of FACTS without changing the item."
+  (let ((text (plist-get facts :content)))
+    (if (stringp text)
+        (plist-put (copy-sequence facts) :content
+                   (emacsvox-aural-inspection--example-text text))
+      facts)))
+
 (defun emacsvox-aural-context-at-point ()
   "Return frozen presentation context at point or capture current context."
   (or
