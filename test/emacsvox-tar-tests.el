@@ -102,6 +102,23 @@
     (tar-mode))
   (setq buffer-read-only nil))
 
+(ert-deftest emacsvox-tar-inspection-always-reports-the-field ()
+  "A repeat or a quiet message setting must not silence field review."
+  (with-temp-buffer
+    (emacsvox-test--tar-listing "Apple")
+    (dolist (emacsvox-speak-messages '(nil t))
+      (pcase-dolist (`(,key ,field ,phrase)
+                     '(("z" size "File size") ("/" permissions "Permissions")
+                       ("c" modification-time "Modified on")))
+        (dotimes (_ 2)
+          (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-test--command-output (key-binding key)))
+                       (facts (emacsvox-aural-concrete-plan-facts (car plans))))
+            (should (string-search phrase wire))
+            (should-not (string-search phrase wire (1+ (string-search phrase wire))))
+            (should (equal '(entry-inspected) (plist-get facts :events)))
+            (should (eq field (plist-get facts :entry-inspection-kind)))
+            (should (eq 'file (plist-get facts :entry-kind)))))))))
+
 (ert-deftest emacsvox-tar-member-facts-follow-navigation ()
   "Read the row as usual and identify each member and its flags."
   (with-temp-buffer
