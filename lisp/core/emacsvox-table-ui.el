@@ -321,49 +321,75 @@ cell, not to an additional logical row."
            (emacsvox-table-num-rows emacsvox-table)
            (emacsvox-table-num-columns emacsvox-table)))
 
+(defun emacsvox-table-ui--display-cell (row column)
+  "Keep the live marks of ROW and COLUMN in a separate displayed value.
+The echo area and filter output have their own visibility."
+  (let ((value (format "%s"
+                       (emacsvox-table-this-element emacsvox-table row column))))
+    (if-let* ((spans (emacsvox-table-ui--current-spans))
+              (span (nth column (aref spans row))))
+        (save-restriction
+          (widen)
+          (emacsvox-table-ui--transfer-value
+           value (emacsvox-table-ui--view-text (car span) (cdr span))))
+      value)))
+
+(defun emacsvox-table-ui--display-heading (column)
+  "Return the displayed heading or the generated label for COLUMN."
+  (if (emacsvox-table-column-header emacsvox-table)
+      (emacsvox-table-ui--display-cell 0 column)
+    (emacsvox-table-column-header-element emacsvox-table column)))
+
+(defun emacsvox-table-ui--read-with-headers (both)
+  "Read the row header and value in place, adding the column header if BOTH."
+  (let* ((cell (emacsvox-table-ui--snapshot))
+         (row (plist-get cell :row-index))
+         (column (plist-get cell :column-index))
+         (row-name (emacsvox-table-reader--spoken-value
+                    cell row 0 (plist-get cell :row-title) 'italic))
+         (column-name
+          (when both
+            (if (plist-get cell :column-titles-p)
+                (emacsvox-table-reader--spoken-value
+                 cell 0 column (plist-get cell :column-title) 'bold)
+              (emacsvox-table-ui--display-heading column))))
+         (data (emacsvox-table-reader--spoken-value
+                cell row column (plist-get cell :data))))
+    (emacsvox-table-ui--submit
+     (string-join
+      (delq nil (list (propertize row-name 'face 'italic)
+                      (and both (propertize column-name 'face 'bold)) data))
+      " ")
+     'inspection 'cell nil)))
+
 (defun emacsvox-table-speak-current-element ()
   "Speak current table element"
   (interactive)
   
   (cl-assert  (boundp 'emacsvox-table) nil "No table here")
-  (message "%s" (emacsvox-table-current-element emacsvox-table)))
+  (message "%s"
+           (emacsvox-table-ui--display-cell
+            (emacsvox-table-current-row emacsvox-table)
+            (emacsvox-table-current-column emacsvox-table))))
 
 (defun emacsvox-table-speak-row-header-and-element ()
   "Speak  row header and table element"
   (interactive)
   
   (cl-assert  (boundp 'emacsvox-table) nil "No table here")
-  (let ((element (emacsvox-table-current-element emacsvox-table))
-        (head
-         (format
-          "%s"
-          (emacsvox-table-row-header-element
-           emacsvox-table
-           (emacsvox-table-current-row emacsvox-table)))))
-    (put-text-property 0 (length head) 'face 'italic head)
-    (tts-speak
-     (concat head
-             (format " %s" element)))))
+  (emacsvox-table-ui--read-with-headers nil))
 
 (defun emacsvox-table-speak-column-header-and-element ()
   "Speak  column header and table element"
   (interactive)
   
   (cl-assert  (boundp 'emacsvox-table) nil "No table here")
-  (let ((head
-         (format
-          "%s"
-          (emacsvox-table-column-header-element
-           emacsvox-table
-           (emacsvox-table-current-column emacsvox-table))))
-        (content nil))
-    (put-text-property 0 (length head) 'face 'italic head)
-    (setq content
-          (string-trim
-           (concat
-            head
-            (format " %s" (emacsvox-table-current-element
-                           emacsvox-table)))))
+  (let* ((row (emacsvox-table-current-row emacsvox-table))
+         (column (emacsvox-table-current-column emacsvox-table))
+         (head (emacsvox-table-ui--display-heading column))
+         (content (string-trim
+                   (concat (propertize head 'face 'italic) " "
+                           (emacsvox-table-ui--display-cell row column)))))
     (cond
      ((zerop (length content))
       (emacsvox-table-ui--submit "blank" 'inspection 'cell 'table-blank))
@@ -374,26 +400,7 @@ cell, not to an additional logical row."
   (interactive)
   
   (cl-assert  (boundp 'emacsvox-table) nil "No table here")
-  (let ((element (emacsvox-table-current-element emacsvox-table))
-        (col-head
-         (format
-          "%s"
-          (emacsvox-table-column-header-element
-           emacsvox-table
-           (emacsvox-table-current-column emacsvox-table))))
-        (row-head
-         (format
-          "%s"
-          (emacsvox-table-row-header-element
-           emacsvox-table
-           (emacsvox-table-current-row emacsvox-table)))))
-    (put-text-property
-     0 (length row-head) 'face 'italic row-head)
-    (put-text-property
-     0 (length col-head) 'face 'bold col-head)
-    (tts-speak
-     (concat row-head " " col-head
-             (format " %s" element)))))
+  (emacsvox-table-ui--read-with-headers t))
 
 (defun emacsvox-table-get-entry-with-headers  (row column
                                                    &optional
@@ -405,23 +412,17 @@ cell, not to an additional logical row."
   (let ((col-head nil)
         (row-head nil))
     (when row-head-p
-      (setq row-head
-            (format "%s"
-                    (emacsvox-table-row-header-element emacsvox-table row)))
+      (setq row-head (emacsvox-table-ui--display-cell row 0))
       (put-text-property 0 (length row-head)
                          'face 'italic row-head))
     (when  col-head-p
-      (setq col-head
-            (format
-             "%s"
-             (emacsvox-table-column-header-element emacsvox-table column)))
+      (setq col-head (emacsvox-table-ui--display-heading column))
       (put-text-property
        0 (length col-head)
        'face 'bold col-head))
     (concat
      row-head " " col-head " "
-     (format " %s"
-             (emacsvox-table-this-element emacsvox-table row column)))))
+     " " (emacsvox-table-ui--display-cell row column))))
 
 (defvar emacsvox-table-speak-row-filter nil
   "Template specifying how a row is filtered before it is spoken.")
