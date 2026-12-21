@@ -278,6 +278,35 @@ diagnostic log. Check a header marking “Indigo” in a buffer called
 “Audit Indigo.md”. All 57 graphical checks passed on both versions
 and with compiled Emacs 31. (=ccbaa74d7=)
 
+** Settings titles and rule previews
+
+To check a buffer name, use “Red Juniper.md” with “Juniper” marked
+in the header. Enable interface recording for the check. Listen to
+the settings title, change a voice for the current buffer and review
+the source in the rule editor, override Help and the captured voice
+context. Inspect the voice’s uses in a buffer rule and a local face
+mapping. These views used to lose the mark while copying or printing
+the name. They now read the full visible name and redact the marked
+part in Recent Feedback and diagnostics. Check the editor again with
+a second buffer already using its name. (=51f2feaa1=, =dc0ff6d73=)
+
+In table settings, preview how much detail to read on entry. The
+preview says “Table” once with the staged choice. (=51f2feaa1=)
+
+Try a rule preview on a heading containing a folded word, a muted
+word and a visible marked word. A plain label could lose all three
+distinctions. Live previews now use the matching source text, taking
+the occurrence at point for repeated labels. They skip active folds,
+respect the mute with Voice Lock on and keep the visible marked
+word out of records. Test a personal override, a presentation option
+and a voice remap. Playback of a simulated example in Feedback
+Details uses its redacted record. (=871095202=)
+
+
+All 665 graphical checks in the affected settings suites passed on
+Emacs 30 and 31. The focused checks also passed with Emacs 31
+byte-code. These checks inspected speech submissions. Listening
+remains open.
 ** How to interpret hidden content
 
 For ordinary reading, use what Emacs currently shows in the requested
@@ -4831,6 +4860,29 @@ with Voice Lock on. The test sheet saved on both Emacs versions
 matched the file saved by plain SES byte for byte. All seven SES
 tests passed graphically on both versions and with Emacs 31
 byte-code. (=da0e8effb=)
+
+** Text trees in documents
+
+In a Markdown text fence, reading a tree passed code attributes to
+the tree indicators. Speech stopped with a rule error. Entry, depth
+and exit now keep their own rules while the label keeps its language
+and code role. Check a root and two children in Markdown and GFM.
+The second child at the same level should omit the depth. In reading
+mode, leaving the tree at a fence should announce the exit there,
+before the next paragraph. Test the reverse direction too. (=f946d9f2f=)
+
+In Text mode and an Org example, check the same labels, a muted word,
+a fold and a visible marked word. Check Recent Feedback separately.
+Try explicit line review, then consecutive arrow presses and physical
+line movement with =line-move-visual= off. The usual visual movement
+could succeed even when explicit review failed. All 136 graphical
+Markdown and tree checks passed on Emacs 30 and 31. All 129 Markdown
+checks also passed with Emacs 31 byte-code.
+
+The separate =tabulate= helper has no current speech caller.
+=ems-tabulate-field-separators-in-region= found the shared gap in
+two aligned rows but returned no separators with a final newline.
+Recheck that case before using it for table reading.
 
 ** reStructuredText contents
 

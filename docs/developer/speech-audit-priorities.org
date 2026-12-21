@@ -31,14 +31,14 @@ speech behaviour. Many smaller integrations still need command tests.
 Listening and a final manual review also remain. Reassess after
 group 2.
 
-At =da0e8effb= the 27 areas below account for 393 of the 446 tracked
+At =f946d9f2f= the 27 areas below account for 393 of the 446 tracked
 Lisp files. The [[*Terminal integrations][terminal audit]] covers the other 53. Each file has one
 main area here. Some commands use several of them. Short names omit
 the directory, the usual =emacsvox-= prefix and the =.el= suffix.
 The two Tetris files keep their distinct names.
 
-The changes from =0b17fb3e3= to =da0e8effb= touch 129 Lisp files,
-including 86 integrations, plus 131 test files and a shared test
+The changes from =0b17fb3e3= to =f946d9f2f= touch 140 Lisp files,
+including 86 integrations, plus 134 test files and a shared test
 helper. Earlier audit fixes are already in that starting point.
 These counts measure the size of the current branch. A check can
 pass without an edit.
@@ -279,9 +279,10 @@ Listen to [[file:speech-audit-2.org::*Hideshow and Hide Lines][Hideshow and Hide
 [[file:speech-audit-2.org::*Reading selective display and saving folded files][selective display and saved line breaks]] after an Emacs upgrade.
 Listen to [[file:speech-audit-2.org::*Annotate and Denote][Annotate and Denote]], the [[file:speech-audit-2.org::*Gridtext and the table browser][table browser]], [[file:speech-audit-2.org::*Editable text tables and spreadsheets][editable tables and SES]].
 Recheck Gridtext activation, its input format and short rows. Continue
-with table filters, =table-settings=, entry speech and sorting. Check
-empty cells, ranges and covered cells in SES. Exercise =tabulate= and
-=text-tree= through the commands that use them.
+with table filters, entry speech and sorting. Check empty cells,
+ranges and covered cells in SES. Listen to the [[file:speech-audit-2.org::*Settings titles and rule previews][table settings preview]]
+and [[file:speech-audit-2.org::*Text trees in documents][text tree transitions]]. Check the separate =tabulate= helper if a
+reader starts using it.
 
 ** Mail, contacts and chat
 
@@ -378,6 +379,9 @@ Compare every applied, cancelled or failed change with the saved value
 and audible preview. Test immediate adjustments, restore defaults,
 overrides, new sessions, missing devices and connection failures. Pay
 particular attention to voice, language, tone and routing controls.
+Listen to the [[file:speech-audit-2.org::*Settings titles and rule previews][settings titles, voice reports and rule previews]].
+Compare the live name with its redaction when you record interface
+feedback. Keep checking the other settings and preview paths.
 
 Recheck changes in =aural-menu=, =aural-ui=, =settings-integrations=,
 =settings=.
