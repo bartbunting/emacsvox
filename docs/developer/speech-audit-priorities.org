@@ -31,14 +31,14 @@ speech behaviour. Many smaller integrations still need command tests.
 Listening and a final manual review also remain. Reassess after
 group 2.
 
-At =6e0218e0f= the 27 areas below account for 393 of the 446 tracked
+At =2ad9a92b1= the 27 areas below account for 393 of the 446 tracked
 Lisp files. The [[*Terminal integrations][terminal audit]] covers the other 53. Each file has one
 main area here. Some commands use several of them. Short names omit
 the directory, the usual =emacsvox-= prefix and the =.el= suffix.
 The two Tetris files keep their distinct names.
 
-The changes from =0b17fb3e3= to =6e0218e0f= touch 110 Lisp files,
-including 70 integrations, plus 114 test files and a shared test
+The changes from =0b17fb3e3= to =2ad9a92b1= touch 116 Lisp files,
+including 76 integrations, plus 120 test files and a shared test
 helper. Earlier audit fixes are already in that starting point.
 These counts measure the size of the current branch. A check can
 pass without an edit.
@@ -322,9 +322,10 @@ Recheck changes in =compile=, =debugger=, =treesit= and =combobulate=.
 Follow up [[file:speech-audit-2.org::*Flymake diagnostic before the source line][Flymake]], [[file:speech-audit-2.org::*Flycheck diagnostics and ElDoc][Flycheck]] and [[file:speech-audit-2.org::*Following Xref results and source visits][Xref]] in their lists. Include previews,
 stale destinations and automatic jumps. Recheck [[file:speech-audit-2.org::*Marks and voices on Xref results][Xref result voices]].
 
-Also check =eglot=, =dumb-jump=,
-=elisp-refs=, =gud=, =smartparens=, =muggle-smartparens=, =speedbar=,
-=project=, =projectile=, =related=, =devdocs=.
+Recheck [[file:speech-audit-2.org::*Source visits and debugger stops][source visits]] in =eglot=, =dumb-jump= and =gud=. Follow up
+[[file:speech-audit-2.org::*Project commands][project commands]] in =project=, =projectile= and =related=.
+Also check =elisp-refs=, =smartparens=, =muggle-smartparens=,
+=speedbar= and =devdocs=.
 
 ** Languages and interactive evaluation
 

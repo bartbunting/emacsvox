@@ -50,8 +50,9 @@ records. Test the two separately. See the [[*Visibility review checks][visibilit
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Check Query
    Replace and Ispell decisions under [[*Pasting a replacement][replacement prompts]] and
    [[*Ispell completion and message checks][spelling checks]]. In group 3, confirm Rmail navigation and flags,
-   ERC monitoring and Supercite edits. In group 4, resume with
-   [[*Flycheck diagnostics and ElDoc][Flycheck]], [[*Flymake diagnostic before the source line][Flymake]] and [[*Following Xref results and source visits][Xref]]. Review [[*Evil paste][Evil paste]],
+   ERC monitoring and Supercite edits. In group 4, follow up the
+   [[*Flycheck diagnostics and ElDoc][Flycheck]], [[*Flymake diagnostic before the source line][Flymake]] and [[*Following Xref results and source visits][Xref]] lists. Check [[*Source visits and debugger stops][source visits]]
+   and [[*Project commands][project commands]] with other backends. Review [[*Evil paste][Evil paste]],
    [[*Editing repeated matches][editing repeated matches]], [[*Templates, typing and keyboard macros][templates and macros]] and [[*Partly protected fields][widget Help]].
    Retest the [[*Archive members][Archive extraction guard]], [[*EasyPG choices][EasyPG lists]] and [[*File choosers and Ebuku][Ebuku]] after upgrades.
    Listen to [[*Ibuffer names and copies][Ibuffer]], [[*BS and Buffer Menu][BS and Buffer Menu]], [[*Dired names and file operations][Dired]] and [[*Editing a Dired listing][Wdired]].
@@ -5361,9 +5362,16 @@ past the end of the echo area. Flycheck's default ElDoc reading
 continues with message speech off. Its optional ordinary message
 display follows the message switch and filters.  (=6e0218e0f=)
 
+An explicit check now gives the completion cue on a finished
+check. A pending check reports its outcome only while you are still
+in the buffer. Starting a compilation leaves completion to the
+process. Clearing an empty list stays quiet. Opening the list
+distinguishes the current window from another window and skips
+the announcement when no window appears.  (=3cead5537=)
+
 Check Flycheck's list movement, Return and refresh separately.
-Retest starting a check, an unavailable checker and clearing an
-empty list. A launch or a no-op can still sound complete.
+Try a second request before a check finishes. Listen for the
+diagnostic and source line together when a checker reports late.
 
 ** Marks and voices on Xref results
 
@@ -5393,6 +5401,48 @@ On an Emacs upgrade, retest the return value of =xref--show-location=,
 including a stale location. Check the preview, other window and frame
 commands, the forward history command and explicit list boundaries.
 Some of these still give generic feedback or no speech.
+
+** Source visits and debugger stops
+
+Eglot could read the calling line after Xref selected the result
+list. A failed visit then sounded like a successful jump. Eglot
+now uses Xref's destination check and reads the ElDoc buffer
+only when Emacs displays it. Checks included a local test server
+with one, several or no results and a separate failed visit. Retest
+with a language server for a real project.  (=8ece4729a=)
+
+A missing source file could make GUD read the previous stop.
+Check the marker returned by =gud-display-line= on Emacs upgrades.
+An isolated Python debugger stepped through three distinct source
+lines on Emacs 30.2 and 31.0.90. Dumb Jump 20261116.314 uses its
+jump hook for visits and returns. A search found a Python
+definition and returned to the caller. Previews and misses keep
+their own messages. Retest with modified files.  (=dbbee1777=)
+
+Consult 20261004.957 displays separate choices for matches that Xref
+joins on one line. A directory search could read muted words and
+record marked text. Emacsvox checks the pieces against the open
+source line and keeps the file prefix on each choice. Retest with
+two matches on one line and a voice on the second one. Include
+a narrowed source buffer, a stale result and a list with its own
+muted words.  (=2ad9a92b1=)
+
+** Project commands
+
+Project, Projectile and Related could read a header alone. They now
+use the same destination reading as Consult. Check a buffer name
+with a distinct header and a marked word. A missing Related name
+or a step that wraps to the only buffer stays quiet.  (=ca351110a=)
+
+Projectile 20261130.931 could play Done while a process was still
+running and read the current draft over a command's result. A build,
+test or run now leaves its result to Compilation. Real processes
+exited with status 0, 1 and 2. Removing entries from the project list
+keeps the completion sound only for a change.  (=ce59d3d42=)
+
+Check the launch feedback for long builds and asynchronous shell
+commands. The latter can start silently. Check the project buffer
+list with message speech on, including the extra setup messages.
 
 ** Process outcomes
 
