@@ -316,46 +316,115 @@ Supply the marked name for this call without changing the parser's stack."
 
 ;;;  speech enable outliner 
 
-(emacsvox-nxml--define-after-advice
-    (nxml-hide-all-text-content
-     nxml-hide-direct-text-content
-     nxml-hide-other
-     nxml-hide-subheadings
-     nxml-hide-text-content)
-    "Announce hidden outline content."
-  (emacsvox-icon 'close-object)
-  (emacsvox-speak-line))
+(defun emacsvox-nxml--overlay (pos category)
+  "Find the nXML overlay of CATEGORY at POS."
+  (cl-find-if (lambda (o) (eq (overlay-get o 'category) category))
+              (overlays-at pos)))
 
-(emacsvox-nxml--define-after-advice
-    (nxml-show
-     nxml-show-all
-     nxml-show-direct-subheadings
-     nxml-show-direct-text-content
-     nxml-show-subheadings)
-    "Announce exposed outline content."
-  (emacsvox-icon 'open-object)
-  (emacsvox-speak-line))
+(defun emacsvox-nxml--outline-heading ()
+  "Read the displayed element and title on either part of a folded heading.
+nXML shows the element name on the opening bracket.  A hidden span
+connects it to the title, which can start on another source line."
+  (save-match-data
+    (save-excursion
+      (beginning-of-line)
+      (skip-chars-forward " \t" (pos-eol))
+      (when-let* (((get-char-property (point) 'nxml-outline-display))
+                  (tag (if (get-text-property (point) 'nxml-outline-state)
+                           (point)
+                         (when-let* ((end (previous-single-property-change
+                                           (point) 'nxml-outline-state)))
+                           (1- end))))
+                  ((and (<= (point-min) tag) (not (invisible-p tag))
+                        (get-text-property tag 'nxml-outline-state)))
+                  (display (get-char-property tag 'display))
+                  ((and (stringp display)
+                        (string-match "^ *<[-+]\\([^>]+\\)>$" display)))
+                  (name (match-string-no-properties 1 display))
+                  (from (1+ tag))
+                  (to (+ from (length name)))
+                  ((and (<= to (point-max))
+                        (equal name (buffer-substring-no-properties from to))))
+                  (element (emacsvox-aural-source-substring from to)))
+        ;; The letters are visible in the replacement on the bracket.
+        ;; Keep their other properties and the title's own visibility.
+        (remove-list-of-text-properties
+         0 (length element) (list 'invisible emacsvox-aural-source-invisible-property)
+         element)
+        (if-let* ((gap (emacsvox-nxml--overlay from 'nxml-outline-display-hide))
+                  (start (overlay-end gap))
+                  ((<= to start (point-max)))
+                  (heading (emacsvox-nxml--overlay start 'nxml-outline-display-heading)))
+            (when (or (>= tag (pos-bol)) (<= (pos-bol) start (pos-eol)))
+              (concat element " " (emacsvox-aural-source-substring
+                                   start (min (overlay-end heading) (point-max)))))
+          ;; An empty title has no heading overlay.
+          (and (>= tag (pos-bol)) element))))))
+
+(defun emacsvox-nxml--present-heading (heading icon)
+  "Present HEADING with its fold or review ICON."
+  (emacsvox-aural-submit
+   heading :module 'nxml :occasion 'navigation
+   :facts '(:role heading :visibility folded :states (folded))
+   :compatibility-actions (when icon (list (emacsvox-aural-compatibility-icon icon)))))
+
+(defun emacsvox-nxml--line (original &rest args)
+  "Read a full folded heading or delegate the requested range to ORIGINAL."
+  (if-let* (((and (derived-mode-p 'nxml-mode) (not (car args))
+                  (not (bound-and-true-p emacsvox-speak-line-column-filter))))
+            (heading (emacsvox-nxml--outline-heading)))
+      (emacsvox-nxml--present-heading heading 'ellipses)
+    (apply original args)))
+
+(advice-add 'emacsvox-speak-line :around #'emacsvox-nxml--line)
+
+(defun emacsvox-nxml--outline-states ()
+  "Record folded positions and states, independent of recreated overlays."
+  (let ((pos (point-min)) result)
+    (while (setq pos (text-property-not-all pos (point-max) 'nxml-outline-state nil))
+      (push (cons pos (get-text-property pos 'nxml-outline-state)) result)
+      (setq pos (1+ pos)))
+    result))
+
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defconst emacsvox-nxml--outline-commands
+  '((nxml-hide-all-text-content . close-object)
+    (nxml-hide-direct-text-content . close-object)
+    (nxml-hide-other . close-object)
+    (nxml-hide-subheadings . close-object)
+    (nxml-hide-text-content . close-object)
+    (nxml-show . open-object)
+    (nxml-show-all . open-object)
+    (nxml-show-direct-subheadings . open-object)
+    (nxml-show-direct-text-content . open-object)
+    (nxml-show-subheadings . open-object)))
+
+(defun emacsvox-nxml--outline (original &rest args)
+  "Read the heading after ORIGINAL with ARGS and cue a real change."
+  (if-let* ((command (assq ems--interactive-fn-name emacsvox-nxml--outline-commands))
+            ((ems-interactive-p (car command))))
+      (let ((before (emacsvox-nxml--outline-states)))
+        (prog1 (apply original args)
+          (let ((icon (unless (equal before (emacsvox-nxml--outline-states))
+                        (cdr command))))
+            (if-let* ((heading (emacsvox-nxml--outline-heading)))
+                (emacsvox-nxml--present-heading heading icon)
+              (emacsvox-speak--present-physical-line
+               nil (when icon (list (emacsvox-aural-compatibility-icon icon))))))))
+    (apply original args)))
+
+(dolist (entry emacsvox-nxml--outline-commands)
+  (advice-add (car entry) :around #'emacsvox-nxml--outline))
 
 ;;;  Outline summarizer:
 
 (defun emacsvox-nxml-summarize-outline ()
   "Intelligent spoken display of current outline entry."
   (interactive)
-  
-  (cond
-   ((get-text-property (point) 'nxml-outline-state)
-    (let (o-open o-close)
-      (save-excursion
-        (setq o-open (car (overlays-at (point))))
-        (forward-line 1)
-        (beginning-of-line)
-        (forward-char -2)
-        (setq o-close (car (overlays-at (point))))
-        (tts-speak (concat
-                    (overlay-get  o-open 'display)
-                    (overlay-get o-close 'display)))))
-    (emacsvox-icon 'ellipses))
-   (t (message "Not on a hidden outline"))))
+  (if-let* ((heading (emacsvox-nxml--outline-heading)))
+      (emacsvox-nxml--present-heading heading 'ellipses)
+    (message "Not on a hidden outline")))
 
 (provide 'emacsvox-nxml)
 

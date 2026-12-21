@@ -27,21 +27,17 @@
     nxml-backward-element
     nxml-balanced-close-start-tag-block
     nxml-finish-element
-    nxml-balanced-close-start-tag-inline
-    nxml-hide-all-text-content
-    nxml-hide-direct-text-content
-    nxml-hide-other
-    nxml-hide-subheadings
-    nxml-hide-text-content
-    nxml-show
-    nxml-show-all
-    nxml-show-direct-subheadings
-    nxml-show-direct-text-content
-    nxml-show-subheadings)
+    nxml-balanced-close-start-tag-inline)
   "Current Emacs 31 NXML targets using direct after advice.")
 
 (ert-deftest emacsvox-nxml-advice-is-directly-registered ()
   "NXML advice is attached directly to current Emacs 31 commands."
+  (dolist (target '(nxml-hide-all-text-content nxml-hide-direct-text-content
+                    nxml-hide-other nxml-hide-subheadings nxml-hide-text-content
+                    nxml-show nxml-show-all nxml-show-direct-subheadings
+                    nxml-show-direct-text-content nxml-show-subheadings))
+    (should (advice-member-p #'emacsvox-nxml--outline target)))
+  (should (advice-member-p #'emacsvox-nxml--line 'emacsvox-speak-line))
   (dolist (target emacsvox-test--nxml-after-targets)
     (let ((function
            (intern (format "emacsvox--advice-%s-after" target))))
@@ -242,51 +238,101 @@
               (should-not (string-search "pear" part)))))))))
 
 (ert-deftest emacsvox-nxml-outline-feedback-is-target-aware ()
-  "Hide and show commands retain distinct target-aware feedback."
-  (let ((ems--interactive-fn-name 'nxml-show-all)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-nxml-hide-all-text-content-after)
-      (emacsvox--advice-nxml-show-all-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon open-object) line)))))
+  "Programmatic folding keeps the caller's point and stays quiet."
+  (with-temp-buffer
+    (nxml-mode)
+    (insert "<article>\n<title>Market</title>\n<para>Apples</para>\n</article>")
+    (goto-char (point-min))
+    (let ((ems--interactive-fn-name 'other-command))
+      (cl-letf (((symbol-function 'emacsvox-aural-submit)
+                 (lambda (&rest _) (ert-fail "Unexpected outline feedback"))))
+        (nxml-hide-all-text-content)
+        (should (equal (substring-no-properties (emacsvox-nxml--outline-heading))
+                       "article Market"))
+        (should (= (point-min) (point)))
+        (nxml-show-all)
+        (should-not (emacsvox-nxml--outline-heading))
+        (should (eq ems--interactive-fn-name 'other-command))))))
+
+(ert-deftest emacsvox-nxml-graphical-outline-and-visible-title ()
+  "Read a real outline from the bracket or the title, preserving other folds."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (save-window-excursion
+    (with-temp-buffer
+      (switch-to-buffer (current-buffer))
+      (nxml-mode)
+      (setq-local voice-lock-mode t emacsvox-speak-messages nil)
+      (insert "<article>\n<title>Market " (propertize "Pearl" 'secret t) " "
+              (propertize "Mango" 'personality 'inaudible) " Lemon Sale</title>\n"
+              "<para>Body</para>\n <section>\n  <title>Orchard</title>\n"
+              "  <para>Apples</para>\n </section>\n</article>\n")
+      (font-lock-ensure)
+      (goto-char (point-min))
+      (let* ((start (save-excursion (search-forward "Lemon") (match-beginning 0)))
+             (fold (make-overlay start (+ start 5))))
+        (overlay-put fold 'invisible t)
+        (dolist (step '((nxml-hide-all-text-content "close-object")
+                        (emacsvox-speak-line "ellipses")
+                        (emacsvox-nxml-summarize-outline "ellipses")
+                        (nxml-hide-all-text-content nil)
+                        (nxml-hide-subheadings "close-object")))
+          (let* ((out (emacsvox-test--command-output (car step)))
+                 (wire (car out)))
+            (redisplay t)
+            (should (= (point-min) (point)))
+            (should (get-text-property (point) 'nxml-outline-state))
+            (should (< (string-search "article" wire) (string-search "Market" wire)))
+            (should (string-search "hidden password" wire))
+            (should (string-search "Sale" wire))
+            (should-not (string-match-p "Mango\\|Lemon\\|Orchard\\|Body" wire))
+            (dolist (text (list wire (nth 2 out) (nth 3 out)))
+              (should-not (string-search "Pearl" text)))
+            (dolist (icon '("close-object" "ellipses" "more"))
+              (should (= (if (equal icon (cadr step)) 1 0)
+                         (1- (length (split-string wire (concat "/" icon "\\.")))))))))
+        (should (eq (current-buffer) (overlay-buffer fold)))
+        (nxml-show-all)
+        (nxml-hide-all-text-content)
+        (search-forward "Orchard")
+        (let ((pos (point)))
+          (dolist (cmd '(emacsvox-speak-line emacsvox-nxml-summarize-outline))
+            (let ((wire (car (emacsvox-test--command-output cmd))))
+              (should (< (string-search "section" wire) (string-search "Orchard" wire)))
+              (should-not (string-match-p "Apples\\|Market" wire))
+              (should (string-search "/ellipses." wire))
+              (should (= (point) pos))))
+          (backward-char 3)
+          (let ((wire (car (emacsvox-test--command-output 'emacsvox-speak-line 1))))
+            (should (string-search "ard" wire))
+            (should-not (string-search "section" wire))))
+        (goto-char (point-min))
+        (dolist (changed '(t nil))
+          (let ((wire (car (emacsvox-test--command-output 'nxml-show-all))))
+            (should (eq changed (and (string-search "/open-object." wire) t)))
+            (should-not (get-text-property (point) 'nxml-outline-state))))
+        (should (invisible-p start))))))
 
 (ert-deftest emacsvox-nxml-outline-summary-keeps-overlays-local ()
-  "Outline summaries speak both displays without leaking overlay state."
-  (let ((old-bound (boundp 'o-close))
-        (old-value (and (boundp 'o-close) (symbol-value 'o-close))))
-    (unwind-protect
-        (progn
-          (when (boundp 'o-close)
-            (makunbound 'o-close))
-          (with-temp-buffer
-            (insert "openxx\nnext")
-            (put-text-property 1 2 'nxml-outline-state t)
-            (let ((opening-overlay (make-overlay 1 2))
-                  (closing-overlay (make-overlay 6 7))
-                  events)
-              (overlay-put opening-overlay 'display "Opening")
-              (overlay-put closing-overlay 'display "Closing")
-              (goto-char 1)
-              (cl-letf (((symbol-function 'tts-speak)
-                         (lambda (text) (push (list 'speak text) events)))
-                        ((symbol-function 'emacsvox-icon)
-                         (lambda (icon) (push (list 'icon icon) events))))
-                (emacsvox-nxml-summarize-outline))
-              (should
-               (equal
-                (nreverse events)
-                '((speak "OpeningClosing") (icon ellipses))))))
-          (should-not (boundp 'o-close)))
-      (if old-bound
-          (set 'o-close old-value)
-        (when (boundp 'o-close)
-          (makunbound 'o-close))))))
+  "Use the displayed tag and its own title, even on one line or without text."
+  (require 'emacsvox-test-speech)
+  (dolist (title '("Berry" ""))
+    (with-temp-buffer
+      (nxml-mode)
+      (insert "<doc:article id=\"Other\"><title>" title "</title><para>Body</para>"
+              "</doc:article>")
+      (goto-char (point-min))
+      (font-lock-ensure)
+      (overlay-put (make-overlay 2 5) 'secret t)
+      (nxml-hide-all-text-content)
+      (let* ((out (emacsvox-test--command-output 'emacsvox-nxml-summarize-outline))
+             (wire (car out)))
+        (should (string-search "hidden password" wire))
+        (should (string-search "article" wire))
+        (when (not (string-empty-p title)) (should (string-search title wire)))
+        (should-not (string-match-p "Other\\|Body" wire))
+        (should-not (string-search "doc:article" wire))
+        (should (= (point-min) (point)))))))
 
 (provide 'emacsvox-nxml-tests)
 ;;; emacsvox-nxml-tests.el ends here
