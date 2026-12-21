@@ -177,10 +177,10 @@ currently highlighted candidate."
         (apply #'emacsvox-aural-submit text arguments)
       (apply #'emacsvox-aural-submit-actions arguments))))
 
-(defun emacsvox-vertico--no-match (occasion)
-  "Report an empty result for OCCASION without queuing stale failures."
+(defun emacsvox-vertico--no-match (occasion &optional explanation)
+  "Report an empty result or Vertico's EXPLANATION for OCCASION."
   (emacsvox-aural-submit
-   "No match" :module 'vertico :occasion occasion
+   (or explanation "No match") :module 'vertico :occasion occasion
    :facts (emacsvox-vertico-candidate-facts 'operation-failed t)
    :delivery-policy (unless tts-stop-immediately 'ordered)
    :interruption-policy (if tts-stop-immediately 'lane 'none)))
@@ -312,12 +312,57 @@ currently highlighted candidate."
       (setq-local emacsvox-vertico--suppress-next-exhibit-p t))
     result))
 
+(declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing")
+(declare-function emacsvox--observe-copy "emacsvox-advice-editing")
+(declare-function emacsvox--present-copy "emacsvox-advice-editing")
+
+(defun emacsvox-vertico--copy-source ()
+  "Get only the speech properties of the choice Vertico copies as plain text."
+  (let ((choice (vertico--candidate)))
+    (emacsvox--plain-yank-choice
+     (if (and (< vertico--index 0) (equal choice (minibuffer-contents-no-properties)))
+         (emacsvox-aural-source-substring (minibuffer-prompt-end) (point-max))
+       (emacsvox-vertico--protect-choice choice)))))
+
+(defun emacsvox-vertico--save-around (original &rest args)
+  "Report the text ORIGINAL saves with ARGS, leaving region copies to Emacs."
+  (if (or (not (ems-interactive-p 'vertico-save))
+          (use-region-p) (not transient-mark-mode))
+      (apply original args)
+    (let* ((source (emacsvox-vertico--copy-source))
+           (transform kill-transform-function)
+           ;; Give a user filter the same plain text as Vertico.  Restore
+           ;; speech marks only where the original offsets still apply.
+           (kill-transform-function
+            (lambda (text)
+              (let* ((kill-transform-function transform)
+                     (saved (if transform (funcall transform text) text)))
+                (if (and interprogram-cut-function (equal source saved))
+                    (let ((copy (copy-sequence saved)))
+                      (pcase-dolist (`(,from ,to ,props) (object-intervals source))
+                        (when props (add-text-properties from to props copy)))
+                      copy)
+                  saved))))
+           (copy (emacsvox--observe-copy original args source 'declined)))
+      (when (cdr copy)
+        (emacsvox-vertico--note-minibuffer-content-presented)
+        (emacsvox--present-copy 'vertico (cdr copy)))
+      (car copy))))
+
+(defvar emacsvox--minibuffer-completion-status)
+
 (defun emacsvox--advice-vertico-exit-around (orig-fun &rest args)
-  "Track the current prompt while ORIG-FUN checks the exit requested by ARGS."
-  (let ((emacsvox-vertico--exit-request
-         (and (emacsvox-vertico--interactive-exit-p)
-              (cons (current-buffer) (car args)))))
-    (apply orig-fun args)))
+  "Track the exit ORIG-FUN checks with ARGS and read any refusal once."
+  (let* ((emacsvox-vertico--exit-request
+          (and (emacsvox-vertico--interactive-exit-p)
+               (cons (current-buffer) (car args))))
+         (status (and emacsvox-vertico--exit-request (minibufferp) (list (current-buffer))))
+         (emacsvox--minibuffer-completion-status
+          (or status emacsvox--minibuffer-completion-status)))
+    (prog1 (apply orig-fun args)
+      (when (and emacsvox-vertico--exit-request (cdr status))
+        (emacsvox-vertico--note-minibuffer-content-presented)
+        (emacsvox-vertico--no-match 'state-change (cdr status))))))
 
 (defun emacsvox-vertico--report-match (matched)
   "Record the accepted choice and return MATCHED unchanged.
@@ -427,6 +472,7 @@ INPUT-CHANGED excludes point motion."
   (append
    '((vertico-insert :around emacsvox--advice-vertico-insert-around)
      (vertico-exit :around emacsvox--advice-vertico-exit-around)
+     (vertico-save :around emacsvox-vertico--save-around)
      (vertico--match-p :filter-return emacsvox-vertico--report-match)
      (vertico--exhibit :around emacsvox--advice-vertico--exhibit-around))
    (mapcar (lambda (entry)

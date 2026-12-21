@@ -1149,6 +1149,66 @@ With STEPWISE, let Vertico refresh after each event before sending the next."
                        "Pick: SunStar"))
         (should (= 2 (cl-count "select-object" cues :test #'equal)))))))
 
+(ert-deftest emacsvox-vertico-graphical-copy-choice ()
+  "Keep the actual copied words, with their voices and redaction, or report refusal."
+  (dolist (kind '(original transformed declined input))
+    (ert-info ((format "%s" kind))
+      (let* ((choice (concat "Red " (propertize "Pear" 'secret t) " "
+                             (propertize "Jam" 'personality 'inaudible)))
+             (kill-ring (list "Older")) (kill-ring-yank-pointer kill-ring)
+             (interprogram-cut-function nil) (interprogram-paste-function nil)
+             (transient-mark-mode t)
+             copies
+           (emacsvox-aural-plan-presented-hook
+            (list (lambda (plan)
+                    (when-let* ((facts (emacsvox-aural-concrete-plan-facts plan))
+                                (result (plist-get facts :kill-ring-result)))
+                      (push result copies)))))
+           (kill-transform-function
+              (lambda (text)
+                (should-not (text-properties-at 4 text))
+                (pcase kind ('declined nil) ('transformed "Plum") (_ text)))))
+        (pcase-let ((`(,result ,spoken ,plans)
+                     (emacsvox-test--vertico-read
+                      "M-w C-g"
+                      (lambda ()
+                        (completing-read "Pick: " (list choice) nil t
+                                         (when (eq kind 'input) "Apple")))
+                      (lambda (_) (setq-local voice-lock-mode t)) t)))
+          (should (eq result 'cancelled))
+          (should (equal copies (if (eq kind 'declined) '(copy-declined) '(copy))))
+          (should-not (string-search "Older" spoken))
+          (pcase kind
+            ('declined
+             (should (equal kill-ring '("Older")))
+             (should (string-search "Nothing copied" spoken)))
+            ('transformed
+             (should (equal (car kill-ring) "Plum"))
+             (should (string-search "Plum" spoken)))
+            ('input
+             (should (equal (car kill-ring) "Apple"))
+             (should (string-search "Apple" spoken)))
+            (_
+             (should (equal (car kill-ring) choice))
+             (should (eq 'inaudible (get-text-property 9 'personality (car kill-ring))))
+             (should (emacsvox-aural--marked-string-p (car kill-ring)))
+             (should (string-search "Pear" spoken))
+             (should-not (string-search "Pear" (prin1-to-string plans)))
+             (should-not (string-search "Jam" spoken)))))))))
+
+(ert-deftest emacsvox-vertico-graphical-exit-reads-each-refusal ()
+  "Retain the prompt and read its displayed rejection even with messages off."
+  (dolist (messages '(nil t))
+    (pcase-let ((`(,result ,spoken ,plans)
+                 (emacsvox-test--vertico-read
+                  "RET RET M-RET C-g"
+                  (lambda () (completing-read "Pick: " '("Star") nil t "Stx"))
+                  (lambda (_) (setq-local emacsvox-speak-messages messages)) t)))
+      (should (eq 'cancelled result))
+      (should (= 3 (1- (length (split-string spoken "Match required" nil)))))
+      (should (equal (emacsvox-test--vertico-event-text plans 'operation-failed)
+                     "Match requiredMatch requiredMatch required")))))
+
 (ert-deftest emacsvox-vertico-graphical-navigation-no-match ()
   "Navigation with no results explains the failure and preserves the input."
   (pcase-let ((`(,value ,spoken ,plans)
