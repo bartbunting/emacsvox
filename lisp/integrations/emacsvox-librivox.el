@@ -418,22 +418,51 @@ more results."
 
 ;;;  Play Librivox Streams:
 
+(defun emacsvox-librivox--make-playlist (rss)
+  "Convert RSS in private and replace the saved playlist after success."
+  (let* ((playlist (emacsvox-librivox-get-m3u-name rss))
+         ;; Refresh a linked cache entry without replacing the link itself.
+         (target (file-truename playlist))
+         (stage (make-nearby-temp-file
+                 (expand-file-name ".librivox-" (file-name-directory target)))))
+    (unwind-protect
+        (progn
+          (unless (and emacsvox-xslt
+                       (equal 0 (call-process
+                                 emacsvox-xslt nil (list (list :file stage) nil) nil
+                                 "--nonet" "--novalid" (emacsvox-xslt-get "rss2m3u.xsl") rss)))
+            (user-error "Could not convert the LibriVox feed"))
+          (with-temp-buffer
+            (insert-file-contents stage)
+            (unless (re-search-forward "[^[:space:]]" nil t)
+              (user-error "No playable tracks")))
+          (when-let* ((buffer (find-buffer-visiting target))
+                      ((buffer-modified-p buffer)))
+            (user-error "Playlist has unsaved edits"))
+          (when (and (file-exists-p target) (not (file-regular-p target)))
+            (user-error "Playlist is not a regular file"))
+          (rename-file stage target t)
+          (setq stage nil)
+          playlist)
+      (when stage (delete-file stage)))))
+
 (defun emacsvox-librivox-play (rss-url)
   "Play book stream"
   (interactive
    (list
     (ems--read-url)))
-  (let ((file  (make-temp-file "librivox" nil ".rss"))
-        (m3u-file nil))
-    (shell-command
-     (format "%s %s %s > %s"
-             emacsvox-curl g-curl-options rss-url file))
-    (setq m3u-file (emacsvox-librivox-get-m3u-name file))
-    (shell-command
-     (format "%s %s %s > \"%s\""
-             emacsvox-xslt (emacsvox-xslt-get "rss2m3u.xsl")
-             file m3u-file))
-    (emacsvox-m-player m3u-file 'playlist)))
+  (let ((file (make-temp-file "librivox" nil ".rss")))
+    (unwind-protect
+        (progn
+          (unless (and emacsvox-curl
+                       (equal 0 (apply #'call-process emacsvox-curl nil
+                                       (list (list :file file) nil) nil
+                                       (append (split-string-shell-command g-curl-options)
+                                               (list "--fail" "--" rss-url))))
+                       (> (file-attribute-size (file-attributes file)) 0))
+            (user-error "Could not download the LibriVox feed"))
+          (emacsvox-m-player (emacsvox-librivox--make-playlist file) 'playlist))
+      (delete-file file))))
 
 (provide 'emacsvox-librivox)
 
