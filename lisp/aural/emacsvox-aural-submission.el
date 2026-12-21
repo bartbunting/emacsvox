@@ -655,17 +655,19 @@ A help string or button action can contain its own protected text."
    ((emacsvox-aural--private-printed-value-p value) "hidden text")
    (t value)))
 
+(defun emacsvox-aural--format-error-text (data)
+  "Apply source masks to DATA before the error printer can drop them."
+  (let* ((arguments (mapcar #'emacsvox-aural--feedback-argument (cdr data)))
+         (text (error-message-string (cons (car data) arguments))))
+    (if (string-empty-p text) "Command failed" text)))
+
 (defun emacsvox-aural--feedback-error-text (data &optional hidden)
   "Return safe error text for DATA before displaying, logging or caching it.
 Use HIDDEN for errors that might quote unmarked fragments of private
 input.  Keep fixed messages such as quit and buffer boundaries."
   (if (and (cdr-safe data) (emacsvox-aural--protected-input-p))
       (or hidden "Error details hidden")
-    ;; Formatting can discard properties or print them as part of a value.
-    ;; Apply the source masks before passing strings to Emacs.
-    (let* ((arguments (mapcar #'emacsvox-aural--feedback-argument (cdr data)))
-           (text (error-message-string (cons (car data) arguments))))
-      (if (string-empty-p text) "Command failed" text))))
+    (emacsvox-aural--format-error-text data)))
 
 (cl-defun emacsvox-aural-submit
     (content

@@ -480,10 +480,10 @@
                      text)))))
 
 (ert-deftest emacsvox-command-error-hides-private-expansion-input ()
-  "Dabbrev errors quote the input even when they lose its text properties."
+  "A fold in the source leaves the error visible.  Passwords stay concealed."
   (require 'dabbrev)
   (require 'eww)
-  (dolist (kind '(password hidden marked plain))
+  (dolist (kind '(password hidden trailing marked plain))
     (with-temp-buffer
       (eww-form-text
        `(input ((type . ,(if (eq kind 'password) "password" "text"))
@@ -491,6 +491,8 @@
       (goto-char (+ (point-min) (length "MangoSample")))
       (when (eq kind 'hidden)
         (overlay-put (make-overlay (point-min) (point-max)) 'invisible t))
+      (when (eq kind 'trailing)
+        (overlay-put (make-overlay (point) (point-max)) 'invisible t))
       (when (eq kind 'marked)
         (overlay-put (make-overlay (point-min) (point-max)) 'secret t))
       (let ((dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
@@ -510,7 +512,7 @@
             (should-not (string-search "MangoSample" emacsvox-last-message))
           (should (equal display emacsvox-last-message)))
         (should (equal spoken (list display '(:events (operation-failed)))))
-        (if (memq kind '(plain marked))
+        (if (not (eq kind 'password))
             (should (string-search "MangoSample" display))
           (should (equal display "Command failed in hidden input")))))))
 
@@ -546,10 +548,56 @@
     (should-not (string-search "Blackberry" record))
     (should-not (string-search "Pear" record))))
 
+(ert-deftest emacsvox-command-error-replays-public-words-beside-a-mark ()
+  "Keep a verifiable marked span out of the replay, including at point."
+  (require 'emacsvox-test-speech)
+  (require 'dabbrev)
+  (with-temp-buffer
+    (insert "Blue" (propertize "Pear" 'secret t))
+    (let* ((dabbrev-check-all-buffers nil) (dabbrev-check-other-buffers nil)
+           (this-command 'dabbrev-expand) last-command
+           (emacsvox-last-message nil) (emacsvox-speak-messages nil)
+           (failure (should-error (call-interactively #'dabbrev-expand) :type 'user-error)))
+      (dolist (data (list failure '(search-failed "BluePear") '(quit "BluePear")
+                          (list 'user-error (concat "Pear in " (propertize "Jam" 'secret t)))
+                          (list 'user-error (concat "Pear in " (buffer-string)))
+                          (list 'user-error (concat "PEAR in " (buffer-string)))
+                          (list 'user-error (concat "Blue" (propertize "Pe" 'secret t) "ar"))))
+        (let ((out (emacsvox-test--command-output
+                    (lambda () (interactive) (emacsvox-error-handler data nil nil)))))
+          (emacsvox-test--check-live-only out "Pear")
+          (should-not (string-search "Pear" emacsvox-last-message))
+          (should-not (string-search "PEAR" (upcase (prin1-to-string (cdr out)))))
+          (should-not (string-search "Jam" (prin1-to-string (cdr out))))
+          (when (eq data failure)
+            (should (string-search "dynamic expansion" emacsvox-last-message))
+            (should (string-search "Blue" emacsvox-last-message))))))))
+
+(ert-deftest emacsvox-command-errors-beside-a-fold-keep-their-detail ()
+  "Display the error even when the next newline begins a fold."
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (insert "Heading")
+    (save-excursion (insert "\nBody\n"))
+    (overlay-put (make-overlay (point) (point-max)) 'invisible t)
+    (let ((emacsvox-last-message nil) (emacsvox-speak-messages nil))
+      (dolist (data '((user-error "No tags here")
+                      (file-missing "Cannot open" "Peaches")
+                      (quit "1 scheduled")))
+        (let ((text (if (eq (car data) 'quit) "Quit, 1 scheduled"
+                      (error-message-string data))))
+          (emacsvox-test--command-output
+           (lambda () (interactive) (emacsvox-error-handler data nil nil)))
+          (should (equal text emacsvox-last-message))
+          (when (display-graphic-p) (should (equal text (current-message))))))
+      (should (invisible-p (point)))
+      (should (equal (emacsvox-aural--feedback-error-text '(error "Other"))
+                     "Error details hidden")))))
+
 (ert-deftest emacsvox-command-errors-keep-safe-details ()
   "Fixed errors remain useful and copied error text respects its own masks."
   (with-temp-buffer
-    (insert (propertize "a" 'secret ?a))
+    (insert (propertize "a" 'eww-form '(:type "password")))
     (dolist (data '((quit) (end-of-buffer) (beginning-of-buffer)))
       (should (equal (emacsvox--command-error-text data)
                      (error-message-string data))))

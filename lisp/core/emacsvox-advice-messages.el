@@ -441,34 +441,56 @@ from records if the printer changed the marked text."
           (emacsvox--mark-printed-value (point-min) (point-max) value)))
       (buffer-string))))
 
-(defun emacsvox--command-error-text (data)
-  "Keep visible command error DATA readable and mark it for redaction."
-  ;; A quit can include a progress report.  Read it as text, without
-  ;; making the punctuation reader announce Lisp string delimiters.
-  (when (and (stringp (cadr data)) (null (cddr data))
-             (memq 'quit (get (car data) 'error-conditions))
-             (not (emacsvox-aural--protected-input-p)))
-    (setq data (list 'user-error
-                     (concat (error-message-string (list (car data))) ", " (cadr data)))))
+(defun emacsvox--format-command-error (data)
+  "Read the visible details of DATA using the string’s own marks."
   (let ((detail (cadr data)))
     (cond
-     ((and (cdr data)
-           (let ((emacsvox-aural--concealment-check t))
-             (emacsvox-aural--protected-input-p)))
-      "Command failed in hidden input")
-     ((and (memq (car data) '(user-error error))
-           (stringp detail) (null (cddr data)))
-      (let ((text (emacsvox-aural--replay-copy detail t)))
-        (cond
-         ((string-empty-p text) "Command failed")
-         ;; Expansion can quote the input without its properties.
-         ((emacsvox-aural--masked-input-p)
-          (propertize text 'emacsvox-aural--password-source 'hidden))
-         (t text))))
+     ;; A quit can include a progress report.  Avoid reading quotation
+     ;; marks around the report as part of the error.
+     ((and (stringp detail) (null (cddr data))
+           (memq 'quit (get (car data) 'error-conditions)))
+      (concat (error-message-string (list (car data))) ", "
+              (emacsvox-aural--replay-copy detail t)))
+     ((and (memq (car data) '(user-error error)) (stringp detail) (null (cddr data)))
+      (emacsvox-aural--replay-copy detail t))
      ((and (cl-some #'emacsvox-aural--marked-string-p (cdr data))
            (not (emacsvox-aural--private-printed-value-p data nil t)))
       (emacsvox--marked-command-error data))
-     (t (emacsvox-aural--feedback-error-text data "Command failed in hidden input")))))
+     (t (emacsvox-aural--format-error-text data)))))
+
+(defun emacsvox--error-keeps-input-mark-p (text)
+  "Check that TEXT quotes the marked span at point once, fully marked.
+A mark on another word can survive when the input loses its mark.
+Limit the search in the source buffer to the length of the report."
+  (when (emacsvox-aural--marked-string-p text)
+    (let ((start (point)) (end (point)) (limit (length text)))
+      (while (and (<= (- end start) limit) (emacsvox-aural--marked-at-p (1- start)))
+        (cl-decf start))
+      (while (and (<= (- end start) limit) (emacsvox-aural--marked-at-p end))
+        (cl-incf end))
+      (when (< 0 (- end start) (1+ limit))
+        (let* ((word (buffer-substring-no-properties start end))
+               (pos (string-search word text))
+               (key (downcase word)) (folded (downcase text)))
+          (and pos (equal pos (string-search key folded))
+               (not (string-search key folded (1+ pos)))
+               (not (text-property-any
+                     pos (+ pos (length word)) 'emacsvox-aural--masked-password nil
+                     (emacsvox-aural--mask-passwords text)))))))))
+
+(defun emacsvox--command-error-text (data)
+  "Keep visible command error DATA readable and mark it for redaction."
+  (if (and (cdr data) (emacsvox-aural--concealed-input-p))
+      "Command failed in hidden input"
+    (let ((text (emacsvox--format-command-error data)))
+      (cond
+       ((string-empty-p text) "Command failed")
+       ;; An error can quote marked input after stripping its
+       ;; properties.  Redact the report if the span is uncertain.
+       ((and (cdr data) (emacsvox-aural--masked-input-p)
+             (not (emacsvox--error-keeps-input-mark-p text)))
+        (propertize text 'emacsvox-aural--password-source 'hidden))
+       (t text)))))
 
 (defvar-local emacsvox--last-navigation-boundary nil
   "Last buffer edge, motion, prefix, window, input count and time.")

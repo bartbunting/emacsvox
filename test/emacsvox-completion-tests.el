@@ -385,12 +385,11 @@
                 (emacsvox-error-handler failure nil cmd))
               (should (equal (cadr spoken) '(:events (operation-failed))))
               (should (equal (emacsvox-aural--replay-copy (car spoken)) emacsvox-last-message))
-              (when (memq kind '(plain secret overlay))
-                (should (string-search word (car spoken))))
+              (should (string-search word (car spoken)))
               (dolist (part '("No dynamic expansion" "xy" "Zed"))
                 (should (string-search part emacsvox-last-message)))
               (should (eq (and (string-search "Mango" emacsvox-last-message) t)
-                          (eq kind 'plain))))))))))
+                          (not (memq kind '(secret overlay))))))))))))
 
 (ert-deftest emacsvox-expansion-protects-typed-prefix-through-restoration ()
   "Cycling and restoring the word must preserve privacy and the actual edit."
@@ -960,6 +959,26 @@ Let that check detect a concealed field even under a temporary prefix."
                         (should (string-search (substring expected 2) wire)))
                     (should (string-search (substring expected 0 2) wire))))
                 (setq last-command command)))))))))
+
+(ert-deftest emacsvox-hippie-expand-refusal-beside-folds-and-marks ()
+  "A failed search names no private text and is audible beside a fold."
+  (dolist (kind '(fold mark password))
+    (with-temp-buffer
+      (insert "BluePear")
+      (save-excursion (insert "\nBody"))
+      (pcase kind
+        ('fold (overlay-put (make-overlay (point) (point-max)) 'invisible t))
+        ('mark (put-text-property (point-min) (point) 'secret t))
+        ('password (put-text-property (point-min) (point) 'eww-form '(:type "password"))))
+      (let ((hippie-expand-try-functions-list nil)
+            (this-command 'hippie-expand) last-command
+            (emacsvox-speak-messages nil) output)
+        (cl-letf (((symbol-function 'ding) #'ignore)
+                  ((symbol-function 'emacsvox-aural-submit)
+                   (lambda (text &rest _) (push text output))))
+          (call-interactively #'hippie-expand))
+        (should (equal output (unless (eq kind 'password) '("No expansion found"))))
+        (should (equal (buffer-string) "BluePear\nBody"))))))
 
 (ert-deftest emacsvox-hippie-expand-reports-matches-restoration-and-undo ()
   "Use Hippie Expand's actual bounds and keep its failure and undo distinct."

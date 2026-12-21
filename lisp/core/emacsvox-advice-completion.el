@@ -169,11 +169,10 @@ PComplete can return nil after inserting a partial match or a directory."
 
 (defun emacsvox-advice-completion--private-p (protected changed)
   "Check the original field PROTECTED and the result of a completion.
-When the input CHANGED, use the new text's own visibility for reading."
+A CHANGED range supplies its own visibility.  A refusal quotes no input."
   (or (and changed (emacsvox-speak--password-edit (1- (point)) (point)))
       protected
-      (if changed (emacsvox-aural--concealed-input-p)
-        (emacsvox-aural--protected-input-p))))
+      (emacsvox-aural--concealed-input-p)))
 
 (defun emacsvox-advice-completion--folded-p (text)
   "Return non-nil when the whole result TEXT is still folded."
@@ -222,7 +221,16 @@ When the input CHANGED, use the new text's own visibility for reading."
   "Keep masks and voices on the WORD Dabbrev quotes or restores.
 Dabbrev has already found the start, including any skipped punctuation."
   (save-match-data
-    (emacsvox-advice-completion--typed-text word (- (point) (length word)) (point))))
+    (let ((copy (emacsvox-advice-completion--typed-text
+                 word (- (point) (length word)) (point))))
+      ;; The quoted word appears in a separate message.  The original
+      ;; fold stays in the document, including during a failed search.
+      (unless (eq word copy)
+        (remove-list-of-text-properties
+         0 (length copy)
+         (list emacsvox-aural-source-invisible-property
+               emacsvox-aural--source-visibility-captured-property) copy))
+      copy)))
 
 (declare-function emacsvox--protect-yanked-range "emacsvox-advice-editing")
 (declare-function emacsvox--restore-inserted-masks "emacsvox-advice-editing")
