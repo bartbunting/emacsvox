@@ -22,10 +22,7 @@
   '(dictionary
     dictionary-select-dictionary
     dictionary-select-strategy
-    dictionary-search
-    dictionary-lookup-definition
-    dictionary-match-words
-    dictionary-previous)
+    dictionary-search)
   "Current Emacs 31 Dictionary targets using direct after advice.")
 
 (ert-deftest emacsvox-dictionary-advice-is-directly-registered ()
@@ -37,6 +34,9 @@
       (should (fboundp function))
       (should (advice-member-p function target))))
   (should (advice-member-p #'emacsvox--advice-dictionary-close-around 'dictionary-close))
+  (dolist (target '(dictionary-new-search dictionary-new-matching))
+    (should (advice-member-p #'emacsvox-dictionary--page target)))
+  (should (advice-member-p #'emacsvox-dictionary--back 'dictionary-restore-state))
   (should-not (fboundp 'dictionary-prev-link))
   (should-not (fboundp 'dictionary-next-link))
   (should
@@ -128,20 +128,100 @@
          (should (string-search name wire))
          (should (string-search "/button." wire)))))))
 
+(defconst emacsvox-test--dictionary-definition
+  '("150 1 definition follows" "151 \"Pear\" fruit \"Orchard\"" "See {Fruit}." "250 ok"))
+
+(defconst emacsvox-test--dictionary-matches
+  '("152 2 matches" "fruit \"Pears\"\nfruit \"Pear\""))
+
 (ert-deftest emacsvox-dictionary-search-feedback-is-target-aware ()
-  "Only the matching Dictionary search operation cues and speaks."
-  (let ((ems--interactive-fn-name 'dictionary-lookup-definition)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-speak-line)
-               (lambda () (push 'line events))))
-      (emacsvox--advice-dictionary-search-after "word")
-      (emacsvox--advice-dictionary-lookup-definition-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon search-hit) line)))))
+  "Report the completed search, keeping background calls silent."
+  (emacsvox-test--with-dictionary
+   (lambda (run)
+     (let ((dictionary-read-word-function (lambda (_) "Pear")))
+       (let ((wire (car (apply run #'dictionary-search
+                               "150 2 definitions" "151 \"Pear\" other \"Garden\"" "A fruit."
+                               (cdr emacsvox-test--dictionary-definition)))))
+         (should (string-search "Pear" wire))
+         (should (string-search "2 definitions" wire))
+         (should (string-search "/search-hit." wire))
+         (should-not (string-search "Searching" wire)))
+       (should-not (cadr (apply run (lambda () (interactive) (dictionary-search "Pear"))
+                                emacsvox-test--dictionary-definition)))
+       (let ((wire (car (apply run #'dictionary-search "552 no match"
+                               emacsvox-test--dictionary-matches))))
+         (should (string-search "Word not found" wire))
+         (should (string-search "2 suggestions" wire))
+         (should-not (string-search "/search-hit." wire)))
+       (let ((wire (car (apply run (lambda () (interactive)
+                                     (funcall-interactively #'dictionary-match-words "Pe"))
+                               emacsvox-test--dictionary-matches))))
+         (should (string-search "Pe" wire))
+         (should (string-search "2 matching words" wire))
+         (should (string-search "/search-hit." wire)))
+       (let ((wire (car (apply run #'dictionary-previous "552 no match"
+                               emacsvox-test--dictionary-matches))))
+         (should (string-search "2 suggestions" wire))
+         (should (string-search "/large-movement." wire)))
+       (should-error (funcall run #'dictionary-search "552 no match" "552 no match")
+                     :type 'user-error)))))
+
+(ert-deftest emacsvox-dictionary-links-and-back-read-the-destination ()
+  "Follow a suggestion, a definition link and the Back button."
+  (emacsvox-test--with-dictionary
+   (lambda (run)
+     (let ((dictionary-read-word-function (lambda (_) "Pees"))
+           (case-fold-search nil))
+       (apply run #'dictionary-search "552 no match" emacsvox-test--dictionary-matches)
+       (dolist (name '("Pears" "Fruit"))
+         (search-forward name)
+         (backward-char)
+         (let ((wire (car (apply run "RET" emacsvox-test--dictionary-definition))))
+           (should (string-search name wire))
+           (should (string-search "1 definition" wire))
+           (should (string-search "/search-hit." wire))
+           (should-not (string-search "/button." wire))))
+       (goto-char (point-min))
+       (search-forward "Back")
+       (let ((wire (car (apply run "RET" emacsvox-test--dictionary-definition))))
+         (should (string-search "Fruit" wire))
+         (should (string-search "/large-movement." wire))
+         (should-not (string-search "1 definition" wire)))))))
+
+(ert-deftest emacsvox-dictionary-custom-display-confirms-only-the-delivered-definition ()
+  "A custom display can leave point anywhere, including in the source."
+  (emacsvox-test--with-dictionary
+   (lambda (run)
+     (let* (shown
+            (dictionary-read-word-function (lambda (_) "Pear"))
+            (dictionary-display-definition-function
+             (lambda (word _ text) (setq shown (list word text))))
+            (wire (car (apply run #'dictionary-search
+                              (butlast emacsvox-test--dictionary-definition)))))
+       (should (equal shown '("Pear" "See {Fruit}.")))
+       (should (string-search "Pear" wire))
+       (should (string-search "1 definition" wire))
+       (should (string-search "/search-hit." wire))))))
+
+(ert-deftest emacsvox-dictionary-lookup-keeps-marked-words-private ()
+  "Read visible words in the result even if the source hid them."
+  (emacsvox-test--with-dictionary
+   (lambda (run)
+     (let ((inhibit-read-only t))
+       (erase-buffer)
+       (insert (propertize "Red" 'invisible t) (propertize "Pear" 'secret t) "  ")
+       (goto-char 3)
+       (should (get-text-property 3 'emacsvox-aural--password-source
+                                  (dictionary-search-default)))
+       (goto-char (point-max))
+       (let ((out (apply run #'dictionary-lookup-definition
+                         emacsvox-test--dictionary-definition)))
+         (should (string-search "Red" (car out)))
+         (should (string-search "1 definition" (car out)))
+         (should-not (string-search "Pear" (prin1-to-string out))))
+       (let ((wire (car (funcall run #'emacsvox-speak-line))))
+         (should (string-search "Red" wire))
+         (should-not (string-search "Pear" wire)))))))
 
 (ert-deftest emacsvox-dictionary-graphical-close-follows-the-restored-window ()
   "Read the restored draft after Dictionary's recursive close hook."

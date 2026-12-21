@@ -35,6 +35,8 @@
 (require 'emacsvox-preamble)
 (require 'dictionary)
 (require 'emacsvox-aural-submission)
+(require 'emacsvox-advice-editing)
+(require 'emacsvox-advice-input)
 
 (declare-function emacsvox-speak--destination "emacsvox-speak-status")
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
@@ -121,37 +123,108 @@
 (advice-add 'dictionary-set-dictionary :around #'emacsvox-dictionary--choose)
 (advice-add 'dictionary-set-strategy :around #'emacsvox-dictionary--choose)
 
-(defun emacsvox--advice-dictionary-search-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'dictionary-search)
-    (emacsvox-icon 'search-hit) (emacsvox-speak-line)))
+(defvar emacsvox-dictionary--reply nil
+  "Bind to t to collect the first result count for a Dictionary page.")
 
-(advice-add 'dictionary-search :after
-            #'emacsvox--advice-dictionary-search-after)
+(defun emacsvox-dictionary--collect (reply)
+  "Record the kind and count of the results in REPLY."
+  (when (eq emacsvox-dictionary--reply t)
+    (setq emacsvox-dictionary--reply (dictionary-reply-list reply))))
 
-(defun emacsvox--advice-dictionary-lookup-definition-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'dictionary-lookup-definition)
-    (emacsvox-icon 'search-hit) (emacsvox-speak-line)))
+(advice-add 'dictionary-display-search-result :before #'emacsvox-dictionary--collect)
+(advice-add 'dictionary-display-only-match-result :before #'emacsvox-dictionary--collect)
+(advice-add 'dictionary-display-match-result :before #'emacsvox-dictionary--collect)
 
-(advice-add 'dictionary-lookup-definition :after
-            #'emacsvox--advice-dictionary-lookup-definition-after)
+(defun emacsvox-dictionary--summary (word count kind &optional back)
+  "Report COUNT results of KIND for WORD, or return to them with BACK."
+  (let* ((suggested (eq kind 'suggestion))
+         (cue (cond (back 'large-movement) ((not suggested) 'search-hit)))
+         (label (pcase kind ('suggestion "suggestion") ('match "matching word")
+                       (_ "definition"))))
+    (emacsvox-aural-submit
+     (concat (if suggested "Word not found. " (concat word ", "))
+             count " " label (unless (equal count "1") "s"))
+     :module 'dictionary :occasion 'inspection :facts '(:events (operation-completed))
+     :compatibility-actions (when cue (list (emacsvox-aural-compatibility-icon cue))))))
 
-(defun emacsvox--advice-dictionary-match-words-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'dictionary-match-words)
-    (emacsvox-icon 'search-hit) (emacsvox-speak-line)))
+(defun emacsvox-dictionary--word-bounds (nearby)
+  "Find the word or symbol used by `current-word', optionally NEARBY."
+  (save-excursion
+    (when (and nearby (not (current-word t)))
+      (skip-syntax-backward "^w_" (line-beginning-position))
+      (when (bolp) (skip-syntax-forward "^w_" (line-end-position))))
+    (skip-syntax-backward "w_")
+    (let ((start (point)))
+      (skip-syntax-forward "w_")
+      (cons start (point)))))
 
-(advice-add 'dictionary-match-words :after
-            #'emacsvox--advice-dictionary-match-words-after)
+(defun emacsvox-dictionary--query (word &optional lookup)
+  "Keep explicit masks and voices on WORD from point or the region.
+LOOKUP always uses the word at point even when a region is active."
+  (save-match-data
+    (let ((bounds (cond
+                   ((and (not lookup) (use-region-p))
+                    (cons (region-beginning) (region-end)))
+                   ((or lookup (not (get-char-property (point) 'data)))
+                    (emacsvox-dictionary--word-bounds lookup)))))
+      (if (and bounds (equal word (buffer-substring-no-properties (car bounds) (cdr bounds))))
+          (let ((copy (emacsvox--plain-yank-choice
+                       (buffer-substring (car bounds) (cdr bounds)))))
+            (emacsvox--protect-default-copies word (list (car bounds)) copy)
+            copy)
+        word))))
 
-(defun emacsvox--advice-dictionary-previous-after (&rest _)
-  "speak."
-  (when (ems-interactive-p 'dictionary-previous)
-    (emacsvox-icon 'large-movement) (emacsvox-speak-line)))
+(advice-add 'dictionary-search-default :filter-return #'emacsvox-dictionary--query)
 
-(advice-add 'dictionary-previous :after
-            #'emacsvox--advice-dictionary-previous-after)
+(defun emacsvox-dictionary--page (original &rest args)
+  "Read the result once ORIGINAL has displayed the page requested by ARGS."
+  (let ((lookup (ems-interactive-p 'dictionary-lookup-definition)))
+    (if (not (or lookup (ems-interactive-p 'dictionary-search)
+                 (ems-interactive-p 'dictionary-match-words)
+                 (ems-interactive-p 'push-button)))
+        (apply original args)
+      (when lookup
+        (setq args (cons (cons (emacsvox-dictionary--query (caar args) t)
+                               (cdar args)) (cdr args))))
+      (let ((emacsvox-dictionary--reply t))
+        (prog1 (apply original args)
+          (emacsvox-dictionary--read-page))))))
+
+(defun emacsvox-dictionary--read-page (&optional back)
+  "Read the summary or the restored line when going BACK in history."
+  (when (derived-mode-p 'dictionary-mode)
+    (if (and (consp emacsvox-dictionary--reply)
+             (or (not back) (= (point) dictionary-marker)))
+        (emacsvox-dictionary--summary
+         (cadr dictionary-current-data) (cadr emacsvox-dictionary--reply)
+         (cond ((equal "150" (car emacsvox-dictionary--reply)) 'definition)
+               ((eq (car dictionary-current-data) 'dictionary-new-matching-internal) 'match)
+               (t 'suggestion))
+         back)
+      (when back
+        (let ((emacsvox-aural-submission-module 'dictionary))
+          (emacsvox-speak--present-physical-line
+           nil (list (emacsvox-aural-compatibility-icon 'large-movement))))))))
+
+(defun emacsvox-dictionary--back (original &rest args)
+  "Follow ORIGINAL with ARGS and report the position it actually restores."
+  (if (not (or (ems-interactive-p 'dictionary-previous)
+               (ems-interactive-p 'push-button)))
+      (apply original args)
+    (let ((emacsvox-dictionary--reply t))
+      (prog1 (apply original args)
+        (emacsvox-dictionary--read-page t)))))
+
+(defun emacsvox--advice-dictionary-search-after (word &rest _)
+  "Confirm the single definition delivered for WORD to a custom display."
+  (when (and dictionary-display-definition-function
+             (ems-interactive-p 'dictionary-search))
+    (emacsvox-dictionary--summary word "1" 'definition)))
+
+(advice-add 'dictionary-new-search :around #'emacsvox-dictionary--page)
+(advice-add 'dictionary-new-matching :around #'emacsvox-dictionary--page)
+(advice-add 'dictionary-restore-state :around #'emacsvox-dictionary--back)
+(advice-add 'dictionary-search :after #'emacsvox--advice-dictionary-search-after)
 
 (provide 'emacsvox-dictionary)
 
