@@ -7,6 +7,7 @@
 ;;; Code:
 
 (require 'ert)
+(require 'emacsvox-test-speech)
 (require 'rmail)
 (require 'rmailkwd)
 
@@ -26,16 +27,8 @@
     rmail-first-message
     rmail-first-unseen-message
     rmail-last-message
-    rmail-next-undeleted-message
-    rmail-next-message
-    rmail-previous-undeleted-message
-    rmail-previous-message
-    rmail-show-message
-    rmail-undelete-previous-message
-    rmail-delete-message
-    rmail-delete-forward
-    rmail-delete-backward)
-  "Current Emacs 31 Rmail targets using direct after advice.")
+    rmail-show-message)
+  "Rmail targets using direct after advice.")
 
 (defconst emacsvox-test--rmail-around-targets
   '(rmail-next-labeled-message
@@ -55,23 +48,88 @@
            (intern (format "emacsvox--advice-%s-around" target))))
       (should (fboundp target))
       (should (fboundp function))
-      (should (advice-member-p function target)))))
+      (should (advice-member-p function target))))
+  (dolist (target '(rmail-next-message rmail-previous-message
+                    rmail-next-undeleted-message rmail-previous-undeleted-message))
+    (should (advice-member-p #'emacsvox-rmail--step target)))
+  (dolist (target '(rmail-delete-message rmail-delete-forward rmail-delete-backward
+                    rmail-undelete-previous-message))
+    (should (advice-member-p #'emacsvox-rmail--flag target))))
 
-(ert-deftest emacsvox-rmail-feedback-is-target-aware ()
-  "Only the matching Rmail navigation command produces feedback."
-  (let ((ems--interactive-fn-name 'rmail-next-message)
-        (rmail-current-message 7)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-icon)
-               (lambda (icon) (push (list 'icon icon) events)))
-              ((symbol-function 'emacsvox-rmail-summarize-message)
-               (lambda (message) (push (list 'message message) events))))
-      (emacsvox--advice-rmail-previous-message-after)
-      (emacsvox--advice-rmail-next-message-after))
-    (should
-     (equal
-      (nreverse events)
-      '((icon select-object) (message 7))))))
+(ert-deftest emacsvox-rmail-steps-and-boundaries ()
+  "Read a position once, including repeated attempts at an edge."
+  (dolist (names '(("Apple" "Pear") nil))
+    (emacsvox-rmail-test--folder
+     names
+     (lambda ()
+       (when names (rmail-show-message 1))
+       (dolist (messages '(t nil))
+         (let ((emacsvox-speak-messages messages))
+           (dolist (test '((rmail-previous-message 1 "First message")
+                           (rmail-next-undeleted-message -1 "First message")
+                           (rmail-next-undeleted-message 1 "Pear")
+                           (rmail-next-undeleted-message 1 "Last message")
+                           (rmail-previous-message -1 "Last message")
+                           (rmail-previous-undeleted-message 1 "Apple")))
+             (pcase-let* ((`(,command ,prefix ,expected) test)
+                          (text (car (emacsvox-test--command-output command prefix))))
+               (should (string-search (if names expected "No messages") text))
+               (should-not (string-search "No following" text))
+               (should-not (string-search "No previous" text))
+               (should (equal (and (string-search "select-object" text) t)
+                              (and names (member expected '("Pear" "Apple")) t)))))))))))
+
+(ert-deftest emacsvox-rmail-flags-the-affected-message ()
+  "Flag the old message, read its destination and keep label review separate."
+  (emacsvox-rmail-test--folder
+   '("Apple" "Pear" "Rose")
+   (lambda ()
+     (rmail-show-message 1)
+     (let* ((labels #'emacsvox-rmail-speak-current-message-labels)
+            (out (car (emacsvox-test--command-output #'rmail-delete-forward))))
+       (should (string-search "mark-object" out))
+       (should (< (string-search "Flagged for deletion Apple" out)
+                  (string-search "Pear" out)))
+       (should (rmail-message-deleted-p 1))
+       (should (= 2 rmail-current-message))
+       (should (string-search "No labels" (car (emacsvox-test--command-output labels))))
+       (rmail-show-message 1)
+       (let ((text (car (emacsvox-test--command-output labels))))
+         (should (string-search "deleted" text))
+         (should-not (string-search "1/3" text)))
+       (rmail-show-message 2)
+       (let ((text (car (emacsvox-test--command-output #'rmail-undelete-previous-message))))
+         (should (string-search "deselect-object" text))
+         (should (string-search "Restored" text))
+         (should (string-search "Apple" text))
+         (should-not (rmail-message-deleted-p 1)))
+       (rmail-show-message 3)
+       (let ((text (car (emacsvox-test--command-output #'rmail-delete-backward))))
+         (should (< (string-search "Flagged for deletion Rose" text)
+                    (string-search "Pear" text))))))))
+
+(ert-deftest emacsvox-rmail-counts-only-actual-flag-changes ()
+  "Repeated visits to the final message never inflate the count."
+  (emacsvox-rmail-test--folder
+   '("Apple" "Pear" "Rose")
+   (lambda ()
+     (rmail-show-message 1)
+     (let ((text (car (emacsvox-test--command-output #'rmail-delete-forward 5))))
+       (should (string-search "3 messages flagged for deletion" text))
+       (should (= 1 (1- (length (split-string text "mark-object")))))
+       (should (= 3 rmail-current-message)))
+     (let ((text (car (emacsvox-test--command-output #'rmail-delete-forward))))
+       (should-not (string-search "mark-object" text))
+       (should (string-search "Last message" text)))
+     (let ((text (car (emacsvox-test--command-output #'rmail-undelete-previous-message 2))))
+       (should (string-search "2 messages restored" text))
+       (should (string-search "Pear" text))
+       (should (= 2 rmail-current-message)))
+     (let ((err (should-error
+                 (emacsvox-test--command-output #'rmail-undelete-previous-message 2))))
+       (should (equal (error-message-string err)
+                      "No previous deleted message, 1 restored"))
+       (should-not (rmail-message-deleted-p 1))))))
 
 (ert-deftest emacsvox-rmail-labeled-move-calls-original-once ()
   "A labeled-message move preserves its result and reports one move."
@@ -141,6 +199,94 @@
          1 "work"))))
     (should (= calls 1))
     (should-not events)))
+
+(defun emacsvox-rmail-test--folder (names function)
+  "Call FUNCTION in a disposable Rmail file with messages for NAMES."
+  (let* ((file (make-temp-file "rmail-test" nil ".mbox"))
+         ;; An explicit secondary folder never fetches incoming mail.
+         (rmail-file-name (concat file ".other"))
+         (rmail-primary-inbox-list nil)
+         (rmail-display-summary nil)
+         (emacsvox-speak-messages nil))
+    (unwind-protect
+        (save-window-excursion
+          (with-temp-file file
+            (dolist (name names)
+              (insert "From editor@example.invalid Mon Dec 21 14:00:00 2026\n"
+                      "Date: Mon, 21 Dec 2026 14:00:00 +0000\n"
+                      "From: " name " <editor@example.invalid>\n"
+                      "To: team@example.invalid\n"
+                      "Subject: =?UTF-8?Q?" name "_t=C3=A9st?= Fruit\n"
+                      "  with Apricot\n"
+                      "X-Test: Stored only\n"
+                      "Message-ID: <" name "@example.invalid>\n\n"
+                      "From: Body text\n\n")))
+          (rmail file)
+          (funcall function))
+      (when-let* ((folder (find-buffer-visiting file)))
+        (with-current-buffer folder
+          (set-buffer-modified-p nil)
+          (kill-buffer folder)))
+      (delete-file file))))
+
+(ert-deftest emacsvox-rmail-reads-the-displayed-message ()
+  "Use decoded headers, count the displayed lines and leave the folder alone."
+  (emacsvox-rmail-test--folder
+   '("Apple" "Pear" "Rose")
+   (lambda ()
+     (rmail-show-message 1)
+     (let* ((out (emacsvox-test--command-output #'rmail-next-undeleted-message))
+            (text (car out)))
+       (should (= rmail-current-message 2))
+       (should (string-search "Pear" text))
+       (should (string-search "team" text))
+       (should (string-search "Apricot" text))
+       (should-not (string-search "UTF-8" text))
+       (should-not (string-search "Body text" text))
+       (should (string-search (format "%d lines" (count-lines (point-min) (point-max))) text)))
+     (let ((here (point)) (end (point-max)) (mode-line mode-line-process))
+       (should (string-search "Apple" (emacsvox-rmail--summary 1)))
+       (should (equal mode-line mode-line-process))
+       (should (= here (point)))
+       (should (= end (point-max)))
+       (should (= rmail-current-message 2))))))
+
+(ert-deftest emacsvox-rmail-keeps-the-visible-subject-and-its-speech-marks ()
+  (emacsvox-rmail-test--folder
+   '("Pear")
+   (lambda ()
+     (let ((voice-lock-mode t) (inhibit-read-only t))
+       (goto-char (point-min))
+       (search-forward "Fruit")
+       (put-text-property (- (point) 5) (point) 'secret t)
+       (search-forward "Apricot")
+       (put-text-property (- (point) 7) (point) 'personality 'inaudible)
+       (let ((out (emacsvox-test--command-output #'emacsvox-rmail-summarize-current-message)))
+         (emacsvox-test--check-live-only out "Fruit")
+         (should-not (string-search "Apricot" (car out)))
+         (let ((flag (emacsvox-test--command-output #'rmail-delete-message)))
+           (emacsvox-test--check-live-only flag "Fruit")
+           (should-not (string-search "Apricot" (car flag)))))))))
+
+(ert-deftest emacsvox-rmail-exit-reads-the-buffer-and-its-header ()
+  (skip-unless (display-graphic-p))
+  (dolist (command '(rmail-bury rmail-quit))
+    (let ((draft (generate-new-buffer "Rmail draft")))
+      (unwind-protect
+          (save-window-excursion
+            (switch-to-buffer draft)
+            (setq-local header-line-format
+                        (concat "Review " (propertize "Oranges" 'secret t)))
+            (emacsvox-rmail-test--folder
+             '("Pear")
+             (lambda ()
+               (let* ((out (emacsvox-test--command-output command))
+                      (wire (car out)))
+                 (should (eq draft (current-buffer)))
+                 (should (string-search (buffer-name draft) wire))
+                 (should (string-search "Review" wire))
+                 (emacsvox-test--check-live-only out "Oranges")))))
+        (kill-buffer draft)))))
 
 (provide 'emacsvox-rmail-tests)
 ;;; emacsvox-rmail-tests.el ends here
