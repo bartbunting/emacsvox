@@ -304,35 +304,12 @@ the status above the shell."
     result))
 
 (defun emacsvox-eat-test--pane (layout active neighbor &optional second)
-  "Draw ACTIVE and NEIGHBOR in LAYOUT and put the cursor after ACTIVE.
-SECOND selects the bottom or right region.  Each region has five rows.
-NEIGHBOR can be a list of rows or a label for the sample inactive pane."
-  (let* ((vertical (memq layout '(tmux-v screen-v)))
-         (gnu (memq layout '(screen-h screen-v)))
-         (width (if vertical 20 41))
-         (other (if (listp neighbor) neighbor
-                  (list (concat "INACTIVE " neighbor) "more text" "remote$ " "" ":")))
-         (top (if second other active))
-         (bottom (if second active other))
-         (bar (if gnu "\e[7m \e[m" "│"))
-         (caption (lambda (title) (concat "\e[7m" (format "%-41s" title) "\e[m")))
-         (rows
-          (if vertical
-              (cl-loop for i below 5
-                       collect (concat (format "%-20s" (or (nth i top) "")) bar
-                                       (or (nth i bottom) "")))
-            (append (seq-take (append top (make-list 5 "")) 5)
-                    (list (if gnu (funcall caption "   0 shell") (make-string 41 ?─)))
-                    (seq-take (append bottom (make-list 5 "")) 5))))
-         (status (funcall caption
-                          (cond ((not gnu) "[0] 0:bash*")
-                                (vertical "   0 shell              1 shell")
-                                (t "   1 shell")))))
-    (concat (cl-loop for line in (append rows (list status))
-                     for n from 1 concat (format "\e[%d;1H\e[2K%s" n line))
-            (format "\e[%d;%dH" (+ (length active) (if (and second (not vertical)) 6 0))
-                    (+ 1 (string-width (car (last active)))
-                       (if (and second vertical) (1+ width) 0))))))
+  "Draw ACTIVE in LAYOUT with NEIGHBOR given as rows or a label.
+SECOND selects the bottom or right region."
+  (emacsvox-terminal-test--pane
+   layout active (if (listp neighbor) neighbor
+                   (list (concat "INACTIVE " neighbor) "more text" "remote$ " "" ":"))
+   second))
 
 (defun emacsvox-eat-test--gnu-message (message)
   "Overlay MESSAGE on the old caption, including Screen's two-space gap."

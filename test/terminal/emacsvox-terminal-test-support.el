@@ -5,12 +5,40 @@
 ;;; Commentary:
 
 ;; Each emulator supplies its own live buffer, renderer and input path.
-;; Only the reader clock and the expected speech and keys are shared.
+;; Share the reader clock, sample displays, expected speech and keys.
 
 ;;; Code:
 
 (require 'cl-lib)
 (require 'ert)
+
+(defun emacsvox-terminal-test--pane (layout active other &optional second)
+  "Draw row lists ACTIVE and OTHER in LAYOUT with the cursor after ACTIVE.
+SECOND selects the bottom or right region.  Each region has five rows."
+  (let* ((vertical (memq layout '(tmux-v screen-v)))
+         (gnu (memq layout '(screen-h screen-v)))
+         (width (if vertical 20 41))
+         (top (if second other active))
+         (bottom (if second active other))
+         (bar (if gnu "\e[7m \e[m" "│"))
+         (caption (lambda (title) (concat "\e[7m" (format "%-41s" title) "\e[m")))
+         (rows
+          (if vertical
+              (cl-loop for i below 5
+                       collect (concat (format "%-20s" (or (nth i top) "")) bar
+                                       (or (nth i bottom) "")))
+            (append (seq-take (append top (make-list 5 "")) 5)
+                    (list (if gnu (funcall caption "   0 shell") (make-string 41 ?─)))
+                    (seq-take (append bottom (make-list 5 "")) 5))))
+         (status (funcall caption
+                          (cond ((not gnu) "[0] 0:bash*")
+                                (vertical "   0 shell              1 shell")
+                                (t "   1 shell")))))
+    (concat (cl-loop for line in (append rows (list status))
+                     for n from 1 concat (format "\e[%d;1H\e[2K%s" n line))
+            (format "\e[%d;%dH" (+ (length active) (if (and second (not vertical)) 6 0))
+                    (+ 1 (string-width (car (last active)))
+                       (if (and second vertical) (1+ width) 0))))))
 
 (defun emacsvox-terminal-test--check-exits (launch)
   "Run short commands with LAUNCH in one selected terminal.

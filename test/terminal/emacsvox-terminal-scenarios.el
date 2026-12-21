@@ -121,6 +121,39 @@ Use LAYOUTS to check a subset of the displays."
            '(:sent "\r")))
    '(tmux screen)))
 
+(defun emacsvox-terminal-test--results-nested-exchange (replay)
+  "Use REPLAY to distinguish a swap from repeated output in a nested split."
+  (dolist (layout '(tmux-h tmux-v screen-h screen-v))
+    (ert-info ((symbol-name layout))
+      (let* ((height (if (memq layout '(tmux-v screen-v)) 7 13))
+             (outer (if (memq layout '(tmux-h tmux-v))
+                        (format "\e[7m%-41s\e[m" "0 outer")
+                      "[outer] 0:work*"))
+             (other '("other$ "))
+             (first '("host$ job" "alpha" "host$ "))
+             (second '("host$ job" "bravo" "host$ "))
+             (check (lambda (text)
+                      (should (equal (list (list text))
+                                     (mapcar (lambda (v) (plist-get v :rows))
+                                             (emacsvox-terminal--result-views)))))))
+        (funcall
+         replay 41 height
+         (list (concat (format "\e[?1049h\e[%d;1H%s" height outer)
+                       (emacsvox-terminal-test--pane layout '("host$ job") other))
+               '(:wait 100) '(:key 13) (emacsvox-terminal-test--pane layout first other) '(:wait 120)
+               ;; The first shell moves to a previously unused position.
+               (emacsvox-terminal-test--pane layout first other t) '(:wait 100)
+               (lambda () (funcall check "alpha"))
+               (emacsvox-terminal-test--pane layout '("host$ job") first t) '(:wait 100) '(:key 13)
+               (emacsvox-terminal-test--pane layout second first t) '(:wait 100)
+               (lambda () (funcall check "bravo"))
+               ;; Both positions now show the same rows.
+               (emacsvox-terminal-test--pane layout first first t) '(:wait 100)
+               (lambda () (should-not (emacsvox-terminal--result-views)))
+               (emacsvox-terminal-test--pane layout first second t) '(:wait 100)
+               (lambda () (funcall check "alpha"))
+               '(:sent "\r\r")))))))
+
 (defun emacsvox-terminal-test--results-no-newline (replay)
   "Keep the next reply separate after a result with no final line break."
   (emacsvox-terminal-test--command
@@ -756,6 +789,7 @@ Repainting a question must neither repeat the cue nor answer it."
       emacsvox-terminal-test--results
       emacsvox-terminal-test--results-after-gap
       emacsvox-terminal-test--results-mixed
+      emacsvox-terminal-test--results-nested-exchange
       emacsvox-terminal-test--results-no-newline
       emacsvox-terminal-test--results-protected
       emacsvox-terminal-test--results-while-paused

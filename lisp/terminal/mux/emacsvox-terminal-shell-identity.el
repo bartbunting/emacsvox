@@ -98,13 +98,19 @@ needs at least two completed rows and agreement on every shared row."
              (and (cdr prior) (cdr trail)
                   (cl-loop for a in prior for b in trail always (equal a b)))))))
 
-(defun emacsvox-terminal--previous-pane (outer place)
-  "Return the former pane at PLACE if still visible in OUTER.
+(defun emacsvox-terminal--shell-container (screen outer address)
+  "Return the multiplexer display enclosing SCREEN at ADDRESS in OUTER.
+Sibling panes use coordinates relative to the innermost window.
+Verify the enclosing windows before looking for a previous location."
+  (if (not (cdr address)) (or outer screen)
+    (when-let* ((path (emacsvox-terminal--window-locations screen outer))
+                ((length= path (length address))))
+      (emacsvox-terminal--mux-inside outer (butlast path)))))
+
+(defun emacsvox-terminal--previous-pane (outer pane)
+  "Return the former PANE if still visible in its local display OUTER.
 Verify the bounds against current dividers or numbered captions."
-  (when-let* ((outer)
-              ((not (cdr place)))
-              (pane (car place))
-              (area (emacsvox-terminal--application-area outer))
+  (when-let* ((area (emacsvox-terminal--application-area outer))
               (window (list (plist-get area :top) 0 (plist-get area :bottom)
                             (car (plist-get outer :size))))
               (layer (catch 'uncertain
@@ -128,10 +134,10 @@ The other pane can disprove a move.  Its rows never enter a result."
                        (prog1 (and (equal row (car trail)) (equal last (cadr trail)))
                          (setq last row))))))
 
-(defun emacsvox-terminal--shell-relocated-p (shell address outer known)
-  "Does SHELL have evidence of moving to ADDRESS in OUTER?
+(defun emacsvox-terminal--shell-relocated-p (shell address screen outer known)
+  "Does SCREEN inside OUTER show SHELL moving to ADDRESS?
 A numbered Screen window can exchange positions with a KNOWN window.
-A tmux pane can change its bounds, or displace an unrelated neighbor."
+A tmux pane can change its bounds or displace an unrelated neighbour."
   (let* ((place (emacsvox-terminal--shell-id-address shell))
          (a (car (last place))) (b (car (last address))))
     (cond
@@ -141,9 +147,11 @@ A tmux pane can change its bounds, or displace an unrelated neighbor."
            (or (not (consp (car a))) (not (consp (car b)))
                (and (< (max (nth 1 a) (nth 1 b)) (min (nth 3 a) (nth 3 b)))
                     (< (max (nth 2 a) (nth 2 b)) (min (nth 4 a) (nth 4 b)))))) t)
-     (t (if-let* ((previous (emacsvox-terminal--previous-pane outer place)))
-            (not (emacsvox-terminal--pane-shows-reply-p previous (emacsvox-terminal--shell-id-trail shell)))
-          known)))))
+     (t (when-let* ((display (emacsvox-terminal--shell-container screen outer address)))
+          (if-let* ((previous (emacsvox-terminal--previous-pane display a)))
+              (not (emacsvox-terminal--pane-shows-reply-p
+                    previous (emacsvox-terminal--shell-id-trail shell)))
+            known))))))
 
 (defun emacsvox-terminal--identify-shell (address screen outer locations current)
   "Find the unique owner of SCREEN at ADDRESS within OUTER.
@@ -168,9 +176,10 @@ clear.  Never merge histories on the strength of position alone."
             (when (and same (eq shell current)) (throw 'identified shell))
             (when match (throw 'identified nil))
             (setq match shell))))
-      ;; A previously unseen neighbor can run exactly the same command.
+      ;; A previously unseen neighbour can run exactly the same command.
       ;; Follow a layout change or an exchange between known locations.
-      (and match (emacsvox-terminal--shell-relocated-p match address outer (assoc address locations))
+      (and match
+           (emacsvox-terminal--shell-relocated-p match address screen outer (assoc address locations))
            match))))
 
 (provide 'emacsvox-terminal-shell-identity)
