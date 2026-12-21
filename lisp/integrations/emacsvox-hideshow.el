@@ -42,22 +42,11 @@
 (defvar emacsvox--quiet-progress-text nil)
 (declare-function emacsvox-speak--echo-result "emacsvox-speak-status")
 
+(declare-function emacsvox-speak--folded-ranges "emacsvox-speak")
+
 (defun emacsvox-hideshow--ranges ()
-  "Return the ranges folded by Hideshow within the accessible buffer.
-Merge nested folds so that replacing an overlay or folding text within
-a closed block does not count as a change."
-  (let (ranges merged)
-    (dolist (ov (overlays-in (point-min) (point-max)))
-      (when (and (overlay-get ov 'hs) (invisible-p (overlay-get ov 'invisible)))
-        (push (cons (max (point-min) (overlay-start ov))
-                    (min (point-max) (overlay-end ov)))
-              ranges)))
-    (dolist (range (sort ranges :key #'car :lessp #'<))
-      (when (< (car range) (cdr range))
-        (if (and merged (<= (car range) (cdar merged)))
-            (setcdr (car merged) (max (cdar merged) (cdr range)))
-          (push range merged))))
-    merged))
+  "Return accessible ranges folded by Hideshow."
+  (emacsvox-speak--folded-ranges (overlays-in (point-min) (point-max)) 'hs))
 
 (defun emacsvox-hideshow--apply (target original args)
   "Run ORIGINAL with ARGS, leaving TARGET's progress messages on screen."

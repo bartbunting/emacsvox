@@ -856,6 +856,26 @@ The character Emacs uses to draw the symbol is never part of the line."
      ((emacsvox-aural--private-printed-value-p display) (message "Hidden text"))
      (t (message "%S" display)))))
 
+(defun emacsvox-speak--folded-ranges (overlays &optional property)
+  "Return the accessible ranges folded by OVERLAYS in reverse order.
+When PROPERTY is set, consider only overlays carrying that property.
+Merge adjoining and nested ranges so a new overlay over text already
+folded by this command does not count as a change."
+  (let (ranges merged)
+    (dolist (ov overlays)
+      (when (and (eq (overlay-buffer ov) (current-buffer))
+                 (or (not property) (overlay-get ov property))
+                 (invisible-p (overlay-get ov 'invisible)))
+        (push (cons (max (point-min) (overlay-start ov))
+                    (min (point-max) (overlay-end ov)))
+              ranges)))
+    (dolist (range (sort ranges :key #'car :lessp #'<))
+      (when (< (car range) (cdr range))
+        (if (and merged (<= (car range) (cdar merged)))
+            (setcdr (car merged) (max (cdar merged) (cdr range)))
+          (push range merged))))
+    merged))
+
 (defun emacsvox-speak--visible-text-p (start end)
   "Return non-nil if START to END contains visible, nonblank text."
   (save-excursion

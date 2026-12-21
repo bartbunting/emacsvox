@@ -34,6 +34,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
 
 ;;;  Interactive Commands:
 
@@ -42,24 +43,62 @@
     hide-lines-matching hide-lines-not-matching)
   "Current hide-lines commands that receive native advice.")
 
+(defvar hide-lines-invisible-areas)
+(defvar emacsvox-hide-lines--active-buffer nil)
+(declare-function emacsvox-speak--folded-ranges "emacsvox-speak")
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
+
+(defun emacsvox-hide-lines--present (ranges)
+  "Read the line displayed at point with folded RANGES."
+  (let ((actions (list (emacsvox-aural-compatibility-icon 'button))))
+    (save-excursion
+      ;; Hide Lines leaves point inside the fold.  The cursor appears
+      ;; on the next visible line, which can be the end of the buffer.
+      (when-let* ((fold (seq-find
+                         (lambda (range)
+                           (and (<= (car range) (point)) (< (point) (cdr range))))
+                         ranges)))
+        (goto-char (cdr fold)))
+      (if (or tts-quiet
+              (and (eobp) (or (bolp) (invisible-p (1- (point))))))
+          (emacsvox-aural-submit-actions
+           :module 'hide-lines :occasion 'state-change
+           :compatibility-actions actions)
+        (emacsvox-aural-call-with-submission
+         #'emacsvox-speak--present-physical-line
+         :module 'hide-lines :occasion 'state-change
+         :delivery-policy 'replaceable :interruption-policy 'lane
+         :arguments (list nil actions))))))
+
+(defun emacsvox-hide-lines--change (target original args)
+  "Report one change by TARGET when ORIGINAL runs with ARGS.
+The prefix dispatcher calls the other commands interactively."
+  (if (or (eq (current-buffer) emacsvox-hide-lines--active-buffer)
+          (not (ems-interactive-p target)))
+      (apply original args)
+    (let ((emacsvox-hide-lines--active-buffer (current-buffer))
+          (before (emacsvox-speak--folded-ranges hide-lines-invisible-areas)))
+      (prog1 (apply original args)
+        (let ((after (emacsvox-speak--folded-ranges hide-lines-invisible-areas)))
+          (unless (equal before after)
+            (emacsvox-hide-lines--present after)))))))
+
 (dolist (target emacsvox-hide-lines--advice-targets)
   (let ((advice-function
-         (intern (format "emacsvox--advice-%s-after" target))))
+         (intern (format "emacsvox--advice-%s-around" target))))
     (eval
-     `(defun ,advice-function (&rest _)
-        ,(format "Provide speech feedback after `%s'." target)
-        (when (ems-interactive-p ',target)
-          (emacsvox-speak-line)
-          (emacsvox-icon 'button))))))
+     `(defun ,advice-function (original &rest args)
+        ,(format "Report a visibility change by `%s'." target)
+        (emacsvox-hide-lines--change ',target original args)))))
 
 (defun emacsvox-hide-lines--install-advice ()
   "Install native advice after hide-lines loads."
   (dolist (target emacsvox-hide-lines--advice-targets)
     (let ((function
-           (intern (format "emacsvox--advice-%s-after" target))))
+           (intern (format "emacsvox--advice-%s-around" target))))
       (when (and (fboundp target)
                  (not (advice-member-p function target)))
-        (advice-add target :after function '((name . emacsvox)))))))
+        (advice-add target :around function '((name . emacsvox)))))))
 
 (with-eval-after-load 'hide-lines
   (emacsvox-hide-lines--install-advice))
