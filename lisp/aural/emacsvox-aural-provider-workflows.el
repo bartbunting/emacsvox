@@ -1922,6 +1922,24 @@
                                   'read-only)))))
     (append '(:role buffer-entry) (when states (list :states states)))))
 
+(defun emacsvox-aural--buffer-mark-label (action buffers destination)
+  "Describe ACTION on changed BUFFERS before reading DESTINATION.
+When the one affected buffer is also the destination, let its row
+supply the name.  Keep the change separate from the new row's state."
+  (when buffers
+    (let ((target (and (null (cdr buffers)) (car buffers))))
+      (propertize
+       (concat (pcase action
+                 ('save "Marked for saving") ('delete "Marked for deletion")
+                 ('unmark "Unmarked") (_ "Marked"))
+               (cond ((not target) (format " %d buffers" (length buffers)))
+                     ((eq target destination) "")
+                     (t (concat " " (emacsvox-aural--feedback-buffer-name target)))))
+       'emacsvox-aural-object 'buffer-mark
+       'emacsvox-aural-occasion 'state-change
+       'emacsvox-aural-facts (if target (emacsvox-aural--buffer-entry-facts target)
+                              '(:role buffer-entry))))))
+
 (defun emacsvox-aural-register-workflow-provider ()
   "Register the shared cross-module workflow semantic vocabulary."
   (dolist (definition emacsvox-aural-workflow-semantics)

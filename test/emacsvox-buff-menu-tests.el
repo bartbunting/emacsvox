@@ -18,14 +18,7 @@
 
 (defconst emacsvox-test--buff-menu-after-targets
   '(Buffer-menu-bury
-    Buffer-menu-delete-backwards
-    Buffer-menu-delete
-    Buffer-menu-mark
-    Buffer-menu-save
     Buffer-menu-select
-    Buffer-menu-unmark
-    Buffer-menu-backup-unmark
-    Buffer-menu-execute
     Buffer-menu-toggle-read-only
     Buffer-menu-not-modified
     Buffer-menu-1-window
@@ -42,6 +35,11 @@
       (should (fboundp target))
       (should (fboundp function))
       (should (advice-member-p function target))))
+  (dolist (command '(Buffer-menu-delete-backwards Buffer-menu-delete Buffer-menu-mark
+                     Buffer-menu-save Buffer-menu-unmark Buffer-menu-backup-unmark
+                     Buffer-menu-unmark-all Buffer-menu-unmark-all-buffers))
+    (should (advice-member-p #'emacsvox-buff-menu--mark command)))
+  (should (advice-member-p #'emacsvox-buff-menu--execute 'Buffer-menu-execute))
   (dolist (command '(buffer-menu buffer-menu-other-window))
     (should (advice-member-p #'emacsvox-buff-menu--display command)))
   (should
@@ -109,6 +107,108 @@
       (when (buffer-live-p menu) (kill-buffer menu))
       (kill-buffer target))))
 
+(ert-deftest emacsvox-buff-menu-graphical-marked-buffer-and-destination ()
+  "Distinguish changed marks from the new row and count each buffer once."
+  (skip-unless (display-graphic-p))
+  (let ((first (generate-new-buffer "Test Oranges.md"))
+        (second (generate-new-buffer "Test Pears"))
+        (emacsvox-speak-messages nil) menu)
+    (unwind-protect
+        (save-window-excursion
+          (with-current-buffer first
+            (setq-local header-line-format (list (propertize "Oranges" 'secret t))))
+          (switch-to-buffer (setq menu (list-buffers-noselect nil (list first second))))
+          (Buffer-menu-beginning)
+          (let* ((out (emacsvox-test--command-output 'Buffer-menu-save))
+                 (wire (car out)))
+            (should (string-search "/mark-object." wire))
+            (should-not (string-search "/save-object." wire))
+            (should (< (string-search "Marked for saving Test" wire)
+                       (string-search "Test Pears" wire)))
+            (should (eq second (Buffer-menu-buffer)))
+            (dolist (text (list wire (nth 2 out) (nth 3 out)))
+              (should-not (string-search "Oranges" text))))
+          (Buffer-menu-beginning)
+          (let ((wire (car (emacsvox-test--command-output 'Buffer-menu-save))))
+            (should (string-search "Test Pears" wire))
+            (should-not (string-search "/mark-object." wire))
+            (should-not (string-search "Marked" wire)))
+          (Buffer-menu-beginning)
+          (let ((wire (car (emacsvox-test--command-output 'Buffer-menu-delete 2))))
+            (should (string-search "Marked for deletion 2 buffers" wire))
+            (should (string-search "Last buffer" wire))
+            (should-not (string-search "/delete-object." wire))
+            (should (= 2 (length (split-string wire "/mark-object\\.")))))
+          (let ((wire (car (emacsvox-test--command-output 'Buffer-menu-unmark-all))))
+            (should (string-search "Unmarked 2 buffers" wire))
+            (should (= 2 (length (split-string wire "/deselect-object\\.")))))
+          (should-not (nth 1 (emacsvox-test--command-output 'Buffer-menu-unmark-all)))
+          (Buffer-menu-beginning)
+          (emacsvox-test--command-output 'Buffer-menu-mark)
+          (let ((wire (car (emacsvox-test--command-output 'Buffer-menu-backup-unmark))))
+            (should (eq first (Buffer-menu-buffer)))
+            ;; On Emacs 30, backing up onto the first row leaves its mark.
+            (if (equal ">" (aref (tabulated-list-get-entry) 0))
+                (progn
+                  (should-not (string-search "Unmarked" wire))
+                  (should-not (string-search "/deselect-object." wire)))
+              (should (string-search "Unmarked" wire)))
+            (should (= 2 (length (split-string wire "Test ")))))
+          (forward-line)
+          (emacsvox-test--command-output 'Buffer-menu-mark)
+          (let ((wire (car (emacsvox-test--command-output 'Buffer-menu-backup-unmark))))
+            (should (eq second (Buffer-menu-buffer)))
+            (should (equal " " (aref (tabulated-list-get-entry) 0)))
+            (should (string-search "Unmarked" wire))
+            (should (= 2 (length (split-string wire "Test Pears"))))))
+      (dolist (buffer (list menu first second))
+        (when (buffer-live-p buffer) (kill-buffer buffer))))))
+
+(ert-deftest emacsvox-buff-menu-graphical-execute-counts-outcomes ()
+  "Only writes and actual closes count, even if a buffer refuses to close."
+  (skip-unless (display-graphic-p))
+  (let* ((path (make-temp-file "TestPine" nil ".txt"))
+         (target (find-file-noselect path))
+         (clean (generate-new-buffer "Test Lime"))
+         (refusal (generate-new-buffer "Test Pear"))
+         (closed (generate-new-buffer "Test Plum"))
+         (make-backup-files nil) (emacsvox-speak-messages nil) menu)
+    (unwind-protect
+        (save-window-excursion
+          (with-current-buffer target
+            (insert "Apples\n")
+            (add-hook 'after-save-hook (lambda () (insert "Unsaved\n")) nil t))
+          (with-current-buffer refusal
+            (add-hook 'kill-buffer-query-functions #'ignore nil t))
+          (switch-to-buffer
+           (setq menu (list-buffers-noselect nil (list clean target refusal closed))))
+          (Buffer-menu-beginning)
+          (Buffer-menu-save)
+          (Buffer-menu-save)
+          (Buffer-menu-delete 2)
+          (let ((wire (car (emacsvox-test--command-output 'Buffer-menu-execute))))
+            (should (string-search "1 saved" wire))
+            (should (string-search "1 closed" wire))
+            (should (string-search "1 still open" wire))
+            (should (string-search "/task-done." wire)))
+          (should (equal "Apples\n" (with-temp-buffer
+                                    (insert-file-contents path) (buffer-string))))
+          (should (buffer-modified-p target))
+          (should (buffer-live-p refusal))
+          (should-not (buffer-live-p closed))
+          (let ((wire (car (emacsvox-test--command-output 'Buffer-menu-execute))))
+            (should (string-search "0 saved" wire))
+            (should (string-search "0 closed" wire))
+            (should (string-search "1 still open" wire))
+            (should-not (string-search "/task-done." wire))))
+      (dolist (buffer (list menu clean refusal closed target))
+        (when (buffer-live-p buffer)
+          (with-current-buffer buffer
+            (remove-hook 'kill-buffer-query-functions #'ignore t)
+            (set-buffer-modified-p nil))
+          (kill-buffer buffer)))
+      (delete-file path))))
+
 (ert-deftest emacsvox-buff-menu-modified-feedback-uses-native-argument ()
   "Modified feedback reflects the native optional argument."
   (let ((ems--interactive-fn-name 'Buffer-menu-not-modified)
@@ -125,17 +225,10 @@
         (line unmodified-object after))))))
 
 (ert-deftest emacsvox-buff-menu-row-feedback-is-target-aware ()
-  "Only the matching Buffer Menu row command produces feedback."
-  (let ((ems--interactive-fn-name 'Buffer-menu-mark)
-        events)
-    (cl-letf (((symbol-function 'emacsvox-buff-menu--present-row)
-               (lambda (&rest args) (push (cons 'line args) events))))
-      (emacsvox--advice-Buffer-menu-delete-after)
-      (emacsvox--advice-Buffer-menu-mark-after))
-    (should
-     (equal
-      (nreverse events)
-      '((line mark-object))))))
+  "A programmatic mark keeps its return value and the active command."
+  (let ((ems--interactive-fn-name 'other-command))
+    (should (eq 'result (emacsvox-buff-menu--mark #'identity 'result)))
+    (should (eq ems--interactive-fn-name 'other-command))))
 
 (ert-deftest emacsvox-buff-menu-quit-feedback-is-mode-scoped ()
   "Interactive quit feedback is limited to Buffer Menu origins."

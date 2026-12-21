@@ -86,8 +86,8 @@
        (emacsvox-aural--feedback-buffer-name buffer) :module 'buff-menu :occasion 'inspection
        :facts (emacsvox-aural--buffer-entry-facts buffer)))))
 
-(defun emacsvox-buff-menu--present-row (&optional icon phase)
-  "Speak the target buffer's summary, with optional ICON in PHASE."
+(defun emacsvox-buff-menu--present-row (&optional icon phase label)
+  "Read optional LABEL and the target summary with ICON in PHASE."
   (when-let* ((buffer (Buffer-menu-buffer))
               (facts (emacsvox-aural--buffer-entry-facts buffer))
               (summary
@@ -102,7 +102,8 @@
                            (if file (format " visiting %s" file) "")
                            (buffer-size))))))
     (emacsvox-aural-submit
-     summary :module 'buff-menu :occasion 'navigation :facts facts
+     (if label (concat label ". " summary) summary)
+     :module 'buff-menu :occasion 'navigation :facts facts
      :compatibility-actions
      (append
       (when icon (list (emacsvox-aural-compatibility-icon icon phase)))
@@ -201,25 +202,105 @@
 
 ;;;   buffer manipulation commands 
 
-(dolist
-    (spec
-     '((Buffer-menu-bury select-object)
-       (Buffer-menu-delete-backwards delete-object)
-       (Buffer-menu-delete delete-object)
-       (Buffer-menu-mark mark-object)
-       (Buffer-menu-save save-object)
-       (Buffer-menu-unmark deselect-object)
-       (Buffer-menu-backup-unmark deselect-object)))
-  (eval
-   `(emacsvox-buff-menu--define-advice ,(car spec) :after
-      (emacsvox-buff-menu--present-row ',(cadr spec)))))
+(emacsvox-buff-menu--define-advice Buffer-menu-bury :after
+  (emacsvox-buff-menu--present-row 'select-object))
+
+(defun emacsvox-buff-menu--marks (entry)
+  "Read pending display, deletion and save marks from ENTRY."
+  (let ((flag (string-to-char (aref entry 0))))
+    (cons (and (memq flag (list Buffer-menu-marker-char Buffer-menu-del-char)) flag)
+          (equal (aref entry 2) "S"))))
+
+(defun emacsvox-buff-menu--mark (original &rest args)
+  "Report marks changed by ORIGINAL before reading the resulting row."
+  (let ((action
+         (cond ((ems-interactive-p 'Buffer-menu-save) 'save)
+               ((ems-interactive-p 'Buffer-menu-mark) 'mark)
+               ((or (ems-interactive-p 'Buffer-menu-delete)
+                    (ems-interactive-p 'Buffer-menu-delete-backwards)) 'delete)
+               ((or (ems-interactive-p 'Buffer-menu-unmark)
+                    (ems-interactive-p 'Buffer-menu-backup-unmark)
+                    (ems-interactive-p 'Buffer-menu-unmark-all)
+                    (ems-interactive-p 'Buffer-menu-unmark-all-buffers)) 'unmark))))
+    (if (not action) (apply original args)
+      ;; Tabulated List edits each column before updating its entry vector.
+      ;; Capture just the touched rows, once even when both flags change.
+      (let* ((source (current-buffer))
+             (start (pos-bol))
+             (entries (make-hash-table :test #'eq))
+             (observe
+              (lambda (beg end)
+                (when (and (eq (current-buffer) source) (< beg end))
+                  (when-let* ((entry (tabulated-list-get-entry beg))
+                              (buffer (tabulated-list-get-id beg)))
+                    (unless (gethash entry entries)
+                      (puthash entry (cons buffer (emacsvox-buff-menu--marks entry))
+                               entries))))))
+             (result (let ((before-change-functions
+                            (cons observe before-change-functions)))
+                       (apply original args)))
+             changed)
+        (maphash (lambda (entry old)
+                   (unless (equal (cdr old) (emacsvox-buff-menu--marks entry))
+                     (push (car old) changed)))
+                 entries)
+        (let* ((moved (/= start (pos-bol)))
+               (target (and moved (Buffer-menu-buffer)))
+               (label (emacsvox-aural--buffer-mark-label action changed target))
+               (icon (when changed (if (eq action 'unmark) 'deselect-object 'mark-object))))
+          (if target
+              (emacsvox-buff-menu--present-row icon nil label)
+            (when-let* ((text (string-join
+                               (delq nil (list label (and moved (emacsvox-buff-menu--boundary))))
+                               ". "))
+                        ((not (string-empty-p text))))
+              (emacsvox-buff-menu--notice text icon))))
+        result))))
+
+(dolist (command '(Buffer-menu-delete-backwards Buffer-menu-delete Buffer-menu-mark
+                   Buffer-menu-save Buffer-menu-unmark Buffer-menu-backup-unmark
+                   Buffer-menu-unmark-all Buffer-menu-unmark-all-buffers))
+  (advice-add command :around #'emacsvox-buff-menu--mark))
 
 (emacsvox-buff-menu--define-advice Buffer-menu-select :after
   (emacsvox-icon 'select-object)
   (emacsvox-speak-mode-line))
 
-(emacsvox-buff-menu--define-advice Buffer-menu-execute :after
-  (emacsvox-icon 'task-done))
+(defvar emacsvox--batch-save-observer)
+
+(defun emacsvox-buff-menu--execute (original &rest args)
+  "Count completed writes and closed buffers when ORIGINAL runs with ARGS."
+  (if (not (ems-interactive-p 'Buffer-menu-execute)) (apply original args)
+    (let* ((menu (current-buffer))
+           saves deletions saved
+           (emacsvox--batch-save-observer
+            (lambda ()
+              (when (memq (current-buffer) saves)
+                (cl-pushnew (current-buffer) saved)))))
+      ;; An entry can request both operations.  Save hooks can modify a
+      ;; buffer again and a query function can refuse a close.
+      (save-excursion
+        (Buffer-menu-beginning)
+        (while (not (eobp))
+          (when-let* ((target (Buffer-menu-buffer))
+                      (entry (tabulated-list-get-entry)))
+            (when (equal (aref entry 2) "S") (push target saves))
+            (when (and (eq (char-after) ?D) (not (eq target menu)))
+              (push target deletions)))
+          (forward-line)))
+      (prog1 (apply original args)
+        (let* ((open (cl-count-if #'buffer-live-p deletions))
+               (closed (- (length deletions) open))
+               (changed (or saved (> closed 0))))
+          (emacsvox-aural-submit
+           (concat (format "%d saved, %d closed" (length saved) closed)
+                   (when (> open 0) (format ", %d still open" open)))
+           :module 'buff-menu :occasion 'state-change
+           :facts (and changed '(:events (operation-completed)))
+           :compatibility-actions
+           (when changed (list (emacsvox-aural-compatibility-icon 'task-done)))))))))
+
+(advice-add 'Buffer-menu-execute :around #'emacsvox-buff-menu--execute)
 
 (emacsvox-buff-menu--define-advice Buffer-menu-toggle-read-only :after
   (emacsvox-list-buffers-speak-buffer-line))
