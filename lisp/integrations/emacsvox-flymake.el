@@ -34,6 +34,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
 (require 'flymake)
 
 ;;;  Map Faces:
@@ -46,31 +47,61 @@
 
 ;;;  Interactive Commands:
 
-(cl-loop
- for target in
- '(flymake-goto-diagnostic
-   flymake-goto-next-error
-   flymake-goto-prev-error)
- for function = (intern (format "emacsvox--advice-%s-after" target))
- do
- (eval
-  `(progn
-     (defun ,function (&rest _)
-       "Cue and speak after an interactive Flymake navigation command."
-       (when (ems-interactive-p ',target)
-         (emacsvox-icon 'large-movement)
-         (emacsvox-speak-line)))
-     (advice-add
-      ',target :after #',function '((name . emacsvox))))))
+(defvar emacsvox--message-presenter)
+(defvar emacsvox-last-message)
+(defvar ems--message-filter)
+(declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 
-(defun emacsvox--advice-flymake-proc-compile-after (&rest _)
-  "Cue completion after an interactive legacy Flymake compilation."
-  (when (ems-interactive-p 'flymake-proc-compile)
-    (emacsvox-icon 'task-done)))
+(defun emacsvox-flymake--present (diagnostic)
+  "Read DIAGNOSTIC and the destination line on the same speech connection."
+  (let ((cue (list (emacsvox-aural-compatibility-icon 'large-movement))))
+    ;; Keep the diagnostic even when the destination uses only a line tone.
+    (when diagnostic
+      (setq emacsvox-last-message (emacsvox-aural--replay-copy diagnostic))
+      (tts-with-punctuations 'all
+        (emacsvox-aural-submit
+         diagnostic :module 'flymake :occasion 'navigation
+         :compatibility-actions cue))
+      (setq cue nil))
+    (emacsvox-aural-call-with-submission
+     #'emacsvox-speak--present-physical-line
+     :arguments (list nil cue) :module 'flymake :occasion 'navigation
+     :facts '(:events (focus-entered))
+     :delivery-policy (when diagnostic 'ordered)
+     :interruption-policy (when diagnostic 'none))))
 
-(with-eval-after-load 'flymake-proc
-  (advice-add 'flymake-proc-compile :after
-              #'emacsvox--advice-flymake-proc-compile-after))
+(defun emacsvox-flymake--navigate (command original &rest arguments)
+  "Read the diagnostic displayed by COMMAND running ORIGINAL with ARGUMENTS."
+  (if (not (ems-interactive-p command))
+      (apply original arguments)
+    (let* ((outer (bound-and-true-p emacsvox--message-presenter))
+           diagnostic
+           (presenter
+            (lambda (args result)
+              (or (and outer (funcall outer args result))
+                  ;; The two source commands display the diagnostic overlay's
+                  ;; help text.  Keep unrelated messages on their usual path.
+                  (when (and (not (eq command 'flymake-goto-diagnostic))
+                             (equal (car args) "%s")
+                             (get-char-property (point) 'flymake-diagnostic)
+                             (stringp result))
+                    (when (and emacsvox-speak-messages (not inhibit-message)
+                               (not (and (bound-and-true-p ems--message-filter)
+                                         (string-match-p ems--message-filter result))))
+                      (let ((text (emacsvox-aural--feedback-copy result t)))
+                        (unless (string-blank-p text) (setq diagnostic text))))
+                    t)))))
+      (prog1 (let ((emacsvox--message-presenter presenter))
+               (apply original arguments))
+        (emacsvox-flymake--present diagnostic)))))
+
+(dolist (command '(flymake-goto-diagnostic flymake-goto-next-error flymake-goto-prev-error))
+  (advice-add command :around (apply-partially #'emacsvox-flymake--navigate command)
+              '((name . emacsvox))))
+
+;; `flymake-proc-compile' calls `compile' interactively.  Its return
+;; only means that compilation started.  The compilation hooks report
+;; the launch and the eventual outcome.
 
 (provide 'emacsvox-flymake)
 
