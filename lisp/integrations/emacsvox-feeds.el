@@ -43,7 +43,15 @@
 (require 'url)
 (require 'eww)
 (require 'browse-url)
+(defvar emacsvox-eww-post-hook)
+(defvar emacsvox-we-xsl-p)
+(defvar emacsvox-feeds--post-hook nil
+  "Actions to run after displaying the feed requested by this command.")
+
 (declare-function emacsvox-eww-autospeak "emacsvox-eww" ())
+(declare-function emacsvox-eww--browse-with-reader "emacsvox-eww")
+(declare-function emacsvox-eww--restore-feed "emacsvox-eww" ())
+(declare-function emacsvox-eww-run-post-process-hook "emacsvox-eww")
 (declare-function emacsvox--save-generated-settings "emacsvox-speak" (file generate))
 (declare-function emacsvox--plain-yank-choice "emacsvox-advice-editing" (text))
 
@@ -202,43 +210,55 @@ If you have the archive open, read its current contents."
 
 ;;;  display  feeds:
 ;;;###autoload
-(defun emacsvox-feeds-feed-display(feed-url style &optional speak)
-  "Fetch feed asynchronously via Emacs and display using xsltproc."
-  (let ((read-process-output-max  (* 1024 1024)))
+(defun emacsvox-feeds-feed-display (feed-url style &optional speak)
+  "Fetch FEED-URL asynchronously and display it with STYLE.
+If SPEAK is non-nil, read the first screen when the feed arrives."
+  (let ((read-process-output-max (* 1024 1024))
+        (actions emacsvox-feeds--post-hook))
     (url-retrieve
-     feed-url #'emacsvox-feeds-render
-     (list feed-url  style  speak)))
+     feed-url
+     (lambda (status)
+       (let ((emacsvox-feeds--post-hook actions))
+         (emacsvox-feeds-render status feed-url style speak)))))
   (message "pulling feed.")
   (emacsvox-icon 'item))
 
-(defun emacsvox-feeds-render  (_status feed-url style   speak)
-  "Render the result of asynchronously retrieving feed-url."
-  (let ((inhibit-read-only t)
-        (browse-url-browser-function  'eww-browse-url)
-        (data-buffer (current-buffer))
-        (coding-system-for-read 'utf-8)
-        (coding-system-for-write 'utf-8)
-        (emacsvox-xslt-options "--nonet --novalid"))
-    (with-current-buffer data-buffer
-      (when speak (emacsvox-eww-autospeak))
-      (add-hook
-       'emacsvox-eww-post-hook
-       #'(lambda ()
-           (setq eww-current-url feed-url
-                 emacsvox-eww-feed t
-                 emacsvox-eww-style style)
-           (plist-put eww-data :url feed-url)))
+(defun emacsvox-feeds-render (status feed-url style speak)
+  "Check retrieval STATUS and display FEED-URL with STYLE.
+If SPEAK is non-nil, read the rendered feed."
+  (if-let* ((failure (plist-get status :error)))
+      (message "%s" (error-message-string failure))
+    (require 'emacsvox-eww)
+    (let ((inhibit-read-only t)
+          (browse-url-browser-function 'eww-browse-url)
+          (coding-system-for-read 'utf-8)
+          (coding-system-for-write 'utf-8)
+          (emacsvox-xslt-options "--nonet --novalid")
+          (actions emacsvox-feeds--post-hook))
       (goto-char (point-min))
       (search-forward "\n\n")
       (delete-region (point-min) (point))
       (decode-coding-region (point-min) (point-max) 'utf-8)
       (emacsvox-xslt-region
        style (point-min) (point-max)
-       (list (cons "base" (format "\"'%s'\"" feed-url))))
-      (setq eww-current-url feed-url
-            emacsvox-eww-feed t
-            emacsvox-eww-style style)
-      (emacsvox-xslt-without-xsl (browse-url-of-buffer)))))
+       (list (cons "base" (format "\"'%s'\"" feed-url))) 'no-comment)
+      ;; A failed converter can leave an empty buffer after reporting
+      ;; its error.  Do not open a blank page as a successful feed.
+      (unless (save-excursion
+                (goto-char (point-min))
+                (skip-chars-forward " \t\r\n")
+                (eobp))
+        ;; A different EWW page may have opened while the feed was loading.
+        (let ((emacsvox-we-xsl-p nil))
+          (emacsvox-eww--browse-with-reader
+           (lambda ()
+             (setq eww-data (plist-put eww-data :url feed-url)
+                   eww-data (plist-put eww-data :emacsvox-feed-style style))
+             (emacsvox-eww--restore-feed)
+             (let ((emacsvox-eww-post-hook (copy-sequence actions)))
+               (when speak (emacsvox-eww-autospeak))
+               (emacsvox-eww-run-post-process-hook)))
+           nil 'transient))))))
 
 ;;;###autoload
 (defun emacsvox-feeds-rss-display (feed-url)
@@ -301,9 +321,8 @@ Argument `feed' is a feed structure (label url type)."
    (list
     (let ((completion-ignore-case t))
       (completing-read "Feed:" emacsvox-feeds nil 'must-match))))
-  (add-hook 'emacsvox-eww-post-hook
-            #'(lambda nil (emacsvox-icon 'open-object)))
-  (emacsvox-feeds-browse-feed (assoc feed emacsvox-feeds) 'speak))
+  (let ((emacsvox-feeds--post-hook (list (lambda () (emacsvox-icon 'open-object)))))
+    (emacsvox-feeds-browse-feed (assoc feed emacsvox-feeds) 'speak)))
 
 ;;;  Finding Feeds:
 

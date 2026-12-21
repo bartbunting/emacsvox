@@ -453,6 +453,8 @@
 (defvar emacsvox-eww-el-nav-history)
 (defvar emacsvox-eww-filter-renderers)
 (defvar emacsvox-eww-pre-process-hook)
+(defvar emacsvox-eww-post-hook)
+(defvar emacsvox-feeds--post-hook)
 (defvar emacsvox-eww-rename-buffer)
 (defvar emacsvox-last-message)
 (defvar emacsvox-speak--header-leading-icon)
@@ -857,6 +859,11 @@ are available are cued by an auditory icon on the header line."
 (defvar-local emacsvox-eww-feed nil
   "Record if this eww buffer is displaying a feed.")
 
+(defun emacsvox-eww--restore-feed ()
+  "Use the feed style saved with this page, clearing it on other pages."
+  (setq emacsvox-eww-style (plist-get eww-data :emacsvox-feed-style)
+        emacsvox-eww-feed (and emacsvox-eww-style t)))
+
 (defvar-local emacsvox-eww-url-template nil
   "Record if this eww buffer is displaying a url-template.")
 
@@ -895,8 +902,10 @@ speech rate and any explicit punctuation override."
          (s emacsvox-eww-style)
          (p tts-punctuation-mode-override))
       (kill-buffer)
-      (emacsvox-eww--queue-reading-settings-restore r p)
-      (emacsvox-feeds-feed-display u s 'speak)))
+      (let ((emacsvox-eww-post-hook nil))
+        (emacsvox-eww--queue-reading-settings-restore r p)
+        (let ((emacsvox-feeds--post-hook emacsvox-eww-post-hook))
+          (emacsvox-feeds-feed-display u s 'speak)))))
    ((and (eww-current-url) emacsvox-eww-url-template)
     (let ((n emacsvox-eww-url-template)
           (r tts-speech-rate)
@@ -942,7 +951,7 @@ speech rate and any explicit punctuation override."
 
 (defun emacsvox-eww-after-render-hook ()
   "Setup Emacsvox for rendered buffer. "
-  
+  (emacsvox-eww--restore-feed)
   (emacsvox-eww--clear-filter-choices)
   (let ((title (emacsvox-eww-current-title))
         (reload (and eww-data (eq eww-data emacsvox-eww--reload-page)))
@@ -1100,6 +1109,9 @@ Note that the Web browser should reset this hook after using it.")
        (setq emacsvox-eww-post-hook nil)))
     (setq emacsvox-eww-post-hook nil)))
 
+(defvar-local emacsvox-eww--preprocessed-page nil
+  "Generated page awaiting display without another XSL transformation.")
+
 (defun emacsvox-eww--defer-reader (url reader &optional temporary-file)
   "Run READER only for the pending page at URL.
 If EWW takes ownership of TEMPORARY-FILE, remove it after rendering
@@ -1109,6 +1121,9 @@ or when the waiting buffer is killed."
                (not (emacsvox-eww-current-dom)))
       (let ((page eww-data) prepare cleanup)
         (when temporary-file
+          ;; A deferred local read outlives the caller's XSL setting.
+          (unless emacsvox-we-xsl-p
+            (setq emacsvox-eww--preprocessed-page page))
           (setq cleanup
                 (lambda ()
                   (remove-hook 'kill-buffer-hook cleanup t)
@@ -1119,6 +1134,8 @@ or when the waiting buffer is killed."
               (lambda ()
                 (remove-hook 'eww-after-render-hook prepare t)
                 (when cleanup (funcall cleanup))
+                (when (eq page emacsvox-eww--preprocessed-page)
+                  (setq emacsvox-eww--preprocessed-page nil))
                 (when (and (eq eww-data page) (equal url (eww-current-url)))
                   (add-hook 'emacsvox-eww-post-hook reader 'at-end))))
         (add-hook 'eww-after-render-hook prepare -10 t)
@@ -1147,12 +1164,18 @@ For a TRANSIENT buffer release its generated HTML file after use."
 
 ;;;  xslt transform on request:
 
-(defun emacsvox--advice-eww-display-html-before (&rest _)
+(defun emacsvox--advice-eww-display-html-before
+    (_charset url &optional _document _point buffer)
   "Apply XSLT transform if requested."
   (save-excursion
     (cond
      (emacsvox-eww-pre-process-hook
       (emacsvox-eww-run-pre-process-hook))
+     ((and (buffer-live-p buffer)
+           (with-current-buffer buffer
+             (and emacsvox-eww--preprocessed-page
+                  (eq eww-data emacsvox-eww--preprocessed-page)
+                  (equal url (eww-current-url))))) nil)
      ((and emacsvox-we-xsl-p emacsvox-we-xsl-transform)
       (emacsvox-xslt-region emacsvox-we-xsl-transform (point)
                             (point-max) emacsvox-we-xsl-params)))))
@@ -1272,6 +1295,7 @@ For a TRANSIENT buffer release its generated HTML file after use."
 (defun emacsvox--advice-eww-restore-history-after (&rest _)
   "Restore the automatic buffer title and the page's filter choices."
   ;; History can restore saved text without running the render hook.
+  (emacsvox-eww--restore-feed)
   (when-let* ((title (plist-get eww-data :emacsvox-buffer-title))
               (emacsvox-eww-rename-buffer)
               ((equal (buffer-name) emacsvox-eww--automatic-name)))
