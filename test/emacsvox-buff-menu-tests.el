@@ -17,8 +17,7 @@
   (load module nil nil))
 
 (defconst emacsvox-test--buff-menu-after-targets
-  '(buffer-menu
-    Buffer-menu-bury
+  '(Buffer-menu-bury
     Buffer-menu-delete-backwards
     Buffer-menu-delete
     Buffer-menu-mark
@@ -43,6 +42,8 @@
       (should (fboundp target))
       (should (fboundp function))
       (should (advice-member-p function target))))
+  (dolist (command '(buffer-menu buffer-menu-other-window))
+    (should (advice-member-p #'emacsvox-buff-menu--display command)))
   (should
    (advice-member-p
     #'emacsvox--advice-list-buffers-filter-return
@@ -279,6 +280,42 @@
       (when (buffer-live-p menu) (kill-buffer menu))
       (kill-buffer target))))
 
+(ert-deftest emacsvox-buff-menu-graphical-entry-and-boundaries ()
+  "Each opening command reads the row, with the same keys in either window."
+  (skip-unless (display-graphic-p))
+  (let ((target (generate-new-buffer "Test Kiwi.el"))
+        (emacsvox-speak-messages t)
+        menu)
+    (unwind-protect
+        (save-window-excursion
+          (dolist (command '(buffer-menu buffer-menu-other-window list-buffers))
+            (switch-to-buffer target)
+            (delete-other-windows)
+            (let* ((start (selected-window))
+                   (wire (car (emacsvox-test--command-output command))))
+              (setq menu (current-buffer))
+              (should (eq target (Buffer-menu-buffer)))
+              (should (eq (eq start (selected-window)) (eq command 'buffer-menu)))
+              (should (string-search "Test Kiwi.el" wire))
+              (should (string-search "/open-object." wire))
+              (should-not (string-search "Commands" wire))
+              (should-not (string-search "other window" wire))
+              (should (equal (mapcar #'key-binding '("n" "p" "," "l"))
+                             '(emacsvox-list-buffers-next-line
+                               emacsvox-list-buffers-previous-line
+                               emacsvox-list-buffers-speak-name
+                               emacsvox-list-buffers-speak-buffer-line)))))
+          (list-buffers-noselect nil (list target))
+          (Buffer-menu-beginning)
+          (let ((emacsvox-speak-messages nil))
+            (dolist (pair '(("p" "First buffer") ("n" "Last buffer")
+                            ("n" "Last buffer") ("p" "Test Kiwi.el")))
+              (should (string-search
+                       (cadr pair)
+                       (car (emacsvox-test--command-output (key-binding (car pair)))))))))
+      (when (buffer-live-p menu) (kill-buffer menu))
+      (kill-buffer target))))
+
 (ert-deftest emacsvox-buff-menu-graphical-empty-file-list ()
   "The files-only prefix can produce an empty menu without any buffer row."
   (skip-unless (display-graphic-p))
@@ -291,11 +328,19 @@
           (cl-letf (((symbol-function 'list-buffers-noselect)
                      (lambda (only)
                        (funcall list-menu only nil (lambda (buf) (eq buf target))))))
-            (emacsvox-test--command-output 'list-buffers '(4))
-            (setq menu (current-buffer))
-            (should (eq major-mode 'Buffer-menu-mode))
-            (should Buffer-menu-files-only)
-            (should-not (Buffer-menu-buffer))))
+            (dolist (command '(buffer-menu buffer-menu-other-window list-buffers))
+              (switch-to-buffer target)
+              (let ((wire (car (emacsvox-test--command-output command '(4)))))
+                (setq menu (current-buffer))
+                (should (eq major-mode 'Buffer-menu-mode))
+                (should Buffer-menu-files-only)
+                (should-not (Buffer-menu-buffer))
+                (should (string-search "/open-object." wire))
+                (should (string-search "No buffers" wire))
+                (dolist (key '("n" "p" "," "l"))
+                  (should (string-search
+                           "No buffers"
+                           (car (emacsvox-test--command-output (key-binding key))))))))))
       (when (buffer-live-p menu) (kill-buffer menu))
       (when (buffer-live-p target) (kill-buffer target)))))
 

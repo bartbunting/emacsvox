@@ -56,15 +56,35 @@
 
 (advice-add 'Buffer-menu--pretty-name :filter-return #'emacsvox-buff-menu--protect-name)
 
+(defun emacsvox-buff-menu--notice (text &optional icon)
+  "Read TEXT for a Buffer Menu boundary or result, with optional ICON."
+  (emacsvox-aural-submit
+   text :module 'buff-menu :occasion 'navigation
+   :compatibility-actions
+   (when icon (list (emacsvox-aural-compatibility-icon icon)))))
+
+(defun emacsvox-buff-menu--boundary ()
+  "Return a boundary for an empty list or the space beyond its rows."
+  (unless (Buffer-menu-buffer)
+    (cond ((not (text-property-not-all (point-min) (point-max)
+                                       'tabulated-list-id nil))
+           "No buffers")
+          ((eobp) "Last buffer")
+          ((not (text-property-not-all (point-min) (point)
+                                       'tabulated-list-id nil))
+           "First buffer"))))
+
 (defun emacsvox-list-buffers-speak-name ()
   "Speak the name of the buffer on this line"
   (interactive)
   (unless (eq major-mode 'Buffer-menu-mode)
     (user-error "This command can be used only in buffer menus"))
-  (let ((buffer (Buffer-menu-buffer t)))
-    (emacsvox-aural-submit
-     (emacsvox-aural--feedback-buffer-name buffer) :module 'buff-menu :occasion 'inspection
-     :facts (emacsvox-aural--buffer-entry-facts buffer))))
+  (if-let* ((boundary (emacsvox-buff-menu--boundary)))
+      (emacsvox-buff-menu--notice boundary)
+    (let ((buffer (Buffer-menu-buffer t)))
+      (emacsvox-aural-submit
+       (emacsvox-aural--feedback-buffer-name buffer) :module 'buff-menu :occasion 'inspection
+       :facts (emacsvox-aural--buffer-entry-facts buffer)))))
 
 (defun emacsvox-buff-menu--present-row (&optional icon phase)
   "Speak the target buffer's summary, with optional ICON in PHASE."
@@ -95,19 +115,56 @@
   (interactive)
   (unless (eq major-mode 'Buffer-menu-mode)
     (user-error "This command can be used only in buffer menus"))
-  (emacsvox-buff-menu--present-row))
+  (if-let* ((boundary (emacsvox-buff-menu--boundary)))
+      (emacsvox-buff-menu--notice boundary)
+    (emacsvox-buff-menu--present-row)))
+
+(defun emacsvox-buff-menu--move (count)
+  "Keep the normal line motion and identify the result of moving COUNT lines."
+  (let ((start (pos-bol)))
+    (forward-line count)
+    (cond
+     ((and (/= count 0) (= start (pos-bol)) (Buffer-menu-buffer))
+      (emacsvox-buff-menu--notice (if (< count 0) "First buffer" "Last buffer")))
+     ((Buffer-menu-buffer) (emacsvox-list-buffers-speak-buffer-line))
+     (t (if-let* ((boundary (emacsvox-buff-menu--boundary)))
+            (emacsvox-buff-menu--notice boundary)
+          (emacsvox-speak-line))))))
 
 (defun emacsvox-list-buffers-next-line (count)
   "Speech enabled buffer menu navigation"
   (interactive "p")
-  (forward-line count)
-  (emacsvox-list-buffers-speak-buffer-line))
+  (emacsvox-buff-menu--move count))
 
 (defun emacsvox-list-buffers-previous-line (count)
   "Speech enabled buffer menu navigation"
   (interactive "p")
-  (forward-line  (* -1 count))
-  (emacsvox-list-buffers-speak-buffer-line))
+  (emacsvox-buff-menu--move (- count)))
+
+(define-key Buffer-menu-mode-map "," #'emacsvox-list-buffers-speak-name)
+(define-key Buffer-menu-mode-map "l" #'emacsvox-list-buffers-speak-buffer-line)
+(define-key Buffer-menu-mode-map "n" #'emacsvox-list-buffers-next-line)
+(define-key Buffer-menu-mode-map "p" #'emacsvox-list-buffers-previous-line)
+
+(defun emacsvox-buff-menu--open ()
+  "Announce the selected row or the empty Buffer Menu."
+  (when (eq major-mode 'Buffer-menu-mode)
+    (if (Buffer-menu-buffer)
+        (emacsvox-buff-menu--present-row 'open-object)
+      (emacsvox-buff-menu--notice
+       (or (emacsvox-buff-menu--boundary)
+           (buffer-substring (pos-bol) (pos-eol))) 'open-object))))
+
+(defun emacsvox-buff-menu--display (original &rest args)
+  "Let ORIGINAL display the menu and its hint, then read the destination."
+  (if (not (or (ems-interactive-p 'buffer-menu)
+               (ems-interactive-p 'buffer-menu-other-window)))
+      (apply original args)
+    (prog1 (let ((emacsvox-speak-messages nil)) (apply original args))
+      (emacsvox-buff-menu--open))))
+
+(advice-add 'buffer-menu :around #'emacsvox-buff-menu--display)
+(advice-add 'buffer-menu-other-window :around #'emacsvox-buff-menu--display)
 
 (declare-function emacsvox--present-displayed-window "emacsvox-advice-windows")
 
@@ -118,11 +175,7 @@
         (emacsvox--present-displayed-window window 'buff-menu)
       (select-window window)
       (when (Buffer-menu-buffer) (tabulated-list-next-column 3))
-      (define-key Buffer-menu-mode-map "," #'emacsvox-list-buffers-speak-name)
-      (define-key Buffer-menu-mode-map "l" #'emacsvox-list-buffers-speak-buffer-line)
-      (define-key Buffer-menu-mode-map "n" #'emacsvox-list-buffers-next-line)
-      (define-key Buffer-menu-mode-map "p" #'emacsvox-list-buffers-previous-line)
-      (emacsvox-buff-menu--present-row 'open-object 'after)))
+      (emacsvox-buff-menu--open)))
   window)
 
 (advice-add
@@ -145,10 +198,6 @@
        (advice-add
         ',target ,where #',function
         '((name . ,function))))))
-
-(emacsvox-buff-menu--define-advice buffer-menu :after
-  (emacsvox-icon 'task-done)
-  (message "Displayed list of buffers in other window"))
 
 ;;;   buffer manipulation commands 
 
