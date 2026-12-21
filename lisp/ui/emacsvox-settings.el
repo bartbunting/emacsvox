@@ -29,6 +29,7 @@
 (require 'emacsvox-aural-menu)
 (require 'cus-edit)
 (defvar emacsvox-settings-integrations--menus)
+(declare-function emacsvox-terminal--profile-choices "emacsvox-terminal-catalogue" ())
 (declare-function emacsvox-settings-integrations--loaded-p "emacsvox-settings-integrations" (kind))
 
 (defconst emacsvox-settings--destinations
@@ -215,9 +216,6 @@
     ("EAT and Ghostel background cues and unread count" "EAT background cues and unread count" "Ghostel background cues and unread count")
     ("EAT and Ghostel prompt feedback" "EAT prompt feedback" "Ghostel prompt feedback")
     ("EAT and Ghostel automatic feedback detail" "EAT automatic feedback detail" "Ghostel automatic feedback detail")
-    ("EAT and Ghostel application profile" "EAT application profile" "Ghostel application profile"
-     "EAT Vim profile" "EAT Nano profile" "EAT Terminal profile" "EAT automatic profile"
-     "Ghostel Vim profile" "Ghostel Nano profile" "Ghostel Terminal profile" "Ghostel automatic profile")
     ("EAT and Ghostel running output" "EAT running output" "Ghostel running output"
      "terminal running output" "short groups" "latest line" "all lines in order")
     ("EAT and Ghostel progress feedback" "EAT progress feedback" "Ghostel progress feedback"
@@ -283,12 +281,26 @@
       (transient--goto-button
        (cl-find (nth 3 entry) transient--suffixes
                 :key (lambda (suffix) (oref suffix key)) :test #'equal)))))
+(defun emacsvox-settings--aliases-for (entries)
+  "Include searchable application names when ENTRIES offers terminal profiles."
+  (let ((label "EAT and Ghostel application profile"))
+    (if (not (assoc label entries))
+        emacsvox-settings--search-aliases
+      (require 'emacsvox-terminal-catalogue)
+      (let ((choices (emacsvox-terminal--profile-choices)))
+        (cons
+         (cons label
+               (cl-loop for terminal in '("EAT" "Ghostel")
+                        append (mapcar (lambda (name) (concat terminal " " name " profile"))
+                                       (cons "application" (mapcar #'caddr choices)))))
+         emacsvox-settings--search-aliases)))))
+
 (defun emacsvox-settings--find (prompt entries)
   "Read a destination from ENTRIES with PROMPT, then focus its control."
   (setq entries (seq-filter #'emacsvox-settings--entry-available-p entries))
   (emacsvox-settings--open
    (assoc (emacsvox-transient--read #'emacsvox-aural-ui--read-choice
-                                   prompt entries emacsvox-settings--search-aliases)
+                                   prompt entries (emacsvox-settings--aliases-for entries))
           entries)))
 
 ;;;###autoload

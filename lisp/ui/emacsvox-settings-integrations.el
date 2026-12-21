@@ -34,6 +34,7 @@
 (declare-function emacsvox-terminal--control-buffer "emacsvox-terminal-commands" ())
 (declare-function emacsvox-terminal--buffer-p "emacsvox-terminal-session" ())
 (declare-function emacsvox-terminal--profile-reader "emacsvox-terminal-registry" (&optional profile))
+(declare-function emacsvox-terminal--profile-choices "emacsvox-terminal-catalogue" ())
 (declare-function emacsvox-terminal--set-application-profile "emacsvox-terminal-interaction" (choice))
 (declare-function emacsvox-terminal--set-alternate-policy "emacsvox-terminal-commands" (kind value))
 (declare-function emacsvox-terminal--set-progress-policy "emacsvox-terminal-commands" (kind value))
@@ -309,11 +310,7 @@ Save defaults omits this choice."
   (emacsvox-settings-integrations--eat-choose 'output))
 (defconst emacsvox-settings-integrations--eat-choices
   '((profile emacsvox-terminal--profile-choice "Application profile"
-             emacsvox-settings-integrations--eat-profile
-             (terminal "Terminal, use shell and application feedback until you leave the pane or application")
-             (vim "Vim, hear modes, movements, edits and command results until you leave the pane or Vim")
-             (automatic "Automatic, follow the shell, Vim or Nano in the active pane")
-             (nano "Nano, hear movement, edits, search and save prompts until you leave the pane or Nano"))
+             emacsvox-settings-integrations--eat-profile)
     (editing emacsvox-terminal--alternate-screen-editing "Editing on alternate screens"
              emacsvox-settings-integrations--eat-editing
              (automatic "Automatic, follow recognised tmux and Screen fields")
@@ -350,10 +347,24 @@ Save defaults omits this choice."
             (normal "Normal: bounded output and status")
             (verbose "Verbose: also title and directory changes")))
   "Terminal choice menus with kind, option, label, return command and value labels.")
+(defun emacsvox-settings-integrations--eat-spec (kind)
+  "Capture the available choices for KIND in the order shown this visit."
+  (let ((spec (assq kind emacsvox-settings-integrations--eat-choices)))
+    (if (eq kind 'profile)
+        (append spec
+                (mapcar (pcase-lambda (`(,value ,key ,name ,effect))
+                          (list value (concat name ", " effect) key))
+                        (emacsvox-terminal--profile-choices)))
+      spec)))
+
 (defun emacsvox-settings-integrations--eat-choice-spec ()
-  "Return the active terminal choice specification."
-  (assq (plist-get (emacsvox-aural-menu--context) :eat-choice)
-        emacsvox-settings-integrations--eat-choices))
+  "Return the choices captured when this terminal menu opened."
+  (plist-get (emacsvox-aural-menu--context) :eat-choice))
+
+(defun emacsvox-settings-integrations--eat-choice-key (spec index)
+  "Return the stable key for INDEX in SPEC, using list order for ordinary settings."
+  (or (nth 2 (nth index (nthcdr 4 spec))) (number-to-string (1+ index))))
+
 (defun emacsvox-settings-integrations--eat-choice-label (index)
   "Describe choice INDEX, including whether it is the current terminal value."
   (let* ((spec (emacsvox-settings-integrations--eat-choice-spec))
@@ -367,7 +378,7 @@ Save defaults omits this choice."
 (defun emacsvox-settings-integrations--eat-choose (kind &optional context)
   "Open KIND's choices for CONTEXT or the terminal in the current menu."
   (let* ((context (copy-sequence (or context (emacsvox-aural-menu--context))))
-         (spec (assq kind emacsvox-settings-integrations--eat-choices))
+         (spec (emacsvox-settings-integrations--eat-spec kind))
          (source (with-current-buffer (emacsvox-aural-menu--source context)
                    (emacsvox-terminal--control-buffer)))
          (value (buffer-local-value (nth 1 spec) source))
@@ -379,16 +390,12 @@ Save defaults omits this choice."
               context (plist-put context :eat-profile-scope emacsvox-terminal--profile-scope))))
     (transient-setup
      'emacsvox-settings-integrations--eat-choice nil nil
-     :scope (plist-put context :eat-choice kind))
+     :scope (plist-put context :eat-choice spec))
     (transient--show)
     (with-selected-window transient--window
       (transient--goto-button
-       (cl-find
-        (nth index '(emacsvox-settings-integrations--eat-choice-first
-                     emacsvox-settings-integrations--eat-choice-second
-                     emacsvox-settings-integrations--eat-choice-third
-                     emacsvox-settings-integrations--eat-choice-fourth))
-        transient--suffixes :key (lambda (item) (oref item command)))))
+       (cl-find (emacsvox-settings-integrations--eat-choice-key spec index)
+                transient--suffixes :key (lambda (item) (oref item key)) :test #'equal)))
     (emacsvox-transient--speak-button)))
 (defun emacsvox-settings-integrations--eat-profile ()
   "Choose speech for the application running in this terminal, including over SSH."
@@ -456,33 +463,27 @@ on alternate screens to hear these prompts."
     (setq label (emacsvox-settings-integrations--eat-label (nth 1 spec) (nth 2 spec)))
     (emacsvox-settings-integrations--return (nth 3 spec))
     (emacsvox-settings-integrations--say (if prompt (concat label ". " prompt) label))))
-(defun emacsvox-settings-integrations--eat-choice-first ()
-  "Apply this choice." (interactive)
-  (emacsvox-settings-integrations--eat-choice-apply 0))
-(defun emacsvox-settings-integrations--eat-choice-second ()
-  "Apply this choice." (interactive)
-  (emacsvox-settings-integrations--eat-choice-apply 1))
-(defun emacsvox-settings-integrations--eat-choice-third ()
-  "Apply this choice." (interactive)
-  (emacsvox-settings-integrations--eat-choice-apply 2))
-(defun emacsvox-settings-integrations--eat-choice-fourth ()
-  "Apply this choice." (interactive)
-  (emacsvox-settings-integrations--eat-choice-apply 3))
+(defun emacsvox-settings-integrations--eat-choice-children (_children)
+  "Build the terminal choices with a separate action and Help for each value."
+  (let* ((spec (emacsvox-settings-integrations--eat-choice-spec))
+         (details (documentation (nth 3 spec))))
+    (transient-parse-suffixes
+     'emacsvox-settings-integrations--eat-choice
+     (cl-loop for choice in (nthcdr 4 spec)
+              for index from 0
+              collect
+              (let ((position index)
+                    (help (concat (cadr choice) ".\n" details)))
+                (list (emacsvox-settings-integrations--eat-choice-key spec position)
+                      (emacsvox-settings-integrations--eat-choice-label position)
+                      (lambda () (:documentation help) (interactive)
+                        (emacsvox-settings-integrations--eat-choice-apply position))
+                      :transient 'transient--do-replace))))))
+
 (transient-define-prefix emacsvox-settings-integrations--eat-choice ()
-  "Choose an option; Enter applies it and q cancels."
+  "Choose an option. Enter applies it and q cancels."
   [:description (lambda () (nth 2 (emacsvox-settings-integrations--eat-choice-spec)))
-   ("1" (lambda () (emacsvox-settings-integrations--eat-choice-label 0))
-    emacsvox-settings-integrations--eat-choice-first :transient transient--do-replace)
-   ("2" (lambda () (emacsvox-settings-integrations--eat-choice-label 1))
-    emacsvox-settings-integrations--eat-choice-second :transient transient--do-replace)
-   ("3" (lambda () (emacsvox-settings-integrations--eat-choice-label 2))
-    emacsvox-settings-integrations--eat-choice-third
-    :if (lambda () (nth 6 (emacsvox-settings-integrations--eat-choice-spec)))
-    :transient transient--do-replace)
-   ("4" (lambda () (emacsvox-settings-integrations--eat-choice-label 3))
-    emacsvox-settings-integrations--eat-choice-fourth
-    :if (lambda () (nth 7 (emacsvox-settings-integrations--eat-choice-spec)))
-    :transient transient--do-replace)]
+   :class transient-column :setup-children emacsvox-settings-integrations--eat-choice-children]
   ["Finish"
    ("q" "Cancel" emacsvox-settings-integrations--eat-choice-back :transient transient--do-replace)
    ("C-q" "Close menus" transient-quit-all)]

@@ -1182,6 +1182,36 @@
         (should (eq emacsvox-eat-application-profile 'terminal))
         (should-not (file-exists-p custom-file))))))
 
+(defvar emacsvox-terminal--readers)
+
+(ert-deftest emacsvox-settings-eat-additional-profile ()
+  "A new profile is searchable, browsable and selectable without changing the menu."
+  (skip-unless (require 'eat nil t))
+  (require 'emacsvox-eat)
+  (let* ((options (copy-sequence (cdr (assq 'vim emacsvox-terminal--readers))))
+         (emacsvox-terminal--readers
+          (let ((sample (plist-put options :name "Example")))
+            (setq sample (plist-put sample :menu-key "5")
+                  sample (plist-put sample :menu-help "hear the current example"))
+            (cons (cons 'sample sample) emacsvox-terminal--readers))))
+    (emacsvox-test--with-settings
+      (with-current-buffer source (eat-mode))
+      (execute-kbd-macro (vconcat (kbd "/") "Ghostel Example profile" (kbd "RET")))
+      (should (eq (emacsvox-test--menu-focused-command) 'emacsvox-settings-integrations--eat-profile))
+      (execute-kbd-macro (kbd "RET <down> <down>"))
+      (should (string-match-p "hear the current example"
+                              (documentation (emacsvox-test--menu-focused-command))))
+      (should (eq (buffer-local-value 'emacsvox-terminal--profile-choice source) 'automatic))
+      (execute-kbd-macro (kbd "RET"))
+      (should (eq (buffer-local-value 'emacsvox-terminal--profile-choice source) 'sample))
+      (execute-kbd-macro (kbd "C-q"))
+      (execute-kbd-macro (kbd "C-e q a"))
+      (should (string-match-p "hear the current example"
+                              (documentation (emacsvox-test--menu-focused-command))))
+      (execute-kbd-macro (kbd "3 C-e q a 5"))
+      (should (eq emacsvox-terminal--profile-choice 'sample))
+      (should-not (file-exists-p custom-file)))))
+
 (ert-deftest emacsvox-settings-eat-profile-stale-pane ()
   "An open profile menu cannot override the reader in a different pane."
   (skip-unless (require 'eat nil t))
@@ -1191,7 +1221,10 @@
     (eat-mode)
     (execute-kbd-macro (kbd "C-e q a"))
     (with-current-buffer source (emacsvox-terminal--leave-application))
-    (should-error (emacsvox-settings-integrations--eat-choice-second) :type 'user-error)
+    (should-error (call-interactively
+                   (oref (cl-find "2" transient--suffixes
+                                  :key (lambda (item) (oref item key)) :test #'equal)
+                         command)) :type 'user-error)
     (should (eq (buffer-local-value 'emacsvox-terminal--profile-choice source) 'automatic))))
 
 (ert-deftest emacsvox-settings-integrations-eat-local-controls ()
@@ -1507,7 +1540,10 @@
     (with-current-buffer source (eat-mode))
     (execute-kbd-macro (kbd "j c o"))
     (with-current-buffer source (emacsvox-terminal--advance-generation))
-    (should-error (emacsvox-settings-integrations--eat-choice-second) :type 'user-error)
+    (should-error (call-interactively
+                   (oref (cl-find "2" transient--suffixes
+                                  :key (lambda (item) (oref item key)) :test #'equal)
+                         command)) :type 'user-error)
     (should (eq (buffer-local-value 'emacsvox-terminal--alternate-screen-output source) 'automatic))))
 
 (ert-deftest emacsvox-settings-integrations-eat-editing-search ()

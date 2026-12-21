@@ -189,7 +189,7 @@
      :name :short :prefix :passive :timed-keys :pane-title :reasons
      :status-notice :motion-notice)
     (profile
-     (:name :detect :evidence :interpret :resolve :present :cancel :reset)
+     (:name :menu-key :menu-help :detect :evidence :interpret :resolve :present :cancel :reset)
      (:detect screen) (:visible screen) (:entry screen) (:opening screen)
      (:return screen prompt now caller override) (:evidence now)
      (:interpret event count screen now) (:resolve before after diff automatic now bell)
@@ -197,7 +197,7 @@
      (:present result screen diff) (:cancel) (:reset)
      (:cursor screen) (:blank location inspection)
      (:selection screen) (:selection-row line) :profile :name :motions :input-keys
-     :display-library))
+     :display-library :menu-key :menu-help))
   "Each family lists required properties followed by its allowed operations.
 Lists give the arguments at the call site.  Keywords alone denote data.")
 
@@ -205,7 +205,7 @@ Lists give the arguments at the call site.  Keywords alone denote data.")
   "Check READERS against source DEFINITIONS and return the referenced functions.
 MULTIPLEXERS maps window callbacks to their owners. Use source argument
 lists so this also covers unloaded profiles."
-  (let (seen callbacks reasons prefixes)
+  (let ((profile-keys '("1" "3" "q")) seen callbacks reasons prefixes)
     (pcase-dolist (`(,kind . ,options) readers)
       (when (or (not (symbolp kind)) (memq kind '(nil t automatic terminal)) (memq kind seen)
                 (not (plistp options)))
@@ -237,7 +237,13 @@ lists so this also covers unloaded profiles."
               (push role roles)
               (push reason reasons))
             (unless (memq 'position roles) (error "Missing position reason for %s" kind))))
-        (dolist (key '(:label :name :short))
+        (when (eq family 'profile)
+          (let ((key (plist-get options :menu-key)))
+            (unless (and (stringp key) (string-match-p "\\`[a-zA-Z0-9]\\'" key)
+                         (not (member key profile-keys)))
+              (error "Invalid or reserved profile shortcut for %s" kind))
+            (push key profile-keys)))
+        (dolist (key '(:label :name :short :menu-help))
           (when (and (plist-member options key)
                      (not (and (stringp (plist-get options key))
                                (not (string-blank-p (plist-get options key))))))
@@ -334,6 +340,7 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
            ('emacsvox-terminal--readers (setq table item))
            ('emacsvox-terminal--multiplexers (setq mux (cadr (cadddr item))))))))
     (should (consp mux))
+    (should (eq (car table) 'emacsvox-terminal-catalogue))
     (let ((readers (cadr (cadddr table))))
       (should (consp readers))
       (when libraries (emacsvox-terminal-boundary--reader-access forms libraries readers))
@@ -347,10 +354,10 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
               (unless (eq (gethash (plist-get options :detect) owners)
                           (or (plist-get options :display-library) library))
                 (ert-fail (list kind 'wrong-display-library)))
-            (puthash library (car table) routes))))
+            (puthash library 'emacsvox-terminal-registry routes))))
       (dolist (reader mux)
         (puthash (plist-get (cdr reader) :library) 'emacsvox-terminal-mux routes))
-      (append (mapcar (lambda (name) (list (car table) 'function name))
+      (append (mapcar (lambda (name) (list 'emacsvox-terminal-registry 'function name))
                       (emacsvox-terminal-boundary--callbacks readers definitions))
               (mapcar (lambda (name) (list 'emacsvox-terminal-mux 'function name))
                       (emacsvox-terminal-boundary--callbacks mux definitions owners))))))
@@ -516,6 +523,25 @@ in ROUTES.  When given reader LIBRARIES, also check access to them."
     (mapcar (lambda (ref)
               (let ((name (caddr ref))) (cons name (symbol-name (gethash name owners)))))
             (emacsvox-terminal-boundary--reader-references forms owners (make-hash-table :test #'eq)))))
+
+(ert-deftest emacsvox-eat-profile-catalogue-is-independent ()
+  "Find profile names and keys without loading a terminal or any of its readers."
+  (with-temp-buffer
+    (let ((status
+           (emacsvox-terminal-test--isolated
+            "emacsvox-terminal-catalogue" "--eval"
+            (prin1-to-string
+             '(progn
+                (let ((choices (emacsvox-terminal--profile-choices)))
+                  (dolist (pair '((terminal "1") (vim "2") (automatic "3") (nano "4")))
+                    (unless (equal (cadr pair) (cadr (assq (car pair) choices)))
+                      (error "Missing profile key for %s" (car pair)))))
+                (dolist (feature (append '(eat ghostel emacsvox-terminal-registry emacsvox-terminal-session)
+                                         (mapcar (lambda (reader)
+                                                   (plist-get (cdr reader) :library))
+                                                 emacsvox-terminal--readers)))
+                  (when (featurep feature) (error "Loaded %s while listing profiles" feature))))))))
+      (unless (eq status 0) (ert-fail (buffer-string))))))
 
 (ert-deftest emacsvox-eat-profile-loading-is-deferred ()
   "Recognition alone can leave the command interpreter and presentation unloaded."

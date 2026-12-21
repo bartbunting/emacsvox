@@ -318,6 +318,7 @@ terminal/readers/emacsvox-terminal-git-patch.elc \
 terminal/output/emacsvox-terminal-program.elc \
 terminal/speech/emacsvox-terminal-presentation.elc \
 terminal/readers/emacsvox-terminal-repl.elc \
+terminal/interaction/emacsvox-terminal-catalogue.elc \
 terminal/interaction/emacsvox-terminal-registry.elc \
 terminal/interaction/emacsvox-terminal-activity.elc \
 terminal/input/emacsvox-terminal-editing.elc \
@@ -632,7 +633,8 @@ terminal/screen/emacsvox-terminal-focus.elc terminal/output/emacsvox-terminal-pr
 terminal/core/emacsvox-terminal-lifecycle.elc
 terminal/readers/emacsvox-terminal-repl.elc: terminal/output/emacsvox-terminal-prompt.elc \
 terminal/output/emacsvox-terminal-shell.elc
-terminal/interaction/emacsvox-terminal-registry.elc: terminal/core/emacsvox-terminal-session.elc \
+terminal/interaction/emacsvox-terminal-registry.elc: terminal/interaction/emacsvox-terminal-catalogue.elc \
+terminal/core/emacsvox-terminal-session.elc \
 terminal/readers/emacsvox-terminal-finder.elc terminal/readers/emacsvox-terminal-mixer.elc \
 terminal/readers/emacsvox-terminal-process-viewer.elc \
 terminal/readers/emacsvox-terminal-midnight-commander.elc terminal/readers/emacsvox-terminal-dialogue.elc \
