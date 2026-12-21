@@ -34,6 +34,7 @@
 
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
+(require 'emacsvox-aural-submission)
 
 ;;;  Map Faces:
 
@@ -105,9 +106,10 @@
   `(defun ,advice-function (&rest _)
      ,(format "Speak the link selected by `%s'." target)
      (when (ems-interactive-p ',target)
-       (emacsvox-icon 'large-movement)
-       (tts-speak
-        (car (get-text-property (point) 'elpher-page)))))))
+       (when-let* ((button (button-at (point))))
+         (emacsvox-aural--submit-button-movement
+          (button-start button) (button-end button) 'elpher
+          '(:role button :events (focus-entered))))))))
 
 (defconst emacsvox-elpher--advice-targets
   (append emacsvox-elpher--open-targets
