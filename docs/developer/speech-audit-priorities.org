@@ -18,7 +18,7 @@ Work through these three groups first, in order.
   source jumps, language tools, version control, packages, Help,
   preferences and startup.
 
-Then return to [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][group 1]], especially the [[file:speech-audit-2.org::*Flashcard checks to finish][Org SRS]] and [[file:speech-audit-2.org::*Orgalist checks to finish][Orgalist]] checks.
+Then return to [[*1. Org, Markdown, Notmuch, shell interaction and Flyspell][group 1]], especially the [[file:speech-audit-2.org::*Flashcard checks to finish][Org SRS]] checks.
 Follow with [[*5. Specialist tools][specialist tools]] and [[*6. Final verification and listening][final verification]]. Move any risk
 to data or privacy to the top. Run focused tests with each fix.
 
@@ -57,7 +57,8 @@ agenda actions and return to the original window.
 
 Recheck changes in =org=, =outline=.
 
-Also check =org-srs=, =orgalist=, =muggle-org-navigation=,
+Listen to [[file:speech-audit-2.org::*Orgalist in text and mail][Orgalist]] with a checkbox and a new item in a draft.
+Also check =org-srs=, =muggle-org-navigation=,
 =muggle-org-table=, =muggle-outliner=, =aural-provider-org-srs=,
 =aural-provider-org=.
 
@@ -141,10 +142,11 @@ Recheck changes in =epub=.
 
 ** Questions, credentials and private fields
 
-Check confirmation readers, protected inputs, password prompts,
-credential tools and configurable values. Trace synthetic secrets
-through speech, Recent Feedback and diagnostics. Distinguish
-deliberate review of folded text from a password mask.
+Start with the [[file:speech-audit-2.org::*How to interpret hidden content][visibility policy]]. Test a visible marked word in
+live speech separately from its redaction in Recent Feedback,
+replay, diagnostics and delivery recordings. Verify that a masked
+password remains masked. Include confirmation readers, credential
+tools, configurable values and completion annotations.
 
 Recheck changes in =advice-input=, =advice-messages=,
 =speak-messages=, =widget=, =aural-history=, =aural-recent-feedback=.
@@ -262,9 +264,9 @@ review of hidden material. Include XML, TeX and text tables.
 
 Listen to the [[file:speech-audit-2.org::*Structured documents][reStructuredText, XML, SGML and HTML checks]].
 Review Texinfo insertion, including the text that survives reindentation.
-Listen to [[file:speech-audit-2.org::*AUCTeX][AUCTeX]] and [[file:speech-audit-2.org::*BibTeX][BibTeX]]. Check the separate Wizards commands
-and [[file:speech-audit-2.org::*Enriched text][Enriched text]].
-Continue with =reftex=, =denote=, =annotate=, =folding=, =hide-lines=,
+Listen to [[file:speech-audit-2.org::*AUCTeX][AUCTeX and Wizards]], [[file:speech-audit-2.org::*BibTeX][BibTeX]] and [[file:speech-audit-2.org::*Enriched text][Enriched text]].
+Finish the [[file:speech-audit-2.org::*RefTeX contents][RefTeX contents]] checks.
+Continue with =denote=, =annotate=, =folding=, =hide-lines=,
 =hideshow=, =gridtext=, =table-reader=, =table-ui=, =table=,
 =table-settings=, =tabulate=, =text-tree=, =etable=, =ses=.
 

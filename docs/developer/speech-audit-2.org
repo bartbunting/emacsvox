@@ -42,8 +42,10 @@ Use isolated Emacs processes for tests. Leave running sessions,
 personal settings and unrelated changes alone. Keep commits local.
 Leave EAT, VTerm and Term to the terminal audit.
 
-The [[*Visibility review checks][visibility review checks]] cover the changes through =a65749b25=.
-The [[*Limits and acceptance][listening checks]] remain open.
+Start with [[*How to interpret hidden content][visible text and recorded feedback]]. The policy changed on
+21 December 2026. Older checks of *live* speech against marked text
+need review. The [[*Visibility review checks][earlier checks]] through =a65749b25= and the
+[[*Limits and acceptance][listening checks]] remain useful for folds and actual password masks.
 
 1. Resume with groups 2, 3 and 4 in the [[file:speech-audit-priorities.org][priority list]]. Check Query
    Replace and Ispell decisions under [[*Pasting a replacement][replacement prompts]] and
@@ -57,7 +59,7 @@ The [[*Limits and acceptance][listening checks]] remain open.
    Compare actual commands with speech plans, voices, sounds, queues
    and replay. Confirm new announcements, voices, tones, icons and
    rule fields before adding them.
-2. Return to [[*Flashcard checks to finish][Org SRS]] and [[*Orgalist checks to finish][Orgalist]]. The choices below are settled.
+2. Return to [[*Flashcard checks to finish][Org SRS]] and listen to [[*Orgalist in text and mail][Orgalist]] in drafts.
    Revisit [[*Markdown heading and list navigation][Markdown navigation]], [[*Notmuch checks to finish][Notmuch]], [[*History and input checks to finish][Shell]] and [[*Flyspell checks to finish][Flyspell]] in the
    listening checks. Then work through the specialist tools.
 3. Reconcile the manual with the Vertico sole match setting, Shell,
@@ -275,17 +277,33 @@ After you accept a choice, check what the editor actually inserted.
 If only the suffix is visible, read the suffix. If the whole result
 is folded, leave it out of speech.
 
-Password fields and explicit secret marks protect the value across
-edits. Keep protected values out of speech, Recent Feedback and
-diagnostics. A voice set to silence controls speech independently of
-folding. Respect that choice where it applies. Never infer secrecy
-from a word’s spelling, a face or an ordinary fold.
+The policy was revised on 21 December 2026. Live speech should give
+you the visible value, including text carrying a =secret= mark and
+the displayed value of an option marked =emacsvox-sensitive=. If a
+password field shows a mask, never read the underlying value. An
+explicitly muted voice still means silence. Keep deliberate marks on
+the text as it moves. Never infer secrecy from spelling, a face or
+an ordinary fold.
 
-An explicit command can request more detail. Examples include
-inspecting an abbreviated Dired name, reading a folded quotation and
-checking a copied Org subtree. Keep independent folds and masks in
-effect. Public text you ask to hear can appear in Recent Feedback
-and enabled diagnostics.
+Keep marked values out of Recent Feedback, replay, notification
+history, Emacsvox diagnostic logs and saved delivery recordings.
+Redact only the marked part when it can be identified. For example,
+with just “Pear” marked in “Red Pear Pie”, live speech should read
+all three words. The record can retain “Red” and “Pie”. Check the
+recorded text and its properties, the buffer name and the source
+context. A recording missing protected input cannot reproduce the
+original delivery exactly.
+
+A speech server receives the words it must say. Omnivox normally
+omits them from its logs. Explicitly enabling
+=OMNIVOX_LOG_SYNTHESIS_TEXT= records even marked words spoken aloud.
+Use synthetic values for that diagnostic session.
+
+Older entries in this audit describe the behaviour when tested.
+Revisit any that suppress a visible marked value in live speech.
+Keep independently folded text out of ordinary reading. An explicit
+command can request more detail, such as a folded quotation, a copied
+Org subtree or an abbreviated Dired name.
 
 Check the actual view when a mode replaces the source with different
 text. For example, an Org SRS study blank can show a hint instead of
@@ -1791,13 +1809,16 @@ The keyboard checks included 16 table moves among 76 uses of
 Listen for the fold, title and general ellipses cue together.
 Compare the result with [[*Cycling a Markdown section][Markdown]].
 
-** Orgalist checks to finish
+** Orgalist in text and mail
 
-- Orgalist in Text and Message modes uses the same selection sound
-  for changing a checkbox, leaving it unchanged and indenting an
-  item. Use Org’s checkbox words and fields with the Orgalist
-  module. Play the change sound only on a change. Give the new
-  indentation and any item text after indenting or outdenting.
+~C-c C-c~ now names the checkbox state, a removal or “No checkbox”.
+Only a real change plays the change sound. Use =:module orgalist=
+with the =org-item= role and =org-checkbox-state= to customise it
+independently of Org. Try both Meta arrows, the tree variants and
+Tab on a new item. You should hear the new indentation and any item
+text. With Orgalist 1.16, all 204 Org and Orgalist checks passed in
+graphical Emacs 30.2 and 31.0.90 and with Emacs 31 byte-code.
+(=b87f587f0=)
 
 ** Temporary folds and voices on copied text
 
@@ -2014,14 +2035,13 @@ to give one scroll sound with the final selection on each page turn.
 
 ** Marginalia annotations
 
-Reading a variable in the completions window could disclose the
-Google Knowledge Graph key. Use the explicit setting flag for
-speech. Keep Marginalia’s own censorship and display intact.
-For a partially marked string, protect only the marked span. Test
-quotes, a narrow window, nested lists and vectors, and visible
-words from a folded source. Decide separately whether to show
-“Configured” or “Unset” in place of a sensitive setting on screen.
-(=89901727a=, =2e1d6a5db=)
+Keep Marginalia’s own display, including any masking it already
+applies. A visible Google key should be readable live. A Bookshare
+key displayed as stars should stay masked. In records, redact the
+value of a sensitive setting and just the marked span of an ordinary
+string. Check quotes, a narrow window, nested lists and vectors, and
+visible words from a folded source. The older tests cover the
+recording boundary but also expect live masking. (=89901727a=, =2e1d6a5db=)
 
 Toggling the mode spoke twice. Cycling could interrupt the
 annotator name and suggest a change even with only one choice.
@@ -2038,10 +2058,11 @@ and diagnostics. Five graphical tests passed with Embark 20260610.302.
 (=f3f7016cf=)
 
 Collect from an existing list can name the source. From a prompt
-both commands can finish silently after the prompt exits. Check
-the actual destination after Embark runs its deferred actions.
-Decide how to announce Collect, Export and the fallback to Collect.
-Recheck actions, cancellation and repeats.
+both commands can finish silently after the prompt exits. After
+the deferred action, give Open and “Collected into” with the new
+name. For a real export, use Done and “Exported to”. A fallback
+to Collect should describe the list created. Check cancellation
+and repeats.
 
 ** Combobulate positions
 
@@ -3347,21 +3368,22 @@ needed no write. Count completed writes and give Save only when
 at least one finished. Check the disk contents after a second
 save and after a save hook makes a fresh edit. (=aef7a2722=)
 
-Copying a buffer name lost the title mask. Keep it on the spoken
-name, the message log and subsequent paste. Checks include
+Copying a buffer name lost its title mark. Retain that mark for
+speech records and subsequent paste. Checks include
 appending to a kill, a copy filter, marked rows and both directions
 of a numeric prefix. All 26 Ibuffer tests passed on Emacs 30.2
 and 31.0.90 and with Emacs 31 byte-code. (=0f77fa701=)
 
-~w~ counts marks even if a marked buffer has no file. It can say
-zero after copying a filename, play Delete on a copy and confirm
-a declined copy. Check positive and negative counts and both name
-copy commands. Decide between reading the saved names and giving
-a count. Check the path column separately when its filename is
-identical to a protected buffer name.
+Check both name copy commands. ~w~ counts marks even if a marked
+buffer has no file. It can say zero after copying a filename and
+play Delete on a copy. Read the names actually saved with Copy.
+Keep marks on an identical filename in the path column and in the
+copy, following the [[*How to interpret hidden content][visibility policy]]. Check signed counts.
 
-On a group heading with no marks, plain Ibuffer can copy its own
-name or fail to copy a filename. Decide how to handle that case.
+On a group heading with no target, plain Ibuffer can copy its own
+name or fail to copy a filename. Leave the kill ring alone and say
+“Nothing copied” without a sound. Use the same feedback if a copy
+filter refuses the text.
 
 ~S~ reports the actual number saved or “No buffers saved” even
 with message speech off. Check a save with no marks. Ibuffer can
@@ -3877,6 +3899,10 @@ A jump on completion reads the target line with the result. Visiting
 the last capture separately, including with a double prefix, plays
 the movement sound and reads the line once. The generic notice stays
 in Messages. A failed visit still gives Org's error. (=3421181cf=)
+
+When Org saves a new target before closing it, graphical Emacs
+can announce “Saving file” with the full path. Keep that progress
+notice on screen and confirm the actual save once. (=74ebff1fa=)
 
 ** Refile results and destinations
 
@@ -4641,8 +4667,27 @@ adjacent words on one line. Control u requests four ties. Listen for
 one change sound and the joined words. A comma, a newline or an
 empty buffer should stop the edit. Forty tests passed in graphical
 Emacs 30.2 and 31.0.90 with AUCTeX 14.2.1 and with Emacs 31 byte-code.
-Retest the separate Wizards end of word and Lacheck commands.
 (=9450f0f13=)
+
+The separate Wizards commands now accept Control u and a bare minus
+at the end of a word. Lacheck gets a complete filename even when it
+contains spaces and requires a file. Twelve graphical tests passed
+on both versions and with Emacs 31 byte-code. (=0bbc8a43a=)
+
+** RefTeX contents
+
+Two identical headings can carry different voices and marks.
+Check the live source marker after RefTeX normalises whitespace,
+removes embedded labels and shortens a title. An ordinary fold in
+the source should leave a visible title readable. Six graphical
+tests passed on both versions and with Emacs 31 byte-code.
+(=eb971f1c9=)
+
+Check Space, Tab and Return for one movement sound and the actual
+source line, preserving RefTeX’s choice of window and focus. At the
+ends, ~p~ and ~n~ should give “First entry” and “Last entry” without
+a movement sound. Keep Bolden on ordinary text only while the
+highlight is active. A highlight should add no speech or delay.
 
 ** BibTeX
 
