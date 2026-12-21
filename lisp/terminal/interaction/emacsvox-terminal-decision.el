@@ -78,7 +78,7 @@ Keep every completed line, including lines above a changing meter."
          (fresh (not (or emacsvox-terminal--interrupted-row (plist-get diff :prompt-output))))
          (status (and fresh (emacsvox-terminal--status-row diff snapshot)))
          (meter (and eligible fresh (emacsvox-terminal--running-eligible-p)
-                     (not (eq emacsvox-terminal--output-skip-row-p 'protected))
+                     (not (emacsvox-terminal--protected-row-p))
                      (emacsvox-terminal--shell-progress diff (emacsvox-terminal--uncovered-view snapshot) status)))
          (output (plist-get diff :collected-output)))
     (when (and meter output (not (plist-get snapshot :alternate-screen))

@@ -90,7 +90,7 @@ Keep this through a Terminal override.  Omit the prompt and command.")
   (and (equal count 1)
        (or emacsvox-terminal--alternate-screen-output emacsvox-terminal--alternate-screen-editing)
        (not (or emacsvox-terminal--interpretation-paused emacsvox-terminal--secure-input-active-p
-                emacsvox-terminal--paste-echo (eq emacsvox-terminal--output-skip-row-p 'protected)))
+                emacsvox-terminal--paste-echo (emacsvox-terminal--protected-row-p)))
        (emacsvox-terminal--foreground-p) (emacsvox-terminal--following-live-p)))
 
 (defun emacsvox-terminal--mux-deadline (wait)
@@ -347,7 +347,7 @@ Keep titles intact.  Avoid repeating a title that already names the reader."
   "Choose an input reader from a newly exposed application in SCREEN."
   (or (and (plist-get screen :alternate-screen)
            (not (or emacsvox-terminal--secure-input-active-p
-                    (eq emacsvox-terminal--output-skip-row-p 'protected) emacsvox-terminal--paste-echo
+                    (emacsvox-terminal--protected-row-p) emacsvox-terminal--paste-echo
                     (plist-get screen :mux-control) (plist-get screen :activity) (plist-get screen :reply-question)
                     (plist-get screen :reader-hint)
                     (memq (caar (plist-get screen :layout)) '(multiplexer uncertain))))

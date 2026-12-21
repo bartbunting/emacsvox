@@ -162,20 +162,17 @@ Unlike `emacsvox-terminal--status-row', this never authorizes automatic speech."
   (when-let* ((change (emacsvox-terminal--metadata-change diff snapshot)))
     (setq emacsvox-terminal--last-metadata-change change)))
 
-(defun emacsvox-terminal--forget-feedback (boundary)
-  "Forget review data invalidated by BOUNDARY.
-A new key supersedes the decision alone.  A reader switch clears its
-status and focus.  Keep the reason for a change of pane or screen."
-  (unless (memq boundary '(pane screen))
-    (setq emacsvox-terminal--last-decision nil))
-  (unless (eq boundary 'input)
+(defun emacsvox-terminal--forget-feedback (expired)
+  "Remove the EXPIRED parts of terminal review history."
+  (when (memq 'decision expired) (setq emacsvox-terminal--last-decision nil))
+  (when (memq 'focus expired)
     (setq emacsvox-terminal--last-likely-focus nil
           emacsvox-terminal--last-status-text nil))
-  (when (memq boundary '(pane screen protected process))
+  (when (memq 'change expired)
     (setq emacsvox-terminal--last-screen-diff nil
           emacsvox-terminal--last-changed-screen nil))
-  (when (memq boundary '(protected process)) (setq emacsvox-terminal--last-metadata-change nil))
-  (when (eq boundary 'process) (setq emacsvox-terminal--last-bell-at nil)))
+  (when (memq 'metadata expired) (setq emacsvox-terminal--last-metadata-change nil))
+  (when (memq 'bell expired) (setq emacsvox-terminal--last-bell-at nil)))
 
 (defun emacsvox-terminal--retain-status (text)
   "Keep a confirmed status or pending question TEXT available for review."

@@ -39,9 +39,6 @@
 (defvar emacsvox-eat-autospeak)
 (defvar emacsvox-eat-monitor-background-output)
 
-(defvar-local emacsvox-terminal--feedback-origin nil
-  "Frame and speech attachment that began the current interaction.")
-
 (defvar-local emacsvox-terminal--pending-window-origin nil
   "Window identities and bounds before a move, without titles or contents.")
 
@@ -82,7 +79,7 @@
   "Start an input transaction, identifying a SUBMIT or INSERT when known."
   ;; A status refresh can leave the last decision relevant. A new
   ;; input cannot inherit a result from an earlier key.
-  (emacsvox-terminal--forget-feedback 'input)
+  (emacsvox-terminal--reset-feedback 'input)
   (setq emacsvox-terminal--pending-window-origin nil)
   (emacsvox-terminal--begin-interaction)
   ;; A fresh key can replace the document before its resize completes.
@@ -164,18 +161,6 @@ TERMINAL-EXITING-P selects the last recorded live position."
              (emacsvox-terminal--schedule-program
               (emacsvox-terminal--record-meter reading) nil 'settled))))))))
 
-(defun emacsvox-terminal--flush-quiescence-before-exit ()
-  "Finish eligible output and explicit results before losing process state."
-  (when emacsvox-terminal--quiescence-timer
-    (emacsvox-terminal--call-at-origin
-     (or emacsvox-terminal--feedback-origin (emacsvox-terminal--speech-origin)) #'emacsvox-terminal--cancel-quiescence
-     #'emacsvox-terminal--finish-quiescence (current-buffer) emacsvox-terminal--generation emacsvox-terminal--update-serial 'terminal-exiting))
-  (when (and emacsvox-terminal--program-timer
-             (memq (plist-get emacsvox-terminal--program :state) '(done error cancelled)))
-    (emacsvox-terminal--call-at-origin
-     emacsvox-terminal--feedback-origin #'emacsvox-terminal--cancel-program
-     #'emacsvox-terminal--finish-program)))
-
 (defun emacsvox-terminal--schedule-quiescence ()
   "Restart the timer for the current selected terminal update burst."
   (let* ((now (float-time))
@@ -197,51 +182,10 @@ TERMINAL-EXITING-P selects the last recorded live position."
     (emacsvox-terminal--arm 'emacsvox-terminal--quiescence-timer delay #'emacsvox-terminal--cancel-quiescence
                             #'emacsvox-terminal--finish-quiescence (current-buffer) emacsvox-terminal--generation emacsvox-terminal--update-serial)))
 
-(defun emacsvox-terminal--discard-queued-output ()
-  "Cancel this terminal's replaceable output on its original workers."
-  (dolist (owner (list tts-speaker-process tts-notify-process))
-    (when owner
-      (dolist (kind '(status metadata running-output))
-        (emacsvox-aural-cancel-pending-deliveries
-         owner (emacsvox-terminal--delivery-key kind))))))
-
-(defun emacsvox-terminal--discard-automatic-feedback ()
-  "Discard only this terminal's locally pending automatic feedback.
-Ordered output has already been sent.  Never stop a shared speech process."
-  (when (or emacsvox-terminal--pending-automatic-p emacsvox-terminal--pending-prompt
-            emacsvox-terminal--collected-output emacsvox-terminal--unfinished-output)
-    (emacsvox-terminal--diagnose-output 'discarded 'automatic-feedback-boundary))
-  (emacsvox-terminal--take-mux-request 'discard-prefix)
-  (emacsvox-terminal--cancel-program)
-  (emacsvox-terminal--take-profile-origin)
+(defun emacsvox-terminal--withdraw-burst-feedback ()
+  "Keep requested input feedback after automatic output loses eligibility."
   (setq emacsvox-terminal--pending-automatic-p nil
-        emacsvox-terminal--pending-window-origin nil)
-  (emacsvox-terminal--discard-prompt 'ineligible)
-  (emacsvox-terminal--interrupt-activity-action)
-  (emacsvox-terminal--clear-output-frontier 'keep-paste)
-  (when emacsvox-terminal--id
-    (if (and emacsvox-terminal--feedback-origin (fboundp 'emacsvox-frame-speech-call))
-        (emacsvox-frame-speech-call (cdr emacsvox-terminal--feedback-origin) #'emacsvox-terminal--discard-queued-output)
-      (emacsvox-terminal--discard-queued-output))))
-
-(defun emacsvox-terminal--release-origin ()
-  "Retire this process's feedback destination."
-  (setq emacsvox-terminal--feedback-origin nil))
-
-(defun emacsvox-terminal--check-origin ()
-  "Discard unfinished input when its frame or speech attachment changed.
-Return non-nil across a change so the first new display can become a
-baseline.  The same buffer may still be selected in the other frame."
-  (let ((changed (and emacsvox-terminal--feedback-origin (not (emacsvox-terminal--origin-current-p emacsvox-terminal--feedback-origin)))))
-    (when changed
-      (emacsvox-terminal--discard-automatic-feedback)
-      (emacsvox-terminal--cancel-terminal-action)
-      (emacsvox-terminal--cancel-quiescence)
-      (emacsvox-terminal--discard-stale-focus)
-      (emacsvox-terminal--release-origin))
-    (when (and (not emacsvox-terminal--feedback-origin) (emacsvox-terminal--selected-buffer-p))
-      (setq emacsvox-terminal--feedback-origin (emacsvox-terminal--speech-origin)))
-    changed))
+        emacsvox-terminal--pending-window-origin nil))
 
 (defun emacsvox-terminal--cancel-output-actions ()
   "End requests that depend on the current output preference."
@@ -250,105 +194,22 @@ baseline.  The same buffer may still be selected in the other frame."
   (emacsvox-terminal--cancel-submission)
   (setq emacsvox-terminal--pending-window-origin nil))
 
-(defun emacsvox-terminal--retain-window-origin-p ()
-  "Whether the current interaction can announce a new location."
-  (and emacsvox-terminal--alternate-screen-output
-       (not emacsvox-terminal--interaction-interrupted)
-       (emacsvox-terminal--automatic-eligible-p)))
+(defun emacsvox-terminal--remember-window-origin (origin)
+  "Keep ORIGIN until the next burst settles, including a rapid return."
+  (when origin (setq emacsvox-terminal--pending-window-origin origin)))
 
-(defun emacsvox-terminal--classify-redraw (old before new outer)
-  "Classify the change from OLD in BEFORE to NEW in OUTER.
-The first layout can arrive in the opening burst or after a blank
-screen has deferred its announcement to the launch action.  In the
-latter case return the announcement to the burst before the reader
-releases that action."
-  (let* ((deferred (and (plist-get emacsvox-terminal--activity-action :entry)
-                        (eq (plist-get emacsvox-terminal--activity-action :operation) 'launch)))
-         (opening (or deferred
-                      (and (car emacsvox-terminal--pending-alternate-screen-transitions)
-                           emacsvox-terminal--pending-automatic-p
-                           (equal (plist-get emacsvox-terminal--pending-screen-baseline :size)
-                                  (plist-get old :size)))))
-         (boundary (emacsvox-terminal--mux-boundary
-                    old before new outer (emacsvox-terminal--profile-reader) opening)))
-    (when (and deferred (eq boundary 'enter))
-      (push t emacsvox-terminal--pending-alternate-screen-transitions))
-    boundary))
-
-(defun emacsvox-terminal--prepare-destination (old before new outer boundary)
-  "Return the baseline, location and motion still valid for NEW.
-OLD and BEFORE hold the active and outer views before this redraw.
-BOUNDARY distinguishes a pane change from a temporarily hidden caption."
-  (let* ((prior (plist-get old :mux-control))
-         (mux (emacsvox-terminal--mux-update old new (emacsvox-terminal--mux-current-request)))
-         (navigation (emacsvox-terminal--current-navigation-intent))
-         ;; A split can expose an empty region before the shell starts.
-         (origin (and (plist-get mux :changed) (plist-get new :alternate-screen)
-                      (emacsvox-terminal--retain-window-origin-p)
-                      (or emacsvox-terminal--pending-window-origin (plist-get mux :origin)))))
-    ;; A failed move answers the key without leaving the current pane.
-    (when (emacsvox-terminal--consume-motion-notice mux)
-      (setq navigation nil)
-      (when (emacsvox-terminal--retain-window-origin-p)
-        (setq origin (or origin (emacsvox-terminal--window-locations old before)))))
-    (when (eq boundary 'leave)
-      (when (and emacsvox-terminal--alternate-screen-output
-                 (or emacsvox-terminal--pending-window-origin
-                     (not emacsvox-terminal--interaction-interrupted))
-                 (equal (plist-get old :generation) (plist-get new :generation))
-                 (emacsvox-terminal--automatic-eligible-p))
-        (setq origin (or origin emacsvox-terminal--pending-window-origin
-                         (emacsvox-terminal--window-locations old before))))
-      ;; A switch away and back can fit inside one settling interval.
-      (emacsvox-terminal--leave-display old before new outer)
-      (emacsvox-terminal--cancel-quiescence)
-      (emacsvox-terminal--diagnose-output 'discarded 'window-changed)
-      (emacsvox-terminal--discard-prompt)
-      (emacsvox-terminal--cancel-completion 'reset)
-      (emacsvox-terminal--forget-input-row)
-      (emacsvox-terminal--reset-feedback 'pane)
-      (setq old nil navigation nil))
-    (when (emacsvox-terminal--resume-profile prior new outer)
-      (setq origin (or origin emacsvox-terminal--pending-window-origin))
-      (emacsvox-terminal--cancel-quiescence)
-      (setq old nil))
-    (when origin (setq emacsvox-terminal--pending-window-origin origin))
-    ;; After protected input only independently collected replies can speak.
-    (when (or origin
-              (and (null old)
-                   (or emacsvox-terminal--collected-output emacsvox-terminal--unfinished-output
-                       emacsvox-terminal--pending-prompt)))
-      (setq old new))
-    (list :baseline old :origin origin :navigation navigation)))
-
-(defun emacsvox-terminal--check-burst-eligibility ()
+(defun emacsvox-terminal--resume-burst ()
   "Separate a fresh eligible update from an earlier discarded burst."
-  (if (not (emacsvox-terminal--automatic-eligible-p))
-      (emacsvox-terminal--discard-automatic-feedback)
-    ;; A fresh update can beat the timer for a discarded burst.  Keep
-    ;; newly collected replies while starting from the last screen.
-    (when (and emacsvox-terminal--pending-screen-baseline (not emacsvox-terminal--pending-automatic-p))
-      (setq emacsvox-terminal--pending-screen-baseline nil
-            emacsvox-terminal--pending-alternate-screen-transitions nil
-            emacsvox-terminal--pending-user-input-p nil))))
+  ;; A fresh update can beat the timer for a discarded burst.  Keep
+  ;; newly collected replies while starting from the last screen.
+  (when (and emacsvox-terminal--pending-screen-baseline (not emacsvox-terminal--pending-automatic-p))
+    (setq emacsvox-terminal--pending-screen-baseline nil
+          emacsvox-terminal--pending-alternate-screen-transitions nil
+          emacsvox-terminal--pending-user-input-p nil)))
 
-(defun emacsvox-terminal--record-transition (old new navigation)
-  "Record a change of grid from OLD to NEW, returning valid NAVIGATION.
-A background terminal can change applications.  Drop obsolete input
-even if neither the transition nor the final screen will be announced."
-  (if (or (not old) (eq (plist-get old :alternate-screen)
-                        (plist-get new :alternate-screen)))
-      navigation
-    (when-let* ((evidence (emacsvox-terminal--profile-evidence))
-                ((not (or (plist-get evidence :resuming) (plist-get evidence :temporary)))))
-      (emacsvox-terminal--profile-call :reset))
-    (push (not (null (plist-get new :alternate-screen)))
-          emacsvox-terminal--pending-alternate-screen-transitions)
-    (emacsvox-terminal--cancel-completion 'reset)
-    (emacsvox-terminal--cancel-deletion)
-    (emacsvox-terminal--reset-editing 'screen)
-    (emacsvox-terminal--reset-feedback 'screen)
-    nil))
+(defun emacsvox-terminal--remember-grid-change (alternate)
+  "Queue the change to ALTERNATE for the current burst."
+  (push (not (null alternate)) emacsvox-terminal--pending-alternate-screen-transitions))
 
 (defun emacsvox-terminal--aggregate-screen (old new navigation profile-input repeat)
   "Merge OLD to NEW and pending NAVIGATION into the current burst.

@@ -72,7 +72,7 @@
 
 (defun emacsvox-terminal--explain-view ()
   "Explain why reading stopped or describe the latest speech decision."
-  (pcase (or (and (eq emacsvox-terminal--output-skip-row-p 'protected) 'protected-input)
+  (pcase (or (and (emacsvox-terminal--protected-row-p) 'protected-input)
              (emacsvox-terminal--observation-hold)
              (plist-get (emacsvox-terminal--retained-view) :review-only)
              (and (not (emacsvox-terminal--retained-display))

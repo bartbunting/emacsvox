@@ -12,6 +12,7 @@
 
 (require 'emacsvox-eat-test-support)
 (require 'emacsvox-terminal-lifecycle-tests)
+(require 'emacsvox-terminal-transition-tests)
 (require 'emacsvox-terminal-observer-tests)
 (require 'emacsvox-terminal-reader-tests)
 (require 'emacsvox-eat-adapter-tests)

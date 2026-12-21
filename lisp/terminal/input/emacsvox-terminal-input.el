@@ -128,7 +128,7 @@ Start at the current input row before sending anything to the program."
      ((or emacsvox-terminal--interpretation-paused reply-key))
      ;; A delayed paste can look like a completion list or a history row.
      ;; Send the key without interpreting a screen still showing input.
-     ((or (eq emacsvox-terminal--output-skip-row-p 'protected)
+     ((or (emacsvox-terminal--protected-row-p)
           (emacsvox-terminal--matching-paste-p))
       (when (and (eq action 'submit) (> (or count 1) 0))
         (emacsvox-terminal--interrupt-for-submit)))

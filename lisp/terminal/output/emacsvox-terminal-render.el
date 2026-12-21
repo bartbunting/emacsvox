@@ -179,6 +179,11 @@ With KEEP-PASTE, keep only the evidence needed to exclude an input echo."
         (`(,begin ,display ,end)
          (emacsvox-terminal--submit-paste begin display end emacsvox-terminal--output-skip-row-p))))))
 
+(defun emacsvox-terminal--protected-row-p ()
+  "Whether the terminal could still echo a protected value on this row.
+The protected send can finish before the next prompt or line break."
+  (eq emacsvox-terminal--output-skip-row-p 'protected))
+
 (defun emacsvox-terminal--begin-input-echo (&optional submit insert)
   "Exclude the current input row from output collection.
 A SUBMIT can arrive before the terminal echoes a preceding paste.
@@ -191,7 +196,7 @@ INSERT means more input may extend the last pasted row."
   ;; Another key can arrive before the program finishes echoing protected
   ;; input. Only a line boundary or identified prompt can release that row.
   (emacsvox-terminal--clear-submitted-paste)
-  (unless (eq emacsvox-terminal--output-skip-row-p 'protected)
+  (unless (emacsvox-terminal--protected-row-p)
     (if-let* ((boundary (and submit (emacsvox-terminal--submitted-paste-boundary))))
         ;; An empty final row can already receive the reply.
         (progn
@@ -224,7 +229,7 @@ INSERT means more input may extend the last pasted row."
      (emacsvox-terminal--cancel-tracked-action))
     ('end
      ;; A prompt can follow protected input without a newline.
-     (when (eq emacsvox-terminal--output-skip-row-p 'protected)
+     (when (emacsvox-terminal--protected-row-p)
        (setq emacsvox-terminal--output-skip-row-p t)))))
 
 (defun emacsvox-terminal--clear-unfinished-output ()

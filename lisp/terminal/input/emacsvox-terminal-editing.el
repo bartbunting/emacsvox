@@ -147,7 +147,7 @@ number of characters seen from the group so far.")
   "Return non-nil when raw input feedback is safe and useful."
   (and (not emacsvox-terminal--interpretation-paused)
        (not emacsvox-terminal--secure-input-active-p)
-       (not (eq emacsvox-terminal--output-skip-row-p 'protected))
+       (not (emacsvox-terminal--protected-row-p))
        (not (emacsvox-terminal--matching-paste-p))
        (emacsvox-terminal--selected-buffer-p)
        (ignore-errors
@@ -256,7 +256,7 @@ Do nothing when an input start is already known for the current prompt."
   (when (and (not emacsvox-terminal--alternate-multiline-input-p)
              (eq emacsvox-eat-application-profile 'terminal)
              (not (plist-get emacsvox-terminal--screen-snapshot :activity))
-             (not (eq emacsvox-terminal--output-skip-row-p 'protected))
+             (not (emacsvox-terminal--protected-row-p))
              (not emacsvox-terminal--secure-input-active-p)
              (emacsvox-terminal--automatic-eligible-p)
              (or (not (plist-get emacsvox-terminal--screen-snapshot :alternate-screen))
@@ -292,7 +292,7 @@ Do nothing when an input start is already known for the current prompt."
   "Record a paste of TEXT for echo exclusion in the current terminal."
   (when (and (stringp text) (string-match-p "[\r\n]" text)
              (not emacsvox-terminal--secure-input-active-p)
-             (not (eq emacsvox-terminal--output-skip-row-p 'protected)))
+             (not (emacsvox-terminal--protected-row-p)))
     (if (emacsvox-terminal--alternate-p)
         (setq emacsvox-terminal--alternate-multiline-input-p t)
       (when-let* ((cursor (emacsvox-terminal--cursor)))

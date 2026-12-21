@@ -193,7 +193,7 @@ Release the input field when a child takes over or the caller exits."
     (when-let* (((not context))
                 ((or (null old) (eq old new) (plist-get old :mux-control)))
                 ((not (or emacsvox-terminal--paste-echo emacsvox-terminal--secure-input-active-p
-                          (eq emacsvox-terminal--output-skip-row-p 'protected))))
+                          (emacsvox-terminal--protected-row-p))))
                 (field (emacsvox-terminal--reader-first :recover-field new)))
       (setq new (plist-put new :reader-field field)))
     new))

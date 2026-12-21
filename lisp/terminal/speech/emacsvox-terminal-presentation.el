@@ -34,6 +34,7 @@
 (require 'emacsvox-terminal-render)
 (require 'emacsvox-terminal-focus)
 (require 'emacsvox-terminal-program)
+(require 'emacsvox-terminal-lifecycle)
 (eval-when-compile (require 'cl-lib))
 
 ;; The entry point supplies user preferences.
@@ -198,16 +199,17 @@ DELIVERY-POLICY and REPLACEMENT-KEY control whole-transaction delivery."
     t))
 
 (defun emacsvox-terminal--reset-feedback (boundary)
-  "Release review and presentation state invalidated by BOUNDARY."
-  (emacsvox-terminal--forget-feedback boundary)
-  (setq emacsvox-terminal--last-focus-presentation-identity nil)
-  (when (memq boundary '(pane screen profile protected process))
-    (emacsvox-terminal--clear-program)
-    (setq emacsvox-terminal--last-status-spoken-at 0.0))
-  (when (memq boundary '(protected process))
-    (setq emacsvox-terminal--last-metadata-spoken-at nil
-          emacsvox-terminal--last-running-update nil))
-  (when (eq boundary 'process) (setq emacsvox-terminal--last-bell-spoken-at nil)))
+  "Release review data and its associated speech limits at BOUNDARY."
+  (let ((expired (emacsvox-terminal--feedback-expiry boundary)))
+    (emacsvox-terminal--forget-feedback expired)
+    (when (memq 'focus expired)
+      (emacsvox-terminal--clear-program)
+      (setq emacsvox-terminal--last-focus-presentation-identity nil
+            emacsvox-terminal--last-status-spoken-at 0.0))
+    (when (memq 'metadata expired)
+      (setq emacsvox-terminal--last-metadata-spoken-at nil
+            emacsvox-terminal--last-running-update nil))
+    (when (memq 'bell expired) (setq emacsvox-terminal--last-bell-spoken-at nil))))
 
 (defun emacsvox-terminal--discard-stale-focus ()
   "Allow a new announcement when the old focus is no longer present."

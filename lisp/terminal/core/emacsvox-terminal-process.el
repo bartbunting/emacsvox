@@ -48,31 +48,6 @@
                 emacsvox-terminal--active-process
                 (get-buffer-process (current-buffer)))))
 
-(defun emacsvox-terminal--discard-display-feedback (boundary)
-  "Forget observations and queued speech that cannot cross BOUNDARY.
-A screen of uncertain origin leaves an existing frozen review intact."
-  (emacsvox-terminal--discard-automatic-feedback)
-  (emacsvox-terminal--clear-prompt-state)
-  (emacsvox-terminal--forget-input-echo)
-  (emacsvox-terminal--profile-call :reset)
-  (emacsvox-terminal--clear-background-monitor-state)
-  (emacsvox-terminal--cancel-quiescence)
-  (emacsvox-terminal--cancel-completion 'reset)
-  (emacsvox-terminal--cancel-deletion)
-  (emacsvox-terminal--cancel-activity-action)
-  (emacsvox-terminal--forget-interaction (eq boundary 'process))
-  (emacsvox-terminal--reset-editing (if (eq boundary 'protected) 'row boundary))
-  (emacsvox-terminal--reset-feedback boundary))
-
-(defun emacsvox-terminal--clear-sensitive-screen-state (&optional protected reset)
-  "Forget display content, remaining in PROTECTED input when requested.
-A process RESET also releases content-free records such as bell timing."
-  (emacsvox-terminal--discard-display-feedback (if reset 'process 'protected))
-  (emacsvox-terminal--release-origin)
-  (emacsvox-terminal--kill-review-buffer)
-  (emacsvox-terminal--publish-views nil nil)
-  (emacsvox-terminal--reset-display-scope protected))
-
 (defun emacsvox-terminal--clear-transient-state ()
   "Clear asynchronous terminal interaction state in the current buffer."
   (emacsvox-terminal--clear-sensitive-screen-state nil 'reset)

@@ -81,7 +81,7 @@ on a comparison with a different frame or speech endpoint."
 
 (defun emacsvox-terminal--observe-screen ()
   "Capture a display and return whether it can be compared with the last one."
-  (if (eq emacsvox-terminal--output-skip-row-p 'protected)
+  (if (emacsvox-terminal--protected-row-p)
       ;; Never retain or classify a partially echoed password.
       (progn (emacsvox-terminal--cancel-quiescence) nil)
     (when-let* ((raw (emacsvox-terminal--capture-redraw)))
@@ -175,20 +175,6 @@ use the same protected text, including when inspecting scrollback."
   (add-hook 'post-command-hook #'emacsvox-terminal--check-foreground nil t)
   (add-hook 'kill-buffer-hook #'emacsvox-terminal--cancel-process nil t)
   (add-hook 'change-major-mode-hook #'emacsvox-terminal--cancel-process nil t))
-
-(defun emacsvox-terminal--check-foreground ()
-  "Discard automatic feedback when this terminal loses eligibility."
-  (let ((live (and (emacsvox-terminal--foreground-p)
-                   (emacsvox-terminal--following-live-p))))
-    (when live (emacsvox-terminal--check-origin))
-    ;; Requested input feedback can outlive autospeak, but belongs only to
-    ;; the live terminal where the key was pressed.
-    (unless live
-      (emacsvox-terminal--discard-stale-focus)
-      (emacsvox-terminal--profile-call :reset)
-      (emacsvox-terminal--cancel-terminal-action))
-    (unless (and live emacsvox-eat-autospeak (not emacsvox-terminal--interpretation-paused))
-      (emacsvox-terminal--discard-automatic-feedback))))
 
 (defun emacsvox-terminal--foreground-context-changed (&rest _)
   "Recheck initialized terminals after window, minibuffer, or frame changes."

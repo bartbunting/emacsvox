@@ -50,7 +50,7 @@
 (defun emacsvox-ghostel--after-password ()
   "Restore the input boundary and cue a confirmed request with no source."
   (when (and emacsvox-ghostel--active
-             (eq emacsvox-terminal--output-skip-row-p 'protected)
+             (emacsvox-terminal--protected-row-p)
              (emacsvox-ghostel--protected-p)
              (emacsvox-terminal--automatic-eligible-p))
     ;; A password minibuffer can take focus and release the anchor.

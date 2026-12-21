@@ -330,6 +330,7 @@ terminal/readers/editors/emacsvox-terminal-editor.elc \
 terminal/interaction/emacsvox-terminal-interaction.elc \
 terminal/interaction/emacsvox-terminal-decision.elc \
 terminal/core/emacsvox-terminal-scheduler.elc \
+terminal/core/emacsvox-terminal-transition.elc \
 terminal/emacsvox-terminal-settings.elc \
 terminal/emacsvox-terminal-commands.elc \
 terminal/input/emacsvox-terminal-input.elc \
@@ -614,7 +615,8 @@ terminal/screen/emacsvox-terminal-coverage.elc
 terminal/output/emacsvox-terminal-program.elc: terminal/core/emacsvox-terminal-clock.elc \
 terminal/output/emacsvox-terminal-output.elc
 terminal/speech/emacsvox-terminal-presentation.elc: terminal/output/emacsvox-terminal-render.elc \
-terminal/screen/emacsvox-terminal-focus.elc terminal/output/emacsvox-terminal-program.elc
+terminal/screen/emacsvox-terminal-focus.elc terminal/output/emacsvox-terminal-program.elc \
+terminal/core/emacsvox-terminal-lifecycle.elc
 terminal/readers/emacsvox-terminal-repl.elc: terminal/output/emacsvox-terminal-prompt.elc \
 terminal/output/emacsvox-terminal-shell.elc
 terminal/interaction/emacsvox-terminal-registry.elc: terminal/core/emacsvox-terminal-session.elc \
@@ -651,8 +653,9 @@ terminal/interaction/emacsvox-terminal-activity.elc terminal/input/emacsvox-term
 terminal/input/emacsvox-terminal-deletion.elc
 terminal/interaction/emacsvox-terminal-decision.elc: terminal/interaction/emacsvox-terminal-interaction.elc
 terminal/core/emacsvox-terminal-scheduler.elc: terminal/interaction/emacsvox-terminal-decision.elc
+terminal/core/emacsvox-terminal-transition.elc: terminal/core/emacsvox-terminal-scheduler.elc
 terminal/emacsvox-terminal-commands.elc: terminal/emacsvox-terminal-settings.elc \
-terminal/core/emacsvox-terminal-scheduler.elc
+terminal/core/emacsvox-terminal-transition.elc
 terminal/input/emacsvox-terminal-input.elc: terminal/emacsvox-terminal-commands.elc
 terminal/core/emacsvox-terminal-process.elc: terminal/emacsvox-terminal-commands.elc
 terminal/review/emacsvox-terminal-explanation.elc: terminal/core/emacsvox-terminal-scheduler.elc \

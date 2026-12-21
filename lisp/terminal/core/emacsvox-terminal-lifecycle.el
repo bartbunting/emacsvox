@@ -35,6 +35,18 @@
 (require 'emacsvox-terminal-coverage)
 (require 'emacsvox-terminal-prompt)
 
+(defun emacsvox-terminal--feedback-expiry (boundary)
+  "Return the groups of retained feedback invalidated by BOUNDARY.
+A key replaces only the previous decision.  A pane or screen change
+can still explain the move.  A protected send must remove all content
+but can keep the time of the last bell."
+  (pcase-exhaustive boundary
+    ('input '(decision))
+    ('profile '(decision focus))
+    ((or 'pane 'screen) '(focus change))
+    ('protected '(decision focus change metadata))
+    ('process '(decision focus change metadata bell))))
+
 (defun emacsvox-terminal--caller-matches-p (caller activity)
   "Whether CALLER can resume after ACTIVITY in the same area.
 A missing window identity cannot stand in for a numbered window."

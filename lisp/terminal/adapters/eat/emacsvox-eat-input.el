@@ -337,7 +337,7 @@ prompt or a recognisable shell prompt and corroborating tmux status."
        (plist-get emacsvox-terminal--screen-snapshot :alternate-screen)
        (not (plist-get emacsvox-terminal--screen-snapshot :reader-field))
        (not emacsvox-terminal--secure-input-active-p)
-       (not (eq emacsvox-terminal--output-skip-row-p 'protected))
+       (not (emacsvox-terminal--protected-row-p))
        (not emacsvox-terminal--alternate-multiline-input-p)
        (not (or (buffer-narrowed-p) (region-active-p)))
        (= (point-max) (eat-term-end eat-terminal))

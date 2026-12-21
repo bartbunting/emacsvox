@@ -34,30 +34,12 @@
 ;;; Code:
 
 (require 'emacsvox-terminal-settings)
-(require 'emacsvox-terminal-scheduler)
+(require 'emacsvox-terminal-transition)
 
 (declare-function emacsvox-settings-integrations--eat-choose
                   "emacsvox-settings-integrations" (kind &optional context))
 
 (defvar emacsvox-terminal-review--source-buffer)
-
-(defun emacsvox-terminal--interrupt-interaction ()
-  "Discard the pending interaction on Stop or inspection.
-An application can still be drawing its first screen.  Do not promote
-that late change to an unsolicited announcement.  Independent streaming
-output remains eligible."
-  (emacsvox-terminal--cancel-program)
-  (emacsvox-terminal--take-mux-request 'discard-prefix)
-  (when (or emacsvox-terminal--alternate-submission emacsvox-terminal--activity-action
-            (plist-get (emacsvox-terminal--profile-evidence) :input) emacsvox-terminal--completion-snapshot emacsvox-terminal--deletion-intent
-            emacsvox-terminal--pending-user-input-p emacsvox-terminal--recent-input
-            emacsvox-terminal--recent-navigation-intent emacsvox-terminal--pending-alternate-screen-transitions
-            emacsvox-terminal--pending-window-origin)
-    (emacsvox-terminal--interrupt-activity-action 'force)
-    (emacsvox-terminal--cancel-quiescence)
-    (emacsvox-terminal--discard-automatic-feedback)
-    (emacsvox-terminal--diagnose-output 'discarded 'interrupted))
-  (emacsvox-terminal--cancel-terminal-action))
 
 (defun emacsvox-terminal--reset-overrides ()
   "Resume automatic interpretation for the next process."
@@ -87,14 +69,9 @@ terminal."
   (interactive)
   (let (paused)
     (with-current-buffer (emacsvox-terminal--control-buffer)
-      (emacsvox-terminal--discard-automatic-feedback)
-      (emacsvox-terminal--cancel-quiescence)
-      (emacsvox-terminal--cancel-terminal-action)
-      (emacsvox-terminal--profile-call :reset)
+      (emacsvox-terminal--interrupt-for-pause)
       (setq paused (not emacsvox-terminal--interpretation-paused)
             emacsvox-terminal--interpretation-paused paused)
-      (emacsvox-terminal--forget-input-row)
-      (emacsvox-terminal--interrupt-activity-action 'force)
       (emacsvox-terminal--diagnose-output 'discarded (if paused 'paused 'resumed)))
     (emacsvox-terminal--submit
      (if paused "Terminal speech paused" "Terminal speech resumed")
