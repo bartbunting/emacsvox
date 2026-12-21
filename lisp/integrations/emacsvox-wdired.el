@@ -126,6 +126,31 @@ Each specification is (TARGET KIND TEXT ICON)."
   (wdired-toggle-bit permission-toggled "Toggled permission bit" button)
   (wdired-mouse-toggle-bit permission-toggled "Toggled permission bit" button))
 
+(defun emacsvox-wdired--flag-for-deletion (original &rest arguments)
+  "Count changed flags while ORIGINAL applies ARGUMENTS to the refreshed listing."
+  (if (not emacsvox-dired--wdired-change) (apply original arguments)
+    (pcase-let ((`(,result . ,rows)
+                 (emacsvox-aural--track-entry-marks original arguments)))
+      (funcall emacsvox-dired--wdired-change (length rows))
+      result)))
+
+(defun emacsvox-wdired--saved-attributes (result)
+  "Notice permission or link changes in RESULT, even without a rename."
+  (when (and emacsvox-dired--wdired-change (car result))
+    (funcall emacsvox-dired--wdired-change 'saved))
+  result)
+
+(defun emacsvox-wdired--saved-names (result)
+  "Notice successful renames in RESULT."
+  (when (and emacsvox-dired--wdired-change (cdr result))
+    (funcall emacsvox-dired--wdired-change 'saved))
+  result)
+
+(advice-add 'wdired-flag-for-deletion :around #'emacsvox-wdired--flag-for-deletion)
+(advice-add 'wdired-do-symlink-changes :filter-return #'emacsvox-wdired--saved-attributes)
+(advice-add 'wdired-do-perm-changes :filter-return #'emacsvox-wdired--saved-attributes)
+(advice-add 'wdired-do-renames :filter-return #'emacsvox-wdired--saved-names)
+
 (defmacro emacsvox-wdired--define-operation-advice (&rest specifications)
   "Define Wdired operation advice from SPECIFICATIONS.
 Each specification is (TARGET OPERATION ICON FALLBACK)."

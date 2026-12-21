@@ -855,6 +855,9 @@ Use FALLBACK when there is no fresh report."
                 (and text (not (string-blank-p text)) text) failure report fallback)
             failure))))
 
+(defvar emacsvox-dired--wdired-change nil
+  "Observer for Wdired saves and deletion flags during an interactive finish.")
+
 (defun emacsvox-dired--operation-around
     (orig-fun arguments target operation icon fallback)
   "Call ORIG-FUN with ARGUMENTS and present a Dired operation result.
@@ -872,20 +875,35 @@ spoken when Dired did not produce a new result message."
     (emacsvox-dired--bulk-marks orig-fun arguments operation icon fallback))
    (t
     (pcase-let* ((context (emacsvox-aural-capture-context 'dired 'state-change))
+                 (source (current-buffer))
+                 (saved nil)
+                 (flags nil)
+                 (emacsvox-dired--wdired-change
+                  (when (memq operation '(wdired-commit wdired-exit))
+                    (lambda (change)
+                      (when (eq source (current-buffer))
+                        (if (eq change 'saved) (setq saved t) (setq flags change))))))
                  (`(,result ,text ,failure)
                   (emacsvox-dired--run-operation orig-fun arguments fallback))
-                 (unchanged (and (eq operation 'wdired-commit)
-                                 (equal text "(No changes to be performed)")))
                  (failed (or failure (equal text "(No deletions performed)")
                              (emacsvox-dired--failed-result-message-p text)))
+                 (flags-only (and flags (not saved) (not failed)))
+                 (unchanged (or (and flags-only (zerop flags))
+                                (and (eq operation 'wdired-commit)
+                                     (equal text "(No changes to be performed)"))))
                  (emacsvox-aural-submission-context context))
       (emacsvox-dired--submit-message
-       text
+       (if flags
+           (concat (unless flags-only (concat text ". "))
+                   (if (zerop flags) "0 files newly flagged for deletion"
+                     (format "%d %s flagged for deletion"
+                             flags (if (= flags 1) "file" "files"))))
+         text)
        (if unchanged
            (list :role 'filesystem-operation :filesystem-operation-kind operation)
          (emacsvox-dired-operation-facts operation failed))
        'state-change
-       (cond (failed 'warn-user) (unchanged nil) (t icon)))
+       (cond (failed 'warn-user) (unchanged nil) (flags-only 'mark-object) (t icon)))
       result))))
 
 (defmacro emacsvox-dired--define-operation-advice (&rest specifications)

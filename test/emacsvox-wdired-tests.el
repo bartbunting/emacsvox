@@ -369,6 +369,57 @@
         (kill-buffer buffer))
       (delete-directory directory t))))
 
+(ert-deftest emacsvox-wdired-finish-counts-new-flags-with-other-changes ()
+  "An empty name flags the file.  Keep the result of any other edit."
+  (dolist (step '(two already mixed failed))
+    (let* ((directory (make-temp-file "emacsvox-wdired-" t))
+           (apple (expand-file-name "Apple" directory))
+           (pear (expand-file-name "Pear" directory))
+           (wdired-create-parent-directories nil)
+           (dired-create-destination-dirs nil)
+           (dired-vc-rename-file nil)
+           (emacsvox-speak-messages (memq step '(already mixed)))
+           buffer)
+      (unwind-protect
+          (save-window-excursion
+            (dolist (file (list apple pear)) (write-region "Fruit" nil file nil 'silent))
+            (switch-to-buffer (setq buffer (dired-noselect directory)))
+            (should (dired-goto-file apple))
+            (when (eq step 'already) (dired-flag-file-deletion 1))
+            (wdired-change-to-wdired-mode)
+            (dolist (file (list apple pear))
+              (should (dired-goto-file file))
+              (dired-move-to-filename)
+              (delete-region (point) (line-end-position))
+              (when (equal file pear)
+                (pcase step
+                  ('mixed (insert "Plum"))
+                  ('failed (insert "Missing/Plum")))))
+            (pcase-let* ((`(,wire ,plans . ,_) (emacsvox-test--command-output
+                                               #'wdired-finish-edit))
+                         (facts (emacsvox-aural-concrete-plan-facts (car (last plans)))))
+              (should (file-exists-p apple))
+              (should (file-exists-p (if (eq step 'mixed)
+                                         (expand-file-name "Plum" directory) pear)))
+              (should (= (how-many "^D" (point-min) (point-max))
+                         (if (memq step '(two already)) 2 1)))
+              (should (string-search (if (eq step 'two) "2 files flagged for deletion"
+                                       "1 file flagged for deletion") wire))
+              (should (eq 'wdired-commit (plist-get facts :filesystem-operation-kind)))
+              (should (equal (plist-get facts :events)
+                             (if (eq step 'failed) '(operation-failed)
+                               '(operation-completed))))
+              (pcase step
+                ('failed (should (string-search "actions failed" wire)))
+                ('mixed (should (string-search "Renaming" wire)))
+                (_ (should (string-search "/mark-object." wire))
+                   (should-not (string-search "Committed" wire))
+                   (should-not (string-search "/save-object." wire))))))
+        (when (buffer-live-p buffer)
+          (with-current-buffer buffer (set-buffer-modified-p nil))
+          (kill-buffer buffer))
+        (delete-directory directory t)))))
+
 (ert-deftest emacsvox-wdired-edit-kind-is-registered ()
   "The Wdired edit discriminator is part of the aural vocabulary."
   (should (emacsvox-aural-semantic 'filesystem-edit-kind))
