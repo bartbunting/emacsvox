@@ -26,6 +26,56 @@
          TeX-comment-paragraph))
     (should-not (fboundp removed))))
 
+(ert-deftest emacsvox-auctex-typing-honours-character-echo ()
+  "Test self insertion, direct insertion and language-specific quotes."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (dolist (echo '(nil t))
+    (pcase-dolist
+        (`(,key ,before ,prefix ,electric ,after ,spoken)
+         '((?$ "Apple" nil nil "Apple$" "dollar")
+           (?$ "Apple" 3 nil "Apple$$$" "dollar")
+           (?$ "Apple" nil ("$" . "$") "Apple$$" "dollar")
+           (?\" "Apple " nil nil "Apple ``" "Opening quote")
+           (?\" "Apple" nil nil "Apple''" "Closing quote")
+           (?\" "Apple" (4) nil "Apple\"\"\"\"" "quotes")
+           (?\" "Apple " nil local "Apple <<" "Opening quote")
+           (?\" "Apple\"" nil second "Apple''" "Closing quote")))
+      (ert-info ((format "%S %S %S %S" echo key before electric))
+        (with-temp-buffer
+          (let ((TeX-master t) (TeX-parse-self nil) (TeX-auto-save nil))
+            (LaTeX-mode))
+          (setq-local emacsvox-character-echo echo emacsvox-speak-messages nil
+                      TeX-electric-math (and (consp electric) electric)
+                      TeX-quote-after-quote (eq electric 'second))
+          (when (eq electric 'local)
+            (setq-local TeX-open-quote "<<" TeX-close-quote ">>"))
+          (insert before)
+          (let* ((last-command-event key)
+                 (command (if (eq key ?$) 'TeX-insert-dollar 'TeX-insert-quote))
+                 (out (emacsvox-test--command-output command prefix)))
+            (should (equal (buffer-string) after))
+            (should (= (if echo 1 0) (length (nth 1 out))))
+            (if echo
+                (should (string-search spoken (car out)))
+              (should-not (string-match-p "^q " (car out))))))))))
+
+(ert-deftest emacsvox-auctex-unwrapping-does-not-type-the-final-letter ()
+  "An electric dollar can remove both delimiters from a selection."
+  (skip-unless (display-graphic-p))
+  (require 'emacsvox-test-speech)
+  (with-temp-buffer
+    (let ((TeX-master t) (TeX-parse-self nil) (TeX-auto-save nil))
+      (LaTeX-mode))
+    (setq-local emacsvox-character-echo t TeX-electric-math '("$" . "$"))
+    (insert "\\[Apple\\]")
+    (let ((last-command 'TeX-insert-dollar) (last-command-event ?$)
+          (transient-mark-mode t))
+      (push-mark (point-min) t t)
+      (let ((out (emacsvox-test--command-output 'TeX-insert-dollar)))
+        (should (equal (buffer-string) "Apple"))
+        (should-not (string-match-p "^[lq] " (car out)))))))
+
 (ert-deftest emacsvox-auctex-insert-macro-calls-original-once ()
   "Macro insertion calls once and preserves its result."
   (with-temp-buffer

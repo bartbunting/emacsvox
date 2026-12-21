@@ -129,20 +129,55 @@
                              (and reopen (pos-bol)) 'close-object
                              (and reopen (pos-eol 2))))))
 
-(cl-loop
- for target in
- '(TeX-insert-dollar TeX-insert-quote)
- for advice-function = (intern (format "emacsvox--advice-%s-around" target))
- do
- (eval
-  `(defun ,advice-function (original &rest arguments)
-     "Speak quotes that were inserted."
-     (let ((origin (point))
-           (result (apply original arguments)))
-       (when (ems-interactive-p ',target)
-         (emacsvox-speak-region origin (point)))
-       result)))
- (push (list target :around advice-function) emacsvox-auctex--advice))
+(defun emacsvox-auctex--echo (command original args)
+  "Echo an electric quote or dollar inserted by COMMAND with ARGS.
+Leave literal self insertion to the regular typing hook.  Use the
+quote strings that ORIGINAL resolved for the current language."
+  (if (not (ems-interactive-p command))
+      (apply original args)
+    (let* ((source (current-buffer))
+           (tick (buffer-chars-modified-tick))
+           (size (buffer-size))
+           (get-quotes (and (eq command 'TeX-insert-quote)
+                            (fboundp 'TeX-get-quote-characters)
+                            (symbol-function 'TeX-get-quote-characters)))
+           quotes delegated
+           (post-self-insert-hook
+            (cons (lambda () (setq delegated t)) post-self-insert-hook)))
+      (prog1 (if get-quotes
+                 (cl-letf (((symbol-function 'TeX-get-quote-characters)
+                            (lambda () (setq quotes (funcall get-quotes)))))
+                   (apply original args))
+               (apply original args))
+        (when (and (not delegated) (eq source (current-buffer))
+                   ;; Repeating an electric dollar can unwrap the selection.
+                   (or (eq command 'TeX-insert-quote) (>= (buffer-size) size))
+                   (/= tick (buffer-chars-modified-tick)) (> (point) (point-min))
+                   (not (or executing-kbd-macro noninteractive)))
+          (let* ((last-command-event (preceding-char))
+                 (name (cl-loop
+                        for text in quotes
+                        for description in '("Opening quote" "Closing quote")
+                        when (and (stringp text) (not (string-empty-p text))
+                                  (not (equal text "\""))
+                                  (<= (length text) (- (point) (point-min)))
+                                  (equal text (buffer-substring-no-properties
+                                               (- (point) (length text)) (point))))
+                        return description)))
+            (if (not name)
+                (emacsvox-post-self-insert-hook)
+              (tts-stop 'all)
+              (when (and emacsvox-character-echo
+                         (not (emacsvox-speak--protected-insertion)))
+                (tts-speak name)))))))))
+
+(defun emacsvox--advice-TeX-insert-dollar-around (original &rest args)
+  "Echo an inserted math delimiter once."
+  (emacsvox-auctex--echo 'TeX-insert-dollar original args))
+
+(defun emacsvox--advice-TeX-insert-quote-around (original &rest args)
+  "Name an opening or closing quote with character echo."
+  (emacsvox-auctex--echo 'TeX-insert-quote original args))
 
 ;;;   Inserting structures
 
@@ -281,6 +316,8 @@ Use START through END, defaulting to point, or the line without START."
         emacsvox--advice-LaTeX-find-matching-end-after)
        (LaTeX-close-environment :after
         emacsvox--advice-LaTeX-close-environment-after)
+       (TeX-insert-quote :around emacsvox--advice-TeX-insert-quote-around)
+       (TeX-insert-dollar :around emacsvox--advice-TeX-insert-dollar-around)
        (TeX-newline :after emacsvox--advice-TeX-newline-after)
        (LaTeX-insert-item :after
         emacsvox--advice-LaTeX-insert-item-after)
