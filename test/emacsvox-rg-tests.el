@@ -153,7 +153,10 @@ Use GROUPED filenames, JSON output and extra FLAGS.  Mute messages if QUIET."
     (should-not (= before (pos-bol)))
     (let ((row (thing-at-point 'line t)))
       (should (string-match (rx (group (or "Red" "Gold" "Yellow")) " Pears") row))
-      (should (string-search (match-string 1 row) wire)))
+      (let* ((colour (match-string 1 row))
+             (file (if (equal colour "Yellow") "second.txt" "first.txt")))
+        (should (< (string-search file wire) (string-search colour wire)))
+        (should (= 2 (length (split-string wire (regexp-quote file)))))))
     (should (string-search "Pears" wire))
     (should (string-search "/select-object." wire))
     (should-not (string-match-p "^s$" wire (string-search "/select-object." wire)))
@@ -171,7 +174,11 @@ Use GROUPED filenames, JSON output and extra FLAGS.  Mute messages if QUIET."
       (should (= before (pos-bol)))
       (should-not (string-search "/select-object." wire))
       (should-not (string-search "Pears" wire))
-      (should-not (string-search "default-directory" wire)))))
+      (should-not (string-search "default-directory" wire))
+      (should (string-search (cond ((zerop rg-hit-count) "No matches")
+                                   ((eq command 'rg-next-file) "No next file")
+                                   (t "No previous file"))
+                             wire)))))
 
 (ert-deftest emacsvox-rg-file-keys-confirm-only-a-new-destination ()
   "Follow grouped and ungrouped results and check the actual file steps."
@@ -198,6 +205,28 @@ Use GROUPED filenames, JSON output and extra FLAGS.  Mute messages if QUIET."
      (dolist (cmd '(rg-next-file rg-prev-file))
        (emacsvox-test--rg-file-boundary cmd)))
    t t))
+
+(ert-deftest emacsvox-rg-grouped-file-speech-follows-the-visible-heading ()
+  "Preserve speech marks and identify each file even with messages off."
+  (dolist (json '(t nil))
+    (emacsvox-test--rg-search
+     "Pears"
+     (lambda (_)
+       (let ((inhibit-read-only t))
+         (save-excursion
+           (goto-char (point-min))
+           (re-search-forward "^File: \\(first\\)\\.txt")
+           (put-text-property (match-beginning 1) (match-end 1) 'secret t)))
+       (let ((out (emacsvox-test--command-output 'rg-next-file)))
+         (should (string-search "hidden password" (car out)))
+         (should (string-search "txt" (car out)))
+         (should (string-search "Red" (car out)))
+         (should (= 1 (length (cadr out))))
+         (dolist (part (list (car out) (nth 2 out) (nth 3 out)))
+           (should-not (string-search "first.txt" part))))
+       (emacsvox-test--rg-file-step 'rg-next-file)
+       (dotimes (_ 2) (emacsvox-test--rg-file-boundary 'rg-next-file)))
+     t json '("--sort=path") t)))
 
 (provide 'emacsvox-rg-tests)
 ;;; emacsvox-rg-tests.el ends here

@@ -36,11 +36,13 @@
 (eval-when-compile (require 'cl-lib))
 (require 'emacsvox-preamble)
 (require 'emacsvox-aural-submission)
+(require 'emacsvox-aural-source)
 (require 'rg "rg" 'no-error)
 
 (declare-function emacsvox-speak--present-physical-line "emacsvox-speak")
 (defvar rg-cur-search)
 (defvar rg-hit-count)
+(defvar rg-group-result)
 (declare-function rg-search-full-command "rg-result")
 (declare-function rg-search-p "rg-result")
 
@@ -76,19 +78,37 @@ A command edited at the confirmation prompt can use other exit codes."
        (eq (bound-and-true-p rg-hit-count) 0)
        (not (rg-search-full-command rg-cur-search))))
 
-(defun emacsvox-rg--file-around (original &rest args)
-  "Report the result reached by ORIGINAL with ARGS.
-Grouped searches can return normally without leaving the current row."
-  (if (not (or (ems-interactive-p 'rg-next-file) (ems-interactive-p 'rg-prev-file)))
-      (apply original args)
-    (let ((start (pos-bol)))
-      (prog1 (apply original args)
-        (unless (= start (pos-bol))
+(defun emacsvox-rg--group-name ()
+  "Read the filename above the first match, using its displayed text."
+  (when (bound-and-true-p rg-group-result)
+    (save-excursion
+      (when (and (zerop (forward-line -1)) (get-text-property (point) 'rg-file-message))
+        ;; Both output formats give the File tag a separate property.
+        (let ((end (pos-eol)))
+          (goto-char (next-single-property-change (point) 'rg-file-message nil end))
+          (when (eq (char-after) ?\s) (forward-char))
+          (when (< (point) end) (emacsvox-aural-source-substring (point) end)))))))
+
+(defun emacsvox-rg--file-around (original n)
+  "Read the file and match reached by ORIGINAL with count N."
+  (let ((step (cond ((ems-interactive-p 'rg-next-file) n)
+                    ((ems-interactive-p 'rg-prev-file) (- n))))
+        (start (pos-bol)))
+    (prog1 (funcall original n)
+      (when step
+        (cond
+         ((/= start (pos-bol))
           (let ((emacsvox-aural-submission-module 'rg)
                 (emacsvox-aural-submission-facts '(:events (focus-entered))))
             (emacsvox-speak--present-physical-line
              nil (list (emacsvox-aural-compatibility-icon 'select-object))
-             (list 'rg-match (pos-bol)))))))))
+             (list 'rg-match (pos-bol)) nil (emacsvox-rg--group-name))))
+         ((not (zerop step))
+          (emacsvox-aural-submit
+           (cond ((eq (bound-and-true-p rg-hit-count) 0) "No matches")
+                 ((> step 0) "No next file")
+                 (t "No previous file"))
+           :module 'rg :occasion 'navigation :facts '(:events (operation-failed)))))))))
 
 (defun emacsvox-rg--save-around (original &rest args)
   "Confirm the results buffer that ORIGINAL renames with ARGS."

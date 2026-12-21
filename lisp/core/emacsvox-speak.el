@@ -718,7 +718,7 @@ interruption so native submissions can apply their complete delivery policy."
     text))
 
 (defun emacsvox-speak--present-physical-line
-    (&optional arg compatibility-actions object hint)
+    (&optional arg compatibility-actions object hint lead-in)
   "Present the current physical line as one native transaction.
 
 ARG has the same selection meaning as in `emacsvox-speak-line'.  Cues emitted
@@ -726,7 +726,8 @@ while extracting the line become ordered compatibility actions, and semantic
 line conditions remain action-only submissions.  COMPATIBILITY-ACTIONS are
 placed around the same content without escaping replaceable delivery.
 OBJECT identifies the destination unless the text supplies its own identity.
-Read HINT after the text in the same utterance so it cannot cut off the line."
+Read LEAD-IN before the text and HINT after it in the same utterance
+so the parts cannot interrupt each other."
   (when arg (setq arg (prefix-numeric-value arg)))
   (let* ((block (emacsvox-speak--line-block))
          (context
@@ -770,7 +771,11 @@ Read HINT after the text in the same utterance so it cannot cut off the line."
          (content
           (emacsvox-aural-submit
            (emacsvox-speak--line-object
-            (if hint (concat content " " hint) content) (or object block))
+            (if (or lead-in hint)
+                (concat (when lead-in (concat lead-in " ")) content
+                        (when hint (concat " " hint)))
+              content)
+            (or object block))
            :facts facts
            :context context
            :module module
