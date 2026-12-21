@@ -69,26 +69,44 @@ on a comparison with a different frame or speech endpoint."
         (emacsvox-terminal--aggregate-screen (unless changed-origin baseline) view motion
                              (plist-get evidence :input) (plist-get evidence :unchanged))))))
 
-(defun emacsvox-terminal--capture-views (snapshot before)
-  "Locate the active and outer displays following SNAPSHOT and BEFORE."
+(defun emacsvox-terminal--capture-views (raw snapshot before)
+  "Locate the active and outer displays in RAW following SNAPSHOT and BEFORE."
+  (let* ((previous (or before snapshot))
+         (activity (emacsvox-terminal--current-activity snapshot))
+         (layout (emacsvox-terminal--layout-views raw (plist-get activity :direct) previous))
+         (views (emacsvox-terminal--mux-view snapshot previous layout
+                                            (emacsvox-terminal--mux-current-request) (float-time))))
+    (when (plist-get views :drop-request) (emacsvox-terminal--take-mux-request))
+    views))
+
+(defun emacsvox-terminal--observe-screen ()
+  "Capture a display and return whether it can be compared with the last one."
   (if (eq emacsvox-terminal--output-skip-row-p 'protected)
       ;; Never retain or classify a partially echoed password.
       (progn (emacsvox-terminal--cancel-quiescence) nil)
-    (let* ((previous (or before snapshot))
-           (activity (emacsvox-terminal--current-activity snapshot))
-           (layout (emacsvox-terminal--layout-views (emacsvox-terminal--capture-screen)
-                                    (plist-get activity :direct) previous))
-           (views (emacsvox-terminal--mux-view snapshot previous layout
-                               (emacsvox-terminal--mux-current-request) (float-time))))
-      (when (plist-get views :drop-request) (emacsvox-terminal--take-mux-request))
-      views)))
+    (when-let* ((raw (emacsvox-terminal--capture-screen)))
+      (cond
+       ((or (plist-get raw :review-only)
+            (plist-get emacsvox-terminal--screen-snapshot :review-only))
+        ;; Never follow an old pane across a gap.  The first reliable
+        ;; paint starts a new comparison without replaying the gap.
+        (emacsvox-terminal--discard-display-feedback 'screen)
+        (if-let* ((reason (plist-get raw :review-only)))
+            (progn
+              (emacsvox-terminal--publish-views raw nil)
+              (emacsvox-terminal--diagnose-output 'discarded reason))
+          (let ((views (emacsvox-terminal--capture-views raw nil nil)))
+            (emacsvox-terminal--publish-views (plist-get views :active) (plist-get views :outer))
+            (emacsvox-terminal--diagnose-output 'discarded 'resumed)))
+        nil)
+       (t (emacsvox-terminal--observe-redrawn-screen raw))))))
 
-(defun emacsvox-terminal--observe-screen ()
-  "Capture one completed display without presenting speech."
+(defun emacsvox-terminal--observe-redrawn-screen (raw)
+  "Record the change to RAW and return non-nil for an observed update."
   (let* ((changed-origin (emacsvox-terminal--check-origin))
          (before emacsvox-terminal--outer-screen)
          (snapshot emacsvox-terminal--screen-snapshot)
-         (views (emacsvox-terminal--capture-views snapshot before))
+         (views (emacsvox-terminal--capture-views raw snapshot before))
          (outer (plist-get views :outer))
          (prior (plist-get snapshot :mux-control)))
     (when-let* ((new (plist-get views :active)))
@@ -101,7 +119,8 @@ on a comparison with a different frame or speech endpoint."
              (boundary (emacsvox-terminal--classify-redraw old before new outer)))
         (if (and (eq boundary 'inactive) (emacsvox-terminal--automatic-eligible-p))
             (emacsvox-terminal--publish-views snapshot outer)
-          (emacsvox-terminal--apply-redraw old before new outer boundary changed-origin))))))
+          (emacsvox-terminal--apply-redraw old before new outer boundary changed-origin))
+        t))))
 
 (defun emacsvox-terminal--window-selection-changed (window)
   "Report unread terminal output when WINDOW selects this terminal buffer."
@@ -198,22 +217,24 @@ use the same protected text, including when inspecting scrollback."
       (when (and selected-p emacsvox-eat-monitor-background-output)
         (emacsvox-terminal--commit-background-output-burst)
         (emacsvox-terminal--present-unread-output-count))
-      (emacsvox-terminal--observe-screen)
-      (if (not selected-p)
-          (progn
-            (emacsvox-terminal--cancel-completion)
-            (emacsvox-terminal--cancel-deletion)
-            (emacsvox-terminal--take-input-echo)
-            (when (and emacsvox-eat-monitor-background-output
-                       (emacsvox-terminal--background-output-change-p
-                        old emacsvox-terminal--screen-snapshot))
-              (emacsvox-terminal--schedule-background-output-burst)))
-        (let* ((emacsvox-show-point t)
-               (cursor (emacsvox-terminal--cursor)))
-          (if (or (emacsvox-terminal--capturing-activity emacsvox-terminal--screen-snapshot)
-                  (plist-get emacsvox-terminal--screen-snapshot :mux-control))
-              (emacsvox-terminal--speak-field-change old emacsvox-terminal--screen-snapshot)
-            (emacsvox-terminal--speak-input-correlated-update cursor old emacsvox-terminal--pending-screen-diff)))))))
+      (let ((comparable (emacsvox-terminal--observe-screen)))
+        (cond
+         ((not selected-p)
+          (emacsvox-terminal--cancel-completion)
+          (emacsvox-terminal--cancel-deletion)
+          (emacsvox-terminal--take-input-echo)
+          (when (and comparable emacsvox-eat-monitor-background-output
+                     (emacsvox-terminal--background-output-change-p
+                      old emacsvox-terminal--screen-snapshot))
+            (emacsvox-terminal--schedule-background-output-burst)))
+         (comparable
+          (let ((emacsvox-show-point t)
+                (cursor (emacsvox-terminal--cursor)))
+            (if (or (emacsvox-terminal--capturing-activity emacsvox-terminal--screen-snapshot)
+                    (plist-get emacsvox-terminal--screen-snapshot :mux-control))
+                (emacsvox-terminal--speak-field-change old emacsvox-terminal--screen-snapshot)
+              (emacsvox-terminal--speak-input-correlated-update
+               cursor old emacsvox-terminal--pending-screen-diff)))))))))
 
 (defvar emacsvox-eat-review-map)
 

@@ -134,7 +134,9 @@ In frozen review read the status captured with that screen."
 
 (defun emacsvox-terminal--profile-selection ()
   "Capture the active reader's selection while its own context is current."
-  (when-let* ((emacsvox-terminal--screen-snapshot) ((not emacsvox-terminal--profile-suspended))
+  (when-let* ((emacsvox-terminal--screen-snapshot)
+              ((not (plist-get emacsvox-terminal--screen-snapshot :review-only)))
+              ((not emacsvox-terminal--profile-suspended))
               (rows (emacsvox-terminal--profile-call :selection emacsvox-terminal--screen-snapshot)))
     (mapcar (or (plist-get (emacsvox-terminal--profile-reader) :selection-row) #'identity) rows)))
 
@@ -210,8 +212,8 @@ alone never triggers automatic speech or authorises input."
 An unresolved split must never widen the request to a whole terminal."
   (let* ((screen emacsvox-terminal--screen-snapshot)
          (layout (plist-get screen :layout))
-         (size (plist-get screen :size))
-         (activity (emacsvox-terminal--reader-context screen))
+         (size (unless (plist-get screen :review-only) (plist-get screen :size)))
+         (activity (and size (emacsvox-terminal--reader-context screen)))
          (area (or (plist-get activity :area) (and size (emacsvox-terminal--application-area screen))))
          (uncertain "Active area uncertain. Use row or frozen screen review"))
     (cond
@@ -287,7 +289,8 @@ rows and columns.  In frozen review describe the captured screen."
        "The retained terminal screen has no cursor row"
        'output-navigation))
      (t
-      (let* ((reader (plist-get (emacsvox-terminal--profile-reader) :cursor))
+      (let* ((reader (unless (plist-get snapshot :review-only)
+                       (plist-get (emacsvox-terminal--profile-reader) :cursor)))
              (text (emacsvox-terminal--sanitize-output-row
                     (if reader (funcall reader snapshot) (nth row rows)))))
         (if (and reader (string-blank-p text))

@@ -6,6 +6,64 @@
 
 (require 'emacsvox-eat-test-support)
 
+(defun emacsvox-eat-test--without-evidence (key)
+  "Simulate an adapter unable to confirm KEY for the next redraws."
+  (let ((evidence (copy-sequence (plist-get emacsvox-eat--adapter :capabilities))))
+    (emacsvox-terminal--attach
+     (plist-put (copy-sequence emacsvox-eat--adapter) :capabilities
+                (plist-put evidence key 'unknown)))))
+
+(ert-deftest emacsvox-eat-capabilities-review-and-recover ()
+  "Keep visible rows reviewable and resume without replaying an uncertain interval."
+  (emacsvox-eat-test--replay
+   40 7
+   (list "pending$ " '(:wait 10)
+         (lambda () (emacsvox-eat-test--without-evidence :alternate-screen))
+         "\r\nbackground\r\nvisible" '(:wait 1200) '(:speech)
+         #'emacsvox-eat-explain-speech
+         '(:speech "Screen type unknown. Automatic reading suspended")
+         #'emacsvox-eat-speak-current-row '(:speech "Current terminal row 3 of 3: visible")
+         #'emacsvox-eat-describe-layout '(:speech "Layout uncertain")
+         #'emacsvox-eat-speak-active-area
+         '(:speech "Active area uncertain. Use row or frozen screen review")
+         '(:key up) '(:sent "\e[A") '(:wait 200) '(:speech)
+         (lambda ()
+           (save-window-excursion (emacsvox-eat-review-screen))
+           (emacsvox-terminal--attach emacsvox-eat--adapter))
+         '(:speech "Frozen screen review opened. Terminal row 3 of 3, captured cursor: visible")
+         "\r\nbase$ " '(:wait 150) '(:speech)
+         #'emacsvox-eat-explain-speech
+         '(:speech "Terminal profile. Main screen. Terminal output. Resumed without replaying earlier updates")
+         (lambda ()
+           (with-current-buffer emacsvox-terminal--review-buffer
+             (should (string-search "background" (buffer-string)))
+             (emacsvox-eat-explain-speech)))
+         '(:speech "Screen type unknown. Automatic reading suspended")
+         '(:key ?\r) '(:sent "\r") "\r\nfresh\r\n" '(:wait 150) '(:speech "fresh"))))
+
+(ert-deftest emacsvox-eat-capabilities-avoid-unconfirmed-layouts ()
+  "Do not identify a pane, a program or a prompt from incomplete evidence."
+  (dolist (case '((:cursor-visibility "Cursor visibility unknown")
+                  (:protected-input "Input protection unknown")
+                  (:redraw "Redraw completion unknown")))
+    (emacsvox-eat-test--replay
+     40 7
+     (list (lambda () (emacsvox-eat-test--without-evidence (car case)))
+           "\e[?1049h\e[Hhost$ \e[7;1H[0] 0:private*\e[H" '(:wait 200) '(:speech)
+           #'emacsvox-eat-explain-speech
+           (list :speech (concat (cadr case) ". Automatic reading suspended"))
+           #'emacsvox-eat-describe-layout '(:speech "Layout uncertain")
+           (lambda () (should (string-search "private" (emacsvox-eat-test--review-text))))
+           '(:sent "")))))
+
+(ert-deftest emacsvox-eat-capabilities-read-output-without-cursor-visibility ()
+  "Reading ordinary command output does not depend on cursor visibility."
+  (emacsvox-eat-test--replay
+   40 7
+   (list (lambda () (emacsvox-eat-test--without-evidence :cursor-visibility))
+         "host$ " '(:wait 150) '(:speech "host$ ") '(:key ?\r) '(:sent "\r")
+         "\r\nfresh\r\n" '(:wait 150) '(:speech "fresh"))))
+
 (ert-deftest emacsvox-eat-active-area-review-uses-only-the-current-pane ()
   "Repeat the active text while keeping the redacted full screen for review."
   (dolist (layout '(tmux-h tmux-v screen-h screen-v))

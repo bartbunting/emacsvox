@@ -318,6 +318,18 @@ STATUS and whether the cursor is PAST-MARGIN without retaining markers."
           :title (emacsvox-terminal--sanitize-metadata-value title)
           :cwd (emacsvox-terminal--sanitize-metadata-value default-directory))))
 
+(defun emacsvox-terminal--review-only-reason (view)
+  "Return the missing evidence that prevents automatic reading of VIEW.
+An ordinary stream of output does not require a visible cursor.
+The absence of concealment support alone cannot identify hidden cells."
+  (let ((kind (emacsvox-terminal--screen-kind view)))
+    (cond
+     ((eq (emacsvox-terminal--capability :protected-input) 'unknown) 'protection-unknown)
+     ((eq (emacsvox-terminal--capability :redraw) 'unknown) 'redraw-unknown)
+     ((eq kind 'unknown) 'screen-unknown)
+     ((and (eq kind 'alternate) (eq (plist-get view :cursor-type) :unknown))
+      'cursor-unknown))))
+
 (defun emacsvox-terminal--capture-screen ()
   "Capture a data-only view with the evidence available at this redraw.
 Do not turn an emulator's default cursor shape into proof of visibility."
@@ -325,7 +337,10 @@ Do not turn an emulator's default cursor shape into proof of visibility."
     (unless (and (eq (emacsvox-terminal--capability :cursor-visibility) 'reported)
                  (plist-get view :cursor-type))
       (setq view (plist-put (copy-sequence view) :cursor-type :unknown)))
-    (cons :capabilities (cons (emacsvox-terminal--property :capabilities) view))))
+    (setq view (cons :capabilities (cons (emacsvox-terminal--property :capabilities) view)))
+    (if-let* ((reason (emacsvox-terminal--review-only-reason view)))
+        (cons :review-only (cons reason view))
+      view)))
 
 (defvar-local emacsvox-terminal--outer-screen nil
   "Redacted full display for explicit review when automatic speech uses a pane.")
@@ -347,7 +362,9 @@ OUTER is nil when the application occupies the full captured display."
 
 (defun emacsvox-terminal--capture-view ()
   "Return the current active view without replacing retained review data."
-  (plist-get (emacsvox-terminal--layout-views (emacsvox-terminal--capture-screen)) :active))
+  (when-let* ((raw (emacsvox-terminal--capture-screen))
+              ((not (plist-get raw :review-only))))
+    (plist-get (emacsvox-terminal--layout-views raw) :active)))
 
 (defvar-local emacsvox-terminal--review-buffer nil
   "Read-only buffer holding this terminal's explicitly frozen screen review.")

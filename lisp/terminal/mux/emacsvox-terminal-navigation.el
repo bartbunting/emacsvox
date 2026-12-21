@@ -103,7 +103,7 @@ TERMINAL can name the emulator on the main screen or in a direct application."
          (parents (plist-get control :parents))
          (local (and parents (emacsvox-terminal--mux-inside screen parents)))
          (direct (plist-get (plist-get screen :activity) :direct))
-         (view (and size (not direct) (or (not control) local)
+         (view (and size (not (plist-get screen :review-only)) (not direct) (or (not control) local)
                     (emacsvox-terminal--active-screen screen (and local t))))
          (locations (and view (emacsvox-terminal--window-locations view screen 'layout)))
          (blank (and (eq (plist-get control :kind) 'blank)
@@ -115,6 +115,7 @@ TERMINAL can name the emulator on the main screen or in a direct application."
     (when blank (setq locations (append locations (list blank))))
     (cond
      ((not size) "No terminal screen snapshot is available")
+     ((plist-get screen :review-only) "Layout uncertain")
      ((or locations covered)
       (let ((row 0) (column 0))
         (string-join

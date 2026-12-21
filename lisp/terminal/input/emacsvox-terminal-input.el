@@ -197,6 +197,12 @@ Start at the current input row before sending anything to the program."
 (defun emacsvox-terminal--deliver-input (count event send)
   "Call SEND once and commit COUNT copies of EVENT only after delivery.
 Keep the terminal's encoder, return value and error handling intact."
+  (if (plist-get emacsvox-terminal--screen-snapshot :review-only)
+      (funcall send)
+    (emacsvox-terminal--track-input count event send)))
+
+(defun emacsvox-terminal--track-input (count event send)
+  "Track COUNT copies of EVENT around SEND on an identified screen."
   (let* ((action (emacsvox-terminal--raw-input-action event))
          emacsvox-terminal--prepared-input serial completed result)
     (unwind-protect

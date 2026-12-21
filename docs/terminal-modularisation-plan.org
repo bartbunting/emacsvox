@@ -118,6 +118,15 @@ review.
 - =:redraw= distinguishes completed updates from renderers that can
   defer a paint. A deferred renderer reports any outstanding redraw.
 
+Check the evidence for each capture before interpreting the layout.
+When the screen type, redraw completion or input protection is unknown,
+keep the visible rows for explicit review. The same rule applies when
+cursor visibility is unknown on an alternate screen. Ordinary command
+output on a known main screen can still be read. =C-e q e= explains the
+missing evidence without quoting application text. A frozen review
+keeps that explanation. Send keys through unchanged and treat the
+first reliable screen after a gap as a fresh baseline.
+
 EAT can track inserted text with markers. For a terminal that replaces
 rows, set =:replaces-rows= and call =emacsvox-terminal--observe-redraw=
 before =emacsvox-terminal--update=. Pass the cursor position, width,

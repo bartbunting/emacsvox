@@ -71,6 +71,17 @@
     (_ "No confirmed result to report")))
 
 (defun emacsvox-terminal--explain-view ()
+  "Explain why reading stopped or describe the latest speech decision."
+  (if-let* ((reason
+             (pcase (plist-get emacsvox-terminal--screen-snapshot :review-only)
+               ('screen-unknown "Screen type unknown")
+               ('cursor-unknown "Cursor visibility unknown")
+               ('protection-unknown "Input protection unknown")
+               ('redraw-unknown "Redraw completion unknown"))))
+      (concat reason ". Automatic reading suspended")
+    (emacsvox-terminal--explain-interaction)))
+
+(defun emacsvox-terminal--explain-interaction ()
   "Describe the retained profile, layout, activity and speech decision.
 Use fixed descriptions and visible window numbers.  Omit titles,
 session names and application text."
