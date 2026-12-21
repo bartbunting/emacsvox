@@ -31,6 +31,13 @@
 (require 'emacsvox-aural-provider-workflows)
 (require 'emacsvox-terminal-test-support)
 
+(defun emacsvox-eat-test--helper (name)
+  "Return the absolute path of the EAT test program NAME."
+  (let ((file (expand-file-name (concat "test/terminal/adapters/eat/" name)
+                                emacsvox-terminal-test--root)))
+    (unless (file-readable-p file) (error "Missing EAT test helper %s" file))
+    file))
+
 (defun emacsvox-eat-test--make-terminal ()
   "Create a renderer with the EAT adapter but no mode or process hooks."
   (emacsvox-terminal--attach emacsvox-eat--adapter)

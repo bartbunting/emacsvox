@@ -483,9 +483,7 @@
   (redisplay t)
   (should (= 0 (call-process
                 (executable-find "python3") nil nil nil
-                (expand-file-name
-                 "eat-focus-window.py"
-                 (file-name-directory (symbol-file 'emacsvox-eat-test--wait-until)))
+                (emacsvox-eat-test--helper "eat-focus-window.py")
                 (frame-parameter nil 'outer-window-id)))))
 
 (defun emacsvox-eat-test--wait-for-frame-focus (focused)
@@ -564,10 +562,7 @@
                         eat-enable-auto-line-mode nil)
             (eat-exec
              buffer "EAT-output-test" (executable-find "python3") nil
-             (list (expand-file-name
-                    "eat-output-peer.py"
-                    (file-name-directory
-                     (symbol-file 'emacsvox-eat-test--wait-until)))))
+             (list (emacsvox-eat-test--helper "eat-output-peer.py")))
             (setq process (get-buffer-process buffer))
             (set-process-query-on-exit-flag process nil)
             (should (emacsvox-eat-test--wait-until
@@ -984,9 +979,7 @@
             (setq foreign
                   (start-process
                    "EAT foreign focus" foreign-output (executable-find "python3")
-                   (expand-file-name
-                    "eat-focus-window.py"
-                    (file-name-directory (symbol-file 'emacsvox-eat-test--wait-until)))))
+                   (emacsvox-eat-test--helper "eat-focus-window.py")))
             (set-process-query-on-exit-flag foreign nil)
             (should (emacsvox-eat-test--wait-for-frame-focus nil))
             (sit-for 0.1)

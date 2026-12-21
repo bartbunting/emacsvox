@@ -365,9 +365,7 @@ Repainting a question must neither repeat the cue nor answer it."
 
 (defun emacsvox-terminal-test--extra-reader (replay)
   "Use REPLAY to exercise one additional reader with no terminal-specific code."
-  (let* ((load-path (cons (file-name-directory (symbol-file #'emacsvox-terminal-test--extra-reader))
-                          load-path))
-         (reader '(sample :library emacsvox-terminal-sample
+  (let* ((reader '(sample :library emacsvox-terminal-sample
                           :label "Sample" :reason sample-choice
                           :observe emacsvox-terminal-sample--observe
                           :key emacsvox-terminal-sample--key
