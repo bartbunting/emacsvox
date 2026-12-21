@@ -2859,6 +2859,19 @@
                          ("01-first.txt" voice-bolden))))
         (should (equal read-back '(voice-bolden voice-bolden voice-bolden)))))))
 
+(ert-deftest emacsvox-magit-other-highlights-keep-the-source-voice ()
+  "Loading Magit must leave highlights in an ordinary buffer alone."
+  (with-temp-buffer
+    (insert (propertize "Red" 'personality 'voice-animate) " Pear")
+    (let ((overlay (make-overlay (point-min) (point-max))))
+      (overlay-put overlay 'emacsvox--fallback-voice 'voice-bolden)
+      (overlay-put overlay 'face 'highlight)
+      (should (eq (get-text-property 1 'personality) 'voice-animate))
+      (should (eq (get-text-property 5 'personality) 'voice-bolden))
+      (delete-overlay overlay)
+      (should (eq (get-text-property 1 'personality) 'voice-animate))
+      (should-not (get-text-property 5 'personality)))))
+
 (ert-deftest emacsvox-magit-highlighting-preserves-deliberate-personalities ()
   (dolist (face '(magit-section-highlight
                   magit-diff-file-heading-highlight
