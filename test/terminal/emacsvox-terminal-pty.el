@@ -140,7 +140,7 @@
               ('arrows (emacsvox-terminal-pty--arrows))
               ('completion (emacsvox-terminal-pty--completion layout))
               ('repaint (emacsvox-terminal-pty--repaint))
-              ('regions (emacsvox-terminal-pty--regions))
+              ('regions (emacsvox-terminal-pty--regions layout))
               ('settings (emacsvox-terminal-pty--settings))
               ('pager (emacsvox-terminal-pty--pager layout))
               ('review (emacsvox-terminal-pty--review)
@@ -225,8 +225,8 @@
       (should-not emacsvox-eat-autospeak)
       (should-not emacsvox-eterm-autospeak))))
 
-(defun emacsvox-terminal-pty--regions ()
-  "Use the shared keys to monitor one field and read another."
+(defun emacsvox-terminal-pty--regions (layout)
+  "Use the shared keys in LAYOUT to monitor one field and read another."
   (emacsvox-terminal-pty--command "fields")
   (emacsvox-terminal-pty--await
    'fields (lambda () (and (string-match-p "^B sky" (plist-get (emacsvox-terminal--retained-display) :text))
@@ -254,9 +254,10 @@
   (let ((kill-ring nil) (kill-ring-yank-pointer nil) (interprogram-cut-function nil))
     (execute-kbd-macro (kbd "C-e q g c 2 RET"))
     (should (equal (car kill-ring) "sea")))
+  (setq emacsvox-terminal-pty--events nil)
   (emacsvox-terminal-pty--signal "done")
-  ;; A cursor-addressed status display can leave whitespace at this
-  ;; prompt.  Verify normal output on the next submitted command.
+  ;; A pane needs a fresh command boundary after a status repaint.
+  (when (eq layout 'direct) (emacsvox-terminal-pty--hear "host$ "))
   (emacsvox-terminal-pty--await
    'fields-finished
    (lambda () (and (member "host$ " (plist-get emacsvox-terminal--screen-snapshot :rows))

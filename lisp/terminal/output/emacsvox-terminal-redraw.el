@@ -38,8 +38,9 @@
 (eval-when-compile (require 'cl-lib))
 
 (defun emacsvox-terminal--resume-at-grid-end ()
-  "Resume from the live end of a settled grid after reviewing scrollback.
-Waiting until the next redraw would count the first new reply as old."
+  "Resume at the last written row after review or a monitoring change.
+A grid can include empty rows below the cursor.  Waiting until the next
+redraw would count the first new reply as old."
   (when-let* (((emacsvox-terminal--property :replaces-rows))
               ((not (or emacsvox-terminal--output-skip-row-p
                         (emacsvox-terminal--observation-hold)
@@ -47,7 +48,12 @@ Waiting until the next redraw would count the first new reply as old."
               (screen (emacsvox-terminal--retained-display))
               ((not (plist-get screen :review-only)))
               (cursor (emacsvox-terminal--cursor))
-              ((eql cursor (plist-get screen :display-end))))
+              (end (plist-get screen :display-end))
+              ((<= (point-min) cursor end (point-max)))
+              ((save-excursion
+                 (goto-char cursor)
+                 (skip-chars-forward "\n" end)
+                 (= (point) end))))
     (emacsvox-terminal--anchor cursor)
     (emacsvox-terminal--remember-boundary)
     (emacsvox-terminal--remember-redraw-history screen)))

@@ -703,7 +703,8 @@ terminal/output/emacsvox-terminal-progress.elc
 terminal/output/emacsvox-terminal-results.elc: terminal/output/emacsvox-terminal-frontier.elc \
 terminal/output/emacsvox-terminal-reply.elc terminal/mux/emacsvox-terminal-shell-identity.elc
 terminal/output/emacsvox-terminal-redraw.elc: terminal/output/emacsvox-terminal-frontier.elc
-terminal/output/emacsvox-terminal-render.elc: terminal/output/emacsvox-terminal-redraw.elc \
+terminal/output/emacsvox-terminal-render.elc: terminal/screen/emacsvox-terminal-capture.elc \
+terminal/output/emacsvox-terminal-redraw.elc \
 terminal/output/emacsvox-terminal-frontier.elc
 terminal/adapters/eat/emacsvox-eat-render.elc: terminal/output/emacsvox-terminal-render.elc
 terminal/adapters/eat/emacsvox-eat-display.elc: terminal/adapters/eat/emacsvox-eat-render.elc \

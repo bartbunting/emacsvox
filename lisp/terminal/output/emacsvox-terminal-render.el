@@ -34,6 +34,7 @@
 
 ;;; Code:
 
+(require 'emacsvox-terminal-capture)
 (require 'emacsvox-terminal-redraw)
 (require 'emacsvox-terminal-frontier)
 
@@ -206,8 +207,11 @@ comparison after the write.  Release the returned anchor on every exit."
   (let* (;; A shell can move up to remove paste highlighting in pieces.
          (cursor (if (emacsvox-terminal--submitted-paste-at-p end emacsvox-terminal--output-frontier)
                      end
-                   ;; A carriage return can back up into the old prompt.
-                   (save-excursion (goto-char display-cursor) (min end (pos-eol)))))
+                   ;; A carriage return can back up into a prompt or a
+                   ;; row padded by cursor motion.  Keep only written cells.
+                   (save-excursion
+                     (goto-char display-cursor)
+                     (emacsvox-terminal--rendered-row-end (point) (min end (pos-eol))))))
          (collect (emacsvox-terminal--render-eligible-p))
          ;; Check the end of a paste even if the terminal is muted.
          (tail (and (or collect (emacsvox-terminal--paste-input-p))

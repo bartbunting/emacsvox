@@ -308,6 +308,26 @@ Use LAYOUTS to check a subset of the displays."
                  '(:speech "Region monitoring off" "ten")
                  '(:key ?\r) '(:sent "\r") "\r\nfresh\r\n" '(:wait 300) '(:speech "fresh"))))
 
+(defun emacsvox-terminal-test--region-resume (replay)
+  "Use REPLAY to read the first reply after monitoring a status display."
+  (emacsvox-terminal-test--shell
+   replay
+   (lambda (_status)
+     (list "fields" '(:wait 250) '(:speech "fields") '(:key 13)
+           "\r\nA one\r\nB sky\r\n" '(:wait 250) '(:speech "A one\nB sky")
+           (lambda ()
+             (emacsvox-terminal--record-region 1 '(2 . 1) '(4 . 1))
+             (emacsvox-terminal-set-filter-region 1))
+           '(:speech "Filter region 1")
+           ;; Move to column six on an empty row, then return to its start.
+           "\e[3;3Hsea\e[4;6H\r" '(:wait 180) '(:speech)
+           "\e[2;3Htwo\e[4;6H\r" '(:wait 180) '(:speech "two")
+           (lambda () (execute-kbd-macro (kbd "C-e q g 0")))
+           '(:speech "Region monitoring off")
+           "future\r\nhost$ " '(:wait 300) '(:speech "future\nhost$ ")
+           '(:wait 1200) '(:speech) '(:sent "\r")))
+   '(direct)))
+
 (defun emacsvox-terminal-test--region-across-panes (replay)
   "Use REPLAY to monitor a field in a pane without the cursor."
   (dolist (layout '(tmux-h screen-h tmux-v screen-v))
@@ -1127,6 +1147,7 @@ identify a field after the first letters or a whole line were sent."
       emacsvox-terminal-test--results-wrapped
       emacsvox-terminal-test--region-review
       emacsvox-terminal-test--region-monitoring
+      emacsvox-terminal-test--region-resume
       emacsvox-terminal-test--region-across-panes
       emacsvox-terminal-test--region-and-input
       emacsvox-terminal-test--region-during-output

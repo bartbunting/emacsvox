@@ -108,6 +108,15 @@ EAT returns an integer on the last cell when a wrap is pending."
                            (symbol-name face))
        'alternate-font))))
 
+(defun emacsvox-eat--row-end (begin end)
+  "Exclude unprinted trailing cells in the row from BEGIN to END.
+EAT sets the face property on every graphic run, even for a nil face.
+Spaces inserted while moving the cursor have no such property."
+  (while (and (< begin end) (eq (char-before end) ?\s)
+              (not (plist-member (text-properties-at (1- end)) 'face)))
+    (setq end (1- end)))
+  end)
+
 (defun emacsvox-eat--wrap-p (newline width)
   "Return non-nil when the rendered row at NEWLINE wrapped at WIDTH.
 EAT can retain an old wrap property when a menu erases and rewrites a
@@ -217,7 +226,7 @@ No main-screen prompt annotation is inferred on ALTERNATE-SCREEN-P."
                    :concealment colours :protected-input explicit :redraw completed)
     :cursor emacsvox-eat--cursor :cursor-end emacsvox-eat--cursor-end
     :following emacsvox-eat--following-p :alternate emacsvox-eat--alternate-p
-    :capture emacsvox-eat--capture-display :wrap emacsvox-eat--wrap-p
+    :capture emacsvox-eat--capture-display :wrap emacsvox-eat--wrap-p :row-end emacsvox-eat--row-end
     :plain-face eat-term-font-0 :face-trait emacsvox-eat--face-trait
     :display-end emacsvox-eat--display-end :draft-start emacsvox-eat--draft-start
     :paste-bounds emacsvox-eat--paste-bounds :before-submit emacsvox-eat--remember-menu-submit)
