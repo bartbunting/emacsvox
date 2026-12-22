@@ -501,6 +501,38 @@
                     "-f" "ert-run-tests-batch-and-exit"))
       (ert-fail (buffer-string)))))
 
+(ert-deftest emacsvox-terminal-review-feedback-from-supplied-rows ()
+  "Describe rows without a terminal, a review buffer or a speech engine."
+  (with-temp-buffer
+    (unless (zerop
+             (emacsvox-terminal-test--isolated
+              "emacsvox-terminal-review-feedback" "--eval"
+              (prin1-to-string
+               '(let ((row '(:index 1 :count 3 :text "  " :view live)))
+                  (unless (equal "Current terminal row 2 of 3 is blank"
+                                 (emacsvox-terminal-review--row-description row))
+                    (error "Missing live position"))
+                  (unless (eq 'whitespace-only
+                              (plist-get (get-text-property
+                                          0 'emacsvox-aural-facts
+                                          (emacsvox-terminal-review--row-description row t))
+                                         :line-condition))
+                    (error "Lost the cue for landing on a row of spaces"))
+                  (when (or (featurep 'emacsvox-terminal-review-display)
+                            (featurep 'emacsvox-terminal-submission)
+                            (featurep 'emacsvox-preamble))
+                    (error "Reading a saved row loaded the display or speech engine"))))))
+      (ert-fail (buffer-string)))))
+
+(ert-deftest emacsvox-terminal-review-commands-without-frozen-mode ()
+  "Review regions or command output without opening a frozen screen."
+  (emacsvox-terminal-boundary--check-entry
+   '(let ((load-prefer-newer t))
+      (require 'emacsvox-terminal-region-commands)
+      (require 'emacsvox-terminal-result-review)
+      (when (featurep 'emacsvox-terminal-review-mode)
+        (error "Independent review commands loaded the frozen screen mode")))))
+
 (ert-deftest emacsvox-terminal-eterm-display-without-speech ()
   "Exercise Term's renderer and display adapter without loading speech."
   (with-temp-buffer

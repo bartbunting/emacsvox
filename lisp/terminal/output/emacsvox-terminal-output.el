@@ -106,6 +106,13 @@ Keep plain percentages, completion messages and questions audible."
                              stage)
                     :bar (and bar t)))))))))
 
+(defun emacsvox-terminal--prompt-status-text (status)
+  "Return a content-free description of prompt STATUS."
+  (pcase status
+    ('running "Shell command running")
+    ('success "Shell command succeeded")
+    ('failure "Shell command failed")))
+
 (defun emacsvox-terminal--with-output-notices (text truncated omitted)
   "Add notices to TEXT for TRUNCATED content and OMITTED lines."
   (when truncated (setq text (concat text " … output truncated")))

@@ -41,31 +41,6 @@
 (defvar-local emacsvox-terminal-review--screen-window nil
   "Window borrowed from frozen screen review, if any.")
 
-(defconst emacsvox-terminal-review--gap "Some output was missed"
-  "Mark a break between observed lines of a command result.")
-
-(defun emacsvox-terminal-review--result-description (result &optional heading text)
-  "Qualify HEADING or TEXT with the limits of RESULT.  Omit exit status."
-  (let ((rows (plist-get result :rows)))
-    (string-join
-     (delq nil
-           (list heading
-                 (when (plist-get result :truncated) "Earlier output omitted")
-                 ;; A short reading may end before the gap.  In the browser
-                 ;; announce it when landing on the first surviving row.
-                 (when (and (memq nil rows) (or (car rows) (cdr rows))
-                            (not (and text (string-search emacsvox-terminal-review--gap text))))
-                   "Incomplete output")
-                 (when (plist-get result :running) "No final prompt detected yet")
-                 text))
-     ". ")))
-
-(defun emacsvox-terminal-review--result-lines (result)
-  "Return review lines for RESULT, marking each gap in place."
-  (if-let* ((rows (plist-get result :rows)))
-      (mapcar (lambda (row) (or row emacsvox-terminal-review--gap)) rows)
-    (list (if (plist-get result :running) "No complete lines yet" "No command output"))))
-
 (defun emacsvox-terminal-review--speak-result (result)
   "Read RESULT within the usual terminal review limits."
   (emacsvox-terminal--submit-review
@@ -101,13 +76,12 @@
   (let ((destination (emacsvox-terminal--review-destination
                       (+ (emacsvox-terminal-review--result-index) step)
                       (length emacsvox-terminal-review--entries))))
-    (emacsvox-terminal--submit
+    (emacsvox-terminal--submit-review
      (pcase (cdr destination)
        (:first "Oldest result")
        (:last "Newest result")
        (_ (emacsvox-terminal-review--goto-result (car destination))))
-     (emacsvox-terminal--review-facts 'output-navigation) 'inspection
-     nil 'replaceable emacsvox-terminal-review--navigation-delivery-key)))
+     'output-navigation t)))
 
 (defun emacsvox-terminal-previous-result ()
   "Move to the previous command result in output review."

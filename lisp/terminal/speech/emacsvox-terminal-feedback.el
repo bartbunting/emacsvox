@@ -153,13 +153,6 @@ Unlike `emacsvox-terminal--status-row', this never authorizes automatic speech."
   (or (emacsvox-terminal--status-row diff snapshot)
       (emacsvox-terminal--application-status-row diff snapshot)))
 
-(defun emacsvox-terminal--prompt-status-text (status)
-  "Return a content-free description of prompt STATUS."
-  (pcase status
-    ('running "Shell command running")
-    ('success "Shell command succeeded")
-    ('failure "Shell command failed")))
-
 (defun emacsvox-terminal--metadata-change (diff snapshot)
   "Return bounded changed terminal metadata from DIFF and SNAPSHOT."
   (when (or (plist-get diff :title-changed)

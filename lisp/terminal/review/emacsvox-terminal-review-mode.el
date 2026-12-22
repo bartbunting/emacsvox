@@ -34,30 +34,6 @@
 (require 'emacsvox-terminal-review)
 (require 'emacsvox-terminal-completion)
 
-(defun emacsvox-terminal-review--row-label (row)
-  "Describe the position of ROW in the frozen view."
-  (let ((number (1+ (plist-get row :index)))
-        (count (plist-get row :count)))
-    (if (eq (plist-get row :view) 'completion)
-        (format "Completion row %d of %d" number count)
-      (concat
-       (format "Terminal row %d of %d" number count)
-       (when (plist-get row :cursor) ", captured cursor")
-       (when-let* ((focus (plist-get row :focus)))
-         (format ", likely focus, %s confidence"
-                 (or (plist-get focus :confidence) 'unknown)))))))
-
-(defun emacsvox-terminal-review--current-line-description (&optional text-only)
-  "Describe the styled frozen row, omitting its position for TEXT-ONLY."
-  (when-let* ((row (emacsvox-terminal-review--current-row)))
-    (let ((text (plist-get row :text))
-          (label (unless text-only (emacsvox-terminal-review--row-label row))))
-      (if (string-blank-p text)
-          (if label (concat label " is blank")
-            (propertize "Blank" 'emacsvox-aural-facts
-                        (list :line-condition (if (string-empty-p text) 'empty 'whitespace-only))))
-        (concat (when label (concat label ": ")) (emacsvox-terminal--speech-row text))))))
-
 (defun emacsvox-eat-review-speak-current-line
     (&optional introduction replaceable-p)
   "Speak the current frozen terminal row after optional INTRODUCTION.
@@ -66,18 +42,11 @@ review because only the newly reached row remains useful."
   (interactive)
   (unless (derived-mode-p 'emacsvox-eat-review-mode)
     (user-error "Open a frozen terminal review first"))
-  (if-let* ((description
-             (emacsvox-terminal-review--current-line-description replaceable-p)))
-      (let ((content (concat (or introduction "") description))
-            (operation
-             (if (eq emacsvox-terminal-review--view 'completion)
-                 'completion
-               'output-navigation)))
-        (if replaceable-p
-            (emacsvox-terminal--submit
-             content (emacsvox-terminal--review-facts operation) 'inspection
-             nil 'replaceable emacsvox-terminal-review--navigation-delivery-key)
-          (emacsvox-terminal--submit-review content operation)))
+  (if-let* ((row (emacsvox-terminal-review--current-row)))
+      (emacsvox-terminal--submit-review
+       (concat (or introduction "") (emacsvox-terminal-review--row-description row replaceable-p))
+       (if (eq (plist-get row :view) 'completion) 'completion 'output-navigation)
+       replaceable-p)
     (emacsvox-terminal--submit-review
      "This frozen review view contains no rows" 'output-navigation)))
 
@@ -165,27 +134,14 @@ review because only the newly reached row remains useful."
      'output-navigation)))
 
 (defun emacsvox-terminal-review--speak-styled-region (region regions)
-  "Speak selection-like REGION and its position among REGIONS."
-  (let* ((origin (point-min))
-         (start (+ origin (plist-get region :start)))
-         (end (+ origin (plist-get region :end)))
-         (text (string-trim (buffer-substring start end)))
-         (bounded
-          (if (> (length text) emacsvox-terminal--maximum-focus-characters)
-              (concat
-               (substring text 0 emacsvox-terminal--maximum-focus-characters)
-               "…")
-            text))
-         (index (cl-position region regions :test #'eq))
-         (row-start (plist-get region :row-start))
-         (row-end (plist-get region :row-end)))
-    (emacsvox-terminal--submit-review
-     (concat
-      (format "Selection-like styled region %d of %d, %s: "
-              (1+ index) (length regions)
-              (emacsvox-terminal--row-range-label row-start row-end))
-      bounded)
-     'output-navigation)))
+  "Read selection-like REGION among REGIONS with its rendered styling."
+  (emacsvox-terminal--submit-review
+   (emacsvox-terminal-review--styled-description
+    (buffer-substring (+ (point-min) (plist-get region :start))
+                      (+ (point-min) (plist-get region :end)))
+    (cl-position region regions :test #'eq) (length regions)
+    (plist-get region :row-start) (plist-get region :row-end))
+   'output-navigation))
 
 (defun emacsvox-terminal-review--move-styled-region (direction)
   "Move to and speak a frozen selection-like region in DIRECTION."
@@ -341,8 +297,9 @@ The command never captures mutable live terminal-buffer text."
       (emacsvox-terminal--submit
        (concat
         "Frozen screen review opened. "
-        (or (emacsvox-terminal-review--current-line-description)
-            "The frozen review contains no rows"))
+        (if-let* ((row (emacsvox-terminal-review--current-row)))
+            (emacsvox-terminal-review--row-description row)
+          "The frozen review contains no rows"))
        (emacsvox-terminal--facts 'command-interaction 'operation-started)
        'state-change 'open-object 'urgent)
       buffer)))

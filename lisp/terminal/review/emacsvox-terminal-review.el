@@ -36,6 +36,7 @@
 (require 'emacsvox-terminal-completion-feedback)
 (require 'emacsvox-terminal-explanation)
 (require 'emacsvox-terminal-review-display)
+(require 'emacsvox-terminal-review-feedback)
 (require 'emacsvox-terminal-layout-review)
 
 (defvar-local emacsvox-terminal-review--terminal-name nil
@@ -96,10 +97,13 @@ withdraw just the pending report so later output can still follow."
    '(:role command-output :command-interaction-kind shell)
    (when operation (list :command-operation operation))))
 
-(defun emacsvox-terminal--submit-review (content &optional operation)
-  "Submit retained terminal CONTENT for explicit OPERATION review."
-  (emacsvox-terminal--submit
-   content (emacsvox-terminal--review-facts operation) 'inspection))
+(defun emacsvox-terminal--submit-review (content &optional operation movement)
+  "Read CONTENT for review OPERATION, replacing stale MOVEMENT in this view."
+  (let ((facts (emacsvox-terminal--review-facts operation)))
+    (if movement
+        (emacsvox-terminal--submit content facts 'inspection nil 'replaceable
+                                   emacsvox-terminal-review--navigation-delivery-key)
+      (emacsvox-terminal--submit content facts 'inspection))))
 
 (defun emacsvox-terminal--review-state-value (terminal-variable review-variable)
   "Return retained TERMINAL-VARIABLE or frozen REVIEW-VARIABLE for review."
@@ -331,88 +335,12 @@ rows and columns.  In frozen review describe the captured screen."
       (let* ((reader (unless (or unresolved (plist-get snapshot :review-only))
                        (plist-get (emacsvox-terminal--profile-reader) :cursor)))
              (text (emacsvox-terminal--sanitize-output-row
-                    (if reader (funcall reader snapshot) (nth row rows)))))
+                    (if reader (funcall reader snapshot) (nth row rows))))
+             (data (list :view 'live :index row :count (length rows) :text text)))
         (if (and reader (string-blank-p text))
-            (emacsvox-terminal--profile-call :blank (format "Current terminal row %d of %d" (1+ row) (length rows)) t)
+            (emacsvox-terminal--profile-call :blank (emacsvox-terminal-review--row-label data) t)
           (emacsvox-terminal--submit-review
-           (if (string-empty-p (string-trim text))
-               (format "Current terminal row %d of %d is blank" (1+ row) (length rows))
-             (format "Current terminal row %d of %d: %s"
-                     (1+ row) (length rows) (emacsvox-terminal--speech-row text)))
-           'output-navigation)))))))
-
-(defun emacsvox-terminal--style-change-row-label (diff snapshot)
-  "Return the retained row label for a style-only DIFF at SNAPSHOT."
-  (when-let* ((change (plist-get diff :style-change))
-              (text (plist-get snapshot :text))
-              ((stringp text))
-              (start (plist-get change :start))
-              (new-end (plist-get change :new-end))
-              ((integerp start))
-              ((integerp new-end)))
-    (let* ((starts (emacsvox-terminal--row-start-offsets text))
-           (first (emacsvox-terminal--row-for-offset starts start))
-           (last
-            (emacsvox-terminal--row-for-offset
-             starts (max start (1- new-end)))))
-      (emacsvox-terminal--row-range-label first last))))
-
-(defun emacsvox-terminal--last-change-description (diff snapshot)
-  "Return an explicit-review description of retained DIFF at SNAPSHOT."
-  (cond
-   ((plist-get diff :alternate-screen-changed)
-    (if (plist-get snapshot :alternate-screen)
-        "The last terminal change entered an application screen"
-      "The last terminal change returned to the main screen"))
-   ((plist-get diff :generation-changed)
-    "The last terminal change started a new display generation")
-   ((plist-get diff :prompt-status-changed)
-    (if-let* ((status
-               (emacsvox-terminal--prompt-status-text
-                (plist-get diff :new-prompt-status))))
-        (format "The terminal prompt reports: %s" status)
-      "The terminal prompt status is no longer available"))
-   ((plist-get diff :text-changed)
-    (let* ((change (plist-get diff :row-change))
-           (start (or (plist-get change :start) 0))
-           (rows (plist-get change :new-rows))
-           (end (max start (+ start (length rows) -1)))
-           (label (emacsvox-terminal--row-range-label start end))
-           (content (emacsvox-terminal--bounded-review-output rows)))
-      (cond
-       (content
-        (format "Last terminal text change, %s:\n%s" label content))
-       (rows
-        (format "The last terminal text change left %s blank" label))
-       (t
-        (format "The last terminal text change removed content at %s"
-                label)))))
-   ((plist-get diff :style-changed)
-    (if-let* ((label
-               (emacsvox-terminal--style-change-row-label diff snapshot)))
-        (format "The last terminal change affected styling on %s" label)
-      "The last terminal change affected terminal styling"))
-   ((plist-get diff :cursor-moved)
-    (let ((row (plist-get snapshot :cursor-row))
-          (column (plist-get snapshot :cursor-column)))
-      (if (and (integerp row) (integerp column))
-          (format "The terminal cursor last moved to row %d, column %d"
-                  (1+ row) (1+ column))
-        "The last terminal change moved the cursor")))
-   ((plist-get diff :size-changed)
-    (if-let* ((size (plist-get snapshot :size)))
-        (format "The terminal was resized to %d columns by %d rows"
-                (car size) (cdr size))
-      "The terminal size changed"))
-   ((or (plist-get diff :title-changed) (plist-get diff :cwd-changed))
-    (cond
-     ((and (plist-get diff :title-changed) (plist-get diff :cwd-changed))
-      "The terminal title and working directory changed")
-     ((plist-get diff :title-changed) "The terminal title changed")
-     (t "The terminal working directory changed")))
-   ((plist-get diff :cursor-type-changed)
-    "The terminal cursor style changed")
-   (t "No classified terminal screen change is retained")))
+           (emacsvox-terminal-review--row-description data) 'output-navigation)))))))
 
 (defun emacsvox-eat-speak-last-change ()
   "Speak the most recent quiesced terminal change from retained state."

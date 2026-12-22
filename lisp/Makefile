@@ -379,6 +379,7 @@ terminal/emacsvox-terminal-settings.elc \
 terminal/emacsvox-terminal-commands.elc \
 terminal/input/emacsvox-terminal-input.elc \
 terminal/core/emacsvox-terminal-process.elc \
+terminal/speech/emacsvox-terminal-review-feedback.elc \
 terminal/review/emacsvox-terminal-layout-review.elc \
 terminal/review/emacsvox-terminal-explanation.elc \
 terminal/review/emacsvox-terminal-review-display.elc \
@@ -846,14 +847,17 @@ terminal/input/emacsvox-terminal-keys.elc terminal/speech/emacsvox-terminal-dele
 terminal/input/emacsvox-terminal-completion.elc terminal/input/emacsvox-terminal-editing.elc \
 terminal/input/emacsvox-terminal-motion.elc
 terminal/core/emacsvox-terminal-process.elc: terminal/emacsvox-terminal-commands.elc
-terminal/review/emacsvox-terminal-layout-review.elc: terminal/mux/emacsvox-terminal-navigation.elc
+terminal/speech/emacsvox-terminal-review-feedback.elc: terminal/screen/emacsvox-terminal-focus.elc \
+terminal/output/emacsvox-terminal-output.elc
+terminal/review/emacsvox-terminal-layout-review.elc: terminal/mux/emacsvox-terminal-navigation.elc \
+terminal/speech/emacsvox-terminal-review-feedback.elc
 terminal/review/emacsvox-terminal-explanation.elc: terminal/core/emacsvox-terminal-scheduler.elc \
 terminal/emacsvox-terminal-settings.elc terminal/speech/emacsvox-terminal-reasons.elc \
 terminal/review/emacsvox-terminal-layout-review.elc
 terminal/review/emacsvox-terminal-review-display.elc: terminal/screen/emacsvox-terminal-focus.elc \
 terminal/output/emacsvox-terminal-output.elc
-terminal/review/emacsvox-terminal-review.elc: terminal/review/emacsvox-terminal-review-display.elc \
-terminal/emacsvox-terminal-commands.elc \
+terminal/review/emacsvox-terminal-review.elc: terminal/speech/emacsvox-terminal-review-feedback.elc \
+terminal/review/emacsvox-terminal-review-display.elc terminal/emacsvox-terminal-commands.elc \
 terminal/input/emacsvox-terminal-completion.elc terminal/speech/emacsvox-terminal-completion-feedback.elc \
 terminal/review/emacsvox-terminal-explanation.elc terminal/review/emacsvox-terminal-layout-review.elc
 terminal/review/emacsvox-terminal-review-mode.elc: terminal/review/emacsvox-terminal-review.elc \

@@ -30,15 +30,10 @@
 
 ;;; Code:
 
+(require 'emacsvox-terminal-review-feedback)
 (require 'emacsvox-terminal-navigation)
 
 (eval-when-compile (require 'cl-lib))
-
-(defun emacsvox-terminal--row-range-label (start end)
-  "Return a human one-based row label for zero-based START through END."
-  (if (= start end)
-      (format "row %d" (1+ start))
-    (format "rows %d through %d" (1+ start) (1+ end))))
 
 (defun emacsvox-terminal--layout-coordinates (bounds row column)
   "Describe BOUNDS relative to terminal offsets ROW and COLUMN."
