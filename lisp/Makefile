@@ -332,6 +332,11 @@ terminal/mux/emacsvox-terminal-tmux-copy.elc \
 terminal/mux/emacsvox-terminal-tmux-fields.elc \
 terminal/mux/emacsvox-terminal-tmux-chooser.elc \
 terminal/mux/emacsvox-terminal-tmux.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-display.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-pages.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-copy.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-windows.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-status.elc \
 terminal/mux/emacsvox-terminal-gnu-screen.elc \
 terminal/mux/emacsvox-terminal-mux.elc \
 terminal/readers/editors/emacsvox-terminal-editor-text.elc \
@@ -684,8 +689,29 @@ terminal/mux/emacsvox-terminal-tmux-windows.elc \
 terminal/mux/emacsvox-terminal-tmux-copy.elc \
 terminal/mux/emacsvox-terminal-tmux-fields.elc \
 terminal/mux/emacsvox-terminal-tmux-chooser.elc
-terminal/mux/emacsvox-terminal-gnu-screen.elc: terminal/mux/emacsvox-terminal-navigation.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-display.elc: terminal/mux/emacsvox-terminal-navigation.elc \
 terminal/screen/emacsvox-terminal-focus.elc
+terminal/mux/emacsvox-terminal-gnu-screen-pages.elc: terminal/mux/emacsvox-terminal-navigation.elc \
+terminal/screen/emacsvox-terminal-focus.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-display.elc
+terminal/mux/emacsvox-terminal-gnu-screen-copy.elc: terminal/mux/emacsvox-terminal-navigation.elc \
+terminal/screen/emacsvox-terminal-focus.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-display.elc
+terminal/mux/emacsvox-terminal-gnu-screen-windows.elc: terminal/mux/emacsvox-terminal-navigation.elc \
+terminal/screen/emacsvox-terminal-focus.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-display.elc
+terminal/mux/emacsvox-terminal-gnu-screen-status.elc: terminal/mux/emacsvox-terminal-navigation.elc \
+terminal/screen/emacsvox-terminal-focus.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-display.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-copy.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-windows.elc
+terminal/mux/emacsvox-terminal-gnu-screen.elc: terminal/mux/emacsvox-terminal-navigation.elc \
+terminal/screen/emacsvox-terminal-focus.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-display.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-pages.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-copy.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-windows.elc \
+terminal/mux/emacsvox-terminal-gnu-screen-status.elc
 terminal/mux/emacsvox-terminal-mux.elc: terminal/mux/emacsvox-terminal-multiplexers.elc \
 terminal/mux/emacsvox-terminal-tmux.elc \
 terminal/mux/emacsvox-terminal-gnu-screen.elc
