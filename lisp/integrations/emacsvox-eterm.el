@@ -28,7 +28,7 @@
 
 ;;; Commentary:
 ;; Emacs Term uses the shared terminal reader for application output.
-;; The C-t prefix controls the live review pointer and Term commands.
+;; The C-t prefix invokes the live pointer commands in emacsvox-eterm-review.
 
 ;;; Code:
 
@@ -56,6 +56,7 @@
 (defvaralias 'emacsvox-eterm-focus-window 'emacsvox-terminal--focus-region)
 (defvaralias 'emacsvox-eterm-filter-window 'emacsvox-terminal--filter-region)
 (require 'emacsvox-eterm-input)
+(require 'emacsvox-eterm-review)
 
 ;;;  custom
 
@@ -210,392 +211,6 @@ in a non eterm buffer if executed via C-e C-e"
    ((= last-input-event 5) (call-interactively #'move-end-of-line))
    (t (beep))))
 
-(defun emacsvox-eterm-speak-cursor ()
-  "Speak the position of the program cursor."
-  (interactive)
-  (let ((cell (emacsvox-eterm-position-to-coordinates
-               (or (emacsvox-eterm--cursor) (point)))))
-    (message "Cursor at row %d column %d" (cdr cell) (car cell))))
-
-(defun emacsvox-eterm-speak-pointer ()
-  "Speak current pointer position."
-  (interactive)
-  
-  (let ((coordinates (emacsvox-eterm-position-to-coordinates
-                      (marker-position emacsvox-eterm-pointer))))
-    (message
-     "Pointer at row %s column %s "
-     (cdr coordinates) (car coordinates))))
-
-(defun emacsvox-eterm-speak-screen (&optional flag)
-  "Speak the screen.  Default is to speak from the emacsvox pointer  to point.
-Optional prefix arg FLAG causes region above
-the Emacsvox pointer to be spoken."
-  (interactive "P")
-  
-  (if flag
-      (emacsvox-speak-region term-home-marker  emacsvox-eterm-pointer)
-    (emacsvox-speak-region  emacsvox-eterm-pointer (point-max))))
-
-;;;   Speaking the screen pointer:
-
-;; The pointer is an invisible marker that is
-;; moved around to speak the screen.
-;; The pointer is emacsvox-eterm-pointer and starts off at the cursor.
-;; Speaking relative to the pointer:
-
-(defun emacsvox-eterm-speak-pointer-line ()
-  "Speak the line the pointer is on."
-  (interactive)
-  
-  (save-excursion
-    (goto-char emacsvox-eterm-pointer)
-    (emacsvox-speak-line)))
-
-(defun emacsvox-eterm-speak-pointer-word ()
-  "Speak the word  the pointer is on."
-  (interactive)
-  
-  (save-excursion
-    (goto-char emacsvox-eterm-pointer)
-    (emacsvox-speak-word nil)))
-
-(defun emacsvox-eterm-speak-pointer-char (&optional prefix)
-  "Speak char under eterm pointer.
-Pronounces character phonetically unless  called with a PREFIX arg."
-  (interactive "P")
-  
-  (save-excursion
-    (goto-char emacsvox-eterm-pointer)
-    (emacsvox-speak-char prefix)))
-
-;;;   moving the screen pointer:
-
-(defun emacsvox-eterm-pointer-to-cursor ()
-  "Move the pointer to the cursor."
-  (interactive)
-  (set-marker emacsvox-eterm-pointer (or (emacsvox-eterm--cursor) (point)))
-  (when (called-interactively-p 'interactive)
-    (emacsvox-icon 'large-movement)
-    (emacsvox-eterm-speak-cursor)))
-
-(defun emacsvox-eterm-pointer-to-top ()
-  "Move the pointer to the top of the screen."
-  (interactive)
-  
-  (save-excursion
-    (goto-char term-home-marker)
-    (set-marker emacsvox-eterm-pointer (point))
-    (when (called-interactively-p 'interactive)
-      (emacsvox-icon 'large-movement)
-      (emacsvox-speak-line))))
-
-(defun emacsvox-eterm-pointer-to-bottom  ()
-  "Move the pointer to the bottom  of the screen."
-  (interactive)
-  
-  (save-excursion
-    (goto-char (point-max))
-    (set-marker emacsvox-eterm-pointer (point))
-    (when (called-interactively-p 'interactive)
-      (emacsvox-icon 'large-movement)
-      (emacsvox-speak-line))))
-
-(defun emacsvox-eterm-pointer-up (count)
-  "Move the pointer up a line.
-Argument COUNT .specifies number of lines by which to move."
-  (interactive "P")
-  (setq count (or count 1))
-  (save-excursion
-    (goto-char emacsvox-eterm-pointer)
-    (forward-line (- count))
-    (beginning-of-line)
-    (cond
-     ((<= (marker-position term-home-marker) (point))
-      (set-marker emacsvox-eterm-pointer (point))
-      (emacsvox-speak-line))
-     (t (error "At top of screen. ")))))
-
-(defun emacsvox-eterm-pointer-down (count)
-  "Move the pointer down a line.
-Argument COUNT specifies number of lines by which to move."
-  (interactive "P")
-  
-  (setq count (or count 1))
-  (save-excursion
-    (goto-char emacsvox-eterm-pointer)
-    (forward-line count)
-    (beginning-of-line)
-    (cond
-     ((<= (point) (point-max))
-      (set-marker emacsvox-eterm-pointer (point))
-      (emacsvox-speak-line))
-     (t (error "Not that many lines on the screen")))))
-
-(defun emacsvox-eterm-pointer-left (count)
-  "Move the pointer left.
-Argument COUNT specifies number of columns by which to move."
-  (interactive "P")
-  
-  (setq count (or count 1))
-  (save-excursion
-    (goto-char emacsvox-eterm-pointer)
-    (backward-char count)
-    (set-marker emacsvox-eterm-pointer (point))
-    (when (called-interactively-p 'interactive)
-      (tts-stop)
-      (emacsvox-speak-char t))))
-
-(defun emacsvox-eterm-pointer-right (count)
-  "Move the pointer right.
-Argument COUNT specifies number of columns by which to move."
-  (interactive "P")
-  
-  (setq count (or count 1))
-  (save-excursion
-    (goto-char emacsvox-eterm-pointer)
-    (forward-char  count)
-    (set-marker emacsvox-eterm-pointer (point))
-    (when (called-interactively-p 'interactive)
-      (tts-stop)
-      (emacsvox-speak-char t))))
-
-(defun emacsvox-eterm-pointer-to-right-edge ()
-  "Move the pointer to the right edge."
-  (interactive)
-  
-  (save-excursion
-    (goto-char emacsvox-eterm-pointer)
-    (end-of-line)
-    (set-marker emacsvox-eterm-pointer (point))
-    (when (called-interactively-p 'interactive)
-      (tts-stop)
-      (emacsvox-icon 'right)
-      (emacsvox-speak-char t))))
-
-(defun emacsvox-eterm-pointer-to-left-edge ()
-  "Move the pointer to the right edge."
-  (interactive)
-  
-  (save-excursion
-    (goto-char emacsvox-eterm-pointer)
-    (forward-line 0)
-    (set-marker emacsvox-eterm-pointer (point))
-    (when (called-interactively-p 'interactive)
-      (tts-stop)
-      (emacsvox-icon 'left)
-      (emacsvox-speak-char t))))
-
-(defun emacsvox-eterm-pointer-backward-word (count)
-  "Move the pointer backward  by words.
-Interactive numeric prefix arg specifies number of words to move.
-Argument COUNT specifies number of words by which to move."
-  (interactive "P")
-  
-  (setq count (or count 1))
-  (save-excursion
-    (goto-char emacsvox-eterm-pointer)
-    (condition-case nil
-        (forward-word  (- count))
-      (error nil))
-    (set-marker emacsvox-eterm-pointer (point))
-    (when (called-interactively-p 'interactive)
-      (emacsvox-speak-word))))
-
-(defun emacsvox-eterm-pointer-forward-word (count)
-  "Move the pointer forward by words.
-Interactive numeric prefix arg specifies number of words to move.
-Argument COUNT specifies number of words by which to move."
-  (interactive "P")
-  
-  (setq count (or count 1))
-  (save-excursion
-    (goto-char emacsvox-eterm-pointer)
-    (condition-case nil
-        (forward-word  count)
-      (error nil))
-    (skip-syntax-forward " ")
-    (set-marker emacsvox-eterm-pointer (point))
-    (when (called-interactively-p 'interactive)
-      (emacsvox-speak-word))))
-
-(defun emacsvox-eterm-goto-line (line)
-  "Move emacsvox eterm pointer to a specified LINE."
-  (interactive "nGo to line:")
-  (save-excursion
-    (goto-char term-home-marker)
-    (forward-line line)
-    (set-marker emacsvox-eterm-pointer (point))
-    (emacsvox-icon 'large-movement)
-    (emacsvox-speak-line)))
-
-(defun emacsvox-eterm-search-forward ()
-  "Search forward on the terminal."
-  (interactive)
-  (emacsvox-eterm-search 1))
-
-(defun emacsvox-eterm-search-backward ()
-  "Search backward on the terminal."
-  (interactive)
-  (emacsvox-eterm-search -1))
-
-;; Helper function for searching:
-
-(defun emacsvox-eterm-search(direction)
-  "Prompt for a string,
-and try and locate it on the terminal.
-If found, the Emacsvox pointer is left at the hit. "
-  (let ((found nil)
-        (start nil)
-        (end nil)
-        (string (read-from-minibuffer "Enter search string: ")))
-    (if (= 1 direction)                 ; forward search
-        (setq start  (marker-position emacsvox-eterm-pointer)
-              end (point-max))
-                                        ; backward search
-      (setq start (marker-position emacsvox-eterm-pointer)
-            end (marker-position term-home-marker)))
-    (save-excursion
-      (goto-char start)
-      (save-restriction
-        (narrow-to-region start end)
-        (save-match-data
-          (if (= 1 direction)           ;forward search
-              (setq found (search-forward  string  end t))
-            (setq found (search-backward   string end t))))
-        (cond
-         (found (set-marker emacsvox-eterm-pointer (point-marker))
-                (emacsvox-icon 'search-hit)
-                (emacsvox-eterm-speak-pointer-line))
-         (t(emacsvox-icon 'search-miss)
-           (message "%s not found " string)))))))
-
-;;;   Highlight tracking:
-
-(defun emacsvox-eterm--move-to-highlight (count)
-  "Move the review pointer by COUNT highlighting changes and read its line."
-  (if-let* ((start (marker-position emacsvox-eterm-pointer))
-            (found (emacsvox-eterm--color-change start count)))
-      (progn
-        (set-marker emacsvox-eterm-pointer found)
-        (emacsvox-icon 'large-movement)
-        (emacsvox-eterm-speak-pointer-line))
-    (message "No color change found on the screen")))
-
-(defun emacsvox-eterm-pointer-to-next-color-change (&optional count)
-  "Move the live pointer forward by COUNT changes in highlighting."
-  (interactive "p")
-  (emacsvox-eterm--move-to-highlight (or count 1)))
-
-(defun emacsvox-eterm-pointer-to-previous-color-change (&optional count)
-  "Move the live pointer back by COUNT changes in highlighting."
-  (interactive "p")
-  (emacsvox-eterm--move-to-highlight (- (or count 1))))
-
-;;;   reviewing the terminal:
-(defvar-local emacsvox-eterm-pointer nil
-  "Terminal pointer. Can be moved around to listen to the contents of the
-terminal. See commands provided by the emacsvox extension to eterm:
-\\{emacsvox-eterm-keymap}
-Each term-mode buffer has a buffer local value of this variable. ")
-(defvar-local emacsvox-eterm-review-p nil
-  "T if eterm is in review mode.
-In review mode, you can move around the terminal and listen to parts of it.
-Do not set this variable by hand.
-Use \\[emacsvox-eterm-toggle-review].")
-
-(defvar-local emacsvox-eterm--previous-map nil
-  "Local override and its scope before dedicated Term review.")
-
-(defun emacsvox-eterm--leave-review ()
-  "Release this buffer's review override, restoring its earlier scope."
-  (when emacsvox-eterm-review-p
-    (if (car emacsvox-eterm--previous-map)
-        (setq-local overriding-local-map (cdr emacsvox-eterm--previous-map))
-      (kill-local-variable 'overriding-local-map))
-    (setq emacsvox-eterm--previous-map nil emacsvox-eterm-review-p nil)))
-
-(defun emacsvox-eterm-toggle-review ()
-  "Toggle live pointer review in Term character mode.
-Use the review keys without a prefix.  Press q to resume ordinary input."
-  (interactive)
-  (unless eterm-char-mode
-    (user-error "Switch to Term character mode for live pointer review"))
-  (cond
-   (emacsvox-eterm-review-p
-    (emacsvox-eterm--leave-review)
-    (setq mode-line-process '("char"))
-    (message "Terminal character mode"))
-   (t
-    ;; Term identifies character mode by its local map.  Replacing it
-    ;; would make Term save everything after the cursor as a line draft.
-    (setq emacsvox-eterm--previous-map
-          (cons (local-variable-p 'overriding-local-map) overriding-local-map))
-    (setq-local overriding-local-map emacsvox-eterm-keymap)
-    (setq emacsvox-eterm-review-p t mode-line-process '("review"))
-    (message "Terminal review. Press q to return to character mode")))
-  (emacsvox-icon (if emacsvox-eterm-review-p 'on 'off)))
-
-;;;   Cut and paste while reviewing:
-
-(defvar-local emacsvox-eterm-marker nil
-  "Marker used by emacsvox to yank when in eterm review mode.")
-
-(defun emacsvox-eterm-set-marker ()
-  "Set Emacsvox eterm marker.
-This sets  the emacsvox eterm marker to the position pointed
-to by the emacsvox eterm pointer."
-  (interactive)
-  (let ((coordinates nil))
-    (set-marker emacsvox-eterm-marker
-                (marker-position emacsvox-eterm-pointer))
-    (setq coordinates
-          (emacsvox-eterm-position-to-coordinates
-           (marker-position emacsvox-eterm-pointer)))
-    (when (called-interactively-p 'interactive)
-      (emacsvox-icon 'mark-object)
-      (tts-stop)
-      (message "Set eterm mark at row %s column %s"
-               (cdr coordinates)
-               (car coordinates)))))
-
-(defun emacsvox-eterm--marked-text ()
-  "Return visible text between the live pointer and Term review mark."
-  (when (or emacsvox-terminal--secure-input-active-p (emacsvox-terminal--protected-row-p))
-    (user-error "Terminal review is unavailable during secure input"))
-  (let ((start (min emacsvox-eterm-marker emacsvox-eterm-pointer))
-        (end (max emacsvox-eterm-marker emacsvox-eterm-pointer)))
-    (car (emacsvox-terminal--display-content start end nil))))
-
-(defun emacsvox-eterm-kill-ring-save-region ()
-  "Copy visible text between the Term mark and live pointer to the kill ring."
-  (interactive)
-  (let ((text (emacsvox-eterm--marked-text)))
-    (kill-new text)
-    (emacsvox-icon 'mark-object)
-    (message "Copied %d characters" (length text))))
-
-(defun emacsvox-eterm-copy-region-to-register (register)
-  "Copy visible text between the Term mark and live pointer to REGISTER."
-  (interactive (list (register-read-with-preview "Copy to register: ")))
-  (let ((text (emacsvox-eterm--marked-text)))
-    (set-register register text)
-    (emacsvox-icon 'mark-object)
-    (message "Copied %d characters to register %c" (length text) register)))
-
-(defun emacsvox-eterm-paste-register (register)
-  "Paste contents of REGISTER at current location.
-If the specified register contains text, then that text is
-sent to the terminal as if it were typed by the user."
-  (interactive (list (register-read-with-preview "Copy to register: ")))
-  (let ((contents (get-register register)))
-    (cond
-     ((stringp contents)
-      (term-send-raw-string contents)
-      (emacsvox-icon 'yank-object))
-     (t (error "Register %c does not contain text"
-               register)))))
-
 ;;;   Numbered terminal regions:
 
 ;; Term's public window names use zero-based (column . row) pairs.
@@ -620,21 +235,6 @@ sent to the terminal as if it were typed by the user."
                (<= (car first) (car coordinate)))
            (or (emacsvox-eterm-window-right-stretch window)
                (<= (car coordinate) (car last)))))))
-
-(defun emacsvox-eterm-coordinates-to-position (coordinates)
-  "Return the position of COORDINATES without inserting screen padding."
-  (save-excursion
-    (goto-char term-home-marker)
-    (forward-line (cdr coordinates))
-    (move-to-column (car coordinates))
-    (point)))
-
-(defun emacsvox-eterm-position-to-coordinates (pos)
-  "Translate buffer position POS to a zero-based (column . row) pair."
-  (let ((coordinates (emacsvox-terminal--cursor-coordinates
-                      pos term-home-marker (point-max))))
-    (unless coordinates (user-error "Choose a position on the live screen"))
-    (cons (cdr coordinates) (car coordinates))))
 
 (defun emacsvox-eterm-return-window-contents (eterm-window)
   "Return visible text in ETERM-WINDOW from the retained terminal display."
@@ -735,10 +335,9 @@ buffer-local variables."
       (emacsvox-eterm-setup-raw-keys)
       (modify-syntax-entry 10 ">")
       (setq-local eterm-current-personality emacsvox-eterm-default-personality
-                  emacsvox-eterm-pointer (copy-marker (point))
-                  emacsvox-eterm-marker (copy-marker (point))
                   eterm-char-mode (term-in-char-mode)
                   eterm-line-mode (term-in-line-mode))
+      (emacsvox-eterm--init-pointer)
       (emacsvox-eterm--setup controls))))
 
 (advice-add
@@ -768,12 +367,6 @@ With PREFIX, also use the new value for future Term buffers."
 
 (defvar-local eterm-char-mode t
   "Flag indicating if eterm is in char mode.")
-
-(defvar-local emacsvox-eterm-pointer-mode t
-  "If T then the emacsvox pointer will not track the terminal cursor.
-Do not set this by hand.
-Use emacsvox-eterm-toggle-pointer-mode bound to
-\\[emacsvox-eterm-toggle-pointer-mode].")
 
 (defun emacsvox-eterm-activity-window (window)
   "T if terminal activity within bounds of window."

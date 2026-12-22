@@ -92,6 +92,10 @@
              (emacsvox-eterm-kill-ring-save-region)
              (should (equal (get-register ?a) "a       b"))
              (should (equal (car kill-ring) "a       b"))
+             (set-marker emacsvox-eterm-pointer (point-min))
+             (should-not (emacsvox-eterm--find-text "sample" 1))
+             (should (emacsvox-eterm--find-text "b" 1))
+             (should-not (emacsvox-eterm--find-text "sample" -1))
              (execute-kbd-macro (kbd "C-t 1")))
            '(:speech "Copied region 1" "a       b") '(:sent "")))))
 
@@ -478,6 +482,42 @@
              (should (eq (current-buffer) source))
              (execute-kbd-macro (kbd "C-e C-e"))))
          '(:sent "\C-e\C-e"))))
+
+(ert-deftest emacsvox-eterm-live-pointer-edges ()
+  "Report a blocked move without repeating a row or moving either cursor."
+  (emacsvox-eterm-test--replay
+   32 6
+   (list "one\r\ntwo\r\nthree" '(:wait 200) '(:speech "one\ntwo\nthree")
+         (lambda ()
+           (let ((cursor (point)))
+             (cl-letf (((symbol-function 'emacsvox-speak-line)
+                        (lambda (&rest _) (ert-fail "Reread the boundary line"))))
+               (set-marker emacsvox-eterm-pointer (1+ term-home-marker))
+               (execute-kbd-macro (kbd "C-t p"))
+               (should (= emacsvox-eterm-pointer (1+ term-home-marker)))
+               (set-marker emacsvox-eterm-pointer (point-max))
+               (execute-kbd-macro (kbd "C-t q"))
+               (execute-kbd-macro "n")
+               (execute-kbd-macro "q")
+               (should (= emacsvox-eterm-pointer (point-max))))
+             (should (= cursor (point) (emacsvox-eterm--cursor)))))
+         '(:speech "Top of screen" "Bottom of screen") '(:sent ""))))
+
+(ert-deftest emacsvox-eterm-live-pointer-prefix ()
+  "Use Term's universal prefix to move by four lines in either direction."
+  (emacsvox-eterm-test--replay
+   32 8
+   (list "a\r\nb\r\nc\r\nd\r\ne\r\nf" '(:wait 200) '(:speech "a\nb\nc\nd\ne\nf")
+         (lambda ()
+           (let ((cursor (point)) lines)
+             (set-marker emacsvox-eterm-pointer (point-max))
+             (cl-letf (((symbol-function 'emacsvox-speak-line)
+                        (lambda (&rest _) (push (char-after) lines))))
+               (execute-kbd-macro (kbd "C-c C-u C-t p"))
+               (execute-kbd-macro (kbd "C-c C-u C-t n")))
+             (should (equal (nreverse lines) '(?b ?f)))
+             (should (= cursor (point) (emacsvox-eterm--cursor)))))
+         '(:sent ""))))
 
 (ert-deftest emacsvox-eterm-live-highlight-navigation ()
   "Follow changes in rendered highlighting without moving the program cursor."

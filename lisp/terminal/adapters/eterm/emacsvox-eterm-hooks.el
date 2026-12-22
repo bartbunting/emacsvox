@@ -32,15 +32,13 @@
 ;;; Code:
 
 (require 'emacsvox-terminal)
-(require 'emacsvox-eterm-display)
+(require 'emacsvox-eterm-pointer)
 
 (defvar term-home-marker)
 (defvar term-pending-delete-marker)
 (defvar term-buffer-maximum-size)
 (defvar term-width)
 (defvar term-height)
-(defvar emacsvox-eterm-pointer)
-(defvar emacsvox-eterm-pointer-mode)
 (defvar emacsvox-eterm-autospeak)
 
 (defvar-local emacsvox-eterm--private-echo nil
@@ -149,8 +147,7 @@ program can echo the line.  Start at the mark preceding that copy."
 (defun emacsvox-eterm--end-render (before)
   "Collect output after the write begun at BEFORE and publish the new grid."
   (let ((cursor (emacsvox-eterm--cursor)))
-    (when (and cursor (not emacsvox-eterm-pointer-mode) (markerp emacsvox-eterm-pointer))
-      (set-marker emacsvox-eterm-pointer cursor))
+    (emacsvox-eterm--follow-cursor cursor)
     (when-let* ((reply (emacsvox-eterm--cover-private-echo))
                 ((emacsvox-terminal--protected-row-p))
                 ((= reply (plist-get before :anchor)))

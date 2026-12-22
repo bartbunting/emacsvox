@@ -6,6 +6,7 @@
 
 (require 'ert)
 (require 'emacsvox-eterm-display)
+(require 'emacsvox-eterm-pointer)
 
 (defun emacsvox-eterm-test--with-display (test)
   "Run TEST with Term's real filter and no speech integration."
@@ -27,6 +28,26 @@
                        (term-emulate-terminal process chunk)
                        (emacsvox-terminal--capture-screen))))
         (delete-process process)))))
+
+(ert-deftest emacsvox-eterm-pointer-stays-on-the-live-screen ()
+  "Review the first and last rows without crossing into scrollback."
+  (emacsvox-eterm-test--with-display
+   (lambda (render)
+     (funcall render "history\r\nfirst\r\n2\r\n3\r\n4\r\nlast")
+     (should (> term-home-marker (point-min)))
+     (emacsvox-eterm--init-pointer)
+     (let ((cursor (emacsvox-eterm--cursor)))
+       (should-not (emacsvox-eterm--step-pointer 'line -20))
+       (should (= emacsvox-eterm-pointer term-home-marker))
+       (dolist (unit '(line char word))
+         (should (eq :first (emacsvox-eterm--step-pointer unit -1)))
+         (should (= emacsvox-eterm-pointer term-home-marker)))
+       (should-not (emacsvox-eterm--find-text "history" -1))
+       (should (emacsvox-eterm--find-text "last" 1))
+       (dolist (unit '(line char word))
+         (should (eq :last (emacsvox-eterm--step-pointer unit 1)))
+         (should (= emacsvox-eterm-pointer (point-max))))
+       (should (= cursor (point) (emacsvox-eterm--cursor)))))))
 
 (ert-deftest emacsvox-eterm-display-tracks-visibility-and-grid ()
   "Accept the native grid switch and wait out unsupported switches."
