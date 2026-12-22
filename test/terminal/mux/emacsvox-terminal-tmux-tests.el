@@ -965,7 +965,8 @@ Keep the neighbouring pane and ambiguous highlights out of speech."
                      (format "%-41s" (if (eq case 'arbitrary) "No next window PRIVATE" "No next window"))
                      "\e[1;7H")
              (lambda () (when (eq case 'stop) (emacsvox-terminal--interrupt-interaction)))
-             '(:wait 100) '(:speech) '(:sent "\C-bn"))))))
+             ;; An unrelated repaint can keep the position request pending.
+             '(:wait 350) '(:speech) '(:sent "\C-bn"))))))
 
 (ert-deftest emacsvox-eat-tmux-only-the-final-position ()
   "A transient cursor, a change of focus or new input can displace a move."
